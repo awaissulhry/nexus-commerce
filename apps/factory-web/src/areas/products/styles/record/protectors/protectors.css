@@ -22,6 +22,13 @@
 .fw-ptc-open:hover { text-decoration: underline; }
 .fw-ptc-open:focus-visible { outline: none; box-shadow: var(--nds-focus-ring); border-radius: var(--nds-radius-sm); }
 .fw-ptc-zone .fw-pd-chips { flex-wrap: nowrap; }
+/* owr-s4-14b (look SP-6; prototype v2.css:696 `.pchip` 30 px + its 1 px border, :934 `.pmove` 4 px apart, `.pmove .pchip` min 30 px wide, 8 px
+   in): a zone's level chips 32 px high, as the design's; 44 px on a phone (a finger) */
+.fw-ptc-zone .fw-pd-chips { gap: var(--nds-space-4); }
+.fw-ptc-zone .fw-pd-chips .nds-fchip { height: 32px; min-width: 30px; padding: 0 var(--nds-space-8); justify-content: center; font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); }
+@media (max-width: 719px) {
+  .fw-ptc-zone .fw-pd-chips .nds-fchip { height: 44px; }
+}
 .fw-ptc-refused-words { color: var(--nds-danger-text); }
 .fw-ptc-findings { margin: 0 0 var(--nds-space-8); padding: 0; list-style: none; display: grid; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); }
 .fw-ptc-findings li { display: flex; gap: var(--nds-space-8); align-items: flex-start; padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-warning-soft); }

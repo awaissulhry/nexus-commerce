@@ -1,5 +1,8 @@
 import type { PictureView, StylePicturesView } from '@nexus/factory-domain/product/images/contracts'
-import type { ProductView, RouteSummaryStep, StyleOrderLine, StyleView } from '../api'
+import type { LeathersView, ProductView, RouteSummaryStep, StyleOrderLine, StyleView } from '../api'
+import { GATE_ITEMS } from '@nexus/factory-domain/product/release/gate'
+import { findingWords, fixHref, type GateFacts, type Say } from '../release/model'
+import type { GateView } from '../release/api'
 import { departmentToneOf, type Department } from '../../../../lib/department/model'
 import { pictureSrc, ordered } from './gallery/gallery-model'
 import type { StyleAbilities } from '../model'
@@ -26,6 +29,16 @@ export function mainPicturesOf(view: StylePicturesView | null | undefined, count
 export const bandPictureOf = (view: StylePicturesView | null | undefined): string | null => {
   const main = mainPicturesOf(view, 1)[0]
   return main ? pictureSrc(main) : null
+}
+
+/**
+ * owr-s4-14b (look C4 / SP-4; design prod.js:81 Product facts "Materials", :142 the sheet's "Material"): the product's material in words,
+ * as the PDF names it (api product/sheet materialsOf) — its leathers, the main one first, joined " · "; else the BOM's main line's
+ * material; null: none known (the facts say "Not chosen yet", or "Fabric" for a product that is not protective).
+ */
+export function materialWordsOf(leathers: Pick<LeathersView, 'leathers'> | null | undefined, mainLine: string | null | undefined): string | null {
+  const names = (leathers?.leathers ?? []).map((leather) => leather.name.trim()).filter((name) => name !== '')
+  return names.length > 0 ? names.join(' · ') : mainLine?.trim() || null
 }
 
 /** "Made for ⟨customer⟩" / "Our range" — the band's and the facts' family words. */
@@ -147,4 +160,28 @@ export function sizesAnswerOf(style: Pick<StyleView, 'sizes' | 'baseSize' | 'mtm
   const range = { from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]! }
   if (!style.baseSize) return { key: style.mtmAllowed ? 'sizes.answer.rangeMtmNoBase' : 'sizes.answer.rangeNoBase', params: range }
   return { key: style.mtmAllowed ? 'sizes.answer.rangeMtm' : 'sizes.answer.range', params: { ...range, base: style.baseSize } }
+}
+
+// ---- owr-s4-14b (look C4; design prod.js:84 Before release) ----------------------------------------------------------------------
+
+/** One row of Before release: the thing in words (a phrase of the studio's or the release step's catalogue) and where it is fixed. */
+export interface BeforeReleaseRow {
+  words: Say
+  href: string | null
+}
+
+/**
+ * Before release, one warning row per thing (design prod.js:84 `gaps.map((g) => <div class="reqrow">ic('alert') g</div>)`): each
+ * blocker of the newest draft's gate, in the gate's item order, in words, with where its Fix goes. They are exactly the blockers the ONE
+ * count (list-model thingsBeforeRelease) counts on the gate summary — the band, the list and this card say the same number.
+ */
+export function beforeReleaseRows(gate: GateView, facts: Pick<GateFacts, 'bom' | 'routing'>, at: { prefix: string; styleId: string }): BeforeReleaseRow[] {
+  const all: GateFacts = { ...facts, gate }
+  return [...gate.items]
+    .sort((a, b) => GATE_ITEMS.indexOf(a.code) - GATE_ITEMS.indexOf(b.code))
+    .flatMap((item) =>
+      item.findings
+        .filter((finding) => finding.severity === 'BLOCKER')
+        .map((finding) => ({ words: findingWords(finding, all), href: fixHref(at.prefix, at.styleId, gate.revision.id, item) })),
+    )
 }

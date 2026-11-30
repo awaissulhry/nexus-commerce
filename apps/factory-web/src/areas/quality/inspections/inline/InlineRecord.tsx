@@ -1,13 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import { useT } from '../../../../lib/i18n/provider'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { liveMatches, useLive, useRecordTab, useStepUp } from '../../_shared/hooks'
 import { failedRead, problemKey, qualityCan, ready, reading, type Read } from '../../_shared/model'
-import { RecordProblem, RecordSkeleton } from '../../_shared/parts'
+import { RecordWaiting } from '../../_shared/record-band'
 import { getInline, type Inline } from '../depth/api'
 import { depthCan } from '../depth/model'
 import { DepthMessages } from '../depth/parts'
@@ -63,14 +62,12 @@ function Container({ checkId }: { checkId: string }) {
     () => void load(),
   )
 
-  const back = (
-    <Link className="fw-q-link" href={`${prefix}/quality/inspections?kind=inline`}>
-      {t('record.back')}
-    </Link>
-  )
-  if (!depth.inprocessView) return <RecordProblem problem="problem.forbidden" back={back} />
-  if (read.problem) return <RecordProblem problem={read.problem} back={back} onRetry={() => void load()} />
-  if (!read.value) return <RecordSkeleton />
+  // owr-b-6b (D12, R1): before the record is read — no right, failed or missing, loading — the same design band (the way back, the
+  // state's title) and today's state card in the body.
+  const back = { href: `${prefix}/quality/inspections?kind=inline`, label: t('record.back') }
+  if (!depth.inprocessView) return <RecordWaiting recordType="InProcessCheck" back={back} problem="problem.forbidden" />
+  if (read.problem) return <RecordWaiting recordType="InProcessCheck" back={back} problem={read.problem} onRetry={() => void load()} />
+  if (!read.value) return <RecordWaiting recordType="InProcessCheck" back={back} />
 
   return (
     <InlineRecordView

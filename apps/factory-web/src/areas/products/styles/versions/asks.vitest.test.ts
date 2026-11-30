@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createRequestBody } from '@nexus/factory-domain/product/changes/contracts'
+import { COST_CODES, HISTORY_CODES } from '@nexus/factory-domain/product/history/rules'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { renderView, textOf } from '../../../../lib/record-thread/parts/testing'
@@ -67,17 +68,19 @@ describe('step 3 — the asks as rows', () => {
     expect(askedCountOf(undefined)).toBeNull()
   })
   // owr-s4-6 (follow-up of owr-s4-8; prototype prodTabs): the count stands in the tab strip after "Versions & changes", the hint "A change
-  // is asked" on the tab's name; the DS tab count has no tone (owr-b-7 toned the sub-sidebar count only) — neutral, said in the PR.
+  // is asked" on the tab's name. owr-s4-14b (look C3; prototype prod.js:69 tone 'yellow', v2.css:115; pin moved, not loosened): the count
+  // is the design's YELLOW mark (`fw-pd-tabmark`), never the grey DS tab count.
   it('the tab strip: Versions & changes carries the count of open asks and its hint; no other tab has a count', () => {
     const strip = (html: string) => html.slice(html.indexOf('nds-tabs'), html.indexOf('</nav>', html.indexOf('nds-tabs')))
     const html = renderView(StyleDesign, owner(), 'en')
     const tabs = strip(html)
-    expect(tabs.match(/class="nds-tab-count"/g)?.length).toBe(1)
+    expect(tabs.match(/class="fw-pd-tabmark"/g)?.length).toBe(1)
+    expect(tabs).not.toContain('nds-tab-count')
     expect(tabs).toContain('title="A change is asked"')
     expect(textOf(tabs)).toContain('Versions & changes 4')
     expect(strip(renderView(StyleDesign, owner(), 'it'))).toContain('title="È chiesta una modifica"')
     const none = strip(renderView(StyleDesign, recordModel('owner', { tab: 'versions', versions: demoVersions(), asks: demoAsks({ part: { status: 'ready', value: { rows: [], complete: true } } }) }), 'en'))
-    expect(none).not.toContain('nds-tab-count')
+    expect(none).not.toContain('fw-pd-tabmark')
     expect(none).not.toContain('A change is asked')
   })
 })
@@ -172,9 +175,38 @@ describe('step 3 — the face on the page', () => {
     expect(asks).toContain('Try again')
     expect(asks).not.toContain('No change is asked.')
   })
-  it('money wall: no amount anywhere before More, even for the owner with the cost grain (the cost difference stays in Compare and Drift)', () => {
-    const html = renderView(StyleDesign, owner(), 'en')
-    expect(textOf(html.slice(html.indexOf('id="pd-vr-revisions"'), html.indexOf('id="pd-vr-more"')))).not.toMatch(/€|\bEUR\b/)
+  it('money wall: no amount in Revisions or Changes asked, even for the owner with the cost grain (the cost difference stays in Compare and Drift)', () => {
+    // owr-s4-14b (moved to the new truth, never loosened): the design's "What changed" (prod.js:116, 123) carries the OWNER's own
+    // money lines, marked "only you see it" — the amounts stand there and nowhere else before More.
+    const html = renderView(StyleDesign, recordModel('owner', { tab: 'versions', versions: demoVersions(), asks: demoAsks(), history: OWNER_HISTORY }), 'en')
+    expect(textOf(html.slice(html.indexOf('id="pd-vr-revisions"'), html.indexOf('id="pd-vr-history"')))).not.toMatch(/€|\bEUR\b/)
+    expect(textOf(part(renderView(StyleDesign, owner(), 'en'), 'pd-vr-revisions', 'pd-vr-more'))).not.toMatch(/€|\bEUR\b/)
+  })
+})
+
+// ---- owr-s4-14b item 14 (SP-22 / SP-23; design prod.js:110, 126-131): What changed on the page -------------------------------------
+
+const HISTORY_LINE = { code: 'CHANGE_ASKED', subject: null, from: null, to: 'A wider collar', at: '2026-11-26T07:00:00.000Z', source: 'OFFICE', by: 'Sam Sales' }
+const SALES_HISTORY = { part: { status: 'ready', value: { lines: [HISTORY_LINE], people: [] } } } as never
+const OWNER_HISTORY = {
+  part: { status: 'ready', value: { lines: [HISTORY_LINE], costLines: [{ code: 'OTHER_COST', subject: 'Agent commission', from: '6.5', to: '7', currency: 'EUR', at: '2026-11-25T07:00:00.000Z', source: 'OFFICE', by: 'Olivia Owner' }], people: [] } },
+} as never
+
+describe('step 3 — What changed (owr-s4-14b item 14)', () => {
+  it('after Changes asked and before More (prod.js:110); the owner reads the money line with "only you see it" (prod.js:128)', () => {
+    const html = renderView(StyleDesign, recordModel('owner', { tab: 'versions', versions: demoVersions(), asks: demoAsks(), history: OWNER_HISTORY }), 'en')
+    expect(html.indexOf('id="pd-vr-asks"')).toBeLessThan(html.indexOf('id="pd-vr-history"'))
+    expect(html.indexOf('id="pd-vr-history"')).toBeLessThan(html.indexOf('id="pd-vr-more"'))
+    const history = textOf(part(html, 'pd-vr-history', 'pd-vr-more'))
+    for (const words of ['What changed', 'Change asked · A wider collar', 'Sam Sales · 26/11 08:00', 'Agent commission', 'only you see it']) expect(history).toContain(words)
+  })
+  it('Sales (walk 66): What changed on the revisions-only view, no money line, no amount', () => {
+    const html = renderView(StyleDesign, recordModel('sales', { tab: 'versions', asks: demoAsks({}, ['product.changes.view', 'product.changes.request']), history: SALES_HISTORY }), 'en')
+    const history = textOf(part(html, 'pd-vr-history'))
+    expect(history).toContain('What changed')
+    expect(history).toContain('Change asked · A wider collar')
+    expect(history).not.toContain('only you see it')
+    expect(history).not.toMatch(/€|\bEUR\b/)
   })
 })
 
@@ -186,6 +218,12 @@ describe('step 3 — every word of the face in it and en', () => {
     'versions.asks.state.open', 'versions.asks.state.done', 'versions.asks.state.rejected', 'versions.asks.markDone', 'versions.asks.markDoneOf', 'versions.asks.ownHeld',
     'versions.asks.field', 'versions.asks.placeholder', 'versions.asks.ask', 'versions.asks.empty', 'versions.asks.long', 'versions.asks.asked', 'versions.asks.marked', 'versions.asks.newest',
     'versions.more.answer', 'versions.more.info',
+    // owr-s4-14b item 14: What changed
+    'versions.history.title', 'versions.history.info', 'versions.history.none', 'versions.history.failed', 'versions.history.onlyYou', 'versions.history.older_one', 'versions.history.older_other',
+    'versions.history.done', 'versions.history.rejected', 'versions.history.who.colleague', 'versions.history.who.FLOOR', 'versions.history.who.CUSTOMER', 'versions.history.who.SYSTEM',
+    'versions.history.sized.MADE_TO_MEASURE', 'versions.history.sized.IN_SIZES',
+    ...[...HISTORY_CODES, ...COST_CODES].map((code) => `versions.history.code.${code}`),
+    ...['REVISION_STARTED', 'REVISION_RELEASED', 'DRAFT_DROPPED', 'TECH_PACK_PDF', 'PINS', 'STANDARD_COST_KEPT', 'STANDARD_COST_ASKED', 'COST_SHEET_MADE', 'COST_SHEET_APPROVED', 'COST_SHEET_CHANGED'].map((code) => `versions.history.detail.${code}`),
   ]
   it('products-overview', () => {
     for (const locale of LOCALES) {

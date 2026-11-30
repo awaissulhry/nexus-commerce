@@ -37,7 +37,7 @@ export function HoldSection({ model, actions }: { model: TermsTabModel; actions?
         ]
       : []
   const more = menuOf([
-    [hold.placeInHead ? null : actItem('another', said('ct.hold.another'), hold.place, say, () => actions?.onPlaceHold?.())],
+    [hold.another ? actItem('another', said('ct.hold.another'), hold.place, say, () => actions?.onPlaceHold?.()) : null] /* owr-s2-20: another company only */,
     [hold.released.length > 0 ? { id: 'released', label: say(hold.releasedOpen ? said('ct.hold.hideReleased') : said('ct.hold.releasedFold', { params: { count: hold.released.length } })), onSelect: () => actions?.onFold?.('released', !hold.releasedOpen) } : null],
     [hold.waiting.total > 0 ? { id: 'quotes', label: say(said('ct.hold.orderWaitsDoor')), href: hold.waiting.door } : null],
     [{ id: 'link', label: say(said('ct.copyLink', { params: { section: title } })), onSelect: () => actions?.onCopyLink?.('party-hold') }],

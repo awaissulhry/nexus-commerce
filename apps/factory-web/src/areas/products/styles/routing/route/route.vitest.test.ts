@@ -304,3 +304,18 @@ describe('the Instructions window: how a line becomes a floor step', () => {
     expect(CATALOGUE.it['products']?.['routing.instructionsMarks']).toBe('[ ] CODICE parole = un passo da spuntare · [o] = può restare aperto · [p] = serve una foto')
   })
 })
+
+// owr-s4-14b (look SP-9 / W70; lead 68 § 7.4 names a closed More for Compliance / Patterns / Versions): the Route tab's closed "More: the
+// depth of n steps" — kept, why: an existing feature, nothing is lost. None of its facts shows elsewhere on the tab (the route face draws
+// department, flag and minutes only); it holds the minutes strip, scan points, side-by-side groups, outside workshops, machines,
+// instructions and the routing in depth, with their writes.
+describe('the closed More of the Route tab stays (kept, why)', () => {
+  it('the More holds the steps\' depth the route face never draws, and says why it stays', () => {
+    const tab = readFileSync(join(HERE, '../view/RoutingTab.tsx'), 'utf8')
+    const more = tab.slice(tab.indexOf("<Disclosure summary={tr('more.summary', { count: routing.steps.length })}>"), tab.indexOf('</Disclosure>'))
+    for (const part of ['<MetricStrip', "t('routing.col.scanned')", "t('routing.col.parallel')", "t('routing.col.subcontracted')", "t('routing.col.machine')", '<DepthSection']) expect(more, part).toContain(part)
+    expect(tab).toContain('owr-s4-14b (look SP-9 / W70): kept, why — an')
+    const face = ['RouteContainer.tsx', '../view/RouteView.tsx'].map((file) => readFileSync(join(HERE, file), 'utf8')).join('\n')
+    for (const absent of [/scanned|scanPoint/i, /subcontract/i, /parallelGroup/, /instructions/i]) expect(face, String(absent)).not.toMatch(absent)
+  })
+})

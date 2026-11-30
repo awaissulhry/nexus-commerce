@@ -50,7 +50,6 @@ export interface CapaRecordModel {
   readonly tab: RecordTab
   readonly loaded: Loaded
   readonly live: LiveState
-  readonly asOf: string | null
   /** Who may own the CAPA or be given an action (GET /quality/capa/people); null while reading or when it failed. */
   readonly people: readonly CapaPerson[] | null
   readonly draft: ProblemDraft | null

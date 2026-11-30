@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Pause } from 'lucide-react' // owr-s2-18: the customer's hold window's tile and button (prototype rec.js:477 `ic('pause')`)
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Kbd, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
@@ -665,20 +664,14 @@ export function BulkReceipt({ lines, label, hrefOf, door, runRest }: { lines: re
 // ---- end F-CL-103
 
 /**
- * owr-s2-18 (BASE look B-11 O2; prototype rec.js:476-479 `ohold`): ONE customer's block wears the design's hold window; a supplier, or
- * several rows at once (the design has no such window), keep today's Block window.
+ * Block one or several (one reason for all; the API blocks each with it). F-CL-103: + the selected rows it leaves out, with why.
+ * owr-s2-20 (the Owner, 2026-11-30 "One hold"): suppliers only — a customer is put on hold with the Terms tab's ONE hold window
+ * (HoldDialogView, areas/sales/customers/depth), so owr-s2-18's customer face of this window went with the customer's Block.
  */
-export const holdFaceOf = (side: Side, count: number): boolean => side === 'customers' && count === 1
-
-/** The design's "Why (if you want)" holds at most 200 characters (prototype rec.js:478 `maxlength="200"`). */
-export const HOLD_WHY_MAX = 200
-
-/** Block one or several (one reason for all; the API blocks each with it). F-CL-103: + the selected rows it leaves out, with why. */
 export function BlockModal({
   side,
   open,
   names,
-  code,
   notOn = [],
   busy,
   problem,
@@ -688,8 +681,6 @@ export function BlockModal({
   side: Side
   open: boolean
   names: readonly string[]
-  /** owr-s2-18: the customer's code, for the hold window's line under its name ("SEED-C1 · for new orders"); absent: no line. */
-  code?: string | null
   notOn?: readonly NotOnLine[]
   busy?: boolean
   problem?: string | null
@@ -705,54 +696,10 @@ export function BlockModal({
       setTried(false)
     }
   }, [open])
-  const hold = holdFaceOf(side, names.length)
-  // owr-s2-18: the hold's why is optional (the design's "Why (if you want)"); the Block window's reason stays required.
-  const issue = reasonProblem(reason, !hold)
+  const issue = reasonProblem(reason, true)
   const submit = () => {
     setTried(true)
-    // The server keeps a reason with every block (1–500 characters): a hold with no why typed says so in the reader's words.
-    if (!issue && !busy) onBlock?.(reason.trim() || (hold ? t('customers.hold.noWhy') : ''))
-  }
-  if (hold) {
-    const name = names[0] ?? ''
-    // owr-s2-18 (prototype rec.js:477-479): the red pause tile, "Put <name> on hold?", "<code> · for new orders", ONE paragraph, "Why (if
-    // you want)" on one line, Cancel · Put on hold. No key hint under the buttons (key hints live in ONE ⓘ); ⌘↵ still sends.
-    return (
-      <Modal
-        open={open}
-        onClose={() => onClose?.()}
-        icon={Pause}
-        tone="red"
-        title={t('customers.hold.title', { name })}
-        subtitle={code ? t('customers.hold.sub', { code }) : undefined}
-        size="md"
-        busy={busy}
-        footer={
-          <>
-            <span className="grow" />
-            <Button onClick={() => onClose?.()}>{t('common.cancel')}</Button>
-            <Button variant="danger" onClick={submit} heldReason={busy ? t('common.saving') : tried && issue ? t(issue) : null}>
-              <Pause size={14} aria-hidden /> {t('customers.hold.go')}
-            </Button>
-          </>
-        }
-      >
-        <form
-          className="fw-pty-modal-body"
-          onSubmit={(event) => {
-            event.preventDefault()
-            submit()
-          }}
-          onKeyDown={submitKeys(submit)}
-        >
-          {problem && <Banner tone="danger" title={t(problem)} />}
-          <p className="fw-pty-hold-p">{t('customers.hold.body', { name })}</p>
-          <Field label={t('customers.hold.why')} error={tried && issue ? t(issue) : undefined}>
-            <Input autoFocus value={reason} maxLength={HOLD_WHY_MAX} placeholder={t('customers.hold.whyHint')} onChange={(event) => setReason(event.target.value)} />
-          </Field>
-        </form>
-      </Modal>
-    )
+    if (!issue && !busy) onBlock?.(reason.trim())
   }
   return (
     <Modal

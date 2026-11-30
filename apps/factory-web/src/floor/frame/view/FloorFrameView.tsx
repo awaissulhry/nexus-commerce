@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Clock, CloudOff, House, Languages, LogOut, ScanLine, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { FloorButton, FloorFrame, FloorHeader, FloorHelpButton, IdleOverlay, OfflineBanner, OperatorChip } from '@nexus/ui/floor'
 import { Modal } from '../../../lib/i18n/ds-parts'
@@ -138,6 +138,18 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
     dock
   )
   const where = frame.station ? (frame.station.name ? t('frame.where', { station: frame.station.name, site: frame.station.site }) : frame.station.site) : null
+  // owr-s5-16 (look W-4): the page's "Skip to content" (the root layout's first link, drawn in the request's language) speaks the floor's
+  // language, as every word of the page; the words it had come back when the floor frame leaves.
+  const skipWords = t('frame.skip')
+  useEffect(() => {
+    const link = document.querySelector<HTMLAnchorElement>('body > a.fw-skip')
+    if (!link) return
+    const before = link.textContent
+    link.textContent = skipWords
+    return () => {
+      link.textContent = before
+    }
+  }, [skipWords])
 
   const start = frame.operator ? (
     <>

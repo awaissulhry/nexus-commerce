@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { HANDOVER_LIMITS } from '@nexus/factory-domain/production/dispatch/handover'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { newIdempotencyKey } from '../../lib/api/client'
 import { useT } from '../../lib/i18n/provider'
@@ -40,7 +41,11 @@ export function HandoverWindow({ open, lineId, onClose, onSaved }: { readonly op
   const wordsOf = (problem: TaskProblem): string => (problem.kind === 'refused' && problem.message ? problem.message : t('failed'))
 
   const save = async () => {
-    if (step.busy || handHeld(draft, online)) return
+    if (step.busy) return
+    // owr-s5-16 (look W-90; P/fplus.js:223 fhandSave → app.js:249 toast "Write a few words first."): Save the note stands strong; a tap with
+    // nothing to save says why under it, and nothing is sent.
+    const held = handHeld(draft, online)
+    if (held) return setStep((now) => ({ ...now, failed: t(`held.${held}`, { count: HANDOVER_LIMITS.text }) }))
     setStep((now) => ({ ...now, busy: true, failed: null }))
     const payload = handPayload(lineId, draft)
     try {
@@ -85,8 +90,11 @@ export function HandoverWindow({ open, lineId, onClose, onSaved }: { readonly op
   const onAction = (action: HandAction) => {
     switch (action.type) {
       case 'topic':
+        // owr-s5-16: a topic picked or words typed answer "Pick a topic or write a few words." (the line a tap on Save left goes).
+        setStep((now) => (now.failed ? { ...now, failed: null } : now))
         return setDraft((now) => toggleHandTopic(now, action.topic))
       case 'text':
+        setStep((now) => (now.failed ? { ...now, failed: null } : now))
         return setDraft((now) => ({ ...now, text: action.text }))
       case 'record':
         if (!online) return

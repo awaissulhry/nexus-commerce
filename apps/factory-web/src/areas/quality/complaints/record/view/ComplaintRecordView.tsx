@@ -4,11 +4,11 @@ import { useId, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ExternalLink, Link2, Pencil, ScanLine, ShieldAlert, Unlink } from 'lucide-react'
 import { Banner, Card, Field, KeyValue, RecordLayout, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Checkbox, Input, RadioCard, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, RadioCard, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Combobox, EditModeBar, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime, formatNumber } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
-import { Freshness, RecordProblem, RecordSkeleton, Section } from '../../../_shared/parts'
+import { RecordProblem, RecordSkeleton, Section } from '../../../_shared/parts'
 import { COMPLAINT_SEVERITIES, OFFICE_CHANNELS, type Complaint, type ComplaintAction, type ComplaintLinkType, type OfficeChannel } from '../../api'
 import { capaWords, dayAt, evidenceHref, garmentWords, LINK_TYPES, linkSaveHeld, linksHeld, linkTypeHeld, linkTypeKey, personName, primaryAction, recordHref, stepOf, unlinkHeld } from '../../model'
 import { AcknowledgeDialog, CategoryTag, ComplaintsMessages, DueText, InstantText, say, SeverityTag, StatusPill, useWords } from '../../view/parts'
@@ -18,15 +18,17 @@ import { AnswerTab, InvestigationTab, SendBody, sendReviewHeld } from './AnswerT
 // ---- B-TH-266: the complaint on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
 
 /**
  * A complaint's record (SCR-113; design quality.complaints › Complaint, `?tab=complaint|investigation|answer|linked`), on RecordFrame
- * (B-TH-266; threads plan O-QA-CMP, the rule of picture 38, the tabs of picture 39): the band in the shell's band row (‹ Complaints,
- * "CMP-… <summary>", ONE pill — its status —, the customer, the category, their reference, the freshness; the primary step by status
- * — Triage, Start investigation, Mark answered, Close — then Create NCR; ⋯ Add to PPE register, Make a repair, the garment's evidence
- * trail in a new tab, Copy link, then the frame's Keyboard line), the Thread button (⌘J) and the complaint's ONE thread docked beside
- * every tab — the same conversation as the customer's portal complaint page, its customer the only party —, Activity's tools in its
- * "⋯" (R-ACT). The ONE notice of the body column: the safety alert until the owner acknowledges it, the rest behind "N more". Tabs
+ * (B-TH-266; threads plan O-QA-CMP, the rule of picture 38, the tabs of picture 39): the DESIGN band in the shell's band row (owr-b-6b,
+ * D12; prototype ui.js:164-168 bandHTML: ‹ Complaints · CMP-… · its summary in plain words · ONE pill — its status — · the chips:
+ * category, customer, their reference · ONE main, the step by status — Triage, Start investigation, Mark answered, Close — · ⋯ Create
+ * NCR first, Add to PPE register, Make a repair, …, the garment's evidence trail in a new tab, Copy link, Copy number, the shell's
+ * Print, the Keyboard line; no Live word), and the complaint's ONE thread — the same conversation as the customer's portal complaint
+ * page, its customer the only party — in the office's chat panel (the page names its record: no Chat in this band), docked where there
+ * is no panel. The ONE notice of the body column: the safety alert until the owner acknowledges it, the rest behind "N more". Tabs
  * 5 → 4: Complaint (the customer's words and photos, what it is about, the triage and the safety state beside them; the facts edited
  * with the EditModeBar), B-W2b-113's Investigation and Answer (./AnswerTabs: findings and root cause; the letter from a template, its
  * preview and the send review), Linked records (NCRs, CAPA, the return, the PPE register entry, shipment, order, the garment and its
@@ -61,7 +63,7 @@ function RecordState({ prefix, state, personId, onRetry }: { prefix: string; sta
     <RecordFrame
       recordType="Complaint"
       personId={personId ?? null}
-      band={{ back, title: state === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more') }}
+      band={{ back, title: state === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more'), design: true /* owr-b-6b (R1): the band never jumps */ }}
       thread={null}
       threadLabel={t('record.dockLabel')}
     >
@@ -104,6 +106,8 @@ function ComplaintRecord({ model, actions, thread, printThread }: { model: Compl
     return { id: action, label, onSelect: () => run(action), disabled: !!reason, description: reason ?? undefined }
   }
   const moreItems: MenuItemDef[] = [
+    // owr-b-6b (R6): the second button beside the main — Create NCR — is the TOP line of the ⋯ (same act, words and held reason).
+    ...(complaint.status !== 'CLOSED' ? [menuStep('createNcr', t('action.createNcr'))] : []),
     menuStep('register', t('action.register')),
     menuStep('makeRepair', t('action.makeRepair')),
     ...(complaint.status === 'ANSWERED' ? [menuStep('reopenInvestigation', t('action.reopenInvestigation'))] : []),
@@ -132,40 +136,36 @@ function ComplaintRecord({ model, actions, thread, printThread }: { model: Compl
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'Complaint', id: complaint.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${prefix}/quality/complaints`}>{t('record.back')}</Link>,
-          title: (
+          title: complaint.number,
+          ref: complaint.summary, // owr-b-6b (R2): the title's sub-part in plain words
+          // B-TH-266: ONE pill in the band — the status. owr-b-6b (R4): the category, the customer and their reference as the design's
+          // chips, each outlined in its own tone; the freshness left the band (W12).
+          status: <StatusPill status={complaint.status} flag />,
+          meta: (
             <>
-              <span className="fw-q-code">{complaint.number}</span> · {complaint.summary}
+              <CategoryTag category={complaint.category} flag />
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {complaint.party.legalName}
+              </Tag>
+              {complaint.customerRef && (
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  {t('row.theirRef', { ref: complaint.customerRef })}
+                </Tag>
+              )}
             </>
           ),
-          // B-TH-266: ONE pill in the band — the status; the category, the customer and the freshness travel with the identity.
-          status: <StatusPill status={complaint.status} />,
-          meta: (
-            <span className="fw-q-cell-row">
-              <CategoryTag category={complaint.category} />
-              <span>{complaint.party.legalName}</span>
-              {complaint.customerRef && <span className="fw-q-hint">{t('row.theirRef', { ref: complaint.customerRef })}</span>}
-              <Freshness asOf={model.asOf} live={model.live} />
-            </span>
-          ),
-          primary:
-            primary || complaint.status !== 'CLOSED' ? (
-              <>
-                {complaint.status !== 'CLOSED' && (
-                  <Button size="sm" heldReason={held('createNcr')} onClick={() => run('createNcr')}>
-                    {t('action.createNcr')}
-                  </Button>
-                )}
-                {primary && (
-                  <Button size="sm" variant="primary" heldReason={held(primary)} onClick={() => run(primary)}>
-                    {t(`action.${primary}`)}
-                  </Button>
-                )}
-              </>
-            ) : undefined,
+          // owr-b-6b (R6): ONE main — the step by status; Create NCR is the ⋯'s top line.
+          primary: primary ? (
+            <Button size="sm" variant="primary" heldReason={held(primary)} onClick={() => run(primary)}>
+              {t(`action.${primary}`)}
+            </Button>
+          ) : undefined,
           more: moreItems,
           moreLabel: t('record.more'),
+          design: true, // owr-b-6b (D12)
         }}
       >
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={tab} size="sm" overflow="scroll" />

@@ -1,5 +1,4 @@
 import type { AnnexIIIPoint, Hazard, ResidualRisk } from '@nexus/factory-domain/compliance/techfiles/rules'
-import type { LiveState } from '../../../quality/_shared/model'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import type { EvidenceOption, FileRecord, PacksAnswer, PartyOption, PersonOption, Production, ReportsAnswer, RiskAnswer, ShareAnswer } from '../api'
 import type { Read, RecordDraft, RecordTab, ScheduleDraft, ShareDraft, TechfilesCan } from '../model'
@@ -92,7 +91,6 @@ export interface RecordModel {
   tab: RecordTab
   record: FileRecord
   asOf: string | null
-  live: LiveState
   online: boolean
   today: string
   notice: Notice | null

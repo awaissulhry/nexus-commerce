@@ -61,7 +61,7 @@ export const CAN: Record<'owner' | 'product' | 'production' | 'sales' | 'viewer'
   sales: { ...NONE, view: true, costView: true, complianceTab: true, materials: true, brands: true, thread: true, prices: true },
   viewer: { ...NONE, view: true, bomView: true, routingView: true, complianceView: true, complianceTab: true, materials: true, thread: true },
   // owb-pd4 (S4 settle 6): the designer's template — reads the product and its BOM, changes a DRAFT (product.drafts.edit); no route, no cost.
-  designer: { ...NONE, view: true, bomView: true, thread: true, draftsEdit: true },
+  designer: { ...NONE, view: true, bomView: true, thread: true, draftsEdit: true, ordersAll: false /* owr-s4-14b (W80): only the orders she is on */ },
 }
 
 export const GRAINS: Record<'owner' | 'product' | 'production' | 'sales' | 'designer', Grains> = {

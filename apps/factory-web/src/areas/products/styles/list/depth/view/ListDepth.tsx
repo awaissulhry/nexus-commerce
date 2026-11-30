@@ -1,43 +1,21 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
-import { Banner, Field, ProgressBar } from '@nexus/ui/components'
+import { useState } from 'react'
+import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, TokenChip } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
-import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { useT } from '../../../../../../lib/i18n/provider'
 import type { StyleRow } from '../../../api'
-import type { GateSummaryRow } from '../../../record/overview/api'
-import { completenessTone, gateItemKey, gateStateKey, pctNumber, pctText } from '../../../record/overview/model'
-import { SEASON_MAX, seasonPlan, seasonProblem, seasonsInUse, type ListGate, type SeasonResult } from '../model'
+import { SEASON_MAX, seasonPlan, seasonProblem, seasonsInUse, type SeasonResult } from '../model'
 
 const NS = 'products-styles-depth'
 
 /**
- * SCR-343 — the Styles list in depth (design products.styles sec:styles.grid "Release blockers (count; completeness % W2b)"
- * and the selection row's "Set season (W2b)"): the release column of a row (the completeness meter of its newest draft,
- * else its score at release, with what is open and the first item), and the Set season pop-up over the selected rows.
+ * SCR-343 — the Styles list in depth (design products.styles sec:styles.grid, the selection row's "Set season (W2b)"): the Set season
+ * pop-up over the selected rows. owr-s4-14b (look SP-1 e; design prod.js:57): the release column's completeness meter of a phone card is
+ * gone — the design's card has none; "n things before release" is the ONE count (list-model thingsBeforeRelease), the Release check
+ * keeps the completeness score.
  */
-export function ReleaseCell({ row, gate, fallback }: { row: Pick<StyleRow, 'id'>; gate: ListGate | undefined; fallback: ReactNode }) {
-  const t = useT(NS)
-  const locale = useLocale()
-  const summary: GateSummaryRow | undefined = gate?.byStyle[row.id]
-  if (!summary) return gate?.state === 'loading' ? <span className="fw-st-hint">…</span> : <>{fallback}</>
-  if (!summary.revision) return <span className="fw-st-hint">{t('column.release.noRevision')}</span>
-  const sub = !summary.checked
-    ? t('column.release.atRelease', { revision: summary.revision.revision })
-    : summary.open === 0
-      ? t('column.release.nothingOpen')
-      : summary.first
-        ? t('column.release.firstOpen', { count: summary.open, item: t(gateItemKey(summary.first.code)) })
-        : t('score.open', { count: summary.open, blockers: summary.blockers })
-  return (
-    <span className="fw-st-cell" title={summary.first ? `${t(gateItemKey(summary.first.code))}: ${t(gateStateKey(summary.first.state))}` : undefined}>
-      <ProgressBar ariaLabel={t('score.completenessOf', { value: pctText(summary.completenessPct, locale) })} value={pctNumber(summary.completenessPct)} tone={completenessTone(summary)} showValue height={5} />
-      <span className={summary.blockers > 0 ? 'fw-st-row-sub fw-st-warn' : 'fw-st-row-sub'}>{sub}</span>
-    </span>
-  )
-}
-
 /** Set season on the selected styles: one text for all; archived ones left out; each style written at its own version. */
 export function SetSeasonDialog({ rows, inUse, busy, result, onApply, onClose }: { rows: readonly StyleRow[]; inUse: readonly Pick<StyleRow, 'season'>[]; busy: boolean; result: SeasonResult | null; onApply: (ids: string[], season: string | null) => void; onClose: () => void }) {
   const t = useT(NS)

@@ -153,7 +153,7 @@ const OPEN_ITEMS: OpenItemsRead = {
     { invoiceId: id(62), number: 'FT-2026-0331', docType: 'TD01', issueDate: dayAt(-12), dueDate: dayAt(18), dueDateKnown: true, daysLate: 0, total: 248_000, open: 98_000, currency: 'EUR', sdiStatus: 'NOT_DELIVERABLE', pdfFileId: id(12), xmlFileId: id(412), payment: intent('FAILED', 'CARD', 'card_declined'), canPay: true },
     { invoiceId: id(63), number: 'FT-2026-0340', docType: 'TD24', issueDate: dayAt(-2), dueDate: dayAt(28), dueDateKnown: true, daysLate: 0, total: 61_000, open: 61_000, currency: 'EUR', sdiStatus: 'SENT', pdfFileId: id(13), xmlFileId: id(413), payment: null, canPay: true },
   ],
-  deposits: [{ depositRequestId: id(80), orderNumber: 'SO-2026-0045', quoteDocument: 'Q-2026-0051 v1', dueDate: dayAt(5), daysLate: 0, total: 150_000, open: 150_000, currency: 'EUR', payment: null, canPay: true }],
+  deposits: [{ depositRequestId: id(80), orderNumber: '#45' /* owr-s3-11: the customer's own number, never the office series */, quoteDocument: 'Q-2026-0051 v1', dueDate: dayAt(5), daysLate: 0, total: 150_000, open: 150_000, currency: 'EUR', payment: null, canPay: true }],
   byCurrency: [{ currency: 'EUR', open: 433_000, overdue: 124_000 }],
   counts: { invoices: 3, overdue: 1, deposits: 1 },
   card: { available: true, methods: ['CARD', 'SEPA_DEBIT'], provider: 'PAYMENT_FAKE', mode: 'FAKE', reason: null },

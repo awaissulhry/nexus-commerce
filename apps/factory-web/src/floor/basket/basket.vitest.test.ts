@@ -141,9 +141,14 @@ describe('the dock: ONE next action', () => {
     expect(dockOf(input(basketRead(), { designPending: false })).kind).toBe('start')
   })
 
-  it('working: Pause beside Done (Pause only on the own work), Done shows where it goes', () => {
+  it('working: Pause beside Done (a worker: Pause only on the own work), Done shows where it goes', () => {
     expect(dockOf(input(basketRead({ work: { state: 'WORKING', mine: true } })))).toEqual({ kind: 'working', main: 'done', pause: true, held: false, back: null })
     expect(dockOf(input(basketRead({ work: { state: 'WORKING', mine: false } })))).toMatchObject({ kind: 'working', pause: false })
+  })
+
+  it('owr-s5-16 (look W-6; P/fplus.js:134 floorDock): the team leader gets Pause beside Done on a basket another worker holds', () => {
+    expect(dockOf(input(basketRead({ work: { state: 'WORKING', mine: false } }), { leader: true }))).toEqual({ kind: 'working', main: 'done', pause: true, held: false, back: null })
+    expect(dockOf(input(basketRead({ work: { state: 'WORKING', mine: true } }), { leader: true }))).toMatchObject({ kind: 'working', pause: true })
   })
 
   it('Quality: Passed is held until 8 of 8; "Not good: send back" goes to the step before', () => {
