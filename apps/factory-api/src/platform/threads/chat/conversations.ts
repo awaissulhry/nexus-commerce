@@ -49,6 +49,7 @@ import type { PartnerReader } from '../../search/partner/view'
 import { partnerViewOf, viewFits } from '../../search/partner/views'
 import { minePosts } from '../partner/service'
 import { shownFactoryAuthors } from './faces'
+import { deletionsOf } from './deleted' // owr-s1-2 (R18)
 // ---- end owr-s1-1 step 3
 
 /**
@@ -419,7 +420,7 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
   const lastIds = unique(refs.map((ref) => ref.lastMessageId))
   const lastRows = (lastIds.length === 0 ? [] : await client.message.findMany({ where: { id: { in: lastIds } }, select: office ? LAST_OFFICE : LAST_COMMON })) as LastRow[]
   const lastOf = new Map(lastRows.map((row) => [row.id, row] as const))
-  const erased = new Set(lastIds.length === 0 ? [] : (await client.messageErasure.findMany({ where: { messageId: { in: lastIds } }, select: { messageId: true } })).map((row) => row.messageId))
+  const erased = (await deletionsOf(client, { userId: null }, lastIds)).erased // owr-s1-2: THE one read of the deletions
   const firstFileIds = unique(lastRows.map((row) => row.attachmentFileIds[0]))
   const fileRows = firstFileIds.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: firstFileIds } }, select: { id: true, companyId: true, kind: true, originalName: true, priced: true, status: true, visibility: true } })
   const walled = office ? new Set<string>() : await reader.walled(firstFileIds)
