@@ -124,8 +124,21 @@ async function withBasketStep(caller: CommandCaller, body: AssignBody): Promise<
   return { ...body, workOrderOperationId: [...steps][0]! }
 }
 
-/** POST /production/dispatch/assignments. */
-export async function assignOperator(caller: CommandCaller, sent: AssignBody, idempotencyKey?: string) {
+/** The give's audit action (take-back.ts reads it: a give this device made), also when another command gives (owr-s5-15). */
+export const GIVE_ACTION = 'production.assignOperator'
+
+/**
+ * owr-s5-15: a give checked and placed before its command — the body with its basket's step (Give to… naming baskets only), the
+ * site, and the caller's right there (production.dispatch.manage, every customer: knownSite).
+ */
+export interface PreparedAssign {
+  readonly context: DispatchContext
+  readonly site: Awaited<ReturnType<typeof knownSite>>
+  readonly body: AssignBody
+}
+
+/** The checks of a give before its command (POST /production/dispatch/assignments; owr-s5-15: the answer of the locked basket's ask). */
+export async function prepareAssign(caller: CommandCaller, sent: AssignBody): Promise<PreparedAssign> {
   const context = contextOf(caller)
   // owb-fl4: Give to… may name the baskets only.
   const body = await withBasketStep(caller, sent)
@@ -140,64 +153,78 @@ export async function assignOperator(caller: CommandCaller, sent: AssignBody, id
     return (station?.siteId ?? operation?.siteId)!
   })
   const site = await knownSite(caller, context, siteId, PRODUCTION_DISPATCH_MANAGE)
-  // The receipt keeps what was sent (a resend after the basket moved on answers from it).
-  const { result } = await command(caller, { name: 'production.assignOperator', idempotencyKey, input: sent }, async (tools) => {
-    const { tx, now } = tools
-    const decidedBy = assertPersonDecides(tools.context, 'DISPATCH_ASSIGNMENT')
-    const today = businessDate(now, site.timezone)
-    const day = body.date ?? today
-    if (isPastDay(day, today)) refuse(DISPATCH_REFUSALS.PAST_DAY)
-    if ((await scanSubjectFor(tx, site.id)) !== 'WORKER') refuse(DISPATCH_REFUSALS.SITE_NAMES_NO_WORKERS)
-    await lockDay(tx, context.tenantId, site.id, day)
-    const worker = await workerOf(tx, body.workerId)
-    assertNameable(worker, site.id)
-    const station = body.stationId ? await stationOf(tx, body.stationId) : null
-    const operation = body.workOrderOperationId ? await operationOf(tx, body.workOrderOperationId) : null
-    if (operation && !DISPATCHED.includes(operation.workOrder.status)) refuse(DISPATCH_REFUSALS.NOT_RELEASED)
-    if (station) assertStationDoes(station, operation)
-    const rows = await assignmentsOf(tx, site.id, day)
-    const bundleIds = [...(body.bundleIds ?? [])]
-    if (operation) {
-      const opRows = rows.filter((row) => row.workOrderOperationId === operation.id)
-      const flows = await bundleFlows(tx, [operation.workOrderId])
-      const open = flows.bundlesOf(operation.workOrderId).filter((bundle) => !flows.reported(bundle.id, operation.id)).map((bundle) => bundle.id)
-      if (bundleIds.some((id) => !open.includes(id))) refuse(DISPATCH_REFUSALS.BUNDLE_NOT_OPEN)
-      const { placements } = placementsOf(opRows, open)
-      const named = placements.filter((placement) => !placement.whole).flatMap((placement) => [...placement.bundleIds])
-      if (bundleIds.some((id) => named.includes(id))) refuse(DISPATCH_REFUSALS.BUNDLE_TAKEN)
-      if (opRows.some((row) => row.workerId === worker.id && row.stationId === (station?.id ?? null) && sameBundles(row.bundleIds, bundleIds))) refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
-      const whole = placements.find((placement) => placement.whole)
-      if (bundleIds.length === 0 && whole?.stationId && station && whole.stationId !== station.id) refuse(DISPATCH_REFUSALS.WHOLE_ELSEWHERE)
-    } else if (rows.some((row) => row.workOrderOperationId === null && row.stationId === station!.id && row.workerId === worker.id)) {
-      refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
-    }
-    const override = operation ? await checkPerson(tx, worker.id, { workOrderOperationId: operation.id, stationId: station?.id }, body.overrideReason, now) : await checkStation(tx, worker.id, station!.id, rows, body.overrideReason, now)
-    const id = newId()
-    const created = await tx.dispatchAssignment.create({
-      data: {
-        id,
-        siteId: site.id,
-        workDate: dayColumn(day),
-        lineId: station?.lineId ?? null,
-        stationId: station?.id ?? null,
-        workOrderId: operation?.workOrderId ?? null,
-        workOrderOperationId: operation?.id ?? null,
-        bundleIds,
-        workerId: worker.id,
-        employeeId: worker.employeeId,
-        overrideReason: override?.reason ?? null,
-        overrideById: override ? decidedBy : null,
-        note: body.note?.trim() || null,
-        createdAt: now,
-        updatedAt: now,
-        createdById: context.actorId,
-      },
-      select: ASSIGNMENT_SELECT,
-    })
-    tools.audit({ recordType: 'DispatchAssignment', recordId: id, companyId: site.companyId, siteId: site.id, after: { workDate: day, stationId: created.stationId, workOrderOperationId: created.workOrderOperationId, bundleIds, workerId: worker.id, override: override ? { codes: override.codes } : null }, ...(override ? { reason: override.reason } : {}) })
-    emitChange(tools, site, day, 'ASSIGNED', [created], { workOrderId: created.workOrderId, workOrderOperationId: created.workOrderOperationId })
-    return { assignment: assignmentView(created), overridden: override !== null }
+  return { context, site, body }
+}
+
+/**
+ * The give inside a command (owr-s5-15: Give to…'s command body as it was, so the answer of the locked basket's ask writes exactly the
+ * same rows): a person decides, the site's day locked, the rules and THE person check, the assignment, its audit row (GIVE_ACTION) and
+ * dispatch.assignment_changed.
+ */
+export async function assignInCommand(tools: CommandTools, prepared: PreparedAssign): Promise<{ readonly assignment: ReturnType<typeof assignmentView>; readonly overridden: boolean }> {
+  const { tx, now } = tools
+  const { context, site, body } = prepared
+  const decidedBy = assertPersonDecides(tools.context, 'DISPATCH_ASSIGNMENT')
+  const today = businessDate(now, site.timezone)
+  const day = body.date ?? today
+  if (isPastDay(day, today)) refuse(DISPATCH_REFUSALS.PAST_DAY)
+  if ((await scanSubjectFor(tx, site.id)) !== 'WORKER') refuse(DISPATCH_REFUSALS.SITE_NAMES_NO_WORKERS)
+  await lockDay(tx, context.tenantId, site.id, day)
+  const worker = await workerOf(tx, body.workerId)
+  assertNameable(worker, site.id)
+  const station = body.stationId ? await stationOf(tx, body.stationId) : null
+  const operation = body.workOrderOperationId ? await operationOf(tx, body.workOrderOperationId) : null
+  if (operation && !DISPATCHED.includes(operation.workOrder.status)) refuse(DISPATCH_REFUSALS.NOT_RELEASED)
+  if (station) assertStationDoes(station, operation)
+  const rows = await assignmentsOf(tx, site.id, day)
+  const bundleIds = [...(body.bundleIds ?? [])]
+  if (operation) {
+    const opRows = rows.filter((row) => row.workOrderOperationId === operation.id)
+    const flows = await bundleFlows(tx, [operation.workOrderId])
+    const open = flows.bundlesOf(operation.workOrderId).filter((bundle) => !flows.reported(bundle.id, operation.id)).map((bundle) => bundle.id)
+    if (bundleIds.some((id) => !open.includes(id))) refuse(DISPATCH_REFUSALS.BUNDLE_NOT_OPEN)
+    const { placements } = placementsOf(opRows, open)
+    const named = placements.filter((placement) => !placement.whole).flatMap((placement) => [...placement.bundleIds])
+    if (bundleIds.some((id) => named.includes(id))) refuse(DISPATCH_REFUSALS.BUNDLE_TAKEN)
+    if (opRows.some((row) => row.workerId === worker.id && row.stationId === (station?.id ?? null) && sameBundles(row.bundleIds, bundleIds))) refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
+    const whole = placements.find((placement) => placement.whole)
+    if (bundleIds.length === 0 && whole?.stationId && station && whole.stationId !== station.id) refuse(DISPATCH_REFUSALS.WHOLE_ELSEWHERE)
+  } else if (rows.some((row) => row.workOrderOperationId === null && row.stationId === station!.id && row.workerId === worker.id)) {
+    refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
+  }
+  const override = operation ? await checkPerson(tx, worker.id, { workOrderOperationId: operation.id, stationId: station?.id }, body.overrideReason, now) : await checkStation(tx, worker.id, station!.id, rows, body.overrideReason, now)
+  const id = newId()
+  const created = await tx.dispatchAssignment.create({
+    data: {
+      id,
+      siteId: site.id,
+      workDate: dayColumn(day),
+      lineId: station?.lineId ?? null,
+      stationId: station?.id ?? null,
+      workOrderId: operation?.workOrderId ?? null,
+      workOrderOperationId: operation?.id ?? null,
+      bundleIds,
+      workerId: worker.id,
+      employeeId: worker.employeeId,
+      overrideReason: override?.reason ?? null,
+      overrideById: override ? decidedBy : null,
+      note: body.note?.trim() || null,
+      createdAt: now,
+      updatedAt: now,
+      createdById: context.actorId,
+    },
+    select: ASSIGNMENT_SELECT,
   })
+  tools.audit({ action: GIVE_ACTION, recordType: 'DispatchAssignment', recordId: id, companyId: site.companyId, siteId: site.id, after: { workDate: day, stationId: created.stationId, workOrderOperationId: created.workOrderOperationId, bundleIds, workerId: worker.id, override: override ? { codes: override.codes } : null }, ...(override ? { reason: override.reason } : {}) })
+  emitChange(tools, site, day, 'ASSIGNED', [created], { workOrderId: created.workOrderId, workOrderOperationId: created.workOrderOperationId })
+  return { assignment: assignmentView(created), overridden: override !== null }
+}
+
+/** POST /production/dispatch/assignments. */
+export async function assignOperator(caller: CommandCaller, sent: AssignBody, idempotencyKey?: string) {
+  const prepared = await prepareAssign(caller, sent)
+  // The receipt keeps what was sent (a resend after the basket moved on answers from it).
+  const { result } = await command(caller, { name: GIVE_ACTION, idempotencyKey, input: sent }, async (tools) => assignInCommand(tools, prepared))
   return result
 }
 

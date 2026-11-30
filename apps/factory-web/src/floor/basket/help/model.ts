@@ -20,7 +20,18 @@ import type { CallFlag, CallTypeRow, DepartmentPicked, HelpRead, Raised } from '
 export const PROBLEM_CODES = ['MATERIAL', 'DAMAGED', 'UNCLEAR', 'MACHINE', 'PAPER'] as const
 export type ProblemCode = (typeof PROBLEM_CODES)[number]
 
-export const ASK_CODES = ['ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER'] as const
+/** The Ask window's five needs, in the design's order (P/core.js ASKS_F without the hidden one): the window's tiles. */
+export const WINDOW_ASK_CODES = ['ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER'] as const
+
+/**
+ * owr-s5-15 (P/core.js:388 ASKS_F `access`, hide:true; P/floor.js:53): the locked basket's ONE-TAP ask "Let me work on this basket"
+ * (factory-domain signals ACCESS_ASK_CODE). An ask the team leader answers (its card and For you name it), never a tile of the Ask
+ * window (WINDOW_ASK_CODES); Answered only, no "I take it" (askTakesIt): the answer gives the basket to the one who asked.
+ */
+export const ACCESS_ASK = 'ASK_ACCESS' as const
+
+/** Every ask a basket's card or For you names: the window's five and the locked basket's one-tap ask. */
+export const ASK_CODES = [...WINDOW_ASK_CODES, ACCESS_ASK] as const
 export type AskCode = (typeof ASK_CODES)[number]
 
 /** "Something else (voice)": the ask that records a voice note before it goes. */
@@ -28,6 +39,10 @@ export const VOICE_ASK: AskCode = 'ASK_OTHER'
 
 export const isProblemCode = (code: string): code is ProblemCode => (PROBLEM_CODES as readonly string[]).includes(code)
 export const isAskCode = (code: string): code is AskCode => (ASK_CODES as readonly string[]).includes(code)
+/** owr-s5-15: the locked basket's one-tap ask. */
+export const isAccessAsk = (code: string): boolean => code === ACCESS_ASK
+/** owr-s5-15 (P/fsteps.js:138 fAskCards: `a.kind !== 'access'`): "I take it" stands on every ask that waits but the locked basket's. */
+export const askTakesIt = (code: string): boolean => !isAccessAsk(code)
 
 export type AskTo = 'DESIGNER' | 'TEAM_LEADER'
 
@@ -35,8 +50,15 @@ export type AskTo = 'DESIGNER' | 'TEAM_LEADER'
  *  the DS set), the team leader purple; the Ask window's whom tiles carry it as their tone class (its solid step: lib/dept-solid). */
 export const ASK_TO_TONE: Readonly<Record<AskTo, 'violet' | 'purple'>> = { DESIGNER: 'violet', TEAM_LEADER: 'purple' }
 
-/** Who answers an ask, fixed by its code (settle 5): logo, patch and an unclear design → the designer; the rest → the team leader. */
-export function askTo(code: AskCode): AskTo {
+/**
+ * Who answers an ask. owr-s5-15 (lead 14's yes, W-19 (2); P help window: the five needs under BOTH Designer and Team leader): the person
+ * the worker PICKED (`chosen`, the call's `to` / the window's whom) wins; none → by its code (settle 5): logo, patch and an unclear
+ * design → the designer; the rest → the team leader. The locked basket's one-tap ask: always the team leader (factory-domain signals
+ * askTo says the same).
+ */
+export function askTo(code: AskCode, chosen?: AskTo | null): AskTo {
+  if (code === ACCESS_ASK) return 'TEAM_LEADER'
+  if (chosen) return chosen
   switch (code) {
     case 'ASK_LOGO':
     case 'ASK_PATCH':
@@ -51,6 +73,14 @@ export function askTo(code: AskCode): AskTo {
 export interface HelpTile<C extends string> {
   readonly code: C
   readonly typeId: string
+}
+
+/**
+ * owr-s5-15 (lead 14's yes, W-19 (2); P help window): the Ask window's tiles under the person picked — ALL its needs (never only the
+ * ones that person answers by the code), each going to that person (the send names them: HelpWindow.tsx raisePayload).
+ */
+export function askTilesFor<C extends string>(tiles: readonly HelpTile<C>[], whom: AskTo): (HelpTile<C> & { readonly to: AskTo })[] {
+  return tiles.filter((tile) => isAskCode(tile.code)).map((tile) => ({ ...tile, to: whom }))
 }
 
 /** The tiles of one group: the site's active types of these codes, in the codes' order (never a code the site lacks). */

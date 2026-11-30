@@ -30,7 +30,8 @@
       "ASK_PATCH": "Patch missing",
       "ASK_TO_PATCH": "Send it to the patch team",
       "ASK_UNCLEAR": "Design not clear",
-      "ASK_OTHER": "Something else (voice)"
+      "ASK_OTHER": "Something else (voice)",
+      "ASK_ACCESS": "Let me work on this basket"
     },
     "to": {
       "DESIGNER": "Designer",

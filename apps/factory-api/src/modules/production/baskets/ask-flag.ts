@@ -1,4 +1,4 @@
-import { floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
+import { askTo, floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import type { CallRow } from './store'
 
 /**
@@ -10,9 +10,12 @@ import type { CallRow } from './store'
 
 const IN_CALLS: readonly string[] = ['SENT', 'SEEN', 'ON_THE_WAY']
 
-/** A call as the page's flag shows it: its id, code, state, minutes since it was told, escalated, the place on the picture. */
+/**
+ * A call as the page's flag shows it: its id, code, state, minutes since it was told, escalated, the place on the picture. owr-s5-15
+ * (W-19 (2)): `to` — who answers an ask: the person the worker picked (HelpCall.askTo), else by the code; null for a problem.
+ */
 export function flagOf(call: CallRow, now: Date) {
-  return { callId: call.id, typeCode: call.typeCode, state: call.status, minutes: minutesOpen(call.sentAt, now), escalated: call.escalatedAt !== null, spot: call.spot }
+  return { callId: call.id, typeCode: call.typeCode, state: call.status, minutes: minutesOpen(call.sentAt, now), escalated: call.escalatedAt !== null, spot: call.spot, to: askTo(call.typeCode, call.askTo) }
 }
 
 /** The ask the page shows: the open one, else the newest answered one; null: none. */
