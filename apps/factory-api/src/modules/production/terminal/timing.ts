@@ -2,6 +2,7 @@ import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/error
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { parseScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
+import { NO_REASON_PAUSE } from '@nexus/factory-domain/production/events'
 import { believedTime } from '@nexus/factory-domain/production/offstandard/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { clientIdReusedRefusal, reportDecision, scansReadyRefusal, standingScans, subjectRefusal, unknownBundleRefusal, type ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
@@ -64,7 +65,8 @@ import { employeesOf, openCandidates, readByClient, readMembers, readOperationRo
  *              told, a STRICT skill hold needs a team leader's override (PIN and a reason: POST …/start/override), an
  *              authorisation hold is never lifted. A team (MES-094) names the tablet's crew members asked.
  *   PAUSE      the subject's running work on the bundle, with an active code of the PAUSE reason list (a note when the
- *              code asks one); never refused by a hold (stopping the clock always works).
+ *              code asks one), or with no code (owr-s5-10: the basket page's one tap; the server writes NO_REASON_PAUSE);
+ *              never refused by a hold (stopping the clock always works).
  *   RESUME     the subject's paused work (after a clock-out too, on any tablet of the site); the team carries on while
  *              its people are still in the tablet's crew, or the crew members asked anew.
  *   HAND_BACK  the subject's open work given back unfinished: the time is kept; anyone may start it again.
@@ -90,7 +92,7 @@ export interface TimingInput extends BundleRef {
   readonly kindReason?: string | undefined
   /** START, RESUME, PARTIAL: a team's members, people of the tablet's crew (the one signed in is added). */
   readonly memberIds?: readonly string[] | undefined
-  /** PAUSE: a code of the PAUSE reason list, and a note when the code asks one. */
+  /** PAUSE: a code of the PAUSE reason list, and a note when the code asks one; none: no reason given (owr-s5-10, NO_REASON_PAUSE). */
   readonly reasonCode?: string | undefined
   readonly note?: string | undefined
   /** PARTIAL: the pieces done so far. */
@@ -422,11 +424,13 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
     if (tooMany) refuseTiming(tooMany)
   }
 
-  // PAUSE: an active code of the PAUSE list (MES-088), with a note when the code asks one.
-  const note = input.note?.trim() || null
-  if (action === 'PAUSE') {
-    const code = (input.reasonCode ?? '').trim()
-    const wrong = pauseReasonRefusal(code, code ? await reasonFor(tx, 'PAUSE', code) : null, note)
+  // PAUSE: an active code of the PAUSE list (MES-088), with a note when the code asks one. owr-s5-10 (lead 14's decision C): no code
+  // is the basket page's one-tap Pause (design core.js:574): the server writes NO_REASON_PAUSE, with no note; a code sent is judged
+  // exactly as before (a wrong one is still refused).
+  const pauseCode = action === 'PAUSE' ? input.reasonCode?.trim() || null : null
+  const note = pauseCode === null ? null : input.note?.trim() || null
+  if (pauseCode !== null) {
+    const wrong = pauseReasonRefusal(pauseCode, await reasonFor(tx, 'PAUSE', pauseCode), note)
     if (wrong) refuseTiming(wrong)
   }
 
@@ -484,7 +488,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
       bundleId: locked.bundle.id,
       kind: action,
       goodQuantity: pieces,
-      pauseReasonCode: action === 'PAUSE' ? input.reasonCode!.trim() : null,
+      pauseReasonCode: action === 'PAUSE' ? (pauseCode ?? NO_REASON_PAUSE) : null,
       reason: action === 'PAUSE' ? note : otherKind ? input.kindReason!.trim() : null,
       workerId: named.workerId,
       stationId: named.stationId,

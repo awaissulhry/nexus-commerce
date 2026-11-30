@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Plus, ShieldCheck, TriangleAlert, WifiOff } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, FilterChip, Input, Kbd, Pill, Radio, Select } from '@nexus/ui/primitives'
-import { PLACEMENT_LIMITS, POCKET_STANDARD, PROTECTOR_LEVELS, PROTECTOR_POCKETS, type ProtectorLevel, type ProtectorPocket } from '@nexus/factory-domain/product/protectors/rules'
+import { PLACEMENT_LIMITS, POCKET_STANDARD, PROTECTOR_LEVELS, PROTECTOR_POCKETS, zonesOf, type ProtectorLevel, type ProtectorPocket } from '@nexus/factory-domain/product/protectors/rules'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
@@ -20,8 +20,10 @@ import '../protectors.css'
  * section kit's head (shield, count of zones, "2 of 3 zones have a protector.") and ONE row per pocket: its name (it opens the
  * placement: protector, standard, sizes, where it sits), the protector and its sizes in small words, and Level 2 │ Level 1 │ None. On
  * a draft a level chip changes the placement's level, places the pocket's first protector of the BOM at that level, or (None) takes
- * the placement out after one question; a frozen revision says the level as a chip. What the BOM and the certificates do not agree on
- * is said above the rows, never blocking. A product that is not protective clothing and has none shows no section (the prototype).
+ * the placement out after one question; a frozen revision says the level as a flag (None too). owr-s4-6 (C7; prototype PROT_ZONES):
+ * the zones are the KIND's (a suit five, a jacket three, trousers two; domain KIND_ZONES) and any other pocket that holds a placement —
+ * nothing hidden, no row for a pocket the kind does not use. What the BOM and the certificates do not agree on is said above the rows,
+ * never blocking. A product with no zone of its kind and none placed, or not protective clothing with none placed, shows no section.
  * It draws the view model and fetches nothing (use-protectors.ts loads it).
  */
 export function ProtectorsSection({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: ProtectorsActions }) {
@@ -79,12 +81,13 @@ function Zones({ style, view, protectors, canManage, recordBusy, actions }: { st
   })
 
   const rows = [...view.placements].sort((a, b) => a.seq - b.seq)
-  const used = PROTECTOR_POCKETS.filter((pocket) => rows.some((row) => row.pocket === pocket))
-  const empty = editable ? PROTECTOR_POCKETS.filter((pocket) => !used.includes(pocket)) : []
-  const zones = used.length + empty.length
-  // The prototype draws no Protectors for a product that is not protective clothing: none placed, nothing to look at, and no PPE
-  // category or nothing to change → no section. A finding (a protector of the BOM no pocket places) always shows it.
-  if (rows.length === 0 && view.findings.length === 0 && (style.ppeCategory === 'NOT_PPE' || !editable)) return <ProtectorDialogs view={view} protectors={protectors} editable={editable} busy={busy} actions={actions} />
+  // owr-s4-6 (C7): the kind's zones in the design's order, then any other pocket with a placement.
+  const shown = zonesOf(style.productType, rows.map((row) => row.pocket))
+  const used = shown.filter((pocket) => rows.some((row) => row.pocket === pocket))
+  const zones = shown.length
+  // The prototype draws no Protectors for a product that is not protective clothing (no zone of its kind): none placed and nothing to
+  // look at → no section. A finding (a protector of the BOM no pocket places) always shows it.
+  if (rows.length === 0 && view.findings.length === 0 && (zones === 0 || style.ppeCategory === 'NOT_PPE')) return <ProtectorDialogs view={view} protectors={protectors} editable={editable} busy={busy} actions={actions} />
   const range = view.style.sizes
   const waiting = Object.values(protectors.marks).filter((entry) => entry.state === 'waiting').length
   const place = (pocket: ProtectorPocket, level: ProtectorLevel) => {
@@ -159,56 +162,67 @@ function Zones({ style, view, protectors, canManage, recordBusy, actions }: { st
         </ul>
       ) : null}
       <div className="fw-ptc-zones">
-        {rows.map((row) => {
-          const pocket = t(`protectors.pocket.${row.pocket}`)
-          const level = String(shownValue(row, 'level', protectors.marks)) as ProtectorLevel
-          const mark = protectors.marks[markKey(row.id, 'level')]
-          const sizes = sizesText(row.sizes, range)
-          return (
-            <div key={row.id} className="fw-ptc-zone">
-              <span className="fw-ptc-zone-name">
-                <button type="button" className="fw-ptc-open" onClick={() => actions?.onDialog?.({ kind: 'placement', placementId: row.id })} title={t('protectors.keys.open')}>
-                  {pocket}
-                </button>
-                <small>
-                  {row.protector.code} · {t(sizes.key, sizes.params)}
-                </small>
-                {mark?.state === 'refused' ? <small className="fw-ptc-refused-words">{t(mark.problem ?? 'protectors.problem.write')}</small> : null}
-              </span>
-              {editable ? (
-                <span className="fw-pd-chips" role="group" aria-label={chipsLabel(row.pocket)}>
-                  {(['2', '1'] as const).map((next) => (
-                    <FilterChip key={next} pressed={level === next} disabled={busy} onClick={() => (level === next ? undefined : actions?.onCell?.(row, 'level', next))}>
-                      {t('protectors.level', { level: next })}
-                    </FilterChip>
-                  ))}
-                  <FilterChip pressed={false} disabled={busy} onClick={() => actions?.onDialog?.({ kind: 'remove', ids: [row.id] })}>
-                    {t('protectors.zone.none')}
-                  </FilterChip>
+        {shown.flatMap((zone) => {
+          const placed = rows.filter((row) => row.pocket === zone)
+          if (placed.length === 0) {
+            return [
+              <div key={zone} className="fw-ptc-zone">
+                <span className="fw-ptc-zone-name">
+                  <b>{t(`protectors.zoneName.${zone}`)}</b>
                 </span>
-              ) : (
-                <Pill tone={level === '2' ? 'success' : 'info'}>{t('protectors.level', { level })}</Pill>
-              )}
-            </div>
-          )
+                {editable ? (
+                  <span className="fw-pd-chips" role="group" aria-label={chipsLabel(zone)}>
+                    {(['2', '1'] as const).map((next) => (
+                      <FilterChip key={next} pressed={false} disabled={addHeld !== null} title={addHeld ?? undefined} onClick={() => place(zone, next)}>
+                        {t('protectors.level', { level: next })}
+                      </FilterChip>
+                    ))}
+                    <FilterChip pressed disabled={addHeld !== null} title={addHeld ?? undefined}>
+                      {t('protectors.zone.none')}
+                    </FilterChip>
+                  </span>
+                ) : (
+                  // owr-s4-6 (C7): a frozen revision flags an empty zone "None" (the prototype's slate flag).
+                  <Pill tone="neutral">{t('protectors.zone.none')}</Pill>
+                )}
+              </div>,
+            ]
+          }
+          return placed.map((row) => {
+            // owr-s4-6 (C7): the zone's name as the design says it ("Shoulders"); the dialog keeps the pocket's ("Shoulder").
+            const pocket = t(`protectors.zoneName.${row.pocket}`)
+            const level = String(shownValue(row, 'level', protectors.marks)) as ProtectorLevel
+            const mark = protectors.marks[markKey(row.id, 'level')]
+            const sizes = sizesText(row.sizes, range)
+            return (
+              <div key={row.id} className="fw-ptc-zone">
+                <span className="fw-ptc-zone-name">
+                  <button type="button" className="fw-ptc-open" onClick={() => actions?.onDialog?.({ kind: 'placement', placementId: row.id })} title={t('protectors.keys.open')}>
+                    {pocket}
+                  </button>
+                  <small>
+                    {row.protector.code} · {t(sizes.key, sizes.params)}
+                  </small>
+                  {mark?.state === 'refused' ? <small className="fw-ptc-refused-words">{t(mark.problem ?? 'protectors.problem.write')}</small> : null}
+                </span>
+                {editable ? (
+                  <span className="fw-pd-chips" role="group" aria-label={chipsLabel(row.pocket)}>
+                    {(['2', '1'] as const).map((next) => (
+                      <FilterChip key={next} pressed={level === next} disabled={busy} onClick={() => (level === next ? undefined : actions?.onCell?.(row, 'level', next))}>
+                        {t('protectors.level', { level: next })}
+                      </FilterChip>
+                    ))}
+                    <FilterChip pressed={false} disabled={busy} onClick={() => actions?.onDialog?.({ kind: 'remove', ids: [row.id] })}>
+                      {t('protectors.zone.none')}
+                    </FilterChip>
+                  </span>
+                ) : (
+                  <Pill tone={level === '2' ? 'success' : 'info'}>{t('protectors.level', { level })}</Pill>
+                )}
+              </div>
+            )
+          })
         })}
-        {empty.map((pocket) => (
-          <div key={pocket} className="fw-ptc-zone">
-            <span className="fw-ptc-zone-name">
-              <b>{t(`protectors.pocket.${pocket}`)}</b>
-            </span>
-            <span className="fw-pd-chips" role="group" aria-label={chipsLabel(pocket)}>
-              {(['2', '1'] as const).map((next) => (
-                <FilterChip key={next} pressed={false} disabled={addHeld !== null} title={addHeld ?? undefined} onClick={() => place(pocket, next)}>
-                  {t('protectors.level', { level: next })}
-                </FilterChip>
-              ))}
-              <FilterChip pressed disabled={addHeld !== null} title={addHeld ?? undefined}>
-                {t('protectors.zone.none')}
-              </FilterChip>
-            </span>
-          </div>
-        ))}
       </div>
       <ProtectorDialogs view={view} protectors={protectors} editable={editable} busy={busy} actions={actions} />
     </Section>

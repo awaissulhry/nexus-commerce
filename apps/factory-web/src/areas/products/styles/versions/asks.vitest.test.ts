@@ -66,6 +66,20 @@ describe('step 3 — the asks as rows', () => {
     expect(askedCountOf(demoAsks({ part: { status: 'ready', value: { rows: ASK_ROWS.filter((row) => row.status === 'ACCEPTED'), complete: true } } }))).toBeNull()
     expect(askedCountOf(undefined)).toBeNull()
   })
+  // owr-s4-6 (follow-up of owr-s4-8; prototype prodTabs): the count stands in the tab strip after "Versions & changes", the hint "A change
+  // is asked" on the tab's name; the DS tab count has no tone (owr-b-7 toned the sub-sidebar count only) — neutral, said in the PR.
+  it('the tab strip: Versions & changes carries the count of open asks and its hint; no other tab has a count', () => {
+    const strip = (html: string) => html.slice(html.indexOf('nds-tabs'), html.indexOf('</nav>', html.indexOf('nds-tabs')))
+    const html = renderView(StyleDesign, owner(), 'en')
+    const tabs = strip(html)
+    expect(tabs.match(/class="nds-tab-count"/g)?.length).toBe(1)
+    expect(tabs).toContain('title="A change is asked"')
+    expect(textOf(tabs)).toContain('Versions & changes 4')
+    expect(strip(renderView(StyleDesign, owner(), 'it'))).toContain('title="È chiesta una modifica"')
+    const none = strip(renderView(StyleDesign, recordModel('owner', { tab: 'versions', versions: demoVersions(), asks: demoAsks({ part: { status: 'ready', value: { rows: [], complete: true } } }) }), 'en'))
+    expect(none).not.toContain('nds-tab-count')
+    expect(none).not.toContain('A change is asked')
+  })
 })
 
 describe('step 3 — asking: one field, the reason (S4 lead), the API’s own contract', () => {
@@ -113,7 +127,12 @@ describe('step 3 — the face on the page', () => {
     expect(asks).toContain('fw-sec-tone-yellow')
     for (const words of ['Changes asked', 'A wider collar', 'Open', 'Done', 'Mark as done', 'What must change?', 'Ask for the change']) expect(textOf(asks)).toContain(words)
     expect(asks).toContain('placeholder="For example: a wider collar"')
-    expect(asks).toContain('maxlength="200"')
+    // owr-s4-6 (fix of this pin): the DS Input passes maxLength through (packages/ui Input `...rest`); React writes the prop under its
+    // own name (`maxLength`, react-dom server aliases only a few). The model refuses the 201st character too (ASK_MAX = 200).
+    expect(asks).toContain('maxLength="200"')
+    expect(ASK_MAX).toBe(200)
+    expect(askProblemOf('x'.repeat(201))).toBe('versions.asks.long')
+    expect(askProblemOf('x'.repeat(200))).toBeNull()
     // Four eyes: one's own ask is held with why; a colleague's is not.
     expect(asks).toContain('You asked for this change: another person marks it as done (four eyes).')
     expect(html.indexOf('id="pd-vr-asks"')).toBeLessThan(html.indexOf('id="pd-vr-more"'))

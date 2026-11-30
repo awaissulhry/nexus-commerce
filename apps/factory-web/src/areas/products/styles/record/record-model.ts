@@ -11,6 +11,7 @@ import type {
   CostDiffView,
   CostSheetView,
   LabelTemplateRow,
+  LeathersView,
   MaterialRow,
   MaterialView,
   ProductRow,
@@ -182,8 +183,11 @@ export interface StyleRecordViewModel {
   rangeDraft?: { sizeScaleId: string; sizes: string[]; baseSize: string | null }
   /** Design cases: a BOM line already chosen in the add dialog. */
   lineDraft?: { material: MaterialView }
-  /** owb-pd-lm15 (A6, prototype "Main material"): the leathers of the materials library, the chips the main material is picked from; absent: not read. */
-  leathers?: Part<readonly MaterialRow[]>
+  /**
+   * owr-s4-6 (C9; prototype mat.js:49 "Main material"): the product's leathers (GET …/leathers: the ones the customer can pick, the main one
+   * first, and the library's choices — the chips); absent: not read.
+   */
+  leathers?: Part<LeathersView>
   // ---- owb-pd4 (steps 4.2–4.4; owb-pd-server § Shape pd1) ----
   /** "How it is made": the route of the revision as departments, no minutes (GET style's routeSummary); null: none yet, or an API before pd1. */
   routeSummary?: RouteSummaryStep[] | null
@@ -273,4 +277,12 @@ export interface StyleRecordActions {
   asks?: AsksActions
   /** owb-pd4: read the open orders (Where it is used, the riders' sheets) again after a failed read. */
   onRetryOrders?: () => void
+  /** owr-s4-6 (C4): "Product sheet (PDF)" / "Download the sheet" — the API's PDF of the revision in view, saved at once. */
+  onSheet?: () => void
+  /** owr-s4-6 (C9): the product's leathers, all at once (a chip pressed adds one, a pressed one takes it out; the main one stays). */
+  onLeathers?: (itemIds: readonly string[]) => Promise<boolean>
+  /** owr-s4-6 (C6): the material's own wait in days, typed in the Materials row (null clears it) — for every product. */
+  onMaterialWait?: (material: { id: string; version: number }, days: number | null) => Promise<boolean>
+  /** owr-s4-6 (C6): the material's price per unit, typed in the Materials row — for every product. */
+  onMaterialCost?: (material: { id: string; version: number }, standardCost: string) => Promise<boolean>
 }
