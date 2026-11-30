@@ -34,7 +34,7 @@ export const linesReaderOf = (can: OrderAbilities): LinesReader => ({ writes: ca
 /** Ready by is a column only when some goods line has its own date (adaptive: no "As the order" noise). */
 export const ownDatesOf = (order: Pick<Order, 'lines' | 'promiseDate'>): boolean => goodsLines(order).some((line) => line.promiseDate !== null && line.promiseDate !== order.promiseDate)
 
-export type ColumnKey = 'colour' | 'size' | 'sizes' | 'pieces' | 'unitPrice' | 'lineTotal' | 'readyBy' | 'more'
+export type ColumnKey = 'colour' | 'size' | 'sizes' | 'pieces' | 'material' | 'unitPrice' | 'lineTotal' | 'readyBy' | 'more'
 export interface Column {
   readonly key: ColumnKey
   /** A size column's size. */
@@ -42,11 +42,12 @@ export interface Column {
 }
 
 /** The columns of a style's table, in order (Colour | sizes | Pieces | Unit price | Line total | Ready by | ⋯). "Add a size" sits under the table (OL fix 3). */
-export function columnsOf(reader: LinesReader, sizes: readonly string[], readyBy: boolean, /** owr-s2-4 step 3 (O10): ONE Sizes cell instead of a column per size. */ oneSizes = false): Column[] {
+export function columnsOf(reader: LinesReader, sizes: readonly string[], readyBy: boolean, /** owr-s2-4 step 3 (O10): ONE Sizes cell instead of a column per size. */ oneSizes = false, /** owr-s2-16b (prototype rec.js:378): the line's Material after Pieces. */ material = false): Column[] {
   return [
     { key: 'colour' },
     ...(oneSizes ? [{ key: 'sizes' as const }] : sizes.map((size) => ({ key: 'size' as const, size }))),
     { key: 'pieces' },
+    ...(material ? [{ key: 'material' as const }] : []),
     ...(reader.prices ? [{ key: 'unitPrice' as const }, { key: 'lineTotal' as const }] : []),
     ...(readyBy ? [{ key: 'readyBy' as const }] : []),
     ...(reader.moves ? [{ key: 'more' as const }] : []),
@@ -60,6 +61,8 @@ export type CardRow =
   | { readonly kind: 'new'; readonly key: string; readonly row: NewLine }
 
 export interface StyleCardModel {
+  /** owr-s2-16b: the card's own key — its style, and with `byMaterial` its lines' material too (one style may make two cards). */
+  readonly key: string
   readonly styleId: string
   readonly code: string
   readonly name: string
@@ -71,6 +74,12 @@ export interface StyleCardModel {
   readonly leaves: boolean
   /** A new style (no saved line yet). */
   readonly fresh: boolean
+  /**
+   * owr-s2-16b (prototype rec.js linesTab: one card per product and leather, its head "Race suit · [Kangaroo] · 3 pieces"): the material of
+   * the card's saved lines (with `byMaterial` they share one); null: not decided yet (the read's null); undefined: not read (an older
+   * answer) or no saved line.
+   */
+  readonly material?: { readonly valueId: string; readonly name: string } | null
 }
 
 /** The sizes of a card: its lines' own, the new rows', "+ Size" ones; in the style's range order when the style was read. */
@@ -93,6 +102,8 @@ function sizesOfCard(lines: readonly OrderLine[], added: readonly NewLine[], ext
 
 /** One card per style (the order's sequence), its rows (new rows last), a new style's card at the end. */
 interface CardSoFar {
+  key: string
+  material?: StyleCardModel['material']
   styleId: string
   code: string
   name: string
@@ -101,17 +112,20 @@ interface CardSoFar {
   added: NewLine[]
 }
 
-export function styleCardsOf(order: Pick<Order, 'lines'>, draft: LinesDraft, styles: Readonly<Record<string, StyleDetail | null | undefined>> = {}): StyleCardModel[] {
+export function styleCardsOf(order: Pick<Order, 'lines'>, draft: LinesDraft, styles: Readonly<Record<string, StyleDetail | null | undefined>> = {}, /** owr-s2-16b (prototype rec.js linesTab groups by product AND leather): one card per style and material. */ options: { readonly byMaterial?: boolean } = {}): StyleCardModel[] {
   const cards = new Map<string, CardSoFar>()
+  const keyOf = (styleId: string, material: OrderLine['material']) => (options.byMaterial && material !== undefined ? `${styleId}|${material?.valueId ?? ''}` : styleId)
   for (const line of goodsLines(order)) {
-    const card: CardSoFar = cards.get(line.styleId) ?? { styleId: line.styleId, code: line.style?.code ?? '—', name: line.style?.name ?? '', revision: line.styleRevision, lines: [], added: [] }
+    const key = keyOf(line.styleId, line.material)
+    const card: CardSoFar = cards.get(key) ?? { key, styleId: line.styleId, code: line.style?.code ?? '—', name: line.style?.name ?? '', revision: line.styleRevision, lines: [], added: [], ...(line.material !== undefined ? { material: line.material } : {}) }
     card.lines.push(line)
-    cards.set(line.styleId, card)
+    cards.set(key, card)
   }
   for (const row of draft.added) {
-    const card: CardSoFar = cards.get(row.styleId) ?? { styleId: row.styleId, code: row.style.code, name: row.style.name, revision: null, lines: [], added: [] }
+    // A new colour has no material yet: it joins the first card of its style (a new style: a card of its own).
+    const card: CardSoFar = [...cards.values()].find((entry) => entry.styleId === row.styleId) ?? { key: row.styleId, styleId: row.styleId, code: row.style.code, name: row.style.name, revision: null, lines: [], added: [] }
     card.added.push(row)
-    cards.set(row.styleId, card)
+    cards.set(card.key, card)
   }
   return [...cards.values()].map((card) => {
     const rows: CardRow[] = [
@@ -119,8 +133,20 @@ export function styleCardsOf(order: Pick<Order, 'lines'>, draft: LinesDraft, sty
       ...card.added.map((row) => ({ kind: 'new' as const, key: row.key, row })),
     ]
     const leaves = card.lines.length > 0 && rows.every((row) => row.kind === 'line' && row.removed)
-    return { styleId: card.styleId, code: card.code, name: card.name, revision: card.revision, rows, sizes: sizesOfCard(card.lines, card.added, draft.sizes[card.styleId] ?? [], styles[card.styleId]), leaves, fresh: card.lines.length === 0 }
+    return { key: card.key, styleId: card.styleId, code: card.code, name: card.name, revision: card.revision, rows, sizes: sizesOfCard(card.lines, card.added, draft.sizes[card.styleId] ?? [], styles[card.styleId]), leaves, fresh: card.lines.length === 0, ...(card.material !== undefined ? { material: card.material } : {}) }
   })
+}
+
+/** owr-s2-16b (prototype rec.js:118 Order facts › Material, leatherWord): each goods line's material once, in the lines' order; null = a
+ * line whose material is not decided yet (the read's null). Lines of an older answer (no `material`) are left out. */
+export function orderMaterialsOf(order: Pick<Order, 'lines'>): (string | null)[] {
+  const out: (string | null)[] = []
+  for (const line of goodsLines(order)) {
+    if (line.material === undefined) continue
+    const name = line.material?.name ?? null
+    if (!out.includes(name)) out.push(name)
+  }
+  return out
 }
 
 /** "Pattern v3 · approved" / "not approved yet" / chosen by production. */

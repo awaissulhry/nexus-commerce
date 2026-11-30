@@ -260,7 +260,8 @@
       "unavailable": "The factory can't be reached. Try again in a moment.",
       "forbidden": "Not in your role.",
       "notFound": "It is not there any more.",
-      "invalid": "The request was refused as it is."
+      "invalid": "The request was refused as it is.",
+      "noColourway": "This product has no colourway yet: add one on Overview & variants."
     },
     "write": {
       "unavailable": "Not saved: the factory can't be reached. Try again in a moment.",

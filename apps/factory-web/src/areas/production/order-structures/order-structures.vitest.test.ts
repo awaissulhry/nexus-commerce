@@ -590,3 +590,13 @@ describe('owr-s3-10 (R-120; rules.js:93 planStepsHTML, :160 plsteps big): a stru
     expect(source('./order-structures.css')).toMatch(/\.fw-os-sentence-r > \.nds-select\.sm select \{\s*height: 40px;\s*font-size: var\(--nds-font-size-md\);/)
   })
 })
+
+describe('owr-s3-10c (W2-6a re-shoot): with "All sites" the structure window reads the teams of every site', () => {
+  it('the board names one site: one read per site of the scope, the teams put together once each; all failing = could not be read', () => {
+    const page = source('./OrderStructuresPage.tsx')
+    expect(page).toContain('const sites = scope.siteId ? [scope.siteId] : scope.sites.map((site) => site.id)')
+    expect(page).toContain('Promise.all(sites.map((siteId) => getTeamsBoard(api, siteId).then((board) => board.teams, () => null)))')
+    expect(page).toContain('if (lists.length > 0 && lists.every((list) => list === null)) return setTeams(null)')
+    expect(page).not.toContain('getTeamsBoard(api, scope.siteId)')
+  })
+})

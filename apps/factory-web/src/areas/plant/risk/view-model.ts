@@ -233,7 +233,6 @@ export interface RiskRecordModel extends RiskFrame {
   readonly record: Read<AssessmentRecord>
   readonly measures: Read<MeasuresAnswer>
   readonly sheets: Read<SheetsAnswer>
-  readonly readAt: string | null
   readonly notice: PageNotice | null
   readonly selected?: readonly string[]
   readonly cells: Readonly<Record<string, CellState>>
@@ -249,7 +248,6 @@ export interface RiskRecordModel extends RiskFrame {
   /** A seal being kept (POST …/seal), by version id. */
   readonly keeping: string | null
   readonly stepUp?: StepUpState
-  readonly keysOpen?: boolean
 }
 
 export interface RiskRecordActions extends MeasureActions, SheetActions, VersionActions, StepUpActions {

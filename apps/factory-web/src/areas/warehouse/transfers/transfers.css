@@ -97,19 +97,6 @@
   min-width: 200px;
 }
 
-/* The band of the record: the header, then its tabs. */
-.fw-trf-band {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  min-width: 0;
-}
-
-.fw-trf-title-name {
-  color: var(--nds-text-2);
-  font-weight: var(--nds-font-weight-normal);
-}
-
 .fw-trf-stack,
 .fw-trf-form,
 .fw-trf-section {

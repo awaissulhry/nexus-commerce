@@ -153,7 +153,7 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
   // today's per-size editor for the card (its first box focused). A card the draft changed opens on the per-size editor by itself.
   const [perSize, setPerSize] = useState<string | null>(null)
   const oneSizes = !!model.flow && perSize === null && !cardChangedOf(card, ctx.draft)
-  const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes)
+  const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes, !!model.flow /* owr-s2-16b: the design's Material column */)
   const locks = locksOfCard(card, ctx.freeze)
   useEffect(() => {
     if (perSize === null) return
@@ -217,7 +217,7 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
  * out of its cell. The colour column takes the rest and never goes under COLOUR_MIN: on a narrow screen the table scrolls inside its
  * card (the colour column and the row's ⋯ stay in view), instead of crushing the colour names.
  */
-const COL_WIDTH: Readonly<Record<Exclude<Column['key'], 'colour'>, number>> = Object.freeze({ size: 64, sizes: 200, pieces: 64, unitPrice: 100, lineTotal: 108, readyBy: 92, more: 44 })
+const COL_WIDTH: Readonly<Record<Exclude<Column['key'], 'colour'>, number>> = Object.freeze({ size: 64, sizes: 200, pieces: 64, material: 140 /* owr-s2-16b */, unitPrice: 112 /* owr-s2-16b: room for its "agreed" tag */, lineTotal: 108, readyBy: 92, more: 44 })
 const COLOUR_MIN = 160
 const tableMinWidth = (columns: readonly Column[]): number => columns.reduce((sum, column) => sum + (column.key === 'colour' ? COLOUR_MIN : COL_WIDTH[column.key]), 0)
 
@@ -248,6 +248,7 @@ function CardFoot({ card, ctx, style }: { card: StyleCardModel; ctx: LinesCtx; s
 /** The card's head: the picture (it opens large in the thread's viewer), the style's name (its page), the pattern, the artwork chip. */
 function CardHead({ card, ctx }: { card: StyleCardModel; ctx: LinesCtx }) {
   const t = useT('orders')
+  const f = useFlowWords() // owr-s2-16b
   const frame = useRecordFrame()
   const search = useSearchParams()?.toString() ?? ''
   const { order, model } = ctx
@@ -275,6 +276,8 @@ function CardHead({ card, ctx }: { card: StyleCardModel; ctx: LinesCtx }) {
           {card.code} · {card.name}
         </a>
       </h2>
+      {/* owr-s2-16b (prototype rec.js:376 .lcard head): the card's material as the design's dark tag, or "Material: not decided" (yellow). */}
+      {model.flow && card.material !== undefined && lines.length > 0 ? card.material ? <span className="fw-lt-szb">{card.material.name}</span> : <Tag tone="warning">{f('owr.lines.notDecidedFlag')}</Tag> : null}
       {/* owb-of-lm4 (LOOK MATCH; prototype rec.js linesTable .ltb-h): the group's pieces as a chip beside its name. */}
       {model.flow ? <Tag tone="neutral">{t('lines.head.pieces', { count: lines.reduce((sum, line) => sum + line.quantity, 0) })}</Tag> : null}
       {pattern.kind === 'none' ? <Tag tone="neutral">{t('lines.pattern.none')}</Tag> : <Tag tone={pattern.kind === 'approved' ? 'success' : 'warning'}>{t(`lines.pattern.${pattern.kind}`, { revision: pattern.revision })}</Tag>}
@@ -311,6 +314,8 @@ function HeadCell({ column, ctx }: { column: Column; ctx: LinesCtx }) {
       )
     case 'sizes':
       return <SizesHead />
+    case 'material':
+      return <MaterialHead />
     case 'pieces':
       return (
         <th scope="col" className="fw-lt-num">
@@ -503,6 +508,8 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen }: { c
         </td>
       )
     }
+    case 'material':
+      return <MaterialCell row={row} />
     case 'unitPrice': {
       const price = unitPriceOf(row, draft)
       const lock = line ? priceLockOf(ctx.freeze, line.id) : null
@@ -525,6 +532,8 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen }: { c
               )}
             </span>
             {clash ? <ClashChoice clash={clash} ctx={ctx} /> : changed && line ? <span className="fw-lt-was">{t('lines.cell.was', { value: priceText(line.unitPrice ?? null, locale) })}</span> : null}
+            {/* owr-s2-16b (prototype rec.js:378): where the saved price came from — "agreed" (the customer's agreed price) or "by hand"; gone once typed */}
+            {line && !changed && line.priceSource ? <PriceSourceTag source={line.priceSource} /> : null}
             {apart > 0 && <span className="fw-lt-sub">{t('lines.row.sizesApart', { count: apart })}</span>}
           </span>
         </td>
@@ -787,3 +796,33 @@ function SizesCell({ row, card, ctx, mtm, onOpen }: { row: CardRow; card: StyleC
   )
 }
 // ---- end owr-s2-4 step 3
+
+// ---- owr-s2-16b (look round 2 S2-13; prototype rec.js:376-378 linesTab): the Material column and the price's "agreed" / "by hand" tag ----
+function MaterialHead() {
+  const f = useFlowWords()
+  return <th scope="col">{f('owr.lines.material')}</th>
+}
+
+/** The line's material (its MATERIAL option, owr-s2-2), "Not decided yet" when none is picked; a new colour row: "—" (picked later). */
+function MaterialCell({ row }: { row: CardRow }) {
+  const f = useFlowWords()
+  const material = row.kind === 'line' ? row.line.material : undefined
+  return (
+    <td className="fw-lt-fact" data-label={f('owr.lines.material')}>
+      <span className="fw-lt-cell">
+        <span className="fw-lt-cell-value">{material ? material.name : material === null ? <span className="fw-lt-muted">{f('owr.lines.notDecided')}</span> : '—'}</span>
+      </span>
+    </td>
+  )
+}
+
+/** "agreed" (neutral) or "by hand" (warning), as the design's small price tag. */
+function PriceSourceTag({ source }: { source: 'AGREED' | 'HAND' }) {
+  const f = useFlowWords()
+  return (
+    <span className="fw-lt-sub">
+      <Tag tone={source === 'HAND' ? 'warning' : 'neutral'}>{f(source === 'HAND' ? 'owr.lines.byHand' : 'owr.lines.agreed')}</Tag>
+    </span>
+  )
+}
+// ---- end owr-s2-16b

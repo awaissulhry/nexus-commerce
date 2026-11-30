@@ -56,6 +56,7 @@ import { dayText, dayValue, iso, lockRequest, priceOrNull, readDraftFiles, readL
 import { catalogueLines, isCatalogueLine, ownWordsOf, type CatalogueLineRow } from './store' // B-CP-005
 // B-TH-304: the customer's own order numbers in the catalogue door (pick A).
 import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
+import { requestYourNumber } from './your-number' // owr-s2-22: a sent request's "Your order n" (the ONE rule)
 // B-CP-070 (D11): who sends and who discards a draft.
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_ORDER_REQUESTS_MANAGE } from '@nexus/factory-domain/sales/portal-ordering/permissions'
@@ -223,6 +224,7 @@ export const ownNumberWords = (customerSeq: number | null, customerRef: string |
  * the portal NONE (a request has no customer number of its own: D7 "Your order" until Confirm, then the order's own words).
  */
 export const requestNumberFor = (door: DraftWriter['door'], row: { readonly number: string | null }): string | null => (door === 'portal' ? null : row.number)
+
 
 /** owr-s2-9b (the portal series wall): an order's number as the reader's door reads it — the portal the customer's own words, the office its series. */
 const orderNumberFor = (door: DraftWriter['door'], order: { readonly number: string; readonly customerSeq: number | null; readonly customerRef: string | null }): string =>
@@ -408,6 +410,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       // owr-s2-9c (the portal series wall): the office's RQ- number in the office door only; the portal reads none (D7: "Your order"
       // until Confirm; the order it became is named by the customer's own number words in `salesOrder`).
       number: requestNumberFor(writer.door, row),
+      yourNumber: requestYourNumber(row, outcome.orderSeq), // owr-s2-22: "Your order 7" once sent (none on a draft, D7)
       status: row.status as RequestStatus,
       words: REQUEST_STATUS_WORDS[row.status as RequestStatus],
       source: row.source as RequestSource,
@@ -518,7 +521,8 @@ async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderI
   const order = row.salesOrderId ? await writer.scoped((client) => client.salesOrder.findUnique({ where: { id: row.salesOrderId! }, select: { id: true, number: true, customerSeq: true, customerRef: true } })) : null
   const salesOrder = order ? { id: order.id, number: orderNumberFor(writer.door, order) } : null
   const quote = row.quoteId ? await writer.scoped((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
-  return { salesOrder, quote: quote ?? null }
+  // owr-s2-22: the order's own number, for the request's "Your order n" once it is an order (requestYourNumber).
+  return { salesOrder, quote: quote ?? null, orderSeq: order?.customerSeq ?? null }
 }
 
 export async function listRequests(writer: DraftWriter, query: { readonly status: RequestStatus | 'ALL' }) {
@@ -534,7 +538,9 @@ export async function listRequests(writer: DraftWriter, query: { readonly status
   const lines = await writer.scoped((client) => readLines(client, ordered.map((row) => row.id)))
   const people = await writer.scoped((client) => readPeople(client, ordered.map((row) => row.id))) // B-CP-075: a by-person line's pieces are its people
   // owr-s2-9b (the portal series wall): each order it became by the reader's door's number (the portal: the customer's own words).
-  const orders = (await writer.scoped((client) => client.salesOrder.findMany({ where: { id: { in: ordered.flatMap((row) => (row.salesOrderId ? [row.salesOrderId] : [])) } }, select: { id: true, number: true, customerSeq: true, customerRef: true } }))).map((order) => ({ id: order.id, number: orderNumberFor(writer.door, order) }))
+  const orderRows = await writer.scoped((client) => client.salesOrder.findMany({ where: { id: { in: ordered.flatMap((row) => (row.salesOrderId ? [row.salesOrderId] : [])) } }, select: { id: true, number: true, customerSeq: true, customerRef: true } }))
+  const orders = orderRows.map((order) => ({ id: order.id, number: orderNumberFor(writer.door, order) }))
+  const orderSeqs = new Map(orderRows.map((order) => [order.id, order.customerSeq])) // owr-s2-22: an accepted request reads its order's number
   const quotes = await writer.scoped((client) => client.quote.findMany({ where: { id: { in: ordered.flatMap((row) => (row.quoteId ? [row.quoteId] : [])) } }, select: { id: true, number: true } }))
   // ---- od-s s.2 (W2): "Continue a draft" — each draft's title (line 1's own words, else its style), who started it and who saved
   // it last, from the reader's side (an office person is "the factory", never named).
@@ -561,6 +567,7 @@ export async function listRequests(writer: DraftWriter, query: { readonly status
       return {
         id: row.id,
         number: requestNumberFor(writer.door, row), // owr-s2-9c (the portal series wall)
+        yourNumber: requestYourNumber(row, row.salesOrderId ? orderSeqs.get(row.salesOrderId) : null), // owr-s2-22
         status: row.status as RequestStatus,
         words: REQUEST_STATUS_WORDS[row.status as RequestStatus],
         source: row.source as RequestSource,
@@ -1230,6 +1237,8 @@ export async function sendProblems(tx: CommandTx, row: RequestRow, lines: readon
  * SENT with its number and nothing else, the guard holds it), checked again inside the command (the catalogue today, the
  * prices shown), the PORTAL_REQUEST number, SENT, its audit row and portal_order_request.sent. B-TH-041 (Owner decision 3): the
  * answer promises no time to confirm by — `confirmBy` stays in the answer as null until the portal's words drop it (B-TH-220).
+ * owr-s2-22: the move to SENT makes the database give the customer's own number at the first Send (the …_owr_s2_portal_no_guards
+ * trigger; a Send after "Take it back" keeps it) — the answer's record carries it as `request.yourNumber` ("Your order 7").
  */
 export async function sendRequest(app: FastifyInstance, request: FastifyRequest, requestId: string, version: number, idempotencyKey?: string) {
   const reader = portalReader(app, request)

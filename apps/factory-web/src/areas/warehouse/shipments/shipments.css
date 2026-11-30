@@ -160,11 +160,6 @@ p.fw-sh-hint[role='status'] {
   overflow-wrap: anywhere;
 }
 
-.fw-sh-title-sub {
-  font-weight: var(--nds-font-weight-medium);
-  color: var(--nds-text-muted);
-}
-
 .fw-sh-tablabel {
   display: inline-flex;
   align-items: center;

@@ -47,6 +47,8 @@ export const CALL_COLUMNS = {
   spot: true,
   outcomeRecordType: true,
   outcomeRecordId: true,
+  // owr-s5-15: whom the worker asked (the one picked in the Ask window; null: by the type's code).
+  askTo: true,
   deviceId: true,
   clientEventId: true,
   version: true,

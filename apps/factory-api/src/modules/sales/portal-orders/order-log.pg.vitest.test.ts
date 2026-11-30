@@ -177,7 +177,8 @@ describe('owb-: the order log and the picture in the customer\'s face', { timeou
 
   // owr-s2-9c (the portal series wall): the shared log read labels its subjects by the office's series (SO- / RQ- / SH-); the customer's
   // face names the order by its own number ("#N") and a request or a shipment by none — never an office series.
-  it('WS-OWR-9c: the customer\'s log names no office series — the order by its own "#N", a request and a shipment by no label', async () => {
+  // owr-s2-22 (pin moved: a sent request was "no label"): a sent request is named by its own "#N" now ("Your order n", given at its Send).
+  it('WS-OWR-9c: the customer\'s log names no office series — the order by its own "#N", a sent request by its own "#N", a shipment by no label', async () => {
     const shipment = await one<{ id: string } | undefined>(`SELECT id FROM "Shipment" WHERE "tenantId" = $1 AND "salesOrderId" = $2 ORDER BY id LIMIT 1`, [T, seeded.order])
     await planted([
       audit({ recordType: 'SalesOrder', recordId: seeded.order, action: 'orders.changePromise', after: { previous: '2026-12-08', promiseDate: '2026-12-15' } }),
@@ -185,12 +186,15 @@ describe('owb-: the order log and the picture in the customer\'s face', { timeou
       ...(shipment ? [audit({ recordType: 'Shipment', recordId: shipment.id, action: 'shipments.ship', before: { status: 'PACKED' }, after: { status: 'SHIPPED' } })] : []),
     ])
     const seq = (await one<{ seq: number | null }>('SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [seeded.order])).seq
+    // owr-s2-22: SEED-RQ-0001 is SENT (the seed sends it): the database gave it its customer's own number at that Send.
+    const requestSeq = (await one<{ seq: number | null }>('SELECT "customerSeq" AS seq FROM "PortalOrderRequest" WHERE id = $1', [seeded.request])).seq
     for (const url of [`/portal/sales-orders/${seeded.order}/log?limit=100`, `/portal/order-requests/${seeded.request}/log?limit=100`]) {
       const answer = await browsers.a.get(url)
       expect(answer.status, JSON.stringify(answer.body)).toBe(200)
       expect(JSON.stringify(answer.body), url).not.toMatch(/\b(SO|RQ|SH)-\d/)
       for (const row of answer.body.rows as Json[]) {
-        if (row.subject.kind === 'REQUEST' || row.subject.kind === 'SHIPMENT') expect(row.subject.label, `${url} ${row.action}`).toBeNull()
+        if (row.subject.kind === 'SHIPMENT') expect(row.subject.label, `${url} ${row.action}`).toBeNull()
+        if (row.subject.kind === 'REQUEST') expect(row.subject.label, `${url} ${row.action}`).toBe(requestSeq ? `#${requestSeq}` : null) // owr-s2-22
         if (row.subject.kind === 'ORDER') expect(row.subject.label, `${url} ${row.action}`).toBe(seq ? `#${seq}` : null)
       }
     }

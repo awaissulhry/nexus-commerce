@@ -6,7 +6,7 @@ import en from '../../../../messages/en/production-chains.json'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import type { Chain } from './api'
-import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainFacts, slowestOf, stepShare } from './model'
+import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainFacts, stepShare } from './model'
 import { ChainsView } from './view/ChainsView'
 
 const chain: Chain = {
@@ -19,10 +19,12 @@ const chain: Chain = {
 }
 
 describe('owb-fl9 — Chains (office)', () => {
-  it('marks the slowest step with its number and its word, never colour alone', () => {
-    expect(slowestOf(chain)).toEqual({ step: chain.steps[1], index: 1 })
-    expect(slowestOf({ steps: [] })).toBeNull()
+  // owr-s5-17 (look row W-8 (3)): the slowest step is said in its column head only (the server's mark, a word with the count); the
+  // card's "Slowest step: …" line went (the prototype has none) — its words with it.
+  it('marks the slowest step with its word in its head, never colour alone; no "Slowest step" line', () => {
+    expect(chain.steps.filter((step) => step.slowest).map((step) => step.operationId)).toEqual(['op-sew'])
     expect(en.chain.slowWord_other.replace('{count}', '24')).toBe('Slowest · 24 wait')
+    expect(Object.keys(en.chain).filter((key) => key.startsWith('slowest'))).toEqual([])
   })
 
   it('reads each lot at each step: done, waiting, full and its share', () => {

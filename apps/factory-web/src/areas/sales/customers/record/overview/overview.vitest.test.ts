@@ -126,8 +126,9 @@ describe('the standing: ONE sentence, the first true line of the ladder, in Engl
       given: { glance: ready(glance({ hold: { onHold: true, holds: [hold('CREDIT')] } })), reads: reads({ board: board({ CONFIRMED: 5, COMPLETED: 7 }, { late: 1 }), ...QUIET }), counts: { counts: counts({ ORDER_WAITS: 1 }), failed: false } },
       en: 'On hold (Credit) · 5 open orders · 1 late · 1 thing waits on us',
       it: 'In blocco (Fido) · 5 ordini aperti · 1 in ritardo · 1 cosa tocca a noi',
-      quietEn: 'New orders and shipments wait; new quotes show a warning.',
-      quietIt: 'Nuovi ordini e spedizioni attendono; i nuovi preventivi mostrano un avviso.',
+      // owr-s2-21 (pin moved: "New orders and shipments wait") — a hold stops only new orders; running orders ship.
+      quietEn: 'New orders wait; running orders ship; new quotes show a warning.',
+      quietIt: 'I nuovi ordini attendono; gli ordini in corso si spediscono; i nuovi preventivi mostrano un avviso.',
     },
     {
       line: 'PROSPECT',

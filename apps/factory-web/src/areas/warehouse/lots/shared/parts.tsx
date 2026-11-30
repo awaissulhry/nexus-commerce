@@ -2,11 +2,9 @@
 
 import { useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
-import { FileX, ShieldOff } from 'lucide-react'
-import { Card, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
+import { Card, EmptyState } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
-import { DetailHeader } from '@nexus/ui/patterns'
-import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { Button, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
@@ -16,14 +14,13 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { LedgerRow, MoveSide } from '../../../_shared/stock/api'
 import { movesHref, quantity, signed, TIME_ZONE } from '../../../_shared/stock/model'
 import { ReasonTag } from '../../../_shared/stock/parts'
-import { areaParts, LOTS_NAMESPACES, runningBalances, share, type Loaded, type Part } from './model'
+import { areaParts, LOTS_NAMESPACES, runningBalances, share, type Part } from './model'
 import '../../../_shared/stock/stock.css'
 import './warehouse-lots.css'
 
 /**
- * View parts Hides (SCR-200) and Lots & traceability (SCR-201) share: the catalogue wrapper, the hide's record frame (band
- * with back link, title, pills, actions, tabs; loading / not found / no right / failed states; the lot is on the shared
- * RecordFrame with its docked thread since B-TH-264),
+ * View parts Hides (SCR-200) and Lots & traceability (SCR-201) share: the catalogue wrapper (the lot (B-TH-264) and the hide
+ * (owr-b-6a, D12) are on the shared RecordFrame, so the hide's own record frame is gone),
  * the moves of one record (the ledger read for its stock key, with the running balance), the hide's area bar (a
  * stand-in for the design's AreaBalanceBar, missing from the DS) and the full keys list behind `?`.
  */
@@ -39,86 +36,6 @@ export function useWords(): Words {
   const own = useT('warehouse-lots')
   const stock = useT('stock')
   return useMemo<Words>(() => (key, params) => (key.startsWith('stock:') ? stock(key.slice(6), params) : own(key, params)), [own, stock])
-}
-
-export interface RecordFrameProps {
-  backHref: string
-  backLabel: string
-  loaded: Loaded<unknown>
-  /** The words for the record when it is not there (`hd.record` / `lt.record`). */
-  kind: 'hd' | 'lt'
-  title?: ReactNode
-  meta?: ReactNode
-  actions?: ReactNode
-  status?: ReactNode
-  tabs?: TabItem[]
-  tab?: string
-  tabsLabel?: string
-  onRetry?: () => void
-  children?: ReactNode
-}
-
-/** A record page's band and its states (design R9): loading skeleton, not found, no right, a failed read with Try again. */
-export function RecordFrame({ backHref, backLabel, loaded, kind, title, meta, actions, status, tabs, tab, tabsLabel, onRetry, children }: RecordFrameProps) {
-  const t = useWords()
-  const back = <Link href={backHref}>{backLabel}</Link>
-  if (loaded.status !== 'ready') {
-    return (
-      <div className="fw-st">
-        <div className="fw-wl-band">
-          <DetailHeader backAsChild backLabel={back} title={loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t(`${kind}.record.name`)} />
-        </div>
-        {loaded.status === 'loading' ? (
-          <Card padded aria-busy="true">
-            <p className="fw-wl-hint" role="status">
-              <Spinner size={14} /> {t('rec.loading')}
-            </p>
-            <div className="fw-wl-stack tight">
-              {Array.from({ length: 6 }, (_, index) => (
-                <Skeleton key={index} height={22} />
-              ))}
-            </div>
-          </Card>
-        ) : (
-          <Card padded>
-            <EmptyState
-              icon={loaded.status === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
-              title={t(loaded.status === 'error' ? 'rec.failed' : loaded.status === 'forbidden' ? 'rec.forbidden' : `${kind}.record.notFound`)}
-              description={loaded.status === 'error' ? t(`stock:${loaded.problem}`) : loaded.status === 'forbidden' ? t('rec.forbiddenBody') : t(`${kind}.record.notFoundBody`)}
-              action={
-                loaded.status === 'error' ? (
-                  <Button size="sm" onClick={onRetry}>
-                    {t('rec.retry')}
-                  </Button>
-                ) : (
-                  <Button size="sm" asChild>
-                    <Link href={backHref}>{t(`${kind}.record.backToList`)}</Link>
-                  </Button>
-                )
-              }
-            />
-          </Card>
-        )}
-      </div>
-    )
-  }
-  return (
-    <div className="fw-st">
-      <div className="fw-wl-band">
-        <DetailHeader backAsChild backLabel={back} title={title} actions={actions} />
-        <div className="fw-wl-meta">
-          <span className="fw-wl-chips">{meta}</span>
-          {status && (
-            <span className="fw-wl-status" role="status">
-              {status}
-            </span>
-          )}
-        </div>
-        {tabs && tab && <Tabs ariaLabel={tabsLabel ?? ''} tabs={tabs} active={tab} size="sm" overflow="scroll" />}
-      </div>
-      {children}
-    </div>
-  )
 }
 
 /** A failed or loading part inside a record (its tab), in words. */

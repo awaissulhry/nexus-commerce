@@ -12,16 +12,17 @@ import { lineWords } from '../components/model'
 import { useOfficeReach } from '../../routing/route/office'
 import { CS_NS } from '../versions/model'
 import { useCostSheets } from '../versions/use-cost-sheets'
-import { readVersion, type VersionRecord } from '../versions/api'
+import { readVersion, type ComponentsView, type VersionRecord } from '../versions/api'
 import { keptAnswerOf, keptRowsOf, keptVersionsOf, roughRowOf, waitingOf } from '../kept/model'
 import { addOtherCost, changeOtherCost, keepCost, readLeatherCosts, readOtherCosts, readPriceAgainstCost, removeOtherCost, type LeatherCosts, type OtherCostRow, type PriceAgainstCost } from '../now/api'
 import { leatherChipsOf, leatherStandardOf, priceInLeatherOf } from '../now/leathers'
 import { addRefusalOf, amountOf, EMPTY_OTHER, isOtherCostLine, kindOf, otherRefusalOf, rowChangeOf, type OtherDraft } from '../now/other'
-import { costOfOne, costSizeOf, howOf, keepCostNowOf, keepDoneOf, keepHeldOf, keepsAlone, kindWord, linesOfPart, priceAgainstCostOpen, problemKeyOf, refusalOf, roughOf, topLineOf, type Kept, type Words } from '../now/model'
-import { readRates, readSettings, type CostingSettings, type RateRow } from '../rates/api'
+import { costOfOne, costSizeOf, howOf, keepCostNowOf, keepDoneOf, keepHeldOf, keepsAlone, kindWord, linesOfPart, nowReadOf, overheadOf, priceAgainstCostOpen, problemKeyOf, refusalOf, roughOf, topLineOf, type Kept, type Words } from '../now/model'
+import { readRates, readSettings, type RateRow } from '../rates/api'
 import { deptRatesOf, settingsInForce } from '../rates/model'
 import { RatesDoor } from '../rates/RatesDoor'
-import { lineDepartmentOf, referenceLeatherOf, routeRatesWordsOf, stepDepartmentsOf } from '../now/route-lines'
+import { inRouteOrder, lineDepartmentOf, referenceLeatherOf, routeRatesWordsOf, stepDepartmentsOf } from '../now/route-lines'
+import { sizeCostsOf } from '../bysize/model'
 import type { DepartmentAnswer } from '../../../../../lib/department/model'
 import { wantDepartments } from '../../../../../lib/department/use-departments'
 import { deptLooksOf } from '../../routing/route/model'
@@ -93,11 +94,10 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
   // owr-s4-6 (C9): the cost in each leather (the chips with more than one), and the chip pressed (null: the main leather).
   const [leatherRead, setLeatherRead] = useState<Read<LeatherCosts>>({ status: 'reading' })
   const [chip, setChip] = useState<string | null>(null)
-  // owr-s4-14c (SP-15; prototype cost.js:61, :89-90): the factory's departments (a Work line is its step's department), the rates and
-  // the costing settings (the rates card's one sentence; the settings also say who keeps a cost).
+  // owr-s4-14c (SP-15; prototype cost.js:61, :89-90): the factory's departments (a Work line is its step's department) and the rates
+  // (the rates card's one sentence). owr-s4-15c (SP-15 b): the card's overhead is the live cost's (overheadOf), not the settings'.
   const [deptRows, setDeptRows] = useState<readonly DepartmentAnswer[]>([])
   const [rateRows, setRateRows] = useState<RateRow[] | null>(null)
-  const [settings, setSettings] = useState<CostingSettings | null>(null)
 
   useEffect(() => {
     if (!revisionId || !pricesOpen) return
@@ -140,10 +140,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     const control = new AbortController()
     readSettings(api, companyId, control.signal).then(
       // owb-pd8b: alone only with the company's own switch AND the right to approve cost sheets (the server's rule).
-      (read) => {
-        setAlone(keepsAlone(settingsInForce(read).oneKeeper, can))
-        setSettings(read) // owr-s4-14c: the overhead in force, for the rates card's sentence
-      },
+      (read) => setAlone(keepsAlone(settingsInForce(read).oneKeeper, can)),
       () => undefined, // unknown: the window says Finance approves it (the default); the server's answer says what happened
     )
     return () => control.abort()
@@ -173,6 +170,8 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
   const looks = useMemo(() => deptLooksOf(deptRows, locale), [deptRows, locale])
   const routeSteps = model.routing.status === 'ready' ? model.routing.value.steps : null
   const stepDepts = useMemo(() => stepDepartmentsOf(routeSteps ?? [], looks), [routeSteps, looks])
+  // owr-s4-15c (SP-15 c; cost.js:61): the route's steps in their order — the Work lines follow it.
+  const stepIds = useMemo(() => (routeSteps ?? []).map((step) => step.id), [routeSteps])
   const bomItems = model.bom.status === 'ready' ? model.bom.value.lines : null
 
   // owb-pd-lm6: "Standard cost, kept" — the kept versions (with their yes), each read once for its parts and its why.
@@ -220,8 +219,10 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
   const rows = useMemo(() => {
     if (!view || !size || !cost) return []
     return cost.parts.map((part) => {
-      // owb-pd-lm6: an other cost of the product is its own editable row (OtherCostRows), never a line here too.
-      const lines = linesOfPart(view, size, part.part).filter((line) => part.part !== 'other' || !isOtherCostLine(line, otherRows))
+      // owb-pd-lm6: an other cost of the product is its own editable row (OtherCostRows), never a line here too. owr-s4-15c (SP-15 c;
+      // cost.js:61): the Work lines in the route's order (the other parts keep the biggest first).
+      const all = linesOfPart(view, size, part.part).filter((line) => part.part !== 'other' || !isOtherCostLine(line, otherRows))
+      const lines = part.part === 'work' ? inRouteOrder(all, stepIds) : all
       // The prototype shows every step of the route under Work ("min × € …"), the three biggest of the other parts. owr-s4-14c (SP-15;
       // cost.js:62): Overhead is its ONE group line — no line under it.
       const limit = part.part === 'work' ? lines.length : part.part === 'overhead' ? 0 : 3
@@ -248,10 +249,11 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
         // owr-s4-14c (SP-15; cost.js:61): a Work line is its routing step's department (its flag), never a work centre's name.
         return { key: `${line.category}:${line.sourceRecordId ?? index}`, dept: lineDepartmentOf(line, stepDepts), name, how, amount: line.cost ?? null }
       })
-      return { part: part.part, amount: part.amount, share: part.share, how: howOf(view, size, part.part), lines: shown, more: part.part === 'overhead' ? 0 : Math.max(0, lines.length - limit) }
+      // owr-s4-15c (SP-15 b): the Overhead line says what the overhead lines really are (a rule's % "on the work", its amounts).
+      return { part: part.part, amount: part.amount, share: part.share, how: howOf(view, size, part.part, (amount) => money(amount)), lines: shown, more: part.part === 'overhead' ? 0 : Math.max(0, lines.length - limit) }
     })
     // The words functions follow the language: the language is the dependency.
-  }, [view, size, cost, locale, otherRows, money, stepDepts, bomItems])
+  }, [view, size, cost, locale, otherRows, money, stepDepts, stepIds, bomItems])
 
   // owb-pd-lm6: after a write of an other cost the list is the answer; the live components and the price against cost are read
   // again, so "Cost now" moves (walk 101: "Cost now goes up by € 6.50").
@@ -352,19 +354,22 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     frozen: revision && revision.status !== 'DRAFT' ? { revision: revision.revision } : null,
     notice,
     now: {
-      state: components === undefined || components.status === 'idle' || components.status === 'loading' ? 'reading' : components.status === 'error' ? 'failed' : cost ? 'ready' : 'empty',
-      problem: components?.status === 'error' ? 'problem.unavailable' : null,
+      // owr-s4-15c (look round 3 SP-16): a failed read in its own words (nowReadOf) — no colourway = nothing to cost yet, with its door.
+      state: components === undefined || components.status === 'idle' || components.status === 'loading' ? 'reading' : components.status === 'error' ? nowReadOf(components.problem).state : cost ? 'ready' : 'empty',
+      problem: components?.status === 'error' ? nowReadOf(components.problem).problem : null,
       cost,
       rows,
       missing: view ? view.missing.filter((entry) => entry.size === null || entry.size === size).length : 0,
       money,
-      tabs: { materials: recordHref('bom'), route: recordHref('routing') },
+      tabs: { materials: recordHref('bom'), route: recordHref('routing'), overview: recordHref('overview') },
       keepHeld: pacMain ? keepHeldOf({ costNow: keepNow.costNow, kept: pacMain.kept, reason: '·', busy: keeping }) : !pricesOpen ? { key: 'keep.held.noGrains' } : price.status === 'reading' ? { key: 'keep.held.reading' } : { key: 'keep.held.noPrices' },
     },
     // owr-s4-14a (D3; prototype js/cost.js:69 `sbtn('go', 'office|pricelist', 'Agreed prices', 'tag')`): the door to Finance › Agreed
     // prices, only for a person who may open it (its nav and its server: pricelists.view AND the price grain, agreed-prices officeDoorOf).
     price: { state: price.status, problem: price.status === 'failed' ? price.problem : null, targetPct: target, rows: pac?.rows ?? [], lowest: pac?.lowestPriceForTarget ?? null, money, agreedHref: can('pricelists.view') && model.grains.price ? `${model.prefix}${AGREED_PATH}` : null },
     whatIf: cost ? { input, answer: whatIf(whatIfBaseOf(cost), input, Number(target)), targetPct: Number(target), partial: !cost.complete, money } : null,
+    // owr-s4-15c (look round 3 SP-15 e; cost.js:50, :73-76): "By size" from the live cost — only a product whose cost differs by size.
+    sizes: sizeCards(view, style.baseSize, money),
     // owb-pd-lm5: the inline Keep row (prototype `ckeep`), whenever the cost now is known.
     keep:
       pacMain && keepNow.costNow !== null
@@ -382,8 +387,9 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
           }
         : null,
     sheets: sheets.model,
-    // owr-s4-14c (SP-15; cost.js:90): "One minute costs € a to € b on this route · efficiency x % · overhead y % on the materials and the work."
-    rates: rateRows && routeSteps ? routeRatesWordsOf({ routeDepartments: [...new Set(routeSteps.flatMap((step) => (step.department ? [step.department.id] : [])))], rows: deptRatesOf(looks, rateRows), settings }, (amount) => money(amount)) : null,
+    // owr-s4-14c (SP-15; cost.js:90): "One minute costs € a to € b on this route · efficiency x % · overhead y % on the work." owr-s4-15c
+    // (SP-15 b): the overhead from the live cost's own lines — ONE read with the sheet's Overhead line (not read: no overhead words).
+    rates: rateRows && routeSteps ? routeRatesWordsOf({ routeDepartments: [...new Set(routeSteps.flatMap((step) => (step.department ? [step.department.id] : [])))], rows: deptRatesOf(looks, rateRows), overhead: view && size ? overheadOf(view, size) : undefined }, (amount) => money(amount)) : null,
     kept: {
       state: !versionList || versionList.status === 'idle' || versionList.status === 'loading' ? 'reading' : versionList.status === 'error' ? 'failed' : 'ready',
       answer: keptAnswerOf(keptNow, money, day, rough, versionRows ? keptVersionsOf(versionRows).length : 0), // owr-s4-11 (bug)
@@ -429,6 +435,8 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
           // owr-s4-6 (C10; S4 lead answer 5): the product's main leather is the reference of the leathers' % (0 %). owr-s4-14c (SP-13):
           // the cost in each leather names it (`main`) — the record's main line alone missed it, so the window said "open it from a Cost tab".
           reference={referenceLeatherOf(leatherRead.status === 'ready' ? leatherRead.value : null, mainLeatherOf(model))}
+          // owr-s4-15c (SP-13): from a product — no reference here means the product has no main leather yet (its own words).
+          fromProduct
           onSaved={() => {
             again()
             actions?.onReload?.()
@@ -438,6 +446,12 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       detail={detail}
     />
   )
+}
+
+/** owr-s4-15c (SP-15 e): the "By size" card's model from the live cost; null: not read, or the cost is the same in every size. */
+function sizeCards(view: ComponentsView | null, baseSize: string | null, money: (amount: string | null | undefined) => string): CostPageModel['sizes'] {
+  const costs = view ? sizeCostsOf(view, baseSize, (amount) => money(amount)) : null
+  return costs ? { ...costs, money } : null
 }
 
 /** owr-s4-6 (C10): the material of the main line when it is a leather (the read BOM of the revision in view); null: none. */

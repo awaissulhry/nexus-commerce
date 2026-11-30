@@ -23,6 +23,7 @@ import '../record.css'
 // ---- B-TH-263: the subcontract order on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 
 export type { SubcontractRecordActions, SubcontractRecordModel } from '../record-model'
 
@@ -58,7 +59,8 @@ function Record({ model, actions, thread, printThread }: { model: SubcontractRec
     <RecordFrame
       recordType="SubcontractOrder"
       personId={model.personId ?? null}
-      band={{ back: <Link href={listHref}>{t('band.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('band.title'), moreLabel: t('band.more') }}
+      // owr-b-5b (plan § 3 D12; brief owr-b-5 R1): the states before the read draw the same design band (no jump once the order is read).
+      band={{ back: <Link href={listHref}>{t('band.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('band.title'), moreLabel: t('band.more'), design: true }}
       thread={null}
       threadLabel={t('band.dockLabel')}
     >
@@ -147,15 +149,20 @@ function ReadyRecord({ order, model, actions, thread, printThread }: { order: Su
   }
   const tabs: TabItem[] = RECORD_TABS.map((tab) => ({ id: tab, href: `${recordHref}?tab=${tab}`, label: tab === 'balance' || tab === 'cost' ? depth(`tab.${tab}`) : t(`tab.${tab}`), count: tabCount(tab) }))
 
-  const button = (act: OrderAction, variant: 'primary' | 'secondary') => (
-    <Button key={act} size="sm" variant={variant} heldReason={held(act)} onClick={() => open(act)}>
+  // owr-b-5b (R6): the band's ONE main (Send kit beside it went into the ⋯).
+  const button = (act: OrderAction) => (
+    <Button key={act} size="sm" variant="primary" heldReason={held(act)} onClick={() => open(act)}>
       {t(`band.act.${act}`)}
     </Button>
   )
   const live = liveDdt(order)
   const reopenHeld = held('reopen')
   const cancelHeld = held('cancel')
+  // owr-b-5b (plan § 3 D12; brief owr-b-5 R6, row 9): ONE main (the act of the state); "Send kit", which stood beside Receive back while
+  // something is left to send (sendBeside), is the TOP line of the ⋯ with the same act, words and held reason.
+  const sendHeld = primary === 'receive' && sendBeside(order) ? held('send') : null
   const more: MenuItemDef[] = [
+    ...(primary === 'receive' && sendBeside(order) ? [{ id: 'send', label: t('band.act.send'), onSelect: () => open('send'), disabled: !!sendHeld, description: sendHeld ?? undefined }] : []),
     { id: 'jobSheet', label: t('band.jobSheet'), href: `${recordHref}/job-sheet`, target: '_blank' },
     live && model.can.files
       ? { id: 'ddt', label: t('band.printDdt', { number: live.number }), onSelect: () => actions?.onOpenDdt?.(live.id) }
@@ -180,38 +187,52 @@ function ReadyRecord({ order, model, actions, thread, printThread }: { order: Su
         thread={thread ?? null}
         printThread={printThread}
         defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
+        record={thread ? { type: 'SubcontractOrder', id: order.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${model.prefix}/purchasing/subcontracting`}>{t('band.back')}</Link>,
-          title: (
-            <span className="fw-by-title">
-              {order.number} <span className="fw-by-title-sub">· {order.workshop.name}</span>
-            </span>
+          // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 9; prototype ui.js bandHTML): the design band — ‹ Subcontracting · the number · its
+          // workshop in plain words · ONE pill · the chips (late, the services, its work order, the style, the site — each the design's flag)
+          // · ONE main (Issue / Send kit / Receive back / Close) · ⋯ (Send kit first while Receive back is the main, today's lines, Print).
+          title: <span className="fw-by-title">{order.number}</span>,
+          ref: order.workshop.name,
+          status: (
+            <Pill tone={STATUS_TONE[order.status]} className={chipClassOf(STATUS_TONE[order.status])}>
+              {sc(`status.${order.status}`)}
+            </Pill>
           ),
-          status: <Pill tone={STATUS_TONE[order.status]}>{sc(`status.${order.status}`)}</Pill>,
           meta: (
             <>
-              {order.late && <Tag tone="danger">{t('band.late', { date: order.expectedBackDate ? formatDate(dayAt(order.expectedBackDate), place) : '—' })}</Tag>}
-              <span className="fw-by-hint">{order.services.map((service) => service.name).join(' · ')}</span>
-              <span className="fw-by-hint">
+              {order.late && (
+                <Tag tone="danger" className={chipClassOf('danger')}>
+                  {t('band.late', { date: order.expectedBackDate ? formatDate(dayAt(order.expectedBackDate), place) : '—' })}
+                </Tag>
+              )}
+              {order.services.length > 0 && (
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  {order.services.map((service) => service.name).join(' · ')}
+                </Tag>
+              )}
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
                 {model.can.workOrders ? (
                   <Link className="fw-by-link" href={workOrderHref}>
                     {order.workOrder.number}
                   </Link>
                 ) : (
                   order.workOrder.number
-                )}{' '}
-                · {order.workOrder.style.code} {order.workOrder.style.name} · {order.site.code}
-              </span>
+                )}
+              </Tag>
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {order.workOrder.style.code} {order.workOrder.style.name}
+              </Tag>
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {order.site.code}
+              </Tag>
             </>
           ),
-          primary: primary ? (
-              <span className="fw-by-actions">
-                {primary === 'receive' && sendBeside(order) && button('send', 'secondary')}
-                {primary && button(primary, 'primary')}
-              </span>
-            ) : undefined,
+          primary: primary ? button(primary) : undefined,
           more,
           moreLabel: t('band.more'),
+          design: true, // owr-b-5b
         }}
       >
         {/* The journey and what the order waits for head the body (the band is one row). */}

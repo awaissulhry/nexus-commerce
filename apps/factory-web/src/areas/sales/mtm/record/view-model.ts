@@ -52,7 +52,6 @@ export interface ProfileRecordModel {
   readonly can: MtmCan
   readonly tab: RecordTab
   readonly loaded: Loaded
-  readonly asOf: string | null
   readonly live: LiveState
   /** The record changed while a dialog held work (said instead of reading it under the person's hands). */
   readonly stale: string | null
@@ -77,6 +76,8 @@ export interface ProfileRecordModel {
    * design case's made-up one), or null: the person reads no measurements or no threads (body data) — no dock, no Thread button.
    */
   readonly thread?: ReactNode
+  /** owr-b-5b (D12, R8): the thread's record id (the chain's first revision) — the frame names it, so the conversation lives in the office chat panel. */
+  readonly threadRecordId?: string | null
   /** B-TH-258: what the print view (`?print=1`) shows of the thread under the body (ThreadPrint: the thread for paper, B-TH-280). */
   readonly printThread?: ReactNode
 }

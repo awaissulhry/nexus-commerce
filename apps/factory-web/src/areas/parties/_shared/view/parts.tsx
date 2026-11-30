@@ -8,6 +8,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { PartyRow, ViesCheck, ViesStanding } from '../api'
 import { RESULT_TONE, STATUS_TONE, VIES_TONE, type LiveState, type Notice } from '../model'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import '../parties.css'
 
 /**
@@ -149,21 +150,24 @@ export function NoAccess({ title, body }: { title: string; body: string }) {
   )
 }
 
-export function StatusPill({ status }: { status: PartyRow['status'] }) {
+// owr-b-5b (plan § 3 D12): `flag` — drawn in the record band as the design's flag in its tone (owr-b-12's chipClassOf); absent: as before.
+export function StatusPill({ status, flag = false }: { status: PartyRow['status']; flag?: boolean }) {
   const t = useT('parties')
   return (
-    <Pill tone={STATUS_TONE[status]} dot>
+    <Pill tone={STATUS_TONE[status]} dot className={flag ? chipClassOf(STATUS_TONE[status]) : undefined}>
       {t(`status.${status}`)}
     </Pill>
   )
 }
 
-export function RoleTags({ roles }: { roles: PartyRow['roles'] }) {
+export function RoleTags({ roles, flag = false }: { roles: PartyRow['roles']; flag?: boolean }) {
   const t = useT('parties')
   return (
     <span className="fw-pty-tags">
       {roles.map((role) => (
-        <Tag key={role}>{t(`role.${role}`)}</Tag>
+        <Tag key={role} className={flag ? chipClassOf('neutral') : undefined}>
+          {t(`role.${role}`)}
+        </Tag>
       ))}
     </span>
   )
@@ -180,11 +184,19 @@ export function viesWords(t: (key: string, params?: Record<string, string | numb
  * result, its date, the consultation number and the trader's name and address as VIES gave them, and Check again).
  * The list row knows only the standing; the record passes its last check.
  */
-export function ViesMark({ standing, check, onCheck, checkHeld, busy }: { standing: ViesStanding; check?: ViesCheck | null; onCheck?: () => void; checkHeld?: string | null; busy?: boolean }) {
+// owr-b-5b (plan § 3 D12; owr-b-12's rule "no button inside a chip"): `flag` — the record band's plain flag in its tone, the same words; its
+// details and the check stay with the Overview's identity card (the popover there).
+export function ViesMark({ standing, check, onCheck, checkHeld, busy, flag = false }: { standing: ViesStanding; check?: ViesCheck | null; onCheck?: () => void; checkHeld?: string | null; busy?: boolean; flag?: boolean }) {
   const t = useT('parties')
   const locale = useLocale()
   if (standing.state === 'NOT_APPLICABLE') return <span className="fw-pty-hint">{t('vies.state.NOT_APPLICABLE')}</span>
   const words = viesWords(t, standing, locale)
+  if (flag)
+    return (
+      <Tag tone={VIES_TONE[standing.state]} className={chipClassOf(VIES_TONE[standing.state])}>
+        {words}
+      </Tag>
+    )
   return (
     <DetailPopover
       trigger={<Tag tone={VIES_TONE[standing.state]}>{words}</Tag>}

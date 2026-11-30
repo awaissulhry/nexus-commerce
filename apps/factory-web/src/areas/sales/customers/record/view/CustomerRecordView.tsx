@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Party } from '../../../../parties/_shared/api'
 import { countryName, partyName, recordTabs, sideHref, SIDES, type PartyRecordModel, type RecordTab } from '../../../../parties/_shared/model'
 import { shownTab } from '../../../../parties/_shared/model' // F-CQ-301 (P0-B2)
-import { PartyRecordGate, usePartyBand, type PartyRecordActions } from '../../../../parties/_shared/view/PartyRecordView'
+import { PartyRecordGate, projectsLineOf, usePartyBand, type PartyRecordActions } from '../../../../parties/_shared/view/PartyRecordView'
 import { PartyDialogs, PartyNotices, ShowThreadOnArrival } from '../../../../parties/_shared/view/cards' // F-CA-119: the contacts and addresses cards stay the supplier's
 import { PartiesMessages } from '../../../../parties/_shared/view/parts'
 import { RecordFrame, type RecordBand } from '../../../../_shared/record-frame/RecordFrame'
@@ -183,7 +183,7 @@ function customerMore(model: PartyRecordModel, party: Party, t: ReturnType<typeo
   return [
     // owr-b-5a (D12 sample band 1): the band's details line left the design band — its door "Projects (n)" (the open ones counted, all of
     // them behind the link, B-TH-260) is the ⋯ line after Start a project….
-    ...(can.projects && model.projects ? [{ id: 'projects', label: t('record.projects', { count: model.projects.open }), href: `${model.prefix}/products/projects?party=${id}&view=all` }] : []),
+    ...projectsLineOf(model, party, t), // owr-b-5b: ONE builder for both records (parties/_shared)
     { id: 'task', label: t('customers.band.addTask', { customer: name }), onSelect: () => onAddTask?.(), disabled: !can.tasks || !onAddTask, description: can.tasks ? undefined : t('held.right', { right: rightRef('tasks.manage') }) },
     ...(can.orders
       ? [

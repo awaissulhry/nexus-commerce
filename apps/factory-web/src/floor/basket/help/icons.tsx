@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Eye, FileText, Image, Layers, Mic, Pencil, Send, SlidersVertical, TriangleAlert, UserCheck } from 'lucide-react'
+import { Eye, FileText, Image, Layers, Lock, Mic, Pencil, Send, SlidersVertical, TriangleAlert, UserCheck } from 'lucide-react'
 import type { AskCode, AskTo, ProblemCode } from './model'
 
 /**
@@ -36,6 +36,9 @@ export function askIcon(code: AskCode | string): ReactNode {
       return <Eye />
     case 'ASK_OTHER':
       return <Mic />
+    // owr-s5-15 (P/core.js:388 `access` icon 'lock'): the locked basket's one-tap ask.
+    case 'ASK_ACCESS':
+      return <Lock />
     default:
       return <UserCheck />
   }

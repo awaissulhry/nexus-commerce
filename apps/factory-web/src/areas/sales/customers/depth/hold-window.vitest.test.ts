@@ -94,10 +94,14 @@ describe('owr-s2-20 — the ONE hold window: "Put <name> on hold?", the design\'
     expect(createTranslator('it', messagesFor('it', [NS])[NS] ?? {})('hold.dialog.noWhy')).toBe('Nessun motivo indicato')
   })
 
-  it('the paragraph says what a hold truly does today: new orders stop, incoming says so, shipments wait, quotes warn, the portal reads nothing', () => {
+  // owr-s2-21 (pin moved: "Running orders go on, but their shipments wait") — the Owner, 2026-11-30 13:02, "Follow the design": a hold stops
+  // new orders and the office's Confirm; running orders go on and ship (the server no longer refuses or holds their shipments).
+  it('the paragraph says what a hold truly does: new orders stop, incoming says so, running orders go on and ship, quotes warn, the portal reads nothing', () => {
     const en = createTranslator('en', messagesFor('en', [NS])[NS] ?? {})
     const body = en('hold.dialog.body', { name: 'X' })
-    for (const part of ['no new order for X', '“Customer on hold”', 'their shipments wait', 'Quotes show a warning', 'The customer reads nothing of it']) expect(body, part).toContain(part)
+    for (const part of ['no new order for X', '“Customer on hold”', 'Running orders go on and ship.', 'Quotes show a warning', 'The customer reads nothing of it']) expect(body, part).toContain(part)
+    expect(body).not.toMatch(/shipments wait/)
+    expect(createTranslator('it', messagesFor('it', [NS])[NS] ?? {})('hold.dialog.body', { name: 'X' })).toContain('Gli ordini in corso proseguono e si spediscono.')
     expect(body).not.toMatch(/one button|with one press/) // a release asks why (the Terms tab's Release…)
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, [NS])[NS] ?? {})
