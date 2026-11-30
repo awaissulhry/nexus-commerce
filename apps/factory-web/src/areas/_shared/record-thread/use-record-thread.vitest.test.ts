@@ -924,3 +924,30 @@ describe('tw- fx2 — no request the reader has no right to', () => {
   })
 })
 // ---- end tw- fx2
+
+// ---- owr-s1-5 (5.5; S1-contract § 4): the order's floor notes in its thread read, the floor note's work-order pick, the send refusals ------
+describe('owr-s1-5: withFloor on an order only; Which work order?; refusals in words', () => {
+  it('withFloor=true only for a SalesOrder', async () => {
+    const { threadQueryOf } = await import('./api')
+    expect(threadQueryOf({ type: 'SalesOrder', id: 'o1' }, null, 50)).toEqual({ cursor: undefined, limit: 50, withFloor: true })
+    expect(threadQueryOf({ type: 'Quote', id: 'q1' }, 'c', 50)).toEqual({ cursor: 'c', limit: 50 })
+    expect(threadQueryOf({ type: 'WorkOrder', id: 'w1' }, null, 50)).not.toHaveProperty('withFloor')
+  })
+  it('PICK_WORK_ORDER lists the work orders to pick from; the other refusals are words, never the API’s English', async () => {
+    const { floorPickOf, sendRefusalKey } = await import('./chat-sends')
+    const pick = new ApiError('invalid', 400, 'invalid', 'pick', null, [{ path: 'refusal/PICK_WORK_ORDER', message: 'Pick' }, { path: 'workOrders.wo-1', message: 'WO-2026-0311' }, { path: 'workOrders.wo-2', message: 'WO-2026-0312' }])
+    expect(floorPickOf(pick)).toEqual([{ id: 'wo-1', label: 'WO-2026-0311' }, { id: 'wo-2', label: 'WO-2026-0312' }])
+    expect(floorPickOf(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/NO_WORK_ORDER' }]))).toBeNull()
+    expect(sendRefusalKey(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/NO_WORK_ORDER' }]))).toBe('refusal.NO_WORK_ORDER')
+    expect(sendRefusalKey(new ApiError('invalid', 400, 'x', 'x', null, [{ path: 'refusal/VOICE_TOO_LONG' }]))).toBe('refusal.VOICE_TOO_LONG')
+    expect(sendRefusalKey(new Error('x'))).toBe('refusal.other')
+  })
+  it('the read keeps a floor note’s tag and the deleted fields (optional: an older API never breaks it)', () => {
+    const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
+    expect(api).toContain('floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable() }).nullable().optional().catch(undefined)')
+    expect(api).toContain('deletedText: z.string().nullable().optional().catch(undefined)')
+    const thread = readFileSync(new URL('./OfficeRecordThread.tsx', import.meta.url), 'utf8')
+    expect(thread).toContain('<ThreadMediaContext.Provider value={port}>')
+    expect(thread).toContain('const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid }')
+  })
+})
