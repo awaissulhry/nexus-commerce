@@ -35,6 +35,7 @@ import { lineOwnFactsOf } from './own-facts'
 // owr-s5-6 (F2, F4): the help-take's history line; the basket's floor photos.
 import { HELP_TAKE_NOTE } from './help-take-contract'
 import { basketPhotoCount } from './photo-count'
+import { addableDepartments } from './route-edits'
 import { asUnknownBasket, basketWordsFor, departmentLooks, hereOfDevice, NOT_A_BASKET_WORDS, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker, type CallRow, type EditRow, type MoveRow, type OrderFacts } from './store'
 
 /**
@@ -172,7 +173,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const place = basketPlace(route, flow.standing, bundleId, moves)
     const departments = await departmentLooks(db)
     const stepDepartment = await stepDepartments(db, workOrderId, operations, departments)
-    const header = await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleId: true, dueDate: true, siteId: true } })
+    const header = await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleId: true, dueDate: true, siteId: true, companyId: true } })
     const here = floor ? await hereOfDevice(db, floor.deviceId, departments) : { departmentId: null, stationId: null, picked: false }
     const calls = await readCalls(db, { bundleId }, 50)
     const late = (await readLate(db, [workOrderId])).find((row) => row.bundleId === bundleId || row.bundleId === null) ?? null
@@ -231,6 +232,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead && !facts.given ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
 
+  // owr-s5-16 (look W-95; design core.js openStages): the departments "Add a step" may offer on this basket (./route-edits.ts
+  // addableDepartments: what the site can do), for a reader who may change its route; none for anyone else.
+  const addable = holds(actor, PRODUCTION_BASKETS_ROUTE) && restricted === null && header ? await caller.withClient((db: Reader) => addableDepartments(db, { siteId: card.workOrder.siteId, companyId: header.companyId, kinds: new Set<string>(facts.operations.map((operation) => operation.workCentreKind)) })) : []
   const notes = floor && !hidden ? (await myWorkMessages(caller, { workOrderId })).messages : []
   const designNote = notes.find((note) => DESIGN_CHANGED.test(note.text)) ?? null
   const picture = hidden ? null : await pictureOf(caller, order.picture)
@@ -299,6 +303,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     picture,
     route: {
       own: ownRoute(facts.edits),
+      addable,
       steps: stepStates(facts.route, facts.place).map((step) => {
         const operation = byId.get(step.operationId)!
         return { operationId: step.operationId, seq: operation.seq, name: operation.name, department: look(step.operationId), state: step.state, added: step.added }

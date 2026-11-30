@@ -131,7 +131,8 @@ export const basketReadSchema = z.object({
   refusal: z.object({ code: z.string(), message: z.string() }).nullable().optional().default(null),
   basket: basketSchema.nullable().optional().default(null),
   picture: basketPictureSchema.nullable().optional().default(null),
-  route: z.object({ own: z.boolean(), steps: z.array(stepSchema) }).nullable().optional().default(null),
+  // owr-s5-16 (look W-95): `addable` the departments "Add a step" may offer (what the site can do); optional (no default), as `worker`.
+  route: z.object({ own: z.boolean(), steps: z.array(stepSchema), addable: z.array(z.string()).optional() }).nullable().optional().default(null),
   place: z.object({ operationId: z.string().nullable(), how: z.enum(['SCANS', 'MOVE']), waitingFirst: z.boolean() }).nullable().optional().default(null),
   work: z.object({ state: z.enum(WORK_STATES), mine: z.boolean() }).nullable().optional().default(null),
   here: z.object({ departmentId: z.string().nullable(), sameDepartment: z.boolean(), onRoute: z.boolean(), takeHereOperationId: z.string().nullable() }).nullable().optional().default(null),

@@ -529,3 +529,39 @@ describe('owr-s5-16 (look W-14; design core.js remember/undoLast, walk 14 "press
     await ok('op', 'POST', '/production/terminal/hand-back', { clientScanId: cid('w14-2-clean'), bundleId: W14.second }, 201)
   })
 })
+
+describe('owr-s5-16 (look W-6; design fplus.js:134 floorDock, core.js:574 pause): the team leader pauses another worker\'s basket, for them', () => {
+  let held: string
+
+  beforeAll(async () => {
+    // The team leader's phone: the floor's rights and floor.lead (made up; the plain 'lead' session has no floor.lead).
+    SESSIONS.leader = { ...floor(tablets.sew2, lead), grants: [{ permissions: ['production.scan', 'floor.work', 'floor.lead'], companies: [companyA], sites: [siteA1], parties: 'all' }] }
+    held = await bundle(`W2B40-BN-W6-${run}`)
+  })
+
+  it('the basket page\'s Pause (code + step, no reason) on Omar\'s running work: 201, the row names Omar and his station, the leader only entered it', async () => {
+    await ok('op', 'POST', '/production/terminal/start', { clientScanId: cid('w6-start'), bundleId: held }, 201)
+    const code = (await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [held]))[0]!.code
+    const paused = await ok('leader', 'POST', '/production/terminal/pause', { clientScanId: cid('w6-pause'), code, workOrderOperationId: ops.sew }, 201)
+    expect(paused.scan).toMatchObject({ kind: 'PAUSE', bundleId: held, pauseReasonCode: NO_REASON_PAUSE, stationId: sew1, deviceId: tablets.sew2 })
+    expect(paused.timing).toMatchObject({ state: 'PAUSED', mine: false, actions: [] })
+    const [row] = await admin<{ workerId: string; stationId: string; createdById: string }>('SELECT "workerId", "stationId", "createdById" FROM "OperationScan" WHERE id = $1', [paused.scan.id])
+    expect(row).toEqual({ workerId: operator, stationId: sew1, createdById: lead })
+    // Omar's own phone: his work is paused, and his Start (a resume) goes on with it.
+    expect(await ok('op', 'GET', `/production/terminal/state?bundleId=${held}&workOrderOperationId=${ops.sew}`)).toMatchObject({ timing: { state: 'PAUSED', mine: true, actions: ['RESUME', 'PARTIAL', 'HAND_BACK'] } })
+    expect((await ok('op', 'POST', '/production/terminal/resume', { clientScanId: cid('w6-resume'), bundleId: held }, 201)).timing).toMatchObject({ state: 'RUNNING', mine: true })
+    // The event names the work, never the person or the station (Statuto art. 4).
+    const [event] = (await outbox('production.operation_timed', wo1)).filter((one) => one.payload.scanId === paused.scan.id)
+    expect(event!.payload).toMatchObject({ kind: 'PAUSE', bundleId: held, postedBy: 'FLOOR', team: 0 })
+    expect(JSON.stringify(event!.payload)).not.toContain(operator)
+  })
+
+  it('only a Pause, only a team leader: without floor.lead it stays "another person"; a resume of another\'s work stays the person\'s own', async () => {
+    expect(refusalOf(await no('lead', 'POST', '/production/terminal/pause', { clientScanId: cid('w6-nolead'), bundleId: held, workOrderOperationId: ops.sew }, 409))).toBe('refusal/OPEN_BY_OTHER')
+    await ok('leader', 'POST', '/production/terminal/pause', { clientScanId: cid('w6-pause2'), bundleId: held, workOrderOperationId: ops.sew }, 201)
+    expect(refusalOf(await no('leader', 'POST', '/production/terminal/resume', { clientScanId: cid('w6-resume-lead'), bundleId: held, workOrderOperationId: ops.sew }, 409))).toBe('refusal/OPEN_BY_OTHER')
+    // A paused one is not paused twice: the leader is told it is paused already.
+    expect(refusalOf(await no('leader', 'POST', '/production/terminal/pause', { clientScanId: cid('w6-pause3'), bundleId: held, workOrderOperationId: ops.sew }, 409))).toBe('refusal/ALREADY_PAUSED')
+    await ok('op', 'POST', '/production/terminal/hand-back', { clientScanId: cid('w6-clean'), bundleId: held }, 201)
+  })
+})

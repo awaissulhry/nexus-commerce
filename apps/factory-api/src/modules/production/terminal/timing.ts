@@ -1,4 +1,5 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { can } from '@nexus/factory-domain/core/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { parseScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
@@ -27,7 +28,7 @@ import {
   type WorkPlace,
 } from '@nexus/factory-domain/production/terminal/rules'
 import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { FloorContext } from '../../../core/context'
+import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { membersIn, readOpenCrew } from '../../../platform/auth/floor/crew-store'
 import { floorReadinessFor } from '../../../platform/privacy/read'
@@ -403,7 +404,14 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   }
   const place: WorkPlace = { bundleCode: locked.bundle.code, operation }
   const rows = await readOperationRows(tx, locked.bundle.id, operation.id)
-  const stateRefusal = timingRefusal(action, { rows, subject, place, scanSubject })
+  // owr-s5-16 (look W-6; design fplus.js:134 floorDock — Pause beside Done for whoever has the basket open; core.js:574 pause): a team
+  // leader pauses work another person runs here, FOR them. The row names the stretch's own subject (the timing trigger's "same worker or
+  // station"), the leader only as the one who entered it (createdById; nobody at a site of stations); a paused one says "paused already".
+  // Only a Pause: a resume, a hand back or pieces stay the subject's own (nobody's clock is started for them).
+  const runs = action === 'PAUSE' ? openStretchOf(stretchesOf(rows)) : null
+  const forOther = runs !== null && !sameSubject(runs, subject) && can(actorOf(context), 'floor.lead', { companyId: workOrder.companyId, siteId: workOrder.siteId })
+  const actsFor: TimingSubject = forOther && runs ? { workerId: runs.workerId, stationId: runs.stationId } : subject
+  const stateRefusal = timingRefusal(action, { rows, subject: actsFor, place, scanSubject })
   if (stateRefusal) refuseTiming(stateRefusal)
   const runsMembers = await readMembers(tx, rows.filter((row) => row.kind === 'START' || row.kind === 'RESUME').map((row) => row.id))
 
@@ -490,13 +498,13 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
       goodQuantity: pieces,
       pauseReasonCode: action === 'PAUSE' ? (pauseCode ?? NO_REASON_PAUSE) : null,
       reason: action === 'PAUSE' ? note : otherKind ? input.kindReason!.trim() : null,
-      workerId: named.workerId,
-      stationId: named.stationId,
+      workerId: forOther ? actsFor.workerId : named.workerId,
+      stationId: forOther ? actsFor.stationId : named.stationId,
       deviceId: context.deviceId,
       clientScanId: input.clientScanId,
       deviceTime: work.deviceTime,
       serverTime: now,
-      createdById: named.workerId ? context.actorId : null,
+      createdById: (forOther ? actsFor.workerId : named.workerId) ? context.actorId : null,
     },
     select: { id: true },
   })
@@ -505,7 +513,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
     await tx.operationScanMember.createMany({ data: members.map((workerId) => ({ id: newId(), siteId: workOrder.siteId, scanId: id, workerId, employeeId: employees.get(workerId) ?? null, createdById: context.actorId })) })
   }
   const row = (await readRow(tx, id))!
-  const after = { workOrderId: workOrder.id, bundleId: locked.bundle.id, operationId: operation.id, operationSeq: operation.seq, kind: action, pauseReasonCode: row.pauseReasonCode, pieces, team: members.length, workerId: row.workerId, stationId: row.stationId, clientScanId: row.clientScanId }
+  const after = { workOrderId: workOrder.id, bundleId: locked.bundle.id, operationId: operation.id, operationSeq: operation.seq, kind: action, pauseReasonCode: row.pauseReasonCode, pieces, team: members.length, workerId: row.workerId, stationId: row.stationId, clientScanId: row.clientScanId, ...(forOther ? { onBehalf: true } : {}) }
   tools.audit({ action: COMMAND[action], recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(row.reason ? { reason: row.reason } : {}) })
   tools.emit(timedEvent(workOrder, row, operation.seq, members.length, 'FLOOR'))
   const allRows = [...rows, row]

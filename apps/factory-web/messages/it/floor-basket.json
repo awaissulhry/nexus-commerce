@@ -47,6 +47,7 @@
     "none": "Scegli un reparto",
     "title": "Reparto",
     "note": "Questo telefono sta in un reparto. Tocca per cambiarlo.",
+    "noteWorker": "L'ufficio stabilisce il reparto di questo dispositivo. Qui puoi toccare per provare ogni reparto.",
     "chooseStation": "Questo reparto ha più postazioni. Quale?",
     "noStation": "Questo reparto non ha una postazione in questo sito. Chiedi all'ufficio di aggiungerne una.",
     "offline": "Niente rete: il reparto cambia quando torna.",
