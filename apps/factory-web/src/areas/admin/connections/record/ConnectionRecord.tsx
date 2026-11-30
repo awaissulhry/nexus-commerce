@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -11,7 +11,6 @@ import { getAccount, listCalls, listInbound, setPaused, type InboundDelivery, ty
 import { connectionTabOf, mayReadConnectionThread, type Ledger, type PauseConfirm } from '../model'
 // ---- B-TH-269: the docked thread on the connection (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 import { ConnectionRecordView } from './view/ConnectionRecordView'
 import { useConnectionTest } from '../errors/use-connection-test'
 import { ConnectionTest } from '../errors/view/ConnectionTest'
@@ -30,7 +29,6 @@ export function ConnectionRecord({ accountId }: { accountId: string }) {
   const session = useOfficeSession()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
-  const pathname = usePathname()
   const params = useSearchParams()
   const tab = connectionTabOf(params?.get('tab'))
   const [account, setAccount] = useState<IntegrationAccount | null>(null)
@@ -109,7 +107,7 @@ export function ConnectionRecord({ accountId }: { accountId: string }) {
   // integrations.view (B-TH-005); Activity's tools are in its "⋯" (R-ACT).
   const record = account ? { type: 'IntegrationAccount', id: account.id, companyId: account.companyId, siteId: null } : null
   const mayThread = mayReadConnectionThread(held)
-  const thread = account && record && mayThread ? <OfficeRecordThread docked record={record} title={account.label} recordLabel={account.label} party={null} printHref={printHref(pathname ?? '', params?.toString() ?? '')} /> : null
+  const thread = account && record && mayThread ? <OfficeRecordThread docked record={record} title={account.label} recordLabel={account.label} party={null} /> : null
 
   return (
     <ConnectionRecordView

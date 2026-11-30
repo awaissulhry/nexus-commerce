@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { companyPrefix } from '../../../../lib/session/session'
@@ -14,7 +14,6 @@ import { personThreadMounted, workerTabOf, type WorkerDialog, type WorkerProfile
 import { WorkerRecordView } from './view/WorkerRecordView'
 // ---- B-TH-269: the docked thread on the worker (RecordFrame, docked CLOSED — R-10, GDPR art. 4; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 /**
  * `/w/<company>/admin/users/floor/<id>` (SCR-011 floor): the worker comes from `GET /auth/floor/workers` (no read of one
@@ -28,7 +27,6 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
   const session = useOfficeSession()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
-  const pathname = usePathname()
   const params = useSearchParams()
   const tab = workerTabOf(params?.get('tab')) // B-TH-269
   const [worker, setWorker] = useState<Worker | null>(null)
@@ -87,7 +85,7 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
 
   // B-TH-269: the worker's thread (notes only, docked closed by the view) with threads.read and workers.view.
   const record = worker && personThreadMounted('Worker', held) ? { type: 'Worker', id: worker.id, companyId, siteId: worker.siteId } : null
-  const thread = worker && record ? <OfficeRecordThread docked record={record} title={worker.displayName} recordLabel={worker.displayName} party={null} printHref={printHref(pathname, params?.toString() ?? '')} /> : null
+  const thread = worker && record ? <OfficeRecordThread docked record={record} title={worker.displayName} recordLabel={worker.displayName} party={null} /> : null
 
   return (
     <WorkerRecordView

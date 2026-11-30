@@ -49,7 +49,6 @@ import { DepthWord } from '../test-mode/view/DepthWord'
 import { DeclarationPick } from '../intent/DeclarationPick'
 // ---- B-TH-268: the docked thread on the invoice (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 /**
  * `/w/<company>/finance/invoices/<id>` (SCR-081): loads the invoice (invoices.view; the API checks its company and
@@ -261,7 +260,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
     <InvoiceRecordView
       model={model}
       depth={depth}
-      thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number ?? value.docType} party={{ id: value.buyerPartyId, name: value.party.legalName }} partyRole="customer" printHref={printHref(pathname, params?.toString() ?? '')} /> : null}
+      thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number ?? value.docType} party={{ id: value.buyerPartyId, name: value.party.legalName }} partyRole="customer" /> : null}
       actions={{
         onRetry: () => void load(),
         onRetryPart: () => value && loadParts(value),

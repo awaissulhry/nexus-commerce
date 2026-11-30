@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -28,7 +28,6 @@ import { floorBody, siteTabOf, type FloorDraft, type PartDraft, type SiteDialog 
 import { SiteRecordView } from './view/SiteRecordView'
 // ---- B-TH-269: the docked thread on the site (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../shell/print/print-model'
 
 /**
  * `/w/<company>/admin/companies/<company id>/sites/<id>` (SCR-009): reads the site's structure (`GET /org/sites/:id`),
@@ -40,7 +39,6 @@ import { printHref } from '../../../shell/print/print-model'
 export function SiteRecord({ siteId }: { siteId: string }) {
   const api = useOfficeApi()
   const router = useRouter()
-  const pathname = usePathname()
   const params = useSearchParams()
   const session = useOfficeSession()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
@@ -119,7 +117,7 @@ export function SiteRecord({ siteId }: { siteId: string }) {
   const site = structure?.site ?? null
   const record = site ? { type: 'Site', id: site.id, companyId: site.companyId, siteId: site.id } : null
   const mayThread = held.has('threads.read')
-  const thread = site && record && mayThread ? <OfficeRecordThread docked record={record} title={`${site.code} · ${site.name}`} recordLabel={site.code} party={null} printHref={printHref(pathname ?? '', params?.toString() ?? '')} /> : null
+  const thread = site && record && mayThread ? <OfficeRecordThread docked record={record} title={`${site.code} · ${site.name}`} recordLabel={site.code} party={null} /> : null
 
   return (
     <SiteRecordView
