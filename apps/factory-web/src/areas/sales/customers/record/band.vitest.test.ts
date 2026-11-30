@@ -9,7 +9,7 @@ import { bandChatOf } from '../../../_shared/record-frame/model'
 import type { RecordBand, RecordFrameProps } from '../../../_shared/record-frame/RecordFrame'
 import type { PartyRecordModel } from '../../../parties/_shared/model'
 import { countryName } from '../../../parties/_shared/model'
-import { bandHoldMoved, customerBandStatusOf, customerLetterOf } from './band-status'
+import { bandHoldMoved, customerBandStatusOf, customerLetterOf, needChipsOf, type CustomerNeeds } from './band-status'
 import { designScreen } from './fixtures'
 import { CustomerRecordView } from './view/CustomerRecordView'
 
@@ -49,13 +49,13 @@ vi.mock('@nexus/ui/components', async (original) => {
   return { ...actual, Menu }
 })
 
-const caseModel = (id: string): PartyRecordModel & { onHold?: boolean } => designScreen.cases.find((item) => item.id === id)!.model as PartyRecordModel & { onHold?: boolean }
+const caseModel = (id: string): PartyRecordModel & { onHold?: boolean; needs?: CustomerNeeds } => designScreen.cases.find((item) => item.id === id)!.model as PartyRecordModel & { onHold?: boolean; needs?: CustomerNeeds }
 const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/sales/customers/c1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
 function page(id: string, options: { onHold?: boolean | null; slot?: BandSlot; locale?: 'en' | 'it' } = {}): { html: string; band: RecordBand } {
   seen.bands.length = 0
   const model = caseModel(id)
-  // The case's own hold (the design case `band-on-hold`), unless the test names one.
-  const view = createElement(CustomerRecordView, { model, thread: createElement('div', { className: 'stand-in-thread' }, 'messages'), onHold: options.onHold !== undefined ? options.onHold : (model.onHold ?? null) })
+  // The case's own hold and needs (the design cases `band-on-hold`, `band-needs`), unless the test names a hold.
+  const view = createElement(CustomerRecordView, { model, thread: createElement('div', { className: 'stand-in-thread' }, 'messages'), onHold: options.onHold !== undefined ? options.onHold : (model.onHold ?? null), needs: model.needs ?? null })
   const html = render(options.slot ? createElement(BandSlotContext.Provider, { value: options.slot }, view) : view, options.locale ?? 'en')
   return { html, band: seen.bands.at(-1) as RecordBand }
 }
@@ -110,14 +110,19 @@ describe('owr-b-5a sample band 1 — the ONE status: On hold / Active', () => {
     for (const status of ['PROSPECT', 'BLOCKED', 'ARCHIVED'] as const) expect(customerBandStatusOf(status, true)).toBe(status)
   })
 
-  it('a hold in force: "On hold" (red, a pause) in both languages; the same customer without one: "Active" (green, a check)', () => {
+  it('a hold in force: "On hold" (red, a pause) in both languages, and NO New order (the design); without one: "Active" (green, a check)', () => {
     const held = bandOf(page('band-on-hold').html)
+    // owr-b-5a (the base lead's Decide 2 a; prototype custBand `maySell() && !held`): no main button while on hold.
+    expect(held).not.toContain('class="fw-rcf-primary"')
+    expect(textOf(held)).not.toContain('New order')
+    expect(VIEW).toContain("party.status === 'ACTIVE' && onHold === true ? null : party.status === 'ACTIVE' ? (")
     expect(held).toContain('class="nds-pill danger"')
     expect(textOf(held)).toContain('On hold')
     expect(textOf(held)).not.toContain('Active')
     expect(textOf(bandOf(page('overview', { onHold: true, locale: 'it' }).html))).toContain('In blocco')
     const active = bandOf(page('overview', { onHold: false }).html)
     expect(active).toContain('class="nds-pill success"')
+    expect(textOf(active)).toContain('New order')
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].parties!['customers.band.onHold'], locale).toBeTruthy()
   })
 
@@ -137,6 +142,38 @@ describe('owr-b-5a sample band 1 — the ONE status: On hold / Active', () => {
     expect(customerLetterOf('  (rossi) moto club')).toBe('R')
     expect(customerLetterOf('4Ride S.r.l.')).toBe('4')
     expect(customerLetterOf('—')).toBe('·')
+  })
+})
+
+describe('owr-b-5a sample band 1 — the need chips after the status (the base lead\'s Decide 2 b; prototype rec.js needChips)', () => {
+  it('the rule: each only above 0, in the design\'s order (to confirm · asks · late); unread or without its right: none', () => {
+    expect(needChipsOf({ toConfirm: 2, asks: 1, late: 3 })).toEqual([
+      { kind: 'toConfirm', count: 2 },
+      { kind: 'asks', count: 1 },
+      { kind: 'late', count: 3 },
+    ])
+    expect(needChipsOf({ toConfirm: 0, asks: null, late: 1 })).toEqual([{ kind: 'late', count: 1 }])
+    expect(needChipsOf({ toConfirm: null, asks: null, late: null })).toEqual([])
+    expect(needChipsOf(null)).toEqual([])
+  })
+
+  it('drawn as tags after the ONE status pill, before Chat: Active · 2 to confirm · 1 ask · 3 late · Chat · New order (it: da confermare)', () => {
+    const band = bandOf(page('band-needs').html)
+    const text = textOf(band)
+    const at = ['Active', '2 to confirm', '1 ask', '3 late', 'Chat', 'New order'].map((part) => text.indexOf(part))
+    expect(at.every((index) => index >= 0), at.join(',')).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(band.match(/class="nds-pill /g)).toHaveLength(1) // still ONE status: the chips are tags
+    for (const tone of ['info', 'warning', 'danger']) expect(band).toContain(`class="nds-tag ${tone}"`)
+    expect(textOf(bandOf(page('band-needs', { locale: 'it' }).html))).toContain('2 da confermare')
+    for (const locale of ['en', 'it'] as const) for (const key of ['toConfirm', 'asks_one', 'asks_other', 'late']) expect(CATALOGUE[locale].parties![`customers.band.need.${key}`], `${locale} ${key}`).toBeTruthy()
+    // Nothing waits: no chip, no meta (the status alone).
+    expect(page('overview').band.meta).toBeUndefined()
+  })
+
+  it('the numbers come from reads the page already holds (no new read): the ONE count read and the Work band\'s own reads', () => {
+    const container = readFileSync(new URL('./CustomerRecord.tsx', import.meta.url), 'utf8')
+    expect(container).toContain("const needs: CustomerNeeds = { toConfirm: pageCounts.counts?.byKind.portalOrders?.TO_ANSWER ?? null, asks: countOf(tileOf('requests', work.reads)), late: countOf(tileOf('late', work.reads)) }")
   })
 })
 

@@ -1,11 +1,11 @@
 'use client'
 
-import { Archive, Ban, Check, CircleDashed, Pause } from 'lucide-react'
+import { Archive, ArrowLeftRight, Ban, Check, CircleDashed, Clock, Mail, Pause } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Pill } from '@nexus/ui/primitives'
+import { Pill, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { STATUS_TONE } from '../../../../parties/_shared/model'
-import { customerLetterOf, type CustomerBandStatus } from '../band-status'
+import { customerLetterOf, needChipsOf, type CustomerBandStatus, type CustomerNeeds, type NeedKind } from '../band-status'
 import './customer-band.css'
 
 /**
@@ -41,3 +41,28 @@ export function CustomerStatus({ status }: { readonly status: CustomerBandStatus
     </Pill>
   )
 }
+
+// ---- owr-b-5a (the base lead's Decide 2 b; prototype rec.js `needChips`): what waits, as chips after the status (none at 0) ----
+const NEED: Readonly<Record<NeedKind, { readonly tone: 'info' | 'warning' | 'danger'; readonly icon: ReactNode }>> = {
+  toConfirm: { tone: 'info', icon: <Mail size={12} aria-hidden /> },
+  asks: { tone: 'warning', icon: <ArrowLeftRight size={12} aria-hidden /> },
+  late: { tone: 'danger', icon: <Clock size={12} aria-hidden /> },
+}
+
+/** The need chips — the band's tags after its ONE status pill: "2 to confirm" (blue) · "1 ask" (yellow) · "1 late" (red), each only
+ * when something waits (band-status needChipsOf). */
+export function CustomerNeedChips({ needs }: { readonly needs: CustomerNeeds | null | undefined }) {
+  const t = useT('parties')
+  const chips = needChipsOf(needs)
+  if (chips.length === 0) return null
+  return (
+    <>
+      {chips.map((chip) => (
+        <Tag key={chip.kind} tone={NEED[chip.kind].tone}>
+          {NEED[chip.kind].icon} {t(`customers.band.need.${chip.kind}`, { count: chip.count })}
+        </Tag>
+      ))}
+    </>
+  )
+}
+// ---- end owr-b-5a

@@ -21,8 +21,8 @@ import { moneyBadgeOf, pagePartsOf } from '../money/balance' // F-CM-104: the ta
 import { romeToday } from '../../../../finance/costing/model' // F-CM-104
 import { OverviewNotices } from './overview/Notices' // F-CO-103: the Overview's notices (no Blocked / Archived banner on that tab)
 // ---- owr-b-5a (plan § 3 D12, sample band 1; R2 § 3 F2; prototype rec.js custBand): the design band's picture and ONE status
-import { CustomerLetter, CustomerStatus } from './CustomerBandParts'
-import { customerBandStatusOf } from '../band-status'
+import { CustomerLetter, CustomerNeedChips, CustomerStatus } from './CustomerBandParts'
+import { customerBandStatusOf, needChipsOf, type CustomerNeeds } from '../band-status'
 // ---- end owr-b-5a
 
 /**
@@ -64,6 +64,7 @@ export function CustomerRecordView({
   termsTab, // F-CT-406
   termsNotice, // F-CT-406
   onHold, // owr-b-5a
+  needs, // owr-b-5a
 }: {
   model: PartyRecordModel
   actions?: PartyRecordActions
@@ -116,11 +117,13 @@ export function CustomerRecordView({
   // F-CT-406: end
   /** owr-b-5a (D12 sample band 1): a hold is in force (the band's ONE status says On hold); null or absent: not read — the customer's own state. */
   onHold?: boolean | null
+  /** owr-b-5a (prototype rec.js needChips): what waits, as the band's chips after the status (to confirm · asks · late); null: none read. */
+  needs?: CustomerNeeds | null
 }) {
   return (
     <WithMessages namespaces={[CUSTOMER_MONEY_NAMESPACE]}>
       <PartiesMessages>
-        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} printThread={printThread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} money={moneyModel ?? null} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} />
+        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} printThread={printThread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} money={moneyModel ?? null} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} />
       </PartiesMessages>
     </WithMessages>
   )
@@ -153,6 +156,7 @@ interface CustomerProps {
   termsTab?: ReactNode // F-CT-406
   termsNotice?: ReactNode // F-CT-406
   onHold?: boolean | null // owr-b-5a
+  needs?: CustomerNeeds | null // owr-b-5a
 }
 
 function Customer(props: CustomerProps) {
@@ -224,7 +228,7 @@ function ScrollOnArrival({ id }: { id: string }) {
   return null
 }
 
-function CustomerBody({ model, party, actions, thread, printThread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, money: moneyModel, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */ }: CustomerProps & { party: Party }) {
+function CustomerBody({ model, party, actions, thread, printThread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, money: moneyModel, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */ }: CustomerProps & { party: Party }) {
   const t = useT('parties')
   const locale = useLocale() // owr-b-5a: the band's country in words
   const side = model.side
@@ -261,8 +265,9 @@ function CustomerBody({ model, party, actions, thread, printThread, overviewTab 
   // F-SA-271: the primary — Activate a prospect, New order for an active customer (orders.manage), none when blocked or archived;
   // Check VIES goes into ⋯ (and stays in Terms › VIES).
   // F-CP-104 (C2a): New order opens the New order window on this page, the customer held (no Change), no trip to Sales › Orders.
+  // owr-b-5a (the base lead's Decide 2 a; prototype rec.js custBand `maySell() && !held`): no New order while a hold is in force.
   const primary =
-    party.status === 'ACTIVE' ? (
+    party.status === 'ACTIVE' && onHold === true ? null : party.status === 'ACTIVE' ? (
       can.ordersManage ? (
         onNewOrder ? (
           <Button size="sm" variant="primary" onClick={onNewOrder}>
@@ -284,7 +289,8 @@ function CustomerBody({ model, party, actions, thread, printThread, overviewTab 
   const { band: shared } = usePartyBand(model, party, actions, { primary, viesInMore: true, more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */) })
   // ---- owr-b-5a (plan § 3 D12, sample band 1; R2 § 3 F2; prototype rec.js custBand + ui.js bandHTML): the design band — ‹ Customers ·
   // the customer's letter · its name · "CODE · Country" · ONE status (On hold / Active; the record's other states in their own word) ·
-  // Chat (the design draws it on the customer: `chatInBand`) · ONE main (New order; a prospect's Activate) · ⋯ with every other act of
+  // the need chips (to confirm · asks · late) · Chat (the design draws it on the customer: `chatInBand`) · ONE main (New order, none while
+  // on hold; a prospect's Activate) · ⋯ with every other act of
   // the shared band (Check VIES, Block / Unblock, Archive / Reactivate, Start a project…, Projects (n), the customer's own lines, Copy
   // code), the shell's Print INSIDE it and the Keyboard line. The details line left the band: the code and country are its words, the
   // tax mode, roles and VIES live on Terms & requirements and the Overview's facts, Projects (n) is a ⋯ line, no Live (W12: only the
@@ -295,6 +301,8 @@ function CustomerBody({ model, party, actions, thread, printThread, overviewTab 
     picture: <CustomerLetter name={partyName(party)} />,
     ref: `${party.code} · ${countryName(party.country, locale)}`,
     status: <CustomerStatus status={customerBandStatusOf(party.status, onHold ?? null)} />,
+    // owr-b-5a (Decide 2 b; prototype rec.js needChips): what waits, as tags after the ONE status — only when something waits.
+    ...(needChipsOf(needs).length > 0 ? { meta: <CustomerNeedChips needs={needs} /> } : {}),
     ...(shared.primary !== undefined ? { primary: shared.primary } : {}),
     ...(shared.more ? { more: shared.more } : {}),
     ...(shared.moreLabel !== undefined ? { moreLabel: shared.moreLabel } : {}),

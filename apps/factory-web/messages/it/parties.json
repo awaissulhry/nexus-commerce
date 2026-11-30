@@ -156,6 +156,12 @@
     "band": {
       "newOrder": "Nuovo ordine",
       "onHold": "In blocco",
+      "need": {
+        "toConfirm": "{count} da confermare",
+        "asks_one": "{count} richiesta",
+        "asks_other": "{count} richieste",
+        "late": "{count} in ritardo"
+      },
       "addTask": "Aggiungi attività per {customer}…",
       "importOrders": "Importa ordini per {customer}…",
       "workOrders": "Ordini di lavoro di {customer} ›"

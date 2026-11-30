@@ -33,3 +33,34 @@ export function bandHoldMoved(change: { readonly type: string; readonly fields: 
   const about = change.fields.partyId ?? change.fields.customerId
   return typeof about !== 'string' || about === partyId
 }
+
+// ---- owr-b-5a (the base lead's Decide 2 b; prototype rec.js `needChips`): the band's need chips after the ONE status ------------------
+/**
+ * What waits, as the design's chips after the status — each only when above 0, in the design's order: "2 to confirm" (blue: the
+ * customer's sent orders we have not confirmed — the page's ONE count read, its portal orders To answer), "1 ask" (yellow: the
+ * customer's requests waiting on us — the Work band's "Requests to answer", the same read), "1 late" (red: its late orders — the Work
+ * band's Late, the same board read). null: not read yet, or the reader has no right of it (no chip, never a guess).
+ * Not drawn (no read of them on main): the design's "price asked" (the agreed prices' asks: S4's) and "problems" (open basket problems
+ * per customer: read per work order only).
+ */
+export type NeedKind = 'toConfirm' | 'asks' | 'late'
+export interface NeedChip {
+  readonly kind: NeedKind
+  readonly count: number
+}
+export interface CustomerNeeds {
+  readonly toConfirm: number | null
+  readonly asks: number | null
+  readonly late: number | null
+}
+/** The design's order: to confirm · asks · (price asked) · late · (problems). */
+export const NEED_ORDER: readonly NeedKind[] = ['toConfirm', 'asks', 'late']
+
+export function needChipsOf(needs: CustomerNeeds | null | undefined): readonly NeedChip[] {
+  if (!needs) return []
+  return NEED_ORDER.flatMap((kind) => {
+    const count = needs[kind]
+    return count !== null && count > 0 ? [{ kind, count }] : []
+  })
+}
+// ---- end owr-b-5a
