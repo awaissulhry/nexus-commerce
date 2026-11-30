@@ -442,7 +442,7 @@ describe('the window draws its model', () => {
     const structure = startBuilder('structure', [{ departmentId: 'dept-1', minutes: null }, { departmentId: 'dept-6', minutes: '12' }])
     const plan = render(createElement(RouteBuilderBody, { model: view(structure), actions }))
     expect(plan).not.toContain('fw-rb-min')
-    expect(plan).not.toContain('inputmode="decimal"')
+    expect(plan).not.toMatch(/inputmode="decimal"/i) // React 19 writes inputMode: match either case
     const product = render(createElement(RouteBuilderBody, { model: view(leather()), actions }))
     expect(product.match(/fw-rb-min/g)?.length).toBe(leather().steps.length)
     expect(readFileSync(new URL('./view/RouteBuilder.tsx', import.meta.url), 'utf8')).toContain("{model.mode === 'structure' ? null : (")
