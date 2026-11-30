@@ -464,5 +464,38 @@
       "firstOpen_one": "{count} aperta · {item}",
       "firstOpen_other": "{count} aperte · prima {item}"
     }
+  },
+  "season": {
+    "bulk": "Imposta stagione ({count})",
+    "title_one": "Imposta la stagione di {count} prodotto",
+    "title_other": "Imposta la stagione di {count} prodotti",
+    "intro": "Il testo della stagione di ogni prodotto (al massimo 20 caratteri). Vuoto la toglie.",
+    "field": "Stagione",
+    "hint": "Come \"SS27\" o \"FW26\"; al massimo {max} caratteri.",
+    "inUse": "Usate in questo elenco:",
+    "none": "nessuna stagione",
+    "apply_one": "Imposta per {count} prodotto",
+    "apply_other": "Imposta per {count} prodotti",
+    "clear_one": "Togli per {count} prodotto",
+    "clear_other": "Togli per {count} prodotti",
+    "same_one": "{count} prodotto è già in questa stagione.",
+    "same_other": "{count} prodotti sono già in questa stagione.",
+    "archived_one": "{count} prodotto archiviato resta fuori (riattivalo prima):",
+    "archived_other": "{count} prodotti archiviati restano fuori (riattivali prima):",
+    "done_one": "La stagione è stata impostata per {count} prodotto.",
+    "done_other": "La stagione è stata impostata per {count} prodotti.",
+    "refused_one": "{count} prodotto non è stato cambiato:",
+    "refused_other": "{count} prodotti non sono stati cambiati:",
+    "held": {
+      "nothing": "Nulla cambia: ogni prodotto scelto è già in questa stagione, o archiviato.",
+      "allArchived": "Ogni prodotto scelto è archiviato.",
+      "empty": "Scrivi la stagione, oppure scegli di toglierla."
+    },
+    "problem": {
+      "long": "Al massimo {max} caratteri.",
+      "oneLine": "Una riga, senza tabulazioni."
+    },
+    "clearHint": "Toglie la stagione dai prodotti scelti.",
+    "clearToggle": "Togli la stagione"
   }
 }

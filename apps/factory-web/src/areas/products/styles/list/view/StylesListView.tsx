@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { Check, Download, ImageOff, Lock, Plus, Shirt } from 'lucide-react'
+import { CalendarRange, Check, Download, ImageOff, Lock, Plus, Shirt } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
@@ -24,8 +24,11 @@ import { useBandSlot } from '../../../../../shell/office/band-slot'
 import { InfoTip, SectionCount, SectionMark } from '../../../../../lib/record-sections/Kit'
 import { StyleCards } from './StyleCards'
 import { StatusPill } from './StatusPill'
-// B-W2b-237 (SCR-343): the release column's completeness.
-import { ReleaseCell } from '../depth/view/ListDepth'
+// B-W2b-237 (SCR-343): the release column's completeness and Set season.
+import { ReleaseCell, SetSeasonDialog } from '../depth/view/ListDepth'
+// B-TH-251: "Add to project" on the selected styles.
+import { addToHeld } from '../../../projects/add-to/model'
+import { AddToProjectButton, AddToProjectDialog } from '../../../projects/add-to/view/AddToProjectDialog'
 import '../../styles.css'
 
 export type { StylesListViewModel, StylesListActions } from '../list-model'
@@ -37,7 +40,7 @@ const NO_MENU = { suppressHeaderMenuButton: true, suppressHeaderContextMenu: tru
  * SCR-040 — Products (prototype prod.js prodList): ONE card — its head (the tile, "Products", the count, the sentence and the ⓘ
  * with what the list means and its keys), the chip rows (each saved view with its count │ one type choice), then the table
  * straight under them on the shared list frame in the card (owb-pd-wf1, walk W7: no search, no List · Gallery, no column menus;
- * select-all with mixed state, shift range, x; ticked rows bring Export the list (CSV) and Archive (owr-s4-11: only these two, as the design); live changes wait behind
+ * select-all with mixed state, shift range, x; ticked rows bring Export the list (CSV) and Archive (owr-s4-11: as the design), then Set season and Add to project; live changes wait behind
  * "N updates · Show" so rows never move under the cursor), each name a real link, and the New product dialog (`c`). It fetches
  * nothing.
  */
@@ -51,10 +54,12 @@ export function StylesListView({ model, actions }: { model: StylesListViewModel;
 
 function StylesList({ model, actions }: { model: StylesListViewModel; actions?: StylesListActions }) {
   const t = useT('products')
+  // B-W2b-237: the release column and Set season speak the depth's catalogue.
+  const td = useT('products-styles-depth')
   const tg = useT('products-gallery')
   const locale = useLocale()
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
-  const [dialog, setDialog] = useState<'archive' | 'help' | null>(null)
+  const [dialog, setDialog] = useState<'archive' | 'help' | 'season' | null>(model.season?.open ? 'season' : null)
   const phoneWidth = usePhoneList()
   const phone = model.phone === true || phoneWidth
   const rowsKey = model.rows.items?.map((row) => row.id).join(',') ?? ''
@@ -85,6 +90,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   const mayCreate = model.can.manage || model.can.draftsEdit
   // B-W2b-237
   const gate = model.gate
+  const seasonHeld = !model.can.manage ? t('held.noManage') : picked.length > 0 && archived === picked.length ? td('season.held.allArchived') : null
   const say = (words: ListWords | { text: string }) => ('text' in words ? words.text : t(words.key, words.params))
   const looks = model.looks
 
@@ -198,7 +204,8 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   ) : undefined
 
   // owr-s4-11 (look SP-2; prototype prodList bulkBar): the ticked rows bring the design's two acts — "Export the list" (download) and,
-  // for who may archive, "Archive" (lock), never red — and nothing else (Set season and Add to project left the bar).
+  // for who may archive, "Archive" (lock), never red, no count — then today's Set season and Add to project, kept (the S4 lead: nothing
+  // is lost, as the band's ⋯ — OWNER-YES 2026-11-30 08:37; waits the Owner's word).
   const bulkActions = (
     <>
       <Button size="sm" aria-label={t('list.bulk.export', { count: picked.length })} onClick={() => actions?.onExport?.(picked.map((row) => row.id))}>
@@ -208,6 +215,20 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
         <Button size="sm" aria-label={t('list.bulk.archiveAct')} heldReason={archived > 0 ? t('list.bulk.archiveHeld', { count: archived }) : null} onClick={() => setDialog('archive')}>
           <Lock size={13} aria-hidden /> <SelectionLabel>{t('list.bulk.archiveAct')}</SelectionLabel>
         </Button>
+      )}
+      {/* B-W2b-237: Set season (design sec:styles.grid selection row). */}
+      {actions?.onSetSeason && (
+        <Button size="sm" aria-label={td('season.bulk', { count: picked.length })} heldReason={seasonHeld} onClick={() => setDialog('season')}>
+          <CalendarRange size={13} aria-hidden /> <SelectionLabel>{td('season.bulk', { count: picked.length })}</SelectionLabel>
+        </Button>
+      )}
+      {/* B-TH-251 (X-PRD-STY-LIST.grid): Add to project — held with why without projects.manage, past 200 rows, offline. */}
+      {model.addToProject && (
+        <AddToProjectButton
+          count={picked.length}
+          held={addToHeld({ manage: model.addToProject.manage, count: picked.length, offline: model.addToProject.offline })}
+          onClick={() => actions?.onAddToProject?.(picked.map((row) => ({ id: row.id, number: row.code })))}
+        />
       )}
     </>
   )
@@ -326,6 +347,34 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
 
       {model.newStyle && <NewStyleDialog model={model.newStyle} actions={actions} />}
       {dialog === 'archive' && <ArchiveManyDialog rows={picked} busy={model.busy} actions={actions} onDone={() => setSelected([])} onClose={() => setDialog(null)} />}
+      {/* B-W2b-237 */}
+      {dialog === 'season' && (
+        <SetSeasonDialog
+          rows={picked}
+          inUse={items ?? []}
+          busy={model.busy}
+          result={model.season?.result ?? null}
+          onApply={(ids, season) => void actions?.onSetSeason?.(ids, season)}
+          onClose={() => {
+            if (model.season?.result) setSelected([])
+            actions?.onSeasonClosed?.()
+            setDialog(null)
+          }}
+        />
+      )}
+      {/* B-TH-251: the Add to project dialog; after its answer, closing it clears the selection. */}
+      {model.addToProject?.dialog && (
+        <AddToProjectDialog
+          model={model.addToProject.dialog}
+          actions={{
+            ...actions?.addToProject,
+            onClose: () => {
+              if (model.addToProject?.dialog?.result) setSelected([])
+              actions?.addToProject?.onClose?.()
+            },
+          }}
+        />
+      )}
       {dialog === 'help' && (
         <Modal open onClose={() => setDialog(null)} title={t('keys.title')} size="sm">
           <KeyList keys={ownKeys} />
