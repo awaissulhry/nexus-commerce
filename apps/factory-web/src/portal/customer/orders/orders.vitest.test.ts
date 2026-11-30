@@ -476,7 +476,10 @@ describe('B-TH-246 — the customer\'s own sheet in its portal', () => {
     }
   })
   it('the words in it and en', () => {
-    for (const locale of ['it', 'en'] as const) for (const key of ['band.downloadAll', 'band.downloading', 'band.downloadAllHint', 'sheet.yes', 'sheet.no', 'sheet.columnHint', 'sheet.downloadFailed']) expect(CATALOGUE[locale][NS]?.[key], `${locale} ${key}`).toBeTruthy()
+    for (const locale of ['it', 'en'] as const) for (const key of ['band.downloadAll', 'band.downloading', 'band.downloadAllHint', 'sheet.yes', 'sheet.no', 'sheet.downloadFailed']) expect(CATALOGUE[locale][NS]?.[key], `${locale} ${key}`).toBeTruthy()
+    // owr-s2-19 step 4 (moved to the new truth): the sheet's own-column hint went with the old portal columns (owr-s2-3, the ONE sheet) —
+    // nothing reads it, so it is gone in both languages.
+    for (const locale of ['it', 'en'] as const) expect(CATALOGUE[locale][NS]?.['sheet.columnHint'], `${locale} sheet.columnHint`).toBeUndefined()
   })
 })
 // ── end B-TH-246 ──
