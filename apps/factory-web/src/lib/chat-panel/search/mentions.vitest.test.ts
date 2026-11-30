@@ -6,7 +6,8 @@ import { mentionRefusalKey } from '../../../portal/shell/thread-model'
 import { ApiError } from '../../api/errors'
 import { CATALOGUE } from '../../i18n/messages'
 import { insertMention, MAX_MENTIONS, withoutMention, type MentionPerson } from '../../record-thread/helpers/model'
-import { chatMentionsFor, chatMentionsIn, MentionInput, MentionListSlotContext } from '../../record-thread/helpers/view/MentionInput'
+import { chatMentionsFor, chatMentionsIn, MentionInput } from '../../record-thread/helpers/view/MentionInput'
+import { ComposerTopContext } from '../../record-thread/composer/view/ComposerRow'
 import { render, textOf } from '../../record-thread/parts/testing'
 import { scanText } from '../../testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../testing/two-brands'
@@ -160,7 +161,7 @@ describe('the @ button and the list’s place (owr-s1-11)', () => {
   })
   it('drawn in the composer’s slot: the same list (no slot element in a static render: over the box, as before)', () => {
     const value = chatMentionsOf({ door: 'portal', chat: ORDER, answer: READ, locale: 'en' })
-    const html = render(createElement(MentionListSlotContext.Provider, { value: null }, createElement(MentionInput, { value: '@', onChange: () => undefined, people: [], mode: 'chat', chat: value, label: 'Your message' })))
+    const html = render(createElement(ComposerTopContext.Provider, { value: null }, createElement(MentionInput, { value: '@', onChange: () => undefined, people: [], mode: 'chat', chat: value, label: 'Your message' })))
     expect(html).toContain('class="fw-rtm-list is-chat"')
     const row = source('../../record-thread/composer/view/ComposerRow.tsx')
     expect(row.indexOf('<div ref={setAtSlot} className="fw-rt-cx-atslot" />')).toBeLessThan(row.indexOf('{bar}'))

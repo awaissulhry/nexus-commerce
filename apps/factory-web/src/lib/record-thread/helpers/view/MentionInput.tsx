@@ -8,6 +8,7 @@ import { Textarea } from '../../../i18n/ds-parts'
 import { useT } from '../../../i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { completeMention, insertMention, MAX_MENTIONS, mentionAt, mentionCandidates, mentionsIn, mentionSuggestions, mentionWarnings, SUGGESTIONS_MAX, type MentionPerson } from '../model'
+import { ComposerTopContext } from '../../composer/view/ComposerRow'
 import '../helpers.css'
 
 export const HELPERS_NS = 'record-thread-helpers'
@@ -68,13 +69,6 @@ export interface ChatMentions {
 
 export const ChatMentionContext = createContext<ChatMentions | null>(null)
 
-/**
- * owr-s1-11 (look r27; prototype chat.js:133-139 `.cd-at` the first part of `.cd-comp`, css v2.css:795): where the chat's @ list is drawn —
- * the composer's own place above its bar and its writing row (ComposerRow provides it), so the list is a card the composer's whole width,
- * never a popup as narrow as the box. Absent (the box alone: a design case, a unit render): the list stays over the box.
- */
-export const MentionListSlotContext = createContext<HTMLElement | null>(null)
-
 /** The chat's @ the host provides around this box (null: none). */
 export function useChatMentions(): ChatMentions | null {
   return useContext(ChatMentionContext)
@@ -119,7 +113,10 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
   // and the mic): the caret where the @ button opened the chat's list; null: closed (typing closes it, "@" typed opens the list as before).
   const [opened, setOpened] = useState<number | null>(null)
   const pendingCaret = useRef<number | null>(null)
-  const slot = useContext(MentionListSlotContext)
+  // owr-s1-11 (look r27; prototype chat.js:133-139 `.cd-at` the first part of `.cd-comp`, css v2.css:795): the chat's list is drawn in
+  // the composer's top place (ComposerRow's ComposerTopContext), a card the composer's whole width — never a popup as narrow as the box.
+  // No place (the box alone: a design case, a unit render): the list stays over the box.
+  const slot = useContext(ComposerTopContext)
 
   // owr-s1-7b: a shared message in the chat panel offers the chat's people (all of them, the list scrolls); its list opens on "@" even
   // when nobody matches (the lock note says how a person gets in); 20 named: nobody more is offered.
@@ -235,7 +232,7 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
       {open && inChat && (() => {
         // owr-s1-7b: the chat's list (prototype chat.js:132-138): its people (the panel draws each), "Nobody else is in this chat yet.",
         // then the lock note. A press inside keeps the caret in the box (the note's link still answers its click). owr-s1-11: drawn in
-        // the composer's own place above its bar and row (MentionListSlotContext) when the composer gives one, else over the box.
+        // the composer's top place above its bar and row (ComposerTopContext) when the composer gives one, else over the box.
         const list = (
           <div className="fw-rtm-list is-chat" onMouseDown={(event) => event.preventDefault()}>
             <ul id={listId} className="fw-rtm-options" role="listbox" aria-label={inChat.listLabel}>
