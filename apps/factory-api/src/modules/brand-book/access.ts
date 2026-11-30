@@ -1,9 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { BOOK_AGREEMENT, BOOK_WORDS, type BookLocale, type BookWords, type ChangeKey } from '@nexus/factory-domain/brand-book/rules'
+import { BOOK_AGREEMENT, BOOK_WORDS, type BookLocale, type BookRefusal, type BookWords, type ChangeKey } from '@nexus/factory-domain/brand-book/rules'
 import { PORTAL_BRAND_CUSTOMERS_MANAGE } from '@nexus/factory-domain/brand-book/permissions'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId, isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
@@ -21,7 +21,8 @@ import { appClock, commandOn } from '../../platform/portal/tasks/clock'
  *                   the factory reads nothing. An office preview of a portal never opens the book (NEVER_PREVIEWED took the right;
  *                   refused here too, in words).
  *   the gate        the brand accepted the processing agreement in force (BrandBookAgreement, BOOK_AGREEMENT.textVersion): every
- *                   book route but the agreement's own two answers 403 with the issue `agreement` until then.
+ *                   book route but the agreement's own two answers 409 with the issue `refusal/BOOK_NOT_ACCEPTED` until then
+ *                   (plan/S3-book-contract.md § 0).
  *   money           only with the price grain of the person's role (Buyer, Finance, Admin; never the customer's Designer): the
  *                   contracts mark every amount `money.price` (the API drops it), and the money routes refuse in words.
  *   bookWrite       ONE transaction in the partner scope for a write of the book: the change, then its line in the brand's OWN
@@ -77,12 +78,10 @@ export function bookReader(app: FastifyInstance, request: FastifyRequest): BookR
   }
 }
 
-/** The refusal of a book route before the agreement (403; the issue `agreement` tells the page to show the acceptance screen). */
-export class AgreementNeededError extends DomainError {
-  override name = 'AgreementNeededError'
-  constructor(message: string) {
-    super('forbidden', message, [{ path: 'agreement', message: BOOK_AGREEMENT.textVersion }])
-  }
+/** A refusal in the book's words with its code (issue `refusal/<CODE>`, plan/S3-book-contract.md § 0): 400 by default, 409 for a state. */
+export function refusal(reader: Pick<BookReader, 'say'>, code: BookRefusal, words: BookWords, status: 400 | 409 = 400): DomainError {
+  const message = reader.say(words)
+  return new DomainError(status === 409 ? 'conflict' : 'validation_failed', message, [{ path: `refusal/${code}`, message }])
 }
 
 /** Whether the brand accepted the agreement text in force. */
@@ -94,7 +93,7 @@ export async function agreementAccepted(reader: BookReader): Promise<boolean> {
 /** The book reader once the brand accepted the agreement in force (else 403 with the issue `agreement`). */
 export async function openBook(app: FastifyInstance, request: FastifyRequest): Promise<BookReader> {
   const reader = bookReader(app, request)
-  if (!(await agreementAccepted(reader))) throw new AgreementNeededError(reader.say(BOOK_WORDS.agreementNeeded))
+  if (!(await agreementAccepted(reader))) throw refusal(reader, 'BOOK_NOT_ACCEPTED', BOOK_WORDS.agreementNeeded, 409)
   return reader
 }
 
@@ -108,8 +107,6 @@ export function assertSeesPrices(reader: BookReader): void {
   if (!reader.seesPrices) throw new ForbiddenError(reader.say(BOOK_WORDS.noPrices))
 }
 
-/** A refusal by place, in the person's words. */
-export const refuse = (reader: BookReader, path: string, words: BookWords): ValidationError => new ValidationError(reader.say(words), [{ path, message: reader.say(words) }])
 
 /** A customer of the brand, read in the partner scope (another brand's, or an unknown id, is not found). */
 export interface CustomerHead {
@@ -131,8 +128,8 @@ export async function customerOf(reader: BookReader, client: FactoryClient | Pri
 
 /** A customer that may still change: not erased (and, unless `archivedToo`, not in the archive). */
 export function assertChangeable(reader: BookReader, customer: CustomerHead, archivedToo = false): void {
-  if (customer.erasedAt) throw new DomainError('invalid_state', reader.say(BOOK_WORDS.erased))
-  if (!archivedToo && customer.archivedAt) throw new DomainError('invalid_state', reader.say(BOOK_WORDS.archived))
+  if (customer.erasedAt) throw refusal(reader, 'ERASED', BOOK_WORDS.erased, 409)
+  if (!archivedToo && customer.archivedAt) throw refusal(reader, 'ARCHIVED', BOOK_WORDS.archived, 409)
 }
 
 // ---- the write of the book ------------------------------------------------------------------------------------------------

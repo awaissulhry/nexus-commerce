@@ -5,7 +5,7 @@ import {
   BOOK_WORDS,
   CHANGE_KEYS,
   addressLineOf,
-  changedKey,
+  cellKey,
   deliveryAddressOf,
   euroWords,
   initialsOfCustomer,
@@ -74,7 +74,8 @@ describe('brand book rules (owr-s3-1)', () => {
     expect(textOrNull(undefined)).toBeNull()
     expect(initialsOfCustomer('Rossi Moto Club')).toBe('RM')
     expect(initialsOfCustomer('  ')).toBe('?')
-    expect(changedKey(CHANGE_KEYS.contactChanged, 'phone')).toBe('contact.changed.phone')
+    expect(cellKey('contact', 'phone')).toBe('contact.phone')
+    expect(CHANGE_KEYS.created).toBe('customer.new')
     expect(euroWords(125_050, 'it')).toBe('€ 1.250,50')
     expect(euroWords(125_050, 'en')).toBe('€ 1,250.50')
     expect(BOOK_AMOUNT_MAX).toBe(999_999_900)

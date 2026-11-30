@@ -160,11 +160,13 @@ export const initialsOfCustomer = (name: string): string =>
     .toUpperCase()
 
 /**
- * What a line of the brand's own history says (BrandCustomerChange.what): a stable key, the web's words (crm.js ccLog's words:
- * "Name", "Kind", "Order linked", "Part payment received" …). `before` and `after` hold the values the screen showed.
+ * What a line of the brand's own history says (BrandCustomerChange.what): a stable key the web words (plan/S3-book-contract.md § 7;
+ * crm.js ccLog's words: "Name", "Kind", "Order linked", "Part payment received" …). A changed cell of a contact, an address or a link
+ * is `<part>.<field>` ("contact.phone": "Contact · phone"). `before` and `after` hold the values the screen showed (a number in minor
+ * units on a money line, a kind code, an order's own number).
  */
 export const CHANGE_KEYS = Object.freeze({
-  created: 'customer.created',
+  created: 'customer.new',
   name: 'customer.name',
   kind: 'customer.kind',
   note: 'customer.note',
@@ -173,29 +175,36 @@ export const CHANGE_KEYS = Object.freeze({
   deleted: 'customer.deleted',
   erased: 'customer.erased',
   contactAdded: 'contact.added',
-  contactChanged: 'contact.changed',
   contactRemoved: 'contact.removed',
   addressAdded: 'address.added',
-  addressChanged: 'address.changed',
   addressRemoved: 'address.removed',
   delivery: 'address.delivery',
   linkAdded: 'link.added',
-  linkChanged: 'link.changed',
   linkRemoved: 'link.removed',
   orderLinked: 'order.linked',
   orderMovedAway: 'order.movedAway',
   saleAmount: 'order.saleAmount',
-  deliverDirectly: 'order.deliverDirectly',
+  deliverOn: 'deliver.on',
+  deliverOff: 'deliver.off',
   paymentFull: 'payment.full',
   paymentPart: 'payment.part',
   paymentChanged: 'payment.changed',
   paymentTakenOut: 'payment.takenOut',
   exported: 'book.exported',
 })
-export type ChangeKey = (typeof CHANGE_KEYS)[keyof typeof CHANGE_KEYS]
+export type ChangeKey = (typeof CHANGE_KEYS)[keyof typeof CHANGE_KEYS] | `${'contact' | 'address' | 'link'}.${string}`
 
-/** A changed cell of a contact, an address or a link names its field after the key ("contact.changed.phone": "Contact · phone"). */
-export const changedKey = (key: ChangeKey, field: string): ChangeKey => `${key}.${field}` as ChangeKey
+/** A changed cell of a contact, an address or a link: "contact.phone" ("Contact · phone"). */
+export const cellKey = (part: 'contact' | 'address' | 'link', field: string): ChangeKey => `${part}.${field}`
+
+/**
+ * The refusal codes of the book (an issue `refusal/<CODE>`; plan/S3-book-contract.md § 0): the web words them by the code.
+ * BOOK_NOT_ACCEPTED (the art. 28 gate), TEXT_CHANGED, NAME_NEEDED, ORDER_NOT_YOURS, ORDER_GONE, ORDER_PAID, NOTHING_OPEN,
+ * DAY_IN_FUTURE, DAY_TOO_EARLY, AMOUNT_TOO_BIG, AMOUNT_NEEDED, PAYMENT_ORDER, TAKEN_OUT, ADDRESS_NEEDED, SHIPPED, ERASED, ARCHIVED,
+ * NOT_ARCHIVED.
+ */
+export const BOOK_REFUSALS = ['BOOK_NOT_ACCEPTED', 'TEXT_CHANGED', 'NAME_NEEDED', 'ORDER_NOT_YOURS', 'ORDER_GONE', 'ORDER_PAID', 'NOTHING_OPEN', 'DAY_IN_FUTURE', 'DAY_TOO_EARLY', 'AMOUNT_TOO_BIG', 'AMOUNT_NEEDED', 'PAYMENT_ORDER', 'TAKEN_OUT', 'ADDRESS_NEEDED', 'SHIPPED', 'ERASED', 'ARCHIVED', 'NOT_ARCHIVED'] as const
+export type BookRefusal = (typeof BOOK_REFUSALS)[number]
 
 /** The words of every refusal and answer of the book, Italian ("voi") and English. */
 export const BOOK_WORDS = Object.freeze({

@@ -8,13 +8,13 @@ import { bookWrite, openBook } from './access'
 import { moneyOfCustomer, readCustomers } from './views'
 
 /**
- * Export of the brand's book (owr-s3-1, step 3; R3 § 3A "export and erasure per brand"; crm.js bulk Export): ONE file per brand —
- * its customers (the selected ones, or every customer in use; the archive on ask) with their main contact, delivery address and the
- * number of orders linked, and, only for a person with the price grain, Sold · Received · Remaining. Written here in the partner
- * scope and handed to the person's browser: never the office's export job, never a stored file the factory could read. The
- * brand's own history keeps that the book went out (who, when, how many).
+ * Export of the brand's book (owr-s3-1, step 3; plan/S3-book-contract.md § 6; R3 § 3A "export and erasure per brand"; crm.js bulk
+ * Export): ONE file per brand — its customers (the selected ones, or every customer in use) with their main contact, delivery address
+ * and the number of orders linked, and with `payments=1`, only for a person with the price grain, Sold · Received · Remaining. Written
+ * here in the partner scope and handed to the person's browser: never the office's export job, never a stored file the factory could
+ * read. The brand's own history keeps that the book went out (who, when, how many).
  *
- *   GET /portal/brand-customers/export?format=XLSX|CSV&locale&ids&archived
+ *   GET /portal/brand-book/export?ids=<id,id…>&payments=0|1&format=CSV|XLSX&locale
  */
 
 const HEADINGS = Object.freeze({
@@ -42,10 +42,10 @@ const NO_PRICES = { it: 'Gli importi non fanno parte del vostro accesso: le colo
 const ROWS = (n: number) => ({ it: `${n} ${n === 1 ? 'cliente' : 'clienti'}`, en: `${n} ${n === 1 ? 'customer' : 'customers'}` })
 
 export interface ExportQuery {
+  readonly ids?: string | undefined
+  readonly payments: '0' | '1'
   readonly format: 'XLSX' | 'CSV'
   readonly locale?: ExportLocale | undefined
-  readonly ids?: string | undefined
-  readonly archived: 'true' | 'false'
 }
 
 /** GET /portal/brand-customers/export (see the module's head): the file's bytes, name and type. */
@@ -54,9 +54,10 @@ export async function exportBook(app: FastifyInstance, request: FastifyRequest, 
   const locale: ExportLocale = query.locale ?? reader.locale
   const say = (words: { it: string; en: string }) => words[locale]
   const picked = new Set((query.ids ?? '').split(',').map((value) => value.trim()).filter(isUuid))
-  const prices = reader.seesPrices
+  const prices = reader.seesPrices && query.payments === '1'
   return bookWrite(reader, async (book) => {
-    const all = await readCustomers(book.tx, query.archived === 'true' ? {} : { archivedAt: null })
+    // The selected ones (in use or archived), else every customer in use.
+    const all = await readCustomers(book.tx, picked.size > 0 ? {} : { archivedAt: null })
     const rows = (picked.size > 0 ? all.filter((row) => picked.has(row.id)) : all).filter((row) => BRAND_CUSTOMER_KINDS.includes(row.kind as BrandCustomerKind))
     const headings = [
       say(HEADINGS.name),
@@ -86,7 +87,7 @@ export async function exportBook(app: FastifyInstance, request: FastifyRequest, 
         row.archivedAt ? say(YES) : null,
       ]
     })
-    const bytes = await writeExport({ format: query.format, locale, title: say(TITLE), note: prices ? null : say(NO_PRICES), headings, rows: body, tail: say(ROWS(body.length)) })
+    const bytes = await writeExport({ format: query.format, locale, title: say(TITLE), note: query.payments === '1' && !prices ? say(NO_PRICES) : null, headings, rows: body, tail: say(ROWS(body.length)) })
     // The brand's own history: the book went out (the book as a whole; how many customers).
     await book.change({ customerId: null, what: CHANGE_KEYS.exported, before: null, after: body.length })
     const extension = query.format === 'CSV' ? 'csv' : 'xlsx'

@@ -1,15 +1,11 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import {
-  addressLineOf,
-  BOOK_CUSTOMERS_MAX,
-  deliveryAddressOf,
-  moneyOf,
-  type BookMoney,
-  type BrandCustomerKind,
-  type BrandPaymentMethod,
-} from '@nexus/factory-domain/brand-book/rules'
+import { addressLineOf, BOOK_CUSTOMERS_MAX, moneyOf, type BookMoney, type BrandCustomerKind, type BrandPaymentMethod } from '@nexus/factory-domain/brand-book/rules'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { asMoney } from '@nexus/factory-domain/money/marked'
 import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
+import { orderLifeOf, type LifeNote, type OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import type { RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
 
 /**
  * The reads of the brand's book (owr-s3-1), all in the partner scope (the party's rows only; another brand's are as unknown as a
@@ -162,6 +158,8 @@ const CUSTOMER_COLUMNS = {
   addresses: { select: { id: true, label: true, lines: true, postcode: true, city: true, country: true, isDelivery: true, seq: true, version: true }, orderBy: [{ seq: 'asc' }, { createdAt: 'asc' }] },
   links: { select: { id: true, label: true, url: true, seq: true, version: true }, orderBy: [{ seq: 'asc' }, { createdAt: 'asc' }] },
   orders: { select: { id: true, recordType: true, recordId: true, saleAmount: true, currency: true, version: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+  // An order or a payment (taken out ones too): Delete moves it to the archive (the guard counts every payment).
+  _count: { select: { orders: true, payments: true } },
   payments: {
     where: { takenOutAt: null },
     select: { id: true, customerOrderId: true, amount: true, currency: true, paidOn: true, method: true, note: true, byId: true, version: true, createdAt: true },
@@ -185,47 +183,25 @@ export const moneyOfCustomer = (row: Pick<CustomerRow, 'orders' | 'payments'>): 
     row.payments.map((payment) => payment.amount),
   )
 
-/** The order link of a customer as every screen of the book shows it. */
-export function orderView(link: CustomerRow['orders'][number], customerId: string, orders: OrderIndex, deliveries: ReadonlyMap<string, OpenDelivery>, seesPrices: boolean) {
-  const order = orders.of(link.recordType as RecordType, link.recordId)
-  const delivery = order ? deliveryOf(order, deliveries) : null
+/** One of the brand's orders in the portal's words (the contract's OrderRef), under the record its link names. */
+export function orderRefOf(order: BookOrder, record: { readonly recordType: RecordType; readonly recordId: string }) {
+  const answer = order.kind === 'ORDER' ? orderLifeOf({ order: { status: order.status as SalesOrderStatus } }) : orderLifeOf({ request: { status: order.status as RequestStatus } })
   return {
-    linkId: link.id,
-    customerId,
-    recordType: link.recordType as RecordType,
-    recordId: link.recordId,
-    version: link.version,
-    order,
-    /** Null for a person without the price grain (and the contract marks it money). */
-    saleAmount: seesPrices ? link.saleAmount : null,
-    currency: link.currency,
-    deliverDirectly: {
-      on: delivery !== null,
-      line: delivery ? deliveryLineOf(delivery) : null,
-      /** Whether it may still be switched (the order is still before shipping). */
-      may: order?.beforeShipping ?? false,
-    },
+    recordType: record.recordType,
+    recordId: record.recordId,
+    yourNumber: order.yourNumber?.seq ?? null,
+    number: order.customerRef,
+    subject: order.subject,
+    life: answer.life as OrderLife,
+    lifeNote: answer.note as LifeNote | null,
+    promisedOn: order.promiseDate,
+    shipped: !order.beforeShipping,
   }
 }
-export type OrderView = ReturnType<typeof orderView>
+export type OrderRefView = ReturnType<typeof orderRefOf>
 
-/** The grid row of a customer (Your customers: no money). */
-export function rowView(row: CustomerRow, orders: OrderIndex, deliveries: ReadonlyMap<string, OpenDelivery>, seesPrices: boolean) {
-  const main = row.contacts[0] ?? null
-  const delivery = deliveryAddressOf(row.addresses)
-  const linked = row.orders.map((link) => orderView(link, row.id, orders, deliveries, seesPrices))
-  return {
-    id: row.id,
-    name: row.name,
-    kind: row.kind as BrandCustomerKind,
-    archived: row.archivedAt !== null,
-    erased: row.erasedAt !== null,
-    version: row.version,
-    contact: main ? { id: main.id, name: main.name, phone: main.phone, email: main.email, version: main.version } : null,
-    delivery: delivery ? { id: delivery.id, line: addressLineOf(delivery), city: delivery.city, isDelivery: delivery.isDelivery } : null,
-    orders: { count: linked.length, first: linked[0] ?? null },
-  }
-}
+/** The value an order stands for in a history line: its own number, else its subject or reference. */
+export const orderValueOf = (order: BookOrder | null): string | number | null => (order ? (order.yourNumber?.seq ?? order.subject ?? order.customerRef ?? null) : null)
 
 /** The people who wrote rows of the book (the brand's own portal people), by id: their display names (partner scope). */
 export async function namesOfPeople(client: Client, ids: readonly string[]): Promise<Map<string, string>> {
@@ -235,16 +211,103 @@ export async function namesOfPeople(client: Client, ids: readonly string[]): Pro
   return new Map(rows.map((row) => [row.id, row.displayName]))
 }
 
-/** One payment as the customer's Money tab shows it. */
-export const paymentView = (payment: CustomerRow['payments'][number], names: ReadonlyMap<string, string>) => ({
-  id: payment.id,
-  customerOrderId: payment.customerOrderId,
-  amount: payment.amount,
-  currency: payment.currency,
-  paidOn: day(payment.paidOn)!,
-  method: payment.method as BrandPaymentMethod,
-  note: payment.note,
-  by: { id: payment.byId, name: names.get(payment.byId) ?? null },
-  version: payment.version,
-  at: toUtcIso(payment.createdAt),
-})
+/** The facts the customer views read besides the rows: the orders, the open deliveries, the people's names. */
+export interface BookFacts {
+  readonly orders: OrderIndex
+  readonly deliveries: ReadonlyMap<string, OpenDelivery>
+  readonly names: ReadonlyMap<string, string>
+}
+
+/** Reads the facts of these customers (one query per table). */
+export async function factsOf(client: Client, rows: readonly CustomerRow[]): Promise<BookFacts> {
+  const links = rows.flatMap((row) => row.orders)
+  const orders = await indexOrders(client, links)
+  const deliveries = await openDeliveriesOf(
+    client,
+    links.flatMap((link) => {
+      const order = orders.of(link.recordType as RecordType, link.recordId)
+      return order ? deliveryRecordsOf(order) : []
+    }),
+  )
+  const names = await namesOfPeople(client, rows.flatMap((row) => row.payments.map((payment) => payment.byId)))
+  return { orders, deliveries, names }
+}
+
+const dayText = (value: Date): string => value.toISOString().slice(0, 10)
+
+/**
+ * One customer as every screen of the book reads it (the contract's Customer). Money (each saleAmount, the payments, the money) only
+ * for a person with the price grain: left out otherwise (the contract marks it too).
+ */
+export function customerViewOf(row: CustomerRow, facts: BookFacts, seesPrices: boolean) {
+  const sum = moneyOfCustomer(row)
+  return {
+    id: row.id,
+    name: row.name,
+    kind: row.kind as BrandCustomerKind,
+    note: row.note,
+    archivedAt: row.archivedAt ? toUtcIso(row.archivedAt) : null,
+    erased: row.erasedAt !== null,
+    version: row.version,
+    archivesOnDelete: row._count.orders > 0 || row._count.payments > 0,
+    contacts: row.contacts,
+    addresses: row.addresses.map((address) => ({ ...address, line: addressLineOf(address) })),
+    links: row.links,
+    orders: row.orders.flatMap((link) => {
+      const record = { recordType: link.recordType as RecordType, recordId: link.recordId }
+      const order = facts.orders.of(record.recordType, record.recordId)
+      if (!order) return []
+      const delivery = deliveryOf(order, facts.deliveries)
+      return [
+        {
+          id: link.id,
+          version: link.version,
+          order: orderRefOf(order, record),
+          saleAmount: seesPrices ? asMoney('price', link.saleAmount) : undefined,
+          deliverTo: delivery ? { name: delivery.name, lines: delivery.lines, postcode: delivery.postcode, city: delivery.city, country: delivery.country, phone: delivery.phone } : null,
+        },
+      ]
+    }),
+    payments: seesPrices
+      ? asMoney(
+          'price',
+          row.payments.map((payment) => ({
+            id: payment.id,
+            version: payment.version,
+            amount: asMoney('price', payment.amount),
+            currency: payment.currency,
+            paidOn: dayText(payment.paidOn),
+            method: payment.method as BrandPaymentMethod,
+            note: payment.note,
+            byName: facts.names.get(payment.byId) ?? null,
+            customerOrderId: payment.customerOrderId,
+          })),
+        )
+      : undefined,
+    money: seesPrices
+      ? asMoney('price', { sold: asMoney('price', sum.sold), received: asMoney('price', sum.received), open: asMoney('price', sum.sold - sum.received), over: asMoney('price', sum.over), state: sum.state })
+      : undefined,
+  }
+}
+export type CustomerView = ReturnType<typeof customerViewOf>
+
+/** The brand's orders no customer has yet ("Link an order…"): confirmed orders of the portal's company and Sent orders, none gone. */
+export async function freeOrdersOf(client: Client, companyId: string) {
+  const orders = await client.salesOrder.findMany({ where: { companyId, status: { not: 'CANCELLED' } }, select: { id: true }, orderBy: [{ orderDate: 'desc' }, { id: 'asc' }], take: 1000 })
+  const requests = await client.portalOrderRequest.findMany({ where: { companyId, status: 'SENT', salesOrderId: null }, select: { id: true }, orderBy: [{ sentAt: 'desc' }, { id: 'asc' }], take: 1000 })
+  const records = [...orders.map((row) => ({ recordType: 'SalesOrder' as const, recordId: row.id })), ...requests.map((row) => ({ recordType: 'PortalOrderRequest' as const, recordId: row.id }))]
+  const linked = await client.brandCustomerOrder.findMany({ select: { recordType: true, recordId: true } })
+  const index = await indexOrders(client, [...records, ...linked])
+  // An order counts as linked when its link names it or the Draft or Sent order it came from.
+  const taken = new Set(
+    linked.flatMap((entry) => {
+      const order = index.of(entry.recordType as RecordType, entry.recordId)
+      return order ? deliveryRecordsOf(order).map((record) => `${record.recordType}|${record.recordId}`) : []
+    }),
+  )
+  return records.flatMap((record) => {
+    const order = index.of(record.recordType, record.recordId)
+    if (!order || order.gone || taken.has(`${record.recordType}|${record.recordId}`)) return []
+    return [orderRefOf(order, record)]
+  })
+}

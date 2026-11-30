@@ -1,10 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { BOOK_AGREEMENT, BOOK_WORDS } from '@nexus/factory-domain/brand-book/rules'
-import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { commandOn } from '../../platform/portal/tasks/clock'
-import { assertManages, bookReader, type BookReader } from './access'
+import { assertManages, bookReader, refusal, type BookReader } from './access'
 import { namesOfPeople } from './views'
 
 /**
@@ -16,7 +15,10 @@ import { namesOfPeople } from './views'
  * legal words. A new text is a new version, so every brand accepts again before its book opens again.
  *
  *   GET  /portal/brand-book/agreement    the text in force (version, key), whether the brand accepted it, who and when
- *   POST /portal/brand-book/agreement    accept the text in force {textVersion} (another version: 409 "reload")
+ *   POST /portal/brand-book/agreement    accept the text in force {textVersion} (another version: 409 refusal/TEXT_CHANGED); 201
+ *
+ * Shapes: plan/S3-book-contract.md § 1. `mayAccept` = the person keeps the book (portal.brandCustomers.manage); the placeholder text may
+ * be accepted (so the area can be walked on a test server) — before production the Owner's text replaces it (a new version).
  *
  * These two routes are the only ones of the book the gate does not close.
  */
@@ -31,7 +33,7 @@ async function agreementView(reader: BookReader) {
       final: BOOK_AGREEMENT.final,
       accepted: row !== null,
       acceptedAt: row ? toUtcIso(row.acceptedAt) : null,
-      acceptedBy: row ? { id: row.acceptedById, name: names.get(row.acceptedById) ?? null } : null,
+      acceptedByName: row ? (names.get(row.acceptedById) ?? null) : null,
       mayAccept: reader.mayManage,
     }
   })
@@ -46,7 +48,7 @@ export async function readAgreement(app: FastifyInstance, request: FastifyReques
 export async function acceptAgreement(app: FastifyInstance, request: FastifyRequest, body: { readonly textVersion: string }, idempotencyKey: string | undefined) {
   const reader = bookReader(app, request)
   assertManages(reader)
-  if (body.textVersion !== BOOK_AGREEMENT.textVersion) throw new ConflictError(reader.say(BOOK_WORDS.agreementVersion))
+  if (body.textVersion !== BOOK_AGREEMENT.textVersion) throw refusal(reader, 'TEXT_CHANGED', BOOK_WORDS.agreementVersion, 409)
   const now = await agreementView(reader)
   if (now.accepted) return now
   await commandOn(app, request, { name: 'brandBook.agreement.accept', idempotencyKey, input: body }, async ({ tx, now: at, audit }) => {
