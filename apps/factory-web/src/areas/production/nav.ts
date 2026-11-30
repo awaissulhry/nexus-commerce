@@ -38,8 +38,10 @@ export const officeArea: OfficeAreaNav = {
           // order's work; Order structures (S3 ss8): how an order is handled (steps, team, people) and the rules that pick one (keeping
           // them: production.structures.*); Chains (S5 fl9): the production lines of standard products. Their reads take workorders.view.
           { id: 'production-baskets', label: 'shell:nav.production.baskets', href: '/production/baskets', icon: LayoutGrid, permission: 'workorders.view', badge: 'production.baskets.onBoard' },
-          { id: 'production-teams', label: 'shell:nav.production.teams', href: '/production/teams', icon: Users, permission: 'workorders.view' },
-          { id: 'production-order-structures', label: 'shell:nav.production.orderStructures', href: '/production/order-structures', icon: Workflow, permission: 'workorders.view' },
+          // owr-b-4 (prototype pageCount 'teams', 'rules'; shell/office/use-nav-counts.ts): Teams = the orders with no team yet (its board's
+          // "No team yet", the shell's site); Order structures = its rules never used (only for a reader of the rules: .manage or .rules).
+          { id: 'production-teams', label: 'shell:nav.production.teams', href: '/production/teams', icon: Users, permission: 'workorders.view', badge: 'production.teams.noTeam' },
+          { id: 'production-order-structures', label: 'shell:nav.production.orderStructures', href: '/production/order-structures', icon: Workflow, permission: 'workorders.view', badge: 'production.orderStructures.neverUsed' },
           { id: 'production-chains', label: 'shell:nav.production.chains', href: '/production/chains', icon: Route, permission: 'workorders.view' },
           // F-PR-04 (production plan §5): Production › Overview (the area's first page until owb-fl-lm9) — every customer's
           // production on one page, each number a door to Work orders with its filters (GET /production/overview, workorders.view).

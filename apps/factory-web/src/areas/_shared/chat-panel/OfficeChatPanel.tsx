@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, t
 import { useRouter } from 'next/navigation'
 import { browserApi } from '../../../lib/api/browser'
 import type { ChatTarget } from '../../../lib/chat-panel'
+import { ChatPeopleHostProvider, chatPeopleHostOf } from '../../../lib/chat-panel/profile'
 import { keyOf, sameTarget, titleOf } from '../../../lib/chat-panel/model'
 import { useChatPanelCore } from '../../../lib/chat-panel/use-chat-panel'
 import { ChatPanel } from '../../../lib/chat-panel/view/ChatPanel'
@@ -63,6 +64,9 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
   const client = useMemo(() => browserApi({ company }), [company])
   const api = useMemo(() => officeChatApi(client), [client])
   const pictures = useMemo(() => pictureReader(client), [client])
+  // owr-s1-6: the people's host extras of the office (New group: threads.groups.manageOwn / .manage; People by customer for roles.assign;
+  // the group photo upload), around the whole office: the panel's New group and chat info, and the band's People faces.
+  const peopleHost = useMemo(() => chatPeopleHostOf({ door: 'office', permissions: session.permissions, companyCode: company, client }), [session.permissions, company, client])
   const enabled = true // the host is drawn only for a person with threads.read (OfficeChatPanelHost)
   const panelId = `fw-chat-panel-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const core = useChatPanelCore({ api, door: 'office', personId: session.user.id, panelId, enabled })
@@ -130,7 +134,9 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
   return (
     <OfficeChatStateContext.Provider value={state}>
       <ChatPanelContext.Provider value={value}>
-        <PanelHostContext.Provider value={hosted}>{children}</PanelHostContext.Provider>
+        <PanelHostContext.Provider value={hosted}>
+          <ChatPeopleHostProvider value={peopleHost}>{children}</ChatPeopleHostProvider>
+        </PanelHostContext.Provider>
       </ChatPanelContext.Provider>
     </OfficeChatStateContext.Provider>
   )
@@ -187,6 +193,7 @@ function Panel({ state }: { state: OfficeChatState }) {
       onRetry={core.refresh}
       onMore={core.readMore}
       onWidth={core.onWidth}
+      refreshSeq={core.refreshSeq}
     />
   )
 }

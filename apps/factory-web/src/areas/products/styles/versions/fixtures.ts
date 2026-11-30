@@ -12,6 +12,8 @@ import { WHOLE, type ScopePick } from '../release/model'
 import type { ReleaseModel } from '../release/use-release'
 import type { StyleVersionsView } from './api'
 import { versionsCan, type VersionsModel } from './model'
+// owr-s4-8 (G4): Versions & changes › Changes asked.
+import { asksCan, type AsksModel } from './asks-model'
 
 /**
  * SCR-348 — Style › Versions & changes and the Release modal on the release gate (B-W2b-245; design products.styles
@@ -178,6 +180,21 @@ const mine = <T extends { style: { id: string; code: string; name: string } }>(r
 export const STYLE_REQUESTS: RequestRow[] = mine(REQUESTS).slice(0, 3)
 export const STYLE_ORDERS: OrderRow[] = mine(ORDERS).slice(0, 2)
 
+// ---- owr-s4-8: the style's asks (Changes asked): the three above, a colleague's open ask and one of the reader's own ------------------
+
+const OFFICE_ASK = { ...STYLE_REQUESTS[0]!, source: 'OFFICE' as const, number: null, siteId: null, party: null, sampleRound: null, workOrder: null, changeOrder: null, priority: 'NORMAL' as const, status: 'OPEN' as const, decidedAt: null, decidedById: null, decisionNote: null, photos: 0, version: 1 }
+export const ASK_ROWS: RequestRow[] = [
+  ...STYLE_REQUESTS,
+  { ...OFFICE_ASK, id: uid('6502', 1), number: 'CR-DEMO-0101', createdById: uid('3333', 2), title: 'A wider collar', reason: 'A wider collar', createdAt: at(26, 10) },
+  { ...OFFICE_ASK, id: uid('6502', 2), number: 'CR-DEMO-0102', createdById: DEMO_USER.id, title: 'Reflective tab on the left sleeve', reason: 'Reflective tab on the left sleeve', createdAt: at(27, 9) },
+]
+const ASK_RIGHTS = ['product.changes.view', 'product.changes.request', 'product.changes.manage']
+
+export function demoAsks(over: Partial<AsksModel> = {}, permissions: readonly string[] = ASK_RIGHTS): AsksModel {
+  const can = asksCan(permissions)
+  return { can, me: DEMO_USER.id, part: can.view ? { status: 'ready', value: { rows: ASK_ROWS, complete: true } } : { status: 'idle' }, text: '', problem: null, busy: false, said: null, ...over }
+}
+
 // ---- what the released revision is released for ------------------------------------------------------------------------------
 
 export const RELEASED_PART: ReleasedScopeView = {
@@ -284,8 +301,8 @@ const PART: ScopePick = { colourwayIds: [CW.BLK, CW.ANT], sizes: ['46', '48', '5
 // ---- the cases -------------------------------------------------------------------------------------------------------------------
 
 const tab = (over: Partial<StyleRecordViewModel> = {}, versions: Partial<VersionsModel> = {}, permissions?: readonly string[]): StyleRecordViewModel =>
-  recordModel('owner', { tab: 'versions', versions: demoVersions(versions, permissions), ...over })
-const production = (versions: Partial<VersionsModel> = {}) => recordModel('production', { tab: 'versions', versions: demoVersions(versions, ['product.bom.view', 'product.bom.release', 'product.changes.view', 'product.changes.request']) })
+  recordModel('owner', { tab: 'versions', versions: demoVersions(versions, permissions), asks: demoAsks(), ...over })
+const production = (versions: Partial<VersionsModel> = {}) => recordModel('production', { tab: 'versions', versions: demoVersions(versions, ['product.bom.view', 'product.bom.release', 'product.changes.view', 'product.changes.request']), asks: demoAsks({}, ['product.changes.view', 'product.changes.request']) })
 
 export const designScreen = defineDesignScreen<StyleRecordViewModel>({
   screen: 'SCR-348',
@@ -294,8 +311,8 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
   cases: [
     { id: 'versions', label: 'Versions & changes (owner)', model: tab(), note: 'Revisions with what changed, who released them and the records made from each; revision 2 released for NERO and ANTR in 46–56 (Release more…); the compare of revision 2 → 3 with the cost difference; the style\'s changes; a quote and an order on revision 1 with the cost difference per garment.' },
     { id: 'production', label: 'Production manager (no cost grain)', model: production(), note: 'No cost difference anywhere: "not in your role".' },
-    { id: 'reader', label: 'Reads the BOM, no changes, no release', model: recordModel('production', { can: CAN.viewer, tab: 'versions', versions: demoVersions({}, ['product.bom.view']) }), note: 'Change requests and orders are not drawn (not in the role); Release and Release more are held with why.' },
-    { id: 'one-revision', label: 'A new style: one revision', model: recordModel('owner', { tab: 'versions', style: { status: 'ready', value: newStyle() }, revisionId: REV.r1, versions: demoVersions({ versions: { status: 'ready', value: ONE_REVISION }, pair: null, compare: { status: 'idle' }, changes: { status: 'ready', value: { requests: [], orders: [], complete: true } }, drift: { status: 'ready', value: demoDrift({ empty: true }) }, released: { status: 'ready', value: { ...RELEASED_WHOLE, revision: null, scope: null, cells: [] } } }) }), note: 'Nothing to compare yet; no changes raised; Orders on older revisions hidden.' },
+    { id: 'reader', label: 'Reads the BOM, no changes, no release', model: recordModel('production', { can: CAN.viewer, tab: 'versions', versions: demoVersions({}, ['product.bom.view']), asks: demoAsks({}, []) }), note: 'Changes asked says in one line that it is not in the role (no field); in More: change requests and orders are not drawn; Release and Release more are held with why.' },
+    { id: 'one-revision', label: 'A new style: one revision', model: recordModel('owner', { tab: 'versions', style: { status: 'ready', value: newStyle() }, revisionId: REV.r1, asks: demoAsks({ part: { status: 'ready', value: { rows: [], complete: true } } }), versions: demoVersions({ versions: { status: 'ready', value: ONE_REVISION }, pair: null, compare: { status: 'idle' }, changes: { status: 'ready', value: { requests: [], orders: [], complete: true } }, drift: { status: 'ready', value: demoDrift({ empty: true }) }, released: { status: 'ready', value: { ...RELEASED_WHOLE, revision: null, scope: null, cells: [] } } }) }), note: 'Nothing to compare yet; no changes raised; Orders on older revisions hidden.' },
     { id: 'whole', label: 'Released for every colourway and size', model: tab({}, { released: { status: 'ready', value: RELEASED_WHOLE }, drift: { status: 'ready', value: demoDrift({ empty: true }) } }), note: 'No Release more; no drift card.' },
     { id: 'cost-held', label: 'Cost difference without costing for the company', model: tab({}, { compare: { status: 'ready', value: demoCompare({ cost: 'held' }) } }) },
     { id: 'same', label: 'Two revisions with the same spec', model: tab({}, { compare: { status: 'ready', value: demoCompare({ same: true, cost: 'absent' }) } }) },
@@ -304,6 +321,14 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'compare-error', label: 'The compare failed', model: tab({}, { compare: { status: 'error', problem: 'problem.forbidden' } }) },
     { id: 'compare-dialog', label: 'Compare revisions (pop-up)', model: tab({}, { compareOpen: true }), note: 'From the band\'s ⋯ or the tab\'s "Open wide"; Esc closes.' },
     { id: 'compare-older', label: 'Compare revision 1 → 2', model: tab({}, { compareOpen: true, pair: { from: REV.r1, to: REV.r2 } }) },
+    // ---- owr-s4-8 (G4, walks 64 and 66; design prototype prod.js prodChanges): Changes asked ----
+    { id: 'asks-sales', label: 'owr-s4-8 Sales: revisions only, asks for a change', model: recordModel('sales', { tab: 'versions', asks: demoAsks({}, ['product.changes.view', 'product.changes.request']) }), note: 'Walk 66 (Sam): the answer line, Revisions ("You" / "A colleague"), Changes asked with the field and "Ask for the change"; no "Mark as done" (not today\'s change right), no More (no BOM right).' },
+    { id: 'asks-empty', label: 'owr-s4-8 Ask for the change with nothing written', model: tab({ asks: demoAsks({ problem: { ns: 'overview', key: 'versions.asks.empty' } }) }), note: '"Write what must change first." under the field.' },
+    { id: 'asks-said', label: 'owr-s4-8 The change is asked', model: tab({ asks: demoAsks({ said: 'versions.asks.asked' }) }) },
+    { id: 'asks-refused', label: 'owr-s4-8 Mark as done refused (someone moved it first)', model: tab({ asks: demoAsks({ problem: { ns: 'changes', key: 'problem.stale' } }) }) },
+    { id: 'asks-busy', label: 'owr-s4-8 A write on its way', model: tab({ asks: demoAsks({ busy: true, text: 'A wider collar' }) }), note: 'Ask for the change and Mark as done wait, with why.' },
+    { id: 'asks-loading', label: 'owr-s4-8 Changes asked: reading', model: tab({ asks: demoAsks({ part: { status: 'loading' } }) }) },
+    { id: 'asks-error', label: 'owr-s4-8 Changes asked: the read failed', model: tab({ asks: demoAsks({ part: { status: 'error', problem: 'problem.unavailable' } }) }), note: 'One line with Try again; never drawn as "No change is asked."' },
     { id: 'release-held', label: 'Release revision 3: a blocked material holds it', model: recordModel('owner', { release: releaseModel() }), note: 'The gate in our words with Fix per item: size spec not approved (W2b), materials approved (W2b) — a blocked material stops it; "Fix first: Materials approved".' },
     { id: 'release-ready', label: 'Release revision 3: passes with warnings', model: recordModel('owner', { release: releaseModel({}, demoGate({ blocked: false })) }), note: 'What happens, in words; the warnings are kept by the release.' },
     { id: 'release-partial', label: 'Release only some colourways or sizes', model: recordModel('owner', { release: releaseModel({ partial: true, pick: PART }, demoGate({ blocked: false, asked: PART })) }), note: 'ROSSO and 58 wait for a later release; the suggested scope leaves out what no certificate covers.' },
