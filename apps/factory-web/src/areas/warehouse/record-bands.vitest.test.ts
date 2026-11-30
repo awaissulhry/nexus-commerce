@@ -64,6 +64,11 @@ const source = (path: string): string => readFileSync(new URL(path, import.meta.
 const bodyOf = (html: string): string => fromBand(html).slice(bandOf(html).length)
 /** owr-b-22b: the words of the band's chips (the ONE status, its flags). */
 const chipWords = (html: string): string => textOf(chipsOf(bandOf(html)))
+/** owr-b-28: the band's ONE main control — the first button or link from the main's place on; '' with no main. */
+const mainControlOf = (band: string): string => {
+  const at = band.indexOf('class="fw-rcf-primary"')
+  return at < 0 ? '' : (band.slice(at).match(/<(?:button|a)\b[^>]*>/)?.[0] ?? '')
+}
 
 /** The page table: its screen, a ready case with its conversation, one without, the states before the read, the thread's type. */
 const PAGES = [
@@ -255,5 +260,15 @@ describe('owr-b-6a — each warehouse record: its parts and where the old band p
     expect(textOf(bodyOf(later))).toContain('This count freezes its lines’ moves once counting starts')
     expect(textOf(bodyOf(draw(countScreen, 'draft-cycle').html))).toContain('Kind of count') // a draft's Lines tab too
     expect(source('./counts/parts.tsx')).not.toMatch(/export function KindTag\([^)]*flag/) // its band-only `flag` went
+  })
+})
+
+describe('owr-b-28 — the D12 re-shoot (look B-16)', () => {
+  // 28.1 (prototype v2.css:97 `.band .acts .btn.primary`): the ONE main is the primary.
+  it('hide: Reserve, the ONE main, is the primary button (was a plain 30 px button); held, it keeps its reason', () => {
+    const band = bandOf(draw(hideScreen, 'partly-cut').html)
+    expect(mainOf(band)).toMatch(/Reserve/)
+    expect(mainControlOf(band)).toContain('class="nds-btn primary sm"')
+    expect(source('./hides/record/view/HideRecordView.tsx')).toContain('<Button size="sm" variant="primary" heldReason={reserveHeld ? t(reserveHeld) : null} onClick={() => actions?.onReserve?.()}>')
   })
 })

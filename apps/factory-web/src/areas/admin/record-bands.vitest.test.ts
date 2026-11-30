@@ -67,6 +67,11 @@ function draw(screen: Screen, id: string, options: { panel?: boolean } = {}): { 
   return { html, frame, band: frame.band, lines: (frame.band.more ?? []).filter((line) => !line.separator).map((line) => line.id) }
 }
 const source = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+/** owr-b-28: the band's ONE main control — the first button or link from the main's place on; '' with no main. */
+const mainControlOf = (band: string): string => {
+  const at = band.indexOf('class="fw-rcf-primary"')
+  return at < 0 ? '' : (band.slice(at).match(/<(?:button|a)\b[^>]*>/)?.[0] ?? '')
+}
 
 const PAGES = [
   { page: 'company', screen: companiesScreen, ready: 'record-thread', preRead: ['record-loading', 'record-not-found'], type: 'Company', ref: true },
@@ -337,9 +342,31 @@ describe('owr-b-6a — the connection: ONE main (Resume while paused, else Test)
     expect(lines).not.toContain('reconnect')
   })
 
+  // owr-b-28 (28.1; look B-18; prototype v2.css:97 `.band .acts .btn.primary`): the ONE main is the primary — Test (the test part's
+  // `place="band"` button, or held in words without the tester) and Resume; the Overview card's Test (`place="card"`) stays plain.
+  it('owr-b-28: the main is the primary — Test with the tester, Test held without it, Resume; the Overview card keeps its plain Test', () => {
+    expect(mainControlOf(bandOf(page('record-dock').html))).toContain('class="nds-btn primary sm"')
+    expect(mainControlOf(bandOf(page('record-paused').html))).toContain('class="nds-btn primary sm"')
+    expect(mainControlOf(bandOf(draw(connectionsScreen, 'record-dock').html))).toContain('class="nds-btn primary sm"')
+    expect(source('./connections/record/view/ConnectionRecordView.tsx')).toContain('<ConnectionTest model={tester.model} actions={tester.actions} place="band" />')
+    expect(source('./connections/record/ConnectionRecord.tsx')).toContain('<ConnectionTest model={tester.model} actions={tester.actions} place="card" />')
+    expect(source('./connections/errors/view/ConnectionTest.tsx')).toContain("variant={place === 'band' ? 'primary' : undefined}")
+  })
+
   it('the container hands the band the tester, and the answer window is mounted once beside the frame', () => {
     expect(source('./connections/record/ConnectionRecord.tsx')).toContain('tester={tester.model ? { model: tester.model, actions: tester.actions } : undefined')
     expect(source('./connections/record/view/ConnectionRecordView.tsx')).toContain('<ConnectionTestAnswer model={tester.model} actions={tester.actions} />')
     expect(source('./connections/errors/view/ConnectionTest.tsx')).toContain('export function connectionTestLines(')
+  })
+})
+
+describe('owr-b-28 — the ONE main is the primary (look B-18; prototype v2.css:97 `.band .acts .btn.primary`)', () => {
+  it('company: New site · device: New code — each drawn as the primary button (was a plain 30 px button)', () => {
+    const company = draw(companiesScreen, 'record-thread').html
+    expect(mainOf(bandOf(company))).toMatch(/New site/)
+    expect(mainControlOf(bandOf(company))).toContain('class="nds-btn primary sm"')
+    const device = draw(devicesScreen, 'device-thread').html
+    expect(mainOf(bandOf(device))).toMatch(/\S/)
+    expect(mainControlOf(bandOf(device))).toContain('class="nds-btn primary sm"')
   })
 })
