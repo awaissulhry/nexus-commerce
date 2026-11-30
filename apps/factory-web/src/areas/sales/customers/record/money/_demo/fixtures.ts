@@ -123,7 +123,7 @@ export interface CmCaseModel {
   readonly room?: 343 | 865 | 1314
   readonly window?: CmWindow
 }
-export type CmWindow = 'door-reading' | 'door-held' | 'limit-change' | 'limit-set' | 'statement' | 'statement-send' | 'refund' | 'refund-move' | 'hold-place' | 'hold-release'
+export type CmWindow = 'door-reading' | 'door-held' | 'limit-change' | 'limit-set' | 'statement' | 'statement-send' | 'refund' | 'refund-move' | 'hold-place' /* owr-s2-29: the lift is one press, no window */
 
 const noop = () => undefined
 /** The tab as the container builds it for a case (the money wall applied by the grains the role holds). */
@@ -254,8 +254,7 @@ const doorModel = (held: boolean): OrderMoneyDoorModel => ({
   stepUp: { open: false, busy: false, sentence: '', problem: null },
 })
 const HOLD_STATE: Holds = HOLDS
-const holdDialog = (kind: 'place' | 'release'): HoldDialog =>
-  kind === 'place' ? { kind: 'place', draft: { companyId: COMPANY.id, words: 'Two invoices late (made-up).' }, busy: false, failed: null, tried: false } : { kind: 'release', hold: HOLDS.holds[0]!, draft: { holdId: HOLDS.holds[0]!.id, words: 'The answer on the claim came (made-up).' }, busy: false, failed: null, tried: false }
+const holdDialog = (): HoldDialog => ({ kind: 'place', draft: { companyId: COMPANY.id, words: 'Two invoices late (made-up).' }, busy: false, failed: null, tried: false })
 
 function windowOf(window: CmWindow, held: readonly string[], glance: Glance): ReactNode {
   switch (window) {
@@ -272,8 +271,7 @@ function windowOf(window: CmWindow, held: readonly string[], glance: Glance): Re
     case 'refund-move':
       return createElement(RefundWindowsView, { windows: refundWindows(held, window === 'refund' ? 'refund' : 'move'), targets: [targetOfNote(TO_REFUND)], today: TODAY })
     case 'hold-place':
-    case 'hold-release':
-      return createElement(HoldDialogView, { model: { read: { status: 'ready', value: HOLD_STATE }, can: ALL_CAN, status: glance.party.status, prefix: PREFIX, dialog: holdDialog(window === 'hold-place' ? 'place' : 'release'), companies: [COMPANY, OTHER], party: { name: NAME, code: moda.code, companyId: null } /* owr-s2-20: the window names the customer */ } })
+      return createElement(HoldDialogView, { model: { read: { status: 'ready', value: HOLD_STATE }, can: ALL_CAN, status: glance.party.status, prefix: PREFIX, dialog: holdDialog(), party: { name: NAME, code: moda.code } /* owr-s2-20: the window names the customer */ } })
   }
 }
 
@@ -389,5 +387,4 @@ export const CM_CASES: readonly { readonly id: string; readonly label: string; r
   { id: 'cm-win-refund', label: 'cm · Window: Refund… (Finance\'s window; a credit note to refund)', cm: { role: 'finance', window: 'refund' } },
   { id: 'cm-win-refund-move', label: 'cm · Window: Mark made… on a refund due', cm: { role: 'finance', window: 'refund-move' } },
   { id: 'cm-win-hold-place', label: 'cm · Window: Put on hold… (the Terms tab\'s own window)', cm: { role: 'owner', window: 'hold-place' } },
-  { id: 'cm-win-hold-release', label: 'cm · Window: Release… the hold in force', cm: { role: 'owner', input: { glance: { status: 'ready', value: glanceOf('MODA-DEMO', HELD_GLANCE) } }, window: 'hold-release' } },
 ]

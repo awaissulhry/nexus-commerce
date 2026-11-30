@@ -252,9 +252,16 @@ export function patchRow(row: SheetRowRead, lineId: string | null, column: Sheet
   return { ...row, version, lines, pieces: lines.reduce((sum, line) => sum + line.pieces, 0) }
 }
 
+/** owr-s2-26: the lives the designer act takes (prototype sheet.js:150; the route takes orders, so an ORDER row only). */
+const DESIGNER_LIVES: ReadonlySet<SheetRowRead['life']> = new Set(['SENT', 'CONFIRMED'])
+
 /**
  * owb-of4 extra step — Give to the designer: confirmed orders (a SalesOrder: the route takes order ids) that are not withdrawn and not
  * with the designer already; the others are skipped and counted; at most 100 at once.
+ * owr-s2-26 (look round 3, C-O6; prototype sheet.js:150 `bulkDesign`: `['draft', 'sent', 'confirmed'].includes(o.life) && !o.design`):
+ * only an order before production — Sent (an order waiting for our yes) or Confirmed; one in production, ready, shipped or delivered is
+ * skipped and counted (a Shipped order ticked alone holds the act, greyed, with why). A Draft or Sent REQUEST stays out: the route
+ * takes order ids.
  */
 export function designerPlanOf(rows: readonly SheetRowRead[], keys: readonly string[], max = 100): { readonly go: SheetRowRead[]; readonly already: number; readonly other: number; readonly tooMany: boolean } {
   const picked = rows.filter((row) => keys.includes(orderKeyOf(row)))
@@ -262,7 +269,7 @@ export function designerPlanOf(rows: readonly SheetRowRead[], keys: readonly str
   let already = 0
   let other = 0
   for (const row of picked) {
-    if (row.kind !== 'ORDER' || row.life === 'WITHDRAWN') other++
+    if (row.kind !== 'ORDER' || !DESIGNER_LIVES.has(row.life)) other++
     else if (row.news.withDesigner) already++
     else go.push(row)
   }

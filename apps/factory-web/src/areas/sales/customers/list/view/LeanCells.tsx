@@ -2,11 +2,12 @@
 
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { AlertTriangle, ChevronRight, Pause } from 'lucide-react'
+import { AlertTriangle, ChevronRight, MessageSquare, Pause } from 'lucide-react'
 import { departmentToneClass } from '../../../../../lib/department/model'
 import { formatDate } from '../../../../../lib/i18n/format'
 import type { Locale } from '../../../../../lib/i18n/locales'
 import type { Translate } from '../../../../../lib/i18n/messages'
+import type { Unread } from '../../../../../lib/last-message-cell/model'
 import type { PartyRow } from '../../../../parties/_shared/api'
 import { partyName, recordHref, SIDES } from '../../../../parties/_shared/model'
 import { StatusPill } from '../../../../parties/_shared/view/parts'
@@ -93,6 +94,23 @@ export function LeanPromiseCell({ work, today, locale, c }: { work: Pick<Custome
       <span className="fw-cl-promise-date">{formatDate(`${promise}T12:00:00Z`, { locale })}</span>
       {late}
     </span>
+  )
+}
+
+/**
+ * owr-s2-29 (look round 3, C-O8; prototype rec.js custList `nm ? <span class="flag t-blue">${ic('msg')}${nm} new</span> : '—'`): New messages
+ * as the design — the reader's new messages of this customer as ONE blue chip with the message mark ("2 new"; a door to the conversation at
+ * the first new one), else a quiet "—" (also where the reader may not read the thread).
+ */
+export function LeanMessagesCell({ unread, href, record, c }: { unread: Unread | undefined; href: string; record: string; c: Translate }) {
+  const count = unread && unread.readable !== false ? unread.newCount : 0
+  if (count <= 0) return <span className="fw-cl-quiet">—</span>
+  const words = c('lean.newMessages', { count })
+  return (
+    <Link className={`fw-oc-flag fw-cl-lean-chip ${departmentToneClass('blue')}`} href={href} title={c('lean.newMessagesHint', { count, record })} data-chip="messages">
+      <MessageSquare size={12} aria-hidden />
+      {words}
+    </Link>
   )
 }
 

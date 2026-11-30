@@ -334,9 +334,9 @@ export function useTermsTab(input: TermsTabInput): TermsTabContainer {
     onFold: (fold, open) =>
       patch(fold === 'released' ? { releasedOpen: open } : fold === 'requirementsEnded' ? { requirementsEndedOpen: open } : fold === 'earlier' ? { earlierOpen: open } : fold === 'later' ? { laterOpen: open } : fold === 'checks' ? { checksOpen: open } : { endedOpen: open }),
     onPlaceHold: () => depth?.hold.actions.onPlace?.(),
-    onReleaseHold: (hold) => {
+    onReleaseHold: (hold, words) => {
       const row = depth?.holds.status === 'ready' ? depth.holds.value.holds.find((entry) => entry.id === hold.id) : undefined
-      if (row) depth?.hold.actions.onRelease?.(row)
+      if (row) depth?.hold.actions.onRelease?.(row, words)
     },
     onRetryHolds: () => depth?.onRetryHolds(),
     onRetryTerms: () => {
