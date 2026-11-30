@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { ArrowRight, Check, CheckCheck, Factory, Hourglass, ImageIcon, List, Mail, Route, Truck, XCircle } from 'lucide-react'
+import { ArrowRight, Check, CheckCheck, Expand, Factory, Hourglass, ImageIcon, List, Mail, Route, Truck, XCircle } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import type { OrderLine } from '../../api'
@@ -43,7 +43,10 @@ const STEP_ICON: Readonly<Record<LifeStep, ReactNode>> = {
   delivered: <CheckCheck size={16} aria-hidden />,
 }
 
-export function WhereLook({ model, onPicture, onRetry }: { model: WhereLookModel; onPicture?: () => void; onRetry?: () => void }): ReactNode {
+/** owr-s2-19 step 2: "Open big" — the host opens the line's design file (its `mockup.fileId`) in the ONE file viewer; the stage is its door. */
+export type OpenBig = (file: { readonly fileId: string; readonly name: string }, returnTo: HTMLElement | null) => void
+
+export function WhereLook({ model, onPicture, onRetry, onOpenBig }: { model: WhereLookModel; onPicture?: () => void; onRetry?: () => void; onOpenBig?: OpenBig }): ReactNode {
   const { t } = useOrderWords()
   return (
     <Section
@@ -60,7 +63,7 @@ export function WhereLook({ model, onPicture, onRetry }: { model: WhereLookModel
       }
     >
       <div className="fw-plk-hero">
-        <MockViewer lines={model.lines} onPicture={onPicture} />
+        <MockViewer lines={model.lines} onPicture={onPicture} onOpenBig={onOpenBig} />
         <div className="fw-plk-stack">
           {model.cancelled ? (
             <p className="fw-plk-stop">
@@ -163,8 +166,11 @@ export function pairOf(line: Pick<OrderLine, 'pictures'> | null): { readonly fro
  * LEFT: the design of one line big, its name and "1 of 3", the strip of every line's picture (no picture: "No picture yet").
  * owr-s2-6 (P11; P/ui.js mockViewer): a line with its design file says the file's NAME and "A4 page · front and back on one page"; the
  * page shows the line's FRONT and BACK in its colour when they are marked (D3 a), else its one picture.
+ * owr-s2-19 step 2 (P/ui.js:231 `mk-stage` "Open it big" + `mk-zoom` "⤢ Open big"): a line whose design file the customer may open
+ * (`mockup.fileId`, owr-s2-9c) makes the whole stage a door — "Open the mockup big" — to that file in the ONE file viewer; the pill
+ * "Open big" shows on hover and focus (always on a touch screen). No file: the stage stays a picture.
  */
-function MockViewer({ lines, onPicture }: { lines: readonly OrderLine[]; onPicture?: () => void }): ReactNode {
+function MockViewer({ lines, onPicture, onOpenBig }: { lines: readonly OrderLine[]; onPicture?: () => void; onOpenBig?: OpenBig | undefined }): ReactNode {
   const { t } = useOrderWords()
   const [at, setAt] = useState(0)
   const index = Math.max(0, Math.min(lines.length - 1, at))
@@ -173,9 +179,10 @@ function MockViewer({ lines, onPicture }: { lines: readonly OrderLine[]; onPictu
   const pair = pairOf(line)
   const name = line ? lineName(line, t) : ''
   const shown = pair !== null || url !== null
+  const big = onOpenBig && line?.mockup?.fileId ? { fileId: line.mockup.fileId, name: line.mockup.name } : null // owr-s2-19 step 2
   return (
     <div className="fw-plk-mock">
-      <div className={`fw-plk-stage${shown ? '' : ' is-plain'}${pair ? ' is-pair' : ''}`}>
+      <div className={`fw-plk-stage${shown ? '' : ' is-plain'}${pair ? ' is-pair' : ''}${big ? ' is-big' : ''}`}>
         {pair ? (
           <>
             <figure className="fw-plk-side">
@@ -192,6 +199,15 @@ function MockViewer({ lines, onPicture }: { lines: readonly OrderLine[]; onPictu
         ) : (
           <ImageIcon size={40} aria-hidden />
         )}
+        {big && onOpenBig ? (
+          // owr-s2-19 step 2: the stage's door over the whole page (a button holds no figure: it lies over the stage, the pill at its corner).
+          <button type="button" className="fw-plk-big" aria-label={t('look.mock.bigAria')} title={t('look.mock.bigTitle')} onClick={(event) => onOpenBig(big, event.currentTarget)}>
+            <span className="fw-plk-zoom">
+              <Expand size={13} aria-hidden />
+              <span>{t('look.mock.big')}</span>
+            </span>
+          </button>
+        ) : null}
       </div>
       <div className="fw-plk-cap">
         {shown && line ? (

@@ -173,12 +173,8 @@ const line = output({
    * /files/:fileId (+ /download), the files' own walls. Never another customer's file.
    */
   mockup: output({ name: z.string(), pages: z.number().int(), fileId: id().optional() }).nullable().optional(),
-  /**
-   * owr-s2-9c (look M-49; the design's per-line notes, P/rec.js:376 "On the order — the factory sees it"): the line's note on the order
-   * (SalesOrderLine.note: the customer and the factory both read it; the partner role reads the column). Never the order's office note
-   * (SalesOrder.note) and never a note for the floor. null: none.
-   */
-  note: z.string().nullable().optional(),
+  // owr-s2-fx3: NO `note` here — SalesOrderLine.note is the office's "For the floor — no prices" note (StyleTable), never the customer's.
+  // The customer's line words are the line's `description` ("On the order — the customer sees it"), already in this read.
   /** owr-s2-1 P11 c (D3 a): the line's front + back pair in its colour (`linePair`); null: none marked. */
   pictures: linePair.nullable().optional(),
 })
