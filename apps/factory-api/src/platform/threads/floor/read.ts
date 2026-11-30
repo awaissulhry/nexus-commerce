@@ -1,0 +1,400 @@
+import type { Prisma } from '@nexus/factory-db'
+import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { holds } from '@nexus/factory-domain/core/permissions'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
+import type { CommandCaller } from '../../../core/command'
+import { actorOf, type FloorContext } from '../../../core/context'
+import { smallAddresses } from '../../../modules/product/images/small-pictures'
+// owr-s5-1 (file src): the floor files' short links.
+import { dispositionOf, PREVIEW_URL_SECONDS } from '@nexus/factory-domain/files/preview/rules'
+import { isStorageKey } from '@nexus/factory-domain/files/keys'
+import { storeCall } from '../../files/files'
+import { processFiles } from '../../files/service'
+import { basketHome } from '../../../modules/production/baskets/home'
+import { basketWordsFor, orderFactsOf } from '../../../modules/production/baskets/store'
+import { systemView } from '../../../modules/production/scans/access'
+import type { Reader } from '../../../modules/production/scans/store'
+import { scanSubjectFor } from '../../../modules/production/settings/subject'
+import { basketMessagesWhere, CHAT_NOT_FOUND, chatMessagesWhere, chatPlaceOf, floorChatCaller, givenTo, isLead, roomMessagesWhere, roomOf, threadOfPlace } from './access'
+import {
+  excerptOf,
+  FLOOR_CHAT_LIMITS,
+  floorChatKeyOf,
+  floorChatOrder,
+  floorFaceOf,
+  isFloorMention,
+  keyTextOf,
+  messageKindOf,
+  EVERYBODY_KEY,
+  type FloorFace,
+  type FloorMention,
+  type FloorMessageKind,
+} from './rules'
+
+/**
+ * The floor chat's reads (owr-s5-1; design plan.md § 5d row 5, walks 16, 29, 98; prototype chat.js floorThreads / floorConversation):
+ *
+ *   GET /floor/chat/state                 { on }: the site's FLOOR_CHAT gate (never refused: the web hides the Chat tab and the
+ *                                         basket's Chat when off)
+ *   GET /floor/chat                       the list: "Floor · everybody" first, then the baskets of the device's department pick
+ *                                         (the phone home's list, need to know applied) and the open baskets of the site with
+ *                                         talk — for a worker only the ones given to them (the prototype's maySeeBasket), for the
+ *                                         team leader all — newest talk first. Each row: the basket's code (title), its
+ *                                         customer's CODE · what it is (sub), its picture, its last message, `lastAt`. No unread
+ *                                         count: what was read lives on the device (no read record of a worker)
+ *   GET /floor/chat/:key/messages?after=  the bubbles: words, quote, voice, photo, @ role, time; the face through ONE allow-list
+ *                                         (rules.floorFaceOf); a deleted message ("Delete for everyone", MessageErasure) is a
+ *                                         line with no words and no file
+ * Every route asks the gate first (access.floorChatCaller). The floor role reads no thread, message or order: after the floor's
+ * checks they are read through the tenant's system view, and nothing goes back but the floor's view: never a person id, a
+ * customer's name, a price or an amount, a mail, an office note that is not for the floor.
+ */
+
+// ---- shapes ----------------------------------------------------------------------------------------------------------------------
+
+export interface FileView {
+  readonly id: string
+  readonly kind: 'PHOTO' | 'AUDIO'
+  /** A presigned GET that lives 60 seconds (the file's own short link, served inline): only for an AVAILABLE file; else null. */
+  readonly src: string | null
+  readonly expiresAt: string | null
+}
+
+export interface QuoteView {
+  readonly id: string
+  readonly face: FloorFace
+  readonly name: string | null
+  readonly kind: FloorMessageKind
+  readonly text: string
+  readonly erased: boolean
+}
+
+export interface FloorMessageView {
+  readonly id: string
+  readonly at: string
+  readonly face: FloorFace
+  /** A worker's name only where the site names workers; else null. */
+  readonly name: string | null
+  readonly kind: FloorMessageKind
+  readonly text: string
+  /** The words were cut at the floor's length (the rest stays in the office). */
+  readonly cut: boolean
+  readonly files: FileView[]
+  readonly quote: QuoteView | null
+  /** "@ Designer" · "@ Team leader" (Message.floorMention). */
+  readonly mention: FloorMention | null
+  /** "This message was deleted": no words, no file, no quote. */
+  readonly erased: boolean
+}
+
+export interface LastView {
+  readonly face: FloorFace
+  readonly name: string | null
+  readonly kind: FloorMessageKind
+  readonly text: string
+  readonly mention: FloorMention | null
+  readonly erased: boolean
+  readonly at: string
+}
+
+export interface PictureView {
+  readonly fileId: string
+  readonly src: string
+  readonly expiresAt: string | null
+}
+
+export interface ChatRowView {
+  readonly key: string
+  readonly kind: 'EVERYBODY' | 'BASKET'
+  /** A basket's code; null for "Floor · everybody" (the web's words). */
+  readonly title: string | null
+  /** A basket's customer CODE · what it is; null for "Floor · everybody" (the web's words). */
+  readonly sub: string | null
+  readonly basketId: string | null
+  readonly picture: PictureView | null
+  readonly last: LastView | null
+  readonly lastAt: string | null
+}
+
+// ---- messages as the floor reads them ------------------------------------------------------------------------------------------
+
+const MESSAGE_COLUMNS = {
+  id: true,
+  threadId: true,
+  authorKind: true,
+  authorId: true,
+  authorName: true,
+  bodyText: true,
+  attachmentFileIds: true,
+  replyToMessageId: true,
+  floorMention: true,
+  at: true,
+} as const satisfies Prisma.MessageSelect
+
+type MessageRow = Prisma.MessageGetPayload<{ select: typeof MESSAGE_COLUMNS }>
+
+interface Seen {
+  readonly files: ReadonlyMap<string, FileView>
+  readonly erased: ReadonlySet<string>
+  readonly namesWorkers: boolean
+}
+
+/** Presigns at once (each writes its own gateway ledger row; the list's pictures go 8 at a time too). */
+const PRESIGN_AT_ONCE = 8
+
+interface StoredRow {
+  readonly id: string
+  readonly kind: string
+  readonly status: string
+  readonly contentType: string
+  readonly storeAccountId: string
+  readonly storageKey: string
+}
+
+/**
+ * The short link of each AVAILABLE file (the floor's own files path: what the floor reads at GET /files/:id/preview): a presigned GET
+ * of the file itself, 60 seconds, inline, made as the tenant's system caller (a floor caller presigns so, as the download does). The
+ * link names no file: the name it is served with is "photo" or "voice-message", never the uploaded name (it could name a person). A
+ * file the store cannot presign now, or whose key no upload could have made, gets no link (the chat still reads).
+ */
+async function linksOf(caller: CommandCaller, files: readonly StoredRow[]): Promise<Map<string, { readonly src: string; readonly expiresAt: string }>> {
+  const wanted = files.filter((file) => file.status === 'AVAILABLE' && isStorageKey(file.storageKey))
+  const links = new Map<string, { readonly src: string; readonly expiresAt: string }>()
+  if (wanted.length === 0) return links
+  const runtime = processFiles()
+  const store = systemView(caller)
+  for (let at = 0; at < wanted.length; at += PRESIGN_AT_ONCE) {
+    const part = wanted.slice(at, at + PRESIGN_AT_ONCE)
+    const made = await Promise.all(
+      part.map((file) =>
+        storeCall(() =>
+          runtime.storage.presignDownload(store, file.storeAccountId, {
+            key: file.storageKey,
+            contentType: file.contentType,
+            disposition: dispositionOf('inline', file.kind === 'AUDIO' ? 'voice-message' : 'photo'),
+            expiresInSeconds: PREVIEW_URL_SECONDS,
+            now: runtime.clock.now(),
+          }),
+        ).catch(() => null),
+      ),
+    )
+    part.forEach((file, index) => {
+      const request = made[index]
+      if (request) links.set(file.id, { src: request.url, expiresAt: toUtcIso(request.expiresAt) })
+    })
+  }
+  return links
+}
+
+/**
+ * What the floor may see of these messages: their files (photos and voice notes shared with the FLOOR, not deleted, read as the
+ * floor: row-level security keeps them to its site; a link only for an AVAILABLE one), which were deleted for everyone, and whether
+ * the site names workers.
+ */
+async function seenOf(caller: CommandCaller, context: FloorContext, rows: readonly MessageRow[]): Promise<Seen> {
+  const fileIds = [...new Set(rows.flatMap((row) => row.attachmentFileIds))]
+  const files = await caller.withClient(async (db: Reader) => ({
+    files: fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds }, status: { not: 'DELETED' }, kind: { in: ['PHOTO', 'AUDIO'] }, visibility: { has: 'FLOOR' } }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true } }),
+    namesWorkers: (await scanSubjectFor(db, context.siteId)) === 'WORKER',
+  }))
+  const links = await linksOf(caller, files.files)
+  const ids = rows.map((row) => row.id)
+  const erased = ids.length === 0 ? [] : await systemView(caller).withClient((db: Reader) => db.messageErasure.findMany({ where: { messageId: { in: ids } }, select: { messageId: true } }))
+  return {
+    files: new Map(files.files.map((file) => [file.id, { id: file.id, kind: file.kind as 'PHOTO' | 'AUDIO', src: links.get(file.id)?.src ?? null, expiresAt: links.get(file.id)?.expiresAt ?? null }])),
+    erased: new Set(erased.map((row) => row.messageId)),
+    namesWorkers: files.namesWorkers,
+  }
+}
+
+const mentionOf = (row: Pick<MessageRow, 'floorMention'>): FloorMention | null => (isFloorMention(row.floorMention) ? row.floorMention : null)
+
+function filesOf(row: MessageRow, seen: Seen): FileView[] {
+  return row.attachmentFileIds.flatMap((id) => {
+    const file = seen.files.get(id)
+    return file ? [file] : []
+  })
+}
+
+function lastOf(row: MessageRow, seen: Seen, context: FloorContext): LastView {
+  const erased = seen.erased.has(row.id)
+  const face = floorFaceOf(row, { actorId: context.actorId, namesWorkers: seen.namesWorkers })
+  return { ...face, kind: erased ? 'TEXT' : messageKindOf(filesOf(row, seen).map((file) => file.kind)), text: erased ? '' : excerptOf(row.bodyText), mention: erased ? null : mentionOf(row), erased, at: toUtcIso(row.at) }
+}
+
+function messageOf(row: MessageRow, seen: Seen, context: FloorContext, quoted: ReadonlyMap<string, MessageRow>): FloorMessageView {
+  const erased = seen.erased.has(row.id)
+  const face = floorFaceOf(row, { actorId: context.actorId, namesWorkers: seen.namesWorkers })
+  const files = erased ? [] : filesOf(row, seen)
+  const of = row.replyToMessageId && !erased ? quoted.get(row.replyToMessageId) : undefined
+  const quote: QuoteView | null = of
+    ? (() => {
+        const gone = seen.erased.has(of.id)
+        return { id: of.id, ...floorFaceOf(of, { actorId: context.actorId, namesWorkers: seen.namesWorkers }), kind: gone ? 'TEXT' : messageKindOf(filesOf(of, seen).map((file) => file.kind)), text: gone ? '' : excerptOf(of.bodyText), erased: gone }
+      })()
+    : null
+  return {
+    id: row.id,
+    at: toUtcIso(row.at),
+    ...face,
+    kind: erased ? 'TEXT' : messageKindOf(files.map((file) => file.kind)),
+    text: erased ? '' : row.bodyText.slice(0, FLOOR_CHAT_LIMITS.text),
+    cut: !erased && row.bodyText.length > FLOOR_CHAT_LIMITS.text,
+    files,
+    quote,
+    mention: erased ? null : mentionOf(row),
+    erased,
+  }
+}
+
+// ---- GET /floor/chat/:key/messages ----------------------------------------------------------------------------------------------
+
+export interface MessagesQuery {
+  /** A message of this chat: what came after it (oldest first). Left out: the newest page. */
+  readonly after?: string | undefined
+}
+
+/**
+ * One chat's messages, oldest first. Without `after`: the newest page, `more` = older ones exist. With `after` (a message of this
+ * chat): what came since, `more` = more than a page came. A message not of this chat as `after` reads as an unknown chat.
+ */
+export async function floorChatMessages(caller: CommandCaller, rawKey: string, query: MessagesQuery = {}): Promise<{ readonly key: string; readonly messages: FloorMessageView[]; readonly more: boolean }> {
+  const context = await floorChatCaller(caller)
+  const key = floorChatKeyOf(rawKey)
+  if (!key) throw new NotFoundError(CHAT_NOT_FOUND)
+  const place = await chatPlaceOf(caller, context, key)
+  const page = FLOOR_CHAT_LIMITS.page
+  const read = await systemView(caller).withClient(async (db: Reader) => {
+    const thread = await threadOfPlace(db, place)
+    if (!thread) {
+      if (query.after) throw new NotFoundError(CHAT_NOT_FOUND)
+      return { rows: [] as MessageRow[], more: false, quoted: new Map<string, MessageRow>() }
+    }
+    const where = chatMessagesWhere(place, thread.id)
+    let rows: MessageRow[]
+    let more: boolean
+    if (query.after) {
+      const anchor = isUuid(query.after) ? await db.message.findFirst({ where: { AND: [where, { id: query.after }] }, select: { id: true, at: true } }) : null
+      if (!anchor) throw new NotFoundError(CHAT_NOT_FOUND)
+      const found = await db.message.findMany({ where: { AND: [where, { OR: [{ at: { gt: anchor.at } }, { at: anchor.at, id: { gt: anchor.id } }] }] }, orderBy: [{ at: 'asc' }, { id: 'asc' }], take: page + 1, select: MESSAGE_COLUMNS })
+      more = found.length > page
+      rows = found.slice(0, page)
+    } else {
+      const found = await db.message.findMany({ where, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: page + 1, select: MESSAGE_COLUMNS })
+      more = found.length > page
+      rows = found.slice(0, page).reverse()
+    }
+    // The quoted messages, only from this chat (a quote of anything else shows no quote).
+    const quoteIds = [...new Set(rows.flatMap((row) => (row.replyToMessageId ? [row.replyToMessageId] : [])))]
+    const quotes = quoteIds.length === 0 ? [] : await db.message.findMany({ where: { AND: [where, { id: { in: quoteIds } }] }, select: MESSAGE_COLUMNS })
+    return { rows, more, quoted: new Map(quotes.map((row) => [row.id, row])) }
+  })
+  const seen = await seenOf(caller, context, [...read.rows, ...read.quoted.values()])
+  return { key: keyTextOf(key), messages: read.rows.map((row) => messageOf(row, seen, context, read.quoted)), more: read.more }
+}
+
+// ---- GET /floor/chat ------------------------------------------------------------------------------------------------------------
+
+const OPEN_WORK_ORDERS = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
+/** The most baskets with talk one list looks at. */
+const TALK_LOOK = 500
+
+interface BasketRowFacts {
+  readonly id: string
+  readonly code: string
+  readonly customerCode: string | null
+  readonly label: string | null
+  readonly picture: PictureView | null
+}
+
+const subOf = (basket: Pick<BasketRowFacts, 'customerCode' | 'label'>): string | null => [basket.customerCode, basket.label].filter((part): part is string => Boolean(part)).join(' · ') || null
+
+/** The open baskets of the site with talk that this device may list: the team leader all, a worker only the ones given to them. */
+async function talkBaskets(caller: CommandCaller, context: FloorContext, skip: ReadonlySet<string>): Promise<BasketRowFacts[]> {
+  const system = systemView(caller)
+  const talked = await system.withClient(async (db: Reader) =>
+    (
+      await db.message.findMany({
+        where: { aboutKind: 'Bundle', direction: 'INTERNAL_NOTE', channel: 'APP', forFloor: true, amount: null, thread: { is: { recordType: 'WorkOrder', siteId: context.siteId } } },
+        distinct: ['aboutId'],
+        orderBy: [{ at: 'desc' }, { id: 'desc' }],
+        take: TALK_LOOK,
+        select: { aboutId: true },
+      })
+    ).flatMap((row) => (row.aboutId && !skip.has(row.aboutId) ? [row.aboutId] : [])),
+  )
+  if (talked.length === 0) return []
+  const bundles = await caller.withClient((db: Reader) =>
+    db.bundle.findMany({ where: { id: { in: talked }, siteId: context.siteId, status: 'ACTIVE', workOrder: { is: { status: { in: [...OPEN_WORK_ORDERS] } } } }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, quantity: true, part: true } }),
+  )
+  const given = isLead(context) ? null : await caller.withClient((db: Reader) => givenTo(db, context.actorId, bundles.map((bundle) => bundle.id)))
+  const order = new Map(talked.map((id, at) => [id, at]))
+  const listed = bundles.filter((bundle) => given === null || given.has(bundle.id)).sort((a, b) => order.get(a.id)! - order.get(b.id)!).slice(0, FLOOR_CHAT_LIMITS.baskets)
+  if (listed.length === 0) return []
+  const facts = new Map<string, Awaited<ReturnType<typeof orderFactsOf>>>()
+  for (const bundle of listed) facts.set(bundle.id, await system.withClient((db: Reader) => orderFactsOf(db, { workOrderId: bundle.workOrderId, workOrderSizeId: bundle.workOrderSizeId, siteId: context.siteId })))
+  const words = await caller.withClient((db: Reader) => basketWordsFor(db, listed))
+  // The pictures: one small address per distinct order picture (the phone home's way).
+  const fileIds = [...new Set([...facts.values()].flatMap((one) => (one.picture ? [one.picture.fileId] : [])))]
+  const files = fileIds.length === 0 ? [] : await system.withClient((db: Reader) => db.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }))
+  const addresses = await smallAddresses(system, files)
+  return listed.map((bundle) => {
+    const fileId = facts.get(bundle.id)?.picture?.fileId
+    const address = fileId ? addresses.get(fileId) : undefined
+    return {
+      id: bundle.id,
+      code: bundle.code,
+      customerCode: facts.get(bundle.id)?.customerCode ?? null,
+      label: words.get(bundle.id)?.label ?? null,
+      picture: fileId && address ? { fileId, src: address.url, expiresAt: address.expiresAt } : null,
+    }
+  })
+}
+
+/** GET /floor/chat: the list, as the prototype's floorChatList draws it. */
+export async function floorChatList(caller: CommandCaller): Promise<{ readonly chats: ChatRowView[] }> {
+  const context = await floorChatCaller(caller)
+  // The department's baskets: the phone home's "In this department" list (its need-to-know rule), for a device that scans.
+  const here: BasketRowFacts[] = holds(actorOf(context), PRODUCTION_SCAN)
+    ? (await basketHome(caller)).here.slice(0, FLOOR_CHAT_LIMITS.baskets).map((row) => ({ id: row.bundleId, code: row.code, customerCode: row.customerCode || null, label: row.label, picture: row.picture }))
+    : []
+  const talk = await talkBaskets(caller, context, new Set(here.map((row) => row.id)))
+  const baskets = [...here, ...talk].slice(0, FLOOR_CHAT_LIMITS.baskets)
+
+  // The last message of each chat, through the system view.
+  const last = await systemView(caller).withClient(async (db: Reader) => {
+    const room = await roomOf(db, context.siteId)
+    const roomThread = room ? await db.thread.findFirst({ where: { recordType: 'FloorRoom', recordId: room.id }, select: { id: true } }) : null
+    const ofBasket = new Map(baskets.map((basket) => [basket.id, basket]))
+    const cells = baskets.length === 0 ? [] : await db.bundle.findMany({ where: { id: { in: [...ofBasket.keys()] } }, select: { id: true, workOrderId: true } })
+    const threads = cells.length === 0 ? [] : await db.thread.findMany({ where: { recordType: 'WorkOrder', recordId: { in: [...new Set(cells.map((cell) => cell.workOrderId))] } }, select: { id: true, recordId: true } })
+    const threadOf = new Map(threads.map((thread) => [thread.recordId, thread.id]))
+    const rows = new Map<string, MessageRow>()
+    if (roomThread) {
+      const row = await db.message.findFirst({ where: roomMessagesWhere(roomThread.id), orderBy: [{ at: 'desc' }, { id: 'desc' }], select: MESSAGE_COLUMNS })
+      if (row) rows.set(EVERYBODY_KEY, row)
+    }
+    for (const cell of cells) {
+      const threadId = threadOf.get(cell.workOrderId)
+      if (!threadId) continue
+      const row = await db.message.findFirst({ where: basketMessagesWhere(threadId, cell.id), orderBy: [{ at: 'desc' }, { id: 'desc' }], select: MESSAGE_COLUMNS })
+      if (row) rows.set(cell.id, row)
+    }
+    return rows
+  })
+  const seen = await seenOf(caller, context, [...last.values()])
+  const lastView = (key: string): LastView | null => {
+    const row = last.get(key)
+    return row ? lastOf(row, seen, context) : null
+  }
+  const rows: ChatRowView[] = [
+    { key: EVERYBODY_KEY, kind: 'EVERYBODY', title: null, sub: null, basketId: null, picture: null, last: lastView(EVERYBODY_KEY), lastAt: lastView(EVERYBODY_KEY)?.at ?? null },
+    ...baskets.map((basket) => {
+      const one = lastView(basket.id)
+      return { key: keyTextOf({ kind: 'BASKET', bundleId: basket.id }), kind: 'BASKET' as const, title: basket.code, sub: subOf(basket), basketId: basket.id, picture: basket.picture, last: one, lastAt: one?.at ?? null }
+    }),
+  ]
+  return { chats: floorChatOrder(rows) }
+}

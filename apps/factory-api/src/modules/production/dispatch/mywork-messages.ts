@@ -46,6 +46,9 @@ import { dispatchWorld } from './world'
  * site, whether or not its queue or day lists it (a bundle worked off the plan still opens its note before its Start). Another
  * site's work order, or no such work order, reads as nothing (never a refusal that would say it exists). Read only, as above:
  * "Got it" stays on the tablet and nothing here takes it.
+ *
+ * owr-s5-1 (lane owr-, the floor chat): a basket chat's message is an office note for the floor on the same thread, about its
+ * basket. It is never listed here: the floor chat is its one path, and it stays shut while the site's FLOOR_CHAT gate is off.
  */
 
 export const FLOOR_MESSAGES = Object.freeze({
@@ -133,6 +136,10 @@ export async function myWorkMessages(caller: CommandCaller, query: MyMessagesQue
         direction: 'INTERNAL_NOTE',
         channel: 'APP',
         forFloor: true,
+        // owr-s5-1 (the floor chat): never a message of the floor chat. On a work order's thread only the floor chat writes an
+        // about (its basket, aboutKind 'Bundle': the database's factory_message_about_check allows no other kind there), so a note
+        // with no about is a floor note or an office note for the floor. `aboutKind: null`, never NOT 'Bundle' (NULL in SQL: fx-3).
+        aboutKind: null,
         at: { gte: new Date(now.getTime() - FLOOR_MESSAGES.days * DAY_MS) },
         bodyText: { not: '' },
         // Not the reader's own comment, nor their station's at a site that names no worker (B-W2b-47: the station's code).

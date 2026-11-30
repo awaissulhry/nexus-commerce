@@ -10,7 +10,7 @@ import { hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 import { bodyIssue, floorOf, refuse } from './access'
 import type { SendBody } from './contract'
 import { endWaitingInCommand, startWaitingInCommand } from './waiting'
-import { callByClientEvent, callPlaceOf, callRecord, lockCall, openCallOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, type CallRow } from './store'
+import { callByClientEvent, callPlaceOf, callRecord, lockCall, openCallOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, type CallRow, type SiteRow, type StationRow, type TypeRow } from './store'
 // owb-fl3 (S5 server B; settle 2): a phone's call goes to its department pick's station; its words when there is none.
 import { noStationRefusal } from '@nexus/factory-domain/production/baskets/signals'
 // owb-fl-lm4 (S5 LM round): a team leader's ask is sent from the Team card only — never a tile of the station's help screen.
@@ -94,7 +94,8 @@ class AlreadyOpen extends Error {
   }
 }
 
-const isOpenCallClash = (error: unknown): boolean => {
+// owr-s5-1: exported — the floor chat's @ sends its ask through raiseCallInCommand and settles the same race.
+export const isOpenCallClash = (error: unknown): boolean => {
   const found = error as { code?: unknown; message?: unknown; meta?: unknown } | null
   return found?.code === 'P2002' || found?.code === '23505' || /HelpCall_one_open_per_station_type/.test(String(found?.message ?? '')) || /HelpCall_one_open_per_station_type/.test(JSON.stringify(found?.meta ?? null))
 }
@@ -144,56 +145,9 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
       caller,
       { name: 'production.sendCall', idempotencyKey: key ?? keyOf(context, body.clientEventId), input: body, ...(occurredAt ? { deviceTime: occurredAt } : {}) },
       async (tools: CommandTools) => {
-        const { tx } = tools
-        const clash = await openCallOf(tx, station.id, type.id, basketId)
-        if (clash) throw new AlreadyOpen(clash)
-        const named = await namedWorker(tx, station.siteId, context.actorId)
-        const id = newId()
-        const sentAt = sentAtOf(occurredAt, tools.now)
-        await tx.helpCall.create({
-          data: {
-            id,
-            siteId: station.siteId,
-            typeId: type.id,
-            stationId: station.id,
-            lineId: station.lineId,
-            workerId: named?.workerId ?? null,
-            employeeId: named?.employeeId ?? null,
-            workOrderId: body.workOrderId ?? null,
-            bundleId: body.bundleId ?? null,
-            note: body.note ?? null,
-            reasonCode: body.reasonCode ?? null,
-            requestedQuantity: body.requestedQuantity ?? null,
-            status: 'SENT',
-            sentAt,
-            deviceId: context.deviceId,
-            clientEventId: body.clientEventId,
-            deviceTime: occurredAt,
-            createdAt: tools.now,
-            updatedAt: tools.now,
-            createdById: named?.workerId ?? null,
-          },
-          select: { id: true },
-        })
-        const scope = { companyId: station.companyId, siteId: station.siteId }
-        tools.audit({
-          recordType: 'HelpCall',
-          recordId: id,
-          ...scope,
-          after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, workerId: named?.workerId ?? null, workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: body.note ?? null, reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, sentAt: toUtcIso(sentAt), deviceId: context.deviceId },
-        })
-        tools.emit({
-          type: 'help_call.raised',
-          subject: id,
-          ...scope,
-          payload: { callId: id, typeId: type.id, code: type.code, kind: type.kind as CallKind, stationId: station.id, lineId: station.lineId, responderTeamId: type.responderTeamId, workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, by: 'FLOOR' },
-        })
-        // MES-148: the station's waiting books to the type's off-standard code while the call is open (B-W2b-29's writes).
-        // owb-fl3: only a fixed tablet's own station books it; a phone's department pick is no work place (no pay time moves).
-        if (type.offStandardCodeId && station.id === place.deviceStationId) {
-          await startWaitingInCommand(tools, { tenantId: context.tenantId, site: place.site, station, codeId: type.offStandardCodeId, named, callId: id, workOrderId: body.workOrderId ?? null, at: sentAt, deviceId: context.deviceId })
-        }
-        return { call: await callRecord(tx, (await readCall(tx, id))!, context, tools.now), existing: false }
+        // owr-s5-1: the writing itself is raiseCallInCommand (the floor chat's @ sends its ask the same way, in its own command).
+        const id = await raiseCallInCommand(tools, { context, site: place.site, station, type, deviceStationId: place.deviceStationId, body, occurredAt })
+        return { call: await callRecord(tools.tx, (await readCall(tools.tx, id))!, context, tools.now), existing: false }
       },
     )
     return { ...result, replayed }
@@ -207,6 +161,92 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
     throw error
   }
 }
+
+// ---- owr-s5-1 (the floor chat's @, one path): the call written inside a command ---------------------------------------------------
+
+export interface RaiseInput {
+  /** The device that sends it (the floor's face of the answer; its client event id once per device). */
+  readonly context: FloorContext
+  readonly site: SiteRow
+  readonly station: StationRow
+  readonly type: TypeRow
+  /** The device's own station (a fixed tablet): only there does a call book the station's waiting (MES-148). */
+  readonly deviceStationId: string | null
+  readonly body: Pick<SendBody, 'clientEventId' | 'workOrderId' | 'bundleId' | 'note' | 'reasonCode' | 'requestedQuantity'>
+  readonly occurredAt: Date | null
+}
+
+/**
+ * Writes one help call inside the caller's command (POST /production/calls/station's writing, and the floor chat's @ on a basket's
+ * chat in the message's own command): the station's open call of the type and basket is refused as AlreadyOpen (the answer is that call), the
+ * caller named where the site names workers, the row, its audit row, help_call.raised (by the FLOOR), the station's waiting for a
+ * fixed tablet. The caller has made the floor's checks (the station, the type, the work order and bundle of the site).
+ */
+export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput): Promise<string> {
+  const { tx } = tools
+  const { context, site, station, type, body, occurredAt } = input
+  // owr-s5-2 step 5a (D5): the open call of the same station, type and BASKET (a call about no basket: one per station + type).
+  const clash = await openCallOf(tx, station.id, type.id, body.bundleId ?? null)
+  if (clash) throw new AlreadyOpen(clash)
+  const named = await namedWorker(tx, station.siteId, context.actorId)
+  const id = newId()
+  const sentAt = sentAtOf(occurredAt, tools.now)
+  await tx.helpCall.create({
+    data: {
+      id,
+      siteId: station.siteId,
+      typeId: type.id,
+      stationId: station.id,
+      lineId: station.lineId,
+      workerId: named?.workerId ?? null,
+      employeeId: named?.employeeId ?? null,
+      workOrderId: body.workOrderId ?? null,
+      bundleId: body.bundleId ?? null,
+      note: body.note ?? null,
+      reasonCode: body.reasonCode ?? null,
+      requestedQuantity: body.requestedQuantity ?? null,
+      status: 'SENT',
+      sentAt,
+      deviceId: context.deviceId,
+      clientEventId: body.clientEventId,
+      deviceTime: occurredAt,
+      createdAt: tools.now,
+      updatedAt: tools.now,
+      createdById: named?.workerId ?? null,
+    },
+    select: { id: true },
+  })
+  const scope = { companyId: station.companyId, siteId: station.siteId }
+  tools.audit({
+    recordType: 'HelpCall',
+    recordId: id,
+    ...scope,
+    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, workerId: named?.workerId ?? null, workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: body.note ?? null, reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, sentAt: toUtcIso(sentAt), deviceId: context.deviceId },
+  })
+  tools.emit({
+    type: 'help_call.raised',
+    subject: id,
+    ...scope,
+    payload: { callId: id, typeId: type.id, code: type.code, kind: type.kind as CallKind, stationId: station.id, lineId: station.lineId, responderTeamId: type.responderTeamId, workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, by: 'FLOOR' },
+  })
+  // MES-148: the station's waiting books to the type's off-standard code while the call is open (B-W2b-29's writes).
+  // owb-fl3: only a fixed tablet's own station books it; a phone's department pick is no work place (no pay time moves).
+  if (type.offStandardCodeId && station.id === input.deviceStationId) {
+    await startWaitingInCommand(tools, { tenantId: context.tenantId, site, station, codeId: type.offStandardCodeId, named, callId: id, workOrderId: body.workOrderId ?? null, at: sentAt, deviceId: context.deviceId })
+  }
+  return id
+}
+
+/** The station's open call of the type, or a new one (inside the caller's command): `existing` true when it was open already. */
+export async function openOrRaiseCallInCommand(tools: CommandTools, input: RaiseInput): Promise<{ readonly callId: string; readonly existing: boolean }> {
+  try {
+    return { callId: await raiseCallInCommand(tools, input), existing: false }
+  } catch (error) {
+    if (error instanceof AlreadyOpen) return { callId: error.call.id, existing: true }
+    throw error
+  }
+}
+// ---- end owr-s5-1
 
 /** The call, as the station sees it: of this site, sent from this tablet or from its station; else the station's refusal. */
 async function stationsCall(caller: CommandCaller, context: FloorContext, callId: string): Promise<CallRow> {
