@@ -90,6 +90,28 @@ async function chatFiles(reader: ChatReader, threadId: string | null): Promise<{
   return { items, rows }
 }
 
+/**
+ * owr-s1-9: how many messages of the chat the reader may read (the prototype's `threadAll(…).filter((m) => m.kind !== 'sys').length`):
+ * read AS the reader (the portal's row-level security: its own party's shared messages), never a quiet line (eventKey) or a SYSTEM line,
+ * never one the reader deleted for themselves; a message deleted for everyone still counts (the chat shows "This message was deleted").
+ * A chat with no thread yet: 0.
+ */
+async function messageCountOf(reader: ChatReader, threadId: string | null): Promise<number> {
+  if (threadId === null) return 0
+  const portal = reader.door === 'portal'
+  const rows = await asReader(reader, (client) =>
+    (client as unknown as Prisma.TransactionClient).$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n
+        FROM "Message" m
+       WHERE m."threadId" = ${threadId}::uuid
+         AND m."eventKey" IS NULL
+         AND m."authorKind" <> 'SYSTEM'
+         AND (${portal}::boolean = false OR m."audience" = 'PARTNER')
+         AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${reader.userId}::uuid)`,
+  )
+  return rows[0]?.n ?? 0
+}
+
 /** Whether the factory wrote in a group (any message not the customer's own: an office message, or a quiet line of the factory's act). */
 async function factoryWrote(reader: ChatReader, threadId: string | null): Promise<boolean> {
   if (threadId === null) return false
@@ -160,6 +182,7 @@ export async function chatInfo(request: CommandCaller, record: { readonly type: 
     version: opened.group?.version ?? null,
     party: reader.door === 'office' ? (row.party ?? null) : null,
     counts,
+    messageCount: await messageCountOf(reader, opened.threadId), // owr-s1-9
     madeBy,
     problem: await problemOf(reader, opened),
     may: await mayOf(reader, opened, row.kind),
