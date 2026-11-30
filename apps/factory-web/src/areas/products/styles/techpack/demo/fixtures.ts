@@ -1,8 +1,9 @@
+import { artworkRowsOf } from '@nexus/factory-domain/product/techpack/artwork'
 import { orderedSections, type TechPackAudience, type TechPackLanguage, type TechPackSection } from '@nexus/factory-domain/product/techpack/rules'
 import { techPackCodeOf } from '@nexus/factory-domain/product/techpack/scan'
 import { techPackViewOf, type BomLineFacts, type TechPackFacts } from '@nexus/factory-domain/product/techpack/view'
 import { BRANDS, REV, STYLE_ID, WORKSHOPS } from '../../demo/fixtures'
-import type { CopyPartyRow, ScanView, TechPackVersion, TechPackView } from '../api'
+import type { ScanView, StylePdf, StylePdfsView, TechPackVersion, TechPackView } from '../api'
 
 /**
  * Made-up data for the tech pack's design cases (B-W2b-243; SCR-305, SCR-306): the jacket DEMO-JKT-01 of the styles demo,
@@ -75,7 +76,22 @@ const LINES: BomLineFacts[] = [
 ]
 
 const PICTURES: TechPackFacts['pictures'] = [
-  { id: uid('7402', 1), kind: 'SKETCH', view: 'FRONT', ofRevision: false, colourway: null, caption: 'Davanti e dietro', isMain: true, fileId: uid('7403', 1), callouts: [] },
+  // owr-s4-7 (round 38): the FRONT and the BACK carry the pins (made-up words).
+  {
+    id: uid('7402', 1),
+    kind: 'SKETCH',
+    view: 'FRONT',
+    ofRevision: false,
+    colourway: null,
+    caption: 'Davanti',
+    isMain: true,
+    fileId: uid('7403', 1),
+    callouts: [
+      { n: 1, x: '0.3', y: '0.22', text: 'Double seam on the shoulder' },
+      { n: 2, x: '0.62', y: '0.48', text: 'Zip pocket: 14 cm' },
+    ],
+  },
+  { id: uid('7402', 4), kind: 'SKETCH', view: 'BACK', ofRevision: false, colourway: null, caption: 'Dietro', isMain: false, fileId: uid('7403', 4), callouts: [{ n: 1, x: '0.5', y: '0.3', text: 'Label here' }] },
   { id: uid('7402', 2), kind: 'PHOTO', view: null, ofRevision: true, colourway: { code: 'ROSSO', name: 'Rosso corsa' }, caption: 'Campione di forma, variante rossa', isMain: false, fileId: uid('7403', 2), callouts: [] },
   {
     id: uid('7402', 3),
@@ -129,7 +145,14 @@ const BASE: TechPackFacts = {
   inForce: { id: REV.r2, revision: 2 },
   pictures: PICTURES,
   // owr-s4-7s: the logo rows (web B draws them in owr-s4-7).
-  artwork: [],
+  // owr-s4-7 (round 38 TP-8): a complete logo row and one with gaps (made-up words).
+  artwork: artworkRowsOf(
+    [
+      { id: uid('7406', 1), seq: 1, createdAt: at(20, 9), name: 'Sponsor logo', place: 'chestL', widthMm: 80, heightMm: 40, method: 'EMBROIDERY', colourReference: 'Pantone 186 C', takenOutAt: null },
+      { id: uid('7406', 2), seq: 2, createdAt: at(21, 9), name: 'Number plate', place: null, widthMm: null, heightMm: null, method: 'PRINT', colourReference: null, takenOutAt: null },
+    ],
+    'JACKET',
+  ).map(({ row: _row, ...rest }) => rest),
   patterns: [
     { id: uid('7404', 1), kind: 'PATTERN', format: 'DXF_AAMA', sizes: [], note: 'Cartamodello completo, tutte le taglie', fileId: uid('7405', 1), fileName: 'DEMO-JKT-01-r3.dxf' },
     { id: uid('7404', 2), kind: 'MARKER', format: null, sizes: ['50', '52'], note: null, fileId: uid('7405', 2), fileName: 'piazzamento-50-52.pdf' },
@@ -274,11 +297,6 @@ export function demoTechPack(options: DemoOptions = {}): TechPackView {
 /** What a role without the routing and the certificates sees (the API's words: the screen says its own). */
 export const NOT_ALLOWED_VIEWER: Partial<Record<TechPackSection, string>> = { CONSTRUCTION: 'x', PROTECTION: 'x', COMPLIANCE: 'x' }
 
-export const PARTIES: { SUBCONTRACTOR: CopyPartyRow[]; BRAND: CopyPartyRow[] } = {
-  SUBCONTRACTOR: WORKSHOPS.slice(0, 2).map(({ companyId: _company, ...row }) => row),
-  BRAND: [...BRANDS, { id: uid('6668', 1), code: 'CLI-DEMO-07', legalName: 'Moto Abbigliamento Demo S.r.l.', tradeName: null }],
-}
-
 /** A scanned page: version `printed` of revision 3, with what the API says of it. */
 export function demoScan(state: ScanView['state']): ScanView {
   const printed = { styleId: STYLE_ID, styleCode: 'DEMO-JKT-01', revisionId: REV.r3, revision: 3, revisionStatus: 'DRAFT', version: 1, audience: 'SUBCONTRACTOR' as const, language: 'it', createdAt: at(28, 10) }
@@ -295,4 +313,31 @@ export function demoScan(state: ScanView['state']): ScanView {
     default:
       return { code: `TP ${code.slice(0, 5)}-${code.slice(5)}`, state, words: 'x', printed: { ...printed, version: 3 }, newer: null }
   }
+}
+
+// ---- owr-s4-7 (round 38 "PDFs made"): the PDFs of DEMO-JKT-01 and what changed since each reader's newest (made-up) ----------------
+
+const pdf = (n: number, label: string, audience: TechPackAudience, language: 'en' | 'it', day: number, extra: Partial<StylePdf> = {}): StylePdf => ({
+  id: uid('7407', n),
+  revisionId: REV.r3,
+  revision: 3,
+  version: n,
+  label,
+  audience,
+  language,
+  parts: audience === 'INTERNAL' ? 11 : 9,
+  createdAt: at(day, 10),
+  createdBy: 'Alex Demo',
+  draft: true,
+  superseded: false,
+  ...extra,
+})
+
+/** Three PDFs of revision 3: the factory's 3.0 (superseded by 3.2), a workshop's 3.1, the factory's 3.2. */
+export const DEMO_PDFS: StylePdfsView = {
+  pdfs: [pdf(3, '3.2', 'INTERNAL', 'en', 27), pdf(2, '3.1', 'SUBCONTRACTOR', 'it', 26), pdf(1, '3.0', 'INTERNAL', 'en', 25, { superseded: true })],
+  changes: [
+    { audience: 'INTERNAL', since: '3.2', count: 1, lines: [{ text: 'Pin added · Front · pin 2: Zip pocket: 14 cm', at: at(28, 9), by: 'Alex Demo' }] },
+    { audience: 'SUBCONTRACTOR', since: '3.1', count: 0, lines: [] },
+  ],
 }

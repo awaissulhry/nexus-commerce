@@ -5,9 +5,6 @@
       "retry": "Riprova",
       "dismiss": "Chiudi"
     },
-    "band": {
-      "make": "Crea PDF scheda tecnica…"
-    },
     "audience": {
       "INTERNAL": "Copia interna",
       "SUBCONTRACTOR": "Copia per il terzista",
@@ -90,7 +87,11 @@
       "nothing": {
         "title": "Nessuna sezione scelta",
         "body": "Spunta nell'indice le sezioni da mostrare."
-      }
+      },
+      "answerHead": "La scheda tecnica della revisione {revision}",
+      "answerDraft": " (bozza)",
+      "answerComplete": "Completa:",
+      "answerOf": "{done} su {total}"
     },
     "contents": {
       "title": "Indice",
@@ -312,15 +313,13 @@
       "supplier": "Fornitore {party}",
       "alternates": "Alternative {list}",
       "approval": "Materiale {state}",
-      "unitCost": "{cost} per unità",
       "col": {
         "seq": "#",
         "material": "Materiale",
         "placement": "Dove",
         "quantity": "Quantità",
         "colour": "Colore",
-        "details": "Dettagli",
-        "cost": "Costo alla taglia base"
+        "details": "Dettagli"
       }
     },
     "colourways": {
@@ -525,6 +524,379 @@
         "hint": "Come TP 7K3QM-2XA9B; spazi e trattini non contano.",
         "held": "Scrivi prima il codice.",
         "go": "Verifica"
+      }
+    },
+    "reader": {
+      "label": "Lettore",
+      "INTERNAL": "Fabbrica",
+      "SUBCONTRACTOR": "Laboratorio",
+      "BRAND": "Cliente",
+      "the": {
+        "INTERNAL": "la fabbrica",
+        "SUBCONTRACTOR": "un laboratorio",
+        "BRAND": "il cliente"
+      }
+    },
+    "cut": {
+      "INTERNAL": "La fabbrica riceve ogni parte. Nessun lettore riceve un prezzo o un costo.",
+      "SUBCONTRACTOR": "Un laboratorio non riceve minuti, fornitori, nomi di persone né note dell’ufficio. Nessun lettore riceve un prezzo o un costo.",
+      "BRAND": "Il cliente riceve ciò che riceve un laboratorio. Del percorso riceve solo i nomi delle fasi. Nessun lettore riceve un prezzo o un costo."
+    },
+    "face": {
+      "make": "Prepara il PDF della scheda tecnica…",
+      "lockMake": "Solo il responsabile di produzione o il titolare prepara un PDF. Chiedi al titolare o al responsabile di produzione.",
+      "lockArchived": "Questo prodotto è archiviato. Non si prepara un nuovo PDF. I PDF già preparati restano.",
+      "changes_one": "{count} modifica dal PDF {label}.",
+      "changes_other": "{count} modifiche dal PDF {label}.",
+      "changesMake": "Preparane uno nuovo.",
+      "changesAsk": "Chiedine uno nuovo al titolare o al responsabile di produzione.",
+      "pinsButton": "Punti…",
+      "logosButton": "Loghi…",
+      "editOn": "Modifica in {tab}",
+      "missing": "Manca:",
+      "held": "Non è nel tuo accesso.",
+      "pinsHeld": "Questo prodotto è archiviato, oppure il tuo ruolo non mette punti. I punti restano come sono.",
+      "gap": {
+        "noCe": "Nessuna classe CE scelta",
+        "bomEmpty": "La distinta materiali è vuota",
+        "noMaterial": "Nessun materiale scelto",
+        "noSize": "Nessuna taglia scelta",
+        "noProtector": "Nessuna protezione impostata",
+        "noSteps": "Il percorso non ha fasi",
+        "pinBare": {
+          "FRONT": "Il punto {n} sul davanti non ha parole",
+          "BACK": "Il punto {n} sul dietro non ha parole"
+        },
+        "pinsBare": {
+          "FRONT": "{count} punti sul davanti non hanno parole",
+          "BACK": "{count} punti sul dietro non hanno parole"
+        },
+        "logo": "Logo {letter}: {what}",
+        "logoNamed": "Logo {letter} ({name}): {what}",
+        "what": {
+          "name": "nessun nome",
+          "place": "nessuna posizione",
+          "size": "nessuna misura"
+        },
+        "and": " e "
+      },
+      "made": {
+        "title": "PDF preparati",
+        "info": "Ogni PDF preparato di questo prodotto: la versione, il lettore, la lingua, le parti, chi l’ha preparato e quando. Un PDF più vecchio per lo stesso lettore nella stessa lingua è segnato “Superato”. Niente si cancella.",
+        "none": "Ancora nessun PDF.",
+        "pdf": "PDF {label}",
+        "parts_one": "{count} parte",
+        "parts_other": "{count} parti",
+        "draft": "Revisione in bozza",
+        "superseded": "Superato",
+        "newest": "Il più recente",
+        "download": "Scarica",
+        "downloadOne": "Scarica il PDF {label}",
+        "downloaded": "Scaricato: {file}",
+        "downloadedPages_one": "Scaricato: {file} · {count} pagina",
+        "downloadedPages_other": "Scaricato: {file} · {count} pagine",
+        "downloadFailed": "Non è stato possibile preparare il PDF. Riprova."
+      },
+      "part": {
+        "title": "{n} · {title}",
+        "COVER": "Copertina",
+        "SKETCHES": "Immagini con punti",
+        "ARTWORK": "Loghi e grafiche",
+        "BOM": "Materiali",
+        "COLOURWAYS": "Colori",
+        "SIZE_SPEC": "Taglie",
+        "CONSTRUCTION": "Come si produce",
+        "PROTECTION": "Pannelli e protezioni",
+        "LABELS": "Etichette e imballaggio",
+        "COMPLIANCE": "Conformità",
+        "REVISION_LOG": "Modifiche"
+      },
+      "cover": {
+        "name": "Nome",
+        "code": "Codice",
+        "type": "Tipo",
+        "revision": "Revisione",
+        "revisionDraft": "{revision} · bozza",
+        "madeFor": "Realizzato per",
+        "customerName": "{name}",
+        "customerCode": "Cliente {code}",
+        "yourDesign": "Il vostro modello",
+        "factoryRange": "La gamma della fabbrica",
+        "ourRange": "La nostra gamma",
+        "sizes": "Taglie",
+        "sizesRange": "da {from} a {to}",
+        "mtm": "Su misura",
+        "notChosen": "Non ancora scelto",
+        "material": "Materiale",
+        "or": " o ",
+        "ce": "Classe CE",
+        "ceValue": "{class} · {standard}",
+        "lastPdf": "Ultimo PDF",
+        "lastPdfValue": "{label} · {time}",
+        "noPdf": "Ancora nessun PDF",
+        "picture": "Il davanti di {name}"
+      },
+      "pics": {
+        "FRONT": "Davanti",
+        "BACK": "Dietro",
+        "alt": "L’immagine {side} con i suoi punti",
+        "answer_one": "{count} punto: {front} sul davanti, {back} sul dietro. Una cosa per punto.",
+        "answer_other": "{count} punti: {front} sul davanti, {back} sul dietro. Una cosa per punto.",
+        "none": "Ancora nessun punto. Un punto è un numero sull’immagine, con poche parole per chi produce.",
+        "noWords": "Ancora nessuna parola",
+        "noPin": {
+          "FRONT": "Nessun punto sul davanti.",
+          "BACK": "Nessun punto sul dietro."
+        },
+        "noPicture": {
+          "FRONT": "Ancora nessuna immagine del davanti: aggiungila in Panoramica e varianti.",
+          "BACK": "Ancora nessuna immagine del dietro: aggiungila in Panoramica e varianti."
+        },
+        "marksOne": "un logo: vedi “Loghi e grafiche”.",
+        "marksMany": "loghi: vedi “Loghi e grafiche”.",
+        "warn": {
+          "front": "Il davanti ha più di 7 punti. Molti punti su un’immagine si leggono male. Usa l’altra immagine, o meno punti.",
+          "back": "Il dietro ha più di 7 punti. Molti punti su un’immagine si leggono male. Usa l’altra immagine, o meno punti."
+        },
+        "warnBoth": "Il davanti e il dietro hanno più di 7 punti. Molti punti su un’immagine si leggono male. Usa l’altra immagine, o meno punti."
+      },
+      "logos": {
+        "answer_one": "{count} logo. La lettera segna il suo posto sull’immagine.",
+        "answer_other": "{count} loghi. La lettera segna il loro posto sull’immagine.",
+        "none": "Ancora nessun logo e nessuna grafica su questo prodotto.",
+        "col": {
+          "logo": "Logo",
+          "where": "Dove",
+          "size": "Dimensioni",
+          "how": "Tecnica",
+          "colour": "Riferimento colore"
+        },
+        "noName": "Ancora senza nome",
+        "noPlace": "Ancora senza posizione",
+        "noSize": "Ancora senza misura",
+        "sizeValue": "{w} × {h} mm",
+        "method": {
+          "PRINT": "Stampa",
+          "PATCH": "Toppa",
+          "EMBROIDERY": "Ricamo"
+        },
+        "view": {
+          "FRONT": "davanti",
+          "BACK": "dietro"
+        },
+        "title": "Loghi e grafiche",
+        "sub": "{code} · {name} · ogni modifica si salva subito",
+        "close": "Chiudi",
+        "picsNote": "La lettera segna il posto di ogni logo. Sinistra e destra sono quelle di chi lo indossa.",
+        "logo": "Logo {letter}",
+        "notComplete": "Non completo",
+        "takeOut": "Togli il logo {letter}",
+        "what": "Che cosa",
+        "whatPh": "Per esempio: logo dello sponsor",
+        "whatAria": "Logo {letter}: che cos’è",
+        "where": "Dove",
+        "wherePh": "Scegli il posto…",
+        "whereAria": "Logo {letter}: il posto sul capo",
+        "placeOption": "{place} · {view}",
+        "width": "Larghezza, mm",
+        "widthAria": "Logo {letter}: la larghezza in millimetri",
+        "height": "Altezza, mm",
+        "heightAria": "Logo {letter}: l’altezza in millimetri",
+        "how": "Tecnica",
+        "howAria": "Logo {letter}: come si applica",
+        "colour": "Riferimento colore",
+        "colourAria": "Logo {letter}: il riferimento colore",
+        "add": "Aggiungi un logo",
+        "addNote": "Un logo ha bisogno del posto e della misura. Senza, la riga è una mancanza.",
+        "outs": "Tolti, e conservati",
+        "putBack": "Rimetti",
+        "outNoName": "Un logo senza nome",
+        "isOut": "Il logo {letter} è tolto. È conservato: “Rimetti” lo riporta.",
+        "full": "Un prodotto ha al massimo 12 righe di loghi. Togline prima una.",
+        "badMm": {
+          "width": "Logo {letter}, la larghezza: scrivi un numero da 1 a 2000, in millimetri. Resta il valore di prima.",
+          "height": "Logo {letter}, l’altezza: scrivi un numero da 1 a 2000, in millimetri. Resta il valore di prima."
+        },
+        "problem": {
+          "out": "Questo logo è tolto: rimettilo prima. Resta il valore di prima.",
+          "archived": "Questo prodotto è archiviato. I suoi loghi restano come sono.",
+          "moved": "Qualcuno ha cambiato prima questo logo: è stato riletto. Resta il valore di prima.",
+          "right": "Il tuo ruolo non cambia i loghi. Resta il valore di prima.",
+          "invalid": "Questo valore non si conserva. Resta il valore di prima.",
+          "other": "La modifica non è stata salvata. Riprova. Resta il valore di prima."
+        }
+      },
+      "mats": {
+        "answer_one": "{count} riga di materiale per un capo, nella taglia base {base}.",
+        "answer_other": "{count} righe di materiale per un capo, nella taglia base {base}.",
+        "answerNoBase_one": "{count} riga di materiale per un capo.",
+        "answerNoBase_other": "{count} righe di materiale per un capo.",
+        "empty": "La distinta materiali è vuota.",
+        "col": {
+          "material": "Materiale",
+          "part": "Parte",
+          "forOne": "Per un capo",
+          "who": "Chi lo fornisce"
+        },
+        "customerSends": "Lo invia il cliente",
+        "factoryBuys": "Lo compra la fabbrica",
+        "supplier": "{name}"
+      },
+      "cols": {
+        "one": "Una variante colore: i colori della pagina del modello.",
+        "many": "{count} varianti colore: scegline una per vedere i suoi colori.",
+        "none": "Ancora nessuna variante colore.",
+        "pick": "La variante colore",
+        "main": "Colore principale",
+        "second": "Secondo colore",
+        "third": "Terzo colore",
+        "noColour": "Ancora nessun colore indicato."
+      },
+      "sizes": {
+        "many": "{count} taglie, da {from} a {to}. La taglia base è {base}. Tutto in millimetri.",
+        "manyNoBase": "{count} taglie, da {from} a {to}. Ancora nessuna taglia base. Tutto in millimetri.",
+        "one": "1 taglia. La taglia base è {base}. Tutto in millimetri.",
+        "oneNoBase": "1 taglia. Ancora nessuna taglia base. Tutto in millimetri.",
+        "mtm": "Su misura. Ogni capo si taglia sulle misure del pilota. La scheda del pilota arriva con ogni ordine.",
+        "none": "Ancora nessuna taglia scelta.",
+        "noSpec": "Ancora nessuna tabella taglie.",
+        "col": {
+          "point": "Punto",
+          "base": "{size} · base",
+          "tolerance": "Tolleranza",
+          "howTo": "Come misurare"
+        }
+      },
+      "route": {
+        "answer_one": "{count} fase.",
+        "answer_other": "{count} fasi.",
+        "answerMinutes_one": "{count} fase · {minutes} minuti per un capo.",
+        "answerMinutes_other": "{count} fasi · {minutes} minuti per un capo.",
+        "col": {
+          "step": "Fase",
+          "department": "Reparto",
+          "what": "Cosa si fa",
+          "minutes": "Minuti"
+        },
+        "stepN": "Fase {n}",
+        "noMinutes": "I minuti non fanno parte del tuo ruolo."
+      },
+      "prot": {
+        "notPpe": "Questo prodotto non è un indumento protettivo. Non ha protezioni né classe CE.",
+        "ce": "Classe CE {class} ({standard}).",
+        "noCe": "Ancora nessuna classe CE.",
+        "zonesOne": "{have} di {count} zone ha una protezione.",
+        "zonesMany": "{have} di {count} zone hanno una protezione.",
+        "capPlaces": "Protezioni e posizione",
+        "capZones": "Cosa richiede ogni zona",
+        "col": {
+          "place": "Posizione",
+          "protector": "Protezione",
+          "zone": "Zona",
+          "where": "Dove",
+          "needs": "Cosa richiede"
+        },
+        "protector": "{name} · livello {level}",
+        "none": "Nessuna",
+        "pocket": {
+          "SHOULDER": "Spalle",
+          "ELBOW": "Gomiti",
+          "BACK": "Schiena",
+          "CHEST": "Petto",
+          "HIP": "Anche",
+          "KNEE": "Ginocchia"
+        },
+        "zone1": "Zona 1",
+        "zone2": "Zona 2",
+        "zone3": "Zona 3",
+        "needs1": "Il materiale più forte. Una tasca per la protezione. Cuciture di sicurezza.",
+        "needs2": "Pelle a spessore pieno. Cuciture di sicurezza.",
+        "needs3": "Qui possono andare pannelli elastici e foratura.",
+        "suit": {
+          "where1": "Spalle, gomiti, anche, ginocchia",
+          "where2": "Braccia, schiena, seduta, gambe esterne",
+          "where3": "Petto, pancia, braccia interne, gambe interne"
+        },
+        "jacket": {
+          "where1": "Spalle, gomiti",
+          "where2": "Braccia, schiena",
+          "where3": "Petto, pancia, braccia interne"
+        },
+        "proposal": "Una proposta: non è nota una pagina di norma per una tuta in pelle."
+      },
+      "labels": {
+        "size": "Etichetta taglia",
+        "oneOf": "Una tra: {sizes}",
+        "care": "Etichetta di manutenzione",
+        "careValue": "Materiale principale: {material}",
+        "careNone": "Materiale principale: non ancora scelto",
+        "ce": "Etichetta CE",
+        "ceClass": "classe {class}",
+        "ceWaits": "Aspetta la classe CE",
+        "packing": "Imballaggio",
+        "noPacking": "Nessuna riga di imballaggio nella distinta",
+        "lastStep": "Ultima fase del percorso"
+      },
+      "comp": {
+        "notPpe": "Nessuna classe di protezione. Questo prodotto non è un indumento protettivo.",
+        "col": {
+          "document": "Documento",
+          "state": "Stato"
+        },
+        "class": "Classe di protezione ({standard})",
+        "classValue": "Classe {class}"
+      },
+      "log": {
+        "none": "Ancora nessuna modifica.",
+        "revision": "Revisione {revision}",
+        "more_one": "{count} riga più vecchia è in “Versioni e modifiche”.",
+        "more_other": "{count} righe più vecchie sono in “Versioni e modifiche”."
+      },
+      "pdf": {
+        "title": "Prepara il PDF della scheda tecnica",
+        "revision": "revisione {revision}",
+        "next": "sarà la versione {label}",
+        "language": "Lingua",
+        "urdu": "Urdu",
+        "urduNote": "Urdu. Non ancora: una pagina da destra a sinistra è un lavoro nuovo.",
+        "italianNote": " In italiano: i titoli. Le parole scritte da una persona restano come sono.",
+        "parts": "Parti per questo lettore",
+        "partsCount": "{count} su {total}",
+        "loses": {
+          "customerCode": "il cliente come codice",
+          "factoryCode": "nessun codice della fabbrica",
+          "supplier": "nessun fornitore",
+          "minutes": "nessun minuto",
+          "stepNames": "solo i nomi delle fasi",
+          "people": "nessun nome di persona, nessuna nota dell’ufficio"
+        },
+        "complete": "Completa: {done} su {total}.",
+        "missing_one": "Manca {count} cosa. Puoi preparare il PDF adesso: dice che cosa manca.",
+        "missing_other": "Mancano {count} cose. Puoi preparare il PDF adesso: dice che cosa manca.",
+        "scan": "Ogni pagina ha un’intestazione (prodotto, revisione, versione, lettore) e un codice da scansionare: “Scansiona per la versione più recente”. Nessuna pagina ha un prezzo o un costo.",
+        "cancel": "Annulla",
+        "go": "Prepara il PDF",
+        "noPart": "Spunta almeno una parte. Un PDF senza parti non si prepara.",
+        "made": "Il PDF {label} è pronto per {reader}. Si scarica adesso. È in “PDF preparati”."
+      },
+      "place": {
+        "chestL": "Petto sinistro",
+        "chestR": "Petto destro",
+        "chestC": "Petto, centro",
+        "sleeveL": "Manica sinistra",
+        "sleeveR": "Manica destra",
+        "backT": "Schiena, in alto",
+        "backC": "Schiena, centro",
+        "collar": "Collo",
+        "legL": "Gamba sinistra",
+        "legR": "Gamba destra",
+        "seat": "Seduta",
+        "handL": "Dorso della mano sinistra",
+        "handR": "Dorso della mano destra",
+        "cuffL": "Polsino sinistro",
+        "cuffR": "Polsino destro",
+        "face": "Faccia d’uso",
+        "under": "Faccia posteriore"
       }
     }
   }

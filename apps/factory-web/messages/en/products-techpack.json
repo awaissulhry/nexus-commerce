@@ -5,9 +5,6 @@
       "retry": "Try again",
       "dismiss": "Dismiss"
     },
-    "band": {
-      "make": "Make tech pack PDF…"
-    },
     "audience": {
       "INTERNAL": "Internal copy",
       "SUBCONTRACTOR": "Workshop copy",
@@ -90,7 +87,11 @@
       "nothing": {
         "title": "No section chosen",
         "body": "Tick the sections to show in Contents."
-      }
+      },
+      "answerHead": "The tech pack of revision {revision}",
+      "answerDraft": " (draft)",
+      "answerComplete": "Complete:",
+      "answerOf": "{done} of {total}"
     },
     "contents": {
       "title": "Contents",
@@ -312,15 +313,13 @@
       "supplier": "Supplier {party}",
       "alternates": "Alternates {list}",
       "approval": "Material {state}",
-      "unitCost": "{cost} per unit",
       "col": {
         "seq": "#",
         "material": "Material",
         "placement": "Where",
         "quantity": "Quantity",
         "colour": "Colour",
-        "details": "Details",
-        "cost": "Cost at base size"
+        "details": "Details"
       }
     },
     "colourways": {
@@ -525,6 +524,379 @@
         "hint": "Like TP 7K3QM-2XA9B; spaces and dashes do not matter.",
         "held": "Type the code first.",
         "go": "Check"
+      }
+    },
+    "reader": {
+      "label": "Reader",
+      "INTERNAL": "Factory",
+      "SUBCONTRACTOR": "Workshop",
+      "BRAND": "Customer",
+      "the": {
+        "INTERNAL": "the factory",
+        "SUBCONTRACTOR": "a workshop",
+        "BRAND": "the customer"
+      }
+    },
+    "cut": {
+      "INTERNAL": "The factory gets every part. No reader gets a price or a cost.",
+      "SUBCONTRACTOR": "A workshop gets no minutes, no supplier, no name of a person and no office note. No reader gets a price or a cost.",
+      "BRAND": "The customer gets what a workshop gets. Of the route it gets only the names of the steps. No reader gets a price or a cost."
+    },
+    "face": {
+      "make": "Make the tech pack PDF…",
+      "lockMake": "Only the production manager or the owner makes a PDF. Ask the owner or the production manager.",
+      "lockArchived": "This product is archived. No new PDF is made of it. The PDFs that were made are kept.",
+      "changes_one": "{count} change since PDF {label}.",
+      "changes_other": "{count} changes since PDF {label}.",
+      "changesMake": "Make a new one.",
+      "changesAsk": "Ask the owner or the production manager for a new one.",
+      "pinsButton": "Pins…",
+      "logosButton": "Logos…",
+      "editOn": "Edit on {tab}",
+      "missing": "Missing:",
+      "held": "Not in your access.",
+      "pinsHeld": "This product is archived, or your role does not place pins. The pins stay as they are.",
+      "gap": {
+        "noCe": "No CE class is chosen",
+        "bomEmpty": "The material list is empty",
+        "noMaterial": "No material is chosen",
+        "noSize": "No size is chosen",
+        "noProtector": "No protector is set",
+        "noSteps": "The route has no steps",
+        "pinBare": {
+          "FRONT": "Pin {n} on the front has no words",
+          "BACK": "Pin {n} on the back has no words"
+        },
+        "pinsBare": {
+          "FRONT": "{count} pins on the front have no words",
+          "BACK": "{count} pins on the back have no words"
+        },
+        "logo": "Logo {letter} has {what}",
+        "logoNamed": "Logo {letter} ({name}) has {what}",
+        "what": {
+          "name": "no name",
+          "place": "no place",
+          "size": "no size"
+        },
+        "and": " and "
+      },
+      "made": {
+        "title": "PDFs made",
+        "info": "Every PDF that was made of this product: its version, its reader, its language, its parts, who made it and when. An older PDF for the same reader in the same language is marked “Superseded”. Nothing is deleted.",
+        "none": "No PDF yet.",
+        "pdf": "PDF {label}",
+        "parts_one": "{count} part",
+        "parts_other": "{count} parts",
+        "draft": "Draft revision",
+        "superseded": "Superseded",
+        "newest": "Newest",
+        "download": "Download",
+        "downloadOne": "Download PDF {label}",
+        "downloaded": "Downloaded: {file}",
+        "downloadedPages_one": "Downloaded: {file} · {count} page",
+        "downloadedPages_other": "Downloaded: {file} · {count} pages",
+        "downloadFailed": "The PDF could not be made. Try again."
+      },
+      "part": {
+        "title": "{n} · {title}",
+        "COVER": "Cover",
+        "SKETCHES": "Pictures with pins",
+        "ARTWORK": "Logos and artwork",
+        "BOM": "Materials",
+        "COLOURWAYS": "Colours",
+        "SIZE_SPEC": "Sizes",
+        "CONSTRUCTION": "How it is made",
+        "PROTECTION": "Panels and protection",
+        "LABELS": "Labels and packing",
+        "COMPLIANCE": "Compliance",
+        "REVISION_LOG": "What changed"
+      },
+      "cover": {
+        "name": "Name",
+        "code": "Code",
+        "type": "Type",
+        "revision": "Revision",
+        "revisionDraft": "{revision} · draft",
+        "madeFor": "Made for",
+        "customerName": "{name}",
+        "customerCode": "Customer {code}",
+        "yourDesign": "Your design",
+        "factoryRange": "The factory’s range",
+        "ourRange": "Our range",
+        "sizes": "Sizes",
+        "sizesRange": "{from} to {to}",
+        "mtm": "Made to measure",
+        "notChosen": "Not chosen yet",
+        "material": "Material",
+        "or": " or ",
+        "ce": "CE class",
+        "ceValue": "{class} · {standard}",
+        "lastPdf": "Last PDF",
+        "lastPdfValue": "{label} · {time}",
+        "noPdf": "No PDF yet",
+        "picture": "The front of {name}"
+      },
+      "pics": {
+        "FRONT": "Front",
+        "BACK": "Back",
+        "alt": "The {side} picture with its pins",
+        "answer_one": "{count} pin: {front} on the front, {back} on the back. One thing for one pin.",
+        "answer_other": "{count} pins: {front} on the front, {back} on the back. One thing for one pin.",
+        "none": "No pin yet. A pin is a number on the picture, with a few words for the maker.",
+        "noWords": "No words yet",
+        "noPin": {
+          "FRONT": "No pin on the front.",
+          "BACK": "No pin on the back."
+        },
+        "noPicture": {
+          "FRONT": "No front picture yet: add it on Overview & variants.",
+          "BACK": "No back picture yet: add it on Overview & variants."
+        },
+        "marksOne": "a logo: see “Logos and artwork”.",
+        "marksMany": "logos: see “Logos and artwork”.",
+        "warn": {
+          "front": "The front has more than 7 pins. Many pins on one picture are hard to read. Use the other picture, or fewer pins.",
+          "back": "The back has more than 7 pins. Many pins on one picture are hard to read. Use the other picture, or fewer pins."
+        },
+        "warnBoth": "The front and the back have more than 7 pins. Many pins on one picture are hard to read. Use the other picture, or fewer pins."
+      },
+      "logos": {
+        "answer_one": "{count} logo. The letter marks its place on the picture.",
+        "answer_other": "{count} logos. The letter marks its place on the picture.",
+        "none": "No logo and no artwork on this product yet.",
+        "col": {
+          "logo": "Logo",
+          "where": "Where",
+          "size": "Size",
+          "how": "How",
+          "colour": "Colour reference"
+        },
+        "noName": "No name yet",
+        "noPlace": "No place yet",
+        "noSize": "No size yet",
+        "sizeValue": "{w} × {h} mm",
+        "method": {
+          "PRINT": "Print",
+          "PATCH": "Patch",
+          "EMBROIDERY": "Embroidery"
+        },
+        "view": {
+          "FRONT": "front",
+          "BACK": "back"
+        },
+        "title": "Logos and artwork",
+        "sub": "{code} · {name} · each change is saved at once",
+        "close": "Close",
+        "picsNote": "The letter marks the place of each logo. Left and right are the wearer’s left and right.",
+        "logo": "Logo {letter}",
+        "notComplete": "Not complete",
+        "takeOut": "Take logo {letter} out",
+        "what": "What",
+        "whatPh": "For example: Sponsor logo",
+        "whatAria": "Logo {letter}: what it is",
+        "where": "Where",
+        "wherePh": "Choose the place…",
+        "whereAria": "Logo {letter}: the place on the garment",
+        "placeOption": "{place} · {view}",
+        "width": "Width, mm",
+        "widthAria": "Logo {letter}: the width in millimetres",
+        "height": "Height, mm",
+        "heightAria": "Logo {letter}: the height in millimetres",
+        "how": "How",
+        "howAria": "Logo {letter}: how it is put on",
+        "colour": "Colour reference",
+        "colourAria": "Logo {letter}: the colour reference",
+        "add": "Add a logo",
+        "addNote": "A logo needs its place and its size. Without them the row is a gap.",
+        "outs": "Taken out, and kept",
+        "putBack": "Put back",
+        "outNoName": "A logo with no name",
+        "isOut": "Logo {letter} is out. It is kept: “Put back” brings it again.",
+        "full": "A product has 12 logo rows at most. Take one out first.",
+        "badMm": {
+          "width": "Logo {letter}, the width: type a number from 1 to 2000, in millimetres. The old value stays.",
+          "height": "Logo {letter}, the height: type a number from 1 to 2000, in millimetres. The old value stays."
+        },
+        "problem": {
+          "out": "This logo is taken out: put it back first. The old value stays.",
+          "archived": "This product is archived. Its logos stay as they are.",
+          "moved": "Someone changed this logo first: it was read again. The old value stays.",
+          "right": "Your role does not change the logos. The old value stays.",
+          "invalid": "This value is not kept. The old value stays.",
+          "other": "The change was not saved. Try again. The old value stays."
+        }
+      },
+      "mats": {
+        "answer_one": "{count} material line for one piece, in the base size {base}.",
+        "answer_other": "{count} material lines for one piece, in the base size {base}.",
+        "answerNoBase_one": "{count} material line for one piece.",
+        "answerNoBase_other": "{count} material lines for one piece.",
+        "empty": "The material list is empty.",
+        "col": {
+          "material": "Material",
+          "part": "Part",
+          "forOne": "For one piece",
+          "who": "Who brings it"
+        },
+        "customerSends": "The customer sends it",
+        "factoryBuys": "The factory buys it",
+        "supplier": "{name}"
+      },
+      "cols": {
+        "one": "One colourway: the colours of the design page.",
+        "many": "{count} colourways: choose one to see its colours.",
+        "none": "No colourway yet.",
+        "pick": "The colourway",
+        "main": "Main colour",
+        "second": "Second colour",
+        "third": "Third colour",
+        "noColour": "No colour is named yet."
+      },
+      "sizes": {
+        "many": "{count} sizes, {from} to {to}. The base size is {base}. All in millimetres.",
+        "manyNoBase": "{count} sizes, {from} to {to}. No base size yet. All in millimetres.",
+        "one": "1 size. The base size is {base}. All in millimetres.",
+        "oneNoBase": "1 size. No base size yet. All in millimetres.",
+        "mtm": "Made to measure. Each piece is cut to the rider’s measurements. The rider’s sheet comes with each order.",
+        "none": "No size is chosen yet.",
+        "noSpec": "No size table yet.",
+        "col": {
+          "point": "Point",
+          "base": "{size} · base",
+          "tolerance": "Tolerance",
+          "howTo": "How to measure"
+        }
+      },
+      "route": {
+        "answer_one": "{count} step.",
+        "answer_other": "{count} steps.",
+        "answerMinutes_one": "{count} step · {minutes} minutes for one piece.",
+        "answerMinutes_other": "{count} steps · {minutes} minutes for one piece.",
+        "col": {
+          "step": "Step",
+          "department": "Department",
+          "what": "What is done there",
+          "minutes": "Minutes"
+        },
+        "stepN": "Step {n}",
+        "noMinutes": "The minutes are not part of your role."
+      },
+      "prot": {
+        "notPpe": "This product is not protective clothing. It has no protector and no CE class.",
+        "ce": "CE class {class} ({standard}).",
+        "noCe": "No CE class yet.",
+        "zonesOne": "{have} of {count} zones has a protector.",
+        "zonesMany": "{have} of {count} zones have a protector.",
+        "capPlaces": "Protectors, and where they sit",
+        "capZones": "What each zone needs",
+        "col": {
+          "place": "Place",
+          "protector": "Protector",
+          "zone": "Zone",
+          "where": "Where",
+          "needs": "What it needs"
+        },
+        "protector": "{name} · level {level}",
+        "none": "None",
+        "pocket": {
+          "SHOULDER": "Shoulders",
+          "ELBOW": "Elbows",
+          "BACK": "Back",
+          "CHEST": "Chest",
+          "HIP": "Hips",
+          "KNEE": "Knees"
+        },
+        "zone1": "Zone 1",
+        "zone2": "Zone 2",
+        "zone3": "Zone 3",
+        "needs1": "The strongest material. A protector pocket. Safety seams.",
+        "needs2": "Leather of full thickness. Safety seams.",
+        "needs3": "Stretch panels and perforation can go here.",
+        "suit": {
+          "where1": "Shoulders, elbows, hips, knees",
+          "where2": "Arms, back, seat, outer legs",
+          "where3": "Chest, belly, inner arms, inner legs"
+        },
+        "jacket": {
+          "where1": "Shoulders, elbows",
+          "where2": "Arms, back",
+          "where3": "Chest, belly, inner arms"
+        },
+        "proposal": "A proposal: there is no known standard page for a leather suit."
+      },
+      "labels": {
+        "size": "Size label",
+        "oneOf": "One of: {sizes}",
+        "care": "Care label",
+        "careValue": "Main material: {material}",
+        "careNone": "Main material: not chosen yet",
+        "ce": "CE label",
+        "ceClass": "class {class}",
+        "ceWaits": "Waits for the CE class",
+        "packing": "Packing",
+        "noPacking": "No packing line in the material list",
+        "lastStep": "Last step of the route"
+      },
+      "comp": {
+        "notPpe": "No protection class. This product is not protective clothing.",
+        "col": {
+          "document": "Document",
+          "state": "State"
+        },
+        "class": "Protection class ({standard})",
+        "classValue": "Class {class}"
+      },
+      "log": {
+        "none": "No change yet.",
+        "revision": "Revision {revision}",
+        "more_one": "{count} older line is on “Versions & changes”.",
+        "more_other": "{count} older lines are on “Versions & changes”."
+      },
+      "pdf": {
+        "title": "Make the tech pack PDF",
+        "revision": "revision {revision}",
+        "next": "it will be version {label}",
+        "language": "Language",
+        "urdu": "Urdu",
+        "urduNote": "Urdu. Not yet: a right-to-left page is new work.",
+        "italianNote": " In Italian: the headings. The words that a person typed stay as they are.",
+        "parts": "Parts for this reader",
+        "partsCount": "{count} of {total}",
+        "loses": {
+          "customerCode": "the customer as its code",
+          "factoryCode": "no factory code",
+          "supplier": "no supplier",
+          "minutes": "no minutes",
+          "stepNames": "only the names of the steps",
+          "people": "no name of a person, no office note"
+        },
+        "complete": "Complete: {done} of {total}.",
+        "missing_one": "{count} thing is missing. You can make the PDF now: it says what is missing.",
+        "missing_other": "{count} things are missing. You can make the PDF now: it says what is missing.",
+        "scan": "Each page has a head (product, revision, version, reader) and a scan code: “Scan for the newest version”. No page has a price or a cost.",
+        "cancel": "Cancel",
+        "go": "Make the PDF",
+        "noPart": "Tick one part at least. A PDF with no part is not made.",
+        "made": "PDF {label} is made for {reader}. It downloads now. It is in “PDFs made”."
+      },
+      "place": {
+        "chestL": "Left chest",
+        "chestR": "Right chest",
+        "chestC": "Chest, centre",
+        "sleeveL": "Left sleeve",
+        "sleeveR": "Right sleeve",
+        "backT": "Back, top",
+        "backC": "Back, centre",
+        "collar": "Collar",
+        "legL": "Left leg",
+        "legR": "Right leg",
+        "seat": "Seat",
+        "handL": "Back of the left hand",
+        "handR": "Back of the right hand",
+        "cuffL": "Left cuff",
+        "cuffR": "Right cuff",
+        "face": "Wear face",
+        "under": "Back face"
       }
     }
   }

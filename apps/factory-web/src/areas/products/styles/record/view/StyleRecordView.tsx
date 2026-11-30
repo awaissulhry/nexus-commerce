@@ -155,8 +155,6 @@ function StyleRecord({ model, actions, thread, printThread, fields, techPack, de
 
 function ReadyRecord({ style, model, actions, thread, printThread, fields, techPack, depth, costSheets }: BodyProps & { style: StyleView }) {
   const t = useT('products')
-  // B-W2b-243: the band's ⋯ "Make tech pack PDF…" (it opens the Tech pack tab with its dialog).
-  const tt = useT('products-techpack')
   // B-W2b-261: the band's links to the style's sample rounds.
   const ts = useT('products-samples')
   // B-W2b-242: the band's link to the style's options (Options & rules: its option BOM lines and routing steps).
@@ -241,8 +239,7 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
   const more: MenuItemDef[] = [
     ...(revision?.status === 'DRAFT' && draft && model.can.bomManage ? [{ id: 'abandon', label: t('action.abandon', { revision: draft.revision }), onSelect: () => actions?.onDialog?.({ kind: 'abandon' }) }] : []),
     ...(model.can.manage ? [{ id: 'duplicate', label: t('action.duplicate'), onSelect: () => actions?.onDuplicate?.() }] : []),
-    // B-W2b-243 (design pop:styles.techpackPdf "Tech pack tab · band overflow").
-    ...(tabs.includes('techpack') && revision ? [{ id: 'techpack', label: tt('techpack.band.make'), href: `${tabHref('techpack')}&make=1` }] : []),
+    // owr-s4-7 (round 38): no "Make tech pack PDF…" here — the design draws ONE path, the Tech pack tab's own button.
     // B-W2b-261 (design products.styles conn "Samples & prototypes (rounds pinned to a revision)"; pop:samples.new "Style record").
     ...(model.samples?.view
       ? [{ id: 'samples', label: revision ? ts('style.rounds', { revision: revision.revision }) : ts('style.roundsAll'), href: `${model.prefix}/products/samples?style=${encodeURIComponent(style.id)}${revision ? `&revision=${encodeURIComponent(revision.id)}` : ''}` }]
