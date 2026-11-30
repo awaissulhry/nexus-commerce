@@ -451,3 +451,76 @@ describe('owr-s5-14 — the leader\'s For you carries each waiting call, and onl
     expect((team.forYou as Json[]).find((item) => item.call?.callId === damaged)).toBeUndefined()
   })
 })
+
+/**
+ * owr-s5-19 step 8 (look row W-92; P/fplus.js:109 fnewsList `chg`: the leader's For you starts with "The design changed · B-0405", the
+ * basket being in her department with a new design) — written, run at the end (Owner rule). The team leader's home reads only GET
+ * /production/baskets/team, whose For you had calls and the handover note; owr-s5-14 put "design changed" in the worker's home only.
+ * Now the team's baskets at a step of the phone's department say it too. Walls: no customer name, no price key.
+ */
+describe('owr-s5-19 step 8 — the leader\'s For you says "The design changed" for her department\'s baskets', () => {
+  const session = newId()
+  const message = newId()
+  const design = 'The design changed: the knee slider is 1 cm lower (made up).'
+  const setDepartment = async (departmentId: string | null) => {
+    await admin('UPDATE "FloorSession" SET "departmentId" = $2 WHERE id = $1', [session, departmentId])
+  }
+
+  beforeAll(async () => {
+    let [thread] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Thread" WHERE "tenantId" = $1 AND "recordType" = 'WorkOrder' AND "recordId" = $2`, [A.tenant, A.wo1])
+    if (!thread) {
+      thread = { id: newId() }
+      await admin(`INSERT INTO "Thread" (id, "tenantId", "companyId", "siteId", "recordType", "recordId", "replyToken") VALUES ($1, $2, $3, $4, 'WorkOrder', $5, $6)`, [thread.id, A.tenant, A.companyA, A.siteA1, A.wo1, randomBytes(24).toString('hex')])
+    }
+    await admin(
+      `INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "authorName", "bodyText", at, "forFloor") VALUES ($1, $2, $3, 'INTERNAL_NOTE', 'OFFICE', 'APP', 'SYSTEM', NULL, $4, now(), true)`,
+      [message, A.tenant, thread.id, design],
+    )
+    // The leader signed in on the tablet, its session standing in no department yet.
+    await admin(
+      `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '1 hour', now() + interval '8 hours')`,
+      [session, A.tenant, A.siteA1, A.phone, A.lead, randomBytes(32).toString('hex')],
+    )
+    await admin('UPDATE "Device" SET "currentSessionId" = $2, "inUseSince" = now() WHERE id = $1', [A.phone, session])
+  })
+
+  afterAll(async () => {
+    await admin('UPDATE "Device" SET "currentSessionId" = NULL, "inUseSince" = NULL WHERE id = $1', [A.phone])
+    await admin('DELETE FROM "FloorSession" WHERE id = $1', [session])
+    await admin('DELETE FROM "Message" WHERE id = $1', [message])
+  })
+
+  it('the phone in bundle 1\'s department: a CHANGED_DESIGN line for it, its words without the prefix, its picture key, no call; no name, no price', async () => {
+    const before = await ok('lead', 'GET', '/production/baskets/team')
+    const row = (before.orders as Json[]).flatMap((order) => order.baskets as Json[]).find((one) => one.bundleId === A.bundle1)
+    expect(row, 'the team holds WO-0001\'s order (the team home test above gave it)').toBeDefined()
+    const departmentId = row!.step?.department?.id as string | undefined
+    expect(departmentId, 'bundle 1 stands at a step of a department').toBeDefined()
+    await setDepartment(departmentId!)
+    const team = await ok('lead', 'GET', '/production/baskets/team')
+    const line = (team.forYou as Json[]).find((item) => item.kind === 'CHANGED_DESIGN' && item.bundleId === A.bundle1)
+    expect(line).toMatchObject({ code: row!.code, words: 'the knee slider is 1 cm lower (made up).', call: null })
+    expect('picture' in line!).toBe(true)
+    // Every CHANGED_DESIGN line is a basket of this department (none of another one).
+    const here = new Set((team.orders as Json[]).flatMap((order) => order.baskets as Json[]).filter((one) => one.step?.department?.id === departmentId).map((one) => one.bundleId))
+    for (const item of (team.forYou as Json[]).filter((one) => one.kind === 'CHANGED_DESIGN')) expect(here.has(item.bundleId)).toBe(true)
+    const [party] = await admin<{ legalName: string }>(
+      `SELECT p."legalName" FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId" JOIN "Party" p ON p.id = o."partyId" WHERE b.id = $1`,
+      [A.bundle1],
+    )
+    if (party) expect(JSON.stringify(team.forYou)).not.toContain(party.legalName)
+    expect(pathsOf(team.forYou).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!))).toEqual([])
+  })
+
+  it('the phone in another department, or in none: no CHANGED_DESIGN line for bundle 1 (the worker\'s home\'s rule)', async () => {
+    const before = await ok('lead', 'GET', '/production/baskets/team')
+    const departmentId = (before.orders as Json[]).flatMap((order) => order.baskets as Json[]).find((one) => one.bundleId === A.bundle1)?.step?.department?.id as string | undefined
+    const [other] = await admin<{ id: string }>('SELECT id::text AS id FROM "Department" WHERE "tenantId" = $1 AND id <> $2 AND status = \'ACTIVE\' ORDER BY number LIMIT 1', [A.tenant, departmentId ?? newId()])
+    await setDepartment(other!.id)
+    const elsewhere = await ok('lead', 'GET', '/production/baskets/team')
+    expect((elsewhere.forYou as Json[]).find((item) => item.kind === 'CHANGED_DESIGN' && item.bundleId === A.bundle1)).toBeUndefined()
+    await setDepartment(null)
+    const none = await ok('lead', 'GET', '/production/baskets/team')
+    expect((none.forYou as Json[]).filter((item) => item.kind === 'CHANGED_DESIGN')).toEqual([])
+  })
+})

@@ -16,6 +16,8 @@ import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { FLOOR_LEAD, orderPictures, rowOf } from './board'
 import { basketFacts, ofTeamOrders } from './board-store'
+// owr-s5-19 step 8: the phone's department and the "design changed" notes, as the worker's home reads them (./home.ts).
+import { departmentLooks, designNotesOf, designWordsOf, hereOfDevice } from './store'
 // owb-fl-lm4 (S5 LM round): the leader's own "People missing today" and the team's open ask to the office.
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
@@ -38,7 +40,9 @@ import { voicesOf } from './handover-voice-read'
  *               never one person's count)
  *   forYou      the open problems and asks on the team's baskets and the line's newest handover note; owr-s5-14: only the asks the
  *               team leader answers (askTo TEAM_LEADER), each call's line with its call (code, state, minutes, who asked where the site
- *               names workers), so the leader answers it on the line
+ *               names workers), so the leader answers it on the line; owr-s5-19 step 8 (look row W-92; P/fplus.js fnewsList `chg`):
+ *               "The design changed" for each of the team's baskets at a step of this phone's department whose work order has the
+ *               note (the worker's home's rule, ./home.ts) — the leader's home reads only this read, so she never saw it
  *   people      "Who has what": the team's people and the basket they hold now (the open stretch at its step) — a name only
  *               where the site names workers (scanSubject WORKER); a site that records stations names nobody and holds none
  *   missing     how many of the team are not signed in on any device now (a number, never who); owb-fl-lm4: the leader's own
@@ -87,6 +91,9 @@ export async function teamHome(caller: CommandCaller) {
   const context = floorOf(caller)
   if (!holds(actorOf(context), FLOOR_LEAD)) throw new ForbiddenError("The team's home is the team leader's.")
   const now = serverClock.now()
+  // owr-s5-19 step 8: the department this phone stands in (its pick; a tablet: its station's), read in the floor's own scope as the
+  // worker's home reads it.
+  const here = await caller.withClient(async (db: Reader) => hereOfDevice(db, context.deviceId, await departmentLooks(db)))
   return systemView(caller).withClient(async (db) => {
     const zero = { working: 0, waiting: 0, late: 0, problem: 0 }
     const nothing = { forYou: [], orders: [], people: [], missing: 0, missingSet: false, ask: null, doneToday: 0, handover: null, more: false }
@@ -163,7 +170,17 @@ export async function teamHome(caller: CommandCaller) {
     // owr-s5-14 (P/fsteps.js fAskCards `UI.floorWho === 'name'`): who asked, only where the site names workers (the call carries the
     // worker only then: calls/station.ts namedWorker).
     const askers = subject === 'WORKER' ? await workerNames(db, calls.flatMap((call) => (call.workerId ? [call.workerId] : []))) : new Map<string, string>()
+    // owr-s5-19 step 8 (look row W-92; P/fplus.js:109 fnewsList `chg`: `b.stage === UI.dept && chgOpen(b) && maySeeBasket(b)`): "The design
+    // changed" for each of the team's baskets at a step of this phone's department whose work order has the floor's note, its words
+    // without the prefix (as ./home.ts). No department picked: none (as the worker's home).
+    const inDepartment = here.departmentId ? facts.filter((fact) => !fact.ready && fact.department?.id === here.departmentId) : []
+    const notes = inDepartment.length > 0 ? await designNotesOf(db, inDepartment.map((fact) => fact.workOrderId), now) : new Map<string, { readonly text: string; readonly at: Date }>()
+    const changed = inDepartment.flatMap((fact) => {
+      const note = notes.get(fact.workOrderId)
+      return note ? [{ kind: 'CHANGED_DESIGN' as const, bundleId: fact.bundleId, code: fact.code, words: designWordsOf(note.text), at: toUtcIso(note.at), picture: pictureOfBasket(fact.bundleId), call: null }] : []
+    })
     const forYou = [
+      ...changed,
       ...calls.map((call) => ({
         kind: ((FLOOR_ALL_ASK_CODES as readonly string[]).includes(call.type.code) ? 'ASK' : 'PROBLEM') as 'ASK' | 'PROBLEM',
         bundleId: call.bundleId,
