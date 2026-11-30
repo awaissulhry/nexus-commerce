@@ -74,7 +74,7 @@ describe('every design case draws in both languages with no key or placeholder l
   it('one line: the total, its door to Quality, an unknown value; no reason listed here; a closed work order’s facts say Closed', () => {
     const rows = render(screen, scrapScreen.cases.find((entry) => entry.id === 'rows')!.model, 'en')
     expect(rows).toContain('Scrap value')
-    expect(rows).toContain('€153.90')
+    expect(rows).toContain('€ 153.90')
     expect(rows).toContain('?tab=quality')
     // The reasons live on Quality (the one scrap home), not here.
     expect(rows).not.toContain('Stitching fault')

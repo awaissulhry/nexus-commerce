@@ -22,7 +22,7 @@ describe('owb-of-lm6: the new options are optional — the foot of a window that
     expect(windowFootOf({ acts: false, more: false })).toEqual({ leave: 'close', parts: ['grow', 'leave'] })
     const view = source('./view/WindowShell.tsx')
     expect(view).toContain('{leave ?? t(foot.leave)}')
-    expect(view).toContain("icon: Icon, tone = 'slate', onMinimise, leave, children }: WindowShellProps")
+    expect(view).toContain("icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps")
   })
 })
 
@@ -37,10 +37,13 @@ describe('owb-of-lm6: size full, the head\'s tile, minimise, the act\'s icon', (
   })
   it('the head\'s icon tile sits left of the name in one of the ten DS group tones (light and dark); no raw colour', () => {
     expect(WINDOW_TONES).toEqual(['slate', 'blue', 'emerald', 'yellow', 'orange', 'red', 'violet', 'pink', 'cyan', 'purple'])
+    // owr-b-10: ONE tile part — the factory Modal draws it (lib/i18n/ds-parts → view/WindowTitle); the frame passes its icon and tone.
     const view = source('./view/WindowShell.tsx')
-    expect(view).toContain('<span className={`fw-wsh-tile fw-wsh-tone-${tone}`} aria-hidden="true">')
+    expect(view).toContain('<Modal open={open} onClose={onClose} icon={icon} tone={tone} title={title} subtitle={subtitle}')
+    expect(view).not.toContain('fw-wsh-tile')
+    expect(source('./view/WindowTitle.tsx')).toContain('<span className={`fw-wtile fw-dept-tone-${tone}`} aria-hidden="true">')
     const css = uncommented(source('./window-shell.css'))
-    for (const tone of WINDOW_TONES) expect(css, tone).toContain(`.fw-wsh-tone-${tone} { --fw-wsh-bg: var(--nds-grid-tone-${tone}-bg); --fw-wsh-fg: var(--nds-grid-tone-${tone}-fg); }`)
+    expect(css).not.toMatch(/fw-wsh-tile|fw-wsh-tone-/)
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
   })
   it('minimise is a quiet head button with its own name (absent: none); the act draws its icon before its words', () => {

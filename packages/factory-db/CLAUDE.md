@@ -733,7 +733,13 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    office message of the basket's own work order thread) and `factory_style_image_guard` of `…_styles_libraries_w2b_guards`
    ('view' may still change on a released revision's picture)), `…_owr_book_prices_guards` (owr-b-1 half B: the brand's own
    customer book (D10: partner grants only, the office none), BrandBookAgreement, OrderDeliverTo, AgreedPrice / Step / Ask,
-   the draft line's leather; no earlier function redefined):
+   the draft line's leather; no earlier function redefined), `…_owr_wave2_guards` (owr-b-8, NOT additive, each item with the
+   Owner's yes; no schema folder of its own, its policy folder follows it: re-creates the partial unique
+   `HelpCall_one_open_per_station_type` for calls with no basket and adds `HelpCall_one_open_per_station_type_basket` (D5);
+   REDEFINES `factory_department_guard` of `…_order_workflow_guards` (13 tones: + indigo, brown, lime; D9),
+   `factory_portal_order_request_line_guard` of `…_order_start_guards` (on a SENT request only the partner changes the line's
+   own `brandUnitPrice`; D6), `factory_style_image_guard` of `…_owr_chat_rest_guards` (a released revision's picture may also
+   change its `callouts`) and `factory_style_callouts_problem` of `…_styles_libraries_w2b_guards` (a pin's `out` / `outAt`)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

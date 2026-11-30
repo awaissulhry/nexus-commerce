@@ -17,7 +17,8 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * Data = Import & export, Audit log.
  */
 export const officeArea: OfficeAreaNav = {
-  order: 13,
+  // owr-b-9 (O14): was 13 — still last, at the foot (Design 0 on top, the design's Shipping 7).
+  order: 14,
   area: {
     id: 'admin',
     label: 'shell:nav.admin.area',

@@ -210,7 +210,8 @@
   "gate": {
     "title": {
       "ATTENDANCE": "Attendance",
-      "PERFORMANCE": "One person's work figures"
+      "PERFORMANCE": "One person's work figures",
+      "FLOOR_CHAT": "Floor chat"
     },
     "item": {
       "notice": "The worker notice is published",
@@ -218,6 +219,7 @@
       "dpiaVersion": "Version {version}",
       "basis": "The site's legal basis is recorded",
       "attendanceBasis": "The basis kept for attendance",
+      "floorChatBasis": "The basis kept for the floor chat",
       "privacyLink": "Admin › Privacy & notices",
       "basisLink": "Production › Settings",
       "onRecord": "On record"
@@ -230,7 +232,9 @@
       "ATTENDANCE": "L. 300/1970 art. 4 c.2",
       "ATTENDANCEPlain": "A tool that records work needs no agreement, but the workers must be told.",
       "PERFORMANCE": "L. 300/1970 art. 4 c.1",
-      "PERFORMANCEPlain": "A tool that can monitor work needs an agreement or an authorisation."
+      "PERFORMANCEPlain": "A tool that can monitor work needs an agreement or an authorisation.",
+      "FLOOR_CHAT": "L. 300/1970 art. 4; GDPR arts. 13, 35",
+      "FLOOR_CHATPlain": "A chat on the floor is a work tool: the workers are told first, and the risks are assessed first."
     },
     "switchOn": "Switch on",
     "switchOff": "Switch off",
@@ -247,11 +251,13 @@
     "leadsConfirm": "Let leads see figures",
     "onBody": {
       "ATTENDANCE": "Clock-in and attendance days start at this site. The worker notice and the impact assessment in force are recorded with this decision.",
-      "PERFORMANCE": "One person's work figures open at this site, for the worker and HR, one person at a time. The site's basis, the notice and the assessment are recorded with this decision."
+      "PERFORMANCE": "One person's work figures open at this site, for the worker and HR, one person at a time. The site's basis, the notice and the assessment are recorded with this decision.",
+      "FLOOR_CHAT": "The floor chat opens at this site: “Floor · everybody” and one chat per basket, on the floor phones and tablets. The worker notice and the impact assessment in force are recorded with this decision."
     },
     "offBody": {
       "ATTENDANCE": "Attendance closes at this site: per-person reads are refused from now on. What was recorded stays. Switching on again is a new decision.",
-      "PERFORMANCE": "One person's figures close at this site. Switching on again is a new decision."
+      "PERFORMANCE": "One person's figures close at this site. Switching on again is a new decision.",
+      "FLOOR_CHAT": "The floor chat closes at this site: from now on the floor shows no chat. What was written stays. Switching on again is a new decision."
     },
     "basisKind": "Basis kept",
     "basisPick": "Choose the basis",

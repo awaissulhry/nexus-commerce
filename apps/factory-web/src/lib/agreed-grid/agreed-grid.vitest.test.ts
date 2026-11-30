@@ -1,0 +1,376 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { describe, expect, it } from 'vitest'
+import { ApiError } from '../api/errors'
+import { CATALOGUE, catalogueFor, createTranslator } from '../i18n/messages'
+import { render, textOf } from '../record-thread/parts/testing'
+import { EMPTY_SHEET, NORTHLINE_SHEET, SEED_SHEET, VOLTA_SHEET } from './fixtures'
+import {
+  ADD_ROW_KEY,
+  NS,
+  TOAST_KEYS,
+  askableOf,
+  barChipsOf,
+  cellChipsOf,
+  cellKey,
+  gridRowsOf,
+  hasRow,
+  mayAdd,
+  mayTakeOut,
+  mayTick,
+  materialChoicesOf,
+  offersOf,
+  percentTyped,
+  pickOf,
+  priceTyped,
+  pricedRefsOf,
+  productChoicesOf,
+  refKey,
+  refusalWhyOf,
+  stepTyped,
+  stepWordsOf,
+  toastOf,
+  wishAsksOf,
+  wishTyped,
+  type AgreedAct,
+  type AgreedDoor,
+  type AgreedMay,
+  type GridRow,
+  type RefusalWhy,
+} from './model'
+import type { AgreedSheet } from './schema'
+import { AgreedChip, PriceCell, ProductCell, type AgreedContext } from './view/AgreedCells'
+import { PricesShut } from './view/PricesShut'
+import { CustomerChips } from './view/CustomerChips'
+
+/**
+ * owr-s4-3 step 3.1 — THE AGREED GRID (one part, two doors): the step words, the chips, what a person types, what a bulk act reaches, every
+ * toast word for word from the design (app.js), the portal never getting a price field, a refused value staying typed. Look rows A1–A14
+ * (design/order-workflow-rest-2026-11-29/look/S4-prices.md).
+ */
+
+const en = createTranslator('en', catalogueFor('en', NS, 'office'))
+const it_ = createTranslator('it', catalogueFor('it', NS, 'office'))
+
+const OFFICE: AgreedMay = { price: true, yes: false, ask: false }
+const OFFICE_READS: AgreedMay = { price: false, yes: false, ask: false }
+const BUYER: AgreedMay = { price: false, yes: true, ask: true }
+
+function context(door: AgreedDoor, may: AgreedMay, sheet: AgreedSheet = SEED_SHEET, over: Partial<AgreedContext> = {}): AgreedContext {
+  return {
+    door,
+    may,
+    sheet,
+    t: en,
+    locale: 'en',
+    asking: null,
+    pick: pickOf(sheet.choices, { styleId: null, materialValueId: null }),
+    busy: new Set(),
+    onPrice: async () => true,
+    onAccept: () => undefined,
+    onYes: () => undefined,
+    onAskOpen: () => undefined,
+    onAskSend: async () => true,
+    onPick: () => undefined,
+    onAdd: () => undefined,
+    ...over,
+  }
+}
+
+const rowOf = (sheet: AgreedSheet, index: number): GridRow => gridRowsOf(sheet, true)[index]!
+const priceCell = (ctx: AgreedContext, row: GridRow, stepId: string, first = false) =>
+  render(createElement(PriceCell, { data: row, context: ctx, stepId, first } as unknown as Parameters<typeof PriceCell>[0]))
+const productCell = (ctx: AgreedContext, row: GridRow) => render(createElement(ProductCell, { data: row, context: ctx } as unknown as Parameters<typeof ProductCell>[0]))
+
+describe('owr-s4-3 3.1 — the steps', () => {
+  it('a step in words: "1 – 50", "51 – 100", "101 and more" (prototype tierWord), and its head', () => {
+    const [first, second, last] = SEED_SHEET.steps
+    const words = (step: typeof first) => {
+      const w = stepWordsOf(step!)
+      return en(w.key, w.params)
+    }
+    expect(words(first)).toBe('1 – 50')
+    expect(words(second)).toBe('51 – 100')
+    expect(words(last)).toBe('101 and more')
+    expect(en('head.pieces', { step: words(last) })).toBe('101 and more pieces')
+    expect(it_('head.pieces', { step: it_(stepWordsOf(last!).key, stepWordsOf(last!).params) })).toBe('101 e oltre pezzi')
+  })
+
+  it('× only with more than two steps, never on the last (open) one (look row A5: Volta Riders has no ×)', () => {
+    expect(SEED_SHEET.steps.map((step) => mayTakeOut(SEED_SHEET.steps, step))).toEqual([true, true, false])
+    expect(VOLTA_SHEET.steps.map((step) => mayTakeOut(VOLTA_SHEET.steps, step))).toEqual([false, false])
+  })
+
+  it('a typed step must be more than the one before and less than the next (A2, A6); the open step takes none', () => {
+    const steps = SEED_SHEET.steps
+    expect(stepTyped('40', steps, 0)).toEqual({ kind: 'value', upTo: 40 })
+    expect(stepTyped('50', steps, 0)).toEqual({ kind: 'same' })
+    expect(stepTyped('120', steps, 0)).toEqual({ kind: 'bad' })
+    expect(stepTyped('100', steps, 0)).toEqual({ kind: 'bad' })
+    expect(stepTyped('40', steps, 1)).toEqual({ kind: 'bad' })
+    expect(stepTyped('500', steps, 1)).toEqual({ kind: 'value', upTo: 500 })
+    expect(stepTyped('abc', steps, 0)).toEqual({ kind: 'bad' })
+    expect(stepTyped('10', steps, 2)).toEqual({ kind: 'bad' })
+    expect(en('refused.step')).toBe('A step must be more than the step before it and less than the next one.')
+  })
+})
+
+describe('owr-s4-3 3.1 — the chips', () => {
+  it('the card bar: "n agreed" always; offers and asks in each door’s words, only when there are some', () => {
+    const words = (door: AgreedDoor, sheet: AgreedSheet) => barChipsOf(sheet.counts, door).map((chip) => en(chip.key, chip.params))
+    expect(words('office', SEED_SHEET)).toEqual(['10 agreed', '1 wait for the customer’s yes', '1 asked — your answer?'])
+    expect(words('portal', SEED_SHEET)).toEqual(['10 agreed', '1 new — your yes?', '1 asked — the factory answers'])
+    expect(words('office', EMPTY_SHEET)).toEqual(['0 agreed'])
+    expect(barChipsOf(SEED_SHEET.counts, 'office').map((chip) => chip.tone)).toEqual(['success', 'info', 'warning'])
+  })
+
+  it('a cell: "agreed" or the offer ("waits for yes" / "new"), then the ask ("price asked" / "asked € 38")', () => {
+    const gloves = SEED_SHEET.rows[3]!
+    const jacket = SEED_SHEET.rows[2]!
+    expect(cellChipsOf(gloves.cells[2]!, 'office').map((chip) => chip.id)).toEqual(['agreed', 'ask'])
+    expect(textOf(render(createElement(AgreedChip, { chip: cellChipsOf(gloves.cells[2]!, 'office')[1]!, t: en, locale: 'en' })))).toBe('asked € 38')
+    expect(en(cellChipsOf(jacket.cells[0]!, 'office')[0]!.key)).toBe('waits for yes')
+    expect(en(cellChipsOf(jacket.cells[0]!, 'portal')[0]!.key)).toBe('new')
+    expect(en(cellChipsOf(NORTHLINE_SHEET.rows[1]!.cells[2]!, 'portal')[0]!.key)).toBe('price asked')
+    expect(cellChipsOf(SEED_SHEET.rows[1]!.cells[2]!, 'office')).toEqual([])
+  })
+})
+
+describe('owr-s4-3 3.1 — what a person types', () => {
+  it('a price: a number or a sum, more than 0 and 6 digits at most; empty takes it out; else refused (A6)', () => {
+    expect(priceTyped('=500+20')).toEqual({ kind: 'value', value: '520.00' })
+    expect(priceTyped('38')).toEqual({ kind: 'value', value: '38.00' })
+    expect(priceTyped('999999')).toEqual({ kind: 'value', value: '999999.00' })
+    expect(priceTyped('')).toEqual({ kind: 'empty' })
+    for (const text of ['abc', '0', '-5', '1000000', '5/0']) expect(priceTyped(text), text).toEqual({ kind: 'bad' })
+    expect(wishTyped('')).toEqual({ kind: 'empty' })
+    expect(wishTyped('38')).toEqual({ kind: 'value', value: '38.00' })
+    expect(en('refused.price')).toBe('Type a number, or a sum like =500+20.')
+    expect(en('refused.wish')).toBe('Type a number, or leave it empty.')
+  })
+
+  it('the bulk percent: a number, not 0, from -99 to 1000 (A3)', () => {
+    expect(percentTyped('+5')).toEqual({ kind: 'value', pct: '5' })
+    expect(percentTyped('-3')).toEqual({ kind: 'value', pct: '-3' })
+    expect(percentTyped('2,5')).toEqual({ kind: 'value', pct: '2.5' })
+    expect(percentTyped('1000')).toEqual({ kind: 'value', pct: '1000' })
+    expect(percentTyped('abc')).toEqual({ kind: 'bad' })
+    expect(percentTyped('0')).toEqual({ kind: 'bad' })
+    expect(percentTyped('-100')).toEqual({ kind: 'low' })
+    expect(percentTyped('1001')).toEqual({ kind: 'low' })
+  })
+})
+
+describe('owr-s4-3 3.1 — rows, ticks and the bulk acts’ reach', () => {
+  it('one row per product + material, then the last row only for a person who may add (A13: a customer with no product = the add row only)', () => {
+    expect(gridRowsOf(SEED_SHEET, true).map((row) => row.kind)).toEqual(['P', 'P', 'P', 'P', 'N'])
+    expect(gridRowsOf(EMPTY_SHEET, true)).toEqual([{ key: ADD_ROW_KEY, kind: 'N', row: null }])
+    expect(gridRowsOf(EMPTY_SHEET, false)).toEqual([])
+    expect(mayAdd('office', OFFICE)).toBe(true)
+    expect(mayAdd('office', OFFICE_READS)).toBe(false)
+    expect(mayAdd('portal', BUYER)).toBe(true)
+    expect(mayAdd('portal', { price: false, yes: false, ask: false })).toBe(false)
+    expect(mayTick('portal', { price: false, yes: false, ask: false })).toBe(false)
+  })
+
+  it('offers, askable cells, asked wishes and priced rows', () => {
+    expect(offersOf(SEED_SHEET.rows)).toEqual([{ ref: { styleId: 'st-jacket', materialValueId: 'mv-cowhide' }, stepId: 'c1-s1', version: 1 }])
+    expect(askableOf([SEED_SHEET.rows[3]!]).map((cell) => cell.stepId)).toEqual(['c1-s1', 'c1-s2'])
+    expect(wishAsksOf(SEED_SHEET.rows)).toEqual(['ask-1'])
+    expect(wishAsksOf(NORTHLINE_SHEET.rows)).toEqual([])
+    expect(pricedRefsOf(EMPTY_SHEET.rows)).toEqual([])
+    expect(pricedRefsOf(SEED_SHEET.rows)).toHaveLength(4)
+  })
+
+  it('the two pickers: each product once, its materials (none for a product without leather), the first by default; a duplicate is known', () => {
+    expect(productChoicesOf(SEED_SHEET.choices).map((choice) => choice.product)).toEqual(['Race suit', 'Jacket', 'Gloves', 'Hoodie'])
+    expect(materialChoicesOf(SEED_SHEET.choices, 'st-hoodie')).toEqual([{ materialValueId: null, material: null }])
+    expect(pickOf(SEED_SHEET.choices, { styleId: null, materialValueId: null })).toEqual({ styleId: 'st-suit', materialValueId: 'mv-kangaroo' })
+    expect(pickOf(SEED_SHEET.choices, { styleId: 'st-jacket', materialValueId: 'mv-cowhide' })).toEqual({ styleId: 'st-jacket', materialValueId: 'mv-cowhide' })
+    expect(pickOf(SEED_SHEET.choices, { styleId: 'st-jacket', materialValueId: 'mv-unknown' })).toEqual({ styleId: 'st-jacket', materialValueId: 'mv-kangaroo' })
+    expect(pickOf([], { styleId: null, materialValueId: null })).toBeNull()
+    expect(hasRow(SEED_SHEET, { styleId: 'st-jacket', materialValueId: 'mv-cowhide' })).toBe(true)
+    expect(hasRow(SEED_SHEET, { styleId: 'st-jacket', materialValueId: 'mv-kangaroo' })).toBe(false)
+    expect(refKey({ styleId: 'st-hoodie', materialValueId: null })).toBe('st-hoodie:')
+  })
+})
+
+describe('owr-s4-3 3.1 — every toast, word for word (prototype app.js 99, 201-202, 218, 278)', () => {
+  const ref = { styleId: 'st-suit', materialValueId: 'mv-kangaroo' }
+  const say = (act: AgreedAct, count: number, door: AgreedDoor = 'office') => {
+    const toast = toastOf(act, { ok: true, count }, door)
+    return en(toast.key, toast.params)
+  }
+
+  it('the office’s acts', () => {
+    expect(say({ kind: 'price', ref, stepId: 's', price: '500.00', version: 1 }, 1)).toBe('Saved. It waits for the customer’s yes.')
+    expect(say({ kind: 'stepUpTo', stepId: 's', upTo: 40, version: 1 }, 1)).toBe('Saved.')
+    expect(say({ kind: 'stepOut', stepId: 's', version: 1 }, 1)).toBe('The step is taken out.')
+    expect(say({ kind: 'stepAdd' }, 1)).toBe('A new quantity step.')
+    expect(say({ kind: 'rowAdd', ref }, 1)).toBe('Added. Type its prices.')
+    expect(say({ kind: 'percent', refs: [ref], pct: '5' }, 2)).toBe('2 prices changed. They wait for the customer’s yes.')
+    expect(say({ kind: 'percent', refs: [ref], pct: '5' }, 1)).toBe('1 price changed. It waits for the customer’s yes.')
+    expect(say({ kind: 'percent', refs: [ref], pct: '5' }, 0)).toBe('No price to change: the ticked products have no agreed price yet.')
+    expect(say({ kind: 'accept', askIds: ['a'], bulk: false }, 1)).toBe('Agreed.')
+    expect(say({ kind: 'accept', askIds: ['a', 'b'], bulk: true }, 2)).toBe('2 agreed.')
+    expect(say({ kind: 'accept', askIds: [], bulk: true }, 0)).toBe('Nothing to agree in the selection.')
+  })
+
+  it('the customer’s acts', () => {
+    const cell = { ref, stepId: 's', version: 1 }
+    expect(say({ kind: 'yes', cells: [cell], scope: 'one' }, 1, 'portal')).toBe('Agreed.')
+    expect(say({ kind: 'yes', cells: [], scope: 'one' }, 0, 'portal')).toBe('Nothing to agree here.')
+    expect(say({ kind: 'yes', cells: [cell, cell], scope: 'all' }, 2, 'portal')).toBe('2 prices agreed.')
+    expect(say({ kind: 'yes', cells: [], scope: 'all' }, 0, 'portal')).toBe('No new price waits.')
+    expect(say({ kind: 'yes', cells: [cell], scope: 'ticked' }, 1, 'portal')).toBe('1 agreed.')
+    expect(say({ kind: 'ask', cells: [{ ref, stepId: 's' }], wish: '38.00', bulk: false }, 1, 'portal')).toBe('Asked. The factory answers. No price changes before that.')
+    expect(say({ kind: 'ask', cells: [{ ref, stepId: 's' }], wish: null, bulk: true }, 3, 'portal')).toBe('3 asked. The factory answers.')
+    expect(say({ kind: 'ask', cells: [], wish: null, bulk: true }, 0, 'portal')).toBe('Nothing to ask in the selection.')
+    expect(say({ kind: 'rowAdd', ref }, 1, 'portal')).toBe('Asked. The factory answers with a price.')
+  })
+
+  it('a refusal in words, per door (the server’s 403 words), never a 500', () => {
+    const refused = (why: RefusalWhy, door: AgreedDoor) => {
+      const toast = toastOf({ kind: 'stepAdd' }, { ok: false, why }, door)
+      return en(toast.key, toast.params)
+    }
+    expect(refused('forbidden', 'office')).toBe('Shown to people who see prices.')
+    expect(refused('forbidden', 'portal')).toBe('Prices are not part of your access.')
+    expect(refused('duplicate', 'office')).toBe('This product is in the list already.')
+    expect(toastOf({ kind: 'stepAdd' }, { ok: false, why: 'failed' }, 'office').tone).toBe('danger')
+  })
+
+  it('an API error becomes its reason: DUPLICATE, stale, the act’s own words for a refused value', () => {
+    expect(refusalWhyOf(new ApiError('conflict', 409, 'DUPLICATE', 'dup'), 'rowAdd')).toBe('duplicate')
+    expect(refusalWhyOf(new ApiError('conflict', 409, 'STALE', 'stale'), 'price')).toBe('stale')
+    expect(refusalWhyOf(new ApiError('invalid', 422, 'BAD_PRICE', 'bad'), 'price')).toBe('price')
+    expect(refusalWhyOf(new ApiError('invalid', 422, 'BAD_STEP', 'bad'), 'stepUpTo')).toBe('step')
+    expect(refusalWhyOf(new ApiError('forbidden', 403, 'forbidden', 'no'), 'yes')).toBe('forbidden')
+    expect(refusalWhyOf(new ApiError('not_found', 404, 'not_found', 'gone'), 'yes')).toBe('gone')
+    expect(refusalWhyOf(new Error('boom'), 'price')).toBe('failed')
+  })
+
+  it('every toast key, and every key of the part, is in English AND Italian (same keys)', () => {
+    const enKeys = Object.keys(CATALOGUE.en[NS] ?? {}).sort()
+    const itKeys = Object.keys(CATALOGUE.it[NS] ?? {}).sort()
+    expect(enKeys.length).toBeGreaterThan(50)
+    expect(itKeys).toEqual(enKeys)
+    const has = (keys: readonly string[], key: string) => keys.includes(key) || keys.includes(`${key}_other`)
+    for (const key of TOAST_KEYS) {
+      expect(has(enKeys, key), `en ${key}`).toBe(true)
+      expect(has(itKeys, key), `it ${key}`).toBe(true)
+    }
+  })
+
+  it('every literal key a view of the part or a door reads exists', () => {
+    const files = ['./view/AgreedGrid.tsx', './view/AgreedCells.tsx', './view/AgreedNote.tsx', './view/CustomerChips.tsx', './view/PricesShut.tsx', '../../areas/finance/agreed-prices/AgreedPricesPage.tsx', '../../portal/customer/prices/agreed/AgreedPricesPage.tsx']
+    const keys = Object.keys(CATALOGUE.en[NS] ?? {})
+    const has = (key: string) => keys.includes(key) || keys.includes(`${key}_other`)
+    for (const file of files) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8')
+      const literal = [...source.matchAll(/\bt\('([a-zA-Z.]+)'/g)].map((match) => match[1]!)
+      for (const key of literal) expect(has(key), `${file}: ${key}`).toBe(true)
+      // Keys built per door (`bar.offers.${door}`): both doors' words exist.
+      const perDoor = [...source.matchAll(/\bt\(`([a-zA-Z.]+)\.\$\{door\}`/g)].map((match) => match[1]!)
+      for (const key of perDoor) for (const door of ['office', 'portal']) expect(has(`${key}.${door}`), `${file}: ${key}.${door}`).toBe(true)
+    }
+  })
+})
+
+describe('owr-s4-3 3.1 — what each door may do in a cell', () => {
+  const jacket = rowOf(SEED_SHEET, 2)
+
+  it('the office with the price right types the price: "€" and a field named for its step, the offer chip "waits for yes"', () => {
+    const html = priceCell(context('office', OFFICE), jacket, 'c1-s1')
+    expect(html).toContain('aria-label="Price for 1 – 50 pieces"')
+    expect(html).toContain('inputmode="decimal"')
+    expect(textOf(html)).toContain('waits for yes')
+  })
+
+  it('the office tick agrees to an asked price, only where the customer wished one (A4)', () => {
+    const gloves = rowOf(SEED_SHEET, 3)
+    expect(priceCell(context('office', OFFICE), gloves, 'c1-s3')).toContain('Agree to the asked price (€ 38)')
+    expect(priceCell(context('office', OFFICE), gloves, 'c1-s1')).not.toContain('Agree to the asked price')
+    expect(priceCell(context('office', OFFICE_READS), gloves, 'c1-s3')).not.toContain('Agree to the asked price')
+  })
+
+  it('an office reader without pricelists.manage reads the price, no field', () => {
+    const html = priceCell(context('office', OFFICE_READS), jacket, 'c1-s1')
+    expect(html).not.toContain('<input')
+    expect(textOf(html)).toContain('€ 320')
+  })
+
+  it('the portal NEVER gets a price field: lock + the price, "Yes" on an offer, "Ask"', () => {
+    const html = priceCell(context('portal', BUYER), jacket, 'c1-s1')
+    expect(html).not.toContain('<input')
+    expect(textOf(html)).toContain('€ 320')
+    expect(textOf(html)).toContain('Yes')
+    expect(textOf(html)).toContain('Ask')
+    // An agreed cell has no Yes.
+    expect(textOf(priceCell(context('portal', BUYER), jacket, 'c1-s2'))).not.toMatch(/\bYes\b/)
+  })
+
+  it('the customer’s Finance person without the answer right reads only (no Yes, no Ask)', () => {
+    const html = textOf(priceCell(context('portal', { price: false, yes: false, ask: false }), jacket, 'c1-s1'))
+    expect(html).not.toMatch(/\bYes\b/)
+    expect(html).not.toMatch(/\bAsk\b/)
+  })
+
+  it('"Ask" opens "your wish" + "Ask" in the cell (A9): a wish field, never the price', () => {
+    const asking = context('portal', BUYER, SEED_SHEET, { asking: cellKey({ styleId: 'st-jacket', materialValueId: 'mv-cowhide' }, 'c1-s1') })
+    const html = priceCell(asking, jacket, 'c1-s1')
+    expect(html).toContain('placeholder="your wish"')
+    expect(html).toContain('aria-label="The price you wish (or leave it empty)"')
+  })
+
+  it('the last row: office "Add this product" · "Then type its prices."; portal "Ask the factory for a price" (A5, A10)', () => {
+    const add = rowOf(SEED_SHEET, 4)
+    expect(textOf(priceCell(context('office', OFFICE), add, 'c1-s1', true))).toBe('Add this product Then type its prices.')
+    expect(textOf(priceCell(context('portal', BUYER), add, 'c1-s1', true))).toBe('Ask the factory for a price The factory answers with a price. Nothing changes before that.')
+    expect(priceCell(context('office', OFFICE), add, 'c1-s2')).toBe('')
+  })
+
+  it('a product with a leather shows its leather; one without shows none (A12 Northline)', () => {
+    expect(textOf(productCell(context('office', OFFICE), rowOf(SEED_SHEET, 0)))).toBe('Race suit Kangaroo')
+    expect(productCell(context('office', OFFICE, NORTHLINE_SHEET), rowOf(NORTHLINE_SHEET, 0))).not.toContain('fw-agr-mat')
+  })
+})
+
+describe('owr-s4-3 3.1 — a refused value stays typed; the shut page; the chips', () => {
+  it('a refused price, wish or step keeps what was typed (the field only says it was refused)', () => {
+    const source = readFileSync(new URL('./view/AgreedCells.tsx', import.meta.url), 'utf8')
+    expect(source).toMatch(/const ok = await onCommit\(text\)\n\s+setRefused\(!ok\)/)
+    expect(source).toMatch(/const ok = await ctx\.onAskSend\(row, cell, text\)\n\s+setRefused\(!ok\)/)
+    expect(source).toMatch(/setRefused\(!\(await onUpTo\(step, index, text\)\)\)/)
+  })
+
+  it('the grid checks what was typed before it asks its door (a bad price, wish, step or percent never reaches the API)', () => {
+    const source = readFileSync(new URL('./view/AgreedGrid.tsx', import.meta.url), 'utf8')
+    expect(source).toMatch(/if \(typed\.kind === 'bad'\) \{\n\s+say\(refusalToastOf\('price', door\)\)\n\s+return false/)
+    expect(source).toMatch(/if \(typed\.kind === 'bad'\) \{\n\s+say\(refusalToastOf\('wish', door\)\)/)
+    expect(source).toMatch(/if \(typed\.kind === 'bad'\) \{\n\s+say\(refusalToastOf\('step', door\)\)/)
+    expect(source).toContain("if (typed.kind === 'bad') return say(refusalToastOf('percent', door))")
+  })
+
+  it('the shut page says the lock words, per door (tu / voi in Italian)', () => {
+    const office = textOf(render(createElement(PricesShut, { door: 'office' })))
+    expect(office).toContain('You may not open the prices.')
+    expect(office).toContain('Only a person who may see prices opens this page. Ask your admin if you need it.')
+    expect(textOf(render(createElement(PricesShut, { door: 'portal' }), 'it'))).toContain('Non potete aprire i prezzi.')
+    expect(textOf(render(createElement(PricesShut, { door: 'office' }), 'it'))).toContain('Non puoi aprire i prezzi.')
+  })
+
+  it('the customer chips: "All customers" pressed first, then each customer with its letter (A1)', () => {
+    const html = render(createElement(CustomerChips, { customers: [{ id: 'c1', name: 'Seed Racing' }, { id: 'c3', name: 'Volta Riders' }], chosen: null, onChoose: () => undefined }))
+    expect(textOf(html)).toBe('All customers S Seed Racing V Volta Riders')
+    expect(html.indexOf('aria-pressed="true"')).toBeLessThan(html.indexOf('Seed Racing'))
+  })
+
+  it('the grid keeps its own scroll inside its card (A14): autoHeight in a GridCard, the product column pinned, the steps share the width', () => {
+    const source = readFileSync(new URL('./view/AgreedGrid.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('<GridCard')
+    expect(source).toContain('domLayout="autoHeight"')
+    expect(source).toMatch(/colId: 'product',\n\s+headerName: t\('head\.product'\),\n\s+pinned: 'left'/)
+    expect(source).toContain('flex: 1, // the steps share the card')
+  })
+})
