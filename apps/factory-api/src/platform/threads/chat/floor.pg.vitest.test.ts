@@ -35,8 +35,11 @@ beforeAll(async () => {
   buyer = await portalAs(h, world, world.people.buyer)
   order = await idOf(h, world, 'SalesOrder', 'SEED-SO-0002')
   const workOrders = await adminOf(h)<{ id: string; number: string }>(`SELECT id, number FROM "WorkOrder" WHERE "tenantId" = $1 AND number IN ('WO-0001', 'WO-0002') ORDER BY number`, [world.tenantId])
-  wo1 = workOrders.find((row) => row.number === 'WO-0001')!.id
-  wo2 = workOrders.find((row) => row.number === 'WO-0002')!.id
+  const one = workOrders.find((row) => row.number === 'WO-0001')
+  const two = workOrders.find((row) => row.number === 'WO-0002')
+  if (!one || !two) throw new Error('the seeds hold WO-0001 and WO-0002')
+  wo1 = one.id
+  wo2 = two.id
   bundle = (await adminOf(h)<{ id: string; code: string }>(`SELECT id, code FROM "Bundle" WHERE "tenantId" = $1 AND "workOrderId" = $2 ORDER BY "createdAt", id LIMIT 1`, [world.tenantId, wo1]))[0]!
 }, 900_000)
 
@@ -133,7 +136,9 @@ describe('owr-s1-3 s3.5 the floor notes in the office order chat', { timeout: SL
   })
 
   it('two open work orders and no workOrderId → 400 PICK_WORK_ORDER', async () => {
-    const refused = await postFloorNote(owner(), order, { body: 'Floor: which one?' }).catch((error: unknown) => error as { code: string; issues: { path: string; message: string }[] })
+    const caught: unknown = await postFloorNote(owner(), order, { body: 'Floor: which one?' }).then(() => null, (error: unknown) => error)
+    if (!caught) throw new Error('PICK_WORK_ORDER was not refused')
+    const refused = caught as { code: string; issues: { path: string; message: string }[] }
     expect(refused.code).toBe('validation_failed')
     expect(refused.issues[0]).toMatchObject({ path: 'refusal/PICK_WORK_ORDER', message: 'This order has several work orders: pick the one for the floor.' })
     expect(refused.issues.map((issue) => issue.message)).toEqual(expect.arrayContaining(['WO-0001', 'WO-0002']))

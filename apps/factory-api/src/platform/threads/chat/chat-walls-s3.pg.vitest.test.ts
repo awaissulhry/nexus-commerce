@@ -105,7 +105,8 @@ describe('owr-s1-3 walls: customer B and an office person limited to B reach not
   it('writes: a voice, a floor note, a reply naming A’s people — refused, nothing written', async () => {
     const files = async () => (await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "recordId" = $1`, [order]))[0]!.n
     const messages = async () => (await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = ANY($1::uuid[])`, [[order, order2]]))[0]!.n
-    const [filesBefore, messagesBefore] = [await files(), await messages()]
+    const filesBefore = await files()
+    const messagesBefore = await messages()
     await expect(announceVoice(salesB(), { type: 'SalesOrder', id: order }, { originalName: 'v.webm', contentType: 'audio/webm', sizeBytes: 100, sha256: sha(), durationSeconds: 5, audience: 'PARTNER' })).rejects.toMatchObject({ code: 'not_found' })
     await expect(postFloorNote(salesB(), order2, { body: 'Floor: from B' })).rejects.toMatchObject({ code: 'not_found' })
     // B's buyer cannot reach A's composer: its file door (a voice) and its post (with a mention of A's buyer) are not found.
