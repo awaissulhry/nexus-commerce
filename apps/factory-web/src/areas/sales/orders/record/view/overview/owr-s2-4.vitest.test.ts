@@ -259,9 +259,10 @@ describe('owr-s2-4 step 5 (O13, M-2): the Confirm window (prototype office.js of
   it('560 wide; the two days side by side; the note said once; no "Decided" block; the draft parts\' look comes with the window', () => {
     expect(view).toContain('size="md"')
     expect(view).toContain('<div className="fw-od-fields fw-od-two">')
-    // owr-s2-27 (look round 3 S2-16, the pin moved): its first sentence bold (the title), the rest plain, a plain box (fw-od-promise).
-    expect(view).toContain("<Banner className=\"fw-od-promise\" tone=\"info\" icon={<CalendarDays size={18} aria-hidden />} title={f('owr.confirm.promiseNoteHead')}>")
-    expect(view).toContain("{f('owr.confirm.promiseNote')}")
+    // owr-s2-27 (look round 3 S2-16, the pin moved): its first sentence bold, the rest plain, a plain box (fw-od-promise).
+    // owr-s2-30 (look round 5, the pin moved again): ONE paragraph — the bold sentence inline before the rest, no title line.
+    expect(view).toContain("<Banner className=\"fw-od-promise\" tone=\"info\" icon={<CalendarDays size={18} aria-hidden />}>")
+    expect(view).toContain("<b>{f('owr.confirm.promiseNoteHead')}</b> {f('owr.confirm.promiseNote')}")
     expect(view).not.toContain("t('state.DECIDED')")
     expect(view).not.toContain("t('cf.fromDraft')")
     expect(view).toContain("import '../../../../../lib/order-draft/order-draft.css'")
