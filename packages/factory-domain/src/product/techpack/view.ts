@@ -1,29 +1,26 @@
-import { asMoney } from '../../money/marked'
+import type { ArtworkRowFacts } from './artwork'
 import type { TechPackBomLine, TechPackPicture, TechPackView } from './contracts'
-import { isPartnerAudience, LEFT_OUT, LEFT_OUT_WORDS, leavesOut, SECTION_WORDS, showsKit, TECH_PACK_SECTIONS, type TechPackAudience, type TechPackLanguage, type TechPackSection } from './rules'
+import { brandAsCode, isPartnerAudience, LEFT_OUT, LEFT_OUT_WORDS, leavesOut, SECTION_WORDS, showsKit, showsStyleCode, stepNamesOnly, TECH_PACK_SECTIONS, type TechPackAudience, type TechPackLanguage, type TechPackSection } from './rules'
 
 /**
  * The live tech pack of a style revision, built from what the API read (B-W2b-230; PRD-130, PRD-133, PRD-134, PRD-136,
  * PRD-147). Pure and deterministic: the same facts, audience, sections and language give the same view, and so the same
  * fingerprint (a PDF version is new only when what it says changed).
  *
- * The facts carry everything the office may see; `techPackViewOf` leaves out what the audience never gets (rules.ts LEFT_OUT):
- * absent keys, never blanked values. A section the caller may not see (its permission) is null with `allowed: false` and the
- * reason; a section not asked is null with `allowed: true`.
+ * The facts carry everything the office may see but money (owr-s4-7s: a cost is never read for a tech pack); `techPackViewOf`
+ * leaves out what the audience never gets (rules.ts LEFT_OUT, the cuts of round 38): absent keys, never blanked values. A section
+ * the caller may not see (its permission) is null with `allowed: false` and the reason; a section not asked is null with
+ * `allowed: true`.
  */
 
-type Money = string | null
-
-/** A BOM line as the office sees it (every key filled; costs only when read for the cost grain). */
-export interface BomLineFacts extends Omit<TechPackBomLine, 'material' | 'customerParty' | 'kit' | 'note' | 'supplierParty' | 'alternateMaterials' | 'unitCost' | 'lineCost'> {
+/** A BOM line as the office sees it (every key filled; never a cost). */
+export interface BomLineFacts extends Omit<TechPackBomLine, 'material' | 'customerParty' | 'kit' | 'note' | 'supplierParty' | 'alternateMaterials'> {
   readonly material: { readonly code: string; readonly name: string; readonly kind: string; readonly approval: string }
   readonly customerParty: { readonly code: string; readonly name: string } | null
   readonly kit: boolean
   readonly note: string | null
   readonly supplierParty: { readonly code: string; readonly name: string } | null
   readonly alternateMaterials: readonly { readonly priority: number; readonly material: { readonly code: string; readonly name: string }; readonly allowedWhen: string }[]
-  readonly unitCost?: Money
-  readonly lineCost?: Money
 }
 
 type ViewOf<Key extends keyof TechPackView> = NonNullable<TechPackView[Key]>
@@ -34,7 +31,18 @@ type TestView = ProtectionView['tests'][number]
 type RevisionLogView = ViewOf<'revisionLog'>[number]
 type VersionView = TechPackView['versions'][number]
 
-export interface StepFacts extends Omit<StepView, 'standardMinutes' | 'workshopParty'> {
+export interface StepFacts {
+  readonly seq: number
+  readonly name: string
+  readonly department: string | null
+  readonly code: string
+  readonly workCentre: string
+  readonly instructions: string | null
+  readonly forCells: string | null
+  readonly settings: NonNullable<StepView['settings']>
+  readonly checkpoint: string | null
+  readonly instruction: NonNullable<StepView['instruction']> | null
+  readonly subcontracted: boolean
   readonly standardMinutes: string
   readonly workshopParty: { readonly code: string; readonly name: string } | null
 }
@@ -53,10 +61,13 @@ export interface VersionFacts extends Omit<VersionView, 'createdBy'> {
 }
 
 export interface TechPackFacts {
-  readonly style: TechPackView['style']
+  /** Every key filled (the office's): the code and the brand's name too. */
+  readonly style: Omit<TechPackView['style'], 'code' | 'brand'> & { readonly code: string; readonly brand: { readonly code: string; readonly name: string } | null }
   readonly revision: Omit<TechPackView['revision'], 'changeNote'> & { readonly changeNote: string | null }
   readonly inForce: TechPackView['inForce']
   readonly pictures: readonly TechPackPicture[]
+  /** owr-s4-7s: the logo rows in, lettered (artwork.ts artworkRowsOf). */
+  readonly artwork: readonly ArtworkRowFacts[]
   readonly patterns: ConstructionView['patterns']
   readonly lines: readonly BomLineFacts[]
   readonly colourways: ViewOf<'colourways'>
@@ -85,7 +96,7 @@ const BOM_SECTION_ORDER = ['SHELL', 'LINING', 'INSULATION', 'PROTECTION', 'TRIMS
 
 /** A BOM line as the audience gets it. */
 export function lineFor(line: BomLineFacts, audience: TechPackAudience): TechPackBomLine {
-  const { material, customerParty, kit, note, supplierParty, alternateMaterials, unitCost, lineCost, ...rest } = line
+  const { material, customerParty, kit, note, supplierParty, alternateMaterials, ...rest } = line
   const partner = isPartnerAudience(audience)
   return {
     ...rest,
@@ -97,13 +108,12 @@ export function lineFor(line: BomLineFacts, audience: TechPackAudience): TechPac
     ...(leavesOut(audience, 'INTERNAL_NOTES') ? {} : { note }),
     ...(leavesOut(audience, 'SUPPLIERS') ? {} : { supplierParty }),
     ...(leavesOut(audience, 'ALTERNATES') ? {} : { alternateMaterials: alternateMaterials.map((entry) => ({ ...entry })) }),
-    // Money only for the office, and only when the API read it (the cost grain); the serializer drops it for anyone else.
-    ...(partner || unitCost === undefined ? {} : { unitCost: asMoney('cost', unitCost) }),
-    ...(partner || lineCost === undefined ? {} : { lineCost: asMoney('cost', lineCost) }),
   }
 }
 
+/** A step as the audience gets it: the customer the name and the department only; a workshop no minutes and no workshop. */
 function stepFor(step: StepFacts, audience: TechPackAudience): StepView {
+  if (stepNamesOnly(audience)) return { seq: step.seq, name: step.name, department: step.department }
   const { standardMinutes, workshopParty, ...rest } = step
   return {
     ...rest,
@@ -114,12 +124,24 @@ function stepFor(step: StepFacts, audience: TechPackAudience): StepView {
   }
 }
 
+/** The style as the audience gets it: the customer no factory code; a workshop the brand as its code. */
+function styleFor(style: TechPackFacts['style'], audience: TechPackAudience): TechPackView['style'] {
+  const { code, brand, ...rest } = style
+  return {
+    ...rest,
+    ...(showsStyleCode(audience) ? { code } : {}),
+    sizes: style.sizes.map((size) => ({ ...size })),
+    brand: brand === null ? null : brandAsCode(audience) ? { code: brand.code } : { ...brand },
+  }
+}
+
 /** The view of the live tech pack for an audience. */
 export function techPackViewOf(facts: TechPackFacts, options: ViewOptions): TechPackView {
   const { audience } = options
   const asked = new Set(options.sections)
   const show = (section: TechPackSection): boolean => asked.has(section) && options.notAllowed[section] === undefined
   const partner = isPartnerAudience(audience)
+  const names = stepNamesOnly(audience)
   const lines = facts.lines.map((line) => lineFor(line, audience))
   const inSections = (sections: readonly string[]) => lines.filter((line) => sections.includes(line.section))
 
@@ -142,11 +164,12 @@ export function techPackViewOf(facts: TechPackFacts, options: ViewOptions): Tech
       why: options.notAllowed[section] ?? null,
     })),
     leftOut: LEFT_OUT[audience].map((kind) => ({ kind, words: LEFT_OUT_WORDS[kind] })),
-    style: { ...facts.style, sizes: facts.style.sizes.map((size) => ({ ...size })), brand: facts.style.brand ? { ...facts.style.brand } : null },
+    style: styleFor(facts.style, audience),
     revision: { ...revision, ...(leavesOut(audience, 'INTERNAL_NOTES') ? {} : { changeNote }) },
     inForce: facts.inForce ? { ...facts.inForce } : null,
     banner,
     sketches: show('SKETCHES') ? facts.pictures.filter((picture) => picture.kind !== 'PAGE').map(copyPicture) : null,
+    artwork: show('ARTWORK') ? facts.artwork.map((row) => ({ ...row, place: row.place ? { ...row.place } : null, gaps: [...row.gaps] })) : null,
     bom: show('BOM')
       ? {
           sections: BOM_SECTION_ORDER.flatMap((section) => {
@@ -162,8 +185,9 @@ export function techPackViewOf(facts: TechPackFacts, options: ViewOptions): Tech
       show('CONSTRUCTION') && facts.construction
         ? {
             steps: facts.construction.steps.map((step) => stepFor(step, audience)),
-            pages: facts.pictures.filter((picture) => picture.kind === 'PAGE').map(copyPicture),
-            patterns: facts.patterns.map((entry) => ({ ...entry, sizes: [...entry.sizes] })),
+            // The customer: the names of the steps, nothing more (round 38 TECH_CUT).
+            pages: names ? [] : facts.pictures.filter((picture) => picture.kind === 'PAGE').map(copyPicture),
+            patterns: names ? [] : facts.patterns.map((entry) => ({ ...entry, sizes: [...entry.sizes] })),
           }
         : null,
     labels: show('LABELS')

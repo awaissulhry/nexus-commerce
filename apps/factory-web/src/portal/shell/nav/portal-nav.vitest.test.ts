@@ -65,10 +65,12 @@ describe('the portal navigation (B-W2b-173; design portal.frame › rail, bottom
       ['profile', 'nav.profile', '/profile'],
     ])
     // owb-po4.1: Orders holds the list, New order, Production and Returns & claims; Products the Catalogue and Samples & tech packs;
-    // People is its own page (owb-po4.3); Customers waits for its session (every row unbuilt: no door).
+    // People is its own page (owb-po4.3). owr-s3-2 (flipped at the land): Customers is built — with prices unknown (no price grain
+    // read yet) only Your customers shows (Payments is a money row), so the area takes that page's name and address.
     expect(ids('CUSTOMER', false)).toEqual([
       ['home', 'nav.home', '/'],
       ['orders', 'nav.orders', '/orders'],
+      ['customers', 'nav.yourCustomers', '/customers'],
       ['products', 'nav.products', '/catalogue'],
       ['people', 'nav.people', '/people'],
       ['documents', 'nav.documents', '/documents'],
@@ -196,9 +198,12 @@ describe('the portal rail per partner role (B-W2b-203)', () => {
   // owb-po4 (plan § 5 F): Production and Returns are rows of Orders and bring their counts (the row counts all three: one key joined
   // by BADGE_JOIN); a role with the samples page has Products with its badge (approvals are answered there); Finance keeps the Catalogue
   // (= Products, no badge). Every customer role has its colleagues: People (no count) and Account.
-  const customerFull = ['home:nav.home#home', 'orders:nav.orders#orders+production+returns', 'products:nav.products#quotes', 'people:nav.people', 'documents:nav.documents#documents', 'account:nav.account#account']
-  const customerRead = customerFull
-  const customerFinance = ['home:nav.home#home', 'orders:nav.orders#orders+returns', 'products:nav.products', 'people:nav.people', 'documents:nav.documents#documents', 'account:nav.account#account']
+  // owr-s3-2 (flipped at the land): Your customers for the roles that hold portal.brandCustomers.view — the customer Buyer, Finance and
+  // Designer, the Admin following (D11 line 5) —; never Quality, Production or Viewer. The rail here has no price grain read (unknown =
+  // no money), so Payments is not drawn and the area takes Your customers' name; no badge (the book is no task of the factory's).
+  const customerRead = ['home:nav.home#home', 'orders:nav.orders#orders+production+returns', 'products:nav.products#quotes', 'people:nav.people', 'documents:nav.documents#documents', 'account:nav.account#account']
+  const customerFull = ['home:nav.home#home', 'orders:nav.orders#orders+production+returns', 'customers:nav.yourCustomers', 'products:nav.products#quotes', 'people:nav.people', 'documents:nav.documents#documents', 'account:nav.account#account']
+  const customerFinance = ['home:nav.home#home', 'orders:nav.orders#orders+returns', 'customers:nav.yourCustomers', 'products:nav.products', 'people:nav.people', 'documents:nav.documents#documents', 'account:nav.account#account']
   const supplierOrders = ['home:nav.home#home', 'work:nav.purchaseOrders#orders', 'deliveries:nav.deliveries#deliveries', 'supplier-documents:nav.documents#documents', 'profile:nav.profile#account']
   const supplierPapers = ['home:nav.home#home', 'supplier-documents:nav.documents#documents', 'profile:nav.profile#account']
   const workshop = ['home:nav.home#home', 'work:nav.jobs#orders', 'supplier-documents:nav.documents#documents', 'profile:nav.profile#account']
@@ -211,7 +216,7 @@ describe('the portal rail per partner role (B-W2b-203)', () => {
       'customer-quality': customerRead,
       // The Designer: the catalogue, the samples (B-W2b-262) and its colleagues; F-CP-152: New order (its drafts); owb-b7: the orders
       // list, so Orders keeps its own name and count (no Production, no Returns: no count of theirs).
-      'customer-designer': ['home:nav.home#home', 'orders:nav.orders#orders', 'products:nav.products#quotes', 'people:nav.people', 'account:nav.account#account'],
+      'customer-designer': ['home:nav.home#home', 'orders:nav.orders#orders', 'customers:nav.yourCustomers', 'products:nav.products#quotes', 'people:nav.people', 'account:nav.account#account'],
       // B-PR-13: the Production role — its orders and My production (a row of Orders, owb-po4.1), the samples (no catalogue: Products
       // takes the page's name), the shared files.
       'customer-production': ['home:nav.home#home', 'orders:nav.orders#orders+production', 'products:nav.samples#quotes', 'people:nav.people', 'documents:nav.documents#documents', 'account:nav.account#account'],
@@ -253,11 +258,13 @@ describe('the portal rail per partner role (B-W2b-203)', () => {
   })
 
   it('the phone: Home · Orders · New order · Account and More for a customer; a supplier\'s one More row (Profile) is its fifth tab (the DS bar), a workshop four tabs', () => {
-    // owb-po4.2: New order (a row of Orders) is a tab for who may start one; Products, People and Documents under More.
-    expect(asSigned('customer-buyer')).toMatchObject({ tabs: ['home', 'orders', 'orders.new', 'account'], more: ['products', 'people', 'documents'] })
-    expect(asSigned('customer-finance')).toMatchObject({ tabs: ['home', 'orders', 'account'], more: ['products', 'people', 'documents'] })
+    // owb-po4.2: New order (a row of Orders) is a tab for who may start one; Products, People and Documents under More. owr-s3-2: Customers
+    // (phone: 'more') first under More for who holds portal.brandCustomers.view; a role without it keeps the old More.
+    expect(asSigned('customer-buyer')).toMatchObject({ tabs: ['home', 'orders', 'orders.new', 'account'], more: ['customers', 'products', 'people', 'documents'] })
+    expect(asSigned('customer-finance')).toMatchObject({ tabs: ['home', 'orders', 'account'], more: ['customers', 'products', 'people', 'documents'] })
+    expect(asSigned('customer-quality')).toMatchObject({ more: ['products', 'people', 'documents'] })
     // owb-b7: the Designer keeps the orders list and New order (as the Buyer): New order is its own tab; no Documents under More.
-    expect(asSigned('customer-designer')).toMatchObject({ tabs: ['home', 'orders', 'orders.new', 'account'], more: ['products', 'people'] })
+    expect(asSigned('customer-designer')).toMatchObject({ tabs: ['home', 'orders', 'orders.new', 'account'], more: ['customers', 'products', 'people'] })
     // Design portal.frame bottom-bar: "Supplier: Home · Orders (or Jobs) · Deliveries · Documents + More (Profile)"; the DS bar turns a
     // More of one row into a fifth tab (bottomBarModel: a sheet with one row is a wasted tap); Sign out is in the person menu.
     expect(asSigned('supplier-orders')).toMatchObject({ tabs: ['home', 'work', 'deliveries', 'supplier-documents', 'profile'], more: [] })
@@ -496,15 +503,22 @@ describe('owb-po4 — the portal menu: the five doors move, nothing is lost', ()
     expect(review.areas.find((area) => area.id === 'products')!.sections!.flatMap((section) => section.items.map((item) => item.id))).toEqual(['products.catalogue', 'products.samples', 'products.quotes'])
   })
 
-  it('built:false rows are absent: Prices, Your customers, Payments (Customers has no door while all its rows are hidden)', () => {
+  it('built:false rows are absent: Prices (owr-s4-2 flipped Agreed prices; owr-s3-2 flipped Customers: Your customers + Payments, Payments only with prices)', () => {
     const buyer = portalNavFor({ can: everything, kinds: ['CUSTOMER'], prices: true })
-    for (const id of ['orders.prices', 'customers', 'customers.list', 'customers.payments', 'products.quotes']) expect(rowsOf(buyer), id).not.toContain(id)
-    for (const id of ['orders.prices', 'customers.list', 'customers.payments']) expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === id)?.built, id).toBe(false)
+    for (const id of ['orders.prices', 'products.quotes']) expect(rowsOf(buyer), id).not.toContain(id)
+    for (const id of ['orders.prices']) expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === id)?.built, id).toBe(false)
     // owr-s4-2's land flipped Orders › Agreed prices (owr-s4-3 built it): built, and shown to a buyer who sees prices.
     expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === 'orders.agreedPrices')?.built).toBe(true)
     expect(rowsOf(buyer)).toContain('orders.agreedPrices')
-    // owr-b-2 (plan.md § 3 D11 line 5): portal.brandCustomers.view is declared now (the customer Buyer, Finance, Designer; the Admin
-    // follows), so it left the pending list; its rows stay hidden until S3's pages land (built: false).
+    // owr-s3-2: the Customers area and both its rows are built; with prices both rows show (two pages: the area keeps its own name)…
+    for (const id of ['customers.list', 'customers.payments']) expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === id)?.built, id).toBe(true)
+    expect(rowsOf(buyer)).toEqual(expect.arrayContaining(['customers', 'customers.list', 'customers.payments']))
+    expect(buyer.areas.find((area) => area.id === 'customers')).toMatchObject({ label: 'nav.customers', href: '/customers' })
+    // …without prices (the Designer, or prices not known yet) Payments stays out, and a role without portal.brandCustomers.view has no door.
+    expect(rowsOf(portalNavFor({ can: roleCan('customer-designer'), kinds: ['CUSTOMER'], prices: false }))).not.toContain('customers.payments')
+    expect(rowsOf(portalNavFor({ can: roleCan('customer-quality'), kinds: ['CUSTOMER'], prices: true }))).not.toContain('customers')
+    // owr-b-2 (plan.md § 3 D11 line 5): portal.brandCustomers.view is declared (the customer Buyer, Finance, Designer; the Admin follows),
+    // so it left the pending list.
     expect(PORTAL_PENDING_PERMISSIONS.has('portal.brandCustomers.view')).toBe(false)
     expect(FACTORY_PERMISSIONS.partnerAssignable.map((definition) => definition.name)).toContain('portal.brandCustomers.view')
   })
@@ -557,8 +571,8 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
   }
   // owr-s4-2's land flipped these rows (lead 68's nav flip): built, their address kept.
   const FLIPPED: Record<string, string> = { 'orders.agreedPrices': '/agreed-prices' }
-  // owr-s3-2 replaced its two stubs with the pages (portal/customer/book): the rows stay `built: false` until lead 68's flip at the land.
-  const BUILT_HIDDEN: Record<string, [string, string]> = {
+  // owr-s3-2 replaced its two stubs with the pages (portal/customer/book); lead 68 flipped the rows and the area at owr-s3-3's land.
+  const BUILT_SHOWN: Record<string, [string, string]> = {
     'customers.list': ['/customers', 'BookRoute page="customers"'],
     'customers.payments': ['/customers/payments', 'BookRoute page="payments"'],
   }
@@ -587,14 +601,13 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
       if (!(id in BUILT_HERE)) expect(file, id).toContain('<NotBuiltYet />')
       expect(file, id).toContain(owner)
     }
-    // The Customers area itself waits too (no door while every row is hidden).
-    expect(PORTAL_AREAS.find((area) => area.id === 'customers')?.built).toBe(false)
   })
 
-  it('owr-s3-2: Your customers and Payments draw the book (no stub any more); their rows wait for the land\'s flip', () => {
+  it('owr-s3-2 / s3-3: Your customers and Payments draw the book and are flipped (the area and both rows built)', () => {
     const pages = PORTAL_AREAS.flatMap((area) => area.pages ?? [])
-    for (const [id, [href, route]] of Object.entries(BUILT_HIDDEN)) {
-      expect(pages.find((entry) => entry.id === id)?.href, id).toBe(href)
+    expect(PORTAL_AREAS.find((area) => area.id === 'customers')?.built).toBe(true)
+    for (const [id, [href, route]] of Object.entries(BUILT_SHOWN)) {
+      expect(pages.find((entry) => entry.id === id), id).toMatchObject({ href, built: true })
       const file = readFileSync(stubOf(href), 'utf8')
       expect(file, id).not.toContain('NotBuiltYet')
       expect(file, id).toContain(route)
@@ -611,9 +624,10 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
     }
   })
 
-  it('the brand customer page (a record page, owr-s3-3) has its stub; no RECORD_PAGES line (the factory never links to the book)', () => {
+  it('the brand customer page (a record page, owr-s3-3) draws the book; no RECORD_PAGES line (the factory never links to the book)', () => {
     const file = readFileSync(stubOf('/customers/[customerId]'), 'utf8')
-    expect(file).toContain('<NotBuiltYet />')
+    expect(file).not.toContain('NotBuiltYet')
+    expect(file).toContain('<BookRoute page="customer" customerId={customerId} />')
     expect(file).toContain('owr-s3-3')
     expect(RECORD_PAGES.some((page) => /brand/i.test(page.type))).toBe(false)
   })
@@ -626,7 +640,9 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
 
   it('no partner sees a declared row today — the buyer with every permission and prices', () => {
     const rows = portalNavFor({ can: everything, kinds: ['CUSTOMER'], prices: true }).areas.flatMap((area) => [area.id, ...(area.sections ?? []).flatMap((section) => section.items.map((item) => item.id))])
-    for (const id of [...Object.keys(DECLARED), ...Object.keys(BUILT_HIDDEN), 'customers']) expect(rows, id).not.toContain(id)
+    for (const id of Object.keys(DECLARED)) expect(rows, id).not.toContain(id)
+    // owr-s3-3's flip: the brand's own book shows to a buyer who holds the book right (Payments: money, so with prices).
+    for (const id of [...Object.keys(BUILT_SHOWN), 'customers']) expect(rows, id).toContain(id)
   })
 })
 // ── end owr- ──

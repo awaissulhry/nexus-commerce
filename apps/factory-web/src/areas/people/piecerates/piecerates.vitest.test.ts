@@ -230,9 +230,9 @@ describe('piece rates: figures', () => {
   it('says money by the grain: null when the API dropped it, never 0', () => {
     expect(moneyText(undefined, 'EUR', 'it')).toBeNull()
     expect(moneyText(null, 'EUR', 'en')).toBeNull()
-    expect(moneyText(1234, 'EUR', 'en')).toBe('€12.34')
+    expect(moneyText(1234, 'EUR', 'en')).toBe('€ 12.34')
     expect(rateText(undefined, 'EUR', 'en')).toBeNull()
-    expect(rateText('0.123456', 'EUR', 'en')).toBe('€0.123456')
+    expect(rateText('0.123456', 'EUR', 'en')).toBe('€ 0.123456')
   })
   it('turns a typed amount into minor units; anything else is not an amount', () => {
     expect(minorOfTyped('12,50')).toBe(1250)

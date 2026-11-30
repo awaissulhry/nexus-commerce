@@ -1,0 +1,104 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+/**
+ * owr-s1-4 step 4.5 — the look, an exact replica (design § 5d, § 5e, § 5t; prototype css v2.css :487-583, :618-622, :671-673, :976-980):
+ * the 12 measured points pinned in the panel's css, DS tokens only (no raw colour: `var(--nds-…)`, `rgb(var(--nds-shadow-rgb) / a)`,
+ * `color-mix` of tokens), logical properties only (RTL-safe for the floor door).
+ */
+const css = readFileSync(new URL('./chat-panel.css', import.meta.url), 'utf8')
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
+const rule = (selector: string) => {
+  const at = bare.indexOf(`${selector} {`)
+  expect(at, selector).toBeGreaterThan(-1)
+  return bare.slice(at, bare.indexOf('}', at))
+}
+
+describe('the 12 measured points', () => {
+  it('1 the panel: surface, a start border, a soft start shadow, 13.5 px (portal 15), 400 by default', () => {
+    const panel = rule('.fw-cp')
+    expect(panel).toContain('background: var(--nds-surface)')
+    expect(panel).toContain('border-inline-start: 1px solid var(--nds-border)')
+    expect(panel).toContain('box-shadow: -8px 0 24px rgb(var(--nds-shadow-rgb) / 0.06)')
+    expect(panel).toContain('font-size: 13.5px')
+    expect(panel).toContain('var(--fw-cp-w, 400px)')
+    expect(rule('.fw-cp.is-portal')).toContain('font-size: 15px')
+  })
+  it('2 over the page and on a phone: fixed under the top bar, the pop shadow, the drawer layer', () => {
+    const over = rule('.fw-cp.is-over,\n.fw-cp.is-phone')
+    expect(over).toContain('position: fixed')
+    expect(over).toContain('box-shadow: var(--nds-shadow-pop)')
+    expect(over).toContain('z-index: var(--nds-z-drawer)')
+    expect(rule('.fw-cp.is-phone')).toContain('inline-size: 100%')
+  })
+  it('3 the head: min-height 56, padding 8 / 10, a subtle bottom border; title 1.05 em bold, sub .86 em text-2; buttons 32', () => {
+    const head = rule('.fw-cp-head')
+    expect(head).toContain('min-block-size: 56px')
+    expect(head).toContain('padding: 8px 10px')
+    expect(head).toContain('border-block-end: 1px solid var(--nds-border-subtle)')
+    expect(rule('.fw-cp-htitle')).toContain('font-size: 1.05em')
+    expect(rule('.fw-cp-hsub')).toContain('font-size: 0.86em')
+    expect(rule('.fw-cp-head .nds-btn,\n.fw-cp-hbtn')).toContain('block-size: 32px')
+  })
+  it('4 "Show": the cap word 11 px 700 upper case .04 em min 48', () => {
+    const cap = rule('.fw-cp-cap')
+    for (const bit of ['font-size: 11px', 'font-weight: 700', 'text-transform: uppercase', 'letter-spacing: 0.04em', 'min-inline-size: 48px']) expect(cap).toContain(bit)
+  })
+  it('5 the tabs: 28 high, radius 15, 12.5 px 600; selected = primary-soft + primary border; the row scrolls sideways', () => {
+    const tab = rule('.fw-cp-tab')
+    for (const bit of ['block-size: 28px', 'border-radius: 15px', 'font-size: 12.5px', 'font-weight: 600']) expect(tab).toContain(bit)
+    expect(rule(".fw-cp-tab[aria-selected='true']")).toContain('background: var(--nds-primary-soft)')
+    expect(rule('.fw-cp-tabs')).toContain('overflow-x: auto')
+  })
+  it('6 rows: padding 11 / 12, gap 10, a subtle bottom border, hover surface-hover', () => {
+    const row = rule('.fw-cp-row')
+    expect(row).toContain('padding: 11px 12px')
+    expect(row).toContain('gap: 10px')
+    expect(rule('.fw-cp-row:hover')).toContain('var(--nds-surface-hover)')
+  })
+  it('7 the picture 40 round', () => {
+    const pic = rule('.fw-cp-pic')
+    expect(pic).toContain('inline-size: 40px')
+    expect(pic).toContain('border-radius: 50%')
+  })
+  it('8 the time 11.5 px; unread: success text, bold', () => {
+    expect(rule('.fw-cp-time')).toContain('font-size: 11.5px')
+    expect(rule('.fw-cp-time.is-on')).toContain('color: var(--nds-success-text)')
+  })
+  it('9 the preview .92 em text-2, its icons 13 px', () => {
+    expect(rule('.fw-cp-prev')).toContain('font-size: 0.92em')
+    expect(rule('.fw-cp-prev svg')).toContain('inline-size: 13px')
+  })
+  it('10 the unread pill: 20 high, success, inverse text 11 px 800', () => {
+    const pill = rule('.fw-cp-un')
+    for (const bit of ['block-size: 20px', 'background: var(--nds-success)', 'color: var(--nds-text-inverse)', 'font-size: 11px', 'font-weight: 800']) expect(pill).toContain(bit)
+  })
+  it('11 the feed: the quiet dot pattern on surface-sunken (18 px grid, text at 6 %)', () => {
+    const feed = rule('.fw-cp .fw-rt-feed')
+    expect(feed).toContain('background-color: var(--nds-surface-sunken)')
+    expect(feed).toContain('color-mix(in srgb, var(--nds-text) 6%, transparent) 1px')
+    expect(feed).toContain('background-size: 18px 18px')
+  })
+  it('12 the edge: 9 px on the start side, a 3 × 44 grip (border-strong .55), primary on hover / focus / drag; col-resize', () => {
+    expect(rule('.fw-cp-edge')).toContain('inline-size: 9px')
+    expect(rule('.fw-cp-edge')).toContain('inset-inline-start: -4px')
+    const grip = rule('.fw-cp-edge::after')
+    expect(grip).toContain('inline-size: 3px')
+    expect(grip).toContain('block-size: 44px')
+    expect(grip).toContain('opacity: 0.55')
+    expect(bare).toContain('body.fw-cp-resizing .fw-cp-edge::after')
+    expect(rule('body.fw-cp-resizing')).toContain('cursor: col-resize')
+  })
+})
+
+describe('tokens only, logical properties only', () => {
+  it('no raw colour (hex, rgb() without the shadow token, hsl)', () => {
+    expect(bare).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+    expect(bare).not.toMatch(/hsla?\(/)
+    for (const call of bare.match(/rgba?\([^)]*\)/g) ?? []) expect(call).toMatch(/^rgb\(var\(--nds-shadow-rgb\) \/ [0-9.]+\)$/)
+  })
+  it('no physical side (left / right / margin-left …): the floor door is RTL-safe', () => {
+    expect(bare).not.toMatch(/(?<![-\w])(left|right)\s*:/)
+    expect(bare).not.toMatch(/(margin|padding|border)-(left|right)\b/)
+  })
+})

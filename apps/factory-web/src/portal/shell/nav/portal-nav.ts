@@ -153,7 +153,7 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
   },
   // owb-po4.1 (plan § 6, R31 a): Your customers and Payments are a later session's: the area is hidden while both rows are.
   // owr-b-2: their route stubs (`/customers`, `/customers/payments`, and the record `/customers/[customerId]`) are placed and
-  // portal.brandCustomers.view is declared; owr-s3-2 / owr-s3-3 build the pages, lead 68 flips `built` at their land.
+  // portal.brandCustomers.view is declared; owr-s3-2 / owr-s3-3 built the pages and lead 68 flipped `built` at owr-s3-3's land.
   {
     id: 'customers',
     label: 'nav.customers',
@@ -162,10 +162,10 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
     permission: 'portal.home.view',
     kinds: ['CUSTOMER'],
     phone: 'more',
-    built: false,
+    built: true,
     pages: [
-      { id: 'customers.list', label: 'nav.yourCustomers', href: '/customers', icon: Users, permission: 'portal.brandCustomers.view', built: false },
-      { id: 'customers.payments', label: 'nav.payments', href: '/customers/payments', icon: Wallet, permission: 'portal.brandCustomers.view', money: true, built: false },
+      { id: 'customers.list', label: 'nav.yourCustomers', href: '/customers', icon: Users, permission: 'portal.brandCustomers.view', built: true },
+      { id: 'customers.payments', label: 'nav.payments', href: '/customers/payments', icon: Wallet, permission: 'portal.brandCustomers.view', money: true, built: true },
     ],
   },
   // owb-po4.1 (plan § 5 F): Products = the Catalogue, Samples & tech packs its second page (S4 builds those pages; this file

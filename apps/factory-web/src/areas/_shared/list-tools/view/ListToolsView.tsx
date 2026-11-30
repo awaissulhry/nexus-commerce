@@ -7,7 +7,7 @@ import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import type { BulkValue } from '@nexus/factory-domain/views/bulk/rules'
 import { inRange, isRelativeDay, ME, relativeRange } from '@nexus/factory-domain/views/quick/relative'
-import { formatDate } from '../../../../lib/i18n/format'
+import { formatDate, formatMoney } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -114,7 +114,6 @@ function Demo({ model }: { model: ListToolsModel }) {
   const mode = modeOfAddress(terms, model.w2b ? MODES : ['table'])
 
   const columns = useMemo<ColDef<DemoOrder>[]>(() => {
-    const money = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'it-IT', { style: 'currency', currency: 'EUR' })
     const MoreCell = ({ data: row }: ICellRendererParams<DemoOrder>) =>
       row ? <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('tools.demo.rowMenu', { number: row.number }) }} items={[{ id: 'open', label: t('tools.demo.open'), href: `#${row.id}` }]} /> : null
     return [
@@ -123,7 +122,7 @@ function Demo({ model }: { model: ListToolsModel }) {
       { colId: 'status', headerName: t('tools.demo.col.status'), field: 'status', minWidth: 130, flex: 0.9, valueFormatter: ({ value }: { value: DemoOrder['status'] }) => t(`tools.demo.status.${value}`), cellRenderer: ({ data: row }: ICellRendererParams<DemoOrder>) => (row ? <Pill tone={TONE[row.status]}>{t(`tools.demo.status.${row.status}`)}</Pill> : null) },
       { colId: 'promised', headerName: t('tools.demo.col.promised'), field: 'promised', minWidth: 140, flex: 0.9, valueFormatter: ({ value }: { value: string }) => formatDate(`${value}T12:00:00Z`, { locale }) },
       ...(model.w2b ? [{ colId: 'priority', headerName: t('tools.demo.col.priority'), field: 'priority' as const, minWidth: 96, flex: 0.5, type: 'rightAligned' }] : []),
-      ...(model.price ? [{ colId: 'net', headerName: t('tools.demo.col.net'), field: 'net' as const, minWidth: 110, flex: 0.8, type: 'rightAligned', valueFormatter: ({ value }: { value: number }) => money.format(value / 100) }] : []),
+      ...(model.price ? [{ colId: 'net', headerName: t('tools.demo.col.net'), field: 'net' as const, minWidth: 110, flex: 0.8, type: 'rightAligned', valueFormatter: ({ value }: { value: number }) => formatMoney(value / 100, 'EUR', locale) }] : []),
       { colId: 'more', headerName: t('tools.demo.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]
   }, [t, locale, model.price, model.w2b])

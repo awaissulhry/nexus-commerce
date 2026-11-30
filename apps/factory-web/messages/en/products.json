@@ -114,8 +114,6 @@
     "changed": "Someone else changed this product at {time}.",
     "reload": "Reload",
     "archivedBanner": "Archived: read only. Reactivate it (⋯) to change it.",
-    "frozenReleased": "Revision {revision} is released and frozen: work orders use it exactly as it is.",
-    "frozenObsolete": "Revision {revision} is obsolete: kept for the record, no longer used.",
     "goToDraft": "Go to revision {revision} (draft)",
     "madeFrom": "Made from {number} — Open",
     "variantsLabel": "Colourways & sizes"

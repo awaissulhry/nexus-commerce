@@ -43,8 +43,6 @@ const line = (n: number, section: string, code: string, name: string, kind: stri
   note: null,
   supplierParty: null,
   alternateMaterials: [],
-  unitCost: '1.20',
-  lineCost: '1.20',
   ...extra,
 })
 
@@ -65,25 +63,24 @@ const LINES: BomLineFacts[] = [
     supplierParty: { code: 'CONC-DEMO', name: 'Conceria Esempio S.r.l.' },
     alternateMaterials: [{ priority: 1, material: { code: 'PEL-DEMO-13', name: 'Pelle bovina 1,3 mm' }, allowedWhen: 'Con approvazione del cliente' }],
     note: 'Tagliare con il fiore verso l’alto; niente difetti di classe B sul davanti.',
-    unitCost: '38.50',
-    lineCost: '79.77',
     kit: true,
   }),
-  line(2, 'LINING', 'FOD-DEMO-03', 'Fodera in rete traspirante', 'LINING', { placement: 'Busto', qty: '1.10', uom: 'M', unitCost: '4.10', lineCost: '4.51', kit: true }),
-  line(3, 'PROTECTION', 'DEMO-PRO-S2', 'Protezione spalla livello 2', 'PROTECTOR', { placement: 'Tasche spalla', qty: '2', unitCost: '6.40', lineCost: '12.80', supplierParty: { code: 'PROT-DEMO', name: 'Protezioni Demo S.p.A.' } }),
-  line(4, 'PROTECTION', 'DEMO-PRO-L1', 'Protezione gomito livello 1', 'PROTECTOR', { placement: 'Tasche gomito', qty: '2', unitCost: '4.90', lineCost: '9.80', customerSupplied: true, customerParty: { code: 'BR-DEMO', name: 'Esempio Moto' }, material: { code: 'DEMO-PRO-L1', name: 'Protezione gomito livello 1', kind: 'PROTECTOR', approval: 'CONDITIONAL' } }),
-  line(5, 'TRIMS', 'ZIP-DEMO-8', 'Cerniera divisibile n. 8', 'HARDWARE', { placement: 'Chiusura davanti', colour: { code: 'NERO', name: 'Nero' }, routingStep: { seq: 50, code: 'CUC-ZIP' }, unitCost: '3.20', lineCost: '3.20', option: 'Cerniera a contrasto' }),
-  line(6, 'THREAD', 'FIL-DEMO-40', 'Filo poliestere 40', 'THREAD', { qty: '320', uom: 'M', unitCost: '0.004', lineCost: '1.28' }),
-  line(7, 'LABELS', 'ETI-DEMO-DPI', 'Etichetta DPI cucita', 'LABEL', { placement: 'Fodera, fianco sinistro', unitCost: '0.35', lineCost: '0.35' }),
-  line(8, 'PACKAGING', 'SAC-DEMO-01', 'Sacchetto con avviso di soffocamento', 'PACKAGING', { unitCost: '0.22', lineCost: '0.22' }),
+  line(2, 'LINING', 'FOD-DEMO-03', 'Fodera in rete traspirante', 'LINING', { placement: 'Busto', qty: '1.10', uom: 'M', kit: true }),
+  line(3, 'PROTECTION', 'DEMO-PRO-S2', 'Protezione spalla livello 2', 'PROTECTOR', { placement: 'Tasche spalla', qty: '2', supplierParty: { code: 'PROT-DEMO', name: 'Protezioni Demo S.p.A.' } }),
+  line(4, 'PROTECTION', 'DEMO-PRO-L1', 'Protezione gomito livello 1', 'PROTECTOR', { placement: 'Tasche gomito', qty: '2', customerSupplied: true, customerParty: { code: 'BR-DEMO', name: 'Esempio Moto' }, material: { code: 'DEMO-PRO-L1', name: 'Protezione gomito livello 1', kind: 'PROTECTOR', approval: 'CONDITIONAL' } }),
+  line(5, 'TRIMS', 'ZIP-DEMO-8', 'Cerniera divisibile n. 8', 'HARDWARE', { placement: 'Chiusura davanti', colour: { code: 'NERO', name: 'Nero' }, routingStep: { seq: 50, code: 'CUC-ZIP' }, option: 'Cerniera a contrasto' }),
+  line(6, 'THREAD', 'FIL-DEMO-40', 'Filo poliestere 40', 'THREAD', { qty: '320', uom: 'M' }),
+  line(7, 'LABELS', 'ETI-DEMO-DPI', 'Etichetta DPI cucita', 'LABEL', { placement: 'Fodera, fianco sinistro' }),
+  line(8, 'PACKAGING', 'SAC-DEMO-01', 'Sacchetto con avviso di soffocamento', 'PACKAGING', {}),
 ]
 
 const PICTURES: TechPackFacts['pictures'] = [
-  { id: uid('7402', 1), kind: 'SKETCH', ofRevision: false, colourway: null, caption: 'Davanti e dietro', isMain: true, fileId: uid('7403', 1), callouts: [] },
-  { id: uid('7402', 2), kind: 'PHOTO', ofRevision: true, colourway: { code: 'ROSSO', name: 'Rosso corsa' }, caption: 'Campione di forma, variante rossa', isMain: false, fileId: uid('7403', 2), callouts: [] },
+  { id: uid('7402', 1), kind: 'SKETCH', view: 'FRONT', ofRevision: false, colourway: null, caption: 'Davanti e dietro', isMain: true, fileId: uid('7403', 1), callouts: [] },
+  { id: uid('7402', 2), kind: 'PHOTO', view: null, ofRevision: true, colourway: { code: 'ROSSO', name: 'Rosso corsa' }, caption: 'Campione di forma, variante rossa', isMain: false, fileId: uid('7403', 2), callouts: [] },
   {
     id: uid('7402', 3),
     kind: 'PAGE',
+    view: null,
     ofRevision: true,
     colourway: null,
     caption: 'Spalla e manica',
@@ -131,6 +128,8 @@ const BASE: TechPackFacts = {
   },
   inForce: { id: REV.r2, revision: 2 },
   pictures: PICTURES,
+  // owr-s4-7s: the logo rows (web B draws them in owr-s4-7).
+  artwork: [],
   patterns: [
     { id: uid('7404', 1), kind: 'PATTERN', format: 'DXF_AAMA', sizes: [], note: 'Cartamodello completo, tutte le taglie', fileId: uid('7405', 1), fileName: 'DEMO-JKT-01-r3.dxf' },
     { id: uid('7404', 2), kind: 'MARKER', format: null, sizes: ['50', '52'], note: null, fileId: uid('7405', 2), fileName: 'piazzamento-50-52.pdf' },
@@ -157,11 +156,12 @@ const BASE: TechPackFacts = {
   },
   construction: {
     steps: [
-      { seq: 10, code: 'TAG-PEL', name: 'Taglio pelle', workCentre: 'CUTTING', instructions: null, forCells: null, settings: [], checkpoint: 'Controllo difetti sulla pelle prima del taglio', instruction: null, subcontracted: false, standardMinutes: '18.5', workshopParty: null },
+      { seq: 10, code: 'TAG-PEL', name: 'Taglio pelle', department: 'Taglio', workCentre: 'CUTTING', instructions: null, forCells: null, settings: [], checkpoint: 'Controllo difetti sulla pelle prima del taglio', instruction: null, subcontracted: false, standardMinutes: '18.5', workshopParty: null },
       {
         seq: 30,
         code: 'CUC-SPALLA',
         name: 'Cucitura spalla',
+        department: 'Cucitura',
         workCentre: 'SEWING',
         instructions: 'Allineare le tacche.',
         forCells: null,
@@ -179,7 +179,7 @@ const BASE: TechPackFacts = {
         standardMinutes: '6.2',
         workshopParty: null,
       },
-      { seq: 50, code: 'CUC-ZIP', name: 'Cucitura cerniera', workCentre: 'SEWING', instructions: null, forCells: 'Solo con l’opzione cerniera a contrasto', settings: [], checkpoint: null, instruction: null, subcontracted: true, standardMinutes: '4.0', workshopParty: { code: WORKSHOPS[0]!.code, name: WORKSHOPS[0]!.tradeName ?? WORKSHOPS[0]!.legalName } },
+      { seq: 50, code: 'CUC-ZIP', name: 'Cucitura cerniera', department: 'Esterna', workCentre: 'SEWING', instructions: null, forCells: 'Solo con l’opzione cerniera a contrasto', settings: [], checkpoint: null, instruction: null, subcontracted: true, standardMinutes: '4.0', workshopParty: { code: WORKSHOPS[0]!.code, name: WORKSHOPS[0]!.tradeName ?? WORKSHOPS[0]!.legalName } },
     ],
   },
   labels: {
@@ -244,8 +244,6 @@ export const VERSIONS: TechPackVersion[] = [version(3, 3, 'SUBCONTRACTOR', 'it',
 export interface DemoOptions {
   audience?: TechPackAudience
   language?: TechPackLanguage
-  /** The cost grain: an internal preview's line costs. */
-  cost?: boolean
   /** Sections the reader may not see (their permission), with why. */
   notAllowed?: Partial<Record<TechPackSection, string>>
   revision?: 'draft' | 'released' | 'obsolete'
@@ -266,7 +264,7 @@ export function demoTechPack(options: DemoOptions = {}): TechPackView {
     style: { ...BASE.style, brand, privateLabel: !!options.privateLabel },
     revision,
     inForce: options.revision === 'released' ? null : BASE.inForce,
-    lines: options.cost === false ? LINES.map(({ unitCost: _unit, lineCost: _line, ...rest }) => rest) : LINES,
+    lines: LINES,
     versions: VERSIONS.map(({ fileId: _file, createdBy, ...entry }) => ({ ...entry, createdBy: createdBy ?? null })),
   }
   const notAllowed = options.notAllowed ?? {}

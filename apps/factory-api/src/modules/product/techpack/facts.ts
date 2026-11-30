@@ -3,12 +3,14 @@ import { sectionOf, groupOrder } from '@nexus/factory-domain/product/bom-structu
 import type { StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
 import { scopeWords } from '@nexus/factory-domain/product/release/scope'
 import { variantWords } from '@nexus/factory-domain/product/routing-depth/rules'
+import { artworkRowsOf, type ArtworkMethod } from '@nexus/factory-domain/product/techpack/artwork'
 import type { TechPackPicture } from '@nexus/factory-domain/product/techpack/contracts'
 import { audienceOfLayout, type TechPackLanguage } from '@nexus/factory-domain/product/techpack/rules'
 import { techPackCodeOf } from '@nexus/factory-domain/product/techpack/scan'
 import type { BomLineFacts, RevisionLogFacts, StepFacts, TechPackFacts, TestFacts, VersionFacts } from '@nexus/factory-domain/product/techpack/view'
+import { departmentOfKind, OUTSIDE } from '@nexus/factory-domain/production/departments/kinds'
 import { asWords, checklistOfSteps, wordsIn } from '@nexus/factory-domain/production/instructions/rules'
-import { COST_SCALE, decimalOf, decimalText, roundTo } from '@nexus/factory-domain/product/units/units'
+import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
 import { bomViewOf, STYLE_COLUMNS, type BomStyleRow, type RevisionRow } from '../bom/store'
@@ -57,7 +59,7 @@ export const readTechPackStyle = (db: Reader, styleId: string): Promise<TechPack
 
 const REVISION_EXTRA = { id: true, revision: true, status: true, changeNote: true, releasedAt: true, releasedById: true, effectiveFrom: true, effectiveTo: true, completenessPct: true, outputQuantity: true, outputUom: true, labelTemplateId: true } as const satisfies Prisma.StyleRevisionSelect
 
-/** What the caller may see beyond the BOM (its permissions), the company of a tenant-wide style, and whether costs are read. */
+/** What the caller may see beyond the BOM (its permissions) and the company of a tenant-wide style. owr-s4-7s: never a cost. */
 export interface LoadOptions {
   readonly language: TechPackLanguage
   /** product.routing.view: the construction section. */
@@ -66,8 +68,6 @@ export interface LoadOptions {
   readonly compliance: StyleComplianceView | null
   /** The company whose instructions, packing rules and tests count (the style's; a tenant-wide style's: the one named). */
   readonly companyId: string | null
-  /** The INTERNAL audience and the cost grain: the BOM's standard costs are read. */
-  readonly costs: boolean
   /** May the caller see the production control tests of a company (compliance.certificates.view over it). */
   readonly seesTestsOf: (companyId: string) => boolean
 }
@@ -111,7 +111,6 @@ async function bomLinesOf(db: Reader, style: BomStyleRow, revision: RevisionRow,
   const altItemOf = new Map(altItems.map((item) => [item.id, item]))
   const properties = await db.item.findMany({ where: { id: { in: [...new Set(bom.lines.map((line) => line.itemId))] } }, select: { id: true, properties: true } })
   const propertiesOf = new Map(properties.map((row) => [row.id, record(row.properties)]))
-  const costs = options.costs ? new Map((await db.item.findMany({ where: { id: { in: [...new Set(bom.lines.map((line) => line.itemId))] } }, select: { id: true, standardCost: true } })).map((row) => [row.id, text(row.standardCost)])) : null
   // The workshop's kit: the marked lines; none marked: every line (W2a's kit; B-W2b-228 kitPlan).
   const anyMarked = loaded.records.some((row) => row.issueToSubcontract)
   const grouped = groupOrder(bom.lines.map((line) => ({ id: line.id, seq: line.seq, parentLineId: recordOf.get(line.id)?.parentLineId ?? null })))
@@ -124,8 +123,6 @@ async function bomLinesOf(db: Reader, style: BomStyleRow, revision: RevisionRow,
     const target = structure?.subAssemblyRevisionId ? loaded.targets.get(structure.subAssemblyRevisionId) : undefined
     const option = structure?.optionValueId ? optionValues.get(structure.optionValueId) : undefined
     const colourway = line.colourwayId ? colourwayOf.get(line.colourwayId) : undefined
-    const base = style.baseSize ? view.bySize.find((entry) => entry.size === style.baseSize)?.base ?? null : null
-    const unitCost = costs ? (costs.get(line.itemId) ?? null) : undefined
     const props = propertiesOf.get(line.itemId) ?? null
     const facts: BomLineFacts = {
       id: line.id,
@@ -155,7 +152,6 @@ async function bomLinesOf(db: Reader, style: BomStyleRow, revision: RevisionRow,
       alternateMaterials: alternates
         .filter((row) => row.bomLineId === line.id)
         .map((row) => ({ priority: row.priority, material: { code: altItemOf.get(row.itemId)?.code ?? '?', name: altItemOf.get(row.itemId)?.name ?? '' }, allowedWhen: row.allowedWhen })),
-      ...(unitCost === undefined ? {} : { unitCost, lineCost: unitCost !== null && base !== null ? decimalText(roundTo(decimalOf(base).times(decimalOf(unitCost)), { scale: COST_SCALE, rounding: 'HALF_UP' })) : null }),
     }
     return facts
   })
@@ -163,17 +159,22 @@ async function bomLinesOf(db: Reader, style: BomStyleRow, revision: RevisionRow,
 
 // ---- pictures and pattern files ---------------------------------------------------------------------------------------------
 
-/** The style's pictures this revision shows (the style's own and this revision's), in gallery order. */
+/**
+ * The style's pictures this revision shows (the style's own and this revision's), in gallery order, with their view (FRONT, BACK:
+ * the design's two pictures with pins). owr-s4-7s: only the pins in place — a pin taken out and kept (`out: true`, BASE wave 2)
+ * is in no copy.
+ */
 async function picturesOf(db: Reader, styleId: string, revisionId: string): Promise<TechPackPicture[]> {
   const rows = await db.styleImage.findMany({
     where: { styleId, OR: [{ revisionId: null }, { revisionId }] },
-    select: { id: true, kind: true, revisionId: true, colourwayId: true, caption: true, isMain: true, fileId: true, callouts: true, seq: true, createdAt: true },
+    select: { id: true, kind: true, view: true, revisionId: true, colourwayId: true, caption: true, isMain: true, fileId: true, callouts: true, seq: true, createdAt: true },
     orderBy: [{ seq: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
   })
   const colourways = new Map((await db.colourway.findMany({ where: { styleId }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
   return rows.map((row) => ({
     id: row.id,
     kind: row.kind,
+    view: row.view,
     ofRevision: row.revisionId !== null,
     colourway: row.colourwayId && colourways.get(row.colourwayId) ? { code: colourways.get(row.colourwayId)!.code, name: colourways.get(row.colourwayId)!.name } : null,
     caption: row.caption,
@@ -181,7 +182,7 @@ async function picturesOf(db: Reader, styleId: string, revisionId: string): Prom
     fileId: row.fileId,
     callouts: list(row.callouts).flatMap((entry) => {
       const callout = record(entry)
-      return callout && typeof callout['n'] === 'number' && str(callout['x']) && str(callout['y']) && str(callout['text']) ? [{ n: callout['n'], x: String(callout['x']), y: String(callout['y']), text: String(callout['text']) }] : []
+      return callout && callout['out'] !== true && typeof callout['n'] === 'number' && str(callout['x']) && str(callout['y']) && str(callout['text']) ? [{ n: callout['n'], x: String(callout['x']), y: String(callout['y']), text: String(callout['text']) }] : []
     }),
   }))
 }
@@ -191,6 +192,44 @@ async function patternsOf(db: Reader, revisionId: string) {
   const files = rows.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: rows.map((row) => row.fileId) } }, select: { id: true, originalName: true } })
   const nameOf_ = new Map(files.map((file) => [file.id, file.originalName]))
   return rows.map((row) => ({ id: row.id, kind: row.kind, format: row.format, sizes: [...row.sizes], note: row.note, fileId: row.fileId, fileName: nameOf_.get(row.fileId) ?? '' }))
+}
+
+// ---- owr-s4-7s: the logo rows -------------------------------------------------------------------------------------------------
+
+/** The style's logo rows in, lettered, with their places and gaps (StyleArtwork; rows taken out are in no copy). */
+export async function artworkOf(db: Reader, styleId: string, productType: string) {
+  const rows = await db.styleArtwork.findMany({ where: { styleId }, select: { id: true, seq: true, createdAt: true, name: true, place: true, widthMm: true, heightMm: true, method: true, colourReference: true, takenOutAt: true } })
+  return artworkRowsOf(
+    rows.map((row) => ({ ...row, method: row.method as ArtworkMethod, createdAt: toUtcIso(row.createdAt), takenOutAt: row.takenOutAt ? toUtcIso(row.takenOutAt) : null })),
+    productType,
+  ).map(({ row: _row, ...entry }) => entry)
+}
+
+/** Each step's department in a language: its own; else its kind's (departmentOfKind); a subcontracted kind: "Outside". */
+async function departmentsOf(db: Reader, revisionId: string, language: TechPackLanguage): Promise<Map<string, string | null>> {
+  const steps = await db.routingOperation.findMany({ where: { revisionId }, select: { id: true, departmentId: true, workCentreKind: true } })
+  const numbers = steps.flatMap((step) => {
+    const kind = departmentOfKind(step.workCentreKind)
+    return step.departmentId === null && kind !== OUTSIDE ? [kind] : []
+  })
+  const rows = await db.department.findMany({
+    where: { OR: [{ id: { in: steps.flatMap((step) => (step.departmentId ? [step.departmentId] : [])) } }, { number: { in: [...new Set(numbers)] } }] },
+    select: { id: true, number: true, name: true, nameI18n: true },
+  })
+  const nameOfRow = (row: (typeof rows)[number]) => named(row.nameI18n as Prisma.JsonValue, row.name, language)
+  const outside = language === 'it' ? 'Esterna' : 'Outside'
+  return new Map(
+    steps.map((step) => {
+      if (step.departmentId) {
+        const own = rows.find((row) => row.id === step.departmentId)
+        return [step.id, own ? nameOfRow(own) : null]
+      }
+      const kind = departmentOfKind(step.workCentreKind)
+      if (kind === OUTSIDE) return [step.id, outside]
+      const byNumber = rows.find((row) => row.number === kind)
+      return [step.id, byNumber ? nameOfRow(byNumber) : null]
+    }),
+  )
 }
 
 // ---- construction -------------------------------------------------------------------------------------------------------------
@@ -209,6 +248,7 @@ async function constructionOf(db: Reader, styleId: string, revisionId: string, o
   const workshops = await readWorkshops(db, subcontracts.values())
   const colourways = new Map((await db.colourway.findMany({ where: { styleId }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
   const optionNames = await valueNames(db, steps.flatMap((step) => step.appliesToOptionValueIds))
+  const departments = await departmentsOf(db, revisionId, options.language)
   const out: StepFacts[] = []
   for (const step of steps) {
     const settings = own.get(step.id) ?? library.get(step.operationId) ?? []
@@ -242,6 +282,7 @@ async function constructionOf(db: Reader, styleId: string, revisionId: string, o
       seq: step.seq,
       code: step.code,
       name: step.name,
+      department: departments.get(step.id) ?? null,
       workCentre: step.workCentreKind,
       instructions: step.instructions,
       forCells: forCells ? forCells[options.language] : null,
@@ -427,6 +468,7 @@ export async function loadTechPack(db: Reader, style: TechPackStyleRow, revision
   const spec = specLoaded.spec ? specViewOf(specLoaded) : null
 
   const pictures = await picturesOf(db, style.id, revision.id)
+  const artwork = await artworkOf(db, style.id, style.productType)
   const patterns = await patternsOf(db, revision.id)
   const construction = options.construction ? await constructionOf(db, style.id, revision.id, options) : null
   const labels = await labelsOf(db, style, revision.labelTemplateId, options)
@@ -469,6 +511,7 @@ export async function loadTechPack(db: Reader, style: TechPackStyleRow, revision
     },
     inForce: inForce && inForce.id !== revision.id ? { id: inForce.id, revision: inForce.revision } : null,
     pictures,
+    artwork,
     patterns,
     lines,
     colourways: colourwayRows.map((row) => {
