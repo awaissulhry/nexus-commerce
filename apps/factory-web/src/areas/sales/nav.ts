@@ -37,7 +37,8 @@ export const officeArea: OfficeAreaNav = {
           // B-TH-216 (threads plan TH-1b): Inquiries renamed Incoming — every request of every customer on one page, same place;
           // the production manager reads it too (B-TH-014: sales.inquiries.view). The old address redirects (shell/nav/renamed.ts).
           // F-SA-210: its badge "N waiting on us" (shell/office/use-nav-counts.ts; none while unknown, never a guessed 0).
-          { id: 'sales-incoming', label: 'shell:nav.sales.incoming', href: '/sales/incoming', icon: Inbox, permission: 'sales.inquiries.view', badge: 'sales.incoming.waiting' },
+          // owr-b-7 (D8; P/ui.js pageCount 'incoming'): the count is blue, as the design draws it.
+          { id: 'sales-incoming', label: 'shell:nav.sales.incoming', href: '/sales/incoming', icon: Inbox, permission: 'sales.inquiries.view', badge: 'sales.incoming.waiting', badgeTone: 'blue' },
           // SCR-034 / SCR-035 (B-W1-21, B-W1-24): quotes by style, colour and size with price, margin, approval and send.
           { id: 'sales-quotes', label: 'shell:nav.sales.quotes', href: '/sales/quotes', icon: FileText, permission: 'quotes.view' },
           { id: 'sales-customers', label: 'shell:nav.sales.customers', href: '/sales/customers', icon: Contact, permission: 'parties.view' },

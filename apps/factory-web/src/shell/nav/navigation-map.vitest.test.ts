@@ -874,6 +874,14 @@ describe('Sales opens on Orders; Incoming declares its badge (F-SA-210)', () => 
     // No other Sales row carries a badge.
     expect(main.items.filter((item) => item.badge).map((item) => item.id)).toEqual(['sales-incoming'])
   })
+
+  // owr-b-7 (D8; P/ui.js pageCount 'incoming' → 'blue'): the Incoming count wears the design's blue; no other Sales row has a tone.
+  it('the Incoming count is blue, as the design draws it (badgeTone)', () => {
+    const sales = OFFICE_NAV.areas.find((area) => area.id === 'sales')!
+    const rows = sales.sections!.flatMap((section) => section.items)
+    expect(rows.filter((item) => item.badgeTone).map((item) => [item.id, item.badgeTone])).toEqual([['sales-incoming', 'blue']])
+    expect(sales.badgeTone).toBeUndefined()
+  })
 })
 // ── end F-SA-210 ──
 

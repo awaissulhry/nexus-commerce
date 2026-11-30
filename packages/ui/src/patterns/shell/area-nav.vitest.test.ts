@@ -204,4 +204,33 @@ describe('the DS parts it feeds', () => {
   it('an area with no sections has no sub-sidebar', () => {
     expect(areaSubNavGroups(OFFICE.areas[0], { path: '/home' })).toEqual([])
   })
+
+  // owr-b-7 (D8, ADD only): a row's count may carry a design tone; a row without one is drawn exactly as before.
+  it('areaSubNavGroups: a counted row keeps its tone; no count, no tone; a row without a tone has no tone key', () => {
+    const area: AreaNavArea = {
+      id: 'production', label: 'Production', href: '/production', icon: Scissors,
+      sections: [{
+        id: 'top', label: 'Production', items: [
+          { id: 'teams', label: 'Teams', href: '/production/teams', badge: 'teams', badgeTone: 'yellow' },
+          { id: 'structures', label: 'Order structures', href: '/production/structures', badge: 'structures', badgeTone: 'yellow' },
+          { id: 'board', label: 'Baskets board', href: '/production/baskets', badge: 'board' },
+        ],
+      }],
+    }
+    const counts: Record<string, number> = { teams: 4, structures: 0, board: 7 }
+    const rows = areaSubNavGroups(area, { path: '/production/teams', count: (key) => counts[key] })[0].items
+    expect(rows.find((row) => row.id === 'teams')).toMatchObject({ badge: '4', badgeTone: 'yellow' })
+    // Zero (or unknown): no count is drawn, so no tone either.
+    expect(rows.find((row) => row.id === 'structures')).not.toHaveProperty('badge')
+    expect(rows.find((row) => row.id === 'structures')).not.toHaveProperty('badgeTone')
+    // No tone: today's row, with no `badgeTone` key at all.
+    expect(rows.find((row) => row.id === 'board')).toMatchObject({ badge: '7' })
+    expect(rows.find((row) => row.id === 'board')).not.toHaveProperty('badgeTone')
+    expect(areaSubNavGroups(area, { path: '/production/teams' })[0].items.some((row) => 'badgeTone' in row)).toBe(false)
+  })
+
+  it('areaRailItems: an area\'s tone is not read — the rail\'s count keeps its own look', () => {
+    const toned: AreaNav = { view: 'office', areas: [{ ...SALES, badgeTone: 'blue' }] }
+    expect(areaRailItems(toned, () => 2)).toEqual([{ label: 'Sales', href: '/sales', Icon: Handshake, badge: 2 }])
+  })
 })
