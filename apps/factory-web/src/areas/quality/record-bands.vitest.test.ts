@@ -172,10 +172,12 @@ describe('owr-b-6b — the title is the number, its sub-part the ref (R2); the f
     expect(source('./ncr/record/view-model.ts')).not.toMatch(/readonly asOf:/)
   })
 
-  it('final inspection: "Final inspection <label>", Sign result… the main, its keys in the band (no keys line of its own)', () => {
+  // owr-b-28 (28.2b; pin moved): the number is the title, "Final inspection" its plain line (was the title "Final inspection <label>").
+  it('final inspection: "<label>" the title, "Final inspection" the ref, Sign result… the main, its keys in the band (no keys line of its own)', () => {
     const { html, band } = draw(screenOf(inspectionScreen), 'open-ready')
     const lines = linesOf(bandOf(html))
-    expect(textOf(bandOf(html))).toMatch(/Final inspection /)
+    expect(band.title).toBe(modelOf(screenOf(inspectionScreen), 'open-ready').model.read.inspection.label)
+    expect(band.ref).toBe('Final inspection')
     expect(mainOf(bandOf(html))).toMatch(/^Sign result/)
     expect(inOrder(lines.join(' '), ['assign', 'hold', 'ncr', 'cancel', 'copy'])).toBe(true)
     expect(lines.filter((line) => line === 'print' || line === 'keys')).toEqual([]) // owr-b-21 (pin moved)
@@ -424,5 +426,24 @@ describe('owr-b-22b — the band diet: ONE status + at most 2 state flags; the r
       expect(word(locale, 'inspections-depth', 'new.inline.bundle'), locale).toBeTruthy()
       expect(word(locale, 'quality-plans', 'col.version'), locale).toBeTruthy()
     }
+  })
+})
+
+describe('owr-b-28 — the D12 re-shoot (look B-20): the final inspection fits 3 phone rows (B5)', () => {
+  it('28.2b: the number alone is the title (it fits beside "‹ Inspections"), the kind is the ONE plain line; "Final inspection <label>" stays the thread\'s name', () => {
+    for (const id of ['open-ready', 'w2b-due-overdue']) {
+      const { html, band } = draw(screenOf(inspectionScreen), id)
+      const label = modelOf(screenOf(inspectionScreen), id).model.read.inspection.label as string
+      expect(band.title, id).toBe(label)
+      expect(band.ref, id).toBe(word('en', 'quality', 'record.kind'))
+      const drawn = bandOf(html)
+      expect(textOf(drawn.slice(0, drawn.indexOf('class="fw-rcf-dref"'))), id).not.toContain('Final inspection')
+      expect(textOf(drawn.slice(drawn.indexOf('class="fw-rcf-dref"'), drawn.indexOf('class="fw-rcf-dchips"'))), id).toContain('Final inspection')
+    }
+    expect(word('en', 'quality', 'record.kind')).toBe('Final inspection')
+    expect(word('it', 'quality', 'record.kind')).toBe('Ispezione finale')
+    const view = source('./inspections/record/view/InspectionRecordView.tsx')
+    expect(view).toContain("threadLabel={t('record.title', { label: inspection.label })}")
+    expect(view).toContain("title: inspection.label,\n        ref: t('record.kind'),")
   })
 })

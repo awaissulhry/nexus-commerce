@@ -249,3 +249,27 @@ describe('owr-b-22b — the band diet (brief owr-b-22 B1–B6): ONE pill + at mo
     expect(source('./risk/record/view/RecordView.tsx')).toContain("const reviewLate = a.reviewState === 'OVERDUE'")
   })
 })
+
+describe('owr-b-28 — the D12 re-shoot (look B-24 (1)): the risk assessment fits 3 phone rows while a version waits (B5)', () => {
+  it('28.2d: the pill says the short "vN in force" (the page\'s measure.versionInForce); the certain date stays in the Versions tab', () => {
+    const VERSIONS = riskOf('versions')
+    const html = page(createElement(RiskRecordView, { model: VERSIONS })).html
+    const value = (VERSIONS.record as unknown as { value: { versions: readonly { versionNo: number; inForce: boolean; status: string; missing: readonly unknown[] }[] } }).value
+    const inForce = value.versions.find((version) => version.inForce)!
+    const waiting = value.versions.find((version) => version.status === 'AWAITING_SIGNATURES')!
+    const pill = `v${inForce.versionNo} in force`
+    const flag = `v${waiting.versionNo} waiting for ${waiting.missing.length} signatures`
+    const chips = textOf(chipsOf(bandOf(html))).replace(/\s+/g, ' ')
+    expect(chips).toContain(pill)
+    expect(chips).toContain(flag)
+    expect(chips).not.toMatch(/certain date/i)
+    expect(flagsOf(html)).toBe(2)
+    // The phone's chips row (≈ 310 px; a flag ≈ 6.6 px a letter + 18, gaps 6): both chips on ONE row → back + title · chips · acts = 3.
+    expect((pill.length + flag.length) * 6.6 + 2 * 18 + 6).toBeLessThanOrEqual(310)
+    expect(bodyOf(html)).toContain('Certain date') // the Versions tab says each version's certain date
+    expect(source('./risk/record/view/RecordView.tsx')).toContain('status: <InForcePill version={inForce} flag short />,')
+    // The list and the version window keep the long pill (no `short`).
+    expect(source('./risk/view/RiskPageView.tsx')).toContain('<InForcePill version={siteAssessment.inForce} />')
+    expect(source('./risk/view/Sections.tsx')).toContain('<InForcePill version={data.inForce} />')
+  })
+})

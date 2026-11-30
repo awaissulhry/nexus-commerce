@@ -136,8 +136,9 @@ function HideRecordBody({ model, actions }: { model: HideRecordModel; actions?: 
         ref: [`${hide.item.code} ${hide.item.name}`, hide.colour?.name].filter(Boolean).join(' · '),
         status: <HideStatePill state={hide.state} flag />,
         meta: hide.lot.qualityStatus === 'RELEASED' ? undefined : <QualityPill status={hide.lot.qualityStatus} chip />,
+        // owr-b-28 (28.1; look B-16 (3); prototype v2.css:97 `.band .acts .btn.primary`): the ONE main is the primary.
         primary: (
-          <Button size="sm" heldReason={reserveHeld ? t(reserveHeld) : null} onClick={() => actions?.onReserve?.()}>
+          <Button size="sm" variant="primary" heldReason={reserveHeld ? t(reserveHeld) : null} onClick={() => actions?.onReserve?.()}>
             <Bookmark size={14} aria-hidden /> {t('hd.daily.reserveOne')}
           </Button>
         ),

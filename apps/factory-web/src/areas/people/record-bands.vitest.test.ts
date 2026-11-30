@@ -93,6 +93,11 @@ const employeeOf = (id: string): EmployeeRecordModel => (employeeScreen.cases.fi
 const exportOf = (id: string): PastExportModel => (exportScreen.cases.find((item) => item.id === id)!.model as unknown as { page: PastExportModel }).page
 const sheetOf = (id: string): TimesheetModel => sheetScreen.cases.find((item) => item.id === id)!.model as unknown as TimesheetModel
 const source = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+/** owr-b-28: the band's ONE main control — the first button or link from the main's place on; '' with no main. */
+const mainControlOf = (band: string): string => {
+  const at = band.indexOf('class="fw-rcf-primary"')
+  return at < 0 ? '' : (band.slice(at).match(/<(?:button|a)\b[^>]*>/)?.[0] ?? '')
+}
 
 describe('owr-b-6c — the employee on the design band (row 31)', () => {
   const PAOLO = employeeOf('profile')
@@ -300,5 +305,13 @@ describe('owr-b-22b — the band diet (brief owr-b-22 B1–B6): ONE pill + at mo
     const { html, band } = page(createElement(TimesheetView, { model: sheetOf('hr') }))
     expect(flagsOf(html)).toBe(1)
     expect(String(band.ref)).toMatch(/^\S.* · code \S+$/)
+  })
+})
+
+describe('owr-b-28 — the D12 re-shoot (look B-22): the ONE main is the primary (prototype v2.css:97 `.band .acts .btn.primary`)', () => {
+  it('employee: Loan to another line, the ONE main, is the primary button (was a plain 30 px button)', () => {
+    const band = bandOf(page(createElement(EmployeeRecordView, { model: employeeOf('profile') })).html)
+    expect(mainOf(band)).toMatch(/^Loan to another line/)
+    expect(mainControlOf(band)).toContain('class="nds-btn primary sm"')
   })
 })

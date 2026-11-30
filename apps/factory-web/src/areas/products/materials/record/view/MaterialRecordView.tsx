@@ -113,11 +113,19 @@ function Ready({ material, model, actions }: { material: MaterialView; model: Ma
             {t(`status.${material.status}`)}
           </Pill>
         ),
+        // owr-b-28 (28.3; look B-14c): a pending approval waits on someone — the design's yellow "what waits" flag, and its words say what
+        // waits ("Approval pending", not a lone "Pending"); Conditional / Blocked keep their state words and tones (the list's column).
         meta:
           material.approval && material.approval !== 'APPROVED' ? (
-            <Tag tone={APPROVAL_TONE[material.approval]} className={chipClassOf(APPROVAL_TONE[material.approval])}>
-              {td(`approval.state.${material.approval}`)}
-            </Tag>
+            material.approval === 'PENDING' ? (
+              <Tag tone="warning" className={chipClassOf('warning')}>
+                {td('approval.pendingFlag')}
+              </Tag>
+            ) : (
+              <Tag tone={APPROVAL_TONE[material.approval]} className={chipClassOf(APPROVAL_TONE[material.approval])}>
+                {td(`approval.state.${material.approval}`)}
+              </Tag>
+            )
           ) : undefined,
         save: <SaveWords state={model.save.state} at={model.save.at} />,
         primary: (

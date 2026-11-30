@@ -133,15 +133,17 @@ function LotRecordBody({ model, actions, thread, fields }: { model: LotRecordMod
     count: tab === 'moves' ? value.moves : tab === 'trace' ? value.trace.forward.workOrders.length : null,
   }))
 
+  // owr-b-28 (28.2c; look B-16 (2), B5): "Release checklist in Tests & substances" filled the phone's acts row and pushed the ⋯ to a 4th —
+  // the main says the short act (the checklist's own name, `lt.release.title`); where it opens is its `title` hint (the old words).
   const primary = model.can.lotsView ? (
     <Button size="sm" variant="primary" asChild>
-      <Link href={decideHref}>
-        <ClipboardCheck size={14} aria-hidden /> {t('lt.record.toChecklist')}
+      <Link href={decideHref} title={t('lt.record.toChecklist')}>
+        <ClipboardCheck size={14} aria-hidden /> {t('lt.release.title')}
       </Link>
     </Button>
   ) : (
-    <Button size="sm" variant="primary" heldReason={t('lt.record.noQuality')}>
-      <ClipboardCheck size={14} aria-hidden /> {t('lt.record.toChecklist')}
+    <Button size="sm" variant="primary" heldReason={t('lt.record.noQuality')} title={t('lt.record.toChecklist')}>
+      <ClipboardCheck size={14} aria-hidden /> {t('lt.release.title')}
     </Button>
   )
   // B-W2b-320: Split into shade groups (lt-split) and Trace report (lt-report), each held with why.
