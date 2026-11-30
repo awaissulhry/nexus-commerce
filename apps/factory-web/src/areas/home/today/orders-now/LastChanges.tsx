@@ -2,7 +2,7 @@
 
 import { History } from 'lucide-react'
 import { useChangeLogWords } from '../../../../lib/change-log/words'
-import { actionWordKeyOf } from '../../../../lib/change-log/model'
+import { whatWordKeyOf } from '../../../../lib/change-log/model' // owr-s2-29: the design's noun, not the action's words
 import type { LatestChange } from '../../../../lib/change-log/model'
 import { FromTo } from '../../../../lib/change-log/view/ChangeLog'
 import type { Department } from '../../../../lib/department/model'
@@ -15,9 +15,11 @@ export type LastChangesRead = { readonly status: 'loading' } | { readonly status
 /**
  * owr-s2-5 step 1 (O5 b; prototype office.js:51 officeToday › "Last changes", ui.js `.loglist .logi`) — the 7 newest log lines across the
  * orders the reader sees, as the prototype draws them: the letters face (PeoplePicture: a person's two letters in the name's tone; a
- * department its first letter, slate; "The factory", "Office", "Nexus" their words' letters) · what changed (the action's words, bold)
+ * department its first letter, slate; "The factory", "Office", "Nexus" their words' letters) · what changed (owr-s2-29: the design's noun
+ * — "Status", "Basket", "Promised date" — bold, `what.<KEY>`; was the action's words)
  * with the basket, line or shipment it is about (mono, quiet) · from → to as chips (the change log's ONE FromTo) · "who · order no ·
- * time" (the prototype's short "26/11 07:40"; the whole time is the hint). Never a worker's name: the server sends a floor row as its department (the wall); the face draws what it got. Draws its read.
+ * time" (the prototype's short "26/11 07:40"; the whole time is the hint); owr-s2-29: no from → to line (no "—") when the change has none.
+ * Never a worker's name: the server sends a floor row as its department (the wall); the face draws what it got. Draws its read.
  */
 export function LastChanges({ read, departments, noNumber }: { read: LastChangesRead; departments: readonly Department[]; noNumber: string }) {
   const t = useT('today')
@@ -41,10 +43,11 @@ export function LastChanges({ read, departments, noNumber }: { read: LastChanges
             <PeoplePicture source={{ name: who, ...(face.kind === 'department' ? { letters: face.letter, colour: 'slate' } : {}) }} size="md" nameBeside />
             <div className="fw-onow-logi-body">
               <div className="fw-onow-logi-what">
-                <span className="fw-onow-logi-b">{words.t(actionWordKeyOf(row.action))}</span>
+                <span className="fw-onow-logi-b">{words.t(whatWordKeyOf(row.action))}</span>
                 {row.subject.label ? <span className="fw-onow-logi-sub">{row.subject.label}</span> : null}
               </div>
-              <FromTo row={row} model={{ rows: [], status: 'ready', more: 'none', departments }} words={words} />
+              {/* owr-s2-29: the from → to line only when the change has one (the design draws no "—" line) */}
+              {row.from || row.to ? <FromTo row={row} model={{ rows: [], status: 'ready', more: 'none', departments }} words={words} /> : null}
               <div className="fw-onow-logi-lt">
                 {who} · {lastChangeOrderOf(row, noNumber)} · <time dateTime={row.at} title={words.when(row.at)}>
                   {shortWhenOf(row.at, locale)}
