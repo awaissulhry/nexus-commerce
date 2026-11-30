@@ -3,6 +3,8 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../lib/i18n/messages'
+import { pictureOf, toneOfName } from '../../../lib/people-picture/model'
+import { sourceOfPicture, type ApiPicture } from '../../../lib/people-picture/schema'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { chipClassesOf, chipsOf, inOrder } from '../../_shared/record-frame/band-testing'
 import type { ApiClient } from '../../../lib/api/client'
@@ -212,7 +214,7 @@ describe('8.2 the windows — merge, close, the picture, the profile, the person
   })
 
   it('the picture: letters · 12 icons · 10 colours; an unknown icon or colour changes nothing; no photo', () => {
-    const picture = pictureDraftOf(UNITS[0]!.picture, 'slate')
+    const picture = pictureDraftOf(UNITS[0]!.picture, UNITS[0]!.name) // owr-s3-17: the unit's NAME, no fixed fallback tone any more
     expect(picture).toEqual({ kind: 'ICON', icon: 'factory', colour: 'emerald' })
     expect(pickLetters(picture)).toEqual({ kind: 'LETTERS', icon: null, colour: 'emerald' })
     expect(pickIcon(picture, 'scissors')).toEqual({ kind: 'ICON', icon: 'scissors', colour: 'emerald' })
@@ -936,7 +938,7 @@ describe('owr-s3-16 (D10; org.js:27 PIC_BG, :218): the colour dots are the desig
   })
 
   it('a stored violet stays the unit\'s colour through Edit the profile until another dot is pressed; indigo can be picked and is sent', () => {
-    const kept = pictureDraftOf({ kind: 'LETTERS', icon: null, colour: 'violet', letters: 'TL' }, 'slate')
+    const kept = pictureDraftOf({ kind: 'LETTERS', icon: null, colour: 'violet', letters: 'TL' }, 'Team Lia') // owr-s3-17: the unit's name
     expect(kept.colour).toBe('violet')
     expect(pickColour(kept, 'violet')).toEqual(kept)
     expect(pickColour(kept, 'indigo').colour).toBe('indigo')
@@ -1005,5 +1007,67 @@ describe('owr-s3-16 (q-office.css:61 `.oemodal .mbody .btn.sm{min-height:40px}`)
     expect(windows).not.toContain('<Button size="sm" asChild>')
     expect(source('./structure.css')).toMatch(/@media \(max-width: 719px\) \{\s*\.nds-btn\.sm\.fw-fs-sbtn \{\s*height: 40px;/)
     expect(source('./view/PicturePicker.tsx')).not.toMatch(/type="file"|<img/)
+  })
+})
+
+// ---- owr-s3-17 (look re-shoot 5, R5-1; prototype js/org.js:39, :76 uPic, :184 oeInit, :218 the pressed dot) ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-17 (R5-1): Edit the profile opens on the picture\'s OWN colour — a Save with no pick changes nothing on screen', () => {
+  const model = source('./model.ts')
+  const noColour: ApiPicture = { kind: 'LETTERS', icon: null, colour: null, letters: 'LT' }
+  /** What every page draws for a unit (the band, the cards, the teams window): the picture part's one rule. */
+  const drawn = (name: string, picture: ApiPicture | null) => pictureOf(sourceOfPicture(name, picture, 'team')).tone
+  const record = { ...LIA_RECORD, name: 'Line 1 team', picture: noColour }
+
+  it('a unit (a team too: one draft) with NO stored colour: the draft holds the colour every page draws — its name\'s own, not a fixed slate', () => {
+    expect(drawn('Line 1 team', noColour)).toBe('orange') // as the look copy draws Line 1 team
+    expect(drawn('Line 1 team', noColour)).toBe(toneOfName('Line 1 team'))
+    expect(unitDraftOf(record).picture).toEqual({ kind: 'LETTERS', icon: null, colour: 'orange' })
+    // a unit that is no team: the same draft, the same rule
+    expect(unitDraftOf({ ...record, takesOrders: false, name: 'Quality' }).picture.colour).toBe(drawn('Quality', noColour))
+    // every name: the draft = what the pages draw; and it is the NAME's colour (these names do not all fall on one tone)
+    const names = ['Line 1 team', 'Team Lia', 'Team Noor', 'Floor A', 'Quality', 'Seed Factory A']
+    for (const name of names) expect(pictureDraftOf(noColour, name).colour, name).toBe(drawn(name, noColour))
+    for (const name of names) expect(pictureDraftOf(null, name).colour, name).toBe(drawn(name, null))
+    expect(new Set(names.map((name) => pictureDraftOf(noColour, name).colour)).size).toBeGreaterThan(2)
+    expect(pictureDraftOf(noColour, 'Team Lia').colour).not.toBe('slate')
+  })
+
+  it('a stored colour stays; a stored colour no list knows draws as the name\'s on every page, so the draft holds that too', () => {
+    expect(unitDraftOf(LIA_RECORD).picture.colour).toBe('violet')
+    expect(pictureDraftOf({ ...noColour, colour: 'cyan' }, 'Line 1 team').colour).toBe('cyan')
+    expect(pictureDraftOf({ ...noColour, colour: 'gold' }, 'Line 1 team').colour).toBe(drawn('Line 1 team', { ...noColour, colour: 'gold' }))
+    expect(pictureDraftOf({ ...noColour, colour: 'gold' }, 'Line 1 team').colour).toBe('orange')
+  })
+
+  it('the pressed dot and the 72 px picture are the draft\'s colour (the picker and the window draw what the draft holds)', () => {
+    expect(source('./view/PicturePicker.tsx')).toContain("aria-pressed={picture.colour === tone}")
+    expect(source('./view/StructureWindows.tsx')).toContain("who: 'team', kind: draft.picture.kind, icon: draft.picture.icon, colour: draft.picture.colour }} size=\"lg\" nameBeside />")
+  })
+
+  it('Save with NO pick sends that same colour (the design\'s Save stores the picture it shows, org.js:294): the unit is drawn as before on every page', () => {
+    const body = unitBodyOf(unitDraftOf(record))
+    expect(body.pictureColour).toBe('orange')
+    expect(drawn(record.name, { ...noColour, colour: body.pictureColour })).toBe(drawn(record.name, noColour))
+    // a rename in the same Save: the unit keeps the colour the window showed (the colour hangs on the unit, as the design's)
+    const renamed = unitBodyOf({ ...unitDraftOf(record), name: 'Line 9 team' })
+    expect(renamed).toMatchObject({ name: 'Line 9 team', pictureColour: 'orange' })
+    // a pick is still a pick
+    expect(unitBodyOf({ ...unitDraftOf(record), picture: pickColour(unitDraftOf(record).picture, 'indigo') }).pictureColour).toBe('indigo')
+  })
+
+  it('ONE rule, read where the picture is drawn: the draft asks `pictureOf`; no fixed tone is handed in', () => {
+    expect(model).toContain("colour: pictureOf({ name, who: 'team', colour: picture?.colour ?? null }).tone }")
+    expect(model).toContain('    picture: pictureDraftOf(record.picture, record.name),')
+    expect(model).not.toMatch(/pictureDraftOf\([^)]*'slate'\)/)
+    expect(model).not.toContain('fallbackTone')
+    expect(model.match(/pictureDraftOf\(/g)).toHaveLength(2) // the function and its one caller: unit and team share the draft
+  })
+
+  it('a PERSON has no picture to pick: the draft and the body hold no colour, and the window draws the face by the name, as every page', () => {
+    const draft = personDraftOf({ id: 'e-omar', version: 2, jobRole: 'Worker', phone: null, locale: 'en', startDate: '2026-01-10' })
+    expect(Object.keys(draft).sort()).toEqual(['employeeId', 'locale', 'phone', 'role', 'since', 'version'])
+    expect(Object.keys(personBodyOf(draft, true)).sort()).toEqual(['jobRole', 'locale', 'phone', 'startDate', 'version'])
+    expect(source('./view/StructureWindows.tsx')).toContain("<PeoplePicture source={{ name: model.name, who: 'person' }} size=\"lg\" nameBeside />")
   })
 })
