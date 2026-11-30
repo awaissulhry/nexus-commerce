@@ -18,7 +18,7 @@ import { PersonProfileView, type PersonProfileModel } from './view/PersonProfile
  * factory the design's demo company; the people are the prototype's invented names. Nothing of Brand Alpha appears.
  */
 
-const FACTORY = DEMO_COMPANIES[0].name
+const FACTORY = DEMO_COMPANIES[0]?.name ?? 'Officina Demo S.r.l.'
 const CUSTOMER = BRAND_BETA.tradeName
 const id = (n: number) => `0190f0e2-6060-7000-8000-${String(n).padStart(12, '0')}`
 const role = (en: string, it: string) => ({ en, it })
