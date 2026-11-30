@@ -1,6 +1,6 @@
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { seesPrices } from '@nexus/factory-domain/files/priced'
-import { markMoney } from '@nexus/factory-domain/money/marked'
+import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
@@ -31,7 +31,8 @@ const CHARGE_AMOUNT_MAX = '999999'
 export interface AddChargeBody {
   readonly version: number
   readonly label: string
-  readonly amount: string
+  /** The contract's price grain marks it optional (a reader without the grain sends none): missing = refused in words. */
+  readonly amount?: string | undefined
 }
 
 /** POST /sales/orders/:orderId/charges (see the file's head). */
@@ -39,12 +40,14 @@ export async function addCharge(caller: CommandCaller, orderId: string, body: Ad
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   if (!seesPrices(actorOf(context))) throw new ForbiddenError(CHARGE_NEEDS_PRICES)
-  const amount = new Dec(body.amount)
+  if (body.amount === undefined) throw new ValidationError(CHARGE_AMOUNT_WORDS, [{ path: 'body/amount', message: CHARGE_AMOUNT_WORDS }])
+  const typed = body.amount
+  const amount = new Dec(typed)
   if (amount.lte(0) || amount.gt(CHARGE_AMOUNT_MAX)) throw new ValidationError(CHARGE_AMOUNT_WORDS, [{ path: 'body/amount', message: CHARGE_AMOUNT_WORDS }])
   const label = body.label.trim()
-  const { result } = await command(caller, { name: 'orders.addCharge', idempotencyKey, input: { orderId, version: body.version, label, amount: body.amount } }, async (tools) => {
-    const done = await amendInCommand(tools, context.tenantId, order, { version: body.version, reason: `Charge: ${label}`, charge: { label, amount: priceText(body.amount) } })
-    tools.audit({ action: 'orders.addCharge', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { amendmentId: done.amendmentId, lineId: done.chargeLineId, label, amount: markMoney('price', priceText(body.amount)) } })
+  const { result } = await command(caller, { name: 'orders.addCharge', idempotencyKey, input: { orderId, version: body.version, label, amount: typed } }, async (tools) => {
+    const done = await amendInCommand(tools, context.tenantId, order, { version: body.version, reason: `Charge: ${label}`, charge: { label, amount: priceText(typed) } })
+    tools.audit({ action: 'orders.addCharge', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { amendmentId: done.amendmentId, lineId: done.chargeLineId, label, amount: markMoney('price', priceText(typed)) } })
     return { lineId: done.chargeLineId }
   })
   if (!result.lineId) throw new NotFoundError('Sales order not found.')
@@ -54,6 +57,6 @@ export async function addCharge(caller: CommandCaller, orderId: string, body: Ad
       db.salesOrderLine.findUniqueOrThrow({ where: { id: lineId }, select: { id: true, seq: true, description: true, netAmount: true } }),
       db.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { version: true } }),
     ])
-    return { orderId: order.id, version: fresh.version, charge: { lineId: line.id, seq: line.seq, label: line.description ?? label, amount: line.netAmount } }
+    return { orderId: order.id, version: fresh.version, charge: { lineId: line.id, seq: line.seq, label: line.description ?? label, amount: asMoney('price', line.netAmount) } }
   })
 }

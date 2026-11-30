@@ -236,6 +236,6 @@ describe('G3 (owr-s2-9b) Add a charge', () => {
     const plain = (await get('sales', `/sales/orders/${S.so2}`)).json()
     const seen = (plain.lines as Json[]).find((row) => row.id === body.charge.lineId)
     expect(seen).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE' })
-    expect(seen.netAmount ?? null).toBeNull()
+    expect(seen?.netAmount ?? null).toBeNull()
   })
 })
