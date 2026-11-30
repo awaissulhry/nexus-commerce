@@ -114,7 +114,8 @@ export async function teamHome(caller: CommandCaller) {
     const rows = await db.orderTeam.findMany({ where: { teamId: team.id, endedAt: null }, select: { salesOrderId: true, bundleIds: true } })
     if (rows.length === 0) return { team: teamLook, empty: NO_TEAM_ORDERS, numbers: zero, ...nothing, ...shown, ask, handover, forYou: handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt, picture: null }] : [] }
 
-    const { facts, more } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now)
+    // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
+    const { facts, more } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
     const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), 'floor')
     // owb-fl-lm8: who holds each basket (a name only where the site names workers) and each order's group head.
     const names = subject === 'WORKER' ? await workerNames(db, [...workers.map((worker) => worker.id), ...facts.map((fact) => fact.workerId)]) : new Map<string, string>()

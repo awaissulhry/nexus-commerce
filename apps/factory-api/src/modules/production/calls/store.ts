@@ -72,9 +72,13 @@ export async function lockCall(tx: CommandTx, id: string): Promise<CallRow | nul
   return locked.length === 0 ? null : readCall(tx, id)
 }
 
-/** The open call of a station and type (one at most: the partial unique index). */
-export async function openCallOf(db: Reader, stationId: string, typeId: string): Promise<CallRow | null> {
-  return db.helpCall.findFirst({ where: { stationId, typeId, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] } }, select: CALL_COLUMNS })
+/**
+ * The open call of a station, type and basket (one at most: the partial unique indexes). owr-s5-2 step 5a (D5, the Owner's yes;
+ * BASE owr-b-8): one open call per station + type + BASKET — two damaged baskets in one department are two problems (P/fplus.js:
+ * two red cards); a call about no basket (`bundleId` null: the tablet's Help screen) keeps one per station + type.
+ */
+export async function openCallOf(db: Reader, stationId: string, typeId: string, bundleId: string | null): Promise<CallRow | null> {
+  return db.helpCall.findFirst({ where: { stationId, typeId, bundleId, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] } }, select: CALL_COLUMNS })
 }
 
 /** The call a device sent under this client event id (a resent queued call is answered once). */

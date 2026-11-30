@@ -6,8 +6,8 @@ import { isApiError } from '../../../lib/api/errors'
 import { useOfficeApi } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useCoalesced, useLive } from '../_shared/hooks'
-import { countOnBehalf, readBehalf, readChain, readLines, type Chain, type ChainBehalf, type ChainLine } from './api'
-import { CHAINS_NAMESPACES, countBody, countedPhrase, countHeld, countProblem, selectionOf, whoOf, type ChainSel } from './model'
+import { countOnBehalf, readBehalf, readChain, readLines, takeBackCount, type Chain, type ChainBehalf, type ChainLine } from './api'
+import { CHAINS_NAMESPACES, countBody, countedPhrase, countHeld, countProblem, offerOf, offerShown, selectionOf, takeBackBody, takenBackPhrase, whoOf, type ChainSel, type CountOffer } from './model'
 import { ChainsView, type ChainsModel } from './view/ChainsView'
 
 /**
@@ -16,6 +16,9 @@ import { ChainsView, type ChainsModel } from './view/ChainsView'
  * owb-fl-lm16 (look row 30; P/lines.js chainSelBar): with each chain it reads who a count may name; an answer means the person may count
  * there (any failure, a 403 first: the cells stay read-only). A tapped cell opens its bar; "+12 (a bundle)" or "All done" is ONE send
  * with its own idempotency key, then the chain is read again; what it said stays under the bar.
+ * owr-s5-2 step 4 (R6 D1; P/lines.js chainSelBar "−12"): the last bundle this person counted keeps "−12" on its cell for the Undo time
+ * (model TAKE_BACK_MS; a timer takes it away at the end); one tap takes that count back (its own idempotency key), then the chain is
+ * read again. Another line, or a newer count, ends the offer.
  */
 export function ChainsPage() {
   return (
@@ -39,6 +42,8 @@ function Container() {
   const [who, setWho] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<ChainsModel['note']>(null)
+  // owr-s5-2 step 4: the last count of this person that "−12" may take back (null: none, or its time is over).
+  const [offer, setOffer] = useState<CountOffer | null>(null)
   const sending = useRef(false)
 
   const loadLines = useCallback(() => {
@@ -94,9 +99,36 @@ function Container() {
       const answer = await countOnBehalf(api, countBody(lineId, sel, behalf, pick, all, newIdempotencyKey()))
       const said = countedPhrase(answer)
       setNote({ tone: answer.stopped ? 'warning' : 'success', ...said })
+      setOffer(offerOf(answer, sel, Date.now()))
     } catch (error) {
       setNote({ tone: 'danger', said: countProblem(error), why: null })
     } finally {
+      sending.current = false
+      setBusy(false)
+      loadChain()
+    }
+  }
+
+  // owr-s5-2 step 4: "−12" goes at the end of its Undo time.
+  useEffect(() => {
+    if (!offer) return
+    const timer = setTimeout(() => setOffer((now) => (now === offer ? null : now)), Math.max(0, offer.until - Date.now()))
+    return () => clearTimeout(timer)
+  }, [offer])
+
+  const takeBack = async () => {
+    if (!lineId || !offer || sending.current || !offerShown(offer, sel, Date.now())) return
+    sending.current = true
+    setBusy(true)
+    setNote(null)
+    try {
+      await takeBackCount(api, takeBackBody(lineId, offer, newIdempotencyKey()))
+      setNote({ tone: 'success', ...takenBackPhrase(offer) })
+    } catch (error) {
+      setNote({ tone: 'danger', said: countProblem(error), why: null })
+    } finally {
+      // Taken back or refused: either way this count offers nothing more.
+      setOffer(null)
       sending.current = false
       setBusy(false)
       loadChain()
@@ -108,12 +140,13 @@ function Container() {
 
   return (
     <ChainsView
-      model={{ lines, lineId, chain, state, problem, behalf, sel, who, busy, note }}
+      model={{ lines, lineId, chain, state, problem, behalf, sel, who, busy, note, takeBack: offer && offerShown(offer, sel, Date.now()) ? { pieces: offer.pieces } : null }}
       onLine={(id) => {
         setChain(null)
         setSel(null)
         setWho(null)
         setNote(null)
+        setOffer(null)
         setLineId(id || null)
       }}
       count={{
@@ -123,6 +156,7 @@ function Container() {
         },
         onWho: (id) => setWho(id || null),
         onCount: (all) => void count(all),
+        onTakeBack: () => void takeBack(),
       }}
       onRetry={() => (lineId ? loadChain() : loadLines())}
     />

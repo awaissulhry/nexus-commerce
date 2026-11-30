@@ -154,7 +154,8 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
       const rows = team ? await db.orderTeam.findMany({ where: { teamId: team.id, endedAt: null }, select: { salesOrderId: true, bundleIds: true } }) : []
       filters.push(ofTeamOrders(rows))
     }
-    const { facts: all, departments, more } = await basketFacts(db, { AND: filters }, now)
+    // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
+    const { facts: all, departments, more } = await basketFacts(db, { AND: filters }, now, { profiles: true })
     const facts = query.departmentId ? all.filter((fact) => fact.department?.id === query.departmentId) : all
     const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), context.audience)
     const nameOf = await namerOf(db, context, facts)

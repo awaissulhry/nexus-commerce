@@ -27,11 +27,15 @@ export const MAX_BASKETS_AT_PRINT = 2000
 export const BASKET_WORK_ORDER_STATUSES = ['RELEASED', 'IN_PROGRESS'] as const satisfies readonly WorkOrderStatus[]
 
 /**
- * The product types whose lines are small parts: one basket per cell, not per piece. S4 adds its new small-parts type
- * (MOLDED_PART, its "routes" wave) here.
+ * The product types whose lines are small parts: one basket per cell, not per piece.
+ * owr-s5-2 step 5b (R6 C13; the build plan § 5 G; BASE owr-b-1's ProductTypeProfile.smallParts): a style whose product type PROFILE
+ * is marked small parts (a molded part: ProductType OTHER with its profile) is small parts too — the caller passes the profile's mark
+ * (`profileSmallParts`; the office reads the profile, the floor role reads none). A basket never spans two cells (KEEP:
+ * Bundle.workOrderSizeId): a molded part is one basket per SIZE CELL, not one per line.
  */
 export const SMALL_PARTS_PRODUCT_TYPES: readonly string[] = Object.freeze(['GLOVES'])
-export const isSmallPartsType = (productType: string | null | undefined): boolean => productType !== null && productType !== undefined && SMALL_PARTS_PRODUCT_TYPES.includes(productType)
+export const isSmallPartsType = (productType: string | null | undefined, profileSmallParts?: boolean | null): boolean =>
+  profileSmallParts === true || (productType !== null && productType !== undefined && SMALL_PARTS_PRODUCT_TYPES.includes(productType))
 
 export const BASKETS_AT_PRINT_REFUSALS = ['SWITCH_OFF', 'NOT_RELEASED', 'ALREADY_MADE', 'TOO_MANY'] as const
 export type BasketsAtPrintRefusalCode = (typeof BASKETS_AT_PRINT_REFUSALS)[number]
@@ -50,7 +54,7 @@ export interface PrintWorkOrderFacts {
   readonly workOrderId: string
   readonly status: WorkOrderStatus
   readonly kind: WorkOrderKind
-  /** Its line is small parts (isSmallPartsType of the style's product type). */
+  /** Its line is small parts (isSmallPartsType of the style's product type and its profile's mark). */
   readonly smallParts: boolean
   readonly cells: readonly PrintCellFacts[]
 }

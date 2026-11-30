@@ -18,6 +18,7 @@ import {
   reassignContract,
   removeContract,
   stationDispatchContract,
+  takeBackContract,
   writeHandoverContract,
 } from './contract'
 import { officeDispatch, stationDispatch } from './dispatch'
@@ -28,6 +29,7 @@ import { moveWork } from './moves'
 import { myMessagesContract, myWorkMessages } from './mywork-messages'
 import { dispatchOperators } from './operators'
 import { printedPaper, printedPdf } from './print'
+import { takeBackGive } from './take-back'
 
 /**
  * The dispatch list per line or station (B-W2a-34; MES-021; design floor.mywork "Next" and "Then"): the published plan's
@@ -50,6 +52,8 @@ export default defineRoutes('production.dispatch', manifest, async (app) => {
   })
   app.post('/production/dispatch/assignments/:assignmentId/reassign', { schema: reassignContract }, async (request) => reassign(request, request.params.assignmentId, request.body, idempotencyKeyFrom(request)))
   app.post('/production/dispatch/assignments/:assignmentId/remove', { schema: removeContract }, async (request) => removeAssignment(request, request.params.assignmentId, request.body, idempotencyKeyFrom(request)))
+  // owr-s5-2 step 2: one key per device and give (take-back.ts), whatever the header says.
+  app.post('/production/dispatch/assignments/:assignmentId/take-back', { schema: takeBackContract }, async (request) => takeBackGive(request, request.params.assignmentId, request.body))
   app.post('/production/dispatch/moves', { schema: moveContract }, async (request) => moveWork(request, request.body, idempotencyKeyFrom(request)))
 
   app.get('/production/dispatch/mine', { schema: mineContract }, async (request) => myWork(request))

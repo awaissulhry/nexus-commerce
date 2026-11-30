@@ -105,7 +105,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   const raise = async (code: string, typeId: string, voice?: { readonly blob: Blob; readonly seconds?: number; readonly photo?: boolean }) => {
     setStep({ kind: 'sending' })
     const result = await raiseCall(api, queue, online, raisePayload(typeId, read))
-    const outcome = raiseOutcome(result, read.basket.id)
+    const outcome = raiseOutcome(result)
     switch (outcome.kind) {
       case 'told': {
         if (voice) {

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useLiveChanges } from '../../../record-panels/live'
 import { zxingCamera } from '../../camera'
 import { readFloorChain, readPhoneChain, type FloorChain } from '../../chains/api'
 import { homeChainOf, lineOf } from '../../chains/model'
@@ -11,6 +12,7 @@ import { fetchBasketHome, type BasketHome as HomeRead } from '../api'
 import { basketPath, clearFlash, deptOf, homeOf, peekFlash, type DoneFlash } from '../model'
 import { useUndoChanges } from '../undo/use-undo'
 import { onBasketDevice, useBasketScan, useDepartmentPick, useSeen } from './home-kit'
+import { homeReadsAgainOn } from './live'
 import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
 
 /**
@@ -27,6 +29,8 @@ import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
  * owb-fl-lm7 (P/floor.js linesCard): the Chains part names this device's step (the chain's step in the phone's department) and that
  * step's done / all pieces; with no step of its own, how many steps are done of how many. A PHONE has no line of its own: its chain is
  * the site's first chain with a step in the phone's department (none: no Chains part).
+ * owr-s5-2 step 1 (plan.md § 1 "Floor": live Do this first · Will be late): it reads its lists again on a live change of a team
+ * leader's signal (./live.ts), and everything after a break in the stream (pattern: floor/board/Board.tsx).
  */
 
 type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'ready'; readonly home: HomeRead; readonly at: number }
@@ -70,6 +74,9 @@ export function BasketHome() {
     if (!person) return
     void read()
   }, [read, person, online, undone, head.picks])
+
+  // owr-s5-2 step 1: Do this first set or cleared, or Will be late told, somewhere on the site: the lists are read again at once.
+  useLiveChanges({ onChange: (change) => (homeReadsAgainOn(change.type) ? void read() : undefined), onReconnect: () => void read() }, Boolean(person) && online)
 
   // The device's chain, for the Chains part (P/floor.js linesCard): read here, drawn for the phone's department (below). owb-fl-lm7: a
   // phone with no line has the site's chain with a step in its department (looked for again after a department pick).

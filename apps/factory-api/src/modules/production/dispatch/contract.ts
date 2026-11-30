@@ -275,6 +275,13 @@ export const removeContract = defineContract({
   response: { 200: output({ removed: id() }) },
 })
 
+/** owr-s5-2 step 2: the floor device takes back the give it just made (./take-back.ts): the version its give answered. */
+export const takeBackContract = defineContract({
+  params: assignmentParams,
+  body: input({ version: z.number().int() }),
+  response: { 200: output({ removed: id() }) },
+})
+
 const moveTarget = input({ stationId: id().nullable().optional(), lineId: id().nullable().optional(), workerId: id().nullable().optional(), unplaced: z.boolean().optional(), clearWorker: z.boolean().optional() })
 
 export const moveContract = defineContract({
