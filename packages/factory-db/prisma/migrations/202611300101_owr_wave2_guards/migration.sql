@@ -219,3 +219,140 @@ BEGIN
   RETURN NULL;
 END
 $$;
+
+-- =====================================================================================================================
+-- Tech pack pins — StyleImage (styles-depth.prisma).
+--   the callouts' shape   REDEFINES factory_style_callouts_problem (…_styles_libraries_w2b_guards, 202611010003, its only body),
+--                         word for word but for the lines marked owr-b-8: + "out" and "outAt" (a pin taken out, kept in the
+--                         list). "out" absent or JSON true; "outAt" there exactly when out is true, an ISO 8601 time with its
+--                         zone ("2026-11-30T09:15:00.000Z") that casts to timestamptz. STABLE (the cast is stable).
+--   a released picture    REDEFINES factory_style_image_guard (…_owr_chat_rest_guards, 202611290111, wave 1: its newest body),
+--                         word for word but for the line marked owr-b-8 and its words: on a picture of a revision that is not
+--                         DRAFT ONLY its place, the main mark, the side it shows (wave 1) and its callouts change; never added
+--                         or removed; the callouts' shape check runs on every row.
+CREATE OR REPLACE FUNCTION "factory_style_callouts_problem"(callouts jsonb) RETURNS text LANGUAGE plpgsql STABLE AS $$ -- owr-b-8: STABLE (was IMMUTABLE)
+DECLARE
+  c jsonb;
+  k text;
+  n int;
+  seen int[] := '{}';
+BEGIN
+  IF callouts IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF jsonb_typeof(callouts) <> 'array' OR jsonb_array_length(callouts) > 60 THEN
+    RETURN 'are a list of at most 60 callouts';
+  END IF;
+  FOR c IN SELECT e.value FROM jsonb_array_elements(callouts) AS e LOOP
+    IF jsonb_typeof(c) <> 'object' THEN
+      RETURN 'are objects { n, x, y, text, out?, outAt? }'; -- owr-b-8: + out?, outAt?
+    END IF;
+    FOR k IN SELECT jsonb_object_keys(c) LOOP
+      IF k NOT IN ('n', 'x', 'y', 'text', 'out', 'outAt') THEN -- owr-b-8: + 'out', 'outAt'
+        RETURN format('have no "%s"', k);
+      END IF;
+    END LOOP;
+    IF jsonb_typeof(c -> 'n') IS DISTINCT FROM 'number' OR (c ->> 'n') !~ '^[1-9][0-9]{0,2}$' THEN
+      RETURN 'are numbered with whole numbers from 1';
+    END IF;
+    n := (c ->> 'n')::int;
+    IF n = ANY (seen) THEN
+      RETURN format('number callout %s once', n);
+    END IF;
+    seen := seen || n;
+    IF jsonb_typeof(c -> 'x') IS DISTINCT FROM 'string' OR jsonb_typeof(c -> 'y') IS DISTINCT FROM 'string'
+       OR (c ->> 'x') !~ '^(0(\.[0-9]{1,4})?|1(\.0{1,4})?)$' OR (c ->> 'y') !~ '^(0(\.[0-9]{1,4})?|1(\.0{1,4})?)$' THEN
+      RETURN format('place callout %s with x and y from "0" to "1" (decimal strings)', n);
+    END IF;
+    IF jsonb_typeof(c -> 'text') IS DISTINCT FROM 'string' OR NOT "factory_styles_text_ok"(c ->> 'text', 500) THEN
+      RETURN format('give callout %s a text of 1 to 500 characters', n);
+    END IF;
+    -- owr-b-8 (Tech pack pins, R72 a): a taken-out pin says out: true and gives its time; a pin in place carries neither.
+    IF c -> 'out' IS NOT NULL AND c -> 'out' <> 'true'::jsonb THEN
+      RETURN format('say out: true on taken-out pin %s (a pin in place has no out)', n);
+    END IF;
+    IF (c -> 'outAt' IS NULL) <> (c -> 'out' IS NULL)
+       OR (c -> 'outAt' IS NOT NULL AND (jsonb_typeof(c -> 'outAt') <> 'string'
+           OR (c ->> 'outAt') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$')) THEN
+      RETURN format('give taken-out pin %s its time', n);
+    END IF;
+    IF c -> 'outAt' IS NOT NULL THEN
+      BEGIN
+        PERFORM (c ->> 'outAt')::timestamptz;
+      EXCEPTION WHEN others THEN
+        RETURN format('give taken-out pin %s its time', n);
+      END;
+    END IF;
+    -- end owr-b-8
+  END LOOP;
+  RETURN NULL;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION "factory_style_image_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  rev uuid;
+  state text;
+  problem text;
+  f record;
+  frozen_columns text[] := ARRAY['seq', 'isMain', 'view', 'version', 'updatedAt', 'callouts']; -- owr-b-1: + 'view'; owr-b-8: + 'callouts' (the pins)
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF OLD."revisionId" IS NOT NULL THEN
+      state := "factory_styles_revision_state"(OLD."tenantId", OLD."revisionId");
+      IF state IS NOT NULL AND state <> 'DRAFT' THEN
+        RAISE EXCEPTION 'product: revision % is %; its pictures are kept with it', OLD."revisionId", state
+          USING ERRCODE = 'restrict_violation';
+      END IF;
+    END IF;
+    RETURN NULL;
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW IS NOT DISTINCT FROM OLD THEN
+      RETURN NULL;
+    END IF;
+    IF (NEW."styleId", NEW."createdAt", NEW."createdById") IS DISTINCT FROM (OLD."styleId", OLD."createdAt", OLD."createdById") THEN
+      RAISE EXCEPTION 'product: picture % never moves to another style', OLD."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+
+  FOREACH rev IN ARRAY ARRAY[CASE WHEN TG_OP = 'UPDATE' THEN OLD."revisionId" END, NEW."revisionId"] LOOP
+    CONTINUE WHEN rev IS NULL;
+    state := "factory_styles_revision_state"(NEW."tenantId", rev);
+    IF state IS NOT NULL AND state <> 'DRAFT'
+       AND (TG_OP = 'INSERT' OR (to_jsonb(NEW) - frozen_columns) IS DISTINCT FROM (to_jsonb(OLD) - frozen_columns)) THEN
+      -- owr-b-8: the words add "and their pins"
+      RAISE EXCEPTION 'product: revision % is %; its pictures change no more (only their place, the main mark and their pins), a change is a new revision', rev, state
+        USING ERRCODE = 'restrict_violation';
+    END IF;
+  END LOOP;
+
+  IF NEW."seq" < 0 OR NOT "factory_styles_text_ok"(NEW."caption", 200) THEN
+    RAISE EXCEPTION 'product: picture % has a place from 0 and a caption of 1 to 200 characters', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  problem := "factory_style_callouts_problem"(NEW."callouts");
+  IF problem IS NOT NULL THEN
+    RAISE EXCEPTION 'product: the callouts of picture % %', NEW."id", problem
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF TG_OP = 'INSERT' OR NEW."fileId" IS DISTINCT FROM OLD."fileId" THEN
+    SELECT s."recordType", s."recordId", s."kind"::text AS kind INTO f FROM "StoredFile" s WHERE s."tenantId" = NEW."tenantId" AND s."id" = NEW."fileId";
+    IF FOUND THEN
+      IF f.kind NOT IN ('PHOTO', 'DOCUMENT', 'ATTACHMENT') THEN
+        RAISE EXCEPTION 'product: picture % is a picture or a drawing (PHOTO, DOCUMENT or ATTACHMENT), not a % file', NEW."id", f.kind
+          USING ERRCODE = 'check_violation';
+      END IF;
+      IF NOT ((f."recordType" = 'Style' AND f."recordId" = NEW."styleId")
+              OR (f."recordType" = 'Colourway' AND EXISTS (SELECT 1 FROM "Colourway" c WHERE c."tenantId" = NEW."tenantId" AND c."styleId" = NEW."styleId" AND c."id" = f."recordId"))
+              OR (f."recordType" = 'StyleRevision' AND EXISTS (SELECT 1 FROM "StyleRevision" r WHERE r."tenantId" = NEW."tenantId" AND r."styleId" = NEW."styleId" AND r."id" = f."recordId"))) THEN
+        RAISE EXCEPTION 'product: picture % shows a file of its style, of one of its colourways or of one of its revisions', NEW."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NULL;
+END
+$$;
