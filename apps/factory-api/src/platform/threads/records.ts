@@ -322,6 +322,15 @@ export const THREAD_RECORDS: Readonly<Record<string, RecordResolver>> = Object.f
     return project ? { companyId: project.companyId, siteId: null, partyId: project.partyId } : null
   },
   // ---- end B-TH-066
+  // ---- owr-s5-1 (lane owr-, S5; the floor chat, D13; chat.prisma FloorRoom): "Floor · everybody" of one site — the room's company and
+  // site, never a party (the customer never reads the floor chat; the database's Thread_chat_record holds the same). Its thread is
+  // made and written by platform/threads/floor (the floor's checks, then the tenant's system caller); NOT_SHAREABLE below. No wall party:
+  // workers may type any customer's code there, so in the office only a person who reaches every customer reads it (mayOnThread).
+  FloorRoom: async (client, id) => {
+    const room = await client.floorRoom.findUnique({ where: { id }, select: { companyId: true, siteId: true } })
+    return room ? { companyId: room.companyId, siteId: room.siteId, partyId: null } : null
+  },
+  // ---- end owr-s5-1
 })
 
 /**
@@ -361,7 +370,8 @@ export function mayOnThread(actor: Actor, permission: Permission, recordType: st
 // brand a work order is made for: B-PR-08a part 2): that is a WALL party — who in the office may read the thread — never the
 // thread's share party. threads.ts never sets it as the thread's party (ensureThread), refuses a shared message on them
 // (writeMessage: 409 refusal/NOT_SHAREABLE in words) and gives a portal or a link reader nothing (readThread: empty).
-export const NOT_SHAREABLE: ReadonlySet<string> = new Set(['WorkOrder', 'QualityHold', 'Nonconformance'])
+// owr-s5-1: + 'FloorRoom' (the floor chat "Floor · everybody" is never shared with a customer).
+export const NOT_SHAREABLE: ReadonlySet<string> = new Set(['WorkOrder', 'QualityHold', 'Nonconformance', 'FloorRoom'])
 
 /** Whether a record type's thread may take a party and carry shared messages (every type but NOT_SHAREABLE's). */
 export const mayShare = (recordType: string): boolean => !NOT_SHAREABLE.has(recordType)

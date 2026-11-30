@@ -65,6 +65,8 @@ export const RECORD_TYPE_WORDS: Readonly<Record<string, Words>> = Object.freeze(
   PortalOrderRequest: { it: 'Ordine dal portale', en: 'Portal order' },
   TechnicalFile: { it: 'Fascicolo tecnico', en: 'Technical file' },
   Project: { it: 'Progetto', en: 'Project' },
+  // owr-s5-1 (the floor chat): the room of a site.
+  FloorRoom: { it: 'Reparto · tutti', en: 'Floor · everybody' },
 })
 
 /** A type this map does not know: its model name as it is (never "a thread without a record"). */
