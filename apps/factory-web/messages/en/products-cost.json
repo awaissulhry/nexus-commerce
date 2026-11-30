@@ -155,21 +155,12 @@
     "overheadHint": "Rent, power, the office. From 0 to 300.",
     "overheadIs": "Overhead {pct} %",
     "noOverhead": "No overhead yet.",
-    "leathers": "Leathers",
-    "noLeathers": "No leather basis yet.",
-    "yield": "yield {pct} %",
-    "leathersWhere": "A leather's price is its own, on the Materials tab. Its yield is kept in Finance › Costing.",
-    "oneKeeper": "One person may keep a cost",
-    "oneKeeperOn": "On: the person who keeps a standard cost approves it too, with a reason (logged).",
-    "oneKeeperOff": "Off: a second person (Finance) approves every standard cost. Four eyes.",
-    "reason": "Why the switch changes",
     "save": "Save the rates",
     "failed": "The rates could not be read",
     "bad": {
       "cpm": "A cost above 0, up to {max} (€ for one minute), for example 0.08.",
       "eff": "A number from {min} to {max} (%).",
-      "overhead": "A number from 0 to {max} (%).",
-      "reason": "Say why the switch changes."
+      "overhead": "A number from 0 to {max} (%)."
     },
     "held": {
       "busy": "Working on it…",
@@ -180,7 +171,13 @@
     "movesAll": "A change moves the cost now of every product. A kept standard cost stays as it is, until you keep a new one.",
     "effHint": "Of 100 minutes at work, how many are counted. From 20 to 100.",
     "effDiffers": "Today it differs by department: {low} % to {high} %. A number here goes on every department. From 20 to 100.",
-    "effDiffersIs": "Efficiency {low} % to {high} %, by department"
+    "effDiffersIs": "Efficiency {low} % to {high} %, by department",
+    "leatherMore": "{leather}, % more than {reference}",
+    "leatherLess": "{leather}, % less than {reference}",
+    "leatherPct": "{pct} %",
+    "leatherNoPrice": "No price yet",
+    "leatherHint": "The main material of a piece. Worked out from the leathers’ prices on the Materials tab: read only.",
+    "leatherNoReference": "The % is counted against a product’s main leather: open the rates from its Cost tab."
   },
   "more": {
     "summary": "More: the versions and their approval, the other costs step by step, the target price of a version, the size mix, the sheet line by line"

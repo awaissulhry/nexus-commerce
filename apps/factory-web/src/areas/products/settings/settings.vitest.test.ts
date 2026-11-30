@@ -346,3 +346,21 @@ describe('money by grain (A1 §2.6): the cost per minute reaches only the cost g
     expect(html('quality')).toContain('Your role does not read the costing values.')
   })
 })
+
+// owr-s4-6 (C8): "One person may keep a cost" moved here from the rates window — shown only to who may change the costing settings.
+describe('C8 — the switch "One person may keep a cost" on Costing defaults', () => {
+  const html = (id: string, locale: 'en' | 'it' = 'en') => render(designScreen.cases.find((item) => item.id === id)!.model, locale)
+  it('the person with costing.rates.manage sees the switch and what OFF means (four eyes); the others never', () => {
+    const owner = designScreen.cases.find((item) => item.id === 'company')!.model
+    expect(owner.model.can.ratesManage).toBe(true)
+    expect(html('company')).toContain('One person may keep a cost')
+    expect(html('company')).toContain('Off: a second person (Finance) approves every standard cost. Four eyes.')
+    expect(html('company', 'it')).toContain('Una persona sola può fissare un costo')
+    for (const id of ['developer', 'sales', 'quality']) expect(html(id), id).not.toContain('One person may keep a cost')
+  })
+  it('no reason field and no Save until the switch moves (the draft starts from the saved switch)', () => {
+    const company = html('company')
+    expect(company).not.toContain('Why the switch changes')
+    expect(company).not.toContain('Save the switch')
+  })
+})

@@ -23,6 +23,24 @@ import type { MaterialApproval } from '../bom-structure/rules'
 export const PROTECTOR_POCKETS = ['SHOULDER', 'ELBOW', 'BACK', 'CHEST', 'HIP', 'KNEE'] as const
 export type ProtectorPocket = (typeof PROTECTOR_POCKETS)[number]
 
+/**
+ * owr-s4-6 (C7; design prod.js PROT_ZONES): the usual protector zones of a kind of product, in the design's order — a suit Shoulders,
+ * Elbows, Hips, Knees, Back; a jacket Shoulders, Elbows, Back; trousers Hips, Knees. The office's Sizes tab shows these (and any other
+ * pocket that holds a placement); the portal's sizes page shows them at "None" when nothing is placed. Gloves' "Knuckles" has no pocket
+ * (PROTECTOR_POCKETS; a schema change) — gloves show only what is placed. Moved here from the portal sizes read (one list).
+ */
+export const KIND_ZONES: Readonly<Partial<Record<string, readonly ProtectorPocket[]>>> = Object.freeze({
+  SUIT: ['SHOULDER', 'ELBOW', 'HIP', 'KNEE', 'BACK'],
+  JACKET: ['SHOULDER', 'ELBOW', 'BACK'],
+  TROUSERS: ['HIP', 'KNEE'],
+})
+
+/** The zones the office's Protectors shows: the kind's own, in its order, then every other pocket that holds a placement. */
+export function zonesOf(productType: string, placed: readonly string[]): ProtectorPocket[] {
+  const usual = KIND_ZONES[productType] ?? []
+  return [...usual, ...PROTECTOR_POCKETS.filter((pocket) => !usual.includes(pocket) && placed.includes(pocket))]
+}
+
 export const PROTECTOR_LEVELS = ['1', '2'] as const
 export type ProtectorLevel = (typeof PROTECTOR_LEVELS)[number]
 

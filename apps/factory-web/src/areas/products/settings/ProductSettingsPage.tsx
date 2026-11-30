@@ -60,6 +60,9 @@ import {
   type ToleranceDraft,
 } from './model'
 import { ProductSettingsView } from './view/ProductSettingsView'
+// owr-s4-6 (C8): the company's switch "One person may keep a cost", written as the rates window wrote it (ONE rule).
+import { saveSettings as saveCostingSettings } from '../styles/cost/rates/api'
+import { keeperHeldOf, keeperWrites } from '../styles/cost/rates/model'
 // B-W2b-283 (FU1:03): the measurement templates a type picks from.
 import { listMeasurementTemplates, type TemplateRef } from './template-picker/api'
 import type { ProductSettingsModel, SettingsCan, TypeDialogState } from './view-model'
@@ -98,6 +101,7 @@ export function ProductSettingsPage() {
       cost: held.has('money.cost'),
       finance: held.has('invoices.view'),
       labels: held.has('compliance.certificates.view'),
+      ratesManage: held.has('costing.rates.manage'), // owr-s4-6 (C8)
     }
   }, [session.permissions])
   const address = addressOf(params)
@@ -341,6 +345,28 @@ export function ProductSettingsPage() {
     }
   }, [address.scope, api, loadChanges, loadSettings, locale, scopeCompany, settings.value, tolerance, types.value])
 
+  // ---- owr-s4-6 (C8): the company's switch "One person may keep a cost" — the rates window's own settings write (keeperWrites) ----
+  const saveKeeper = useCallback(
+    async (on: boolean, reason: string): Promise<boolean> => {
+      const value = costing?.value
+      if (!can.ratesManage || !value || keeperHeldOf({ settings: value.settings }, on, reason, busy !== null)) return false
+      setBusy('keeper')
+      try {
+        for (const write of keeperWrites({ settings: value.settings }, companyId, on, reason)) if (write.kind === 'settings') await saveCostingSettings(api, write.body)
+        setNotice({ key: on ? 'done.keeperOn' : 'done.keeperOff', tone: 'success' })
+        void loadCosting()
+        return true
+      } catch (error) {
+        setNotice({ key: writeProblemOf(error, address.scope).key, tone: 'danger' })
+        void loadCosting()
+        return false
+      } finally {
+        setBusy(null)
+      }
+    },
+    [address.scope, api, busy, can.ratesManage, companyId, costing, loadCosting],
+  )
+
   // ---- product types ----
   const closeType = useCallback(() => {
     setTypeDialog(null)
@@ -462,6 +488,7 @@ export function ProductSettingsPage() {
         onRetry: () => void loadAll(),
         onRetryTypes: () => void loadTypes(),
         onRetryCosting: () => void loadCosting(),
+        onKeeper: saveKeeper,
         onReload: () => {
           void loadAll()
           void loadCosting()

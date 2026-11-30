@@ -10,19 +10,21 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { moneyText } from '../../model'
 import { countStyles } from '../../api'
+import { listMaterials, type MaterialRow } from '../../../materials/api'
 import { deptLooksOf } from '../../routing/route/model'
 import { useOfficeReach } from '../../routing/route/office'
 import { problemKeyOf, refusalOf, type Words } from '../now/model'
-import { createRate, readLeatherBases, readRates, readSettings, saveSettings, updateRate, type CostingSettings, type LeatherBasis, type RateRow } from './api'
-import { deptRatesOf, draftOf, draftProblems, effToday, keeperShown, mayChangeRates, rateInUse, ratesHeldOf, writesOf, type RatesDraft } from './model'
+import { createRate, readRates, readSettings, saveSettings, updateRate, type CostingSettings, type RateRow } from './api'
+import { deptRatesOf, draftOf, draftProblems, effToday, leatherPercentsOf, mayChangeRates, rateInUse, ratesHeldOf, writesOf, type RatesDraft } from './model'
 import { RatesWindow, type RatesWindowModel } from './view/RatesWindow'
 
 /**
  * owb-pd5b step 5.4 (S4) — "The factory's rates…": a button and its ONE window, from the Cost tab and from Products › Settings ›
- * Costing defaults (the same window, the same right). It reads on open (the departments, the rates, the overhead and the company's
- * switch, the leathers), saves only what changed (a department rate: PATCH its own or POST one with `departmentId`; the overhead and
- * the switch in one settings write), then closes and tells the host (`onSaved`: the cost now moves). Outside the office (the design
- * index, a test's render) it draws nothing.
+ * Costing defaults (the same window, the same right). It reads on open (the departments, the rates, the overhead, the leathers with
+ * their prices), saves only what changed (a department rate: PATCH its own or POST one with `departmentId`; the overhead in a settings
+ * write), then closes and tells the host (`onSaved`: the cost now moves). owr-s4-6: the switch "One person may keep a cost" is on
+ * Products › Settings › Costing (C8); the leathers say their "% more than" the product's main leather, read only (C10). Outside the
+ * office (the design index, a test's render) it draws nothing.
  */
 
 export interface RatesDoorProps {
@@ -30,21 +32,23 @@ export interface RatesDoorProps {
   readonly companyId: string | null
   /** After a save: the cost now of every product moved. */
   readonly onSaved?: () => void
+  /** owr-s4-6 (C10): the product's main leather (its material id), the reference of the leathers' % — absent: no product (Settings). */
+  readonly reference?: string | null
 }
 
-export function RatesDoor({ companyId, onSaved }: RatesDoorProps): ReactElement | null {
+export function RatesDoor({ companyId, onSaved, reference = null }: RatesDoorProps): ReactElement | null {
   const { api, can } = useOfficeReach()
   if (!api) return null
   return (
     <WithMessages namespaces={['products-cost']}>
-      <Door api={api} change={mayChangeRates(can)} companyId={companyId} onSaved={onSaved} />
+      <Door api={api} change={mayChangeRates(can)} companyId={companyId} onSaved={onSaved} reference={reference} />
     </WithMessages>
   )
 }
 
-type Loaded = { status: 'reading' } | { status: 'failed'; problem: string } | { status: 'ready'; departments: readonly DepartmentAnswer[]; rates: RateRow[]; settings: CostingSettings; leathers: LeatherBasis[]; products: number | null }
+type Loaded = { status: 'reading' } | { status: 'failed'; problem: string } | { status: 'ready'; departments: readonly DepartmentAnswer[]; rates: RateRow[]; settings: CostingSettings; leathers: readonly MaterialRow[]; products: number | null }
 
-function Door({ api, change, companyId, onSaved }: { api: ApiClient; change: boolean; companyId: string | null; onSaved?: () => void }): ReactElement {
+function Door({ api, change, companyId, onSaved, reference }: { api: ApiClient; change: boolean; companyId: string | null; onSaved?: () => void; reference: string | null }): ReactElement {
   const t = useT('products-cost')
   const locale = useLocale()
   const [open, setOpen] = useState(false)
@@ -64,7 +68,8 @@ function Door({ api, change, companyId, onSaved }: { api: ApiClient; change: boo
           wantDepartments(api),
           readRates(api, companyId, signal),
           readSettings(api, companyId, signal),
-          readLeatherBases(api, companyId, signal).catch(() => [] as LeatherBasis[]),
+          // owr-s4-6 (C10): the leathers with their own price per unit (the cost grain), for the read-only %.
+          listMaterials(api, { kind: ['LEATHER'], status: 'ACTIVE', limit: 50 }).then((page) => page.materials, () => [] as MaterialRow[]),
           // owb-pd-lm6: "A change moves the cost now of N products" (the open products; unknown: the words say every product).
           countStyles(api, { status: 'OPEN' }).catch(() => null),
         ])
@@ -89,7 +94,7 @@ function Door({ api, change, companyId, onSaved }: { api: ApiClient; change: boo
   const looks = useMemo(() => (loaded.status === 'ready' ? deptLooksOf(loaded.departments, locale) : []), [loaded, locale])
   const rows = useMemo(() => (loaded.status === 'ready' ? deptRatesOf(looks, loaded.rates) : []), [loaded, looks])
   const settings = loaded.status === 'ready' ? loaded.settings : null
-  const problems = settings ? draftProblems(rows, draft, settings) : {}
+  const problems = settings ? draftProblems(rows, draft) : {}
   const today = new Date().toISOString().slice(0, 10)
   const writes = settings ? writesOf(rows, draft, settings, companyId, today) : []
   const currency = loaded.status === 'ready' ? (loaded.rates[0]?.currency ?? 'EUR') : 'EUR'
@@ -121,16 +126,12 @@ function Door({ api, change, companyId, onSaved }: { api: ApiClient; change: boo
     state: loaded.status,
     problem: loaded.status === 'failed' ? loaded.problem : null,
     change,
-    keeper: keeperShown(companyId),
     rows: rows.map((row) => ({ departmentId: row.departmentId, dept: row.dept, cpm: draft.cpm[row.departmentId] ?? '', saved: rateInUse(row)?.costPerMinute ?? null })),
     eff: draft.eff,
     effToday: effToday(rows),
     products: loaded.status === 'ready' ? loaded.products : null,
     overhead: draft.overhead,
-    oneKeeper: draft.oneKeeper,
-    oneKeeperSaved: settings ? draftOf(settings).oneKeeper : false,
-    reason: draft.reason,
-    leathers: loaded.status === 'ready' ? loaded.leathers.filter((leather) => leather.inForce) : [],
+    ...leatherPercentsOf(loaded.status === 'ready' ? loaded.leathers : [], reference),
     problems,
     held: ratesHeldOf(problems, writes, busy),
     busy,
@@ -156,8 +157,6 @@ function Door({ api, change, companyId, onSaved }: { api: ApiClient; change: boo
             onCpm: (departmentId, text) => setDraft((current) => ({ ...current, cpm: { ...current.cpm, [departmentId]: text } })),
             onEff: (text) => setDraft((current) => ({ ...current, eff: text })),
             onOverhead: (text) => setDraft((current) => ({ ...current, overhead: text })),
-            onOneKeeper: (on) => setDraft((current) => ({ ...current, oneKeeper: on })),
-            onReason: (text) => setDraft((current) => ({ ...current, reason: text })),
             onSave: () => void save(),
             onClose: () => {
               setOpen(false)

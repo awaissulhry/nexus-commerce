@@ -197,7 +197,19 @@
     "noRates": "Nessuna tariffa di manodopera è in vigore: un foglio costi non conta la manodopera finché l’amministrazione non ne imposta una.",
     "noGrain": "Il costo al minuto si mostra solo ai ruoli che vedono i costi.",
     "where": "Cambiali nelle Impostazioni amministrazione: una modifica lì raggiunge ogni foglio costi.",
-    "whereNoRight": "Si cambiano nelle Impostazioni amministrazione, a cura del contabile o del titolare."
+    "whereNoRight": "Si cambiano nelle Impostazioni amministrazione, a cura del contabile o del titolare.",
+    "keeper": {
+      "title": "Una persona sola può fissare un costo",
+      "on": "Attivo: chi fissa un costo standard lo approva anche, con un motivo (registrato).",
+      "off": "Spento: una seconda persona (Finanza) approva ogni costo standard. Quattro occhi.",
+      "reason": "Perché cambia l'interruttore",
+      "save": "Salva l'interruttore",
+      "held": {
+        "same": "Ancora non è cambiato nulla.",
+        "reason": "Scrivi perché cambia l'interruttore.",
+        "busy": "In corso…"
+      }
+    }
   },
   "workCentre": {
     "CUTTING": "Taglio",
@@ -408,6 +420,8 @@
     "restored_one": "1 tipo ripristinato.",
     "restored_other": "{count} tipi ripristinati.",
     "archivedSome": "{count} tipi su {total} archiviati; gli altri sono stati rifiutati (rileggi l’elenco).",
-    "restoredSome": "{count} tipi su {total} ripristinati; gli altri sono stati rifiutati (un tipo sotto un padre archiviato: prima ripristina il padre)."
+    "restoredSome": "{count} tipi su {total} ripristinati; gli altri sono stati rifiutati (un tipo sotto un padre archiviato: prima ripristina il padre).",
+    "keeperOn": "Salvato: ora una persona sola può fissare un costo.",
+    "keeperOff": "Salvato: una seconda persona approva di nuovo ogni costo standard (quattro occhi)."
   }
 }

@@ -21,6 +21,7 @@ import { readSettings } from '../rates/api'
 import { settingsInForce } from '../rates/model'
 import { RatesDoor } from '../rates/RatesDoor'
 import { whatIf, whatIfBaseOf, type WhatIfInput } from '../whatif/model'
+import { isMainLine } from '../../bom/materials-model'
 import { CostPageView, type CostPageModel } from './view/CostPageView'
 
 /**
@@ -333,6 +334,8 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       ratesDoor={
         <RatesDoor
           companyId={companyId}
+          // owr-s4-6 (C10; S4 lead answer 5): the product's main leather is the reference of the leathers' % (0 %).
+          reference={mainLeatherOf(model)}
           onSaved={() => {
             again()
             actions?.onReload?.()
@@ -342,4 +345,10 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       detail={detail}
     />
   )
+}
+
+/** owr-s4-6 (C10): the material of the main line when it is a leather (the read BOM of the revision in view); null: none. */
+function mainLeatherOf(model: StyleRecordViewModel): string | null {
+  const main = model.bom.status === 'ready' ? model.bom.value.lines.find(isMainLine) : undefined
+  return main && main.item.kind === 'LEATHER' ? main.item.id : null
 }

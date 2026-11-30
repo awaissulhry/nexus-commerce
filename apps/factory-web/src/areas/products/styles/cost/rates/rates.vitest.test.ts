@@ -9,7 +9,7 @@ import { render } from '../../../../../lib/record-thread/parts/testing'
 import { DEPT_ROWS } from '../../routing/route/fixtures'
 import { deptLooksOf } from '../../routing/route/model'
 import { costingSettings, type CostingSettings, type RateRow } from './api'
-import { deptRatesOf, draftOf, draftProblems, effToday, keeperShown, mayChangeRates, rateInUse, RATES_RIGHT, ratesHeldOf, settingsInForce, writesOf } from './model'
+import { deptRatesOf, draftOf, draftProblems, effToday, keeperHeldOf, keeperShown, keeperWrites, leatherPercentsOf, mayChangeRates, percentMore, rateInUse, RATES_RIGHT, ratesHeldOf, settingsInForce, writesOf } from './model'
 import { RatesWindow, type RatesWindowModel } from './view/RatesWindow'
 
 /**
@@ -99,19 +99,19 @@ describe('what Save sends: only what changed', () => {
 
   it('refused fields say why (the prototype\'s limits); Save waits on the first', () => {
     const typed = { ...draft, cpm: { ...draft.cpm, 'dept-2': '7', 'dept-4': '' }, eff: '10', overhead: '400', oneKeeper: true, reason: '' }
-    const problems = draftProblems(rows, typed, SETTINGS)
+    const problems = draftProblems(rows, typed)
+    // owr-s4-6 (C8): no reason here any more — the switch is on Products › Settings › Costing (keeperHeldOf asks the reason there).
     expect(problems).toEqual({
       'cpm.dept-2': { key: 'rates.bad.cpm', params: { max: 5 } },
       // emptied, with a rate: refused (a department with no rate may stay empty)
       'cpm.dept-4': { key: 'rates.bad.cpm', params: { max: 5 } },
       eff: { key: 'rates.bad.eff', params: { min: 20, max: 100 } },
       overhead: { key: 'rates.bad.overhead', params: { max: 300 } },
-      reason: { key: 'rates.bad.reason' },
     })
     expect(ratesHeldOf(problems, [], false)).toEqual({ key: 'rates.bad.cpm', params: { max: 5 } })
     // the efficiency may stay empty only while the departments differ
     const uniform = deptRatesOf(looks, RATES.map((entry) => ({ ...entry, plannedEfficiencyPct: '80' })))
-    expect(draftProblems(uniform, { ...draftOf(SETTINGS, uniform), eff: '' }, SETTINGS)).toEqual({ eff: { key: 'rates.bad.eff', params: { min: 20, max: 100 } } })
+    expect(draftProblems(uniform, { ...draftOf(SETTINGS, uniform), eff: '' })).toEqual({ eff: { key: 'rates.bad.eff', params: { min: 20, max: 100 } } })
   })
 
   it('the company\'s switch is read from the company\'s own row only (none: off)', () => {
@@ -145,6 +145,52 @@ describe('what Save sends: only what changed', () => {
     expect(keeperShown('company-1')).toBe(true)
     expect(writesOf(rows, { ...draftOf(TENANT_ONLY), ...keep }, TENANT_ONLY, null, '2026-11-28')).toEqual([])
   })
+
+  // owr-s4-6 (C8): the switch's door is Products › Settings › Costing; its write is the window's own rule with nothing else typed.
+  it('the settings card\'s switch: the same settings write, the overhead untouched; Save waits with why', () => {
+    expect(keeperWrites(SETTINGS, 'company-1', true, 'The owner keeps the costs alone')).toEqual([{ kind: 'settings', body: { companyId: 'company-1', overheadPct: '12.0000', version: 4, oneKeeperAllowed: true, reason: 'The owner keeps the costs alone' } }])
+    expect(keeperWrites(TENANT_IN_FORCE, 'company-1', true, 'The owner keeps the costs alone')).toEqual([
+      { kind: 'settings', body: { companyId: 'company-1', overheadPct: '0', overheadFromTenant: true, version: 5, oneKeeperAllowed: true, reason: 'The owner keeps the costs alone' } },
+    ])
+    expect(keeperWrites(SETTINGS, 'company-1', false, 'x')).toEqual([])
+    expect(keeperWrites(TENANT_ONLY, null, true, 'x')).toEqual([])
+    expect(keeperHeldOf(SETTINGS, false, '', false)).toBe('costing.keeper.held.same')
+    expect(keeperHeldOf(SETTINGS, true, '  ', false)).toBe('costing.keeper.held.reason')
+    expect(keeperHeldOf(SETTINGS, true, 'why', true)).toBe('costing.keeper.held.busy')
+    expect(keeperHeldOf(SETTINGS, true, 'why', false)).toBeNull()
+  })
+})
+
+// owr-s4-6 (C10; prototype cost.js:100, 109): "<leather>, % more than <reference>", read only — worked out exactly from the prices.
+describe('the leathers against the main leather', () => {
+  it('(price ÷ reference − 1) × 100, whole percent, half away from zero; unknown price → null', () => {
+    expect(percentMore('3.00', '2.40')).toBe(25)
+    expect(percentMore('2.4', '2.4')).toBe(0)
+    expect(percentMore('1.80', '2.40')).toBe(-25)
+    expect(percentMore('2.41', '2.40')).toBe(0)
+    expect(percentMore('2.412', '2.40')).toBe(1)
+    expect(percentMore('0.1', '0.3')).toBe(-67)
+    expect(percentMore(null, '2.4')).toBeNull()
+    expect(percentMore('2.4', '0')).toBeNull()
+    expect(percentMore('abc', '2.4')).toBeNull()
+  })
+  it('the main leather is the reference (0 %, not listed); without a product no reference and no %', () => {
+    const leathers = [
+      { id: 'cow', name: 'Cowhide', standardCost: '2.40' },
+      { id: 'kan', name: 'Kangaroo', standardCost: '3.60' },
+      { id: 'goat', name: 'Goat', standardCost: null },
+    ]
+    expect(leatherPercentsOf(leathers, 'cow')).toEqual({ reference: 'Cowhide', rows: [{ id: 'kan', name: 'Kangaroo', pct: 50 }, { id: 'goat', name: 'Goat', pct: null }] })
+    expect(leatherPercentsOf(leathers, null)).toEqual({ reference: null, rows: leathers.map((leather) => ({ id: leather.id, name: leather.name, pct: null })) })
+  })
+  it('the window reads them, never a field to type (plan.md § 2); the Cost tab passes the main leather', () => {
+    const view = readFileSync(join(HERE, 'view/RatesWindow.tsx'), 'utf8')
+    expect(view).toContain("'rates.leatherLess' : 'rates.leatherMore'")
+    expect(view).not.toContain('Toggle')
+    expect(view).not.toContain('oneKeeper')
+    expect(readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')).toContain('reference={mainLeatherOf(model)}')
+    expect(readFileSync(join(HERE, 'RatesDoor.tsx'), 'utf8')).toContain("listMaterials(api, { kind: ['LEATHER'], status: 'ACTIVE', limit: 50 })")
+  })
 })
 
 describe('who changes the rates', () => {
@@ -157,16 +203,13 @@ describe('who changes the rates', () => {
     state: 'ready',
     problem: null,
     change,
-    keeper: true,
     rows: rows.map((entry) => ({ departmentId: entry.departmentId, dept: entry.dept, cpm: '', saved: rateInUse(entry)?.costPerMinute ?? null })),
     eff: '',
     effToday: effToday(rows),
     products: 12,
     overhead: '12',
-    oneKeeper: false,
-    oneKeeperSaved: false,
-    reason: '',
-    leathers: [{ id: 'lb-1', item: { code: 'PEL-DEMO', name: 'Demo cowhide' }, expectedYieldPct: '82', inForce: true, status: 'ACTIVE' }],
+    reference: 'Demo cowhide',
+    leathers: [{ id: 'kan-1', name: 'Demo kangaroo', pct: 50 }],
     problems: {},
     held: { key: 'rates.held.same' },
     busy: false,
@@ -174,17 +217,28 @@ describe('who changes the rates', () => {
     money: (amount) => (amount ? `€${amount}` : '—'),
   })
 
-  it('the WindowShell draws only in a browser: the window is read through its source — the act and the switch only with the right', () => {
+  // owr-s4-6 (C8): moved from "the act and the switch only with the right" — the window has no switch now.
+  it('the WindowShell draws only in a browser: the window is read through its source — the act only with the right, no switch', () => {
     const view = readFileSync(join(HERE, 'view/RatesWindow.tsx'), 'utf8')
     expect(view).toContain("act={model.change && model.state === 'ready' ? { words: t('rates.save')")
-    expect(view).toMatch(/\{model\.change && model\.keeper && \(\s*<section aria-labelledby="fw-ct-rates-keeper"/)
+    expect(view).not.toContain('fw-ct-rates-keeper')
     // The dialog renders nothing on the server: the rendered window is empty, never a crash.
-    expect(render(createElement(RatesWindow, { model: model(false), actions: { onCpm: () => undefined, onEff: () => undefined, onOverhead: () => undefined, onOneKeeper: () => undefined, onReason: () => undefined, onSave: () => undefined, onClose: () => undefined, onRetry: () => undefined } }))).not.toContain('One person may keep a cost')
+    expect(render(createElement(RatesWindow, { model: model(false), actions: { onCpm: () => undefined, onEff: () => undefined, onOverhead: () => undefined, onSave: () => undefined, onClose: () => undefined, onRetry: () => undefined } }))).not.toContain('One person may keep a cost')
   })
 
-  it('the settings card opens the same window for the cost grain only; the Cost tab\'s card opens it too', () => {
-    expect(readFileSync(join(HERE, '../../../settings/view/CostingCard.tsx'), 'utf8')).toContain('model.can.costing && model.can.cost ? <RatesDoor companyId={model.companyId} /> : null')
+  it('the settings card opens the same window for the cost grain only; the Cost tab\'s card opens it too; the switch sits on the card (C8)', () => {
+    const card = readFileSync(join(HERE, '../../../settings/view/CostingCard.tsx'), 'utf8')
+    expect(card).toContain('model.can.costing && model.can.cost ? <RatesDoor companyId={model.companyId} /> : null')
+    expect(card).toContain('model.can.ratesManage && keeperShown(model.companyId) ? <KeeperSwitch')
     expect(readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')).toContain('<RatesDoor')
+    const page = readFileSync(join(HERE, '../../../settings/ProductSettingsPage.tsx'), 'utf8')
+    expect(page).toContain("ratesManage: held.has('costing.rates.manage')")
+    expect(page).toContain('keeperWrites({ settings: value.settings }, companyId, on, reason)')
+    for (const locale of LOCALES) {
+      const settings = CATALOGUE[locale]['products-settings'] ?? {}
+      for (const key of ['costing.keeper.title', 'costing.keeper.on', 'costing.keeper.off', 'costing.keeper.reason', 'costing.keeper.save', 'costing.keeper.held.same', 'costing.keeper.held.reason', 'costing.keeper.held.busy', 'done.keeperOn', 'done.keeperOff']) expect(settings[key], `${locale} ${key}`).toBeTruthy()
+      for (const gone of ['rates.oneKeeper', 'rates.oneKeeperOn', 'rates.oneKeeperOff', 'rates.reason', 'rates.bad.reason']) expect(has(locale, gone), `${locale} ${gone}`).toBe(false)
+    }
   })
 })
 

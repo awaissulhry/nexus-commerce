@@ -155,21 +155,12 @@
     "overheadHint": "Affitto, energia, l'ufficio. Da 0 a 300.",
     "overheadIs": "Costi generali {pct} %",
     "noOverhead": "Ancora nessun costo generale.",
-    "leathers": "Pelli",
-    "noLeathers": "Ancora nessuna base pelle.",
-    "yield": "resa {pct} %",
-    "leathersWhere": "Il prezzo di una pelle è il suo, nella scheda Materiali. La sua resa si tiene in Finanza › Costi.",
-    "oneKeeper": "Una persona sola può fissare un costo",
-    "oneKeeperOn": "Attivo: chi fissa un costo standard lo approva anche, con un motivo (registrato).",
-    "oneKeeperOff": "Spento: una seconda persona (Finanza) approva ogni costo standard. Quattro occhi.",
-    "reason": "Perché cambia l'interruttore",
     "save": "Salva le tariffe",
     "failed": "Non è stato possibile leggere le tariffe",
     "bad": {
       "cpm": "Un costo sopra 0, fino a {max} (€ per un minuto), per esempio 0,08.",
       "eff": "Un numero da {min} a {max} (%).",
-      "overhead": "Un numero da 0 a {max} (%).",
-      "reason": "Scrivi perché cambia l'interruttore."
+      "overhead": "Un numero da 0 a {max} (%)."
     },
     "held": {
       "busy": "In corso…",
@@ -180,7 +171,13 @@
     "movesAll": "Una modifica sposta il costo attuale di ogni prodotto. Un costo standard tenuto resta com'è, finché non ne tieni uno nuovo.",
     "effHint": "Su 100 minuti di lavoro, quanti vengono contati. Da 20 a 100.",
     "effDiffers": "Oggi cambia da reparto a reparto: dal {low} % al {high} %. Un numero qui vale per ogni reparto. Da 20 a 100.",
-    "effDiffersIs": "Efficienza dal {low} % al {high} %, per reparto"
+    "effDiffersIs": "Efficienza dal {low} % al {high} %, per reparto",
+    "leatherMore": "{leather}, % in più di {reference}",
+    "leatherLess": "{leather}, % in meno di {reference}",
+    "leatherPct": "{pct} %",
+    "leatherNoPrice": "Ancora nessun prezzo",
+    "leatherHint": "Il materiale principale di un capo. Calcolato dai prezzi delle pelli nella scheda Materiali: solo lettura.",
+    "leatherNoReference": "La % si conta rispetto alla pelle principale di un prodotto: apri le tariffe dalla sua scheda Costo."
   },
   "more": {
     "summary": "Altro: le versioni e la loro approvazione, gli altri costi passo per passo, il prezzo obiettivo di una versione, il mix di taglie, il foglio riga per riga"

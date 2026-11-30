@@ -197,7 +197,19 @@
     "noRates": "No labour rate is in force yet: a cost sheet counts no labour until Finance sets one.",
     "noGrain": "The cost per minute is shown only to roles that see costs.",
     "where": "Change them in Finance settings: a change there reaches every cost sheet.",
-    "whereNoRight": "They are changed in Finance settings, by the accountant or the owner."
+    "whereNoRight": "They are changed in Finance settings, by the accountant or the owner.",
+    "keeper": {
+      "title": "One person may keep a cost",
+      "on": "On: the person who keeps a standard cost approves it too, with a reason (logged).",
+      "off": "Off: a second person (Finance) approves every standard cost. Four eyes.",
+      "reason": "Why the switch changes",
+      "save": "Save the switch",
+      "held": {
+        "same": "Nothing changed yet.",
+        "reason": "Say why the switch changes.",
+        "busy": "Working on it…"
+      }
+    }
   },
   "workCentre": {
     "CUTTING": "Cutting",
@@ -408,6 +420,8 @@
     "restored_one": "1 type restored.",
     "restored_other": "{count} types restored.",
     "archivedSome": "{count} of {total} types archived; the others were refused (read the list again).",
-    "restoredSome": "{count} of {total} types restored; the others were refused (a type under an archived parent: restore the parent first)."
+    "restoredSome": "{count} of {total} types restored; the others were refused (a type under an archived parent: restore the parent first).",
+    "keeperOn": "Saved: one person may keep a cost now.",
+    "keeperOff": "Saved: a second person approves every standard cost again (four eyes)."
   }
 }
