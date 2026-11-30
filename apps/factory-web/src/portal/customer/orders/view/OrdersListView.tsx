@@ -19,9 +19,7 @@ import { DoorCell } from '../../../../lib/order-cells/view/DoorCell'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import { MarkChip } from '../../../../lib/order-cells/view/MarkChip'
 import { PromiseCell } from '../../../../lib/order-cells/view/PromiseCell'
-import { ShippedCell } from '../../../../lib/order-cells/view/ShippedCell'
 import { OrderCard } from '../../../../lib/order-cells/view/OrderCard'
-import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { useCellWords } from '../../../../lib/order-cells/words'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 // owb-po7.3: the picture as a button, the life word; Waits · news on the phone card (the grid's Waits · news and Details live in the Sheet,
@@ -30,12 +28,17 @@ import { lifeOf, pictureDoorOf, waitChipsOf, type WaitChip } from '../sheet/mode
 import { PictureButton, SHEET_NS, WaitsChips } from '../sheet/view/SheetParts'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { LAST_MESSAGE_NS } from '../../../../lib/last-message-cell/view/LastMessageCell'
-import { MessagesHeader, NewMessagesBubble } from '../../../../lib/last-message-cell/view/NewMessagesBubble'
-import { unreadValue, type UnreadMap } from '../../../../lib/last-message-cell/model'
+import { NewMessagesBubble } from '../../../../lib/last-message-cell/view/NewMessagesBubble'
+import type { UnreadMap } from '../../../../lib/last-message-cell/model'
 import type { RequestRow } from '../../requests/api'
 import type { OrderRow, OrdersRead } from '../api'
-import { portalCellText, portalColumnLabel, portalColumnsOf, type ListRow } from '../model'
-import { bandOf, countOf, LIST_CARD_EDGES, LIST_WIDTHS, listRowsOf, roomColumnsOf, rowViewOf, type ListRowView, type ListWords } from '../list-view-model'
+import type { ListRow } from '../model'
+import { bandOf, countOf, LIST_WIDTHS, listRowsOf, rowViewOf, type ListRowView, type ListWords } from '../list-view-model'
+import { DeptDots } from '../../../../lib/orders-sheet/view/DeptDots'
+import { departmentByNo, fixedDepartments } from '../../../../lib/department/model'
+import { useDepartmentWords } from '../../../../lib/department/words'
+import { useChangeLogWords } from '../../../../lib/change-log/words'
+import { actionWordKeyOf, shortWhenOf } from '../../../../lib/change-log/model'
 import { useOrderWords } from '../words'
 import { PricesNote, ReadFailed } from './parts'
 import '../orders.css'
@@ -46,10 +49,10 @@ import '../list.css'
  * with the face of the office's customer page › Work tab, drawn by the SAME shared parts. Top to bottom: ONE band of groups (Requests ·
  * Confirmed · In production · Ready to ship · Shipped · Delivered; Cancelled and Closed requests apart; the server's numbers), the list
  * frame's toolbar (the count, the search, "N updates · Show"; no selection: no bulk act stays), then a grid that FITS its card —
- * Picture · Number ("Your order 12" / your PO; a request's subject) · Where it is (the status chip + at most one mark) · Promised (+
- * "was …") · Ordered (from 1600 px of room) · Shipped · New messages (the bubble) · Net value (price grain only) · the columns the
- * office ticked for this customer, one at a time while the room holds them. Every cell is a door; a catalogue request is plain. On a
- * phone the shared Work card. No Kind, Subject, Date, ⋯, no "On the way" (D7), no export but the band's Download (Excel).
+ * owr-s2-3 (P2; prototype portal.js portalOrders, the List): the design's six columns — Picture · Order ("Your order 12" / your PO; a
+ * request's subject) · Pieces · Where it is (the status chip + at most one mark, the department bar under it) · Promised (+ "was …") ·
+ * Last news; Order, Where it is and Last news share the room. Every cell is a door; a catalogue request is plain. On a phone the shared
+ * Work card. No Kind, Subject, Date, ⋯, no "On the way" (D7), no export but the band's Download (Excel).
  */
 
 export interface OrdersListViewModel {
@@ -119,9 +122,6 @@ const pictureSourceOf = (row: ListRow | undefined): 'customerOrder' | 'customerR
 /** One column's part on the phone card (the list frame's card list). */
 type CardField = NonNullable<ListCards<ListRow>['fields']>[string]
 
-/** The grid's room: the list's own width less the card's edges (never the window: the room rule of the Work tab). */
-const roomOf = (width: number): number => Math.max(0, Math.floor(width) - LIST_CARD_EDGES)
-
 function List({ model, actions, above }: { model: OrdersListViewModel; actions?: OrdersListActions; above?: ReactNode }) {
   const ts = useT(SHEET_NS) // owb-po7
   const l = useT(LAST_MESSAGE_NS) // B-TH-230: the shared message cell's words (the portal's "voi" in outside-words)
@@ -129,25 +129,23 @@ function List({ model, actions, above }: { model: OrdersListViewModel; actions?:
   const cells = useCellWords()
   const { t, locale } = words
   const read = model.read
-  const seesPrices = read?.seesPrices ?? true
-  const room = useRoomWidth(roomOf, 0)
-  const listWords = useMemo((): ListWords => ({ t, list: cells.list, locale, day: words.day, money: words.money }), [t, cells.list, locale, words])
+  const listWords = useMemo((): ListWords => ({ t, list: cells.list, locale, day: words.day }), [t, cells.list, locale, words])
   // Requests first (the one that needs you on top), then the orders read; null while the first read runs.
   const rows = model.state === 'loading' && !read ? null : listRowsOf(model.group, model.q, model.requests.state === 'ready' ? model.requests.rows : [], model.rows, locale)
-  const views = useMemo(() => new Map((rows ?? []).map((row) => [row.id, rowViewOf(row, { prefix: model.prefix, seesPrices, words: listWords })])), [rows, model.prefix, seesPrices, listWords])
+  const views = useMemo(() => new Map((rows ?? []).map((row) => [row.id, rowViewOf(row, { prefix: model.prefix, words: listWords })])), [rows, model.prefix, listWords])
   const latest = useRef({ model, actions, views })
   latest.current = { model, actions, views }
-  const portal = portalColumnsOf(read)
-  const fit = roomColumnsOf(room.value, { seesPrices, messages: !!model.unread, portal: portal.length })
+  // owr-s2-3 (P2): the Last news words (the change log's, the customer's face) and the departments' names for the bar.
+  const logWords = useChangeLogWords()
+  const say = useDepartmentWords()
+  const departments = useMemo(() => {
+    const fixed = fixedDepartments(say)
+    return (no: number) => departmentByNo(fixed, no)
+  }, [say])
 
   const columns = useMemo((): ColDef<ListRow>[] => {
     const viewOf = (data: ListRow | undefined): ListRowView | null => (data ? (latest.current.views.get(data.id) ?? null) : null)
     const fixed = (width: number) => ({ width, minWidth: width, maxWidth: width })
-    const door = (view: ListRowView, children: ReactNode, strong?: boolean) => (
-      <DoorCell door={view.door} t={t} strong={strong}>
-        {children}
-      </DoorCell>
-    )
     const PictureCell = ({ data }: ICellRendererParams<ListRow>) => {
       const view = viewOf(data)
       if (!view?.picture) return null
@@ -193,10 +191,14 @@ function List({ model, actions, above }: { model: OrdersListViewModel; actions?:
       if (!view) return null
       const life = data?.kind === 'order' ? lifeOf(data.order) : null
       const note = data?.kind === 'order' ? (data.order.lifeNote ?? null) : null
+      // owr-s2-3 (P2; prototype portal.js: the chip, then the department bar under it, at most 190 px wide)
       const chips = (
-        <span className="fw-sheet-wi">
-          {life ? <StateChip life={life} note={note} /> : <StateChip chip={view.state} />}
-          {view.mark ? <MarkChip chip={view.mark} /> : null}
+        <span className="fw-pgl-where-stack">
+          <span className="fw-sheet-wi">
+            {life ? <StateChip life={life} note={note} /> : <StateChip chip={view.state} />}
+            {view.mark ? <MarkChip chip={view.mark} /> : null}
+          </span>
+          {view.departments.length > 0 ? <DeptDots steps={view.departments} department={departments} /> : null}
         </span>
       )
       // Every cell a door (the row's page); a catalogue request stays plain (Z7).
@@ -212,27 +214,21 @@ function List({ model, actions, above }: { model: OrdersListViewModel; actions?:
       const view = viewOf(data)
       return view ? <PromiseCell cell={view.promise} t={t} /> : null
     }
-    const OrderedCell = ({ data }: ICellRendererParams<ListRow>) => {
+    // owr-s2-3 (P2): "3 pieces" — of the order, or asked by the request.
+    const PiecesCell = ({ data }: ICellRendererParams<ListRow>) => {
       const view = viewOf(data)
-      return view ? (
-        <DoorCell door={view.ordered.door} t={t}>
-          {view.ordered.day ?? '—'}
-        </DoorCell>
-      ) : null
+      return view ? <span className="fw-sheet-plain">{t('list.pieces', { count: view.pieces })}</span> : null
     }
-    const ShippedColumn = ({ data }: ICellRendererParams<ListRow>) => {
+    // owr-s2-3 (P2; prototype portal.js lastNews): the newest line the customer reads — what happened · when; none read yet: "—".
+    const LastNewsCell = ({ data }: ICellRendererParams<ListRow>) => {
       const view = viewOf(data)
       if (!view) return null
-      return 'bar' in view.shipped ? <ShippedCell cell={view.shipped.bar} t={t} /> : <span className="fw-sheet-plain">{view.shipped.asked}</span>
-    }
-    const MessagesCell = ({ data }: ICellRendererParams<ListRow>) => {
-      const view = viewOf(data)
-      return view ? <NewMessagesBubble unread={latest.current.model.unread?.[view.id]} href={view.messages.href} record={view.messages.record} l={l} /> : null
-    }
-    const ValueCell = ({ data }: ICellRendererParams<ListRow>) => {
-      const view = viewOf(data)
-      if (!view) return null
-      return view.value ? door(view, <span className="fw-pgl-num">{view.value.text}</span>) : <span className="fw-ocl-sub">—</span>
+      if (!view.lastNews) return <span className="fw-ocl-sub">—</span>
+      return (
+        <span className="fw-ocl-sub" title={logWords.when(view.lastNews.at)}>
+          {logWords.t(actionWordKeyOf(view.lastNews.action))} · {shortWhenOf(view.lastNews.at, locale)}
+        </span>
+      )
     }
     const column = (colId: string, headerName: string, cellRenderer: ColDef<ListRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }, valueGetter?: (view: ListRowView) => string, more: Partial<ColDef<ListRow>> = {}): ColDef<ListRow> => ({
       colId,
@@ -246,43 +242,18 @@ function List({ model, actions, above }: { model: OrdersListViewModel; actions?:
     const plainHead = { suppressHeaderMenuButton: true }
     const tight = { cellClass: 'fw-pgl-tight', headerClass: 'fw-pgl-tight' }
     const snug = { cellClass: 'fw-pgl-snug', headerClass: 'fw-pgl-snug' }
+    // owr-s2-3 (P2; prototype portal.js portalOrders, the List): the design's six columns — picture · Order · Pieces · Where it is (the
+    // state, its mark, the department bar under them) · Promised · Last news. Order, Where it is and Last news share the room (flex).
     return [
       column('picture', t('col.picture'), PictureCell, fixed(LIST_WIDTHS.picture), undefined, { ...tight, ...plainHead }),
       // The phone card's title is the column's text: the customer's own number, else their PO, else the kind.
-      column('number', t('col.number'), NumberCell, { minWidth: LIST_WIDTHS.number, flex: 0.8 }, (view) => view.number.text),
-      column('whereItIs', t('col.whereItIs'), WhereCell, { minWidth: LIST_WIDTHS.whereItIs, flex: 1.4 }, (view) => view.state.words, snug),
+      column('number', t('col.number'), NumberCell, { minWidth: LIST_WIDTHS.number, flex: 1 }, (view) => view.number.text),
+      column('pieces', t('col.pieces'), PiecesCell, fixed(LIST_WIDTHS.pieces), (view) => String(view.pieces), { ...snug, ...plainHead }),
+      column('whereItIs', t('col.whereItIs'), WhereCell, { minWidth: LIST_WIDTHS.whereItIs, flex: 1.2 }, (view) => view.state.words, snug),
       column('promised', t('col.promised'), PromisedCell, fixed(LIST_WIDTHS.promised), (view) => view.promise.day ?? '', { ...snug, ...plainHead }),
-      ...(fit.ordered ? [column('ordered', t('col.orderedOn'), OrderedCell, fixed(LIST_WIDTHS.ordered), (view) => view.ordered.day ?? '', { ...snug, ...plainHead })] : []),
-      column('shipped', t('col.shipped'), ShippedColumn, fixed(LIST_WIDTHS.shipped), (view) => ('bar' in view.shipped ? cells.sheet('shippedOf', { shipped: view.shipped.bar.shipped, units: view.shipped.bar.units }) : view.shipped.asked)),
-      // B-TH-230 (Z10): New messages as the bubble "2" — the person's own; its door the record's conversation. The header: the mark.
-      ...(model.unread
-        ? [
-            column('newMessages', l('column'), MessagesCell, fixed(LIST_WIDTHS.newMessages), undefined, {
-              ...tight,
-              ...plainHead,
-              headerTooltip: l('columnHint'),
-              headerComponentParams: { innerHeaderComponent: MessagesHeader },
-              valueGetter: ({ data }: { data?: ListRow }) => unreadValue(data ? latest.current.model.unread?.[data.id] : undefined),
-            }),
-          ]
-        : []),
-      ...(seesPrices ? [column('value', t('col.value'), ValueCell, fixed(LIST_WIDTHS.value), (view) => view.value?.text ?? '', { cellClass: 'fw-pgl-right', headerClass: 'fw-pgl-right' })] : []),
-      // B-TH-246 (Owner decision 13, D8): the columns the office ticked for this customer, read-only, each a door to the order; they join
-      // one at a time while the room holds them (the rest are in Download (Excel) and on the order page).
-      ...portal.slice(0, fit.portal).map((entry): ColDef<ListRow> => {
-        const text = (data?: ListRow) => (data?.kind === 'order' ? portalCellText(entry, data.order.values?.[entry.columnId], locale, { yes: t('sheet.yes'), no: t('sheet.no'), day: words.day }) : null)
-        const Cell = ({ data }: ICellRendererParams<ListRow>) => {
-          const view = viewOf(data)
-          if (!view) return null
-          const said = text(data)
-          return said === null ? <span className="fw-ocl-sub">—</span> : door(view, said)
-        }
-        // pg-fx3 (walk W-04): its head wraps to two lines (the Work tab's wrapHeads), never cut; its tip names the column, then the hint.
-        const label = portalColumnLabel(entry, locale)
-        return { ...column(entry.columnId, label, Cell, fixed(LIST_WIDTHS.portal)), wrapHeaderText: true, headerClass: 'fw-pgl-hwrap', headerTooltip: `${label} · ${t('sheet.columnHint')}`, valueGetter: ({ data }: { data?: ListRow }) => text(data) ?? '' }
-      }),
+      column('lastNews', t('col.lastNews'), LastNewsCell, { minWidth: LIST_WIDTHS.lastNews, flex: 1.2 }, (view) => view.lastNews?.action ?? '', plainHead),
     ]
-  }, [t, l, ts, cells, locale, words, seesPrices, model.unread ? 1 : 0, read?.columns, fit.ordered, fit.portal])
+  }, [t, ts, logWords, locale, departments])
 
   // The phone (D3): the shared Work card — the number (a door) and the bubble on top; the picture at the left (orders only); the PO or
   // the request's subject; the chips; Promised (+ "was …") and the pieces.
@@ -370,7 +341,7 @@ function List({ model, actions, above }: { model: OrdersListViewModel; actions?:
   const shownCount = total !== null && rows && model.state !== 'error' ? (rows.length < total ? t('list.countOf', { shown: rows.length, count: total }) : t('list.count', { count: total })) : ''
 
   return (
-    <div className="fw-pord fw-pgl" ref={room.ref}>
+    <div className="fw-pord fw-pgl">
       {/* pg-fx3 (walk W-03): no connection is said ONCE — by the portal shell's own banner; the list keeps its rows and holds Show more. */}
       <GroupsBand
         model={{ face: 'customer', groups: band.groups, total: band.total, needsYou: band.needsYou, shown: band.shown, state: band.state, ...(model.windowOpen ? { windowOpen: true } : {}) }}

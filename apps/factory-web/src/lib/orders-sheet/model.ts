@@ -26,6 +26,11 @@ export interface SheetChip {
   words: string
   door: { kind: 'page' | 'window'; target: string } | null
   hint?: string
+  /**
+   * owr-s2-3 (P15, additive; prototype sheet.js newsChips "Remake of …" violet, "Designer helps" pink): a colour of the DS group tones the
+   * five pill tones do not have — the chip is then drawn in it (the prototype's `flag t-<tone>`). Absent: the pill in its `tone`.
+   */
+  hue?: SheetTabTone
 }
 
 /** The customer's open ask on a line: drawn amber beside the official value. */
@@ -129,7 +134,11 @@ export interface OrdersSheetProps {
   onCommit(commit: SheetCommit): Promise<SheetCommitAnswer>
   onOpen(target: string): void
   onNewOrder?(seed: { column: SheetColumnId; value: string; customerId?: string }): Promise<void>
-  bulk: ReadonlyArray<{ id: string; words: string; icon: string; primary?: boolean; run(keys: readonly string[]): void }>
+  /**
+   * The bulk acts on the selected orders. owr-s2-3 (walk 33; prototype sheet.js sheetBulk, additive): `countOf` — how many of the
+   * selected ones the act takes: its words then say it ("Send the drafts · 2…") and with none it holds, saying why.
+   */
+  bulk: ReadonlyArray<{ id: string; words: string; icon: string; primary?: boolean; run(keys: readonly string[]): void; countOf?(keys: readonly string[]): number; ellipsis?: boolean }>
   live?: { lastChange: string | null; flashKeys: readonly string[] }
   loading: boolean
   error: string | null
@@ -144,6 +153,11 @@ export interface OrdersSheetProps {
   filtersEnd?: ReactNode
   /** Columns of the door's own after Details: each P row's cell is its value, a door to the order (`open:<orderKey>`). */
   extraColumns?: ReadonlyArray<SheetExtraColumn>
+  /**
+   * owr-s2-3 (P12; prototype sheet.js `sheetNewFocus`, additive): each time this number grows, the "New order" row's first cell a
+   * person types in takes the cursor and opens for typing (the toolbar's "+ New row"). Absent or 0: nothing.
+   */
+  newRowFocus?: number
 }
 
 /** owb-of-lm1: a tab count chip's tone (the DS group tones, lib/department's tone classes). */

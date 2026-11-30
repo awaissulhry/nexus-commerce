@@ -33,32 +33,29 @@ export function DraftsBar({ model, actions }: { model: DraftsBarModel; actions?:
   if (model.drafts.length === 0) return null
   const name = (title: string | null) => title ?? t('ordersSheet.noSubject')
   const askingOne = asking ? model.drafts.find((draft) => draft.id === asking) : undefined
+  // owr-s2-3 (walk 35; prototype portal.js draftsBar `.draftsbar.ask`): the question replaces the bar itself — the bin's words, Cancel,
+  // Delete — in the same box (the warning's colours), never a banner somewhere else.
   if (askingOne) {
     return (
-      <Banner
-        tone="warning"
-        icon={<Trash2 size={16} aria-hidden />}
-        title={t('ordersSheet.deleteOne', { title: name(askingOne.title) })}
-        action={
-          <span className="fw-pos-acts">
-            <Button size="sm" onClick={() => setAsking(null)}>
-              {t('ordersSheet.cancel')}
-            </Button>
-            <Button
-              size="sm"
-              variant="danger"
-              heldReason={model.deleteHeld}
-              onClick={() => {
-                const ids = [askingOne.id]
-                setAsking(null)
-                actions?.onDelete?.(ids)
-              }}
-            >
-              <Trash2 size={14} aria-hidden /> {t('ordersSheet.delete')}
-            </Button>
-          </span>
-        }
-      />
+      <div className="fw-pos-drafts is-ask" role="group" aria-label={t('ordersSheet.deleteOne', { title: name(askingOne.title) })}>
+        <Trash2 size={16} aria-hidden />
+        <strong className="fw-pos-drafts-q">{t('ordersSheet.deleteOne', { title: name(askingOne.title) })}</strong>
+        <Button size="sm" onClick={() => setAsking(null)}>
+          {t('ordersSheet.cancel')}
+        </Button>
+        <Button
+          size="sm"
+          variant="danger"
+          heldReason={model.deleteHeld}
+          onClick={() => {
+            const ids = [askingOne.id]
+            setAsking(null)
+            actions?.onDelete?.(ids)
+          }}
+        >
+          <Trash2 size={14} aria-hidden /> {t('ordersSheet.delete')}
+        </Button>
+      </div>
     )
   }
   return (
