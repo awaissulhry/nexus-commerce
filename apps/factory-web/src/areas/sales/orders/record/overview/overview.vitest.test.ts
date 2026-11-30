@@ -1497,7 +1497,11 @@ describe('F-CO-K1: the Overview is drawn by the shared overview kit — the same
     expect(where).toContain('<Headline sentence={loading ? null : sentence} quiet={quiet} />')
     // owb-of-lm2 (LOOK MATCH, pin moved): a bare title still, plus the card's mark on the real page (the flow's reads).
     expect(read('../view/overview/LinkedCard.tsx')).toContain("<OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const")
-    expect(read('../view/overview/FactsCard.tsx')).toContain("<OverviewCard title={t('overview.facts.title')} {...(model.flow ? { icon: <FileText aria-hidden />, tone: 'slate' as const }")
+    // owr-s2-16 (pin moved; look round 2 S2-12): on the real page Order facts' head is the design's (its mark, Restrict, the band's former
+    // doors, its ⓘ); a design case keeps the bare title.
+    const facts = read('../view/overview/FactsCard.tsx')
+    expect(facts).toContain("<OverviewCard\n        title={t('overview.facts.title')}\n        icon={<FileText aria-hidden />}\n        tone=\"slate\"")
+    expect(facts).toContain("return <OverviewCard title={t('overview.facts.title')}>{today}</OverviewCard>")
   })
 
   it('the source: PartState is the order\'s adapter over the kit\'s CardState — it translates the problem\'s key, the kit says the rest', () => {

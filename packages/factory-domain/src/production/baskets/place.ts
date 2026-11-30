@@ -1,4 +1,5 @@
 import { standingKey, type ScanFact } from '../scans/rules'
+import type { MoveReason } from './moves'
 import { scannedSteps, type RouteOperation } from './route'
 
 /**
@@ -29,6 +30,8 @@ export interface MoveFact {
   /** UNDO: the move it undoes. */
   readonly undoesId: string | null
   readonly serverTime: Date
+  /** BACK: why it went back (owr-s5-13 reads REDO: redoMoveOf); absent: not read here; null: no reason. */
+  readonly reason?: MoveReason | null | undefined
 }
 
 export interface BasketPlace {
@@ -67,4 +70,48 @@ export function basketPlace(route: readonly RouteOperation[], standing: Readonly
     return !report || report.serverTime.getTime() <= after
   })
   return { operationId: open?.id ?? null, how: 'MOVE' }
+}
+
+// ---- owr-s5-13: "Work again" opens the steps it went back over ------------------------------------------------------------------
+
+/**
+ * owr-s5-13 (look row W-93, design walk 93; the Owner's yes of 2026-11-30: "After Work again, the step may start again. The worker taps
+ * Start, then Done … Moved by mistake stays blocked") — the REDO move that opens steps for a new round: the newest BACK move that counts
+ * (not an UNDO, not undone by one), when its reason is REDO. A later BACK for another reason (Moved by mistake, Other), and the Undo of
+ * the REDO move, close them again: null. The database holds the same rule (…_production_redo_start_guards,
+ * factory_operation_scan_timing_check). The round's second Dones are FORWARD moves, so the round goes on over every step it went back
+ * over.
+ */
+export function redoMoveOf<Move extends MoveFact>(moves: readonly Move[]): Move | null {
+  const back = effectiveMoves(moves)
+    .filter((move) => move.kind === 'BACK')
+    .at(-1)
+  return back !== undefined && back.reason === 'REDO' ? back : null
+}
+
+/**
+ * Whether the REDO move reopens a standing report of `operationId` for a new round: it went back to this step or an earlier one (by the
+ * work order's operation seq, as the database compares them) and the report is not newer than the move (basketPlace's rule: a report at
+ * the move's moment is older).
+ */
+export function reopenedByRedo(operations: readonly Pick<RouteOperation, 'id' | 'seq'>[], redo: MoveFact | null, operationId: string, report: Pick<ScanFact, 'serverTime'>): boolean {
+  if (redo === null || redo.toOperationId === null) return false
+  const back = operations.find((operation) => operation.id === redo.toOperationId)
+  const here = operations.find((operation) => operation.id === operationId)
+  return back !== undefined && here !== undefined && back.seq <= here.seq && report.serverTime.getTime() <= redo.serverTime.getTime()
+}
+
+/**
+ * The standing reports a START is judged on (owr-s5-13; the terminal's START, apps/factory-api terminal/timing.ts): the bundle's
+ * standing reports without the ones its REDO move reopened. With no REDO move: the same reports (today's answers).
+ */
+export function standingForStart<Fact extends Pick<ScanFact, 'bundleId' | 'workOrderOperationId' | 'serverTime'>>(
+  operations: readonly Pick<RouteOperation, 'id' | 'seq'>[],
+  standing: ReadonlyMap<string, Fact>,
+  bundleId: string,
+  moves: readonly MoveFact[],
+): Map<string, Fact> {
+  const redo = redoMoveOf(moves)
+  if (redo === null) return new Map(standing)
+  return new Map([...standing].filter(([, fact]) => !(fact.bundleId === bundleId && reopenedByRedo(operations, redo, fact.workOrderOperationId, fact))))
 }

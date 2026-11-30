@@ -73,10 +73,11 @@ describe('owr-s2-4 step 2 (O9): the six facts first, today\'s rows under "More f
   it('the pieces are the lines\' pieces; a charge line is not a piece', () => {
     expect(orderPiecesOf({ lines: [{ quantity: 8 }, { quantity: 4 }, { quantity: 1, feeKind: 'DEVELOPMENT' }] })).toBe(12)
   })
-  it('the card: Order · Customer · Pieces · Material · Delivery, then On the floor, then ONE More facts fold with today\'s rows', () => {
+  it('the card: Order · Customer · Pieces · Material · Delivery · On the floor (the design\'s two columns), then ONE More facts fold with today\'s rows', () => {
     const card = read('./FactsCard.tsx')
     const flow = card.slice(card.indexOf('if (model.flow) {'))
-    const order = ["f('owr.facts.order')", "f('owr.facts.customer')", "f('lm.facts.pieces')", "f('owr.facts.material')", "f('owr.facts.delivery')", '<FloorFact ', "<Disclosure className=\"fw-flow-morefacts\" summary={f('owr.facts.more')}>"].map((part) => flow.indexOf(part))
+    // owr-s2-16 (pin moved): On the floor is the sixth fact of the design's kv grid (its door is the head's Restrict on the floor).
+    const order = ['<dl className="fw-flow-kv">', "f('owr.facts.order')", "f('owr.facts.customer')", "f('lm.facts.pieces')", "f('owr.facts.material')", "f('owr.facts.delivery')", "f('floor.label')", "<Disclosure className=\"fw-flow-morefacts\" summary={f('owr.facts.more')}>"].map((part) => flow.indexOf(part))
     expect(order.every((at) => at > -1)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(flow).toContain('{today}')
@@ -148,7 +149,7 @@ describe('owr-s2-4 step 1 (O7): the mockup viewer (prototype ui.js mockViewer)',
     expect(viewer).toContain('atPiece={page.salesOrderLineId}')
     expect(read('./WhereCard.tsx')).toContain('mockup={/* owr-s2-4 step 1 (O7)')
     expect(read('./FlowParts.tsx')).toContain('{mockup ?? <MockupViewer orderId={orderId} number={number} read={read} source={source} />}')
-    for (const key of ['owr.mock.openBig', 'owr.mock.openBigShort', 'owr.mock.page', 'owr.mock.a4', 'owr.mock.mm', 'owr.mock.of', 'owr.mock.code', 'owr.mock.placedBy', 'owr.mock.usual', 'owr.mock.place', 'owr.mock.strip', 'owr.mock.thumb', 'owr.mock.close', 'owr.mock.drawing', 'owr.mock.failed', 'owr.mock.region.TOP_RIGHT', 'owr.mock.region.BOTTOM_LEFT']) has(key)
+    for (const key of ['owr.mock.openBig', 'owr.mock.openBigShort', 'owr.mock.page', 'owr.mock.a4', 'owr.mock.mm', 'owr.mock.of', 'owr.mock.code', 'owr.mock.placedBy', 'owr.mock.usual', 'owr.mock.place', 'owr.mock.strip', 'owr.mock.thumb', 'owr.mock.bigSub', 'owr.mock.whole', 'owr.mock.download', 'owr.mock.drawing', 'owr.mock.failed', 'owr.mock.region.TOP_RIGHT', 'owr.mock.region.BOTTOM_LEFT']) has(key)
   })
 })
 
@@ -160,6 +161,8 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
     expect(nowSentenceOf({ status: 'PENDING_APPROVAL', baskets: null, next: null })).toEqual({ kind: 'before' })
     expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: null, next: null })).toEqual({ kind: 'none' })
     expect(nowSentenceOf({ status: 'CONFIRMED', baskets: [], next: null })).toEqual({ kind: 'noBasket' })
+    // owr-s2-16 (pin added to the design's rule, rec.js:440): an order in production with no basket says the same sentence.
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [], next: null })).toEqual({ kind: 'noBasket' })
     expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', null, 6)], next: null })).toEqual({ kind: 'allReady' })
     expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', stitching, 4), basket('B-2', cutting, 1)], next: 'SEWING' })).toEqual({ kind: 'lead', dept: 'Cutting', next: 'SEWING' })
   })
@@ -186,7 +189,7 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
     const css = read('../production/flow-production.css')
     expect(css).toContain('.fw-pt-col { container: ptcol / inline-size; }')
     expect(css).toContain('.fw-pt-cols .fw-pt-steps-hd { display: none; }')
-    for (const key of ['owr.now.before', 'owr.now.noBasket', 'owr.now.allReady', 'owr.now.lead', 'owr.now.leadOnly', 'owr.now.passed', 'owr.now.ready', 'owr.now.onIt', 'owr.now.ask', 'owr.baskets.title', 'owr.baskets.basket', 'owr.baskets.piece', 'owr.baskets.where', 'owr.baskets.howFar', 'owr.baskets.worker', 'owr.baskets.open', 'owr.baskets.stepOf', 'owr.baskets.allDone_one', 'owr.baskets.allDone_other', 'owr.baskets.before', 'owr.baskets.none_one', 'owr.baskets.none_other', 'owr.baskets.late_one', 'owr.baskets.late_other']) has(key)
+    for (const key of ['owr.now.before', 'owr.now.noBasket', 'owr.now.allReady', 'owr.now.lead', 'owr.now.leadOnly', 'owr.now.passed', 'owr.now.readyWord', 'owr.now.of', 'owr.now.onIt', 'owr.now.ask', 'owr.baskets.title', 'owr.baskets.basket', 'owr.baskets.piece', 'owr.baskets.where', 'owr.baskets.howFar', 'owr.baskets.worker', 'owr.baskets.open', 'owr.baskets.stepOf', 'owr.baskets.allDone_one', 'owr.baskets.allDone_other', 'owr.baskets.before', 'owr.baskets.none_one', 'owr.baskets.none_other', 'owr.baskets.late_one', 'owr.baskets.late_other']) has(key)
   })
 })
 
@@ -203,11 +206,19 @@ describe('owr-s2-4 step 4 (M-46): the design\'s "Change the promise" window (pro
     expect(dialogs).toContain('<div className="fw-promise-two">')
     expect(dialogs).toContain("<Check size={14} aria-hidden /> {model.busy ? t('common.working') : f('owr.promise.save')}")
     expect(read('../promise-window.css')).toContain('.nds-modal.md.fw-promise-win { width: min(520px,')
-    // the office note goes (neither the law nor the order log needs it); the reason stays the curated list (the customer reads it)
+    // owr-s2-16 (pins moved; BASE look B-10c, prototype rec.js:483): "Why (if you want)" is the design's text field — the office's own
+    // note (the customer reads the server's automatic words, never it: no reason code is sent); the head is the shared window title.
     const flow = dialogs.slice(dialogs.indexOf('if (model.flow) {'), dialogs.indexOf("    <Frame title={t('promise.title'"))
-    expect(flow).not.toContain("t('promise.note')")
-    expect(flow).toContain('promiseReasonChoices(locale, (key) => t(key))')
-    for (const key of ['owr.promise.door', 'owr.promise.title', 'owr.promise.sub', 'owr.promise.notSet', 'owr.promise.date', 'owr.promise.why', 'owr.promise.whyNone', 'owr.promise.sees', 'owr.promise.save']) has(key)
+    expect(flow).not.toContain('promiseReasonChoices(')
+    expect(flow).toContain("<Input value={note} maxLength={PROMISE_WHY_MAX} placeholder={f('owr.promise.whyPh')}")
+    expect(dialogs).toContain("else actions?.onPromise?.({ date, reasonCode: null, note: note.trim(), lineIds: scope === 'lines' ? lineIds : null })")
+    expect(flow).toContain('icon={CalendarDays}')
+    expect(flow).toContain('tone="emerald"')
+    expect(flow).not.toContain('fw-promise-tile')
+    // the window opens calm: no red line before a date is typed or Save is pressed, the main button solid
+    expect(flow).toContain("error={touched && problems.date ? t(problems.date) : undefined}")
+    expect(flow).toContain("heldReason={model.busy ? t('held.busy') : null} onClick={flowGo}")
+    for (const key of ['owr.promise.door', 'owr.promise.title', 'owr.promise.sub', 'owr.promise.notSet', 'owr.promise.date', 'owr.promise.why', 'owr.promise.whyPh', 'owr.promise.sees', 'owr.promise.save']) has(key)
   })
 })
 
@@ -283,13 +294,21 @@ describe('owr-s2-4 step 5 (O16, D11): a designer not on the order reads "This or
   it('the order page and the draft page say it; no number, no customer, no field of the order is drawn', () => {
     expect(read('../../OrderRecord.tsx')).toContain("setOrder({ status: 'forbidden', ...(withSalesOf(error) ? { withSales: true } : {}) })")
     const page = read('../OrderRecordView.tsx')
-    expect(page).toContain("loaded.status === 'forbidden' && loaded.withSales ? withSalesWords('owr.withSales.title')")
+    // owr-s2-16 (pin moved; look round 2 S2-18, prototype office.js:109): the design's page — the band "‹ Design desk · With sales" with no
+    // ⋯, the lock in a blue circle, the two lines, no second way back.
+    expect(page).toContain("const withSales = loaded.status === 'forbidden' && loaded.withSales")
+    expect(page).toContain("{ back: <Link href={`${model.prefix}/home/design-desk`}>{withSalesWords('back.designDesk')}</Link>, title: withSalesWords('owr.withSales.head'), design: true, noMore: true }")
+    expect(page).toContain("<p className=\"fw-so-withsales-t\">{withSalesWords('owr.withSales.title')}</p>")
+    expect(page).toContain('<Lock size={22} />')
+    const withSalesBranch = page.slice(page.indexOf(') : withSales ? ('), page.indexOf('<EmptyState'))
+    expect(withSalesBranch).not.toContain('backToList')
+    expect(read('../../../orders.css')).toContain('.fw-so-withsales-i { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: var(--nds-primary-soft); color: var(--nds-primary); }')
     const draft = read('../../../draft/view/OfficeDraftView.tsx')
     const branch = draft.slice(draft.indexOf("if (model.load === 'withSales') {"), draft.indexOf("if (model.load === 'missing'"))
     expect(branch).toContain("title={f('owr.withSales.title')}")
     expect(branch).not.toMatch(/record\.request|model\.customer|\bnumber\b/)
     expect(read('../../../draft/OfficeDraftPage.tsx')).toContain("setLoad(withSalesOf(error) ? 'withSales' : kindOf(error) === 'not_found' ? 'missing' : 'error')")
-    for (const key of ['owr.withSales.title', 'owr.withSales.body']) has(key)
+    for (const key of ['owr.withSales.title', 'owr.withSales.body', 'owr.withSales.head']) has(key)
   })
 })
 
