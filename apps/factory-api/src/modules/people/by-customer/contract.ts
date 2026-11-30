@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { EXTRA_RIGHTS } from '@nexus/factory-domain/people/by-customer/rules'
+import { CUSTOMER_WORK, EXTRA_RIGHTS } from '@nexus/factory-domain/people/by-customer/rules'
 
 /**
  * owb-of2 step 3 (order workflow, plan.md § 5f "People by customer", § 5h "Give to every customer" / "Take out for every customer…";
@@ -13,7 +13,8 @@ const givenRow = output({ partyId: id(), userId: id(), since: instant(), byName:
 export const peopleByCustomerContract = defineContract({
   response: {
     200: output({
-      people: z.array(output({ userId: id(), name: z.string(), roleWords: z.string(), extra })),
+      /** owr-s2-10 (M-20): only the people whose work serves customers (`kind` SALES / DESIGNER), and anyone given already (`kind` null). */
+      people: z.array(output({ userId: id(), name: z.string(), roleWords: z.string(), extra, kind: z.enum(CUSTOMER_WORK).nullable() })),
       customers: z.array(output({ partyId: id(), code: z.string(), name: z.string() })),
       given: z.array(givenRow),
       may: output({ write: z.boolean() }),

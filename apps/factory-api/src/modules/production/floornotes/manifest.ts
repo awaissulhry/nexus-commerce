@@ -32,4 +32,6 @@ export const manifest = defineManifest({
   'POST /floor/chat/:key/files': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /floor/chat/:key/files/:fileId/complete': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   // ── end owr-s5-1 ──
+  // owr-s5-7 step 3: search across the floor chats the device may read (the same gate and walls as the list), or in one.
+  'GET /floor/chat/search': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
 })

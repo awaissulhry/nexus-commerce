@@ -1,10 +1,10 @@
 import { COPY_PARTS, COPYABLE_PARTS, type CopyablePart, type CopyPart } from '@nexus/factory-domain/product/styles/copy'
-import type { DuplicatedView, DuplicateInput, DuplicateOfferView, StyleRow } from '../api'
+import type { DuplicatedView, DuplicateInput, DuplicateOfferView } from '../api'
 import type { StyleAbilities, Words } from '../model'
 
 /**
- * Duplicate style (W2a, PRD-011; design products.styles pop:styles.duplicate, and "Start from: Copy of a style" in New
- * style), pure: what the dialog offers, holds and sends. The API decides what a copy can take (`GET …/duplicate`: each
+ * Duplicate style (W2a, PRD-011; design products.styles pop:styles.duplicate: a product's ⋯ › Duplicate), pure: what the dialog
+ * offers, holds and sends (owb-pd-wf1, walk O11: "A new product" has no "start from" foot, so a copy always has its source). The API decides what a copy can take (`GET …/duplicate`: each
  * part available or why not) and makes it (`POST …/duplicate`); its reasons and notes are English sentences for logs,
  * so this file says them in the app's words (`partWords`, `noteWords`) — a sentence it does not know gets a plain word
  * of ours, never the API's text.
@@ -28,17 +28,9 @@ export interface DuplicateDraft {
   generateSkus: boolean
 }
 
-export interface SourcePick {
-  query: string
-  results: StyleRow[] | null
-  problem: string | null
-}
-
 export interface DuplicateModel {
-  /** The style copied; null while the person picks it (New style › Start from: Copy of a style). */
-  source: { id: string; code: string; name: string } | null
-  /** The style search of the picker (only while `source` is null). */
-  pick: SourcePick | null
+  /** The style copied (the product whose ⋯ › Duplicate was pressed). */
+  source: { id: string; code: string; name: string }
   offer: OfferState | null
   draft: DuplicateDraft
   busy: boolean
@@ -131,7 +123,6 @@ export function noteWords(note: string): Words {
 /** Why Duplicate is held (a message key and params), or null when the copy may be asked for. */
 export function duplicateHeld(model: Pick<DuplicateModel, 'source' | 'offer' | 'draft' | 'busy'>, can: Pick<StyleAbilities, 'manage'>): Words | null {
   if (!can.manage) return { key: 'held.noManage' }
-  if (!model.source) return { key: 'duplicate.held.source' }
   if (!model.offer || model.offer.status === 'loading') return { key: 'duplicate.held.reading' }
   if (model.offer.status === 'error') return { key: 'duplicate.held.offer' }
   const code = model.draft.code.trim().toUpperCase()

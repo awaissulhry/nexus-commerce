@@ -37,3 +37,24 @@ export function extraRightsOf(roles: readonly { readonly roleKey: string }[]): E
   const held = new Set(roles.map((role) => extraRightOf(role.roleKey)).filter((right): right is ExtraRight => right !== null))
   return EXTRA_RIGHTS.filter((right) => held.has(right))
 }
+
+// ---- owr-s2-10 (M-20; prototype core.js OFFICE_STAFF + chat.js peoplePage): who the page lists, and the ONE extra right of each ------
+
+/** The office work that serves customers (the design's OFFICE_STAFF: sales and the factory designers); floor people are never here. */
+export const CUSTOMER_WORK = ['SALES', 'DESIGNER'] as const
+export type CustomerWork = (typeof CUSTOMER_WORK)[number]
+
+/** The role templates of that work (factory-domain auth/roles/templates.ts keys). */
+export const WORK_ROLE: Readonly<Record<CustomerWork, string>> = Object.freeze({ SALES: 'sales', DESIGNER: 'designer' })
+
+/** The customer work a person does by its live roles (sales first), or null: not a role that serves customers. */
+export function customerWorkOf(roles: readonly { readonly roleKey: string }[]): CustomerWork | null {
+  const keys = new Set(roles.map((role) => role.roleKey))
+  return CUSTOMER_WORK.find((work) => keys.has(WORK_ROLE[work])) ?? null
+}
+
+/**
+ * The ONE extra right the design offers each work (chat.js peoplePage): a designer "Allow production" — sees and manages production
+ * AND prints and starts the work (the design's one yes holds both rights); sales "May pack and send shipments".
+ */
+export const RIGHTS_OF_WORK: Readonly<Record<CustomerWork, readonly ExtraRight[]>> = Object.freeze({ DESIGNER: ['ALLOW_PRODUCTION', 'PRINT_AND_START'], SALES: ['PACK_AND_SEND'] })
