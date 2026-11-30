@@ -557,7 +557,6 @@
       "title": "Qualità e foto",
       "label": "Qualità di questo ordine",
       "failed": "Impossibile caricare la qualità di questo ordine",
-      "none": "Su questo ordine il controllo qualità non ha ancora verificato nulla.",
       "released": {
         "title": "Rilasciati dal controllo qualità",
         "label": "Capi rilasciati dal controllo qualità, per riga",
@@ -611,8 +610,6 @@
       },
       "photos": {
         "title": "Foto",
-        "sharedOn": "Condivisa il {date}",
-        "view": "Aprite",
         "count": "{n} di {count}",
         "previous": "Foto precedente",
         "next": "Foto successiva",
@@ -1062,7 +1059,10 @@
       "noPrices": "I prezzi non fanno parte del vostro accesso."
     },
     "quality": {
-      "info": "Foto e controlli che la fabbrica condivide con voi per questo ordine."
+      "info": "Foto e controlli che la fabbrica condivide con voi per questo ordine.",
+      "noPhoto": "Ancora nessuna foto. La fabbrica manda le foto qui.",
+      "more": "Altro sulla qualità",
+      "open": "Aprite la foto {name} del {date}"
     },
     "help": {
       "title": "Vi serve aiuto con la grafica?",

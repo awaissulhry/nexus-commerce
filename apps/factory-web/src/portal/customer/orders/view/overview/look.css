@@ -532,3 +532,25 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* owr-s2-6 (walk 87; design `pf-grid`): the photos the factory sent, as tiles in a grid — each its day; a press opens it big. */
+.fw-pord-photogrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-pord-phototile {
+  display: grid;
+  place-items: center;
+  gap: var(--nds-space-4);
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-3);
+}

@@ -557,7 +557,6 @@
       "title": "Quality and photos",
       "label": "Quality of this order",
       "failed": "Could not load the quality of this order",
-      "none": "Nothing on this order has been checked by quality yet.",
       "released": {
         "title": "Released by quality",
         "label": "Pieces released by quality, per line",
@@ -611,8 +610,6 @@
       },
       "photos": {
         "title": "Photos",
-        "sharedOn": "Shared on {date}",
-        "view": "View",
         "count": "{n} of {count}",
         "previous": "Previous photo",
         "next": "Next photo",
@@ -1062,7 +1059,10 @@
       "noPrices": "Prices are not part of your access."
     },
     "quality": {
-      "info": "Photos and checks that the factory shares with you for this order."
+      "info": "Photos and checks that the factory shares with you for this order.",
+      "noPhoto": "No photo yet. The factory sends photos here.",
+      "more": "More about quality",
+      "open": "Open the photo {name} of {date}"
     },
     "help": {
       "title": "Need help with the graphics?",
