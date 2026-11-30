@@ -13,6 +13,7 @@ import type { WorkOrderSubstituteActions, WorkOrderSubstituteModel } from '../ma
 import type { SpecActions, SpecModel } from '../spec/model'
 // B-W2b-424: Close work order (planned against actual, a reason, Undo; Reopen) and the variance at close.
 import type { CloseActions, CloseModel } from '../close/use-close'
+import type { ReadPictures } from '../../../../lib/record-picture/cache' // owr-b-12 (12.4): the band's picture
 import type { VarianceModel } from '../labour/variance/model'
 // B-TH-265: the work order on RecordFrame — "Order files (n)" and the orders' threads beside the work order's own notes.
 import type { OrderFilesActions, OrderFilesModel, OrderThreadChoice } from './order-files/model'
@@ -194,6 +195,8 @@ export interface WorkOrderRecordActions {
   supervisor?: AssignSupervisorActions & { readonly onOpen?: () => void }
   /** F-PR-22: Ask the supervisor (this work order, or its sales orders) and THE note dialog's actions. */
   note?: NoteDialogActions & { readonly onOpen?: () => void }
+  /** owr-b-12 (12.4): the band's picture — the work order's style through the shared part's walled batch read (F-SA-283, as the list). */
+  readPictures?: ReadPictures | null
   // ---- F-PR-06 ----
   cut?: CutPartsActions
   // ---- end F-PR-06

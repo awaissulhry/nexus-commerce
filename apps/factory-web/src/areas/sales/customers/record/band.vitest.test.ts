@@ -116,12 +116,12 @@ describe('owr-b-5a sample band 1 — the ONE status: On hold / Active', () => {
     expect(held).not.toContain('class="fw-rcf-primary"')
     expect(textOf(held)).not.toContain('New order')
     expect(VIEW).toContain("party.status === 'ACTIVE' && onHold === true ? null : party.status === 'ACTIVE' ? (")
-    expect(held).toContain('class="nds-pill danger"')
+    expect(held).toContain('class="nds-pill danger fw-cub-chip is-red"') // owr-b-12 (12.2, pin moved): the design's red flag with its rule
     expect(textOf(held)).toContain('On hold')
     expect(textOf(held)).not.toContain('Active')
     expect(textOf(bandOf(page('overview', { onHold: true, locale: 'it' }).html))).toContain('In blocco')
     const active = bandOf(page('overview', { onHold: false }).html)
-    expect(active).toContain('class="nds-pill success"')
+    expect(active).toContain('class="nds-pill success fw-cub-chip is-emerald"') // owr-b-12 (12.2, pin moved): emerald, not the DS blue
     expect(textOf(active)).toContain('New order')
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].parties!['customers.band.onHold'], locale).toBeTruthy()
   })
@@ -164,7 +164,8 @@ describe('owr-b-5a sample band 1 — the need chips after the status (the base l
     expect(at.every((index) => index >= 0), at.join(',')).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(band.match(/class="nds-pill /g)).toHaveLength(1) // still ONE status: the chips are tags
-    for (const tone of ['info', 'warning', 'danger']) expect(band).toContain(`class="nds-tag ${tone}"`)
+    // owr-b-12 (12.2, pin moved): each tag in the design's tone with its rule (rec.js:171 needChips: blue · yellow · red)
+    for (const [tone, flag] of [['info', 'blue'], ['warning', 'yellow'], ['danger', 'red']] as const) expect(band).toContain(`class="nds-tag ${tone} fw-cub-chip is-${flag}"`)
     expect(textOf(bandOf(page('band-needs', { locale: 'it' }).html))).toContain('2 da confermare')
     for (const locale of ['en', 'it'] as const) for (const key of ['toConfirm', 'asks_one', 'asks_other', 'late']) expect(CATALOGUE[locale].parties![`customers.band.need.${key}`], `${locale} ${key}`).toBeTruthy()
     // Nothing waits: no chip, no meta (the status alone).
@@ -198,5 +199,30 @@ describe('owr-b-5a sample band 1 — nothing lost: every act of today\'s band in
     expect(VIEW).toContain('<Button size="sm" variant="primary" onClick={onNewOrder}>')
     expect(VIEW).toContain("{ id: 'projects', label: t('record.projects', { count: model.projects.open }), href: `${model.prefix}/products/projects?party=${id}&view=all` }")
     expect(linesOf(bandOf(page('projects-none').html))).not.toContain('projects')
+  })
+})
+
+describe('owr-b-12 (12.2; BASE look B-7) — the band\'s chips as the design\'s flags: the design\'s tone, its 1 px rule', () => {
+  const CSS = readFileSync(new URL('./view/customer-band.css', import.meta.url), 'utf8')
+  it('every chip of the band carries the flag class: Active emerald, On hold red, the need chips blue · yellow · red', () => {
+    const active = bandOf(page('band-needs').html)
+    expect(active.match(/fw-cub-chip is-/g)).toHaveLength(4) // the ONE status + three need chips
+    expect(active).toContain('fw-cub-chip is-emerald')
+    expect(active).not.toContain('class="nds-pill danger') // no red status while active (the red flag there is the late tag)
+    expect(bandOf(page('band-on-hold').html)).toContain('class="nds-pill danger fw-cub-chip is-red"')
+  })
+  it('the CSS: the grid\'s tones (light and dark from the tokens), an inset 1 px rule, above the DS tone rules (three classes)', () => {
+    expect(CSS).toContain('.nds-pill.fw-cub-chip:is(.is-emerald, .is-red, .is-blue, .is-yellow, .is-slate),')
+    expect(CSS).toContain('box-shadow: inset 0 0 0 1px var(--fw-cub-chip-rule);')
+    for (const tone of ['emerald', 'red', 'blue', 'yellow', 'slate']) {
+      const rule = CSS.match(new RegExp(`\\.fw-cub-chip\\.is-${tone} \\{([^}]*)\\}`))?.[1] ?? ''
+      for (const part of ['fg', 'bg', 'rule']) expect(rule, `${tone} ${part}`).toContain(`--fw-cub-chip-${part}: var(--nds-grid-tone-${tone}-${part});`)
+    }
+    expect(CSS).not.toMatch(/#[0-9a-f]{3,6}\b/i) // tokens only
+  })
+  it('NOT built (no read on main): the design\'s "N price asked" and "N problem(s)" chips', () => {
+    const parts = readFileSync(new URL('./view/CustomerBandParts.tsx', import.meta.url), 'utf8')
+    expect(parts).not.toContain('priceAsk')
+    expect(parts).not.toContain('problems')
   })
 })

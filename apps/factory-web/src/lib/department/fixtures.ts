@@ -10,7 +10,7 @@ export const designScreen = defineDesignScreen<DepartmentLabModel>({
   title: 'Department parts — chip, route bar, strip (owb-)',
   view: DepartmentLab,
   cases: [
-    { id: 'chips', label: 'The chip of each of the nine, and one with an unknown icon', model: { show: 'chips' }, note: 'Number dot, icon, ONE short name; the long name is the hint. An icon id the map does not know draws a plain dot.' },
+    { id: 'chips', label: 'The chip of each of the nine, and one made later', model: { show: 'chips' }, note: 'owr-s4-6b (the design\'s stageChip): tinted, a SOLID number dot, ONE short name, no icon; the long name is the hint. 7 · 8 · 9 in indigo, brown, lime.' },
     { id: 'bar', label: 'The route bar: not started, at a step, every step done, a short route', model: { show: 'bar' }, note: 'Done: quiet with a check. Now: strong (ring, bold, aria-current). To come: plain.' },
     { id: 'strip', label: 'The strip: six departments, baskets', model: { show: 'strip' }, note: 'Two a row in a narrow room, three + three in a middle one, one row in a wide one.' },
     { id: 'strip-pieces', label: 'The strip: the customer counts pieces', model: { show: 'strip-pieces' } },

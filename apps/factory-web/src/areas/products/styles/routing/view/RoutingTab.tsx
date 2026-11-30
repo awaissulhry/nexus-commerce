@@ -365,9 +365,13 @@ function InstructionsDialog({ step, editable, busy, actions, onClose }: { step: 
       }
     >
       {editable ? (
-        <Field label={t('routing.instructions')} hint={t('routing.instructionsHint')}>
-          <Textarea value={text} rows={4} maxLength={4000} autoFocus onChange={(event) => setText(event.target.value)} />
-        </Field>
+        <>
+          <Field label={t('routing.instructions')} hint={t('routing.instructionsHint')}>
+            <Textarea value={text} rows={4} maxLength={4000} autoFocus onChange={(event) => setText(event.target.value)} />
+          </Field>
+          {/* owr-s4-6b (S5's ask, shared-asks 2026-11-29 23:11; R4 § 6 "needs a photo"): how a line becomes a floor step — ONE hint line. */}
+          <p className="fw-st-hint">{t('routing.instructionsMarks')}</p>
+        </>
       ) : (
         <p>{step.instructions ?? '—'}</p>
       )}
