@@ -9,7 +9,7 @@ import { render } from '../../../../../lib/record-thread/parts/testing'
 import { DEPT_ROWS } from '../../routing/route/fixtures'
 import { deptLooksOf } from '../../routing/route/model'
 import { costingSettings, type CostingSettings, type RateRow } from './api'
-import { deptRatesOf, draftOf, draftProblems, effToday, keeperHeldOf, keeperShown, keeperWrites, leatherPercentsOf, mayChangeRates, percentMore, rateInUse, RATES_RIGHT, ratesHeldOf, settingsInForce, writesOf } from './model'
+import { deptRatesOf, draftOf, draftProblems, effToday, keeperHeldOf, keeperShown, keeperWrites, leatherPercentsOf, mayChangeRates, percentMore, rateInUse, RATES_RIGHT, ratesHeldOf, ratesPressOf, settingsInForce, writesOf } from './model'
 import { RatesWindow, type RatesWindowModel } from './view/RatesWindow'
 
 /**
@@ -72,7 +72,9 @@ describe('what Save sends: only what changed', () => {
     expect(draft).toMatchObject({ eff: '', overhead: '12', oneKeeper: false, reason: '' })
     expect(draftProblems(rows, draft)).toEqual({})
     expect(writesOf(rows, draft, SETTINGS, 'company-1', '2026-11-28')).toEqual([])
-    expect(ratesHeldOf({}, [], false)).toEqual({ key: 'rates.held.same' })
+    // owr-s4-14c (SP-13; prototype cost.js:110, :133): was "held: nothing changed" (a faded button) — now solid; the press closes with words
+    expect(ratesHeldOf({}, [], false)).toBeNull()
+    expect(ratesPressOf({}, [])).toEqual({ kind: 'same' })
   })
 
   it('an own rate is corrected under its version; a department that follows its kind gets its own rate from today', () => {
@@ -97,7 +99,7 @@ describe('what Save sends: only what changed', () => {
     expect(writesOf(rows, { ...draft, overhead: '12.0' }, SETTINGS, 'company-1', '2026-11-28')).toEqual([])
   })
 
-  it('refused fields say why (the prototype\'s limits); Save waits on the first', () => {
+  it('refused fields say why (the prototype\'s limits); a press says the first, the button stays solid', () => {
     const typed = { ...draft, cpm: { ...draft.cpm, 'dept-2': '7', 'dept-4': '' }, eff: '10', overhead: '400', oneKeeper: true, reason: '' }
     const problems = draftProblems(rows, typed)
     // owr-s4-6 (C8): no reason here any more — the switch is on Products › Settings › Costing (keeperHeldOf asks the reason there).
@@ -108,7 +110,10 @@ describe('what Save sends: only what changed', () => {
       eff: { key: 'rates.bad.eff', params: { min: 20, max: 100 } },
       overhead: { key: 'rates.bad.overhead', params: { max: 300 } },
     })
-    expect(ratesHeldOf(problems, [], false)).toEqual({ key: 'rates.bad.cpm', params: { max: 5 } })
+    // owr-s4-14c (SP-13; prototype cost.js:131 sayBad): was "Save waits on the first" — the button stays solid; the press says the first
+    expect(ratesHeldOf(problems, [], false)).toBeNull()
+    expect(ratesHeldOf(problems, [], true)).toEqual({ key: 'rates.held.busy' })
+    expect(ratesPressOf(problems, [])).toEqual({ kind: 'refused', words: { key: 'rates.bad.cpm', params: { max: 5 } } })
     // the efficiency may stay empty only while the departments differ
     const uniform = deptRatesOf(looks, RATES.map((entry) => ({ ...entry, plannedEfficiencyPct: '80' })))
     expect(draftProblems(uniform, { ...draftOf(SETTINGS, uniform), eff: '' })).toEqual({ eff: { key: 'rates.bad.eff', params: { min: 20, max: 100 } } })
@@ -188,7 +193,8 @@ describe('the leathers against the main leather', () => {
     expect(view).toContain("'rates.leatherLess' : 'rates.leatherMore'")
     expect(view).not.toContain('Toggle')
     expect(view).not.toContain('oneKeeper')
-    expect(readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')).toContain('reference={mainLeatherOf(model)}')
+    // owr-s4-14c (SP-13): the main leather as the cost in each leather names it, else the record's main line
+    expect(readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')).toContain("reference={referenceLeatherOf(leatherRead.status === 'ready' ? leatherRead.value : null, mainLeatherOf(model))}")
     expect(readFileSync(join(HERE, 'RatesDoor.tsx'), 'utf8')).toContain("listMaterials(api, { kind: ['LEATHER'], status: 'ACTIVE', limit: 50 })")
   })
 })
@@ -211,7 +217,7 @@ describe('who changes the rates', () => {
     reference: 'Demo cowhide',
     leathers: [{ id: 'kan-1', name: 'Demo kangaroo', pct: 50 }],
     problems: {},
-    held: { key: 'rates.held.same' },
+    held: null,
     busy: false,
     saveProblem: null,
     money: (amount) => (amount ? `€${amount}` : '—'),
@@ -246,7 +252,8 @@ describe('owr-s4-13 — the window\'s note is the design\'s (look S4 K1)', () =>
   it('lib/note, tone info with the info icon, ONE paragraph of the same words (prototype js/cost.js:105) — never the DS Banner', () => {
     const view = readFileSync(join(HERE, 'view/RatesWindow.tsx'), 'utf8')
     expect(view).toContain("import { Note } from '../../../../../../lib/note/Note'")
-    expect(view).toMatch(/<Note tone="info" icon=\{<Info \/>\}>\n\s+\{model\.products === null \? t\('rates\.movesAll'\) : t\('rates\.movesN', \{ count: model\.products \}\)\}\n\s+<\/Note>/)
+    // owr-s4-14c (SP-13): the same words, "cost now" and "kept standard cost" in bold (`**…**` drawn by now/view/rich)
+    expect(view).toMatch(/<Note tone="info" icon=\{<Info \/>\}>\n\s+\{rich\(model\.products === null \? t\('rates\.movesAll'\) : t\('rates\.movesN', \{ count: model\.products \}\)\)\}\n\s+<\/Note>/)
     expect(view).not.toContain('<Banner tone="info"')
     // the failed read and a refused save stay the DS's danger banners (no note in the design there)
     expect(view.match(/<Banner/g)).toHaveLength(2)
@@ -259,5 +266,39 @@ describe('words', () => {
     const keys = [...sources.matchAll(/['"`]((?:rates|common|problem)\.[A-Za-z_.]+[A-Za-z_])['"`]/g)].map((match) => match[1]!)
     expect(keys.length).toBeGreaterThan(30)
     for (const locale of LOCALES) expect([...new Set(keys)].filter((key) => !has(locale, key)), locale).toEqual([])
+  })
+})
+
+// owr-s4-14c (look round 2 SP-13; prototype js/cost.js:104-110, :131-133, css/v2.css:1240 `.crgrid`, `.crate`)
+describe('owr-s4-14c — the rates window as the design', () => {
+  const view = () => readFileSync(join(HERE, 'view/RatesWindow.tsx'), 'utf8')
+  it('three departments a row (250 px at least each), each the design\'s icon FLAG with no number; "€" before a 76 px field', () => {
+    const css = readFileSync(join(HERE, '../now/cost.css'), 'utf8')
+    expect(css).toContain('.fw-ct-crgrid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));')
+    expect(css).toContain('.fw-ct-crin .nds-field {\n  width: 76px;')
+    expect(view()).toContain('<DeptFlag dept={row.dept} />')
+    expect(view()).not.toContain('DeptChip')
+    expect(view()).toContain('affix="outside"')
+  })
+  it('the note\'s "cost now" and "kept standard cost" are bold, in both languages', () => {
+    for (const locale of LOCALES) for (const key of ['rates.movesN_one', 'rates.movesN_other', 'rates.movesAll']) expect((words(locale)[key] ?? '').match(/\*\*[^*]+\*\*/g)?.length, `${locale} ${key}`).toBe(2)
+    expect(words('en')['rates.movesAll']).toBe('A change moves the **cost now** of every product. A **kept standard cost** stays as it is, until you keep a new one.')
+  })
+  it('the leathers say "<leather>, % more than <reference>" whenever the reference is known — read only (plan.md § 2)', () => {
+    expect(view()).toContain("{model.reference ? t(leather.pct !== null && leather.pct < 0 ? 'rates.leatherLess' : 'rates.leatherMore', { leather: leather.name, reference: model.reference }) : leather.name}")
+    expect(view()).not.toMatch(/onLeather|leather\.pct\s*=|<Input[^>]*leather/)
+    expect(words('en')['rates.leatherMore']).toBe('{leather}, % more than {reference}')
+  })
+  it('"Save the rates" is solid with its check: a wrong field says why, nothing changed closes with "No rate changed. The rates stay as they are."', () => {
+    expect(view()).toContain("act={model.change && model.state === 'ready' ? { words: t('rates.save'), onAct: actions.onSave, held: model.held ? say(model.held) : null, busy: model.busy, icon: <Check size={14} /> } : null}")
+    const door = readFileSync(join(HERE, 'RatesDoor.tsx'), 'utf8')
+    expect(door).toContain("if (press.kind === 'refused') return setSaveProblem(press.words)")
+    expect(door).toContain("toast(t('rates.noChange'))")
+    for (const locale of LOCALES) expect(has(locale, 'rates.noChange'), locale).toBe(true)
+    expect(words('en')['rates.noChange']).toBe('No rate changed. The rates stay as they are.')
+    for (const locale of LOCALES) expect(has(locale, 'rates.held.same'), `${locale} rates.held.same is gone`).toBe(false)
+  })
+  it('kept, why: "Overhead, % on the materials and the work" stays — the costing settings\' percent counts on materials AND labour (factory-domain sheet-components)', () => {
+    expect(words('en')['rates.overhead']).toBe('Overhead, % on the materials and the work')
   })
 })

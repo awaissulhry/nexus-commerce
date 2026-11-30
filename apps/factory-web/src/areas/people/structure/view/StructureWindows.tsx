@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowRight, ArrowRightLeft, Check, Flag, Layers, Lock, Network, Pause, Pencil, Play, Plus, Route, Search, User, UserCheck, Users, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, ArrowRightLeft, Check, Flag, Layers, Lock, Pause, Pencil, Play, Plus, Route, Search, User, UserCheck, Users, X } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Skeleton } from '@nexus/ui/primitives'
 import { DateField } from '../../../../lib/i18n/ds-parts'
@@ -66,6 +66,8 @@ export interface UnitWindowModel {
   readonly parentName: string | null
   /** The customers "Works for" offers (null: not read). */
   readonly customers: readonly { readonly id: string; readonly name: string }[] | null
+  /** owr-s3-10b: Admin › Fields & lists (an own fact is a field made there; fields.manage); absent: no door. */
+  readonly factsHref?: string | null
   readonly held: Words | null
   readonly busy: boolean
   readonly problem: string | null
@@ -109,13 +111,15 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
     >
       <Problem problem={model.problem} />
       {isNew ? (
-        <div className="fw-fs-choice" role="group" aria-label={t('unit.whatItIs')}>
-          <Button active={draft.takesOrders} aria-pressed={draft.takesOrders} onClick={() => actions.onTeam(true)}>
+        // owr-s3-10b (R-78b; prototype org.js oe kind: two plain buttons, the chosen one in the primary's soft ground and line — no box
+        // around them, no solid fill)
+        <div className="fw-fs-kinds" role="group" aria-label={t('unit.whatItIs')}>
+          <Button size="sm" className="fw-fs-kind" aria-pressed={draft.takesOrders} onClick={() => actions.onTeam(true)}>
             <Flag size={14} aria-hidden />
             {t('unit.isTeam')}
           </Button>
-          <Button active={!draft.takesOrders} aria-pressed={!draft.takesOrders} onClick={() => actions.onTeam(false)}>
-            <Network size={14} aria-hidden />
+          <Button size="sm" className="fw-fs-kind" aria-pressed={!draft.takesOrders} onClick={() => actions.onTeam(false)}>
+            <Route size={14} aria-hidden />
             {t('unit.isUnit')}
           </Button>
         </div>
@@ -132,7 +136,7 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
             </span>
           </div>
           {draft.takesOrders ? null : (
-            <Field label={t('unit.kind')} hint={t('unit.kindHint')}>
+            <Field label={t('unit.kind')}>
               <Input size="sm" fieldClassName="fw-fs-inp" list="fw-fs-kinds" value={draft.kindWord} maxLength={KIND_MAX} onChange={(event) => actions.onKind(event.target.value)} />
             </Field>
           )}
@@ -221,13 +225,22 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
               </span>
             </>
           ) : null}
-          {isNew ? null : (
-            <>
-              <h3 className="fw-fs-h3">{t('unit.ownFacts')}</h3>
-              {model.record && model.record.ownFacts.length > 0 ? <KeyValue dense labelCase="sentence" items={model.record.ownFacts.map((fact) => ({ label: fact.label || '—', value: fact.value || '—' }))} /> : null}
-              <p className="fw-fs-quiet">{t('unit.ownFactsNote')}</p>
-            </>
-          )}
+          {/* owr-s3-10b (R-78b; prototype org.js oe factsHTML): "Your own facts" on a new unit too — the design's line, the facts the unit has,
+              where a fact is made (Admin › Fields & lists: nothing keeps a free What + Value row), "Add your own fact" → that page */}
+          <h3 className="fw-fs-h3">{t('unit.ownFacts')}</h3>
+          <p className="fw-fs-quiet">{t('unit.ownFactsLine')}</p>
+          {model.record && model.record.ownFacts.length > 0 ? <KeyValue dense labelCase="sentence" items={model.record.ownFacts.map((fact) => ({ label: fact.label || '—', value: fact.value || '—' }))} /> : null}
+          <p className="fw-fs-quiet">{t('unit.ownFactsNote')}</p>
+          {model.factsHref ? (
+            <span className="fw-fs-acts">
+              <Button size="sm" asChild>
+                <Link href={model.factsHref}>
+                  <Plus size={14} aria-hidden />
+                  {t('person.addOwnFact')}
+                </Link>
+              </Button>
+            </span>
+          ) : null}
         </section>
       </div>
     </WindowShell>

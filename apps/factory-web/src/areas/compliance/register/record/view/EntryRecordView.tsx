@@ -7,7 +7,7 @@ import { Banner, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/componen
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { CheckList, Freshness, NoticeBanner, RecordProblem, RecordSkeleton, Section, type CheckLine } from '../../../../quality/_shared/parts'
+import { CheckList, NoticeBanner, RecordProblem, RecordSkeleton, Section, type CheckLine } from '../../../../quality/_shared/parts'
 import { evidenceAddress } from '../../../../quality/_shared/model'
 import { actionHeld, ACTIONS, dutyState, evidenceSubject, nextAction, sourceKey, sourceLink, type EntryAction, type EntryRecordModel, type RecordTab } from '../../model'
 import { DayText, RegisterMessages, RiskTag, StatusPill, TraceTables } from '../../view/parts'
@@ -22,6 +22,7 @@ import type { DepthActions, DepthModel } from '../../depth/view/types'
 // ---- B-TH-267: the register entry on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
 
 /** B-W2b-271: the depth parts as the record mounts them (absent: a W1 record, as before). */
 export interface EntryDepth {
@@ -40,10 +41,11 @@ export interface EntryRecordActions extends DialogsActions {
 
 /**
  * SCR-113 a PPE register entry (design compliance.register › Register entry, W1), on RecordFrame (B-TH-267; the rule of picture 38,
- * the tabs of 08-tabs O-CMP-REG): the band in the shell's band row (‹ PPE register, the reference with its kind and style, ONE status
- * pill; the risk, the style's name, who reported it and the freshness in its details; the next duty as the primary — each action held
- * with its reason — beside the recall's door; the Thread button ⌘J, the frame's; ⋯ with its Keyboard line), the docked thread beside
- * every tab (Activity's tools in its "⋯", R-ACT), then Event · Affected units · Authority notices · Actions as link tabs. A closed
+ * the tabs of 08-tabs O-CMP-REG): the DESIGN band in the shell's band row (owr-b-6b, D12; prototype ui.js:164-168 bandHTML: ‹ PPE
+ * register · the reference · "<kind> · <style code>" in plain words · ONE status pill · the chips: the risk, the style's name, who
+ * reported it · ONE main, the next duty — each action held with its reason — · ⋯ the recall's door first (Open recall N / Start recall),
+ * the evidence trail, Copy, every other action, the shell's Print, the Keyboard line; no Live word), the thread in the office's chat
+ * panel (the page names its record: no Chat in this band; docked where there is no panel), then Event · Affected units · Authority notices · Actions as link tabs. A closed
  * entry never changes: a correction is a note in its thread. Fetches nothing: EntryRecord.tsx reads and writes; the docked thread
  * comes in as `thread` (the print view's form as `printThread`), and the reporters the event may name as `parties`.
  */
@@ -76,7 +78,7 @@ function EntryState({ prefix, problem, personId, onRetry }: { prefix: string; pr
     </Link>
   )
   return (
-    <RecordFrame recordType="PpeRegisterEntry" personId={personId} band={{ back, title: problem ? t('record.name') : <Skeleton width={260} height={22} />, moreLabel: t('record.more') }} thread={null} threadLabel={t('record.dockLabel')}>
+    <RecordFrame recordType="PpeRegisterEntry" personId={personId} band={{ back, title: problem ? t('record.name') : <Skeleton width={260} height={22} />, moreLabel: t('record.more'), design: true /* owr-b-6b (R1): the band never jumps */ }} thread={null} threadLabel={t('record.dockLabel')}>
       {problem ? <RecordProblem problem={problem} back={back} onRetry={onRetry} /> : <RecordSkeleton />}
     </RecordFrame>
   )
@@ -101,7 +103,11 @@ function EntryRecord({ model, actions, thread, printThread, parties, depth }: { 
   const evidence = subject ? evidenceAddress(prefix, subject) : null
   const openDuties = entry.duties.filter((duty) => dutyState(duty) === 'OPEN').length
 
+  // owr-b-6b (R6, R7): ONE main — the next duty; the recall's door beside it is the ⋯'s TOP line (same act, words, held reason). With no
+  // duty due the recall's door is the lone button: it stays the main, with its variant.
+  const recallLine = depth && next ? recallLineOf(depth, d) : null
   const moreItems: MenuItemDef[] = [
+    ...(recallLine ? [recallLine] : []),
     evidence
       ? { id: 'evidence', label: t(subject?.batch ? 'record.evidenceBatch' : 'record.evidenceSerial', { code: subject?.batch ?? subject?.serial ?? '' }), href: evidence, target: '_blank', icon: <ExternalLink size={14} aria-hidden /> }
       : { id: 'evidence', label: t('record.evidence'), disabled: true, description: t('held.noSubject') },
@@ -129,41 +135,42 @@ function EntryRecord({ model, actions, thread, printThread, parties, depth }: { 
       threadLabel={t('record.dockLabel')}
       thread={thread ?? null}
       printThread={printThread}
+      record={thread ? { type: 'PpeRegisterEntry', id: entry.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
       band={{
         back: (
           <Link className="fw-q-link" href={`${prefix}/compliance/register`}>
             {t('record.back')}
           </Link>
         ),
-        title: (
+        title: entry.reference,
+        ref: `${t(`kind.${entry.kind}`)} · ${entry.style.code}`, // owr-b-6b (R2): the title's sub-part in plain words
+        // ONE status pill. owr-b-6b (R4): the risk, the style's name and who reported it as the design's chips, each outlined in its own
+        // tone (band-chip.ts); the freshness left the band (W12).
+        status: <StatusPill status={entry.status} flag />,
+        meta: (
           <>
-            <span className="fw-q-code">{entry.reference}</span> · {t(`kind.${entry.kind}`)} · {entry.style.code}
+            <RiskTag risk={entry.risk} flag />
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {entry.style.name}
+            </Tag>
+            {entry.party && (
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {t('record.reportedBy', { name: entry.party.name })}
+              </Tag>
+            )}
           </>
         ),
-        // ONE status pill; the risk, the style's name, who reported it and the freshness in the band's details.
-        status: <StatusPill status={entry.status} />,
-        meta: (
-          <span className="fw-q-cell-row">
-            <RiskTag risk={entry.risk} />
-            <span>{entry.style.name}</span>
-            {entry.party && <span className="fw-q-hint">{t('record.reportedBy', { name: entry.party.name })}</span>}
-            <Freshness asOf={model.asOf} live={model.live} />
-          </span>
-        ),
-        // The next duty, and beside it the recall's door (B-W2b-271: Start recall / Open the recall running) — both kept.
-        primary:
-          next || depth ? (
-            <>
-              {next && (
-                <Button size="sm" variant="primary" heldReason={held(next)} onClick={() => actions?.onDialog?.(next)}>
-                  {t(`action.${next}`)}
-                </Button>
-              )}
-              {depth && <RecallBandButton depth={depth} />}
-            </>
-          ) : undefined,
+        // The next duty (B-W2b-271: the recall's door — Start recall / Open the recall running — is the ⋯'s top line beside it).
+        primary: next ? (
+          <Button size="sm" variant="primary" heldReason={held(next)} onClick={() => actions?.onDialog?.(next)}>
+            {t(`action.${next}`)}
+          </Button>
+        ) : depth ? (
+          <RecallBandButton depth={depth} />
+        ) : undefined,
         more: moreItems,
         moreLabel: t('record.more'),
+        design: true, // owr-b-6b (D12)
       }}
     >
       <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={tab} size="sm" overflow="scroll" />
@@ -365,6 +372,19 @@ function ActionsTab({ model, held, onDialog }: { model: EntryRecordModel; held: 
       </div>
     </div>
   )
+}
+
+/**
+ * owr-b-6b (R6): the recall's door as the band's ⋯ line, while the next duty is the main — the same act, words and held reason as
+ * RecallBandButton: a recall or withdrawal in progress opens its page; none: start one. Null until the recalls are read.
+ */
+function recallLineOf(depth: EntryDepth, d: (key: string, params?: Record<string, string | number>) => string): MenuItemDef | null {
+  const recalls = depth.model.surveillance.value?.recalls ?? null
+  if (recalls === null) return null
+  const verb = recallVerb(depth.model.entry, recalls)
+  if (verb.kind === 'open') return { id: 'recall', label: d('recalls.openLive', { number: verb.number }), href: recallAddress(depth.model.prefix, verb.recallId), icon: <Siren size={14} aria-hidden /> }
+  const held = !depth.model.can.recallManage ? d('held.manage') : depth.model.entry.status !== 'OPEN' ? d('held.entryClosed') : null
+  return { id: 'recall', label: d(verb.recallKind === 'WITHDRAWAL' ? 'recalls.startWithdrawal' : 'recalls.start'), icon: <Siren size={14} aria-hidden />, onSelect: () => depth.actions?.onDialog?.({ kind: 'startRecall' }), disabled: held !== null, description: held ?? undefined }
 }
 
 /** B-W2b-271 (design: record band "Start recall"): a recall or withdrawal in progress opens its page; none: start one. */

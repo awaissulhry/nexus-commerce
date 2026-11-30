@@ -17,7 +17,7 @@ import { useFloorKeys } from '../keys'
 import { queuedView } from '../tasks/shared/queued'
 import { TASK_ROUTES, taskOfTile } from '../tasks/routes'
 import { keptProfileOf, postSuggestion, readMyDay, sendNamedSuggestion, uploadSuggestionVoice, wantProfile, type FloorProfile, type MyDayCounts } from './api'
-import { mayQueueSuggestion, meJobsOf, NEW_SUGGESTION, roleOf, savedHere, suggestionHeld, suggestionPayload, type SuggestionDraft } from './model'
+import { mayQueueSuggestion, meJobsOf, NEW_SUGGESTION, roleOf, suggestionHeld, suggestionPayload, type SuggestionDraft } from './model'
 import { myRecordOf } from './record'
 import { setFloorSetting, useFloorDeviceSettings } from './settings'
 import { MeView, type MeAction } from './view/MeView'
@@ -208,8 +208,6 @@ export function FloorMe() {
           department: headDepartmentOf(head, locale),
           languageName: FLOOR_LOCALE_NAMES[locale],
           settings,
-          online,
-          waiting: savedHere(queueSnapshot.items, me.worker.id),
           // owr-s5-4 F6: this person's last 12 actions on this phone (the queue), with their ticks; the rows' times in the floor's language.
           record: myRecordOf(queueSnapshot.items, me.worker.id),
           locale,

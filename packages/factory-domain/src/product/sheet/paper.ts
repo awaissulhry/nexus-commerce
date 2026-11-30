@@ -7,7 +7,8 @@ import type { PpeCategory, ProductType } from '../styles/rules'
  *
  *   title      the product's name (bold)
  *   subtitle   office "<CODE> · product sheet"; portal "Product sheet" (no code)
- *   pictures   "Front" and "Back" (StyleImage view FRONT / BACK; none or not JPEG/PNG: an empty tile "No picture")
+ *   pictures   "Front" and "Back" (sheetPicturesOf below: the FRONT / BACK views, else the main picture and the next one; none or not
+ *              JPEG/PNG: an empty tile "No picture")
  *   rows       TYPE (its product type's name, else the kind's word) · FAMILY (office "Our range" / "Made for <customer>"; portal "The
  *              factory’s range" / "Your design") · SIZES ("Made to measure", else the range "50 · 52 · 54", else "Not chosen yet") ·
  *              MATERIAL (the leathers "Kangaroo · Cowhide", else the main line's material, else "Not chosen yet" for a protective
@@ -105,6 +106,28 @@ export function protectionWord(facts: Pick<SheetFacts, 'ppeClass' | 'ppeStandard
 export function revisionWord(facts: Pick<SheetFacts, 'released' | 'draft'>): string {
   const parts = [facts.released !== null ? `Rev ${facts.released} released` : '', facts.draft !== null ? `Rev ${facts.draft} draft` : ''].filter((part) => part !== '')
   return parts.length === 0 ? SHEET_WORDS.noRevision : parts.join(' · ')
+}
+
+/** A picture the sheet may take: its view (FRONT · BACK · DETAIL; none: a picture of no view) and whether it is the main one. */
+export interface SheetPictureFacts {
+  readonly id: string
+  readonly view?: 'FRONT' | 'BACK' | 'DETAIL' | null
+  readonly isMain: boolean
+}
+
+/**
+ * owr-s4-14b (look SP-4: the PDF drew "No picture" in both tiles while the page's Design card showed the front picture — the PDF took only
+ * pictures marked FRONT / BACK, the page the main picture; design prod.js:143 Front + Back): the sheet's two pictures, ONE rule for the
+ * page's preview and the PDF. `pictures` come in the caller's order (the gallery's order; the PDF puts the revision's own first):
+ *   front  the first FRONT picture, else the main picture, else the first picture (never a BACK or a DETAIL one)
+ *   back   the first BACK picture, else the next picture of no view (never the front again, never a DETAIL one)
+ * Null: none.
+ */
+export function sheetPicturesOf<P extends SheetPictureFacts>(pictures: readonly P[]): { front: P | null; back: P | null } {
+  const plain = (picture: P) => picture.view !== 'BACK' && picture.view !== 'DETAIL'
+  const front = pictures.find((picture) => picture.view === 'FRONT') ?? pictures.find((picture) => picture.isMain && plain(picture)) ?? pictures.find(plain) ?? null
+  const back = pictures.find((picture) => picture.view === 'BACK' && picture.id !== front?.id) ?? pictures.find((picture) => (picture.view ?? null) === null && picture.id !== front?.id) ?? null
+  return { front, back }
 }
 
 /** "Race suit 2027, blue" → "Race-suit-2027-blue-product-sheet.pdf" (design prod.js:180). */

@@ -1620,6 +1620,16 @@ button.fw-bk-srow[aria-disabled='true'] {
 .fw-bk-red[aria-disabled='true'].nds-floor-btn .nds-floor-icon {
   color: var(--nds-text-2);
 }
+/* owr-s5-16 (look W-90; P dark `.fbtn2.red:disabled`): in dark the held red tile keeps its red — a dashed red line and red words on the
+   window's own ground (light stays the grey above) */
+:root.dark .fw-bk-red[aria-disabled='true'].nds-floor-btn {
+  border-color: var(--nds-danger-strong);
+  background: transparent;
+  color: var(--nds-danger-text);
+}
+:root.dark .fw-bk-red[aria-disabled='true'].nds-floor-btn .nds-floor-icon {
+  color: var(--nds-danger-strong);
+}
 .fw-bk-people {
   display: flex;
   flex-direction: column;

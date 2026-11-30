@@ -35,14 +35,15 @@ function customersBar(role: string, rows = TICKED) {
 }
 
 describe('F-CL-103: the bar per role — two acts, Export N third, the rest in More ▾', () => {
-  it('Owner: Add task · Set supervisor · Export · More ▾ (VIES · Block · Archive)', () => {
-    expect(customersBar('owner')).toEqual({ promoted: ['task', 'supervisor'], more: ['vies', 'block', 'archive'], exportShown: true })
+  // owr-s2-20 (pins moved: Owner and Finance had Block in More ▾): the Owner's "One hold" — the customers' bar has no Block.
+  it('Owner: Add task · Set supervisor · Export · More ▾ (VIES · Archive)', () => {
+    expect(customersBar('owner')).toEqual({ promoted: ['task', 'supervisor'], more: ['vies', 'archive'], exportShown: true })
   })
   it('Sales: Add task · Check VIES · Export · More ▾ (Archive) — no Block (no parties.block), no supervisor (no production right)', () => {
     expect(customersBar('sales')).toEqual({ promoted: ['task', 'vies'], more: ['archive'], exportShown: true })
   })
-  it('Finance: Add task · Check VIES · Export · More ▾ (Block · Archive)', () => {
-    expect(customersBar('finance')).toEqual({ promoted: ['task', 'vies'], more: ['block', 'archive'], exportShown: true })
+  it('Finance: Add task · Check VIES · Export · More ▾ (Archive) — no Block for a customer (owr-s2-20), even with parties.block', () => {
+    expect(customersBar('finance')).toEqual({ promoted: ['task', 'vies'], more: ['archive'], exportShown: true })
   })
   it('Production manager: Add task · Set supervisor · Export; Planner and Warehouse: Add task · Export', () => {
     expect(customersBar('productionManager')).toEqual({ promoted: ['task', 'supervisor'], more: [], exportShown: true })
@@ -74,10 +75,10 @@ describe('F-CL-103: Export always third; a held act keeps its place; never "… 
     const vies = shared.find((act) => act.id === 'vies')!
     expect(vies.reach).toEqual([])
     expect(vies.held).toEqual({ key: 'held.noEuNumber' })
-    expect(shared.map((act) => act.id)).toEqual(['vies', 'block', 'archive'])
-    // More than the cap: held with the cap's words.
+    expect(shared.map((act) => act.id)).toEqual(['vies', 'archive']) // owr-s2-20 (pin moved): no Block on the customers' bar
+    // More than the cap: held with the cap's words (owr-s2-20: Block is the suppliers' only, so the cap is read on theirs).
     const many = Array.from({ length: 51 }, (_, index) => ({ ...row('MODA-DEMO'), id: `p${index}` }))
-    expect(sharedActsOf('customers', can, many).find((act) => act.id === 'block')!.held).toEqual({ key: 'held.bulkMax', params: { max: 50 } })
+    expect(sharedActsOf('suppliers', can, many).find((act) => act.id === 'block')!.held).toEqual({ key: 'held.bulkMax', params: { max: 50 } })
   })
   it('each act reads its own right: VIES parties.vies, Block parties.block, Archive parties.manage', () => {
     expect(sharedActsOf('customers', { view: true, manage: false, block: false, vies: true }, TICKED).map((act) => act.id)).toEqual(['vies'])
@@ -108,3 +109,15 @@ describe('F-CL-103: "Not on N" — each left-out row says why (C3-B3)', () => {
     }
   })
 })
+
+// ---- owr-s2-20 (the Owner, 2026-11-30 "One hold": the customer's menu item opens the SAME Hold as the Terms tab; the separate Block goes)
+describe('owr-s2-20 — the customers\' bar never offers Block; the suppliers\' keeps it', () => {
+  it('a side without a place for an act does not have it: SHARED_ORDER.customers has no Block, whatever the rights', () => {
+    expect(SHARED_ORDER.customers.block).toBeUndefined()
+    expect(SHARED_ORDER.suppliers.block).toBe(50)
+    for (const role of Object.keys(ROLES)) expect(sharedActsOf('customers', listCanOf(ROLES[role]!), TICKED).map((act) => act.id), role).not.toContain('block')
+    expect(sharedActsOf('suppliers', { view: true, manage: false, block: true, vies: false }, TICKED).map((act) => act.id)).toEqual(['block'])
+    expect(sharedActsOf('customers', { view: true, manage: false, block: true, vies: false }, TICKED)).toEqual([])
+  })
+})
+// ---- end owr-s2-20

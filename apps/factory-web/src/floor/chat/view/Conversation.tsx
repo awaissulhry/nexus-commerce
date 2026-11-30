@@ -13,7 +13,7 @@ import { MediaWindow } from '../../basket/help/view/MediaWindow'
 import { basketPath } from '../../board/model'
 import { EVERYBODY, type FloorMessage, type FloorPinned } from '../api'
 import { feedItemsOf, NO_FIND, rowModelOf, senderKeyOf, type ChatWords, type FindQuery, type FloorListRow, type SeenMark, type WaitingText } from '../model'
-import { listHitsOf, pinOf, searchWritersOf, type ListSearch } from '../search'
+import { asksServer, listHitsOf, pinOf, searchWritersOf, type ListSearch } from '../search'
 import { Composer, type ComposerAction, type ComposerModel } from './Composer'
 import { FindBar, SearchTold } from './FindBar'
 import { ChatFace, HitThumb, HitWords, MentionFlag, PhotoBlock, VoiceBubble } from './parts'
@@ -251,6 +251,7 @@ function Feed({ model, words, onAction }: { model: ConversationModel; words: Cha
  * Find in All · Photos · Voice, from whom — the server finds over the whole chat (owr-s5-7 `key`), "From anybody" filters here. A hit
  * (prototype hitRow, the same parts as the list's — owr-s5-8): the photo itself or the voice mark, else the writer's face · who · the
  * time · the words with the kind's mark; a tap goes to the message (read first when it is older than what the feed holds).
+ * owr-s5-16 (look S5-3b): before anything is asked (no words, Find in All) the bar stands alone — never "Nothing found" for nothing asked.
  */
 function FindView({ query, model, words, onAction }: { query: FindQuery; model: ConversationModel; words: ChatWords; onAction: (action: ConversationAction) => void }) {
   const { t } = words
@@ -259,12 +260,13 @@ function FindView({ query, model, words, onAction }: { query: FindQuery; model: 
   const hits = listHitsOf(results, query, [], mine, words)
   const writers = searchWritersOf(results, mine, t)
   const q = query.q.trim()
+  const asked = asksServer(query) || model.search !== null
   return (
     <>
       <FindBar query={query} writers={writers} t={t} onFind={(next) => onAction({ type: 'find', query: next })} />
       <div className="fw-cp-list fw-fchat-hits">
         <SearchTold search={model.search} t={t} onRetry={() => onAction({ type: 'retryFind' })} />
-        {model.search?.state === 'reading' || model.search?.state === 'failed' || model.search?.state === 'offline' ? null : hits.length === 0 ? (
+        {!asked || model.search?.state === 'reading' || model.search?.state === 'failed' || model.search?.state === 'offline' ? null : hits.length === 0 ? (
           <div className="fw-cp-empty">
             <Search aria-hidden />
             <div>{t('find.none')}</div>

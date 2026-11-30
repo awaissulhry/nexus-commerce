@@ -3,8 +3,8 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, CircleCheck, CircleX, MoreHorizontal } from 'lucide-react'
-import { Banner, Card, Field, Menu, ProgressBar, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
-import { Button, Input, Pill, SegmentedControl, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { Banner, Card, Field, Menu, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { Button, Input, Pill, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import type { StyleLifecycle } from '@nexus/factory-domain/product/lifecycle/rules'
 import type { WhereUsedKind } from '@nexus/factory-domain/product/where-used/rules'
 import { Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
@@ -14,17 +14,11 @@ import { OFFICE_PAGES } from '../../../../../../shell/nav/office-nav'
 import type { LifecycleView, WhereUsedView } from '../api'
 import {
   allowedGroups,
-  completenessTone,
-  fixTab,
-  gateItemKey,
-  gateStateKey,
   KINDS,
   LIFECYCLE_TONE,
   moveHeld,
   moveProblem,
   namesReplacement,
-  pctNumber,
-  pctText,
   refusalKey,
   ruleIn,
   stateKey,
@@ -259,57 +253,6 @@ function ReplacementDialog({ model, view, actions }: { model: StyleDepthModel; v
         <DialogProblem problem={model.problem} />
       </div>
     </Modal>
-  )
-}
-
-// ---- completeness (inside W1's release check card) ----------------------------------------------------------------------
-
-export function CompletenessLine({ model, actions }: { model: StyleDepthModel; actions?: StyleDepthActions }) {
-  const t = useDepthT()
-  const locale = useLocale()
-  if (model.gate.status === 'idle') return null
-  if (model.gate.status === 'loading') return <Skeleton height={18} />
-  if (model.gate.status === 'error')
-    return (
-      <p className="fw-st-hint">
-        {t(model.gate.problem)}{' '}
-        <Button size="sm" variant="quiet" onClick={() => actions?.onRetry?.()}>
-          {t('base.retry')}
-        </Button>
-      </p>
-    )
-  const row = model.gate.value
-  if (!row || !row.revision) return null
-  const value = pctNumber(row.completenessPct)
-  // The Fix opens the tab where the item is fixed, on the revision the gate checked.
-  const href = (fix: string) => `${model.prefix}/products/styles/${encodeURIComponent(model.styleId)}?tab=${fixTab(fix)}&rev=${encodeURIComponent(row.revision!.id)}`
-  return (
-    <div className="fw-sdp-gate">
-      <div className="fw-sdp-meter">
-        <span className="fw-sdp-meter-label">{t(row.checked ? 'score.completeness' : 'score.atRelease', { revision: row.revision.revision })}</span>
-        <ProgressBar ariaLabel={t('score.completenessOf', { value: pctText(row.completenessPct, locale) })} value={value} tone={completenessTone(row)} showValue />
-      </div>
-      {row.checked &&
-        (row.open === 0 ? (
-          <p className="fw-st-inline fw-st-ok">
-            <CircleCheck size={14} aria-hidden /> {t('score.nothingOpen')}
-          </p>
-        ) : (
-          <p className="fw-sdp-wrap fw-st-inline">
-            <span>{t('score.open', { count: row.open, blockers: row.blockers })}</span>
-            {row.first && (
-              <>
-                <span className="fw-st-hint">
-                  {t('score.first', { item: t(gateItemKey(row.first.code)), state: t(gateStateKey(row.first.state)) })}
-                </span>
-                <Link className="fw-st-link" href={href(row.first.fix)}>
-                  {t('score.fix')}
-                </Link>
-              </>
-            )}
-          </p>
-        ))}
-    </div>
   )
 }
 

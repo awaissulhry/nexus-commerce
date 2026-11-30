@@ -9,6 +9,7 @@ import type { StepUpState } from '../../../quality/_shared/hooks'
 import { LOT_TONE, type Lot } from '../../../quality/_shared/lots'
 import { QualityMessages } from '../../../quality/_shared/parts'
 import { CR_VI_WORD_TONE, crViWord, LEGAL_LIMIT, mgKg } from '../model'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import '../lab.css'
 
 /**
@@ -22,20 +23,28 @@ export function LabMessages({ children }: { children?: ReactNode }) {
   return <QualityMessages namespaces={['lab', /* B-W2b-288: the lab's price */ 'compliance-followups-w2b4']}>{children}</QualityMessages>
 }
 
-export function LotStatusPill({ status }: { status: Lot['qualityStatus'] }) {
+// owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
+export function LotStatusPill({ status, flag = false }: { status: Lot['qualityStatus']; flag?: boolean }) {
   const t = useT('lab')
   return (
-    <Pill tone={LOT_TONE[status]} dot>
+    <Pill tone={LOT_TONE[status]} dot className={flag ? chipClassOf(LOT_TONE[status]) : undefined}>
       {t(`status.${status}`)}
     </Pill>
   )
 }
 
 /** The lot's Cr VI state in a word, and the value against the limit when there is one ("1.2 / 3 mg/kg"). */
-export function CrViMark({ lot, withValue = true }: { lot: Pick<Lot, 'crVi'>; withValue?: boolean }) {
+export function CrViMark({ lot, withValue = true, flag = false }: { lot: Pick<Lot, 'crVi'>; withValue?: boolean; flag?: boolean }) {
   const t = useT('lab')
   const locale = useLocale()
   const word = crViWord(lot)
+  // owr-b-6b (D12): `flag` — the word alone as a record band's chip (no value, no wrapper), outlined in its own tone.
+  if (flag)
+    return (
+      <Tag tone={CR_VI_WORD_TONE[word]} className={chipClassOf(CR_VI_WORD_TONE[word])}>
+        {t(`crVi.${word}`)}
+      </Tag>
+    )
   const value = lot.crVi.valueMgKg !== null ? t('crVi.value', { value: mgKg(lot.crVi.valueMgKg, locale), limit: mgKg(lot.crVi.limitMgKg ?? LEGAL_LIMIT, locale) }) : null
   return (
     <span className="fw-q-cell-row">

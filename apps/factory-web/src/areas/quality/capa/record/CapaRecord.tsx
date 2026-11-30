@@ -68,7 +68,6 @@ export function CapaRecord({ capaId }: { capaId: string }) {
   const today = todayOf(opened)
 
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [people, setPeople] = useState<readonly CapaPerson[] | null>(null)
   const [draft, setDraft] = useState<ProblemDraft | null>(null)
   const [saving, setSaving] = useState(false)
@@ -93,7 +92,6 @@ export function CapaRecord({ capaId }: { capaId: string }) {
 
   const take = useCallback((next: CapaRecordValue) => {
     setLoaded({ status: 'ready', record: next })
-    setAsOf(new Date().toISOString())
     setStale(null)
   }, [])
 
@@ -439,7 +437,6 @@ export function CapaRecord({ capaId }: { capaId: string }) {
     tab,
     loaded,
     live,
-    asOf,
     people,
     draft,
     saving,

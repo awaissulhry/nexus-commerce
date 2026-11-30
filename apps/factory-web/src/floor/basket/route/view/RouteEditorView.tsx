@@ -33,7 +33,7 @@ export interface RouteEditorModel {
   /** owb-fl-lm7: how many baskets of the team the order has ("All baskets of the order (2)"); null: not known (no count). */
   readonly orderCount?: number | null
   readonly addOpen: boolean
-  /** The departments a step may be added from (open ones). */
+  /** The departments a step may be added from (open ones the site can do: steps/model.ts addableOf). owr-s5-16: none → no Add a step. */
   readonly departments: readonly Department[]
   /** Names of the added departments, in the draft's order. */
   readonly added: readonly (Department | null)[]
@@ -129,33 +129,36 @@ export function RouteEditorView({ model, onAction }: { readonly model: RouteEdit
             <FloorButton size="md" variant="secondary" className="fw-bk-inl fw-bk-sq" icon={<X />} aria-label={tb('route.takeOut')} onClick={() => onAction({ type: 'takeOut', index })} />
           </li>
         ))}
-        {/* Add a step stands where a new step goes: before the last step (settle 6). */}
-        <li>
-          {model.addOpen ? (
-            <div className="fw-bk-add">
-              <p className="fw-bk-steps-note is-start">
-                <Info aria-hidden="true" />
-                <span>{tb('route.addNote')}</span>
-              </p>
-              <div className="fw-bk-card">
-                <div className="fw-bk-two" role="group" aria-label={tb('route.addStep')}>
-                  {model.departments.map((dept) => {
-                    const Icon = departmentIconOf(dept.icon)
-                    return (
-                      <FloorButton key={dept.id ?? dept.no} size="md" variant="secondary" className={`fw-bk-tile fw-bk-dtile ${tone(dept)}`} title={dept.name} icon={Icon ? <Icon /> : undefined} onClick={() => (dept.id ? onAction({ type: 'add', departmentId: dept.id }) : undefined)}>
-                        <bdi>{dept.no}</bdi> · {dept.shortName}
-                      </FloorButton>
-                    )
-                  })}
+        {/* Add a step stands where a new step goes: before the last step (settle 6). owr-s5-16 (look W-95): only while the site can do a
+            department (never a tile Save would refuse); none: no Add a step. */}
+        {model.departments.length === 0 ? null : (
+          <li>
+            {model.addOpen ? (
+              <div className="fw-bk-add">
+                <p className="fw-bk-steps-note is-start">
+                  <Info aria-hidden="true" />
+                  <span>{tb('route.addNote')}</span>
+                </p>
+                <div className="fw-bk-card">
+                  <div className="fw-bk-two" role="group" aria-label={tb('route.addStep')}>
+                    {model.departments.map((dept) => {
+                      const Icon = departmentIconOf(dept.icon)
+                      return (
+                        <FloorButton key={dept.id ?? dept.no} size="md" variant="secondary" className={`fw-bk-tile fw-bk-dtile ${tone(dept)}`} title={dept.name} icon={Icon ? <Icon /> : undefined} onClick={() => (dept.id ? onAction({ type: 'add', departmentId: dept.id }) : undefined)}>
+                          <bdi>{dept.no}</bdi> · {dept.shortName}
+                        </FloorButton>
+                      )
+                    })}
+                  </div>
                 </div>
               </div>
-            </div>
-          ) : (
-            <FloorButton size="md" variant="secondary" block className="fw-bk-inl" icon={<Plus />} onClick={() => onAction({ type: 'addOpen' })}>
-              {tb('route.addStep')}
-            </FloorButton>
-          )}
-        </li>
+            ) : (
+              <FloorButton size="md" variant="secondary" block className="fw-bk-inl" icon={<Plus />} onClick={() => onAction({ type: 'addOpen' })}>
+                {tb('route.addStep')}
+              </FloorButton>
+            )}
+          </li>
+        )}
         {model.view.last ? (
           <li className={`fw-bk-rrow is-last ${tone(model.view.last.dept)}`}>
             <StepDot dept={model.view.last.dept} ready={false} />

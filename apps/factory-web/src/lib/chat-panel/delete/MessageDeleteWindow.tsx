@@ -25,6 +25,9 @@ export interface DeleteCard {
  * tile) — the message card (avatar 36 · "You · 10:41" / "<name> · 10:41" · the words, "Voice message", "Photo") · the muted line ("For
  * everyone" leaves "This message was deleted" in the chat… / You can take it out of your own view…) · Cancel · Delete for me (Eye) ·
  * Delete for everyone (Trash2, danger). The buttons the reader may use only (the server refuses anyway). Focus is trapped and given back.
+ * owr-s1-10 (look r28): the design's window width (`modalShell`, base.css:219 `--mw` 560 = the DS `md`), so the three buttons stand in
+ * ONE row on a PC (at 440 "Delete for everyone" wrapped); the card is the design's `.bcard` (white, the grey start bar) with the writer's
+ * face in the writer's colour (`tone`, the bubble's).
  */
 export function MessageDeleteWindow(props: { open: boolean; door: ChatDoor; card: DeleteCard | null; scope: DeleteScope; busy?: boolean; problem?: string | null; onCancel: () => void; onDelete: (forWhom: DeleteFor) => void }): ReactElement | null {
   if (!props.open || !props.card) return null
@@ -41,7 +44,7 @@ function Window({ door, card, scope, busy = false, problem = null, onCancel, onD
   return (
     <Modal
       open
-      size="sm"
+      size="md"
       icon={Trash2}
       tone="red"
       title={t('del.title')}
@@ -64,7 +67,7 @@ function Window({ door, card, scope, busy = false, problem = null, onCancel, onD
       }
     >
       <div className="fw-cp-delcard">
-        <Avatar name={card.who} px={38} {...(card.tone ? { tone: card.tone } : {})} />
+        <Avatar name={card.who} px={36} {...(card.tone ? { tone: card.tone } : {})} />
         <div className="fw-cp-delcard-text">
           <span className="fw-cp-delcard-who">{`${card.you ? t('row.you') : (card.who ?? t('row.factory'))} · ${card.time}`}</span>
           <span className="fw-cp-delcard-words">{'text' in card.words ? card.words.text : t(card.words.key)}</span>

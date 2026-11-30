@@ -39,6 +39,8 @@ export interface ShipmentLineProps {
   readonly onOpen?: () => void
   /** owr-s3-5 step 2: Ship it, at once (the window shows only when refused or warned). */
   readonly onShip?: () => void
+  /** owr-s3-10b: the row's Mark delivered in one press (ship.js:139 sbtn('shDelivered')); absent (design index): the tab's own door. */
+  readonly onDeliver?: () => void
 }
 
 const ICON: Readonly<Record<string, ReactNode>> = Object.freeze({
@@ -50,7 +52,7 @@ const ICON: Readonly<Record<string, ReactNode>> = Object.freeze({
   CANCELLED: <XCircle size={16} aria-hidden />,
 })
 
-export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, onLegAct, onRowAct, onOpen, onShip }: ShipmentLineProps): ReactElement {
+export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, onLegAct, onRowAct, onOpen, onShip, onDeliver }: ShipmentLineProps): ReactElement {
   const t = useT('order-shipments')
   const s = useT('shipments')
   const w = useT('ship-ways')
@@ -112,7 +114,7 @@ export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, 
           </Tag>
         ) : null}
         {chip}
-        <NextButton next={next} href={href} companyId={companyId} prefix={prefix} line={line} onLegAct={onLegAct} onRowAct={onRowAct} onOpen={onOpen} onShip={onShip} say={say} w={w} t={t} />
+        <NextButton next={next} href={href} companyId={companyId} prefix={prefix} line={line} onLegAct={onLegAct} onRowAct={onRowAct} onOpen={onOpen} onShip={onShip} onDeliver={onDeliver} say={say} w={w} t={t} />
         {onOpen ? (
           // owr-s3-5 step 2 (ship.js shRow `ibtn('modal','shp|…','expand')`): the expand button opens the shipment window.
           <Button size="sm" variant="quiet" onClick={onOpen} aria-label={t('line.open', { number: line.number })} title={t('line.open', { number: line.number })}>
@@ -158,6 +160,7 @@ function NextButton({
   onRowAct,
   onOpen,
   onShip,
+  onDeliver,
   say,
   w,
   t,
@@ -171,6 +174,7 @@ function NextButton({
   onRowAct?: ShipmentLineProps['onRowAct']
   onOpen?: () => void
   onShip?: () => void
+  onDeliver?: () => void
   say: ReturnType<typeof useShipSay>
   w: ReturnType<typeof useT>
   t: ReturnType<typeof useT>
@@ -204,6 +208,13 @@ function NextButton({
     return (
       <Button size="sm" onClick={() => onLegAct?.(next.act)}>
         <Check size={14} aria-hidden /> {w('leg.act.arrived')}
+      </Button>
+    )
+  // owr-s3-10b (ship.js:139 sbtn('shDelivered', …, 'Mark delivered', 'check')): Mark delivered is ONE press — the design's words, no "…".
+  if (next.act.id === 'delivered' && onDeliver)
+    return (
+      <Button size="sm" onClick={onDeliver}>
+        <Check size={14} aria-hidden /> {t('line.markDelivered')}
       </Button>
     )
   return (

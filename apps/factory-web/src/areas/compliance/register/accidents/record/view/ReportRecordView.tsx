@@ -7,7 +7,7 @@ import { Banner, Card, EmptyState, KeyValue, Tabs, type MenuItemDef, type TabIte
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import { ProtectedValue } from '@nexus/ui/components/ProtectedValue/index'
-import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { FileRow, useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { SafetyPhotos } from '../../../../../../lib/safety-reports/view/SafetyPhotos'
 import { RecordProblem, RecordSkeleton, Section } from '../../../../../quality/_shared/parts'
@@ -20,13 +20,15 @@ import { RecordDialogs } from './RecordDialogs'
 // ---- B-TH-267: the safety report on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
 
 /**
  * SCR-421-record — a product-safety report in the office (B-W2b-357 on B-W2b-351's API; SAL-414, SAL-415, SAL-423), on RecordFrame
- * (B-TH-267; the rule of picture 38, the tabs of 08-tabs O-CMP-SAFE): the band in the shell's band row (‹ Product-safety reports, the
- * number, ONE status pill; where it came from, "not seen yet", the authority to tell and the customer in its details; ONE primary —
- * Mark seen · Start assessing · Close… —; the Thread button ⌘J, the frame's; ⋯ every other verb, each held with why, and its Keyboard
- * line), the docked thread beside both tabs (the report's customer its only party, none: notes only; Activity's tools in its "⋯"),
+ * (B-TH-267; the rule of picture 38, the tabs of 08-tabs O-CMP-SAFE): the DESIGN band in the shell's band row (owr-b-6b, D12; prototype
+ * ui.js:164-168 bandHTML: ‹ Product-safety reports · the number · the customer in plain words · ONE status pill · the chips: "not seen
+ * yet", the authority to tell (danger), where it came from, when it came in · ONE main — Mark seen · Start assessing · Close… — · ⋯
+ * every other verb, each held with why, the shell's Print, the Keyboard line), the thread (the report's customer its only party, none:
+ * notes only) in the office's chat panel (the page names its record: no Chat in this band; docked where there is no panel),
  * then two tabs:
  *   Report & photos  what happened and the garment (ours or as typed), who reported (the reporter's data only for those who manage
  *              reports; erased on request), whether someone was hurt — a ProtectedValue behind a recorded opening, read only by
@@ -57,7 +59,7 @@ function RecordBody({ model, actions, thread, printThread }: { model: ReportReco
       <RecordFrame
         recordType="ProductSafetyReport"
         personId={model.personId ?? null}
-        band={{ back: backLink, title: model.can.view && !model.problem ? <Skeleton width={220} height={22} /> : t('record.name'), moreLabel: t('record.more') }}
+        band={{ back: backLink, title: model.can.view && !model.problem ? <Skeleton width={220} height={22} /> : t('record.name'), moreLabel: t('record.more'), design: true /* owr-b-6b (R1): the band never jumps */ }}
         thread={null}
         threadLabel={t('record.dockLabel')}
       >
@@ -124,23 +126,36 @@ function RecordBody({ model, actions, thread, printThread }: { model: ReportReco
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'ProductSafetyReport', id: report.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,
           title: <span className="fw-acc-mono">{report.number}</span>,
-          // ONE status pill; where it came from, "not seen yet", the authority to tell and the customer in the band's details.
-          status: <StatusPill status={report.status} />,
+          ref: report.party?.legalName, // owr-b-6b (R2): the reporter's party in plain words (was a hint among the details)
+          // ONE status pill. owr-b-6b (R3, R4): the "to tell" pill is a danger chip; "not seen yet", where it came from and when it came in
+          // are the design's chips, each outlined in its own tone (band-chip.ts).
+          status: <StatusPill status={report.status} flag />,
           meta: (
-            <span className="fw-acc-actions">
-              {!report.seen && report.status !== 'CLOSED' && <Tag tone="warning">{t('list.notSeen')}</Tag>}
-              {report.accidentLog.state.mustTell && <Pill tone="danger">{t('authority.toTell')}</Pill>}
-              <SourceTag source={report.source} />
-              <span className="fw-acc-hint">{t('record.received', { when: when(report.receivedAt) })}</span>
-              {report.party && <span className="fw-acc-hint">{report.party.legalName}</span>}
-            </span>
+            <>
+              {!report.seen && report.status !== 'CLOSED' && (
+                <Tag tone="warning" className={chipClassOf('warning')}>
+                  {t('list.notSeen')}
+                </Tag>
+              )}
+              {report.accidentLog.state.mustTell && (
+                <Tag tone="danger" className={chipClassOf('danger')}>
+                  {t('authority.toTell')}
+                </Tag>
+              )}
+              <SourceTag source={report.source} flag />
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {t('record.received', { when: when(report.receivedAt) })}
+              </Tag>
+            </>
           ),
           primary: primaryButton ?? undefined,
           more,
           moreLabel: t('record.more'),
+          design: true, // owr-b-6b (D12)
         }}
       >
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />

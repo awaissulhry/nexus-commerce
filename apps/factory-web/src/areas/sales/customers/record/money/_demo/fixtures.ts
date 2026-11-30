@@ -255,7 +255,7 @@ const doorModel = (held: boolean): OrderMoneyDoorModel => ({
 })
 const HOLD_STATE: Holds = HOLDS
 const holdDialog = (kind: 'place' | 'release'): HoldDialog =>
-  kind === 'place' ? { kind: 'place', draft: { companyId: COMPANY.id, reason: 'CREDIT', words: 'Over the limit: two invoices late (made-up).' }, busy: false, failed: null, tried: false } : { kind: 'release', hold: HOLDS.holds[0]!, draft: { holdId: HOLDS.holds[0]!.id, words: 'The answer on the claim came (made-up).' }, busy: false, failed: null, tried: false }
+  kind === 'place' ? { kind: 'place', draft: { companyId: COMPANY.id, words: 'Two invoices late (made-up).' }, busy: false, failed: null, tried: false } : { kind: 'release', hold: HOLDS.holds[0]!, draft: { holdId: HOLDS.holds[0]!.id, words: 'The answer on the claim came (made-up).' }, busy: false, failed: null, tried: false }
 
 function windowOf(window: CmWindow, held: readonly string[], glance: Glance): ReactNode {
   switch (window) {
@@ -273,7 +273,7 @@ function windowOf(window: CmWindow, held: readonly string[], glance: Glance): Re
       return createElement(RefundWindowsView, { windows: refundWindows(held, window === 'refund' ? 'refund' : 'move'), targets: [targetOfNote(TO_REFUND)], today: TODAY })
     case 'hold-place':
     case 'hold-release':
-      return createElement(HoldDialogView, { model: { read: { status: 'ready', value: HOLD_STATE }, can: ALL_CAN, status: glance.party.status, prefix: PREFIX, dialog: holdDialog(window === 'hold-place' ? 'place' : 'release'), companies: [COMPANY, OTHER] } })
+      return createElement(HoldDialogView, { model: { read: { status: 'ready', value: HOLD_STATE }, can: ALL_CAN, status: glance.party.status, prefix: PREFIX, dialog: holdDialog(window === 'hold-place' ? 'place' : 'release'), companies: [COMPANY, OTHER], party: { name: NAME, code: moda.code, companyId: null } /* owr-s2-20: the window names the customer */ } })
   }
 }
 

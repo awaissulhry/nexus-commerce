@@ -44,7 +44,6 @@ function base(role: RoleCase, record: FileRecord, over: Partial<RecordModel> = {
       tab: 'annex',
       record,
       asOf: NOW,
-      live: 'live',
       online: true,
       today: TODAY,
       notice: null,
@@ -148,7 +147,7 @@ export const designScreen = defineDesignScreen<RecordDesignModel>({
     { id: 'thread-brand', label: 'TH-6 · A private-label style’s file: its brand in the thread (Reply to it)', model: tab('owner', 'annex', {}, BRAND_RECORD), note: 'The file’s thread party is the brand its style is made for (B-TH-075): "Reply to Moto Esempio S.r.l."; our own collection’s file has the office’s notes only.' },
     // ---- end B-TH-267
     { id: 'changed', label: 'Changed by someone else while a pop-up was open: Read it again', model: tab('owner', 'annex', { changedAt: NOW }) },
-    { id: 'offline', label: 'Offline: every write held with the reason', model: tab('owner', 'annex', { online: false, live: 'offline' }) },
+    { id: 'offline', label: 'Offline: every write held with the reason', model: tab('owner', 'annex', { online: false }) },
     { id: 'inspector', label: 'Quality inspector (keeps, signs, sends)', model: tab('inspector', 'annex') },
     { id: 'read-only', label: 'Read only: every action held with its reason', model: tab('readOnly', 'annex') },
     { id: 'read-only-risk', label: 'Read only: the risk assessment, nothing editable', model: tab('readOnly', 'risk') },
