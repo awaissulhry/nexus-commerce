@@ -38,6 +38,9 @@ export const PORTAL_VOICE_SECONDS = 120
  * file there. Every other portal upload (an order's files, a draft's files) keeps its kinds: a sound stays an ATTACHMENT, which the
  * files module refuses in words, as before.
  */
+/** Without `{ voice: true }` a file is never AUDIO (the composer's files, the request's held files: the web types them so). */
+export function portalFileKindOf(contentType: string): 'PHOTO' | 'DOCUMENT' | 'ATTACHMENT'
+export function portalFileKindOf(contentType: string, options: { readonly voice?: boolean }): 'PHOTO' | 'DOCUMENT' | 'ATTACHMENT' | 'AUDIO'
 export function portalFileKindOf(contentType: string, options: { readonly voice?: boolean } = {}): 'PHOTO' | 'DOCUMENT' | 'ATTACHMENT' | 'AUDIO' {
   if (options.voice === true && PORTAL_VOICE_TYPES.includes(contentType)) return 'AUDIO' // owr-s1-3
   if (contentType.startsWith('image/') && !isDesignType(contentType)) return 'PHOTO'
