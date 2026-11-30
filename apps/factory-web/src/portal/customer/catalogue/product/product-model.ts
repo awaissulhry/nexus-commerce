@@ -1,4 +1,4 @@
-import { PROTECTIVE_TYPES, sheetFactsOf, sheetPicturesOf as sheetPictureRule, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
+import { PROTECTIVE_TYPES, sheetFactsOf, sheetPicturesOf as sheetPictureRule, typeWordOf, type SheetFacts, type SheetPart } from '@nexus/factory-domain/product/sheet/paper'
 import { PPE_CATEGORIES, PRODUCT_TYPES, type PpeCategory, type ProductType } from '@nexus/factory-domain/product/styles/rules'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { SHEET_LABEL, sheetFootOf, sheetRowsOf, type SheetValue, type SheetWords } from '../../../../lib/product-sheet/sheet-words'
@@ -63,8 +63,9 @@ export interface PortalProductPage {
    * facts (the Sizes read's `sheet`, the PDF's own read), its rows by the ONE facts function (factory-domain sheetFactsOf, door portal) in
    * the page's words (lib/product-sheet sheet-words, as the office's sheet), the two slots Front and Back (null: "No picture") and its foot
    * "<company> · no price on this page". Without the Sizes read the Material row is not drawn (never a "Not chosen yet" the page does not know).
+   * The page keeps the PDF's name and its type word only, never the facts object (the customer's page model holds no `code` key at all).
    */
-  sheet: { facts: SheetFacts; rows: Array<{ label: string; value: SheetValue }>; pictures: Array<{ src: string | null; side: 'FRONT' | 'BACK' }>; foot: SheetWords }
+  sheet: { name: string; type: SheetPart; rows: Array<{ label: string; value: SheetValue }>; pictures: Array<{ src: string | null; side: 'FRONT' | 'BACK' }>; foot: SheetWords }
 }
 
 type SheetSlots = PortalProductPage['sheet']['pictures']
@@ -129,7 +130,7 @@ export function portalSheetOf(detail: StyleDetail, sizes: PortalProductSizes | n
   const facts = portalSheetFactsOf(detail, sizes, locale)
   const rows = sheetRowsOf(sheetFactsOf(facts, 'portal')).filter((row) => sizes !== null || row.label !== SHEET_LABEL.material)
   const files = sizes?.sheet ? { front: sizes.sheet.front, back: sizes.sheet.back, mainFileId: sizes.picture?.fileId ?? null } : null
-  return { facts, rows, pictures: sheetPicturesOf(detail, pictureOf(sizes), files), foot: sheetFootOf(facts.companyName) }
+  return { name: facts.name, type: typeWordOf(facts), rows, pictures: sheetPicturesOf(detail, pictureOf(sizes), files), foot: sheetFootOf(facts.companyName) }
 }
 
 /** owr-s4-19: an order row's picture — the small preview's address (null: none yet, or walled) and the order's count of styles ("+N"). */

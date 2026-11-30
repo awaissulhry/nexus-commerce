@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
-import { sheetFactsOf, sheetFileName, sheetPaper, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
+import { sheetFactsOf, sheetFileName, sheetPaper, typeWordOf, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
 import { sheetRowsOf } from '../../../../lib/product-sheet/sheet-words'
 import type { ApiClient } from '../../../../lib/api/client'
 import { LOCALES } from '../../../../lib/i18n/locales'
@@ -332,8 +332,9 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     const page = html()
     const text = textOf(page)
     expect(text).toContain('Your order 14 · Spring kit 2026 Requested')
-    expect(text).toContain('Your order 12 In production')
-    expect(text).not.toContain('Your order 12 ·')
+    // owr-s4-20c (moved; look round 4 SP-5 / W67 b): no subject → the order's PO beside its number (S2's rowTitleOf, the Orders list's ONE
+    // name of a row); a row with neither has no " · " (the owr-s4-19 describe's order 13).
+    expect(text).toContain(`Your order 12 · ${BRAND_BETA.customerRef} In production`)
     // owr-s4-19 (moved): each row draws the ONE picture part (no picture in this read: its calm placeholder), no `.fw-pprod-rowpic` stand-in.
     expect(page.match(/class="fw-rpic fw-rpic-log/g)?.length).toBe(2)
     expect(page).not.toContain('fw-pprod-rowpic')
@@ -439,7 +440,7 @@ describe('owr-s4-18 — "Download the sheet" downloads the PDF at once', () => {
     expect(api).toContain('api.bytes(`/portal/catalogue/${encodeURIComponent(styleId)}/sheet.pdf`)')
     expect(container).toContain('portalSheetPdf(api, styleId)')
     // owr-s4-20c (moved): the name the PDF's paper carries (the sheet's own facts, as the API names the file)
-    expect(container).toContain('const name = sheetFileName(page?.sheet.facts.name ?? detail.style.name)')
+    expect(container).toContain('const name = sheetFileName(page?.sheet.name ?? detail.style.name)')
     expect(container).toContain("saveBytes(name, bytes, 'application/pdf')")
     expect(container).toContain("toast(tp('design.downloaded', { name }), 'success')")
     expect(container).toContain("toast(tp('design.downloadFailed'), 'danger')")
@@ -600,16 +601,20 @@ describe('owr-s4-20c — the customer\'s product page: the order rows\' words, a
 
   it('(d) the page\'s rows are the PDF\'s rows — the ONE facts function on the PDF\'s own facts (name, TYPE, sizes, material, protection)', () => {
     const page = portalProductOf(detail(), [betaOrder], PREFIX, 'en', sizesWithSheet)
-    expect(page.sheet.facts).toEqual(portalSheetFactsOf(detail(), sizesWithSheet, 'en'))
-    expect(sheetFactsOf(page.sheet.facts, 'portal')).toEqual(sheetFactsOf(pdfFacts, 'portal'))
+    const facts = portalSheetFactsOf(detail(), sizesWithSheet, 'en')
+    expect(sheetFactsOf(facts, 'portal')).toEqual(sheetFactsOf(pdfFacts, 'portal'))
     expect(page.sheet.rows).toEqual(sheetRowsOf(sheetFactsOf(pdfFacts, 'portal')))
-    expect(sheetPaper(page.sheet.facts, 'portal')).toEqual(sheetPaper(pdfFacts, 'portal'))
+    expect(sheetPaper(facts, 'portal')).toEqual(sheetPaper(pdfFacts, 'portal'))
+    // the page keeps the PDF's name and type word only — never the facts object (no `code` key on the customer's page model)
+    expect(page.sheet.name).toBe(pdfFacts.name)
+    expect(page.sheet.type).toEqual(typeWordOf(pdfFacts))
+    expect('facts' in page.sheet).toBe(false)
     expect(page.sheet.rows.map((row) => row.label)).toEqual(['sheet.type', 'sheet.family', 'sheet.sizes', 'sheet.material', 'sheet.protection'])
     expect(page.sheet.rows[0]!.value).toEqual({ text: 'Seed touring jacket' })
     expect(page.sheet.foot).toEqual({ key: 'sheet.foot', params: { company: 'Seed A' } })
     // never the code or a revision on the customer's facts
-    expect(page.sheet.facts.code).toBe('')
-    expect(page.sheet.facts.released).toBeNull()
+    expect(facts.code).toBe('')
+    expect(facts.released).toBeNull()
     expect(JSON.stringify(page.sheet)).not.toContain('SEED-JKT-02')
   })
 

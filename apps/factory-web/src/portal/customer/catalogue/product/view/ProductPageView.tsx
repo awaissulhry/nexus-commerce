@@ -10,7 +10,6 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { AnswerLine, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import { ProductSheetPage } from '../../../../../lib/product-sheet/ProductSheetPage'
 import { SHEET_NAMESPACES, sheetPartWords, useSheetSay } from '../../../../../lib/product-sheet/sheet-words'
-import { typeWordOf } from '@nexus/factory-domain/product/sheet/paper'
 import { TabLink } from '../../../../../lib/tab-link/TabLink'
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { Loading, ReadFailed } from '../../../neworder/view/parts'
@@ -114,8 +113,8 @@ function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload
           <ProductSheetPage
             heading="h3"
             page={{
-              label: t('sheet.label', { name: sheet.facts.name }),
-              name: sheet.facts.name,
+              label: t('sheet.label', { name: sheet.name }),
+              name: sheet.name,
               subtitle: t('sheet.subtitle'),
               facts: sheet.rows.map((row) => ({ label: say({ key: row.label }), value: say(row.value) })),
               pictures: sheet.pictures.map((picture) => ({ src: picture.src, caption: say({ key: picture.side === 'BACK' ? 'sheet.back' : 'sheet.front' }) })),
@@ -135,7 +134,7 @@ function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload
             items={[
               { label: t('overview.facts.name'), value: page.name },
               // owr-s4-20c (C4: one word in every place): TYPE as the sheet and its PDF say it — the product type's name, else the kind's word.
-              { label: t('overview.facts.type'), value: say(sheetPartWords(typeWordOf(sheet.facts))) },
+              { label: t('overview.facts.type'), value: say(sheetPartWords(sheet.type)) },
               { label: t('overview.facts.family'), value: t(page.family === 'OWN' ? 'overview.facts.own' : 'overview.facts.range') },
               ...(material ? [{ label: t('overview.facts.materials'), value: 'text' in material ? material.text : material.key === 'notChosen' ? <span className="fw-pprod-muted">{t('overview.facts.notChosen')}</span> : t('overview.facts.fabric') }] : []),
               ...(page.protective ? [{ label: t('overview.facts.protection'), value: page.ppe.class ? t('overview.facts.ceClass', { class: page.ppe.class }) : <span className="fw-pprod-muted">{t('overview.facts.noClass')}</span> }] : []),
