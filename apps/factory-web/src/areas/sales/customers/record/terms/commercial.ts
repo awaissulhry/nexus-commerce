@@ -373,3 +373,45 @@ export function commercialSection(input: CommercialInput): CommercialSectionMode
     },
   }
 }
+
+// ---- owr-s2-32 step 6 (look C-O10d; prototype rec.js:240 Commercial terms `kv([['How it pays', …], ['Deposit', …], ['Ordering rules', …],
+// ['Delivery', …], money ? ['Prices', 'Agreed prices …'] : null])`, v2.css:883 `.kv`: the key in small capitals over its value) ----------------
+
+/** One key–value of the design's row (the key's words; the value said as the fact says it, a door when the fact is one). */
+export interface TermsKv {
+  readonly key: 'pays' | 'deposit' | 'rules' | 'delivery' | 'prices'
+  readonly label: Said
+  readonly value: Said
+  readonly none?: boolean
+  readonly href?: string | null
+}
+
+/**
+ * The design's ONE row of the section, from the facts the section already holds (no second rule): How it pays = the payment terms ·
+ * Deposit · Ordering rules = the minimum order (the price grain's: absent without it) · Delivery = the delivery terms and the carrier,
+ * each when set · Prices = the price list in force (a door with pricelists.view). A fact the section has not (its read is out,
+ * its right is missing) is left out, never "—". Pure.
+ */
+/** The keys' words: the section's own group names where the design says the same (one word per thing), Deposit and Prices its own. */
+const KV_LABEL: Readonly<Record<TermsKv['key'], Said>> = { pays: said('ct.com.pays'), deposit: said('ct.kv.deposit'), rules: said('ct.com.order'), delivery: said('ct.com.delivery'), prices: said('ct.kv.prices') }
+
+export function commercialKvOf(model: Pick<CommercialSectionModel, 'pays' | 'order' | 'delivery'>): TermsKv[] {
+  const of = (facts: readonly Fact[], key: string): Fact | null => facts.find((fact) => fact.key === key) ?? null
+  const kv: TermsKv[] = []
+  const add = (key: TermsKv['key'], fact: Fact | null, value?: Said) => {
+    if (fact) kv.push({ key, label: KV_LABEL[key], value: value ?? fact.value, ...(fact.none ? { none: true } : {}), ...(fact.href ? { href: fact.href } : {}) })
+  }
+  add('pays', of(model.pays, 'paymentTerms'))
+  add('deposit', of(model.pays, 'deposit'))
+  add('rules', of(model.pays, 'minimum'))
+  // Delivery: the delivery terms and the carrier, each when set ("DAP · BRT · Express 24h"); one of them alone; neither: the terms' own none.
+  const incoterm = of(model.delivery, 'incoterm')
+  const carrier = of(model.delivery, 'carrier')
+  const terms = incoterm && !incoterm.none ? incoterm : null
+  const by = carrier && !carrier.none ? carrier : null
+  if (terms && by) add('delivery', terms, said('ct.kv.deliveryWith', { words: { terms: terms.value, carrier: by.value } }))
+  else add('delivery', terms ?? by ?? incoterm)
+  const list = of(model.pays, 'priceList')
+  if (list && !list.none) add('prices', list)
+  return kv
+}

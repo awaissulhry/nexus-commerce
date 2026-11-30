@@ -28,6 +28,10 @@ export function HoldSection({ model, actions }: { model: TermsTabModel; actions?
   const hold = model.hold
   const title = say(said('sales-customers-depth:hold.title'))
   const marked = new Set(model.marked)
+  // owr-s2-32 step 6 (prototype rec.js:239 Terms › Hold `acts`: held ? "Lift the hold" (play) : "Put on hold…" (pause)): the ONE hold in force
+  // is lifted from the head, as the design; with nothing in force, Put on hold… (Z22).
+  const one = hold.one
+  const lift = (row: HoldRow) => actions?.onReleaseHold?.(row.hold, say(said('sales-customers-depth:hold.noWhy')))
   const buttons =
     hold.placeInHead && hold.place.shown
       ? [
@@ -35,7 +39,13 @@ export function HoldSection({ model, actions }: { model: TermsTabModel; actions?
             <Pause size={14} aria-hidden /> {say(said('sales-customers-depth:hold.place'))}
           </Button>,
         ]
-      : []
+      : one && one.release.shown
+        ? [
+            <Button key="lift" size="sm" heldReason={one.release.held ? say(one.release.held) : null} onClick={() => lift(one)}>
+              <Play size={14} aria-hidden /> {say(said('sales-customers-depth:hold.release'))}
+            </Button>,
+          ]
+        : []
   const more = menuOf([
     [hold.released.length > 0 ? { id: 'released', label: say(hold.releasedOpen ? said('ct.hold.hideReleased') : said('ct.hold.releasedFold', { params: { count: hold.released.length } })), onSelect: () => actions?.onFold?.('released', !hold.releasedOpen) } : null],
     [hold.waiting.total > 0 ? { id: 'quotes', label: say(said('ct.hold.orderWaitsDoor')), href: hold.waiting.door } : null],
@@ -75,7 +85,7 @@ export function HoldSection({ model, actions }: { model: TermsTabModel; actions?
         {...head}
         answer={
           <>
-            {hold.answer ? say(hold.answer) : null}
+            {hold.answer ? <LeadBold words={say(hold.answer)} /> : null /* owr-s2-32 step 6: "<b>No hold.</b> Orders start as usual." */}
             {hold.released.length > 0 ? (
               <>
                 {' '}
@@ -92,9 +102,32 @@ export function HoldSection({ model, actions }: { model: TermsTabModel; actions?
     )
   const waiting = hold.waiting
   const waitBlock = waiting.byReason ? hold.waitingForHold > 0 : waiting.total > 0
+  // owr-s2-32 step 6 (look C-O10d; prototype rec.js:239): the ONE hold in force said as the design — "<b>On hold.</b> <its words>. The office
+  // starts no new order … The customer reads nothing of it." and, small, who placed it · the day; its cause a door (P19). The danger band and
+  // the row table are for two or more holds only (an older pair: the design never draws one).
+  const answer = one ? (
+    <SectionAnswer marked={marked.has('party-hold') || marked.has(one.anchor)}>
+      <span id={one.anchor}>
+        <b>{say(said('ct.hold.design.lead'))}</b>
+        {` ${[one.words.trim() ? withStop(one.words.trim()) : '', say(said('ct.hold.design.rest'))].filter(Boolean).join(' ')}`}
+        {one.cause ? (
+          <>
+            {' '}
+            <a className="fw-pt-link" href="#party-identity">
+              {say(said('ct.hold.cause'))}
+            </a>
+          </>
+        ) : null}{' '}
+        <span className="fw-ctr-sub">{say(one.by ? said('ct.hold.design.by', { params: { name: one.by }, days: { date: one.since } }) : said('ct.hold.design.byCheck', { days: { date: one.since } }))}</span>
+      </span>
+    </SectionAnswer>
+  ) : hold.answer ? (
+    <SectionAnswer marked={marked.has('party-hold')}>{say(hold.answer)}</SectionAnswer>
+  ) : undefined
   return (
-    <Section {...head} answer={hold.answer ? <SectionAnswer marked={marked.has('party-hold')}>{say(hold.answer)}</SectionAnswer> : undefined}>
-      {hold.stops ? <Banner tone="danger" icon={<Ban size={18} aria-hidden />} title={say(hold.stops.title)}>{say(hold.stops.desc)}</Banner> : null}
+    <Section {...head} answer={answer}>
+      {hold.stops && !one ? <Banner tone="danger" icon={<Ban size={18} aria-hidden />} title={say(hold.stops.title)}>{say(hold.stops.desc)}</Banner> : null}
+      {one ? null : (
       <div className="fw-ctr-ls" role="list" aria-label={say(said('sales-customers-depth:hold.inForce'))}>
         <div className="fw-ctr-hd is-h" aria-hidden>
           <div className="fw-ctr-who">{say(said('sales-customers-depth:hold.col.reason'))}</div>
@@ -107,6 +140,7 @@ export function HoldSection({ model, actions }: { model: TermsTabModel; actions?
           <HoldRowView key={row.id} row={row} marked={marked.has(row.anchor)} say={say} actions={actions} />
         ))}
       </div>
+      )}
       {waitBlock ? (
         <div className="fw-pt-blk">
           <h3 className="fw-pt-h3">
@@ -224,3 +258,21 @@ function ReleasedList({ rows, say }: { rows: readonly ReleasedRow[]; say: Say })
     </div>
   )
 }
+
+/**
+ * owr-s2-32 step 6 (prototype rec.js:236/239 "<b>No hold.</b> …", "<b>On hold.</b> …"): a one-line answer whose FIRST sentence is bold — the
+ * words split at the first full stop (both languages say their lead as one short sentence: "No hold." · "Nessun blocco.").
+ */
+export function LeadBold({ words }: { words: string }) {
+  const at = words.indexOf('. ')
+  if (at < 0) return <>{words}</>
+  return (
+    <>
+      <b>{words.slice(0, at + 1)}</b>
+      {` ${words.slice(at + 2)}`}
+    </>
+  )
+}
+
+/** The person's own words as one sentence: a full stop added unless they end one (owr-s2-32 step 6). */
+export const withStop = (words: string): string => (/[.!?…]$/.test(words) ? words : `${words}.`)

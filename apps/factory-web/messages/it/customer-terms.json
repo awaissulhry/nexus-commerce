@@ -146,8 +146,19 @@
       "viesInvalid": "VIES: non valida — si applica l'IVA italiana",
       "viesUnchecked": "Partita IVA non controllata con VIES"
     },
+    "kv": {
+      "deposit": "Acconto",
+      "prices": "Prezzi",
+      "deliveryWith": "{terms} · {carrier}"
+    },
     "hold": {
       "none": "Nessun blocco. Gli ordini partono come sempre.",
+      "design": {
+        "lead": "In blocco.",
+        "rest": "L’ufficio non avvia nuovi ordini per questo cliente: “Nuovo ordine” qui è spento, e un ordine in arrivo dice “Cliente in sospeso” prima che tu lo confermi. Gli ordini in corso proseguono. Il cliente non ne legge nulla.",
+        "by": "{name} · {date}",
+        "byCheck": "Un controllo del credito · {date}"
+      },
       "answer": {
         "every": "In blocco dal {date}, per tutte le aziende ({reason}).",
         "with": "In blocco dal {date} con {company} ({reason}).",
@@ -244,6 +255,7 @@
       "moneyDoor": "Fido e condizioni in Importi ›",
       "history": "Storico delle condizioni ›",
       "pays": "Come paga",
+      "more": "Altro: ogni condizione con ciascuna delle nostre aziende",
       "order": "Regole per gli ordini",
       "delivery": "Consegna",
       "companies": "Con ciascuna delle nostre aziende",
