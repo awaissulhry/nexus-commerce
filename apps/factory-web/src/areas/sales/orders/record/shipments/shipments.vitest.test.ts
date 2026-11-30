@@ -117,11 +117,11 @@ describe('F-OP-122: a shared shipment names its other orders; the customer’s D
     expect(alsoCarries(row(), 'so-1')).toEqual([])
   })
 
-  it('offers the DRAFTs the order may join (B-OP-047: N6 on); one held for any reason — another site or address, a hold — not at all', () => {
-    const draft = (shipmentId: string, joinable: { allowed: boolean; code: 'CUSTOMER_HOLD' | 'SITE' | 'SHIP_TO' | 'SHIPMENT_STATE' | null; why: string | null }, status = 'DRAFT') => ({ shipmentId, number: `SH-${shipmentId}`, status, siteId: 'site-1', joinable }) as JoinableShipments['shipments'][number]
+  it('offers the DRAFTs the order may join (B-OP-047: N6 on); one held for any reason — another currency, site or address — not at all', () => {
+    const draft = (shipmentId: string, joinable: { allowed: boolean; code: 'CURRENCY' | 'SITE' | 'SHIP_TO' | 'SHIPMENT_STATE' | null; why: string | null }, status = 'DRAFT') => ({ shipmentId, number: `SH-${shipmentId}`, status, siteId: 'site-1', joinable }) as JoinableShipments['shipments'][number]
     expect(
       joinableRows([
-        draft('1', { allowed: false, code: 'CUSTOMER_HOLD', why: 'x' }),
+        draft('1', { allowed: false, code: 'CURRENCY', why: 'x' }), // owr-s3-12: CUSTOMER_HOLD is gone (a hold never stops a join)
         draft('2', { allowed: true, code: null, why: null }),
         draft('3', { allowed: false, code: 'SITE', why: 'x' }),
         draft('4', { allowed: false, code: 'SHIP_TO', why: 'x' }),

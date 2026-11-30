@@ -768,7 +768,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    recreated on it, Inquiry and Quote keep `factory_customer_seq_give`: the next also counts the requests; an order made naming the
    number of its customer's request that has no order yet keeps it — Confirm, or the quote that request became); REDEFINES
    `factory_portal_order_request_guard` of `…_owb_wf5_sent_edit_guards` — customerSeq joins the Send's columns; numbers the requests
-   sent before it once):
+   sent before it once), `…_production_help_call_ask_to_guards` (owr-s5-15, look row W-19, lead 14's yes: between the generated
+   schema folder — enum HelpCallAskTo and the nullable HelpCall.askTo — and the policy folder: NEW `factory_help_call_ask_to_check`
+   (trigger HelpCall_ask_to, BEFORE UPDATE OF "askTo": the person a floor ask goes to is set when the call is sent, never changed,
+   cleared or filled later; null = by the ask's code)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

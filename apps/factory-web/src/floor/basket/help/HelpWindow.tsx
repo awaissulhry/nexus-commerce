@@ -7,7 +7,7 @@ import { useFloor } from '../../FloorApp'
 import { queuedView } from '../../tasks/shared/queued'
 import { pickDepartment, raiseCall, raisePayload, readCallTypes, uploadCallFile, type CallGroup, type CallTypes, type HelpRead } from './api'
 import { measureVoice } from './media'
-import { ASK_CODES, mediaName, needsDepartment, pickOutcome, PROBLEM_CODES, raiseOutcome, tilesOf, VOICE_ASK, type AskTo } from './model'
+import { mediaName, needsDepartment, pickOutcome, PROBLEM_CODES, raiseOutcome, tilesOf, VOICE_ASK, WINDOW_ASK_CODES, type AskTo } from './model'
 import { HelpWindowView, type WindowAction, type WindowStep } from './view/HelpWindowView'
 
 /**
@@ -41,7 +41,8 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   const [savedId, setSavedId] = useState<string | null>(null)
   const [whom, setWhom] = useState<AskTo>(to ?? 'DESIGNER')
   const voiceOpenedAt = useRef(0)
-  const codes: readonly string[] = group === 'ASK' ? ASK_CODES : PROBLEM_CODES
+  // owr-s5-15: the window's five; the locked basket's one-tap ask is never a tile (it is sent from the lock, one tap).
+  const codes: readonly string[] = group === 'ASK' ? WINDOW_ASK_CODES : PROBLEM_CODES
   /** The saved call the basket was read again for (once per call, whatever the host's onChanged is). */
   const reReadFor = useRef<string | null>(null)
 
@@ -104,7 +105,8 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
 
   const raise = async (code: string, typeId: string, voice?: { readonly blob: Blob; readonly seconds?: number; readonly photo?: boolean }) => {
     setStep({ kind: 'sending' })
-    const result = await raiseCall(api, queue, online, raisePayload(typeId, read))
+    // owr-s5-15 (W-19 (2)): an ask goes to the one picked in the window (kept on the call); a problem names nobody.
+    const result = await raiseCall(api, queue, online, raisePayload(typeId, read, group === 'ASK' ? whom : undefined))
     const outcome = raiseOutcome(result)
     switch (outcome.kind) {
       case 'told': {

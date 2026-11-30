@@ -132,7 +132,8 @@ export async function readLate(db: Reader, workOrderIds: readonly string[]) {
   return db.floorLateWarning.findMany({ where: { workOrderId: { in: [...workOrderIds] }, state: 'OPEN' }, select: { workOrderId: true, bundleId: true, days: true, reason: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
 }
 
-const CALL = { id: true, bundleId: true, typeId: true, status: true, sentAt: true, escalatedAt: true, solvedAt: true, resolutionNote: true, spot: true, workerId: true, deviceId: true } as const satisfies Prisma.HelpCallSelect
+// owr-s5-15 (W-19 (2)): + askTo, whom the worker picked in the Ask window (null: by the code).
+const CALL = { id: true, bundleId: true, typeId: true, status: true, sentAt: true, escalatedAt: true, solvedAt: true, resolutionNote: true, spot: true, workerId: true, deviceId: true, askTo: true } as const satisfies Prisma.HelpCallSelect
 export type CallRow = Prisma.HelpCallGetPayload<{ select: typeof CALL }> & { readonly typeCode: string }
 
 /** The help calls about these baskets (newest first), each with its type's code. */
