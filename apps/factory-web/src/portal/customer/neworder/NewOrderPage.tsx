@@ -95,7 +95,7 @@ import { ownColumnsPort } from '../../../lib/order-lines/api'
 import type { OwnColumn, OwnValue } from '../../../lib/order-lines/schema'
 import { OwnColumnsWindow } from '../../../lib/order-lines/own-columns/OwnColumnsWindow'
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
-import { orderPicturePath, orderPictureSaver } from '../../../lib/record-picture/api'
+import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture'
 import { Button } from '@nexus/ui/primitives'
 import { NewAddressDialog, StylePickerDialog } from './view/Dialogs'
@@ -137,6 +137,8 @@ type Async<T> = { state: 'loading' | 'error' | 'ready'; value: T }
 interface SentInfo {
   /** owb-po3.4: the after-Send state of the window — its subject, the day wanted, the request (Open the order). */
   subject: string
+  /** owr-s2-12 (walk 105): the files that went with it (the Sent card says "2 files"). */
+  files: number
   wanted: string | null
   requestId: string
   customerRef: string | null
@@ -244,6 +246,7 @@ function NewOrderContainer() {
   // owr-s2-6 (P6): what the last press of Send said to a colleague who may not order (who sends it); null: nothing said.
   const [noSendSaid, setNoSendSaid] = useState<string | null>(null)
   const [sent, setSent] = useState<SentInfo | null>(null)
+  const pictures = useMemo(() => pictureReader(api), [api]) // owr-s2-12 (walks 105 + 106): the order's picture (a hook: before any return)
   const [busy, setBusy] = useState(false)
   const [reorder, setReorder] = useState<ReorderState>(NO_REORDER)
   const [sheet, setSheet] = useState<SheetState>({ state: 'idle' })
@@ -937,6 +940,7 @@ function NewOrderContainer() {
       apply(answer)
       setSent({
         subject: draftTitleOf(answer.request, dw.t, locale, words.day),
+        files: ((files) => files.logos.length + files.references.length + files.sheets.length)(draftFilesOf(answer.request)),
         wanted: answer.request.requestedDate,
         requestId: answer.request.id,
         customerRef: answer.request.customerRef,
@@ -1326,6 +1330,8 @@ function NewOrderContainer() {
     savedDone: save.kind !== 'saving' && save.kind !== 'failed' && request !== null, // owb-po-lm2d: the head's ✓
     drafts: otherDrafts.length > 0 ? otherDrafts.map((row) => ({ id: row.id, title: row.draft?.title ?? row.subject ?? draftTitleOf({ lines: [], createdAt: row.createdAt }, dw.t, locale, words.day), line: draftRowWords(row, t, words.day) })) : null,
     picture: request ? { chosen: (request.picture?.fileId ?? null) !== null, held: heldWords } : null,
+    // owr-s2-12 (walks 105 + 106): the order's picture in the window's tile, its summary and the Sent card (the portal's batch read).
+    pictureRecord: request ? { recordId: request.id, read: pictures } : sent ? { recordId: sent.requestId, read: pictures } : null,
     header,
     headerErrors,
     shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),
@@ -1357,14 +1363,14 @@ function NewOrderContainer() {
       dropKey: 'mail.drop',
       accept: ACCEPT.REFERENCE,
     },
-    side: { lines: lineRows.length, pieces: words.pieces(piecesOfRows(lineRows)), sum: sum !== null && request ? words.price(sum.toFixed(2), request.currency) : null, stillOpen: entries, openCount: request?.stillOpen?.openCount ?? entries.length },
+    side: { lines: lineRows.length, pieces: words.pieces(piecesOfRows(lineRows)), pieceCount: piecesOfRows(lineRows), sum: sum !== null && request ? words.price(sum.toFixed(2), request.currency) : null, stillOpen: entries, openCount: request?.stillOpen?.openCount ?? entries.length },
     sendHeld: request ? sendWords : dw.t('window.sendFirst'),
     busy,
     deleteHeld: request ? discardWords : dw.t('window.sendFirst'),
     deleteAsk: discard !== null,
     writeHeld: heldWords,
     banner,
-    sent: sent ? { subject: sent.subject, lines: sent.lines, pieces: words.pieces(sent.pieces), wanted: sent.wanted ? words.day(sent.wanted) : null, openHref: `${frame.prefix}/orders/requests/${encodeURIComponent(sent.requestId)}` } : null,
+    sent: sent ? { subject: sent.subject, lines: sent.lines, pieces: words.pieces(sent.pieces), pieceCount: sent.pieces, files: sent.files, wanted: sent.wanted ? words.day(sent.wanted) : null, openHref: `${frame.prefix}/orders/requests/${encodeURIComponent(sent.requestId)}` } : null,
     end,
   }
 

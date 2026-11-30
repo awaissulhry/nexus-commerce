@@ -491,6 +491,33 @@
 .fw-odw-steps { margin: 0; padding-left: var(--nds-space-16); display: flex; flex-direction: column; gap: var(--nds-space-4); font-size: var(--nds-font-size-sm); }
 .fw-odw-sent, .fw-odw-end { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-8); }
 .fw-odw-ok { color: var(--nds-primary); }
+
+/* ── owr-s2-12 (walk 105; prototype composeSent): the Sent window — 620 px from a tablet up (a sheet below: the shell); the order's card
+   with its picture; Now: / Next: / Until then; the foot Close · Write another order · Open the order, all at the right ── */
+@media (min-width: 720px) {
+  .nds-modal.lg.fw-wsh:has(.fw-odw-sent) { width: min(620px, calc(100vw - 2 * var(--nds-space-24))); }
+}
+.nds-modal.fw-wsh:has(.fw-odw-sent) > .nds-modal-f > .grow { order: -1; }
+.nds-modal.fw-wsh:has(.fw-odw-sent) > .nds-modal-f > .fw-wsh-more { order: 1; }
+.nds-modal.fw-wsh:has(.fw-odw-sent) > .nds-modal-f > :last-child { order: 2; }
+.fw-odw-sent { gap: var(--nds-space-12); }
+.fw-odw-sent .fw-odw-ok { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border-radius: var(--nds-radius-full); background: var(--nds-success-soft); color: var(--nds-success-text); }
+.fw-odw-senth { margin: 0; font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
+.fw-odw-sentcard { align-self: stretch; display: flex; align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-left: 3px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); box-shadow: var(--nds-shadow-card); }
+.fw-odw-sentcard-words { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.fw-odw-sentcard-words strong { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); overflow-wrap: anywhere; }
+.fw-odw-sentcard-words small { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.fw-odw-steps.is-sent { gap: var(--nds-space-6); font-size: var(--nds-font-size-md); color: var(--nds-text); }
+.fw-odw-steps.is-sent b { color: var(--nds-text-strong); font-weight: var(--nds-font-weight-bold); }
+/* the order's picture (walks 105 + 106): the Sent card's 72 px, the window's tile and its summary fill their box */
+.fw-odw-orderpic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 4.5rem; height: 4.5rem; overflow: hidden; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); color: var(--nds-text-muted); }
+.fw-odw-orderpic .fw-rpic { width: 100%; height: 100%; }
+.fw-odw-pictile .fw-odw-orderpic,
+.fw-odw-sumpic .fw-odw-orderpic { width: 100%; height: 100%; }
+
+/* ── owr-s2-12 (walk 35; prototype composeWin `cmp-foot ask`): the bin's question REPLACES the foot — warm, its words in bold ── */
+.nds-modal.fw-wsh:has(.fw-odw-askfoot) > .nds-modal-f { background: var(--nds-warning-soft); }
+.fw-odw-askfoot { font-size: var(--nds-font-size-md); color: var(--nds-text-strong); }
 @container fwroom (max-width: 719px) {
   .fw-odw-main { grid-template-columns: minmax(0, 1fr); }
   .fw-odw-three { grid-template-columns: minmax(0, 1fr); }
