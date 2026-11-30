@@ -1137,6 +1137,7 @@
     "instructionsTitle": "Instructions · {step}",
     "instructions": "Instructions",
     "instructionsHint": "How it is done for this product: the traveller and the floor screen show it.",
+    "instructionsMarks": "[ ] CODE words = a step to tick · [o] = may stay open · [p] = needs a photo",
     "parallel": {
       "none": "In sequence",
       "group": "Group {group}",

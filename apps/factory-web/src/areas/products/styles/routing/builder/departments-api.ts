@@ -13,6 +13,9 @@ import { writeKey } from '../route/api'
  * `DEPT-n` operation, opening makes it active again. Refusals (code at `refusal/<code>`): NAME_EMPTY 400 · NAME_TAKEN 409 · FLOOR_FIXED
  * 409 (a floor department keeps its name and short name) · CLOSED 409 (a closed one is opened before a rename) · CODE_TAKEN 409 · a
  * stale version 409 — builder/model.ts refusalOf says them in words.
+ * owr-s4-6b (D4; owr-s4-5 step 4): the factory's ONE order of its departments — `PUT /production/departments/order` with every
+ * department once (closed ones too), each at its version; it answers the whole list again, by seq. Refusals: ORDER_TWICE, ORDER_UNKNOWN,
+ * ORDER_MISSING 400 · a stale version 409. No "moved" event yet (S5's file): the window takes the answer as the list read again.
  */
 
 const oneDepartment = z.object({ department: departmentsAnswerSchema.shape.departments.element })
@@ -30,6 +33,17 @@ export type DepartmentRename = { readonly name: string; readonly shortName: stri
 /** `PATCH /production/departments/:id { version, … }` — a new name; every route shows it (its default operation is renamed too). */
 export function renameDepartment(api: ApiClient, row: Pick<DepartmentAnswer, 'id' | 'version'>, rename: DepartmentRename): Promise<DepartmentAnswer> {
   return api.request('PATCH', at(row.id), { body: { version: row.version ?? 1, ...rename }, schema: oneDepartment, ...writeKey() }).then((answer) => answer.department)
+}
+
+/** One department's place in the order as sent: its id and the version read. */
+export interface DepartmentOrderEntry {
+  readonly id: string
+  readonly version: number
+}
+
+/** `PUT /production/departments/order { order }` — the factory's order; the answer is every department again, by seq. */
+export function orderDepartments(api: ApiClient, order: readonly DepartmentOrderEntry[]): Promise<DepartmentAnswer[]> {
+  return api.request('PUT', `${PATH}/order`, { body: { order }, schema: departmentsAnswerSchema, ...writeKey() }).then((answer) => [...answer.departments].sort((a, b) => (a.seq ?? a.number) - (b.seq ?? b.number) || a.number - b.number))
 }
 
 /** `POST /production/departments/:id/close|open { version }`. */
