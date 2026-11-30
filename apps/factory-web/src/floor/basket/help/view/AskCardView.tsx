@@ -10,7 +10,7 @@ import { useFloorFormatLocale } from '../../../use-floor-locale'
 import { Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
 import type { CallFlag } from '../api'
 import { askIcon, askToIcon } from '../icons'
-import { askStateKey, askTo, isAskCode, leaderButtons } from '../model'
+import { askStateKey, askTakesIt, askTo, isAskCode, leaderButtons } from '../model'
 import '../help2.css'
 
 /**
@@ -19,6 +19,8 @@ import '../help2.css'
  * answer, read back) and Listen. The team leader answers an ask that is theirs with On my way / Solved. No chat (pick C).
  * owb-fl-lm2a (look match, P/floor.js `fask`): ONE tinted row in the colour of who answers — their mark, their name in bold over what
  * was asked, and the state chip (Asked, Works on it) at the end.
+ * owr-s5-15: the locked basket's one-tap ask ("Let me work on this basket") shows to the team leader with Answered only; Answered gives
+ * the basket to the one who asked.
  */
 
 export interface AskCardModel {
@@ -40,7 +42,8 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
   const stateKey = ask ? askStateKey(ask) : null
   const to = ask && isAskCode(ask.typeCode) ? askTo(ask.typeCode) : null
   const theirs = Boolean(ask) && model.answers && to === 'TEAM_LEADER' && stateKey !== 'ask.state.answered'
-  const buttons = theirs && ask ? leaderButtons(ask) : []
+  // owr-s5-15 (P/fsteps.js:138): the locked basket's ask has Answered only — no On my way / I take it (the answer gives the basket).
+  const buttons = theirs && ask ? leaderButtons(ask).filter((step) => step !== 'ON_THE_WAY' || askTakesIt(ask.typeCode)) : []
   if (!(ask && stateKey) && !answer) return null
   return (
     <>

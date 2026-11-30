@@ -8,6 +8,7 @@ import { askTypes, BASKET_ID, flag, helpRead, problemTypes } from './fixtures'
 import {
   ASK_CODES,
   askStateKey,
+  askTakesIt,
   askTo,
   CARD_TONE,
   cardStateOf,
@@ -23,6 +24,7 @@ import {
   spotShown,
   tilesOf,
   voiceSeconds,
+  WINDOW_ASK_CODES,
   workerCanSolve,
 } from './model'
 
@@ -144,6 +146,8 @@ describe('owb-fl8 — the tiles and who answers an ask (settle 5)', () => {
       ['ASK_TO_PATCH', 'TEAM_LEADER'],
       ['ASK_UNCLEAR', 'DESIGNER'],
       ['ASK_OTHER', 'TEAM_LEADER'],
+      // owr-s5-15: the locked basket's one-tap ask (P/core.js:388 `access`): the team leader's.
+      ['ASK_ACCESS', 'TEAM_LEADER'],
     ])
     expect(askStateKey(flag({ state: 'SENT' }))).toBe('ask.state.asked')
     expect(askStateKey(flag({ state: 'ON_THE_WAY' }))).toBe('ask.state.taken')
@@ -153,6 +157,24 @@ describe('owb-fl8 — the tiles and who answers an ask (settle 5)', () => {
   it('has words for every code in both languages (the floor shows its own words, never the code)', () => {
     for (const code of PROBLEM_CODES) expect([word(en, `problem.code.${code}`), word(it_, `problem.code.${code}`)].every(Boolean)).toBe(true)
     for (const code of ASK_CODES) expect([word(en, `ask.code.${code}`), word(it_, `ask.code.${code}`)].every(Boolean)).toBe(true)
+  })
+})
+
+describe('owr-s5-15 — the locked basket\'s one-tap ask is never a tile of the Ask window', () => {
+  it('the window lists the five needs only, even when the site sends its ASK_ACCESS type', () => {
+    expect(WINDOW_ASK_CODES).toEqual(['ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER'])
+    const withAccess = [...askTypes, { id: 'type-access', code: 'ASK_ACCESS', active: true, escalateAfterMinutes: null, to: 'TEAM_LEADER' as const }]
+    expect(tilesOf(withAccess, WINDOW_ASK_CODES).map((tile) => tile.code)).toEqual(['ASK_LOGO', 'ASK_OTHER'])
+  })
+
+  it('Answered only: "I take it" stands on every ask but the locked basket\'s (P/fsteps.js:138)', () => {
+    expect(askTakesIt('ASK_ACCESS')).toBe(false)
+    for (const code of WINDOW_ASK_CODES) expect(askTakesIt(code), code).toBe(true)
+  })
+
+  it('names the need in the floor\'s words: "Let me work on this basket" (P/core.js:388), the Italian basket a "cesto"', () => {
+    expect(word(en, 'ask.code.ASK_ACCESS')).toBe('Let me work on this basket')
+    expect(word(it_, 'ask.code.ASK_ACCESS')).toMatch(/cesto/)
   })
 })
 
