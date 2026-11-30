@@ -63,8 +63,15 @@ describe('owb-of-lm20: the design band', () => {
 
 describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
-  it('the order page: Print + More ▾ (its ⋯ items, Keyboard) in Order facts, Live in Where it is now', () => {
-    expect(read('../../sales/orders/record/view/OrderRecordView.tsx')).toContain('{ print: shellSlot.actions, live: shellSlot.status, more, moreLabel: t(\'record.more\') }')
+  // owr-s2-25 (pins moved; the Owner 2026-11-30, research owr-b-print-research.md A3, A4, K2): the Order facts head holds no Print and no
+  // Keyboard line any more (prototype rec.js:117: Restrict on the floor and the ⓘ only); key hints live in ONE ⓘ, the window behind `?`.
+  const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+  it('the order page: More ▾ (its ⋯ items) in Order facts, Live in Where it is now; Print and the Keyboard line gone', () => {
+    expect(read('../../sales/orders/record/view/OrderRecordView.tsx')).toContain('{ live: shellSlot.status, more, moreLabel: t(\'record.more\') }')
+    expect(read('../../sales/orders/record/view/OrderRecordView.tsx')).not.toContain('shellSlot.actions')
+    const doors = code('../../sales/orders/record/band/view/BandDoors.tsx')
+    expect(doors).not.toMatch(/print|keyboard|openKeys|lm\.band\.keys/i)
+    expect(doors).toContain("<Menu align=\"right\" label={<>{f('lm.band.more')} <ChevronDown size={14} aria-hidden /></>} items={items}")
     // owr-s2-16 (pin moved): the Order facts head is the design's — Restrict on the floor, then the band's former doors, then its ⓘ.
     const facts = read('../../sales/orders/record/view/overview/FactsCard.tsx')
     expect(facts.indexOf('<RestrictDoor ')).toBeGreaterThan(-1)
@@ -72,13 +79,14 @@ describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
     expect(facts.indexOf("<CardInfo title={t('overview.facts.title')}>")).toBeGreaterThan(facts.indexOf('<BandDoorsRow />'))
     expect(read('../../sales/orders/record/view/overview/WhereCard.tsx')).toContain('<BandLive />')
   })
-  it('the Draft/Sent page: the design band; Print and the Keyboard window in Order facts, Live in Where it is now', () => {
+  it('the Draft/Sent page: the design band; Order facts holds only its ⓘ (Print and the Keyboard line gone), Live in Where it is now', () => {
     // owr-b-3 (pin moved): `doorsOnPage` — the design band draws none of those doors itself.
-    expect(read('../../sales/orders/draft/view/OfficeDraftView.tsx')).toContain('...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name }')
+    const draft = read('../../sales/orders/draft/view/OfficeDraftView.tsx')
+    expect(draft).toContain('...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name }')
+    expect(draft).toContain('<BandDoorsContext.Provider value={{ live: shellSlot.status }}>')
     const overview = read('../../sales/orders/draft/view/DraftOverview.tsx')
-    // owr-s2-16b (pin moved): Order facts' head holds Print and the Keyboard window, then the card's ONE ⓘ (prototype rec.js:117).
-    expect(overview).toContain('<BandDoorsRow /> {/* owb-of-lm20: Print and the Keyboard window, out of the band */}')
-    expect(overview.indexOf("<CardInfo title={f('lm.draft.facts')}>")).toBeGreaterThan(overview.indexOf('<BandDoorsRow /> {/* owb-of-lm20'))
+    expect(code('../../sales/orders/draft/view/DraftOverview.tsx')).not.toContain('BandDoorsRow')
+    expect(overview).toContain("aside={<CardInfo title={f('lm.draft.facts')}>{f('owr.info.facts')}</CardInfo>}")
     expect(overview).toContain('aside={<BandLive />')
   })
 })

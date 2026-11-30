@@ -142,7 +142,7 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
     const way = deliveryWayOf(order, model.flow.legs)
     // owr-s2-16 (look round 2 S2-12 "Order facts"; prototype rec.js:117-118): the design's face — the head "Restrict on the floor" (or
     // "Open it to the department") and the card's ⓘ; the six facts in two columns with capital labels: Order · Customer (+ its code) ·
-    // Pieces · Material · Delivery · On the floor. Kept beside them (owb-of-lm20, never lost): the band's former doors (Print, More ▾)
+    // Pieces · Material · Delivery · On the floor. Kept beside them (owb-of-lm20, never lost): the band's former More ▾ (owr-s2-25: no Print)
     // and today's working facts under ONE closed "More facts" (the customer's PO, ship-to, priority, season, terms, the office note).
     const restrict = model.flow.restrict
     const mayRestrict = restrict.may && !readOnly && !isFinal(order)

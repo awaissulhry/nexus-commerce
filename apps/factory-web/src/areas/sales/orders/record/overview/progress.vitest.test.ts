@@ -183,10 +183,10 @@ describe('F-OO-121: a line’s pills — at most two in the cell, in their order
       const r = createTranslator(locale, messagesFor(locale, ['record-picture'])['record-picture']!)
       expect(r('broken'), locale).toBe(locale === 'en' ? 'The picture file is missing' : "Manca il file dell'immagine")
     }
-    // RecordPicture (every list): only its title says a file that does not answer; nothing else of the part changed.
+    // RecordPicture (every list): its title says a file that does not answer FIRST, before the label's own title (owr-b-21) and the name.
     const picture = read('../../../../../lib/record-picture/view/RecordPicture.tsx')
     expect(picture).toContain("const missing = broken ? t('broken') : undefined")
-    expect(picture).toContain('title={missing ?? name}')
+    expect(picture).toContain('title={missing ?? title ?? name}')
   })
 })
 

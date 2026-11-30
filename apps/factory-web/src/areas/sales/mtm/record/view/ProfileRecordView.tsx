@@ -147,7 +147,6 @@ function Body({ model, actions }: { model: ProfileRecordModel; actions?: Profile
         personId={model.me}
         threadLabel={t('record.dockLabel')}
         thread={model.thread ?? null}
-        printThread={model.printThread}
         // owr-b-5b (R8): its conversation (ONE per rider and garment type, on the chain's first revision) lives in the office chat panel.
         record={model.thread && model.threadRecordId ? { type: 'MeasurementProfile', id: model.threadRecordId } : undefined}
         band={{
