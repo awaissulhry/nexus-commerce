@@ -74,6 +74,7 @@ import { PortalChatPanel } from './chat/PortalChatPanel'
 import { sameTarget, type ChatTarget } from '../../lib/chat-panel'
 import { chatKeyOf } from '../../lib/chat-panel/model'
 import { PeopleFaces } from '../../lib/chat-panel/slots'
+import { chatPeopleHostOf } from '../../lib/chat-panel/profile'
 import { PortalThread } from './thread/PortalThread'
 // ---- end owb-po5.4
 import { DisplayView, MyAccessView, ShortcutsView, StillThereView, UnsavedGuardView, type ShortcutGroup } from './view/FrameDialogs'
@@ -383,6 +384,8 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
   // the shell's words ("open at this record, or the list") over the panel's state.
   const chats = usePortalChats({ client: api, personId: me.user.id, enabled: can.has('threads.read') })
   const chatCore = chats.core
+  // owr-s1-6: the people's host extras of the portal (New group for the buyer: portal.chatGroups.manage; the group photo upload).
+  const peopleHost = useMemo(() => chatPeopleHostOf({ door: 'portal', permissions: me.permissions, client: api }), [me.permissions, api])
   readChatsRef.current = () => chatCore.refresh()
   const chat: ChatPanelState = chatCore.isOpen ? { open: true, record: chatCore.shown ? { type: chatCore.shown.type, id: chatCore.shown.id, label: chatCore.shown.label } : null } : { open: false }
   const setChat = useCallback(
@@ -684,7 +687,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
               chatPanel={
                 // owb-po5.4 → owr-s1-4 (4.4): the ONE chat panel, a column beside the page — the list, one chat (the same PortalThread as
                 // everywhere, in the panel's place: its head ONE row), back.
-                <PortalChatPanel core={chatCore} api={chats.api} panelId={chats.panelId} pictures={pictures} openHrefOf={chatOpenHref} onNavigate={(href) => leaveTo(href)}>
+                <PortalChatPanel core={chatCore} api={chats.api} panelId={chats.panelId} pictures={pictures} openHrefOf={chatOpenHref} onNavigate={(href) => leaveTo(href)} peopleHost={peopleHost}>
                   {chat.open && chat.record ? <PortalThread type={chat.record.type} id={chat.record.id} /> : null}
                 </PortalChatPanel>
               }

@@ -19,6 +19,8 @@ import { orderPriceChain } from '../sales/orders/pricing'
 import { agreedRangeOf } from './agreed-cells'
 import { agreedOrListPrices } from './agreed-or-list'
 import { ownAgreedOf, portalChainOf, requestLinePricesOf } from './portal'
+import { buildPriceOrders } from './prices'
+import { catalogueLines, readLines } from '../sales/portal-ordering/store'
 
 /**
  * owr-s4-1 step 1.5 — the money wall "ONE price function" on the local stack (every seed; the runtime login: row-level security and
@@ -31,7 +33,7 @@ import { ownAgreedOf, portalChainOf, requestLinePricesOf } from './portal'
  *   R16 a: a new agreed price is read live by a draft (the function over the draft's lines), while every confirmed SalesOrderLine
  *   price and every InvoiceLine stay as they were (rows compared before and after the reprice and every read).
  *
- * The Prices reads (owr-s4-2) join this wall when they are built (the todo below). Every name and price is made up. Run with `node scripts/factory/run-pg-tests.mjs
+ * owr-s4-2: the Prices reads joined this wall (the last case). Every name and price is made up. Run with `node scripts/factory/run-pg-tests.mjs
  * modules/pricing/one-price`. Written, not run (Owner rule: checks at the end).
  */
 
@@ -140,5 +142,31 @@ describe('ONE price function (owr-s4-1 step 1.5)', () => {
     expect(await frozenRows()).toEqual(before)
   })
 
-  it.todo('the Prices reads show the same factory price for DRAFT and SENT lines — owr-s4-2 step 2.3')
+  it('the Prices reads show the same factory price for a DRAFT or SENT line as the order hint (owr-s4-2 step 2.3)', async () => {
+    // A request of P1 from the seeds, with a catalogue line; its leather put in place (guards off) when the product offers one.
+    const [request] = await admin<{ id: string }>(`SELECT id FROM "PortalOrderRequest" WHERE "partyId" = $1 AND status IN ('DRAFT', 'SENT') ORDER BY "createdAt", id LIMIT 1`, [P1])
+    expect(request, 'the seeds hold a draft or sent request of P1').toBeDefined()
+    const [first] = await admin<{ id: string; styleId: string }>(`SELECT id, "styleId" FROM "PortalOrderRequestLine" WHERE "requestId" = $1 AND kind = 'CATALOGUE' AND "removedAt" IS NULL ORDER BY seq LIMIT 1`, [request!.id])
+    expect(first, 'the request has a catalogue line').toBeDefined()
+    if ([seeded.styles.jkt01, seeded.styles.jkt02].includes(first!.styleId)) {
+      await db.admin.query('BEGIN')
+      try {
+        await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+        await db.admin.query(`UPDATE "PortalOrderRequestLine" SET "materialValueId" = $1 WHERE id = $2`, [seeded.leather.cow, first!.id])
+        await db.admin.query('COMMIT')
+      } catch (error) {
+        await db.admin.query('ROLLBACK')
+        throw error
+      }
+    }
+    const { built, hint } = await asOffice(async (client) => {
+      const built = await buildPriceOrders(client, { door: 'portal', actor: ownerActor(), companyId: companyA, partyId: P1, locale: 'en' }, today)
+      const lines = catalogueLines(await readLines(client, [request!.id]))
+      const portalChain = await portalChainOf(client, { companyId: companyA, partyId: P1, currency: 'EUR', day: today, styleIds: [...new Set(lines.map((line) => line.styleId))] })
+      return { built, hint: (await requestLinePricesOf(client, { companyId: companyA, partyId: P1 }, today, portalChain.levels, lines)).get(first!.id) ?? null }
+    })
+    const line = built.find((order) => order.id === request!.id)!.lines.find((entry) => entry.view.lineId === first!.id)!
+    // The same one price function, over the same request: the Prices read and the order hint say the same price (or both none).
+    expect(line.view.factory.price === null ? null : Number(line.view.factory.price)).toBe(hint === null ? null : Number(hint))
+  })
 })

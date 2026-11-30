@@ -5,31 +5,77 @@ import { z } from 'zod'
 import type { AreaNav, AreaNavItem } from '@nexus/ui/patterns/shell/index'
 import { browserApi } from '../../lib/api/browser'
 import type { ApiClient } from '../../lib/api/client'
+import type { Translate } from '../../lib/i18n/messages'
 import { useLiveChanges } from '../../record-panels/live'
 
 /**
- * F-SA-210 (sales page plan N1, pick P1; 12-lists-board §1.1, §1.3): the sub-sidebar's counts — today one, Sales › Incoming's
- * "N waiting on us" (GET /sales/incoming/waiting-count, B-SA-010: the rows whose next move is ours, under the reader's own walls,
- * so a person limited to some customers counts only theirs). Built like the bell (use-bell.ts): ONE light read when the shell
- * mounts, only for a person who reaches Incoming (sales.inquiries.view), then again when the live stream says a request, a
- * catalogue order or a change request moved, after a reconnect; a burst of changes is one read. An unknown count (reading,
- * failed, offline, or a reader who lists no kind) has no key, so the row shows no badge — never a guessed 0; the design system
- * draws a badge only above 0. Office shell only: never in the portal.
+ * F-SA-210 (sales page plan N1, pick P1; 12-lists-board §1.1, §1.3): the sub-sidebar's counts. Built like the bell (use-bell.ts): ONE
+ * light read when the shell mounts, then again when the live stream says something the counts follow moved, after a reconnect; a burst
+ * of changes is one read. An unknown count (reading, failed, offline, or a reader without the page's right) has no key, so the row shows
+ * no badge — never a guessed 0; the design system draws a badge only above 0. Office shell only: never in the portal.
  *
- * owb-fl-lm9 (LM look row 28; the prototype's number on Production › Baskets board, P/ui.js pageCount 'board'): a second count, the
- * baskets on the board (GET /production/baskets/board/count: the board's columns, Ready to ship left out, under the board's own
- * brand wall), read the same way — only for a person who reaches the board (workorders.view) and only on a Production page, the one
- * place its row is drawn; again on each Production page opened (a move by hand sends no live change) and when the live stream says
- * production or a work order moved.
+ * owr-b-4 (order workflow, the rest; R2 § 3 C1–C2, coverage O1; prototype ui.js `pageCount` + `railHTML`): the menu's numbers come from
+ * ONE read, `GET /shell/nav-counts` (apps/factory-api platform/shell/nav-counts.ts) — each key only for a reader who holds that page's
+ * right, counted under the page's own walls, equal to what the page lists by default: Orders (the sheet's "all") · Incoming ("N waiting
+ * on us"; also the Sales rail's number, areas/sales/nav.ts) · Teams (orders with no team yet, of the shell's site) · Order structures
+ * (rules never used) · Ready to ship · Our warehouses (shipments at our warehouse) · Finance › Prices by customer (the "not equal" lines,
+ * S4's count; absent until owr-s4-2). Plain numbers: the design's colours wait for owr-b-7 (the DS badge has no tone yet). Read again
+ * on each page opened (Teams and Order structures change without a live change), on the live changes `movesTheCounts` names, after a
+ * reconnect. Was Incoming's own read (GET /sales/incoming/waiting-count, F-SA-210): its number now comes in the shell's read.
+ *
+ * owb-fl-lm9 (LM look row 28; the prototype's number on Production › Baskets board, P/ui.js pageCount 'board'): the baskets on the board
+ * keep their own read (GET /production/baskets/board/count: the board's columns, Ready to ship left out, under the board's own brand
+ * wall) — only for a person who reaches the board (workorders.view) and only on a Production page, the one place its row is drawn;
+ * again on each Production page opened (a move by hand sends no live change) and when the live stream says production or a work order
+ * moved.
  */
 
-/** The Incoming row's badge key (areas/sales/nav.ts). */
+// The badge keys the nav rows name (each area's nav.ts), one per counted page.
+/** The Incoming row's badge key (areas/sales/nav.ts) — and the Sales area's (the rail). */
 export const INCOMING_WAITING = 'sales.incoming.waiting'
+/** owr-b-4: Sales › Orders. */
+export const ORDERS_ALL = 'sales.orders.all'
+/** owr-b-4: Production › Teams. */
+export const TEAMS_NO_TEAM = 'production.teams.noTeam'
+/** owr-b-4: Production › Order structures. */
+export const STRUCTURES_NEVER_USED = 'production.orderStructures.neverUsed'
+/** owr-b-4: Shipping › Ready to ship. */
+export const READY_TO_SHIP = 'shipping.readyToShip.ready'
+/** owr-b-4: Shipping › Our warehouses. */
+export const AT_OUR_WAREHOUSE = 'shipping.ourWarehouses.atWarehouse'
+/** owr-b-4: Finance › Prices by customer. */
+export const PRICES_NOT_EQUAL = 'finance.prices.notEqual'
 
-/** The permission that reaches Incoming (its row's own). */
-const INCOMING_VIEW = 'sales.inquiries.view'
+/** owr-b-4: the shell read's keys → the nav rows' badge keys. */
+export const NAV_COUNT_BADGES = Object.freeze({
+  orders: ORDERS_ALL,
+  incoming: INCOMING_WAITING,
+  teams: TEAMS_NO_TEAM,
+  orderStructures: STRUCTURES_NEVER_USED,
+  readyToShip: READY_TO_SHIP,
+  ourWarehouses: AT_OUR_WAREHOUSE,
+  pricesNotEqual: PRICES_NOT_EQUAL,
+} as const)
+export type NavCountKey = keyof typeof NAV_COUNT_BADGES
 
-/** The events that move the count (each names its customer: party-limited people get them too). */
+/** owr-b-4: each badge's words for a screen reader ("Incoming, 3 waiting on us"), message keys of `shell` (plural forms). */
+export const NAV_COUNT_WORDS: Readonly<Record<string, string>> = Object.freeze({
+  [INCOMING_WAITING]: 'nav.sales.incomingWaiting',
+  [ORDERS_ALL]: 'nav.sales.ordersCount',
+  [TEAMS_NO_TEAM]: 'nav.production.teamsNoTeam',
+  [STRUCTURES_NEVER_USED]: 'nav.production.orderStructuresNeverUsed',
+  [READY_TO_SHIP]: 'nav.shipping.readyToShipCount',
+  [AT_OUR_WAREHOUSE]: 'nav.shipping.ourWarehousesCount',
+  [PRICES_NOT_EQUAL]: 'nav.finance.pricesNotEqual',
+})
+
+/**
+ * The rights that give the shell read a key (the counted pages' own; apps/factory-api platform/shell/nav-counts.ts). Finance › Prices
+ * needs both of its rights (pricelists.view AND the price grain), so it is asked apart (`navCountsWanted`).
+ */
+const COUNTED_RIGHTS: readonly string[] = Object.freeze(['orders.view', 'orders.view.own', 'sales.inquiries.view', 'workorders.view', 'production.structures.manage', 'production.structures.rules', 'shipping.view'])
+
+/** The events that move a count (each names its customer: party-limited people get them too). F-SA-210's for Incoming. */
 export const NAV_COUNT_EVENTS: readonly string[] = Object.freeze([
   'inquiry.received',
   'inquiry.changed',
@@ -45,27 +91,46 @@ export const NAV_COUNT_EVENTS: readonly string[] = Object.freeze([
   'order_change_request.counter_answered',
 ])
 
+/**
+ * owr-b-4: the families of changes that may move Orders, Teams (an order Confirmed or in production), Ready to ship, Our warehouses or
+ * Prices (a sales order's or a shipment's change, a portal order request's), beside Incoming's events. A floor scan or a basket move is
+ * none of them (the Baskets board's own read follows those).
+ */
+const COUNT_FAMILIES: readonly string[] = Object.freeze(['sales_order.', 'portal_order_request.', 'shipment.'])
+
 /** A burst of changes is one read (a busy floor's scans: at most one board count a few seconds). */
 const SETTLE_MS = 500
 const BOARD_SETTLE_MS = 3000
 
-const waitingSchema = z.object({ count: z.number().nullable(), asOf: z.string() })
-export type WaitingCount = z.infer<typeof waitingSchema>
+const count = z.number().int().min(0).optional()
+const navCountsSchema = z.object({ orders: count, incoming: count, teams: count, orderStructures: count, readyToShip: count, ourWarehouses: count, pricesNotEqual: count })
+export type NavCountsAnswer = z.infer<typeof navCountsSchema>
 
-export function fetchWaitingCount(api: ApiClient, signal?: AbortSignal): Promise<WaitingCount> {
-  return api.get('/sales/incoming/waiting-count', { schema: waitingSchema, signal })
+/** owr-b-4: GET /shell/nav-counts — `siteId` the shell's site (Teams counts its board), none for all sites. */
+export function fetchNavCounts(api: ApiClient, siteId: string | null, signal?: AbortSignal): Promise<NavCountsAnswer> {
+  return api.get('/shell/nav-counts', { query: siteId ? { siteId } : {}, schema: navCountsSchema, signal })
 }
 
-/** The shell asks for the count only for a person who reaches Incoming. */
-export const navCountsWanted = (permissions: readonly string[]): boolean => permissions.includes(INCOMING_VIEW)
+/** The shell asks only a person who holds a counted page's right (else the answer could hold no key). */
+export const navCountsWanted = (permissions: readonly string[]): boolean =>
+  COUNTED_RIGHTS.some((right) => permissions.includes(right)) || (permissions.includes('pricelists.view') && permissions.includes('money.price'))
+
+/** The changes the shell read follows: Incoming's events and the order, request and shipment families. */
+export const movesTheCounts = (type: string): boolean => NAV_COUNT_EVENTS.includes(type) || COUNT_FAMILIES.some((family) => type.startsWith(family))
 
 /** A count by its badge key: unknown (no answer, a null count) → no key. */
 const countOf = (key: string, answer: { readonly count: number | null } | null): Readonly<Record<string, number>> =>
   answer && typeof answer.count === 'number' && answer.count >= 0 ? { [key]: answer.count } : {}
 
-/** The counts by badge key from the answer: none known (null answer or null count) → no key. */
-export function navCountsOf(answer: Pick<WaitingCount, 'count'> | null): Readonly<Record<string, number>> {
-  return countOf(INCOMING_WAITING, answer)
+/** owr-b-4: the counts by badge key from the shell read's answer: a key the answer lacks (or a null answer) → no key, so no badge. */
+export function navCountsOf(answer: NavCountsAnswer | null): Readonly<Record<string, number>> {
+  if (!answer) return {}
+  const counts: Record<string, number> = {}
+  for (const [key, badge] of Object.entries(NAV_COUNT_BADGES) as [NavCountKey, string][]) {
+    const value = answer[key]
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 0) counts[badge] = value
+  }
+  return counts
 }
 
 // ── owb-fl-lm9: Production › Baskets board's number ──
@@ -165,15 +230,25 @@ function useCount(enabled: boolean, again: string, read: () => Promise<Readonly<
   return enabled ? counts : NONE
 }
 
-const movesIncoming = (type: string): boolean => NAV_COUNT_EVENTS.includes(type)
-
-/** The shell's counts (see the file's head): Incoming's, and on a Production page the Baskets board's. `path`: the page's company-free address. */
-export function useNavCounts(company: string, permissions: readonly string[], path: string): Readonly<Record<string, number>> {
+/**
+ * The shell's counts (see the file's head): the menu's numbers (one read), and on a Production page the Baskets board's. `path`: the
+ * page's company-free address; `siteId`: the shell's site (null: all sites).
+ */
+export function useNavCounts(company: string, permissions: readonly string[], path: string, siteId: string | null = null): Readonly<Record<string, number>> {
   const api = useMemo(() => browserApi({ company }), [company])
-  const readIncoming = useCallback(async () => navCountsOf(await fetchWaitingCount(api)), [api])
+  const readMenu = useCallback(async () => navCountsOf(await fetchNavCounts(api, siteId)), [api, siteId])
   const readBoard = useCallback(async () => boardCountsOf(await fetchBoardCount(api)), [api])
-  const incoming = useCount(navCountsWanted(permissions), '', readIncoming, movesIncoming, SETTLE_MS)
+  const wanted = navCountsWanted(permissions)
+  const menu = useCount(wanted, wanted ? path : '', readMenu, movesTheCounts, SETTLE_MS)
   const boardWanted = boardCountWanted(permissions, path)
   const board = useCount(boardWanted, boardWanted ? path : '', readBoard, movesTheBoard, BOARD_SETTLE_MS)
-  return useMemo(() => ({ ...incoming, ...board }), [incoming, board])
+  return useMemo(() => ({ ...menu, ...board }), [menu, board])
+}
+
+/** owr-b-4: a counted row's words for a screen reader, by its badge key (`t` = the `shell` namespace). */
+export function navCountWordsOf(t: Translate): (badge: string, count: number) => string {
+  return (badge, count) => {
+    const key = badge === BASKETS_ON_BOARD ? 'nav.production.basketsOnBoard' : NAV_COUNT_WORDS[badge]
+    return key ? t(key, { count }) : String(count)
+  }
 }

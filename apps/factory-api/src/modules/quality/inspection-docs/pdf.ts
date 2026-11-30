@@ -97,21 +97,27 @@ function paint(pdf: PDFKit.PDFDocument, document: QualityDocument, photos: Reado
   }
   y += 8
 
-  const table = (at: number, spec: DocumentTable): number => {
+  const measure = (spec: DocumentTable) => {
     const columns = spec.columns.map((entry) => ({ ...entry, width: width * entry.width }))
+    const headerHeight = Math.max(...columns.map((entry) => heightOf(entry.label, entry.width - 6, BOLD, 8))) + 6
+    const rowHeight = (row: readonly string[]): number => Math.max(...columns.map((entry, index) => heightOf(row[index] ?? '', entry.width - 6, REGULAR, 8.5))) + 6
+    // The header and the first row start on the same page: a header never stands alone at the foot of one.
+    return { columns, headerHeight, rowHeight, lead: headerHeight + (spec.rows[0] ? rowHeight(spec.rows[0]) : 0) }
+  }
+  const table = (at: number, spec: DocumentTable): number => {
+    const { columns, headerHeight, rowHeight, lead } = measure(spec)
     const header = (top: number): number => {
-      const height = Math.max(...columns.map((entry) => heightOf(entry.label, entry.width - 6, BOLD, 8))) + 6
-      pdf.save().rect(left, top, width, height).fillColor(SHADE).fill().restore()
+      pdf.save().rect(left, top, width, headerHeight).fillColor(SHADE).fill().restore()
       let x = left
       for (const entry of columns) {
         text(entry.label, x + 3, top + 3, { font: BOLD, size: 8, width: entry.width - 6, align: entry.align })
         x += entry.width
       }
-      return top + height
+      return top + headerHeight
     }
-    let cursor = header(at)
+    let cursor = header(at + lead > bottom() ? newPage() : at)
     for (const row of spec.rows) {
-      const height = Math.max(...columns.map((entry, index) => heightOf(row[index] ?? '', entry.width - 6, REGULAR, 8.5))) + 6
+      const height = rowHeight(row)
       if (cursor + height > bottom()) cursor = header(newPage())
       let x = left
       for (const [index, entry] of columns.entries()) {
@@ -125,7 +131,9 @@ function paint(pdf: PDFKit.PDFDocument, document: QualityDocument, photos: Reado
   }
 
   for (const section of document.sections) {
-    if (y + heightOf(section.heading, width, BOLD, 10.5) + 24 > bottom()) y = newPage()
+    // The heading goes over with what follows it: its first line, or its table's header and first row.
+    const next = section.lines.length === 0 && section.table ? Math.max(24, 5 + measure(section.table).lead) : 24
+    if (y + heightOf(section.heading, width, BOLD, 10.5) + next > bottom()) y = newPage()
     y = text(section.heading, left, y, { font: BOLD, size: 10.5, width })
     pdf.save().moveTo(left, y + 1).lineTo(right, y + 1).lineWidth(0.6).strokeColor(RULE).stroke().restore()
     y += 5

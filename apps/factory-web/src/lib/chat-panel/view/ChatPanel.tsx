@@ -53,6 +53,8 @@ export interface ChatPanelProps {
   readonly onRetry: () => void
   readonly onMore?: () => void
   readonly onWidth: (width: number, keep: boolean) => void
+  /** owr-s1-6: the panel's re-read count (`ChatPanelCore.refreshSeq`): the chat info reads again with the list. */
+  readonly refreshSeq?: number
 }
 
 /**
@@ -71,7 +73,7 @@ export function ChatPanel(props: ChatPanelProps): ReactElement {
   )
 }
 
-function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, tab, unreadMessages, api, read, conversation, narrow, openHrefOf, onNavigate, onPlace, focusSeq = 0, onTab, onPick, onRetry, onMore, onWidth }: ChatPanelProps): ReactElement {
+function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, tab, unreadMessages, api, read, conversation, narrow, openHrefOf, onNavigate, onPlace, focusSeq = 0, onTab, onPick, onRetry, onMore, onWidth, refreshSeq = 0 }: ChatPanelProps): ReactElement {
   const t = useT(ns)
   const life = useT('order-life')
   const locale = useLocale()
@@ -157,7 +159,7 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
     view.kind === 'person' ? (
       <PersonProfile {...slot} personKey={view.person} />
     ) : view.kind === 'info' ? (
-      <ChatInfo {...slot} />
+      <ChatInfo {...slot} refresh={refreshSeq} />
     ) : view.kind === 'find' ? (
       <>
         <PanelHead />

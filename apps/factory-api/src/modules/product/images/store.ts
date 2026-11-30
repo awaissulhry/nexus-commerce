@@ -54,6 +54,8 @@ export const PICTURE_COLUMNS = {
   isMain: true,
   caption: true,
   callouts: true,
+  // owr-s4-7s: FRONT · BACK · DETAIL (BASE wave 1): the tech pack's pins live on the FRONT and BACK pictures.
+  view: true,
   version: true,
   createdAt: true,
   updatedAt: true,
@@ -175,6 +177,7 @@ function pictureViewOf(row: PictureRow, file: FileRow | undefined, revisions: Ma
     isMain: row.isMain,
     caption: row.caption,
     callouts: calloutsOf(row.callouts),
+    view: row.view,
     revision: facts ? { id: facts.id, revision: facts.revision, status: facts.status } : null,
     colourway: colourway ? { id: colourway.id, code: colourway.code, name: colourway.name } : null,
     file: { id: row.fileId, name: file?.originalName ?? '', contentType: file?.contentType ?? '', sizeBytes: file?.sizeBytes ?? 0, status: file?.status ?? 'DELETED' },

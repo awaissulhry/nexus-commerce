@@ -195,6 +195,13 @@ export const deliverDirectly = (api: ApiClient, linkId: string, on: boolean): Pr
 export const deleteCustomers = (api: ApiClient, ids: readonly string[]) => api.post(`${ROOT}/customers/delete`, { body: { ids: [...ids] }, schema: deleteAnswer, idempotencyKey: newIdempotencyKey() })
 export const bringBack = (api: ApiClient, customerId: string, version: number): Promise<BookCustomer> =>
   one(api.post(`${ROOT}/customers/${id(customerId)}/back`, { body: { version }, schema: customerAnswer, idempotencyKey: newIdempotencyKey() }))
+/**
+ * owr-s3-3 (lead 68, GDPR art. 17): erase the personal data of a customer with orders — the orders and their money stay; the name,
+ * contacts, addresses and links go. A shipped order's delivery note keeps the delivery name + address (the answer counts them and says
+ * so in the person's language).
+ */
+export const eraseCustomer = (api: ApiClient, customerId: string, version: number) =>
+  api.post(`${ROOT}/customers/${id(customerId)}/erase`, { body: { version }, schema: z.object({ erased: z.literal(true), keptOnDeliveryNotes: z.number().int().catch(0), words: z.object({ it: z.string(), en: z.string() }).nullable().catch(null) }), idempotencyKey: newIdempotencyKey() })
 /** The book as ONE spreadsheet file (XLSX) of the brand: the picked customers (none: the whole book in use), with payments on the Payments page. */
 export const exportBook = (api: ApiClient, ids: readonly string[], payments: boolean, locale: 'it' | 'en'): Promise<Uint8Array> =>
   api.bytes(`${ROOT}/export`, { query: { ids: ids.length > 0 ? ids.join(',') : undefined, payments: payments ? 1 : 0, format: 'XLSX', locale } })
