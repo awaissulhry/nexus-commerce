@@ -551,6 +551,16 @@
     "custom": {
       "title": "Campi personalizzati",
       "none": "Ancora nessun campo personalizzato."
+    },
+    "make": {
+      "design": "Il design:",
+      "state": {
+        "NONE": "Non inviato per l’approvazione",
+        "APPROVED": "Approvato dal cliente",
+        "WAITS": "Attende l’approvazione del cliente",
+        "CHANGE": "Il cliente chiede una modifica"
+      },
+      "chat": "Modifica del design: apri la chat"
     }
   }
 }

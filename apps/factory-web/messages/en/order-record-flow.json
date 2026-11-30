@@ -551,6 +551,16 @@
     "custom": {
       "title": "Custom fields",
       "none": "No custom field yet."
+    },
+    "make": {
+      "design": "The design:",
+      "state": {
+        "NONE": "Not sent for approval",
+        "APPROVED": "Approved by the customer",
+        "WAITS": "Waits for the customer’s approval",
+        "CHANGE": "The customer asks a change"
+      },
+      "chat": "Design change: open the chat"
     }
   }
 }
