@@ -214,7 +214,8 @@
     "kept": "Annullamento salvato su questo telefono. Parte quando torna la rete.",
     "waiting": "Questo spostamento aspetta ancora su questo telefono. Annulla funziona quando è partito.",
     "late": "Troppo tardi per annullare. Dai il cesto alla persona giusta.",
-    "notYours": "Solo il telefono che ha dato il cesto può annullarlo."
+    "notYours": "Solo il telefono che ha dato il cesto può annullarlo.",
+    "doneLate": "Troppo tardi per annullare. Chiedi al tuo capo squadra."
   },
   "give": {
     "whom": "A chi lo dai?",

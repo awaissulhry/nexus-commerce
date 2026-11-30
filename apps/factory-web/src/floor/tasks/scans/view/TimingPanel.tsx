@@ -6,7 +6,7 @@ import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { TaskLine } from '../../shared/view/TaskParts'
 import { wordOf, type PickerReason } from '../../reasons/model'
-import { barOf, clockOf, type Timing } from '../timing'
+import { barOf, clockOf, pauseWhyOf, type Timing } from '../timing'
 
 /**
  * SCR-090 "Start, pause, finish": the bundle's own clock at numeral size (DS FloorElapsed; a screen reader hears it once a
@@ -30,8 +30,10 @@ export function TimingPanel({ timing, skewMs, reasons }: { timing: Timing | null
   }
   if (bar !== 'running' && bar !== 'paused') return pieces
   const clock = clockOf(timing, skewMs)
-  const reason = timing.pauseReasonCode ? reasons.find((entry) => entry.code === timing.pauseReasonCode) : null
-  const why = timing.pausedAtClockOut ? t('timing.pausedAtClockOut') : reason ? wordOf(reason, locale) : null
+  // owr-s5-10: a Pause with no reason (the basket page's one tap) says "No reason given", never its code.
+  const said = pauseWhyOf(timing)
+  const reason = said === 'row' ? reasons.find((entry) => entry.code === timing.pauseReasonCode) : null
+  const why = said === 'clockOut' ? t('timing.pausedAtClockOut') : said === 'noReason' ? t('timing.noReason') : reason ? wordOf(reason, locale) : null
   return (
     <section className="fw-scans-clock" data-state={bar} aria-label={t('timing.title')}>
       <FloorElapsed label={t(bar === 'running' ? 'timing.running' : 'timing.paused')} since={clock.since} carriedMs={clock.carriedMs} paused={clock.paused} labels={labels} />

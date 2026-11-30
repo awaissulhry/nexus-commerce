@@ -34,6 +34,8 @@ import { leaveSignIn } from './gate' // W1-BGF
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
 import { giveBack, takeBack, undoMove } from './basket/api'
 import { takeBackSaid, undoGroupsOf, undoStore } from './basket/undo/store'
+// owr-s5-10 step 2: a worker's Done on the same bar.
+import { runDoneUndo } from './basket/undo/done'
 // owb-fl-lm1: the phone's floor frame (look match): its bar, its Back, and the head's host (department + team, the department window).
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
@@ -689,11 +691,13 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
  * phone's take-back of it (`POST /production/dispatch/assignments/:id/take-back`). The bar then goes, or says why it stays.
  * owb-fl-f1c: the Undo of a move is online first, kept on the phone with no network (floor-sync `production.baskets.moveUndo`); a move
  * kept on the phone is taken back once the sync recorded it (its group comes with the answer); before that the bar says it waits.
+ * owr-s5-10 step 2: a Done, the scans' own undo of its report (./basket/undo/done.ts), the same way online and kept.
  */
 async function runUndo(api: ApiClient, queue: FloorQueue, online: boolean): Promise<void> {
   const { entry, busy } = undoStore.getSnapshot()
   if (!entry || busy) return
   undoStore.start()
+  if (entry.kind === 'done') return undoStore.finish(await runDoneUndo(api, queue, online, entry).catch(() => 'failed' as const))
   if (entry.kind === 'move') {
     let groups = undoGroupsOf(entry, queue.getSnapshot().items)
     if (groups.waiting > 0 && online) {

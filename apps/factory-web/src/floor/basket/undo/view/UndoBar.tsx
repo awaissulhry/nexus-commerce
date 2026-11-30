@@ -17,7 +17,8 @@ import '../../basket.css'
  * the phone and says so; a move still waiting on the phone says Undo works once it has gone. owb-fl-lm2b (look match, P/fsteps.js
  * fundoBar `.fundo`): ONE low bar — the number in bold over "from → to" (the departments' pills), Undo and a square cross at the end.
  * owb-fl-lm6 row 24: ONE basket's picture (40 px) at the start of the bar; many baskets: none. owb-fl-lm10 row 24: Undo wears ↻
- * (`RotateCcw`, P `rotate-ccw`, the Steps window's Back).
+ * (`RotateCcw`, P `rotate-ccw`, the Steps window's Back). owr-s5-10 step 2 (P/core.js:575 done() → remember(b), fsteps.js:113
+ * fundoBar): a worker's Done has the same bar as a move — the basket, from → to, Undo — until its Undo time is over; then only the cross.
  * View only: the floor app runs the Undo.
  */
 export interface UndoBarModel {
@@ -29,8 +30,8 @@ export interface UndoBarModel {
 export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarModel; readonly onUndo: () => void; readonly onClose: () => void }) {
   const tb = useT(BASKET_NS)
   const { entry } = model
-  // owr-s5-2: a give nobody held has Undo too, while its Undo time lasts (the store marks it `expired` after).
-  const canUndo = entry !== null && (entry.kind === 'move' || entry.backTo !== null || entry.expired !== true)
+  // owr-s5-2: a give nobody held has Undo too, while its Undo time lasts (the store marks it `expired` after); owr-s5-10: a Done the same.
+  const canUndo = entry !== null && (entry.kind === 'move' || (entry.kind === 'give' && entry.backTo !== null) || entry.expired !== true)
   return (
     <div className="fw-bk-undo" role="status" aria-label={tb('undo.label')}>
       {entry?.pic && entry.code ? (
@@ -42,7 +43,7 @@ export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarMod
         <span className="fw-bk-undo-what">
           <bdi className="fw-bk-code">{entry.kind === 'move' ? (entry.code ?? tb('undo.baskets', { count: entry.count })) : entry.code}</bdi>
           <span className="fw-bk-undo-way">
-            {entry.kind === 'move' ? (
+            {entry.kind !== 'give' ? (
               <>
                 {entry.from ? <DockChip dept={entry.from} /> : null}
                 <ArrowRight className="fw-bk-mirror" aria-hidden="true" />
