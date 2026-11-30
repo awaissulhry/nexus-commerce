@@ -428,7 +428,7 @@
     }
   },
   "ordersSheet": {
-    "noSubject": "No subject",
+    "noSubject": "No subject yet",
     "deleteOne": "Delete the draft “{title}”? It was not sent. The factory never saw it.",
     "deleteAll_one": "Delete {count} draft? It was not sent. The factory never saw it.",
     "deleteAll_other": "Delete {count} drafts? They were not sent. The factory never saw them.",
