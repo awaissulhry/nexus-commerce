@@ -30,7 +30,8 @@ import { useAsksAnswer } from './view/AsksBody' // fx5w (W-03)
 import { ASK_WINDOW_STATE, asksState, withAsks } from './fixtures'
 import { AsksBody } from './view/AsksBody'
 import { AskWindows } from './view/AskWindows'
-import { OrderFilesBody, UploadDialog } from '../view/FilesView'
+import { OrderFilesBody } from '../view/FilesView'
+import { AddFileWindow } from '../view/AddFileWindow' // owr-s2-13: "Upload for this ask" is the design's "Add a file" window
 
 // The DS Modal opens only in a browser (after hydration, in a portal): here it draws in place, so a window's words are read.
 vi.mock('@nexus/ui/components', async (original) => {
@@ -231,11 +232,22 @@ describe('F-OF-201 … F-OF-203 drawn: the band, the windows, the upload for an 
     expect(textOf(render(createElement(OrderFilesBody, { model: { read: READ, problem: null, selected: [], canShare: true, asks: asksState() }, party: null, place: 'tab' })))).not.toContain('Waiting for files')
   })
 
-  it('"Upload for this ask": the asker\'s words on top, where it lands, "Send for this ask"', () => {
-    const text = textOf(render(createElement(UploadDialog, { ask: { files: [], kind: 'DOCUMENT', audience: 'OFFICE', kinds: ['DOCUMENT', 'PHOTO'], audiences: ['OFFICE'], places: [{ key: 'ask:a', record: { type: 'SalesOrderLine', id: 'line-1' }, kind: 'line', what: 'Line 1 · SEED-JKT-02 Black', audiences: ['OFFICE'] }], place: 'ask:a', forAsk: { id: 'a', words: 'Pattern PDF, size 50', by: 'Alex Demo', dueOn: '2026-11-25', target: 'Line 1 · SEED-JKT-02 Black' } }, party: null, busy: false, onAdd: () => undefined })))
-    expect(text).toContain('Alex Demo asks: “Pattern PDF, size 50”')
-    expect(text).toContain('Send for this ask')
-    expect(text).not.toContain('Where it goes')
+  // owr-s2-13 (M-59; prototype files.js `fadd` for an ask) — moved on purpose: it was the asker's words in a box, "due … · lands on …" and
+  // "Send for this ask"; the design: "Upload for this ask", the ask's words as the second line, The file, Its name, "Only the office sees
+  // this file.", Upload.
+  it('"Upload for this ask": the ask\'s words on the second line, The file, Its name, "Only the office sees this file.", Upload — no Where it belongs', () => {
+    const ask = { files: [], kind: 'DOCUMENT' as const, audience: 'OFFICE' as const, kinds: ['DOCUMENT', 'PHOTO'] as const, audiences: ['OFFICE'] as const, places: [{ key: 'ask:a', record: { type: 'SalesOrderLine' as const, id: 'line-1' }, kind: 'line' as const, what: 'Line 1 · SEED-JKT-02 Black', audiences: ['OFFICE'] as const }], place: 'ask:a', forAsk: { id: 'a', words: 'Pattern PDF, size 50', by: 'Alex Demo', dueOn: '2026-11-25', target: 'Line 1 · SEED-JKT-02 Black' } }
+    for (const locale of LOCALES) {
+      const v = createTranslator(locale, messagesFor(locale, ['record-thread-files-view'])['record-thread-files-view']!)
+      const a = createTranslator(locale, messagesFor(locale, ['file-asks'])['file-asks']!)
+      const html = render(createElement(AddFileWindow, { ask, party: null, busy: false, number: 'SEED-SO-0002' }), locale)
+      const text = textOf(html)
+      for (const words of [v('add.titleAsk'), 'Pattern PDF, size 50', v('add.file'), v('add.name'), v('add.askOffice'), v('add.goAsk')]) expect(text, `${locale}: ${words}`).toContain(words)
+      expect(html).toContain('type="file"')
+      for (const gone of [v('add.where'), v('add.who'), v('add.priced')]) expect(text, `${locale}: ${gone}`).not.toContain(gone)
+      // A priced ask without the price grain: no words, who asks for a file with prices.
+      expect(textOf(render(createElement(AddFileWindow, { ask: { ...ask, forAsk: { ...ask.forAsk, words: null } }, party: null, busy: false, number: 'SEED-SO-0002' }), locale))).toContain(a('upload.asksPriced', { name: 'Alex Demo' }))
+    }
   })
 
   it('the code: the tab draws the band above the files (owr-s2-11); the container mounts the asks once; an ask\'s upload answers the ask', () => {

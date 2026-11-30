@@ -21,7 +21,7 @@ vi.mock('@nexus/ui/components', async (original) => {
 const view = designScreen.view as ComponentType<{ model: unknown }>
 const draw = (id: string, locale: 'it' | 'en' = 'en') => renderView(view, designScreen.cases.find((item) => item.id === id)!.model, locale)
 const words = (locale: 'it' | 'en', ns: string) => createTranslator(locale, messagesFor(locale, [ns])[ns]!)
-const KEYS = ['order', 'acts', 'bulk', 'card', 'keep', 'upload', 'band', 'row', 'ask', 'state', 'held', 'counted', 'files', 'priced', 'audience', 'version', 'versions']
+const KEYS = ['order', 'acts', 'bulk', 'card', 'keep', 'upload', 'band', 'row', 'ask', 'state', 'held', 'counted', 'files', 'priced', 'audience', 'version', 'versions', /* owr-s2-13 */ 'add', 'details']
 
 describe('F-OF T.1 — the Files tab’s gallery cases', () => {
   const ids = designScreen.cases.map((item) => item.id).filter((id) => id.startsWith('of-'))
@@ -77,7 +77,8 @@ describe('F-OF T.1 — the Files tab’s gallery cases', () => {
     expect(textOf(draw('of-readonly'))).not.toContain(t('files.add'))
   })
 
-  it('the windows: Who can see 3 files, Rename, Delete “…” and its 5 versions, New version → Add as v6, Mark as priced?, a refusal in the server’s words, one notice', () => {
+  // owr-s2-13 (M-59) — moved on purpose: "New version → Add as v6" and "Mark as priced?" went into "Versions and details…" (the design's window).
+  it('the windows: Who can see 3 files, Rename, Delete “…” and its 5 versions, Versions and details…, a refusal in the server’s words, one notice', () => {
     for (const locale of LOCALES) {
       const t = words(locale, 'record-thread-files-view')
       expect(textOf(draw('of-who', locale))).toContain(t('acts.who.titleBulk', { count: 3 }))
@@ -85,8 +86,13 @@ describe('F-OF T.1 — the Files tab’s gallery cases', () => {
       expect(textOf(draw('of-rename', locale))).toContain(t('acts.rename.title', { name: 'Size spec SEED-JKT-02.pdf' }))
       expect(textOf(draw('of-delete', locale))).toContain(t('acts.delete.titleVersions', { name: 'Size spec SEED-JKT-02.pdf', count: 5 }))
       expect(textOf(draw('of-delete', locale))).toContain(t('acts.delete.warn'))
-      expect(textOf(draw('of-version', locale))).toContain(t('acts.version.go', { n: 6 }))
-      expect(textOf(draw('of-priced', locale))).toContain(t('acts.priced.title', { name: 'Office notes.pdf' }))
+      // The Owner: Versions (v5 now, 4 earlier · Versions…), A new version: its name, Who can see it, Prices, Delete this file: why?
+      const owner = textOf(draw('of-details', locale))
+      for (const said of [t('details.versions'), t('details.now', { n: 5 }), t('version.earlier', { count: 4 }), t('acts.menu.versions'), t('details.newName'), t('details.addVersion'), t('add.who'), t('add.audience.OFFICE'), 'Moto Demo S.r.l.' /* the order's customer (record/fixtures.ts) */, t('add.prices'), t('add.priced'), t('details.deleteWhy'), t('details.delete'), t('details.preview'), t('card.download')]) expect(owner, `${locale}: ${said}`).toContain(said)
+      // Sales: the chips held with the owner's line; no Prices, no Delete.
+      const sales = textOf(draw('of-details-sales', locale))
+      expect(sales).toContain(t('details.ownerOnly'))
+      for (const gone of [t('add.priced'), t('details.deleteWhy')]) expect(sales, `${locale}: ${gone}`).not.toContain(gone)
       expect(textOf(draw('of-delete-refused', locale))).toContain('A legal hold keeps this document: nothing was deleted.')
       expect(textOf(draw('of-notice', locale))).toContain(t('acts.done.deleted', { count: 1 }))
     }

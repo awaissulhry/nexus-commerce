@@ -18,76 +18,7 @@
   gap: var(--nds-space-8);
 }
 
-.fw-pcat-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-.fw-pcat-search {
-  flex: 1 1 260px;
-  min-width: 0;
-  max-width: 480px;
-}
-
-.fw-pcat-search input,
-input.fw-pcat-search {
-  width: 100%;
-}
-
-.fw-pcat-count {
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-  font-variant-numeric: tabular-nums;
-}
-
-.fw-pcat-spacer {
-  flex: 1 1 auto;
-}
-
-.fw-pcat-filters {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-.fw-pcat-chiprow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-.fw-pcat-chiprow-label {
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-  min-width: 110px;
-}
-
-.fw-pcat-filters-toggle {
-  display: none;
-}
-
-@media (max-width: 719px) {
-  .fw-pcat-filters-toggle {
-    display: inline-flex;
-  }
-  .fw-pcat-filters.is-closed {
-    display: none;
-  }
-  .fw-pcat-chiprow-label {
-    min-width: 0;
-    width: 100%;
-  }
-  .fw-pcat-search {
-    max-width: none;
-    flex-basis: 100%;
-  }
-}
+/* owr-s4-6b (P6): the page has no search, no filter chips and no Cards | List any more (prototype prod.js:146-152): their rules went. */
 
 .fw-pcat-card {
   flex: 1 1 auto;
@@ -249,16 +180,36 @@ button.fw-pcat-name:focus-visible {
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pcat-cell {
+/* owr-s4-6b (P8, prototype prod.js:153-158 productModal 'pnew'): the "A new design" window's body — the name, the type chips, one note. */
+.fw-pcat-new {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  min-height: 100%;
-  line-height: 1.3;
+  gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-pcat-cell-sub {
+.fw-pcat-new-type {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.fw-pcat-new-label {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-pcat-new-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.fw-pcat-new-note {
+  margin: 0;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }

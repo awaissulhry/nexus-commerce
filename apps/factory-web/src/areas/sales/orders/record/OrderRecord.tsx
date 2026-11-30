@@ -63,6 +63,8 @@ import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordT
 import { printHref } from '../../../../shell/print/print-model'
 // B-TH-256: what points at the order (complaints, returns, planning's re-promises, the gates' refusals).
 import { useOrderLinks } from './links/use-order-links'
+import { useDeliverTo } from './overview/use-deliver-to' // owr-s2-7 step 1
+import { useMockupPages } from './overview/use-mockup-pages' // owr-s2-7: the mockup viewer's read, made here (check-view-boundaries)
 // F-SA-230: the ⋯ menu's People — the production lane's dialogs' catalogues (the dialogs are use-band-acts').
 import { SUPERVISOR_NS } from '../../../_shared/production-supervisor/model'
 import { NOTES_NS } from '../../../production/_shared/notes/model'
@@ -466,6 +468,10 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const reviewBanner = useReviewBanner(api, order.status === 'ready' ? order.value : null, session.permissions, prefix) // B-W2b-368
   // B-TH-256: read with the order and again whenever it is read again; an accepted or declined re-promise reads the order again.
   const links = useOrderLinks(api, order.status === 'ready' ? order.value : null, () => void load())
+  // owr-s2-7 step 1: "Deliver directly to …" — the delivery name + address the brand put on this order (the factory's ONE read of the book).
+  const deliverTo = useDeliverTo(api, order.status === 'ready' ? order.value : null, session.permissions.includes('orders.view'))
+  // owr-s2-4 O7 (moved by owr-s2-7: a view fetches nothing): the Overview's design pages — S3's print read and the drawn pages.
+  const mockupPages = useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview')
   linksAgain.current = () => links.actions.onRetry?.() // F-OS-303
 
   // ---- B-TH-228: the request an order was made from straight (no quote between) — the band's "Made from INQ-… — Open". The source
@@ -768,6 +774,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     madeFrom: madeFrom ?? null, // B-TH-228
     madeFromReading: madeFrom === undefined,
     links: links.model, // B-TH-256
+    deliverTo, // owr-s2-7 step 1
+    mockupPages, // owr-s2-7 (check-view-boundaries)
     production: production.state, // F-SA-232
     asks: asks.state, // F-PT-103
     styleSpecs: mayStyles ? { parts: styleSpecs.parts, more: specStyles.more } : null, // F-PT-401

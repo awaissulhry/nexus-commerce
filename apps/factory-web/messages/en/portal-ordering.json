@@ -538,6 +538,16 @@
     "askInWindow": "Ask this change on the order: Ask for a change…",
     "typeSizes": "Sizes: type each size with its pieces, as 50 × 2 · 52 × 3.",
     "askSizesInstead": "This line has several sizes: type them in Sizes.",
-    "sendDrafts": "Send the drafts"
+    "sendDrafts": "Send the drafts",
+    "openPrices": "Open Prices",
+    "sentPrices": "It is on your Prices page too: type your price there, the factory answers with its price.",
+    "sentPricesMany": "They are on your Prices page too.",
+    "bulkCustomer": "For your customer…",
+    "bulkCustomerAria": "Link the selected orders to one of your customers",
+    "bulkCustomerNone": "Pick a sent or confirmed order: a draft is linked once it is sent.",
+    "bulkLinked_one": "{count} order linked to your customer.",
+    "bulkLinked_other": "{count} orders linked to your customer.",
+    "bulkNoneLinked": "No selected order could be linked.",
+    "prices": "Prices"
   }
 }

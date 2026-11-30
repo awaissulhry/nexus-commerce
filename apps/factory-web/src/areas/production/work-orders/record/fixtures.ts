@@ -292,11 +292,11 @@ export const designScreen = defineDesignScreen<RecordCase>({
     },
     // ---- end F-PR-25
     // ---- F-PR-21: the supervisor fact in the band (by name inside this one record) and its Change… ----
-    { id: 'supervisor-order', label: 'F-PR-21 · "Supervisor Bea Esempio · this order" with Change…', model: recordCase('manager', 'IN_PROGRESS', { workOrder: { status: 'ready', value: workOrder('IN_PROGRESS', { supervisor: { id: 'user-demo-bea', name: 'Bea Esempio', active: true, from: 'ORDER', me: false }, youMuted: null }) } }) },
-    { id: 'supervisor-default', label: 'F-PR-21 · "· customer default" (no supervisor of its own); held Change… without the right', model: recordCase('sales', 'IN_PROGRESS', { workOrder: { status: 'ready', value: workOrder('IN_PROGRESS', { supervisor: { id: 'user-demo-bea', name: 'Bea Esempio', active: true, from: 'BRAND', me: false }, youMuted: null }) } }) },
+    { id: 'supervisor-order', label: 'F-PR-21 · "Supervisor Bea Esempio · this order" — a plain chip; ⋯ Change the supervisor… (owr-b-12)', model: recordCase('manager', 'IN_PROGRESS', { workOrder: { status: 'ready', value: workOrder('IN_PROGRESS', { supervisor: { id: 'user-demo-bea', name: 'Bea Esempio', active: true, from: 'ORDER', me: false }, youMuted: null }) } }) },
+    { id: 'supervisor-default', label: 'F-PR-21 · "· customer default" (no supervisor of its own); ⋯ Change the supervisor… held without the right', model: recordCase('sales', 'IN_PROGRESS', { workOrder: { status: 'ready', value: workOrder('IN_PROGRESS', { supervisor: { id: 'user-demo-bea', name: 'Bea Esempio', active: true, from: 'BRAND', me: false }, youMuted: null }) } }) },
     { id: 'supervisor-muted', label: 'F-PR-21 · To the supervisor himself, who muted the order: "You muted this order"', model: recordCase('manager', 'IN_PROGRESS', { workOrder: { status: 'ready', value: workOrder('IN_PROGRESS', { supervisor: { id: 'user-demo-me', name: 'Alex Demo', active: true, from: 'ORDER', me: true }, youMuted: true }) } }) },
     { id: 'supervisor-inactive', label: 'F-PR-21 · A supervisor no longer active, said in words', model: recordCase('manager', 'IN_PROGRESS', { workOrder: { status: 'ready', value: workOrder('IN_PROGRESS', { supervisor: { id: 'user-demo-old', name: 'Dora Campione', active: false, from: 'BRAND', me: false }, youMuted: null }) } }) },
-    { id: 'supervisor-not-set', label: 'F-PR-21 · "Supervisor: not set" with Change…', model: recordCase('manager', 'IN_PROGRESS', { workOrder: { status: 'ready', value: workOrder('IN_PROGRESS', { supervisor: null, youMuted: null }) } }) },
+    { id: 'supervisor-not-set', label: 'F-PR-21 · "Supervisor: not set" — a plain chip; ⋯ Change the supervisor…', model: recordCase('manager', 'IN_PROGRESS', { workOrder: { status: 'ready', value: workOrder('IN_PROGRESS', { supervisor: null, youMuted: null }) } }) },
     {
       id: 'supervisor-change',
       label: 'F-PR-21 · Change… opens THE assign dialog over the work order’s order',
@@ -307,8 +307,8 @@ export const designScreen = defineDesignScreen<RecordCase>({
     },
     // ---- end F-PR-21
     // ---- F-PR-22: Ask the supervisor (the band's ⋯, and Ask beside the supervisor fact) ----
-    { id: 'note-ask-band', label: 'F-PR-22 · The band: "Supervisor Bea Esempio · this order" with Change… and Ask; ⋯ Ask the supervisor', model: recordCase('manager', 'IN_PROGRESS', { workOrder: { status: 'ready', value: workOrder('IN_PROGRESS', { supervisor: { id: 'user-demo-bea', name: 'Bea Esempio', active: true, from: 'ORDER', me: false }, youMuted: null }) } }) },
-    { id: 'note-ask-held', label: 'F-PR-22 · Without threads.post: Ask and Ask the supervisor held in words', model: recordCase('manager', 'IN_PROGRESS', { workOrder: { status: 'ready', value: workOrder('IN_PROGRESS', { supervisor: { id: 'user-demo-bea', name: 'Bea Esempio', active: true, from: 'ORDER', me: false }, youMuted: null }) }, note: { can: false, dialog: null } }) },
+    { id: 'note-ask-band', label: 'F-PR-22 · The band: "Supervisor Bea Esempio · this order" a plain chip; ⋯ Change the supervisor… and Ask the supervisor (owr-b-12)', model: recordCase('manager', 'IN_PROGRESS', { workOrder: { status: 'ready', value: workOrder('IN_PROGRESS', { supervisor: { id: 'user-demo-bea', name: 'Bea Esempio', active: true, from: 'ORDER', me: false }, youMuted: null }) } }) },
+    { id: 'note-ask-held', label: 'F-PR-22 · Without threads.post: ⋯ Ask the supervisor held in words', model: recordCase('manager', 'IN_PROGRESS', { workOrder: { status: 'ready', value: workOrder('IN_PROGRESS', { supervisor: { id: 'user-demo-bea', name: 'Bea Esempio', active: true, from: 'ORDER', me: false }, youMuted: null }) }, note: { can: false, dialog: null } }) },
     {
       id: 'note-ask',
       label: 'F-PR-22 · Ask the supervisor: an office note on this work order (or its sales order), its supervisor asked',

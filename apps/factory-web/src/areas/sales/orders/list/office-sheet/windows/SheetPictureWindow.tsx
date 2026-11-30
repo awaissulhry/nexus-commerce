@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useOfficeApi } from '../../../../../../lib/session/context'
+import { useOfficeApi, useOfficeSession } from '../../../../../../lib/session/context'
 import { OrderPictureWindow } from '../../../../../../lib/record-picture/OrderPictureWindow'
 import { isPictureFile, pictureKindOf, type PictureChoice } from '../../../../../../lib/record-picture/order-picture'
 import { orderPicturePath, orderPictureSaver } from '../../../../../../lib/record-picture/api'
+import { draftPictureUpload, officeOrderPictureUpload } from '../../../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
 import type { SheetPictures } from '../../../../../../lib/orders-sheet/pictures'
 import { readOrderFiles } from '../../../../../_shared/record-thread/api'
 import { officeDraftPort } from '../../../draft/api'
@@ -21,7 +22,9 @@ export function pictureChoicesOf(files: ReadonlyArray<{ readonly id: string; rea
  * owb-of3 step 1 (design § 5zj A) — the picture of a row is the door to the base's ONE window "The picture of the order": a draft and a
  * sent order alike (the request's picture), a confirmed one (the order's). The choices are the order's walled files: an order's
  * Files read (customer-visible images and PDFs), a draft's logos and references (never its measurement sheets). Save is the office
- * door (`orders.manage`); the sheet stays where it is and reads again.
+ * door (`orders.manage`); the sheet stays where it is and reads again. owr-s2-13 (step 3; P/oplus.js coverModal): "Choose an image or a
+ * PDF…" here too — a confirmed order's own file (files.upload; shared with its customer for who may share, as the picture is the
+ * customer's too), a draft's reference (the draft's own upload) — then used at once.
  */
 export function SheetPictureWindow({ row, pictures, onClose, onDone }: { row: SheetRowRead; pictures: SheetPictures; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
@@ -44,6 +47,14 @@ export function SheetPictureWindow({ row, pictures, onClose, onDone }: { row: Sh
   }, [api, row.id, row.kind])
 
   const save = useMemo(() => orderPictureSaver(api, orderPicturePath('office', row.kind === 'ORDER' ? 'order' : 'request', row.id)), [api, row.kind, row.id])
+  const session = useOfficeSession()
+  const companyId = session.company?.id ?? null
+  const mayUpload = session.permissions.includes('files.upload')
+  const mayShare = session.permissions.includes('files.manage')
+  const upload = useMemo(
+    () => (row.kind === 'ORDER' ? (mayUpload ? officeOrderPictureUpload(api, { orderId: row.id, companyId, partyId: row.party.id, share: mayShare }) : null) : draftPictureUpload(officeDraftPort(api), row.id)),
+    [api, row.kind, row.id, row.party.id, companyId, mayUpload, mayShare],
+  )
 
   return (
     <OrderPictureWindow
@@ -55,6 +66,7 @@ export function SheetPictureWindow({ row, pictures, onClose, onDone }: { row: Sh
       now={{ fileId: row.picture?.fileId ?? null, version: row.version }}
       choices={choices}
       save={save}
+      upload={upload}
       onSaved={() => onDone(null)}
     />
   )

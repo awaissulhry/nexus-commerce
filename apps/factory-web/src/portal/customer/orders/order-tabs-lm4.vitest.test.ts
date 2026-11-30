@@ -81,7 +81,13 @@ describe('owb-po-lm4 — Money: the plan in ONE sentence, four tiles, Payments, 
     expect(empty).toContain('The plan starts when the price is set.')
     expect(empty).not.toContain('How it adds up')
     expect(draw('lm4-money-check')).toContain('Price check')
-    expect(draw('lm4-money-check')).not.toMatch(/Open Prices|Agreed prices/)
+    // owr-s2-7 step 2 (moved pin, the new truth): Orders › Prices is built (S4), so a price holder's Price check has "Open Prices"
+    // (P/rec.js:681); without the door (no price holder) none, and never an "Agreed prices" door in this card.
+    expect(draw('lm4-money-check')).toContain('Open Prices')
+    expect(draw('lm4-money-check', 'it')).toContain('Aprite Prezzi')
+    expect(draw('lm4-money-check')).not.toContain('Agreed prices')
+    expect(draw('s27-money-check-no-door')).toContain('Price check')
+    expect(draw('s27-money-check-no-door')).not.toMatch(/Open Prices|Agreed prices/)
     expect(draw('lm4-money-error')).toContain('The money of this order could not be read.')
   })
 })
@@ -169,7 +175,7 @@ describe('owb-po-lm4 — Files: the answer, Waiting for files, Files with its do
     for (const id of ['lm4-files-add', 'lm4-files-add-line']) expect(() => draw(id), id).not.toThrow()
     for (const locale of ['en', 'it'] as const) {
       const words = CATALOGUE[locale][ORDER_PAGE_NS]!
-      for (const key of ['filesTab.add.title', 'filesTab.add.note', 'filesTab.add.where', 'filesTab.add.line', 'filesTab.add.needLine', 'filesTab.add.needFile']) expect(words[key], `${locale} ${key}`).toBeTruthy()
+      for (const key of ['filesTab.add.title', 'filesTab.add.note', 'filesTab.add.where', 'filesTab.add.line', 'filesTab.add.needLine', 'filesTab.add.needFile', /* owr-s2-13: Its name */ 'filesTab.add.name', 'filesTab.add.namePh']) expect(words[key], `${locale} ${key}`).toBeTruthy()
     }
     expect(CATALOGUE.en[ORDER_PAGE_NS]!['filesTab.add.note']).toBe('The factory sees this file.')
     const viewer = draw('lm4-files-no-prices')

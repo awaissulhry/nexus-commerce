@@ -1,7 +1,6 @@
-import { healthRank, HEALTH_NOTE_MAX, HEALTH_REASON_CODES, type BrandHealth, type HealthReasonCode } from '@nexus/factory-domain/production-brand/health'
-import { WAITING_ON, type WaitingOn } from '@nexus/factory-domain/production-brand/waiting'
+import { HEALTH_NOTE_MAX, HEALTH_REASON_CODES, type BrandHealth, type HealthReasonCode } from '@nexus/factory-domain/production-brand/health'
 import { isApiError } from '../../api/errors'
-import type { HealthInput, HealthState, Phrase, WaitingInput } from '../model'
+import type { HealthInput, HealthState, Phrase } from '../model'
 import type { BrandHealthView } from './api'
 
 // F-SA-235 (sales page plan N2, P2; lane agreement "HealthCard moves to fw/lib/production/health"): moved here from the work order
@@ -84,33 +83,6 @@ export function healthInputOf(view: BrandHealthView, daysLate: number | null): H
     daysLate: view.computed === 'LATE' ? daysLate : null,
     raised: raise ? { reason: raise.reasonCode, note: raise.note, by: raise.setBy?.name ?? null, at: raise.setAt } : null,
   }
-}
-
-/**
- * The band's health: the worst order the customer reads (its effective health), or 'loading' while one is read, or null for a work
- * order of no order (nothing to follow). A read that failed counts as not known ("—"), never as on track.
- */
-export function bandHealthOf(parts: readonly HealthPart[], daysLate: number | null): HealthInput | 'loading' | null {
-  if (parts.length === 0) return null
-  if (parts.some((part) => part.read.value === null && part.read.problem === null)) return 'loading'
-  const read = parts.flatMap((part) => (part.read.value && part.read.value.kept ? [part.read.value] : []))
-  if (read.length === 0) return { computed: undefined }
-  const worst = read.reduce((a, b) => (healthRank(b.health ?? 'ON_TRACK') < healthRank(a.health ?? 'ON_TRACK') ? b : a))
-  return healthInputOf(worst, daysLate)
-}
-
-/** The band's waiting on: the first owner customer → supplier → workshop → us among the orders, since its earliest. */
-export function bandWaitingOf(parts: readonly HealthPart[]): WaitingInput | 'loading' | null {
-  if (parts.length === 0) return null
-  if (parts.some((part) => part.read.value === null && part.read.problem === null)) return 'loading'
-  const read = parts.flatMap((part) => (part.read.value && part.read.value.kept && part.read.value.waitingOn ? [part.read.value] : []))
-  for (const on of WAITING_ON) {
-    const mine = read.filter((view) => view.waitingOn === on)
-    if (mine.length === 0) continue
-    const since = mine.flatMap((view) => (view.waitingSince ? [view.waitingSince] : [])).sort()[0] ?? null
-    return { who: on as WaitingOn, since }
-  }
-  return { who: undefined }
 }
 
 const ONE_LINE = /^[^\r\n]*$/

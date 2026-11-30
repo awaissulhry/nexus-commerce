@@ -1137,6 +1137,7 @@
     "instructionsTitle": "Istruzioni · {step}",
     "instructions": "Istruzioni",
     "instructionsHint": "Come si fa per questo prodotto: il cartellino e lo schermo di reparto la mostrano.",
+    "instructionsMarks": "[ ] CODICE parole = un passo da spuntare · [o] = può restare aperto · [p] = serve una foto",
     "parallel": {
       "none": "In sequenza",
       "group": "Gruppo {group}",

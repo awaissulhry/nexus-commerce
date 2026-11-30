@@ -1,5 +1,6 @@
 'use client'
 
+import { todayIn } from '../../../../../../lib/order-draft/model' // owr-s2-7: the agreed prices' year
 import Link from 'next/link'
 import { Link2 } from 'lucide-react' // owb-of-lm2
 import { Fragment } from 'react'
@@ -53,8 +54,10 @@ export function LinkedCard({ order, model, actions }: { order: Order; model: Ord
   })
   const label = (kind: LinkedRow['kind']) => t(`overview.linked.${kind}`)
   const f = useFlowWords() // owb-of5
+  // owr-s2-7 (prototype rec.js:113 `n:links.length`): the head's count holds the Deliver directly and Agreed prices rows too.
+  const bookRows = (model.deliverTo ? 1 : 0) + (model.can.price && model.can.pricelists ? 1 : 0)
   return (
-    <OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const, count: view.rows.length } : {}) /* owb-of-lm2 (prototype rec.js "Linked records") */}>
+    <OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const, count: view.rows.length + bookRows } : {}) /* owb-of-lm2 (prototype rec.js "Linked records") */}>
       <RowList label={t('overview.linked.title')}>
         {view.rows.map((row) =>
           row.held ? (
@@ -71,6 +74,23 @@ export function LinkedCard({ order, model, actions }: { order: Order; model: Ord
           <Row label={f('linked.customer')}>
             <Link className="fw-so-link" href={`${model.prefix}/sales/customers/${encodeURIComponent(order.partyId)}`}>
               {words.door(order.party.legalName)}
+            </Link>
+          </Row>
+        ) : null}
+        {/* owr-s2-7 step 1 (R3 § 1 A, § 5h; prototype rec.js:111): "Deliver directly to" — the delivery name + address the brand put on
+            this order (the factory's ONE read of the brand's book); no door, nothing else of the book. */}
+        {model.deliverTo ? (
+          <Row label={f('linked.deliverTo')}>
+            <span>
+              <strong>{model.deliverTo.name}</strong> · {model.deliverTo.line}
+            </span>
+          </Row>
+        ) : null}
+        {/* owr-s2-7 step 2 (prototype rec.js:112): Agreed prices <year> › — Finance's page (pricelists.view with the price grain). */}
+        {model.can.price && model.can.pricelists ? (
+          <Row label={f('linked.prices')}>
+            <Link className="fw-so-link" href={`${model.prefix}/finance/agreed-prices`}>
+              {words.door(f('linked.agreed', { year: todayIn().slice(0, 4) }))}
             </Link>
           </Row>
         ) : null}

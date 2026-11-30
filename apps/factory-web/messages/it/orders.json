@@ -2365,7 +2365,8 @@
       "takeOverLines_other": "per {count} righe",
       "takeOverAction": "Riprendili",
       "taking": "Li riprendo…",
-      "takenOver": "I prezzi del cliente di {number} sono ripresi dalla sua richiesta."
+      "takenOver": "I prezzi del cliente di {number} sono ripresi dalla sua richiesta.",
+      "openPrices": "Apri Prezzi per cliente"
     }
   },
   "requests": {

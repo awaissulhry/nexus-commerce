@@ -49,6 +49,10 @@ import { AssignSupervisorDialog } from '../../../../_shared/production-superviso
 // F-PR-22: Ask the supervisor (the band's ⋯ and the supervisor fact's Ask) — THE note dialog.
 import { NOTES_NS, openHeld } from '../../../_shared/notes/model'
 import { NoteDialog } from '../../../_shared/notes/view/NoteDialog'
+// owr-b-12 (12.4): the band's picture (the work order's style, the shared part and its walled batch read) and the supervisor's ⋯ line.
+import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
+import { SUPERVISOR_NS, supervisorFactOf } from '../../../../_shared/production-supervisor/model'
+import './work-order-band.css'
 // F-SA-245: the work-order changes waiting on it — ONE band notice, and the ONE decide window (Home › Approvals' too).
 import { bandNoticeOf } from '../../../../home/approvals/work-order-changes/model'
 import { WorkOrderChangeReview } from '../../../../home/approvals/work-order-changes/view/WorkOrderChangeReview'
@@ -74,7 +78,7 @@ export type { WorkOrderRecordActions, WorkOrderRecordModel } from '../record-mod
 // `printThread` what the print view shows of it.
 export function WorkOrderRecordView({ model, actions, thread, printThread, fields }: { model: WorkOrderRecordModel; actions?: WorkOrderRecordActions; thread?: ReactNode; printThread?: ReactNode; /** B-TH-280: the custom fields (Overview & release only). */ fields?: ReactNode }) {
   return (
-    <WithMessages namespaces={['production', DAILY_NAMESPACE, SHIFT_NAMESPACE, 'lists', 'records', /* B-W2b-245 */ SPEC_NS, /* B-W2b-424 */ CLOSE_NS, /* F-PR-22 */ NOTES_NS]}>
+    <WithMessages namespaces={['production', DAILY_NAMESPACE, SHIFT_NAMESPACE, 'lists', 'records', /* B-W2b-245 */ SPEC_NS, /* B-W2b-424 */ CLOSE_NS, /* F-PR-22 */ NOTES_NS, /* owr-b-12 */ SUPERVISOR_NS]}>
       <WorkOrderRecord model={model} actions={actions} thread={thread} printThread={printThread} fields={fields} />
     </WithMessages>
   )
@@ -235,8 +239,16 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
   const askWait = model.note ? openHeld(model.note.can, 1) : null
   const askWaitWords = askWait ? tn(askWait.key, askWait.params) : null
   const askLine: MenuItemDef[] = model.note ? [{ id: 'askSupervisor', label: tn('open.ask'), disabled: askWaitWords !== null, description: askWaitWords ?? tn('open.askHint'), onSelect: () => actions?.note?.onOpen?.() }] : []
-  const ask = model.note ? { label: tn('open.askFact'), held: askWaitWords, onAsk: () => actions?.note?.onOpen?.() } : undefined
   // ---- end F-PR-22
+  // ---- owr-b-12 (12.4; the Owner, 2026-11-30: "the supervisor = a plain chip; Change… and Ask move into the ⋯"): the supervisor fact's
+  // Change… is a line of the ⋯ (THE assign dialog, held in words without production.brand.manage, as the fact's button was); its Ask is
+  // the ⋯'s "Ask the supervisor" already (askLine). None for a work order of no customer order (the fact draws nothing there either).
+  const tsv = useT(SUPERVISOR_NS)
+  const supervisorLine: MenuItemDef[] =
+    model.supervisor && supervisorFactOf(workOrder).kind !== 'none'
+      ? [{ id: 'changeSupervisor', label: tsv('fact.changeLine'), disabled: !model.supervisor.can, ...(model.supervisor.can ? {} : { description: tsv('held.noRight') }), onSelect: () => actions?.supervisor?.onOpen?.() }]
+      : []
+  // ---- end owr-b-12
 
   // B-W2a-46 (wo-hold "band second action"): Put on hold, or Release the hold while it is held.
   // A notice's key may name its catalogue (`production-work-orders:notice.held`); else it is the area's.
@@ -283,6 +295,7 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
     ...holdLine, // owr-b-5a
     ...(filesLine ? [filesLine] : []), // owr-b-5a
     ...threadLines, // owr-b-5a
+    ...supervisorLine, // owr-b-12
     ...askLine, // F-PR-22
     { id: 'split', label: ts('split.open'), disabled: splitWait !== null, ...(splitWait ? { description: heldWords(splitWait.key, splitWait.params) } : {}), onSelect: () => actions?.onOpenSplit?.() },
     ...documentDoors(workOrder, model.prefix).map((door) => ({ id: door.id, label: ts(door.label.key, door.label.params), description: ts(door.description.key), href: door.href, target: '_blank' as const })),
@@ -306,7 +319,6 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
   const recordWords = plainRecord ? (plainRecord.kind === 'BRAND' ? tw('holds.customerPause') : plainHoldWords(plainRecord, daily?.reasons ?? null, locale)) : qualityRecord ? holdReasonWords(qualityRecord.reasonCode, daily?.reasons ?? null, locale) : null
   const holdWords = workOrder.hold ? (recordWords ?? workOrder.hold.reason ?? '—') : null
 
-  const colourways = [...new Set(workOrder.cells.map((cell) => cell.colourwayCode))]
   // F-SA-245: the changes waiting on it, the oldest first (null: none, or not read).
   const changeBand = bandNoticeOf(model.changes?.waiting ?? null)
   // F-PR-05a: Report finished (moved out of the Bundles tab) while released garments wait; else the next step.
@@ -317,9 +329,24 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
   ) : null
   // owr-b-5a (plan § 3 D12, sample band 3): the band's ONE main — Report finished while released garments wait, else the next step; the
   // hold went into the ⋯ (holdLine).
-  const primary = reportButton ?? stepButton ?? undefined
-  // owr-b-5a: the record's plain words after its number — its orders (each a link with orders.view, its customer PO beside it), then the
-  // product (style code and name, its colourways).
+  // owr-b-12 (12.4; BASE look B-9 (3); prototype base.css:122 `.band .heldtxt`, :166): a held main says why beside it, in words — the
+  // button keeps its own tooltip and aria-description; the words show from 1280 px (the design hides them on a narrower room).
+  const mainHeld = reportButton ? finishWait : stepButton ? stepHeld : null
+  const mainButton = reportButton ?? stepButton
+  const primary = mainButton ? (
+    mainHeld ? (
+      <span className="fw-wob-main">
+        <span className="fw-wob-heldtxt" aria-hidden="true">
+          {mainHeld}
+        </span>
+        {mainButton}
+      </span>
+    ) : (
+      mainButton
+    )
+  ) : undefined
+  // owr-b-5a: the record's plain words after its number — its orders (each a link with orders.view, its customer PO beside it).
+  // owr-b-12 (12.4): the product line (style code and name, its colourways) left them for the Overview (Facts: style; the size run).
   const orders = workOrder.orders.filter((order, index) => workOrder.orders.findIndex((other) => other.id === order.id) === index)
 
   return (
@@ -334,9 +361,9 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
       defaultWidth={DOCK_DEFAULT /* F-SA-263; F-OP-316 (order page follow-up 12): one width per viewport on every tab */}
       band={{
         back: <Link href={`${model.prefix}/production/work-orders`}>{t('record.back')}</Link>,
-        // owr-b-5a (plan § 3 D12, sample band 3; R2 § 3 F3): the design band — ‹ Work orders · the number · its orders and product in
-        // plain words · ONE pill · the chips (customer, % done, health, waiting on, the supervisor, rush, split from, batch, revision, due,
-        // site) · ONE main · ⋯ (the step while Report finished leads, the hold, Order files (n), Order thread, Ask the supervisor, Split,
+        // owr-b-5a (plan § 3 D12, sample band 3; R2 § 3 F3): the design band — ‹ Work orders · (owr-b-12: its picture ·) the number · its
+        // orders in plain words (owr-b-12: the product left for the Overview) · ONE pill · the chips (owr-b-12: customer, % done, the supervisor as a plain chip, rush, due — ONE row on a PC) · ONE
+        // main · ⋯ (the step while Report finished leads, the hold, Order files (n), Order thread, Change the supervisor…, Ask the supervisor, Split,
         // the traveller and the style revision, Change request, Copy number, Preview, Cancel, the shell's Print INSIDE it, the Keyboard
         // line). No Chat drawn for it (the design draws none), no Live (W12).
         title: <span className="fw-pr-title">{workOrder.number}</span>,
@@ -355,34 +382,29 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
                 {order.customerRef ? ` ${t('list.po', { po: order.customerRef })}` : null}
               </span>
             ))}
-            {orders.length > 0 ? ' · ' : null}
-            {workOrder.style.code} {workOrder.style.name}
-            {colourways.length > 0 ? ` · ${colourways.join(', ')}` : ''}
           </span>
         ),
+        // owr-b-12 (12.4; BASE look B-9 (2); the design's band rule: the picture before the title, prototype rec.js:80 / prod.js:64 `bandpic`):
+        // the work order's style picture through the shared part and its walled batch read (F-SA-283, as the work order list); the same
+        // size as the order band's (BandParts `line`; the design's 32 px has no size of the part's). No read given: its placeholder.
+        picture: <RecordPicture source="workorder" recordId={workOrder.id} number={workOrder.number} size="line" read={actions?.readPictures} />,
         status: <Pill tone={STATUS_TONE[workOrder.status]}>{t(`status.${workOrder.status}`)}</Pill>,
         meta: (
           <>
-            {/* F-PR-05a: customer, % done, health and waiting on lead the band's facts (owr-b-5a: its orders are the band's words). */}
-            <BandFacts workOrder={workOrder} model={model} onChangeSupervisor={actions?.supervisor?.onOpen} {...(ask ? { ask } : {}) /* F-PR-22 */} />
+            {/* F-PR-05a: customer and % done lead the band's facts (owr-b-5a: its orders are the band's words); owr-b-12: then the supervisor as a plain chip. */}
+            <BandFacts workOrder={workOrder} model={model} />
             {workOrder.rush && (
               <Tag tone="danger">
                 <Zap size={11} aria-hidden /> {ts('rush.word')}
               </Tag>
             )}
-            {workOrder.splitFrom && (
-              <Link className="fw-pr-link" href={`${model.prefix}/production/work-orders/${workOrder.splitFrom.id}`}>
-                {ts('split.from', { number: workOrder.splitFrom.number })}
-              </Link>
-            )}
-            {workOrder.batchNumber && <Tag tone="info">{t('record.batch', { batch: workOrder.batchNumber })}</Tag>}
-            {workOrder.revision && <Tag tone="neutral">{t(workOrder.spec.frozen ? 'record.revFrozen' : 'record.revDraft', { revision: workOrder.revision.revision })}</Tag>}
             {workOrder.dueDate && (
               <Tag tone={workOrder.daysLate && workOrder.daysLate > 0 ? 'danger' : 'neutral'}>
                 {workOrder.daysLate && workOrder.daysLate > 0 ? t('record.dueLate', { date: formatDate(`${workOrder.dueDate}T12:00:00Z`, { locale }), count: workOrder.daysLate }) : t('record.due', { date: formatDate(`${workOrder.dueDate}T12:00:00Z`, { locale }) })}
               </Tag>
             )}
-            <span className="fw-pr-hint">{workOrder.site.code}</span>
+            {/* owr-b-12 (12.4; BASE look B-9 (1)): split from, batch, revision and site left the chips (ONE row on a PC) — the Overview holds
+                them (Facts: style + revision, site, split from, batch before the release; Frozen spec: revision, batch). */}
           </>
         ),
         primary,

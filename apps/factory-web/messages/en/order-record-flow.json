@@ -70,7 +70,10 @@
     "notice": "This order came as text. Read it and pick the product of each line. Then you can confirm."
   },
   "linked": {
-    "customer": "Customer"
+    "customer": "Customer",
+    "deliverTo": "Deliver directly to",
+    "prices": "Prices",
+    "agreed": "Agreed prices {year}"
   },
   "cf": {
     "windowTitle": "Confirm the order",
@@ -354,7 +357,7 @@
       "undo": "Undo"
     },
     "confirm": {
-      "promiseNote": "You promise this day. The customer sees it. The field holds the factory's usual day. Change it here now, or later on the order: Production › \"Change the promise…\"."
+      "promiseNote": "You promise this day. The customer sees it. The field holds the factory's usual day. Change it here now, or later on the order: Production tab › “Change the promise…”."
     },
     "band": {
       "people": "The people of this order",
