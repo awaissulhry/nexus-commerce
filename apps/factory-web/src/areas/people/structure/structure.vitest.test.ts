@@ -663,3 +663,14 @@ describe('owr-s3-13: Edit the profile / A new unit and Edit the profile of a per
     expect(windows).not.toMatch(/ width=\{(?!880\})/)
   })
 })
+
+// ---- owr-s3-13 (BASE's print research A2: remove what the design does not draw; prototype unitBand / personBand / officeShell head) ----
+describe('owr-s3-13: the page band draws no shell Print', () => {
+  it('PageBand draws the record\'s own acts (Edit the profile, Move…) and never the shell\'s `slot.actions`', () => {
+    const band = source('./parts/PageBand.tsx')
+    expect(band).not.toMatch(/\{slot\.actions\}|slot\.actions \?/)
+    expect(band).not.toMatch(/actions \|\| slot\.actions/)
+    expect(band).toContain('actions={actions ? <span className="fw-fs-pband-acts">{actions}</span> : undefined}')
+    for (const file of ['./view/UnitProfileView.tsx', './view/PersonProfileView.tsx']) expect(source(file), file).toMatch(/<PageBand[\s\S]*?\n {10}actions=\{/)
+  })
+})
