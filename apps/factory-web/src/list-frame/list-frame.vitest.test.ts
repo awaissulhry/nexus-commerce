@@ -479,3 +479,70 @@ describe('owb-pd-wf1: a list in the page\'s own card (opt-in inCard)', () => {
   })
 })
 // ---- end owb-pd-wf1
+
+// ---- owr-s2-23 (S4's look row SP-2; prototype ui.js:196 `bulkBar` — "one way for every grid" — v2.css:841 `.bulkbar` / `.bulkn`) ----
+describe('owr-s2-23: ticked rows make the toolbar the design’s selection strip, on every list', () => {
+  const draw = (locale: (typeof LOCALES)[number], props: Record<string, unknown>) =>
+    renderToString(
+      createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(ListFrame as unknown as ComponentType<Record<string, unknown>>, {
+        label: 'Made-up rows',
+        rows: LAB_ROWS.slice(0, 3),
+        rowId: (row: { id: string }) => row.id,
+        columns: [{ colId: 'name', field: 'name', headerName: 'Name' }],
+        count: '3 rows',
+        search: createElement('input', { type: 'search', 'aria-label': 'Search' }),
+        listKey: null,
+        keys: [],
+        ...props,
+      })),
+    )
+  const ticked = (selected: readonly string[]) => ({ selection: { selected, onChange: () => undefined, actions: createElement('button', { type: 'button' }, 'Export the list') } })
+
+  it('"✓✓ n selected" (the double tick, then the count), the acts, then "× Clear" at the right end — the table and a list in its card', () => {
+    for (const inCard of [false, true]) {
+      const html = draw('en', { inCard, ...ticked([LAB_ROWS[0]!.id, LAB_ROWS[1]!.id]) })
+      const lead = html.match(/<span class="fw-list-strip">([\s\S]*?)<\/span>/)?.[1] ?? ''
+      expect(lead, `inCard ${inCard}`).toMatch(/^<svg[\s\S]*<\/svg>2 selected$/)
+      // The acts stand in the DS cluster; Clear is not in it: it is the bar's last part, after the spacer.
+      const cluster = html.match(/<span class="nds-grid-selbar">([\s\S]*?)<\/span>/)?.[1] ?? ''
+      expect(cluster).toContain('Export the list')
+      expect(cluster).not.toContain('Clear')
+      expect(html.indexOf('<span class="grow">')).toBeGreaterThan(html.indexOf('Export the list'))
+      expect(html.indexOf('aria-label="Clear selection"')).toBeGreaterThan(html.indexOf('<span class="grow">'))
+      // Its words are the design's "Clear"; its name keeps the whole words (the visible word is part of the name).
+      expect(html).toMatch(/aria-label="Clear selection"[^>]*>[\s\S]*?<\/svg> (?:<!-- -->)?Clear<\/button>/)
+      expect(html).not.toContain('nds-grid-selbar-lbl">Clear')
+      // The search and the count give way while rows are ticked.
+      expect(html).not.toContain('type="search"')
+      expect(html).not.toContain('3 rows')
+    }
+  })
+
+  it('in Italian the same strip: "2 selezionate" and "Annulla" (named "Annulla selezione")', () => {
+    const html = draw('it', ticked([LAB_ROWS[0]!.id, LAB_ROWS[1]!.id]))
+    expect(html.match(/<span class="fw-list-strip">([\s\S]*?)<\/span>/)?.[1] ?? '').toMatch(/<\/svg>2 selezionate$/)
+    expect(html).toMatch(/aria-label="Annulla selezione"[^>]*>[\s\S]*?<\/svg> (?:<!-- -->)?Annulla<\/button>/)
+  })
+
+  it('nothing ticked: no strip, no Clear — the count, the search and the tools as before', () => {
+    const html = draw('en', ticked([]))
+    expect(html).not.toContain('fw-list-strip')
+    expect(html).not.toContain('Clear selection')
+    expect(html).toContain('3 rows')
+    expect(html).toContain('type="search"')
+  })
+
+  it('the strip is drawn by the frame for every list (no prop), in DS tokens only, light and dark', () => {
+    const frame = readFileSync(new URL('./ListFrame.tsx', import.meta.url), 'utf8')
+    expect(frame).toContain('const strip = picked > 0 && !!selection')
+    expect(frame).toContain('<GridSelectionActions>{frameActions}</GridSelectionActions>')
+    expect(frame).not.toContain('<SelectionLabel>{t(\'clear\')}</SelectionLabel>')
+    const css = readFileSync(new URL('./list-frame.css', import.meta.url), 'utf8')
+    const rules = css.slice(css.indexOf('.fw-list .nds-toolbar:has(> .cnt > .fw-list-strip)'))
+    expect(rules).toMatch(/\.fw-list \.nds-toolbar:has\(> \.cnt > \.fw-list-strip\) \{\s*background: var\(--nds-primary-soft\);\s*border-block: 1px solid var\(--nds-primary\);\s*\}/)
+    expect(rules).toMatch(/\.fw-list-strip \{[^}]*font-weight: var\(--nds-font-weight-extrabold\);[^}]*color: var\(--nds-primary\);/)
+    expect(rules).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i)
+    for (const locale of LOCALES) expect(CATALOGUE[locale].lists?.clearShort, locale).toBeTruthy()
+  })
+})
+// ---- end owr-s2-23

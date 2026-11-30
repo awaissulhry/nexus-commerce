@@ -187,7 +187,7 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
       open={model.open}
       onClose={actions.onClose}
       title={row ? t('structure.title', { name: row.name }) : t('structure.newTitle')}
-      size="xl"
+      width={860} // owr-s3-13 (owr-b-18 18.1; prototype rules.js:141/157/190 modalShell `wide`, v2.css:408): the design's 860
       icon={SlidersHorizontal}
       tone="violet"
       act={model.manage ? { words: t(row ? 'structure.save' : 'structure.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}
@@ -340,7 +340,7 @@ export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions
       open={model.open}
       onClose={actions.onClose}
       title={model.rule ? t('rule.title', { n: model.ruleNo }) : t('rule.newTitle')}
-      size="xl"
+      width={860} // owr-s3-13 (owr-b-18 18.1; prototype rules.js:141/157/190 modalShell `wide`, v2.css:408): the design's 860
       icon={SlidersHorizontal}
       tone="violet"
       act={{ words: t(model.rule ? 'rule.save' : 'rule.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}
@@ -559,7 +559,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
       open={model.open}
       onClose={actions.onClose}
       title={t(model.may ? 'order.windowTitle' : 'order.readTitle')}
-      size="xl"
+      width={860} // owr-s3-13 (owr-b-18 18.1; prototype rules.js:141/157/190 modalShell `wide`, v2.css:408): the design's 860
       icon={SlidersHorizontal}
       tone="violet"
       act={model.may ? { words: t('order.use'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}

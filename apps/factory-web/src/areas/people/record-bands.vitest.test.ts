@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuItemDef } from '@nexus/ui/components'
-import { ChatPanelContext, type ChatPanel } from '../../lib/record-frame/chat-panel'
+import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
-import { BandSlotContext, type BandSlot } from '../../shell/office/band-slot'
+import { BandSlotContext } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
+import { bandOf, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { designScreen as sheetScreen } from './attendance/timesheet/fixtures'
 import type { TimesheetModel } from './attendance/timesheet/view/TimesheetView'
 import { TimesheetView } from './attendance/timesheet/view/TimesheetView'
@@ -18,8 +19,9 @@ import { PastExportView, type PastExportModel } from './payroll/record/view/Past
 /**
  * owr-b-6c (BASE; plan § 3 D12 "ONE band rule for every record"; brief owr-b-6 § 5 rows 31, 32, 41; pattern M) — the People record pages
  * on the shared record frame's design band (prototype js/ui.js:164-168 bandHTML): the employee, a past payroll export and the timesheet.
- * Per page: the design band (never the old DetailHeader), its parts in order (back · title · ref · ONE pill · chips · ONE main · at most
- * ONE ⋯ after it), the ⋯ lines in order with each moved button (owr-b-21: no Print, no Keyboard line); no Live word; the band object
+ * Per page: the design band (never the old DetailHeader), its parts in order (back · title · ref · ONE pill · chips · ONE main · ONE ⋯
+ * after it; owr-b-21: at most ONE — a ⋯ only with the page's own lines), the ⋯ lines in order with each moved button (no Print, no
+ * Keyboard line); no Live word; the band object
  * (`design: true`, no `chatInBand`, no picture, no People; no `record`: none of these pages has a thread); every chip the design's flag
  * (band-chip.ts chipClassOf); with the office chat panel no Chat; every state before the read draws the same design band.
  * The harness is owr-b-5a's (finance/invoices/record/band.vitest.test.ts): a RecordFrame spy, the DS Menu drawn in place, the shell's slot.
@@ -54,10 +56,6 @@ vi.mock('@nexus/ui/components', async (original) => {
   return { ...actual, Menu }
 })
 
-/** The office shell's band slot as it is now (owr-b-21, pin moved: no Print in it). */
-const PRINT: BandSlot = { element: null, claim: () => () => undefined }
-const PANEL: ChatPanel = { open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' }
-
 function page(node: ReactNode, options: { print?: boolean; panel?: boolean } = {}): { html: string; band: RecordBand; record: unknown } {
   seen.bands.length = 0
   seen.records.length = 0
@@ -66,27 +64,6 @@ function page(node: ReactNode, options: { print?: boolean; panel?: boolean } = {
   if (options.panel) view = createElement(ChatPanelContext.Provider, { value: PANEL }, view)
   const html = render(view)
   return { html, band: seen.bands.at(-1) as RecordBand, record: seen.records.at(-1) }
-}
-const bandOf = (html: string): string => {
-  const from = html.indexOf('class="fw-rcf-dband')
-  return from < 0 ? '' : html.slice(from, html.search(/class="fw-rcf[ "]/))
-}
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
-const mainOf = (band: string): string => {
-  const at = band.indexOf('class="fw-rcf-primary"')
-  if (at < 0) return ''
-  const from = band.indexOf('>', at) + 1
-  const menu = band.indexOf('class="menu-stand-in"')
-  return textOf(band.slice(from, menu < 0 ? band.length : band.lastIndexOf('<', menu))).trim()
-}
-const chipsOf = (band: string): string => {
-  const from = band.indexOf('class="fw-rcf-dchips"')
-  return from < 0 ? '' : band.slice(from, band.indexOf('class="fw-rcf-dacts"'))
-}
-const unflagged = (chips: string): string[] => [...chips.matchAll(/class="(nds-(?:pill|tag) [^"]*)"/g)].map((match) => match[1]!).filter((name) => !/\bfw-band-chip is-(?:emerald|red|blue|yellow|slate)\b/.test(name))
-const inOrder = (text: string, parts: readonly string[]): boolean => {
-  const at = parts.map((part) => text.indexOf(part))
-  return at.every((index) => index >= 0) && at.every((index, n) => n === 0 || index > at[n - 1]!)
 }
 /** The design band's rule on a drawn page: the band, never the old header; ONE pill; at most ONE main; ONE ⋯ after it; no Live part. */
 function expectBandRule(html: string, label: string): void {
@@ -101,7 +78,7 @@ function expectBandRule(html: string, label: string): void {
   if (main >= 0 && band.includes('aria-haspopup="menu"')) expect(band.indexOf('aria-haspopup="menu"'), label).toBeGreaterThan(main)
   expect(band, label).not.toContain('data-line="keys"')
   expect(band, label).not.toContain('fw-rcf-live')
-  expect(unflagged(chipsOf(band)), label).toEqual([])
+  expect(unflaggedOf(chipsOf(band)), label).toEqual([])
 }
 function expectBandObject(band: RecordBand, label: string): void {
   expect(band.design, label).toBe(true)
@@ -223,7 +200,7 @@ describe('owr-b-6c — the timesheet on the design band (row 41, BASE lead answe
     expect(textOf(bandOf(html))).toContain('Timesheets')
     expect(mainOf(bandOf(html))).toMatch(/^Approve as/)
     // 6c.8 (BASE lead): the ref is short, as the design's `.ref` — "<month> · code <code>"; the paper's "printed … by …" stamp left the
-    // screen (owr-b-21: no print frame any more).
+    // screen (the shell's print frame prints who printed it and when).
     expect(String(band.ref)).toMatch(/^\S.* · code \S+$/)
     expect(String(band.ref)).not.toMatch(/printed/)
     expect(source('./attendance/timesheet/view/TimesheetView.tsx')).not.toMatch(/^\s+(?:at|person): string$/m)
@@ -255,6 +232,10 @@ describe('owr-b-6c — pattern M: the People pages on the shared frame, the area
     expect(parts).not.toMatch(/export interface RecordFrameProps\b/)
     expect(parts).not.toContain('DetailHeader')
     expect(source('./_shared/people.css')).not.toContain('.fw-pp-meta')
+    // owr-b-19 (19.1): the pre-read is the ONE pattern-M part (_shared/record-frame/pattern-m.tsx); People keeps its look, no copy.
+    expect(parts).not.toMatch(/export function PeopleWaiting\b/)
+    expect(parts).toContain("export const PEOPLE_WAITING: WaitingLook = { ns: 'people', keys: 'loaded', wrap: 'fw-pp', hint: 'fw-pp-hint', stack: 'fw-pp-stack tight' }")
+    for (const path of ['./employees/record/view/EmployeeRecordView.tsx', './payroll/record/view/PastExportView.tsx']) expect(source(path), path).toContain('<RecordWaiting look={PEOPLE_WAITING} recordType=')
   })
 
   it('the chips take the ONE flag class (band-chip.ts chipClassOf); no second chip part', () => {

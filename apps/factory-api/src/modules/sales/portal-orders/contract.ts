@@ -84,7 +84,11 @@ const row = output({
   id: id(),
   /** Their purchase order number (first in the row). */
   customerRef: z.string().nullable(),
-  /** pg-fx4 (Z5): a REQUEST row's subject (the sent draft's title, 1 to 200 characters); null: none, and always for an ORDER row. */
+  /**
+   * pg-fx4 (Z5): a REQUEST row's subject (the sent draft's title, 1 to 200 characters). owr-s2-23 (S4's ask; design prod.js:80 "Your
+   * order 11 · Spring kit 2026"): an ORDER row's too — the subject of the Draft/Sent order it was confirmed from, the order record's
+   * `subject` by its ONE rule (store.ts orderSubjects). The customer's own words. null: none (an order made in the office has none).
+   */
   subject: z.string().nullable(),
   number: z.null(),
   /**
@@ -111,6 +115,15 @@ const row = output({
   progressPercent: z.number().int().nullable(),
   /** pg-s1 (Z4): the row's one mark "Needs your answer" — an OPEN order whose revision waits for their re-confirmation; a request: false. */
   needsYou: z.boolean(),
+  /**
+   * owr-s2-23 (S4's ask; design prod.js:80 `orderPic(o, 28)`): the row's picture, only with `pictures=true` (absent without it) — the
+   * ONE order picture rule of POST /portal/sales-orders/pictures (./pictures.ts orderPictures: the chosen picture the customer may
+   * see first, else the first goods line's; the content wall; the customer's own label or our collection only; never a file id):
+   * `small` its ~320 px preview's 60-second address (null until it exists, or walled), `styleCount` the distinct styles ("+N" =
+   * styleCount − 1). null: no picture at all (no line names a style, none chosen). A short list read once (the product page's six
+   * rows); a list kept for minutes reads the POST again near the expiry instead (the web's RecordPicture).
+   */
+  picture: output({ small: output({ url: z.string(), expiresAt: instant() }).nullable(), styleCount: z.number().int() }).nullable().optional(),
 })
 
 export const listContract = defineContract({
@@ -123,6 +136,8 @@ export const listContract = defineContract({
     q: z.string().trim().max(80).optional(),
     /** The production progress % of the page's first 10 rows (Home's next deliveries), when shared. */
     progress: z.enum(['true', 'false']).default('false'),
+    /** owr-s2-23: each row of the page with its `picture` (the portal product page's "Your orders with it"); an older web asks without it. */
+    pictures: z.enum(['true', 'false']).default('false'),
     limit: z.coerce.number().int().min(1).max(200).default(50),
     offset: z.coerce.number().int().min(0).default(0),
   }),

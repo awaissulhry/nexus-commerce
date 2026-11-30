@@ -6,7 +6,7 @@ import { Ban, CheckCheck, FileSignature, RotateCcw } from 'lucide-react'
 import { Banner, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { FrameDoors, PlantWaiting, useWords as usePlantWords } from '../../../_shared/parts'
+import { PLANT_WAITING, useWords as usePlantWords } from '../../../_shared/parts'
 import { actionsOpen, cancelHeld, closeHeld, filingHeld, filingsWaiting, INCIDENTS_PATH, reopenHeld } from '../../model'
 import { RECORD_TABS, type IncidentRecordActions, type IncidentRecordModel } from '../../view-model'
 import '../../incidents.css'
@@ -17,6 +17,8 @@ import { RecordDialogs } from './RecordDialogs'
 import { ReportTab } from './ReportTab'
 // ---- owr-b-6c (plan § 3 D12, pattern M): the incident on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
+import { FrameDoors, RecordWaiting, waitingOf } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
+import { rightRef } from '../../../../../lib/i18n/rights'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 export type { IncidentRecordActions, IncidentRecordModel } from '../../view-model'
@@ -84,7 +86,7 @@ function RecordBody({ model, actions }: { model: IncidentRecordModel; actions?: 
   // shell's band row (the design band, prototype ui.js:164-168 bandHTML), its tabs and body below. The states before the read draw the
   // same design band with today's state card (no jump once it is read).
   if (!incident || !value) {
-    return <PlantWaiting backHref={listHref} backLabel={t('record.back')} loaded={model.loaded} noun={t('record.noun')} recordType="Incident" permission="safety.incidents.view" onRetry={actions?.onRetry} />
+    return <RecordWaiting look={PLANT_WAITING} recordType="Incident" back={{ href: listHref, label: t('record.back') }} {...waitingOf(model.loaded)} title={t('record.noun')} forbidden={plant('problem.noPermission', { right: rightRef('safety.incidents.view') })} onRetry={actions?.onRetry} />
   }
 
   const close = closeHeld(incident)

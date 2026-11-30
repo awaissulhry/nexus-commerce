@@ -2,6 +2,7 @@
   "selected_one": "{count} selected",
   "selected_other": "{count} selected",
   "clear": "Clear selection",
+  "clearShort": "Clear",
   "updates_one": "{count} update · Show",
   "updates_other": "{count} updates · Show",
   "selectAll": "Select all loaded rows",

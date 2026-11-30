@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuItemDef } from '@nexus/ui/components'
-import { ChatPanelContext, type ChatPanel } from '../../../../lib/record-frame/chat-panel'
+import { ChatPanelContext } from '../../../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
-import { BandSlotContext, type BandSlot } from '../../../../shell/office/band-slot'
+import { BandSlotContext } from '../../../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../../../_shared/record-frame/RecordFrame'
+import { bandOf, chipsOf, inOrder, linesOf, PANEL, PRINT } from '../../../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { record } from '../list/fixtures'
 import type { PaymentRecordModel } from './record-model'
 import { PaymentRecordView } from './view/PaymentRecordView'
@@ -45,10 +46,6 @@ vi.mock('@nexus/ui/components', async (original) => {
   return { ...actual, Menu }
 })
 
-/** The office shell's band slot as it is now (owr-b-21, pin moved: no Print in it). */
-const PRINT: BandSlot = { element: null, claim: () => () => undefined }
-const PANEL: ChatPanel = { open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' }
-
 function page(model: PaymentRecordModel, options: { panel?: boolean } = {}): { html: string; band: RecordBand; record: unknown } {
   seen.bands.length = 0
   seen.records.length = 0
@@ -56,19 +53,6 @@ function page(model: PaymentRecordModel, options: { panel?: boolean } = {}): { h
   if (options.panel) view = createElement(ChatPanelContext.Provider, { value: PANEL }, view)
   const html = render(view)
   return { html, band: seen.bands.at(-1) as RecordBand, record: seen.records.at(-1) }
-}
-const bandOf = (html: string): string => {
-  const from = html.indexOf('class="fw-rcf-dband')
-  return from < 0 ? '' : html.slice(from, html.search(/class="fw-rcf[ "]/))
-}
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
-const chipsOf = (band: string): string => {
-  const from = band.indexOf('class="fw-rcf-dchips"')
-  return from < 0 ? '' : band.slice(from, band.indexOf('class="fw-rcf-dacts"'))
-}
-const inOrder = (text: string, parts: readonly string[]): boolean => {
-  const at = parts.map((part) => text.indexOf(part))
-  return at.every((index) => index >= 0) && at.every((index, n) => n === 0 || index > at[n - 1]!)
 }
 const modelOf = (over: Partial<PaymentRecordModel> = {}): PaymentRecordModel => {
   const made = record('finance', undefined, over)

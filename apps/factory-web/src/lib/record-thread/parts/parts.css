@@ -58,41 +58,61 @@
   color: var(--nds-text-2);
 }
 
+/* owr-s1-13 (look r17, r20, cv-C1; prototype v2.css:67 `.av{… border:1px solid var(--t-rule)}`): a person's tile wears its tone's rule
+   as a 1 px ring — the design's tone is bg + fg + rule ("The factory": the slate F, light with a grey ring). The run tile and the exact
+   sizes; the neutral "?" its neutral rule. */
+.fw-rt-av.is-run,
+.fw-rt-av.is-px {
+  box-sizing: border-box;
+  border: 1px solid var(--fw-rt-tone-rule, var(--nds-border));
+}
+.fw-rt-av.is-hidden {
+  border-color: var(--nds-border);
+}
+
 /* tw- W1.1 (10-design §3 "Tones"): ONE colour per sender — the name, the tile and the quote bar read these; the DS group tones
-   (AA+ in light and dark). Slate is the colour of no key: a floor writer kept back, the system. Never yellow, red or violet (G-25). */
+   (AA+ in light and dark). Slate is the colour of no key: a floor writer kept back, the system. Never yellow, red or violet (G-25).
+   owr-s1-13: + the tone's rule (`--fw-rt-tone-rule`), the tile's ring. */
 .fw-rt-tone-slate {
   --fw-rt-tone-bg: var(--nds-grid-tone-slate-bg);
   --fw-rt-tone-fg: var(--nds-grid-tone-slate-fg);
+  --fw-rt-tone-rule: var(--nds-grid-tone-slate-rule);
 }
 
 .fw-rt-tone-purple {
   --fw-rt-tone-bg: var(--nds-grid-tone-purple-bg);
   --fw-rt-tone-fg: var(--nds-grid-tone-purple-fg);
+  --fw-rt-tone-rule: var(--nds-grid-tone-purple-rule);
 }
 
 .fw-rt-tone-emerald {
   --fw-rt-tone-bg: var(--nds-grid-tone-emerald-bg);
   --fw-rt-tone-fg: var(--nds-grid-tone-emerald-fg);
+  --fw-rt-tone-rule: var(--nds-grid-tone-emerald-rule);
 }
 
 .fw-rt-tone-pink {
   --fw-rt-tone-bg: var(--nds-grid-tone-pink-bg);
   --fw-rt-tone-fg: var(--nds-grid-tone-pink-fg);
+  --fw-rt-tone-rule: var(--nds-grid-tone-pink-rule);
 }
 
 .fw-rt-tone-orange {
   --fw-rt-tone-bg: var(--nds-grid-tone-orange-bg);
   --fw-rt-tone-fg: var(--nds-grid-tone-orange-fg);
+  --fw-rt-tone-rule: var(--nds-grid-tone-orange-rule);
 }
 
 .fw-rt-tone-blue {
   --fw-rt-tone-bg: var(--nds-grid-tone-blue-bg);
   --fw-rt-tone-fg: var(--nds-grid-tone-blue-fg);
+  --fw-rt-tone-rule: var(--nds-grid-tone-blue-rule);
 }
 
 .fw-rt-tone-cyan {
   --fw-rt-tone-bg: var(--nds-grid-tone-cyan-bg);
   --fw-rt-tone-fg: var(--nds-grid-tone-cyan-fg);
+  --fw-rt-tone-rule: var(--nds-grid-tone-cyan-rule);
 }
 
 /* Words only a screen reader reads (a live line, a field's name). */

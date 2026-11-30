@@ -68,7 +68,7 @@ export function GiveTeamsWindow({ model, actions }: { model: GiveWindowModel; ac
       tone="violet"
       title={t('give.title')}
       subtitle={subtitle}
-      size="lg"
+      width={780} // owr-s3-13 (owr-b-18 18.1; prototype teams.js:91 `.tmmodal`, v2.css:1115): the design's 780
       act={draft && model.phase === 'ready' ? { words: t('give.act'), onAct: actions.onSave, held: held ? t(held.key, held.params) : null, busy: model.busy } : null}
     >
       {model.phase === 'reading' ? (

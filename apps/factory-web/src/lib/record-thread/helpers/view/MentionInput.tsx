@@ -124,9 +124,12 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
   const candidates = useMemo(() => (inChat ? inChat.people.filter((person) => person.name.trim() !== '') : mentionCandidates(people)), [inChat, people])
   const chosen = useMemo(() => mentionsIn(value, candidates), [value, candidates])
   const at = mode === 'note' || inChat ? mentionAt(value, caret) : null
-  const byButton = inChat !== null && opened !== null && chosen.length < MAX_MENTIONS
+  // owr-s1-13 (look r8, r9; prototype chat.js:141 `rbtn atb`): in a composer (its top place given) an Office note's @ button works as the
+  // chat's — it opens today's office list in the composer's top place and types nothing. A box alone (a window's note) types "@" as before.
+  const buttonOpens = inChat !== null || (mode === 'note' && slot !== null)
+  const byButton = buttonOpens && opened !== null && chosen.length < MAX_MENTIONS
   const listed = byButton || (at !== null && dismissedAt !== at.start && (!inChat || chosen.length < MAX_MENTIONS))
-  const suggestions = byButton ? mentionSuggestions('', candidates, chosen, Number.POSITIVE_INFINITY) : at && listed ? mentionSuggestions(at.query, candidates, chosen, inChat ? Number.POSITIVE_INFINITY : SUGGESTIONS_MAX) : []
+  const suggestions = byButton ? (inChat ? mentionSuggestions('', candidates, chosen, Number.POSITIVE_INFINITY) : mentionSuggestions('', candidates, chosen, SUGGESTIONS_MAX)) : at && listed ? mentionSuggestions(at.query, candidates, chosen, inChat ? Number.POSITIVE_INFINITY : SUGGESTIONS_MAX) : []
   const open = inChat ? listed : suggestions.length > 0
   const current = open && suggestions.length > 0 ? Math.min(active, suggestions.length - 1) : -1
   const warnings = mode === 'note' ? mentionWarnings(value, candidates) : []
@@ -161,6 +164,13 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
       const at = element ? element.selectionStart ?? value.length : value.length
       if (inChat) {
         // owr-s1-11: the chat's @ button opens the list at the caret and types nothing.
+        setOpened(at)
+        setDismissedAt(null)
+        element?.focus()
+        return
+      }
+      if (buttonOpens) {
+        // owr-s1-13: an Office note's @ button in a composer the same way — today's office list in the top place, nothing typed.
         setOpened(at)
         setDismissedAt(null)
         element?.focus()
@@ -248,7 +258,9 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
         )
         return slot ? createPortal(list, slot) : list
       })()}
-      {open && !inChat && (
+      {open && !inChat && (() => {
+        // owr-s1-13: today's office list, drawn in the composer's top place (web B's ComposerTopContext) like the chat's, else over the box.
+        const list = (
         <ul id={listId} className="fw-rtm-list" role="listbox" aria-label={t('mention.list')}>
           {suggestions.map((person, index) => (
             <li
@@ -274,7 +286,9 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
             </li>
           ))}
         </ul>
-      )}
+        )
+        return slot ? createPortal(list, slot) : list
+      })()}
       {warnings.length > 0 && (
         <ul id={warnId} className="fw-rtm-warnings" role="status">
           {warnings.map((warning) => (

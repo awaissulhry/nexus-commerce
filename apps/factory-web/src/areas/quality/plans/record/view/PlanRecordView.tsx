@@ -5,11 +5,11 @@ import { Banner, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDateTime, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { NoAccess, NoticeBanner, RecordProblem } from '../../../_shared/parts'
+import { NoAccess, NoticeBanner, QUALITY_WAITING, RecordProblem } from '../../../_shared/parts'
 // owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
-import { RecordTabs, RecordWaiting } from '../../../_shared/record-band'
+import { RecordTabs, RecordWaiting } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import type { StepUpState } from '../../../_shared/hooks'
 import type { LiveState, Notice, Read } from '../../../_shared/model'
 import type { PlanRecord, ProfilesAnswer, VersionRecord } from '../../api'
@@ -105,14 +105,14 @@ function Record({ model, actions }: { model: PlanRecordModel; actions?: PlanReco
   // title) and today's state card in the body, with the same words.
   if (!model.can.view)
     return (
-      <RecordWaiting recordType="InspectionPlan" back={back} title={t('noAccess.title')}>
+      <RecordWaiting look={QUALITY_WAITING} recordType="InspectionPlan" back={back} state="forbidden" title={t('noAccess.title')}>
         <NoAccess title={t('noAccess.title')} body={t('noAccess.plans')} />
       </RecordWaiting>
     )
   if (model.record.problem) {
     const problem = model.record.problem === 'problem.notFound' || model.record.problem === 'problem.forbidden' ? model.record.problem : 'problem.unavailable'
     return (
-      <RecordWaiting recordType="InspectionPlan" back={back} problem={problem}>
+      <RecordWaiting look={QUALITY_WAITING} recordType="InspectionPlan" back={back} problem={problem}>
         <RecordProblem
           problem={problem}
           back={
@@ -126,7 +126,7 @@ function Record({ model, actions }: { model: PlanRecordModel; actions?: PlanReco
     )
   }
   const record = model.record.value
-  if (!record) return <RecordWaiting recordType="InspectionPlan" back={back} />
+  if (!record) return <RecordWaiting look={QUALITY_WAITING} recordType="InspectionPlan" back={back} />
   const plan = record.plan
   const current = record.current
   const offline = model.live === 'offline'
@@ -226,7 +226,7 @@ function Record({ model, actions }: { model: PlanRecordModel; actions?: PlanReco
           design: true, // owr-b-6b (D12)
         }}
       >
-        <RecordTabs
+        <RecordTabs ns="quality"
           tabs={TABS.map((tab) => ({
             id: tab,
             label: t(`recordTab.${tab}`),

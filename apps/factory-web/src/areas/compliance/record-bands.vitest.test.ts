@@ -6,7 +6,7 @@ import { CATALOGUE } from '../../lib/i18n/messages'
 import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, bandRule, chipsOf, frameOf, inOrder, linesOf, mainOf, PANEL } from '../quality/_shared/band-testing'
+import { bandOf, brokenRulesOf, chipsOf, fromBand, inOrder, linesOf, mainOf, PANEL } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { designScreen as certificateScreen } from './certificates/record/fixtures'
 import { designScreen as reportScreen } from './register/accidents/record/fixtures'
 import { designScreen as entryScreen } from './register/record/fixtures'
@@ -105,7 +105,7 @@ const TYPE_OF: Readonly<Record<string, string>> = { 'technical file': 'Technical
 describe('owr-b-6b — every Compliance record band keeps the design band rule', () => {
   for (const page of PAGES) {
     it(`${page.name}: design band, ONE pill, ONE main, at most ONE ⋯ after it (no Print, no Keyboard line), flags only, no Live`, () => {
-      expect(bandRule(draw(page.screen, page.ready).html), page.name).toEqual([])
+      expect(brokenRulesOf(draw(page.screen, page.ready).html), page.name).toEqual([])
     })
 
     it(`${page.name}: the band object — design, no Chat of its own, no picture, no People`, () => {
@@ -124,7 +124,7 @@ describe('owr-b-6b — every Compliance record band keeps the design band rule',
           const { html, band } = draw(page.screen, id)
           expect(band.design, id).toBe(true)
           expect(html, id).toContain('class="fw-rcf-dband"')
-          expect(frameOf(html), id).not.toContain('nds-detailhdr')
+          expect(fromBand(html), id).not.toContain('nds-detailhdr')
         }
       })
 
@@ -135,7 +135,7 @@ describe('owr-b-6b — every Compliance record band keeps the design band rule',
         const { record: named } = draw(page.screen, record.id)
         expect(named).toMatchObject({ type })
         expect(typeof (named as { id?: unknown }).id).toBe('string')
-        expect(bandRule(draw(page.screen, record.id, { panel: true }).html, { panel: true })).toEqual([])
+        expect(brokenRulesOf(draw(page.screen, record.id, { panel: true }).html, { panel: true })).toEqual([])
         const literal = TYPE_OF[page.name] ? 'RECORD_TYPE' : `'${record.type}'`
         expect(source(page.view)).toContain(`record={thread ? { type: ${literal}, id: `)
       })
@@ -174,7 +174,7 @@ describe('owr-b-6b — the parts of each Compliance band (R2–R7, R10)', () => 
     expect(typeof band.ref).toBe('string')
     for (const item of screenOf(entryScreen).cases.filter((entry) => entry.id.startsWith('w2b-'))) {
       const html = draw(screenOf(entryScreen), item.id).html
-      expect(bandRule(html), item.id).toEqual([])
+      expect(brokenRulesOf(html), item.id).toEqual([])
       const main = mainOf(bandOf(html))
       const lines = linesOf(bandOf(html))
       if (main && !main.includes(en('compliance-register-depth', 'recalls.start')) && lines.includes('recall')) expect(lines[0], item.id).toBe('recall')
@@ -239,7 +239,7 @@ describe('owr-b-6b — the parts of each Compliance band (R2–R7, R10)', () => 
     expect(linesOf(band)).toEqual([]) // owr-b-21 (pin moved): its ⋯ held only Print · Keyboard, so it has none
     expect(band).not.toContain('aria-haspopup="menu"')
     expect(active.band.moreLabel).toBe(CATALOGUE.en.quality!['record.more'])
-    expect(frameOf(active.html)).toContain('nds-builder')
+    expect(fromBand(active.html)).toContain('nds-builder')
     const draft = bandOf(draw(screenOf(recallScreen), 'draft').html)
     expect(mainOf(draft)).not.toBe('')
     // The states before the read: the same design band, ‹ the register.

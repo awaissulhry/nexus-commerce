@@ -11,7 +11,6 @@ import {
   gridGeometry,
   LoadedRowsSelectionHeader,
   NexusGrid,
-  SelectionLabel,
   groupToneClasses,
   type ColDef,
   type ColGroupDef,
@@ -20,7 +19,7 @@ import {
   type GridRowKind,
   type IRowNode,
 } from '@nexus/ui/grid'
-import { MessageSquare, X } from 'lucide-react'
+import { CheckCheck, MessageSquare, X } from 'lucide-react'
 import { Banner, useToast } from '@nexus/ui/components'
 import { SaveStatus } from '@nexus/ui/components/SaveStatus/index'
 import { GridCardList, useCardList } from '@nexus/ui/grid/card-list/index'
@@ -693,13 +692,26 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
     ) : null
   // owb-pd-wf1: in the page's own card the bar shows only while it has something to say (ticked rows, live changes, a cell's save).
   const bare = !!inCard
+  // owr-s2-23 (S4's look row SP-2; prototype ui.js:196 `bulkBar` — "one way for every grid" — and v2.css:841 `.bulkbar` / `.bulkn`):
+  // while rows are ticked the toolbar IS the design's selection strip, on every list: tinted (list-frame.css `.fw-list-strip`), "✓✓ n
+  // selected" in bold primary, the acts, then "× Clear" at the right end (its name keeps the whole words "Clear selection").
+  const strip = picked > 0 && !!selection
   const barSays = picked > 0 || (!!updates && updates.count > 0) || saveStatus !== null || right != null
   // Straight into the card (no wrapper): the DS toolbar's wrap rules match only `.nds-grid-card > .nds-toolbar`, so a
   // phone's card takes a second line instead of pushing tools past its clipped edge.
   const toolbar = bare && !barSays ? undefined : (
     <GridToolbar
       wrap
-      count={picked > 0 ? t('selected', { count: picked }) : bare ? null : count}
+      count={
+        strip ? (
+          <span className="fw-list-strip">
+            <CheckCheck size={15} aria-hidden />
+            {t('selected', { count: picked })}
+          </span>
+        ) : bare ? null : (
+          count
+        )
+      }
       right={
         <>
           {saveStatus}
@@ -709,16 +721,16 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
             </Button>
           )}
           {right}
+          {strip && (
+            <Button size="sm" variant="link" onClick={() => selection?.onChange([])} aria-label={t('clear')}>
+              <X size={13} aria-hidden /> {t('clearShort')}
+            </Button>
+          )}
         </>
       }
     >
-      {picked > 0 && selection ? (
-        <GridSelectionActions>
-          {frameActions}
-          <Button size="sm" variant="link" onClick={() => selection.onChange([])} aria-label={t('clear')}>
-            <X size={13} aria-hidden /> <SelectionLabel>{t('clear')}</SelectionLabel>
-          </Button>
-        </GridSelectionActions>
+      {strip ? (
+        <GridSelectionActions>{frameActions}</GridSelectionActions>
       ) : bare ? null : (
         <>
           {search && <GridSearchSlot>{search}</GridSearchSlot>}

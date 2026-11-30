@@ -73,7 +73,7 @@ export function EqualWindow({ door, order, line, t, locale, orderHref, onTake, b
           <OrderPicture order={{ id: order.id, lines: [line] }} label={title} size="board" />
           <div className="fw-prs-win-words">
             <div className="fw-prs-win-title">
-              {title} · {orderNameOf(order, door, t)}
+              {title} · {orderNameOf(order, door, t, locale)}
             </div>
             <div className="fw-prs-muted">
               {line.pieces > 1 ? `${t('win.pieces', { count: line.pieces })} · ` : ''}

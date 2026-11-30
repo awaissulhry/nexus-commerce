@@ -3,10 +3,11 @@ import { createElement, type ComponentType, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { CATALOGUE } from '../../lib/i18n/messages'
-import { ChatPanelContext, type ChatPanel } from '../../lib/record-frame/chat-panel'
+import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { BandSlotContext, type BandSlot } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
+import { bandOf, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { isLiveOrderStatus } from './changes/model'
 import { designScreen as changeScreen } from './changes/record/fixtures'
 import { ChangeRecordView } from './changes/record/view/ChangeRecordView'
@@ -61,9 +62,6 @@ vi.mock('@nexus/ui/components', async (original) => {
 
 const EN = CATALOGUE.en
 const word = (ns: string, key: string): string => EN[ns]![key]!
-/** The office shell's band slot as it is now (owr-b-21, pin moved: no Print in it). */
-const PRINT: BandSlot = { element: null, claim: () => () => undefined }
-const panel = (): ChatPanel => ({ open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' })
 const THREAD = createElement('div', { className: 'stand-in-thread' }, 'messages')
 
 type Model = Record<string, unknown>
@@ -210,22 +208,9 @@ function page(entry: Page, id: string, options: { slot?: BandSlot; chatPanel?: b
   const { view, model } = entry.of(id)
   let node: ReactNode = createElement(view, { model: model as never, thread: THREAD })
   if (options.slot) node = createElement(BandSlotContext.Provider, { value: options.slot }, node)
-  if (options.chatPanel) node = createElement(ChatPanelContext.Provider, { value: panel() }, node)
+  if (options.chatPanel) node = createElement(ChatPanelContext.Provider, { value: PANEL }, node)
   const html = render(node)
   return { html, band: seen.bands.at(-1) as RecordBand, record: seen.records.at(-1), model }
-}
-const bandOf = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
-const chipsOf = (band: string): string => band.slice(band.indexOf('class="fw-rcf-dchips"'), band.indexOf('class="fw-rcf-dacts"'))
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
-/** The band's ONE main button: its words (from the main's place to the ⋯). */
-const mainOf = (band: string): string => {
-  if (!band.includes('class="fw-rcf-primary"')) return ''
-  const from = band.indexOf('>', band.indexOf('class="fw-rcf-primary"')) + 1
-  return textOf(band.slice(from, band.lastIndexOf('<', band.indexOf('class="menu-stand-in"')))).trim()
-}
-const inOrder = (all: readonly string[], wanted: readonly string[]): boolean => {
-  const at = wanted.map((id) => all.indexOf(id))
-  return at.every((index) => index >= 0) && at.every((index, i) => i === 0 || index > at[i - 1]!)
 }
 
 describe('owr-b-5c — the Products records on the design band (D12)', () => {
@@ -367,9 +352,15 @@ describe('owr-b-5c — pattern M: the five library records moved onto the shared
     expect(parts).not.toContain('export function RecordFrame')
     expect(parts).not.toContain('export function RecordState')
     expect(parts).not.toContain('DetailHeader')
-    expect(parts).toContain("from '../../_shared/record-frame/RecordFrame'")
-    expect(parts).toContain('export function RecordWaiting')
-    expect(parts).toContain('export function RecordTabs')
+    // owr-b-19 (19.1, pin moved): the pre-read, the tabs and the doors are the ONE pattern-M parts (_shared/record-frame/pattern-m.tsx);
+    // the library keeps only its look (its words and classes) — no copy of its own.
+    expect(parts).toContain("import type { WaitingLook } from '../../_shared/record-frame/pattern-m'")
+    expect(parts).toContain("export const LIBRARY_WAITING: WaitingLook = { ns: 'library', hint: 'fw-lib-hint fw-lib-inline', stack: 'fw-lib-skeleton', skeletonWidth: 240 }")
+    expect(parts).not.toMatch(/export function (RecordWaiting|RecordTabs|FrameDoors)\b/)
+    const shared = read('../_shared/record-frame/pattern-m.tsx')
+    expect(shared).toContain('export function RecordWaiting')
+    expect(shared).toContain('export function RecordTabs')
+    for (const path of views) expect(read(path), path).toContain("_shared/record-frame/pattern-m'")
     const css = read('./library/library.css')
     expect(css).not.toContain('.fw-lib-band')
     expect(css).not.toContain('.fw-lib-facts')
