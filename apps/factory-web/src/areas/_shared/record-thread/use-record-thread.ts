@@ -861,7 +861,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     try {
       await postFloorNote(api, key.id, { body, attachments, ...(workOrderId ? { workOrderId } : {}) }, newIdempotencyKey())
       setFloorPick(null)
-      setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: false }, notes: [], files: [] }))
+      // owr-s1-14 (prototype chat.js:131 `UI.thread` stays as chosen after `chatPost`): the box stays on "For the floor" after the send.
+      setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: true }, notes: [], files: [] }))
       forgetDraft()
       void loadThread()
     } catch (error) {
@@ -934,7 +935,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     const card: CardMessage = { id: outboxKey, kind: 'note', channel: 'APP', author: session.user.displayName, authorKind: 'USER', at: new Date().toISOString(), body: noteBody, forFloor, mentions: [], files: [], ...(amount ? { amount } : {}), ...mineOf }
     const item = { key: outboxKey, idempotencyKey, body: noteBody, mentions: mentionsIn(now.draft.body, context.people), attachments, forFloor, card, amount, links, snapshot: now, /* F-CP-147 */ pricesInWordsOk: pricesInWordsOkOf(now.draft) }
     retries.current.set(outboxKey, () => sendNote(item))
-    setWork((latest) => ({ ...latest, draft: { mode: latest.draft.mode, body: '', forFloor: false }, notes: [], files: [], outbox: [...latest.outbox, { key: outboxKey, card, state: 'sending' }] }))
+    // owr-s1-14 (prototype chat.js:131): the chip stays as chosen after a send — "For the floor" stays "For the floor".
+    setWork((latest) => ({ ...latest, draft: { mode: latest.draft.mode, body: '', forFloor: latest.draft.forFloor }, notes: [], files: [], outbox: [...latest.outbox, { key: outboxKey, card, state: 'sending' }] }))
     forgetDraft()
     void sendNote(item)
   }

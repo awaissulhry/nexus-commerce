@@ -47,11 +47,11 @@
 .fw-ask-legend { margin-bottom: var(--nds-space-6); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
 .fw-ask-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--nds-space-6); }
 .fw-ask-cards.is-three { grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
-/* fx5w (W-07): "Ask for a file…" as the picture — 760 px from a tablet up (a sheet below 720 px: the DS), the "who" cards in 3 columns
-   (2 on a phone, so the choices start on the first screen); W-16: a held card looks held (the DS held tick's colour), its words stay. */
+/* fx5w (W-07): "Ask for a file…" — the "who" cards in 3 columns from a tablet up (2 on a phone, so the choices start on the first
+   screen); owr-s1-14: the window is the design's 520 px (the frame's `width`, owr-b-18). W-16: a held card looks held (the DS held
+   tick's colour), its words stay. */
 .fw-ask-cards.is-who { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
 @media (min-width: 720px) {
-  .nds-modal.md.fw-ask-modal { width: min(760px, calc(100vw - 2 * var(--nds-space-24))); }
   .fw-ask-cards.is-who { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .nds-radiocard.is-held, .nds-radiocard.is-held .rc-title, .nds-radiocard.is-held .rc-desc { color: var(--nds-text-disabled); cursor: default; }

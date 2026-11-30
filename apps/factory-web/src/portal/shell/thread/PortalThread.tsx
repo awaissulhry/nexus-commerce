@@ -378,7 +378,7 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
       <MessageDeleteWindow
         open={toDelete !== null}
         door="portal"
-        card={toDelete ? { who: toDelete.author.name, you: toDelete.author.mine, time: timeOf(toDelete.at, locale), words: excerptOf({ body: toDelete.body, files: (toDelete.attachments ?? []).map((file) => ({ contentType: file.contentType ?? '' })) }), tone: deleteCardTone(messages, toDelete.id, { you: partnerWords('you'), yourTeam: partnerWords('yourTeam'), company: frame.me.company.name }) } : null}
+        card={toDelete ? { who: toDelete.author.name, you: toDelete.author.mine, time: timeOf(toDelete.at, locale), words: excerptOf({ body: toDelete.body, files: (toDelete.attachments ?? []).map((file) => ({ contentType: file.contentType ?? '' })) }), tone: deleteCardTone(messages, toDelete.id, { you: partnerWords('you'), yourTeam: partnerWords('yourTeam'), company: frame.me.company.name, factory: partnerWords('factory') /* owr-s1-14 cv-C1 */ }) } : null}
         scope={deleteScopeOf(deleteRight, toDelete?.author.mine ?? false)}
         busy={deleteBusy}
         problem={deleteProblem ? deleteWords(deleteProblem) : null}

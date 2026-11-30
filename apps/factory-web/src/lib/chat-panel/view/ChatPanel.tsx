@@ -98,12 +98,15 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
       onClose: floor ? null : nav.close,
       onInfo: PROFILE_BUILT && chatKeyOf(target) ? nav.openInfo : null,
       onPerson: PROFILE_BUILT ? nav.openPerson : null,
-      onFind: SEARCH_BUILT && door !== 'office' ? nav.openFind : null,
+      // owr-s1-14 (look r26; prototype chat.js:121 the head's Search, `chatSearchBar` + `chatResults`): the office chat searches with the
+      // SAME chat search as the portal (the `find` view) — the office thread's own inline search stays outside the panel only.
+      onFind: SEARCH_BUILT ? nav.openFind : null,
+      finding: view.kind === 'find',
       openHref: openHrefOf ? openHrefOf(target) : null,
       ...(onNavigate ? { onNavigate } : {}),
       narrow,
     }
-  }, [target, raw, door, t, life, read, nav, floor, openHrefOf, onNavigate, narrow])
+  }, [target, raw, door, t, life, read, nav, floor, openHrefOf, onNavigate, narrow, view.kind])
   useEffect(() => onPlace?.(place), [onPlace, place])
 
   // Over the page and on a phone: from under the top bar (measured as RecordFrame measures its dock) to the bottom edge — owr-s1-10

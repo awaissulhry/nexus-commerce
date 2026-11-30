@@ -45,6 +45,13 @@ describe('r11 — the band\'s Chat is a plain white button as the design (chat.j
     expect(order).not.toMatch(/class="nds-btn tonal[^"]*fw-pband-thread/)
     expect(read('./view/PortalShellView.tsx')).toContain('<Button size="sm" variant="secondary" className="fw-pband-thread" aria-label={bandChatWords.label')
   })
+  // owr-s1-14 (look r11 r23; prototype base.css:131 `.btn`): the record frame's "Messages (n new)" and the band's People are plain too.
+  it('the record frame\'s Messages and the band\'s People: secondary, never tonal', () => {
+    const view = read('./view/PortalShellView.tsx')
+    expect(view).toContain('<Button size="sm" variant="secondary" className="fw-pband-thread" aria-controls="messages"')
+    expect(view).toContain('<Button size="sm" variant="secondary" className="fw-pband-people"')
+    expect(view).not.toContain('variant="tonal"')
+  })
 })
 
 describe('item 10 — on a phone the band\'s ⋯ stays on the band\'s line (S4\'s look K7)', () => {

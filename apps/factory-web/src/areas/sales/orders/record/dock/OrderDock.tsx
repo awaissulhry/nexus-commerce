@@ -33,7 +33,8 @@ import { viewOpenOf } from '../../../../_shared/record-frame/model' // F-OP-212
  * colourway; "For the floor" reaches the tablets) · All of <Customer> (read only; "Write in: This order · General"), each with its
  * "N new" (POST /threads/unread: the reader's own; a conversation the reader may not read gives no count). Under the pick ONE line
  * says who reads what is written there. The scope lives in the address (`?thread=…`, a replace: Back keeps it); each conversation
- * keeps its own draft (each is its own thread: its server draft and this device's); the box starts on Office note (rule 34).
+ * keeps its own draft (each is its own thread: its server draft and this device's); the box starts on Office note (rule 34) — in the chat
+ * panel on "Customer sees it" (owr-s1-13, look r8) — and after a send keeps the chip as chosen (owr-s1-14: "For the floor" stays).
  * A party-limited person sees only this order's customer (the page's own wall: they reach the order, so its customer).
  * F-OP-203 (order page plan N4; 11-dock §0.1): every scope sits in the dock's ONE card — the pick band first inside it (ThreadPick
  * hands it down), the Head, the body that scrolls, the foot; All of <customer> is that card too (PickedDockColumn).

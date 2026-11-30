@@ -62,6 +62,7 @@ export function AddFileWindow({ ask, party, busy, number, subject = null, seesPr
       title={title}
       subtitle={subtitle}
       size="md"
+      width={520} /* owr-s1-14 (owr-b-18; prototype files.js:45 `.modal.paymodal`): Add a file / Upload for this ask, 520 px */
       closeHeld={busy ? t('upload.busy') : null}
       act={{ words: forAsk ? t('add.goAsk') : t('add.go'), icon: <Check size={15} aria-hidden />, onAct: () => actions?.onConfirm?.(), held: held ? (held.ns === 'priced' ? priced(held.key) : t(held.key)) : null, busy }}
     >

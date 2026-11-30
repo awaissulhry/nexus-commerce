@@ -85,6 +85,7 @@ import { CardState } from '../../../../../lib/record-overview/Overview'
 // base's StateChip on the order's life, L9) · tags · People · ONE main act (S3's windows by the base's stubs) ----
 import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import { useBackPlace } from '../../../../../lib/record-frame/use-back'
+import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s1-14 (look r23): the band's People opens the chat info
 import { isBandAct, type BandActKind } from '../../model'
 import { bandTagsOf, lifeOfOrder, openProblemsOf } from '../band/model'
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../band/view/BandParts'
@@ -204,6 +205,10 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
   const locale = useLocale()
   const frameRef = useRef<RecordFrameState | null>(null) // F-OP-102: the frame's doors for the band's ⋯ (FrameBridge fills it)
   const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live and Print, placed on the Overview by the design band's page
+  // owr-s1-14 (look r23; prototype chat.js:38 `peopleBtn` → app.js:119 `chatPeople`): inside the office chat panel's host the band's
+  // People is the frame's faces slot (S1's BandPeopleFaces: the ONE people read, a press opens the ORDER CHAT INFO in the panel), never
+  // a window; the People card stays on Overview. Without the panel (a window page, a design case) the band keeps its People window.
+  const chatPanel = useChatPanel()
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   // F-OP-210 (11-dock §4; RC4): every tab link keeps the dock's scope (`thread=`): a pick in the dock survives a change of tab.
   const search = useSearchParams()?.toString() ?? ''
@@ -492,11 +497,15 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
                 ),
               }
             : {}),
-          people: (
-            <BandPeople count={order.people.length} number={order.number} faces={model.flow ? order.people.map((person) => person.name) : undefined /* owb-of-lm2: the faces, "4 people" */}>
-              <PeopleCard order={order} model={model} actions={actions} />
-            </BandPeople>
-          ),
+          ...(chatPanel
+            ? {}
+            : {
+                people: (
+                  <BandPeople count={order.people.length} number={order.number} faces={model.flow ? order.people.map((person) => person.name) : undefined /* owb-of-lm2: the faces, "4 people" */}>
+                    <PeopleCard order={order} model={model} actions={actions} />
+                  </BandPeople>
+                ),
+              }),
           meta: model.flow ? (
             // owb-of-lm2 (LOOK MATCH; prototype rec.js orderBand chips): the customer's name, then the design's tags only — Customer on hold ·
             // Design · Restricted · n problems · Remake — and Late (the health chip). The PO, the quote, the priority, the season and

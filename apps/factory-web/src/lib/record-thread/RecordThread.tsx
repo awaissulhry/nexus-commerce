@@ -189,10 +189,11 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
     if (event.metaKey || event.ctrlKey || event.altKey) return
     const target = event.target as HTMLElement
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable || Boolean(target.closest('[role="dialog"], [role="menu"]'))
-    // B-TH-288: "/" opens the search over the Head row.
-    if (event.key === '/' && !inField && actions.onSlash) {
+    // B-TH-288: "/" opens the search over the Head row. owr-s1-14 (look r26): in the chat panel, the panel's search in this chat.
+    const slash = place?.onFind ?? actions.onSlash
+    if (event.key === '/' && !inField && slash) {
       event.preventDefault()
-      actions.onSlash()
+      slash()
       return
     }
     const next = keyMode(event.key, composerModes(composer.context), inField)

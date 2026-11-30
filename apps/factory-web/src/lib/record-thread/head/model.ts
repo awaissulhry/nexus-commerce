@@ -265,8 +265,6 @@ export interface HeadModel {
   readonly width: DockWidth | null
   /** The phone head: the record and the pill; the View and the rest in the "⋯". */
   readonly compact?: boolean
-  /** "Print or save as PDF" (the record frame's print view, the thread by ThreadPrint — B-TH-280), when the page has it. */
-  readonly print?: boolean
   readonly now: number
   readonly timeZone?: string
   // ---- B-TH-229
@@ -453,16 +451,15 @@ export type MenuRow =
   // B-TH-229: "Change owner…" (threads.post).
   | { readonly kind: 'owner'; readonly held: Held | null }
   | { readonly kind: 'width'; readonly width: DockWidth | 'hide' | 'reset'; readonly checked: boolean }
-  | { readonly kind: 'print' }
   | { readonly kind: 'close' | 'reopen' }
 
 /**
  * The "⋮" rows, in ONE order (10-design §8): Show (the views) · Mark done · Follow · Mute · Remind me · Change owner… · Ask a partner to
- * approve… · Share with a partner… · Followers (5) · Add task · Width · Print or save as PDF · Close thread… (threads.manage). "In
- * project: …" stays a link in the head's line (B-TH-251).
+ * approve… · Share with a partner… · Followers (5) · Add task · Width · Close thread… (threads.manage). "In project: …" stays a link
+ * in the head's line (B-TH-251). owr-s1-14 (the Owner, BASE's print research § 5 A6): no "Print or save as PDF" — the design draws none.
  * The five R-ACT tools are ALWAYS there, held with why (also at count 0); the counts are said on their rows ("Add task · 3 open").
  */
-export function menuRows(model: Pick<HeadModel, 'holds' | 'follow' | 'reminder' | 'counts' | 'canManage' | 'closed' | 'views' | 'view' | 'print' | 'ownerHeld' | 'reopenWithRecord' | 'width'> & Partial<Pick<HeadModel, 'done' | 'doneHeld'>>): MenuRow[] {
+export function menuRows(model: Pick<HeadModel, 'holds' | 'follow' | 'reminder' | 'counts' | 'canManage' | 'closed' | 'views' | 'view' | 'ownerHeld' | 'reopenWithRecord' | 'width'> & Partial<Pick<HeadModel, 'done' | 'doneHeld'>>): MenuRow[] {
   const following = model.follow?.following ?? false
   const muted = model.follow?.muted ?? false
   const count = (kind: CountKind, key: string) => {
@@ -485,7 +482,6 @@ export function menuRows(model: Pick<HeadModel, 'holds' | 'follow' | 'reminder' 
   rows.push({ kind: 'door', door: 'followers', held: model.holds.followers, label: followers ? { key: 'act.followersN', params: { count: followers } } : { key: 'act.followers' } })
   rows.push({ kind: 'door', door: 'task', held: model.holds.task, label: { key: 'act.task' }, ...count('tasks', 'act.openTasks') })
   if (model.width !== null) rows.push(...widthRows(DOCK_WIDTHS, model.width)) // pt-w1 W1.4: the rows both doors draw
-  if (model.print) rows.push({ kind: 'print' })
   // TH-5 follow-up: a closed thread its record reopens (a closed project) offers no Reopen here; closing an open one stays.
   if (model.canManage && !(model.closed && model.reopenWithRecord)) rows.push({ kind: model.closed ? 'reopen' : 'close' })
   return rows
