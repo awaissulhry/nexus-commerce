@@ -267,10 +267,17 @@ describe('F-SA-276: the waiting strip (F-CW-101: the band\'s six chips — the s
     expect(tileOf('customer', { ...all, asks: { status: 'off' } })).toEqual({ status: 'ready', count: 4, more: false })
     expect(tileOf('customer', { ...all, asks: { status: 'reading' } })).toEqual({ status: 'reading' })
   })
-  it('the Work tab counts what waits on us: requests to answer + replies waiting on us; null while one is read', () => {
+  // owr-s2-29 (pin moved: the count was what waits on us, requests + replies): the design's Work count (prototype rec.js:187 custTabsOf) —
+  // the orders in work (every phase but Delivered and Cancelled), a red chip when an order is late; null while the board is read.
+  it('the Work tab counts the orders in work (byPhase, not Delivered or Cancelled), red when one is late; null while read or without byPhase', () => {
+    const byPhase = [{ phase: 'NOT_SENT', count: 1 }, { phase: 'NOT_STARTED', count: 2 }, { phase: 'IN_PRODUCTION', count: 3 }, { phase: 'READY', count: 1 }, { phase: 'SHIPPED', count: 1 }, { phase: 'DONE', count: 9 }, { phase: 'CANCELLED', count: 4 }]
+    const boardOf = (late: number, phases: unknown = byPhase) => ({ status: 'ready' as const, value: { byStatus: [], byPhase: phases, tiles: [{ key: 'late', count: late, filter: {} }] } as never })
     expect(workAttention(reads())).toEqual({ count: null, attention: false })
-    expect(workAttention(reads({ requests: { status: 'ready', value: { items: [], open: 2, countered: 0 } }, replies: { status: 'ready', value: { rows: [], count: 3, complete: true } } }))).toEqual({ count: 5, attention: true })
-    expect(workAttention(reads({ requests: { status: 'ready', value: { items: [], open: 0, countered: 4 } }, replies: { status: 'off' } }))).toEqual({ count: 0, attention: false })
+    expect(workAttention(reads({ board: boardOf(0) }))).toEqual({ count: 8, attention: false })
+    expect(workAttention(reads({ board: boardOf(2) }))).toEqual({ count: 8, attention: true })
+    expect(workAttention(reads({ board: boardOf(0, undefined) }))).toEqual({ count: null, attention: false }) // an older answer: no guess
+    // requests and replies no longer make the count (they are the strip's tiles)
+    expect(workAttention(reads({ requests: { status: 'ready', value: { items: [], open: 2, countered: 0 } }, replies: { status: 'ready', value: { rows: [], count: 3, complete: true } } }))).toEqual({ count: null, attention: false })
   })
 })
 
