@@ -323,9 +323,10 @@ describe('HelpCall: the office asks the customer (owr-b-1 a.3b; G1, walk 88)', (
     const [solved] = andon.callIds
     // The andon seed's calls are sent on the seed calendar's day (after SEED_DAY: in the future of a test run), so no ask time is both after
     // the send and not in the future. Lead 14 (2026-11-30): fix the test, not the seed — this test makes its own OPEN call, sent 2 hours ago
-    // (a copy of the seed's open call: new id and client event, SENT, nothing seen / on the way / escalated yet).
+    // (a copy of the seed's open call at ANOTHER station of its site — one open call per station and type — new id and client event, SENT,
+    // nothing seen / on the way / escalated yet).
     const [own] = await admin(
-      `INSERT INTO "HelpCall" SELECT (jsonb_populate_record(NULL::"HelpCall", to_jsonb(h) || jsonb_build_object('id', gen_random_uuid(), 'clientEventId', 'owr-ask-own-call', 'status', 'SENT', 'sentAt', now() - interval '2 hours', 'deviceTime', now() - interval '2 hours', 'seenAt', NULL, 'seenById', NULL, 'onTheWayAt', NULL, 'onTheWayById', NULL, 'escalatedAt', NULL, 'customerAskedAt', NULL, 'customerAskedById', NULL, 'version', 1, 'createdAt', now() - interval '2 hours', 'updatedAt', now() - interval '2 hours'))).* FROM "HelpCall" h WHERE h.id = $1::uuid RETURNING id`,
+      `INSERT INTO "HelpCall" SELECT (jsonb_populate_record(NULL::"HelpCall", to_jsonb(h) || jsonb_build_object('id', gen_random_uuid(), 'clientEventId', 'owr-ask-own-call', 'status', 'SENT', 'sentAt', now() - interval '2 hours', 'deviceTime', now() - interval '2 hours', 'seenAt', NULL, 'seenById', NULL, 'onTheWayAt', NULL, 'onTheWayById', NULL, 'escalatedAt', NULL, 'customerAskedAt', NULL, 'customerAskedById', NULL, 'version', 1, 'createdAt', now() - interval '2 hours', 'updatedAt', now() - interval '2 hours') || (SELECT jsonb_build_object('stationId', s.id, 'lineId', s."lineId") FROM "Station" s WHERE s."tenantId" = h."tenantId" AND s."siteId" = h."siteId" AND s.id <> h."stationId" ORDER BY s.id LIMIT 1))).* FROM "HelpCall" h WHERE h.id = $1::uuid RETURNING id`,
       [seedOpen],
     )
     const open = String(own!.id)
