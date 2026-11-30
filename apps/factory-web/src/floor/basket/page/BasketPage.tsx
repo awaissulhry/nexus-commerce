@@ -21,6 +21,7 @@ import type { DockAction } from '../dock/BasketDock'
 import { qcFirstWords, qcNeedsOf, type QcAction } from '../dock/QcCard'
 import { BasketPageView, type BasketPageAction } from './view/BasketPageView'
 import { undoStore } from '../undo/store'
+import { doneEntryOf } from '../undo/done'
 // owr-s5-6 (F2): "Help: take it" on another team's basket.
 import { helpTakeBasket } from '../help-take'
 import { useUndoChanges } from '../undo/use-undo'
@@ -32,7 +33,8 @@ import { useUndoChanges } from '../undo/use-undo'
  *                            phone when the network is gone
  *   Done · Passed · Packed   today's REPORT of the whole basket as good (`POST /production/scans`, online first, kept on the phone);
  *                            `moved` in the answer = a second Done that wrote a forward move ("Moved on to 5 Quality"); then home,
- *                            where owr-s5-10's Undo bar at the foot offers the Done back (the scans' own undo of the report).
+ *                            where owr-s5-10's Undo bar at the foot offers the Done back (the scans' own undo of the report;
+ *                            owr-s5-11: a second Done's move, by the group the answer names, is taken back as a move)
  *                            owb-fl-lm6: Passed before the check is complete says what is left, for a moment, and does nothing else
  *   I saw the new design     today's order-change gate's own mark (this device only, never sent)
  *   Take it here             fl2's TAKEN_HERE move (online; logged with the warning)
@@ -182,23 +184,23 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (!view || !operationId) return { kind: 'unavailable' }
       const sent = await reportDone(api, queue, online, { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity })
       let scanId: string | null = null
+      let groupId: string | null = null
       if (sent.kept) {
         putFlash({ code: view.basket.code, to: nextDept, moved: false, saved: true })
       } else if (sent.answer.ok) {
         putFlash({ code: view.basket.code, to: nextDept, moved: sent.answer.value.moved === true, saved: false })
         scanId = sent.answer.value.scan?.id ?? null
+        groupId = sent.answer.value.movedGroupId ?? null
       } else {
         return sent.answer.problem
       }
       feedback('success')
       // owr-s5-10 step 2 (P/core.js:575 done() → remember(b); fsteps.js:113 fundoBar): the Undo bar at the foot of the home offers the
       // Done back — from the step it was at to the next (or Ready to ship). Online: the report the office wrote; kept on the phone: its
-      // client id (the sync names the report later). A second Done answered online writes a move whose group the answer does not name:
-      // no bar for it (open: build/notes/owr-s5-10.md).
-      if (sent.kept || scanId) {
-        const pic = load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null
-        undoStore.put(me.worker.id, { kind: 'done', scanId, ...(sent.kept ? { kept: sent.kept.clientEventId } : {}), code: view.basket.code, from: stepBarOf(view, locale).now?.dept ?? null, to: nextDept, toReady: nextDept === null, pic })
-      }
+      // client id (the sync names the report later). owr-s5-11: a second Done answered online: the move group the answer names.
+      const pic = load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null
+      const entry = doneEntryOf({ scanId, groupId, kept: sent.kept?.clientEventId ?? null }, { code: view.basket.code, from: stepBarOf(view, locale).now?.dept ?? null, to: nextDept, toReady: nextDept === null, pic })
+      if (entry) undoStore.put(me.worker.id, entry)
       goHome()
       return null
     })
