@@ -21,6 +21,8 @@ import type { DockAction } from '../dock/BasketDock'
 import { qcFirstWords, qcNeedsOf, type QcAction } from '../dock/QcCard'
 import { BasketPageView, type BasketPageAction } from './view/BasketPageView'
 import { undoStore } from '../undo/store'
+// owr-s5-6 (F2): "Help: take it" on another team's basket.
+import { helpTakeBasket } from '../help-take'
 import { useUndoChanges } from '../undo/use-undo'
 
 /**
@@ -216,6 +218,19 @@ export function BasketPage({ code }: { readonly code: string }) {
       return null
     })
 
+  // owr-s5-6 (F2; R44 (a)): another team's basket, ONE take (online); then the basket reads again and opens (given by name).
+  const helpTake = () =>
+    act(async () => {
+      const bundleId = load.state === 'ready' ? (load.read.basket?.id ?? null) : null
+      if (!bundleId) return { kind: 'unavailable' }
+      if (!online) return { kind: 'offline' }
+      const answer = await helpTakeBasket(api, bundleId)
+      if (!answer.ok) return answer.problem
+      feedback('success')
+      await read(scanned)
+      return null
+    })
+
   const onDock = (action: DockAction) => {
     switch (action) {
       case 'start':
@@ -309,6 +324,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         setStepsOpen(false)
         setAskOpen(false)
         return void read(scanned)
+      case 'helpTake':
+        return void helpTake()
     }
   }
 

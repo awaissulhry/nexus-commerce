@@ -1,0 +1,83 @@
+/* owr-s5-6 step 2 (F3; design P/fplus.js 'fhand', css base `.modal`, v2 `#modal-root.d-floor .modal{--mw:640px}`, `.fhandin`) — the handover
+   window: 640 px wide on a tablet or a PC (a sheet on a phone: the DS Modal's), the six topic tiles two a row, Voice beside one line of
+   words, the big purple Save. DS tokens only; the purple is the department tone class (lib/department). Nothing to tap under 48 px. */
+.nds-modal.lg.fw-hand-win {
+  width: 640px;
+}
+.fw-hand {
+  gap: var(--nds-space-14);
+}
+.fw-hand-what {
+  margin: 0;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-hand-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+}
+.nds-floor-btn.fw-hand-tile {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  min-height: 4.75rem;
+  padding: var(--nds-space-12) var(--nds-space-8) var(--nds-space-8);
+  border-width: 2px;
+  border-radius: var(--nds-radius-3xl);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.2;
+  text-align: center;
+}
+.fw-hand-tile .nds-floor-icon svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.fw-hand-tile .nds-floor-btn-label {
+  max-width: 100%;
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+/* A tile that is on, and a Voice that is taken (P `.fbtn2.tone.t-purple`): the purple fill, the border on its solid step. */
+.nds-floor-btn.fw-hand-tile[aria-pressed='true'],
+.nds-floor-btn.fw-hand-voice[aria-pressed='true'] {
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+.fw-hand-tile[aria-pressed='true'] .nds-floor-icon,
+.fw-hand-voice[aria-pressed='true'] .nds-floor-icon {
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
+}
+/* Voice beside one line of words (P `.fhandin`: auto · 1fr, gap 10, the line 56 px, 17 px words). */
+.fw-hand-say {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--nds-space-10);
+}
+.nds-floor-btn.fw-hand-voice {
+  min-height: 56px;
+  border-width: 2px;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-hand-say > .fw-hand-words {
+  min-width: 0;
+  min-height: 56px;
+  border-width: 2px;
+  border-radius: var(--nds-radius-xl);
+}
+.fw-hand-words > input {
+  min-width: 0;
+  font-size: 17px;
+}
+/* The big purple Save (P `.bigbtn.t-purple`): the basket page's solid step (basket.css `.fw-bk-big.fw-bk-dept-fill`) in purple. */
+
+/* The Voice chip of the note on the leader's home (P/fplus.js handCard: `.fstate.t-slate` mic · Voice): it plays the note, so it is a
+   48 px button in the chip's look (the floor rule: nothing to tap under 48 px). */
+.nds-floor-btn.fw-hand-play {
+  min-height: 48px;
+  border-radius: var(--nds-radius-full);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-semibold);
+}

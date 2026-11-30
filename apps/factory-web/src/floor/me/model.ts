@@ -67,8 +67,11 @@ export const netStripShown = (online: boolean, waiting: number): boolean => !onl
  * phone's Me (the prototype has none; a tablet keeps it on its Home).
  * owb-fl-safety (walk fix, the Owner's "Put them back now" 2026-11-29; WALK.md 11-29 SAFETY; B-W2b-137 "Report an incident must never
  * fall off", D.Lgs. 81/2008): Report an incident and Call for help stand on the phone's Me — safety beats the exact-replica rule.
+ * owr-s5-6 (F7; Tilde's Me in the prototype has no Line view): the team leader's Line view tile leaves the phone's Me — its one phone job, the
+ * handover note, is the window on the leader's home now (F3); on a phone the Line view itself has no line (a phone sits at no line). The
+ * tablet keeps the Line view (its landing). Call for help and Report an incident stay (the safety walk fix #2257).
  */
-const NOT_ON_ME: readonly TileKey[] = ['myday', 'clock']
+const NOT_ON_ME: readonly TileKey[] = ['myday', 'clock', 'lineview']
 export const meJobsOf = (keys: readonly TileKey[]): TileKey[] => keys.filter((key) => !NOT_ON_ME.includes(key))
 
 // ---- owb-fl-lm8 (look row 14; P/floor.js floorMe `day`): My day's three tiles ------------------------------------------------------

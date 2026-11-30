@@ -1,0 +1,306 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
+import { seed as seedProduct } from '../../../../../../packages/factory-db/seed/product'
+import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { buildApp } from '../../../core/app'
+import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { HELP_TAKE_ACTION, HELP_TAKE_NOTE } from './help-take-contract'
+
+/**
+ * owr-s5-6 step 1 (F2; design R44 (a)) — "Help: take it": another team's basket, on the local stack with the app's real routes (a
+ * throwaway PostgreSQL 17 database from the migrations: the runtime logins, row-level security and the guards are real) and the
+ * factory-db seeds (plant A1 names workers; WO-0001 with its bundles and an order; team L1-A led by A1's team leader). Written, not run
+ * (Owner rule: checks at the end). Every name is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/production/baskets/help-take`.
+ *
+ *   the take     the operator (made-up team "Helpers B") stands in the basket's department; the basket's order is with team L1-A: the
+ *                read says OTHER_TEAM; one take → 201, the basket opens for them (`restricted` null: given by name), ONE logged line
+ *                (the assignment's audit row and the order's log line, no price), the history says HELPED_OTHER_TEAM
+ *   once         the same key → 200 with the first answer; a new key → `already`, no second assignment, no second log line
+ *   refused      a restricted order (RESTRICTED keeps "Ask the team leader"), another department, the own team, another site (404)
+ *   walls        no price, no customer name, no person id in the answer
+ */
+
+let h: Harness
+let app: FastifyInstance
+
+const ns = 'help-take'
+const idOf = (key: string) => seedUuid(ns, key)
+const A = {
+  tenant: idOf('tenant'),
+  companyA: idOf('company:A'),
+  companyB: idOf('company:B'),
+  siteA1: idOf('site:A1'),
+  siteB1: idOf('site:B1'),
+  operator: idOf('worker:A1:operator'),
+  lead: idOf('worker:A1:lead'),
+  teamA: idOf('people:team:A1:L1-A'),
+  teamB: newId(),
+  wo1: idOf('production:work-order:WO-0001'),
+  bundle1: idOf('production:bundle:WO-0001:1'),
+  phone: newId(),
+  phoneSession: newId(),
+  leadTablet: newId(),
+  otherSiteTablet: newId(),
+}
+
+const floorAt = (deviceId: string, actorId: string, permissions: Permission[], siteId = A.siteA1, companyId = A.companyA): SessionContext => ({
+  audience: 'floor',
+  tenantId: A.tenant,
+  actorId,
+  siteId,
+  deviceId,
+  grants: [{ permissions, companies: [companyId], sites: [siteId], parties: 'all' }],
+})
+const SESSIONS: Record<string, SessionContext> = {
+  worker: floorAt(A.phone, A.operator, ['floor.work', 'production.scan']),
+  lead: floorAt(A.leadTablet, A.lead, ['floor.work', 'floor.lead', 'production.scan', 'production.dispatch.manage']),
+  otherSite: floorAt(A.otherSiteTablet, A.operator, ['floor.work', 'production.scan'], A.siteB1, A.companyB),
+}
+
+type Json = Record<string, any>
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
+/** The owner, with every trigger off for one statement (a fact only time or another module reaches). */
+async function replica(sql: string, values: unknown[] = []): Promise<void> {
+  await h.db.admin.query('BEGIN')
+  try {
+    await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+    await h.db.admin.query(sql, values)
+    await h.db.admin.query('COMMIT')
+  } catch (error) {
+    await h.db.admin.query('ROLLBACK')
+    throw error
+  }
+}
+const run = randomBytes(4).toString('hex')
+let events = 0
+const eventId = () => `help-${run}-${String(++events).padStart(4, '0')}`
+const call = (session: string, method: 'GET' | 'POST', url: string, payload?: unknown, key = eventId()) =>
+  app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': key }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
+async function ok(session: string, method: 'GET' | 'POST', url: string, payload?: unknown, status = 200): Promise<Json> {
+  const response = await call(session, method, url, payload)
+  expect(response.statusCode, response.body).toBe(status)
+  return response.json()
+}
+/** The refusal of an error answer (`{ error: { code, message, issues } }`): its `refusal/<CODE>` path. */
+const refusalOf = (body: Json): string | undefined => (body.error?.issues as { path: string }[] | undefined)?.find((issue) => issue.path.startsWith('refusal/'))?.path
+const take = (session: string, key = eventId()) => call(session, 'POST', `/production/baskets/${A.bundle1}/help-take`, { clientEventId: key }, key)
+const PRICE_KEY = /"(price|unitPrice|amount|amountMinor|cost|margin|total)[A-Za-z]*"\s*:/i
+const CUSTOMER_NAME = /Seed Customer One|Seed Racing/
+
+let orderId = ''
+let basketDepartment = ''
+let otherDepartment = ''
+
+beforeAll(async () => {
+  h = await startHarness('help_take')
+  await seedCore({ db: h.database, namespace: ns })
+  await seedReasons({ db: h.database, namespace: ns })
+  await seedProduct({ db: h.database, namespace: ns })
+  await seedAndon({ db: h.database, namespace: ns })
+  await seedNumbering({ db: h.database, namespace: ns })
+  await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) =>
+    applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId: newId() }),
+  )
+  await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, "personalWorkerId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'PHONE', $5, 'Helper phone', 'HANDHELD', 'ACTIVE', now())`, [A.phone, A.tenant, A.companyA, A.siteA1, A.operator])
+  await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'STATION', 'Leader tablet', 'TABLET', 'ACTIVE', now())`, [A.leadTablet, A.tenant, A.companyA, A.siteA1])
+  await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'STATION', 'B1 tablet', 'TABLET', 'ACTIVE', now())`, [A.otherSiteTablet, A.tenant, A.companyB, A.siteB1])
+  await admin(
+    `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '1 hour', now() + interval '8 hours')`,
+    [A.phoneSession, A.tenant, A.siteA1, A.phone, A.operator, randomBytes(32).toString('hex')],
+  )
+  await admin('UPDATE "Device" SET "currentSessionId" = $2, "inUseSince" = now() WHERE id = $1', [A.phone, A.phoneSession])
+
+  // The basket's order is with team L1-A (in charge); the operator works in a made-up second team, "Helpers B", of the same site.
+  const [order] = await admin<{ id: string; companyId: string; partyId: string }>(
+    `SELECT o.id::text AS id, o."companyId"::text AS "companyId", o."partyId"::text AS "partyId" FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId" WHERE b.id = $1`,
+    [A.bundle1],
+  )
+  expect(order, "WO-0001's cell names its order line (seed/production.ts)").toBeDefined()
+  orderId = order!.id
+  const [operator] = await admin<{ employeeId: string }>('SELECT "employeeId"::text AS "employeeId" FROM "Worker" WHERE id = $1', [A.operator])
+  expect(operator?.employeeId, 'the operator has an employee (seed/_core.ts)').toBeTruthy()
+  await replica('UPDATE "OrderTeam" SET "endedAt" = now() WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId])
+  await replica(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge") VALUES ($1, $2, $3, $4, $5, $6, $7, true)`, [newId(), A.tenant, order!.companyId, order!.partyId, A.siteA1, orderId, A.teamA])
+  await replica(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ($1, $2, $3, $4, 'HB-${run}', 'Helpers B')`, [A.teamB, A.tenant, A.companyA, A.siteA1])
+  await replica('DELETE FROM "TeamMember" WHERE "employeeId" = $1', [operator!.employeeId])
+  await replica(`INSERT INTO "TeamMember" (id, "tenantId", "siteId", "teamId", "employeeId", "isLead", since) VALUES ($1, $2, $3, $4, $5, false, current_date - 30)`, [newId(), A.tenant, A.siteA1, A.teamB, operator!.employeeId])
+
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
+  )
+
+  // The phone stands in the basket's department (its step now), as the department pick leaves it.
+  const lead = await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)
+  const step = (lead.route.steps as Json[]).find((one) => one.state === 'HERE')
+  expect(step?.department?.id, 'bundle 1 stands at a step of a department').toBeTruthy()
+  basketDepartment = step!.department.id
+  otherDepartment = (await admin<{ id: string }>('SELECT id::text AS id FROM "Department" WHERE "tenantId" = $1 AND id <> $2 ORDER BY number LIMIT 1', [A.tenant, basketDepartment]))[0]!.id
+  await admin('UPDATE "FloorSession" SET "departmentId" = $2 WHERE id = $1', [A.phoneSession, basketDepartment])
+}, 600_000)
+
+afterAll(async () => {
+  await app?.close()
+  await h?.close()
+}, 60_000)
+
+describe('POST /production/baskets/:bundleId/help-take — refused in words', () => {
+  it('another team\'s basket reads OTHER_TEAM for the operator (the card the phone draws)', async () => {
+    const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(read.restricted).toBe('OTHER_TEAM')
+    expect(read.basket.team).toMatchObject({ id: A.teamA })
+  })
+
+  it('a restricted order: RESTRICTED (the basket keeps "Ask the team leader"), nothing written', async () => {
+    await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [orderId])
+    try {
+      expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).restricted).toBe('RESTRICTED')
+      const refused = await take('worker')
+      expect(refused.statusCode, refused.body).toBe(409)
+      expect(refusalOf(refused.json())).toBe('refusal/RESTRICTED')
+    } finally {
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [orderId])
+    }
+  })
+
+  it('another department: OTHER_DEPARTMENT', async () => {
+    await admin('UPDATE "FloorSession" SET "departmentId" = $2 WHERE id = $1', [A.phoneSession, otherDepartment])
+    try {
+      const refused = await take('worker')
+      expect(refused.statusCode, refused.body).toBe(409)
+      expect(refusalOf(refused.json())).toBe('refusal/OTHER_DEPARTMENT')
+    } finally {
+      await admin('UPDATE "FloorSession" SET "departmentId" = $2 WHERE id = $1', [A.phoneSession, basketDepartment])
+    }
+  })
+
+  it('the own team: NOT_OTHER_TEAM (the basket opens anyway)', async () => {
+    await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId, A.teamB])
+    try {
+      const refused = await take('worker')
+      expect(refused.statusCode, refused.body).toBe(409)
+      expect(refusalOf(refused.json())).toBe('refusal/NOT_OTHER_TEAM')
+    } finally {
+      await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId, A.teamA])
+    }
+  })
+
+  it('another site: the basket is unknown (404)', async () => {
+    expect((await take('otherSite')).statusCode).toBe(404)
+  })
+
+  it('nothing was written by the refusals', async () => {
+    expect(await admin('SELECT id FROM "DispatchAssignment" WHERE note = $1', [HELP_TAKE_NOTE])).toEqual([])
+    expect(await admin('SELECT id FROM "AuditLog" WHERE action = $1', [HELP_TAKE_ACTION])).toEqual([])
+  })
+})
+
+describe('POST /production/baskets/:bundleId/help-take — the take', () => {
+  const key = `help-${run}-first`
+
+  it('one take: given (the basket opens for them), ONE logged line, the history says HELPED_OTHER_TEAM', async () => {
+    const response = await take('worker', key)
+    expect(response.statusCode, response.body).toBe(201)
+    const answer = response.json()
+    expect(answer).toEqual({ bundleId: A.bundle1, code: expect.any(String), already: false })
+    // Walls: no price, no customer name, no person id in the floor's answer.
+    expect(response.body).not.toMatch(PRICE_KEY)
+    expect(response.body).not.toMatch(CUSTOMER_NAME)
+    expect(response.body).not.toContain(A.operator)
+
+    const rows = await admin<{ workerId: string; bundleIds: string[]; note: string }>('SELECT "workerId"::text AS "workerId", "bundleIds"::text[] AS "bundleIds", note FROM "DispatchAssignment" WHERE note = $1', [HELP_TAKE_NOTE])
+    expect(rows).toEqual([{ workerId: A.operator, bundleIds: [A.bundle1], note: HELP_TAKE_NOTE }])
+    const logged = await admin<{ recordType: string; after: Json }>('SELECT "recordType", after FROM "AuditLog" WHERE action = $1 ORDER BY "recordType"', [HELP_TAKE_ACTION])
+    expect(logged.map((row) => row.recordType)).toEqual(['DispatchAssignment', 'SalesOrder'])
+    for (const row of logged) {
+      expect(row.after).toMatchObject({ bundleId: A.bundle1, help: true, teamId: A.teamA, helperTeamId: A.teamB })
+      expect(JSON.stringify(row.after)).not.toMatch(PRICE_KEY)
+    }
+
+    const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(read.restricted).toBeNull()
+    expect((read.history as Json[]).filter((line) => line.what === 'HELPED_OTHER_TEAM')).toEqual([expect.objectContaining({ who: expect.objectContaining({ face: 'YOU' }) })])
+  })
+
+  it('the same key answers the first take; a new key writes nothing new (`already`): logged once', async () => {
+    const again = await take('worker', key)
+    expect(again.statusCode, again.body).toBe(200)
+    expect(again.json()).toMatchObject({ bundleId: A.bundle1, already: false })
+    const second = await take('worker')
+    expect(second.statusCode, second.body).toBe(201)
+    expect(second.json()).toMatchObject({ bundleId: A.bundle1, already: true })
+    expect(await admin('SELECT id FROM "DispatchAssignment" WHERE note = $1', [HELP_TAKE_NOTE])).toHaveLength(1)
+    expect(await admin(`SELECT id FROM "AuditLog" WHERE action = $1 AND "recordType" = 'SalesOrder'`, [HELP_TAKE_ACTION])).toHaveLength(1)
+  })
+
+  it('the team leader reads the history line as a department (never a name)', async () => {
+    const read = await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)
+    const line = (read.history as Json[]).find((one) => one.what === 'HELPED_OTHER_TEAM')
+    expect(line?.who.face).toBe('DEPARTMENT')
+    expect(JSON.stringify(read)).not.toMatch(CUSTOMER_NAME)
+  })
+})
+
+describe('owr-s5-6 step 4 (F4, F5) — the chips the reads carry: Photos n, Restricted, On hold', () => {
+  it('Photos n: a photo the Photo button sent about the basket counts on its read (a number only, no file id)', async () => {
+    const before = (await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).basket.photos as number
+    const photo = Buffer.from(`made-up basket photo ${run}`)
+    const sha256 = createHash('sha256').update(photo).digest('hex')
+    const announced = await ok('worker', 'POST', `/production/floor-notes/work-orders/${A.wo1}/files`, { originalName: 'basket.jpg', contentType: 'image/jpeg', sizeBytes: photo.length, sha256 }, 201)
+    const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: photo })
+    expect(sent.statusCode, sent.body).toBeLessThan(300)
+    await ok('worker', 'POST', `/production/floor-notes/work-orders/${A.wo1}/files/${announced.file.id}/complete`)
+    const note = await call('worker', 'POST', `/production/floor-notes/work-orders/${A.wo1}`, { clientEventId: eventId(), tileCode: 'OTHER', fileIds: [announced.file.id], bundleId: A.bundle1 })
+    expect(note.statusCode, note.body).toBeLessThan(300)
+    const after = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(after.basket.photos).toBe(before + 1)
+    expect(JSON.stringify(after.basket)).not.toContain(announced.file.id)
+  })
+
+  it('Restricted: the head\'s chip for who may see it (the team leader, the worker it was given to); the rows carry it', async () => {
+    expect((await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)).basket.restricted).toBe(false)
+    await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [orderId])
+    try {
+      const lead = await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)
+      expect(lead).toMatchObject({ restricted: null, basket: { restricted: true } })
+      // The worker took it (given by name): it opens for them, with the chip.
+      const worker = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+      expect(worker).toMatchObject({ restricted: null, basket: { restricted: true } })
+      const team = await ok('lead', 'GET', '/production/baskets/team')
+      const row = (team.orders as Json[]).flatMap((order) => order.baskets as Json[]).find((one) => one.bundleId === A.bundle1)
+      expect(row).toMatchObject({ restricted: true, onHold: false })
+      const home = await ok('worker', 'GET', '/production/baskets/home')
+      expect((home.here as Json[]).find((one) => one.bundleId === A.bundle1)).toMatchObject({ restricted: true })
+    } finally {
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [orderId])
+    }
+  })
+
+  it('On hold: a held work order\'s basket stays in the lists with `onHold` (ONE chip in the place of the state) and still cannot be worked', async () => {
+    await replica(`UPDATE "WorkOrder" SET "heldFromStatus" = status, status = 'ON_HOLD', "holdReason" = 'Made-up: leather check', "heldAt" = now() WHERE id = $1`, [A.wo1])
+    try {
+      const home = await ok('worker', 'GET', '/production/baskets/home')
+      expect((home.here as Json[]).find((one) => one.bundleId === A.bundle1)).toMatchObject({ onHold: true })
+      const team = await ok('lead', 'GET', '/production/baskets/team')
+      const row = (team.orders as Json[]).flatMap((order) => order.baskets as Json[]).find((one) => one.bundleId === A.bundle1)
+      expect(row).toMatchObject({ onHold: true })
+      const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+      expect(read.hold).toMatchObject({ kind: 'HOLD' })
+      expect(read.can.start).toBe(false)
+    } finally {
+      await replica(`UPDATE "WorkOrder" SET status = "heldFromStatus", "heldFromStatus" = NULL, "holdReason" = NULL, "heldAt" = NULL WHERE id = $1`, [A.wo1])
+    }
+  })
+})

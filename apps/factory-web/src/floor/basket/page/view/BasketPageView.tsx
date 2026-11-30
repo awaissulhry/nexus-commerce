@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, Calendar, Check, CircleAlert, CloudOff, Image as ImageIcon, Layers, Lock, Maximize2, MessageSquare, Package, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
+import { ArrowRight, Calendar, Camera, Check, CircleAlert, CloudOff, Hand, Image as ImageIcon, Layers, Lock, Maximize2, MessageSquare, Package, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -23,6 +23,10 @@ import { BASKET_NS, BasketPic, RowFlags, StateFlag, StepName } from '../../parts
 import { WorkerMark } from '../../row-words'
 import { LeaderRow, StepsWindow } from '../../steps'
 import { StepBar } from './StepBar'
+// owr-s5-6 (F2, F5): another team's basket — ONE "Help: take it"; the head's "Restricted" chip.
+import { helpTakeHeld, takesToHelp } from '../../help-take'
+import { RestrictedFlag } from '../../hold-flags'
+import '../../team-take.css'
 import '../../basket.css'
 
 /**
@@ -86,6 +90,8 @@ export type BasketPageAction =
   | { readonly type: 'photoTaken'; readonly photo: Blob }
   | { readonly type: 'photoCancel' }
   | { readonly type: 'changed' }
+  // owr-s5-6 (F2): "Help: take it" on another team's basket.
+  | { readonly type: 'helpTake' }
 
 export function BasketPageView({ model, onAction, onFrame }: { readonly model: BasketPageViewModel; readonly onAction: (action: BasketPageAction) => void; readonly onFrame?: (action: FrameAction) => void }) {
   const tb = useT(BASKET_NS)
@@ -142,6 +148,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           </div>
           <span className="fw-bk-flags fw-bk-head-flags">
             <RowFlags first={view.flags.first} />
+            {view.basket.restricted ? <RestrictedFlag /> : null}
             <StateFlag state={ready ? 'READY' : view.work.state} />
             {/* owb-fl-lm6 row 12 (P fState): no Problem chip in the head — the red problem card says it */}
             <RowFlags rush={view.basket.rush} late={view.flags.late !== null} />
@@ -219,12 +226,22 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
 /** "Design page" longer than this many letters draws smaller, on one line (owb-fl-lm6 row 4). */
 const DESIGN_LONG = 14
 
-/** A basket this person may not open (R23, R44; P/floor.js `flock`): a big lock, its number, why, and "Ask the team leader" (fl8). */
+/**
+ * A basket this person may not open (R23, R44; P/floor.js `flock`): a big lock, its number, why, and "Ask the team leader" (fl8).
+ * owr-s5-6 (F2; R44 (a); P/floor.js floorBasket `other`): ANOTHER TEAM's basket (amber, the route mark) — its number, "This basket is with
+ * another team.", the basket's team chip, then ONE big button in this department's colour: the hand, "Help: take it" and the department's
+ * pill. A RESTRICTED basket stays as it was (the lock and "Ask the team leader": need to know).
+ */
 function Locked({ model, read, restricted, onAction }: { readonly model: BasketPageViewModel; readonly read: BasketRead; readonly restricted: 'RESTRICTED' | 'OTHER_TEAM'; readonly onAction: (action: BasketPageAction) => void }) {
   const tb = useT(BASKET_NS)
   const fw = useFloorWords(BASKET_NS)
   // fl8's ask names the basket: only when the read names it (a lock may come with nothing of it).
   const help = read.basket && read.flags ? { ...read, basket: read.basket, flags: read.flags } : null
+  const other = restricted === 'OTHER_TEAM'
+  const team = read.basket?.team ?? null
+  const here = model.dock.here
+  const heldWhy = helpTakeHeld({ busy: model.dock.busy, online: model.online, departmentId: read.here?.departmentId ?? null })
+  const held = heldWhy === 'busy' ? tb('homePage.loading') : heldWhy === 'offline' ? tb('dock.needsNetwork') : heldWhy === 'noDepartment' ? tb('lock.pickDepartment') : null
   return (
     <section className="fw-bk-card fw-bk-lock" data-tone={restricted === 'OTHER_TEAM' ? 'warning' : undefined} role="status">
       {restricted === 'OTHER_TEAM' ? <Route className="fw-bk-lock-icon" aria-hidden="true" /> : <Lock className="fw-bk-lock-icon" aria-hidden="true" />}
@@ -234,12 +251,28 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
         </p>
       ) : null}
       <h1 className="fw-bk-lock-title">{tb(`lock.${restricted}`)}</h1>
-      {model.helpReady && help ? (
+      {other && team ? (
+        <span className="fw-bk-lock-teams">
+          <TeamChip team={{ name: team.name, ...teamPictureOf(team) }} />
+        </span>
+      ) : null}
+      {other && takesToHelp(read) ? (
+        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-dept-fill ${here ? departmentToneClass(here.tone) : ''}`} icon={<Hand />} heldReason={held} onClick={() => onAction({ type: 'helpTake' })}>
+          {fw('lock.helpTake')}
+          {here ? <DockChip dept={here} /> : null}
+        </FloorButton>
+      ) : null}
+      {other && model.dock.problem ? (
+        <p role="alert" className="fw-bk-dock-note" data-tone="danger">
+          {model.dock.problem}
+        </p>
+      ) : null}
+      {!other && model.helpReady && help ? (
         <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
           {fw('lock.askLeader')}
         </FloorButton>
       ) : null}
-      {model.helpReady && help ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
+      {!other && model.helpReady && help ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
     </section>
   )
 }
@@ -366,6 +399,13 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
         {basket.worker ? (
           <li className="fw-bk-fact">
             <WorkerMark name={basket.worker.name} mine={basket.worker.mine} full />
+          </li>
+        ) : null}
+        {/* owr-s5-6 (F4; P/floor.js floorBasket `spec` nPh): the floor's photos of this basket, only when there are any. */}
+        {basket.photos ? (
+          <li className="fw-bk-fact">
+            <Camera aria-hidden="true" />
+            {tb('facts.photos')} <bdi>{basket.photos}</bdi>
           </li>
         ) : null}
         {basket.smallParts || basket.quantity > 1 ? (

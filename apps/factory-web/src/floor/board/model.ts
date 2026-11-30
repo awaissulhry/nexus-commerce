@@ -91,6 +91,9 @@ export function lookOf(card: FloorBoardCard, ready: boolean, locale: string): Ro
     pieces: card.pieces ?? null,
     newDesign: Boolean(card.flags?.newDesign),
     mine: Boolean(card.worker?.mine),
+    // owr-s5-6 (F5): the Restricted and On hold chips.
+    restricted: Boolean(card.restricted),
+    onHold: Boolean(card.onHold),
   }
 }
 

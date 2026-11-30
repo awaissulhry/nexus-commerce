@@ -38,7 +38,9 @@
     "newDesign": "New design",
     "late": "Late",
     "rush": "Rush",
-    "mine": "Mine"
+    "mine": "Mine",
+    "restricted": "Restricted",
+    "onHold": "On hold"
   },
   "dept": {
     "button": "Department: {name}. Tap to change it.",
@@ -70,7 +72,8 @@
     "due": "Due {date}",
     "notDecided": "Not decided yet",
     "says": "The customer says:",
-    "own": "{name}: {value}"
+    "own": "{name}: {value}",
+    "photos": "Photos"
   },
   "needs": {
     "hold": {
@@ -84,8 +87,10 @@
   },
   "lock": {
     "RESTRICTED": "Only a named worker opens this basket.",
-    "OTHER_TEAM": "This basket belongs to another team.",
-    "askLeader": "Ask the team leader"
+    "OTHER_TEAM": "This basket is with another team.",
+    "askLeader": "Ask the team leader",
+    "helpTake": "Help: take it",
+    "pickDepartment": "Pick your department first."
   },
   "stepBar": {
     "step": "Step {at} / {total}",

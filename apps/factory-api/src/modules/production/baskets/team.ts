@@ -16,6 +16,9 @@ import { basketFacts, ofTeamOrders } from './board-store'
 // owb-fl-lm4 (S5 LM round): the leader's own "People missing today" and the team's open ask to the office.
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
+// owr-s5-6 (F3): the handover note's topics and voice.
+import type { HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
+import { voicesOf } from './handover-voice-read'
 
 /**
  * The team leader's home on a phone (owb- order workflow, S5 fl4 step 1; `_owb-fl-common.md` § 3 "fl2 (built in fl4)"; design
@@ -38,7 +41,8 @@ import { missingTodayOf, openTeamAskOf } from './team-day-read'
  *   ask         owb-fl-lm4: the team's open "Ask the office for help" (its kind and when), or null — the card then says
  *               "The office is told" until the office says Done
  *   doneToday   the team's baskets reported at their route's last step today
- *   handover    the line's newest handover note (today's GET /production/dispatch/handover reads the same rows)
+ *   handover    the line's newest handover note (today's GET /production/dispatch/handover reads the same rows); owr-s5-6 (F3): with
+ *               its topics and its newest voice (an AUDIO file of the note: ./handover-voice-read.ts), never who wrote it
  *
  * Read in the tenant's system view after the floor's checks (the floor role reads no People, OrderTeam or Party).
  *
@@ -89,8 +93,10 @@ export async function teamHome(caller: CommandCaller) {
     const dayStart = businessDayStart(today, site?.timezone)
     const day = new Date(`${today}T00:00:00.000Z`)
 
-    const handoverRow = team.lineId ? await db.handoverNote.findFirst({ where: { lineId: team.lineId }, orderBy: [{ shiftDate: 'desc' }, { updatedAt: 'desc' }, { id: 'asc' }], select: { id: true, shiftDate: true, shiftLabel: true, text: true, createdAt: true, updatedAt: true } }) : null
-    const handover = handoverRow ? { id: handoverRow.id, shiftDate: handoverRow.shiftDate.toISOString().slice(0, 10), shiftLabel: handoverRow.shiftLabel, text: handoverRow.text, writtenAt: toUtcIso(handoverRow.createdAt) } : null
+    const handoverRow = team.lineId ? await db.handoverNote.findFirst({ where: { lineId: team.lineId }, orderBy: [{ shiftDate: 'desc' }, { updatedAt: 'desc' }, { id: 'asc' }], select: { id: true, shiftDate: true, shiftLabel: true, topics: true, text: true, createdAt: true, updatedAt: true } }) : null
+    // owr-s5-6 (F3; P/fplus.js handCard): the note's topics (each its chip) and its newest voice (the Voice chip; played on the phone).
+    const voiceId = handoverRow ? ((await voicesOf(db, [handoverRow.id])).get(handoverRow.id) ?? null) : null
+    const handover = handoverRow ? { id: handoverRow.id, shiftDate: handoverRow.shiftDate.toISOString().slice(0, 10), shiftLabel: handoverRow.shiftLabel, topics: [...(handoverRow.topics as HandoverTopic[])], text: handoverRow.text, writtenAt: toUtcIso(handoverRow.createdAt), voice: voiceId ? { fileId: voiceId } : null } : null
 
     // The team's people and who of them is signed in now.
     const subject = await scanSubjectFor(db, context.siteId)
