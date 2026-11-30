@@ -1,4 +1,0 @@
-/* owr-s2-32 step 7 (look C-O10b; prototype v2.css:882 `.s2a`): the customer Overview's ONE sentence in the card's answer place — the text
-   colour at the answer's size, the standing word and "n late" bold, a hold's own words quiet. DS tokens only. */
-.fw-cuo-said { margin: 0; color: var(--nds-text); line-height: 1.45; overflow-wrap: anywhere; }
-.fw-cuo-why { color: var(--nds-text-2); }
