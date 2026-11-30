@@ -219,9 +219,6 @@
     "close": "Chiudi"
   },
   "upload": {
-    "asks": "{name} chiede: «{words}»",
-    "asksPriced": "{name} chiede un file con prezzi.",
-    "due": "entro il {date} · va su {target}",
-    "send": "Invia per questa richiesta"
+    "asksPriced": "{name} chiede un file con prezzi."
   }
 }

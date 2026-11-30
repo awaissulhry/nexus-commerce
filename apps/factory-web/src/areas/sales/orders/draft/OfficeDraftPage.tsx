@@ -34,6 +34,7 @@ import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordT
 import { readRequestBand, type RequestBand } from '../record/band/api'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../../lib/record-picture/order-picture'
+import { draftPictureUpload } from '../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
 import { withSalesOf } from '../record/with-sales' // owr-s2-4 step 5 (O16)
 import { abilitiesOf, recordTabs } from '../model' // owr-s2-4 (C-O7)
 // ---- end owb-of5
@@ -601,6 +602,9 @@ function OfficeDraftContainer() {
   const requestId = record?.request.id ?? null
   const mayPicture = band ? band.may.picture : manages
   const pictureSave = useMemo(() => (requestId && mayPicture ? orderPictureSaver(api, orderPicturePath('office', 'request', requestId)) : null), [api, requestId, mayPicture])
+  // owr-s2-13 (step 3; P/oplus.js coverModal): "Choose an image or a PDF…" — a reference of the request (the draft's own upload, orders.manage
+  // as every draft write), then used at once; the draft is read again so the file shows among the references.
+  const pictureUpload = useMemo(() => (requestId && pictureSave ? draftPictureUpload(port, requestId, () => readOffice(requestId)) : null), [port, requestId, pictureSave, readOffice])
   const pictureChoices: PictureChoice[] = record
     ? [...draftFilesOf(record.request).references, ...draftFilesOf(record.request).logos]
         .filter((file) => file.originalName !== null && (file.contentType.startsWith('image/') || file.contentType === 'application/pdf'))
@@ -648,7 +652,7 @@ function OfficeDraftContainer() {
         done,
         band, // owb-of5
         tabs: recordTabs(abilitiesOf(session.permissions)), // owr-s2-4 (C-O7): the order page's tabs, by the ONE rule (the designer: no Money, no Shipments)
-        picture: record ? { read: pictureRead, save: pictureSave, choices: pictureChoices } : null, // owb-of5
+        picture: record ? { read: pictureRead, save: pictureSave, choices: pictureChoices, upload: pictureUpload /* owr-s2-13 */ } : null, // owb-of5
         mayStyles: office?.may.styleDraft ?? may('product.styles.manage'),
         mayConfirm: (office?.may.confirm ?? manages) && rows.length > 0,
         // owb-of-wf3 (the Owner 2026-11-30 "Follow the design": core.js:496 canEditOrder): a SENT order takes the office's new line —

@@ -1,9 +1,9 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ANSWER_TONE, sectionMarkOf } from '../marks' // owb-of-lm2: the design's section marks · owb-of-lm8: the answer line's tone
 import { AnswerLine } from '../../../../../lib/record-sections/Kit' // owb-of-lm8
-import { FileArchive, FileText, ShieldAlert, Upload } from 'lucide-react'
+import { FileArchive, FileText, Image as ImageIcon, Plus, ShieldAlert } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
@@ -27,6 +27,7 @@ import { ASKS_NS, AskButton, AsksBody, useAsksAnswer } from '../../../../../lib/
 import type { AsksState } from '../../../../../lib/record-thread/files-view/asks/asks'
 import type { OrderFlowActions, OrderFlowModel } from '../band/model' // owb-of6 step 4: Download all (of1's zip)
 import { useFlowWords } from '../flow-words'
+import { OrderPictureWindow } from '../../../../../lib/record-picture/OrderPictureWindow' // owr-s2-13 (M-59): the head's picture door
 
 /**
  * F-SA-237 (sales page plan N9, picks P14, R7; 10-order-page §2.7) — Files: every file of the order by where it comes from, the SAME
@@ -59,17 +60,36 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
   // F-OF-201: the band only once the read sends `asks` (S2); `?tab=files&ask=<id>` marks its row.
   const askParam = useSearchParams()?.get('ask') ?? null
   const asks = files.read && !files.problem && files.read.asks !== undefined && files.asks ? { read: files.read, state: { ...files.asks, focus: askParam } } : null
+  // owr-s2-13 (M-59; prototype files.js `filesTab` head "The picture of the order…"): the band's ONE window, here too — for who may change the
+  // picture (the flow's save: orders.manage), with its upload port (step 3).
+  const [pictureOpen, setPictureOpen] = useState(false)
+  const picture = model.flow?.picture.save ? model.flow.picture : null
   return (
     <WithMessages namespaces={ORDER_FILES_NS}>
       <div className="fw-pt fw-of">
         {files.read && !files.problem && <FilesHead read={files.read} marked={model.flow} />}
         <div className={`fw-of-z${asks ? ' has-asks' : ''}`}>
           {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} marked={model.flow} />}
-          <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip}>
-            <OrderFilesBody model={files} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage }} />
+          <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip} onPicture={picture ? () => setPictureOpen(true) : undefined}>
+            {/* owr-s2-13 (M-59): the windows' second line is "<number> · <subject>" (the subject the customer gave). */}
+            <OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null }} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage }} />
           </FilesSection>
         </div>
       </div>
+      {picture && picture.save ? (
+        <OrderPictureWindow
+          open={pictureOpen}
+          onClose={() => setPictureOpen(false)}
+          number={order.number}
+          subject={model.flow?.subject ?? null}
+          record={{ source: 'order', recordId: order.id, read: picture.read }}
+          now={{ fileId: picture.fileId, version: order.version }}
+          choices={picture.choices}
+          save={picture.save}
+          upload={picture.upload ?? null}
+          onSaved={() => actions?.flow?.onPictureSaved?.()}
+        />
+      ) : null}
     </WithMessages>
   )
 }
@@ -123,7 +143,7 @@ function FilesHead({ read, marked }: { read: OrderFilesRead; /** owb-of-lm8: the
  * F-OF-101 (10-design §5): the Files section (#files) — its answer in the reader's own numbers, its ⋯ and its ⓘ; the body below. The
  * menu's acts are the body's own (choose, download): one path per job.
  */
-function FilesSection({ files, party, actions, zip = null, onZip, children }: { files: OrderFilesModel; party: { readonly name: string } | null; actions?: FilesViewActions | undefined; /* owb-of6 step 4 */ zip?: OrderFlowModel['zip'] | null; onZip?: (() => void) | undefined; children: ReactNode }) {
+function FilesSection({ files, party, actions, zip = null, onZip, onPicture, children }: { files: OrderFilesModel; party: { readonly name: string } | null; actions?: FilesViewActions | undefined; /* owb-of6 step 4 */ zip?: OrderFlowModel['zip'] | null; onZip?: (() => void) | undefined; /* owr-s2-13 (M-59) */ onPicture?: (() => void) | undefined; children: ReactNode }) {
   const t = useT(FILES_VIEW_NS)
   const f = useFlowWords() // owb-of6
   const o = useT('orders')
@@ -146,12 +166,13 @@ function FilesSection({ files, party, actions, zip = null, onZip, children }: { 
   const zipping = !!onZip && choosable.length > 0
   if (choosable.length > 1 && !zipping) items.push({ id: 'download-all', label: t('menu.downloadAll', { count: choosable.length }), onSelect: () => actions?.onOrderBulk?.('download', choosable) })
   items.push({ id: 'copy-link', label: t('menu.copyLink'), onSelect: () => copyLinkTo('files') })
-  // F-OF-103: "Add files…" — hidden without the right (the read's `may`, else the session's); allowed on a closed order (L2: a late paper lands).
+  // owr-s2-13 (M-59; prototype files.js `filesTab` head: "The picture of the order…" · "Download all" · "+ Add a file…"): the design's order —
+  // the ONE zip, then "+ Add a file…" (hidden without the right: the read's `may`, else the session's; allowed on a closed order, L2).
   const buttons = [
-    ...(files.may?.upload && actions?.onOrderAdd && !files.problem
+    ...(onPicture
       ? [
-          <Button key="add" size="sm" onClick={() => actions?.onOrderAdd?.([])}>
-            <Upload size={14} aria-hidden /> {t('files.add')}
+          <Button key="picture" size="sm" variant="quiet" onClick={() => onPicture()}>
+            <ImageIcon size={14} aria-hidden /> {t('files.picture')}
           </Button>,
         ]
       : []),
@@ -159,6 +180,13 @@ function FilesSection({ files, party, actions, zip = null, onZip, children }: { 
       ? [
           <Button key="zip" size="sm" variant="quiet" heldReason={zip?.busy ? f('zip.busy') : null} onClick={() => onZip?.()}>
             <FileArchive size={14} aria-hidden /> {f('zip.all')}
+          </Button>,
+        ]
+      : []),
+    ...(files.may?.upload && actions?.onOrderAdd && !files.problem
+      ? [
+          <Button key="add" size="sm" onClick={() => actions?.onOrderAdd?.([])}>
+            <Plus size={14} aria-hidden /> {t('files.add')}
           </Button>,
         ]
       : []),
