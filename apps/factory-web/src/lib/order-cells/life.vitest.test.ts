@@ -10,6 +10,7 @@ import { LOCALES, type Locale } from '../i18n/locales'
 import { CATALOGUE, catalogueFor, createTranslator } from '../i18n/messages'
 import { I18nProvider, ReaderProvider } from '../i18n/provider'
 import { LIFE_EMERALD, LIFE_ICON, LIFE_LINE, LIFE_SOLID, LIFE_TONE, lifeChipClassOf, lifeChipOf, lifeNotePhrase, lifeOfStatus, NOTE_FORM, type OrderStatusCode } from './model'
+import { GRID_CHIP_TONES, isGridChipTone, stateChipLookOf } from './model' // owr-s3-20 (S2's yes): the added names, on a line of their own
 import { StateChip } from './view/StateChip'
 import { ORDER_LIFE_NS } from './words'
 
@@ -202,5 +203,65 @@ describe('owr-s2-18 — look round 2, the state chip: the design\'s chip kinds (
     expect(plain).not.toContain('data-life')
     expect(rule('.nds-pill.fw-sheet-st.is-line')).toContain('box-shadow: inset 0 0 0 1px var(--nds-border-strong);')
     expect(css.slice(css.indexOf('owr-s2-18'))).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i)
+  })
+})
+
+// ---- owr-s3-20 (additive; S2's yes, the lead's decision 2026-12-01; look re-shoot 7, R7-3; prototype ship.js:20, :26; v2.css:15, :11) ----
+// Written, not run by the builder (the lead runs the checks). Added pins only: no pin above was changed.
+describe('owr-s3-20 — the `chip` input\'s two design tones, violet and purple: a state only a shipment has', () => {
+  const css = readFileSync(new URL('./order-cells.css', import.meta.url), 'utf8')
+  const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)))
+  const DS_TONES = ['neutral', 'info', 'success', 'warning', 'danger'] as const
+
+  it('the two grid tones ride on the neutral Pill and name themselves as a class; a DS tone keeps its Pill tone and its classes', () => {
+    expect([...GRID_CHIP_TONES]).toEqual(['violet', 'purple'])
+    for (const tone of GRID_CHIP_TONES) {
+      expect(isGridChipTone(tone), tone).toBe(true)
+      expect(stateChipLookOf({ tone, line: true }), tone).toEqual({ tone: 'neutral', className: `fw-sheet-st is-line is-${tone}` })
+      expect(stateChipLookOf({ tone }), tone).toEqual({ tone: 'neutral', className: `fw-sheet-st is-${tone}` })
+    }
+    for (const tone of DS_TONES) {
+      expect(isGridChipTone(tone), tone).toBe(false)
+      expect(stateChipLookOf({ tone, line: true }), tone).toEqual({ tone, className: 'fw-sheet-st is-line' })
+      expect(stateChipLookOf({ tone }), tone).toEqual({ tone, className: 'fw-sheet-st' })
+    }
+    // a life never takes a grid tone: the nine lives keep the five DS tones
+    expect(Object.values(LIFE_TONE).filter((tone) => isGridChipTone(tone))).toEqual([])
+  })
+
+  it('as drawn: Packed is `nds-pill neutral fw-sheet-st is-line is-violet`, On a draft shipment `… is-purple`; the icon is the chip\'s direct child; no data-life', () => {
+    const packed = draw(createElement(StateChip, { chip: { words: 'Packed', tone: 'violet', mark: LIFE_ICON.READY_TO_SHIP, line: true } }))
+    expect(packed).toMatch(/^<span class="nds-pill neutral fw-sheet-st is-line is-violet"><svg /)
+    expect(packed).not.toContain('data-life')
+    expect(text(packed)).toBe('Packed')
+    const onDraft = draw(createElement(StateChip, { chip: { words: 'On a draft shipment', tone: 'purple', mark: LIFE_ICON.DRAFT, line: true } }))
+    expect(onDraft).toMatch(/^<span class="nds-pill neutral fw-sheet-st is-line is-purple"><svg /)
+    expect(text(onDraft)).toBe('On a draft shipment')
+    // the filled kind and the bigger chip take the class the same way
+    expect(draw(createElement(StateChip, { chip: { words: 'Packed', tone: 'violet', mark: LIFE_ICON.READY_TO_SHIP } }))).toContain('class="nds-pill neutral fw-sheet-st is-violet"')
+    expect(draw(createElement(StateChip, { chip: { words: 'Packed', tone: 'violet', mark: LIFE_ICON.READY_TO_SHIP, line: true }, size: 'md' }))).toContain('class="nds-pill neutral md fw-sheet-st is-line is-violet"')
+    // every other `chip` is drawn as before, to the letter: its DS tone on the Pill, no tone class
+    for (const tone of DS_TONES) {
+      expect(draw(createElement(StateChip, { chip: { words: 'Packed', tone, mark: LIFE_ICON.READY_TO_SHIP, line: true } })), tone).toContain(`class="nds-pill ${tone} fw-sheet-st is-line"`)
+      expect(draw(createElement(StateChip, { chip: { words: 'Ready', tone, mark: LIFE_ICON.READY_TO_SHIP } })), tone).toContain(`class="nds-pill ${tone} fw-sheet-st"`)
+    }
+  })
+
+  it('the sheet: filled = the tone\'s soft ground and words; outlined = the surface, the tone\'s rule and words, the icon in its solid step — DS grid tone tokens', () => {
+    for (const tone of GRID_CHIP_TONES) {
+      const filled = rule(`.nds-pill.fw-sheet-st.is-${tone}`)
+      expect(filled, tone).toContain(`color: var(--nds-grid-tone-${tone}-fg);`)
+      expect(filled, tone).toContain(`background: var(--nds-grid-tone-${tone}-bg);`)
+      const outlined = rule(`.nds-pill.fw-sheet-st.is-line.is-${tone}`)
+      expect(outlined, tone).toContain('background: var(--nds-surface);')
+      expect(outlined, tone).toContain(`box-shadow: inset 0 0 0 1px var(--nds-grid-tone-${tone}-rule);`)
+      expect(rule(`.nds-pill.fw-sheet-st.is-line.is-${tone} > svg`), tone).toContain(`color: var(--nds-grid-tone-${tone}-solid);`)
+      // one rule each, never written twice
+      expect(css.split(`.nds-pill.fw-sheet-st.is-${tone} {`), tone).toHaveLength(2)
+      expect(css.split(`.nds-pill.fw-sheet-st.is-line.is-${tone} {`), tone).toHaveLength(2)
+    }
+    // tokens only from the added block to the end of the sheet; the plain grey rule of every other outlined `chip` is as it was
+    expect(css.slice(css.indexOf('owr-s3-20'))).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i)
+    expect(rule('.nds-pill.fw-sheet-st.is-line')).toContain('box-shadow: inset 0 0 0 1px var(--nds-border-strong);')
   })
 })
