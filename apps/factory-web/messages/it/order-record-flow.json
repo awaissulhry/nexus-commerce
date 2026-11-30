@@ -288,7 +288,12 @@
       "notDecided": "Non ancora deciso",
       "notDecidedFlag": "Materiale: non deciso",
       "agreed": "concordato",
-      "byHand": "a mano"
+      "byHand": "a mano",
+      "line": "Riga",
+      "notes": "Note",
+      "notesShow": "Note di {line}",
+      "notesHide": "Nascondi le note di {line}",
+      "materialOpen": "Il materiale di {line}: {material}. Cambialo nelle opzioni della riga"
     },
     "mock": {
       "openBig": "Apri il mockup in grande",

@@ -560,3 +560,28 @@
 /* owr-s2-27 (look round 3 S2-13; prototype rec.js linesTab Totals): the four facts two by two — PIECES | LINES / CHARGES | TOTAL — at
    every width (the design's half-width card), never three in a row with the total under them. */
 .fw-flow-kv.fw-lt-tot2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* owr-s2-30 (look round 5 S2-13; prototype v2.css:900-901 `table.ledit select.cin.le` · `.cin.le.open{border-style:dashed}`): on the design
+   face a line's Material is the design's select face — a door to the line's Options window (where its material is picked). */
+.fw-lt-matbtn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-6);
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0 var(--nds-space-8);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fw-lt-matbtn:hover { border-color: var(--nds-border-strong); }
+.fw-lt-matbtn:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-lt-matbtn.is-open { border-style: dashed; }
+.fw-lt-matbtn-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
