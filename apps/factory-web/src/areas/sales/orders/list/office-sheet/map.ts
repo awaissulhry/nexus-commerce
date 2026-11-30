@@ -1,5 +1,6 @@
 import type { Translate } from '../../../../../lib/i18n/messages'
 import type { GridTone, OrdersSheetOrder, SheetChip, SheetColumnId, SheetDepartmentStep, SheetTabTone } from '../../../../../lib/orders-sheet/model'
+import { sizesFromText } from '../../../../../lib/orders-sheet/rows'
 import { SHEET_FILTERS, type SheetCounts, type SheetFilter, type SheetLineRead, type SheetRowRead, type SheetTiles } from './api'
 
 /**
@@ -173,24 +174,8 @@ export function csvOf(rows: readonly SheetRowRead[], keys: readonly string[], t:
 
 // ---- typing (L2): where a typed cell goes ----------------------------------------------------------------------------------------
 
-/** Sizes as typed ("48:2 50:3", "48 × 2 · 50 × 3", "XL x 1") → pieces by size; null: it does not read as sizes. */
-export function sizesFromText(text: string): Array<{ size: string; quantity: number }> | null {
-  const source = text.trim()
-  if (source === '') return []
-  const parts = source
-    .replace(/\s*[×:]\s*/g, ':')
-    .replace(/\s+x\s+/gi, ':')
-    .split(/[\s·,;]+/)
-    .filter(Boolean)
-  const out = new Map<string, number>()
-  for (const part of parts) {
-    const found = /^(.+):(\d+)$/.exec(part)
-    if (!found) return null
-    const quantity = Number(found[2])
-    if (quantity > 0) out.set(found[1]!, (out.get(found[1]!) ?? 0) + quantity)
-  }
-  return out.size > 0 ? [...out].map(([size, quantity]) => ({ size, quantity })) : null
-}
+/** Sizes as typed → pieces by size: owr-s2-3 moved the ONE reading into the shared part (lib/orders-sheet/rows.ts); re-exported here. */
+export { sizesFromText }
 
 export type CommitRoute =
   | { readonly kind: 'header'; readonly requestId: string; readonly body: { readonly subject: string | null } | { readonly requestedDate: string | null } }

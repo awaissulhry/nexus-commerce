@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import { browserApi } from '../../../lib/api/browser'
 import type { ChatTarget } from '../../../lib/chat-panel'
 import { ChatPeopleHostProvider, chatPeopleHostOf } from '../../../lib/chat-panel/profile'
-import { keyOf, sameTarget, titleOf } from '../../../lib/chat-panel/model'
+import { chatKeyOf, keyOf, sameTarget, titleOf } from '../../../lib/chat-panel/model'
+import { MentionPicker } from '../../../lib/chat-panel/search'
 import { useChatPanelCore } from '../../../lib/chat-panel/use-chat-panel'
 import { ChatPanel } from '../../../lib/chat-panel/view/ChatPanel'
 import { useT } from '../../../lib/i18n/provider'
@@ -130,12 +131,18 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
     [showing, host, core.isOpen, panelId],
   )
   const hosted = useMemo(() => ({ host: showing ? host : null, place }), [showing, host, place])
+  // owr-s1-7b (7.2): the @ of the chat the open panel shows, around the whole office (the frame portals the page's own thread into the panel).
+  const mentionChat = core.isOpen && core.shown ? chatKeyOf(core.shown) : null
   const state = useMemo<OfficeChatState>(() => ({ core, api, prefix, panelId, offered, setHost, setPlace, pictures }), [core, api, prefix, panelId, offered, pictures])
   return (
     <OfficeChatStateContext.Provider value={state}>
       <ChatPanelContext.Provider value={value}>
         <PanelHostContext.Provider value={hosted}>
-          <ChatPeopleHostProvider value={peopleHost}>{children}</ChatPeopleHostProvider>
+          <ChatPeopleHostProvider value={peopleHost}>
+            <MentionPicker door="office" api={api} {...(mentionChat ? { chat: mentionChat } : {})} refresh={core.refreshSeq}>
+              {children}
+            </MentionPicker>
+          </ChatPeopleHostProvider>
         </PanelHostContext.Provider>
       </ChatPanelContext.Provider>
     </OfficeChatStateContext.Provider>

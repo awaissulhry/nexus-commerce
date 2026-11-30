@@ -39,12 +39,10 @@ export function chatPeopleHostOf(input: {
   readonly permissions: readonly string[]
   readonly client: ApiClient
   readonly companyCode?: string | null
-  readonly renderDeleteGroup?: ChatPeopleHost['renderDeleteGroup']
 }): ChatPeopleHost {
   return {
     mayMakeGroups: mayMakeGroups(input.door, input.permissions),
     peopleByCustomerHref: input.door === 'office' ? peopleByCustomerHref(input.companyCode ?? null, input.permissions) : null,
     uploadGroupPhoto: groupPhotoUploaderOf(input.client, input.door),
-    renderDeleteGroup: input.renderDeleteGroup ?? null,
   }
 }

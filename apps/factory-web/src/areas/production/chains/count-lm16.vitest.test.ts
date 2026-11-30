@@ -8,7 +8,8 @@ import { ApiError } from '../../../lib/api/errors'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { behalfSchema, chainSchema, countSchema, type ChainBehalf } from './api'
-import { countBody, countedPhrase, countHeld, countProblem, KNOWN_REFUSALS, mayCount, selectionOf, whoOf } from './model'
+import { countBody, countedPhrase, countHeld, countProblem, KNOWN_REFUSALS, mayCount, offerOf, offerShown, selectionOf, TAKE_BACK_MS, takeBackBody, takenBackPhrase, whoOf } from './model'
+import { UNDO_WINDOW_MS } from '@nexus/factory-domain/production/scans/rules'
 import { ChainsView, type ChainsModel } from './view/ChainsView'
 
 /**
@@ -16,8 +17,9 @@ import { ChainsView, type ChainsModel } from './view/ChainsView'
  * the office counts at a chain's cell on someone's behalf: a person who may count (the read of who a count may name answered) taps a
  * cell and gets the prototype's bar ("Tap a cell to count pieces at a step." until then): the cell's picture, "model · size S · step",
  * "n of N done · m wait from the step before", For whom, "+12 (a bundle)" and "All done"; anyone else reads the cells as before, no tap
- * and no hint. −12, −1 and +1 are not drawn (a count is one report per bundle and step; its take-back is the floor's own Undo).
- * Made-up data.
+ * and no hint. −1 and +1 are not drawn (a count is one report per bundle and step). owr-s5-2 step 4 (R6 D1; P/lines.js chainSelBar
+ * "−12" with ↻): the pin "no −12" moved to the new truth — "−12" stands first on the cell of this person's last count, inside its Undo
+ * time only (the page's `takeBack`). Made-up data.
  */
 
 const dept = (number: number, name: string, tone: string) => ({ id: `dept-${number}`, number, name, shortName: name, nameI18n: null, tone, icon: 'layers' })
@@ -133,7 +135,7 @@ describe('owb-fl-lm16 — the office page', () => {
     expect(html).not.toContain('fw-ch-sel ')
   })
 
-  it('a tapped cell: pressed, and the bar in the step\'s colour — picture, words, For whom, "+12 (a bundle)" and "All done"; no −12, −1, +1', () => {
+  it('a tapped cell: pressed, and the bar in the step\'s colour — picture, words, For whom, "+12 (a bundle)" and "All done"; no −12 without a count of its own; never −1, +1', () => {
     const html = view({ behalf: people, sel: { workOrderSizeId: 'cell-m', operationId: 'op-print' }, who: 'worker-omar' })
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
     const sel = html.slice(html.indexOf('<div class="fw-ch-sel '))
@@ -148,6 +150,25 @@ describe('owb-fl-lm16 — the office page', () => {
     for (const word of ['−12', '−1', '+1<', 'Take back']) expect(sel).not.toContain(word)
     expect(sel).not.toContain('aria-disabled="true"')
     expect(html).not.toContain('Tap a cell to count pieces at a step.')
+  })
+
+  it('owr-s5-2: "−12" (↻) stands FIRST, before "+12 (a bundle)", only with the page\'s offer; a tap sends the take-back', () => {
+    let taken = 0
+    const withTakeBack = { ...actions, onTakeBack: () => void taken++ }
+    const sel = { workOrderSizeId: 'cell-m', operationId: 'op-print' }
+    const html = view({ behalf: people, sel, who: 'worker-omar', takeBack: { pieces: 12 } }, withTakeBack)
+    const bar = html.slice(html.indexOf('<div class="fw-ch-sel '))
+    expect(bar).toContain('−12')
+    expect(bar).toContain('aria-label="Take 12 back: your last count"')
+    expect(bar.indexOf('−12')).toBeLessThan(bar.indexOf('+12 (a bundle)'))
+    expect(bar.slice(0, bar.indexOf('+12 (a bundle)'))).toContain('lucide-rotate-ccw')
+    for (const word of ['−1<', '+1<']) expect(bar).not.toContain(word)
+    // No offer (another cell, its time over): no −12. No action wired: no −12 either.
+    expect(view({ behalf: people, sel, who: 'worker-omar', takeBack: null }, withTakeBack)).not.toContain('−12')
+    expect(view({ behalf: people, sel, who: 'worker-omar', takeBack: { pieces: 12 } })).not.toContain('−12')
+    // Italian: the same sign, the words of the label.
+    expect(view({ behalf: people, sel, who: 'worker-omar', takeBack: { pieces: 12 } }, withTakeBack, 'it')).toContain('aria-label="Riprendi 12: il tuo ultimo conteggio"')
+    expect(taken).toBe(0)
   })
 
   it('the first step says no wait; a lot with a picture draws it; a full cell holds the counts with its reason', () => {
@@ -177,5 +198,43 @@ describe('owb-fl-lm16 — the office page', () => {
     const stopped = view({ behalf: people, note: { tone: 'warning', said: { key: 'count.stopped', values: { count: 24 } }, why: { key: 'refusal.ON_HOLD' } } }, actions, 'it')
     expect(stopped).toContain('24 pezzi contati, poi si è fermato: Questo lotto è bloccato')
     expect(stopped).toContain('Tocca una cella per contare i pezzi a un passo.')
+  })
+})
+
+// ---- owr-s5-2 step 4 (R6 D1; P/lines.js chainSelBar "−12"; KEEP: −1, +1 and a worker's count) --------------------------------------
+describe('owr-s5-2 — "−12": the office\'s own last count, pure', () => {
+  const sel = { workOrderSizeId: 'cell-m', operationId: 'op-print' }
+  const NOW = Date.parse('2026-11-30T09:00:00.000Z')
+  const counted = (reports: { scan: { id: string } | null; bundle: { id: string; code: string; quantity: number } }[]) => countSchema.parse({ reports, pieces: reports.reduce((sum, report) => sum + report.bundle.quantity, 0), replayed: false, stopped: null })
+
+  it('the offer is the LAST bundle counted (of "All done" too), with its pieces, for the Undo time less the way there', () => {
+    expect(TAKE_BACK_MS).toBe(UNDO_WINDOW_MS - 5_000)
+    const one = offerOf(counted([{ scan: { id: 'scan-1' }, bundle: { id: 'b-1', code: 'BN-1', quantity: 12 } }]), sel, NOW)
+    expect(one).toEqual({ scanId: 'scan-1', sel, pieces: 12, until: NOW + TAKE_BACK_MS })
+    const all = offerOf(counted([{ scan: { id: 'scan-1' }, bundle: { id: 'b-1', code: 'BN-1', quantity: 12 } }, { scan: { id: 'scan-2' }, bundle: { id: 'b-2', code: 'BN-2', quantity: 8 } }]), sel, NOW)
+    expect(all).toMatchObject({ scanId: 'scan-2', pieces: 8 })
+    // A Done that only moved a basket on counted nothing: nothing to take back.
+    expect(offerOf(counted([{ scan: null, bundle: { id: 'b-1', code: 'BN-1', quantity: 12 } }]), sel, NOW)).toBeNull()
+  })
+
+  it('"−12" stands only on its own cell and only inside its time; after it, gone', () => {
+    const offer = offerOf(counted([{ scan: { id: 'scan-1' }, bundle: { id: 'b-1', code: 'BN-1', quantity: 12 } }]), sel, NOW)!
+    expect(offerShown(offer, sel, NOW)).toBe(true)
+    expect(offerShown(offer, sel, offer.until - 1)).toBe(true)
+    expect(offerShown(offer, sel, offer.until)).toBe(false)
+    expect(offerShown(offer, { ...sel, operationId: 'op-cut' }, NOW)).toBe(false)
+    expect(offerShown(offer, null, NOW)).toBe(false)
+    expect(offerShown(null, sel, NOW)).toBe(false)
+  })
+
+  it('one send names the count and its own id; what it said; the refusals in this page\'s words (en + it)', () => {
+    const offer = { scanId: 'scan-1', sel, pieces: 12, until: NOW }
+    expect(takeBackBody('line-1', offer, 'send-0001')).toEqual({ lineId: 'line-1', scanId: 'scan-1', clientEventId: 'send-0001' })
+    expect(takenBackPhrase(offer)).toEqual({ said: { key: 'count.takenBack', values: { count: 12 } }, why: null })
+    const refused = (code: string) => new ApiError('conflict', 409, 'conflict', 'English words', null, [{ path: `refusal/${code}`, message: 'English words' }, { path: 'fix', message: 'English fix' }])
+    for (const code of ['NOT_YOURS', 'UNDO_TOO_LATE', 'NEXT_REPORTED', 'VOIDED_ALREADY', 'NOT_A_REPORT']) expect(countProblem(refused(code))).toEqual({ key: `refusal.${code}` })
+    const said = view({ behalf: people, note: { tone: 'success', ...takenBackPhrase(offer) } })
+    expect(said).toContain('12 pieces taken back.')
+    expect(view({ behalf: people, note: { tone: 'success', ...takenBackPhrase(offer) } }, actions, 'it')).toContain('12 pezzi ripresi.')
   })
 })

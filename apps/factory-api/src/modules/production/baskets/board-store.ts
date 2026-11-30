@@ -8,7 +8,7 @@ import { SCAN_KINDS, scannedOperations, standingKey, standingScans, type ScanFac
 import { openStretchOf, stretchesOf, type TimingRow } from '@nexus/factory-domain/production/terminal/rules'
 import { customerCodesOf } from '../dispatch/world'
 import { readOperations, type OperationRow, type Reader } from '../scans/store'
-import { basketMaterialsFor, basketWordsFor, designChangedOf } from './store'
+import { basketMaterialsFor, basketWordsFor, designChangedOf, type SmallPartsReads } from './store'
 
 /**
  * The facts of many baskets at once (owb- order workflow, S5 fl4), for the Baskets board (./board.ts), the leader's team home
@@ -156,7 +156,7 @@ export async function liveBasketIds(db: Reader, where: Prisma.BundleWhereInput):
 }
 
 /** The facts of the ACTIVE baskets of released work matching `where` (see the file's head). */
-export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, now: Date): Promise<{ readonly facts: BasketFact[]; readonly departments: BoardDepartment[]; readonly more: boolean }> {
+export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, now: Date, reads: SmallPartsReads = {}): Promise<{ readonly facts: BasketFact[]; readonly departments: BoardDepartment[]; readonly more: boolean }> {
   const found = await db.bundle.findMany({
     where: liveBaskets(where),
     orderBy: OLDEST_FIRST,
@@ -197,7 +197,8 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
         select: { salesOrderId: true, bundleIds: true, team: { select: { id: true, name: true, pictureKind: true, pictureIcon: true, pictureColour: true } } },
       })
   const codes = await customerCodesOf(db, workOrderIds)
-  const words = await basketWordsFor(db, bundles)
+  // owr-s5-2 step 5b: a molded part's profile mark, where the caller's reader may read the profile (the system view, the office).
+  const words = await basketWordsFor(db, bundles, reads)
   const materials = await basketMaterialsFor(db, bundles)
   const changed = await designChangedOf(db, workOrderIds, now)
 

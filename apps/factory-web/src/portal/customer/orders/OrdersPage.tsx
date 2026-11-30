@@ -30,27 +30,31 @@ import { useOrderWords } from './words'
 // ---- owb-po7.2 + po7.3: the drafts bar, Send… (Review and send), Take it back, Delete the drafts, Withdrawn, the picture window.
 import { Banner } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives' // owb-po7b: the delete question's buttons · owb-po-lm2: Find an order…
+import { Plus, SlidersHorizontal } from 'lucide-react' // owr-s2-3 (P12): + New row · Customise
+import type { PreferencesValue } from '@nexus/ui/patterns'
+import { PreferencesModal } from '../../../lib/i18n/ds-parts'
+import { pickedColumnsOf, pickedOfPreferences, preferencesOfPicked } from '../../../lib/orders-sheet/columns'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useT } from '../../../lib/i18n/provider'
 import { DRAFT_NS } from '../../../lib/order-draft/words'
-import { reviewDraftOf, sendResultsOf, type ReviewDraft } from '../../../lib/order-draft/review-send'
+import { joinedNoteOf, reviewDraftOf, sendResultsOf, type ReviewDraft } from '../../../lib/order-draft/review-send'
 import { ReviewSendWindow } from '../../../lib/order-draft/view/ReviewSendWindow'
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
 import { orderPicturePath, orderPictureSaver } from '../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture'
-import { bulkDelete, bulkSend, discardDraft, fetchDraft, sendDraft, takeBack } from '../neworder/api'
-import { fetchOrder } from './api'
+import { bulkDelete, bulkSend, discardDraft, fetchDraft, sendDraft, takeBack, withdrawSent } from '../neworder/api'
+import { askRequest, fetchOrder } from './api'
 import { draftsOf, listedRows, pageOf, pictureDoorOf, rowTitleOf, sentLineOf, withdrawnCount, type RowPage } from './sheet/model'
 import { DraftsBar, SentLine, SHEET_NS, WithdrawnChip } from './sheet/view/SheetParts'
 // ---- owb-po7b (po7.1): S2's ONE sheet part, kind `portal` (no index.ts: imported from its files), through this page's adapter.
 import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
-import { parseTarget } from '../../../lib/orders-sheet/rows'
-import type { SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
-import { inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, type PortalSheetFilter } from './sheet/adapter'
+import { askCellsOf, onePieceCellOf, parseTarget, piecesOf, sizesFromText } from '../../../lib/orders-sheet/rows'
+import type { SheetColumnId, SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
+import { inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_COLUMNS_KEY, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, type PortalSheetFilter } from './sheet/adapter'
 import { requestHref } from '../requests/model' // owb-po-f4b: a request row's page
 import { ViewSwitch } from './sheet/view/SheetParts'
-import { addCustomLine, changeCustomLine, changeHeader, createDraft } from '../neworder/api'
+import { addCustomLine, changeCustomLine, changeHeader, changeLine, createDraft } from '../neworder/api'
 // ---- end owb-po7b
 // ---- end owb-po7
 
@@ -64,7 +68,7 @@ import { addCustomLine, changeCustomLine, changeHeader, createDraft } from '../n
  */
 export function CustomerOrdersPage() {
   return (
-    <WithMessages namespaces={[NS, 'ds-words', 'lists', DRAFT_NS /* owb-po7: Review and send */, SHEET_NS /* owb-po7: the sheet's parts */]}>
+    <WithMessages namespaces={[NS, 'ds-words', 'lists', DRAFT_NS /* owb-po7: Review and send */, SHEET_NS /* owb-po7: the sheet's parts */, 'orders-sheet' /* owr-s2-3: the ONE sheet's Customise words */]}>
       <Suspense fallback={null}>
         <OrdersRoute />
       </Suspense>
@@ -244,6 +248,7 @@ function ListContainer() {
 
   // ---- owb-po7.2 + po7.3 ---------------------------------------------------------------------------------------------------------
   const ts = useT(SHEET_NS)
+  const tsheet = useT('orders-sheet') // owr-s2-3 (P12): the ONE sheet's words — New row, Customise, its columns (the office's, the same)
   const mayOrder = frame.me.permissions.includes('portal.orderRequests.manage') && !frame.me.preview
   const mayDraft = frame.me.permissions.includes('portal.orderDrafts.edit') && !frame.me.preview
   const [showWithdrawn, setShowWithdrawn] = useState(false)
@@ -278,13 +283,22 @@ function ListContainer() {
     if (!review || review.busy) return
     setReview({ ...review, busy: true })
     try {
-      if (review.drafts.length === 1) {
-        const one = review.drafts[0]!
+      // owr-s2-3 (walk 33): "A note to the factory (if you want)" joins each draft's own note first (the draft's message), then Send.
+      const drafts = await Promise.all(
+        review.drafts.map(async (draft) => {
+          const note = joinedNoteOf(draft.note, review.note)
+          if (note === null) return draft
+          const saved = await changeHeader(api, draft.id, { version: draft.version, note }, newIdempotencyKey())
+          return { ...draft, version: saved.request.version, note }
+        }),
+      )
+      if (drafts.length === 1) {
+        const one = drafts[0]!
         await sendDraft(api, one.id, one.version, newIdempotencyKey())
         setReview(null)
         setSentIds([one.id])
       } else {
-        const answer = await bulkSend(api, review.drafts.map((draft) => ({ id: draft.id, version: draft.version })), newIdempotencyKey())
+        const answer = await bulkSend(api, drafts.map((draft) => ({ id: draft.id, version: draft.version })), newIdempotencyKey())
         const results = sendResultsOf(answer.results, review.drafts, locale === 'it' ? 'it' : 'en', ts('ordersSheet.failed'))
         setReview({ ...review, busy: false, results })
         setSentIds(answer.results.filter((entry) => entry.ok).map((entry) => entry.id))
@@ -359,10 +373,47 @@ function ListContainer() {
   // ---- owb-po7b (po7.1): the sheet's own doors — a typed cell of a draft saved in place, the "New order" row makes a draft and opens
   // nothing, every number / chip / picture / bin a door, the bulk bar (Send… · Delete the drafts · Export). A delete always asks first.
   const [askDelete, setAskDelete] = useState<readonly string[] | null>(null)
+  // owr-s2-3 (P5): the "x" of a sent order asks first, then withdraws it (taken back, then withdrawn: kept under "Withdrawn").
+  const [askWithdraw, setAskWithdraw] = useState<string | null>(null)
   const draftOf = (key: string) => rows.find((row) => row.id === key && row.kind === 'DRAFT')
+  const refused = (key: string): SheetCommitAnswer => ({ kind: 'REFUSED', words: ts(key) })
+  /**
+   * owr-s2-3 (P14; prototype sheet.js `askable`): after Confirm a typed cell is an ask — the Sizes cell (the sizes typed; a size left
+   * out is asked at 0) or the Pieces of a line of one size, as ONE change ask (the order page's Ask command, `CHANGE` with cells). It
+   * changes nothing before the factory's yes; the cell then shows "⌛ new value" (the next read). Another product or material is asked
+   * in the order's Ask window.
+   */
+  const askFromSheet = async (order: OrderRow, commit: SheetCommit): Promise<SheetCommitAnswer> => {
+    const orderId = pageOf(order)?.id ?? order.id
+    if (commit.lineKey === null || (commit.column !== 'sizes' && commit.column !== 'pieces')) return refused('ordersSheet.askInWindow')
+    const lineId = lineIdOfKey(commit.lineKey)
+    const line = (order.lines ?? []).find((entry) => entry.id === lineId)
+    if (!line) return refused('ordersSheet.failed')
+    let cells: ReturnType<typeof askCellsOf>
+    if (commit.column === 'sizes') {
+      const typed = sizesFromText(commit.value)
+      if (typed === null || typed.length === 0) return refused('ordersSheet.typeSizes')
+      cells = askCellsOf(line.sizes, typed)
+    } else {
+      const pieces = piecesOf(commit.value)
+      const one = pieces === null ? null : onePieceCellOf(line.sizes, pieces)
+      if (!one) return refused('ordersSheet.askSizesInstead')
+      cells = [one]
+    }
+    if (cells === null) return refused('ordersSheet.askInWindow')
+    try {
+      await askRequest(api, orderId, { kind: 'CHANGE', cells: cells.map((cell) => ({ lineId, size: cell.size, quantity: cell.quantity })) }, newIdempotencyKey())
+      void load()
+      return { kind: 'ASKED' }
+    } catch (error) {
+      return { kind: 'REFUSED', words: refusalWords(error) }
+    }
+  }
   const commitSheet = async (commit: SheetCommit): Promise<SheetCommitAnswer> => {
+    const row = rows.find((entry) => entry.id === commit.orderKey)
+    if (row?.kind === 'ORDER') return askFromSheet(row, commit)
     const order = draftOf(commit.orderKey)
-    if (!order) return { kind: 'REFUSED', words: ts('ordersSheet.typeDraftOnly') }
+    if (!order) return refused('ordersSheet.typeDraftOnly')
     try {
       const record = await fetchDraft(api, order.id)
       const version = record.request.version
@@ -370,20 +421,59 @@ function ListContainer() {
       if (commit.lineKey === null) {
         if (commit.column === 'what') await changeHeader(api, order.id, { version, subject: value === '' ? null : value }, newIdempotencyKey())
         else if (commit.column === 'wanted') await changeHeader(api, order.id, { version, requestedDate: value === '' ? null : value }, newIdempotencyKey())
-        else return { kind: 'REFUSED', words: ts('ordersSheet.typeInWindow') }
+        else return refused('ordersSheet.typeInWindow')
       } else {
-        // A line in the customer's own words takes its words and a total here; a catalogue line, its material and its sizes are typed in
-        // the New order window (they are a colour, an option, a size run there).
-        const line = (record.request.customLines ?? []).find((entry) => entry.id === lineIdOfKey(commit.lineKey!))
-        if (!line || line.byPerson || (commit.column !== 'what' && commit.column !== 'pieces')) return { kind: 'REFUSED', words: ts('ordersSheet.typeInWindow') }
-        const total = /^\d+$/.test(value) ? Number(value) : null
-        if (commit.column === 'pieces' && value !== '' && (total === null || total < 1)) return { kind: 'REFUSED', words: ts('ordersSheet.typePieces') }
-        await changeCustomLine(api, order.id, line.id, commit.column === 'pieces' ? { version, byPerson: false, quantity: total, sizes: [] } : { version, description: value === '' ? null : value }, newIdempotencyKey())
+        // owr-s2-3 (P13; owr-s2-2's one-line patches): a catalogue line takes its sizes here (and its pieces when it has one size); its
+        // product and its material are a pick of the catalogue, made in the draft's window. A line in the customer's own words takes its
+        // words, its material, its sizes and its pieces here.
+        const lineId = lineIdOfKey(commit.lineKey)
+        const catalogue = record.request.lines.find((entry) => entry.id === lineId)
+        if (catalogue) {
+          if (commit.column === 'sizes') {
+            const sizes = sizesFromText(value)
+            if (sizes === null || sizes.length === 0) return refused('ordersSheet.typeSizes')
+            await changeLine(api, order.id, lineId, { version, sizes }, newIdempotencyKey())
+          } else if (commit.column === 'pieces') {
+            const pieces = piecesOf(value)
+            if (pieces === null) return refused('ordersSheet.typePieces')
+            if (catalogue.sizes.length !== 1) return refused('ordersSheet.askSizesInstead')
+            await changeLine(api, order.id, lineId, { version, sizes: [{ size: catalogue.sizes[0]!.size, quantity: pieces }] }, newIdempotencyKey())
+          } else return refused('ordersSheet.typeInWindow')
+        } else {
+          const line = (record.request.customLines ?? []).find((entry) => entry.id === lineId)
+          if (!line || line.byPerson) return refused('ordersSheet.typeInWindow')
+          if (commit.column === 'what') await changeCustomLine(api, order.id, line.id, { version, description: value === '' ? null : value }, newIdempotencyKey())
+          else if (commit.column === 'material') await changeCustomLine(api, order.id, line.id, { version, colourText: value === '' ? null : value }, newIdempotencyKey())
+          else if (commit.column === 'sizes') {
+            const sizes = sizesFromText(value)
+            if (sizes === null) return refused('ordersSheet.typeSizes')
+            await changeCustomLine(api, order.id, line.id, { version, sizes }, newIdempotencyKey())
+          } else if (commit.column === 'pieces') {
+            const total = /^\d+$/.test(value) ? Number(value) : null
+            if (value !== '' && (total === null || total < 1)) return refused('ordersSheet.typePieces')
+            await changeCustomLine(api, order.id, line.id, { version, byPerson: false, quantity: total, sizes: [] }, newIdempotencyKey())
+          } else return refused('ordersSheet.typeInWindow')
+        }
       }
       void load()
       return { kind: 'SAVED' }
     } catch (error) {
       return { kind: 'REFUSED', words: refusalWords(error) }
+    }
+  }
+  /** owr-s2-3 (P5): withdraw a sent order the factory has not decided — today's Withdraw (kept under "Withdrawn"). */
+  const withdrawOne = async (id: string) => {
+    setDraftsBusy(true)
+    try {
+      const record = await fetchDraft(api, id)
+      await withdrawSent(api, id, record.request.version, newIdempotencyKey())
+      setNotice(ts('ordersSheet.withdrawnOne'))
+      frame.refreshTasks()
+    } catch (error) {
+      setNotice(refusalWords(error))
+    } finally {
+      setDraftsBusy(false)
+      void load()
     }
   }
   /** The "New order" row: what is typed makes a draft (the subject, the date wanted, or a line in the customer's words) and opens nothing. */
@@ -414,10 +504,33 @@ function ListContainer() {
     const href = pageHref(pageOf(row))
     if (act === 'picture') void openPicture(row)
     else if (act === 'deleteDraft') setAskDelete([row.id])
+    // owr-s2-3 (P5, P14, P15): the "x" of a sent order · Ask the factory to cancel (the order's Ask window at Cancel) · Remake of …
+    else if (act === 'withdraw') setAskWithdraw(row.id)
+    else if (act === 'askCancel' && href) router.push(`${href}?ask=CANCEL`)
+    else if (act === 'remake' && row.remakeOf) router.push(recordHref(frame.prefix, row.remakeOf.id))
     else if (act === 'send') void openReview([row.id])
     else if (act === 'addLine' && row.kind === 'DRAFT') router.push(`${frame.prefix}/orders/new?draft=${encodeURIComponent(row.id)}`)
     else if (act === 'chat' && href) router.push(`${href}?thread=open`)
     else if (href) router.push(href)
+  }
+  // owr-s2-3 (P12): + New row (a count the part follows) and Customise (the columns picked, this browser only; any failure: every column).
+  const [newRowFocus, setNewRowFocus] = useState(0)
+  const [customising, setCustomising] = useState(false)
+  const [sheetColumns, setSheetColumns] = useState<readonly SheetColumnId[]>(PORTAL_SHEET_COLUMNS)
+  useEffect(() => {
+    try {
+      setSheetColumns(pickedColumnsOf(window.localStorage.getItem(PORTAL_COLUMNS_KEY), PORTAL_SHEET_COLUMNS))
+    } catch {
+      // no storage here (a private window): every column
+    }
+  }, [])
+  const pickSheetColumns = (next: readonly SheetColumnId[]) => {
+    setSheetColumns(next)
+    try {
+      window.localStorage.setItem(PORTAL_COLUMNS_KEY, JSON.stringify(next))
+    } catch {
+      // kept for this visit only
+    }
   }
   const pickView = (next: 'sheet' | 'list') => {
     setView(next)
@@ -456,6 +569,31 @@ function ListContainer() {
                 }}
               >
                 {ts('ordersSheet.delete')}
+              </Button>
+            </span>
+          }
+        />
+      ) : null}
+      {askWithdraw ? (
+        <Banner
+          tone="warning"
+          title={ts('ordersSheet.withdrawOne', { title: rowTitleOf(rows.find((row) => row.id === askWithdraw) ?? { subject: null, customerRef: null }) ?? ts('ordersSheet.noSubject') })}
+          action={
+            <span className="fw-pos-acts">
+              <Button size="sm" onClick={() => setAskWithdraw(null)}>
+                {ts('ordersSheet.cancel')}
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                heldReason={heldOffline ?? (draftsBusy ? ts('ordersSheet.busy') : null)}
+                onClick={() => {
+                  const id = askWithdraw
+                  setAskWithdraw(null)
+                  void withdrawOne(id)
+                }}
+              >
+                {ts('ordersSheet.withdraw')}
               </Button>
             </span>
           }
@@ -543,7 +681,7 @@ function ListContainer() {
   // portal columns and "Download (Excel)" stay (the List shows the columns; the band and Export keep the file).
   // owb-po-f4b: the requests written like an e-mail come first, as the List shows them (the group, the search, the one that needs you on
   // top); the tabs count them with the rest (ONE rule).
-  const sheetCtx = { locale: locale === 'it' ? ('it' as const) : ('en' as const), t: ts, ownColumns: read?.ownColumns ?? [] }
+  const sheetCtx = { locale: locale === 'it' ? ('it' as const) : ('en' as const), t: ts, ownColumns: read?.ownColumns ?? [], mayAsk: frame.me.permissions.includes('portal.salesOrders.ask') && !frame.me.preview, mayOrder }
   const allSheetOrders = sheetMode ? [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)] : []
   const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))
   const sheet = (
@@ -553,15 +691,16 @@ function ListContainer() {
         <OrdersSheet
           kind="portal"
           orders={sheetOrders}
-          columns={PORTAL_SHEET_COLUMNS}
+          columns={sheetColumns}
           // owb-po-lm2 (prototype `filterTabs`): each tab with its count (the server's own chip counts), tinted as the prototype's.
           filters={{ items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), tone: SHEET_TAB_TONE[id], count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length })), active: sheetFilter, onPick: (id) => (isPortalSheetFilter(id) ? setSheetFilter(id) : undefined) }}
           onCommit={commitSheet}
           onOpen={openTarget}
           {...(mayDraft ? { onNewOrder: (seed: { column: string; value: string }) => newOrderFromSheet(seed) } : {})}
+          // owr-s2-3 (walk 33; prototype sheet.js sheetBulk): "Send the drafts · 2…" and "Delete the drafts · 2" count the drafts picked.
           bulk={[
-            ...(mayOrder ? [{ id: 'send', words: ts('ordersSheet.send'), icon: 'send', primary: true, run: (keys: readonly string[]) => void openReview(keys) }] : []),
-            ...(mayDraft ? [{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts'), icon: 'trash-2', run: (keys: readonly string[]) => { const ids = keys.filter((key) => draftOf(key)); if (ids.length > 0) setAskDelete(ids) } }] : []),
+            ...(mayOrder ? [{ id: 'send', words: ts('ordersSheet.sendDrafts'), icon: 'send', primary: true, ellipsis: true, countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.send ?? false).length, run: (keys: readonly string[]) => void openReview(keys) }] : []),
+            ...(mayDraft ? [{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts'), icon: 'trash-2', countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.delete ?? false).length, run: (keys: readonly string[]) => { const ids = keys.filter((key) => draftOf(key)); if (ids.length > 0) setAskDelete(ids) } }] : []),
             { id: 'export', words: ts('ordersSheet.export'), icon: 'download', run: () => void downloadAll() },
           ]}
           live={{ lastChange: read?.asOf ?? null, flashKeys: [] }}
@@ -581,12 +720,24 @@ function ListContainer() {
               />
             </span>
           }
-          // owb-po-lm2d (prototype `sheetHTML`): Export last, at the right of the toolbar.
+          // owb-po-lm2d (prototype `sheetHTML`): Export last, at the right of the toolbar. owr-s2-3 (P12, prototype sheet.js:165): after
+          // "✓ Autosave on" — + New row (the cursor in the "New order" row) · Customise (the columns, this browser only) · Export.
           toolbarEnd={
-            <Button size="sm" heldReason={downloading ? ts('ordersSheet.busy') : null} onClick={() => void downloadAll()}>
-              {ts('ordersSheet.export')}
-            </Button>
+            <>
+              {mayDraft ? (
+                <Button size="sm" heldReason={heldOffline} onClick={() => setNewRowFocus((count) => count + 1)}>
+                  <Plus size={14} aria-hidden /> {tsheet('office.newRow')}
+                </Button>
+              ) : null}
+              <Button size="sm" onClick={() => setCustomising(true)}>
+                <SlidersHorizontal size={14} aria-hidden /> {tsheet('office.customise.open')}
+              </Button>
+              <Button size="sm" heldReason={downloading ? ts('ordersSheet.busy') : null} onClick={() => void downloadAll()}>
+                {ts('ordersSheet.export')}
+              </Button>
+            </>
           }
+          newRowFocus={newRowFocus}
           extraColumns={portalColumnsOf(read)
             .filter((column) => !column.grain)
             .map((column) => ({
@@ -613,8 +764,28 @@ function ListContainer() {
       {sheetMode ? sheet : list}
       {review ? (
         <ReviewSendWindow
-          model={{ open: true, drafts: review.drafts, currency: review.currency, note: review.note, noteDoor: false, held: review.busy && review.drafts.length === 0 ? ts('ordersSheet.busy') : mayOrder ? heldOffline : ts('ordersSheet.sendNotYours'), busy: review.busy, results: review.results }}
-          actions={{ onClose: () => setReview((now) => (now?.busy ? now : null)), onSend: () => void sendReviewed() }}
+          // owr-s2-3 (walk 33): the note to the factory and each card's picture, as the design's window
+          model={{ open: true, drafts: review.drafts, currency: review.currency, note: review.note, noteDoor: true, held: review.busy && review.drafts.length === 0 ? ts('ordersSheet.busy') : mayOrder ? heldOffline : ts('ordersSheet.sendNotYours'), busy: review.busy, results: review.results, pictures: { read: sheetPictures, source: 'customerRequest' } }}
+          actions={{ onClose: () => setReview((now) => (now?.busy ? now : null)), onNote: (text) => setReview((now) => (now ? { ...now, note: text } : now)), onSend: () => void sendReviewed() }}
+        />
+      ) : null}
+      {/* owr-s2-3 (P12): Customise — the office's ONE DS preferences window, the portal's columns, kept in this browser only. */}
+      {customising ? (
+        <PreferencesModal
+          open
+          onClose={() => setCustomising(false)}
+          value={preferencesOfPicked(sheetColumns, PORTAL_SHEET_COLUMNS)}
+          onConfirm={(next: PreferencesValue) => {
+            pickSheetColumns(pickedOfPreferences(next, PORTAL_SHEET_COLUMNS))
+            setCustomising(false)
+          }}
+          allColumns={PORTAL_SHEET_COLUMNS.map((id) => ({ key: id, label: id === 'act' ? tsheet('office.customise.act') : tsheet(`part.col.${id}`) }))}
+          defaultVisible={PORTAL_SHEET_COLUMNS}
+          pageSizeChoices={[]}
+          sortFieldOptions={[]}
+          showSticky={false}
+          title={tsheet('office.customise.title')}
+          listHint={tsheet('office.customise.hint')}
         />
       ) : null}
       {picture ? (

@@ -12,7 +12,7 @@ export const PROFILE_BUILT = true
 
 export { ChatInfo, PeopleFaces, PersonProfile, type ChatInfoProps, type PeopleFacesProps, type PersonProfileProps } from './containers'
 export { askChatInfo, onChatInfoAsk, onPeopleChanged, peopleChanged, type ChatInfoAsk } from './bus'
-export { ChatPeopleHostContext, ChatPeopleHostProvider, NO_PEOPLE_HOST, useChatPeopleHost, type ChatPeopleHost, type GroupDeleteAsk } from './host'
+export { ChatPeopleHostContext, ChatPeopleHostProvider, NO_PEOPLE_HOST, useChatPeopleHost, type ChatPeopleHost } from './host'
 export { chatPeopleHostOf, groupPhotoUploaderOf } from './host-of'
 export { bandChatOf, CHAT_PROFILE_NS, faceTone, peopleByCustomerHref, PROFILE_NAMESPACES } from './model'
 export { ChatInfoView, type ChatInfoActions, type ChatInfoModel } from './view/ChatInfo'

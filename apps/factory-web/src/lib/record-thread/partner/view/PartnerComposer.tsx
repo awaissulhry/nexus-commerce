@@ -14,6 +14,10 @@ import { CameraButton, photosOnly } from '../../attachments/view/AttachmentTray'
 import { showsMic } from '../../voice/model'
 import { useComposerVoice } from '../../voice/view/VoiceBar'
 import type { VoiceTake } from '../../../voice'
+// owr-s1-7b (7.2): in the chat panel the box names the people of the chat (the host's ChatMentions): the @ button, the list, the chips.
+import { chatMentionsIn, MentionInput, useChatMentions, type MentionInputHandle } from '../../helpers/view/MentionInput'
+import { withoutMention } from '../../helpers/model'
+import { usePanelPlace } from '../../head/panel-place'
 import '../../helpers/helpers.css'
 
 /** What a reply answers, as its bar says it: who (the author rule), one line, their colour, when. */
@@ -70,7 +74,7 @@ export interface PartnerComposerActions {
   readonly onVoice?: ((take: VoiceTake) => void) | undefined
   /** owr-s1-5 (5.3): photos (the camera) and files (the paperclip: PDF, Excel) the host uploads and sends. Absent: no camera, no paperclip. */
   readonly onFiles?: ((files: File[]) => void) | undefined
-  /** owr-s1-5: the @ slot (web B's MentionPicker button, owr-s1-7). */
+  /** owr-s1-5: the @ slot. owr-s1-7b: absent, the chat panel's own @ button stands there (the host's ChatMentions). */
   readonly mention?: ReactNode
 }
 
@@ -94,6 +98,12 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
   const fileInput = useRef<HTMLInputElement>(null)
   useBoxGrow(boxRef, { body: model.value })
   const voice = useComposerVoice(actions?.onVoice, 'portal') // owr-s1-5 (5.2): the ONE recorder, 120 s
+  // owr-s1-7b (7.2): the panel draws the thread of the chat it shows, so its box names that chat's people.
+  const inPanel = usePanelPlace() !== null
+  const hostChat = useChatMentions()
+  const chat = inPanel ? hostChat : null
+  const mentionBox = useRef<MentionInputHandle>(null)
+  const [listOpen, setListOpen] = useState(false)
 
   if (model.held !== null) {
     return (
@@ -196,6 +206,7 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
       </>
     ) : null
   const mic = actions?.onVoice && showsMic({ body: model.value, hasFiles: attached > 0, voice: true }) ? { label: box('voice.portal.record'), onRecord: voice.start } : null
+  const named = chat ? chatMentionsIn(model.value, chat) : []
 
   return (
     <ComposerRow
@@ -203,11 +214,29 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
       chips={chips}
       plus={plus ?? clip}
       camera={onFiles ? <CameraButton canUpload onFiles={(files) => onFiles(photosOnly(files))} label={box('photo.portal')} /> : null}
-      mention={actions?.mention}
+      mention={
+        actions?.mention ??
+        (chat ? chat.button({ pressed: listOpen || named.length > 0, onPress: () => (listOpen ? mentionBox.current?.closeMention() : mentionBox.current?.startMention()) }) : null)
+      }
       mic={mic}
       recording={voice.bar}
       box={{
-        input: (
+        input: chat ? (
+          <MentionInput
+            ref={mentionBox}
+            className="fw-rt-cx-text"
+            rows={1}
+            value={model.value}
+            onChange={(value) => actions?.onChange?.(value)}
+            people={[]}
+            mode="chat"
+            chat={chat}
+            onListOpen={setListOpen}
+            label={words('box')}
+            placeholder={box('placeholder')}
+            onKeyDown={onKeyDown}
+          />
+        ) : (
           <div className="fw-rtm">
             <Textarea
               className="fw-rt-cx-text"
@@ -232,6 +261,8 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
             </p>
           ) : null}
           {voice.failed ? <p className="fw-rt-cx-line">{box('voice.portal.failed')}</p> : null}
+          {/* owr-s1-7b: "You mention:" — a chip per person the text names, × takes the @name out of the text. */}
+          {chat && named.length > 0 ? chat.chips({ people: named, onDrop: (person) => actions?.onChange?.(withoutMention(model.value, person.name)) }) : null}
         </>
       }
       announce={announce}

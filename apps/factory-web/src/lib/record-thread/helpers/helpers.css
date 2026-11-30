@@ -2,6 +2,10 @@
 
 .fw-rtm { position: relative; display: flex; flex-direction: column; gap: var(--nds-space-4); }
 .fw-rtm-list { position: absolute; z-index: 30; left: var(--nds-space-8); right: var(--nds-space-8); bottom: calc(100% - var(--nds-space-8)); margin: 0; padding: var(--nds-space-4); list-style: none; max-height: 248px; overflow-y: auto; background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); box-shadow: var(--nds-shadow-menu); }
+/* owr-s1-7b: the chat's @ list (prototype v2.css:795-800): a menu card over the box, at most 220 px, its people then the lock note. */
+.fw-rtm-list.is-chat { display: flex; flex-direction: column; gap: var(--nds-space-4); max-height: 220px; }
+.fw-rtm-options { margin: 0; padding: 0; list-style: none; }
+.fw-rtm-option.is-chat { min-height: 40px; }
 .fw-rtm-option { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 32px; padding: var(--nds-space-4) var(--nds-space-8); border-radius: var(--nds-radius-sm); color: var(--nds-text); cursor: pointer; font-size: var(--nds-font-size-base); }
 .fw-rtm-option.is-active { background: var(--nds-surface-hover); outline: 2px solid var(--nds-text); outline-offset: -2px; }
 .fw-rtm-option.is-held { cursor: not-allowed; color: var(--nds-text-muted); }

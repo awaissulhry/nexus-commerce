@@ -833,3 +833,52 @@ describe('owr-s1-5 — camera · paperclip · @ · the box · mic (Send while ty
     expect(container).toContain("if (audience === 'PARTNER') await postPortalReplyKeyed(api, key, { body: '', attachments: [file.id] }, newIdempotencyKey())")
   })
 })
+
+// ---- owr-s1-7b (7.2): in the chat panel, for THIS chat, a message the customer reads names the chat's people; office notes keep theirs ---
+import { PanelPlaceContext, type PanelPlace } from '../head/panel-place'
+import { ChatMentionContext, type ChatMentions } from '../helpers/view/MentionInput'
+
+describe('owr-s1-7b: the office composer in the chat panel — shared messages to the chat’s people, notes as today', () => {
+  const place: PanelPlace = { door: 'office', title: 'SO-2026-0101', sub: null, picture: null, onBack: () => undefined, onClose: null, onInfo: null, onPerson: null, onFind: null, openHref: null, narrow: false }
+  const chat: ChatMentions = {
+    chat: { recordType: 'SalesOrder', recordId: 'o1' },
+    people: [{ id: 'c1', name: 'Lia Modello' }, { id: 'u2', name: 'Sam Sales' }],
+    button: ({ pressed }) => createElement('b', { 'data-pressed': String(pressed) }, 'AT-BUTTON'),
+    option: (person) => createElement('i', null, `ROW:${person.name}`),
+    listLabel: 'People of this chat',
+    empty: createElement('i', null, 'EMPTY'),
+    foot: createElement('i', null, 'FOOT'),
+    chips: ({ people }) => createElement('i', null, `CHIPS:${people.map((person) => person.name).join(',')}`),
+  }
+  const IN_CHAT: ComposerContext = { ...ORDER, recordId: 'o1', portal: true }
+  const drawn = (context: ComposerContext, value: ComposerDraft, inPanel = true) => {
+    const node = createElement(ChatMentionContext.Provider, { value: chat }, createElement(Composer, { context, draft: value, onDraft: () => undefined, onSend: () => undefined }))
+    return render(inPanel ? createElement(PanelPlaceContext.Provider, { value: place }, node) : node)
+  }
+  it('in the portal mode of THIS chat: the @ button, "@" opens the chat’s people (the customer’s too), the note at the end', () => {
+    const html = drawn(IN_CHAT, draft({ mode: 'portal', body: 'Hi @' }))
+    expect(html).toContain('AT-BUTTON')
+    expect(html).toContain('ROW:Lia Modello')
+    expect(html).toContain('ROW:Sam Sales')
+    expect(html).toContain('FOOT')
+    expect(drawn(IN_CHAT, draft({ mode: 'portal', body: '' }))).toContain('<b data-pressed="false">AT-BUTTON</b>')
+  })
+  it('a person named: the button pressed, "You mention:" chips under the box', () => {
+    const html = drawn(IN_CHAT, draft({ mode: 'portal', body: 'Hi @Lia Modello ' }))
+    expect(html).toContain('<b data-pressed="true">AT-BUTTON</b>')
+    expect(html).toContain('CHIPS:Lia Modello')
+    // the button presses open / close the list through the box (source pin: the server render runs no effect)
+    expect(readFileSync(new URL('./view/Composer.tsx', import.meta.url), 'utf8')).toContain('onPress: () => (listOpen ? mention.current?.closeMention() : mention.current?.startMention())')
+  })
+  it('an office note keeps today’s mentions (office readers, no chat list); a mail names nobody; outside the panel or another record: today’s box', () => {
+    const note = drawn(IN_CHAT, draft({ mode: 'note', body: 'Hi @' }))
+    expect(note).not.toContain('AT-BUTTON')
+    expect(note).not.toContain('ROW:Lia Modello')
+    const mail = drawn(IN_CHAT, draft({ mode: 'reply', body: 'Hi @' }))
+    expect(mail).not.toContain('AT-BUTTON')
+    expect(mail).not.toContain('fw-rtm-list')
+    expect(drawn(IN_CHAT, draft({ mode: 'portal', body: 'Hi @' }), false)).not.toContain('AT-BUTTON')
+    expect(drawn({ ...IN_CHAT, recordId: 'another' }, draft({ mode: 'portal', body: 'Hi @' }))).not.toContain('AT-BUTTON')
+    expect(drawn({ ...IN_CHAT, recordId: undefined }, draft({ mode: 'portal', body: 'Hi @' }))).not.toContain('AT-BUTTON')
+  })
+})

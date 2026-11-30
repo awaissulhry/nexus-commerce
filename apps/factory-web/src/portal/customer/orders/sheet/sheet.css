@@ -1,8 +1,17 @@
 /* owb-po7 — the orders sheet's own parts: layout only, semantic DS tokens. The picture's camera shows on hover and on focus, always on a
    phone; the drafts bar wraps on a narrow room (no sideways scroll at 375 px). */
-.fw-pos-drafts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); min-width: 0; }
-.fw-pos-draft { display: inline-flex; align-items: center; gap: var(--nds-space-2); max-width: 100%; min-width: 0; }
-.fw-pos-link { color: var(--nds-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16rem; }
+/* owr-s2-3 (walk 35; prototype v2.css .draftsbar / .dchipx, q-portal.css .draftsbar.ask): ONE line in a dashed box on the surface — the
+   file mark, "n drafts of a new order", each draft a small pill (its name opens it, its bin inside), "Not sent…" at the right; the
+   delete question in the same box, the warning's colours. */
+.fw-pos-drafts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border: 1px dashed var(--nds-border-strong); border-radius: var(--nds-radius-lg); background: var(--nds-surface); min-width: 0; }
+.fw-pos-drafts > svg { flex: none; color: var(--nds-text-2); }
+.fw-pos-drafts.is-ask { border-style: solid; border-color: var(--nds-warning-border); background: var(--nds-warning-soft); }
+.fw-pos-drafts.is-ask > svg { color: var(--nds-warning-text); }
+.fw-pos-drafts-q { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.fw-pos-draft { display: inline-flex; align-items: center; gap: var(--nds-space-4); max-width: 240px; min-width: 0; height: 28px; padding: 0 var(--nds-space-2) 0 var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); }
+.fw-pos-draft .nds-btn { height: 24px; min-height: 24px; }
+.fw-pos-link { min-width: 0; color: var(--nds-primary); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-pos-link:hover { text-decoration: underline; }
 .fw-pos-grow { flex: 1 1 auto; }
 .fw-pos-quiet { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .fw-pos-acts { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-6); }

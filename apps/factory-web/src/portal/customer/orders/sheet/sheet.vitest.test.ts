@@ -204,7 +204,9 @@ describe('owb-po7b (po7.1): the portal page mounts S2\u2019s ONE sheet part, kin
 
   it('the page draws OrdersSheet with kind "portal", the portal columns and its pictures by record (requests under requestIds)', () => {
     const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
-    expect(page).toMatch(/<OrdersSheet\n\s+kind="portal"\n\s+orders=\{sheetOrders\}\n\s+columns=\{PORTAL_SHEET_COLUMNS\}/)
+    // owr-s2-3 (P12, pin moved): the columns are the ones the person picked in Customise (every portal column by default)
+    expect(page).toMatch(/<OrdersSheet\n\s+kind="portal"\n\s+orders=\{sheetOrders\}\n\s+columns=\{sheetColumns\}/)
+    expect(page).toContain('useState<readonly SheetColumnId[]>(PORTAL_SHEET_COLUMNS)')
     expect(page).toMatch(/sourceOf: \(record\) => \(record\.kind === 'REQUEST' \? 'customerRequest' : 'customerOrder'\)/)
     expect(page).toContain('{sheetMode ? sheet : list}')
     expect(PORTAL_SHEET_COLUMNS).toEqual(['what', 'wanted', 'promised', 'where', 'news', 'material', 'sizes', 'pieces', 'details', 'act'])
@@ -385,9 +387,103 @@ describe('owb-po-f4b — the Sheet lists the requests written like an e-mail (th
   it('every door of such a row opens the request\u2019s page; typing refuses; its picture is never read', () => {
     const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
     expect(page).toMatch(/if \(isInquiryKey\(key\)\) \{\s*router\.push\(requestHref\(frame\.prefix, inquiryIdOfKey\(key\)\)\)\s*return\s*\}/)
-    expect(page).toContain("if (!order) return { kind: 'REFUSED', words: ts('ordersSheet.typeDraftOnly') }")
+    // owr-s2-3 (pin moved): a row that is neither an order (an ask) nor a draft refuses in the page's words
+    expect(page).toContain("if (!order) return refused('ordersSheet.typeDraftOnly')")
     expect(page).toContain('const asked = ids.filter((id) => !isInquiryKey(id))')
     expect(page).toContain('<SheetPicturesProvider value={{ read: sheetPictures,')
   })
 })
 // ── end owb-po-f4b
+
+// ── owr-s2-3 (the ONE sheet, the portal door; prototype sheet.js newsChips, sheetCell `askable`, :91-92, :165; portal.js draftsBar) ─────
+describe('owr-s2-3 — the portal door of the ONE sheet', () => {
+  const t = createTranslator('en', CATALOGUE.en['portal-ordering'] ?? {})
+  const ctx = { locale: 'en' as const, t, ownColumns: [], mayAsk: true, mayOrder: true }
+  const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
+
+  it('P15: "1 new", then "Remake of …" (violet, a door to that order), then "Designer helps" (pink, the chat), then what waits', () => {
+    const order = sheetOrderOf(row('ORDER', { remakeOf: { id: 'old-1', yourNumber: { seq: 13, words: { it: 'Il vostro ordine 13', en: 'Your order 13' } } }, designerHelps: true, waits: [{ kind: 'LATE', count: null }, { kind: 'NEW_MESSAGES', count: 1 }] }), ctx)
+    expect(order.chips.map((chip) => [chip.words, chip.hue ?? chip.tone, chip.door?.target ?? null])).toEqual([
+      ['1 new', 'info', 'chat:order-1'],
+      ['Remake of Your order 13', 'violet', 'remake:order-1'],
+      ['Designer helps', 'pink', 'chat:order-1'],
+      ['Late', 'danger', 'open:order-1'],
+    ])
+    expect(sheetOrderOf(row('ORDER'), ctx).chips.map((chip) => chip.words)).toEqual(['1 new']) // an older answer: as before
+    expect(page).toContain("else if (act === 'remake' && row.remakeOf) router.push(recordHref(frame.prefix, row.remakeOf.id))")
+  })
+
+  it('P14: a confirmed order\'s lines carry their open asks ("⌛ to"), its cells are asked (ASK), its "x" asks the factory to cancel', () => {
+    const asks = [{ askId: 'a-1', column: 'sizes', from: '2 × 50', to: '50 × 3', countered: false, by: { who: 'YOU', name: null } }, { askId: 'a-2', column: 'SOMETHING', from: 'x', to: 'y' }]
+    const order = sheetOrderOf(row('ORDER', { lines: [{ id: 'l-1', seq: 1, model: { kind: 'OWN', words: 'Alpha race suit', garmentType: null }, material: null, sizes: '2 × 50', pieces: 2, ownValues: {}, asks }] }), ctx)
+    expect(order.lines[0]!.asks).toEqual([{ requestId: 'a-1', column: 'sizes', from: '2 × 50', to: '50 × 3' }])
+    expect(order.may).toMatchObject({ editLines: 'ASK', askCancel: true, withdraw: false })
+    expect(sheetOrderOf(row('ORDER'), { ...ctx, mayAsk: false }).may).toMatchObject({ editLines: null, askCancel: false })
+    expect(sheetOrderOf(row('ORDER', { life: 'SHIPPED', status: 'SHIPPED' }), ctx).may).toMatchObject({ editLines: null, askCancel: false })
+    // the page: a typed Sizes / Pieces cell of an order is ONE change ask (cells of line · size · pieces); the "x" opens the Ask at Cancel
+    expect(page).toContain("await askRequest(api, orderId, { kind: 'CHANGE', cells: cells.map((cell) => ({ lineId, size: cell.size, quantity: cell.quantity })) }, newIdempotencyKey())")
+    expect(page).toContain("return { kind: 'ASKED' }")
+    expect(page).toContain("else if (act === 'askCancel' && href) router.push(`${href}?ask=CANCEL`)")
+    expect(page).toContain("mayAsk: frame.me.permissions.includes('portal.salesOrders.ask') && !frame.me.preview")
+  })
+
+  it('P5: a sent order\'s "x" withdraws it after a question (today\'s Withdraw, kept); a draft has no "x" — its bin deletes it after a question', () => {
+    const sent = sheetOrderOf(row('REQUEST'), ctx)
+    expect(sent.may).toMatchObject({ withdraw: true, editLines: null })
+    expect(sheetOrderOf(row('REQUEST'), { ...ctx, mayOrder: false }).may.withdraw).toBe(false)
+    expect(sheetOrderOf(row('DRAFT'), ctx).may).toMatchObject({ withdraw: false, deleteDraft: true })
+    expect(page).toContain("else if (act === 'withdraw') setAskWithdraw(row.id)")
+    expect(page).toContain('await withdrawSent(api, id, record.request.version, newIdempotencyKey())')
+    const api = readFileSync(new URL('../../neworder/api.ts', import.meta.url), 'utf8')
+    expect(api).toContain("api.post(`${path(id)}/withdraw`, { body: { version }, schema: recordSchema, idempotencyKey })")
+    expect(page).toContain("title={ts('ordersSheet.withdrawOne', {")
+    expect(t('ordersSheet.withdrawOne', { title: 'X' })).toBe('Withdraw “X”? The factory does not have it any more. It is kept under “Withdrawn”.')
+  })
+
+  it('P8: a Draft or Sent order draws its department bar too (every step to come)', () => {
+    const draft = sheetOrderOf(row('DRAFT', { departments: [{ no: 1, state: 'TO_COME' }, { no: 2, state: 'TO_COME' }] }), ctx)
+    expect(draft.departments).toEqual([{ no: 1, state: 'later' }, { no: 2, state: 'later' }])
+    expect(sheetOrderOf(row('DRAFT', { departments: null }), ctx).departments).toEqual([])
+  })
+
+  it('P13: a draft\'s catalogue line takes its sizes (one size: its pieces); a line in the customer\'s words its words, material, sizes, pieces', () => {
+    expect(page).toContain('await changeLine(api, order.id, lineId, { version, sizes }, newIdempotencyKey())')
+    expect(page).toContain("if (catalogue.sizes.length !== 1) return refused('ordersSheet.askSizesInstead')")
+    expect(page).toContain("else if (commit.column === 'material') await changeCustomLine(api, order.id, line.id, { version, colourText: value === '' ? null : value }, newIdempotencyKey())")
+    expect(page).toContain('await changeCustomLine(api, order.id, line.id, { version, sizes }, newIdempotencyKey())')
+  })
+
+  it('P12: the toolbar after "Autosave on" — + New row (the "New order" row takes the cursor) · Customise (the ONE window, this browser) · Export', () => {
+    expect(page).toContain('onClick={() => setNewRowFocus((count) => count + 1)}')
+    expect(page).toContain('newRowFocus={newRowFocus}')
+    expect(page).toContain('<PreferencesModal')
+    expect(page).toContain('pickSheetColumns(pickedOfPreferences(next, PORTAL_SHEET_COLUMNS))')
+    expect(page).toContain('window.localStorage.setItem(PORTAL_COLUMNS_KEY, JSON.stringify(next))')
+    expect(page.indexOf("tsheet('office.newRow')")).toBeLessThan(page.indexOf("tsheet('office.customise.open')"))
+    expect(page.indexOf("tsheet('office.customise.open')")).toBeLessThan(page.lastIndexOf("{ts('ordersSheet.export')}"))
+  })
+
+  it('walk 33: the bulk acts count the drafts picked ("Send the drafts · 2…", "Delete the drafts · 2"); the review window has the note and the pictures', () => {
+    expect(page).toContain("{ id: 'send', words: ts('ordersSheet.sendDrafts'), icon: 'send', primary: true, ellipsis: true, countOf:")
+    expect(page).toContain("countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.delete ?? false).length")
+    expect(page).toContain("noteDoor: true")
+    expect(page).toContain("pictures: { read: sheetPictures, source: 'customerRequest' }")
+    expect(page).toContain('const note = joinedNoteOf(draft.note, review.note)')
+  })
+
+  it('walk 35: the drafts bar is ONE line in a dashed box, each draft a small pill with its bin; the question takes the bar\'s place', () => {
+    const css = readFileSync(new URL('./sheet.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-pos-drafts \{[^}]*border: 1px dashed var\(--nds-border-strong\);/)
+    expect(css).toMatch(/\.fw-pos-draft \{[^}]*border-radius: var\(--nds-radius-pill\);/)
+    expect(css).toMatch(/\.fw-pos-drafts\.is-ask \{[^}]*background: var\(--nds-warning-soft\);/)
+    const parts = readFileSync(new URL('./view/SheetParts.tsx', import.meta.url), 'utf8')
+    expect(parts).toContain('<div className="fw-pos-drafts is-ask" role="group"')
+  })
+
+  it('every new word in English and Italian', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const words = createTranslator(locale, CATALOGUE[locale]['portal-ordering'] ?? {})
+      for (const key of ['remakeOf', 'remakeOfTip', 'designerHelps', 'designerHelpsTip', 'withdraw', 'withdrawOne', 'withdrawnOne', 'askInWindow', 'typeSizes', 'askSizesInstead', 'sendDrafts']) expect(words(`ordersSheet.${key}`, { number: 'N', title: 'T' }), `${locale} ${key}`).not.toBe(`ordersSheet.${key}`)
+    }
+  })
+})

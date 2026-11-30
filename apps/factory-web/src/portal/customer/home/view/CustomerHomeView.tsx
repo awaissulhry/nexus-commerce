@@ -38,9 +38,9 @@ export interface CustomerHomeViewModel {
   work: { readonly state: Async; readonly items: readonly WorkCard[]; readonly newOrderHref: string | null } | null
   /**
    * Waiting for you: the rows (what the orders need, then the task list) and how many wait. `error`: a read failed (rows kept).
-   * owb-po-lm1b: `allHref` — "All waiting" in the card's head, the Waiting for you page; null or absent: no door (not built, no right).
+   * owr-s2-3 (P5; prototype portal.js:40): no "All waiting" door in the card's head (the Waiting for you page stays in the menu).
    */
-  waiting: { readonly state: Async; readonly items: readonly WaitingRow<TaskRowState>[]; readonly count: number; readonly allHref?: string | null }
+  waiting: { readonly state: Async; readonly items: readonly WaitingRow<TaskRowState>[]; readonly count: number }
   /** The page's batch picture read; none: the placeholder. */
   pictures?: ReadPictures | null
   /** A read takes longer than a second: "Still loading…". */
@@ -254,13 +254,6 @@ function Waiting({ model, pictures, slow, actions }: { model: CustomerHomeViewMo
             <span className="nds-vh">{t('waiting.count', { count: model.count })}</span>
           </Pill>
         )}
-        {model.allHref ? (
-          <span className="fw-pch-end">
-            <Button size="sm" variant="quiet" asChild>
-              <Link href={model.allHref}>{t('waiting.all')}</Link>
-            </Button>
-          </span>
-        ) : null}
       </div>
       {model.state === 'loading' ? (
         <Reading rows={2} height={72} slow={slow} />
