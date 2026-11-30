@@ -3,6 +3,7 @@
     "button": "Chat",
     "hintDocked": "Show or hide the chat beside the record (⌘J)",
     "hintView": "Open the chat (⌘J); Back returns to the same tab",
+    "hintPanel": "Open the chat of this record (⌘J)",
     "back": "Back to the record",
     "buttonNew_one": "Chat · {count} new",
     "buttonNew_other": "Chat · {count} new",

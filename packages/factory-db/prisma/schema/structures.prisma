@@ -14,12 +14,18 @@
 //                           ended (back to the rules, or another by hand), never changed after, never deleted.
 //   OrderLineStructureKept  what one order line took at the order's first print: the structure, the rule, where it came from
 //                           and a snapshot of its steps, teams and people. Append-only.
+//   OrderStructureStep      owr-b-1 (lane owr-, BASE schema wave 1; research R6 B6; prototype rules.js "1 · The route"): one
+//                           step of a structure's OWN route (routeKind OWN): a department and its minutes, in order — as a
+//                           ready-made route's steps (RouteTemplateStep). A structure's route is "as the product says"
+//                           (PRODUCT, the default: v1), a ready-made route (TEMPLATE: routeTemplateId) or its own (OWN: these
+//                           steps). Rewritten with its route (the office replaces the steps).
 //
 // No column on SalesOrder or SalesOrderLine (L9: own tables keep clear of their guards and their partner columns). Every row
 // carries its company; the rows of one order carry the order's company and customer in their references, so a structure, a
 // rule, an order and a line always belong together. Who writes what (ownership/structures.json): the office only
 // (factory_runtime; production.structures.manage for structures, production.structures.rules for rules and one order by hand,
-// apps/factory-api production/structures); nobody deletes a row. The floor and the partner role read none of it: the customer
+// apps/factory-api production/structures); nobody deletes a row but a structure's own route steps (owr-b-1: rewritten with
+// the route). The floor and the partner role read none of it: the customer
 // never reads a structure (the walls of _owb-ss-common).
 
 /// One order structure of a company (owb-ssw, _owb-ss-common L10): the teams that own the work of the orders it is given to,
@@ -48,17 +54,31 @@ model OrderStructure {
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
   createdById   String?   @db.Uuid
+  /// owr-b-1 (lane owr-, BASE schema wave 1; research R6 B6; prototype rules.js "1 · The route"): where the steps of its orders
+  /// come from — PRODUCT, "as the product says" (the line's route, routeOfLine: v1, the default, the database's); TEMPLATE, a
+  /// ready-made route (routeTemplateId, set exactly then); OWN, its own steps (OrderStructureStep). Changed by the office;
+  /// a line keeps what it took at the first print (OrderLineStructureKept's snapshot).
+  routeKind       OrderStructureRouteKind @default(dbgenerated("('PRODUCT'::text)::\"OrderStructureRouteKind\""))
+  /// The ready-made route (TEMPLATE only): one of the structure's company or of the whole factory, OPEN when it is named
+  /// (OrderStructure_route_check; one closed later stays named, the API flags it).
+  routeTemplateId String?   @db.Uuid
 
   company   Company                  @relation("OrderStructureCompany", fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   // The rules that give it, the orders that took it by hand, the lines that kept it.
   rules     OrderStructureRule[]
   overrides OrderStructureOverride[]
   kept      OrderLineStructureKept[]
+  // owr-b-1: its ready-made route (Restrict, not Prisma's SetNull default for an optional relation: that would also clear
+  // tenantId) and its own steps.
+  routeTemplate RouteTemplate?       @relation("OrderStructureRouteTemplate", fields: [tenantId, routeTemplateId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  steps         OrderStructureStep[]
 
   // The target of the rules', overrides' and kept lines' company-safe references.
   @@unique([tenantId, companyId, id])
   // A company's structures (the page).
   @@index([tenantId, companyId])
+  // owr-b-1: the structures that name a ready-made route.
+  @@index([tenantId, routeTemplateId])
 }
 
 /// One rule of a company's list (owb-ssw, _owb-ss-common L10; the form of InspectionTrigger and ApprovalRule: the first that
@@ -186,4 +206,41 @@ enum OrderStructureFrom {
   RULE
   ORDER
   NORMAL
+}
+
+/// owr-b-1 (lane owr-, BASE schema wave 1; research R6 B6): where an order structure's route comes from.
+enum OrderStructureRouteKind {
+  /// "As the product says": the line's own route (routeOfLine), the v1 way and the default.
+  PRODUCT
+  /// A ready-made route (OrderStructure.routeTemplateId).
+  TEMPLATE
+  /// Its own steps (OrderStructureStep).
+  OWN
+}
+
+/// One step of an order structure's own route (owr-b-1 a.3; S3; prototype rules.js "Build the route…"): a department and its
+/// minutes, in order, as a ready-made route's steps (RouteTemplateStep). Only on a structure whose route is OWN when it is
+/// written; a department of the structure's company or of the whole factory, open when newly named (OrderStructureStep_check).
+/// Rewritten with its route (the office replaces the steps: insert, change, remove); the lines that kept the structure keep
+/// their snapshot.
+model OrderStructureStep {
+  id           String   @id @db.Uuid
+  tenantId     String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The structure's company (its reference includes it). Never changes.
+  companyId    String   @db.Uuid
+  structureId  String   @db.Uuid
+  /// Its place in the route, 1 or more, unique per structure.
+  seq          Int
+  departmentId String   @db.Uuid
+  /// Minutes per piece, 0 to 10000; null: not typed.
+  minutes      Decimal? @db.Decimal(10, 3)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  createdById  String?  @db.Uuid
+
+  structure  OrderStructure @relation(fields: [tenantId, companyId, structureId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  department Department     @relation("OrderStructureStepDepartment", fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, structureId, seq])
+  @@index([tenantId, departmentId])
 }

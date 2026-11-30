@@ -17,7 +17,8 @@
     "hide": "Nascondi",
     "changeSent": "La vostra richiesta di modifica è stata inviata. Rispondiamo qui e via e-mail.",
     "cancelSent": "La vostra richiesta di annullamento è stata inviata. Rispondiamo qui e via e-mail.",
-    "withdrawn": "La vostra richiesta è stata ritirata."
+    "withdrawn": "La vostra richiesta è stata ritirata.",
+    "claimSent": "Inviato: la fabbrica lo ha. Vi risponde qui e nella chat dell'ordine."
   },
   "noAccess": {
     "title": "Questa pagina non fa parte del vostro accesso",
@@ -242,7 +243,7 @@
     "bannerNoAccess": "Abbiamo rivisto questo ordine e aspettiamo la vostra conferma.",
     "askColleague": "La conferma un collega autorizzato ad approvare: chiedete al vostro amministratore.",
     "failed": "Non è stato possibile leggere l’ordine rivisto",
-    "review": "Controlla e conferma",
+    "review": "Accettate il nuovo ordine",
     "whatChanged_one": "Cosa cambia (1 modifica)",
     "whatChanged_other": "Cosa cambia ({count} modifiche)",
     "title": "Riconferma l’ordine, versione {version}",
@@ -292,7 +293,7 @@
     "count_other": "{count} righe · {pieces} pezzi",
     "col": {
       "line": "Riga",
-      "style": "Modello",
+      "style": "Prodotto",
       "colour": "Variante colore",
       "pieces": "Pezzi",
       "open": "Aperti",
@@ -406,7 +407,7 @@
       "colourSizes": "La variante colore che avete scelto non è prodotta in tutte le taglie che tenete: portate quelle taglie a 0 o scegliete un'altra variante."
     },
     "colourway": "Variante colore",
-    "colourwayHint": "Un'altra variante colore di questo modello: vi produciamo le taglie che indicate.",
+    "colourwayHint": "Un'altra variante colore di questo prodotto: vi produciamo le taglie che indicate.",
     "colourwayKeep": "Tenete {colour}",
     "colourwayChanged": "Variante colore cambiata"
   },
@@ -556,7 +557,6 @@
       "title": "Qualità e foto",
       "label": "Qualità di questo ordine",
       "failed": "Impossibile caricare la qualità di questo ordine",
-      "none": "Su questo ordine il controllo qualità non ha ancora verificato nulla.",
       "released": {
         "title": "Rilasciati dal controllo qualità",
         "label": "Capi rilasciati dal controllo qualità, per riga",
@@ -610,8 +610,6 @@
       },
       "photos": {
         "title": "Foto",
-        "sharedOn": "Condivisa il {date}",
-        "view": "Aprite",
         "count": "{n} di {count}",
         "previous": "Foto precedente",
         "next": "Foto successiva",
@@ -641,7 +639,7 @@
     "waitingNoDay": "La vostra richiesta attende la nostra risposta.",
     "counter": "Vi proponiamo un'alternativa: rispondete in Cosa vi aspetta",
     "colourNote": "Per cambiare un colore scriveteci nella conversazione dell'ordine.",
-    "colourPick": "Un colore: scegliete un'altra variante colore del modello, riga per riga, nella modifica.",
+    "colourPick": "Un colore: scegliete un'altra variante colore del prodotto, riga per riga, nella modifica.",
     "sent": "La vostra richiesta è stata inviata. Rispondiamo qui e via e-mail.",
     "kind": {
       "CHANGE": {
@@ -675,6 +673,10 @@
       "DESIGN": {
         "title": "Modifica del design",
         "hint": "Diteci cosa cambiare nel design di alcune righe, con file se aiutano. Decidiamo noi e vi rispondiamo."
+      },
+      "PROBLEM": {
+        "title": "Segnalate un problema",
+        "hint": "Qualcosa non va con questo ordine. Vi rispondiamo nella sua chat."
       }
     },
     "verdict": {
@@ -842,8 +844,7 @@
     }
   },
   "reported": {
-    "label": "I problemi che avete segnalato su questo ordine",
-    "report": "Segnalate un problema"
+    "label": "I problemi che avete segnalato su questo ordine"
   },
   "priceCheck": {
     "title": "Verifica prezzi",
@@ -944,7 +945,9 @@
       "steps": "Le fasi del vostro ordine",
       "info": "I reparti del vostro ordine, un colore ciascuno. Vedete dove si trova ogni pezzo.",
       "infoStatus": "Lo stato del vostro ordine, fase per fase.",
-      "partly": "Spedito · {shipped} di {total}"
+      "partly": "Spedito · {shipped} di {total}",
+      "inWork_one": "{count} capo in lavorazione, {ready} pronti.",
+      "inWork_other": "{count} capi in lavorazione, {ready} pronti."
     },
     "next": {
       "title": "Prossimo passo",
@@ -998,7 +1001,12 @@
       "none": "Ancora nessuna immagine",
       "noneHint": "Un'immagine del disegno: un'immagine o un PDF. Può arrivare dopo.",
       "attach": "Allegate un'immagine",
-      "strip": "Le immagini delle righe"
+      "strip": "Le immagini delle righe",
+      "a4": "Pagina A4 · fronte e retro su una pagina",
+      "front": "Fronte",
+      "back": "Retro",
+      "frontOf": "{line}: il fronte",
+      "backOf": "{line}: il retro"
     },
     "progress": {
       "title": "Avanzamento per riga",
@@ -1021,7 +1029,13 @@
       "onFactory": "In attesa della fabbrica",
       "answered": "Con risposta",
       "approval": "{what} aspetta la vostra risposta",
-      "design": "Il disegno aspetta la vostra approvazione"
+      "design": "Il disegno aspetta la vostra approvazione",
+      "waiting": "In attesa",
+      "waitingInfo": "Cosa aspetta voi, e cosa aspetta la fabbrica.",
+      "waitYou_one": "{count} cosa aspetta voi.",
+      "waitYou_other": "{count} cose aspettano voi.",
+      "waitNoneYou": "Niente aspetta voi.",
+      "waitFactory": "La fabbrica lavora al resto."
     },
     "dates": {
       "title": "Prossime date",
@@ -1047,18 +1061,26 @@
       "noPrices": "I prezzi non fanno parte del vostro accesso."
     },
     "quality": {
-      "info": "Foto e controlli che la fabbrica condivide con voi per questo ordine."
+      "info": "Foto e controlli che la fabbrica condivide con voi per questo ordine.",
+      "noPhoto": "Ancora nessuna foto. La fabbrica manda le foto qui.",
+      "more": "Altro sulla qualità",
+      "open": "Aprite la foto {name} del {date}"
     },
     "help": {
       "title": "Vi serve aiuto con la grafica?",
       "line": "Il nostro designer prepara il rendering con voi, nella chat.",
-      "ask": "Chiedete al designer della fabbrica"
+      "ask": "Chiedete al designer della fabbrica",
+      "helps": "Il designer della fabbrica vi aiuta con la grafica.",
+      "helpsLine": "Scrivete nella chat di questo ordine.",
+      "chat": "Chat"
     },
     "notice": {
       "changed": "La fabbrica ha cambiato il vostro ordine.",
       "design": "Il designer aspetta la vostra approvazione del disegno.",
       "designLine": "Il lavoro va avanti. La vostra approvazione lo rende sicuro.",
-      "lookDesign": "Guardate il disegno"
+      "lookDesign": "Guardate il disegno",
+      "accept": "Accettate il nuovo ordine, per favore.",
+      "seeLines": "Vedete le righe"
     },
     "charges": {
       "title": "Costi extra",
@@ -1089,6 +1111,14 @@
       "quality": "Controllo qualità",
       "packed": "Imballato",
       "shipped": "Spedito"
+    },
+    "written": {
+      "title": "L'ordine come è stato scritto",
+      "info": "Cosa avete scritto quando avete inviato l'ordine: il testo, le righe con le vostre parole e i file.",
+      "lines": "Le righe con le vostre parole",
+      "line": "Riga {seq}",
+      "files": "I file che avete inviato",
+      "remakeTip": "Aprite l'ordine di cui è un rifacimento"
     }
   }
 }

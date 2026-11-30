@@ -16,6 +16,25 @@ const category = z.enum(STRUCTURE_CATEGORIES)
 /** A note: blank is none. */
 const noteIn = z.string().trim().max(STRUCTURE_LIMITS.note)
 
+// ---- owr-s3-4 step 4 (R6 B6; design rules.js "1 · The route"): where a structure's steps come from ----------------------------------
+const ROUTE_KINDS = ['PRODUCT', 'TEMPLATE', 'OWN'] as const
+/** Minutes per piece: 0 to 10000 with up to three decimals, as a plain decimal string. */
+const minutesIn = z.string().regex(/^\d{1,5}(\.\d{1,3})?$/, 'Expected minutes such as 12 or 12.5.').refine((value) => Number(value) <= 10_000, 'At most 10000 minutes.')
+/** "1 · The route": As the product says · a ready-made route · Its own route (its steps in order: a department and its minutes). */
+export const structureRouteIn = z.discriminatedUnion('kind', [
+  input({ kind: z.literal('PRODUCT') }),
+  input({ kind: z.literal('TEMPLATE'), templateId: id() }),
+  input({ kind: z.literal('OWN'), steps: z.array(input({ departmentId: id(), minutes: minutesIn.nullable().optional() })).min(1).max(40) }),
+])
+const structureRouteOut = output({
+  kind: z.enum(ROUTE_KINDS),
+  /** The ready-made route (TEMPLATE), or null; `closed`: closed since it was named (it stays named; the screen says so). */
+  template: output({ id: id(), name: z.string(), closed: z.boolean() }).nullable(),
+  /** The steps it has now (the ready-made route's or its own), in order; none: "As the product says". */
+  steps: z.array(output({ seq: z.number().int(), departmentId: id(), minutes: z.string().nullable() })),
+})
+// ---- end owr-s3-4 ----------------------------------------------------------------------------------------------------------------
+
 export const structureRowOut = output({
   id: id(),
   name: z.string(),
@@ -28,6 +47,8 @@ export const structureRowOut = output({
   usedByRules: z.number().int(),
   /** The open orders not printed yet a line of which follows it now (count, and the first 5) — the list's only (owb-ss-lm4b). */
   openOrders: output({ count: z.number().int(), orders: z.array(output({ id: id(), number: z.string() })) }).optional(),
+  /** owr-s3-4 (R6 B6): "1 · The route". */
+  route: structureRouteOut.optional(),
   version: z.number().int(),
 })
 
@@ -101,6 +122,7 @@ export const createStructureContract = defineContract({
     teamIds: z.array(id()).max(STRUCTURE_LIMITS.teams),
     peopleUserIds: z.array(id()).max(STRUCTURE_LIMITS.people),
     note: noteIn.optional(),
+    route: structureRouteIn.optional(), // owr-s3-4
   }),
   response: { 200: structureRowOut, 201: structureRowOut },
 })
@@ -113,6 +135,7 @@ export const updateStructureContract = defineContract({
     teamIds: z.array(id()).max(STRUCTURE_LIMITS.teams).optional(),
     peopleUserIds: z.array(id()).max(STRUCTURE_LIMITS.people).optional(),
     note: noteIn.nullable().optional(),
+    route: structureRouteIn.optional(), // owr-s3-4
   }),
   response: { 200: structureRowOut },
 })
@@ -220,4 +243,28 @@ export const endOrderStructureContract = defineContract({ params: orderParams, r
 export const customerRulesContract = defineContract({
   params: input({ partyId: id() }),
   response: { 200: output({ rules: z.array(ruleRowOut), may: output({ write: z.boolean() }) }) },
+})
+
+// ---- owr-s3-4 step 5 (G5, walk 122): "what the new rule does now" (W2's shape, shared-asks 02:32 c) ----------------------------
+const structureSide = output({ structureId: id().nullable(), name: z.string().nullable() })
+export const rulePreviewContract = defineContract({
+  querystring: input({
+    /** The rule being changed (its place is kept); none: a NEW rule, placed where it would be made (rulePlace). */
+    ruleId: id().optional(),
+    /** None: any customer. */
+    partyId: id().optional(),
+    /** None: any category. */
+    category: z.enum(STRUCTURE_CATEGORIES).optional(),
+    structureId: id(),
+  }),
+  response: {
+    200: output({
+      /** The open orders not started yet that the rule would give their structure: orders, lines, the first orders named. */
+      fits: output({ count: z.number().int(), lines: z.number().int(), orders: z.array(output({ id: id(), number: z.string() })) }),
+      /** Each line whose structure CHANGES (from → to; structureId and name null: the normal way), the first ones. */
+      changes: z.array(output({ orderId: id(), orderNumber: z.string(), lineId: id(), label: z.string(), from: structureSide, to: structureSide })),
+      /** Where the rule would stand on the list (1 first). */
+      place: z.number().int(),
+    }),
+  },
 })

@@ -771,6 +771,8 @@ model SalesOrder {
   structureOverrides  OrderStructureOverride[] @relation("OrderStructureOverrideOrder")
   structuresKept      OrderLineStructureKept[] @relation("OrderLineStructureKeptOrder")
   scanCodePlacements  ScanCodePlacement[]      @relation("ScanCodePlacementOrder")
+  // owr-s3-6: the scan code's places on its lines' measurement pages.
+  measurementPagePlacements MeasurementPagePlacement[] @relation("MeasurementPagePlacementOrder")
   // owb-pd2w (S4 schema wave "routes"): the route choices of its lines (product.prisma SalesOrderLineRoute). No column of its
   // own (S4 settle 2).
   lineRoutes          SalesOrderLineRoute[]    @relation("SalesOrderLineRouteOrder")
@@ -849,6 +851,18 @@ model SalesOrderLine {
   /// @grain price
   /// @internal
   priceSteps           Json?
+  // ── owr-b-1 (lane owr- "the order workflow, the rest", BASE wave 1; R3 § 3 B, agreed-prices.prisma): which price the line took.
+  /// Where unitPrice came from: AGREED (the customer's agreed price, S4's agreedOrListPrice) or HAND (typed by a factory
+  /// price holder: "by hand" / "special"); null: priced before agreed prices (every line before this wave). Partner-readable
+  /// (the portal's "agreed" / "by hand" tag). Changes while the line may change (the line guard, unchanged).
+  /// @not-money where the price came from, not a price
+  priceSource          LinePriceSource?
+  /// The agreed unit price of the line (above 0): the price taken with AGREED, kept beside a HAND price so "Back to the
+  /// agreed price" works; null without a source (or HAND with no agreed price). The CHECK
+  /// "SalesOrderLine_price_source_check" of …_owr_book_prices_guards holds the pair.
+  /// @grain price
+  agreedUnitPrice      Decimal?      @db.Decimal(18, 6)
+  // ── end owr-b-1
   /// @grain price
   netAmount            Int
   vatRatePct           Decimal       @db.Decimal(5, 2)
@@ -939,6 +953,8 @@ model SalesOrderLine {
   // of the scan code on its design pages. No column of its own (L9).
   structureKept      OrderLineStructureKept[] @relation("OrderLineStructureKeptLine")
   scanCodePlacements ScanCodePlacement[]      @relation("ScanCodePlacementLine")
+  // owr-s3-6: the scan code's place on its measurement page.
+  measurementPagePlacements MeasurementPagePlacement[] @relation("MeasurementPagePlacementLine")
   // owb-pd2w (S4 schema wave "routes"): its route choice (product.prisma SalesOrderLineRoute; one row at most: its unique
   // key). No column of its own (S4 settle 2).
   routes             SalesOrderLineRoute[]    @relation("SalesOrderLineRouteLine")

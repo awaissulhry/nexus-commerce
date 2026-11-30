@@ -1,0 +1,69 @@
+// The tech pack's own rows (lane owr- "the order workflow, the rest", BASE schema wave 1, owr-b-1 DB-A; LF2 plan.md § 1 group 1
+// "Tech pack"; research R4 § 1; design order-workflow-2026-11-25 round 38, prototype techpack.js "Logos and artwork"): a product's
+// logos and artwork — what, where on the garment, how big, how it is put on, its colour reference, its file. The rest of the
+// tech pack is a view of the product's revision (apps/factory-api's tech pack reads and its PDF versions, B-W2b-230/243):
+// nothing else is typed twice.
+//
+//   StyleArtwork  one logo row of a style (a letter A, B … marks its place on the picture, in the order of the rows not taken
+//                 out): it changes at any time, also on a released revision (the design: "the tech pack's own"); never deleted
+//                 — taken out (and kept), and put back. At most 12 rows in per style (StyleArtwork_guard).
+//
+// Who writes what (ownership/techpack.json): the office only (factory_runtime; the API: the owner and the designer, R4 § 1); the
+// floor and the partner role read none of it (the customer reads only the Customer PDFs of its own design). No money column
+// (the design: no price and no cost for any reader).
+
+/// One logo or artwork row of a style (owr-b-1 a.3; S4; prototype techpack.js techLogoWin): what (1 to 60 characters), where
+/// (the design's place key on the garment: chestL, sleeveR, backT …), the width and height in millimetres (1 to 2000 each), how
+/// it is put on, the colour reference (1 to 40 characters: "Pantone 186 C") and the artwork's file. A row with no place or no
+/// size is a gap the tab shows ("Not complete"), not refused. Taken out: when and by whom, both or neither ("Put back" clears
+/// both). Office only; never deleted.
+model StyleArtwork {
+  id              String              @id @db.Uuid
+  tenantId        String              @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  styleId         String              @db.Uuid
+  /// The revision it belongs to (one of the style's); null: the style's, whatever the revision (the design's rows are the
+  /// product's). Never changes.
+  revisionId      String?             @db.Uuid
+  /// Its place among the style's rows, from 0 (ties: the oldest first): the letters A, B … follow the order of the rows in.
+  seq             Int                 @default(0)
+  /// What it is ("Sponsor logo"): 1 to 60 characters, no space at either end; null: no name yet.
+  name            String?
+  /// Where on the garment: a place key of the design (1 to 20 letters, a lower-case letter first: chestL, chestR, chestC,
+  /// collar, sleeveL, sleeveR, legL, legR, backT, backC, seat, handL, handR, cuffL, cuffR, face, under …); left and right are the
+  /// wearer's; null: no place yet.
+  place           String?
+  /// The size in millimetres, 1 to 2000 each; null: not typed yet.
+  widthMm         Int?
+  heightMm        Int?
+  /// How it is put on: PRINT (the design's default), PATCH or EMBROIDERY.
+  method          StyleArtworkMethod  @default(PRINT)
+  /// The colour reference, 1 to 40 characters ("Pantone 186 C"); null: none.
+  colourReference String?
+  /// The artwork's file: a picture or a drawing (PHOTO, DOCUMENT or ATTACHMENT) of the style or of one of its revisions, not
+  /// deleted or quarantined (StyleArtwork_guard); null: none yet.
+  fileId          String?             @db.Uuid
+  /// Taken out (kept, "Put back" brings it again): when and by whom (an office person), both or neither.
+  takenOutAt      DateTime?           @db.Timestamptz(3)
+  takenOutById    String?             @db.Uuid
+  version         Int                 @default(1)
+  createdAt       DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime            @default(now()) @updatedAt @db.Timestamptz(3)
+  createdById     String?             @db.Uuid
+
+  style    Style          @relation("StyleArtworkStyle", fields: [tenantId, styleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // A revision of the row's own style. Restrict, not Prisma's SetNull default for an optional relation: that would also clear
+  // tenantId and styleId.
+  revision StyleRevision? @relation("StyleArtworkRevision", fields: [tenantId, styleId, revisionId], references: [tenantId, styleId, id], onDelete: Restrict, onUpdate: Restrict)
+  file     StoredFile?    @relation("StyleArtworkFile", fields: [tenantId, fileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // A style's rows in order (the tab, the PDF).
+  @@index([tenantId, styleId, seq])
+  @@index([tenantId, fileId])
+}
+
+/// How a logo is put on the garment (the prototype's TECH_HOW): print, patch, embroidery.
+enum StyleArtworkMethod {
+  PRINT
+  PATCH
+  EMBROIDERY
+}

@@ -189,6 +189,7 @@
     "ruleTitle": "Ogni capo tiene il codice su almeno una pagina stampata.",
     "saving": "Salvataggio…",
     "usual": "{where} — il posto solito",
-    "close": "Chiudi"
+    "close": "Chiudi",
+    "whichPage": "Su quale pagina sta il codice"
   }
 }

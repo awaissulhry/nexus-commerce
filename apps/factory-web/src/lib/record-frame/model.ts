@@ -61,3 +61,15 @@ export function threadPixels(content: number, width: DockWidth, gap = 16): numbe
 export function isThreadKey(event: { readonly key: string; readonly metaKey: boolean; readonly ctrlKey: boolean; readonly altKey: boolean; readonly shiftKey: boolean }): boolean {
   return (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'j'
 }
+
+// ---- owr-b-3 (F1; plan D6, R2 F4): where a record band's Chat opens the conversation ------------------------------------------------
+/** `dock`: the docked thread beside the body (today). `panel`: the office's ONE chat panel beside every page, at the record (no dock). */
+export type FrameChatTarget = 'dock' | 'panel'
+
+/**
+ * Every record frame's chat target when the page names none. owr-s1-4 (S1) flips it ONCE to `panel`, in the PR whose panel carries every
+ * door of the dock (office notes, approvals, Discuss, files, pins, drafts, done) and that moves the dock's pins (th8-dock,
+ * record-frame/chat-closed, the tw- DOM pins) to the new truth. Until then: `dock`.
+ */
+export const FRAME_CHAT_TARGET: FrameChatTarget = 'panel' // owr-s1-4: the panel carries every dock door (notes, approvals, Discuss, files, pins, drafts, done)
+// ---- end owr-b-3

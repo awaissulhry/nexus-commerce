@@ -201,6 +201,19 @@ model Party {
   // W2b portal-sales.prisma (wave 21/22): its order requests from the portal, its card and SEPA payment intents.
   portalOrderRequests PortalOrderRequest[]
   paymentIntents      PaymentIntent[]
+  // owr-b-1 (lane owr-, BASE wave 1) brand-book.prisma: as a brand, its own customer book (the partner reads it, the factory
+  // nothing: D10), its art. 28 acceptances and its "Deliver directly" copies; agreed-prices.prisma: its agreed prices, their
+  // quantity steps and its price asks.
+  brandCustomers       BrandCustomer[]       @relation("BrandCustomerParty")
+  brandCustomerChanges BrandCustomerChange[] @relation("BrandCustomerChangeParty")
+  brandBookAgreements  BrandBookAgreement[]  @relation("BrandBookAgreementParty")
+  orderDeliverTos      OrderDeliverTo[]      @relation("OrderDeliverToParty")
+  /// @not-money the relation to its agreed prices (the rows carry the grain)
+  agreedPrices         AgreedPrice[]         @relation("AgreedPriceParty")
+  /// @not-money the relation to its agreed price steps (quantities)
+  agreedPriceSteps     AgreedPriceStep[]     @relation("AgreedPriceStepParty")
+  /// @not-money the relation to its price asks (the rows carry the grain)
+  agreedPriceAsks      AgreedPriceAsk[]      @relation("AgreedPriceAskParty")
   // supply.prisma: as a supplier, its purchase orders and the requirements it is suggested for.
   purchaseOrders       PurchaseOrder[]
   // W2b-5 supply.prisma, buying-depth.prisma (wave 40/44): the purchase orders delivered to it as a third party (a workshop,
@@ -323,6 +336,11 @@ model Party {
   orderStructureRules     OrderStructureRule[] @relation("OrderStructureRuleParty")
   // owb-pd2w product.prisma (S4 schema wave "routes"): the style routes made for it (its own, or a model "Only for" it).
   styleRoutes             StyleRoute[]         @relation("StyleRouteParty")
+  // owr-b-1 chat.prisma (lane owr-, BASE schema wave 1): as a customer, its chat groups and its orders' portal people.
+  chatGroups              ChatGroup[]          @relation("ChatGroupParty")
+  orderPortalPeople       OrderPortalPerson[]  @relation("OrderPortalPersonParty")
+  // owr-b-1 customer-file-asks.prisma: the files it asked the factory for.
+  customerFileAsks        CustomerFileAsk[]    @relation("CustomerFileAskParty")
 
   @@unique([tenantId, code])
   // W2b-6 (wave 48/57): one sealed carrier account per party (a secret is never shared).

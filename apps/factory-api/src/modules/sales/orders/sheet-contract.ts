@@ -146,6 +146,13 @@ export const requestBandContract = defineContract({
         lines: z.array(output({ lineId: id(), seq: z.number().int(), what: z.enum(['PRODUCT', 'MATERIAL', 'SIZES', 'PIECES']) })),
       }),
       may: output({ confirm: z.boolean(), picture: z.boolean() }),
+      /**
+       * owr-s2-1 O14 (the band's faces: Chat · faces · Confirm the order…): the people on the Draft or Sent order — its followers
+       * (RecordFollower on the request, muted too: the rows on-the-order.ts reads), office people and the customer's own, by name
+       * (the web draws letters, lib/initials); `customer` true for a person of the order's customer. Never a floor worker (a worker
+       * follows nothing), never a person of another customer. Oldest follow first.
+       */
+      people: z.array(output({ id: id(), name: z.string(), customer: z.boolean() })).optional(),
     }),
   },
 })

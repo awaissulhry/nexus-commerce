@@ -28,14 +28,26 @@ const shell = (path: string, frame: OfficeShellViewModel['frame'] = 'office'): O
 })
 
 describe('the band slot', () => {
-  it('a record page in an area with pages reads the slot: the shell’s live state and Print stay beside the record’s band', () => {
+  it('a record page in an area with pages reads the slot: the shell’s Print stays beside the record’s band; no live state while live', () => {
     const html = render(createElement(OfficeShellView, { model: shell('/sales/orders/0190f0e2-3333-7000-8000-000000000002') }, createElement(Reader)))
     expect(html).toContain('data-claim="function"')
     // No claim yet on the server: the crumbs stay and no element is handed out (the page draws its band itself until it claims).
     expect(html).toContain('data-slot="none"')
     const page = /<main[^>]*>([\s\S]*)<\/main>/.exec(html)?.[1] ?? ''
     expect(textOf(page)).toContain('Print')
-    expect(page).toContain('fw-live')
+    // owr-b-3 W12 (pin moved): nothing while live updates work (was: the Live chip) …
+    expect(page).not.toContain('fw-live')
+    // … and ONE short notice only while they are lost.
+    const lost = render(createElement(OfficeShellView, { model: { ...shell('/sales/orders/0190f0e2-3333-7000-8000-000000000002'), live: 'offline' } }, createElement(Reader)))
+    const lostPage = /<main[^>]*>([\s\S]*)<\/main>/.exec(lost)?.[1] ?? ''
+    expect(lostPage).toContain('fw-live fw-live-offline')
+    expect(textOf(lostPage)).toContain('Updates paused — reconnecting…')
+  })
+
+  it('owr-b-3 W12: a LIST page (printKind `view`) gets no Print from the slot — a list head has no Print, as the design draws it', () => {
+    const html = render(createElement(OfficeShellView, { model: { ...shell('/sales/orders'), printKind: 'view' } }, createElement(Reader)))
+    const page = /<main[^>]*>([\s\S]*)<\/main>/.exec(html)?.[1] ?? ''
+    expect(textOf(page)).toContain('no shell actions')
   })
 
   it('a window or the print view has no band row: no slot, the record draws its own band', () => {

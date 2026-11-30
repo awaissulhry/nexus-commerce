@@ -1,0 +1,167 @@
+// Agreed prices (lane owr- "the order workflow, the rest", BASE PR owr-b-1; R3 decisions 1 a, 2 a, 4 a; design
+// order-workflow-2026-11-25 § 5d, § 5e, R15 a, R16 a, R19 a; prototype sheet.js "Agreed prices", core.js agreed grid): ONE
+// price for a product in a leather, per customer and per year ("Agreed prices 2027"), with quantity steps as its columns
+// (1-50 · 51-100 · 101+). A living two-side agreement: the office types a price (an OFFER that waits for the customer's yes),
+// the customer says Yes (AGREED) or asks for a better price (an ask, with a wish or none). Today's price lists
+// (pricing.prisma) stay the fallback: S4's one price function `agreedOrListPrice` reads an agreed price first, the list
+// chain after it, and is the only price source (owr- walls).
+//
+//   AgreedPriceStep  a quantity step of one customer's year: from how many pieces (1 or more, once per customer and year).
+//                    The step an order line takes is picked by ALL pieces of that product and leather in one order (R19 a,
+//                    S4's function).
+//   AgreedPrice      the price of one product (Style) in one leather (an OptionValue of the style's offered MATERIAL group,
+//                    R3 decision 2 a) at one step of one customer's year: OFFER (the factory's, waits for a yes) or AGREED
+//                    (both said yes), who offered and who agreed, when. One per customer, year, product, leather and step.
+//   AgreedPriceAsk   the customer's ask: a better price for a cell (product, leather, maybe a step) with a wish or none, or a
+//                    price for a product not in the grid yet; OPEN, then DONE (the office answered) or WITHDRAWN (by the
+//                    customer).
+//
+// The order line's side (sales.prisma SalesOrderLine.priceSource + agreedUnitPrice; portal-sales.prisma
+// PortalOrderRequestLine.materialValueId) says which price a line took and keeps the agreed one, so "Back to the agreed price"
+// works. A confirmed line keeps its price (R16 a: S4's function reprices drafts and sent orders only; the line guard freezes a
+// line once its order ships).
+//
+// Money (A1 §2.1, §2.6): unit prices Decimal(18,6) with the price grain, above 0, in a 3-letter ISO 4217 currency. Who sees
+// what (ownership/agreed-prices.json): the office (the API: price holders only) types prices and steps and answers asks; the
+// customer's portal reads its own grid, says Yes (state and the agreed columns only) and asks; the floor reads nothing. The
+// rules: the …_owr_book_prices_guards triggers, for every login.
+
+/// A quantity step of one customer's agreed prices in one year (a column of the grid): from fromQty pieces (1 or more) up to
+/// the next step. Once per customer, year and quantity; seq orders the columns (0 or more). Typed and removed by the office;
+/// removed only while no price or ask names it (the foreign keys).
+model AgreedPriceStep {
+  id          String   @id @db.Uuid
+  tenantId    String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The customer (the partner role's policy key). Never changes, nor the year.
+  partyId     String   @db.Uuid
+  /// The price year, 2000 to 2999 ("Agreed prices 2027").
+  year        Int
+  fromQty     Int
+  seq         Int      @default(0)
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+
+  party  Party            @relation("AgreedPriceStepParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// @not-money the relation to the prices at this step (the rows carry the grain)
+  prices AgreedPrice[]
+  asks   AgreedPriceAsk[]
+
+  @@unique([tenantId, partyId, year, fromQty])
+  // The target of a price's and an ask's reference: a step of the same customer and year.
+  @@unique([tenantId, partyId, year, id])
+}
+
+/// The agreed price of one product in one leather at one step of one customer's year. Typed by the office (offeredAt/ById,
+/// an OFFICE person) as an OFFER, said Yes to by the customer's portal (OFFER → AGREED, agreedAt/ById a PARTNER user of the
+/// party; nothing else changes) or agreed by the office itself (the price the customer asked). agreedAt and agreedById exactly
+/// when AGREED. A new price from the office is a new offer (state back to OFFER, the agreed columns cleared), unless the office
+/// agrees it in the same write. The product is the company's or the whole factory's, never another customer's private label;
+/// the leather a value of a MATERIAL group the product offers (the guard). Never deleted: a price no longer used stays.
+model AgreedPrice {
+  id              String           @id @db.Uuid
+  tenantId        String           @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The selling company. Never changes, nor the customer, year, product, leather, step and currency.
+  companyId       String           @db.Uuid
+  /// The customer (the partner role's policy key).
+  partyId         String           @db.Uuid
+  /// The price year, 2000 to 2999: the step's (the foreign key).
+  year            Int
+  styleId         String           @db.Uuid
+  /// The leather: a value of a MATERIAL option group the style offers (R3 decision 2 a).
+  materialValueId String           @db.Uuid
+  stepId          String           @db.Uuid
+  /// The net unit price per piece, above 0.
+  /// @grain price
+  unitPrice       Decimal          @db.Decimal(18, 6)
+  /// ISO 4217, three capitals.
+  currency        String
+  state           AgreedPriceState
+  /// When and by which office person the price was typed (each new price moves them).
+  offeredAt       DateTime         @db.Timestamptz(3)
+  offeredById     String           @db.Uuid
+  /// When and by whom it was agreed: a PARTNER user of the customer (its Yes) or an office person; exactly when AGREED.
+  agreedAt        DateTime?        @db.Timestamptz(3)
+  agreedById      String?          @db.Uuid
+  version         Int              @default(1)
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime         @default(now()) @updatedAt @db.Timestamptz(3)
+
+  company       Company         @relation("AgreedPriceCompany", fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  party         Party           @relation("AgreedPriceParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  style         Style           @relation("AgreedPriceStyle", fields: [tenantId, styleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  materialValue OptionValue     @relation("AgreedPriceMaterial", fields: [tenantId, materialValueId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  step          AgreedPriceStep @relation(fields: [tenantId, partyId, year, stepId], references: [tenantId, partyId, year, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // One price per customer, year, product, leather and step.
+  @@unique([tenantId, partyId, year, styleId, materialValueId, stepId])
+  @@index([tenantId, styleId])
+}
+
+/// Where an agreed price stands (the grid's cell states "offer" and "agreed"; an ask is its own row).
+enum AgreedPriceState {
+  /// The factory's price: it waits for the customer's yes ("waits for yes" in the office, "new" in the portal).
+  OFFER
+  /// Both said yes.
+  AGREED
+}
+
+/// The customer's ask about its agreed prices of one year: "Ask for a better price" on a cell (a product, maybe in a leather,
+/// maybe at a step) with a wish (above 0) or none, or "Ask the factory for a price" for a product not in the grid yet (its
+/// style, or none with words in the note). Asked by a PARTNER user of the party (askedById), OPEN at first; the office answers
+/// it (DONE, answeredAt/ById an office person, both exactly then) or the customer withdraws it (WITHDRAWN); then frozen. A
+/// leather only with its product; a step of the same customer and year (the foreign key). Never deleted.
+model AgreedPriceAsk {
+  id              String              @id @db.Uuid
+  tenantId        String              @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The customer (the partner role's policy key). Never changes, nor the year, product, leather, step, wish and note.
+  partyId         String              @db.Uuid
+  /// The price year, 2000 to 2999.
+  year            Int
+  styleId         String?             @db.Uuid
+  materialValueId String?             @db.Uuid
+  stepId          String?             @db.Uuid
+  /// The price the customer wishes, per piece; null: "What is your price?".
+  /// @grain price
+  wish            Decimal?            @db.Decimal(18, 6)
+  /// The customer's words, 1 to 1000 trimmed characters (it may name a price).
+  /// @grain price
+  note            String?
+  askedById       String              @db.Uuid
+  askedAt         DateTime            @default(now()) @db.Timestamptz(3)
+  state           AgreedPriceAskState @default(OPEN)
+  answeredAt      DateTime?           @db.Timestamptz(3)
+  answeredById    String?             @db.Uuid
+  version         Int                 @default(1)
+  createdAt       DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime            @default(now()) @updatedAt @db.Timestamptz(3)
+
+  party         Party            @relation("AgreedPriceAskParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId (and partyId, year).
+  style         Style?           @relation("AgreedPriceAskStyle", fields: [tenantId, styleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  materialValue OptionValue?     @relation("AgreedPriceAskMaterial", fields: [tenantId, materialValueId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  step          AgreedPriceStep? @relation(fields: [tenantId, partyId, year, stepId], references: [tenantId, partyId, year, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // A customer's asks of a year (its grid; the office customer's "Price asks").
+  @@index([tenantId, partyId, year, state])
+}
+
+/// Where a customer's price ask stands.
+enum AgreedPriceAskState {
+  /// Asked; waits for the factory.
+  OPEN
+  /// The factory answered it (a price typed, or a word in the order's chat).
+  DONE
+  /// The customer took it back.
+  WITHDRAWN
+}
+
+/// owr-b-1: where an order line's unit price came from (sales.prisma SalesOrderLine.priceSource; the portal's tag "agreed" or
+/// "by hand").
+enum LinePriceSource {
+  /// The customer's agreed price for the line's product, leather and step (S4's agreedOrListPrice).
+  AGREED
+  /// Typed by a factory price holder ("by hand", "special"); "Back to the agreed price" takes agreedUnitPrice again.
+  HAND
+}

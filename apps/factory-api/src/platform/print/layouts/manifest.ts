@@ -23,8 +23,8 @@ const HEAD = 9
 /** The columns: their headings and width shares of the inner width. */
 const COLUMNS = [
   { key: 'n', heading: '#', share: 0.04 },
-  { key: 'number', heading: 'Spedizione / Shipment', share: 0.15 },
-  { key: 'consignee', heading: 'Destinatario / Consignee', share: 0.27 },
+  { key: 'number', heading: 'Spedizione / Shipment', share: 0.16 },
+  { key: 'consignee', heading: 'Destinatario / Consignee', share: 0.26 },
   { key: 'parcels', heading: 'Colli', share: 0.07 },
   { key: 'weight', heading: 'Kg', share: 0.09 },
   { key: 'tracking', heading: 'Tracking', share: 0.26 },

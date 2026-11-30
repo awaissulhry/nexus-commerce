@@ -8,6 +8,9 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { HEAD_NS } from '../../../../../lib/record-thread/head/view/RecordThreadHead' // the head's words: width, ⋮, allOf.line
 import { DOCK_WIDTHS } from '../../../../../lib/record-thread/head/model' // tw- T.0: ⋮ › Width, as the record thread's head
 import { useHeadPick } from '../../../../../lib/record-thread/head/view/HeadPick' // tw- W2.1: the dock's pick is this head's title
+// owr-s1-4 (4.2): in the chat panel All of <Customer> keeps the panel's ONE head row; its pick goes into the ⋮ ("Chat of").
+import { usePanelPlace, usePickRows, withPickRows } from '../../../../../lib/record-thread/head/panel-place'
+import { PanelHead } from '../../../../../lib/record-thread/head/view/PanelHead'
 import { useRecordFrame } from '../../../record-frame/RecordFrame'
 import { FEED_KIND_CHOICES, FEED_VIEWS, type AllOfCustomerModel } from '../model'
 import type { AllOfCustomerFeedActions } from './AllOfCustomerFeed'
@@ -61,9 +64,37 @@ function Head({ title, model, actions, customerHref }: FeedHeadProps) {
     ...(customerHref ? [...(widthRows.length > 0 ? [{ id: 'sep-customer', separator: true }] : []), { id: 'customer', label: t('allOfCustomer.openRecord', { record: model.customerName }), href: customerHref }] : []),
   ]
   const pick = useHeadPick()
+  const place = usePanelPlace() // owr-s1-4
+  const pickRows = usePickRows() // owr-s1-4
   // tw- W2.5 (10-design §8): the one line under the title — "Read only · 3 threads" (the threads its messages come from).
   const threads = new Set(model.items.map((item) => `${item.record.type}:${item.record.id}`)).size
   const line = model.status === 'ready' && threads > 0 ? <p className="fw-rth-line">{th('allOf.line', { count: threads })}</p> : null
+  // owr-s1-4: the two menus, the news and the ⋮ — in the panel as the tools of its ONE head row (the pick's rows first in the ⋮).
+  if (place) {
+    const panelMore = withPickRows(pickRows, moreItems)
+    return (
+      <div className="fw-rth fw-aoc-head is-panel" role="group" aria-label={title}>
+        <PanelHead
+          line={line ? th('allOf.line', { count: threads }) : null}
+          tools={
+            <>
+              <Menu align="right" className="fw-rth-menu fw-aoc-menu" label={<Filter size={14} aria-hidden />} items={viewItems} triggerProps={{ className: 'nds-btn sm quiet icon fw-cp-hbtn', 'aria-label': `${t('allOfCustomer.view.label')}: ${t(`allOfCustomer.view.${model.view}`)} · ${t('allOfCustomer.view.menu')}` }} />
+              <Menu align="right" className="fw-rth-menu fw-aoc-menu" label={<Layers size={14} aria-hidden />} items={kindItems} triggerProps={{ className: 'nds-btn sm quiet icon fw-cp-hbtn', 'aria-label': `${t('allOfCustomer.kind.label')}: ${t(`allOfCustomer.kind.${model.kind}`)} · ${t('allOfCustomer.kind.menu')}` }} />
+              {model.pending > 0 && (
+                <Button size="sm" variant="tonal" className="fw-aoc-news" onClick={() => actions?.onShowNew?.()}>
+                  {t('allOfCustomer.newShow', { count: model.pending })}
+                </Button>
+              )}
+              <span className="nds-vh" role="status" aria-live="polite">
+                {model.pending > 0 ? t('allOfCustomer.newStatus', { count: model.pending }) : ''}
+              </span>
+              {panelMore.length > 0 && <Menu align="right" className="fw-rth-menu" label={<MoreVertical size={18} aria-hidden />} items={panelMore} triggerProps={{ className: 'nds-btn sm quiet icon fw-cp-hbtn', 'aria-label': th('more.label') }} />}
+            </>
+          }
+        />
+      </div>
+    )
+  }
   return (
     <div className="fw-rth fw-aoc-head" role="group" aria-label={title}>
       {/* tw- W2.1 (Z4): the dock's pick as the title (one look for every scope), else the card's own name. */}

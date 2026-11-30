@@ -227,9 +227,9 @@ describe('a notification in the person’s language (PLT-152)', () => {
 
   it('an amount only while the params hold it (the API drops it for a reader without the grain), in the reader’s format', () => {
     const asked = { ...base, messageKey: 'notifications.approval.quote_requested', params: { actorId: 'u1', netAmount: { $money: 'price', value: { minor: 624000, currency: 'EUR' } }, marginPct: { $money: 'margin', value: '18.25' } } }
-    expect(sentenceWords(asked, en, 'en')).toBe('Ada asks you to approve quote SO-1 (€6,240.00, margin 18.3 %)')
+    expect(sentenceWords(asked, en, 'en')).toBe('Ada asks you to approve quote SO-1 (€ 6,240, margin 18.3 %)')
     // Italian: a decimal comma; four digits take no group separator (Intl's own rule for it-IT).
-    expect(sentenceWords(asked, it_, 'it')).toMatch(/^Ada ti chiede di approvare il preventivo SO-1 \(6\.?240,00\s€, margine 18,3 %\)$/)
+    expect(sentenceWords(asked, it_, 'it')).toMatch(/^Ada ti chiede di approvare il preventivo SO-1 \(6\.?240\s€, margine 18,3 %\)$/)
     expect(sentenceWords({ ...asked, params: { actorId: 'u1' } }, en, 'en')).toBe('Ada asks you to approve quote SO-1')
   })
 })
@@ -277,7 +277,7 @@ describe('every design case draws in both languages with no key left on screen',
   it('money only as the API sent it: the row without the grain shows no amount', () => {
     const en = createTranslator('en', CATALOGUE.en['home-notifications']!)
     for (const row of rowsOf('no-grain')) expect(sentenceWords(row, en, 'en')).not.toMatch(/€|EUR|margin \d/)
-    expect(rowsOf('normal').map((row) => sentenceWords(row, en, 'en'))).toContain('Marta Demo asks you to approve quote Q-2026-0142 (€6,240.00, margin 18.2 %)')
+    expect(rowsOf('normal').map((row) => sentenceWords(row, en, 'en'))).toContain('Marta Demo asks you to approve quote Q-2026-0142 (€ 6,240, margin 18.2 %)')
   })
 
   it('the keys sit in ONE info icon in the list footer, never above the list', () => {
@@ -286,14 +286,17 @@ describe('every design case draws in both languages with no key left on screen',
     expect(head).not.toMatch(/<kbd/i)
   })
 
-  it('the bell in the top bar: its count in words, no badge for an unknown count', () => {
+  // owr-b-3 (pin moved; plan § 1 group 2, R2 A2): a PLAIN bell — no number on it in any state (the red count is the top bar's Chat);
+  // its name still says the unread count in words.
+  it('the bell in the top bar: plain (no badge, ever), its count in words', () => {
     const bell = (id: string) => render(shellScreen as DesignScreen<unknown>, shellScreen.cases.find((entry) => entry.id === id)!.model, 'en')
     expect(bell('bell')).toContain('Notifications: 4 unread')
-    expect(bell('bell')).toContain('nds-tbtn-badge')
+    expect(bell('bell')).not.toContain('nds-tbtn-badge')
     expect(bell('bell-unknown')).toContain('the count is not available now')
     expect(bell('bell-unknown')).not.toContain('nds-tbtn-badge')
     expect(bell('bell-none')).not.toContain('nds-tbtn-badge')
-    expect(bell('bell-many')).toContain('99+')
+    expect(bell('bell-many')).toContain('Notifications: more than')
+    expect(bell('bell-many')).not.toContain('nds-tbtn-badge')
     // No bell for a case without one (a person who does not reach Home).
     expect(bell('owner')).not.toContain('Notifications: ')
   })

@@ -39,20 +39,7 @@
 }
 
 /* ── owb-of-lm6 (prototype ui.js modalShell + M_ICON, look/S1.md row 3, look/S3-print.md P1–P4) ── */
-/* The head: the icon tile left of the name, in its tone (the DS group tones, light and dark). */
-.fw-wsh-title { display: inline-flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
-.fw-wsh-title-w { min-width: 0; }
-.fw-wsh-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--nds-radius-lg); background: var(--fw-wsh-bg); color: var(--fw-wsh-fg); }
-.fw-wsh-tone-slate { --fw-wsh-bg: var(--nds-grid-tone-slate-bg); --fw-wsh-fg: var(--nds-grid-tone-slate-fg); }
-.fw-wsh-tone-blue { --fw-wsh-bg: var(--nds-grid-tone-blue-bg); --fw-wsh-fg: var(--nds-grid-tone-blue-fg); }
-.fw-wsh-tone-emerald { --fw-wsh-bg: var(--nds-grid-tone-emerald-bg); --fw-wsh-fg: var(--nds-grid-tone-emerald-fg); }
-.fw-wsh-tone-yellow { --fw-wsh-bg: var(--nds-grid-tone-yellow-bg); --fw-wsh-fg: var(--nds-grid-tone-yellow-fg); }
-.fw-wsh-tone-orange { --fw-wsh-bg: var(--nds-grid-tone-orange-bg); --fw-wsh-fg: var(--nds-grid-tone-orange-fg); }
-.fw-wsh-tone-red { --fw-wsh-bg: var(--nds-grid-tone-red-bg); --fw-wsh-fg: var(--nds-grid-tone-red-fg); }
-.fw-wsh-tone-violet { --fw-wsh-bg: var(--nds-grid-tone-violet-bg); --fw-wsh-fg: var(--nds-grid-tone-violet-fg); }
-.fw-wsh-tone-pink { --fw-wsh-bg: var(--nds-grid-tone-pink-bg); --fw-wsh-fg: var(--nds-grid-tone-pink-fg); }
-.fw-wsh-tone-cyan { --fw-wsh-bg: var(--nds-grid-tone-cyan-bg); --fw-wsh-fg: var(--nds-grid-tone-cyan-fg); }
-.fw-wsh-tone-purple { --fw-wsh-bg: var(--nds-grid-tone-purple-bg); --fw-wsh-fg: var(--nds-grid-tone-purple-fg); }
+/* The head's icon tile: the factory Modal's (owr-b-10: window-tile.css, view/WindowTitle.tsx — the design's 40 px tile, one part). */
 
 /* The act's icon before its words. */
 .fw-wsh-act-i { display: inline-flex; align-items: center; margin-inline-end: var(--nds-space-6); }

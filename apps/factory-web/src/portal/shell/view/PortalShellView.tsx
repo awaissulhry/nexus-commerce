@@ -24,8 +24,9 @@ import type { ReadPictures } from '../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../lib/record-picture/view/RecordPicture'
 import type { LiveState } from '../../../shell/live/bus'
 import type { PortalBand } from '../frame'
-import { badgeOf, type BadgeWords, type PortalNotice } from '../model'
+import { badgeOf, menuCountOf, type BadgeWords, type MenuCounts, type PortalNotice } from '../model'
 import { phoneBarOf, portalPlace, translatePortalNav, type PhonePlace } from '../nav/portal-nav'
+import { initialsOf } from '../../../lib/initials/initials' // owr-b-3: ONE initialsOf for both doors (was defined here)
 import { messagesButtonWords } from '../record/model' // pp-w1 (w1.1): the band's thread button words
 import { useActiveTabInView } from './active-tab' // pp-fx7 (re-walk R2-01)
 import '../portal-shell.css'
@@ -38,7 +39,8 @@ import '../portal-shell.css'
  *    Keyboard shortcuts, Sign out);
  *  - ONE notice under it, the most serious first (an office preview, the connection, the end of access, a read-only record);
  *  - owb-po4.2 (order workflow plan § 5 "the office's sidebar + sub-sidebar"): the rail is the office's DS `AppRail` (66 px,
- *    labels on hover or focus) with the badges of the one task list (a row's count adds up its moved pages', `badgeOf`); an area
+ *    labels on hover or focus) — owr-s1-7 (P1, prototype `railHTML`): with NO count; the menu (an area's pages) counts what a page
+ *    lists (`menuCounts`: Orders, later Prices); the phone's bottom bar keeps the task list's counts (`badgeOf`); an area
  *    with two or more pages opens them from ONE button right before the band's title — the office's part, the DS
  *    `WorkspaceSubheader` NEVER `pinned` (owb-po-lm6c; Owner rule 2026-11-28 22:14: no column at any size, as nexus-commerce): its
  *    toggle at the band's start, its pages over the page from the left, under the top bar and beside the rail;
@@ -66,8 +68,10 @@ export interface PortalShellViewModel {
   path: string
   /** `/p/<party code>`. */
   prefix: string
-  /** The badges by the task list's area; null: unknown (no badge, never 0). */
+  /** The badges by the task list's area; null: unknown (no badge, never 0). The phone's bottom bar draws them. */
   badges: Readonly<Record<string, BadgeWords>> | null
+  /** owr-s1-7 (P1): the menu's counts (Orders: the orders the reader may see; Prices: S4's "not equal"); absent / null: none. */
+  menuCounts?: MenuCounts | null
   /** The bell: unread notifications; null: not known (no badge). */
   bell: { unread: number; complete: boolean } | null
   /** The one notice shown. */
@@ -88,22 +92,13 @@ export interface PortalShellViewModel {
   /** owb-po5.1: the frame's batch picture reader (the band's order picture); absent: no picture read (a placeholder). */
   pictures?: ReadPictures | null
   /** owb-po5.4: the top bar's Chat — the new messages of every chat (null: not read: no number); absent: no Chat button. */
-  chat?: { readonly count: number | null; readonly open: boolean; /** owb-po6.4: the band's record's new messages (null: no band chat). */ readonly here?: number | null } | null
+  chat?: { readonly count: number | null; readonly open: boolean; /** owb-po6.4: the band's record's new messages (null: no band chat). */ readonly here?: number | null; /** owr-s1-4: the panel's id (aria-controls). */ readonly panelId?: string } | null
   /** owb-po-lm5: on a phone, the places the bottom bar no longer holds (no More): rows of the person menu. Absent or empty: none. */
   phonePlaces?: readonly PhonePlace[]
 }
 
 /** The company's first letter for the logo tile (the design's square "S"). */
 const initialOf = (name: string): string => name.trim().charAt(0).toLocaleUpperCase() || '·'
-/** A person's letters ("Bianca Brand" → "BB"): the design's avatar (person photos are OUT). */
-export const initialsOf = (name: string): string =>
-  name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toLocaleUpperCase())
-    .join('') || '·'
 
 export type PortalDialog = 'search' | 'notifications' | 'email' | 'shortcuts' | 'access' | 'display' | 'chat' /* owb-po5.4 */
 
@@ -118,6 +113,10 @@ export interface PortalShellViewProps {
   onDismissNotice?: (notice: PortalNotice) => void
   /** The bell, for the notifications pop-up to sit under it on a desktop. */
   bellRef?: Ref<HTMLSpanElement>
+  /** owr-s1-4 (4.4): the ONE chat panel — a column of `.fw-pbody` after the page (pc/PortalChatPanel); absent: none. */
+  chatPanel?: ReactNode
+  /** owr-s1-4 (4.4): the band's People faces for an order's chat (web B's slot) where the page sets no People of its own. */
+  chatPeople?: ReactNode
 }
 
 const isPlainClick = (event: MouseEvent<HTMLAnchorElement>) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
@@ -131,7 +130,7 @@ const BarLink = forwardRef<HTMLAnchorElement, BottomBarLinkProps>(function BarLi
   )
 })
 
-export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, onSignOut, onDismissNotice, bellRef }: PortalShellViewProps) {
+export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, onSignOut, onDismissNotice, bellRef, chatPanel, chatPeople }: PortalShellViewProps) {
   const t = useT('portal')
   const ds = useDsWords()
   // The band folds 48 → 32 px while the page scrolls (anatomy §1.4: the DS's fold).
@@ -155,14 +154,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   // The rail lights the area the frame places the page in (the band and the bottom bar read the same place): a moved page lights its
   // new area (My production → Orders), a card's page its own (Waiting for you → Home), a page of no area nothing.
   const railPath = place ? toHref(place.area.href) : ''
-  // A row says its count with its noun, as the one task list words it ("Orders, 2 to confirm"); the DS's words otherwise.
-  const railWords = useMemo(() => {
-    const said = new Map(nav.areas.flatMap((entry) => {
-      const badge = badgeOf(model.badges, entry.badge)
-      return badge ? [[entry.label, badge.words] as const] : []
-    }))
-    return { ...ds.appRail, withCount: (label: string, count: number) => (said.has(label) ? t('rail.withBadge', { area: label, badge: said.get(label)! }) : ds.appRail.withCount(label, count)) }
-  }, [nav, model.badges, ds.appRail, t])
+  // owr-s1-7 (P1): the menu counts what its page lists (Orders; Prices when S4 reads it), never the task list's badges.
+  const menuCount = (key: string): number | undefined => menuCountOf(model.menuCounts, key)
   // The rail's links: the frame's client navigation (a plain click asks the unsaved guard first); one component for every render.
   const followRef = useRef(follow)
   followRef.current = follow
@@ -293,6 +286,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
               <MessageSquare size={14} aria-hidden /> <span className="fw-pband-thread-words">{t(threadWords.key, threadWords.count === undefined ? undefined : { count: threadWords.count })}</span>
             </Button>
           ) : null}
+          {!band.people && band.chat && chatPeople ? chatPeople /* owr-s1-4: web B's faces at the band's order chat */ : null}
           {band.people ? (
             <Button size="sm" variant="tonal" className="fw-pband-people" aria-label={`${t('band.peopleLabel')}: ${t('band.people', { count: band.people.count })}`} onClick={band.people.onOpen}>
               <Users size={14} aria-hidden /> <span className="fw-pband-thread-words">{t('band.people', { count: band.people.count })}</span>
@@ -354,10 +348,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           {model.partyName}
         </span>
         {model.canSearch ? (
+          // owr-s1-4 (4.4; design: the phone top bar is Chat · bell · person, no search icon): no compact search button — "/" still opens search.
           <div className="fw-ptop-search">
-            <span className="fw-ptop-search-compact">
-              <ToolbarButton icon={<Search size={18} />} label={t('search.label')} onClick={() => onOpen?.('search')} />
-            </span>
             <SearchTrigger
               className="fw-ptop-field"
               placeholder={t('search.placeholder')}
@@ -371,7 +363,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         <div className="fw-ptop-utility">
           {/* owb-po-lm5 (design `chatTopBtn('portal')`): Chat WITH its word and a red count badge (on a phone: the icon and the badge). */}
           {model.chat ? (
-            <Button size="sm" variant="secondary" className="fw-ptop-chat" aria-label={model.chat.count ? t('chat.labelNew', { count: model.chat.count }) : t('chat.title')} aria-pressed={model.chat.open} title={t('chat.open')} onClick={() => onOpen?.('chat')}>
+            <Button size="sm" variant="secondary" className="fw-ptop-chat" aria-label={model.chat.count ? t('chat.labelNew', { count: model.chat.count }) : t('chat.title')} aria-pressed={model.chat.open} {...(model.chat.panelId ? { 'aria-controls': model.chat.panelId } : {})} title={t('chat.open')} onClick={() => onOpen?.('chat')}>
               <MessageSquare size={16} aria-hidden />
               <span className="fw-ptop-chat-words">{t('chat.title')}</span>
               {model.chat.count ? (
@@ -382,7 +374,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
             </Button>
           ) : null}
           <span ref={bellRef} className="fw-ptop-bell">
-            <ToolbarButton icon={<Bell size={18} />} label={bellLabel} description={t('bell.open')} badge={bell && bell.unread > 0 ? bell.unread : undefined} onClick={() => onOpen?.('notifications')} />
+            {/* owr-s1-4 (4.4; design: a PLAIN bell — the red count is Chat's): no badge; its name keeps the unread count in words. */}
+            <ToolbarButton icon={<Bell size={18} />} label={bellLabel} description={t('bell.open')} onClick={() => onOpen?.('notifications')} />
           </span>
           <Menu
             className="fw-pmenu"
@@ -421,13 +414,11 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
 
       <div ref={body} className="fw-pbody">
         <AppRail
-          navItems={nav.areas.map((entry) => {
-            const count = entry.badge ? countOf(entry.badge) : undefined
-            return { label: entry.label, href: toHref(entry.href), Icon: entry.icon, ...(count !== undefined ? { badge: count } : {}) }
-          })}
+          /* owr-s1-7 (P1, prototype `railHTML`): the portal's rail carries no count. */
+          navItems={nav.areas.map((entry) => ({ label: entry.label, href: toHref(entry.href), Icon: entry.icon }))}
           pathname={railPath}
           LinkComponent={RailLink}
-          labels={railWords}
+          labels={ds.appRail}
         />
         <div className="fw-ppage" onScroll={onScroll}>
           {/* owb-po-lm6c (one part, both doors — the office's owb-of-lm23): an area of two or more pages draws the DS WorkspaceSubheader,
@@ -438,7 +429,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
                 chrome={chrome}
                 navigationLabel={t('band.pagesOf', { area: area.label })}
                 title={area.label}
-                groups={areaSubNavGroups(area, { path: model.path, href: toHref, count: countOf })}
+                groups={areaSubNavGroups(area, { path: model.path, href: toHref, count: menuCount })}
                 onNavigate={(event, item) => follow(event, item.href)}
                 labels={ds.workspaceSubheader}
                 header={bandHeader}
@@ -476,6 +467,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
             {model.freeForSuppliers ? <p className="fw-pfoot-free">{t('foot.free')}</p> : null}
           </footer>
         </div>
+        {chatPanel /* owr-s1-4 (4.4): the ONE chat panel, a column after the page (beside it from 1,240 px; over it below; full on a phone) */}
       </div>
 
       {barred ? (

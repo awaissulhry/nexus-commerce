@@ -19,8 +19,12 @@
       "dashboards": "Cruscotti",
       "reports": "Report",
       "alerts": "Avvisi",
-      "kpis": "Indicatori",
-      "designDesk": "Scrivania design"
+      "kpis": "Indicatori"
+    },
+    "design": {
+      "area": "Design",
+      "main": "Principali",
+      "desk": "Scrivania design"
     },
     "products": {
       "area": "Prodotti",
@@ -48,6 +52,8 @@
       "incomingWaiting_other": "In arrivo, {count} ferme da noi",
       "quotes": "Preventivi",
       "orders": "Ordini",
+      "ordersCount_one": "Ordini, {count} ordine",
+      "ordersCount_other": "Ordini, {count} ordini",
       "specialOrders": "Ordini speciali",
       "mtm": "Su misura",
       "pricing": "Prezzi",
@@ -157,7 +163,11 @@
       "basketsOnBoard_other": "Tabellone dei cesti, {count} cesti",
       "chains": "Catene",
       "teams": "Squadre",
-      "orderStructures": "Strutture d’ordine"
+      "orderStructures": "Strutture d’ordine",
+      "teamsNoTeam_one": "Squadre, {count} ordine ancora senza squadra",
+      "teamsNoTeam_other": "Squadre, {count} ordini ancora senza squadra",
+      "orderStructuresNeverUsed_one": "Strutture d’ordine, {count} regola mai usata",
+      "orderStructuresNeverUsed_other": "Strutture d’ordine, {count} regole mai usate"
     },
     "quality": {
       "area": "Qualità",
@@ -212,6 +222,8 @@
       "reportsGroup": "Report",
       "reports": "Report amministrazione",
       "pricesByCustomer": "Prezzi per cliente",
+      "pricesNotEqual_one": "Prezzi per cliente, {count} riga non uguale",
+      "pricesNotEqual_other": "Prezzi per cliente, {count} righe non uguali",
       "agreedPrices": "Prezzi concordati"
     },
     "planning": {
@@ -239,7 +251,6 @@
       "inbound": "In entrata",
       "receipts": "Ricevimenti",
       "outbound": "In uscita",
-      "shippingGroup": "Spedizione",
       "shipments": "Spedizioni",
       "settings": "Impostazioni",
       "shipping": "Corrieri e spedizioni",
@@ -255,9 +266,17 @@
       "reportsGroup": "Report",
       "reports": "Report magazzino",
       "transfers": "Trasferimenti",
-      "rules": "Regole di magazzino",
+      "rules": "Regole di magazzino"
+    },
+    "shipping": {
+      "area": "Spedizioni",
+      "main": "Principali",
       "readyToShip": "Pronto da spedire",
-      "ourWarehouses": "I nostri magazzini"
+      "ourWarehouses": "I nostri magazzini",
+      "readyToShipCount_one": "Pronto da spedire, {count} ordine",
+      "readyToShipCount_other": "Pronto da spedire, {count} ordini",
+      "ourWarehousesCount_one": "I nostri magazzini, {count} spedizione nel nostro magazzino",
+      "ourWarehousesCount_other": "I nostri magazzini, {count} spedizioni nel nostro magazzino"
     },
     "frame": {
       "topBar": "Barra superiore"
@@ -266,12 +285,13 @@
   "topbar": {
     "home": "Home di Nexus Factory",
     "searchLabel": "Cerca: apre la palette dei comandi",
-    "searchPlaceholder": "Cerca un record, una pagina o scansiona un'etichetta…",
+    "searchPlaceholder": "Cerca un ordine, un cesto, un cliente…",
     "theme": {
       "light": "Tema chiaro. Passa allo scuro",
       "dark": "Tema scuro. Passa a quello di sistema",
       "system": "Tema di sistema. Passa al chiaro"
     },
+    "themeRow": "Tema",
     "userMenu": "{name}: profilo ed esci",
     "profile": "Il mio profilo",
     "localMailbox": "Posta locale",
@@ -285,6 +305,12 @@
       "none": "Notifiche: niente da leggere",
       "unknown": "Notifiche: il numero ora non è disponibile",
       "open": "Apri le tue notifiche"
+    },
+    "chat": {
+      "label": "Chat",
+      "labelNew_one": "Chat, {count} messaggio nuovo",
+      "labelNew_other": "Chat, {count} messaggi nuovi",
+      "open": "Apri o chiudi la chat"
     }
   },
   "banner": {
@@ -306,6 +332,10 @@
     "count_one": "{count} in attesa",
     "count_other": "{count} in attesa",
     "currentInside": "qui c'è la pagina attuale"
+  },
+  "phoneBar": {
+    "baskets": "Cesti",
+    "shipping": "Spedizioni"
   },
   "switcher": {
     "noCompany": "Nessuna società",
@@ -509,8 +539,7 @@
     }
   },
   "live": {
-    "connecting": "Connessione…",
-    "live": "In diretta",
+    "paused": "Aggiornamenti in pausa — riconnessione…",
     "offline": "Non in diretta: rilegge ogni 30 s"
   },
   "window": {
@@ -520,7 +549,6 @@
   "print": {
     "print": "Stampa",
     "record": "Vista di stampa del record (nuova scheda)",
-    "view": "Stampa questa vista (nuova scheda)",
     "page": "Pagina",
     "toolbar": "Vista di stampa",
     "back": "Torna alla vista",

@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Camera, ChevronLeft, ChevronRight, FileText } from 'lucide-react'
 import { Banner, Disclosure, KeyValue, SummaryTable, type KeyValueItem } from '@nexus/ui/components'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
-import { FileRow, Modal } from '../../../../lib/i18n/ds-parts'
+import { Modal } from '../../../../lib/i18n/ds-parts'
 import { FreshnessLine } from '../../../../lib/production/view/FreshnessLine'
 import type { FinalInspection, ProductionQuality, QualityPhoto } from '../../production/api'
 import { anyTakenBack, checkPiecesText, FINAL_STATE_TONE, finalLinesText, photoStepHeld, qualityLinesOf, qualityNothing, reportNamesOf, type QualityLineRow } from '../../production/model'
@@ -66,7 +66,18 @@ export function ProductionQualityCard({
   return (
     // pp-w2 (w2.3; 10-design § 5.4): its body as it is. owb-po-lm3 (LOOK MATCH, design "Quality and photos"): the section kit's head —
     // the camera tile (cyan), the title, the freshness at the right and ONE ⓘ.
-    <Section id="quality" wide={false} title={t('production.quality.title')} icon={<Camera size={16} aria-hidden />} tone="cyan" buttons={fresh ? [fresh] : []} info={t('look.quality.info')}>
+    // owr-s2-6 (walk 87; P/rec.js orderBody › photos): the count is the photos'; no photo: "No photo yet. The factory sends photos here."
+    <Section
+      id="quality"
+      wide={false}
+      title={t('production.quality.title')}
+      icon={<Camera size={16} aria-hidden />}
+      tone="cyan"
+      count={read ? read.photos.length || null : null}
+      answer={read && read.photos.length === 0 ? t('look.quality.noPhoto') : undefined}
+      buttons={fresh ? [fresh] : []}
+      info={t('look.quality.info')}
+    >
       <div className="fw-pord-stack">
         {quality.state === 'error' ? <ReadFailed title={t('production.quality.failed')} onRetry={actions?.onRetryQuality} /> : null}
         {read ? <QualityBody read={read} fileHeld={fileHeld} actions={actions} /> : quality.state === 'loading' ? <Loading rows={2} height={40} label={t('production.quality.label')} /> : null}
@@ -75,16 +86,27 @@ export function ProductionQualityCard({
   )
 }
 
+/**
+ * owr-s2-6 (walk 87; P/rec.js orderBody › photos: "Quality and photos" = the photos the factory sent, each opens): the PHOTOS first, as
+ * the design's grid; the results it keeps beside them (released by quality, checks, final inspections, holds) stay — working records,
+ * nothing lost — in ONE closed "More about quality" under the photos.
+ */
 function QualityBody({ read, fileHeld, actions }: { read: ProductionQuality; fileHeld: string | null; actions?: QualityCardActions }) {
   const { t, locale } = useOrderWords()
-  if (qualityNothing(read)) return <p className="fw-pord-hint">{t('production.quality.none')}</p>
+  const results = !qualityNothing({ ...read, photos: [] })
   return (
     <section className="fw-pord-quality" aria-label={t('production.quality.label')}>
-      <Released lines={qualityLinesOf(read, locale, t)} takenBack={anyTakenBack(read)} />
-      {read.checks.length > 0 ? <Checks read={read} /> : null}
-      {read.finals.length > 0 ? <Finals finals={read.finals} fileHeld={fileHeld} actions={actions} /> : null}
-      {read.holds.length > 0 ? <Holds read={read} /> : null}
       {read.photos.length > 0 ? <Photos photos={read.photos} fileHeld={fileHeld} actions={actions} /> : null}
+      {results ? (
+        <Disclosure summary={t('look.quality.more')}>
+          <div className="fw-pord-stack">
+            <Released lines={qualityLinesOf(read, locale, t)} takenBack={anyTakenBack(read)} />
+            {read.checks.length > 0 ? <Checks read={read} /> : null}
+            {read.finals.length > 0 ? <Finals finals={read.finals} fileHeld={fileHeld} actions={actions} /> : null}
+            {read.holds.length > 0 ? <Holds read={read} /> : null}
+          </div>
+        </Disclosure>
+      ) : null}
     </section>
   )
 }
@@ -238,28 +260,20 @@ function Holds({ read }: { read: ProductionQuality }) {
   )
 }
 
-/** The photos the factory shared on its order: one row each, opened full size one at a time. */
+/** owr-s2-6 (walk 87; the design's `pf-grid`): the photos the factory shared on its order as a grid of tiles — each with its day — opened full size one at a time. */
 function Photos({ photos, fileHeld, actions }: { photos: readonly QualityPhoto[]; fileHeld: string | null; actions?: QualityCardActions }) {
   const { t, day } = useOrderWords()
   return (
-    <Part id="fw-pord-quality-photos" title={t('production.quality.photos.title')}>
-      <ul className="fw-pord-files" aria-label={t('production.quality.photos.title')}>
-        {photos.map((photo, index) => (
-          <li key={photo.id}>
-            <FileRow
-              name={photo.name}
-              size={photo.sizeBytes}
-              status={t('production.quality.photos.sharedOn', { date: day(photo.sharedOn) })}
-              actions={
-                <Button size="sm" variant="quiet" heldReason={fileHeld} onClick={() => actions?.onPhoto?.(photos, index)}>
-                  {t('production.quality.photos.view')}
-                </Button>
-              }
-            />
-          </li>
-        ))}
-      </ul>
-    </Part>
+    <ul className="fw-pord-photogrid" aria-label={t('production.quality.photos.title')}>
+      {photos.map((photo, index) => (
+        <li key={photo.id}>
+          <Button className="fw-pord-phototile" variant="quiet" heldReason={fileHeld} aria-label={t('look.quality.open', { name: photo.name, date: day(photo.sharedOn) })} onClick={() => actions?.onPhoto?.(photos, index)}>
+            <Camera size={24} aria-hidden />
+            <small>{day(photo.sharedOn)}</small>
+          </Button>
+        </li>
+      ))}
+    </ul>
   )
 }
 

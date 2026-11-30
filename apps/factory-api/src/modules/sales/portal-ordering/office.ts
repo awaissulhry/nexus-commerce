@@ -21,7 +21,9 @@ import { assertMay, assertSees, officeContextOf } from '../orders/access'
 import { ownOrdersOf } from '../orders/on-the-order'
 import { duplicateInto, type Dropped } from '../quotes/duplicate'
 import { approveWaitingInCommand } from './address-check'
-import { factsOf, readCatalogue, type CustomerCatalogue } from './catalogue'
+import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
+// owr-s4-1 (S4's price swap, S2's yes 2026-11-30): the office reads a request line's ONE price (its leather, the pieces of its key).
+import { requestLinePricesOf } from '../../pricing/portal'
 import { dayText, iso, lockRequest, priceOrNull, readDraftFiles, readLines, readRequest, REQUEST_COLUMNS, type DraftFileRow, type LineRow, type Reader, type RequestRow } from './store'
 import { catalogueLines, isCatalogueLine, ownWordsOf } from './store' // B-CP-005
 // B-CP-071 (customer page plan D10): the office reads drafts read-only, per customer.
@@ -409,8 +411,10 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const quote = row.quoteId ? await caller.withClient((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
   const actor = actorOf(context)
   const scope = { companyId: row.companyId, partyId: row.partyId }
+  // owr-s4-1: "list price now" is the line's ONE price, live (drafts and SENT requests are repriced by reading, R16 a).
+  const linePrices = await caller.withClient((client) => requestLinePricesOf(client, row, day, catalogue.chain.levels, listed))
   const views = listed.map((line) => { // B-CP-005: catalogue lines
-    const facts = factsOf(catalogue, line.styleId, line.colourwayId)
+    const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, linePrices.get(line.id))
     const sizes = line.sizes.map((size) => ({ size: size.size, quantity: size.quantity }))
     const shown = priceOrNull(line.unitPriceShown)
     const pieces = piecesOfSizes(sizes)
@@ -618,7 +622,12 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
       // S4-B1 (od-s s.4): the customer's note labelled as theirs (the customer keeps reading it on its request).
       internalNote: customerNote ? customerNote.slice(0, 4000) : `Order request ${current.number}.`,
       // B-CP-077: every planned line (a catalogue line as it is; a mapped line as the office made it), in the request's order.
-      lines: plan.lines.map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), unitPrice: line.unitPrice, description: line.description, note: line.note })),
+      // owr-s4-1: a catalogue line's leather goes with it as its option (the order line's leather IS its option row), so the
+      // manual order prices it with the one price function (orders/pricing newLineDraft: AGREED, or HAND when the office typed a price).
+      lines: plan.lines.map((line) => {
+        const leather = line.kind === 'CATALOGUE' ? (byId.get(line.requestLineId)?.materialValueId ?? null) : null
+        return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), unitPrice: line.unitPrice, description: line.description, note: line.note, ...(leather ? { options: [{ valueId: leather }] } : {}) }
+      }),
     }
     // B-W2b-304 (SAL-244): an order from the portal is checked as such (PORTAL).
     let outcome: Awaited<ReturnType<typeof makeManualOrderInCommand>>

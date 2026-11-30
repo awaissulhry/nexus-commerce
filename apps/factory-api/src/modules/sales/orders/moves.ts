@@ -10,6 +10,7 @@ import { serverClock } from '../../../core/time'
 import { actorOf } from '../../../core/context' // B-SA-034
 import { lockOrderLines } from '../../production/work-orders/store'
 import { assertSees, mayOn, officeContextOf } from './access' // owb-of1a: assertSees (R20)
+import { assertSeesPage } from './access' // owr-s2-1 O16: the order page's "not on this order"
 import { impactView, readCancelFacts } from './impact'
 import { cancelScheduleInCommand } from './schedule'
 import { orderSettlement } from './settlement'
@@ -64,11 +65,13 @@ const today = (tools: Pick<CommandTools, 'now'>): BusinessDate => businessDate(t
  * The order the office may see (else 404) and act on with `permission` (else 403). owb-of1a (R20): "may see" is orders.view, or
  * orders.view.own while the caller is on the order (access.ts assertSees → on-the-order.ts, the ONE rule).
  */
-export async function officeOrder(caller: CommandCaller, orderId: string, permission: Permission = ORDERS_VIEW): Promise<OrderRow> {
+export async function officeOrder(caller: CommandCaller, orderId: string, permission: Permission = ORDERS_VIEW, options: { readonly page?: boolean } = {}): Promise<OrderRow> {
   const context = officeContextOf(caller)
   return caller.withClient(async (client) => {
     const row = await readOrder(client, orderId)
-    await assertSees(client, context, permission, row, { salesOrderId: row?.id ?? null })
+    // owr-s2-1 O16: the order PAGE (GET /sales/orders/:orderId) answers "not on this order" to a designer of its scope who is not on it.
+    if (options.page && permission === ORDERS_VIEW) await assertSeesPage(client, context, row, { salesOrderId: row?.id ?? null })
+    else await assertSees(client, context, permission, row, { salesOrderId: row?.id ?? null })
     return row!
   })
 }

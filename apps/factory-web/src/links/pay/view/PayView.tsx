@@ -6,7 +6,7 @@ import { Banner, Card, KeyValue } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../lib/i18n/ds-parts'
-import { formatDate, formatDateTime, formatNumber } from '../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import { LinkFrameView } from '../../../shell/links/view/LinkFrameView'
@@ -35,9 +35,10 @@ export function PayView({ model, actions }: { model: PayViewModel; actions?: Pay
 
 const day = (value: string, locale: 'it' | 'en', timeZone?: string) => formatDate(`${value}T12:00:00Z`, { locale, timeZone })
 
+/** owr-b-10: a payment — a legal amount keeps its cents (formatLegalMoney). */
 function useMoney() {
   const locale = useLocale()
-  return (minor: number | undefined, currency: string) => (minor === undefined ? '—' : formatNumber(minor / 100, locale, { style: 'currency', currency }))
+  return (minor: number | undefined, currency: string) => (minor === undefined ? '—' : formatLegalMoney(minor / 100, currency, locale))
 }
 
 function Pay({ model, actions }: { model: PayViewModel; actions?: PayActions }) {

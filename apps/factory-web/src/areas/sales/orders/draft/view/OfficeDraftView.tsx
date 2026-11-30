@@ -37,7 +37,10 @@ import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import type { SaveOrderPicture } from '../../../../../lib/record-picture/api'
 import type { PictureChoice } from '../../../../../lib/record-picture/order-picture'
 import type { RequestBand } from '../../record/band/api'
-import { BandPicture, useBackWords } from '../../record/band/view/BandParts'
+import { BandPeople, BandPicture, useBackWords } from '../../record/band/view/BandParts'
+import { RequestPeople } from './RequestPeople' // owr-s2-4 step 5 (O14)
+import { DraftTab } from './DraftTab' // owr-s2-4 (C-O7)
+import type { RecordTab } from '../../model' // owr-s2-4 (C-O7)
 import { textCardOf } from '../../record/band/model'
 import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
 import { ConfirmOrderWindowView } from './ConfirmOrderWindowView'
@@ -47,6 +50,7 @@ import { useSearchParams } from 'next/navigation' // owb-of-lm14
 import { TabLink } from '../../../../../lib/tab-link/TabLink' // owb-of-lm14
 import { DraftOverview } from './DraftOverview' // owb-of-lm14: the order page's Overview for a Draft/Sent order
 import './office-draft.css'
+import { formatMoney } from '../../../../../lib/i18n/format'
 
 /**
  * The office's draft order page (THE SIMPLE ORDER START, od-w2.1–w2.2; R1; 10-design-r1 § 3.7 / § 4): the SAME shared page the portal
@@ -59,7 +63,9 @@ import './office-draft.css'
 
 export interface OfficeDraftModel {
   prefix: string
-  load: 'loading' | 'error' | 'missing' | 'ready'
+  load: 'loading' | 'error' | 'missing' | 'withSales' /* owr-s2-4 step 5 (O16) */ | 'ready'
+  /** owr-s2-4 (C-O7): the order page's tabs this reader has (recordTabs); absent: Overview · Lines (a design case). */
+  tabs?: readonly RecordTab[]
   today: string
   customer: { id: string; code: string; name: string } | null
   start: { customers: { state: 'loading' | 'error' | 'ready'; rows: { id: string; label: string }[] }; partyId: string | null; drafts: { state: 'off' | 'loading' | 'error' | 'ready'; rows: DraftRow[] } } | null
@@ -130,6 +136,10 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const params = useSearchParams() // owb-of-lm14: the tab (Overview · Lines) of a Draft/Sent order on the real page
   const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live and Print, placed on the Overview by the design band's page
   if (model.load === 'loading') return <Skeleton height={96} />
+  // owr-s2-4 step 5 (O16): a designer not on this order reads "This order is with sales." — existence only, no content.
+  if (model.load === 'withSales') {
+    return <EndState tone="neutral" title={f('owr.withSales.title')} body={f('owr.withSales.body')} actions={[{ label: to('record.back'), href: `${model.prefix}/home/design-desk`, variant: 'primary' as const }]} labels={ds.endState} focusOnMount={false} />
+  }
   if (model.load === 'missing' || model.load === 'error' || (model.load === 'ready' && !record && !model.start)) {
     return (
       <EndState tone="neutral" title={t('refusal.other')} actions={[{ label: to('record.back'), href: `${model.prefix}/sales/orders`, variant: 'primary' as const }]} labels={ds.endState} focusOnMount={false} />
@@ -262,16 +272,19 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // (every write, L2/L3). The Confirm window is mounted on both. A design case keeps today's one page.
   const pageHref = `${model.prefix}/sales/orders/new?draft=${encodeURIComponent(record.request.id)}`
   const linesHref = `${pageHref}&tab=lines`
-  const tab = params?.get('tab') === 'lines' ? 'lines' : 'overview'
+  // owr-s2-4 (C-O7; prototype rec.js orderTabsOf office): the design's tabs on a Draft / Sent order too — Overview · Lines · Production ·
+  // Changes · Money · Shipments · Files (the reader's own, by recordTabs); a tab with nothing for a request yet says the design's words.
+  const shownTabs: readonly RecordTab[] = model.tabs ?? ['overview', 'lines']
+  const asked = params?.get('tab') ?? 'overview'
+  const tab: RecordTab = (shownTabs as readonly string[]).includes(asked) ? (asked as RecordTab) : 'overview'
+  const tabHrefOf = (id: RecordTab) => (id === 'overview' ? pageHref : `${pageHref}&tab=${id}`)
+  const tabLabel = (id: RecordTab) => (id === 'overview' ? f('lm.draft.overview') : id === 'lines' ? f('lm.draft.lines') : f(`owr.draftTabs.${id}`))
   const body = model.picture ? (
     <BandDoorsContext.Provider value={{ print: shellSlot.actions, live: shellSlot.status }}>
       <div className="fw-dov-tabs">
         <Tabs
           ariaLabel={f('lm.draft.tabs')}
-          tabs={[
-            { id: 'overview', href: pageHref, label: f('lm.draft.overview') },
-            { id: 'lines', href: linesHref, label: f('lm.draft.lines'), count: rowCount > 0 ? rowCount : null },
-          ]}
+          tabs={shownTabs.map((id) => ({ id, href: id === 'lines' ? linesHref : tabHrefOf(id), label: tabLabel(id), ...(id === 'lines' ? { count: rowCount > 0 ? rowCount : null } : {}) }))}
           active={tab}
           size="sm"
           overflow="scroll"
@@ -280,6 +293,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       </div>
       {tab === 'lines' ? (
         page
+      ) : tab !== 'overview' ? (
+        <DraftTab tab={tab} open={model.band?.open.count ?? 0} files={[...(record.request.files?.logos ?? []), ...(record.request.files?.references ?? []), ...(record.request.files?.sheets ?? [])].filter((file) => file.originalName !== null).map((file) => ({ id: file.id, name: file.originalName! }))} />
       ) : (
         <>
           {textOrder ? <Banner tone="info" title={f('text.notice')} /> : null}
@@ -312,7 +327,9 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         // owb-of5: "number · subject" once the order has its number (Sent); a draft keeps its title.
         title: number ? `${number} · ${title ?? ''}` : t('head.title', { title: title ?? '' }),
         // owb-of-lm20 (LOOK MATCH; prototype bandHTML): on the real page the design band — the customer in plain words after the title.
-        ...(model.picture ? { design: true, ref: model.customer?.name } : { meta: model.customer ? <span className="fw-od-quiet">{model.customer.name}</span> : undefined }),
+        // owr-b-3 (F1, D12, W12): `doorsOnPage` — Print and the Keyboard window sit in Order facts, Live in Where it is now (BandDoors);
+        // `chatInBand` — the design draws Chat in the Draft/Sent band.
+        ...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name } : { meta: model.customer ? <span className="fw-od-quiet">{model.customer.name}</span> : undefined }),
         // owb-of5 (L9): ONE state chip — the order's life (Draft · Sent …) through the base's orderLifeOf and StateChip.
         status: <StateChip life={life.life} note={life.note} />,
         ...(model.picture
@@ -330,6 +347,17 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
                   choices={model.picture.choices}
                   onSaved={actions?.onPictureSaved}
                 />
+              ),
+            }
+          : {}),
+        // owr-s2-4 step 5 (O14; prototype rec.js orderBand: Chat · faces · Confirm the order…): the request's followers as faces, the
+        // People window listing them (an office person or the customer's own).
+        ...(model.picture && model.band?.people
+          ? {
+              people: (
+                <BandPeople count={model.band.people.length} number={number ?? title ?? ''} faces={model.band.people.map((person) => person.name)}>
+                  <RequestPeople people={model.band.people} />
+                </BandPeople>
               ),
             }
           : {}),
@@ -435,7 +463,7 @@ const STYLE_STATUS_WORDS: ReadonlySet<string> = new Set(['DRAFT', 'ACTIVE', 'ARC
 function PriceCard({ record, rows }: { record: DraftRecord; rows: readonly ProductRow[] }) {
   const { t, locale } = useDraftWords()
   const own = (rowId: string): string | null => record.request.lines.find((line) => line.id === rowId)?.brandUnitPrice ?? customLinesOf(record.request).find((line) => line.id === rowId)?.brandUnitPrice ?? null
-  const money = (value: string | null) => (value === null ? '—' : new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency: record.request.currency }).format(Number(value)))
+  const money = (value: string | null) => (value === null ? '—' : formatMoney(Number(value), record.request.currency, locale))
   return (
     <Card padded className="fw-od-pricecard">
       <section className="fw-od-section" aria-labelledby="od-price-title">
@@ -488,7 +516,7 @@ function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?
         />
       ) : null}
       {/* owb-of5 step 4: THE Confirm window (the same one the sheet and Incoming open through ConfirmOrderWindow). */}
-      {model.confirm ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, details: model.details, styles: model.styles, writeHeld: model.writeHeld, today: model.today }} actions={actions?.confirm} /> : null}
+      {model.confirm ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, details: model.details, styles: model.styles, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */ }} actions={actions?.confirm} /> : null}
       {model.styleWin ? (
         <StyleDraftDialog
           model={{
