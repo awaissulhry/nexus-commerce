@@ -41,15 +41,13 @@ export function PayOffWindow({ name, payment, money: sums, words, onCancel, onTa
       onClose={onCancel}
       size="md"
       className="fw-bk-win"
+      // owr-s3-8 (look C-15): the shared window tile (factory Modal icon + tone, BASE owr-b-10: the design's rounded red tile with ×)
+      icon={X}
+      tone="red"
       title={
-        <span className="fw-bk-mtitle">
-          <span className="fw-bk-micon fw-bk-tone-red" aria-hidden>
-            <X size={18} />
-          </span>
-          <span className="fw-bk-mtitle-t">
-            <span>{t('off.title')}</span>
-            <small>{name}</small>
-          </span>
+        <span className="fw-bk-mtitle-t">
+          <span>{t('off.title')}</span>
+          <small>{name}</small>
         </span>
       }
       footer={

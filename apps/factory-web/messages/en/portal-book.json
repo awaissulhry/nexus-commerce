@@ -96,7 +96,8 @@
     "kindNone": "Nothing to change.",
     "exported_one": "{count} customer goes out as a spreadsheet file.",
     "exported_other": "{count} customers go out as a spreadsheet file.",
-    "back": "The customer is back."
+    "back": "The customer is back.",
+    "bulkLabel": "Actions for the selected rows"
   },
   "field": {
     "name": "Name",
@@ -128,7 +129,9 @@
     "shippedNone": "Hello {first}, your order is shipped.",
     "pay": "Hello {first}, {open} is still open for “{subject}”. Thank you for your payment.",
     "payNone": "Hello {first}, {open} is still open. Thank you for your payment.",
-    "remindMany": "Hello, a payment is still open. Thank you."
+    "remindMany": "Hello, a payment is still open. Thank you.",
+    "statusNum": "Hello {first}, your order {number} is now: {life}. We tell you when it ships.",
+    "shippedNum": "Hello {first}, your order {number} is shipped. Please tell us when it arrives."
   },
   "pay": {
     "tiles": "What your customers owe you, in numbers",
@@ -413,6 +416,7 @@
     "book.exported": "Exported",
     "part.contact": "Contact · {field}",
     "part.address": "Address · {field}",
-    "part.link": "Link · {field}"
+    "part.link": "Link · {field}",
+    "inUse": "In use"
   }
 }

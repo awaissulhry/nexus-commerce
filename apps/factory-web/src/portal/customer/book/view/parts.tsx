@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { AlertTriangle, Check, Hourglass, Lock, Mail, Minus, Phone, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Check, Hourglass, Lock, Mail, Minus, Smartphone, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { useT } from '../../../../lib/i18n/provider'
 import type { BookCustomer, Contact, Money } from '../api'
@@ -27,7 +27,8 @@ export function CustomerPicture({ customer, px }: { customer: Pick<BookCustomer,
 
 /** One talk button: a link to the brand's own app (new tab) — or, without a phone / e-mail, a quiet mark that says why. */
 function Talk({ href, kind, label, offLabel, on }: { href: string; kind: 'wa' | 'mail' | 'tel'; label: string; offLabel: string; on: boolean }) {
-  const icon = kind === 'wa' ? <WhatsAppMark size={15} /> : kind === 'mail' ? <Mail size={15} aria-hidden /> : <Phone size={15} aria-hidden />
+  // owr-s3-8 (look C-1): the design's phone mark is a mobile phone (prototype `#i-phone` = lucide Smartphone), not a handset.
+  const icon = kind === 'wa' ? <WhatsAppMark size={15} /> : kind === 'mail' ? <Mail size={15} aria-hidden /> : <Smartphone size={15} aria-hidden />
   if (!on)
     return (
       <span className={`fw-bk-tk is-${kind} is-off`} title={offLabel} aria-hidden="true">
@@ -64,14 +65,17 @@ export function TalkButtons({ customer, person, text, subject, only, remind }: {
 
 const STATE_ICON: Readonly<Record<PayState, LucideIcon>> = Object.freeze({ NONE: Minus, NOT_PAID: AlertTriangle, PART: Hourglass, FULL: Check })
 
-/** The paid flag (design ccState: "No sale yet" · "Not paid" · "Part paid" · "Paid in full"), its tone and icon; `tail` after a dot. */
-export function PayFlag({ money, tail }: { money: Money | undefined; tail?: string | null }) {
+/**
+ * The paid flag (design ccState: "No sale yet" · "Not paid" · "Part paid" · "Paid in full"), its tone and icon; `tail` after a dot.
+ * owr-s3-8 (look C-11, C-13): the money strip draws it without the icon (design rec.js moneyStrip: `flag t-…">${w}`), `plain`.
+ */
+export function PayFlag({ money, tail, plain }: { money: Money | undefined; tail?: string | null; plain?: boolean }) {
   const t = useT(BOOK_NS)
   const state = payStateOf(money)
   const Icon = STATE_ICON[state]
   return (
     <span className={`fw-bk-flag fw-bk-tone-${PAY_TONE[state]}`}>
-      <Icon size={12} aria-hidden />
+      {plain ? null : <Icon size={12} aria-hidden />}
       {t(`state.${state}`)}
       {tail ? ` · ${tail}` : ''}
     </span>
