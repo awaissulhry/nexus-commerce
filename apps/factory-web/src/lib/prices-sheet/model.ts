@@ -65,6 +65,17 @@ export const PRICE_ROW_PX = 40
 export const SHEET_HEAD_PX = 40
 export const SHEET_STRIP_PX = 30
 
+/**
+ * owr-s4-20a (look S4 K21, P1 / P8; owr-s4-15a open point 4): the totals row as the design's table foot — prototype css/v2.css:465
+ * `.sheet tfoot td{…height:44px}` — never the DS's pinned row at the heads' 40 px (NexusGrid IE.4: a page may bring its own row height).
+ */
+export const SHEET_TOTALS_PX = 44
+
+/** A row's height: the totals row (AG's pinned bottom row) 44 px, every other row the design's 40 px. */
+export function priceRowHeightOf(params: { readonly node: { readonly rowPinned?: string | null } }): number {
+  return params.node.rowPinned ? SHEET_TOTALS_PX : PRICE_ROW_PX
+}
+
 /** What really scrolls sideways in the grid (AG Grid 36: `.ag-grid-viewport`, the rows' viewport; the header and the scroll bar follow
  * it): the scroll hint (lib/scroll-hint, prototype js/app.js:323 `sheetEdge`) reads and moves it — no second scroll box. */
 export const SHEET_SCROLLER = '.ag-grid-viewport'
