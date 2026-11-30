@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronRight, Flame, Printer, ScanLine } from 'lucide-react'
+import { ChevronRight, Clock, Printer, ScanLine } from 'lucide-react'
 import { ProgressBar } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { howFarOf } from '../../production/flow-now' // owr-s2-4 step 4
@@ -21,8 +21,9 @@ import './flow-production.css'
 export function RushButton({ onRush }: { readonly onRush: () => void }) {
   const f = useFlowWords()
   return (
-    <Button key="rush" size="sm" variant="quiet" onClick={onRush}>
-      <Flame size={14} aria-hidden /> {f('production.rush')}
+    <Button key="rush" size="sm" variant="secondary" onClick={onRush}>
+      {/* owr-s2-16 (prototype rec.js:443): the design's outlined Rush with its clock */}
+      <Clock size={14} aria-hidden /> {f('production.rush')}
     </Button>
   )
 }

@@ -12,7 +12,7 @@ import { CHARGE_LABEL_MAX, currencyMarkOf, type AddChargeActions, type AddCharge
  * owr-s2-9w G3 (walk 42; prototype rec.js:382 `.chgadd`, v2.css:905) — the row under the charges in Lines › Charges, for who may add one
  * (the price grain and the amendment's own rule: lines-charge.ts): what the charge is for ("For example: rush fee") · the order's
  * currency mark beside the amount ("€ 0") · "+ Add a charge"; Enter in either box adds too. The row's own check says the design's words
- * under it. Draws its props; fetches nothing (use-add-charge.ts holds the row, the container passes it).
+ * under it. Draws its props; fetches nothing (the page's add-charge hook holds the row, the container passes it).
  */
 export function ChargeAdd({ order, model, actions }: { readonly order: Order; readonly model: AddChargeModel; readonly actions?: AddChargeActions }) {
   const f = useFlowWords()

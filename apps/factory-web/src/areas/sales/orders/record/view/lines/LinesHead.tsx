@@ -24,7 +24,7 @@ export const ADD_STYLE_ID = 'lines-add-style'
  * the tab ⋯ (Close lines with fewer pieces… · Reopen lines… · Make work orders…). Sales reads one line why prices are hidden; a writer
  * held by the order's state reads today's held words once. Read-only and Warehouse: no buttons, no ⋯. Fetches nothing.
  */
-export function LinesHead({ order, model, actions, head, total, basis, reader, held, busy }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; head: HeadFigures; total: TotalRow | null; basis: TaxBasis; reader: LinesReader; held: Phrase | null; busy: boolean }) {
+export function LinesHead({ order, model, actions, head, total, net = null, basis, reader, held, busy }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; head: HeadFigures; total: TotalRow | null; /** owr-s2-16: the total before VAT the design's answer line says (price readers) */ net?: number | null; basis: TaxBasis; reader: LinesReader; held: Phrase | null; busy: boolean }) {
   const t = useT('orders')
   const locale = useLocale()
   const say = (phrase: Phrase | null) => (phrase ? t(phrase.key, phrase.params?.date ? { ...phrase.params, date: formatDate(dayInstant(String(phrase.params.date)), { locale }) } : phrase.params) : null)
@@ -63,6 +63,7 @@ export function LinesHead({ order, model, actions, head, total, basis, reader, h
           promiseHeld={say(promiseWait) ?? busyWords}
           onAdd={() => actions?.linesTab?.onAddStyleOpen?.()}
           onPromise={() => actions?.onDialog?.({ kind: 'promise' })}
+          total={reader.prices && net !== null ? money(net, order.currency, locale) : null}
           more={showMore ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('lines.head.more') }} items={items} /> : null}
         />
         {reader.writes && held && held.key !== 'held.noManage' && (

@@ -34,12 +34,6 @@
 .fw-agr-band {
   min-width: 0;
 }
-.fw-agr-note .fw-agr-notebody {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6) var(--nds-space-10);
-}
 
 /* ---- the customer chips (office) ---- */
 .fw-agr-bchips {
@@ -138,10 +132,11 @@
 .fw-agr-selcount {
   font-weight: var(--nds-font-weight-semibold);
 }
-/* owr-s4-10 (A1, A8): the foot's counts small and grey, as the design's (prototype .sheetfoot) */
+/* owr-s4-10 (A1, A8): the foot's counts small and grey, as the design's (prototype .sheetfoot). owr-s4-13 (look S4 K4 foot): the design's
+   sizes — v2.css:468 `.sheetfoot{font-size:12.5px;color:var(--nds-text-2)}`, the lock sentence `.small.muted` 12px (base.css:63) */
 .fw-agr-foot {
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm-plus); /* 12.5px */
 }
 .fw-agr-lock {
   display: inline-flex;
@@ -149,7 +144,7 @@
   gap: var(--nds-space-4);
   min-width: 0;
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm); /* 12px */
 }
 
 /* a chip (prototype .pst): the ask's chip is dashed */
