@@ -32,6 +32,7 @@ import { DocumentsTab } from './DocumentsTab'
 import type { OrderFilesModel } from '../../../../lib/record-thread/files-view/model' // F-SA-238
 import { LinesTab } from './LinesTab'
 import type { OrderBookModel } from '../book-doors' // owr-s2-7 step 1
+import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-28 step 5 (look C-P3)
 import { ReviewAskWindow, type ReviewAskActions, type ReviewAskModel } from './ReviewAskWindow' // owr-s2-12 step 6 (walk 49)
 import { Loading } from './parts'
 import { ShipmentsTab } from './ShipmentsTab'
@@ -144,6 +145,12 @@ export interface OrderRecordViewModel {
   priceCheck?: PriceCheckModel | null
   /** owr-s2-7 step 1: "For your customer" — the brand's own book for this order (never read in the office's preview); absent: none. */
   book?: OrderBookModel | null
+  /**
+   * owr-s2-28 step 5 (look C-P3; P/ui.js orderTextCard, drawn on every order of the design's page): "The order as it was written" — the
+   * text, the lines in the customer's words and the files of the Draft/Sent order this one was confirmed from (`textCardOf` of its
+   * request); null or absent: none.
+   */
+  written?: TextCard | null
   /** owr-s2-7 step 2: Orders › Agreed prices (price holders; absent: no row). */
   agreedHref?: string | null
   /** owr-s2-7 step 2: Orders › Prices (price holders; absent: no "Open Prices"). */

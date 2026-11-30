@@ -120,6 +120,7 @@
 }
 .fw-clog-action {
   display: inline-flex;
+  flex-wrap: wrap; /* owr-s2-28 step 7: a story's answer chip goes under its words in a narrow room */
   align-items: center;
   gap: var(--nds-space-6);
   font-weight: var(--nds-font-weight-semibold);
