@@ -13,6 +13,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import type { Tone } from '../../../quality/_shared/model'
 import { NAMESPACE, NAMESPACES } from '../model'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import '../techfiles.css'
 
 /**
@@ -55,10 +56,11 @@ export function languageName(code: string, locale: string): string {
 }
 
 /** A state as a pill: its word from the catalogue (`<group>.<STATE>`) and its tone. */
-export function StatePill({ group, state, tone, dot = true }: { group: string; state: string; tone: Tone | 'neutral'; dot?: boolean }) {
+// owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
+export function StatePill({ group, state, tone, dot = true, flag = false }: { group: string; state: string; tone: Tone | 'neutral'; dot?: boolean; flag?: boolean }) {
   const t = useWords()
   return (
-    <Pill tone={tone} dot={dot}>
+    <Pill tone={tone} dot={dot} className={flag ? chipClassOf(tone) : undefined}>
       {t(`${group}.${state}`)}
     </Pill>
   )
