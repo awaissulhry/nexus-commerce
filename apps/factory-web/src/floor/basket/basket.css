@@ -1167,9 +1167,12 @@ button.fw-bk-stepbar:focus-visible {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-md);
 }
+/* owr-s5-23 step 5 (look W-90 (h); P fplus.js:162 / fsteps.js:67, 88-89 `<div class="b">`, v2.css:35 `.b{font-weight:600}`, v2.css:413
+   `#modal-root{font-size:var(--d-body)}` = 18 px on the floor): a floor window's section heading ('How many days late?', 'Why?', 'Which
+   baskets?', the route editor's two) at the floor's body size, 18 px — it was the label size, 16 */
 .fw-bk-fs-b {
   margin: 0;
-  font-size: var(--nds-density-font-label);
+  font-size: var(--nds-density-font-body);
   font-weight: var(--nds-font-weight-semibold);
 }
 .fw-bk-srows {
@@ -1451,23 +1454,40 @@ button.fw-bk-srow[aria-disabled='true'] {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--nds-space-8);
 }
-/* Choose: one row per basket with its tick (P `.fwho .fwrow`) */
-.fw-bk-who {
-  gap: var(--nds-space-6);
-  padding: var(--nds-space-8);
+/* Choose: one row per basket with its tick (P `.fwho .fwrow`).
+   owr-s5-23 step 4 (look W-94 (1b); P v2.css:1154-1155 `.fwho{gap:0;padding:4px 14px}`, `.fwrow{min-height:64px;padding:8px 0;border:0;
+   border-top:1px solid var(--nds-border-subtle);background:none;font-size:17px}`, `.fwrow:first-child{border-top:0}`, q-floor.css:74 under
+   380 px `gap:10px`): the rows in ONE card split by a thin line — no row boxed, the chosen one unframed (only its tick filled, below) —
+   and the row at 17 px, so the basket's NAME (`fw-bk-code`: mono, bold) is P's size. Why owr-s5-19 step 6 did not show it: it changed
+   the row's parts only; the row kept its own box (2 px line, round, filled; the chosen one framed blue on blue) and set no size, so it
+   took the window's base size (≈ 13 px). The card's rule is one class above `.fw-bk-card` (whatever the file order or a container
+   rule says). */
+.fw-bk-card.fw-bk-who {
+  gap: 0;
+  padding: var(--nds-space-4) var(--nds-space-14);
 }
 .fw-bk-wrow {
   display: flex;
   align-items: center;
   gap: var(--nds-space-12);
-  min-height: 3.5rem;
-  padding: var(--nds-space-4) var(--nds-space-10);
-  border: 2px solid var(--nds-border);
-  border-radius: var(--nds-radius-3xl);
-  background: var(--nds-surface);
+  width: 100%;
+  min-height: 4rem;
+  padding: var(--nds-space-8) 0;
+  border: 0;
+  border-top: 1px solid var(--nds-border-subtle);
+  background: none;
   color: var(--nds-text);
   font: inherit;
+  font-size: 17px;
   cursor: pointer;
+}
+.fw-bk-wrow:first-child {
+  border-top: 0;
+}
+@media (max-width: 379.98px) {
+  .fw-bk-wrow {
+    gap: var(--nds-space-10);
+  }
 }
 /* owr-s5-19 step 6 (look row W-94 (1); P/fsteps.js fwrow `basketPic(b, 40)` + `.grow.fw-2`, v2.css:1194 `.fw-2{display:grid;gap:1px}`): a
    Choose row — the basket's picture (40 px; none: the shirt mark), its name in bold over "label · n pieces" at the reading start, the
@@ -1482,10 +1502,6 @@ button.fw-bk-srow[aria-disabled='true'] {
   gap: 1px;
   min-width: 0;
   text-align: start;
-}
-.fw-bk-wrow[aria-pressed='true'] {
-  border-color: var(--nds-primary);
-  background: var(--nds-primary-soft);
 }
 .fw-bk-wrow:focus-visible {
   outline: var(--nds-density-focus-w) solid var(--nds-primary);
@@ -1591,10 +1607,21 @@ button.fw-bk-srow[aria-disabled='true'] {
 .fw-bk-lead > .nds-floor-btn {
   min-width: 0;
 }
-/* Will be late: the days as four tiles, the number big over "day" / "days" (P `.acts2.c4 .fbtn2 .fnum`) */
-.fw-bk-late {
+/* Will be late: the days as four tiles, the number big over "day" / "days" (P `.acts2.c4 .fbtn2 .fnum`).
+   owr-s5-23 step 5 (look W-90 (h): P ≈41 px from the day tiles to 'Why?' / real ≈27; P v2.css:851 `.mbody{gap:14px}`, fplus.js:163
+   `<div class="b" style="margin-top:14px">Why?`): the window's parts 14 px apart and 'Why?' 14 px more before it. One class above the
+   floor window body's own gap (floor.css `.fw-floor-dialog-body`), whatever the order the two files load in. */
+.fw-floor-dialog-body.fw-bk-late {
   display: grid;
-  gap: var(--nds-space-12);
+  gap: var(--nds-space-14);
+}
+.fw-bk-late > .fw-bk-fs-b ~ .fw-bk-fs-b {
+  margin-top: var(--nds-space-14);
+}
+/* owr-s5-23 step 7 (P fplus.js:163 `<div class="fq-n" style="margin-top:12px">`): the note 'The customer hears it from sales, not from the
+   floor.' 12 px more below the reasons (the window's gap 14 + 12); one class above the note's own `margin: 0` */
+.fw-bk-late > .fw-bk-steps-note {
+  margin-top: var(--nds-space-12);
 }
 .fw-bk-days {
   display: grid;

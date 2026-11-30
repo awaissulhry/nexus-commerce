@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { browserAddress } from '../../lib/api/browser-address' // owr-s5-23 step 6: a stored file's address as the browser opens it
 import type { ApiClient } from '../../lib/api/client'
 import { floorRead, type TaskOutcome } from '../tasks/shared/task-api'
 
@@ -19,10 +20,13 @@ const department = z.object({
 })
 export type BoardDepartment = z.infer<typeof department>
 
-/** The order's picture as the floor may see it (a file with no address yet, `src` null, is drawn as no picture). */
+/**
+ * The order's picture as the floor may see it (a file with no address yet, `src` null, is drawn as no picture). owr-s5-23 step 6: `src`
+ * as the browser opens it (`browserAddress`: the local store's API path through this app's `/api`; an absolute address as it is).
+ */
 const picture = z.preprocess(
   (value) => (value && typeof value === 'object' && (value as { src?: unknown }).src == null ? null : value),
-  z.object({ fileId: z.string(), src: z.string(), expiresAt: z.string().nullable().optional() }).nullable(),
+  z.object({ fileId: z.string(), src: z.string().transform(browserAddress), expiresAt: z.string().nullable().optional() }).nullable(),
 )
 
 const card = z.object({
