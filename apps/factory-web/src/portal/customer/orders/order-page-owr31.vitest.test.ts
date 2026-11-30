@@ -5,7 +5,12 @@ import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render } from '../../../lib/record-thread/parts/testing'
 import { designScreen as linesScreen } from '../../../lib/order-lines/fixtures'
 import { OrderLinesTable, type OrderLinesModel } from '../../../lib/order-lines/view/OrderLinesTable'
-import { orderRecord } from './design-data'
+import { CUSTOMER_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-orders/status'
+import { orderRecord, orderWords, PREFIX, productionReadOf } from './design-data'
+import { overviewOf } from './overview/model'
+import { orderTasksOf, type FrameTask, type OrderTask } from './order-tasks'
+import { waitRowsOf } from './view/OverviewTab'
+import type { OrderRecordViewModel } from './view/OrderRecordView'
 import { askMaterialPicked, askNoteOf, asksInOrder, askSizesTyped, askTyped, MATERIAL_NOW, NO_ASKS, orderLinePricesOf, orderLineRowsOf, undoAsk } from './order-lines'
 import type { ChangeRules } from './api'
 
@@ -161,5 +166,108 @@ describe('M-109 — the portal host: the material’s choices, the asks of sizes
       expect(CATALOGUE[locale]['portal-orders']!['lines.sizesRefused'], locale).toBeTruthy()
     }
     expect(CATALOGUE.en['portal-order-page']!['lines.askSizes']).toBe('Line {seq}: sizes {sizes} (now {now})')
+  })
+})
+
+// ── M-7 / M-47 / M-40: the Overview's Asks & changes, All changes, Ask for a change ─────────────────────────────────────────────────────
+const OPEN_DEPOSIT = { id: '0190f0e2-1910-7000-8000-000000000331', kind: 'ACCONTO', status: 'OPEN', amount: 17568, currency: 'EUR', dueDate: '2026-12-03', paidAt: null, paidAmount: 0 }
+function modelOf(record = orderRecord({ status: 'IN_PRODUCTION', words: CUSTOMER_STATUS_WORDS.IN_PRODUCTION }), over: Partial<OrderRecordViewModel> = {}): OrderRecordViewModel {
+  return {
+    state: 'ready',
+    record,
+    tab: 'overview',
+    prefix: PREFIX,
+    offlineSince: null,
+    notice: null,
+    revision: { state: 'ready', page: null },
+    reconfirmHeld: null,
+    progress: { state: 'hidden', read: null },
+    requests: { state: 'ready', items: [] },
+    withdrawHeld: null,
+    changeHeld: null,
+    pay: {},
+    fileHeld: null,
+    openLine: null,
+    copied: null,
+    dialog: null,
+    production: { state: 'ready', read: productionReadOf({ gates: null }) },
+    waitingHref: `${PREFIX}/waiting`,
+    files: { read: null, problem: null, selected: [], canShare: false, face: 'customer', notFound: false, portal: { asks: [], may: null } },
+    ...over,
+  } as unknown as OrderRecordViewModel
+}
+const rowsOf = (model: OrderRecordViewModel, locale: 'en' | 'it' = 'en') => {
+  const words = orderWords(locale)
+  return waitRowsOf(model, overviewOf({ ...model, record: model.record!, words }).where.strips, words)
+}
+
+describe('M-7 / M-47 — the deposit row’s door is "Open Money" (P/rec.js waitingOf), also where the page can take the payment', () => {
+  it('open and part paid: "Open Money" to the Money tab; never "Pay the deposit" in the row', () => {
+    const record = orderRecord({ status: 'IN_PRODUCTION', words: CUSTOMER_STATUS_WORDS.IN_PRODUCTION }, { deposits: [OPEN_DEPOSIT] })
+    const pay = { pay: { [OPEN_DEPOSIT.id]: { held: null } } as unknown as OrderRecordViewModel['pay'] }
+    for (const deposit of [OPEN_DEPOSIT, { ...OPEN_DEPOSIT, paidAmount: 5000 }]) {
+      const { you } = rowsOf(modelOf(orderRecord({ status: 'IN_PRODUCTION', words: CUSTOMER_STATUS_WORDS.IN_PRODUCTION }, { deposits: [deposit] }), pay))
+      expect(you[0]!.door).toEqual({ kind: 'link', words: 'Open Money', href: `${PREFIX}/orders/${record.order.id}?tab=money` })
+    }
+    expect(read('./view/OverviewTab.tsx')).not.toContain('door: pay?.door ?? moneyDoor')
+  })
+})
+
+describe('M-40 — one row per ask: the frame’s open tasks of THIS order; no generic "We are waiting for you on this order"', () => {
+  const ORDER_ID = orderRecord().order.id
+  const task = (over: Partial<FrameTask>): FrameTask => ({ id: 't1', kind: 'APPROVE', title: 'Approve', verb: 'Approve', record: '—', href: `${PREFIX}/open/ApprovalRequest/0190f0e2-1830-7000-8000-000000000901#task:t1`, ...over })
+
+  it('a task of this order: by its own link, or by its own number in the label — said in the reader’s words, its verb, its link', () => {
+    const revised = task({ id: 'r', kind: 'RECONFIRM_ORDER', verb: 'Review', record: 'Ordine modificato · #11 · revisione 1', title: 'Re-confirm the changed order Ordine modificato · #11 · revisione 1' })
+    const upload = task({ id: 'u', kind: 'UPLOAD_DOCUMENT', verb: 'Upload', record: '#11', title: 'Upload the document we asked for on #11', href: `${PREFIX}/open/SalesOrder/${ORDER_ID}#task:u` })
+    const other = task({ id: 'o', kind: 'RECONFIRM_ORDER', record: 'Revised order · #12 · revision 1', title: 'Re-confirm the changed order Revised order · #12 · revision 1' })
+    const quote = task({ id: 'q', kind: 'ACCEPT_QUOTE', record: '#11', title: 'Accept quote #11', href: `${PREFIX}/open/Quote/0190f0e2-1830-7000-8000-000000000902` })
+    const done = { ...upload, id: 'd', done: { canUndo: true } }
+    const tasks = orderTasksOf([{ rows: [revised, upload, other, quote, done] }], { id: ORDER_ID, seq: 11 }, 'en')
+    expect(tasks.map((entry) => [entry.id, entry.text, entry.verb, entry.approval])).toEqual([
+      ['r', 'Re-confirm the changed order · revision 1', 'Review', 'REVISED_ORDER'],
+      ['u', 'Upload the document we asked for on #11', 'Upload', null],
+    ])
+    expect(orderTasksOf([{ rows: [revised] }], { id: ORDER_ID, seq: null }, 'en')).toEqual([])
+  })
+
+  it('the rows: no generic row; each task its own row with its verb as the door; a task a row above says already is not said twice', () => {
+    expect(rowsOf(modelOf()).you.map((row) => row.text)).toEqual([])
+    const href = `${PREFIX}/open/ApprovalRequest/0190f0e2-1830-7000-8000-000000000903#task:n`
+    const repromise: OrderTask = { id: 'n', kind: 'APPROVE', approval: 'REPROMISE', text: 'Approve · New date', verb: 'Approve', href }
+    const { you } = rowsOf(modelOf(undefined, { waitingTasks: [repromise] }))
+    expect(you).toEqual([{ id: 'task-n', mark: 'approval', text: 'Approve · New date', door: { kind: 'link', words: 'Approve', href } }])
+    // the changed order to accept is said by its own row (Accept the new order): its task is not said twice
+    const reconfirm: OrderTask = { id: 'r', kind: 'RECONFIRM_ORDER', approval: 'REVISED_ORDER', text: 'Re-confirm the changed order', verb: 'Review', href }
+    const design = rowsOf(modelOf(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, design: 'WAITING_YOU' }), { production: { state: 'hidden', read: null }, waitingTasks: [{ ...repromise, id: 'a', approval: 'ARTWORK' }, reconfirm] }))
+    expect(design.you.map((row) => row.id)).toEqual(['design', 'task-r'])
+    const view = read('./view/OverviewTab.tsx')
+    expect(view).not.toContain("you.push({ id: 'waiting', mark: 'waiting'")
+  })
+
+  it('the page reads the frame’s ONE task list (never a read of its own) and passes the order’s tasks', () => {
+    const page = read('./OrderPage.tsx')
+    expect(page).toContain("import { usePortalTasks } from '../../shell/PortalShell'")
+    expect(page).toContain('orderTasksOf(frameTasks.model.groups, { id: record.order.id, seq: record.order.yourNumber?.seq ?? null }, locale)')
+    expect(page).toContain('waitingTasks: orderTasks,')
+  })
+})
+
+describe('M-7 — All changes’ foot: "Ask for a change…" right beside Close (P/rec.js:603 `.mfoot`)', () => {
+  it('the door is owr-b-23’s `before` (at the right, before Close), not `more` (the foot’s left edge)', () => {
+    const view = read('./view/AsksChangesWindow.tsx')
+    expect(view).toContain('before={ask} act={{ words: t(\'dialog.close\'), onAct: onClose }} leave={false}>')
+    expect(view).not.toContain('more={ask}')
+  })
+  it('the kind chips: over the stories as the design draws them (All · Asks · Lines · Dates · Design · Status), none when nothing changed', () => {
+    expect(read('./view/AsksChangesWindow.tsx')).toContain('<OrderChangeLog read={model.log} kinds')
+    expect(read('../../../lib/change-log/view/ChangeLog.tsx')).toContain('given.kinds && given.rows.length > 0 ? (')
+  })
+})
+
+describe('M-40 — Ask for a change: "Change a line" is a card like the other two, with no underline (P/app.js askchg `.choice`)', () => {
+  it('a door that is a link draws no underline at rest, on hover or on focus', () => {
+    expect(read('./view/order-tabs.css')).toContain('a.fw-pord-choice, a.fw-pord-choice:hover, a.fw-pord-choice:focus-visible { text-decoration: none; }')
+    expect(read('./view/AskChangeWindow.tsx')).toContain('<a className="fw-pord-choice" href={href} data-choice={key}')
   })
 })

@@ -87,13 +87,16 @@ const ACTIONS: OrderRecordActions = { onAsk: () => undefined, onRetryProduction:
 const draw = (over: Partial<OrderRecordViewModel> = {}, locale: Locale = 'en', record = betaRecord()) => render(createElement(OverviewTab, { model: model(record, over), record, actions: ACTIONS }), locale)
 
 describe('the order’s production on the Overview, part 1 (every level): the lead card’s strips and steps', () => {
-  it('waiting for you on this order, with the way to what waits (Waiting for you, F-PR-14)', () => {
-    const html = draw()
-    const text = textOf(html)
-    expect(text).toContain('We are waiting for you on this order')
-    expect(text).toContain('Since ')
-    expect(text).toContain('See what waits for you')
-    expect(html).toContain(`href="${PREFIX}/waiting"`) // F-PR-14
+  // owr-s2-31 (look round 5 M-40, moved on purpose; P/rec.js waitingOf: a row always names its thing): no generic "We are waiting for you on
+  // this order" row — the frame's open tasks of this order are rows, each its own words, verb and link.
+  it('waiting for you: one row per open task of the order (its words, its verb, its link), never a generic row', () => {
+    const text = textOf(draw())
+    expect(text).not.toContain('We are waiting for you on this order')
+    expect(text).not.toContain('See what waits for you')
+    const href = `${PREFIX}/open/ApprovalRequest/0190f0e2-1830-7000-8000-000000000777#task:t7`
+    const html = draw({ waitingTasks: [{ id: 't7', kind: 'APPROVE', approval: 'REPROMISE', text: 'Approve · New date', verb: 'Approve', href }] })
+    expect(textOf(html)).toContain('Approve · New date')
+    expect(html).toContain(`href="${href}"`)
     // Our turn: no banner of the customer's turn.
     expect(textOf(draw({ production: { state: 'ready', read: production({ waiting: { code: 'US', words: w('Waiting on us'), since: null } }) } }))).not.toContain('We are waiting for you on this order')
   })
@@ -122,14 +125,14 @@ describe('the order’s production on the Overview, part 1 (every level): the le
     expect(text).not.toContain('At risk')
     // owb-po-lm3 (LOOK MATCH, design `orderBand('portal')`, on purpose): the band's ONE extra chip is Late — At risk draws none.
     expect(bandChipsOf({ production: bandProductionOf(production(), true) })).toBeNull()
-    expect(text).toContain('We are waiting for you on this order')
+    expect(text).not.toContain('We are waiting for you on this order') // owr-s2-31: no generic row (moved on purpose)
     // owb-po-lm3 (LOOK MATCH, design `placeWords()`): in production the answer is "In production · <stage>" (a partly shipped order reads
     // its chip's "Shipped · n of m" since owb-po-lm6: order-page-lm6).
     expect(text).toContain('In production · Sewing')
     // In Italian, the same facts in Italian words.
     const it = textOf(draw({}, 'it'))
     expect(it).toContain('Confezione · 32 di 40 cuciti · 1 riga avanti')
-    expect(it).toContain('Su questo ordine aspettiamo una vostra risposta')
+    expect(it).not.toContain('Su questo ordine aspettiamo una vostra risposta') // owr-s2-31: no generic row (moved on purpose)
   })
 
   it('a section not shared is not drawn: no production section when hidden (not in production, not its order, no access)', () => {
@@ -322,7 +325,8 @@ describe('the order’s production on the Overview, part 2 (by level): Progress 
 
   it('nothing waits on the customer: no way to what waits; nothing planned: said in one line; no days in the plan: said', () => {
     const ours = gatesOf({ gates: gatesOf().gates.map((gate) => ({ ...gate, state: 'PASSED' as const })), approvals: [] })
-    expect(textOf(draw(ready(atGates({ gates: ours })))).match(/See what waits for you/g)?.length ?? 0).toBe(1) // only the top banner (waiting on YOU)
+    // owr-s2-31 (look round 5 M-40, moved on purpose): no generic "We are waiting for you" row any more — so no door to what waits at all
+    expect(textOf(draw(ready(atGates({ gates: ours })))).match(/See what waits for you/g)?.length ?? 0).toBe(0)
     expect(textOf(draw(ready(atGates({ gates: ours, waiting: { code: 'US', words: w('Waiting on us'), since: null } }))))).not.toContain('See what waits for you')
     const none = gatesOf({ gates: [], approvals: [], planned: { cutStart: null, sewStart: null, finish: null } })
     expect(textOf(draw(ready(atGates({ gates: none }))))).toContain('No gates or dates planned for this order yet.')

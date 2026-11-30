@@ -40,6 +40,7 @@ import { OverviewTab } from './OverviewTab' // pp-w2 (w2.4): replaces Status & p
 import { MoneyTab } from './MoneyTab' // owb-po5.2
 import type { OwnValue } from '../../../../lib/order-lines' // owb-po6.1
 import type { LineAsks } from '../order-lines' // owb-po6.1
+import type { OrderTask } from '../order-tasks' // owr-s2-31
 import type { MoneyRead, NoticeDraft } from '../money' // owb-po6.2
 import type { NoticeWindowModel } from './MoneyTab' // owb-po6.2
 import type { FilesActs, FilesActsModel, PortalFilesSide } from '../files-tab' // owb-po-lm4
@@ -159,7 +160,9 @@ export interface OrderRecordViewModel {
   /** owb-po6.1: the lines' asks typed after Confirm and not sent yet (the save bar); absent: none. */
   lineAsks?: LineAsks
   /** owr-s2-31 (look M-109): the change rules' read — a confirmed line's Material choices (the other colourways of its style); null: none. */
-  lineRules?: Pick<ChangeRules, 'lines'> | null  /** owb-po6.2: the money read (price grain; `hidden`: not built yet or refused — the round-1 cards) and the "I paid" window. */
+  lineRules?: Pick<ChangeRules, 'lines'> | null
+  /** owr-s2-31 (look M-40): the frame's open tasks of this order (order-tasks.ts) — one row each in Asks & changes; absent: none. */
+  waitingTasks?: readonly OrderTask[]  /** owb-po6.2: the money read (price grain; `hidden`: not built yet or refused — the round-1 cards) and the "I paid" window. */
   money?: { state: 'loading' | 'error' | 'ready' | 'hidden'; read: MoneyRead | null }
   noticeWindow?: NoticeWindowModel | null
   /** owb-po6.3 + owr-s2-6 (P7): "Report a complaint or a return…" is drawn (the returns' reading right); absent or false: not drawn. */

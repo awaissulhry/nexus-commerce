@@ -85,6 +85,9 @@
 .fw-pord-choice.is-on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }
 .fw-pord-choice.is-on .fw-pord-choice-r { border-color: var(--nds-primary); background: radial-gradient(var(--nds-primary) 45%, transparent 50%); }
 .fw-pord-choice-lead { margin: 0; color: var(--nds-text-muted); line-height: 1.45; }
+/* owr-s2-31 (look round 5 M-40; P/app.js askchg `.choice` is a button: no underline): a door that is a link ("Change a line" → the sheet)
+   draws as the other two cards — no underline at rest, on hover or on focus. */
+a.fw-pord-choice, a.fw-pord-choice:hover, a.fw-pord-choice:focus-visible { text-decoration: none; }
 
 /* owr-s2-31 (look round 5 M-53; prototype rec.js moneyModal 'opaid' `figs` · v2.css:822 + :859 `.cc-money.three`): the "I paid" window's
    three figures in ONE grey box of three columns — Order total · Paid · Still to pay (red) — on a phone too (the design's `.three` keeps

@@ -121,6 +121,8 @@ import type { NoticeWindowModel } from './view/MoneyTab'
 import { announceOrderFile, announceShipmentFile, completeOrderFile, completeShipmentFile, sendShipmentLabel } from './api' // owb-po6.3, owb-f1d
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { pageBuilt } from '../../shell/nav/portal-nav'
+import { usePortalTasks } from '../../shell/PortalShell' // owr-s2-31 (look M-40): the frame's ONE task list (read only)
+import { orderTasksOf } from './order-tasks'
 // ---- end owb-po6.3
 // ---- owr-s2-6 (P7): "Report a complaint or a return" — the order's window on the Returns page's commands
 import { fetchReturnable, reportComplaint, requestReturn, type ComplaintBody, type ReturnableItem, type ReturnableRead, type ReturnRequestBody } from '../returns/api'
@@ -951,6 +953,10 @@ function OrderContainer({ id }: { id: string }) {
   const pageT = usePageWords()
   // owr-s2-31 (look M-109): + the change rules' read: a confirmed line's Material choices (the other colourways of its style).
   const lineRows = useMemo(() => (record ? orderLineRowsOf(record, rules.read) : []), [record, rules.read])
+  // owr-s2-31 (look M-40; P/rec.js waitingOf): the frame's open tasks of THIS order (its own link, or its own number in the label) — one row
+  // each in Asks & changes, in place of the generic "We are waiting for you on this order".
+  const frameTasks = usePortalTasks()
+  const orderTasks = useMemo(() => (record ? orderTasksOf(frameTasks.model.groups, { id: record.order.id, seq: record.order.yourNumber?.seq ?? null }, locale) : []), [record, frameTasks.model.groups, locale])
   const ownPort = useMemo(() => ownColumnsPort(api, 'portal'), [api])
   usePortalUnsaved('order-line-asks', { dirty: lineAsks.order.length > 0, what: pageT('lines.unsaved', { count: lineAsks.order.length }) })
   const reviewAsks = () => {
@@ -1399,6 +1405,7 @@ function OrderContainer({ id }: { id: string }) {
         pricesHref: moneyPages ? `${frame.prefix}/prices` : null, // owr-s2-7 step 2: Price check "Open Prices"
         lineAsks, // owb-po6.1
         lineRules: rules.read, // owr-s2-31 (look M-109): a confirmed line's Material choices
+        waitingTasks: orderTasks, // owr-s2-31 (look M-40): the frame's open tasks of this order, one row each
         money: seesMoney ? money : { state: 'hidden', read: null }, // owb-po6.2
         noticeWindow,
         claimDoor, // owb-po6.3 + owr-s2-6 (P7)
