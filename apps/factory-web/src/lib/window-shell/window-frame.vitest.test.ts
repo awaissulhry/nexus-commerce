@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { WINDOW_SHEET_BELOW } from './model'
 
 /**
- * owr-b-11 step 11.1 — the design's window frame for every office and portal window (prototype `css/base.css:217-222`, `css/v2.css:413-417`,
+ * owr-b-11 step 11.1 — the design's window frame for every office and portal window (prototype `css/base.css:218-223`, `css/v2.css:413-414`,
  * `css/v2.css:609`, `css/v2.css:848-861`; `js/app.js:64` the window root's density per door), by CSS on the DS Modal (packages/ui read
  * only): the name 17 px, the door's body size, head 16/20, body 18/20, a GREY foot 14/20 with 38 px buttons (44 in the portal), corner
  * 16 + a subtle line + the design's shadow, the scrim blurred 3 px, and on a phone a bottom sheet (corners 18 18 0 0, 92 % high, the
@@ -115,7 +115,7 @@ describe('owr-b-11 11.1 — the window frame reaches every office and portal win
 })
 
 describe('owr-b-11 11.1 — the design values (file:line in window-frame.css)', () => {
-  it('the scrim: the design colour rgb(20 28 38) = the DS shadow colour, at .45, blurred 3 px (base.css:217, v2.css:609)', () => {
+  it('the scrim: the design colour rgb(20 28 38) = the DS shadow colour, at .45, blurred 3 px (base.css:218, v2.css:609)', () => {
     const scrim = ruleOf(`${PAGE} .nds-backdrop:has(> ${LOOK})`)
     expect(scrim).toContain('background: rgb(var(--nds-shadow-rgb) / 0.45);')
     expect(scrim).toContain('-webkit-backdrop-filter: blur(3px);')
@@ -174,7 +174,7 @@ describe('owr-b-11 11.1 — the design values (file:line in window-frame.css)', 
     expect(shell).toContain('.nds-modal.full.fw-wsh-full > .nds-modal-h { padding: 16px 20px; }')
   })
 
-  it('the PORTAL foot buttons are 44 px at every width (v2.css:417 outweighs :851 and :860): the last rule, after the phone one', () => {
+  it('the PORTAL foot buttons are 44 px at every width (v2.css:414 outweighs :851 and :860): the last rule, after the phone one', () => {
     const portal = `${PORTAL} ${LOOK} > .nds-modal-f .nds-btn`
     expect(ruleOf(portal)).toContain('min-height: 44px;')
     const last = rules.findIndex((rule) => rule.selector === portal)

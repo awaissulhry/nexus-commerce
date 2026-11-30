@@ -1,7 +1,7 @@
 /*
- * owr-b-11 step 11.1 — THE window frame as the design draws it, for every office and portal window (prototype `css/base.css:218-224`
+ * owr-b-11 step 11.1 — THE window frame as the design draws it, for every office and portal window (prototype `css/base.css:218-223`
  * `.scrim` `.modal` `.mhead` `.mbody` `.mfoot`, `css/v2.css:609` the blurred scrim and the window's entrance, `css/v2.css:848-861` "POP-UP
- * WINDOWS: one anatomy", `css/v2.css:413-417` the window root's density; `js/app.js:64` the window root = `d-standard` in the office,
+ * WINDOWS: one anatomy", `css/v2.css:413-414` the window root's density; `js/app.js:64` the window root = `d-standard` in the office,
  * `d-comfortable brand` in the portal, `d-floor` on the floor). The DS Modal (packages/ui, read only) draws the window; these rules only
  * re-dress it.
  *
@@ -23,7 +23,7 @@
  * rgb(20 28 38)) at the design's strength, as the DS's backdrop and shadow tokens write it. Light and dark come from the tokens.
  */
 
-/* ── the scrim: the design's colour at .45, blurred 3 px, fading in (base.css:217, v2.css:609) ── */
+/* ── the scrim: the design's colour at .45, blurred 3 px, fading in (base.css:218, v2.css:609) ── */
 :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-backdrop:has(> .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)) {
   background: rgb(var(--nds-shadow-rgb) / 0.45);
   -webkit-backdrop-filter: blur(3px);
@@ -162,7 +162,7 @@
   }
 }
 
-/* ── the PORTAL's foot buttons: 44 px high at every width (v2.css:417 `#modal-root.d-comfortable .mfoot .btn{min-height:44px}` outweighs
+/* ── the PORTAL's foot buttons: 44 px high at every width (v2.css:414 `#modal-root.d-comfortable .mfoot .btn{min-height:44px}` outweighs
    v2.css:851 and v2.css:860). Last: same weight as the rules above, so it wins. ── */
 :where(:root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-btn {
   min-height: 44px;
