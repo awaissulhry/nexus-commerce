@@ -202,8 +202,6 @@ export interface EmployeeRecordModel {
   tab: EmployeeTab
   loaded: Loaded<EmployeeRecord>
   sight: SightState
-  asOf: string | null
-  live: LiveState
   edit: { section: 'identity' | 'job'; draft: EditDraft; busy: boolean; problem: Words | null; field: string | null; codeTaken: boolean } | null
   lines: SiteLine[]
   agencies: Ref[] | null

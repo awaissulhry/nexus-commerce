@@ -3,10 +3,9 @@
 import { useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
 import { FileX, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
+import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
-import { DetailHeader } from '@nexus/ui/patterns'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, useDsWords } from '../../../lib/i18n/ds-parts'
 import { listKeys, type ListKey } from '../../../list-frame/model'
@@ -18,6 +17,9 @@ import { KIND_TONE, LIFECYCLE_TONE, TIME_ZONE, type Words } from './model'
 import './people.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
+// owr-b-6c (plan § 3 D12): the shared record frame (its design band) and the ONE way a band draws its chips.
+import { RecordFrame as SharedRecordFrame } from '../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../_shared/record-frame/band-chip'
 
 /**
  * View parts every People page shares (B-W2b-55): the catalogue wrapper (`people`, the list frame's `lists`, the DS
@@ -48,18 +50,23 @@ export const languageText = (t: Translate, code: string): string => ((LANGUAGES 
 
 // ---- pills -------------------------------------------------------------------------------------------------------------------
 
-export function LifecyclePill({ lifecycle }: { lifecycle: Lifecycle }) {
+// owr-b-6c: `flag` (default off: every list unchanged) draws it as a record band's chip — the design's flag in its own tone (chipClassOf).
+export function LifecyclePill({ lifecycle, flag = false }: { lifecycle: Lifecycle; flag?: boolean }) {
   const t = useWords()
   return (
-    <Pill tone={LIFECYCLE_TONE[lifecycle]} dot>
+    <Pill tone={LIFECYCLE_TONE[lifecycle]} dot {...(flag ? { className: chipClassOf(LIFECYCLE_TONE[lifecycle]) } : {})}>
       {t(`lifecycle.${lifecycle}`)}
     </Pill>
   )
 }
 
-export function KindTag({ kind }: { kind: EmployeeKind }) {
+export function KindTag({ kind, flag = false }: { kind: EmployeeKind; flag?: boolean }) {
   const t = useWords()
-  return <Tag tone={KIND_TONE[kind]}>{t(`kind.${kind}`)}</Tag>
+  return (
+    <Tag tone={KIND_TONE[kind]} {...(flag ? { className: chipClassOf(KIND_TONE[kind]) } : {})}>
+      {t(`kind.${kind}`)}
+    </Tag>
+  )
 }
 
 // ---- the privacy note --------------------------------------------------------------------------------------------------------
@@ -152,35 +159,20 @@ export function LiveLine({ asOf, live }: { asOf: string | null; live: 'connectin
   )
 }
 
-export interface RecordFrameProps {
-  backHref: string
-  backLabel: string
-  loaded: Loaded<unknown>
-  /** The record's kind in words ("Employee"): the title while it loads or fails. */
-  noun: string
-  title?: ReactNode
-  meta?: ReactNode
-  actions?: ReactNode
-  status?: ReactNode
-  /** Under the chips: the privacy note of the record. */
-  note?: ReactNode
-  tabs?: TabItem[]
-  tab?: string
-  onRetry?: () => void
-  children?: ReactNode
-}
+// ---- owr-b-6c (plan § 3 D12, pattern M): the People record pages (the employee, a past payroll export) moved onto the shared record
+// frame; the area's own band (a DS DetailHeader in the page body) is gone. This is what they share before the record is read.
 
-/** A record's band (‹ back, title, actions, chips, the live state, the privacy note, the tabs) and its states. */
-export function RecordFrame({ backHref, backLabel, loaded, noun, title, meta, actions, status, note, tabs, tab, onRetry, children }: RecordFrameProps) {
+/**
+ * A People record's states before it is read (loading, failed, not found, no right): the design band of the shared record frame (‹
+ * back, the record's kind or a Skeleton — the band never jumps once it is read), then the record's privacy note at the top of the body
+ * and today's state card, with the same words.
+ */
+export function PeopleWaiting({ backHref, backLabel, loaded, noun, recordType, note, onRetry }: { backHref: string; backLabel: string; loaded: Loaded<unknown>; noun: string; recordType: string; note?: ReactNode; onRetry?: () => void }) {
   const t = useWords()
-  const back = <Link href={backHref}>{backLabel}</Link>
-  if (loaded.status !== 'ready') {
-    return (
+  return (
+    <SharedRecordFrame recordType={recordType} personId={null} thread={null} threadLabel={noun} band={{ back: <Link href={backHref}>{backLabel}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : noun, moreLabel: t('record.more'), design: true }}>
       <div className="fw-pp">
-        <div className="fw-pp-band">
-          <DetailHeader backAsChild backLabel={back} title={loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : noun} />
-          {note}
-        </div>
+        {note}
         {loaded.status === 'loading' ? (
           <Card padded aria-busy="true">
             <p className="fw-pp-hint" role="status">
@@ -213,23 +205,10 @@ export function RecordFrame({ backHref, backLabel, loaded, noun, title, meta, ac
           </Card>
         )}
       </div>
-    )
-  }
-  return (
-    <div className="fw-pp">
-      <div className="fw-pp-band">
-        <DetailHeader backAsChild backLabel={back} title={title} actions={actions} />
-        <div className="fw-pp-meta">
-          <span className="fw-pp-chips">{meta}</span>
-          {status && <span className="fw-pp-status">{status}</span>}
-        </div>
-        {note}
-        {tabs && tab && <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={tab} size="sm" overflow="scroll" />}
-      </div>
-      {children}
-    </div>
+    </SharedRecordFrame>
   )
 }
+// ---- end owr-b-6c
 
 /** `?` and the footer's "All shortcuts": every key of the screen (its own first, then the list frame's). */
 export function KeysModal({ own, withSelection = true, onClose }: { own: readonly ListKey[]; withSelection?: boolean; onClose: () => void }) {
