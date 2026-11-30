@@ -15,6 +15,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { ACCEPTANCE_HELD } from './acceptance-state'
 import { NEEDS_ASK_RIGHT } from './ask-acceptance'
+import { CHARGE_AMOUNT_WORDS, CHARGE_NEEDS_PRICES } from './add-charge' // owr-s2-9b G3
 
 /**
  * owr-s2-9 G1 + G2 (the walk gaps; LF2/plan/PL-walks.md § B) through the app's real routes on a throwaway PostgreSQL 17 database from the
@@ -28,6 +29,10 @@ import { NEEDS_ASK_RIGHT } from './ask-acceptance'
  *         customer's words (resolution ANSWERED); WALLS: another customer's role 404, someone with neither right 403
  *   G2    "Ask <customer> to accept" a change saved without the tick → the order waits, a REVISED_ORDER request on that amendment to the
  *         buyer; the Changes tab's state follows (may → held "asked already"); without partners.approvals.ask: refused BEFORE any write
+ *   G3    owr-s2-9b "Add a charge": the price grain only (Sales without it 403 in words, before anything); another customer's role 404;
+ *         an amount of 0 400 in words; a stale version 409; the charge → a FEE line of fee kind CHARGE (its words the description, one
+ *         piece), the order's net up by its amount, the next revision with the line in its snapshot, the audit row; the order read says
+ *         `feeKind` CHARGE, its amount for the price grain only
  */
 
 vi.setConfig({ testTimeout: 120_000 })
@@ -38,7 +43,7 @@ let app: FastifyInstance
 
 const NS = 'owr-s2-9-walk-gaps'
 const tenant = seedUuid(NS, 'tenant')
-const PEOPLE = { sales: newId(), salesNoAsk: newId(), designer: newId(), onlyOther: newId(), nobody: newId() }
+const PEOPLE = { sales: newId(), salesNoAsk: newId(), designer: newId(), onlyOther: newId(), nobody: newId(), /* owr-s2-9b G3 */ priced: newId() }
 const OTHER_PARTY = newId()
 const grant = (permissions: readonly string[], parties: Grant['parties'] = 'all'): Grant => ({ permissions: permissions as Permission[], companies: 'all', sites: 'all', parties })
 const SALES = ['orders.view', 'orders.manage', 'files.read', 'threads.read', 'threads.post', 'partners.approvals.ask', 'partners.approvals.view', 'production.calls.answer']
@@ -49,6 +54,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   designer: () => ({ audience: 'office', tenantId: tenant, actorId: PEOPLE.designer, grants: [grant(DESIGNER)] }),
   onlyOther: () => ({ audience: 'office', tenantId: tenant, actorId: PEOPLE.onlyOther, grants: [grant(SALES, [OTHER_PARTY])] }),
   nobody: () => ({ audience: 'office', tenantId: tenant, actorId: PEOPLE.nobody, grants: [grant(['home.view'])] }),
+  // owr-s2-9b G3: Sales with the price grain (the Owner's or Finance's).
+  priced: () => ({ audience: 'office', tenantId: tenant, actorId: PEOPLE.priced, grants: [grant([...SALES, 'money.price'])] }),
 }
 
 type Json = Record<string, any>
@@ -189,3 +196,46 @@ describe('G2 ask the customer to accept a change saved without the tick', () => 
   })
 })
 
+describe('G3 (owr-s2-9b) Add a charge', () => {
+  const version = async (): Promise<number> => (await one<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [S.so2])).version
+
+  it('the price grain only: Sales without it 403 in words before anything; another customer\'s role 404; the designer 403', async () => {
+    const before = await version()
+    const refused = await post('sales', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee', amount: '40.00' })
+    expect(refused.statusCode).toBe(403)
+    expect(refused.json().error.message).toBe(CHARGE_NEEDS_PRICES)
+    expect((await post('onlyOther', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee', amount: '40.00' })).statusCode).toBe(404)
+    expect((await post('designer', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee', amount: '40.00' })).statusCode).toBe(403)
+    expect(await version()).toBe(before)
+  })
+
+  it('an amount of 0: 400 in words; a stale version: 409', async () => {
+    const zero = await post('priced', `/sales/orders/${S.so2}/charges`, { version: await version(), label: 'Rush fee', amount: '0' })
+    expect(zero.statusCode).toBe(400)
+    expect(zero.json().error.message).toBe(CHARGE_AMOUNT_WORDS)
+    expect((await post('priced', `/sales/orders/${S.so2}/charges`, { version: 1, label: 'Rush fee', amount: '40.00' })).statusCode).toBe(409)
+  })
+
+  it('the charge: a FEE line of kind CHARGE, the order\'s net up by it, the next revision with the line, the audit row; the read says CHARGE', async () => {
+    const before = await one<{ version: number; netAmount: number }>(`SELECT version, "netAmount" FROM "SalesOrder" WHERE id = $1`, [S.so2])
+    const revisions = (await admin<{ revision: number }>(`SELECT revision FROM "SalesOrderAmendment" WHERE "orderId" = $1`, [S.so2])).map((row) => row.revision)
+    const added = await post('priced', `/sales/orders/${S.so2}/charges`, { version: before.version, label: 'Rush fee', amount: '40.00' })
+    expect(added.statusCode, added.body.slice(0, 400)).toBe(200)
+    const body = added.json()
+    expect(body).toMatchObject({ orderId: S.so2, version: before.version + 1, charge: { label: 'Rush fee', amount: expect.any(Number) } })
+    const line = await one<Json>(`SELECT kind::text AS kind, "feeKind"::text AS "feeKind", description, quantity, "netAmount", seq FROM "SalesOrderLine" WHERE id = $1`, [body.charge.lineId])
+    expect(line).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE', description: 'Rush fee', quantity: 1, netAmount: body.charge.amount, seq: body.charge.seq })
+    expect((await one<{ netAmount: number }>(`SELECT "netAmount" FROM "SalesOrder" WHERE id = $1`, [S.so2])).netAmount).toBe(before.netAmount + body.charge.amount)
+    const amendment = await one<Json>(`SELECT revision, after FROM "SalesOrderAmendment" WHERE "orderId" = $1 ORDER BY revision DESC LIMIT 1`, [S.so2])
+    expect(amendment.revision).toBe(Math.max(0, ...revisions) + 1)
+    expect((amendment.after.lines as Json[]).some((row) => row.id === body.charge.lineId && row.kind === 'FEE' && row.description === 'Rush fee')).toBe(true)
+    expect(await admin(`SELECT 1 FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND action = 'orders.addCharge'`, [tenant, S.so2])).toHaveLength(1)
+    // The order read: feeKind for everyone on it; the amount only for the price grain.
+    const priced = (await get('priced', `/sales/orders/${S.so2}`)).json()
+    expect((priced.lines as Json[]).find((row) => row.id === body.charge.lineId)).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE', description: 'Rush fee', netAmount: body.charge.amount })
+    const plain = (await get('sales', `/sales/orders/${S.so2}`)).json()
+    const seen = (plain.lines as Json[]).find((row) => row.id === body.charge.lineId)
+    expect(seen).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE' })
+    expect(seen.netAmount ?? null).toBeNull()
+  })
+})
