@@ -145,8 +145,9 @@ export function Composer(props: ComposerProps) {
   // owr-s1-7b (7.2): in the chat panel, for THIS chat, a message the customer reads names the chat's people (office notes keep theirs).
   const inPanel = usePanelPlace() !== null
   const hostChat = useChatMentions()
+  const chat = inPanel && draft.mode === 'portal' ? chatMentionsFor(hostChat, { type: context.recordType, id: context.recordId }) : null
+  // owr-s1-13 (look r8, r9): the chat's round @ button stands on an Office note too (it opens today's office list there, never the chat's).
   const panelChat = inPanel ? chatMentionsFor(hostChat, { type: context.recordType, id: context.recordId }) : null
-  const chat = draft.mode === 'portal' ? panelChat : null
   const [listOpen, setListOpen] = useState(false)
   const named = chat ? chatMentionsIn(draft.body, chat) : []
   const mentionMode = draft.mode === 'note' ? 'note' : chat ? 'chat' : 'reply'
