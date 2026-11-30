@@ -103,6 +103,8 @@ export const customer = output({
   version: z.number().int(),
   /** It has an order or a payment: Delete moves it to the archive (R30 a). No amount: every reader gets it. */
   archivesOnDelete: z.boolean(),
+  /** owr-s3-1b (lead 68): the same fact by the list's name — in use (an order or a payment), so the Delete window says "archived" truthfully. */
+  inUse: z.boolean(),
   contacts: z.array(contact),
   addresses: z.array(address),
   links: z.array(link),
@@ -124,7 +126,9 @@ const agreement = output({
   final: z.boolean(),
   acceptedAt: instant().nullable(),
   acceptedByName: z.string().nullable(),
-  /** The person may accept it for the brand (portal.brandCustomers.manage). */
+  /** owr-s3-1b: the text may be accepted on this server (false: the placeholder outside a local server — "not ready yet"). */
+  ready: z.boolean(),
+  /** The person may accept it for the brand: portal.brandCustomers.manage AND `ready`. */
   mayAccept: z.boolean(),
 })
 export const agreementContract = defineContract({ response: { 200: agreement } })
