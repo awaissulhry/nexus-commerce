@@ -24,8 +24,6 @@ import { HeldCompliance, RevisionsOnly } from './HeldTabs'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 import { StyleDialogs } from './Dialogs'
 import { OverviewTab } from './OverviewTab'
-// B-W2b-236: Patterns › Pattern files (owb-pd4: Sketches and pictures moved into the Overview's "Variants and markets").
-import { PatternFilesSection } from '../files-w2b/view/PatternFilesSection'
 // owb-pd4 (step 4.4): Sizes & measurements in the section kit (the spec, protectors and prepacks inside).
 import { SizesTab } from './SizesTab'
 import { TabBody } from './TabBody'
@@ -393,12 +391,6 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
             // owb-pd4 (step 4.3): the Overview in the section kit — its last, closed section "Variants and markets" holds Sketches and
             // pictures, the colourways and the SKU matrix (B-W2b-236 + B-TH-261: every action kept).
             <OverviewTab style={style} model={model} actions={actions} depth={depth /* B-W2b-237 */} />
-          ) : tab === 'patterns' ? (
-            // B-W2b-236: Patterns' sections — Pattern files per revision and size range, then the pattern pieces.
-            <div className="fw-st-stack-lg">
-              <PatternFilesSection model={model.patternFiles} actions={actions?.patternFiles} />
-              <TabBody tab={tab} style={style} model={model} actions={actions} />
-            </div>
           ) : tab === 'sizes' ? (
             // owb-pd4 (step 4.4; design § 5r): Sizes & measurements in the section kit — sizes, size table (B-W2b-240's spec), riders'
             // sheets, how to measure, protectors (B-W2b-233), prepacks.

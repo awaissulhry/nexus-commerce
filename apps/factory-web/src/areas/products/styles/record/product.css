@@ -38,3 +38,7 @@ a.fw-pd-row:focus-visible { outline: 2px solid var(--nds-primary); outline-offse
 }
 .fw-pd-howrow { display: flex; flex-direction: column; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .fw-pd-howrow b { color: var(--nds-text-strong); }
+
+/* ---- owr-s4-8 (G4; prototype prod.js: the Compliance, Patterns and Versions & changes faces) ---- */
+/* Pattern pieces: one chip per piece ("Front ×2"), the size chip's look, as a plain list */
+.fw-pd-pieces { margin: 0; padding: 0; list-style: none; }

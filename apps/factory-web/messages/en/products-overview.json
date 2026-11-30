@@ -210,5 +210,25 @@
       "answer": "The checks, the certificates, the documents, the label template and how each piece is traced.",
       "info": "What the law asks of a protective garment besides its class: each check and what it stops, the certificates for each colourway and size, the declaration of conformity and the leaflet, the label template and how each piece is traced. Closed to keep the page short."
     }
+  },
+  "patterns": {
+    "answer": {
+      "none": "No pattern. The route of this product does not go through Pattern.",
+      "mtm": "Made to measure. The pattern master cuts a new pattern for each order, from the rider’s measurements.",
+      "pieces_one": "{count} pattern piece for each size.",
+      "pieces_other": "{count} pattern pieces for each size.",
+      "reading": "Reading the pattern pieces…"
+    },
+    "pieces": {
+      "title": "Pattern pieces",
+      "info": "The parts that are cut for one piece.",
+      "none": "No pattern piece is written yet.",
+      "chip": "{name} ×{count}"
+    },
+    "lock": "Revision {revision} is released: its pattern pieces are frozen.",
+    "more": {
+      "answer": "The pattern files, and each pattern piece with its material, grade, grain and sizes.",
+      "info": "The pattern files of each revision and size range, and the pattern pieces in full: how many of each, the material line it is cut from, the lowest hide grade, the grain and the sizes. Closed to keep the page short."
+    }
   }
 }

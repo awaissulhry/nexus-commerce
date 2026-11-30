@@ -210,5 +210,25 @@
       "answer": "I controlli, i certificati, i documenti, il modello dell’etichetta e come si traccia ogni capo.",
       "info": "Quello che la legge chiede a un indumento protettivo oltre alla sua classe: ogni controllo e che cosa blocca, i certificati per ogni variante colore e taglia, la dichiarazione di conformità e la nota informativa, il modello dell’etichetta e come si traccia ogni capo. Chiusa per tenere la pagina corta."
     }
+  },
+  "patterns": {
+    "answer": {
+      "none": "Nessun cartamodello. Il percorso di questo prodotto non passa dal Cartamodello.",
+      "mtm": "Su misura. Il modellista taglia un nuovo cartamodello per ogni ordine, dalle misure del pilota.",
+      "pieces_one": "{count} pezzo del cartamodello per ogni taglia.",
+      "pieces_other": "{count} pezzi del cartamodello per ogni taglia.",
+      "reading": "Lettura dei pezzi del cartamodello…"
+    },
+    "pieces": {
+      "title": "Pezzi del cartamodello",
+      "info": "Le parti che si tagliano per un capo.",
+      "none": "Ancora nessun pezzo del cartamodello.",
+      "chip": "{name} ×{count}"
+    },
+    "lock": "La revisione {revision} è rilasciata: i suoi pezzi del cartamodello sono bloccati.",
+    "more": {
+      "answer": "I file del cartamodello e ogni pezzo con il materiale, la scelta, il verso e le taglie.",
+      "info": "I file del cartamodello di ogni revisione e serie di taglie, e i pezzi del cartamodello per intero: quanti di ciascuno, la riga di materiale da cui si taglia, la scelta minima della pelle, il verso e le taglie. Chiusa per tenere la pagina corta."
+    }
   }
 }
