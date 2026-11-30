@@ -11,6 +11,7 @@ import { addAddress } from '../account/api'
 import { addressBody, addressProblems, addressTyped, EMPTY_ADDRESS, type AddressDraft } from '../account/model'
 import { fetchCatalogue, fetchStyle } from '../catalogue/api'
 import { saveText, useOffline } from '../orders/hooks'
+import { useDraftBook } from '../orders/book-doors' // owr-s2-7 step 1: For your customer
 import {
   addLines,
   changeLine,
@@ -433,6 +434,22 @@ function NewOrderContainer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [api, port, apply, startFrom, router, frame.prefix, way, arrived],
   )
+
+  // owr-s2-7 step 1 (R5 P3): "For your customer" — the brand's own book (its own people only, never the office's preview); a pick makes
+  // the draft first, then links it. A shut book keeps Ship to.
+  const draftBook = useDraftBook({
+    api,
+    requestId: record?.request.id ?? draftId ?? null,
+    enabled: allowed && !preview && can('portal.brandCustomers.view'),
+    preset: search?.get('forCustomer') ?? null, // owr-s2-7 (shared-asks 03:13): the brand customer page's New order
+    ensure: () =>
+      ensureDraft()
+        .then((next) => next.request.id)
+        .catch((error: unknown) => {
+          refused(error)
+          return null
+        }),
+  })
 
   // The styles the Product cell offers: the customer's catalogue, read once.
   useEffect(() => {
@@ -1346,6 +1363,8 @@ function NewOrderContainer() {
     header,
     headerErrors,
     shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),
+    // owr-s2-7 step 1 (R5 P3): the book open here → "For your customer" in Ship to's place; else Ship to as before.
+    forCustomer: draftBook.model.state === 'ready' ? { value: draftBook.model.value, choices: draftBook.model.choices, held: heldWords ?? (!draftBook.model.manage ? dw.t('window.forCustomerRead') : draftBook.model.busy ? dw.t('window.saving') : null), said: draftBook.model.said } : null,
     today,
     lines: {
       rows: lineRows,
@@ -1431,6 +1450,7 @@ function NewOrderContainer() {
           },
           onHeaderLeave: (field) => void saveHeader(field).then((ok) => (ok && field === 'subject' ? remakeIfNamed() : undefined)), // owr-s2-12 P4
           ...(addAddressHeld === null ? { onAddAddress: () => setAddress({ draft: EMPTY_ADDRESS, showProblems: false, busy: false, failed: null, refused: {} }) } : {}),
+          onForCustomer: draftBook.onPick, // owr-s2-7 step 1
           onPicture: () => setPictureOpen(true),
           onOpenDraft: (id) => router.push(newOrderHref(frame.prefix, { draft: id })),
           onDeleteDraft: (id) => {

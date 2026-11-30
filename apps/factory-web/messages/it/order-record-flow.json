@@ -70,7 +70,10 @@
     "notice": "Questo ordine è arrivato come testo. Leggilo e scegli il prodotto di ogni riga. Poi puoi confermare."
   },
   "linked": {
-    "customer": "Cliente"
+    "customer": "Cliente",
+    "deliverTo": "Consegna diretta a",
+    "prices": "Prezzi",
+    "agreed": "Prezzi concordati {year}"
   },
   "cf": {
     "windowTitle": "Conferma l’ordine",
@@ -354,7 +357,7 @@
       "undo": "Annulla"
     },
     "confirm": {
-      "promiseNote": "Prometti questo giorno. Il cliente lo vede. Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull'ordine: Produzione › \"Cambia la promessa…\"."
+      "promiseNote": "Prometti questo giorno. Il cliente lo vede. Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull'ordine: scheda Produzione, “Cambia la promessa…”."
     },
     "band": {
       "people": "Le persone di questo ordine",

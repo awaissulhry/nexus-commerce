@@ -163,7 +163,7 @@ export const designScreen = defineDesignScreen<FilesViewCaseModel>({
       model: c({ selected: [id(12), id(9)], acts: { window: { kind: 'delete', items: [{ id: id(12), name: 'AX-100 sample front.jpg', version: 3, visibility: ['OFFICE', 'PARTNER'], versions: 3, versionNo: 3 }, { id: id(9), name: 'Size chart AX-100.xlsx', version: 1, visibility: ['OFFICE'], versions: 1, versionNo: 1 }], reason: '' }, busy: false, problem: null, notice: null, party: PARTY.name } }),
       note: 'One window for one file or the chosen ones; Delete is held until a reason of 3 to 500 characters; a legal hold refuses the whole (the API’s words).',
     },
-    { id: 'order-window', label: 'F-OF T.1 · A sales order’s window: the order’s body — Waiting for files, the cards with their ⋯ (Versions…, Who can see…, Rename…, Delete…), one Add files…', model: c({ order: ORDER_WINDOW }), note: 'The same body as the order’s Files tab (the tab draws the asks in their own section).' },
+    { id: 'order-window', label: 'F-OF T.1 · A sales order’s window: the order’s body — Waiting for files, the cards with their menu (Versions and details…, Rename…, Use on another record…), one Add a file…', model: c({ order: ORDER_WINDOW }), note: 'The same body as the order’s Files tab (the tab draws the asks in their own section).' },
     // ---- end F-OF T.1
     { id: 'no-upload', label: 'No right to upload', model: c({ can: { upload: false, share: false, delete: false }, uploadHeld: null }), note: 'The upload is held with the reason; the bulk actions say the right they need.' },
     { id: 'block', label: 'A required document refuses the move', model: c({ missing: [{ id: 'm2', document: 'Test report EN 17092-3', before: 'Shipped', level: 'BLOCK' }] }) },

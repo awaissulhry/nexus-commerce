@@ -513,7 +513,10 @@
     "pieceCount_one": "{n} pezzo",
     "pieceCount_other": "{n} pezzi",
     "fileCount_one": "{count} file",
-    "fileCount_other": "{count} file"
+    "fileCount_other": "{count} file",
+    "forCustomer": "Per il vostro cliente",
+    "forCustomerAria": "Per quale dei vostri clienti",
+    "forCustomerRead": "Lo cambia solo un collega che gestisce i vostri clienti."
   },
   "review": {
     "title": "Controllate e inviate alla fabbrica",
@@ -545,5 +548,9 @@
     "done": "Rifacimento del vostro ordine {n}: ora le sue righe sono su questo ordine.",
     "none": "Non troviamo un vostro ordine {n}. Controllate il numero nell'oggetto.",
     "failed": "Ora non si è potuto copiare l'ordine {n}. Riprovate tra poco."
+  },
+  "book": {
+    "linked": "Ora questo ordine è per {name}.",
+    "linkFailed": "L'ordine non è stato collegato. Riprovate tra poco."
   }
 }

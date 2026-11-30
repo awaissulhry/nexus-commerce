@@ -142,6 +142,12 @@
   object-fit: cover;
 }
 
+/* owr-s5-8: a found voice message's mark (prototype hitRow `.cav.vo`: the mic on the ok pill's colours, v2.css :684) */
+.fw-fchat-pic.is-voice {
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
+}
+
 .fw-fchat .fw-cp-pic svg {
   inline-size: 24px;
   block-size: 24px;

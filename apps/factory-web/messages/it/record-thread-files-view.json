@@ -57,27 +57,19 @@
     "sheetHint": "un PDF o una foto; dati del corpo: la apre solo chi ha il permesso sulle misure, ogni apertura registrata",
     "sheetFloor": "Una scheda misure non va mai in reparto: scegli un altro pubblico o togli la spunta",
     "sheetType": "una scheda misure è un PDF o una sua foto",
-    "titleAdd": "Aggiungi file",
     "where": "Dove va",
     "place": {
       "order": "L'ordine",
       "line": "Riga {seq}",
       "lineOf": "Riga {seq} · {what}"
     },
-    "noFiscal": "Niente «Copia fiscale» qui: un documento fiscale si crea nella sua pagina.",
-    "noneYet": "Prima trascina o scegli i file da aggiungere.",
     "heldTitle_one": "{count} file è trattenuto per l'antivirus",
     "heldTitle_other": "{count} file sono trattenuti per l'antivirus",
     "refused": {
       "forbidden": "Il tuo ruolo non può aggiungere file qui.",
       "notFound": "Questo record non si trova più.",
       "invalid": "Il file è stato rifiutato: {detail}"
-    },
-    "subtitle": "{record} · File",
-    "hintOrder": "Fino a 25 MB un documento, 15 MB una foto. Ogni file viene prima controllato contro i virus.",
-    "happens": "I file vengono prima controllati contro i virus: fino ad allora i tuoi risultano trattenuti e gli altri li vedono contati. Compaiono dove vanno: Ordine e conversazione, oppure Righe e grafiche.",
-    "customer": "Il cliente non vede nulla finché un file non è condiviso con lui.",
-    "never": "Ogni file tiene chi l'ha aggiunto e quando. Un file non cambia mai sul posto: una modifica è una nuova versione."
+    }
   },
   "select": {
     "all": "Scegli tutti i {count}",
@@ -249,7 +241,8 @@
     "keys": "Tasti: ← → ↑ ↓ si spostano tra i file · x ne sceglie uno · Invio lo apre."
   },
   "files": {
-    "add": "Aggiungi file…"
+    "add": "Aggiungi un file…",
+    "picture": "L'immagine dell'ordine…"
   },
   "acts": {
     "happens": "Cosa succede",
@@ -259,7 +252,8 @@
       "versions": "Versioni…",
       "whoCanSee": "Chi può vederlo…",
       "rename": "Rinomina…",
-      "delete": "Elimina…"
+      "delete": "Elimina…",
+      "details": "Versioni e dettagli…"
     },
     "bulk": {
       "who_one": "Chi può vederlo ({count})…",
@@ -281,7 +275,6 @@
       "busy": "Salvataggio…",
       "why": "Scrivi il perché: almeno 3 caratteri.",
       "sameName": "Scrivi un nuovo nome.",
-      "oneFile": "Prima trascina o scegli il nuovo file.",
       "noChange": "Non cambia nulla: scegli chi può vederlo."
     },
     "who": {
@@ -319,24 +312,6 @@
       "customer": "Se è condiviso, esce dal portale del cliente.",
       "never": "La traccia nel registro resta. I documenti fiscali e quelli creati da Nexus non si eliminano mai."
     },
-    "version": {
-      "title": "Nuova versione di {name}",
-      "go": "Aggiungi come v{n}",
-      "hint": "Trascina qui un file, oppure sfoglia.",
-      "keepName": "Tieni il nome «{name}»",
-      "happens": "Il nuovo file diventa la versione in vigore; la v{n} e le precedenti restano, in sola lettura. Chi può vederlo e il segno dei prezzi restano.",
-      "customer": "Se è condiviso, il cliente vede subito la nuova versione nel suo portale.",
-      "never": "Le versioni precedenti tengono i loro byte, chi le ha aggiunte e quando."
-    },
-    "priced": {
-      "title": "Segnare {name} come documento con prezzi?",
-      "titleOff": "Togliere il segno dei prezzi da {name}?",
-      "happens": "Da ora lo apre solo chi vede i prezzi. Non va più al reparto: il reparto non vede i prezzi.",
-      "happensOff": "Chiunque raggiunga l'ordine lo apre di nuovo.",
-      "customer": "Le persone del cliente senza prezzi non lo vedono più.",
-      "customerOff": "Se è condiviso, le persone del cliente senza prezzi lo vedono di nuovo.",
-      "never": "Solo chi vede i prezzi toglie il segno."
-    },
     "problem": {
       "failed": "Non è andato a buon fine: riprova.",
       "forbidden": "Non hai il permesso di farlo.",
@@ -351,5 +326,48 @@
       "deleted_other": "{count} file eliminati, con tutte le versioni.",
       "version": "La nuova versione è in vigore."
     }
+  },
+  "add": {
+    "title": "Aggiungi un file",
+    "titleAsk": "Carica per questa richiesta",
+    "file": "Il file",
+    "pick": "Scegli un file",
+    "name": "Il suo nome",
+    "namePh": "Per esempio: logo.svg",
+    "several": "{count} file: ognuno tiene il suo nome.",
+    "where": "Dove va",
+    "group": {
+      "order": "Ordine e conversazione",
+      "lines": "Righe e grafiche",
+      "production": "Produzione"
+    },
+    "whichLine": "Quale riga",
+    "whichWorkOrder": "Quale ordine di lavoro",
+    "who": "Chi può vederlo",
+    "audience": {
+      "OFFICE": "Solo ufficio",
+      "FLOOR": "Reparto"
+    },
+    "ownerShares": "Solo ufficio. Il titolare condivide un file con il cliente.",
+    "askOffice": "Solo l’ufficio vede questo file.",
+    "prices": "Prezzi",
+    "priced": "Questo file ha dei prezzi",
+    "go": "Aggiungi il file",
+    "goAsk": "Carica",
+    "needFile": "Prima scegli un file."
+  },
+  "details": {
+    "title": "Versioni e dettagli",
+    "version": "versione {n}",
+    "versions": "Versioni",
+    "now": "Versione {n} · ora",
+    "newName": "Una nuova versione: il suo nome",
+    "addVersion": "Aggiungi la versione",
+    "ownerOnly": "Solo il titolare cambia chi può vedere un file.",
+    "pricedWhy": "Un file con prezzi è nascosto a chi non vede i prezzi. Ne vede solo il numero.",
+    "deleteWhy": "Elimina questo file: perché?",
+    "deletePh": "Per esempio: il file sbagliato",
+    "delete": "Elimina il file",
+    "preview": "Anteprima"
   }
 }

@@ -57,27 +57,19 @@
     "sheetHint": "a PDF or a photo; body data: only those with the measurements right open it, each opening recorded",
     "sheetFloor": "A measurement sheet never goes to the floor: choose another audience or untick it",
     "sheetType": "a measurement sheet is a PDF or a photo of one",
-    "titleAdd": "Add files",
     "where": "Where it goes",
     "place": {
       "order": "The order",
       "line": "Line {seq}",
       "lineOf": "Line {seq} · {what}"
     },
-    "noFiscal": "No “Fiscal copy” here: a fiscal paper is made at its home.",
-    "noneYet": "Drop or browse the files to add first.",
     "heldTitle_one": "{count} file is held for the virus scan",
     "heldTitle_other": "{count} files are held for the virus scan",
     "refused": {
       "forbidden": "Your role cannot add files here.",
       "notFound": "This record is not found any more.",
       "invalid": "The file was refused: {detail}"
-    },
-    "subtitle": "{record} · Files",
-    "hintOrder": "Up to 25 MB a document, 15 MB a photo. Each file is checked for viruses first.",
-    "happens": "The files are checked for viruses first: until then yours show as held, and others see them counted. They show where they go: Order & thread, or Lines & artwork.",
-    "customer": "The customer sees nothing until a file is shared with it.",
-    "never": "Each file keeps who added it and when. A file never changes in place: a change is a new version."
+    }
   },
   "select": {
     "all": "Choose all {count}",
@@ -249,7 +241,8 @@
     "keys": "Keys: ← → ↑ ↓ move between the files · x chooses one · Enter opens it."
   },
   "files": {
-    "add": "Add files…"
+    "add": "Add a file…",
+    "picture": "The picture of the order…"
   },
   "acts": {
     "happens": "What happens",
@@ -259,7 +252,8 @@
       "versions": "Versions…",
       "whoCanSee": "Who can see…",
       "rename": "Rename…",
-      "delete": "Delete…"
+      "delete": "Delete…",
+      "details": "Versions and details…"
     },
     "bulk": {
       "who_one": "Who can see {count}…",
@@ -281,7 +275,6 @@
       "busy": "Saving…",
       "why": "Say why: at least 3 characters.",
       "sameName": "Write a new name.",
-      "oneFile": "Drop or choose the new file first.",
       "noChange": "Nothing changes: choose who can see it."
     },
     "who": {
@@ -319,24 +312,6 @@
       "customer": "If it is shared, it leaves the customer's portal.",
       "never": "The audit trace stays. Fiscal papers and papers Nexus made are never deleted."
     },
-    "version": {
-      "title": "New version of {name}",
-      "go": "Add as v{n}",
-      "hint": "Drop one file here, or browse.",
-      "keepName": "Keep the name “{name}”",
-      "happens": "The new file becomes the version in force; v{n} and the earlier ones stay, read-only. Who can see it and the price mark carry over.",
-      "customer": "If it is shared, the customer sees the new version in their portal at once.",
-      "never": "The earlier versions keep their bytes, who added them and when."
-    },
-    "priced": {
-      "title": "Mark {name} as priced?",
-      "titleOff": "Take the price mark off {name}?",
-      "happens": "From now on only people who see prices open it. It stops going to the floor: the floor sees no prices.",
-      "happensOff": "Everyone who reaches the order opens it again.",
-      "customer": "Customer people without prices stop seeing it.",
-      "customerOff": "If it is shared, the customer's people without prices see it again.",
-      "never": "Only people who see prices take the mark off."
-    },
     "problem": {
       "failed": "That did not go through: try again.",
       "forbidden": "You do not have the right to do this.",
@@ -351,5 +326,48 @@
       "deleted_other": "{count} files deleted, with every version.",
       "version": "The new version is in force."
     }
+  },
+  "add": {
+    "title": "Add a file",
+    "titleAsk": "Upload for this ask",
+    "file": "The file",
+    "pick": "Choose a file",
+    "name": "Its name",
+    "namePh": "For example: logo.svg",
+    "several": "{count} files: each keeps its own name.",
+    "where": "Where it belongs",
+    "group": {
+      "order": "Order & thread",
+      "lines": "Lines & mockups",
+      "production": "Production"
+    },
+    "whichLine": "Which line",
+    "whichWorkOrder": "Which work order",
+    "who": "Who can see it",
+    "audience": {
+      "OFFICE": "Office only",
+      "FLOOR": "Floor"
+    },
+    "ownerShares": "Office only. The owner shares a file with the customer.",
+    "askOffice": "Only the office sees this file.",
+    "prices": "Prices",
+    "priced": "This file has prices",
+    "go": "Add the file",
+    "goAsk": "Upload",
+    "needFile": "Choose a file first."
+  },
+  "details": {
+    "title": "Versions and details",
+    "version": "version {n}",
+    "versions": "Versions",
+    "now": "Version {n} · now",
+    "newName": "A new version: its name",
+    "addVersion": "Add the version",
+    "ownerOnly": "Only the owner changes who can see a file.",
+    "pricedWhy": "A file with prices is hidden from people who do not see prices. They see only its count.",
+    "deleteWhy": "Delete this file: why?",
+    "deletePh": "For example: the wrong file",
+    "delete": "Delete the file",
+    "preview": "Preview"
   }
 }

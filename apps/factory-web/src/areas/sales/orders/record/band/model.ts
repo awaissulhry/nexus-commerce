@@ -2,6 +2,7 @@ import { orderLifeOf, type LifeNote, type OrderLife, type OrderLifeAnswer, type 
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import type { SaveOrderPicture } from '../../../../../lib/record-picture/api'
 import type { PictureChoice } from '../../../../../lib/record-picture/order-picture'
+import type { PictureUpload } from '../../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
 import type { Department } from '../../../../../lib/department/model'
 import type { BasketCard } from '../../../../../lib/production/baskets-board'
 import type { ReadOrderLog } from '../../../../../lib/change-log/api'
@@ -153,6 +154,8 @@ export interface OrderFlowModel {
     readonly save: SaveOrderPicture | null
     readonly fileId: string | null
     readonly choices: readonly PictureChoice[]
+    /** owr-s2-13 (step 3): the office's upload of a file of the order (files.upload; who may change the picture); absent or null: none. */
+    readonly upload?: PictureUpload | null
   }
   /** Restrict on the floor: whether drawn, its state (null: open to the department), a write running, its refusal in words. */
   readonly restrict: { readonly may: boolean; readonly now: { readonly by: string; readonly at: string } | null; readonly busy: boolean; readonly problem: string | null }

@@ -50,6 +50,7 @@
       "PHOTO": "Photos",
       "VOICE": "Voice"
     },
+    "voice": "Voice",
     "from": "From anybody",
     "fromLabel": "From which person",
     "none": "Nothing found",
@@ -71,7 +72,6 @@
     "yesterday": "Yesterday",
     "unread_one": "{count} unread message",
     "unread_other": "{count} unread messages",
-    "older": "Older messages stay in the office.",
     "cut": "The rest stays in the office.",
     "waiting": "Waiting",
     "voice": "Voice message",

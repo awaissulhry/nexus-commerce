@@ -2365,7 +2365,8 @@
       "takeOverLines_other": "for {count} lines",
       "takeOverAction": "Take them over",
       "taking": "Taking them over…",
-      "takenOver": "The customer's prices of {number} are taken over from its request."
+      "takenOver": "The customer's prices of {number} are taken over from its request.",
+      "openPrices": "Open Prices"
     }
   },
   "requests": {

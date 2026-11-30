@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Camera, CircleCheck, Eye, FileText, List, Sheet, ShoppingBag, Trash2, Undo2 } from 'lucide-react'
+import { Camera, CircleCheck, Eye, FileText, Landmark, List, Sheet, ShoppingBag, Trash2, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -88,6 +88,9 @@ export interface SentLineModel {
   readonly refused: string | null
   /** owr-s2-6 (P16): ONE order sent — its page ("Open the order"); null or absent: several sent (the design's line has none then). */
   readonly open?: string | null
+  /** owr-s2-7 step 2 (prototype portal.js:128-133 sentBanner): Orders › Prices for a price holder ("It is on your Prices page too…" + Open
+   * Prices); null or absent: no money words, no door. */
+  readonly prices?: string | null
 }
 
 /**
@@ -112,6 +115,13 @@ export function SentLine({ model, onTakeBack, onOk }: { model: SentLineModel; on
               </a>
             </Button>
           ) : null}
+          {model.prices ? (
+            <Button asChild size="sm">
+              <a href={model.prices}>
+                <Landmark size={14} aria-hidden /> {t('ordersSheet.openPrices')}
+              </a>
+            </Button>
+          ) : null}
           {model.takeBack ? (
             <Button size="sm" heldReason={model.busy ? t('ordersSheet.busy') : null} onClick={() => onTakeBack?.()}>
               <Undo2 size={14} aria-hidden /> {one ? t('ordersSheet.takeBack') : t('ordersSheet.takeBackAll')}
@@ -123,7 +133,14 @@ export function SentLine({ model, onTakeBack, onOk }: { model: SentLineModel; on
         </span>
       }
     >
-      {model.refused ? <p>{model.refused}</p> : <p>{one ? t('ordersSheet.sentBody') : t('ordersSheet.sentBodyMany')}</p>}
+      {model.refused ? (
+        <p>{model.refused}</p>
+      ) : (
+        <p>
+          {one ? t('ordersSheet.sentBody') : t('ordersSheet.sentBodyMany')}
+          {model.prices ? ` ${t(one ? 'ordersSheet.sentPrices' : 'ordersSheet.sentPricesMany')}` : null}
+        </p>
+      )}
     </Banner>
   )
 }

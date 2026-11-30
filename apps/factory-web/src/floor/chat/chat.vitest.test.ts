@@ -14,12 +14,15 @@ import { HELP_READY } from '../basket/help'
 import { deptOf, dockOf, elsewhereOf, qualityOf, stepBarOf, viewOf } from '../basket/model'
 import { BasketPageView, type BasketPageViewModel } from '../basket/page/view/BasketPageView'
 import { STEPS_READY } from '../basket/steps'
-import { chatRowSchema, listSchema, messageSchema, messagesSchema, pinnedSchema, searchResultSchema } from './api'
+import { chatRowSchema, listSchema, messageSchema, messagesSchema, pinnedSchema, readOlderMessages, searchResultSchema } from './api'
 import { readAll, sendWaiting } from './FloorChatHost'
-import { BASKET_ID, CASES, designScreen, ROWS } from './fixtures'
+import { BASKET_ID, CASES, designScreen, HIT_PHOTO, ROWS } from './fixtures'
+import { jumpStepOf, JUMP_PAGES } from './model'
 import { EMPTY_BOOK } from './seen'
 import { chatTabOf, floorChat } from './store'
+import { feedPlaceOf } from './view/Conversation'
 import { SHARED_NAMESPACES } from './view/FloorChatView'
+import { HitThumb } from './view/parts'
 
 /**
  * owr-s5-3 (written, not run — Owner rule) — the floor Chat page drawn: every design case in it and en (and Urdu) with no key left;
@@ -191,9 +194,10 @@ describe('walls: no person id, no customer name, no price in what the page reads
     expect(listSchema.parse({ chats: [] })).toEqual({ chats: [] })
   })
 
-  it('owr-s5-7\'s search and pinned shapes keep only their fields (exact, every field required)', () => {
-    const found = searchResultSchema.parse({ key: BASKET_ID, messageId: 'm1', text: 'Hi', face: 'WORKER', name: 'Omar Demo', kind: 'TEXT', at: '2026-11-30T10:00:00.000Z', customerName: 'Brand Alpha', workerId: 'w-1', price: 9 })
-    expect(Object.keys(found).sort()).toEqual(['at', 'face', 'key', 'kind', 'messageId', 'name', 'text'])
+  // Pin moved (owr-s5-8 step 3, to the new truth): a result carries `file` (a photo hit's photo; null for words and voice).
+  it('owr-s5-7\'s search and pinned shapes keep only their fields (exact, every field required; owr-s5-8 `file` too)', () => {
+    const found = searchResultSchema.parse({ key: BASKET_ID, messageId: 'm1', text: 'Hi', face: 'WORKER', name: 'Omar Demo', kind: 'TEXT', at: '2026-11-30T10:00:00.000Z', file: null, customerName: 'Brand Alpha', workerId: 'w-1', price: 9 })
+    expect(Object.keys(found).sort()).toEqual(['at', 'face', 'file', 'key', 'kind', 'messageId', 'name', 'text'])
     expect(() => searchResultSchema.parse({ key: BASKET_ID, messageId: 'm1', text: 'Hi', face: 'WORKER', kind: 'TEXT', at: '2026-11-30T10:00:00.000Z' })).toThrow()
     const pin = pinnedSchema.parse({ messageId: 'm1', text: 'Hi', face: 'OFFICE', name: null, kind: 'TEXT', authorId: 'u-1' })
     expect(Object.keys(pin).sort()).toEqual(['face', 'kind', 'messageId', 'name', 'text'])
@@ -373,3 +377,97 @@ describe('the host: the gate first, counts only new talk, a waiting text goes ag
     expect(floorChat.getSnapshot().refused).toEqual([{ key: BASKET_ID, text: 'Sleeves done', code: 'FLOOR_PRICE' }])
   })
 })
+
+// ---- owr-s5-8 (prototype chat.js:89-90 hitRow; chatFind / chatJump hold the whole chat) -------------------------------------------
+describe('owr-s5-8 — older messages, and search hits as the design draws them', () => {
+  /** The words of a found message's line (the `fw-cp-prev` span of the first hit after `from`). */
+  const lineOf = (html: string, from: string): string => html.slice(html.indexOf(from)).match(/fw-cp-prev">(.*?)<\/span>/)?.[1] ?? ''
+
+  it('a photo hit draws its photo from the search\'s short link (the floor\'s round picture); its line keeps the words', () => {
+    const html = draw({ view: CASES.listSearch }, 'en')
+    const hits = html.slice(html.indexOf('Messages · 2'))
+    expect(hits).toContain(`<span class="fw-cp-pic fw-fchat-pic" aria-hidden="true"><img src="${HIT_PHOTO.src}"`)
+    expect(lineOf(html, 'Messages · 2')).toContain('sleeves are on the table')
+    expect(lineOf(html, 'Messages · 2')).toContain('<svg')
+  })
+
+  it('a photo hit with no link (still checked, or a server before owr-s5-8) shows the camera mark; a voice hit the mic on success-soft', () => {
+    const held = renderToString(createElement(HitThumb, { kind: 'PHOTO', file: { ...HIT_PHOTO, src: null, expiresAt: null } }))
+    expect(held).not.toContain('<img')
+    expect(held).toContain('<svg')
+    expect(renderToString(createElement(HitThumb, { kind: 'PHOTO', file: null }))).not.toContain('<img')
+    expect(renderToString(createElement(HitThumb, { kind: 'PHOTO', file: HIT_PHOTO }))).toContain(`<img src="${HIT_PHOTO.src}"`)
+    expect(renderToString(createElement(HitThumb, { kind: 'VOICE', file: null }))).toContain('fw-cp-pic fw-fchat-pic is-voice')
+    const css = readFileSync(new URL('./chat.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-fchat-pic\.is-voice \{\n {2}background: var\(--nds-success-soft\);\n {2}color: var\(--nds-success-text\);/)
+  })
+
+  it('a voice hit says the floor door\'s word as the prototype (chat.js:90 FWt sVoice): "Voice", "Vocale", "آواز"; no length is invented', () => {
+    for (const [locale, word] of [['en', 'Voice'], ['it', 'Vocale']] as const) {
+      const html = draw({ view: CASES.findVoice }, locale)
+      expect(html.slice(html.indexOf('fw-fchat-hits')), locale).toContain('fw-fchat-pic is-voice')
+      const line = lineOf(html, 'fw-fchat-hits')
+      expect(line, locale).toMatch(new RegExp(`>${word}$`))
+      expect(line, locale).not.toMatch(/\d:\d\d|·/)
+    }
+    expect(lineOf(draw({ view: CASES.findVoice }, 'en'), 'fw-fchat-hits')).not.toContain('Voice message')
+    expect(lineOf(draw({ view: CASES.findVoice, ur: true }, 'en'), 'fw-fchat-hits')).toMatch(/>آواز$/)
+  })
+
+  it('the in-chat hit row is the list\'s (the same parts): a photo found in this chat draws its photo too', () => {
+    const html = draw({ view: { ...CASES.find, chat: { ...CASES.find.chat!, search: { ...CASES.find.chat!.search!, results: [{ ...CASES.listSearch.search!.results[0]!, key: BASKET_ID }] } } } }, 'en')
+    expect(html.slice(html.indexOf('fw-fchat-hits'))).toContain(`<img src="${HIT_PHOTO.src}"`)
+  })
+
+  it('older messages: no line says they stay in the office (the floor reads them now); the old word is gone from every catalogue', () => {
+    const html = draw({ view: CASES.older }, 'en')
+    expect(html).toContain('fw-fchat-feed')
+    expect(html).not.toContain('Older messages stay in the office.')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['floor-chat'], locale).not.toHaveProperty(['feed.older'])
+    expect(URDU['floor-chat']).not.toHaveProperty(['feed.older'])
+  })
+
+  it('the feed\'s place: the end on opening, on another chat and on a new message; the same place when older messages come above', () => {
+    expect(feedPlaceOf(null, { key: 'k', first: null, last: null }, 900)).toBe(900)
+    const was = { key: 'k', first: 'm-50', last: 'm-99', fromEnd: 400 }
+    expect(feedPlaceOf(was, { key: 'k', first: 'm-1', last: 'm-99' }, 2400)).toBe(2000)
+    expect(feedPlaceOf(was, { key: 'k', first: 'm-50', last: 'm-100' }, 1000)).toBe(1000)
+    expect(feedPlaceOf(was, { key: 'other', first: 'x', last: 'y' }, 700)).toBe(700)
+    expect(feedPlaceOf(was, { key: 'k', first: 'm-50', last: 'm-99' }, 1000)).toBeNull()
+    // The first messages after "Reading…": the end.
+    expect(feedPlaceOf({ key: 'k', first: null, last: null, fromEnd: 0 }, { key: 'k', first: 'm-1', last: 'm-50' }, 1200)).toBe(1200)
+  })
+
+  it('a jump to a message: shown once read; else older pages, one at a time, at most 10; then the chat stays at its end', () => {
+    const read = (ids: readonly string[], older: boolean, state: 'ready' | 'failed' = 'ready') => ({ state, messages: ids.map((id) => ({ id })), older })
+    expect(jumpStepOf({ id: 'm-3', pages: 0 }, read(['m-3', 'm-4'], true), false)).toBe('show')
+    expect(jumpStepOf({ id: 'm-3', pages: JUMP_PAGES }, read(['m-3'], false), false)).toBe('show')
+    expect(jumpStepOf({ id: 'm-1', pages: 0 }, read(['m-3', 'm-4'], true), false)).toBe('older')
+    expect(jumpStepOf({ id: 'm-1', pages: 0 }, read(['m-3', 'm-4'], true), true)).toBe('wait')
+    expect(jumpStepOf({ id: 'm-1', pages: JUMP_PAGES - 1 }, read(['m-3'], true), false)).toBe('older')
+    expect(jumpStepOf({ id: 'm-1', pages: JUMP_PAGES }, read(['m-3'], true), false)).toBe('stop')
+    expect(jumpStepOf({ id: 'm-1', pages: 0 }, read(['m-3'], false), false)).toBe('stop')
+    expect(jumpStepOf({ id: 'm-1', pages: 0 }, read([], true, 'failed'), false)).toBe('stop')
+    expect(JUMP_PAGES).toBe(10)
+  })
+
+  it('the older page is ONE GET with `before` (the oldest message read), its answer in the newest page\'s shape', async () => {
+    const calls: { path: string; query: unknown }[] = []
+    const api = {
+      get: async (path: string, options: { query?: unknown; schema: { parse: (value: unknown) => unknown } }) => {
+        calls.push({ path, query: options.query })
+        return options.schema.parse({ key: BASKET_ID, messages: [], more: true, pinned: null })
+      },
+    } as unknown as ApiClient
+    expect(await readOlderMessages(api, BASKET_ID, 'm-1')).toEqual({ ok: true, value: { key: BASKET_ID, messages: [], more: true, pinned: null } })
+    expect(calls).toEqual([{ path: `/floor/chat/${BASKET_ID}/messages`, query: { before: 'm-1' } }])
+  })
+
+  it('a hit\'s file keeps only its fields (never an uploaded name, never a store key); a server before owr-s5-8 reads as no photo', () => {
+    const base = { key: BASKET_ID, messageId: 'm1', text: 'Hi', face: 'OFFICE', name: null, kind: 'PHOTO', at: '2026-11-30T10:00:00.000Z' }
+    const found = searchResultSchema.parse({ ...base, file: { ...HIT_PHOTO, originalName: 'Made-up Mario.jpg', storageKey: 't/x' } })
+    expect(Object.keys(found.file!).sort()).toEqual(['expiresAt', 'id', 'kind', 'src'])
+    expect(searchResultSchema.parse(base).file).toBeNull()
+  })
+})
+// ---- end owr-s5-8
