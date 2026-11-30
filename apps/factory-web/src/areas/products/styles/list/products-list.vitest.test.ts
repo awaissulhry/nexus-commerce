@@ -245,6 +245,20 @@ describe('A new product as the design (owb-pd-wf1, O11)', () => {
     expect(window).not.toContain('newStyle.from.')
     expect(window).toContain('isStyleCode(codeFromName(draft.name))')
   })
+  // owr-s4-24 (look B-11 O1; pin moved from owr-s4-11's "on a phone 44 px"): the design's window chips are `.mfield .pchip{height:34px;
+  // padding:0 13px}` at every width (v2.css:854); its 44 px phone chips live only inside the record pages (`.recpage .pchip`,
+  // q-order.css:77) and the Tech pack windows (`.qt-win .mfield .pchip`, q-tech.css:100). A new product is `modal paymodal`
+  // (prod.js:156): neither, so its Type and Who it is for chips stay 34 px on a 390 phone too.
+  it('its Type and Who it is for chips are 34 px high at every width — no 44 px phone rule (no record page, no Tech pack window)', () => {
+    const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-st-winchips \.nds-fchip \{\n {2}height: 34px;\n {2}padding: 0 13px;\n {2}font-size: var\(--nds-font-size-sm-plus\);\n {2}font-weight: 600;\n\}/)
+    expect(css.split('.fw-st-winchips').length - 1).toBe(1) // ONE rule, never a second one under a @media
+    expect(css).not.toMatch(/@media[^{]*\{\s*\.fw-st-winchips/)
+    const view = readFileSync(new URL('./view/StylesListView.tsx', import.meta.url), 'utf8')
+    const window = view.slice(view.indexOf('function NewStyleDialog('))
+    expect(window.match(/className="fw-stl-chips fw-st-winchips"/g)).toHaveLength(2) // Type, Who it is for
+    expect(view.split('fw-st-winchips').length - 1).toBe(2) // used by A new product only
+  })
   it('makes the code from the name, and the next try when it is taken, never past 24 characters', () => {
     expect(codeTry('GIACCA-ADVENTURE-DEMO', 1)).toBe('GIACCA-ADVENTURE-DEMO')
     expect(codeTry('GIACCA-ADVENTURE-DEMO', 2)).toBe('GIACCA-ADVENTURE-DEMO-2')
