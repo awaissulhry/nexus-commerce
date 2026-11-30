@@ -333,6 +333,8 @@ describe('owr-b-28 — the measurement profile fits 3 phone rows (B5)', () => {
     expect(textOf(title)).toContain(PROFILE.riderName)
     expect(textOf(title)).not.toContain(PROFILE.garmentType)
     expect(source('./mtm/record/view/ProfileRecordView.tsx')).toContain("ref: [record.garmentType, record.customer.name, record.customer.code].join(' · '),")
+    // B3: a phone hides the ref — the Measurements section says the garment type too
+    expect(source('./mtm/record/view/MeasurementsTab.tsx')).toContain("<p className=\"fw-mtm-hint\">{t('chip.garment', { garment: record.garmentType })}</p>")
     for (const lang of ['en', 'it']) {
       const catalogue = JSON.parse(readFileSync(new URL(`../../../messages/${lang}/sales-mtm.json`, import.meta.url), 'utf8')) as { band: Record<string, string> }
       expect(catalogue.band.title, lang).toBeUndefined()
