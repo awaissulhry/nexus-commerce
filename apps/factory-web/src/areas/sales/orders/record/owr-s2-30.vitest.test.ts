@@ -192,3 +192,18 @@ describe('owr-s2-30 step 7: Versions and details — 520 wide, Preview and Downl
     expect(view).toContain('day: ddmmOf(version.at, locale)')
   })
 })
+
+// ---- step 8: S2-18 the "with sales" sentence on a SALES ORDER (O16, D4; on-the-order.ts: only while she is on it) ----------------------
+describe('owr-s2-30 step 8: a designer not on a sales order reads when she sees it — never "when it is confirmed" (that opens nothing)', () => {
+  it('the order page says the real rule; the Draft / Sent page keeps the design\\'s words', () => {
+    const page = read('./view/OrderRecordView.tsx')
+    expect(page).toContain("<p className=\"fw-so-withsales-s\">{withSalesWords('owr.withSales.bodyOrder')}</p>")
+    expect(page).not.toContain("withSalesWords('owr.withSales.body')")
+    expect(read('../draft/view/OfficeDraftView.tsx')).toContain("body={f('owr.withSales.body')}")
+    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.withSales.bodyOrder']).toBe('You see it when design work is asked, or when someone adds you to the order.')
+    for (const locale of LOCALES) {
+      expect(CATALOGUE[locale][ORDER_FLOW_NS]?.['owr.withSales.bodyOrder'], locale).toBeTruthy()
+      expect(String(CATALOGUE[locale][ORDER_FLOW_NS]?.['owr.withSales.bodyOrder']), locale).not.toMatch(/confirmed|confermato/)
+    }
+  })
+})
