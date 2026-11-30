@@ -219,6 +219,11 @@ describe('owr-b-6c — the timesheet on the design band (row 41, BASE lead answe
     expect(bandOf(html)).toContain('/people/attendance#fw-at-timesheets')
     expect(textOf(bandOf(html))).toContain('Timesheets')
     expect(mainOf(bandOf(html))).toMatch(/^Approve as/)
+    // 6c.8 (BASE lead): the ref is short, as the design's `.ref` — "<month> · code <code>"; the paper's "printed … by …" stamp left the
+    // screen (the shell's print frame prints who printed it and when).
+    expect(String(band.ref)).toMatch(/^\S.* · code \S+$/)
+    expect(String(band.ref)).not.toMatch(/printed/)
+    expect(source('./attendance/timesheet/view/TimesheetView.tsx')).not.toMatch(/^\s+(?:at|person): string$/m)
   })
 
   it('its own Print button left (the shell\'s Print in the ⋯ prints the same record); Send back is a ⋯ line, Keyboard last', () => {

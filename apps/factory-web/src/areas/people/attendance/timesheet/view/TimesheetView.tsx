@@ -34,8 +34,6 @@ export interface TimesheetModel {
   busy: boolean
   problem: Words | null
   dialog: TimesheetDialog | null
-  at: string
-  person: string
 }
 
 export interface TimesheetActions {
@@ -115,11 +113,11 @@ function Sheet({ model, actions }: { model: TimesheetModel; actions?: TimesheetA
       threadLabel={value.person.name}
       band={{
         back,
-        // ‹ Timesheets · the person's name · the period, code and print stamp in plain words (today the hint under the name: it starts with
-        // the period, so it is ONE ref, never the month twice) · ONE pill (its stage), the design's flag in its own tone · the approval ·
-        // ⋯ (Send back, the shell's Print INSIDE it, the Keyboard line).
+        // ‹ Timesheets · the person's name · "<month> · code <code>" (short, one line, as the design's `.ref`; the old hint's "printed … by …"
+        // was the paper's stamp: the shell's print frame prints who printed it and when, PrintFrameView.tsx `print.printedBy`) · ONE pill
+        // (its stage), the design's flag in its own tone · the approval · ⋯ (Send back, the shell's Print INSIDE it, the Keyboard line).
         title: value.person.name,
-        ref: t('timesheet.meta', { month: monthWords(value.periodStart.slice(0, 7), locale), code: value.person.employeeCode ?? '—', at: formatDateTime(model.at, place), person: model.person }),
+        ref: t('timesheet.meta', { month: monthWords(value.periodStart.slice(0, 7), locale), code: value.person.employeeCode ?? '—' }),
         status: (
           <Pill tone={TIMESHEET_TONE[value.stage]} dot className={chipClassOf(TIMESHEET_TONE[value.stage])}>
             {t(`stage.${value.stage}`)}
