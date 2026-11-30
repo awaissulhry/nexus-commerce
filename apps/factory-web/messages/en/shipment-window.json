@@ -1,0 +1,123 @@
+{
+  "title": "Shipment {number}",
+  "busy": "Working on it…",
+  "readFailed": "The shipment could not be read",
+  "retry": "Try again",
+  "chip": {
+    "atWarehouse": "At our warehouse"
+  },
+  "sub": {
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces",
+    "orders_one": "{count} order",
+    "orders_other": "{count} orders",
+    "parcels_one": "{count} parcel",
+    "parcels_other": "{count} parcels",
+    "left": "Left {day}",
+    "expected": "Expected {day}",
+    "arrived": "Arrived {day}",
+    "delivered": "Delivered {day}"
+  },
+  "hold": {
+    "on": "On hold.",
+    "lift": "Lift the hold",
+    "liftWhy": "Why you lift it",
+    "liftHeld": "Say why you lift it: the history keeps it",
+    "why": "Put this shipment on hold: why?",
+    "whyHint": "For example: the customer asked to wait",
+    "whyHeld": "Say why first: the history keeps it",
+    "put": "Put on hold"
+  },
+  "cancel": {
+    "act": "Cancel the shipment",
+    "held": "Say why in the field first: the history keeps it"
+  },
+  "owing": {
+    "title": "A payment that is due is still open",
+    "body": "for {orders}. You can ship. The history keeps that it left with a payment open."
+  },
+  "noCarrier": {
+    "title": "No carrier yet.",
+    "before": "You can ship. Choose the carrier below, now or after it left.",
+    "after": "It left with no carrier chosen. Choose the carrier below: the customer sees it."
+  },
+  "problem": {
+    "link": "Open the documents of {number} in Warehouse"
+  },
+  "travel": {
+    "title": "How it travels",
+    "info": "Where the shipment goes and who carries it. You can change it until it leaves.",
+    "where": "Where it goes",
+    "carrier": "Carrier",
+    "eta": "Expected arrival (if you know it)",
+    "ourWarehouse": "Our {name}",
+    "customer": "{name}’s address"
+  },
+  "carrier": {
+    "DHL": "DHL",
+    "UPS": "UPS",
+    "FedEx": "FedEx",
+    "GLS": "GLS",
+    "OWN": "Own driver",
+    "CUSTOMER": "Customer’s carrier"
+  },
+  "parcels": {
+    "title": "Parcels",
+    "info": "One parcel is one box. A parcel can hold pieces of different orders. Each parcel has its own tracking number: type it and it is saved.",
+    "add": "Add a parcel",
+    "picked_one": "{count} selected",
+    "picked_other": "{count} selected",
+    "split": "Move to a new shipment",
+    "splitHeld": "Leave at least one piece on this shipment"
+  },
+  "parcel": {
+    "name": "Parcel {n}",
+    "loose": "Not in a parcel yet",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces",
+    "orders_one": "{count} order in one box",
+    "orders_other": "{count} orders in one box",
+    "tracking": "Tracking number",
+    "trackingOf": "Tracking number of parcel {n}",
+    "empty": "Empty. Move a piece here with its parcel number.",
+    "pick": "Select {label}",
+    "moveTo": "The parcel of this piece",
+    "takeOff": "Take this piece out of the shipment"
+  },
+  "more": {
+    "title": "Put more on this shipment",
+    "ready_one": "{count} piece ready",
+    "ready_other": "{count} pieces ready",
+    "onIt": "this order is on the shipment already",
+    "add_one": "Add {count} piece",
+    "add_other": "Add {count} pieces",
+    "draft_one": "draft · {count} piece",
+    "draft_other": "draft · {count} pieces",
+    "merge": "Merge into this one"
+  },
+  "papers": "The DDT, the labels and the papers:",
+  "openInWarehouse": "Open {number} in Warehouse",
+  "foot": {
+    "pack": "Mark as packed",
+    "unpack": "Unpack",
+    "shipNow": "Ship it now",
+    "ship": "Ship it",
+    "anyway": "Ship it anyway",
+    "arrived": "It arrived at the warehouse",
+    "delivered": "Mark delivered",
+    "planner": "The shipping person packs and sends it."
+  },
+  "done": {
+    "shipped": "{number} left.",
+    "split": "Moved to a new shipment.",
+    "added_one": "{count} piece added.",
+    "added_other": "{count} pieces added.",
+    "merged": "Two shipments became one.",
+    "held": "On hold.",
+    "lifted": "The hold is lifted.",
+    "cancelled": "{number} is cancelled. The pieces are free again.",
+    "packed": "Packed.",
+    "unpacked": "Unpacked.",
+    "arrived": "It is at the warehouse."
+  }
+}

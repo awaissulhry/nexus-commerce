@@ -566,7 +566,8 @@
     "onHold": "Ferma",
     "open": "Apri la spedizione {number}",
     "pack": "Imballala…",
-    "plan": "Apri il piano…"
+    "plan": "Apri il piano…",
+    "ship": "Spedisci"
   },
   "note": {
     "waits": "Aspetta in {place} l’etichetta del cliente.",
