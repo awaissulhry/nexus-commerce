@@ -72,6 +72,7 @@ export function LogComplaintModal({ model, prefix, actions }: { model: LogModel;
       onClose={() => actions?.onLogClose?.()}
       title={t('log.title')}
       size="lg"
+      width={520 /* owr-b-19 (19.4): the design's 520 (prototype css/base.css:219 --mw; lib/window-shell/model WINDOW_WIDTHS) */}
       footer={
         <>
           <span className="fw-q-hint">{t('log.foot')}</span>

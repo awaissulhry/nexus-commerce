@@ -3,10 +3,11 @@ import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { ChatPanelContext, type ChatPanel } from '../../../lib/record-frame/chat-panel'
+import { ChatPanelContext } from '../../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { BandSlotContext, type BandSlot } from '../../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../../_shared/record-frame/RecordFrame'
+import { bandOf, chipsOf, linesOf, mainOf, PANEL, PRINT } from '../../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { NS } from './model'
 import { designScreen } from './record/fixtures'
 import { InstructionRecordView, type RecordModel } from './record/view/InstructionRecordView'
@@ -50,8 +51,6 @@ vi.mock('@nexus/ui/components', async (original) => {
 
 const words = CATALOGUE.en[NS]!
 const stem = (key: string): string => words[key]!.split('{')[0]!.trim()
-const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/production/instructions/i1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
-const panel = (): ChatPanel => ({ open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' })
 const modelOf = (id: string): RecordModel => (designScreen.cases.find((item) => item.id === id)!.model as unknown as { model: RecordModel }).model
 
 function page(id: string, options: { slot?: BandSlot; chatPanel?: boolean } = {}): { html: string; band: RecordBand; record: unknown; model: RecordModel } {
@@ -60,16 +59,8 @@ function page(id: string, options: { slot?: BandSlot; chatPanel?: boolean } = {}
   const model = modelOf(id)
   let node: ReactNode = createElement(InstructionRecordView, { model })
   if (options.slot) node = createElement(BandSlotContext.Provider, { value: options.slot }, node)
-  if (options.chatPanel) node = createElement(ChatPanelContext.Provider, { value: panel() }, node)
+  if (options.chatPanel) node = createElement(ChatPanelContext.Provider, { value: PANEL }, node)
   return { html: render(node), band: seen.bands.at(-1) as RecordBand, record: seen.records.at(-1), model }
-}
-const bandOf = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
-const chipsOf = (band: string): string => band.slice(band.indexOf('class="fw-rcf-dchips"'), band.indexOf('class="fw-rcf-dacts"'))
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
-const mainOf = (band: string): string => {
-  if (!band.includes('class="fw-rcf-primary"')) return ''
-  const from = band.indexOf('>', band.indexOf('class="fw-rcf-primary"')) + 1
-  return textOf(band.slice(from, band.lastIndexOf('<', band.indexOf('class="menu-stand-in"')))).trim()
 }
 const instructionOf = (model: RecordModel) => (model.record.status === 'ready' ? model.record.value.instruction : null)!
 
@@ -169,7 +160,11 @@ describe('owr-b-5c — pattern M source pins: the instruction’s own frame is g
     expect(parts).not.toContain('export function RecordFrame')
     expect(parts).not.toContain('export function RecordState')
     expect(parts).not.toContain('DetailHeader')
-    expect(parts).toContain('export function RecordWaiting')
+    // owr-b-19 (19.1, pin moved): the pre-read is the ONE pattern-M part (_shared/record-frame/pattern-m.tsx); the instruction keeps its look.
+    expect(parts).not.toContain('export function RecordWaiting')
+    expect(parts).toContain("export const INSTRUCTION_WAITING: WaitingLook = { ns: NS, hint: 'fw-wi-hint fw-wi-inline', stack: 'fw-wi-skeleton', skeletonWidth: 240 }")
+    expect(view).toContain("import { RecordWaiting } from '../../../../_shared/record-frame/pattern-m'")
+    expect(view).toContain('<RecordWaiting look={INSTRUCTION_WAITING} recordType="WorkInstruction" back={back}')
     const css = readFileSync(new URL('./instructions.css', import.meta.url), 'utf8')
     for (const gone of ['.fw-wi-band', '.fw-wi-facts {', '.fw-wi-meta', '.fw-wi-record']) expect(css, gone).not.toContain(gone)
     for (const locale of ['en', 'it'] as const) {

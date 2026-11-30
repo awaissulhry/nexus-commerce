@@ -9,7 +9,6 @@
   gap: var(--nds-space-12);
   min-width: 0;
 }
-.fw-sw-chip { display: flex; justify-content: flex-end; }
 .fw-sw-field {
   display: flex;
   flex-direction: column;
@@ -187,18 +186,4 @@
 /* v2.css:854 `.mfield .inp{min-height:40px}`: the expected arrival and the hold's why are the design's 40-high fields */
 .fw-sw .nds-field.fw-sw-inp {
   height: 40px;
-}
-/* owr-s3-10 (R-57; ship.js:186 a planner's foot: "The shipping person packs and sends it." beside Close, Close the window's primary): the
-   window that only shows to a planner puts its line at the right, before Close, and Close takes the primary's face */
-.nds-modal:has(.fw-sw) > .nds-modal-f:has(.fw-sw-muted) > .grow {
-  order: -1;
-}
-.nds-modal:has(.fw-sw) > .nds-modal-f:has(.fw-sw-muted) > .nds-btn:last-child {
-  background: var(--nds-primary);
-  border-color: var(--nds-primary);
-  color: var(--nds-text-inverse);
-}
-.nds-modal:has(.fw-sw) > .nds-modal-f:has(.fw-sw-muted) > .nds-btn:last-child:hover {
-  background: var(--nds-primary-hover);
-  border-color: var(--nds-primary-hover);
 }

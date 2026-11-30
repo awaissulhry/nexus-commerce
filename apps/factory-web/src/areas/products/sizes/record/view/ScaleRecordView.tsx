@@ -11,7 +11,8 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey, type LibraryCan, type Notice, type Read, type WriteProblem } from '../../../library/model'
-import { FrameDoors, LibraryMessages, NoticeBanner, RecordTabs, RecordWaiting, SaveWords } from '../../../library/parts'
+import { LIBRARY_WAITING, LibraryMessages, NoticeBanner, SaveWords } from '../../../library/parts'
+import { FrameDoors, RecordTabs, RecordWaiting } from '../../../../_shared/record-frame/pattern-m'
 import type { BodyMeasures, ScaleView, SizeView, StyleRow } from '../../api'
 // B-W2b-240: Size scale › Grade rules (its own catalogue).
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -96,7 +97,7 @@ function Record({ model, actions }: { model: ScaleRecordViewModel; actions?: Sca
   const t = useT('library')
   const back = { href: `${model.prefix}/products/sizes`, label: t('scale.back') }
   if (model.scale.status === 'ready') return <Ready scale={model.scale.value} model={model} actions={actions} />
-  return <RecordWaiting recordType="SizeScale" back={back} state={model.scale.status} problem={model.scale.status === 'error' ? model.scale.problem : null} onRetry={() => actions?.onRetry?.()} />
+  return <RecordWaiting look={LIBRARY_WAITING} recordType="SizeScale" back={back} state={model.scale.status} problem={model.scale.status === 'error' ? model.scale.problem : null} onRetry={() => actions?.onRetry?.()} />
 }
 
 function Ready({ scale, model, actions }: { scale: ScaleView; model: ScaleRecordViewModel; actions?: ScaleRecordActions }) {
@@ -187,7 +188,7 @@ function Ready({ scale, model, actions }: { scale: ScaleView; model: ScaleRecord
       }}
     >
       <FrameDoors into={doors} />
-      <RecordTabs tabs={RECORD_TABS.map((tab) => ({ id: tab, label: tab === 'graderules' ? tDepth('scaleTab.tab') : t(`scale.tab.${tab}`), count: tab === 'sizes' ? scale.codes.length : tab === 'whereused' ? scale.styleCount : tab === 'graderules' ? (model.gradeRules?.rules?.length ?? null) : null }))} active={model.tab} tabHref={(tab) => `${href}?tab=${tab}`} />
+      <RecordTabs ns="library" tabs={RECORD_TABS.map((tab) => ({ id: tab, label: tab === 'graderules' ? tDepth('scaleTab.tab') : t(`scale.tab.${tab}`), count: tab === 'sizes' ? scale.codes.length : tab === 'whereused' ? scale.styleCount : tab === 'graderules' ? (model.gradeRules?.rules?.length ?? null) : null }))} active={model.tab} tabHref={(tab) => `${href}?tab=${tab}`} />
       {model.changed && (
         <Banner
           tone="info"

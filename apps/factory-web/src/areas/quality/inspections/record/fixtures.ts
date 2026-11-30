@@ -4,8 +4,8 @@ import { useT } from '../../../../lib/i18n/provider'
 import { STEP_UP_CLOSED, type StepUpState } from '../../_shared/hooks'
 import { failedRead, ready, reading } from '../../_shared/model'
 import { at, canFor, inShell, ME, NOW, PREFIX, uid, type RoleCase } from '../../_shared/fixtures'
-import { QualityMessages } from '../../_shared/parts'
-import { RecordWaiting } from '../../_shared/record-band'
+import { QUALITY_WAITING, QualityMessages } from '../../_shared/parts'
+import { RecordWaiting } from '../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import { ANSWERED, CANCELLED, FAILED, FAILING_BY_COUNTS, FAILING_HARD, FINAL, FINAL_SECOND, FINAL_SERIAL, INSPECTION, INSPECTORS, LIBRARY, PASSED, readOf, RELEASES } from '../demo/fixtures'
 import { answer, changedLine, checklistRows, defectKey, defectLinesOf, planDraftOf, releaseDraftOf, signDraftOf, withPicked, type DefectsTabModel, type InspectionRecordModel, type RecordDialog, type RecordTab } from '../model'
 import type { DefectBody, Inspection } from '../api'
@@ -192,7 +192,7 @@ const tab = (value: RecordTab) => value
 /** The record before it is read (loading, missing, refused, failed): ‹ Inspections in the page's language, as InspectionRecord.tsx. */
 function WaitingDesign({ problem }: { problem: string | null }) {
   const t = useT('quality')
-  return createElement(RecordWaiting, { recordType: 'Inspection', back: { href: `${PREFIX}/quality/inspections`, label: t('record.back') }, problem, onRetry: () => undefined })
+  return createElement(RecordWaiting, { look: QUALITY_WAITING, recordType: 'Inspection', back: { href: `${PREFIX}/quality/inspections`, label: t('record.back') }, problem, onRetry: () => undefined })
 }
 
 export const designScreen = defineDesignScreen<DesignModel>({

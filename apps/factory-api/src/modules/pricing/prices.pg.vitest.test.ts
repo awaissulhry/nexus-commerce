@@ -34,7 +34,9 @@ import { defaultStepId } from './sheet'
  *   (its own path) · the office's price on an ORDER line: HAND, audited, an amendment; a stale `factory.version` 409; "Back to the
  *   agreed price": AGREED with the live agreed price; a line with none: 409 · owb-of-wf4 (was: a DRAFT / SENT line typed by the office:
  *   409): the office types our price on a DRAFT and a SENT line (HAND, the live price behind it, the customer reads it; Back: the live
- *   price again) · a reprice never moves a confirmed line · customer B never sees A's orders (its count 0).
+ *   price again) · a reprice never moves a confirmed line · customer B never sees A's orders (its count 0) · owr-s4-16: a SENT
+ *   request's portal row carries the customer's own `yourNumber` ("Your order n"), never its office number; a draft none (D7); the
+ *   office keeps its own number; B reads only its own numbers.
  *
  * Every name, number and price is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/pricing/prices`. Written, not run
  * (Owner rule: checks at the end).
@@ -348,5 +350,67 @@ describe('the Prices sheet\'s writes (owr-s4-2 steps 2.3–2.4)', { timeout: SLO
       expect((await admin<Json>(`SELECT "handUnitPrice" AS hand FROM "PortalOrderRequestLine" WHERE id = $1`, [request.lineId]))[0]!.hand).toBeNull()
     }
     expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'pricing.requestLinePrice'`, [T]))[0]!.n).toBe(4)
+  })
+})
+
+// owr-s4-16 (look S4 P7, rounds 2 + 3: a SENT order read "Your order" with no number; the design names every order "Your order n",
+// prototype core.js:352 `portalNo`). S2's #2391 gives a request its customer's own number at its first Send (`customerSeq`, one series
+// with its orders); the SENT request above was sent by hand (guards off), so its number is put in place by hand too.
+describe('owr-s4-16 — "Your order n" on a SENT request (look S4 P7)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const yours = (seq: number) => ({ seq, words: { en: `Your order ${seq}`, it: `Il vostro ordine ${seq}` } })
+  /** The customer's highest own number in company A: of its orders and of its requests (the ONE series, S2's #2391). */
+  const highest = async (partyId: string): Promise<number> =>
+    Number(
+      (
+        await admin<{ n: number }>(
+          `SELECT greatest((SELECT coalesce(max("customerSeq"), 0) FROM "SalesOrder" WHERE "tenantId" = $1 AND "companyId" = $2 AND "partyId" = $3),
+                           (SELECT coalesce(max("customerSeq"), 0) FROM "PortalOrderRequest" WHERE "tenantId" = $1 AND "companyId" = $2 AND "partyId" = $3)) AS n`,
+          [T, companyA, partyId],
+        )
+      )[0]!.n,
+    )
+  let n: number
+
+  beforeAll(async () => {
+    n = (await highest(P1)) + 1
+    await force(`UPDATE "PortalOrderRequest" SET "customerSeq" = $2 WHERE id = $1`, [sent.id, n])
+    // A draft taken back keeps its number in the database (S2's rule): it still reads none (D7).
+    await force(`UPDATE "PortalOrderRequest" SET "customerSeq" = $2 WHERE id = $1`, [draft.id, n + 1])
+  })
+
+  it('the portal row of a SENT request carries yourNumber { seq, words } and never its office number; a draft none (D7); an order its own', async () => {
+    const read = await ok(portal.buyer, 'GET', '/portal/pricing/prices')
+    expect(orderOf(read, sent.id)).toMatchObject({ kind: 'SENT', life: 'SENT', number: '', yourNumber: yours(n) })
+    expect(orderOf(read, draft.id)).toMatchObject({ kind: 'DRAFT', number: '', yourNumber: null })
+    const [order] = await admin<{ seq: number | null }>(`SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1`, [listOrder.id])
+    expect(orderOf(read, listOrder.id).yourNumber).toEqual(order!.seq === null ? null : yours(order!.seq))
+    // The RQ- wall (#2353): the request's office number (here 'PR-OWR-0001') never reaches the portal, nor the column's name.
+    expect(JSON.stringify(read)).not.toContain('PR-OWR-0001')
+    expect(JSON.stringify(read)).not.toContain('customerSeq')
+    // The words the page shows find the row.
+    expect((await ok(portal.buyer, 'GET', `/portal/pricing/prices?q=${encodeURIComponent(`Your order ${n}`)}`)).orders.map((entry: Json) => entry.id)).toContain(sent.id)
+  })
+
+  it('the office keeps what it shows today: the request named by its own number, no yourNumber', async () => {
+    const office = await ok(owner, 'GET', `/pricing/prices?partyId=${P1}`)
+    expect(orderOf(office, sent.id).number).toBe('PR-OWR-0001')
+    expect(orderOf(office, sent.id).yourNumber ?? null).toBeNull()
+    expect(orderOf(office, listOrder.id).yourNumber ?? null).toBeNull()
+  })
+
+  it("customer B never sees customer A's: B's SENT request reads B's own number; A's request is in no read of B, B's in none of A", async () => {
+    const made = await ok(portal.beta, 'POST', '/portal/order-requests', {}, 201)
+    const own = (await highest(world.partyId)) + 1
+    await force(`UPDATE "PortalOrderRequest" SET status = 'SENT', number = 'PR-OWR-0002', "sentAt" = now(), "customerSeq" = $2, version = version + 1 WHERE id = $1`, [made.request.id, own])
+    const read = await ok(portal.beta, 'GET', '/portal/pricing/prices')
+    expect(orderOf(read, made.request.id)).toMatchObject({ kind: 'SENT', number: '', yourNumber: yours(own) })
+    expect(read.orders.map((entry: Json) => entry.id)).not.toContain(sent.id)
+    for (const word of [sent.id, draft.id, 'PR-OWR-0001', 'PR-OWR-0002']) expect(JSON.stringify(read)).not.toContain(word)
+    // Every number B reads is one of B's own rows.
+    const bRows = await admin<{ id: string; seq: number | null }>(`SELECT id, "customerSeq" AS seq FROM "PortalOrderRequest" WHERE "partyId" = $1 UNION ALL SELECT id, "customerSeq" AS seq FROM "SalesOrder" WHERE "partyId" = $1`, [world.partyId])
+    for (const entry of read.orders as Json[]) if (entry.yourNumber) expect(bRows.find((row) => row.id === entry.id)?.seq).toBe(entry.yourNumber.seq)
+    const theirs = await ok(portal.buyer, 'GET', '/portal/pricing/prices')
+    expect(JSON.stringify(theirs)).not.toContain(made.request.id)
+    expect(orderOf(theirs, sent.id).yourNumber).toEqual(yours(n))
   })
 })
