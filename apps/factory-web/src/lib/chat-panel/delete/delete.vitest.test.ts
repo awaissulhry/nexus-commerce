@@ -7,6 +7,7 @@ import { render, textOf } from '../../record-thread/parts/testing'
 import { DESIGN_CHAT_API } from '../design-api'
 import { deleteRefusalKey, deleteScopeOf, doneKeyOf, excerptOf, groupRefusalKey, lineKeyOf } from './model'
 import { GroupDeleteWindow } from './GroupDeleteWindow'
+import { infoSchema } from '../schemas' // owr-s1-9
 import { MessageDeleteWindow } from './MessageDeleteWindow'
 import { WhatItSaidWindow } from './WhatItSaidWindow'
 
@@ -78,6 +79,23 @@ describe('the windows (en + it)', () => {
     expect(html).toContain('5 messages · 4 people')
     expect(html).toContain('The group and its messages go away for everyone. The history keeps who deleted it and when.')
     expect(html).toMatch(/Cancel.*Delete the group/)
+  })
+  it('owr-s1-9: the info read keeps messageCount (the window\'s "{n} messages"); a bad value or none reads null / absent, never a made-up count', () => {
+    const base = {
+      kind: 'GROUP',
+      title: { ref: null, customerSeq: null, subject: null, groupName: 'Leather samples for 2027', customerName: null, companyName: null },
+      picture: { kind: 'GROUP', tone: 'orange', icon: 'layers', photoFileId: null },
+      life: null,
+      memberCount: 4,
+      counts: { photos: 0, files: 0, voice: 0 },
+      madeBy: null,
+      problem: null,
+      may: { rename: false, picture: false, delete: true, addPeople: false, openOrder: false },
+    }
+    expect(infoSchema.parse({ ...base, messageCount: 7 }).messageCount).toBe(7)
+    expect(infoSchema.parse({ ...base, messageCount: null }).messageCount).toBeNull()
+    expect(infoSchema.parse({ ...base, messageCount: 'seven' }).messageCount).toBeNull()
+    expect(infoSchema.parse(base).messageCount ?? null).toBeNull()
   })
   it('owr-s1-7b: no read counts the messages (messages null) — the line says the people alone, never a made-up count', () => {
     const html = textOf(render(createElement(GroupDeleteWindow, { open: true, door: 'portal', api: DESIGN_CHAT_API, group: { id: 'g', version: 3, name: 'Leather samples for 2027', picture: null, messages: null, people: 4 }, onClose: () => undefined, onDeleted: () => undefined })))
