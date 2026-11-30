@@ -15,10 +15,12 @@ import { StillOpen } from '../../../lib/order-draft/view/StillOpen'
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 describe('S2-5 — the New order window’s side: ONE panel, capital heads, "The date you want it"', () => {
-  it('the three parts sit in ONE card (the panel), a line between them; the heads are small capital labels', () => {
+  // owr-s2-28 (pin moved, look round 3 S2-5): the panel is no card — it IS the window's side column on its right edge (order-draft.css).
+  it('the three parts sit in ONE panel, a line between them; the heads are small capital labels', () => {
     const view = read('../../../lib/order-draft/view/DraftWindow.tsx')
-    expect(view).toContain('<Card padded className="fw-odw-panel">')
-    expect(view.match(/<Card padded className="fw-odw-panel">/g)?.length).toBe(1)
+    expect(view).toContain('<div className="fw-odw-panel">')
+    expect(view.match(/className="fw-odw-panel"/g)?.length).toBe(1)
+    expect(view).not.toContain('<Card padded className="fw-odw-panel">')
     expect(view).toContain('look="window" subjectNeeded={!model.header.subject.trim() && !model.header.note.trim()} bare />')
     expect(view).toContain('<h3 id="odw-next" className="fw-odw-cap">')
     const css = read('../../../lib/order-draft/order-draft.css')

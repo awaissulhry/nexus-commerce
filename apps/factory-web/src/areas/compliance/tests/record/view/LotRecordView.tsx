@@ -65,12 +65,12 @@ export interface LotRecordActions {
  * marked; read only) and Documents & release (the checklist in words and the decisions, then the supplier's documents with Add
  * document right under the checklist that names what is missing — typed lot documents on their own route, R-2 — and what the lot
  * needs); every banner in the ONE notice of the body column. Fetches nothing: LotRecord.tsx reads and writes; the thread comes in as
- * `thread` (the office's OfficeRecordThread docked, or a design case's) and `printThread`.
+ * `thread` (the office's OfficeRecordThread docked, or a design case's).
  */
-export function LotRecordView({ model, actions, thread, printThread }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+export function LotRecordView({ model, actions, thread }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode }) {
   return (
     <LabMessages>
-      <Record model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Record model={model} actions={actions} thread={thread} />
     </LabMessages>
   )
 }
@@ -124,7 +124,7 @@ function LotState({ model, onRetry }: { model: LotRecordModel; onRetry?: () => v
   )
 }
 
-function Record({ model, actions, thread, printThread }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Record({ model, actions, thread }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode }) {
   const t = useT('lab')
   const detail = model.detail.value
   const dialog = model.dialog ?? null
@@ -211,7 +211,6 @@ function Record({ model, actions, thread, printThread }: { model: LotRecordModel
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: RECORD_TYPE, id: lot.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${model.prefix}/compliance/tests`}>{t('record.back')}</Link>,

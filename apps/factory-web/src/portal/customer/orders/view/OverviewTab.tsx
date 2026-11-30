@@ -1,18 +1,20 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { ArrowLeftRight, Check, ImageIcon, List } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { OrderLine, OrderRecord } from '../api'
 import { bandHealthOf } from '../band'
-import { orderNameOf, recordHref, shownLinesOf } from '../model'
+import { openDeposits, orderNameOf, recordHref, shownLinesOf } from '../model'
 import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderLife } from '../overview/look'
 import { overviewOf, type RequestsModel } from '../overview/model'
 import { useOrderWords, type OrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
 import { ProductionQualityCard } from './QualityCard'
-import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, type WaitRow } from './overview/LookCards'
-import { BookFactValue } from './BookFact' // owr-s2-7 step 1: For your customer
+import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, WrittenLook, type WaitRow } from './overview/LookCards'
+import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-28 step 5 (look C-P3)
+import { BookFact } from './BookFact' // owr-s2-7 step 1: For your customer (owr-s2-28 step 6: its own row, the design's fact)
 import { todayIn } from '../../../../lib/order-draft/model'
 import { WhereLook, type WhereLookModel } from './overview/LookWhere'
 import { AnswerLine, Flow, type SectionTone } from './sections'
@@ -41,11 +43,22 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const making = life === 'production' || (partly !== null && production?.inProduction === true)
   // The share level the factory set: the record's, and the production read's own (a section not shared is not drawn).
   const statusLevel = record.productionLevel === 'STATUS' || production?.level === 'STATUS'
+  // owr-s2-28 (look M-47; P/rec.js:84 + :103-104): the steps of Next dates only from + Gates & dates (`lvl >= 2`), PROGRESS BY LINE in Where
+  // only from + Progress (`lvl >= 1`) — at the level Status the design draws neither.
+  const gatesLevel = shares(record.productionLevel, 'gates') && (!production || shares(production.level, 'gates'))
   const stage = !statusLevel && production?.inProduction && production.stage ? production.stage.words[locale] : null
   const lines = shownLinesOf(record.lines)
   const linesHref = recordHref(model.prefix, order.id, 'lines')
   const book = model.book ?? null // owr-s2-7 step 1: the brand's own book (never read in the office's preview)
   const customerHref = (customerId: string) => `${model.prefix}/customers/${encodeURIComponent(customerId)}`
+  // owr-s2-28 step 5 (look C-P3; P/rec.js nextBox + datesRows, the design's `o.promised` set by Confirm): before the factory confirms
+  // (Sent) the order has no promise for the customer — "No promised date yet. · Set when the order is confirmed", "—" in NEXT STEP.
+  const promise = order.status === 'REQUESTED' ? null : order.promiseDate
+  // The order it remakes: Linked records' row and the written card's head (P/ui.js orderTextCard "Remake of …").
+  const remake = order.remakeOf ? { href: recordHref(model.prefix, order.remakeOf.id, 'overview'), name: order.remakeOf.yourNumber ? order.remakeOf.yourNumber.words[locale] : t('look.linked.anOrder') } : null
+  // owr-s2-28 step 5 (P/ui.js orderTextCard `if (!o.text && !(o.atts || []).length && !o.remakeOf) return ''`): the card of what the
+  // customer wrote; a remake with nothing written still draws it ("No text. Only a subject.").
+  const written: TextCard | null = model.written ?? (remake ? { subject: null, text: null, lines: [], files: [] } : null)
 
   // ── what waits, and on whom (the lead card's strips of before: now rows of Asks & changes; the re-confirm is the notice line) ──
   const strips = cards.where.strips
@@ -65,12 +78,12 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
     cancelled: life === 'gone' ? cards.where.headline : null,
     steps: lifeSteps({ life, stage, stageNote: statusLevel ? null : cards.where.stageNote, shipped: record.pieces.shipped, total: record.pieces.ordered, partly: partly !== null, productionNow: partly !== null && production?.inProduction === true }, words),
     next: nextStepOf(life, statusLevel, words),
-    facts: { pieces: record.pieces.ordered, promised: order.promiseDate ? day(order.promiseDate) : '—', open },
+    facts: { pieces: record.pieces.ordered, promised: promise ? day(promise) : '—', open }, // owr-s2-28 step 5: none before Confirm
     lines,
     // In production: Progress by line is its own section (share level Progress+), and at the level Status no line's place is said.
     // owb-po-lm6 (design `whereTable()`: every order with lines): PROGRESS BY LINE is here unless its own section (Progress+, being made)
-    // draws it; at the share level Status each line says only "In production" (no department, no pieces).
-    where: making && !statusLevel && cards.progress ? null : (line) => placeOf(line, life, words),
+    // draws it. owr-s2-28 (look M-47; P/rec.js:104 `!tiles && lvl >= 1`): at the share level Status it is not drawn.
+    where: statusLevel || (making && cards.progress) ? null : (line) => placeOf(line, life, words),
     failed: cards.where.failed,
     linesHref,
     info: t(statusLevel ? 'look.where.infoStatus' : 'look.where.info'),
@@ -141,7 +154,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
       <Flow>
         <div className="fw-plk-col">
         <AsksLook requests={cards.requests} items={model.requests.items} you={you} factory={factory} actions={actions} />
-        {order.status !== 'CANCELLED' ? <DatesLook model={{ late, promised: order.promiseDate ? day(order.promiseDate) : null, wanted: order.requestedDate ? day(order.requestedDate) : null, moved: cards.where.moves, plan, gates, none: cards.dates?.none ?? null, steps: stepsOf(order.status, words) }} /> : null}
+        {order.status !== 'CANCELLED' ? <DatesLook model={{ late, promised: promise ? day(promise) : null, wanted: order.requestedDate ? day(order.requestedDate) : null, moved: cards.where.moves, plan, gates, none: cards.dates?.none ?? null, steps: gatesLevel ? stepsOf(order.status, words) : [] }} /> : null}
         </div>
         <div className="fw-plk-col">
         {/* owr-s2-7 step 2 (prototype rec.js:115): the head says "Not equal to your price" / "✓ Equal to your price" from the order's own
@@ -155,19 +168,22 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
             [t('look.facts.pieces'), String(record.pieces.ordered)],
             [t('look.facts.material'), materials.join(' · ') || t('look.facts.notDecided')],
             [t('look.facts.delivery'), order.delivery ? t(`look.facts.way.${order.delivery}`) : (shipTo ?? t('look.facts.notChosen'))],
-            // owr-s2-7 step 1 (prototype crm.js orderCustFact): the brand's own customer this order is for — only while its book is open.
-            book && book.state === 'ready' ? [t('look.facts.forCustomer'), <BookFactValue key="book" model={book} customerHref={customerHref} onPick={actions?.onBookPick} />] : null,
           ]}
+          // owr-s2-7 step 1 (prototype crm.js orderCustFact): the brand's own customer this order is for — only while its book is open.
+          // owr-s2-28 step 6 (look S2-7; P/rec.js:118 `kv(…) + orderCustFact(o)`): its own row under the grid, as the design draws it.
+          after={book && book.state === 'ready' ? <BookFact model={book} customerHref={customerHref} onPick={actions?.onBookPick} currency={order.currency} /> : null}
         />
         {/* owr-s2-7 (prototype rec.js:110-113): Remake of · For your customer · Deliver directly to · Agreed prices <year> (price holders). */}
         <LinkedLook
-          remake={order.remakeOf ? { href: recordHref(model.prefix, order.remakeOf.id, 'overview'), name: order.remakeOf.yourNumber ? order.remakeOf.yourNumber.words[locale] : t('look.linked.anOrder') } : null}
+          remake={remake}
           customer={book?.customer ? { href: customerHref(book.customer.id), name: book.customer.name } : null}
           deliver={book?.deliver ?? null}
           agreed={record.seesPrices && model.agreedHref ? { href: model.agreedHref, year: todayIn().slice(0, 4) } : null}
         />
         </div>
       </Flow>
+      {/* owr-s2-28 step 5 (look C-P3; P/rec.js:120 `secFlow(…) + orderTextCard(o)`): "The order as it was written", after the two columns. */}
+      {written ? <WrittenLook card={written} remake={remake} /> : null}
       {actions?.onAsk && !order.design && (order.status === 'REQUESTED' || order.status === 'CONFIRMED') ? <GraphicsLook onAsk={actions.onAsk} held={model.offlineSince ? t('held.offline') : null} /> : null}
       {/* owr-s2-6 (P4; P/rec.js:131): the factory designer helps with the graphics (owr-s2-1 sends `design: 'HELP'`; never a name). */}
       {order.design === 'HELP' ? <DesignHelpLook {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={model.offlineSince ? t('held.offline') : null} /> : null}
@@ -222,21 +238,54 @@ function stepsOf(status: OrderRecord['order']['status'], words: OrderWords): rea
 }
 
 /**
- * owr-s2-6 (walk 7 + 119: the "Asks & changes" window holds the same Waiting as the Overview) — what waits, and on whom: ON YOU the
- * design approval, our wait for you, a deposit, each approval of the plan; ON THE FACTORY a hold, a problem you reported. ONE rule for
+ * owr-s2-6 (walk 7 + 119: the "Asks & changes" window holds the same Waiting as the Overview) — what waits, and on whom. ONE rule for
  * the Overview and the window.
+ * owr-s2-28 (look round 3, Batch C S2-7 + M-7; P/rec.js waitingOf `ptext` + waitingGroups 'portal'): ONE row per thing, in the design's
+ * words and order, from the page's own reads (the record, the files read's asks, the production read) — no more ONE generic "We are
+ * waiting for you on this order":
+ *   ON YOU          The design waits for your approval · Look at the design — The factory changed your order: please accept it · Accept
+ *                   the new order — The factory asks you for a file · Open Files (its open ask) — The factory sent your file: check it
+ *                   (what) · Open Files (your own ask that arrived) — The deposit is open / part paid · Open Money (price holders; the
+ *                   online "Pay the deposit" stays its door where the page can take the payment) — each plan approval asked of you;
+ *                   the production read's "We are waiting for you" only when none of these says what (never "nothing" while it waits)
+ *   ON THE FACTORY  The factory reads your order and confirms it (not confirmed yet) — The factory designer works on your graphics —
+ *                   You asked the factory for a file: what · Open Files — a hold, a problem you reported (the requests: their own rows)
+ * The design's "Send us the shipping label" and "N lines still wait for a mockup or the sizes" have no fact on the order page's reads
+ * (owr-s2-9c notes): not drawn. Never a worker, a basket, an office note or a series.
  */
 export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeof overviewOf>['where']['strips'], words: OrderWords): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
   const { t, locale } = words
+  const record = model.record ?? null
+  const order = record?.order ?? null
   const production = model.production?.state === 'ready' ? model.production.read : null
   const approvals = production?.gates?.approvals.filter((answer) => answer.state === 'WAITING_YOU') ?? []
-  const designWaits = model.record?.order.design === 'WAITING_YOU'
-  const you: WaitRow[] = [
-    ...(designWaits ? [{ id: 'design', mark: 'approval' as const, text: t('look.asks.design'), door: model.waitingHref ? { kind: 'waiting' as const, href: model.waitingHref } : null }] : []),
-    ...strips.filter((strip) => strip.id === 'waiting' || strip.id === 'deposit').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'deposit' ? 'deposit' : 'waiting', text: strip.title, lines: strip.lines, door: strip.door })),
-    ...approvals.map((answer, index): WaitRow => ({ id: `approval-${answer.kind}-${index}`, mark: 'approval', text: t('look.asks.approval', { what: answer.words[locale] }), door: model.waitingHref ? { kind: 'waiting', href: model.waitingHref } : null })),
-  ]
-  const factory: WaitRow[] = strips.filter((strip) => strip.id === 'hold' || strip.id === 'problem').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'hold' ? 'hold' : 'problem', text: strip.title, lines: strip.lines, door: strip.door }))
+  const asks = model.files?.portal?.asks ?? []
+  const filesDoor = order ? { kind: 'link' as const, words: t('look.asks.openFiles'), href: recordHref(model.prefix, order.id, 'files') } : null
+  const moneyDoor = order && record?.seesPrices ? { kind: 'link' as const, words: t('look.asks.openMoney'), href: recordHref(model.prefix, order.id, 'money') } : null
+  const you: WaitRow[] = []
+  if (order?.design === 'WAITING_YOU') you.push({ id: 'design', mark: 'approval', text: t('look.asks.design'), door: model.waitingHref ? { kind: 'link', words: t('look.notice.lookDesign'), href: model.waitingHref } : null })
+  const reconfirm = strips.find((strip) => strip.id === 'reconfirm' && strip.door?.kind === 'reconfirm')
+  if (reconfirm) you.push({ id: 'reconfirm', mark: 'reconfirm', text: t('look.asks.accept'), door: reconfirm.door })
+  for (const ask of asks) {
+    if (ask.from === 'FACTORY' && ask.state === 'OPEN') you.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileAsked'), door: filesDoor })
+    else if (ask.from === 'YOU' && ask.state === 'ARRIVED') you.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileSent', { what: ask.words[locale] }), door: filesDoor })
+  }
+  if (record?.seesPrices) {
+    for (const deposit of openDeposits(record.deposits)) {
+      const part = typeof deposit.paidAmount === 'number' && deposit.paidAmount > 0
+      const pay = strips.find((strip) => strip.id === 'deposit' && strip.door?.kind === 'pay' && strip.door.depositId === deposit.id)
+      you.push({ id: `deposit-${deposit.id}`, mark: 'deposit', text: t(part ? 'look.asks.depositPart' : 'look.asks.deposit'), door: pay?.door ?? moneyDoor })
+    }
+  }
+  you.push(...approvals.map((answer, index): WaitRow => ({ id: `approval-${answer.kind}-${index}`, mark: 'approval', text: t('look.asks.approval', { what: answer.words[locale] }), door: model.waitingHref ? { kind: 'waiting', href: model.waitingHref } : null })))
+  // The production read says the order waits on the customer, yet no read above says what: its ONE row (never "Nothing waits").
+  const waiting = strips.find((strip) => strip.id === 'waiting')
+  if (waiting && you.length === 0) you.push({ id: 'waiting', mark: 'waiting', text: waiting.title, lines: waiting.lines, door: waiting.door })
+  const factory: WaitRow[] = []
+  if (order?.status === 'REQUESTED') factory.push({ id: 'sent', mark: 'sent', text: t('look.asks.reads'), door: null })
+  if (order?.design === 'HELP') factory.push({ id: 'designHelp', mark: 'approval', text: t('look.asks.designHelp'), door: null })
+  for (const ask of asks) if (ask.from === 'YOU' && ask.state === 'OPEN') factory.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileAskedFactory', { what: ask.words[locale] }), door: filesDoor })
+  factory.push(...strips.filter((strip) => strip.id === 'hold' || strip.id === 'problem').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'hold' ? 'hold' : 'problem', text: strip.title, lines: strip.lines, door: strip.door })))
   return { you, factory }
 }
 

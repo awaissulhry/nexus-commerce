@@ -33,7 +33,10 @@ export function CustomerStructurePart(props: CustomerStructurePartProps): ReactE
   const office = useOfficeOrNull()
   if (!office) return null
   return (
-    <WithMessages namespaces={[ORDER_STRUCTURES_NS]}>
+    // owr-s3-16: `orders` — the words the kit's ⓘ speaks ("About How its orders are handled", lib/record-sections InfoTip). The Terms tab
+    // loads them today (areas/sales/customers/record/terms/model.ts TERMS_TAB_NAMESPACES), so no raw key showed; the part now brings them
+    // itself, as the order's part does, and no longer leans on its host for them.
+    <WithMessages namespaces={[ORDER_STRUCTURES_NS, 'orders']}>
       <CustomerStructureContainer api={office.api} partyId={props.partyId} />
     </WithMessages>
   )

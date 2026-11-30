@@ -42,16 +42,16 @@ export type { InvoiceDepthSlots, InvoiceRecordActions, InvoiceRecordModel } from
  * the copies e-mailed — Make the files when they are pending). Every banner in the ONE notice of the body column; when SDI could
  * not deliver it, the notice offers Send copy (the thread, to the customer). An issued invoice never changes.
  */
-// B-TH-268: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function InvoiceRecordView({ model, actions, thread, printThread, depth }: { model: InvoiceRecordModel; actions?: InvoiceRecordActions; thread?: ReactNode; printThread?: ReactNode; /** B-W2b-417. */ depth?: InvoiceDepthSlots }) {
+// B-TH-268: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function InvoiceRecordView({ model, actions, thread, depth }: { model: InvoiceRecordModel; actions?: InvoiceRecordActions; thread?: ReactNode; /** B-W2b-417. */ depth?: InvoiceDepthSlots }) {
   return (
     <WithMessages namespaces={['finance', 'finance-daily', DEPTH, 'lists', 'records']}>
-      <InvoiceRecord model={model} actions={actions} thread={thread} printThread={printThread} depth={depth} />
+      <InvoiceRecord model={model} actions={actions} thread={thread} depth={depth} />
     </WithMessages>
   )
 }
 
-function InvoiceRecord({ model, actions, thread, printThread, depth }: { model: InvoiceRecordModel; actions?: InvoiceRecordActions; thread?: ReactNode; printThread?: ReactNode; depth?: InvoiceDepthSlots }) {
+function InvoiceRecord({ model, actions, thread, depth }: { model: InvoiceRecordModel; actions?: InvoiceRecordActions; thread?: ReactNode; depth?: InvoiceDepthSlots }) {
   const t = useT('finance')
   const listHref = `${model.prefix}/finance/invoices`
   const loaded = model.invoice
@@ -100,10 +100,10 @@ function InvoiceRecord({ model, actions, thread, printThread, depth }: { model: 
       </RecordFrame>
     )
   }
-  return <ReadyRecord invoice={loaded.value} model={model} actions={actions} thread={thread} printThread={printThread} depth={depth} />
+  return <ReadyRecord invoice={loaded.value} model={model} actions={actions} thread={thread} depth={depth} />
 }
 
-function ReadyRecord({ invoice, model, actions, thread, printThread, depth }: { invoice: Invoice; model: InvoiceRecordModel; actions?: InvoiceRecordActions; thread?: ReactNode; printThread?: ReactNode; depth?: InvoiceDepthSlots }) {
+function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invoice; model: InvoiceRecordModel; actions?: InvoiceRecordActions; thread?: ReactNode; depth?: InvoiceDepthSlots }) {
   const t = useT('finance')
   const d = useT('finance-daily')
   const locale = useLocale()
@@ -222,7 +222,6 @@ function ReadyRecord({ invoice, model, actions, thread, printThread, depth }: { 
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={{ type: 'Invoice', id: invoice.id } /* owr-b-12 (12.3; BASE look B-8 (1)): the page names its record, as the work order does — its conversation lives in the office chat panel (the top bar's Chat), so the band draws no Chat (the design draws none here) */}
         band={{
           back: <Link href={`${model.prefix}/finance/invoices`}>{t('record.back')}</Link>,

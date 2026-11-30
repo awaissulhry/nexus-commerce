@@ -74,17 +74,16 @@ export type { WorkOrderRecordActions, WorkOrderRecordModel } from '../record-mod
  * owr-b-5a (plan § 3 D12, sample band 3): the record frame's design band — the number, its orders and product as its words, ONE pill, the
  * facts as chips, ONE main (Report finished or the next step); the hold, "Order files (n)" and "Order thread" are lines of the ⋯.
  */
-// B-TH-265: `thread` is the docked thread (the container's WorkOrderThreads with the office's OfficeRecordThread, or a design case's);
-// `printThread` what the print view shows of it.
-export function WorkOrderRecordView({ model, actions, thread, printThread, fields }: { model: WorkOrderRecordModel; actions?: WorkOrderRecordActions; thread?: ReactNode; printThread?: ReactNode; /** B-TH-280: the custom fields (Overview & release only). */ fields?: ReactNode }) {
+// B-TH-265: `thread` is the docked thread (the container's WorkOrderThreads with the office's OfficeRecordThread, or a design case's).
+export function WorkOrderRecordView({ model, actions, thread, fields }: { model: WorkOrderRecordModel; actions?: WorkOrderRecordActions; thread?: ReactNode; /** B-TH-280: the custom fields (Overview & release only). */ fields?: ReactNode }) {
   return (
     <WithMessages namespaces={['production', DAILY_NAMESPACE, SHIFT_NAMESPACE, 'lists', 'records', /* B-W2b-245 */ SPEC_NS, /* B-W2b-424 */ CLOSE_NS, /* F-PR-22 */ NOTES_NS, /* owr-b-12 */ SUPERVISOR_NS]}>
-      <WorkOrderRecord model={model} actions={actions} thread={thread} printThread={printThread} fields={fields} />
+      <WorkOrderRecord model={model} actions={actions} thread={thread} fields={fields} />
     </WithMessages>
   )
 }
 
-function WorkOrderRecord({ model, actions, thread, printThread, fields }: { model: WorkOrderRecordModel; actions?: WorkOrderRecordActions; thread?: ReactNode; printThread?: ReactNode; fields?: ReactNode }) {
+function WorkOrderRecord({ model, actions, thread, fields }: { model: WorkOrderRecordModel; actions?: WorkOrderRecordActions; thread?: ReactNode; fields?: ReactNode }) {
   const t = useT('production')
   const listHref = `${model.prefix}/production/work-orders`
   const loaded = model.workOrder
@@ -136,10 +135,10 @@ function WorkOrderRecord({ model, actions, thread, printThread, fields }: { mode
       </RecordFrame>
     )
   }
-  return <ReadyRecord workOrder={loaded.value} model={model} actions={actions} thread={thread} printThread={printThread} fields={fields} />
+  return <ReadyRecord workOrder={loaded.value} model={model} actions={actions} thread={thread} fields={fields} />
 }
 
-function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }: { workOrder: WorkOrder; model: WorkOrderRecordModel; actions?: WorkOrderRecordActions; thread?: ReactNode; printThread?: ReactNode; fields?: ReactNode }) {
+function ReadyRecord({ workOrder, model, actions, thread, fields }: { workOrder: WorkOrder; model: WorkOrderRecordModel; actions?: WorkOrderRecordActions; thread?: ReactNode; fields?: ReactNode }) {
   const t = useT('production')
   const locale = useLocale()
   const recordHref = `${model.prefix}/production/work-orders/${workOrder.id}`
@@ -346,7 +345,6 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
       personId={model.personId ?? null}
       threadLabel={t('record.dockLabel')}
       thread={thread ?? null}
-      printThread={printThread}
       fields={fields /* B-TH-280 */}
       defaultWidth={DOCK_DEFAULT /* F-SA-263; F-OP-316 (order page follow-up 12): one width per viewport on every tab */}
       band={{

@@ -42,16 +42,16 @@ export const RECORD_NAMESPACES = ['subcontracting', 'subcontract-order', 'lists'
  * the kit DDTs — the old Documents tab's work), Received back, Material balance, Cost. Fees and amounts only with the cost grain
  * (never drawn as '—' without it). ONE notice in the body column.
  */
-// B-TH-263: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function SubcontractRecordView({ model, actions, thread, printThread }: { model: SubcontractRecordModel; actions?: SubcontractRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-263: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function SubcontractRecordView({ model, actions, thread }: { model: SubcontractRecordModel; actions?: SubcontractRecordActions; thread?: ReactNode }) {
   return (
     <WithMessages namespaces={RECORD_NAMESPACES}>
-      <Record model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Record model={model} actions={actions} thread={thread} />
     </WithMessages>
   )
 }
 
-function Record({ model, actions, thread, printThread }: { model: SubcontractRecordModel; actions?: SubcontractRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Record({ model, actions, thread }: { model: SubcontractRecordModel; actions?: SubcontractRecordActions; thread?: ReactNode }) {
   const t = useT('subcontract-order')
   const listHref = `${model.prefix}/purchasing/subcontracting`
   const loaded = model.order
@@ -109,7 +109,7 @@ function Record({ model, actions, thread, printThread }: { model: SubcontractRec
       ),
     )
   }
-  return <ReadyRecord order={loaded.value} model={model} actions={actions} thread={thread} printThread={printThread} />
+  return <ReadyRecord order={loaded.value} model={model} actions={actions} thread={thread} />
 }
 
 /** The journey in one line for a phone: "Step 2 of 5: Sent · then Kit out (DDT)". */
@@ -119,7 +119,7 @@ function journeyLine(index: number, t: (key: string, params?: Record<string, str
   return next ? `${now} · ${t('journey.next', { label: t(`journey.${next}`) })}` : now
 }
 
-function ReadyRecord({ order, model, actions, thread, printThread }: { order: SubcontractOrder; model: SubcontractRecordModel; actions?: SubcontractRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function ReadyRecord({ order, model, actions, thread }: { order: SubcontractOrder; model: SubcontractRecordModel; actions?: SubcontractRecordActions; thread?: ReactNode }) {
   const t = useT('subcontract-order')
   const sc = useT('subcontracting')
   const depth = useT(DEPTH)
@@ -185,7 +185,6 @@ function ReadyRecord({ order, model, actions, thread, printThread }: { order: Su
         personId={model.personId ?? null}
         threadLabel={t('band.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
         record={thread ? { type: 'SubcontractOrder', id: order.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{

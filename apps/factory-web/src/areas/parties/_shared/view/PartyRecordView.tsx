@@ -121,12 +121,12 @@ export interface SupplierDepth {
  * own view (areas/sales/customers/record/view/CustomerRecordView.tsx); it shares the gate (PartyRecordGate), the band (usePartyBand)
  * and ./cards with this one, which draws the supplier's: Supplier 10 → 7: Overview & contacts, Items & prices, Documents &
  * questionnaire, Orders, Quality & rating, Bank details, Portal access. ONE notice in the body column. Fetches nothing:
- * PartyRecord.tsx reads and writes; the docked thread comes in as `thread`, its print form as `printThread`.
+ * PartyRecord.tsx reads and writes; the docked thread comes in as `thread`.
  */
-export function PartyRecordView({ model, actions, thread, printThread, fields, items, portal, questionnaire, depth }: { model: PartyRecordModel; actions?: PartyRecordActions; thread?: ReactNode; printThread?: ReactNode; /* B-TH-280 */ fields?: ReactNode; items?: ReactNode; portal?: ReactNode; questionnaire?: ReactNode; depth?: SupplierDepth }) {
+export function PartyRecordView({ model, actions, thread, fields, items, portal, questionnaire, depth }: { model: PartyRecordModel; actions?: PartyRecordActions; thread?: ReactNode; /* B-TH-280 */ fields?: ReactNode; items?: ReactNode; portal?: ReactNode; questionnaire?: ReactNode; depth?: SupplierDepth }) {
   return (
     <PartiesMessages>
-      <PartyRecord model={model} actions={actions} thread={thread} printThread={printThread} fields={fields} items={items} portal={portal} questionnaire={questionnaire} depth={depth} />
+      <PartyRecord model={model} actions={actions} thread={thread} fields={fields} items={items} portal={portal} questionnaire={questionnaire} depth={depth} />
     </PartiesMessages>
   )
 }
@@ -293,12 +293,12 @@ export function usePartyBand(model: PartyRecordModel, party: Party, actions?: Pa
   return { band, viesHeld }
 }
 
-function PartyRecord({ model, actions, thread, printThread, fields, items, portal, questionnaire, depth }: { model: PartyRecordModel; actions?: PartyRecordActions; thread?: ReactNode; printThread?: ReactNode; /* B-TH-280 */ fields?: ReactNode; items?: ReactNode; portal?: ReactNode; questionnaire?: ReactNode; depth?: SupplierDepth }) {
-  return <PartyRecordGate model={model} actions={actions}>{(party) => <PartyRecordBody model={model} party={party} actions={actions} thread={thread} printThread={printThread} fields={fields} items={items} portal={portal} questionnaire={questionnaire} depth={depth} />}</PartyRecordGate>
+function PartyRecord({ model, actions, thread, fields, items, portal, questionnaire, depth }: { model: PartyRecordModel; actions?: PartyRecordActions; thread?: ReactNode; /* B-TH-280 */ fields?: ReactNode; items?: ReactNode; portal?: ReactNode; questionnaire?: ReactNode; depth?: SupplierDepth }) {
+  return <PartyRecordGate model={model} actions={actions}>{(party) => <PartyRecordBody model={model} party={party} actions={actions} thread={thread} fields={fields} items={items} portal={portal} questionnaire={questionnaire} depth={depth} />}</PartyRecordGate>
 }
 
 /** The supplier's record once read (F-SA-270: the customer's is areas/sales/customers/record/view/CustomerRecordView.tsx). */
-function PartyRecordBody({ model, party, actions, thread, printThread, fields, items, portal, questionnaire, depth }: { model: PartyRecordModel; party: Party; actions?: PartyRecordActions | undefined; thread?: ReactNode; printThread?: ReactNode; fields?: ReactNode; items?: ReactNode; portal?: ReactNode; questionnaire?: ReactNode; depth?: SupplierDepth | undefined }) {
+function PartyRecordBody({ model, party, actions, thread, fields, items, portal, questionnaire, depth }: { model: PartyRecordModel; party: Party; actions?: PartyRecordActions | undefined; thread?: ReactNode; fields?: ReactNode; items?: ReactNode; portal?: ReactNode; questionnaire?: ReactNode; depth?: SupplierDepth | undefined }) {
   const t = useT('parties')
   const locale = useLocale() // owr-b-5b: the band's country in words
   const side = model.side
@@ -348,7 +348,6 @@ function PartyRecordBody({ model, party, actions, thread, printThread, fields, i
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabelOf', { name: partyName(party) })}
         thread={thread ?? null}
-        printThread={printThread}
         fields={fields /* B-TH-280: the custom fields, on the Overview only */}
         band={band}
       >

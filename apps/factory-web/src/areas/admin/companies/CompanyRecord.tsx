@@ -5,7 +5,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { ThreadPrint } from '../../_shared/record-thread/ThreadPrint'
 import { editCompany, getCompany, type Company, type Site } from '../shared/api'
 import { adminHref, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { CompanyCalendarsTab } from './calendars/CompanyCalendarsTab'
@@ -74,11 +73,10 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
   }
 
   // B-TH-269: the company's thread docked beside every tab (notes only: no party on an admin record, W03), with threads.read (the
-  // API asks nothing more of a Company thread); Activity's tools are in its "⋯" (R-ACT). The print view prints the thread with ThreadPrint (B-TH-280).
+  // API asks nothing more of a Company thread); Activity's tools are in its "⋯" (R-ACT).
   const record = company ? { type: 'Company', id: company.id, companyId: company.id } : null
   const mayThread = held.has('threads.read')
   const thread = company && record && mayThread ? <OfficeRecordThread docked record={record} title={`${company.code} · ${company.legalName}`} recordLabel={company.code} party={null} printHref={printHref(pathname ?? '', params?.toString() ?? '')} /> : null
-  const printThread = company && record && mayThread ? <ThreadPrint record={record} title={company.legalName} /> : null
 
   return (
     <CompanyRecordView
@@ -95,7 +93,6 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
         personId: session.user.id, // B-TH-269
       }}
       thread={thread}
-      printThread={printThread}
       calendars={company && tab === 'calendars' ? <CompanyCalendarsTab company={company} sites={sites.items ?? []} prefix={prefix} canManage={held.has('calendars.manage')} /> : null}
       actions={{
         onSave: (before: CompanyDraft, after: CompanyDraft, fields) => (company ? save(companyPatch(before, after, fields, company.version), 'company.saved') : Promise.resolve(false)),

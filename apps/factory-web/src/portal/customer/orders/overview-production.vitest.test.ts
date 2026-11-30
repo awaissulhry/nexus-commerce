@@ -293,9 +293,9 @@ describe('the order’s production on the Overview, part 2 (by level): Progress 
   it('a level without + Progress draws no pieces; one without + Gates & dates draws no gates (a section not shared is not drawn)', () => {
     const status = textOf(draw(ready(production({ level: 'STATUS', levelWords: w('Status only'), progress: null, gates: null }))))
     for (const words of ['Cut and bundled', 'PP sample', 'Cutting starts', 'Sewing']) expect(status).not.toContain(words)
-    // owb-po-lm6 (design `whereTable()`, on purpose: every order with lines): at the level Status Progress by line lists the lines, each
-    // only "In production" — no department, no pieces.
-    expect(status).toContain('Progress by line')
+    // owr-s2-28 (pin moved, look M-47; P/rec.js:104 `!tiles && lvl >= 1`): at the level Status the design draws no PROGRESS BY LINE at all
+    // (was: the lines, each "In production"); the order's own step still says it.
+    expect(status).not.toContain('Progress by line')
     expect(status).toContain('In production')
     const progress = textOf(draw(ready(production({ progress: withPieces(), gates: null }))))
     expect(progress).toContain('Cut and bundled')

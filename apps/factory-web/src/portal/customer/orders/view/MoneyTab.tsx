@@ -345,6 +345,7 @@ function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { wi
       tone="blue"
       act={{ words: page('money.send'), icon: <Send size={14} aria-hidden />, onAct: () => actions?.onNoticeSend?.(), busy: window.busy, held: null }}
       size="md"
+      width={520} // owr-s2-28 (look M-53): P/rec.js moneyModal 'opaid' `.modal.paymodal` = 520 px
     >
       <MetricStrip metrics={figures} minTileWidth={120} />
       {window.failed ? <Banner tone="danger" title={window.failed} /> : null}
