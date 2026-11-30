@@ -272,6 +272,7 @@ export const NO_LEATHER_MESSAGE = 'No leather is chosen yet: the product cannot 
 export const lacksLeather = (facts: Pick<SheetFacts, 'productType' | 'ppeCategory'>, names: readonly string[]): boolean => isProtective(facts) && names.length === 0
 
 export function sheetPaper(facts: SheetFacts, door: SheetDoor): SheetPaper {
+  const portal = door === 'portal'
   const rows: SheetRow[] = sheetFactsOf(facts, door).map((fact) => ({ label: SHEET_WORDS[fact.label], value: fact.parts.map(englishPart).join(' · ') }))
   const noPrice = SHEET_WORDS.noPrice
   return {
