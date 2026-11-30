@@ -290,6 +290,39 @@ describe('owr-b-18 18.4 — a door right beside the act (opt-in: `beside`)', () 
   })
 })
 
+// owr-b-23 (S3's ask, LF2/shared-asks.md 2026-11-30 20:05; prototype js/rules.js:168, the open structure's foot
+// `Close this structure · Copy ‖ New rule with it… · Cancel · Save the structure`): the host's door on the right BEFORE the way out.
+describe('owr-b-23 — a door before the way out (opt-in: `before`)', () => {
+  const footOf = (html: string): string => (html.includes('<div class="nds-modal-f">') ? html.slice(html.indexOf('<div class="nds-modal-f">')) : '')
+  const structure = { open: true, onClose: close, title: 'Cut, sew, finish', width: 760 as const, children: BODY }
+  const save = { words: 'Save the structure', onAct: ship }
+
+  it('the foot\'s parts: before right after the gap, before the way out; with beside: before · the way out · beside · the act; absent or false: today\'s parts', () => {
+    expect(windowFootOf({ acts: true, more: false, before: true }).parts).toEqual(['grow', 'before', 'leave', 'act'])
+    expect(windowFootOf({ acts: true, more: true, before: true }).parts).toEqual(['more', 'grow', 'before', 'leave', 'act'])
+    expect(windowFootOf({ acts: true, more: false, before: true, beside: true }).parts).toEqual(['grow', 'before', 'leave', 'beside', 'act'])
+    expect(windowFootOf({ acts: true, more: false, leaveButton: false, before: true }).parts).toEqual(['grow', 'before', 'act'])
+    expect(windowFootOf({ acts: true, more: true, before: false })).toEqual(windowFootOf({ acts: true, more: true }))
+    expect(windowFootShown(windowFootOf({ acts: false, more: false, leaveButton: false, before: true }))).toBe(true)
+  })
+
+  it('the open structure (rules.js:168): Close this structure · Copy at the left ‖ New rule with it… · Cancel · Save the structure on the right', () => {
+    const more = h(Fragment, null, h(Button, { size: 'sm' }, 'Close this structure'), h(Button, { size: 'sm' }, 'Copy'))
+    const foot = footOf(render(h(WindowShell, { ...structure, more, before: h(Button, { size: 'sm' }, 'New rule with it…'), act: save })))
+    const order = ['fw-wsh-more', '>Close this structure<', '>Copy<', 'class="grow"', '>New rule with it…<', '>Cancel<', '>Save the structure<'].map((mark) => foot.indexOf(mark))
+    expect(order.every((at) => at > -1)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    // a button of the foot itself (no wrapper), right after the gap, as `beside`
+    expect(foot).toMatch(/<span class="grow"><\/span><button[^>]*>New rule with it…<\/button><button[^>]*>Cancel<\/button>/)
+    expect(source('./view/WindowShell.tsx')).toContain('return <Fragment key="before">{before}</Fragment>')
+  })
+
+  it('absent, null or false: the foot as today', () => {
+    const without = render(h(WindowShell, { ...structure, act: save }))
+    for (const before of [undefined, null, false]) expect(render(h(WindowShell, { ...structure, act: save, before })), String(before)).toBe(without)
+  })
+})
+
 describe('owr-b-18 — a window that passes no new prop draws exactly as today', () => {
   // Today's WindowShell (before owr-b-18), written out: the factory Modal with the slate Info tile, size md, class fw-wsh, the phone
   // sheet, no head actions (or the minimise button alone), the foot = the gap · the way out · the act; the body in its room.

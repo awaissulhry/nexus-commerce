@@ -21,6 +21,7 @@ import {
   holderOf,
   kindOf,
   lapseCells,
+  leftOf,
   rangeText,
   registerHeld,
   retainUntil,
@@ -48,7 +49,6 @@ import { BodiesDialog } from '../../bodies/view/BodiesDialog'
 // ---- B-TH-267: the certificate on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
 
 export interface CertificateRecordActions {
   onDialog?: (dialog: RecordDialog | null) => void
@@ -94,24 +94,25 @@ export interface CertificateRecordActions {
 /**
  * SCR-051 the certificate record (design compliance.certificates "Record: Certificate"), on RecordFrame (B-TH-267; the rule of
  * picture 38, the tabs of 08-tabs O-CMP-CERT): the DESIGN band in the shell's band row (owr-b-6b, D12; prototype ui.js:164-168 bandHTML:
- * ‹ Certificates · the number · "<standard> · class X" in plain words · ONE status pill · the chips: the validity in words, the holder,
- * the notified body, the model · ONE main, the next step — Register… on a draft (held with the first open check), Check a garment on a
+ * ‹ Certificates · the number · "<standard> · class X" in plain words · ONE status pill · ONE flag: the validity in words while it
+ * warns (owr-b-22b; the holder, the notified body and the model are Coverage's Details) · ONE main, the next step — Register… on a
+ * draft (held with the first open check), Check a garment on a
  * valid one, Reinstate… on a suspended one — · ⋯ Mark suspended…, Mark withdrawn…, Check a garment (unless it is the main), Renew, The
  * PDF and files, Copy number, the shell's Print, its Keyboard line; no Live word), the thread in the office's chat panel (the page
  * names its record: no Chat in this band; docked where there is no panel), the tabs 5 → 3: Coverage (what it covers per style: colourway ×
  * size, made-to-measure, the parts it covers; what it blocks when it lapses), Renewals, Notified body & PDF (the body, then the
  * certificate's PDF on its own hash route and status gate — R-2 — and its retention). Fetches nothing: CertificateRecord.tsx does.
  */
-// B-TH-267: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function CertificateRecordView({ model, actions, thread, printThread }: { model: CertificateRecordModel; actions?: CertificateRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-267: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function CertificateRecordView({ model, actions, thread }: { model: CertificateRecordModel; actions?: CertificateRecordActions; thread?: ReactNode }) {
   return (
     <CertMessages>
-      <Record model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Record model={model} actions={actions} thread={thread} />
     </CertMessages>
   )
 }
 
-function Record({ model, actions, thread, printThread }: { model: CertificateRecordModel; actions?: CertificateRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Record({ model, actions, thread }: { model: CertificateRecordModel; actions?: CertificateRecordActions; thread?: ReactNode }) {
   const t = useT('certificates')
   const back = { href: `${model.prefix}/compliance/certificates`, label: t('record.back') }
   const value = model.can.view && !model.detail.problem ? model.detail.value : null
@@ -145,14 +146,13 @@ function Record({ model, actions, thread, printThread }: { model: CertificateRec
       </RecordFrame>
     )
   }
-  return <Ready certificate={value} model={model} actions={actions} thread={thread} printThread={printThread} back={back} />
+  return <Ready certificate={value} model={model} actions={actions} thread={thread} back={back} />
 }
 
-function Ready({ certificate, model, actions, thread, printThread, back }: { certificate: CertificateDetail; model: CertificateRecordModel; actions?: CertificateRecordActions; thread?: ReactNode; printThread?: ReactNode; back: { href: string; label: string } }) {
+function Ready({ certificate, model, actions, thread, back }: { certificate: CertificateDetail; model: CertificateRecordModel; actions?: CertificateRecordActions; thread?: ReactNode; back: { href: string; label: string } }) {
   const t = useT('certificates')
   const can = model.can
   const dialog = model.dialog
-  const holder = holderOf(certificate, model.companies, model.brands)
   const registerWhy = registerHeld(certificate, can, model.today)
   const manageHeld = can.manage ? null : t('held.manage')
   // B-TH-267: the three tabs; Notified body & PDF counts the files on file (null while unread: nothing drawn).
@@ -222,24 +222,13 @@ function Ready({ certificate, model, actions, thread, printThread, back }: { cer
 
   // owr-b-6b (R2): the number is the title; "<standard> · class X" its plain words after it.
   const ref = certificate.ppeClass ? `${certificate.standard} · ${t(kindOf(certificate.standard) === 'PROTECTOR' ? 'list.level' : 'list.class', { class: certificate.ppeClass })}` : certificate.standard
-  // B-TH-267: ONE status pill in the band. owr-b-6b (R4): the validity in words, the holder, the body and the model as the design's chips,
-  // each outlined in its own tone (band-chip.ts); the freshness left the band (W12).
-  const meta = (
-    <>
-      <LeftTag certificate={certificate} today={model.today} flag />
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {t(`holder.${holder.kind}`)}: {dash(holder.name)}
-      </Tag>
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {t('record.bodyMeta', { number: certificate.notifiedBodyNumber, name: certificate.notifiedBodyName })}
-      </Tag>
-      {certificate.modelReference && (
-        <Tag tone="neutral" className={chipClassOf('neutral')}>
-          {t('record.modelMeta', { model: certificate.modelReference })}
-        </Tag>
-      )}
-    </>
-  )
+  // B-TH-267: ONE status pill in the band. owr-b-22b (B2/B3; brief owr-b-22): beside it ONE state flag — the validity in words, only while
+  // it warns (expired, its last day, ≤ 180 days left: the list's "Expiring" view) — outlined in its tone (band-chip.ts). The holder, the
+  // notified body and the model left the band: Coverage's Details card says them (DetailsCard: Holder, Notified body, Model, Valid to).
+  // An EXPIRED pill says it already (B6: said once): no "Expired … ago" flag beside it — Valid to's hint keeps the days.
+  const left = model.today ? leftOf(certificate, model.today) : null
+  const meta =
+    left && certificate.status !== 'EXPIRED' && (left.tone === 'danger' || left.tone === 'warning' || left.tone === 'info') ? <LeftTag certificate={certificate} today={model.today} flag /> : undefined
 
   const body = (() => {
     switch (model.tab as RecordTab) {
@@ -266,7 +255,6 @@ function Ready({ certificate, model, actions, thread, printThread, back }: { cer
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Certificate', id: certificate.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,

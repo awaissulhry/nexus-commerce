@@ -5,7 +5,7 @@ import type { MenuItemDef } from '@nexus/ui/components'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, bandRule, chipsOf, mainOf, PANEL, unflaggedOf } from '../_shared/record-frame/band-testing'
+import { bandOf, bandRule, chipClassesOf, chipsOf, mainOf, PANEL, unflaggedOf } from '../_shared/record-frame/band-testing'
 import { designScreen as jobScreen } from './jobs/record/fixtures'
 import { designScreen as machineScreen } from './machines/record/fixtures'
 
@@ -110,10 +110,11 @@ describe('owr-b-6a — the job and the machine: the design band and its rule', (
 })
 
 describe('owr-b-6a — each plant record: its parts and where the old band parts went', () => {
-  it('job: the job pill is the ONE pill; the machine\'s state is a chip (a Tag of the same tone and words); the next move the main', () => {
+  it('job: the job pill is the ONE pill; the locked machine is a chip (a Tag of the same tone and words), only while locked; the next move the main', () => {
     const { html, lines } = draw(jobScreen, 'problem-repeat')
     expect(bandRule(html).pills).toBe(1)
-    expect(source('./jobs/record/view/JobRecordView.tsx')).toContain('<MachinePill status={job.machine.status} locked={job.machine.locked} chip />')
+    // owr-b-22b (B2, pin moved): the machine's state is a chip only while it is locked (a lock), never its running state.
+    expect(source('./jobs/record/view/JobRecordView.tsx')).toContain('{job.machine.locked && <MachinePill status={job.machine.status} locked chip />}')
     expect(source('./_shared/parts.tsx')).toMatch(/chip \? \(\s*<Tag tone=\{MACHINE_TONE\[status\]\} className=\{chipClassOf\(MACHINE_TONE\[status\]\)\}>/)
     // The other moves, the sheet, the machine, its jobs, Copy, Cancel: today's lines in today's order (the frame adds Print, Keyboard).
     const at = ['sheet', 'machine', 'machineJobs', 'copy'].map((id) => lines.indexOf(id))
@@ -138,5 +139,55 @@ describe('owr-b-6a — each plant record: its parts and where the old band parts
   it('the pins that hold: the job\'s merged tabs and the machine\'s Overview & tag bodies are untouched', () => {
     expect(source('./jobs/record/view/JobRecordView.tsx')).toMatch(/<ProblemTab [^>]*\/>\s*<PhotosTab /)
     expect(source('./machines/record/view/MachineRecordView.tsx')).toMatch(/<Overview model=\{model\}[^>]*\/>\s*\{depth && \(\s*<TagTab/)
+  })
+})
+
+/** The DS pills and tags among the band's chips: the ONE status + its flags (owr-b-22b B2: at most 3 in all). */
+const flagsOf = (html: string): number => chipClassesOf(chipsOf(bandOf(html))).length
+/** The record's body (from the frame's body on): where the facts that left the band now stand. */
+const bodyOf = (html: string): string => textOf(html.slice(html.indexOf('class="fw-rcf-body"')))
+
+describe('owr-b-22b — the band diet (brief owr-b-22 B1–B6): ONE pill + at most 2 STATE flags; every other part in the body', () => {
+  it('job: the pill + Locked (the machine locked) │ Overdue, only while true; the priority, the source, the machine\'s state and "Confirmed it works" left the band', () => {
+    for (const id of ['problem-locked', 'problem-repeat', 'thread-docked', 'handed-back', 'lead-confirmed']) {
+      const { html } = draw(jobScreen, id)
+      const chips = textOf(chipsOf(bandOf(html)))
+      expect(flagsOf(html), id).toBeLessThanOrEqual(3)
+      expect(chips, id).not.toMatch(/P[123] · (urgent|soon|later)|From a request|Preventive plan|Statutory check|Incident action|Made by hand|Confirmed it works|\bRunning\b|Under maintenance/)
+    }
+    // A late job says Overdue (the jobs list card's late mark); a job that is not late says none.
+    expect(textOf(chipsOf(bandOf(draw(jobScreen, 'problem-repeat').html)))).toContain('Overdue')
+    expect(source('./jobs/record/view/JobRecordView.tsx')).toContain("{job.overdue && <Tag tone=\"danger\" className={chipClassOf('danger')}>{t('jobs.overdue')}</Tag>}")
+    expect(source('./jobs/record/view/JobRecordView.tsx')).not.toContain('<PriorityTag priority={job.priority} flag />')
+    expect(source('./_shared/parts.tsx')).not.toMatch(/export function PriorityTag\(\{ priority, flag/)
+  })
+
+  it('job: the Problem tab\'s side facts hold what left the band — Priority, Source, and "Confirmed by" with its time once the line lead confirmed it', () => {
+    const body = bodyOf(draw(jobScreen, 'problem-repeat').html)
+    expect(body).toContain('Priority')
+    expect(body).toContain('Source')
+    const confirmed = jobScreen.cases.find((item) => item.id === 'lead-confirmed')!
+    const model = confirmed.model as unknown as { record: Record<string, unknown> }
+    const onProblem = { id: 'lead-confirmed-problem', model: { ...model, record: { ...model.record, tab: 'problem' } } }
+    const html = draw({ view: jobScreen.view, cases: [onProblem] }, 'lead-confirmed-problem').html
+    expect(textOf(chipsOf(bandOf(html)))).not.toContain('Confirmed it works')
+    expect(bodyOf(html)).toContain('Confirmed by')
+    expect(source('./jobs/record/view/JobRecordView.tsx')).toContain("...(job.leadConfirmed ? [{ label: t('lead.by'), value: personWords(t, job.leadConfirmed.by), hint: formatDateTime(job.leadConfirmed.at, place) }] : []),")
+    for (const locale of ['en', 'it']) {
+      const words = JSON.parse(readFileSync(new URL(`../../../messages/${locale}/plant.json`, import.meta.url), 'utf8')) as { lead: Record<string, unknown> }
+      expect(words.lead.tag, locale).toBeUndefined() // only the band's "Confirmed it works" chip read it
+    }
+  })
+
+  it('machine: the pill + the repeat failure, only while true; the site left the band for the Overview\'s facts (Site)', () => {
+    for (const id of ['overview', 'supervisor', 'retired']) {
+      const { html } = draw(machineScreen, id)
+      expect(flagsOf(html), id).toBeLessThanOrEqual(2)
+    }
+    const view = source('./machines/record/view/MachineRecordView.tsx')
+    expect(view).not.toContain("<Tag tone=\"neutral\" className={chipClassOf('neutral')}>{machine.siteCode}</Tag>")
+    expect(view).toMatch(/const meta = value\.card\.repeatFailure \? \(/)
+    expect(view).toContain("{ label: t('machine.site'), value: machine.siteCode },")
+    expect(bodyOf(draw(machineScreen, 'overview').html)).toContain('Site')
   })
 })

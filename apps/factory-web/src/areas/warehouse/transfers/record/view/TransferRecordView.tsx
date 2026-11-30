@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { FileText, FileX, ShieldOff, Truck } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { actionHeld, emptyShipDraft, lifecycleOf, listHref, RECORD_TABS, recordHref, receiveDraftOf, type TransferView } from '../../model'
 import { isPageKey, LifecyclePill, NoticeLine, TransfersMessages, useWords } from '../../parts'
 import type { TransferRecordActions, TransferRecordModel } from '../view-model'
@@ -14,7 +14,6 @@ import { ReceivedTab } from './ReceivedTab'
 import { TransitTab } from './TransitTab'
 // ---- owr-b-6c (plan § 3 D12, pattern M): the transfer on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
-import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 export type { TransferRecordActions, TransferRecordModel } from '../view-model'
 
@@ -166,23 +165,13 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
       band={{
         back: <Link href={list}>{t('record.back')}</Link>,
         // owr-b-6c (plan § 3 D12, pattern M): ‹ Transfers · "Transfer TRF-…" · "A1 → B1" in plain words (was "· A1 → B1" in the title) ·
-        // ONE pill (its lifecycle) · the chips (the companies · its DDT), each the design's flag in its own tone · Ship │ Receive · ⋯ (the
-        // shell's Print INSIDE it, the Keyboard line). The freshness word left the band (W12).
+        // ONE pill (its lifecycle) · Ship │ Receive · ⋯ (the shell's Print INSIDE it, the Keyboard line). The freshness word left the
+        // band (W12).
+        // owr-b-22b (B2/B3): no chip beside the ONE status (none of them a state): the companies left for the Lines tab's facts (From
+        // site / To site with their companies, added), its DDT for the In transit tab (its DDT card's number, already there).
         title: t('record.title', { number: r.number }),
         ref: t('record.route', { from: r.from.code, to: r.to.code }),
         status: <LifecyclePill lifecycle={lifecycle} flag />,
-        meta: (
-          <>
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {r.interCompany ? t('record.companies', { from: r.from.companyName, to: r.to.companyName }) : r.from.companyName}
-            </Tag>
-            {r.ddt && (
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {t('record.ddtMeta', { number: r.ddt.number })}
-              </Tag>
-            )}
-          </>
-        ),
         primary,
         more: menu,
         moreLabel: t('record.more'),

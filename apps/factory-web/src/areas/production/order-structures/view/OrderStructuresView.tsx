@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactElement, ReactNode } from 'react'
-import { ArrowLeftRight, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, History, Info, Layers, List, Lock, MessageSquare, MoreHorizontal, Pencil, Plus, Route, Search, SlidersHorizontal, Tag as TagIcon, TriangleAlert, Undo2, Users, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, History, Info, Layers, List, Lock, MessageSquare, MoreHorizontal, Pencil, Plus, Route, Search, SlidersVertical, Tag as TagIcon, TriangleAlert, Undo2, Users, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { DEFAULT_TIME_ZONE, formatTime } from '../../../../lib/i18n/format'
@@ -225,7 +225,7 @@ function HeadLine({ model, actions }: { model: OrderStructuresViewModel; actions
   ].join('')
   return (
     <AnswerLine
-      icon={<SlidersHorizontal size={18} />}
+      icon={<SlidersVertical size={18} />}
       tone="blue"
       doors={
         model.may.write ? (

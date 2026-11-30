@@ -634,7 +634,6 @@
     "copyReference": "Copy the reference",
     "left": "Left to place",
     "loading": "Loading the payment…",
-    "meta": "Received {date} · {method}",
     "noBankLine": "No bank line linked: bank import comes later.",
     "nothing": {
       "body": "Place it on the customer’s deposits and invoices.",

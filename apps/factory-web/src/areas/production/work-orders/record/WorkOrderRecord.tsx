@@ -5,7 +5,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import {
   cancelWorkOrder,
@@ -403,7 +402,6 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
   // ---- B-TH-265: the docked thread (ONE at a time, PL1): the work order's own notes — never shareable with a customer (the API's
   // NOT_SHAREABLE), no party, a note may go to the floor with its tick — or, picked beside it, one of its orders' threads (shared with
   // that order's customer), offered only when the order files' route says the reader may read it (agreement T9). With threads.read.
-  // The print view prints the thread with ThreadPrint (B-TH-280) of the work order's own thread.
   const value = workOrder.status === 'ready' ? workOrder.value : null
   const orderFiles = useOrderFiles(api, value?.id ?? null)
   const choices = value ? threadChoices(value.orders, orderFiles.model.files) : []
@@ -431,7 +429,6 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
         )}
       </WorkOrderThreads>
     ) : null
-  const printThread = value && own && readsThreads ? <ThreadPrint record={own} title={`${value.number} · ${value.style.code}`} /> : null
   // ---- end B-TH-265
   // ---- F-PR-05a: the health of its own orders (re-read after each change of the work order), its orders' gates while the Overview
   // shows (planning.view), and Preview as <customer> (partners.preview: the portal in a new tab, read-only, recorded) ----
@@ -569,7 +566,6 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
     <WorkOrderRecordView
       model={model}
       thread={thread}
-      printThread={printThread}
       fields={fields /* B-TH-280 */}
       actions={{
         readPictures, // owr-b-12 (12.4)

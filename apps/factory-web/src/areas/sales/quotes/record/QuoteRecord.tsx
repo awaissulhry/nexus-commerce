@@ -7,7 +7,6 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadLink } from '../../../../record-panels/api'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveChanges } from '../../../../record-panels/live'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import { storeUrl } from '../../../../record-panels/store'
 import type { DocumentSendModel } from '../../../_shared/document-send/model'
@@ -49,7 +48,6 @@ import { QuoteRecordView } from './view/QuoteRecordView'
 import { QuoteProofs } from './proofs/QuoteProofs'
 // ---- B-TH-257: the docked thread on the quote (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 // B-W2b-316: the quote record's W2b parts (warnings, table view, paste, fill by curve, line drawer, target price, terms in
 // depth, compare versions, the deposit's pay-online page) fill the view's slots.
 import { useQuoteDepth } from './lines-depth/use-depth'
@@ -538,8 +536,8 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       model={model}
       depth={{ ...depth, ...priceDepth }}
       proofs={value ? <QuoteProofs api={api} quoteId={value.id} /> : null}
-      // B-TH-257: the docked thread (Head with Activity's doors, files line, Files view, feed, box) of THIS quote and its customer only;
-      // the print view prints the thread with ThreadPrint (B-TH-280).
+      // B-TH-257: the docked thread (Head with Activity's doors, files line, Files view, feed, box) of THIS quote and its customer only.
+      // owr-s2-25 (the Owner 2026-11-30; research A6): no print address, no print form — the thread's "Print or save as PDF" goes everywhere.
       thread={
         value ? (
           <OfficeRecordThread
@@ -549,11 +547,9 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
             recordLabel={value.number}
             party={{ id: value.partyId, name: value.party.legalName }}
             partyRole="customer"
-            printHref={printHref(pathname, params?.toString() ?? '')}
           />
         ) : null
       }
-      printThread={value ? <ThreadPrint record={{ type: 'Quote', id: value.id, companyId: value.companyId, siteId: null }} title={`${value.number} · ${value.party.legalName}`} party={{ id: value.partyId, name: value.party.legalName }} /> : null}
       // B-TH-280: the quote's custom fields at the end of its first tab (Lines), as the old panels drew them above theirs.
       fields={value && tab === 'lines' ? <RecordCustomFields record={{ type: 'Quote', id: value.id }} title={value.number} /> : null}
       actions={{

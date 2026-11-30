@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactElement, ReactNode } from 'react'
-import { AlertTriangle, ArrowLeftRight, ArrowRight, Check, ChevronRight, Hand, Info, Layers, List, Lock, MoreHorizontal, Plus, Route, Search, SlidersHorizontal, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, ArrowRight, Check, ChevronRight, Hand, Info, Layers, List, Lock, MoreHorizontal, Plus, Route, Search, SlidersVertical, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
@@ -134,7 +134,7 @@ function RoutePart({ model, draft, actions }: { model: StructureWindowModel; dra
           {keptName !== null ? pick(true, 'kept', keptName, () => undefined) : null}
           {route.kind === 'OWN' ? pick(true, 'own', t('structure.ownRoute'), () => actions.onBuild?.(), t('structure.openBuilder')) : null}
           <Button size="sm" disabled={model.busy} onClick={() => actions.onBuild?.()}>
-            <SlidersHorizontal size={14} aria-hidden />
+            <SlidersVertical size={14} aria-hidden />
             {t('structure.build')}
           </Button>
           {model.templates === null ? <span className="fw-os-sub">{t('structure.templatesUnread')}</span> : null}
@@ -188,7 +188,7 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
       onClose={actions.onClose}
       title={row ? t('structure.title', { name: row.name }) : t('structure.newTitle')}
       width={860} // owr-s3-13 (owr-b-18 18.1; prototype rules.js:141/157/190 modalShell `wide`, v2.css:408): the design's 860
-      icon={SlidersHorizontal}
+      icon={SlidersVertical}
       tone="violet"
       act={model.manage ? { words: t(row ? 'structure.save' : 'structure.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}
       more={row && (model.manage || model.write) ? more : undefined}
@@ -341,7 +341,7 @@ export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions
       onClose={actions.onClose}
       title={model.rule ? t('rule.title', { n: model.ruleNo }) : t('rule.newTitle')}
       width={860} // owr-s3-13 (owr-b-18 18.1; prototype rules.js:141/157/190 modalShell `wide`, v2.css:408): the design's 860
-      icon={SlidersHorizontal}
+      icon={SlidersVertical}
       tone="violet"
       act={{ words: t(model.rule ? 'rule.save' : 'rule.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}
       more={
@@ -544,12 +544,14 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
       className="fw-os-ochoice"
       title={
         // owr-s3-10 (R-125; prototype rules.js oplan choices): the icon tile at the left of both lines — the name, the line under it.
+        // owr-s3-15 (D5; rules.js:189 opt, v2.css:856-858 `.choice`, `.ch-i`): the tile's 17 px icon; the chosen one says so with a check.
         <span className="fw-os-choice">
-          <span className="fw-os-choice-i">{id ? <Layers size={16} aria-hidden /> : <Route size={16} aria-hidden />}</span>
+          <span className="fw-os-choice-i">{id ? <Layers size={17} aria-hidden /> : <Route size={17} aria-hidden />}</span>
           <span className="fw-os-choice-t">
             <b>{name}</b>
             <small>{sub}</small>
           </span>
+          {draft.structureId === id ? <Check size={16} aria-hidden /> : null}
         </span>
       }
     />
@@ -560,7 +562,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
       onClose={actions.onClose}
       title={t(model.may ? 'order.windowTitle' : 'order.readTitle')}
       width={860} // owr-s3-13 (owr-b-18 18.1; prototype rules.js:141/157/190 modalShell `wide`, v2.css:408): the design's 860
-      icon={SlidersHorizontal}
+      icon={SlidersVertical}
       tone="violet"
       act={model.may ? { words: t('order.use'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}
     >
@@ -576,7 +578,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
           </span>
         </div>
       ) : null}
-      <span className="fw-os-label">{t(started ? 'order.startedWith' : 'order.howRead')}</span>
+      <span className="fw-os-olabel">{t(started ? 'order.startedWith' : 'order.howRead')}</span>
       {groups && read.order ? (
         groups.map((group) => {
           const answer = tryOf(model.rules, { partyId: read.order!.party.id, category: group.category })
@@ -649,7 +651,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
       {model.may ? (
         <>
           <fieldset className="fw-os-fieldset">
-            <legend className="fw-os-label">{t('order.byHand')}</legend>
+            <legend className="fw-os-olabel">{t('order.byHand')}</legend>
             {open.map((row) => choice(row.id, row.name, summaryWordsOf(t, row)))}
             {choice(null, t('rules.normalWay'), t('rules.normalWayShort'))}
           </fieldset>
@@ -660,7 +662,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
             <span className="fw-os-lock fw-os-sub">
               <Info size={13} aria-hidden />
               {t('order.always')}
-              <Button size="xs" onClick={() => actions.onMakeRule({ partyId: read.order!.party.id, category: groups && groups.length === 1 ? groups[0]!.category : null, structureId: draft.structureId ?? null })}>
+              <Button size="sm" onClick={() => actions.onMakeRule({ partyId: read.order!.party.id, category: groups && groups.length === 1 ? groups[0]!.category : null, structureId: draft.structureId ?? null })}>
                 <List size={14} aria-hidden />
                 {t('order.makeRule', { name: read.order.party.name })}
               </Button>

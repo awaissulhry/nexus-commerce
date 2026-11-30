@@ -254,6 +254,7 @@
     "copyNumber": "Copia il numero",
     "dates": "Emessa il {issued} · ricevuta il {received}",
     "creditOf": "Accredita {number}",
+    "company": "Azienda",
     "changed": "Modificata da un'altra persona alle {time}.",
     "reload": "Rileggi",
     "readOnly": "Sola lettura: il tuo ruolo vede la fattura e non cambia nulla.",

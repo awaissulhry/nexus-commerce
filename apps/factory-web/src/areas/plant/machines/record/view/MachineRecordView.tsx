@@ -42,19 +42,18 @@ export type { MachineRecordActions, MachineRecordModel } from '../../view-model'
  * scale and its newest print), Documents & CE (kept: its own groups, on the tablets, CE on file, remove with a reason), Maintenance
  * history (every job of it, newest first) and Status & downtime. Every old ?tab= keeps working (R-8).
  */
-// B-TH-265: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's); `printThread` what the print view
-// shows of it.
-export function MachineRecordView({ model, actions, thread, printThread }: { model: MachineRecordModel; actions?: MachineRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-265: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's).
+export function MachineRecordView({ model, actions, thread }: { model: MachineRecordModel; actions?: MachineRecordActions; thread?: ReactNode }) {
   return (
     <PlantMessages>
       <DepthMessages>
-        <MachineRecordBody model={model} actions={actions} thread={thread} printThread={printThread} />
+        <MachineRecordBody model={model} actions={actions} thread={thread} />
       </DepthMessages>
     </PlantMessages>
   )
 }
 
-function MachineRecordBody({ model, actions, thread, printThread }: { model: MachineRecordModel; actions?: MachineRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function MachineRecordBody({ model, actions, thread }: { model: MachineRecordModel; actions?: MachineRecordActions; thread?: ReactNode }) {
   const t = useWords()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -139,16 +138,13 @@ function MachineRecordBody({ model, actions, thread, printThread }: { model: Mac
     )
   }
 
-  const meta = (
-    <>
-      <Tag tone="neutral" className={chipClassOf('neutral')}>{machine.siteCode}</Tag>
-      {value.card.repeatFailure && (
-        <Tag tone="warning" className={chipClassOf('warning')}>
-          <AlertTriangle size={11} aria-hidden /> {t('detail.repeatFailure', { count: value.card.requestsIn30Days })}
-        </Tag>
-      )}
-    </>
-  )
+  // owr-b-22b (B2/B3): the machine's ONE pill + its one STATE flag, only while true: the repeat failure (a problem). The site left the
+  // band: the Overview's facts show it ("Site", Overview below).
+  const meta = value.card.repeatFailure ? (
+    <Tag tone="warning" className={chipClassOf('warning')}>
+      <AlertTriangle size={11} aria-hidden /> {t('detail.repeatFailure', { count: value.card.requestsIn30Days })}
+    </Tag>
+  ) : undefined
   // owr-b-6a (plan § 3 D12, R6): the band's ONE main is Report a problem; New job for it was a second button beside it — now the TOP line
   // of the ⋯ (a link to the new-job window; held in words without plant.jobs.manage).
   const primary = retired ? undefined : (
@@ -180,7 +176,6 @@ function MachineRecordBody({ model, actions, thread, printThread }: { model: Mac
     <RecordFrame
       {...frame}
       thread={thread ?? null}
-      printThread={printThread}
       record={thread ? { type: 'Machine', id: machine.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
       band={{
         // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Machines · the asset number · its class in plain words · ONE pill · the

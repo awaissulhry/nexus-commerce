@@ -620,7 +620,7 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
     const words = [BRAND_ALPHA.customerRef, 'SEED-SO-0001', ...(await alphaRequestNumbers()), 'stitch the left sleeve twice', 'push the tannery']
     const routes = w.h.app.factoryRouteManifest.routes().filter(([key, entry]) => key.startsWith('GET ') && entry.audiences !== 'public' && entry.audiences.includes('partner'))
     // Not vacuous: the S2 portal reads are in the sweep, the order record and its lines among them.
-    expect(routes.map(([key]) => key)).toEqual(expect.arrayContaining(['GET /portal/order-requests', 'GET /portal/order-requests/:requestId', 'GET /portal/order-requests/:requestId/log', 'GET /portal/sales-orders/:orderId', 'GET /portal/sales-orders/:orderId/log', 'GET /portal/search']))
+    expect(routes.map(([key]) => key)).toEqual(expect.arrayContaining(['GET /portal/order-requests', 'GET /portal/order-requests/:requestId', 'GET /portal/order-requests/:requestId/log', 'GET /portal/sales-orders/:orderId', 'GET /portal/sales-orders/:orderId/log', 'GET /portal/search', 'GET /portal/catalogue/:styleId/sheet.pdf']))
     const planted = await plantOfficeOnly()
     const problems: string[] = []
     try {

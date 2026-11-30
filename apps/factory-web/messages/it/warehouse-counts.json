@@ -234,7 +234,6 @@
     "sendBack": "Rimanda per un riconteggio",
     "copyNumber": "Copia il numero",
     "cancel": "Annulla l'inventario",
-    "asOf": "Inventario al {date}",
     "snapshot": "Attese al {time}",
     "changed": "Modificato altrove alle {time}",
     "reload": "Rileggi",

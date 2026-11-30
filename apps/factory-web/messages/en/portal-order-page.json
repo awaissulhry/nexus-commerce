@@ -84,7 +84,8 @@
         "design": "You and the factory agree on this order. The design still waits for your approval.",
         "agreed": "You and the factory agree on this order."
       },
-      "confirmed": "The factory’s confirmation"
+      "confirmed": "The factory’s confirmation",
+      "byFactory": "The factory · {date}"
     },
     "log": {
       "title": "What changed",
@@ -466,6 +467,7 @@
       "whatPh": "For example: photos of the finished suit",
       "needWhat": "Say which file you want.",
       "due": "Due day (if you want)",
+      "duePh": "dd/mm/yyyy",
       "note": "The factory sees this ask on the order. The work can go on without the file.",
       "act": "Ask",
       "failed": "The ask did not go. Try again in a moment.",

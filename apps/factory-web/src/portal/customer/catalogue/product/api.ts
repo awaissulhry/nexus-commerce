@@ -8,6 +8,8 @@ import { readFromStore } from '../../../../record-panels/store'
  * code: the API matches a line's style code or name, ALL states, the person's own organisation only — the brand wall is the API's).
  * The schema keeps only what the page draws: no amount, no price (the API's `netAmount` is left out here whatever the grain).
  * owr-s4-14b (item 10): its number, PO, subject and life words (the design's row: `Your order 11 · Spring kit 2026` · Delivered).
+ * owr-s4-19 (SP-5 / W67; S2's owr-s2-23): an ORDER row's subject too (the Draft/Sent order's it was confirmed from; null: made in the
+ * office), and with `pictures=true` each row's own picture — its small preview's address and its count of styles, never a file id.
  */
 
 const words = z.object({ it: z.string(), en: z.string() })
@@ -19,15 +21,18 @@ const orderRow = z.object({
   yourNumber: z.object({ seq: z.number().int(), words }).nullable(),
   // owr-s4-14b (item 10; design prod.js:80): a row says the order's number, its subject and its life words — no day, no pieces any more.
   words,
+  // owr-s4-19 (design prod.js:80 `orderPic(o, 28)`; owr-s2-23): the order's own picture (the ONE order picture rule), only these two keys;
+  // null: no picture at all; absent: an older answer.
+  picture: z.object({ small: z.object({ url: z.string(), expiresAt: z.string() }).nullable(), styleCount: z.number().int() }).nullable().optional(),
   /** owr-s4-15b (look round 3 SP-5 / W67; design prod.js:36 `prodOrders` leaves a gone order out): the row's status — a CANCELLED one is left out. */
   status: z.string().optional(),
 })
 export type PortalOrderRow = z.infer<typeof orderRow>
 const ordersAnswer = z.object({ items: z.array(orderRow), count: z.number().int() })
 
-/** The customer's orders and requests that name this product (at most 6, newest first as the list sorts them). */
+/** The customer's orders and requests that name this product (at most 6, newest first as the list sorts them), each with its picture. */
 export const fetchOrdersWith = (api: ApiClient, code: string, signal?: AbortSignal): Promise<{ items: PortalOrderRow[]; count: number }> =>
-  api.get('/portal/sales-orders', { query: { chip: 'ALL', q: code.slice(0, 80), limit: 6 }, schema: ordersAnswer, signal })
+  api.get('/portal/sales-orders', { query: { chip: 'ALL', q: code.slice(0, 80), limit: 6, pictures: 'true' }, schema: ordersAnswer, signal })
 
 // ---- owb-pd5 (step 5.0; pd4s s.3): the product's Sizes for its customer — GET /portal/catalogue/:styleId/sizes (the reach of the
 // catalogue's style read: another party's design answers 404; the newest RELEASED revision only; no cost, price, revision or route).

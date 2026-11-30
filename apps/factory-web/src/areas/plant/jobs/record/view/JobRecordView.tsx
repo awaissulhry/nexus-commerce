@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, Ban, CalendarCheck, CheckCheck, CircleCheck, ExternalLink, FileX, Pause, Pencil, Play, RotateCcw, ShieldOff, Undo2, X } from 'lucide-react'
+import { AlertTriangle, Ban, CalendarCheck, CheckCheck, ExternalLink, FileX, Pause, Pencil, Play, RotateCcw, ShieldOff, Undo2, X } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Select, Skeleton, Spinner, Tag, Input } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -51,17 +51,16 @@ const MOVE_ICON: Readonly<Record<JobMove, ReactNode>> = {
  * one-screen close with its tiles; once handed back: the failure code, the API's minutes, Reopen / Close, and the Line lead confirms).
  * Every old ?tab= keeps working (R-8). Keys: s start the work, h hand back. A floor technician is named only here (Owner W1).
  */
-// B-TH-265: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's); `printThread` what the print view
-// shows of it.
-export function JobRecordView({ model, actions, thread, printThread }: { model: JobRecordModel; actions?: JobRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-265: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's).
+export function JobRecordView({ model, actions, thread }: { model: JobRecordModel; actions?: JobRecordActions; thread?: ReactNode }) {
   return (
     <PlantMessages>
-      <JobRecordBody model={model} actions={actions} thread={thread} printThread={printThread} />
+      <JobRecordBody model={model} actions={actions} thread={thread} />
     </PlantMessages>
   )
 }
 
-function JobRecordBody({ model, actions, thread, printThread }: { model: JobRecordModel; actions?: JobRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function JobRecordBody({ model, actions, thread }: { model: JobRecordModel; actions?: JobRecordActions; thread?: ReactNode }) {
   const t = useWords()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -170,20 +169,18 @@ function JobRecordBody({ model, actions, thread, printThread }: { model: JobReco
     { id: 'copy', label: t('record.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(job.number).catch(() => undefined) },
     ...(job.open && job.status !== 'HANDED_BACK' ? [{ id: 'cancel', label: t('move.cancel'), icon: MOVE_ICON.cancel, tone: 'danger' as const, ...heldLine(can.manageJobs ? null : 'held.noManageJobs'), onSelect: () => actions?.onCancelJob?.() }] : []),
   ]
-  // owr-b-6a (plan § 3 D12, R3): the machine's state is a chip beside the job's ONE pill; every chip outlined in its own tone.
-  const meta = (
-    <>
-      <PriorityTag priority={job.priority} flag />
-      <MachinePill status={job.machine.status} locked={job.machine.locked} chip />
-      {job.overdue && <Tag tone="danger" className={chipClassOf('danger')}>{t('jobs.overdue')}</Tag>}
-      <Tag tone="neutral" className={chipClassOf('neutral')}>{t(`jobSource.${job.source}`)}</Tag>
-      {job.leadConfirmed && (
-        <Tag tone="success" className={chipClassOf('success')}>
-          <CircleCheck size={11} aria-hidden /> {t('lead.tag')}
-        </Tag>
-      )}
-    </>
-  )
+  // owr-b-6a (plan § 3 D12, R3): every chip outlined in its own tone.
+  // owr-b-22b (B2/B3): the job's ONE pill + at most 2 STATE flags, only while true, in the order of the jobs list's card marks
+  // (JobsView.tsx card `marks`: the machine locked, overdue): the locked machine (a lock) and Overdue (late). The priority, the source
+  // and the machine's state left the band for the Problem tab (its side facts and the machine card); "Confirmed it works" too (added to
+  // the side facts as "Confirmed by").
+  const meta =
+    job.machine.locked || job.overdue ? (
+      <>
+        {job.machine.locked && <MachinePill status={job.machine.status} locked chip />}
+        {job.overdue && <Tag tone="danger" className={chipClassOf('danger')}>{t('jobs.overdue')}</Tag>}
+      </>
+    ) : undefined
 
   const photos = lightboxPhotos(model.media)
 
@@ -191,7 +188,6 @@ function JobRecordBody({ model, actions, thread, printThread }: { model: JobReco
     <RecordFrame
       {...frame}
       thread={thread ?? null}
-      printThread={printThread}
       record={thread ? { type: 'MaintenanceJob', id: job.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
       band={{
         // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Jobs · the number · its type in plain words · ONE pill · the chips · ONE
@@ -412,6 +408,8 @@ function ProblemTab({ model, value, actions, can, t, place }: TabProps) {
                     { label: t('field.assignee'), value: assigneeWords(t, job) },
                     { label: t('field.due'), value: job.dueAt ? formatDateTime(job.dueAt, place) : t('record.noDue'), hint: dueWords(t, job.dueAt, model.now, !job.open || job.status === 'HANDED_BACK') ?? undefined },
                     { label: t('field.source'), value: t(`jobSource.${job.source}`) },
+                    // owr-b-22b (B3): "Confirmed it works" left the band — who confirmed it and when, beside the other facts.
+                    ...(job.leadConfirmed ? [{ label: t('lead.by'), value: personWords(t, job.leadConfirmed.by), hint: formatDateTime(job.leadConfirmed.at, place) }] : []),
                     { label: t('record.made'), value: formatDateTime(job.createdAt, place), hint: job.createdBy ? personWords(t, job.createdBy) : undefined },
                     { label: t('record.started'), value: job.startedAt ? formatDateTime(job.startedAt, place) : t('record.notStarted') },
                     ...(job.closedAt ? [{ label: t('record.closed'), value: formatDateTime(job.closedAt, place), hint: job.closedBy ? personWords(t, job.closedBy) : undefined }] : []),

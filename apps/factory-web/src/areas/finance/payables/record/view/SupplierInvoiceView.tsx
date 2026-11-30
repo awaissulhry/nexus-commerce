@@ -5,10 +5,9 @@ import Link from 'next/link'
 import { CheckCheck, CreditCard, ExternalLink, FileX, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
-import { formatDate, formatTime } from '../../../../../lib/i18n/format'
+import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { dayInstant } from '../../../_shared/model'
 import type { SupplierInvoice } from '../../api'
 import { actionHeld, MATCH_TONE, PAYABLES_NAMESPACE, RECORD_TABS, STATUS_TONE, xmlHref, type Phrase, type RecordTab } from '../../model'
 import type { SupplierInvoiceActions, SupplierInvoiceModel } from '../record-model'
@@ -23,6 +22,9 @@ import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-
 
 export type { SupplierInvoiceActions, SupplierInvoiceModel } from '../record-model'
 
+/** owr-b-22b (B2): the match states the band flags — what waits or is wrong; Matched and No PO draw no flag. */
+const MATCH_FLAG: ReadonlySet<SupplierInvoice['matchStatus']> = new Set<SupplierInvoice['matchStatus']>(['PENDING', 'DIFFERENCES', 'WAITING_GOODS'])
+
 /**
  * SCR-153 — a supplier invoice's record (design finance.payables "Record: Supplier invoice", `/finance/payables/<id>?tab=…`), on
  * RecordFrame (B-TH-268; the rule of picture 38, the tabs of 08-tabs O-FIN-PAY): the band in the shell's band row (‹ Supplier
@@ -34,16 +36,16 @@ export type { SupplierInvoiceActions, SupplierInvoiceModel } from '../record-mod
  * tools in its "⋯", R-ACT), the tabs 5 → 3: Lines (mapped to PO lines, autosave per cell), Match (MatchPanel), Approval & payment
  * (who approves and why it waits, then when and how it is paid). Every banner in the ONE notice of the body column.
  */
-// B-TH-268: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function SupplierInvoiceView({ model, actions, thread, printThread, depth }: { model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; printThread?: ReactNode; /** B-W2b-425: the area check, dual approval and the payment batch. */ depth?: SupplierInvoiceDepth }) {
+// B-TH-268: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function SupplierInvoiceView({ model, actions, thread, depth }: { model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; /** B-W2b-425: the area check, dual approval and the payment batch. */ depth?: SupplierInvoiceDepth }) {
   return (
     <WithMessages namespaces={[PAYABLES_NAMESPACE, 'lists', 'records']}>
-      <Record model={model} actions={actions} thread={thread} printThread={printThread} depth={depth} />
+      <Record model={model} actions={actions} thread={thread} depth={depth} />
     </WithMessages>
   )
 }
 
-function Record({ model, actions, thread, printThread, depth }: { model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; printThread?: ReactNode; depth?: SupplierInvoiceDepth }) {
+function Record({ model, actions, thread, depth }: { model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; depth?: SupplierInvoiceDepth }) {
   const t = useT(PAYABLES_NAMESPACE)
   const listHref = `${model.prefix}/finance/payables`
   // B-TH-268: no right, loading, a failed read and not found inside the frame, with no thread.
@@ -93,10 +95,10 @@ function Record({ model, actions, thread, printThread, depth }: { model: Supplie
       </>,
     )
   }
-  return <Ready invoice={loaded.value} model={model} actions={actions} thread={thread} printThread={printThread} depth={depth} />
+  return <Ready invoice={loaded.value} model={model} actions={actions} thread={thread} depth={depth} />
 }
 
-function Ready({ invoice, model, actions, thread, printThread, depth }: { invoice: SupplierInvoice; model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; printThread?: ReactNode; depth?: SupplierInvoiceDepth }) {
+function Ready({ invoice, model, actions, thread, depth }: { invoice: SupplierInvoice; model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; depth?: SupplierInvoiceDepth }) {
   const t = useT(PAYABLES_NAMESPACE)
   const locale = useLocale()
   const recordHref = `${model.prefix}/finance/payables/${invoice.id}`
@@ -185,8 +187,6 @@ function Ready({ invoice, model, actions, thread, printThread, depth }: { invoic
     },
   ]
 
-  const day = (value: string) => formatDate(dayInstant(value), { locale })
-
   return (
     <>
       <RecordFrame
@@ -194,7 +194,6 @@ function Ready({ invoice, model, actions, thread, printThread, depth }: { invoic
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'SupplierInvoice', id: invoice.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel (the top bar's Chat), so the band draws no Chat */}
         band={{
           back: <Link href={`${model.prefix}/finance/payables`}>{t('record.back')}</Link>,
@@ -204,22 +203,12 @@ function Ready({ invoice, model, actions, thread, printThread, depth }: { invoic
           title: <span className="fw-fin-title">{invoice.number}</span>,
           ref: invoice.supplier.name,
           // ONE pill: its state; the match in words travels with the identity (a Tag of its tone).
+          // owr-b-22b (B2/B3; brief owr-b-22): ONE status + ONE state flag — the match, only while it waits or is wrong (not mapped yet,
+          // differences, waiting goods; the list's own Match column). Matched │ No PO draw no flag (B2: a flag only while true): the match
+          // in words is the first tab's fact. The source, the kind, the SDI type, the dates, the company and the credited invoice left the
+          // band for the first tab's facts too (RecordTabs.tsx InvoiceFacts): ONE row at 1440, ≤ 3 rows on a phone.
           status: <Pill tone={STATUS_TONE[invoice.status]} className={chipClassOf(STATUS_TONE[invoice.status])}>{t(`status.${invoice.status}`)}</Pill>,
-          meta: (
-            <>
-              <Tag tone={MATCH_TONE[invoice.matchStatus]} className={chipClassOf(MATCH_TONE[invoice.matchStatus])}>{t(`match.${invoice.matchStatus}`)}</Tag>
-              <Tag tone={invoice.source === 'SDI' ? 'info' : 'neutral'} className={chipClassOf(invoice.source === 'SDI' ? 'info' : 'neutral')}>{t(`source.${invoice.source}`)}</Tag>
-              {invoice.kind === 'CREDIT_NOTE' && <Tag tone="neutral" className={chipClassOf('neutral')}>{t('kind.CREDIT_NOTE')}</Tag>}
-              {invoice.docType && <span className="fw-fpy-muted fw-fpy-code">{invoice.docType}</span>}
-              <span className="fw-fpy-muted">{t('record.dates', { issued: day(invoice.issueDate), received: day(invoice.receivedOn) })}</span>
-              <span className="fw-fpy-muted">{invoice.company.name}</span>
-              {invoice.creditOf && (
-                <Link className="fw-fpy-link fw-fpy-muted" href={`${model.prefix}/finance/payables/${invoice.creditOf.id}`}>
-                  {t('record.creditOf', { number: invoice.creditOf.number })}
-                </Link>
-              )}
-            </>
-          ),
+          ...(MATCH_FLAG.has(invoice.matchStatus) ? { meta: <Tag tone={MATCH_TONE[invoice.matchStatus]} className={chipClassOf(MATCH_TONE[invoice.matchStatus])}>{t(`match.${invoice.matchStatus}`)}</Tag> } : {}),
           primary: primary ?? (
             <Button size="sm" asChild>
               <Link href={asReceived.href} target="_blank" rel="noopener">

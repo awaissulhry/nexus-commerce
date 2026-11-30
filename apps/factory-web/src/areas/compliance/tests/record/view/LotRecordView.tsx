@@ -13,6 +13,7 @@ import type { LabResult, LotDecision, LotDetail, LotDocument } from '../../api'
 import {
   blankDocument,
   blankResult,
+  crViWord,
   decisionHeld,
   decisionsFor,
   documentHeld,
@@ -35,7 +36,6 @@ import { costWords, LAB_COST_NAMESPACE } from '../../lab-cost/lab-cost'
 // ---- B-TH-267: the lot on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
 
 export interface LotRecordActions {
   onDialog?: (dialog: RecordDialog | null) => void
@@ -56,20 +56,21 @@ export interface LotRecordActions {
 /**
  * The lot record of Tests & substances (SCR-054; design compliance.tests "Test report" record in W1's shape, B-W1-34 part 2 "Lot
  * record"), on RecordFrame (B-TH-267; the rule of picture 38, the tabs of 08-tabs O-CMP-TST): the band in the shell's band row (‹ Tests
- * & substances, "Lot <code>", ONE pill — its quality status —, the material, the Cr VI mark, how it came and "Same conversation as
- * Warehouse › Lots & traceability" in its details; the primary by state — Record result while its Cr VI result is awaited, else the
+ * & substances, "Lot <code>", the material, ONE pill — its quality status —, the Cr VI mark only while it waits or failed (owr-b-22b:
+ * the verdict, how it came and "Same conversation as Warehouse › Lots & traceability" are Results' "Lot" facts); the primary by
+ * state — Record result while its Cr VI result is awaited, else the
  * next decision —, held with why; ⋯ the other decisions, Record result, Add document, Copy; the frame's Thread button ⌘J and its
  * ONE Keyboard line with the page's c and r), the docked thread beside both tabs (the lot's ONE thread, the Lot record, the same as Warehouse ›
  * Lots'; Activity's tools in its "⋯", R-ACT), the tabs 4 → 2: Results & limits (the Cr VI results newest first, a superseded one
  * marked; read only) and Documents & release (the checklist in words and the decisions, then the supplier's documents with Add
  * document right under the checklist that names what is missing — typed lot documents on their own route, R-2 — and what the lot
  * needs); every banner in the ONE notice of the body column. Fetches nothing: LotRecord.tsx reads and writes; the thread comes in as
- * `thread` (the office's OfficeRecordThread docked, or a design case's) and `printThread`.
+ * `thread` (the office's OfficeRecordThread docked, or a design case's).
  */
-export function LotRecordView({ model, actions, thread, printThread }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+export function LotRecordView({ model, actions, thread }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode }) {
   return (
     <LabMessages>
-      <Record model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Record model={model} actions={actions} thread={thread} />
     </LabMessages>
   )
 }
@@ -123,9 +124,8 @@ function LotState({ model, onRetry }: { model: LotRecordModel; onRetry?: () => v
   )
 }
 
-function Record({ model, actions, thread, printThread }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Record({ model, actions, thread }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode }) {
   const t = useT('lab')
-  const locale = useLocale()
   const detail = model.detail.value
   const dialog = model.dialog ?? null
   const open = (next: RecordDialog | null) => actions?.onDialog?.(next)
@@ -188,7 +188,8 @@ function Record({ model, actions, thread, printThread }: { model: LotRecordModel
   const base = `${model.prefix}/compliance/tests/${encodeURIComponent(lot.id)}`
   const openChecks = lot.qualityStatus === 'QUARANTINE' || lot.qualityStatus === 'BLOCKED' ? detail.checklist.open.length : null
   const tabs: TabItem[] = RECORD_TABS.map((id: RecordTab) => ({ id, href: `${base}?tab=${id}`, label: t(`record.tab.${id}`), count: id === 'results' ? detail.results.length : openChecks }))
-  const warehouseHref = `${model.prefix}/warehouse/lots/${encodeURIComponent(lot.id)}`
+  // owr-b-22b (B2): Chromium VI is a state flag only while it waits for a result or failed ("No test needed" and a pass are no flag).
+  const crViFlag = crViWord(lot) === 'PENDING' || crViWord(lot) === 'FAIL'
 
   const bandButton =
     bandPrimary === 'result' ? (
@@ -210,38 +211,16 @@ function Record({ model, actions, thread, printThread }: { model: LotRecordModel
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: RECORD_TYPE, id: lot.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${model.prefix}/compliance/tests`}>{t('record.back')}</Link>,
           title: t('record.title', { code: lot.code }),
           ref: `${lot.item.code} · ${lot.item.name}`, // owr-b-6b (R2): the item in plain words
           status: <LotStatusPill status={lot.qualityStatus} flag />,
-          // owr-b-6b (R4): today's details as the design's chips, in today's order, each outlined in its own tone (band-chip.ts); the
-          // same-conversation words stay a link (with the stock right).
-          meta: (
-            <>
-              <CrViMark lot={lot} withValue={false} flag />
-              {lot.item.isPpeComponent && (
-                <Tag tone="info" className={chipClassOf('info')}>
-                  {t('list.ppeComponent')}
-                </Tag>
-              )}
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {lot.receipt ? t('record.receivedWith', { receipt: lot.receipt.number, date: lot.receivedAt ? formatDate(lot.receivedAt, { locale }) : '—' }) : t('record.opening')}
-              </Tag>
-              {/* B-TH-267: ONE conversation per lot — the thread here is Warehouse › Lots' (the Lot record). */}
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {model.can.stockView ? (
-                  <Link className="fw-q-link" href={warehouseHref}>
-                    {t('record.sameThread')}
-                  </Link>
-                ) : (
-                  t('record.sameThread')
-                )}
-              </Tag>
-            </>
-          ),
+          // owr-b-22b (B2/B3; brief owr-b-22): beside the ONE quality pill ONE state flag — Chromium VI, only while it waits for a result
+          // or failed (outlined in its tone, band-chip.ts). The Cr VI verdict, the PPE component mark, the receipt and the same
+          // conversation (a link with the stock right) left the band for Results' "Lot" facts.
+          meta: crViFlag ? <CrViMark lot={lot} withValue={false} flag /> : undefined,
           primary: bandButton,
           more: menu,
           moreLabel: t('record.more'),
@@ -426,11 +405,34 @@ function ResultsTab({ model, detail, held, onRecord, onDownload }: { model: LotR
           </ul>
         )}
       </Section>
-      <Section id="lab-rule" title={t('results.ruleTitle')} sub={t(`rule.source.${detail.rule.source}`)}>
-        <p>{t(`rule.title.${detail.rule.crViEvidenceRule}`)}</p>
-        <p className="fw-q-hint">{t('rule.limit', { limit: mgKg(LEGAL_LIMIT, locale) })}</p>
-        <p className="fw-q-hint">{t('results.failFinal')}</p>
-      </Section>
+      <div className="fw-q-stack">
+        {/* owr-b-22b (B3; brief owr-b-22): the lot's facts that left the band — the Cr VI verdict with its value, the receipt, the PPE
+            component mark and the ONE conversation it shares with Warehouse › Lots (a link with the stock right, words without). */}
+        <Section id="lab-lot" title={t('record.name')}>
+          <Facts
+            items={[
+              { label: t('record.facts.crVi'), value: <CrViMark lot={lot} /> },
+              { label: t('record.facts.receipt'), value: lot.receipt ? t('record.receivedWith', { receipt: lot.receipt.number, date: lot.receivedAt ? formatDate(lot.receivedAt, { locale }) : '—' }) : t('record.opening') },
+            ]}
+          />
+          {lot.item.isPpeComponent && <Tag tone="info">{t('list.ppeComponent')}</Tag>}
+          {/* B-TH-267: ONE conversation per lot — the thread here is Warehouse › Lots' (the Lot record). */}
+          <p className="fw-q-hint">
+            {model.can.stockView ? (
+              <Link className="fw-q-link" href={`${model.prefix}/warehouse/lots/${encodeURIComponent(lot.id)}`}>
+                {t('record.sameThread')}
+              </Link>
+            ) : (
+              t('record.sameThread')
+            )}
+          </p>
+        </Section>
+        <Section id="lab-rule" title={t('results.ruleTitle')} sub={t(`rule.source.${detail.rule.source}`)}>
+          <p>{t(`rule.title.${detail.rule.crViEvidenceRule}`)}</p>
+          <p className="fw-q-hint">{t('rule.limit', { limit: mgKg(LEGAL_LIMIT, locale) })}</p>
+          <p className="fw-q-hint">{t('results.failFinal')}</p>
+        </Section>
+      </div>
     </div>
   )
 }

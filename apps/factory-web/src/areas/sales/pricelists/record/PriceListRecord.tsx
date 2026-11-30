@@ -6,7 +6,6 @@ import { isApiError } from '../../../../lib/api/errors'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { useLive } from '../../../parties/_shared/hooks'
 import { findCustomers, findStyles, getStyle } from '../../quotes/api'
 import { activateVersion, compareVersions, getPriceList, getVersion, moveList, nextVersion, setCustomers, setPrices, type PriceEntry, type PriceListDetail, type PriceRow, type VersionAnswer } from '../api'
@@ -22,7 +21,6 @@ import { PriceListImport } from '../import/PriceListImport'
 import { useBreaks } from './use-breaks'
 // ---- B-TH-258: the list's thread docked on RecordFrame (Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 const NO_STYLE: StylePick = { query: '', results: null, problem: null, chosen: null, colourwayId: '', price: '' }
 const NO_CUSTOMERS: CustomerPick = { query: '', results: null, problem: null, picked: [] }
@@ -322,13 +320,12 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
     <PriceListRecordView
       model={model}
       // B-TH-258: the list's thread docked beside every tab — notes only (a list prices many customers: no party); none without
-      // threads.read (no dock, no Thread button). The print view prints the thread with ThreadPrint (B-TH-280).
+      // threads.read (no dock, no Thread button). owr-s2-25 (the Owner 2026-11-30; research A6): no print address, no print form of it.
       thread={
         value && can.threads ? (
-          <OfficeRecordThread docked record={{ type: 'PriceList', id: value.id, companyId: value.companyId, siteId: null }} title={`${value.code} · ${value.name}`} recordLabel={value.code} party={null} printHref={printHref(pathname, params?.toString() ?? '')} />
+          <OfficeRecordThread docked record={{ type: 'PriceList', id: value.id, companyId: value.companyId, siteId: null }} title={`${value.code} · ${value.name}`} recordLabel={value.code} party={null} />
         ) : null
       }
-      printThread={value && can.threads ? <ThreadPrint record={{ type: 'PriceList', id: value.id, companyId: value.companyId, siteId: null }} title={`${value.code} · ${value.name}`} /> : null}
       actions={{
         onRetry: () => {
           setList({ status: 'loading' })

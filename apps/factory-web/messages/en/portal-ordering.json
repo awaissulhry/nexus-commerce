@@ -15,7 +15,6 @@
     "restore": "Put back the cell's quantity",
     "send": "Send the request (from the summary)",
     "openStyle": "Open the product",
-    "nextStyle": "Next or previous product in the detail",
     "close": "Close"
   },
   "start": {
@@ -245,8 +244,7 @@
     "clear": "Clear all",
     "category": "Category",
     "season": "Season",
-    "ppe": "Certificate class",
-    "range": "Range"
+    "ppe": "Certificate class"
   },
   "card": {
     "noPhoto": "No photo yet",
@@ -257,8 +255,7 @@
     "colours_other": "{count} colours",
     "sizes": "Sizes",
     "from": "from {price}",
-    "add": "Add to order",
-    "sheet": "Product sheet"
+    "add": "Add to order"
   },
   "col": {
     "style": "Product",
@@ -286,37 +283,7 @@
     "class": "class {class}"
   },
   "detail": {
-    "reading": "Reading the product…",
-    "noun": "product",
-    "failed": "We could not read this product.",
-    "missing": "This product is not in your catalogue.",
-    "facts": "The product",
-    "baseSize": "Base size {size}",
-    "revision": "Made to",
-    "revisionValue": "revision {revision}",
-    "price": "Your price",
-    "certificate": "Certificate",
-    "category": "Category",
-    "standard": "Standard",
-    "class": "Class",
-    "sizeChart": "Size chart (PDF)",
-    "sizeChartHeld": "The size chart is not in the portal yet: ask us and we send it.",
-    "publicDoc": "Declaration of conformity",
-    "docHeld": "The public declaration page is not published yet: ask us and we send the declaration.",
-    "colours_one": "{count} colour and its sizes",
-    "colours_other": "{count} colours and their sizes",
-    "colour": "Colour",
-    "offered": "offered",
-    "notOffered": "not offered",
-    "later": "Photos, care and user information, the minimum order and the lead time are not in the portal yet: ask us.",
-    "ask": "Ask about this product"
-  },
-  "sheet": {
-    "title": "Product sheet {code}",
-    "titleNone": "Product sheet",
-    "for": "For {party} · {at}",
-    "print": "Print or save as PDF",
-    "sizesOffered": "Sizes offered"
+    "reading": "Reading the product…"
   },
   "prices": {
     "none": "Prices are not part of your access."
@@ -347,8 +314,7 @@
     "title": "No connection — showing what was loaded at {time}"
   },
   "dialog": {
-    "cancel": "Cancel",
-    "close": "Close"
+    "cancel": "Cancel"
   },
   "state": {
     "loading": "Loading",

@@ -79,8 +79,9 @@ function TeamsContainer() {
 
   const give = useGiveWindow(api, {
     board: board.value,
-    onSaved: () => {
-      setNotice({ key: 'notice.saved' })
+    // owr-s3-15 (D12; teams.js:144 tmClear's toast): after "Take every team out" the page says the order has no team now
+    onSaved: (answer) => {
+      setNotice({ key: answer.rows.length === 0 ? 'notice.noTeam' : 'notice.saved' })
       load()
     },
   })

@@ -354,6 +354,22 @@ export function giveHeldOf(draft: GiveDraft): Words | null {
   return null
 }
 
+/**
+ * owr-s3-15 (D12; prototype teams.js:98 `.qo-tmoff`, :144 tmClear) — "Take every team out": the order with no team at all, on the SAME
+ * PUT (no row; the why when typed). Offered when the order has a team as read (teams.js:98 `orderTeams(o).length`).
+ */
+export const mayTakeAllOut = (draft: Pick<GiveDraft, 'start'>): boolean => !startedEmpty(draft)
+
+/** Why "Take every team out" waits (null: it acts): a share fixed at the first print stays (the server's SHARES_FIXED). */
+export function takeAllOutHeldOf(draft: Pick<GiveDraft, 'rows'>): Words | null {
+  return draft.rows.some((row) => row.locked) ? words('give.held.sharedAtPrint') : null
+}
+
+/** The draft with no team at all (what "Take every team out" saves). */
+export function withNoTeam(draft: GiveDraft): GiveDraft {
+  return { ...draft, mode: 'TOGETHER', rows: [], inCharge: null }
+}
+
 /** The body of PUT …/teams: ONE in charge, a share only when split (and the shares fixed at the print), the why when typed. */
 export function putBodyOf(draft: GiveDraft): { version: number; rows: OrderTeamPut[]; why?: string } {
   const split = draft.mode === 'SPLIT' && draft.rows.length > 1
@@ -545,9 +561,9 @@ export function lendHeldOf(draft: LendDraft, toLineId: string | null | undefined
   if (!toLineId) return words('lend.held.noLine')
   const last = lastDayOf(draft.until, today, draft.picked)
   if (!last || last < today || last > lendMaxDayOf(today)) return words('lend.held.day', { count: LEND_MAX_DAYS })
-  const reason = draft.reason.trim()
-  if (!reason) return words('lend.held.reason')
-  return reason.length > LEND_REASON_MAX ? words('lend.held.reasonLong', { count: LEND_REASON_MAX }) : null
+  // owr-s3-15 (D13; teams.js:106 "Why (not needed)"; plan.md "No reason given" on a lend): no reason lends — the server keeps
+  // "No reason given" (owr-s3-4: POST /people/loans takes none or a blank one). Only a reason that is too long waits.
+  return draft.reason.trim().length > LEND_REASON_MAX ? words('lend.held.reasonLong', { count: LEND_REASON_MAX }) : null
 }
 
 /** The body of today's POST /people/loans: from now (the next quarter hour) to the end of the last day in the site's zone. */

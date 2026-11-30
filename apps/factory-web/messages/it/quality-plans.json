@@ -697,7 +697,6 @@
     "approve": "Approva la versione {number}",
     "submit": "Invia per l'approvazione",
     "submitted": "Inviato per l'approvazione",
-    "owner": "Responsabile {name}",
     "noOwner": "Nessun responsabile",
     "showing": "Mostra v{number} · {status}",
     "saving": "Salvataggio…",

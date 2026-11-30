@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CheckCheck, FileX, PackagePlus, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { recordAddress as recordPage } from '../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
@@ -21,7 +21,6 @@ import { TestsTab } from './TestsTab'
 // ---- B-TH-267: the technical file on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
 
 /** The record type the frame remembers the thread's width by (the thread's own type). */
 const RECORD_TYPE = 'TechnicalFile'
@@ -29,25 +28,26 @@ const RECORD_TYPE = 'TechnicalFile'
 /**
  * SCR-120-file — a technical file (design compliance.techfiles › Technical file; PPE Reg. (EU) 2016/425 Annex III), on RecordFrame
  * (B-TH-267; the rule of picture 38, the tabs of 08-tabs O-CMP-TF): the DESIGN band in the shell's band row (owr-b-6b, D12; prototype
- * ui.js:164-168 bandHTML: ‹ Technical files · the file's number · its style in plain words · ONE pill — its status — · the chips: the
- * PPE category, the certificate it supports, who keeps it, the Annex III count · ONE main, Complete — held with the open points in words
+ * ui.js:164-168 bandHTML: ‹ Technical files · the file's number · its style in plain words · ONE pill — its status — and no chip
+ * (owr-b-22b: the PPE category, the certificate, who keeps it and the Annex III count are the Annex III tab's facts) · ONE main,
+ * Complete — held with the open points in words
  * — or Build evidence pack · ⋯ Build evidence pack (unless it is the main), Edit, Reopen, Archive, the evidence trail of the newest
  * batch, the style, Copy, the shell's Print, its ONE Keyboard line with the page's p; no Live word), the thread (TechnicalFile is a
  * thread record, B-TH-075 / N14) in the office's chat panel (the page names its record: no Chat in this band; docked where there is no
  * panel), the
  * tabs 6 → 5: Annex III checklist · Risk assessment · Test reports · Production control · Evidence pack, each reading and failing on
  * its own; every banner in the ONE notice of the body column. Fetches nothing: TechFileRecord.tsx reads and writes; the thread comes
- * in as `thread` (the office's OfficeRecordThread docked, or a design case's) and `printThread` (what the print view shows of it).
+ * in as `thread` (the office's OfficeRecordThread docked, or a design case's).
  */
-export function TechFileRecordView({ model, actions, thread, printThread }: { model: RecordModel; actions?: RecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+export function TechFileRecordView({ model, actions, thread }: { model: RecordModel; actions?: RecordActions; thread?: ReactNode }) {
   return (
     <TechfilesMessages>
-      <RecordPage model={model} actions={actions} thread={thread} printThread={printThread} />
+      <RecordPage model={model} actions={actions} thread={thread} />
     </TechfilesMessages>
   )
 }
 
-function RecordPage({ model, actions, thread, printThread }: { model: RecordModel; actions?: RecordActions | undefined; thread?: ReactNode; printThread?: ReactNode }) {
+function RecordPage({ model, actions, thread }: { model: RecordModel; actions?: RecordActions | undefined; thread?: ReactNode }) {
   const t = useWords()
   const day = useDay()
   const when = useWhen()
@@ -124,7 +124,6 @@ function RecordPage({ model, actions, thread, printThread }: { model: RecordMode
       personId={model.personId ?? null}
       threadLabel={t('record.dockLabel', { number: file.number })}
       thread={thread ?? null}
-      printThread={printThread}
       defaultWidth={tab === 'risk' || tab === 'production' ? 'grid' : undefined /* F-SA-263 */}
       record={thread ? { type: RECORD_TYPE, id: file.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
       band={{
@@ -132,30 +131,9 @@ function RecordPage({ model, actions, thread, printThread }: { model: RecordMode
         title: <span className="fw-tf-code">{file.number}</span>,
         ref: `${file.style.code} ${file.style.name}`, // owr-b-6b (R2): the title's sub-part in plain words
         status: <StatePill group="status" state={file.status} tone={FILE_TONE[file.status]} flag />,
-        // owr-b-6b (R4): today's details as the design's chips, in today's order, each outlined in its own tone (band-chip.ts); the
-        // certificate stays a link; the freshness left the band (W12).
-        meta: (
-          <>
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {t(`ppe.${file.style.ppeCategory}`)}
-            </Tag>
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {file.certificate ? (
-                <Link className="fw-tf-link" href={`${prefix}${recordPage({ type: 'Certificate', id: file.certificate.id }, OFFICE_PAGES)}`}>
-                  {t('record.certificate', { number: file.certificate.number, standard: file.certificate.standard })}
-                </Link>
-              ) : (
-                t('record.noCertificate')
-              )}
-            </Tag>
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {file.keeper ? t('record.keeper', { name: file.keeper.name }) : t('record.noKeeper')}
-            </Tag>
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {t('cell.annex', { done: file.annex.done, outOf: file.annex.outOf })}
-            </Tag>
-          </>
-        ),
+        // owr-b-22b (B2/B3; brief owr-b-22): ONE pill and no chip — the PPE category, the certificate, who keeps it and the Annex III
+        // count are no state flags: they left the band for the Annex III tab (its facts card: Style + PPE category, Certificate it
+        // supports, Owner; its head: the count and its bar).
         primary,
         more,
         moreLabel: t('band.more'),

@@ -338,6 +338,9 @@ export const orderRecordSchema = z.object({
     design: z.enum(['WAITING_YOU', 'HELP']).nullable().optional().catch(undefined),
     remakeOf: z.object({ id: z.string(), yourNumber: z.object({ seq: z.number(), words: z.object({ it: z.string(), en: z.string() }) }).nullable() }).nullable().optional().catch(undefined),
     delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional().catch(undefined),
+    // owr-s2-28 step 5 (look C-P3; the server's owr-s2-2 field): the customer's own Draft/Sent order this order was confirmed from (the
+    // party's own request); null or absent: none (a quote's order, one the office typed). Its "order as it was written" card reads it.
+    requestId: z.string().nullable().optional().catch(undefined),
   }),
   // owb-po1.4: the order's own columns and their values (lib/order-lines' ONE schema); absent from an older answer.
   ownColumns: recordOwnColumnsSchema.optional().catch(undefined),

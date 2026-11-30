@@ -10,7 +10,7 @@ import { formatDate, formatDateTime, formatNumber } from '../../../../../lib/i18
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { RecordProblem, RecordSkeleton, Section } from '../../../_shared/parts'
 import { COMPLAINT_SEVERITIES, OFFICE_CHANNELS, type Complaint, type ComplaintAction, type ComplaintLinkType, type OfficeChannel } from '../../api'
-import { capaWords, dayAt, evidenceHref, garmentWords, LINK_TYPES, linkSaveHeld, linksHeld, linkTypeHeld, linkTypeKey, personName, primaryAction, recordHref, stepOf, unlinkHeld } from '../../model'
+import { answerDueWords, capaWords, dayAt, evidenceHref, garmentWords, LINK_TYPES, linkSaveHeld, linksHeld, linkTypeHeld, linkTypeKey, personName, primaryAction, recordHref, stepOf, unlinkHeld } from '../../model'
 import { AcknowledgeDialog, CategoryTag, ComplaintsMessages, DueText, InstantText, say, SeverityTag, StatusPill, useWords } from '../../view/parts'
 import { TriageModal } from '../../view/TriageModal'
 import type { ComplaintRecordActions, ComplaintRecordModel, FactsDraft, RecordDialog, RecordTab } from '../view-model'
@@ -23,8 +23,8 @@ import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-
 /**
  * A complaint's record (SCR-113; design quality.complaints › Complaint, `?tab=complaint|investigation|answer|linked`), on RecordFrame
  * (B-TH-266; threads plan O-QA-CMP, the rule of picture 38, the tabs of picture 39): the DESIGN band in the shell's band row (owr-b-6b,
- * D12; prototype ui.js:164-168 bandHTML: ‹ Complaints · CMP-… · its summary in plain words · ONE pill — its status — · the chips:
- * category, customer, their reference · ONE main, the step by status — Triage, Start investigation, Mark answered, Close — · ⋯ Create
+ * D12; prototype ui.js:164-168 bandHTML: ‹ Complaints · CMP-… · the customer in plain words · ONE pill — its status — · at most 2
+ * flags (owr-b-22b: Safety, the answer overdue) · ONE main, the step by status — Triage, Start investigation, Mark answered, Close — · ⋯ Create
  * NCR first, Add to PPE register, Make a repair, …, the garment's evidence trail in a new tab, Copy link, Copy number, the shell's
  * Print, the Keyboard line; no Live word), and the complaint's ONE thread — the same conversation as the customer's portal complaint
  * page, its customer the only party — in the office's chat panel (the page names its record: no Chat in this band), docked where there
@@ -34,11 +34,11 @@ import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-
  * preview and the send review), Linked records (NCRs, CAPA, the return, the PPE register entry, shipment, order, the garment and its
  * repairs). A closed complaint never changes. Fetches nothing.
  */
-// B-TH-266: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function ComplaintRecordView({ model, actions, thread, printThread }: { model: ComplaintRecordModel; actions?: ComplaintRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-266: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function ComplaintRecordView({ model, actions, thread }: { model: ComplaintRecordModel; actions?: ComplaintRecordActions; thread?: ReactNode }) {
   return (
     <ComplaintsMessages>
-      <ComplaintRecord model={model} actions={actions} thread={thread} printThread={printThread} />
+      <ComplaintRecord model={model} actions={actions} thread={thread} />
     </ComplaintsMessages>
   )
 }
@@ -76,7 +76,7 @@ function RecordState({ prefix, state, personId, onRetry }: { prefix: string; sta
   )
 }
 
-function ComplaintRecord({ model, actions, thread, printThread }: { model: ComplaintRecordModel; actions?: ComplaintRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function ComplaintRecord({ model, actions, thread }: { model: ComplaintRecordModel; actions?: ComplaintRecordActions; thread?: ReactNode }) {
   const t = useWords()
   const { complaint, prefix } = model
   const tab: RecordTab = model.tab
@@ -121,6 +121,8 @@ function ComplaintRecord({ model, actions, thread, printThread }: { model: Compl
     { id: 'number', label: t('row.copy'), onSelect: () => actions?.onCopy?.(complaint.number) },
   ]
 
+  // owr-b-22b (B2): the answer's due day as a flag only once it is overdue (answerDueWords' danger tone).
+  const answerLate = answerDueWords(complaint, model.today)
   const tabs: TabItem[] = [
     { id: 'complaint', href: base, label: t('tab.complaint') },
     { id: 'investigation', href: `${base}?tab=investigation`, label: t('tab.investigation') },
@@ -135,24 +137,24 @@ function ComplaintRecord({ model, actions, thread, printThread }: { model: Compl
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Complaint', id: complaint.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${prefix}/quality/complaints`}>{t('record.back')}</Link>,
           title: complaint.number,
-          ref: complaint.summary, // owr-b-6b (R2): the title's sub-part in plain words
-          // B-TH-266: ONE pill in the band — the status. owr-b-6b (R4): the category, the customer and their reference as the design's
-          // chips, each outlined in its own tone; the freshness left the band (W12).
+          // owr-b-22b (B4): the ref is ONE short line — who complains (the customer). The summary (the first 120 letters of the
+          // customer's words) left the band: the Complaint tab's "The customer's words" section holds them whole (ComplaintTab).
+          ref: complaint.party.legalName,
+          // B-TH-266: ONE pill in the band — the status. owr-b-22b (B2/B3; brief owr-b-22, the work order model): at most 2 STATE flags,
+          // each only while it is true, outlined in its own tone — Safety (a safety complaint: the list's first tag, ComplaintsView
+          // CategoryCell) and the answer once it is overdue (the list's Due cell in red). The other categories, the customer and their
+          // reference left the band: the status aside (Category, Severity, Answer due) and "About it" (Customer, Their reference) say them.
           status: <StatusPill status={complaint.status} flag />,
           meta: (
             <>
-              <CategoryTag category={complaint.category} flag />
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {complaint.party.legalName}
-              </Tag>
-              {complaint.customerRef && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
-                  {t('row.theirRef', { ref: complaint.customerRef })}
+              {complaint.category === 'SAFETY' && <CategoryTag category={complaint.category} flag />}
+              {answerLate?.tone === 'danger' && (
+                <Tag tone="danger" className={chipClassOf('danger')}>
+                  {say(t, answerLate.words)}
                 </Tag>
               )}
             </>

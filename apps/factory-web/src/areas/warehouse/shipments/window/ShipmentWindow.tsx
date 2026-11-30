@@ -19,7 +19,7 @@ import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
 import { readProblem, writeProblem } from '../model'
 import { mergeShipment, readMoveTargets, type MoveTargets } from '../queue/move/api'
 import { splitByHand } from '../queue/split/api'
-import { carrierOf, carrierWriteOf, dayOf, draftsOf, dueSeenOf, etaOf, footOf, headOf, holdOf, mayOf, moreOrdersOf, noCarrierOf, parcelsOf, phaseOf, type CarrierChip, type MoreOrder } from './model'
+import { carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, etaOf, footOf, headOf, holdOf, mayOf, moreOrdersOf, noCarrierOf, parcelsOf, phaseOf, type CarrierChip, type MoreOrder } from './model'
 import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWindowView'
 
 /** The catalogues the window speaks: its own, and the Warehouse's (states, refusal words). */
@@ -220,6 +220,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   const carrier = shipment ? carrierOf(shipment, reads?.transport ?? null) : { chip: null, other: null }
   const leg = reads?.leg ?? null
   const atOurWarehouse = leg?.state === 'AT_OUR_WAREHOUSE'
+  // owr-s3-15 (D1; ship.js:29 shChip): a shipment that left wears the order's life chip; any other state its own words on a line chip.
+  const life = shipment ? chipLifeOf(shipment.status, atOurWarehouse) : null
   const toOurWarehouse = leg !== null && leg.state === 'ON_THE_WAY'
   const may = mayOf(phase, held, rights)
   const parcels = shipment ? parcelsOf(shipment, reads?.transport ?? null) : []
@@ -251,7 +253,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     number: shipment?.number ?? '',
     subtitle,
     head: shipment ? headOf(shipment.status, atOurWarehouse) : { tone: 'slate', icon: 'draft' },
-    chip: shipment ? { words: atOurWarehouse ? t('chip.atWarehouse') : s(`status.${shipment.status}`), tone: shipment.status === 'SHIPPED' || shipment.status === 'DELIVERED' ? 'success' : shipment.status === 'PACKED' ? 'info' : 'neutral' } : { words: '', tone: 'neutral' },
+    chip: life ? { life } : { words: shipment ? s(`status.${shipment.status}`) : '' },
     hold: hold ? { by: hold.by, why: hold.why, mayLift: hold.mayLift } : null,
     owing,
     noCarrier: noCarrierOf(phase, carrier, rights),

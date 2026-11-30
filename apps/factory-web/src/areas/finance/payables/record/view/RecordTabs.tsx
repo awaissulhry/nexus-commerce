@@ -158,6 +158,7 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
   const unmapped = unmappedLines(invoice)
   return (
     <div className="fw-fpy-stack">
+      <InvoiceFacts invoice={invoice} model={model} />
       <span id="fw-fpy-map-label" className="fw-fpy-file">
         {t('lines.col.map')}
       </span>
@@ -225,6 +226,48 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
       )}
       {!can.cost && <p className="fw-fpy-muted">{t('lines.noCost')}</p>}
     </div>
+  )
+}
+
+/**
+ * owr-b-22b (B2/B3; brief owr-b-22, the band diet): the invoice's facts that left the band (ONE status + the match flag while it waits
+ * there) — where it came from, its match in words (Matched and No PO too), its kind (+ the SDI document type and the invoice it credits),
+ * its dates and its company — at the head of the first tab.
+ */
+function InvoiceFacts({ invoice, model }: { invoice: SupplierInvoice; model: SupplierInvoiceModel }) {
+  const t = useT(PAYABLES_NAMESPACE)
+  const locale = useLocale()
+  const day = (value: string) => formatDate(dayInstant(value), { locale })
+  return (
+    <Card padded>
+      <KeyValue
+        dense
+        labelCase="sentence"
+        columns={2}
+        items={[
+          { label: t('col.source'), value: t(`source.${invoice.source}`) },
+          { label: t('col.match'), value: t(`match.${invoice.matchStatus}`) }, // owr-b-22b (B2): every state in words (the band flags only what waits)
+          {
+            label: t('foreign.kind'),
+            value: (
+              <>
+                {[t(`kind.${invoice.kind}`), invoice.docType].filter(Boolean).join(' · ')}
+                {invoice.creditOf ? (
+                  <>
+                    {' · '}
+                    <Link className="fw-fpy-link" href={`${model.prefix}/finance/payables/${invoice.creditOf.id}`}>
+                      {t('record.creditOf', { number: invoice.creditOf.number })}
+                    </Link>
+                  </>
+                ) : null}
+              </>
+            ),
+          },
+          { label: t('col.date'), value: t('record.dates', { issued: day(invoice.issueDate), received: day(invoice.receivedOn) }) },
+          { label: t('record.company'), value: invoice.company.name },
+        ]}
+      />
+    </Card>
   )
 }
 

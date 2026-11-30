@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, CircleDashed, ClipboardCheck, FileX, GitBranch, MinusCircle, ShieldOff, Trash2, Undo2, XCircle } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../../lib/records/record-links'
@@ -28,7 +28,6 @@ import { ReportsCard, TraceReportDialog } from '../../depth/view/TraceReportDial
 // ---- B-TH-264: the lot on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 
 export type { LotRecordActions, LotRecordModel } from '../../model'
 
@@ -46,10 +45,10 @@ export type { LotRecordActions, LotRecordModel } from '../../model'
  * trace reports), Moves (the ledger filtered by the lot with the running balance). ONE notice in the body column: a rejected lot with
  * stock asks what happens to it (return to the supplier — a claim — or write it off per place), then the rest behind "N more".
  */
-export function LotRecordView({ model, actions, thread, printThread, fields }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; printThread?: ReactNode; /** B-TH-280: the custom fields (Overview & quality only). */ fields?: ReactNode }) {
+export function LotRecordView({ model, actions, thread, fields }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; /** B-TH-280: the custom fields (Overview & quality only). */ fields?: ReactNode }) {
   return (
     <LotsMessages>
-      <LotRecordBody model={model} actions={actions} thread={thread} printThread={printThread} fields={fields} />
+      <LotRecordBody model={model} actions={actions} thread={thread} fields={fields} />
     </LotsMessages>
   )
 }
@@ -93,7 +92,7 @@ function LotState({ record, listHref, onRetry }: { record: Exclude<LotRecordMode
   )
 }
 
-function LotRecordBody({ model, actions, thread, printThread, fields }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; printThread?: ReactNode; fields?: ReactNode }) {
+function LotRecordBody({ model, actions, thread, fields }: { model: LotRecordModel; actions?: LotRecordActions; thread?: ReactNode; fields?: ReactNode }) {
   const t = useWords()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -171,32 +170,26 @@ function LotRecordBody({ model, actions, thread, printThread, fields }: { model:
       personId={model.personId ?? null}
       threadLabel={t('lt.record.dockLabel')}
       thread={thread ?? null}
-      printThread={printThread}
       fields={fields /* B-TH-280 */}
       defaultWidth={model.tab === 'moves' ? 'grid' : undefined /* F-SA-263 */}
       record={thread ? { type: 'Lot', id: lot.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
       band={{
         back,
         // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Lots & traceability · "Lot <code>" · "item code name · colour · supplier"
-        // in plain words · ONE pill (its quality) · the chips (lifecycle and Cr VI as chips, R3; the site, when it came, the same
-        // conversation) · ONE main (the release checklist) · ⋯ (today's lines, the shell's Print INSIDE it, Keyboard). No Live word.
+        // in plain words · ONE pill (its quality) · ONE main (the release checklist) · ⋯ (today's lines, the shell's Print INSIDE it,
+        // Keyboard). No Live word.
+        // owr-b-22b (B2/B3/B6): the chips = ONE status + at most 2 state flags, in the list row's order (Cr VI, then the lifecycle): Cr VI
+        // only while it waits on the lab or failed; the lifecycle only when it says more than the quality pill ("Released" once, B6).
+        // Left the band for the Overview: the site (Facts "Site", added), when it came (Facts "Received at" / "Came with", already
+        // there), a passed Cr VI (Quality "Cr VI", already there) and "Same conversation as Compliance › Tests & substances" (Quality,
+        // added beside the decide link).
         title: <span className="fw-wl-title">{t('lt.record.title', { code: lot.code })}</span>,
         ref: [`${lot.item.code} ${lot.item.name}`, lot.colour?.name, lot.supplier?.name].filter(Boolean).join(' · '),
         status: <QualityPill status={lot.qualityStatus} flag />,
         meta: (
           <>
-            {dv && <LifecyclePill state={dv.lifecycle.state} chip />}
-            {(lot.crVi.required || lot.crVi.status !== 'NOT_REQUIRED') && <CrViPill status={lot.crVi.status} value={lot.crVi.valueMgKg} limit={lot.crVi.limitMgKg} chip />}
-            <Tag tone="neutral" className={chipClassOf('neutral')}>{lot.siteCode}</Tag>
-            <span className="fw-wl-hint">{lot.receivedAt ? t('lt.record.received', { date: formatDate(lot.receivedAt, place) }) : t('lt.opening')}</span>
-            {/* B-TH-264: ONE conversation per lot — the thread docked here is Compliance › Tests & substances' (the Lot record). */}
-            {model.can.lotsView ? (
-              <Link className="fw-st-link fw-wl-hint" href={testsHref}>
-                {t('lt.record.sameThread')}
-              </Link>
-            ) : (
-              <span className="fw-wl-hint">{t('lt.record.sameThread')}</span>
-            )}
+            {(lot.crVi.status === 'PENDING' || lot.crVi.status === 'FAIL') && <CrViPill status={lot.crVi.status} value={lot.crVi.valueMgKg} limit={lot.crVi.limitMgKg} chip />}
+            {dv && dv.lifecycle.state !== lot.qualityStatus && <LifecyclePill state={dv.lifecycle.state} chip />}
           </>
         ),
         primary,
@@ -355,6 +348,7 @@ function OverviewTab({ value, model, actions, decideHref, keyHref }: { value: Lo
                   ),
                 },
                 { label: t('lt.facts.received'), value: lot.receivedAt ? formatDateTime(lot.receivedAt, place) : '—' },
+                { label: t('stock:common.site'), value: lot.siteCode }, // owr-b-22b (B3): left the band
               ]}
             />
             {model.depth && <AttributesFacts model={model.depth} actions={actions?.depth} />}
@@ -450,6 +444,14 @@ function OverviewTab({ value, model, actions, decideHref, keyHref }: { value: Lo
               </Link>
             ) : (
               <p className="fw-wl-hint">{t('lt.record.noQuality')}</p>
+            )}
+            {/* B-TH-264: ONE conversation per lot — the thread is Compliance › Tests & substances' (the Lot record). owr-b-22b (B3): left the band. */}
+            {model.can.lotsView ? (
+              <Link className="fw-st-link fw-wl-hint" href={`${model.prefix}/compliance/tests/${encodeURIComponent(lot.id)}`}>
+                {t('lt.record.sameThread')}
+              </Link>
+            ) : (
+              <p className="fw-wl-hint">{t('lt.record.sameThread')}</p>
             )}
             {model.depth && <SeparationLine model={model.depth} />}
           </div>

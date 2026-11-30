@@ -97,8 +97,10 @@ function Past({ model, actions }: { model: PastExportModel; actions?: PastExport
         threadLabel={t('record.noun')}
         band={{
           back: <Link href={back}>{t('record.back')}</Link>,
-          // ‹ Payroll export · the month · "v<version>" in plain words · ONE pill (its state, today among the chips, R3) · the chips (its
-          // number · replaced), each the design's flag in its own tone · Make correction · ⋯ (Cancel, the shell's Print, the Keyboard line).
+          // ‹ Payroll export · the month · "v<version>" in plain words · ONE pill (its state, today among the chips, R3) · its flag, the
+          // design's flag in its own tone · Make correction · ⋯ (Cancel, the shell's Print, the Keyboard line).
+          // owr-b-22b (B2/B3): ONE STATE flag, only while true: Replaced (a later version replaces it — a version word). Its number left
+          // the band: the aside's facts show it under the version ("Version", as the list's version cell).
           title: monthWords(record.month, locale),
           ref: `v${record.revision}`,
           status: (
@@ -106,21 +108,11 @@ function Past({ model, actions }: { model: PastExportModel; actions?: PastExport
               {t(`status.${record.status}`)}
             </Pill>
           ),
-          meta:
-            record.number || record.correctedById ? (
-              <>
-                {record.number && (
-                  <Tag tone="neutral" className={chipClassOf('neutral')}>
-                    {record.number}
-                  </Tag>
-                )}
-                {record.correctedById && (
-                  <Tag tone="neutral" className={chipClassOf('neutral')}>
-                    {t('list.replaced')}
-                  </Tag>
-                )}
-              </>
-            ) : undefined,
+          meta: record.correctedById ? (
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {t('list.replaced')}
+            </Tag>
+          ) : undefined,
           primary: isLatest(record) ? (
             <Button size="sm" heldReason={correct ? said(correct) : null} onClick={() => actions?.onOpenCorrect?.(record)}>
               {t('list.correct')}
@@ -220,7 +212,8 @@ function Body({ model, record, actions }: { model: PastExportModel; record: Expo
                 </span>
               ),
             },
-            { label: t('col.version'), value: `v${record.revision}` },
+            // owr-b-22b (B3): its number left the band — under the version, as the list's version cell says it.
+            { label: t('col.version'), value: `v${record.revision}`, hint: record.number ?? t('list.noNumber') },
             { label: t('col.made'), value: `${record.madeBy?.name ?? t('list.someone')} · ${formatDateTime(record.exportedAt ?? record.createdAt, place)}` },
             { label: t('record.sentTo'), value: record.sentTo.length > 0 ? record.sentTo.join(', ') : t('list.notSent') },
             { label: t('record.downloaded'), value: record.downloadedAt ? formatDateTime(record.downloadedAt, place) : t('list.notDownloaded') },

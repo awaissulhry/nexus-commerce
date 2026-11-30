@@ -6,7 +6,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { customerNumberOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { KIND_RULES, type PortalDocumentKind } from '@nexus/factory-domain/sales/portal-documents/library'
 import { contentWalledFor } from '../../../platform/files/content-wall'
-import { ORDER_FILE_GROUP_WORDS, type OrderFileGroup } from '../orders/order-files'
+import { ORDER_FILE_GROUP_WORDS } from '../orders/order-files'
 import { readLibrary, visibleEntries, type LibraryEntry } from '../portal-documents/library'
 import { partnerOrder, portalReader } from './access'
 // owb-po-lms1 (LOOK MATCH, the Files tab): what the factory asks of the customer on the order, and what the person may do.
@@ -29,8 +29,13 @@ import { LISTED_WHERE, PORTAL_ASK_COLUMNS } from '../customer-file-asks/views'
  *   ORDER      Order & thread         the order's files shared with the customer (the partner's own read: row-level security by party)
  *   LINES      Lines & artwork        its lines' files shared with it, and the library's artwork of the quote line a line was made from
  *   REQUESTS   Requests               the files of its own change requests on the order shared with it
- *   SHIPMENTS  Shipments & invoices   the order's entries of the customer-documents library: its shipments' documents, DDTs, its
- *                                     invoices (portal-documents/library readLibrary, by the person's own document rights)
+ *   SHIPMENTS  Shipments              the order's entries of the customer-documents library: its shipments' documents, DDTs
+ *                                     (portal-documents/library readLibrary, by the person's own document rights)
+ *   INVOICES   Invoices & credit notes  owr-s2-28 (look round 3, M-40 Files; P/files.js FILE_GROUPS 'money'): the library's FINANCE
+ *                                     entries of the order — its invoices, deposit invoices, credit notes (PDF and XML) — by the
+ *                                     person's own finance right (readLibrary). Was filed under SHIPMENTS ("a deposit invoice under
+ *                                     Shipments"): an invoice of the order names the ORDER as what it is for, so the web's split by
+ *                                     `from.type === 'Invoice'` never moved it. The read now says the group itself.
  *   RETURNS    Returns & complaints   the library's entries of its returns and complaints on the order
  *
  * The brand wall (Owner rule 2026-11-16): the order is the party's own, read in the partner scope first (another customer's order is
@@ -41,8 +46,19 @@ import { LISTED_WHERE, PORTAL_ASK_COLUMNS } from '../customer-file-asks/views'
  * opens through the portal's own file routes (the content wall again). A read: no command, no event.
  */
 
-export const CUSTOMER_FILE_GROUPS = ['ORDER', 'LINES', 'REQUESTS', 'SHIPMENTS', 'RETURNS'] as const satisfies readonly OrderFileGroup[]
+// owr-s2-28: + INVOICES (the design's "Invoices & credit notes", after Shipments) — the customer's own group, not one of the office read's.
+export const CUSTOMER_FILE_GROUPS = ['ORDER', 'LINES', 'REQUESTS', 'SHIPMENTS', 'INVOICES', 'RETURNS'] as const
 export type CustomerFileGroup = (typeof CUSTOMER_FILE_GROUPS)[number]
+
+/** The customer's group words: the office read's for the groups both hold; Shipments alone (its invoices have their own group). */
+export const CUSTOMER_FILE_GROUP_WORDS: Readonly<Record<CustomerFileGroup, { readonly it: string; readonly en: string }>> = Object.freeze({
+  ORDER: ORDER_FILE_GROUP_WORDS.ORDER,
+  LINES: ORDER_FILE_GROUP_WORDS.LINES,
+  REQUESTS: ORDER_FILE_GROUP_WORDS.REQUESTS,
+  SHIPMENTS: { it: 'Spedizioni', en: 'Shipments' },
+  INVOICES: { it: 'Fatture e note di credito', en: 'Invoices & credit notes' },
+  RETURNS: ORDER_FILE_GROUP_WORDS.RETURNS,
+})
 
 /** At most this many own files of one order are read (an order has far fewer). */
 const FILES_MAX = 500
@@ -65,9 +81,13 @@ export interface PortalOrderFile {
   readonly line: { readonly id: string; readonly seq: number } | null
 }
 
-/** The group of a library entry: delivery and finance documents with the shipments and invoices, the rest by what they are for. */
+/**
+ * The group of a library entry: delivery documents with the shipments, finance documents (invoices, deposit invoices, credit notes)
+ * in Invoices & credit notes (owr-s2-28: the design's place), the rest by what they are for.
+ */
 export function groupOfEntry(entry: Pick<LibraryEntry, 'group' | 'for'>): CustomerFileGroup {
-  if (entry.group === 'DELIVERY' || entry.group === 'FINANCE') return 'SHIPMENTS'
+  if (entry.group === 'FINANCE') return 'INVOICES'
+  if (entry.group === 'DELIVERY') return 'SHIPMENTS'
   switch (entry.for?.type) {
     case 'SalesOrderLine':
     case 'QuoteLine':
@@ -75,8 +95,9 @@ export function groupOfEntry(entry: Pick<LibraryEntry, 'group' | 'for'>): Custom
       return 'LINES'
     case 'Shipment':
     case 'Ddt':
-    case 'Invoice':
       return 'SHIPMENTS'
+    case 'Invoice':
+      return 'INVOICES'
     case 'ReturnAuthorisation':
     case 'ReturnLine':
     case 'Complaint':
@@ -197,7 +218,7 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
   // ---- end owb-po-lms1
   const groups = CUSTOMER_FILE_GROUPS.map((key) => ({
     key,
-    words: ORDER_FILE_GROUP_WORDS[key],
+    words: CUSTOMER_FILE_GROUP_WORDS[key],
     files: files.filter((file) => file.group === key).map(({ group: _group, at, documentKind, ...file }) => ({ ...file, documentKind, documentWords: documentKind ? KIND_RULES[documentKind].words : null, at: toUtcIso(at) })),
   }))
   return {
@@ -224,6 +245,7 @@ export const portalOrderFilesContract = defineContract({
       order: output({ id: id(), customerRef: z.string().nullable(), yourNumber: output({ seq: z.number().int(), words }).nullable() }),
       groups: z.array(
         output({
+          // owr-s2-28: + INVOICES ("Invoices & credit notes": the order's invoices, deposit invoices and credit notes; no longer in SHIPMENTS).
           key: z.enum(CUSTOMER_FILE_GROUPS),
           words,
           files: z.array(

@@ -1057,7 +1057,6 @@
     "confirm": "Confirm it works",
     "by": "Confirmed by",
     "at": "When",
-    "tag": "Confirmed it works",
     "reporters": "Who reported it, and what they see",
     "firstPiece": "Stitch settings were touched: a first-piece check after the repair comes with a later version (Quality › Inspections).",
     "held": {

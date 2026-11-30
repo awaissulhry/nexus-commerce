@@ -11,7 +11,7 @@ import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { EMPLOYEE_KINDS, type EmployeeRecord, type NextStep } from '../../../_shared/api'
 import { activityAction, activityChanges, hoursText, zonedInstant } from '../../../_shared/model'
-import { KindTag, languageText, LifecyclePill, NoticeBanner, PEOPLE_WAITING, PeopleMessages, PeoplePrivacyNote, say, useWords, type Translate } from '../../../_shared/parts'
+import { languageText, LifecyclePill, NoticeBanner, PEOPLE_WAITING, PeopleMessages, PeoplePrivacyNote, say, useWords, type Translate } from '../../../_shared/parts'
 import { EmployeeDialogs, AgencyField, LOCALE_CHOICES } from '../../view/EmployeeDialogs'
 import { LeaverCard } from '../../view/LeaversPanel'
 import { EMPLOYEE_TABS, type EditDraft, type EmployeeRecordActions, type EmployeeRecordModel } from '../../view-model'
@@ -106,26 +106,16 @@ function RecordBody({ model, actions, skills, pay, safety }: { model: EmployeeRe
       threadLabel={t('record.noun')}
       band={{
         back: <Link href={listHref}>{t('record.back')}</Link>,
-        // ‹ Employees · the name · ONE pill (the lifecycle, today the first chip, R3) · the chips (type · site · employee code │ no code),
-        // each the design's flag in its own tone · Loan · ⋯ (the shell's Print INSIDE it, the Keyboard line). No Live line (W12).
+        // ‹ Employees · the name · ONE pill (the lifecycle, today the first chip, R3) · its flag, the design's flag in its own tone · Loan ·
+        // ⋯ (the shell's Print INSIDE it, the Keyboard line). No Live line (W12).
+        // owr-b-22b (B2/B3): ONE STATE flag, only while true: No code (the employee code is missing). The type, the site and the code
+        // left the band: the Profile tab's Identity facts show them (Employee code, Type, Company and site).
         title: employee.name,
         status: <LifecyclePill lifecycle={employee.lifecycle} flag />,
-        meta: (
-          <>
-            <KindTag kind={employee.kind} flag />
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {employee.site.code}
-            </Tag>
-            {employee.employeeCode ? (
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {employee.employeeCode}
-              </Tag>
-            ) : (
-              <Tag tone="warning" className={chipClassOf('warning')}>
-                {t('record.noCode')}
-              </Tag>
-            )}
-          </>
+        meta: employee.employeeCode ? undefined : (
+          <Tag tone="warning" className={chipClassOf('warning')}>
+            {t('record.noCode')}
+          </Tag>
         ),
         primary: (
           <Button size="sm" heldReason={loanHeld} onClick={() => actions?.onLoan?.()}>

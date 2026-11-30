@@ -234,7 +234,6 @@
     "sendBack": "Send back for a recount",
     "copyNumber": "Copy the number",
     "cancel": "Cancel the count",
-    "asOf": "Inventory as of {date}",
     "snapshot": "Expected as of {time}",
     "changed": "Changed elsewhere at {time}",
     "reload": "Read again",

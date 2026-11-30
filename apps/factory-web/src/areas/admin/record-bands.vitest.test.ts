@@ -6,10 +6,10 @@ import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { BandSlotContext } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, bandRule, chipsOf, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing'
+import { bandOf, bandRule, chipClassesOf, chipsOf, fromBand, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing'
 import { designScreen as companiesScreen } from './companies/fixtures'
 import { designScreen as connectionsScreen } from './connections/fixtures'
-import type { ConnectionRecordModel } from './connections/model'
+import { providerNameParts, type ConnectionRecordModel } from './connections/model'
 import { ConnectionRecordView } from './connections/record/view/ConnectionRecordView'
 import { designScreen as devicesScreen } from './devices/fixtures'
 import { designScreen as rolesScreen } from './roles/fixtures'
@@ -95,6 +95,17 @@ describe('owr-b-6a — every admin record: the design band and its rule', () => 
       expect(chipsOf(bandOf(html)), row.page).toContain('fw-band-chip is-')
     })
 
+    // owr-b-22b (B2; brief owr-b-22, the band diet): the chips are the ONE status + at most 2 state flags, and no plain words or links
+    // among them (they left for the plain line or the page's body).
+    it(`${row.page}: owr-b-22b — the ONE pill + at most 2 state flags; no plain word, no link among the chips`, () => {
+      const chips = chipsOf(bandOf(draw(row.screen, row.ready).html))
+      expect(chipClassesOf(chips).length, row.page).toBeLessThanOrEqual(3)
+      expect(chips.match(/class="nds-pill /g), row.page).toHaveLength(1)
+      expect(chips, row.page).not.toContain('<a ')
+      expect(chips, row.page).not.toContain('fw-adm-hint')
+      expect(chips, row.page).not.toMatch(/<span>[^<]+<\/span>/) // no bare words (the company's trade name, the site's kind) beside the flags
+    })
+
     it(`${row.page}: the band object — design, the admin's More words; no chatInBand, no picture, no People${row.ref ? '; the sub-part is the plain words' : ''}`, () => {
       const { band } = draw(row.screen, row.ready)
       expect(band.design, row.page).toBe(true)
@@ -151,6 +162,43 @@ describe('owr-b-6a — each admin record: its parts and where the old band parts
     expect(lines).toEqual([])
   })
 
+  // owr-b-22b (B2/B3): the company's chips = ONE status + the invoicing flag "n things missing" — only while invoicing waits on something
+  // (B2: a flag only while true); a company ready to invoice draws the pill alone, and its Legal tab says so (the invoicing card's
+  // Readiness banner). The trade name (plain words) left the band — the Legal tab's "Trade name" (Identity card, the form's field).
+  it('company: owr-b-22b — ready to invoice: the pill alone, the readiness in the Legal tab; not ready: the pill + "n things missing"', () => {
+    const ready = caseOf(companiesScreen, 'record-thread') as { model: { company: { tradeName: string | null; invoicing: { ready: boolean } } } }
+    expect(ready.model.company.invoicing.ready).toBe(true)
+    const { html } = draw(companiesScreen, 'record-thread')
+    const band = bandOf(html)
+    const chips = chipsOf(band)
+    expect(chipClassesOf(chips)).toHaveLength(1)
+    expect(chips).not.toContain('class="nds-tag ')
+    expect(textOf(chips)).not.toMatch(/Ready to invoice|things? missing/)
+    expect(textOf(fromBand(html).slice(band.length))).toContain('Ready to issue invoices')
+    if (ready.model.company.tradeName) expect(textOf(chips)).not.toContain(ready.model.company.tradeName)
+    const missing = caseOf(companiesScreen, 'record-not-ready') as { model: { company: { invoicing: { ready: boolean; issues: readonly unknown[] } } } }
+    expect(missing.model.company.invoicing.ready).toBe(false)
+    const notReady = chipsOf(bandOf(draw(companiesScreen, 'record-not-ready').html))
+    expect(chipClassesOf(notReady)).toHaveLength(2)
+    expect(notReady).toMatch(/class="nds-tag warning[^"]*fw-band-chip is-yellow/)
+    expect(textOf(notReady)).toContain(`${missing.model.company.invoicing.issues.length} things missing`)
+    const view = source('./companies/view/CompanyRecordView.tsx')
+    expect(view).not.toContain("t('org.invoicing.ready')")
+    expect(view).not.toContain('{company.tradeName && <span>{company.tradeName}</span>}')
+    expect(view).toContain("{ label: t('company.field.tradeName'), value: dash(company.tradeName) }")
+    expect(view).toContain("{text('tradeName', t('company.field.tradeName'))}")
+  })
+
+  // owr-b-22b (B2/B4): the site's kind ("Plant") is no state flag — it left the chips for the ONE plain line, after the code.
+  it('site: owr-b-22b — the chips are the ONE pill; the kind is in the plain words after the code', () => {
+    const { html, band } = draw(sitesScreen, 'thread')
+    expect(chipClassesOf(chipsOf(bandOf(html)))).toHaveLength(1)
+    expect(typeof band.ref).toBe('string')
+    expect(String(band.ref)).toMatch(/^\S+ · \S/)
+    expect(source('./sites/view/SiteRecordView.tsx')).toContain("ref: [site.code, t(`org.kind.${site.kind}`)].join(' · '),")
+    expect(source('./sites/view/SiteRecordView.tsx')).not.toContain('meta: <span>{t(`org.kind.${site.kind}`)}</span>')
+  })
+
   it('site: Add station the ONE main; Add line the TOP line of the ⋯ (held with the same reason), Archive after it', () => {
     const { html, lines, band } = draw(sitesScreen, 'thread')
     expect(bandRule(html).mains).toBe(1)
@@ -168,6 +216,26 @@ describe('owr-b-6a — each admin record: its parts and where the old band parts
     expect(chipsOf(bandOf(draw(devicesScreen, 'device-in-use').html))).toMatch(/class="nds-tag /)
   })
 
+  // owr-b-22b (B2/B3): a role's chips are its ONE kind pill; its audience and "Ready-made role │ Custom copy of …" are no state flags —
+  // they are the Permissions tab's facts (Audience · Based on), at the head of its first card.
+  it('role: owr-b-22b — the ONE pill and no other chip; Audience and Based on are the Permissions tab\'s facts', () => {
+    for (const id of ['role-thread', 'role-custom']) {
+      const { html } = draw(rolesScreen, id)
+      const band = bandOf(html)
+      expect(chipClassesOf(chipsOf(band)), id).toHaveLength(1)
+      expect(textOf(chipsOf(band)), id).not.toMatch(/Ready-made role|Custom copy of|\bOffice\b|\bFloor\b/)
+      const body = fromBand(html).slice(band.length)
+      expect(inOrder(textOf(body), ['What this role can do', 'Audience', 'Based on']), id).toBe(true)
+    }
+    const view = source('./roles/view/RoleRecordView.tsx')
+    expect(view).toContain('<RoleFacts model={model} />')
+    expect(view).not.toContain("t('role.copyOf'")
+    for (const lang of ['en', 'it']) {
+      const words = JSON.parse(readFileSync(new URL(`../../../messages/${lang}/admin.json`, import.meta.url), 'utf8')) as { role: Record<string, unknown> }
+      expect(words.role.copyOf, lang).toBeUndefined()
+    }
+  })
+
   it('role: Restore the main of an archived copy; Archive a ⋯ line (danger) of a custom one', () => {
     const archived = draw(rolesScreen, 'w2b-413-role-archived')
     expect(bandRule(archived.html).mains).toBe(1)
@@ -175,7 +243,24 @@ describe('owr-b-6a — each admin record: its parts and where the old band parts
     if (custom.lines.length > 0) expect(custom.band.more?.find((line) => line.id === 'archive')?.tone).toBe('danger')
   })
 
-  it('user: the e-mail is the plain words, two-factor a chip; worker: Reset PIN in the ⋯, the lock a chip', () => {
+  // owr-b-22b (B2: a flag only while true; the base lead): "Two-factor off" is the user's flag (yellow); two-factor on is the normal
+  // state — no chip, the Profile facts say it.
+  it('user: owr-b-22b — "Two-factor off" a yellow flag only while off; on: the pill alone, the Profile facts say "on"', () => {
+    const base = caseOf(personScreen, 'thread-closed') as { kind: 'user'; model: { user: { status: string; mfaEnabled: boolean } } }
+    expect(base.model.user.status).toBe('ACTIVE')
+    const as = (mfaEnabled: boolean): Screen => ({ ...personScreen, cases: [{ id: 'mfa', label: 'mfa', model: { ...base, model: { ...base.model, user: { ...base.model.user, mfaEnabled } } } }] }) as unknown as Screen
+    const off = chipsOf(bandOf(draw(as(false), 'mfa').html))
+    expect(chipClassesOf(off)).toHaveLength(2)
+    expect(off).toMatch(/class="nds-tag warning[^"]*fw-band-chip is-yellow/)
+    expect(textOf(off)).toContain('Two-factor off')
+    const onHtml = draw(as(true), 'mfa').html
+    const on = chipsOf(bandOf(onHtml))
+    expect(chipClassesOf(on)).toHaveLength(1)
+    expect(textOf(on)).not.toMatch(/Two-factor/)
+    expect(source('./users/record/view/UserRecordView.tsx')).not.toContain("'user.mfaOn'")
+  })
+
+  it('user: the e-mail is the plain words; worker: Reset PIN in the ⋯, the lock a chip', () => {
     expect(typeof draw(personScreen, 'thread-closed').band.ref).toBe('string')
     expect(draw(personScreen, 'worker-thread-closed').lines).toEqual(['pin'])
     expect(chipsOf(bandOf(draw(personScreen, 'worker-locked').html))).toMatch(/class="nds-tag warning/)
@@ -193,6 +278,26 @@ describe('owr-b-6a — the connection: ONE main (Resume while paused, else Test)
     const html = render(createElement(BandSlotContext.Provider, { value: PRINT }, createElement(ConnectionRecordView, { model, tester })))
     return { html, band: seen.frames.at(-1)!.band }
   }
+
+  // owr-b-22b (B4, B5; brief owr-b-22): the long service name gives its provider (the part in brackets) to the plain line, so the title
+  // stays on one line on a phone: "File storage" · "Cloudflare R2 · <label> · <company>".
+  it('owr-b-22b: the title is the service\'s words; the provider in brackets leads the plain line', () => {
+    expect(providerNameParts('File storage (Cloudflare R2)')).toEqual({ title: 'File storage', sub: 'Cloudflare R2' })
+    expect(providerNameParts('Archivio file (Cloudflare R2)')).toEqual({ title: 'Archivio file', sub: 'Cloudflare R2' })
+    expect(providerNameParts('Antivirus')).toEqual({ title: 'Antivirus', sub: null })
+    for (const lang of ['en', 'it']) {
+      const words = JSON.parse(readFileSync(new URL(`../../../messages/${lang}/admin-connections.json`, import.meta.url), 'utf8')) as { conn: { provider: Record<string, { name: string }> } }
+      for (const [provider, entry] of Object.entries(words.conn.provider)) expect(providerNameParts(entry.name).sub, `${lang} ${provider}`).not.toBeNull()
+    }
+    const { band, html } = page('record-dock')
+    const account = recordOf('record-dock').account!
+    expect(typeof band.title).toBe('string')
+    expect(String(band.title)).not.toMatch(/[()]/)
+    expect(String(band.ref)).toMatch(/^[^·]+ · /)
+    expect(String(band.ref)).toContain(account.label)
+    expect(textOf(bandOf(html))).not.toMatch(/\(Cloudflare R2\)|\(Amazon SES\)|\(SDI\)/)
+    expect(chipClassesOf(chipsOf(bandOf(html))).length).toBeLessThanOrEqual(2) // the state pill + the mode
+  })
 
   it('active: Test is the main (the test part\'s own button); Reconnect, then Pause (danger); owr-b-21: no Print, no Keyboard line', () => {
     const { html, band } = page('record-dock')

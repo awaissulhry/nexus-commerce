@@ -51,6 +51,11 @@ export interface OrderBookModel {
   readonly state: OrderBookState
   /** The customer this order is for (null: not linked yet). */
   readonly customer: { readonly id: string; readonly name: string } | null
+  /**
+   * owr-s2-28 step 6 (look S2-7; prototype crm.js orderCustFact `talkBtns(c, ccMain(c), 'status')`): the same customer as the book reads
+   * it — its main contact's WhatsApp, e-mail and phone beside its name, the text of its last order ready. Absent or null: no talk links.
+   */
+  readonly full?: BookCustomer | null
   /** "The factory delivers directly: …" (the copy on the order), or null. */
   readonly deliver: { readonly name: string; readonly line: string } | null
   /** May link (the book's `manage`). */
@@ -130,6 +135,7 @@ export function useOrderBook(input: { readonly api: ApiClient; readonly order: B
       : {
           state: 'ready',
           customer: value.customer ? { id: value.customer.id, name: value.customer.name } : null,
+          full: value.customer, // owr-s2-28 step 6: the talk links
           deliver: deliverLineOf(value.customer, value.linkId),
           manage: value.may.manage,
           choices,

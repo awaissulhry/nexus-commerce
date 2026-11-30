@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Banner, Card, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { Banner, Card, KeyValue, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Pill, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -49,18 +49,18 @@ export interface RoleRecordActions {
  * Ready-made roles are read-only; B-W2b-413: a custom role's permissions and money sight are ticked and saved through the review
  * (save-role/), and it is archived or restored from the band. Fetches nothing (RoleRecord.tsx reads the API).
  */
-// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function RoleRecordView({ model, actions, thread, printThread }: { model: RoleRecordModel; actions?: RoleRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function RoleRecordView({ model, actions, thread }: { model: RoleRecordModel; actions?: RoleRecordActions; thread?: ReactNode }) {
   return (
     <AdminMessages>
       <WithMessages namespaces={['admin-security-depth']}>
-        <RoleRecord model={model} actions={actions} thread={thread} printThread={printThread} />
+        <RoleRecord model={model} actions={actions} thread={thread} />
       </WithMessages>
     </AdminMessages>
   )
 }
 
-function RoleRecord({ model, actions, thread, printThread }: { model: RoleRecordModel; actions?: RoleRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function RoleRecord({ model, actions, thread }: { model: RoleRecordModel; actions?: RoleRecordActions; thread?: ReactNode }) {
   const t = useT('admin')
   const td = useT('admin-security-depth')
   const href = (path: string) => adminHref(model.prefix, path)
@@ -102,9 +102,9 @@ function RoleRecord({ model, actions, thread, printThread }: { model: RoleRecord
     ] satisfies Array<{ id: RoleTab; label: string; count?: number | null }>
   ).map((tab) => ({ ...tab, href: `${base}?tab=${tab.id}` }))
   const gap = templateGap(role)
-  // ONE pill: the role's kind (an archived copy says so first); its audience and what it copies travel with the title.
+  // ONE pill: the role's kind (an archived copy says so first). owr-b-22b (B2/B3): its audience and what it copies left the band (no
+  // state flags) for the Permissions tab's facts (RoleFacts).
   const kind = role.archivedAt ? { tone: 'warning' as const, key: 'roles.kind.archived' } : role.system ? { tone: 'neutral' as const, key: 'roles.kind.system' } : { tone: 'info' as const, key: 'roles.kind.custom' }
-  const copyOf = role.system ? t('roles.readyMade') : t('role.copyOf', { key: role.basedOn ? words.name({ key: role.basedOn, name: model.catalogue?.templates.find((template) => template.key === role.basedOn)?.name ?? role.basedOn }) : '—' })
   // Restore is an archived copy's one step (the band's primary); Archive sits in ⋯, held with why in words.
   const archive = model.archive
   const more: MenuItemDef[] =
@@ -116,21 +116,15 @@ function RoleRecord({ model, actions, thread, printThread }: { model: RoleRecord
       <RecordFrame
         {...frame}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Role', id: role.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,
-          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Roles · its name · ONE pill (archived │ system │ custom) · the chips
-          // (audience, what it copies), outlined in their tone · Restore (an archived copy) · ⋯ (Archive, the shell's Print INSIDE it,
-          // Keyboard; R10: the admin's "More actions for <name>").
+          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Roles · its name · ONE pill (archived │ system │ custom) · Restore (an
+          // archived copy) · ⋯ (Archive, the shell's Print INSIDE it, Keyboard; R10: the admin's "More actions for <name>").
+          // owr-b-22b (B2/B3; brief owr-b-22): no other chip — the audience and "Ready-made role │ Custom copy of …" are no state flags;
+          // they are the Permissions tab's facts (RoleFacts: Audience · Based on).
           title: words.name(role),
           status: <Pill tone={kind.tone} className={chipClassOf(kind.tone)}>{t(kind.key)}</Pill>,
-          meta: (
-            <>
-              <Tag className={chipClassOf('neutral')}>{t(`roles.audience.${role.audience}`)}</Tag>
-              <span className="fw-adm-hint">{copyOf}</span>
-            </>
-          ),
           ...(archive && role.archivedAt ? { primary: <ArchiveButtons role={role} held={archive.held} onArchive={actions?.archive?.onArchive} onRestore={actions?.archive?.onRestore} /> } : {}),
           more,
           moreLabel: t('common.moreFor', { name: words.name(role) }),
@@ -163,6 +157,28 @@ function RoleRecord({ model, actions, thread, printThread }: { model: RoleRecord
   )
 }
 
+/**
+ * owr-b-22b (B3; brief owr-b-22, the band diet): the role's audience and what it is based on (the Roles list's own sub-line and Based on
+ * column) — they left the band's chips: here, at the head of the first tab.
+ */
+function RoleFacts({ model }: { model: RoleRecordModel }) {
+  const t = useT('admin')
+  const role = model.role!
+  const words = useRoleWords()
+  const basedOn = role.system ? t('roles.readyMade') : role.basedOn ? words.name({ key: role.basedOn, name: model.catalogue?.templates.find((template) => template.key === role.basedOn)?.name ?? role.basedOn }) : '—'
+  return (
+    <KeyValue
+      dense
+      labelCase="sentence"
+      columns={2}
+      items={[
+        { label: t('roles.audience.label'), value: t(`roles.audience.${role.audience}`) },
+        { label: t('roles.col.basedOn'), value: basedOn },
+      ]}
+    />
+  )
+}
+
 function PermissionsTab({ model, actions }: { model: RoleRecordModel; actions?: RoleRecordActions }) {
   const t = useT('admin')
   const role = model.role!
@@ -173,6 +189,7 @@ function PermissionsTab({ model, actions }: { model: RoleRecordModel; actions?: 
     <div className="fw-adm-stack">
       <Card header={t('role.plain')} headingLevel={2} padded>
         <p className="fw-adm-intro">{words.description(role) ?? t('roles.noDescription')}</p>
+        <RoleFacts model={model} />
         {areas.length > 0 && (
           <ul className="fw-adm-guards">
             {areas.map((row) => (

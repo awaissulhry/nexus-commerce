@@ -44,15 +44,15 @@ const CR_VI_TONE = { NOT_REQUIRED: 'neutral', PENDING: 'warning', PASS: 'success
  * first, the rest behind "N more notices". Reverse: only while its stock is untouched — else held with what used it, in words — with
  * the reason; nothing is deleted.
  */
-export function ReceiptRecordView({ model, actions, thread, printThread, depth }: { model: ReceiptRecordModel; actions?: ReceiptRecordActions; thread?: ReactNode; printThread?: ReactNode; depth?: ReceiptDepthSlot }) {
+export function ReceiptRecordView({ model, actions, thread, depth }: { model: ReceiptRecordModel; actions?: ReceiptRecordActions; thread?: ReactNode; depth?: ReceiptDepthSlot }) {
   return (
     <WithMessages namespaces={['buying', 'lists', 'records', DAILY, 'photo-kit', /* B-W2b-300 */ DEPTH]}>
-      <ReceiptRecord model={model} actions={actions} thread={thread} printThread={printThread} depth={depth} />
+      <ReceiptRecord model={model} actions={actions} thread={thread} depth={depth} />
     </WithMessages>
   )
 }
 
-function ReceiptRecord({ model, actions, thread, printThread, depth }: { model: ReceiptRecordModel; actions?: ReceiptRecordActions; thread?: ReactNode; printThread?: ReactNode; depth?: ReceiptDepthSlot }) {
+function ReceiptRecord({ model, actions, thread, depth }: { model: ReceiptRecordModel; actions?: ReceiptRecordActions; thread?: ReactNode; depth?: ReceiptDepthSlot }) {
   const t = useT('buying')
   const listHref = `${model.prefix}/warehouse/receipts`
   const loaded = model.receipt
@@ -100,10 +100,10 @@ function ReceiptRecord({ model, actions, thread, printThread, depth }: { model: 
       </RecordFrame>
     )
   }
-  return <ReadyReceipt receipt={loaded.value} model={model} actions={actions} thread={thread} printThread={printThread} depth={depth} />
+  return <ReadyReceipt receipt={loaded.value} model={model} actions={actions} thread={thread} depth={depth} />
 }
 
-function ReadyReceipt({ receipt, model, actions, thread, printThread, depth }: { receipt: Receipt; model: ReceiptRecordModel; actions?: ReceiptRecordActions; thread?: ReactNode; printThread?: ReactNode; depth?: ReceiptDepthSlot }) {
+function ReadyReceipt({ receipt, model, actions, thread, depth }: { receipt: Receipt; model: ReceiptRecordModel; actions?: ReceiptRecordActions; thread?: ReactNode; depth?: ReceiptDepthSlot }) {
   const t = useT('buying')
   const td = useT(DAILY)
   const daily = model.daily ?? null
@@ -155,7 +155,6 @@ function ReadyReceipt({ receipt, model, actions, thread, printThread, depth }: {
       personId={model.personId ?? null}
       threadLabel={t('rc.record.dockLabel')}
       thread={thread ?? null}
-      printThread={printThread}
       defaultWidth={isWideReceiptTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
       record={thread ? { type: 'GoodsReceipt', id: receipt.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
       band={{
@@ -166,12 +165,9 @@ function ReadyReceipt({ receipt, model, actions, thread, printThread, depth }: {
         title: <span className="fw-by-title">{receipt.number}</span>,
         ref: [receipt.supplier.name, receipt.purchaseOrder?.number].filter(Boolean).join(' · '),
         status: <Pill tone={RECEIPT_TONE[receipt.status]} className={chipClassOf(RECEIPT_TONE[receipt.status])}>{t(`rcStatus.${receipt.status}`)}</Pill>,
-        meta: (
-          <>
-            {receipt.supplierDdtNumber ? <Tag tone="neutral" className={chipClassOf('neutral')}>{t('rc.ddt', { number: receipt.supplierDdtNumber, date: receipt.supplierDdtDate ? formatDate(dayAt(receipt.supplierDdtDate), place) : '—' })}</Tag> : <Tag tone="warning" className={chipClassOf('warning')}>{t('rc.noDdt')}</Tag>}
-            <span className="fw-by-hint">{[`${receipt.site.code} · ${receipt.site.name}`, receipt.location ? t('rc.record.at', { location: receipt.location.code }) : null, t('rc.record.receivedAt', { time: formatDateTime(receipt.receivedAt, place) })].filter(Boolean).join(' · ')}</span>
-          </>
-        ),
+        // owr-b-22b (B2/B3): ONE status + its state flag — "No supplier DDT" only while the paper is missing. The DDT number, the site ·
+        // place and the time received left the band for the Lines tab's facts (LinesTab, "Supplier DDT" · "Site" · "Received at").
+        meta: receipt.supplierDdtNumber ? undefined : <Tag tone="warning" className={chipClassOf('warning')}>{t('rc.noDdt')}</Tag>,
         more,
         moreLabel: t('record.more'),
         design: true, // owr-b-6a
@@ -230,6 +226,7 @@ function LinesTab({ receipt, model, actions }: { receipt: Receipt; model: Receip
   const t = useT('buying')
   const td = useT(DAILY)
   const locale = useLocale()
+  const place = { locale, timeZone: model.timeZone } // owr-b-22b (B3)
   const columns = useMemo<ColDef<ReceiptLine>[]>(() => {
     const MaterialCell = ({ data }: ICellRendererParams<ReceiptLine>) =>
       data ? (
@@ -295,6 +292,10 @@ function LinesTab({ receipt, model, actions }: { receipt: Receipt; model: Receip
           columns={3}
           labelCase="sentence"
           items={[
+            // owr-b-22b (B3): the receipt's facts that left the band — its supplier DDT (or none), where it came in, when.
+            { label: t('rc.col.ddt'), value: receipt.supplierDdtNumber ? t('rc.ddt', { number: receipt.supplierDdtNumber, date: receipt.supplierDdtDate ? formatDate(dayAt(receipt.supplierDdtDate), place) : '—' }) : t('rc.noDdt') },
+            { label: t('po.col.site'), value: [`${receipt.site.code} · ${receipt.site.name}`, receipt.location ? t('rc.record.at', { location: receipt.location.code }) : null].filter(Boolean).join(' · ') },
+            { label: t('rc.col.receivedAt'), value: formatDateTime(receipt.receivedAt, place) },
             { label: t('rc.summary.quantity'), value: receipt.summary.quantities.map((entry) => `${quantity(entry.baseQuantity, locale)} ${t(`uom.${entry.uom}`)}`).join(' · ') || '—' },
             { label: t('rc.summary.hides'), value: String(receipt.summary.hides) },
             { label: t('rc.summary.lots'), value: t('rc.lotsReleased', { released: receipt.summary.lotsReleased, count: receipt.summary.lots }), hint: receipt.summary.lotsInQuarantine > 0 ? t('rc.summary.waiting', { count: receipt.summary.lotsInQuarantine }) : undefined },

@@ -11,7 +11,7 @@ import { RecordProblem, RecordSkeleton } from '../../../_shared/parts'
 import { bandHeld, isOpenStage, RECORD_TABS, type Say } from '../../model'
 import { NcrStepUp, SeverityTag, StagePill } from '../../parts'
 import { CloseNcrDialog } from '../../view/CloseNcrDialog'
-import { escalateRecordHeld, recordHref, tabHref, type NcrRecordActions, type NcrRecordModel } from '../view-model'
+import { escalateRecordHeld, tabHref, type NcrRecordActions, type NcrRecordModel } from '../view-model'
 import { ContainmentTab } from './ContainmentTab'
 import { CostTab } from './CostTab'
 import { DispositionTab } from './DispositionTab'
@@ -31,7 +31,7 @@ export type { NcrRecordActions, NcrRecordModel } from '../view-model'
  * SCR-145 — the NCR record (design quality.ncr "Record: NCR", a record page; `?tab=problem|containment|disposition|cost|linked`), on
  * RecordFrame (B-TH-266; threads plan O-QA-NCR, the rule of picture 38, the tabs of picture 39): the DESIGN band in the shell's band row
  * (owr-b-6b, D12; prototype ui.js:164-168 bandHTML: ‹ Nonconformances · the number · its title in plain words · ONE pill — its stage —
- * · the chips: severity, where it came from, the site, PPE, the CAPA it is escalated to · ONE main next step — Mark contained, Mark
+ * · at most 2 flags (owr-b-22b: Critical, the containment overdue) · ONE main next step — Mark contained, Mark
  * decided, Close NCR… — held with what is still missing · ⋯ Copy number, Escalate to CAPA…, NCR report (PDF) (a new tab), Keep a
  * version of the report, Close early, Open the PPE register entry, Cancel NCR…, the shell's Print, the Keyboard line; no Live word),
  * and the NCR's ONE thread — internal, notes only (an NCR's thread is never shared) — in the office's chat panel (the page names its
@@ -39,16 +39,16 @@ export type { NcrRecordActions, NcrRecordModel } from '../view-model'
  * Disposition, Cost (the cost grain only; absent otherwise), Linked records. Closing is the closing checklist and an e-signature (the
  * office's fresh code). Every banner is in the ONE notice of the body column.
  */
-// B-TH-266: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function NcrRecordView({ model, actions, thread, printThread }: { model: NcrRecordModel; actions?: NcrRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-266: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function NcrRecordView({ model, actions, thread }: { model: NcrRecordModel; actions?: NcrRecordActions; thread?: ReactNode }) {
   return (
     <NcrRecordMessages>
-      <Body model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Body model={model} actions={actions} thread={thread} />
     </NcrRecordMessages>
   )
 }
 
-function Body({ model, actions, thread, printThread }: { model: NcrRecordModel; actions?: NcrRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Body({ model, actions, thread }: { model: NcrRecordModel; actions?: NcrRecordActions; thread?: ReactNode }) {
   const words = useRecordWords(model.people, model.timeZone)
   const { t, r, say } = words
   const listHref = `${model.prefix}/quality/ncr`
@@ -125,38 +125,18 @@ function Body({ model, actions, thread, printThread }: { model: NcrRecordModel; 
     ...(isOpenStage(ncr.stage) ? [{ id: 'cancel', label: r('band.cancel'), tone: 'danger' as const, disabled: !!cancelHeld, description: cancelHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancelNcr', reason: '', busy: false, notice: null }) }] : []),
   ]
 
-  // owr-b-6b (D12, R4): today's band parts as the design's chips, in today's order, each outlined in its own tone (band-chip.ts); a chip
-  // that is a link today stays a link (never a button); the freshness left the band (W12: only the frame's "Updates paused" notice).
-  const source = (
-    <Tag tone="neutral" className={chipClassOf('neutral')}>
-      {ncr.sourceType && ncr.sourceId ? (
-        <Link className="fw-q-link" href={recordHref(model.prefix, { type: ncr.sourceType, id: ncr.sourceId })}>
-          {r('band.from', { source: t(`recordType.${ncr.sourceType}`) })}
-        </Link>
-      ) : (
-        t(`source.${ncr.source}`)
-      )}
-    </Tag>
-  )
+  // owr-b-6b (D12, R4) → owr-b-22b (B2/B3; brief owr-b-22, the work order model): ONE pill + at most 2 STATE flags, each only while it is
+  // true, outlined in its own tone (band-chip.ts) — a Critical severity (the alarm level, as the list's red tag and its "Critical" view)
+  // and the containment once it is overdue (the list's Due cell: ContainmentDue's red "Overdue"). The other severities, the source, the
+  // site, PPE and the CAPA left the band: the Problem tab says them (ProblemTab.tsx — severity, style + its PPE hint, the CAPA in the
+  // aside; the source and the site added to "What happened").
+  const containmentLate = ncr.stage === 'OPEN' && !!ncr.containmentDueAt && (ncr.containmentOverdue || new Date(ncr.containmentDueAt).getTime() <= new Date(model.now).getTime())
   const meta = (
     <>
-      <SeverityTag severity={ncr.severity} flag />
-      {source}
-      {model.site && (
-        <Tag tone="neutral" className={chipClassOf('neutral')}>
-          {model.site.code}
-        </Tag>
-      )}
-      {ncr.style?.ppe && (
-        <Tag tone="info" className={chipClassOf('info')}>
-          {r('band.ppe')}
-        </Tag>
-      )}
-      {record.capaRecord && (
-        <Tag tone="neutral" className={chipClassOf('neutral')}>
-          <Link className="fw-q-link" href={recordHref(model.prefix, { type: 'Capa', id: record.capaRecord.id, label: record.capaRecord.number })}>
-            {r('band.capa', { number: record.capaRecord.number })}
-          </Link>
+      {ncr.severity === 'CRITICAL' && <SeverityTag severity={ncr.severity} flag />}
+      {containmentLate && (
+        <Tag tone="danger" className={chipClassOf('danger')}>
+          {t('due.overdue')}
         </Tag>
       )}
     </>
@@ -181,7 +161,6 @@ function Body({ model, actions, thread, printThread }: { model: NcrRecordModel; 
         personId={model.personId ?? null}
         threadLabel={r('band.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Nonconformance', id: ncr.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back,

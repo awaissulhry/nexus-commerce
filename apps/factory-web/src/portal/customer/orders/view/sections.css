@@ -76,3 +76,11 @@
 .fw-pord-booklink:hover { text-decoration: underline; }
 .fw-pord-booklink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; border-radius: var(--nds-radius-sm); }
 .fw-pord-bookdeliver { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: normal; overflow-wrap: anywhere; }
+/* owr-s2-28 step 6 (look S2-7; P/v2.css:168 `.fact .k` / `.fact .v`, :824 `.fact .tks`): "For your customer" is its own fact under the grid —
+   its label in plain words (12 px, semibold, muted), the name then the talk links on one line, a pick the row's whole width. */
+.fw-plk-fact { min-width: 0; } /* the section body's own gap (10 px) sets it apart from the grid */
+.fw-plk-fact-k { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
+.fw-plk-fact-v { margin-top: var(--nds-space-2); font-weight: var(--nds-font-weight-semibold); min-width: 0; }
+.fw-plk-fact-v > .fw-pord-bookfact { display: flex; }
+.fw-plk-fact-v > .fw-pord-bookfact.is-pick { align-items: stretch; }
+.fw-pord-bookname { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); min-width: 0; }

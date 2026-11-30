@@ -77,8 +77,10 @@
   min-width: 0;
 }
 .fw-sw-pcl-h > svg { color: var(--nds-text-2); flex: none; } /* `.pcl-h > .ic{width:16px;color:var(--nds-text-2)}` */
-/* `.pcl-h .inp{flex:1 1 180px;min-height:34px;margin-left:auto;max-width:280px}` (the DS field's wrapper is the box) */
-.fw-sw .nds-field.fw-sw-trk { margin-left: auto; flex: 1 1 180px; max-width: 280px; height: 34px; }
+/* `.pcl-h .inp{flex:1 1 180px;min-height:34px;margin-left:auto;max-width:280px}` (the DS field's wrapper is the box).
+   owr-s3-15 (D2): 38 high — v2.css:1359 `.modal .inp{min-height:38px}` (V1-27: ONE height for a field in a window) stands after the
+   parcel head's 34 at the same weight, so the design draws the tracking field 38 high, on a PC and on a phone */
+.fw-sw .nds-field.fw-sw-trk { margin-left: auto; flex: 1 1 180px; max-width: 280px; height: 38px; }
 .fw-sw .nds-field.fw-sw-trk > input { font-family: var(--nds-font-mono); }
 /* each piece and each "Put more" order is the design's row card (v2.css:884 `.reqrow`: 8 10 padding, corner 10, the raised surface,
    a subtle line; :926 `.payrow small` its second line; :936 `.pcl .reqrow > .grow{flex:1 1 120px}`) */
@@ -186,4 +188,73 @@
 /* v2.css:854 `.mfield .inp{min-height:40px}`: the expected arrival and the hold's why are the design's 40-high fields */
 .fw-sw .nds-field.fw-sw-inp {
   height: 40px;
+}
+
+/* ── owr-s3-15 (look re-shoot 3, D1: W2-4, W2-5, R-57b; prototype ship.js:29 shChip, v2.css:70-75 `.chip`) ── */
+/* The head's state chip is the design's chip: 24 high, 12 px / 600, a pill. A state only a shipment has (Draft, Packed, Returned,
+   Cancelled) is `chip line t-<tone>` (rec.js:30 qline; v2.css:73-74): the surface, the tone's line, the words in the tone's text step,
+   a 13 px icon in its solid step — slate, or violet when packed (the head tile's tone). */
+.fw-sw-hchip {
+  display: inline-flex;
+}
+.fw-sw-lchip {
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-height: 24px;
+  padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) var(--nds-space-8);
+  border: 1px solid var(--nds-grid-tone-slate-rule);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface);
+  color: var(--nds-grid-tone-slate-fg);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.fw-sw-lchip > svg {
+  flex: none;
+  color: var(--nds-grid-tone-slate-solid);
+}
+.fw-sw-lchip[data-tone='violet'] {
+  border-color: var(--nds-grid-tone-violet-rule);
+  color: var(--nds-grid-tone-violet-fg);
+}
+.fw-sw-lchip[data-tone='violet'] > svg {
+  color: var(--nds-grid-tone-violet-solid);
+}
+/* A shipment that left wears the order's life chip (ui.js:29 lifeChip; S2's lib/order-cells StateChip draws it, used as it is). Here
+   it stands at the design's size, its icon in the design's round solid mark (v2.css:71-72 `.chip .dotn`: 18 px, the tone's solid step,
+   a white 11 px icon, stroke 2.6) — Shipped emerald, At our warehouse slate. Delivered is the design's solid chip (ui.js:45
+   `chip solid t-emerald`, v2.css:75): no mark, a 13 px icon. Layout and DS tokens only; S2's part keeps its own colours. */
+.fw-sw-hchip > .nds-pill.fw-sheet-st {
+  gap: var(--nds-space-6);
+  min-height: 24px;
+  padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) var(--nds-space-3);
+  font-size: var(--nds-font-size-sm);
+  line-height: 1.2;
+}
+.fw-sw-hchip > .nds-pill.fw-sheet-st > svg {
+  box-sizing: content-box;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  padding: 3.5px;
+  border-radius: var(--nds-radius-round);
+  background: var(--nds-grid-tone-slate-solid);
+  color: var(--nds-white);
+  stroke-width: 2.6;
+}
+.fw-sw-hchip > .nds-pill.fw-sheet-st.is-emerald > svg {
+  background: var(--nds-grid-tone-emerald-solid);
+}
+.fw-sw-hchip > .nds-pill.fw-sheet-st.is-solid {
+  padding-inline-start: var(--nds-space-8);
+}
+.fw-sw-hchip > .nds-pill.fw-sheet-st.is-solid > svg {
+  width: 13px;
+  height: 13px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  stroke-width: 2;
 }
