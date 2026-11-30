@@ -498,18 +498,7 @@
 }
 
 /* ── owb-ss-lm3a (look match): the page head line, the answer line, the tools, the card's leader row, a section, the privacy line ── */
-.fw-fs-pband-t {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-.fw-fs-pband-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* owr-s3-14 (BASE look B-25): the band itself is the record frame's design band (`.fw-rcf-d*`, PageBand); a page's line stays here */
 .fw-fs-pband-meta {
   display: inline-flex;
   flex-wrap: wrap;
@@ -529,12 +518,6 @@
 }
 .fw-fs-pband-link:hover {
   text-decoration: underline;
-}
-.fw-fs-pband-acts {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
 }
 .fw-fs-pband-page {
   margin-bottom: var(--nds-space-4);
@@ -1001,13 +984,6 @@
   color: var(--nds-primary);
 }
 
-/* owr-s3-10c (R-77): the page head's line with its link stays one line while it fits — the DS dense head caps its meta at half the row
-   (`.nds-detailhdr.dense .nds-detailhdr-meta{max-width:50%}`), which broke "Which orders are handled how: Order structures ›" onto a 2nd
-   line at 1440 */
-.nds-detailhdr.fw-fs-pband .nds-detailhdr-meta:has(> .fw-fs-pband-meta > .fw-fs-pband-link) {
-  max-width: none;
-  flex-shrink: 1;
-}
 /* owr-s3-10c (W2-8, W2-9b, R-78c; v2.css:854 `.mfield .inp{min-height:40px}`): the windows' day fields 40 high, as their other fields */
 .nds-datefield.fw-fs-date > .nds-listbox-btn {
   min-height: 40px;
