@@ -1,0 +1,146 @@
+import type { Prisma } from '@nexus/factory-db'
+import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
+import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
+import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { PARTY_SCOPE } from '../../parties/store'
+import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
+import { atWarehouseOf } from '../../shipping/warehouse-leg/portal'
+import { officeContextOf } from './access'
+import type { CustomerWaitKind } from './customer-waits-contract'
+import { ownOrdersOf } from './on-the-order'
+import { whereOf } from './orders'
+import type { Reader } from './store'
+
+/**
+ * owr-s2-9c (S2 web's ask 2026-11-30 07:27; O9 the customer's Portal settings › "Asks that wait for the customer"; prototype rec.js:245 +
+ * waitingOf rec.js:498-527, side 'them') — GET /sales/customers/:partyId/customer-waits (./customer-waits-contract.ts):
+ *
+ * THE WALL. The customer first: it exists and the reader reaches it — orders.view over it (the orders' own scope) or parties.view over
+ * it (the customer page's) — else 404 "Customer not found." (the words an unknown customer gets: a person limited to Brand Beta asking
+ * for Brand Alpha learns nothing). Its orders then as the orders list scopes them (./orders.ts whereOf: orders.view over the order, or
+ * the designer's own orders: on-the-order.ts ownOrdersOf), of THIS customer only (partyId equality, read on the server). Every fact
+ * below is read for those order ids only.
+ *
+ * THE THINGS (office words; never an amount, a price, a worker, a basket number or an office note):
+ *   DESIGN      an OPEN ARTWORK / PROOF approval on the order or one of its lines (the portal sheet's "Design: your yes?")
+ *   ACCEPT      the order's re-acceptance mark (reapprovalNeededAt): the changed order waits for the customer's yes
+ *   LABEL       a shipment of the order at the factory's warehouse that waits for the customer's label (S3's warehouse leg read,
+ *               the portal sheet's SEND_LABEL rule: arrived, not sent on, no label)
+ *   FILE        an OPEN UPLOAD_DOCUMENT task of the portal on the order: the factory asked the customer for a document
+ *   FILE_CHECK  the customer's own ask for a file on the order that the factory answered (ARRIVED): the customer checks it
+ *   DEPOSIT     an OPEN deposit request of the order (the deposit's own: no before-shipping step; the order requires a deposit)
+ *   REST        an OPEN before-shipping request of the order (the rest of the payment)
+ * A read: no command, no event, nothing written.
+ */
+
+/** The orders a customer has open (at most this many, oldest first). */
+export const CUSTOMER_WAITS_ORDERS = 200
+
+/** Not open any more: nothing waits on the customer. */
+const ENDED_STATUSES = ['CLOSED', 'CANCELLED', 'DELIVERED'] as const
+
+type Words = { readonly en: string; readonly it: string }
+
+/** Each thing's office words (en + it); the web may word the kind itself. */
+export const CUSTOMER_WAIT_WORDS: Readonly<Record<Exclude<CustomerWaitKind, 'FILE_CHECK'>, Words>> = Object.freeze({
+  DESIGN: { en: "The design waits for the customer's approval", it: "Il disegno attende l'approvazione del cliente" },
+  ACCEPT: { en: 'The changed order waits for the customer to accept it', it: "L'ordine modificato attende l'accettazione del cliente" },
+  LABEL: { en: 'The shipping label is not sent yet', it: "L'etichetta di spedizione non è ancora arrivata" },
+  FILE: { en: 'The customer sends a file', it: 'Il cliente invia un file' },
+  DEPOSIT: { en: 'The deposit is open', it: "L'acconto è aperto" },
+  REST: { en: 'The rest of the payment is open', it: 'Il saldo è aperto' },
+})
+
+/** FILE_CHECK names the file the customer asked for (its own words). */
+export const fileCheckWords = (what: string): Words => ({ en: `The customer checks our file: ${what}`, it: `Il cliente controlla il nostro file: ${what}` })
+
+export interface CustomerWaitThing {
+  readonly kind: CustomerWaitKind
+  readonly words: Words
+}
+
+export interface CustomerWaitsAnswer {
+  readonly partyId: string
+  readonly orders: { readonly orderId: string; readonly number: string; readonly things: CustomerWaitThing[] }[]
+}
+
+/** GET /sales/customers/:partyId/customer-waits (see the file's head). */
+export async function customerWaits(caller: CommandCaller, partyId: string): Promise<CustomerWaitsAnswer> {
+  const context = officeContextOf(caller)
+  const actor = actorOf(context)
+  if (!isUuid(partyId)) throw new NotFoundError('Customer not found.')
+  return caller.withClient(async (db) => {
+    const reached = await db.party.findFirst({
+      where: { AND: [{ id: partyId }, { OR: [scopeWhere(actor, ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput] }] },
+      select: { id: true },
+    })
+    if (!reached) throw new NotFoundError('Customer not found.')
+    const orders = await db.salesOrder.findMany({
+      where: { AND: [whereOf(context, { partyId }, businessDate(serverClock.now()), await ownOrdersOf(db, context)), { partyId }, { status: { notIn: [...ENDED_STATUSES] } }] },
+      select: { id: true, number: true, partyId: true, depositRequired: true, reapprovalNeededAt: true },
+      orderBy: [{ orderDate: 'asc' }, { number: 'asc' }, { id: 'asc' }],
+      take: CUSTOMER_WAITS_ORDERS,
+    })
+    const things = await waitsOf(db, partyId, orders)
+    return { partyId, orders: orders.flatMap((order) => ((things.get(order.id) ?? []).length > 0 ? [{ orderId: order.id, number: order.number, things: things.get(order.id)! }] : [])) }
+  })
+}
+
+/** The things that wait on the customer, per order (the order ids are the reader's own, of this customer). */
+export async function waitsOf(db: Reader, partyId: string, orders: readonly { readonly id: string; readonly depositRequired: boolean; readonly reapprovalNeededAt: Date | null }[]): Promise<Map<string, CustomerWaitThing[]>> {
+  const out = new Map<string, CustomerWaitThing[]>(orders.map((order) => [order.id, []]))
+  if (orders.length === 0) return out
+  const orderIds = orders.map((order) => order.id)
+  const add = (orderId: string | null | undefined, kind: CustomerWaitKind, words: Words) => {
+    if (orderId && out.has(orderId)) out.get(orderId)!.push({ kind, words })
+  }
+  // DESIGN: on the order or one of its lines (ONE thing per order).
+  const lines = await db.salesOrderLine.findMany({ where: { orderId: { in: orderIds } }, select: { id: true, orderId: true } })
+  const orderOfLine = new Map(lines.map((line) => [line.id, line.orderId]))
+  const designs = await db.approvalRequest.findMany({
+    where: { partyId, status: 'OPEN', kind: { in: [...DESIGN_APPROVAL_KINDS] }, OR: [{ recordType: 'SalesOrder', recordId: { in: orderIds } }, ...(lines.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }] : [])] },
+    select: { recordType: true, recordId: true },
+  })
+  const designed = new Set(designs.map((row) => (row.recordType === 'SalesOrder' ? row.recordId : orderOfLine.get(row.recordId))))
+  for (const order of orders) {
+    if (designed.has(order.id)) add(order.id, 'DESIGN', CUSTOMER_WAIT_WORDS.DESIGN)
+    // ACCEPT: the order's own re-acceptance mark.
+    if (order.reapprovalNeededAt !== null) add(order.id, 'ACCEPT', CUSTOMER_WAIT_WORDS.ACCEPT)
+  }
+  // LABEL: a shipment of the order (made for it or carrying its garments; this customer's) at our warehouse, waiting for its label.
+  for (const order of orders) {
+    const shipments = await db.shipment.findMany({ where: { AND: [shipmentsOfOrderWhere(order.id), { partyId }] }, select: { id: true } })
+    if (shipments.length === 0) continue
+    const legs = await atWarehouseOf(db, { partyId, shipmentIds: shipments.map((row) => row.id) })
+    if ([...legs.values()].some((leg) => leg.since !== null && !leg.sentOn && !leg.labelSent)) add(order.id, 'LABEL', CUSTOMER_WAIT_WORDS.LABEL)
+  }
+  // FILE: the factory's open asks to the customer for a document (one thing each).
+  for (const task of await db.partnerTask.findMany({ where: { partyId, recordType: 'SalesOrder', recordId: { in: orderIds }, kind: 'UPLOAD_DOCUMENT', status: 'OPEN' }, select: { recordId: true }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }] })) {
+    add(task.recordId, 'FILE', CUSTOMER_WAIT_WORDS.FILE)
+  }
+  // FILE_CHECK: the customer's own asks the factory answered and the customer has not accepted nor asked again (ARRIVED).
+  for (const ask of await db.customerFileAsk.findMany({ where: { partyId, recordType: 'SalesOrder', recordId: { in: orderIds }, answeredAt: { not: null }, acceptedAt: null, askedAgainAt: null, withdrawnAt: null }, select: { recordId: true, what: true }, orderBy: [{ answeredAt: 'asc' }, { id: 'asc' }] })) {
+    add(ask.recordId, 'FILE_CHECK', fileCheckWords(ask.what))
+  }
+  // DEPOSIT / REST: an open payment request of the order — its state only, never its amount.
+  const required = new Set(orders.filter((order) => order.depositRequired).map((order) => order.id))
+  for (const request of await db.depositRequest.findMany({ where: { partyId, orderId: { in: orderIds }, status: 'OPEN' }, select: { orderId: true, milestones: { select: { kind: true } } }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }] })) {
+    const rest = request.milestones.some((milestone) => milestone.kind === 'BEFORE_SHIPPING')
+    if (rest) add(request.orderId, 'REST', CUSTOMER_WAIT_WORDS.REST)
+    else if (request.orderId && required.has(request.orderId)) add(request.orderId, 'DEPOSIT', CUSTOMER_WAIT_WORDS.DEPOSIT)
+  }
+  // Each kind once per order but FILE and FILE_CHECK (one per ask), in the design's order.
+  const ORDER: readonly CustomerWaitKind[] = ['DESIGN', 'ACCEPT', 'LABEL', 'FILE', 'FILE_CHECK', 'DEPOSIT', 'REST']
+  for (const [orderId, list] of out) {
+    const once = list.filter((thing, index) => thing.kind === 'FILE' || thing.kind === 'FILE_CHECK' || list.findIndex((other) => other.kind === thing.kind) === index)
+    out.set(orderId, once.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)))
+  }
+  return out
+}

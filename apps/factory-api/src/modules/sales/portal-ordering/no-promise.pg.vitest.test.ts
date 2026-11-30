@@ -100,7 +100,9 @@ describe('no answer-time promise on the catalogue door (B-TH-041)', { timeout: S
     expect(added.request.notice).toEqual(REQUEST_NOTICE)
     const sent = await ok(buyer, 'POST', `${url}/send`, { version: added.request.version })
     expect(sent.sent.confirmBy).toBeNull()
-    expect(sent.sent.words.en).toContain(`your PO PO-T-041, our request ${sent.request.number}`)
+    // owr-s2-9c (the portal series wall; pin moved from "our request RQ-…"): the words name the customer's own PO, never the office's number.
+    expect(sent.sent.words.en).toBe('Order request sent — your PO PO-T-041. We confirm price, quantities and date with you.')
+    expect(JSON.stringify(sent)).not.toMatch(/\bRQ-\d/)
     for (const words of [sent.sent.words.en, sent.sent.words.it, sent.request.notice.en, sent.request.notice.it]) expect(words).not.toMatch(PROMISE)
     // The office's own reminder of a request that waits stays (Today's source of portal order requests).
     expect(Object.keys(SOURCES)).toContain('PORTAL_ORDER_REQUEST')

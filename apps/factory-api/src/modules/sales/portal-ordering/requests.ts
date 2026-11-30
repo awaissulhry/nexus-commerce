@@ -218,6 +218,12 @@ export interface SourceFacts {
  */
 export const ownNumberWords = (customerSeq: number | null, customerRef: string | null): string => customerNumberOf('ORDER', customerSeq)?.words.en ?? customerRef ?? ''
 
+/**
+ * owr-s2-9c (the portal series wall; owr-s2-9b finding): a request's own number as the reader's door reads it — the office its RQ- series,
+ * the portal NONE (a request has no customer number of its own: D7 "Your order" until Confirm, then the order's own words).
+ */
+export const requestNumberFor = (door: DraftWriter['door'], row: { readonly number: string | null }): string | null => (door === 'portal' ? null : row.number)
+
 /** owr-s2-9b (the portal series wall): an order's number as the reader's door reads it — the portal the customer's own words, the office its series. */
 const orderNumberFor = (door: DraftWriter['door'], order: { readonly number: string; readonly customerSeq: number | null; readonly customerRef: string | null }): string =>
   door === 'portal' ? ownNumberWords(order.customerSeq, order.customerRef) : order.number
@@ -399,7 +405,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   return {
     request: {
       id: row.id,
-      number: row.number,
+      // owr-s2-9c (the portal series wall): the office's RQ- number in the office door only; the portal reads none (D7: "Your order"
+      // until Confirm; the order it became is named by the customer's own number words in `salesOrder`).
+      number: requestNumberFor(writer.door, row),
       status: row.status as RequestStatus,
       words: REQUEST_STATUS_WORDS[row.status as RequestStatus],
       source: row.source as RequestSource,
@@ -552,7 +560,7 @@ export async function listRequests(writer: DraftWriter, query: { readonly status
       const totals = draftTotals(own.map((line) => ({ sizes: sizesOf(line), unitPriceShown: priceOrNull(line.unitPriceShown), pieces: piecesOfLine(line, people) /* B-CP-075 */ })), writer.seesPrices)
       return {
         id: row.id,
-        number: row.number,
+        number: requestNumberFor(writer.door, row), // owr-s2-9c (the portal series wall)
         status: row.status as RequestStatus,
         words: REQUEST_STATUS_WORDS[row.status as RequestStatus],
         source: row.source as RequestSource,
@@ -1230,7 +1238,7 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
   const row = await ownDraft(writer, requestId)
   if (row.version !== version) throw await staleDraftError(writer, row.id) // B-CP-075: names who changed it
   const p = portalOf(app)
-  const outcome = await p.auth.command(p.auth.contextFor(request, session.tenantId, session.userId), { name: 'portalOrdering.send', idempotencyKey, input: { requestId, version, sessionId: session.id } }, async (tools) => {
+  await p.auth.command(p.auth.contextFor(request, session.tenantId, session.userId), { name: 'portalOrdering.send', idempotencyKey, input: { requestId, version, sessionId: session.id } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockRequest(tx, requestId, version)
     if (current.partyId !== session.partyId || current.companyId !== session.company.id) throw new NotFoundError('Order request not found.')
@@ -1250,21 +1258,25 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
     return { number }
   })
   const sent = await ownRequest(writer, requestId)
-  const { number } = outcome.result
   const po = sent.customerRef
   return {
     ...(await requestView(writer, sent)),
     sent: {
-      number,
+      // owr-s2-9c (the portal series wall): the portal reads no RQ- series (it was `outcome.result.number`): '' — a string still, so an
+      // older reader parses it; the words name the customer's own PO only.
+      number: '',
       // B-TH-041: no promise of when we confirm.
       confirmBy: null,
-      words: {
-        it: `Richiesta d'ordine inviata${po ? ` — il vostro ordine ${po}` : ''}, la nostra richiesta ${number}. Vi confermiamo prezzo, quantità e data.`,
-        en: `Order request sent${po ? ` — your PO ${po}` : ''}, our request ${number}. We confirm price, quantities and date with you.`,
-      },
+      words: sentWords(po),
     },
   }
 }
+
+/** owr-s2-9c: the send's words in the portal — the customer's own PO, never the office's request number. */
+export const sentWords = (po: string | null): { readonly it: string; readonly en: string } => ({
+  it: `Richiesta d'ordine inviata${po ? ` — il vostro ordine ${po}` : ''}. Vi confermiamo prezzo, quantità e data.`,
+  en: `Order request sent${po ? ` — your PO ${po}` : ''}. We confirm price, quantities and date with you.`,
+})
 
 export async function withdrawRequest(app: FastifyInstance, request: FastifyRequest, requestId: string, version: number, idempotencyKey?: string) {
   const writer = portalWriter(app, request) // od-s s.2

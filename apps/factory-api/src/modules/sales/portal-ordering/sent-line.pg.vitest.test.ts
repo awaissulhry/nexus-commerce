@@ -113,7 +113,10 @@ async function sentOrder(subject: string): Promise<Json> {
   const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject }, 201)
   const url = `/portal/order-requests/${made.request.id}`
   const added = await ok(browsers.buyer, 'POST', `${url}/lines`, { version: made.request.version, lines: [{ styleId: jkt02, colourwayId: blk02, sizes: [{ size: '50', quantity: 2 }] }] })
-  return (await ok(browsers.buyer, 'POST', `${url}/send`, { version: added.request.version })).request
+  const sent = (await ok(browsers.buyer, 'POST', `${url}/send`, { version: added.request.version })).request
+  // owr-s2-9c (the portal series wall; pin moved from the portal's `number`): the portal reads no RQ- number; the office's is the row's.
+  expect(sent.number).toBeNull()
+  return { ...sent, number: (await one<{ number: string }>('SELECT number FROM "PortalOrderRequest" WHERE id = $1', [sent.id])).number }
 }
 const EXTRA = { description: 'Made-up extra rain jacket', quantity: 2 }
 
