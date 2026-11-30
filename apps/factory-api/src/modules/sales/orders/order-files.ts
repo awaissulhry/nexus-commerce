@@ -769,6 +769,13 @@ export const orderFileView = output({
   priced: notMoney(z.boolean()),
   audiences: z.array(z.enum(TRUE_AUDIENCES)),
   // ---- end B-OF-001
+  /**
+   * owr-s2-9c (web B's ask 2026-11-30 08:15, M-59; the design's "Versions" rows "Version 2 · 26/11"): on each of the order's OWN files
+   * (the order's and its lines': the ORDER and LINES groups) the earlier versions of its document — the same series, on the same record,
+   * not deleted, a lower version number — newest first: the number, the name it had, when it was added. [] : none (the first version,
+   * or a file of another group: absent there). The reader opens an earlier version through the files' own versions route.
+   */
+  earlier: z.array(output({ versionNo: z.number().int(), name: z.string(), at: instant() })).optional(),
 })
 
 export const orderFilesContract = defineContract({
@@ -813,6 +820,22 @@ export const orderFilesContract = defineContract({
        * (withdrawn ones left out) — customer-file-asks/contract.ts officeFileAskView; `may.answer` = "Upload for this ask…".
        */
       fromCustomer: z.array(officeFileAskView).optional(),
+      /**
+       * owr-s2-9c (web B's ask 2026-11-30 08:15, M-62 "Where it belongs: Quality · Shipments"): where "Add a file" may land a file
+       * besides the order and its lines — the final inspections of the order's live work orders (quality.inspections.view) and its
+       * shipments (shipping.view), each only when the reader may upload there (files.upload over the record's company and this order's
+       * customer, and the record reached: the files' own record rule). `label`: the office's own number. The upload is the generic
+       * POST /files { recordType: 'Inspection' | 'Shipment', recordId: id, companyId: label's company … } (B-OF-014: an office person
+       * adds a file only to a record it reaches). [] : nowhere of that kind.
+       */
+      places: output({ inspections: z.array(output({ id: id(), label: z.string(), companyId: id().nullable() })), shipments: z.array(output({ id: id(), label: z.string(), companyId: id().nullable() })) }).optional(),
+      /**
+       * owr-s2-9c (web B's ask 2026-11-30 08:15, the design's "Floor" chip in "Who can see it"): the floor site of the order — the site of
+       * its live work orders (not cancelled, not a repair) when they all share ONE site; null: no work order yet, or work orders on
+       * more than one site (the web offers no Floor chip). With FLOOR in a file's visibility, POST /files and PATCH …/visibility take it
+       * as `floorSiteId` (files.manage over that site, as every share).
+       */
+      floorSiteId: id().nullable().optional(),
     }),
   },
 })
