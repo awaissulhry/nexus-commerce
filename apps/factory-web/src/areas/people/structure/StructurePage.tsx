@@ -58,6 +58,7 @@ import {
   moveChoicesOf,
   moveTargetsOf,
   newUnitDraftOf,
+  newUnitParentOf,
   openOrdersOf,
   personBodyOf,
   personDraftOf,
@@ -114,7 +115,7 @@ import { UnitProfileView } from './view/UnitProfileView'
  */
 export function StructurePage() {
   return (
-    <WithMessages namespaces={[STRUCTURE_NS, BOARD_NS]}>
+    <WithMessages namespaces={[STRUCTURE_NS, BOARD_NS, /* owr-s3-15: the section kit's ⓘ is named in the `orders` words ("About …") */ 'orders']}>
       <StructureContainer />
     </WithMessages>
   )
@@ -246,7 +247,8 @@ function StructureContainer() {
     (parentId: string | null, takesOrders = false) => {
       const parent = parentId ? tree?.byId.get(parentId)?.unit : null
       const siteId = parent?.siteId ?? scope.siteId ?? tree?.roots[0]?.unit.siteId ?? scope.sites[0]?.id ?? ''
-      setUnitWin({ draft: newUnitDraftOf({ siteId, parentId: parent && !parent.takesOrders ? parent.id : (tree?.roots[0]?.unit.id ?? null), takesOrders, count: tree?.order.length ?? 0, kindWord: t('kind.GROUP') }), record: null, busy: false, problem: null })
+      // owr-s3-15 (org.js:184 oeInit): under the unit asked for, else the first unit at the top that is no team; none: the top
+      setUnitWin({ draft: newUnitDraftOf({ siteId, parentId: newUnitParentOf(tree, parentId), takesOrders, count: tree?.order.length ?? 0, kindWord: t('kind.GROUP') }), record: null, busy: false, problem: null })
       readCustomers()
     },
     [tree, scope.siteId, scope.sites, readCustomers, t],

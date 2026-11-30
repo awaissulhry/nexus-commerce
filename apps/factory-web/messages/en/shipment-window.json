@@ -3,9 +3,6 @@
   "busy": "Working on it…",
   "readFailed": "The shipment could not be read",
   "retry": "Try again",
-  "chip": {
-    "atWarehouse": "At our warehouse"
-  },
   "sub": {
     "pieces_one": "{count} piece",
     "pieces_other": "{count} pieces",

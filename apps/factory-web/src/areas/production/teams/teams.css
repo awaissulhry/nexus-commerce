@@ -283,9 +283,11 @@
   border-radius: var(--nds-radius-md);
   background: var(--nds-surface);
 }
+/* owr-s3-15 (D12; v2.css:1115 `.tm-row.boss{border-color:var(--nds-primary);background:var(--nds-primary-soft)}`): the team in charge
+   wears the primary's line and soft ground — with one team too */
 .fw-tm-row.is-boss {
-  border-color: var(--nds-border-strong);
-  background: var(--nds-surface-raised);
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
 }
 .fw-tm-row-t {
   display: flex;
@@ -337,6 +339,25 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--nds-space-4);
+}
+/* owr-s3-15 (D12; teams.js:84 `flag t-emerald` + check; v2.css:77-78 `.flag{…gap:4px;padding:1px 8px;border-radius:999px;font-size:
+   11.5px;font-weight:700;background:var(--t-bg);color:var(--t-fg);border:1px solid var(--t-rule)…} .flag .ic{width:12px;height:12px}`):
+   "worked for this customer" — the emerald flag with its check */
+.fw-tm-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  padding: 1px var(--nds-space-8);
+  border: 1px solid var(--nds-grid-tone-emerald-rule);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-grid-tone-emerald-bg);
+  color: var(--nds-grid-tone-emerald-fg);
+  font-size: var(--nds-font-size-xs-plus);
+  font-weight: var(--nds-font-weight-bold);
+  white-space: nowrap;
+}
+.fw-tm-flag > svg {
+  flex: none;
 }
 .fw-tm-sum {
   display: flex;
@@ -399,6 +420,48 @@
   gap: var(--nds-space-4);
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-medium);
+}
+/* owr-s3-15 (D12, D13; v2.css:1075 `.fld{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:var(--nds-text-2)}`): a field's
+   label in the windows of Teams — 12.5 px, semibold, the second text colour. On the words only: the field and the day picker under
+   them keep their own type */
+.fw-tm-field > span:first-child {
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-2);
+}
+/* owr-s3-15 (D12, D13; q-office.css:60-61 `.modal .fld .inp{min-height:40px}`, on a phone `{min-height:44px}`: ONE field height in the
+   windows of Teams, a finger's height on a phone): the Why fields and the loan's last day */
+.nds-field.fw-tm-inp {
+  height: 40px;
+}
+.nds-datefield.fw-tm-date > .nds-listbox-btn {
+  min-height: 40px;
+}
+/* owr-s3-15 (D12; q-office.css:56 `.qo-tmoff{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;
+   padding-top:10px;border-top:1px solid var(--nds-border-subtle)}`; base.css:136 `.btn.sm{min-height:30px…}`, on a phone
+   q-office.css:61 `.tmmodal .mbody .btn.sm{min-height:40px}`): the window's last line and "Take every team out" */
+.fw-tm-off {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  padding-top: var(--nds-space-10);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-tm-off .fw-tm-off-act.nds-btn {
+  height: 30px;
+}
+@media (max-width: 719px) {
+  .nds-field.fw-tm-inp {
+    height: 44px;
+  }
+  .nds-datefield.fw-tm-date > .nds-listbox-btn {
+    min-height: 44px;
+  }
+  .fw-tm-off .fw-tm-off-act.nds-btn {
+    height: 40px;
+  }
 }
 
 /* ── "Lend {name}" ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */

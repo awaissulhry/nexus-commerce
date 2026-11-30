@@ -8,6 +8,7 @@ import {
   candidatesOf,
   giveDraftOf,
   giveHeldOf,
+  mayTakeAllOut,
   openDraftOf,
   problemKeyOf,
   putBodyOf,
@@ -17,6 +18,8 @@ import {
   setMode,
   setShare,
   shareEvenly,
+  takeAllOutHeldOf,
+  withNoTeam,
   withWhy,
   type GiveDraft,
 } from './model'
@@ -27,6 +30,7 @@ import type { GiveWindowActions, GiveWindowModel } from './view/GiveTeamsWindow'
  * reads the order's teams (GET …/teams) and, when the page has none, the board of the site (the teams to add, their load and marks),
  * keeps the draft (model.ts), and saves it with ONE PUT at the version it read. A 409 reads the order again (the window says someone
  * changed it). Done → `onSaved(answer)` and the window closes.
+ * owr-s3-15 (D12; prototype teams.js:144 tmClear): "Take every team out" is the SAME PUT with no row (the why when typed).
  */
 
 interface GiveState {
@@ -99,22 +103,36 @@ export function useGiveWindow(api: ApiClient | null, options: GiveOptions = {}):
 
   const change = useCallback((next: (draft: GiveDraft) => GiveDraft) => setState((current) => (current.draft && !current.busy ? { ...current, draft: next(current.draft), saveProblem: null } : current)), [])
 
+  // ONE PUT at the version read: the draft as it stands (Save), or with no team at all ("Take every team out").
+  const put = useCallback(
+    (orderId: string, draft: GiveDraft) => {
+      if (!api) return
+      setState((now) => ({ ...now, busy: true, saveProblem: null }))
+      putOrderTeams(api, orderId, putBodyOf(draft))
+        .then((answer) => {
+          setState(CLOSED)
+          latest.current.onSaved?.(answer)
+        })
+        .catch((error: unknown) => {
+          const problem = problemKeyOf(error, true)
+          if (problem === 'error.conflict') load(orderId, problem)
+          else setState((now) => ({ ...now, busy: false, saveProblem: problem }))
+        })
+    },
+    [api, load],
+  )
+
   const save = useCallback(() => {
     const current = state
-    if (!api || !current.draft || !current.orderId || current.busy || giveHeldOf(current.draft)) return
-    const orderId = current.orderId
-    setState((now) => ({ ...now, busy: true, saveProblem: null }))
-    putOrderTeams(api, orderId, putBodyOf(current.draft))
-      .then((answer) => {
-        setState(CLOSED)
-        latest.current.onSaved?.(answer)
-      })
-      .catch((error: unknown) => {
-        const problem = problemKeyOf(error, true)
-        if (problem === 'error.conflict') load(orderId, problem)
-        else setState((now) => ({ ...now, busy: false, saveProblem: problem }))
-      })
-  }, [api, state, load])
+    if (!current.draft || !current.orderId || current.busy || giveHeldOf(current.draft)) return
+    put(current.orderId, current.draft)
+  }, [state, put])
+
+  const clear = useCallback(() => {
+    const current = state
+    if (!current.draft || !current.orderId || current.busy || !mayTakeAllOut(current.draft) || takeAllOutHeldOf(current.draft)) return
+    put(current.orderId, withNoTeam(current.draft))
+  }, [state, put])
 
   const board = options.board ?? state.board
   const model = useMemo<GiveWindowModel>(
@@ -147,8 +165,9 @@ export function useGiveWindow(api: ApiClient | null, options: GiveOptions = {}):
       onWhy: (text) => change((draft) => withWhy(draft, text)),
       onQuery: (text) => setState((current) => ({ ...current, query: text })),
       onSave: save,
+      onTakeAllOut: clear,
     }),
-    [change, load, save, state.orderId],
+    [change, clear, load, save, state.orderId],
   )
 
   return { open, model, actions }

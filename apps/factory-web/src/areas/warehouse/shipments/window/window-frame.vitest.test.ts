@@ -59,8 +59,9 @@ const draw = (model: ShipmentWindowModel, locale: 'en' | 'it' = 'en') => {
   return { html, handed, head, actions, body, foot, buttons }
 }
 
-const delivered: ShipmentWindowModel = { ...caseOf('draft-two-orders'), head: { tone: 'emerald', icon: 'delivered' }, chip: { words: 'Delivered', tone: 'success' }, may: { edit: false, open: false, track: false }, more: [], drafts: [], foot: { act: null, more: null, planner: false } }
-const cancelled: ShipmentWindowModel = { ...delivered, head: { tone: 'slate', icon: 'cancelled' }, chip: { words: 'Cancelled', tone: 'neutral' } }
+const delivered: ShipmentWindowModel = { ...caseOf('draft-two-orders'), head: { tone: 'emerald', icon: 'delivered' }, chip: { life: 'DELIVERED' }, may: { edit: false, open: false, track: false }, more: [], drafts: [], foot: { act: null, more: null, planner: false } }
+const cancelled: ShipmentWindowModel = { ...delivered, head: { tone: 'slate', icon: 'cancelled' }, chip: { words: 'Cancelled' } }
+const atWarehouse: ShipmentWindowModel = { ...delivered, head: { tone: 'slate', icon: 'warehouse' }, chip: { life: 'AT_OUR_WAREHOUSE' } }
 
 describe('owr-s3-13 — 760 wide and the state chip in the head (owr-b-18 18.1, 18.2; ship.js:181)', () => {
   it('the window names the design\'s 760 (`fw-win-w760` after its own class), no DS size of its own', () => {
@@ -77,7 +78,9 @@ describe('owr-s3-13 — 760 wide and the state chip in the head (owr-b-18 18.1, 
       expect(actions).toContain('<svg')
       expect(textOf(actions ?? '')).toBe(words)
       expect(head.indexOf('nds-modal-hl')).toBeLessThan(head.indexOf('nds-modal-h-actions'))
-      expect(body).not.toContain('fw-sw-chip')
+      // owr-s3-15: the old body chip is the CLASS `fw-sw-chip` — said as a class, so the body's own `fw-sw-chips` rows (Where it goes,
+      // Carrier) do not count as one (the plain text search could never pass on a read shipment)
+      expect(body).not.toMatch(/fw-sw-chip(?![\w-])/)
       expect(body).not.toContain('fw-wsh-chip')
     }
     expect(textOf(draw(delivered).actions ?? '')).toBe('Delivered')
@@ -86,6 +89,56 @@ describe('owr-s3-13 — 760 wide and the state chip in the head (owr-b-18 18.1, 
 
   it('while it reads there is no chip yet (no head actions)', () => {
     expect(draw(caseOf('reading')).actions).toBeNull()
+  })
+})
+
+// ---- owr-s3-15 (look re-shoot 3, D1 + D2; prototype ship.js:29 shChip, rec.js:30 qline, ui.js:29 lifeChip, v2.css:70-75, :1359) ----
+describe('owr-s3-15 — the head chip wears the design\'s face', () => {
+  const view = readFileSync(new URL('./view/ShipmentWindowView.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('./window.css', import.meta.url), 'utf8')
+
+  it('Draft, Packed, Cancelled: the line chip in the head tile\'s tone (slate / violet) with a 13 px icon — no filled tag', () => {
+    const draft = draw(caseOf('draft-two-orders')).actions ?? ''
+    expect(draft).toContain('class="fw-sw-hchip fw-sw-lchip" data-tone="slate"')
+    expect(draft).toContain('width="13"')
+    expect(draft).not.toContain('nds-tag')
+    expect(draft).not.toContain('nds-pill')
+    expect(draw(caseOf('packed')).actions).toContain('class="fw-sw-hchip fw-sw-lchip" data-tone="violet"')
+    expect(draw(cancelled).actions).toContain('class="fw-sw-hchip fw-sw-lchip" data-tone="slate"')
+  })
+
+  it('Shipped, At our warehouse, Delivered: the order\'s life chip (the shared part, used as it is), in both languages', () => {
+    const shipped = draw(caseOf('to-our-warehouse')).actions ?? ''
+    expect(shipped).toContain('<span class="fw-sw-hchip"><span class="nds-pill success fw-sheet-st is-emerald" data-life="SHIPPED">')
+    expect(shipped).not.toContain('fw-sw-lchip')
+    expect(draw(delivered).actions).toContain('data-life="DELIVERED"')
+    expect(draw(delivered).actions).toContain('is-solid')
+    expect(draw(atWarehouse).actions).toContain('data-life="AT_OUR_WAREHOUSE"')
+    expect(textOf(draw(atWarehouse).actions ?? '')).toBe('At our warehouse')
+    expect(textOf(draw(atWarehouse, 'it').actions ?? '')).toBe('Nel nostro magazzino')
+    expect(view).toContain('<StateChip life={model.chip.life} />')
+    expect(view).toContain("import { StateChip } from '../../../../../lib/order-cells/view/StateChip'")
+    expect(view).not.toContain('model.chip.tone')
+  })
+
+  it('v2.css:70-74 the chip: 24 high, 12 px / 600, a pill; the line chip = the surface, the tone\'s line, words and icon', () => {
+    expect(css).toMatch(/\.fw-sw-lchip \{[^}]*min-height: 24px;[^}]*border: 1px solid var\(--nds-grid-tone-slate-rule\);[^}]*border-radius: var\(--nds-radius-pill\);[^}]*background: var\(--nds-surface\);[^}]*color: var\(--nds-grid-tone-slate-fg\);[^}]*font-size: var\(--nds-font-size-sm\);[^}]*font-weight: var\(--nds-font-weight-semibold\);/)
+    expect(css).toMatch(/\.fw-sw-lchip > svg \{[^}]*color: var\(--nds-grid-tone-slate-solid\);/)
+    expect(css).toMatch(/\.fw-sw-lchip\[data-tone='violet'\] \{\s*border-color: var\(--nds-grid-tone-violet-rule\);\s*color: var\(--nds-grid-tone-violet-fg\);/)
+    expect(css).toMatch(/\.fw-sw-lchip\[data-tone='violet'\] > svg \{\s*color: var\(--nds-grid-tone-violet-solid\);/)
+  })
+
+  it('v2.css:71-72 the life chip at the design\'s size, its icon in the round solid mark (18 px, a white 11 px icon); Delivered solid, no mark', () => {
+    expect(css).toMatch(/\.fw-sw-hchip > \.nds-pill\.fw-sheet-st \{[^}]*min-height: 24px;[^}]*font-size: var\(--nds-font-size-sm\);/)
+    expect(css).toMatch(/\.fw-sw-hchip > \.nds-pill\.fw-sheet-st > svg \{[^}]*box-sizing: content-box;[^}]*width: 11px;\s*height: 11px;\s*padding: 3\.5px;\s*border-radius: var\(--nds-radius-round\);\s*background: var\(--nds-grid-tone-slate-solid\);\s*color: var\(--nds-white\);/)
+    expect(css).toMatch(/\.fw-sw-hchip > \.nds-pill\.fw-sheet-st\.is-emerald > svg \{\s*background: var\(--nds-grid-tone-emerald-solid\);/)
+    expect(css).toMatch(/\.fw-sw-hchip > \.nds-pill\.fw-sheet-st\.is-solid > svg \{[^}]*width: 13px;[^}]*background: none;/)
+    // DS tokens only: no raw colour in the window's stylesheet
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/)
+  })
+
+  it('D2 — v2.css:1359 `.modal .inp{min-height:38px}`: the tracking field is 38 high, at most 280 wide', () => {
+    expect(css).toMatch(/\.fw-sw \.nds-field\.fw-sw-trk \{[^}]*max-width: 280px;\s*height: 38px;/)
   })
 })
 

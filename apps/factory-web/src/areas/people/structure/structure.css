@@ -386,12 +386,14 @@
   gap: var(--nds-space-10);
   min-width: 0;
 }
+/* owr-s3-15 (D11; v2.css:1122 `.oeh{font-size:11.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--nds-text-2)}`):
+   the windows' column headings — Who it is · How it works · Your own facts */
 .fw-fs-h3 {
   margin: 0;
-  font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-semibold);
+  font-size: var(--nds-font-size-xs-plus);
+  font-weight: var(--nds-font-weight-extrabold);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   color: var(--nds-text-2);
 }
 .fw-fs-who {
@@ -878,10 +880,18 @@
   flex: none;
   color: var(--nds-text-2);
 }
+/* owr-s3-15 (D9; v2.css:1102 `.oe-top{display:flex;gap:14px;align-items:flex-start}`, org.js:214 its fields in a grid 8 px apart): the
+   72 px picture at the top left, BOTH fields beside it — the name, then the kind of a unit or the role of a person */
 .fw-fs-who {
   display: flex;
-  align-items: center;
-  gap: var(--nds-space-12);
+  align-items: flex-start;
+  gap: var(--nds-space-14);
+}
+.fw-fs-who-f {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--nds-space-8);
+  min-width: 0;
 }
 
 /* owb-ss-lm4h (lead 88 + S2 after #2241): a unit's and a person's profile is the kit's `pt` room, as a tab's `.fw-pt`, so the
@@ -978,13 +988,46 @@
   flex-wrap: wrap;
   gap: var(--nds-space-6);
 }
+/* owr-s3-15 (D8; v2.css:802 `.btn[aria-pressed="true"]:not(.primary):not(.danger){background:var(--nds-primary-soft);border-color:
+   var(--nds-primary);color:var(--nds-primary)}`): ONE pressed face for the unit window's buttons — the kind choice and the pills (Its
+   leader, the stand-in, Works for, New orders). The office's pressed filter chip (shell/base.css, owr-b-17) keeps its words in the text
+   colour and is the DS filter chip: another part, so the pills join this rule and no second face is written. */
+.fw-fs-pill.nds-btn[aria-pressed='true'],
 .fw-fs-kinds .fw-fs-kind.nds-btn[aria-pressed='true'] {
   background: var(--nds-primary-soft);
   border-color: var(--nds-primary);
   color: var(--nds-primary);
 }
+/* owr-s3-15 (D8; base.css:136 `.btn.sm{min-height:30px…}`, org.js:221 pFace(p, 20), v2.css:67 `.av{…font-size:calc(var(--s) * .38)}`,
+   q-office.css:61 a phone: `.oemodal .mbody .btn.sm{min-height:40px}`): a pill is 30 high, 40 on a phone; a person's face in it is 20 px */
+.fw-fs-pill.nds-btn {
+  height: 30px;
+}
+.fw-fs-pill.nds-btn > .fw-ppic.is-sm {
+  width: 20px;
+  height: 20px;
+  font-size: calc(20px * 0.38);
+}
+@media (max-width: 719px) {
+  .fw-fs-pill.nds-btn {
+    height: 40px;
+  }
+}
 
 /* owr-s3-10c (W2-8, W2-9b, R-78c; v2.css:854 `.mfield .inp{min-height:40px}`): the windows' day fields 40 high, as their other fields */
 .nds-datefield.fw-fs-date > .nds-listbox-btn {
   min-height: 40px;
+}
+/* owr-s3-15 (D8; q-office.css:60-61 `.modal .fld .inp,.modal .fld .sel{min-height:40px}` and, on a phone, `{min-height:44px}`: ONE field
+   height in the windows of the Factory structure, a finger's height on a phone): the fields, the choices and the day fields 44 high */
+@media (max-width: 719px) {
+  .nds-field.fw-fs-inp {
+    height: 44px;
+  }
+  .nds-select.sm > select.fw-fs-sel {
+    height: 44px;
+  }
+  .nds-datefield.fw-fs-date > .nds-listbox-btn {
+    min-height: 44px;
+  }
 }

@@ -63,9 +63,13 @@
     "noMatch": "Nessuna squadra corrisponde a «{query}».",
     "noBoard": "Non è stato possibile leggere le squadre.",
     "suggested": "Consigliata",
-    "worked": "Ha lavorato per questo cliente",
+    "worked": "ha lavorato per questo cliente",
     "why": "Perché (facoltativo)",
     "whyHint": "Per esempio: un ordine grande, una data vicina",
+    "off": {
+      "line": "Questo ordine senza nessuna squadra: ogni operaio vede i suoi cesti.",
+      "act": "Togli tutte le squadre"
+    },
     "act": "Salva",
     "held": {
       "unchanged": "Ancora niente è cambiato.",

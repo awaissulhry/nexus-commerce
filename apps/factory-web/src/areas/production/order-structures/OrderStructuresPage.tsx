@@ -44,7 +44,7 @@ import { RuleWindow, StructureWindow } from './view/Windows'
  */
 export function OrderStructuresPage() {
   return (
-    <WithMessages namespaces={[ORDER_STRUCTURES_NS, /* owr-s3-5: the route builder's words */ 'products-route']}>
+    <WithMessages namespaces={[ORDER_STRUCTURES_NS, /* owr-s3-5: the route builder's words */ 'products-route', /* owr-s3-15: the section kit's ⓘ is named in the `orders` words ("About …") */ 'orders']}>
       <OrderStructuresContainer />
     </WithMessages>
   )

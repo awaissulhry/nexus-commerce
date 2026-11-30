@@ -19,7 +19,9 @@ import '../teams.css'
  * team with no line says "This team has no line: a loan needs a line for now" (L9). Draws one model; fetches nothing.
  * owb-ss-lm3c (look match; prototype lendModal): the person and the home team on top, the sentence, then the last day and Why side by
  * side, then "To which team": one row a team with its baskets in work and four one-press choices (Until that day · Today · 3 days ·
- * A week). A press lends; what waits (no reason — today's loans API needs one —, a team without a line) is said above. Foot: Close.
+ * A week). A press lends; what waits (a team without a line) is said above. Foot: Close.
+ * owr-s3-15 (D13; teams.js:106-107): "Why (not needed)" — a press lends with no reason too (the server keeps "No reason given",
+ * owr-s3-4); the two fields are the design's 40 high.
  */
 
 export interface LendWindowModel {
@@ -70,11 +72,11 @@ export function LendWindow({ model, actions }: { model: LendWindowModel; actions
         <div className="fw-tm-lend-grid">
           <label className="fw-tm-field">
             <span>{t('lend.pick')}</span>
-            <DateField value={draft.picked || model.today} min={model.today} max={model.maxDay} onChange={actions.onPick} ariaLabel={t('lend.pick')} />
+            <DateField className="fw-tm-date" value={draft.picked || model.today} min={model.today} max={model.maxDay} onChange={actions.onPick} ariaLabel={t('lend.pick')} />
           </label>
           <label className="fw-tm-field">
             <span>{t('lend.reason')}</span>
-            <Input value={draft.reason} maxLength={LEND_REASON_MAX} placeholder={t('lend.reasonHint')} onChange={(event) => actions.onReason(event.target.value)} />
+            <Input size="sm" fieldClassName="fw-tm-inp" value={draft.reason} maxLength={LEND_REASON_MAX} placeholder={t('lend.reasonHint')} onChange={(event) => actions.onReason(event.target.value)} />
           </label>
         </div>
         <h3 className="fw-tm-h3">{t('lend.to')}</h3>

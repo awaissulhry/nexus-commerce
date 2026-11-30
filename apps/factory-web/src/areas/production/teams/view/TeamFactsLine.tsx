@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactElement } from 'react'
+import { Check } from 'lucide-react'
 import { Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import { factMarksOf, markToneOf, markWordsOf, ORDER_TEAMS_NS, type RowFacts } from '../model'
@@ -9,6 +10,8 @@ import { factMarksOf, markToneOf, markWordsOf, ORDER_TEAMS_NS, type RowFacts } f
  * owb-ss7 (7.2; design § 5zd "each row says: the leader, the people, the baskets in work (and its limit), worked for this brand, takes
  * no new order, over its limit, missing today, late") — what the person in charge must know of a team before the yes, in one line
  * and its marks. A team's figures only; a small team (the API sent null) says so instead of a number.
+ * owr-s3-15 (D12; prototype teams.js:84 `<span class="flag t-emerald">${ic('check')}worked for this customer</span>`, v2.css:77-78
+ * `.flag`): "worked for this customer" is the design's emerald flag with its check (teams.css `fw-tm-flag`).
  */
 export function TeamFactsLine({ facts }: { facts: RowFacts }): ReactElement {
   const t = useT(ORDER_TEAMS_NS)
@@ -24,7 +27,12 @@ export function TeamFactsLine({ facts }: { facts: RowFacts }): ReactElement {
       <span className="fw-tm-facts-l">{parts.join(' · ')}</span>
       {worked || marks.length > 0 ? (
         <span className="fw-tm-marks">
-          {worked ? <Tag tone="success">{t('give.worked')}</Tag> : null}
+          {worked ? (
+            <span className="fw-tm-flag">
+              <Check size={12} aria-hidden />
+              {t('give.worked')}
+            </span>
+          ) : null}
           {marks.map((mark) => {
             const said = markWordsOf(mark)
             return (

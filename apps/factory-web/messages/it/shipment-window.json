@@ -3,9 +3,6 @@
   "busy": "Ci sto lavorando…",
   "readFailed": "Non è stato possibile leggere la spedizione",
   "retry": "Riprova",
-  "chip": {
-    "atWarehouse": "Nel nostro magazzino"
-  },
   "sub": {
     "pieces_one": "{count} capo",
     "pieces_other": "{count} capi",

@@ -361,14 +361,17 @@ button.fw-os-use:focus-visible {
   min-width: 0;
   font-size: var(--nds-font-size-sm);
 }
+/* owr-s3-15 (D5; v2.css:1321 `.rtres small{font-size:12px}`): the line under the answer's name */
 .fw-os-res small {
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm);
 }
 .fw-os-trace {
   gap: var(--nds-space-4);
   margin-top: var(--nds-space-8);
 }
+/* owr-s3-15 (D5; v2.css:1322 `.rtrow{font-size:12.5px;…}` `.rtrow .rn{…font-size:11.5px}`): a rule's line at 12.5 px, so its end words
+   (a `small`) come to the design's 10.4 px; its number at 11.5 px */
 .fw-os-trace li {
   display: flex;
   align-items: center;
@@ -376,7 +379,7 @@ button.fw-os-use:focus-visible {
   padding: 3px var(--nds-space-4);
   border-radius: var(--nds-radius-md);
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm-plus);
 }
 .fw-os-trace li > svg {
   flex: none;
@@ -387,6 +390,7 @@ button.fw-os-use:focus-visible {
 .fw-os-trace .fw-os-no {
   min-width: 22px;
   height: 22px;
+  font-size: var(--nds-font-size-xs-plus);
 }
 .fw-os-trace li.is-hit {
   background: var(--nds-success-soft);
@@ -633,19 +637,25 @@ button.fw-os-use:focus-visible {
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-lg);
 }
+/* owr-s3-15 (D5; v2.css:856-857 `.choice{…gap:12px…}` `.ch-i{width:36px;height:36px;border-radius:10px…}`): the tile 36, corner 10,
+   12 px before the words; the row takes the card's width, so the chosen one's check stands at its right */
 .fw-os-choice {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--nds-space-10);
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-os-choice > svg {
+  flex: none;
 }
 .fw-os-choice-i {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   flex: none;
-  border-radius: var(--nds-radius-md);
+  border-radius: var(--nds-radius-xl);
   background: var(--nds-surface-sunken);
   color: var(--nds-text-2);
 }
@@ -695,12 +705,13 @@ button.fw-os-use:focus-visible {
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-lg);
 }
+/* owr-s3-15 (D5; rules.js:191 `.rg-h`): the category's name at the body's 13 px (its count keeps the quiet 12 px) */
 .fw-os-group-h {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
-  font-size: var(--nds-font-size-sm);
+  font-size: var(--nds-font-size-base);
 }
 .fw-os-group .fw-os-trace,
 .fw-os-group .fw-os-res {
@@ -787,9 +798,26 @@ button.fw-os-use:focus-visible {
 }
 /* owr-s3-10 (R-125; the design's order window draws its choices as cards with no radio dot: the icon tile, the bold name, the line under
    it; chosen = the primary's line and wash). The radio stays for the keyboard and a reader, out of sight; its focus rings the card. */
+/* owr-s3-15 (D5; v2.css:856-858 `.choice{…padding:12px 14px;border:1.5px solid var(--nds-border);border-radius:12px…}`,
+   `.choice[aria-pressed="true"]{border-color:var(--nds-primary);background:var(--nds-primary-soft)}` and its tile in the primary): the
+   card 64 high, a 1.5 px line, corner 12; chosen = the primary's line and soft ground, the tile solid */
 .nds-radiocard.fw-os-ochoice {
   position: relative;
   align-items: center;
+  min-height: 64px;
+  border-width: 1.5px;
+  border-radius: var(--nds-radius-2xl);
+}
+.nds-radiocard.fw-os-ochoice > .rc-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.nds-radiocard.fw-os-ochoice.on {
+  background: var(--nds-primary-soft);
+}
+.nds-radiocard.fw-os-ochoice.on .fw-os-choice-i {
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
 }
 .nds-radiocard.fw-os-ochoice > input {
   position: absolute;
@@ -802,13 +830,32 @@ button.fw-os-use:focus-visible {
   outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
+/* owr-s3-15 (D5; v2.css:857 `.ch-t{display:grid;gap:1px;flex:1;min-width:0} .ch-t span{font-size:12.5px;color:var(--nds-text-2)}`; the
+   name is the design's `<b>`: 700, not the card title's 600 made bolder) */
 .fw-os-choice-t {
   display: grid;
-  gap: var(--nds-space-2);
+  flex: 1 1 auto;
+  gap: 1px;
   min-width: 0;
 }
+.fw-os-choice-t > b {
+  font-weight: var(--nds-font-weight-bold);
+}
 .fw-os-choice-t > small {
-  font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-medium);
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: var(--nds-font-weight-normal);
   color: var(--nds-text-2);
 }
+/* owr-s3-15 (D5; rules.js:191 / :193 `<div class="b">`): the order window's two headings — "How the rules read it" / "What it started
+   with" and "Or choose by hand, for this order only" — at the body's 13 px, semibold, in the text colour */
+.fw-os-olabel {
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text);
+}
+/* owr-s3-15 (D5; rules.js:195 sbtn → base.css:136 `.btn.sm{min-height:30px;padding:0 11px;font-size:12.5px}`): "Make a rule for …" is
+   the design's small button, 30 high (the DS small button is 28) */
+.fw-os-lock > .nds-btn.sm {
+  height: 30px;
+}
+
