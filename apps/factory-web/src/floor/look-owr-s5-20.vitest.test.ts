@@ -9,6 +9,8 @@ import { basketDesignSchema, type BasketDesign } from './basket/design/api'
 import { cmWordsOf, designProblemOf, designSheetOf, pointNameOf } from './basket/design/model'
 import { DesignBody, type DesignWindowModel } from './basket/design/view/DesignWindowView'
 import { ToldLine } from './basket/help/view/ToldLine'
+import { floorChainSchema } from './chains/api'
+import { lotNameOf } from './chains/model'
 import { profileSchema } from './me/api'
 import { leaderShownOf } from './me/model'
 import { BASKET_ID, chatRow, NOW } from './chat/fixtures'
@@ -301,5 +303,31 @@ describe('step 9 — a worker\'s bubble: the floor\'s letters for that person an
     expect(rowModelOf(chatMessage(2), false, chatWords())).toMatchObject({ org: null, face: 'Office' })
     expect(rowModelOf(chatMessage(3, { face: 'FLOOR' }), false, chatWords())).toMatchObject({ org: null, face: null })
     expect(departmentWordsOf(null, 'en')).toBeNull()
+  })
+})
+
+describe('step 11 — the floor\'s chain lots: +12 over ↺ −12 on a PC, the model\'s name and picture, no Slowest chip (W-8 (2a), (2b), (4))', () => {
+  const view = src('./chains/view/ChainView.tsx')
+  const css = src('./chains/chain-pictures.css')
+
+  it('(2a) on a tablet or a PC the pair stands one over the other, one class above board.css\'s side-by-side pair (any load order)', () => {
+    expect(css).toContain('  .fw-fc-lot > .fw-fc-acts,\n  .fw-fc-lot[data-picture] > .fw-fc-acts {\n    grid-column: auto;\n    grid-template-columns: minmax(0, 1fr);')
+    expect(css).toContain('  .fw-fc-lot > .fw-fc-acts > .nds-floor-btn {\n    min-width: 5.75rem;')
+  })
+
+  it('(2b) a lot is named by its model ("Hoodie"); a server before it: the item label; every lot wears its picture or the shirt mark', () => {
+    expect(lotNameOf({ model: 'SEED-JKT-02 BLK', modelName: 'Hoodie (made up)' })).toBe('Hoodie (made up)')
+    expect(lotNameOf({ model: 'SEED-JKT-02 BLK', modelName: null })).toBe('SEED-JKT-02 BLK')
+    expect(lotNameOf({ model: 'SEED-JKT-02 BLK' })).toBe('SEED-JKT-02 BLK')
+    expect(view).toContain('<span className="fw-fc-model">{lotNameOf(lot)}</span>')
+    expect(view).toContain('<BasketPic id={lot.workOrderSizeId} code={lotNameOf(lot)} picture={lot.picture ?? null} size="board" now={model.now} />')
+    expect(src('./chains/api.ts')).toContain('modelName: z.string().nullable().optional(),')
+    expect(floorChainSchema.shape.lots.element.shape.modelName.parse(undefined)).toBeUndefined()
+  })
+
+  it('(4) the floor says no "Slowest step" (the office does): no chip, no words left for it', () => {
+    expect(view).not.toContain("t('chain.slowest'")
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['floor-board']!['chain.slowest_one'], locale).toBeUndefined()
+    expect(URDU['floor-board']!['chain.slowest_one']).toBeUndefined()
   })
 })
