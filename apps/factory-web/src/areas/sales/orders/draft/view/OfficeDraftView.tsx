@@ -50,6 +50,7 @@ import { useFlowWords } from '../../record/flow-words'
 import { useSearchParams } from 'next/navigation' // owb-of-lm14
 import { TabLink } from '../../../../../lib/tab-link/TabLink' // owb-of-lm14
 import { DraftOverview } from './DraftOverview' // owb-of-lm14: the order page's Overview for a Draft/Sent order
+import { SentLines } from './SentLines' // owr-s2-27b: a SENT order's Lines tab as the design
 import './office-draft.css'
 import { formatMoney } from '../../../../../lib/i18n/format'
 
@@ -95,7 +96,7 @@ export interface OfficeDraftModel {
   mayStyles: boolean
   mayConfirm: boolean
   /** owb-of-wf3 (the design's canEditOrder): a SENT order this reader may add a line to (orders.manage over it: the server's right);
-   * owb-of-wf5: and whose lines it changes and takes out. */
+   * owb-of-wf5: and whose lines it changes and takes out (owr-s2-27b: on its Lines tab, the order page's face — SentLines). */
   sentAdds?: boolean
   /** owb-of5: the band of a Draft or Sent order (owb-of1's read; null: not read, or before of1 — the band reads the draft itself). */
   band?: RequestBand | null
@@ -193,7 +194,6 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         uploads: model.uploads,
         keys: [{ keys: ['⌘', '↵'], words: t('cf.go') }],
         customer: model.customer?.name ?? null,
-        sentAdds: model.sentAdds === true, // owb-of-wf3: its Lines tab offers "Add a line"; owb-of-wf5: and changes and takes out its lines
       }}
       actions={{
         onHeader: actions?.onHeader,
@@ -265,6 +265,28 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const confirmable = !!record && (record.request.status === 'DRAFT' || record.request.status === 'SENT') && mayConfirmRight
   const confirmHeld = model.writeHeld ?? (rowCount === 0 ? t('cf.noRows') : null)
   // ---- end owb-of5
+  // owr-s2-27b (the lead's decision (a): follow the design; prototype rec.js linesTab): a SENT order's Lines tab is the order page's face —
+  // the answer line, ONE card per kind + material with the ONE lines table (owb-of-wf3 / wf5's writes), Charges | Totals; no draft form
+  // (its header reads on Overview: "The order as it was written", Next dates, Order facts), no Still open card (Overview's Asks & changes),
+  // no Confirm card (the band). A Draft keeps the draft form (every write, L2/L3).
+  const linesBody =
+    record && record.request.status === 'SENT' ? (
+      <SentLines
+        model={{
+          record,
+          styles: model.styles,
+          writeHeld,
+          sentAdds: model.sentAdds === true,
+          pending: model.pending,
+          saving: model.saving,
+          sheetHref: number ? `${model.prefix}/sales/orders?q=${encodeURIComponent(number)}` : null,
+        }}
+        table={actions?.table}
+        dialogs={<Windows model={model} actions={actions} record={record} />}
+      />
+    ) : (
+      page
+    )
   // od-fx8 W-20: the start has its own band, "‹ Orders · New order" (no thread before the first save).
   if (!record)
     return (
@@ -297,7 +319,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         />
       </div>
       {tab === 'lines' ? (
-        page
+        linesBody
       ) : tab !== 'overview' ? (
         <DraftTab tab={tab} open={model.band?.open.count ?? 0} files={[...(record.request.files?.logos ?? []), ...(record.request.files?.references ?? []), ...(record.request.files?.sheets ?? [])].filter((file) => file.originalName !== null).map((file) => ({ id: file.id, name: file.originalName! }))} />
       ) : (
@@ -320,7 +342,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       )}
     </BandDoorsContext.Provider>
   ) : (
-    page
+    linesBody
   )
   // ---- end owb-of-lm14
   return (
