@@ -5,33 +5,20 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
+import { fileKindWordOf, type ChatKind } from '@nexus/factory-domain/threads/chat/conversations'
+import type { Face } from '@nexus/factory-domain/threads/chat/faces'
+import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
 import { decodeCursor, encodeCursor } from '@nexus/factory-domain/threads/timeline'
-import type { CommandCaller } from '../../../core/command'
+import type { CommandCaller, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { basketFacts, ofSalesOrder } from '../../../modules/production/baskets/board-store'
 import { walledForOutside } from '../../files/content-wall'
 import type { AttachmentView } from '../contract'
 import { partnerVisibleAttachments } from '../partner/service'
 import { visibleAttachments } from '../threads'
-import type { ConversationRowView, FaceView, MediaKind } from './s3-contract'
-import { fileKindWord } from './search'
-import {
-  asReader,
-  chatFactsOf,
-  chatKeyOf,
-  chatReaderOf,
-  chatRowsOf,
-  chatScopeOf,
-  chatsOfPerson,
-  facesOf,
-  HIDDEN_FACE_KEY,
-  hiddenFace,
-  inTenant,
-  messageFacesOf,
-  openChat,
-  type ChatReader,
-  type OpenedChat,
-} from './stand-ins'
+import type { MediaKind } from './contract'
+import type { ConversationRow } from './conversations'
+import { asReader, chatKeyOf, chatReaderOf, chatRowsOf, chatThreadsOf, facesFor, factoryFace, inTenant, isHiddenKey, messageFacesOf, openChat, refOf, type ChatReader, type OpenedChat } from './chat-reader'
 
 /**
  * owr-s1-3 s3.4 — the chat's and a person's profile (LF2 plan.md § 1 group 2; S1-contract § 4; the prototype's chat info and person
@@ -43,7 +30,7 @@ import {
  *   GET /chat/threads/:recordType/:recordId/media?kind=PHOTO|FILE|VOICE · portal twin   its files of that kind, newest first
  *   GET /chat/people/:personKey · portal twin   a person's face and the chats the reader shares with them (≤ 50, walled)
  *
- * Every read opens the chat as its thread page does (./stand-ins openChat: the order wall, the group wall, the brand wall — 404 "Chat
+ * Every read opens the chat as its thread page does (./chat-reader openChat: the order wall, the group wall, the brand wall — 404 "Chat
  * not found." when out of reach). The counts and the media list are ONE pipeline: the files attached to the messages the reader sees
  * (never a message deleted for everyone or hidden for the reader, the portal's shared messages only), through the reader's own file
  * walls (a priced file stays locked, a walled one is left out) — so the counts always match the lists. No `amount`, no read mark.
@@ -103,8 +90,6 @@ async function chatFiles(reader: ChatReader, threadId: string | null): Promise<{
   return { items, rows }
 }
 
-const kindOfMedia = (kind: MediaKind): 'PHOTO' | 'FILE' | 'VOICE' => kind
-
 /** Whether the factory wrote in a group (any message not the customer's own: an office message, or a quiet line of the factory's act). */
 async function factoryWrote(reader: ChatReader, threadId: string | null): Promise<boolean> {
   if (threadId === null) return false
@@ -118,8 +103,11 @@ async function factoryWrote(reader: ChatReader, threadId: string | null): Promis
   })
 }
 
-/** What the reader may do on this chat (STAND-IN for server A's rules: owr-s1-2 fd/threads/chat/rules.ts). */
-async function mayOf(reader: ChatReader, opened: OpenedChat, kind: 'ORDER' | 'GENERAL' | 'GROUP') {
+/**
+ * What the reader may do on this chat (the R25 rows; the same rights as server A's people read — owr-s1-1 people.ts officeMayAdd — and,
+ * once owr-s1-2 lands, its fd/threads/chat/rules.ts mayRenameGroup / mayDeleteGroup: point here at them then).
+ */
+async function mayOf(reader: ChatReader, opened: OpenedChat, kind: ChatKind) {
   const at = { companyId: opened.companyId, partyId: opened.partyId }
   const group = opened.group
   const live = group !== null && group.deletedAt === null
@@ -149,27 +137,32 @@ async function problemOf(reader: ChatReader, opened: OpenedChat): Promise<boolea
 export async function chatInfo(request: CommandCaller, record: { readonly type: string; readonly id: string }) {
   const reader = chatReaderOf(request)
   const opened = await openChat(reader, chatKeyOf(record.type, record.id))
-  const facts = (await chatFactsOf(reader, [opened.key])).get(`${opened.key.type}:${opened.key.id}`)
-  if (!facts) throw new NotFoundError('Chat not found.')
+  // The chat as the chat list draws it (server A's row: title facts, picture, life, people count, the office's customer).
+  const [row] = await chatRowsOf(reader, [{ recordType: opened.key.type, recordId: opened.key.id, threadId: opened.threadId, lastMessageId: null }])
+  if (!row) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
   const { items } = await chatFiles(reader, opened.threadId)
   const counts = { photos: 0, files: 0, voice: 0 }
   for (const item of items) {
-    const word = fileKindWord(item.file.kind)
+    const word = fileKindWordOf(item.file.kind)
     if (word === 'PHOTO') counts.photos += 1
     else if (word === 'VOICE') counts.voice += 1
     else counts.files += 1
   }
-  const madeBy = facts.madeById ? ((await facesOf(reader, [facts.madeById])).get(facts.madeById) ?? hiddenFace(reader.door === 'portal' ? reader.caller.session.company.name : null)) : null
+  const madeById = opened.group?.createdById ?? null
+  const madeBy = madeById ? ((await facesFor(reader, [madeById])).of(madeById) ?? factoryFace(reader)) : null
   return {
-    kind: facts.kind,
-    title: facts.title,
-    picture: facts.picture,
-    life: facts.life,
-    memberCount: facts.memberCount,
+    kind: row.kind,
+    title: row.title,
+    picture: row.picture,
+    life: row.life,
+    memberCount: row.memberCount,
+    // S1-contract § info (2026-11-30): a group's version (PATCH …/groups/:groupId's guard); the office's customer (never on the portal).
+    version: opened.group?.version ?? null,
+    party: reader.door === 'office' ? (row.party ?? null) : null,
     counts,
     madeBy,
     problem: await problemOf(reader, opened),
-    may: await mayOf(reader, opened, facts.kind),
+    may: await mayOf(reader, opened, row.kind),
   }
 }
 
@@ -180,16 +173,15 @@ export async function chatMedia(request: CommandCaller, record: { readonly type:
   const cursor = query.cursor ? decodeCursor(query.cursor) : null
   if (query.cursor && !cursor) throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
   const { items } = await chatFiles(reader, opened.threadId)
-  const want = kindOfMedia(query.kind)
   // The cursor is (time, file id) of the last item: a message with several files pages through them one by one.
-  const ofKind = items.filter((item) => fileKindWord(item.file.kind) === want)
+  const ofKind = items.filter((item) => fileKindWordOf(item.file.kind) === query.kind)
   const after = cursor ? ofKind.filter((item) => item.at < cursor.at || (item.at.getTime() === cursor.at.getTime() && item.file.id < cursor.id)) : ofKind
   const sorted = [...after].sort((a, b) => b.at.getTime() - a.at.getTime() || (a.file.id < b.file.id ? 1 : -1))
   const page = sorted.slice(0, query.limit)
   const faces = await messageFacesOf(reader, page.map((item) => ({ id: item.messageId, authorKind: item.authorKind, authorName: item.authorName, channel: item.channel })))
   const last = page.at(-1)
   return {
-    items: page.map((item) => ({ messageId: item.messageId, at: toUtcIso(item.at), author: faces.get(item.messageId) ?? hiddenFace(null), file: item.file })),
+    items: page.map((item) => ({ messageId: item.messageId, at: toUtcIso(item.at), author: faces.get(item.messageId) ?? factoryFace(reader), file: item.file })),
     nextCursor: sorted.length > query.limit && last ? encodeCursor({ at: last.at, id: last.file.id }) : null,
   }
 }
@@ -198,27 +190,49 @@ export async function chatMedia(request: CommandCaller, record: { readonly type:
 export const PERSON_CHATS_MAX = 50
 
 /** GET /chat/people/:personKey · portal twin (see the file's head). */
-export async function personProfile(request: CommandCaller, personKey: string): Promise<{ face: FaceView; chats: ConversationRowView[]; mayFindMessages: boolean }> {
+export async function personProfile(request: CommandCaller, personKey: string): Promise<{ face: Face; chats: ConversationRow[]; mayFindMessages: boolean }> {
   const reader = chatReaderOf(request)
-  const company = reader.door === 'portal' ? reader.caller.session.company.name : null
-  if (personKey === HIDDEN_FACE_KEY) return { face: hiddenFace(company), chats: [], mayFindMessages: false }
+  if (isHiddenKey(personKey)) return { face: factoryFace(reader), chats: [], mayFindMessages: false }
   const userId = personKey.startsWith('u:') ? personKey.slice(2) : ''
-  if (!isUuid(userId)) throw new NotFoundError('Chat not found.')
-  const face = (await facesOf(reader, [userId])).get(userId)
-  // Someone of another customer (no face at all), or an office person the portal may not name (a hidden face): never met.
-  if (!face || face.hidden) throw new NotFoundError('Chat not found.')
-  // The chats the reader may read (the list's scope) that this person is in by name.
+  if (!isUuid(userId)) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+  const face = (await facesFor(reader, [userId])).of(userId)
+  // Someone of another customer or a floor person (no face at all), or an office person the portal may not name (hidden): never met.
+  if (!face || face.hidden) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+  // The chats the reader may read (server A's chat list scope) that this person is in by name.
   const theirs = await inTenant(reader, (client) => chatsOfPerson(client, userId))
-  const scope = await chatScopeOf(reader, { max: 500 })
+  const scope = await chatThreadsOf(reader, { max: PERSON_SCOPE_MAX })
   const shared = scope.threads.filter((thread) => theirs.has(`${thread.recordType}:${thread.recordId}`)).slice(0, PERSON_CHATS_MAX)
   // Met: a chat shared, a colleague (the office: another office person), the pool or the own party (the portal: the face names them).
   const colleague = reader.door === 'office' ? face.side === 'FACTORY' : true
-  if (shared.length === 0 && !colleague) throw new NotFoundError('Chat not found.')
-  const chats = await chatRowsOf(reader, shared, (fileIds) =>
-    asReader(reader, (client) => (reader.door === 'office' ? visibleAttachments(client, reader.context, fileIds) : partnerVisibleAttachments(client, reader.caller, fileIds))).then(async (seen) => {
-      if (reader.door === 'portal' && seen.size > 0) for (const id of await walledForOutside(reader.request as unknown as CommandCaller, [...seen.keys()])) seen.delete(id)
-      return seen
-    }),
-  )
-  return { face, chats, mayFindMessages: true }
+  if (shared.length === 0 && !colleague) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+  return { face, chats: await chatRowsOf(reader, shared.map(refOf)), mayFindMessages: true }
+}
+
+/** The most chats the person card looks through (the search's cap). */
+const PERSON_SCOPE_MAX = 500
+
+/**
+ * The chats a person is in by name, as `type:id` keys — THE people read's rule (server A's people.ts) the other way round, for a person
+ * card: the groups they are an open member of; their own General (a portal person) or the Generals of the customers they are given to
+ * (an office person in the pool); the orders and requests they follow (an office person: RecordFollower rows naming no party) or are a
+ * portal person of (OrderPortalPerson, open) — an order's people are its request's too, both ways. Read in the tenant's scope after
+ * the reader's own checks; the caller keeps only the chats its reader may read.
+ */
+export async function chatsOfPerson(client: FactoryClient | CommandTx, userId: string): Promise<Set<string>> {
+  const out = new Set<string>()
+  const user = await client.user.findUnique({ where: { id: userId }, select: { audience: true, partyId: true } })
+  if (!user) return out
+  for (const row of await client.chatGroupMember.findMany({ where: { userId, endedAt: null }, select: { groupId: true } })) out.add(`ChatGroup:${row.groupId}`)
+  if (user.audience === 'PARTNER' && user.partyId) out.add(`Party:${user.partyId}`)
+  if (user.audience === 'OFFICE') for (const row of await client.partyOfficePerson.findMany({ where: { userId, endedAt: null }, select: { partyId: true } })) out.add(`Party:${row.partyId}`)
+  const orders: { recordType: string; recordId: string }[] = [
+    ...(user.audience === 'OFFICE' ? await client.recordFollower.findMany({ where: { userId, partyId: null, recordType: { in: ['SalesOrder', 'PortalOrderRequest'] } }, select: { recordType: true, recordId: true } }) : []),
+    ...(await client.orderPortalPerson.findMany({ where: { userId, endedAt: null }, select: { recordType: true, recordId: true } })),
+  ]
+  for (const row of orders) out.add(`${row.recordType}:${row.recordId}`)
+  const requestIds = orders.filter((row) => row.recordType === 'PortalOrderRequest').map((row) => row.recordId)
+  const orderIds = orders.filter((row) => row.recordType === 'SalesOrder').map((row) => row.recordId)
+  if (requestIds.length > 0) for (const row of await client.portalOrderRequest.findMany({ where: { id: { in: requestIds }, salesOrderId: { not: null } }, select: { salesOrderId: true } })) out.add(`SalesOrder:${row.salesOrderId}`)
+  if (orderIds.length > 0) for (const row of await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: orderIds } }, select: { id: true } })) out.add(`PortalOrderRequest:${row.id}`)
+  return out
 }

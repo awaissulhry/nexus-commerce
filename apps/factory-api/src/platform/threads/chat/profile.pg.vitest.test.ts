@@ -81,11 +81,11 @@ describe('owr-s1-3 s3.4 chat and person profiles', { timeout: SLOW_TEST_TIMEOUT_
     await written(h, world, { type: 'SalesOrder', id: order }, { bodyText: 'From sales', direction: 'OUTBOUND', channel: 'PORTAL', attachments: [doc], authorId: world.office.sales, author: { kind: 'USER', id: world.office.sales, name: 'Sara Sales' } })
     const media = await buyer.get(`/portal/chat/threads/SalesOrder/${order}/media?kind=FILE`)
     const item = media.body.items.find((one: { file: { id: string } }) => one.file.id === doc)
-    expect(item.author).toMatchObject({ key: 'factory:0', userId: null, name: null, hidden: true })
+    expect(item.author).toMatchObject({ key: expect.stringMatching(/^factory:\d+$/), userId: null, name: null, hidden: true })
     expect(JSON.stringify(media.body)).not.toContain(world.office.sales)
     expect(JSON.stringify(media.body)).not.toContain('Sara Sales')
     expect((await buyer.get(`/portal/chat/people/u:${world.office.sales}`)).status).toBe(404)
-    const hidden = await buyer.get('/portal/chat/people/factory:0')
+    const hidden = await buyer.get('/portal/chat/people/factory:1')
     expect(hidden.body).toEqual({ face: expect.objectContaining({ hidden: true, userId: null }), chats: [], mayFindMessages: false })
     // Given to P1 (the pool), the owner is named on the portal.
     await pooled(h, world, world.p1, world.office.owner)
@@ -102,7 +102,7 @@ describe('owr-s1-3 s3.4 chat and person profiles', { timeout: SLOW_TEST_TIMEOUT_
     const group = await groupOf(h, world, world.p1, 'Buyer only', world.people.buyer.id, [])
     await written(h, world, { type: 'SalesOrder', id: order }, { bodyText: 'So one', direction: 'OUTBOUND', channel: 'PORTAL' })
     await written(h, world, { type: 'SalesOrder', id: order2 }, { bodyText: 'So two', direction: 'OUTBOUND', channel: 'PORTAL' })
-    await written(h, world, { type: 'ChatGroup', id: group }, { bodyText: 'Group', direction: 'OUTBOUND', channel: 'PORTAL' }).catch(() => null)
+    await written(h, world, { type: 'ChatGroup', id: group }, { bodyText: 'Group', direction: 'OUTBOUND', channel: 'PORTAL' })
     const designer = officeAs(h, world, world.office.designer, everywhere(DESIGNER))
     const card = await personProfile(designer, `u:${world.people.buyer.id}`)
     const keys = card.chats.map((chat) => `${chat.key.recordType}:${chat.key.recordId}`)
@@ -128,9 +128,7 @@ describe('owr-s1-3 s3.4 chat and person profiles', { timeout: SLOW_TEST_TIMEOUT_
 
   it('`may.delete` true for the owner, for the buyer on its own group before the factory wrote, never for sales', async () => {
     const group = await groupOf(h, world, world.p1, 'Buyer’s own', world.people.buyer.id, [world.office.sales])
-    // Before owr-s1-1 lands no group is read (no resolver, no partner view): the info is not found for everyone — then nothing to check.
-    const ownerInfo = await chatInfo(owner(), { type: 'ChatGroup', id: group }).catch(() => null)
-    if (ownerInfo === null) return
+    const ownerInfo = await chatInfo(owner(), { type: 'ChatGroup', id: group })
     expect(ownerInfo.may.delete).toBe(true)
     expect((await chatInfo(sales(), { type: 'ChatGroup', id: group })).may.delete).toBe(false)
     const mine = await buyer.get(`/portal/chat/threads/ChatGroup/${group}/info`)
@@ -159,5 +157,25 @@ describe('owr-s1-3 s3.4 chat and person profiles', { timeout: SLOW_TEST_TIMEOUT_
     expect((await buyer.get(`/portal/chat/threads/SalesOrder/${order2}/info`)).body.problem).toBeNull()
     // Another chat kind: null.
     expect((await chatInfo(owner(), { type: 'Party', id: world.p1 })).problem).toBeNull()
+  })
+
+  it('info `version` is a group’s version (null otherwise); `party` is the office’s customer, null on the portal', async () => {
+    const order = await chatInfo(owner(), { type: 'SalesOrder', id: order2 })
+    expect(order.version).toBeNull()
+    expect(order.party).toEqual({ id: world.p1, name: expect.any(String) })
+    const portal = await buyer.get(`/portal/chat/threads/SalesOrder/${order2}/info`)
+    expect(portal.status, JSON.stringify(portal.body)).toBe(200)
+    expect(portal.body.version).toBeNull()
+    expect(portal.body.party).toBeNull()
+    expect(JSON.stringify(portal.body)).not.toContain(world.p1)
+    // A group: its version, and it moves with the row (the guard of PATCH …/groups/:groupId).
+    const group = await groupOf(h, world, world.p1, 'Versioned', world.office.owner, [world.people.buyer.id])
+    expect((await chatInfo(owner(), { type: 'ChatGroup', id: group })).version).toBe(1)
+    await planted(h, [{ sql: `UPDATE "ChatGroup" SET version = 4 WHERE id = $1`, values: [group] }])
+    const after = await chatInfo(owner(), { type: 'ChatGroup', id: group })
+    expect(after.version).toBe(4)
+    expect(after.party).toEqual({ id: world.p1, name: expect.any(String) })
+    const portalGroup = await buyer.get(`/portal/chat/threads/ChatGroup/${group}/info`)
+    expect(portalGroup.body).toMatchObject({ version: 4, party: null })
   })
 })

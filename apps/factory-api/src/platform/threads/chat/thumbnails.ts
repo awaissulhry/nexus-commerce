@@ -6,8 +6,8 @@ import { hasSmallPreview } from '../../files/thumbs/small'
 import { smallAddresses } from '../../../modules/product/images/small-pictures'
 import { partnerVisibleAttachments } from '../partner/service'
 import { visibleAttachments } from '../threads'
-import { isChatRecordType } from './s3-contract'
-import { asReader, chatReaderOf, openChat, type ChatReader } from './stand-ins'
+import { isChatRecordType } from '@nexus/factory-domain/threads/chat/conversations'
+import { asReader, chatReaderOf, openChat, type ChatReader } from './chat-reader'
 
 /**
  * owr-s1-3 s3.3 — the small previews of a chat's pictures (S1-contract § 4; platform/files/thumbs/small.ts: ~320 px, made from the
@@ -16,7 +16,7 @@ import { asReader, chatReaderOf, openChat, type ChatReader } from './stand-ins'
  *   POST /chat/thumbnails · POST /portal/chat/thumbnails   { fileIds: 1–60 } → one item per asked id, in order
  *
  * An item has an address only for a file whose RECORD is a chat (an order, its request, General, a group — a group's photo too) that
- * the reader passes the walls of (the chat's read: ./stand-ins openChat — the order wall, the group wall, the brand wall; a deleted
+ * the reader passes the walls of (the chat's read: ./chat-reader openChat — the order wall, the group wall, the brand wall; a deleted
  * group's D2 readers still read it), seen through the reader's own file walls (office: the thread read's visibleAttachments; portal:
  * the partner's own and the content wall), a PHOTO that is not locked (priced for a reader without the price grain, a measurement
  * sheet without its right) and has its small preview. Anything else — another customer's file, a locked one, not a picture, no

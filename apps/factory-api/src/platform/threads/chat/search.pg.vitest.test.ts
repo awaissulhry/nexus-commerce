@@ -66,11 +66,12 @@ describe('owr-s1-3 s3.1 search across chats', { timeout: SLOW_TEST_TIMEOUT_MS },
     const inOrder = await written(h, world, { type: 'SalesOrder', id: order }, { bodyText: 'The zebrawood buttons arrived', direction: 'OUTBOUND', channel: 'PORTAL' })
     const inGeneral = await written(h, world, { type: 'Party', id: world.p1 }, { bodyText: 'General: zebrawood is back in stock', direction: 'OUTBOUND', channel: 'PORTAL' })
     const group = await groupOf(h, world, world.p1, 'Buttons', world.office.owner, [world.people.buyer.id])
-    const inGroup = await written(h, world, { type: 'ChatGroup', id: group }, { bodyText: 'Group: zebrawood or horn?', direction: 'INTERNAL_NOTE' }).catch(() => null)
+    const inGroup = await written(h, world, { type: 'ChatGroup', id: group }, { bodyText: 'Group: zebrawood or horn?', direction: 'INTERNAL_NOTE' })
     const found = await searchChats(owner(), { q: 'zebrawood', kind: 'ALL', limit: 50 })
     expect(ids(found)).toEqual(expect.arrayContaining([inOrder.messageId, inGeneral.messageId]))
-    // A group's chat is found once server A's group wall gives the owner its facts (owr-s1-1): until then no group is read at all.
-    if (inGroup && found.hits.some((hit) => hit.key.recordType === 'ChatGroup')) expect(ids(found)).toContain(inGroup.messageId)
+    // A group's chat (the owner reads every group: threads.groups.manage, D2 a) — found through server A's group wall.
+    expect(ids(found)).toContain(inGroup.messageId)
+    expect(found.hits.find((one) => one.message.id === inGroup.messageId)?.key).toEqual({ recordType: 'ChatGroup', recordId: group })
     const portal = await portalSearch(buyer, 'q=zebrawood')
     expect(portal.status, JSON.stringify(portal.body)).toBe(200)
     expect(portal.body.hits.map((hit: { message: { id: string } }) => hit.message.id)).toEqual(expect.arrayContaining([inOrder.messageId, inGeneral.messageId]))
@@ -166,7 +167,7 @@ describe('owr-s1-3 s3.1 search across chats', { timeout: SLOW_TEST_TIMEOUT_MS },
   it('GROUP WALL: an office person outside a group finds nothing of it', async () => {
     const word = `Group-wall-${newId().slice(0, 8)}`
     const group = await groupOf(h, world, world.p1, 'Private group', world.office.owner, [])
-    await written(h, world, { type: 'ChatGroup', id: group }, { bodyText: `${word} in the group` }).catch(() => null)
+    await written(h, world, { type: 'ChatGroup', id: group }, { bodyText: `${word} in the group` })
     const designer = officeAs(h, world, world.office.designer, everywhere(DESIGNER))
     const found = await searchChats(designer, { q: word, kind: 'ALL', limit: 50 })
     expect(JSON.stringify(found)).not.toContain(word)

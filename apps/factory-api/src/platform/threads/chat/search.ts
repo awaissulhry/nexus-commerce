@@ -1,7 +1,9 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { seesPrices } from '@nexus/factory-domain/files/priced'
-import { chatS3Words } from '@nexus/factory-domain/threads/chat/s3-words'
+import { fileKindWordOf } from '@nexus/factory-domain/threads/chat/conversations'
+import type { Face } from '@nexus/factory-domain/threads/chat/faces'
+import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { decodeCursor, encodeCursor, type TimelineCursor } from '@nexus/factory-domain/threads/timeline'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
@@ -10,30 +12,17 @@ import type { AttachmentView } from '../contract'
 import { partnerVisibleAttachments, POST_ACTION } from '../partner/service'
 import { visibleAttachments } from '../threads'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import type { ConversationRowView, FaceView, SearchKind, SearchQuery } from './s3-contract'
-import {
-  asReader,
-  chatFactsOf,
-  chatReaderOf,
-  chatRowsOf,
-  chatScopeOf,
-  HIDDEN_FACE_KEY,
-  inTenant,
-  messageFacesOf,
-  openChat,
-  parseChatKey,
-  senderKeyHash,
-  type ChatReader,
-  type ChatThread,
-} from './stand-ins'
+import type { SearchKind, SearchQuery } from './contract'
+import type { ChatRef, ConversationRow } from './conversations'
+import { asReader, chatReaderOf, chatRowsOf, chatThreadsOf, inTenant, isHiddenKey, localeOf, messageFacesOf, openChat, parseChatKey, refOf, senderKeyHash, type ChatReader } from './chat-reader'
 
 /**
  * owr-s1-3 s3.1 — search across chats (LF2 plan.md § 1 group 2; S1-contract § 4; the prototype's chatHits / chatResults, chat.js:81-104):
  *
  *   GET /chat/search · GET /portal/chat/search   ?q=&kind=ALL|PHOTO|FILE|VOICE|MENTIONS&from=<Face.key>&chat=<type>:<id>&cursor=&limit=
  *
- * The scope is the reader's OWN chats with a message — the chat list's (server A's `readableChatThreads`; ./stand-ins chatScopeOf
- * until owr-s1-1 lands), at most the 500 newest threads (a lead pick: `capped` when the cap cut it) — or the ONE chat `chat` names,
+ * The scope is the reader's OWN chats with a message — the chat list's (server A's `readableChatThreads` / `portalChatThreads`), at
+ * most the 500 newest threads (a lead pick: `capped` when the cap cut it) — or the ONE chat `chat` names,
  * after its walls (404 "Chat not found." otherwise). Never another thread: never a work order's (floor notes are not searched), never
  * a floor suggestion.
  *
@@ -46,7 +35,7 @@ import {
  *   kind     a message with a file of that kind (PHOTO · VOICE = AUDIO · FILE = every other kind); MENTIONS = a message naming me
  *            (ChatMention; the office also its notes' MessageMention)
  *   from     a Face.key: `u:<id>` the person's messages (an office author by id, a portal post by its audit row: a portal post
- *            carries no author id), `factory:0` the messages of whoever the reader sees as "The factory", `c:<hash>` a mail sender
+ *            carries no author id), `factory:<n>` the messages of whoever the reader sees as "The factory", `c:<hash>` a mail sender
  *
  * Each hit: the chat (key, title facts, picture), the message's id, time, author (the face rule), its kind, at most 160 characters
  * around the words, and its file through the reader's own file walls (priced → `locked`, no name). No `amount` anywhere. `chats`:
@@ -79,11 +68,8 @@ export function excerptAround(text: string, q: string | null): string {
   return lead + (body.length > room ? `${body.slice(0, room - 1)}…` : body)
 }
 
-/** A file's kind word in the chat (S1-contract § 1 FileKindWord). */
-export const fileKindWord = (kind: string): 'PHOTO' | 'FILE' | 'VOICE' => (kind === 'PHOTO' ? 'PHOTO' : kind === 'AUDIO' ? 'VOICE' : 'FILE')
-
 const searchEmpty = (reader: ChatReader): ValidationError => {
-  const words = chatS3Words('SEARCH_EMPTY', reader.door, reader.door === 'portal' ? reader.caller.session.person.locale : 'en')
+  const words = chatDoorWords('SEARCH_EMPTY', reader.door, localeOf(reader))
   return new ValidationError(words, [{ path: 'refusal/SEARCH_EMPTY', message: words }])
 }
 
@@ -130,7 +116,7 @@ async function withoutWalled(reader: ChatReader, files: Map<string, AttachmentVi
 /** The message ids a `from` key names in the scope (tenant reads: a portal post's author is its audit row). Null: no filter. */
 async function fromIdsOf(reader: ChatReader, from: string | undefined, threadIds: readonly string[]): Promise<{ ids: string[] | null; senderHash: string | null; hidden: boolean }> {
   if (from === undefined || from === '') return { ids: null, senderHash: null, hidden: false }
-  if (from === HIDDEN_FACE_KEY) return { ids: null, senderHash: null, hidden: true }
+  if (isHiddenKey(from)) return { ids: null, senderHash: null, hidden: true }
   const hash = senderKeyHash(from)
   if (hash) return { ids: null, senderHash: hash, hidden: false }
   const userId = from.startsWith('u:') ? from.slice(2) : ''
@@ -173,21 +159,21 @@ export async function searchChats(request: CommandCaller, query: SearchQuery) {
   if (q === null && kind === 'ALL' && from === undefined) throw searchEmpty(reader)
   const cursor = cursorOf(query.cursor)
 
-  // ---- the scope: one chat after its walls, or the reader's chats (the 500 newest).
-  let threads: ChatThread[]
+  // ---- the scope: one chat after its walls, or the reader's chats (the 500 newest: server A's chat list scope).
+  let refs: ChatRef[]
   let capped = false
   if (query.chat) {
     const key = parseChatKey(query.chat)
     const opened = await openChat(reader, key)
-    threads = opened.threadId ? [{ id: opened.threadId, recordType: key.type, recordId: key.id, companyId: opened.companyId, siteId: null, partyId: opened.partyId }] : []
+    refs = opened.threadId ? [{ recordType: key.type, recordId: key.id, threadId: opened.threadId, lastMessageId: null }] : []
   } else {
-    const scope = await chatScopeOf(reader, { max: SEARCH_SCOPE_MAX })
-    threads = scope.threads
+    const scope = await chatThreadsOf(reader, { max: SEARCH_SCOPE_MAX })
+    refs = scope.threads.map(refOf)
     capped = scope.capped
   }
-  const threadIds = threads.map((thread) => thread.id)
-  const threadOf = new Map(threads.map((thread) => [thread.id, thread] as const))
-  if (threadIds.length === 0) return { chats: [] as ConversationRowView[], hits: [], from: [] as FaceView[], nextCursor: null, capped }
+  const threadIds = refs.flatMap((ref) => (ref.threadId ? [ref.threadId] : []))
+  const refOfThread = new Map(refs.flatMap((ref) => (ref.threadId ? [[ref.threadId, ref] as const] : [])))
+  if (threadIds.length === 0) return { chats: [] as ConversationRow[], hits: [], from: [] as Face[], nextCursor: null, capped }
 
   // ---- the `from` filter as message ids (or a sender's name, or "The factory").
   const fromFilter = await fromIdsOf(reader, from, threadIds)
@@ -264,16 +250,15 @@ export async function searchChats(request: CommandCaller, query: SearchQuery) {
   const byId = new Map(rows.map((row) => [row.id, row] as const))
   const ordered = page.flatMap((row) => (byId.has(row.id) ? [byId.get(row.id)!] : []))
   const faces = await messageFacesOf(reader, ordered)
-  const facts = await chatFactsOf(reader, [...new Set(ordered.map((row) => row.threadId))].flatMap((threadId) => {
-    const thread = threadOf.get(threadId)
-    return thread ? [{ type: thread.recordType, id: thread.recordId }] : []
-  }))
+  // The hits' chats as the chat list draws them (server A's rows: title facts, picture).
+  const hitRefs = [...new Set(ordered.map((row) => row.threadId))].flatMap((threadId) => refOfThread.get(threadId) ?? [])
+  const facts = new Map((await chatRowsOf(reader, hitRefs)).map((row) => [`${row.key.recordType}:${row.key.recordId}`, row] as const))
 
   const hits = ordered.flatMap((row) => {
-    const thread = threadOf.get(row.threadId)
-    const fact = thread ? facts.get(`${thread.recordType}:${thread.recordId}`) : undefined
+    const ref = refOfThread.get(row.threadId)
+    const fact = ref ? facts.get(`${ref.recordType}:${ref.recordId}`) : undefined
     const face = faces.get(row.id)
-    if (!thread || !fact || !face) return []
+    if (!ref || !fact || !face) return []
     const open = row.attachmentFileIds.flatMap((fileId) => (seen.has(fileId) ? [seen.get(fileId)!] : []))
     // A name hit counts only for a file the reader may OPEN (never a locked one, never a walled one: those are not in `seen`).
     const byText = q !== null && row.bodyText.toLowerCase().includes(q.toLowerCase())
@@ -287,21 +272,16 @@ export async function searchChats(request: CommandCaller, query: SearchQuery) {
       key: fact.key,
       title: fact.title,
       picture: fact.picture,
-      message: { id: row.id, at: toUtcIso(row.at), author: face, kind: file ? fileKindWord(file.kind) : ('TEXT' as const), excerpt: excerptAround(row.bodyText, byText ? q : null), file },
+      message: { id: row.id, at: toUtcIso(row.at), author: face, kind: file ? fileKindWordOf(file.kind) : ('TEXT' as const), excerpt: excerptAround(row.bodyText, byText ? q : null), file },
     }]
   })
 
-  // ---- the chats whose title facts hold the words (≤ 10; none in one chat).
-  let chats: ConversationRowView[] = []
+  // ---- the chats whose title facts hold the words (≤ 10; none in one chat): the scope's rows as the chat list draws them.
+  let chats: ConversationRow[] = []
   if (q !== null && !query.chat) {
-    const allFacts = await chatFactsOf(reader, threads.map((thread) => ({ type: thread.recordType, id: thread.recordId })))
     const needle = q.toLowerCase()
     const holds = (value: string | number | null) => value !== null && String(value).toLowerCase().includes(needle)
-    const matched = threads.filter((thread) => {
-      const fact = allFacts.get(`${thread.recordType}:${thread.recordId}`)
-      return fact !== undefined && [fact.title.ref, fact.title.subject, fact.title.groupName, fact.title.customerName, fact.title.companyName, fact.title.customerSeq].some(holds)
-    })
-    chats = await chatRowsOf(reader, matched.slice(0, SEARCH_CHATS_MAX), (fileIds) => asReader(reader, (client) => walls(client, fileIds)).then((found) => withoutWalled(reader, found)))
+    chats = (await chatRowsOf(reader, refs)).filter((row) => [row.title.ref, row.title.subject, row.title.groupName, row.title.customerName, row.title.companyName, row.title.customerSeq].some(holds)).slice(0, SEARCH_CHATS_MAX)
   }
 
   // ---- "From anybody": the faces who wrote in the scope (one message of each, its author's face; hidden faces are one).
@@ -310,7 +290,7 @@ export async function searchChats(request: CommandCaller, query: SearchQuery) {
 }
 
 /** The people who wrote in these threads (one message each as the face reads it), newest first; hidden faces collapse to one. */
-async function writersOf(reader: ChatReader, threadIds: readonly string[]): Promise<FaceView[]> {
+async function writersOf(reader: ChatReader, threadIds: readonly string[]): Promise<Face[]> {
   const portal = reader.door === 'portal'
   const reps = await asReader(reader, (client) =>
     (client as unknown as Prisma.TransactionClient).$queryRaw<{ id: string; authorKind: string; authorName: string | null; channel: string }[]>`
@@ -325,10 +305,12 @@ async function writersOf(reader: ChatReader, threadIds: readonly string[]): Prom
        LIMIT ${FROM_MAX * 3}`,
   )
   const faces = await messageFacesOf(reader, reps)
-  const out = new Map<string, FaceView>()
+  const out = new Map<string, Face>()
   for (const rep of reps) {
     const face = faces.get(rep.id)
-    if (face && !out.has(face.key)) out.set(face.key, face)
+    // Every hidden face is one "The factory" (A numbers them per person: here they are one entry, under the first one's key).
+    const key = face ? (face.hidden ? 'factory' : face.key) : null
+    if (face && key && !out.has(key)) out.set(key, face)
     if (out.size >= FROM_MAX) break
   }
   return [...out.values()]

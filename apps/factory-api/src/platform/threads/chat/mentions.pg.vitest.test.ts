@@ -7,8 +7,8 @@ import { freshGuard } from '../../auth/portal/testing/portal'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
 import { postPortalReply } from '../replies'
 import { postNote } from '../threads'
-import { chatReaderOf, mentionedThreads } from './stand-ins'
-import { adminOf, DESIGNER, everywhere, groupOf, idOf, officeAs, onOrder, OWNER, pooled, portalAs, portalOnOrder, SALES, s3World, type S3World } from './testing/s3-world'
+import { unreadOf } from './conversations'
+import { adminOf, DESIGNER, everywhere, groupOf, idOf, officeAs, onlyParty, onOrder, OWNER, pooled, portalAs, portalOnOrder, SALES, s3World, type S3World } from './testing/s3-world'
 
 /**
  * owr-s1-3 s3.2 — @ mentions in the shared chat (S1-contract § 4 "Mentions"): an office reply to the customer and a portal post name
@@ -56,11 +56,10 @@ describe('owr-s1-3 s3.2 @ mentions in the shared chat', { timeout: SLOW_TEST_TIM
     expect(answer.message.mentions).toEqual([world.office.sales])
     const rows = await adminOf(h)<{ userId: string; partyId: string | null }>(`SELECT "userId"::text AS "userId", "partyId"::text AS "partyId" FROM "ChatMention" WHERE "messageId" = $1`, [answer.message.id])
     expect(rows).toEqual([{ userId: world.office.sales, partyId: world.p1 }])
-    // The @ badge (server A's list `mentioned`; the stand-in reads the same rows): for sales, never for the designer.
-    const sales = chatReaderOf(officeAs(h, world, world.office.sales, everywhere(SALES)))
-    const designer = chatReaderOf(officeAs(h, world, world.office.designer, everywhere(DESIGNER)))
-    expect((await mentionedThreads(sales, [answer.thread.id])).has(answer.thread.id)).toBe(true)
-    expect((await mentionedThreads(designer, [answer.thread.id])).has(answer.thread.id)).toBe(false)
+    // The @ badge (server A's list `mentioned`: unreadOf's mentions): for sales, never for the designer.
+    const badge = (userId: string, grants: Parameters<typeof everywhere>[0]) => officeAs(h, world, userId, everywhere(grants)).withClient((client) => unreadOf(client, { userId, office: true }, [answer.thread.id]))
+    expect((await badge(world.office.sales, SALES)).get(answer.thread.id)?.mentions ?? 0).toBeGreaterThan(0)
+    expect((await badge(world.office.designer, DESIGNER)).get(answer.thread.id)?.mentions ?? 0).toBe(0)
   })
 
   it('@ someone outside the chat → 400 MENTION_NOT_IN_CHAT, no message written', async () => {
@@ -85,9 +84,9 @@ describe('owr-s1-3 s3.2 @ mentions in the shared chat', { timeout: SLOW_TEST_TIM
   it('an office note in a group cannot @ an office person outside it; the bell tells nobody outside', async () => {
     const group = await groupOf(h, world, world.p1, 'Sizes for spring', world.office.owner, [world.people.buyer.id])
     const before = await belled(world.office.designer)
-    // The designer is no member and holds no D2 right (threads.groups.manage / manageOwn): A's group wall refuses her — the note is
-    // refused (before owr-s1-1 lands a group has no resolver: not found), and nothing is written.
-    await expect(postNote(officeAs(h, world, world.office.owner, everywhere(OWNER)), { type: 'ChatGroup', id: group }, { body: 'Dario, see this', mentions: [world.office.designer] }, `s3m-${newId()}`)).rejects.toBeDefined()
+    // The designer is no member and holds no D2 right (threads.groups.manage / manageOwn): A's group wall (inside mentionProblems, with the
+    // person's id) refuses him — the note is refused in words, and nothing is written.
+    await expect(postNote(officeAs(h, world, world.office.owner, everywhere(OWNER)), { type: 'ChatGroup', id: group }, { body: 'Dario, see this', mentions: [world.office.designer] }, `s3m-${newId()}`)).rejects.toMatchObject({ code: 'validation_failed', issues: [{ path: 'body/mentions/0' }] })
     expect(await count(`SELECT count(*)::int AS n FROM "MessageMention" WHERE "userId" = $1 AND "recordId" = $2`, [world.office.designer, group])).toBe(0)
     expect(await belled(world.office.designer)).toBe(before)
   })
@@ -111,5 +110,28 @@ describe('owr-s1-3 s3.2 @ mentions in the shared chat', { timeout: SLOW_TEST_TIM
     expect(await count(`SELECT count(*)::int AS n FROM "ChatMention" WHERE "messageId" = $1`, [answer.message.id])).toBe(2)
     expect(await belled(world.office.sales)).toBe(salesBefore + 1)
     expect(await belled(world.people.buyer.id)).toBe(buyerBefore)
+  })
+
+  it('ORDER WALL on the bell: a person of the order chat who may not read the order gets no ChatMention row and no bell', async () => {
+    // Bruno (sales limited to customer B) follows A's order: he is one of the chat's people (mentionable), but his own walls never reach
+    // the order (threads.read and orders.view only over customer B) — the mention goes through, he is neither written nor belled.
+    await onOrder(h, world, 'SalesOrder', order, world.office.salesB)
+    const before = await belled(world.office.salesB)
+    const answer = await reply('Bruno and Sara, please look', [world.office.salesB, world.office.sales])
+    expect(answer.message.mentions).toEqual([world.office.sales])
+    const rows = await adminOf(h)<{ userId: string }>(`SELECT "userId"::text AS "userId" FROM "ChatMention" WHERE "messageId" = $1 ORDER BY "userId"`, [answer.message.id])
+    expect(rows.map((row) => row.userId)).toEqual([world.office.sales])
+    expect(await belled(world.office.salesB)).toBe(before)
+    // Bruno's own badge: nothing of A's order (he reads none of it).
+    const reach = await officeAs(h, world, world.office.salesB, onlyParty(SALES, world.p3)).withClient((client) => unreadOf(client, { userId: world.office.salesB, office: true }, [answer.thread.id]))
+    expect(reach.get(answer.thread.id)?.mentions ?? 0).toBe(0)
+  })
+
+  it('a portal post naming an office person: the bell names the poster (authorId), never crashes, and no portal person is belled', async () => {
+    await pooled(h, world, world.p1, world.office.owner)
+    const posted = await portalPost(buyer, 'Olga, one question', [world.office.owner])
+    expect(posted.status, JSON.stringify(posted.body)).toBe(201)
+    const events = await adminOf(h)<{ payload: { userId: string; authorId: string | null } }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'thread.user_mentioned' AND payload->>'messageId' = $1`, [posted.body.message.id])
+    expect(events.map((event) => event.payload)).toEqual([expect.objectContaining({ userId: world.office.owner, authorId: world.people.buyer.id })])
   })
 })

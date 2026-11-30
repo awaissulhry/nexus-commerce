@@ -2,7 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
-import { chatS3Words } from '@nexus/factory-domain/threads/chat/s3-words'
+import { CHAT_WORDS, chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { workOrdersOf } from '../../../modules/production/print-start/store'
@@ -105,15 +105,15 @@ export async function postFloorNote(caller: CommandCaller, orderId: string, inpu
     try {
       found = await officeRecord(client, record)
     } catch (error) {
-      if (error instanceof NotFoundError) throw new NotFoundError('Chat not found.')
+      if (error instanceof NotFoundError) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
       throw error
     }
-    if (!mayOnThread(actor, THREADS_READ, record.type, found.scope) || !(await orderWallHolds(client, context, record, found.scope))) throw new NotFoundError('Chat not found.')
+    if (!mayOnThread(actor, THREADS_READ, record.type, found.scope) || !(await orderWallHolds(client, context, record, found.scope))) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
     if (!mayOnThread(actor, THREADS_POST, record.type, found.scope)) throw new ForbiddenError()
     return (await orderWorkOrders(client, orderId)).filter((row) => OPEN_WORK.has(row.status))
   })
   if (workOrders.length === 0) {
-    const words = chatS3Words('NO_WORK_ORDER', 'office', 'en')
+    const words = chatDoorWords('NO_WORK_ORDER', 'office', 'en')
     throw new DomainError('conflict', words, [{ path: 'refusal/NO_WORK_ORDER', message: words }])
   }
   let workOrderId: string
@@ -123,7 +123,7 @@ export async function postFloorNote(caller: CommandCaller, orderId: string, inpu
   } else if (workOrders.length === 1) {
     workOrderId = workOrders[0]!.id
   } else {
-    const words = chatS3Words('PICK_WORK_ORDER', 'office', 'en')
+    const words = chatDoorWords('PICK_WORK_ORDER', 'office', 'en')
     throw new ValidationError(words, [{ path: 'refusal/PICK_WORK_ORDER', message: words }, ...workOrders.map((row) => ({ path: `workOrders/${row.id}`, message: row.number }))])
   }
   // The work order's own note for the floor: its walls (wall party), the floor's price hold and the WorkOrder-only rule stay postNote's.

@@ -22,7 +22,7 @@ import { aboutProblems, aboutShapeProblems, type About } from './about'
 // B-CP-020: a reply whose words look like a price is held once with a warning (Send it anyway: pricesInWordsOk).
 import { pricesInWordsHeld } from './threads'
 // owr-s1-3 s3.2: @ mentions in the shared chat (ChatMention rows; the bell for the office people who may read it).
-import { belledIn, chatMentionProblems, writeChatMentions } from './chat/mentions'
+import { chatMentionProblems, mentionPlanIn, writeChatMentions } from './chat/mentions'
 
 /**
  * B-TH-044 (threads plan TH-3, G15; T5-F07 "Reply in the portal only"; wall W08): POST /threads/<type>/<id>/replies — a reply to
@@ -177,9 +177,9 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
         ...links, // B-TH-050
         ...(input.about ? { about: input.about } : {}), // B-SA-061
       })
-      // ---- owr-s1-3 s3.2: one ChatMention per named person; the bell for each office person among them who may read the chat.
-      const belled = await belledIn(tools.tx, context.tenantId, mentions, wall, record.type, tools.now)
-      await writeChatMentions(tools, { id: message.id, threadId: thread.id, partyId: thread.partyId, recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, siteId: thread.siteId, authorId: context.actorId }, mentions, belled)
+      // ---- owr-s1-3 s3.2: the ChatMention rows and the bell, as each named office person's own walls allow (an order's: the order wall).
+      const plan = await mentionPlanIn(tools.tx, context.tenantId, mentions, record, wall, tools.now)
+      await writeChatMentions(tools, { id: message.id, threadId: thread.id, partyId: thread.partyId, recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, siteId: thread.siteId, authorId: context.actorId }, plan)
       // ---- end owr-s1-3
       await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
       const current = await tools.tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: THREAD_OFFICE })
@@ -187,7 +187,7 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
       // tw-s S.1: the quote counts the files of what it answers through the writer's own file walls.
       const linked = await messageLinksOf(tools.tx, thread.id, [message], { sharedOnly: false, workerShown: true, visibleFiles: (fileIds) => visibleAttachments(tools.tx, context, fileIds) })
       const view = messageViewOf(message, attachments, true, linked)
-      return { thread: threadViewOf(current), message: mentions.length === 0 ? view : { ...view, mentions } } // owr-s1-3: whom it named
+      return { thread: threadViewOf(current), message: plan.written.length === 0 ? view : { ...view, mentions: plan.written } } // owr-s1-3: whom it named
     },
   )
   return result

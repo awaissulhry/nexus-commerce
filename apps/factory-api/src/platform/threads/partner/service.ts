@@ -63,8 +63,8 @@ import { shownFactoryAuthorsFor } from '../chat/faces'
 // ---- owr-s1-3 (S1 the chat, server B): @ mentions in a portal post (s3.2) and voice messages from the composer (s3.3).
 import { PORTAL_VOICE_PER_RECORD } from '@nexus/factory-domain/threads/partner/uploads'
 import { serverClock } from '../../../core/time'
-import { belledOf, chatMentionIdsOf, chatMentionProblems, portalMentionFacesOf, writeChatMentions } from '../chat/mentions'
-import { chatReaderOf } from '../chat/stand-ins'
+import { chatMentionIdsOf, chatMentionProblems, mentionPlanFor, portalMentionFacesOf, writeChatMentions } from '../chat/mentions'
+import { chatReaderOf } from '../chat/chat-reader'
 import { voiceLengthFits, voiceTooLong } from '../chat/voice'
 // ---- end owr-s1-3
 
@@ -499,8 +499,9 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
   let thread = opened
   if (!thread) thread = await openThreadFor(request, caller, ref)
   if (thread.status === 'CLOSED') throw closedRefusal(caller)
-  // owr-s1-3 s3.2: the office people named who may read the chat get the bell (read in the tenant's scope: the partner reads no roles).
-  const belled = mentions.length > 0 ? await belledOf(request, ref, mentions, serverClock.now()) : []
+  // owr-s1-3 s3.2: who of the named gets the row and the bell, by each office person's own walls (read in the tenant's scope: the partner
+  // reads no roles); an order's chat: the order wall decides.
+  const plan = await mentionPlanFor(request, ref, mentions, serverClock.now())
 
   const known = thread
   // fix-wall-1: read before the post's own transaction (as the tenant's system).
@@ -564,7 +565,8 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
         }),
       )
       // ---- owr-s1-3 s3.2: one ChatMention per named person (the guard: only in its own party's posts), the bell for the office people.
-      await writeChatMentions(tools, { id, threadId: current.id, partyId: caller.context.partyId, recordType: current.recordType, recordId: current.recordId, companyId: current.companyId, siteId: current.siteId, authorId: null }, mentions, belled)
+      // The event names the poster (a portal person, never stored on the message): the bell reads "<person> mentioned you".
+      await writeChatMentions(tools, { id, threadId: current.id, partyId: caller.context.partyId, recordType: current.recordType, recordId: current.recordId, companyId: current.companyId, siteId: current.siteId, authorId: caller.context.actorId }, plan)
       // ---- end owr-s1-3
       // ---- B-TH-027: the person's own post is read by them (their mark moves to it; a preview writes none). pg-s1 S1.4: through the one
       // helper of every portal write path.
@@ -579,7 +581,7 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
   // ---- pt-s S.4: the answer quotes what the post answers, as the read does (a repeated request reads it again: the same quote).
   const quoted: PartnerMessageView = replyToMessageId === null ? result.message : { ...result.message, replyTo: await quoteOfPost(request, caller, result.thread.id, { id: result.message.id, replyToMessageId }) }
   // ---- owr-s1-3 s3.2: the answer names whom it named, as the portal's faces of that chat (a hidden face never carries an id).
-  const message: PartnerMessageView = mentions.length === 0 ? quoted : { ...quoted, mentions: (await portalMentionFacesOf(chatReaderOf(request), new Map([[quoted.id, mentions]]))).get(quoted.id) ?? [] }
+  const message: PartnerMessageView = plan.written.length === 0 ? quoted : { ...quoted, mentions: (await portalMentionFacesOf(chatReaderOf(request), new Map([[quoted.id, plan.written]]))).get(quoted.id) ?? [] }
   // ---- B-CP-079: the note that asks the factory designer (over the day's cap: posted without it, and the answer says so).
   const designerAsk: DesignerAskAnswer | null = askPlan === null ? null : askPlan.capped ? cappedAnswer(caller) : await askDesignerAfterPost(request, caller, ref, result, draft.bodyText, askPlan, idempotencyKey)
   return { ...result, message, designerAsk }

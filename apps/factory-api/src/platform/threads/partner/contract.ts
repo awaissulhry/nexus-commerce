@@ -6,7 +6,7 @@ import { attachmentView } from '../contract'
 import { linkedMessageView } from '../contract' // B-TH-050
 import { quietEventView } from '../contract' // owb- po2.3
 import { MAX_MENTIONS } from '@nexus/factory-domain/threads/rules' // owr-s1-3 s3.2
-import { faceView } from '../chat/s3-contract' // owr-s1-3 s3.2
+import { faceView } from '../chat/contract' // owr-s1-3 s3.2
 
 /**
  * A record's thread as the partner sees it (B-W2b-168; COL-059, COL-060; design portal.frame › thread, portal.customer.home

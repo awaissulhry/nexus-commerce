@@ -1,12 +1,12 @@
 import { THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { PORTAL_VOICE_SECONDS } from '@nexus/factory-domain/threads/partner/uploads'
-import { chatS3Words, type ChatDoor } from '@nexus/factory-domain/threads/chat/s3-words'
+import { chatDoorWords, type ChatDoor } from '@nexus/factory-domain/threads/chat/words'
 import type { CommandCaller } from '../../../core/command'
 import { requestUpload } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { mayOnThread, mayShare } from '../records'
-import { chatKeyOf, chatReaderOf, openChat } from './stand-ins'
+import { chatKeyOf, chatReaderOf, openChat } from './chat-reader'
 
 /**
  * owr-s1-3 s3.3 — the office's voice messages in a chat (LF2 plan.md § 1 group 2; S1-contract § 4; the floor's recorder on the web,
@@ -35,7 +35,7 @@ export interface VoiceBody {
 
 /** 400 refusal/VOICE_TOO_LONG (the words in the door's language). */
 export function voiceTooLong(door: ChatDoor, locale: string | null | undefined): ValidationError {
-  const words = chatS3Words('VOICE_TOO_LONG', door, locale)
+  const words = chatDoorWords('VOICE_TOO_LONG', door, locale)
   return new ValidationError(words, [{ path: 'refusal/VOICE_TOO_LONG', message: words }])
 }
 

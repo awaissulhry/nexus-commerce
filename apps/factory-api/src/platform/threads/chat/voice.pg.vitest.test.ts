@@ -156,6 +156,8 @@ describe('owr-s1-3 s3.3 small previews', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     const groupPhoto = await fileOf(h, world, { type: 'ChatGroup', id: group }, { kind: 'PHOTO', partyId: world.p1 })
     const viewer = await portalAs(h, world, world.people.viewer)
     expect((await viewer.post('/portal/chat/thumbnails', { fileIds: [groupPhoto] })).body.items[0].url).toBeNull()
+    // The buyer reads every group of its party (portal.chatGroups.manage, D2 a): the group's photo has its small preview.
+    expect((await buyer.post('/portal/chat/thumbnails', { fileIds: [groupPhoto] })).body.items[0].url).not.toBeNull()
     expect((await buyerB.post('/portal/chat/thumbnails', { fileIds: [groupPhoto] })).body.items[0].url).toBeNull()
   })
 

@@ -35,7 +35,7 @@ import { chatCountContract, chatPeopleContract, conversationsContract } from './
 import { officeChatPeople, portalChatPeople } from './chat/people'
 import { officeChatCount, officeConversations, portalChatCount, portalConversations } from './chat/conversations'
 // ---- owr-s1-3 (S1 the chat, server B): search, voice messages, small previews, profiles, "For the floor".
-import { chatInfoContract, chatMediaContract, floorNoteContract, personProfileContract, searchContract, thumbnailsContract, voiceContract } from './chat/s3-contract'
+import { chatInfoContract, chatMediaContract, floorNoteContract, personProfileContract, searchContract, thumbnailsContract, voiceContract } from './chat/contract'
 import { postFloorNote } from './chat/floor'
 import { chatInfo, chatMedia, personProfile } from './chat/profile'
 import { searchChats } from './chat/search'
