@@ -6,6 +6,7 @@ import { rolePermissions } from '../../../../shell/design-data'
 import { actsCanOf } from '../../../../lib/production/work-order-acts/model'
 import { WORK, workActsRead } from './overview/fixtures'
 import { holdHeadOf, holdOrderMoveOf, whereMovesOf } from './overview/where'
+import { ADD_TERM, addDoorOf, withoutAddTerm } from './lines-add-door'
 
 /**
  * owr-s2-27 — look round 3 on the office order page (LF2/look/S2.md "Real-side round 3" Batch B + F) and S4's `?tab=lines&add=1` door.
@@ -64,5 +65,49 @@ describe('owr-s2-27 step 1: Production › Problems & holds — "Put on hold…"
     expect(section).toContain('actions?.workOrderActs?.onHoldOrder?.({ number: order.number, plan: holdMove.hold.plan, units: holdMove.hold.units })')
     expect(read('./view/OrderRecordView.tsx')).toContain('{model.workOrderActs && <WorkOrderActsDialogs model={model.workOrderActs} actions={actions?.workOrderActs} />}')
     expect(read('./overview/where.ts')).toContain('const hold = input.can.holdWork ? holdOrderMoveOf(order, input.work, input.acts ?? null) : null')
+  })
+})
+
+// ---- step 2: S4's door `?tab=lines&add=1` (shared-asks 21:09; prototype sheet.js:127 sheetAddLine) ------------------------------------
+describe('owr-s2-27 step 2: ?tab=lines&add=1 opens "Add a line" once, only where a line may be added, then drops add=1', () => {
+  const owner = abilitiesOf(rolePermissions('owner'))
+  const readOnly = abilitiesOf(rolePermissions('read_only'))
+  const open = order('CONFIRMED', { dailyActions: [] })
+
+  it('the query name stays exactly add=1 with tab=lines', () => {
+    expect(ADD_TERM).toBe('add')
+    expect(addDoorOf({ tab: 'lines', add: '1' }, open, owner)).toBe('open')
+  })
+
+  it('opens only while the order may still change and the person may add lines; else the tab only (drop: no window, no error)', () => {
+    for (const status of ['CONFIRMED', 'IN_PRODUCTION', 'READY'] as const) expect(addDoorOf({ tab: 'lines', add: '1' }, order(status, { dailyActions: [] }), owner), status).toBe('open')
+    for (const status of ['PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED'] as const) expect(addDoorOf({ tab: 'lines', add: '1' }, order(status, { dailyActions: [] }), owner), status).toBe('drop')
+    expect(addDoorOf({ tab: 'lines', add: '1' }, open, readOnly)).toBe('drop')
+    // The daily rule holds the change (the order's own state): the tab only.
+    expect(addDoorOf({ tab: 'lines', add: '1' }, order('CONFIRMED', { dailyActions: [{ action: 'amend', allowed: false }] as never }), owner)).toBe('drop')
+    // Another tab or another value: dropped, never opened.
+    expect(addDoorOf({ tab: 'overview', add: '1' }, open, owner)).toBe('drop')
+    expect(addDoorOf({ tab: 'lines', add: 'yes' }, open, owner)).toBe('drop')
+  })
+
+  it('nothing asked: nothing; the order not read yet: decided once it is', () => {
+    expect(addDoorOf({ tab: 'lines', add: null }, open, owner)).toBeNull()
+    expect(addDoorOf({ tab: 'lines', add: '1' }, null, owner)).toBeNull()
+  })
+
+  it('the address loses add=1 only (every other term and the hash kept)', () => {
+    expect(withoutAddTerm('/w/c1/sales/orders/o1?tab=lines&add=1')).toBe('/w/c1/sales/orders/o1?tab=lines')
+    expect(withoutAddTerm('/w/c1/sales/orders/o1?add=1&tab=lines&thread=open#lines')).toBe('/w/c1/sales/orders/o1?tab=lines&thread=open#lines')
+    expect(withoutAddTerm('http://localhost:3400/w/c1/sales/orders/o1?tab=lines&add=1')).toBe('/w/c1/sales/orders/o1?tab=lines')
+  })
+
+  it('the page: once (a ref), the window through the Lines tab\'s own Add a line, the address replaced (no history entry)', () => {
+    const page = read('./OrderRecord.tsx')
+    expect(page).toContain('const addAsked = params?.get(ADD_TERM) ?? null')
+    expect(page).toContain('if (addDone.current) return')
+    expect(page).toContain("if (door === 'open') openAddLine?.()")
+    expect(page).toContain('router.replace(withoutAddTerm(window.location.href), { scroll: false })')
+    expect(page).not.toMatch(/router\.push\(withoutAddTerm/)
+    expect(page).toContain('const openAddLine = linesDraft.actions.onAddStyleOpen')
   })
 })
