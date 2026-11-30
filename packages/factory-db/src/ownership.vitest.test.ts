@@ -867,6 +867,25 @@ describe('model ownership', () => {
       const oneOffLink = loadSchema().find((model) => model.name === 'OneOffLink')!
       expect(partnerWalledColumns(oneOffLink)).toEqual([{ column: 'note', why: 'an internal note (@internal)' }])
     })
+
+    // owr-s2-fx4 (the owr-s2-fx3 leak: the portal order record sent SalesOrderLine.note, the office's "For the floor — no prices"
+    // note): the line's note is an internal note, hidden from the partner role beside the line's cost and price waterfall.
+    it('holds on the real schema: an order line’s floor note is hidden from the partner role, with its cost and price steps', () => {
+      const line = loadSchema().find((model) => model.name === 'SalesOrderLine')!
+      expect(partnerWalledColumns(line)).toEqual(
+        expect.arrayContaining([
+          { column: 'note', why: 'an internal note (@internal)' },
+          { column: 'unitCost', why: 'a cost (@grain cost)' },
+          { column: 'costAmount', why: 'a cost (@grain cost)' },
+        ]),
+      )
+      const files = copy()
+      const sales = files.find((file) => file.file === 'sales.json')!.data.models
+      expect(sales.SalesOrderLine!.access.factory_partner_runtime.hiddenColumns).toEqual(expect.arrayContaining(['note', 'unitCost', 'costAmount', 'priceSteps']))
+      // Without it, the check names the column.
+      sales.SalesOrderLine!.access.factory_partner_runtime.hiddenColumns = sales.SalesOrderLine!.access.factory_partner_runtime.hiddenColumns.filter((column: string) => column !== 'note')
+      expect(problems(files)).toEqual([expect.stringMatching(/SalesOrderLine: factory_partner_runtime: column note is an internal note \(@internal\)/)])
+    })
   })
 
   describe('personal data and its purposes (PLT-207, PLT-209; W2b people schema)', () => {

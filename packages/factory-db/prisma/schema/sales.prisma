@@ -841,6 +841,10 @@ model SalesOrderLine {
   /// MADE_TO_MEASURE: the standard size the pattern is graded from.
   baseSize             String?
   description          String?
+  /// owr-s2-fx4: the office's note for the floor (the office order's lines, "For the floor — no prices"); the customer's own words
+  /// on the line are `description` ("On the order — the customer sees it"). Office only: the partner role neither reads nor
+  /// writes it (owr-s2-fx3: the portal order record once sent it).
+  /// @internal
   note                 String?
   /// Pieces: the sum of the size quantities, or 1 for a made-to-measure unit.
   quantity             Int
