@@ -326,7 +326,6 @@
   },
   "band": {
     "back": "Su misura",
-    "title": "{rider} · {garment}",
     "revision": "Revisione {revision} di {count}",
     "more": "Altre azioni",
     "review": "Controlla le misure",

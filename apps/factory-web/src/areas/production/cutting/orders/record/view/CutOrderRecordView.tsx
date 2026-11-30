@@ -195,7 +195,9 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
               {model.busy ? <Spinner size={12} /> : <Send size={14} aria-hidden />} {t('record.release')}
             </Button>
           ) : (
-            <Button size="sm" variant={order.status === 'CUT' ? 'primary' : undefined} heldReason={reconcileWhy} onClick={() => actions?.onDialog?.({ kind: 'reconcile' })}>
+            // owr-b-28 (28.1; look B-24 (3); prototype v2.css:97 `.band .acts .btn.primary`): the ONE main is the primary in every
+            // state (was: primary only once CUT, a plain button while cutting, held).
+            <Button size="sm" variant="primary" heldReason={reconcileWhy} onClick={() => actions?.onDialog?.({ kind: 'reconcile' })}>
               <CheckCheck size={14} aria-hidden /> {t('record.reconcile')}
             </Button>
           ),

@@ -117,8 +117,9 @@ function RecordBody({ model, actions, skills, pay, safety }: { model: EmployeeRe
             {t('record.noCode')}
           </Tag>
         ),
+        // owr-b-28 (28.1; look B-22; prototype v2.css:97 `.band .acts .btn.primary`): the ONE main is the primary.
         primary: (
-          <Button size="sm" heldReason={loanHeld} onClick={() => actions?.onLoan?.()}>
+          <Button size="sm" variant="primary" heldReason={loanHeld} onClick={() => actions?.onLoan?.()}>
             <ArrowRightLeft size={14} aria-hidden /> {t('list.loan')}
           </Button>
         ),

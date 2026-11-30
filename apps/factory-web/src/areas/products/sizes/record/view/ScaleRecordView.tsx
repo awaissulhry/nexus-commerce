@@ -223,13 +223,16 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
   const points = pointsOf(scale)
   const order = sizes.map((size) => size.code)
   const orderHeld = reorderHeld(scale, model.can)
+  const lockLine = orderHeld === 'scale.held.order' // "n styles use this scale: its order stays …"
   const manage = model.can.scalesManage && scale.status === 'ACTIVE'
   return (
     <Card header={t('scale.sizes.title')} description={t('scale.sizes.intro')}>
       <div className="fw-lib-stack">
-        {/* owr-b-22a (brief owr-b-22 B3): the scale's facts that left the record band — how many sizes, the range, how many styles. */}
-        <p className="fw-lib-hint">{[t('sizes.list.sizeCount', { count: scale.codes.length }), rangeText(scale.codes), t('sizes.list.styles', { count: scale.styleCount })].join(' · ')}</p>
-        {orderHeld === 'scale.held.order' && <p className="fw-lib-hint">{t('scale.held.order', { count: scale.styleCount })}</p>}
+        {/* owr-b-22a (brief owr-b-22 B3): the scale's facts that left the record band — how many sizes, the range, how many styles.
+            owr-b-28 (28.4; look B-14f, B6): the style count said once — while the lock line right under it says "n styles use this
+            scale …", the hint leaves its "· n styles" out. */}
+        <p className="fw-lib-hint">{[t('sizes.list.sizeCount', { count: scale.codes.length }), rangeText(scale.codes), ...(lockLine ? [] : [t('sizes.list.styles', { count: scale.styleCount })])].join(' · ')}</p>
+        {lockLine && <p className="fw-lib-hint">{t('scale.held.order', { count: scale.styleCount })}</p>}
         <div className="fw-lib-scroll">
           <table className="fw-lib-measures" aria-label={t('scale.sizes.title')}>
             <thead>

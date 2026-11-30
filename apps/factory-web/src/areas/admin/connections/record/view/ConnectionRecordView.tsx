@@ -103,10 +103,11 @@ function ConnectionRecord({ model, actions, thread, tester, testCard }: { model:
   // danger); Reconnect and Pause (danger) — and Test while Resume leads — are lines of the band's ⋯, with the same words and held reasons.
   const lines = tester ? connectionTestLines(tester.model, tester.actions, th) : null
   const switchHeld = model.can.manage ? null : tAdmin('held.needs', { right: t('conn.right.manage') })
+  // owr-b-28 (28.1; look B-18; prototype v2.css:97 `.band .acts .btn.primary`): Test, the ONE main, is the primary.
   const testMain = tester ? (
-    <ConnectionTest model={tester.model} actions={tester.actions} place="card" />
+    <ConnectionTest model={tester.model} actions={tester.actions} place="band" />
   ) : (
-    <Button size="sm" heldReason={t('conn.test.held')}>
+    <Button size="sm" variant="primary" heldReason={t('conn.test.held')}>
       {t('conn.test.action')}
     </Button>
   )
