@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { FileText, FileX, ShieldOff, Truck } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { actionHeld, emptyShipDraft, lifecycleOf, listHref, RECORD_TABS, recordHref, receiveDraftOf, type TransferView } from '../../model'
 import { isPageKey, LifecyclePill, NoticeLine, TransfersMessages, useWords } from '../../parts'
 import type { TransferRecordActions, TransferRecordModel } from '../view-model'
@@ -14,6 +14,7 @@ import { ReceivedTab } from './ReceivedTab'
 import { TransitTab } from './TransitTab'
 // ---- owr-b-6c (plan § 3 D12, pattern M): the transfer on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 export type { TransferRecordActions, TransferRecordModel } from '../view-model'
 
@@ -172,6 +173,13 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
         title: t('record.title', { number: r.number }),
         ref: t('record.route', { from: r.from.code, to: r.to.code }),
         status: <LifecyclePill lifecycle={lifecycle} flag />,
+        // owr-b-28 (28.6; look B-24 (2), B2): the ONE state flag — late, in red, only while it is late (the body's banner says it too),
+        // in the list row's words ("Late: expected <day>").
+        meta: r.late ? (
+          <Tag tone="danger" className={chipClassOf('danger')}>
+            {t('row.late', { day: day(r.expectedOn) })}
+          </Tag>
+        ) : undefined,
         primary,
         more: menu,
         moreLabel: t('record.more'),
