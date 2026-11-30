@@ -297,7 +297,6 @@
       "place": "Place the scan code…",
       "strip": "The mockups of the lines",
       "thumb": "Mockup of piece {i}",
-      "close": "Close",
       "drawing": "The page is drawn…",
       "failed": "This page could not be drawn.",
       "region": {
@@ -310,7 +309,16 @@
         "BOTTOM_LEFT": "bottom left",
         "BOTTOM_MIDDLE": "bottom middle",
         "BOTTOM_RIGHT": "bottom right"
-      }
+      },
+      "bigSub": "{size} page · front and back",
+      "before": "The page before",
+      "next": "The next page",
+      "smaller": "Smaller",
+      "bigger": "Bigger",
+      "zoom": "{pct}%",
+      "whole": "Whole page",
+      "download": "Download",
+      "downloadFailed": "The file could not be downloaded. Try again."
     },
     "now": {
       "before": "Not followed yet: production starts when the order is confirmed.",

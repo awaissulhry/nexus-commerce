@@ -149,7 +149,7 @@ describe('owr-s2-4 step 1 (O7): the mockup viewer (prototype ui.js mockViewer)',
     expect(viewer).toContain('atPiece={page.salesOrderLineId}')
     expect(read('./WhereCard.tsx')).toContain('mockup={/* owr-s2-4 step 1 (O7)')
     expect(read('./FlowParts.tsx')).toContain('{mockup ?? <MockupViewer orderId={orderId} number={number} read={read} source={source} />}')
-    for (const key of ['owr.mock.openBig', 'owr.mock.openBigShort', 'owr.mock.page', 'owr.mock.a4', 'owr.mock.mm', 'owr.mock.of', 'owr.mock.code', 'owr.mock.placedBy', 'owr.mock.usual', 'owr.mock.place', 'owr.mock.strip', 'owr.mock.thumb', 'owr.mock.close', 'owr.mock.drawing', 'owr.mock.failed', 'owr.mock.region.TOP_RIGHT', 'owr.mock.region.BOTTOM_LEFT']) has(key)
+    for (const key of ['owr.mock.openBig', 'owr.mock.openBigShort', 'owr.mock.page', 'owr.mock.a4', 'owr.mock.mm', 'owr.mock.of', 'owr.mock.code', 'owr.mock.placedBy', 'owr.mock.usual', 'owr.mock.place', 'owr.mock.strip', 'owr.mock.thumb', 'owr.mock.bigSub', 'owr.mock.whole', 'owr.mock.download', 'owr.mock.drawing', 'owr.mock.failed', 'owr.mock.region.TOP_RIGHT', 'owr.mock.region.BOTTOM_LEFT']) has(key)
   })
 })
 

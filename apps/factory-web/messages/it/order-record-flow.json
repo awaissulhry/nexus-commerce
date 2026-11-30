@@ -297,7 +297,6 @@
       "place": "Posiziona il codice…",
       "strip": "I mockup delle righe",
       "thumb": "Mockup del pezzo {i}",
-      "close": "Chiudi",
       "drawing": "La pagina si sta disegnando…",
       "failed": "Questa pagina non si può disegnare.",
       "region": {
@@ -310,7 +309,16 @@
         "BOTTOM_LEFT": "in basso a sinistra",
         "BOTTOM_MIDDLE": "in basso al centro",
         "BOTTOM_RIGHT": "in basso a destra"
-      }
+      },
+      "bigSub": "Pagina {size} · fronte e retro",
+      "before": "La pagina prima",
+      "next": "La pagina dopo",
+      "smaller": "Più piccola",
+      "bigger": "Più grande",
+      "zoom": "{pct}%",
+      "whole": "Pagina intera",
+      "download": "Scarica",
+      "downloadFailed": "Non è stato possibile scaricare il file. Riprova."
     },
     "now": {
       "before": "Non ancora seguito: la produzione parte quando l'ordine è confermato.",

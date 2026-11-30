@@ -122,3 +122,32 @@ describe('Order facts and People as the design', () => {
     expect(read('./PeopleCard.tsx')).toContain("designer={(order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL') && !model.flow.design.state")
   })
 })
+
+describe('step 2 — "Open big" as the design (prototype ui.js mockModal)', () => {
+  const view = read('./MockupPages.tsx')
+  const big = view.slice(view.indexOf('function BigPage('))
+  it('the file tile, its name, "A4 page · front and back"; the DS window xxl (no hand frame width)', () => {
+    expect(big).toContain('icon={FileText}')
+    expect(big).toContain('tone="red"')
+    expect(big).toContain('title={page.name}')
+    expect(big).toContain("subtitle={f('owr.mock.bigSub', { size: pageSizeWordsOf(shown, f) })}")
+    expect(big).toContain('size="xxl"')
+    expect(read('./flow-parts.css')).not.toContain('.nds-modal.lg.fw-mkv-big')
+  })
+  it('the foot: ‹ i of n › (several lines only), then − zoom + · Whole page · Download', () => {
+    const parts = ["f('owr.mock.before')", "f('owr.mock.of', { i: index + 1, n })", "f('owr.mock.next')", "f('owr.mock.smaller')", "f('owr.mock.zoom', { pct: Math.round(zoom * 100) })", "f('owr.mock.bigger')", "f('owr.mock.whole')", "f('owr.mock.download')"].map((part) => big.indexOf(part))
+    expect(parts.every((index) => index > -1)).toBe(true)
+    expect([...parts].sort((a, b) => a - b)).toEqual(parts)
+    expect(big).toContain('{n > 1 ? (')
+  })
+  it('Download goes through the page\'s port (the order files\' route); a refusal is said in the window; a view fetches nothing', () => {
+    expect(big).toContain('void download(page.fileId, page.name).then((done) => setRefused(!done))')
+    expect(big).toContain("{refused ? <Banner tone=\"danger\" title={f('owr.mock.downloadFailed')} /> : null}")
+    expect(view).not.toContain('openOrderFile')
+    expect(read('../../overview/use-mockup-pages.ts')).toContain("await openOrderFile(api, orderId, fileId, 'download')")
+  })
+  it('its words in en AND it', () => {
+    for (const locale of ['en', 'it'] as const) for (const key of ['owr.mock.bigSub', 'owr.mock.before', 'owr.mock.next', 'owr.mock.smaller', 'owr.mock.bigger', 'owr.mock.zoom', 'owr.mock.whole', 'owr.mock.download', 'owr.mock.downloadFailed']) expect(typeof word(locale, key), `${locale} ${key}`).toBe('string')
+    expect(word('en', 'owr.mock.close')).toBeUndefined()
+  })
+})
