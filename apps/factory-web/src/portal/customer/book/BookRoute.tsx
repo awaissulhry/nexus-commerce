@@ -9,6 +9,7 @@ import { ORDER_LIFE_NS } from '../../../lib/order-cells/words'
 import { usePortalBand, usePortalFrame } from '../../shell/frame'
 import { AccountClosedView } from '../account/view/AccountClosedView'
 import { BOOK_NS } from './model'
+import { CustomerPage } from './CustomerPage'
 import { CustomersPage } from './CustomersPage'
 import { PaymentsPage } from './PaymentsPage'
 import './book.css'
@@ -18,16 +19,18 @@ import './book.css'
  * or an adviser's portal, or a role without portal.brandCustomers.view (Quality, Production, Viewer), is told so in words with the way
  * home; Payments for a role that shows no prices says "You may not open the payments." (design payPage, walk 11); then the page (which
  * holds the art. 28 gate: nothing of the book before the brand's yes). `money` = the role's price grain (GET /portal/access).
+ * owr-s3-3: the brand customer page (`/customers/<id>`) through the same doors.
  */
-export function BookRoute({ page }: { page: 'customers' | 'payments' }) {
+export function BookRoute({ page, customerId }: { page: 'customers' | 'payments' | 'customer'; customerId?: string }) {
+  // owr-s3-3: the customer page draws the record pages' section kit, whose ⓘ reads the `orders` catalogue.
   return (
-    <WithMessages namespaces={[BOOK_NS, 'portal', 'portal-account', 'lists', ORDER_LIFE_NS, 'record-picture']}>
-      <Gate page={page} />
+    <WithMessages namespaces={[BOOK_NS, 'portal', 'portal-account', 'lists', ORDER_LIFE_NS, 'record-picture', ...(page === 'customer' ? ['orders'] : [])]}>
+      <Gate page={page} customerId={customerId ?? ''} />
     </WithMessages>
   )
 }
 
-function Gate({ page }: { page: 'customers' | 'payments' }) {
+function Gate({ page, customerId }: { page: 'customers' | 'payments' | 'customer'; customerId: string }) {
   const frame = usePortalFrame()
   const opens = frame.kinds.includes('CUSTOMER') && frame.me.permissions.includes('portal.brandCustomers.view')
   if (!opens) return <Closed />
@@ -35,6 +38,7 @@ function Gate({ page }: { page: 'customers' | 'payments' }) {
   if (frame.access === null) return <Waiting />
   const money = frame.access.role?.seesPrices === true
   if (page === 'payments') return money ? <PaymentsPage /> : <PaymentsClosed />
+  if (page === 'customer') return <CustomerPage customerId={customerId} money={money} />
   return <CustomersPage money={money} />
 }
 
