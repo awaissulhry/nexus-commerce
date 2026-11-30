@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Card, EmptyState, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
+import { GATE_PURPOSES } from '@nexus/factory-domain/people/privacy/purposes'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import type { PeopleRules } from '../api'
@@ -51,14 +52,14 @@ export function PeopleRulesPanel({ prefix, read, onRetry }: { prefix: string; re
         />
         <SummaryTable
           label={t('pv.rules.sites')}
-          columns={[t('pv.rules.site'), t('pv.rules.ATTENDANCE'), t('pv.rules.PERFORMANCE')]}
-          align={['left', 'left', 'left']}
+          columns={[t('pv.rules.site'), ...GATE_PURPOSES.map((purpose) => t(`pv.rules.${purpose}`))]}
+          align={['left', ...GATE_PURPOSES.map(() => 'left' as const)]}
           stackOnPhone
           rows={rules.sites.map((entry) => ({
             id: entry.site.id,
             cells: [
               entry.site.name,
-              ...(['ATTENDANCE', 'PERFORMANCE'] as const).map((purpose) => (
+              ...GATE_PURPOSES.map((purpose) => (
                 <Pill key={purpose} tone={entry.open.includes(purpose) ? 'success' : 'neutral'} dot>
                   {t(entry.open.includes(purpose) ? 'pv.rules.on' : 'pv.rules.off')}
                 </Pill>
