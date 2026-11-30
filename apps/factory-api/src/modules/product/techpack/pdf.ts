@@ -11,6 +11,9 @@ import { FONT, printableText, useFonts } from '../../../platform/documents/fonts
  * painted on A4 portrait with the documents platform's embedded fonts (B-W2b-GF2), as the work order traveller
  * is. Every page carries the header with the QR to the current version and its code (PRD-138); pictures are drawn from the
  * bytes the caller read (JPEG and PNG), their numbered callouts on top; a picture without bytes prints its caption and why.
+ * owr-s4-7s (round 38 techPdfPages): under the QR "Scan for the / newest version"; the pins are red numbered circles and the
+ * logos dark squares with their letter on the FRONT / BACK pictures, the pin words listed under each picture; every foot says
+ * "No price and no cost on any page." and "Page n of m". The answer carries the number of pages (the make's toast says it).
  */
 
 const REGULAR = FONT.regular
@@ -22,6 +25,8 @@ const SHADE = '#ececec'
 const BAND = '#1f2937'
 const HEADER_TOP = 30
 const QR_SIZE = 64
+const MARK = '#1f2937'
+const PIN = '#b00020'
 /** The content starts below the header band; a page pdfkit adds by itself (a long text) still gets its header (pageAdded). */
 const CONTENT_TOP = HEADER_TOP + QR_SIZE + 22
 const MARGIN = { top: CONTENT_TOP, bottom: 54, left: 36, right: 36 } as const
@@ -63,8 +68,8 @@ interface Frame {
   readonly newPage: () => number
 }
 
-/** The PDF of one tech pack version. `pictures`: the bytes of the pictures it prints, by file id (others print their caption). */
-export async function renderTechPack(paper: TechPackPaper, pictures: ReadonlyMap<string, Buffer>): Promise<Buffer> {
+/** The PDF of one tech pack version and its number of pages. `pictures`: the bytes of the pictures it prints, by file id (others print their caption). */
+export async function renderTechPack(paper: TechPackPaper, pictures: ReadonlyMap<string, Buffer>): Promise<{ body: Buffer; pages: number }> {
   const pdf = new PDFDocument({
     size: 'A4',
     margins: MARGIN,
@@ -97,6 +102,9 @@ export async function renderTechPack(paper: TechPackPaper, pictures: ReadonlyMap
     text(paper.audienceLine, left, y + 1, { font: BOLD, size: 9.5, color: MUTED, width: textWidth, height: 12, ellipsis: true })
     qrCode(pdf, paper.qr, right - QR_SIZE, HEADER_TOP - 4, QR_SIZE)
     text(paper.code, right - QR_SIZE - 20, HEADER_TOP + QR_SIZE - 2, { size: 7, color: MUTED, width: QR_SIZE + 20, align: 'center' })
+    // owr-s4-7s: the design's two lines beside the QR ("Scan for the" / "newest version").
+    text(paper.qrWords[0], right - QR_SIZE - 92, HEADER_TOP + 18, { size: 7, color: MUTED, width: 86, align: 'right' })
+    text(paper.qrWords[1], right - QR_SIZE - 92, HEADER_TOP + 27, { font: BOLD, size: 7, color: MUTED, width: 86, align: 'right' })
     const rule = CONTENT_TOP - 8
     pdf.save().moveTo(left, rule).lineTo(right, rule).lineWidth(0.6).strokeColor(RULE).stroke().restore()
     // What a text pdfkit carried over to this page goes on in the body's font, at the content's top.
@@ -128,9 +136,10 @@ export async function renderTechPack(paper: TechPackPaper, pictures: ReadonlyMap
     y += 6
   }
   footers(pdf, paper)
+  const pages = pdf.bufferedPageRange().count
   pdf.end()
   await ended
-  return Buffer.concat(chunks)
+  return { body: Buffer.concat(chunks), pages }
 }
 
 function paintBlock(pdf: PDFKit.PDFDocument, block: PaperBlock, top: number, frame: Frame, pictures: ReadonlyMap<string, Buffer>): number {
@@ -263,10 +272,17 @@ function paintPictures(pdf: PDFKit.PDFDocument, list: readonly PaperPicture[], m
           const x0 = x + (boxWidth - w) / 2
           const y0 = y + (PICTURE_HEIGHT - h) / 2
           pdf.image(body, x0, y0, { width: w, height: h })
+          // owr-s4-7s: the logos first (dark squares with the letter), the pins on top (red numbered circles).
+          for (const mark of picture.marks) {
+            const mx = x0 + mark.x * w
+            const my = y0 + mark.y * h
+            pdf.save().rect(mx - 6, my - 6, 12, 12).fillColor(MARK).fill().restore()
+            text(mark.letter, mx - 6, my - 3.5, { font: BOLD, size: 6.5, color: '#ffffff', width: 12, align: 'center' })
+          }
           for (const callout of picture.callouts) {
             const cx = x0 + Number(callout.x) * w
             const cy = y0 + Number(callout.y) * h
-            pdf.save().circle(cx, cy, 6).fillColor('#b00020').fill().restore()
+            pdf.save().circle(cx, cy, 6).fillColor(PIN).fill().restore()
             text(String(callout.n), cx - 6, cy - 3.5, { font: BOLD, size: 6.5, color: '#ffffff', width: 12, align: 'center' })
           }
           drawn = true
@@ -297,7 +313,7 @@ function footers(pdf: PDFKit.PDFDocument, paper: TechPackPaper): void {
     const top = pdf.page.height - FOOTER_TOP
     pdf.save().moveTo(left, top).lineTo(right, top).lineWidth(0.4).strokeColor(RULE).stroke().restore()
     text(`${paper.footer.printed} · ${paper.meta.title}`, left, top + 4, { size: 7, color: MUTED, width: width - 100 })
-    text(paper.footer.scan, left, top + 14, { size: 7, color: MUTED, width: width - 100 })
+    text(`${paper.footer.promise} ${paper.footer.scan}`, left, top + 14, { size: 7, color: MUTED, width: width - 100 })
     text(pageLabel(paper.footer.page, index - range.start + 1, range.count), right - 96, top + 4, { size: 7.5, color: MUTED, width: 96, align: 'right' })
     pdf.page.margins.bottom = savedBottom
   }
