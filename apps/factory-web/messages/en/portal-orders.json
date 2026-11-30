@@ -242,7 +242,7 @@
     "bannerNoAccess": "We revised this order and wait for your confirmation.",
     "askColleague": "A colleague who may approve confirms it: ask your admin.",
     "failed": "The revised order could not be read",
-    "review": "Review and confirm",
+    "review": "Accept the new order",
     "whatChanged_one": "What changed (1 change)",
     "whatChanged_other": "What changed ({count} changes)",
     "title": "Re-confirm order version {version}",
@@ -1061,7 +1061,9 @@
       "changed": "The factory changed your order.",
       "design": "The designer waits for your approval of the design.",
       "designLine": "The work goes on. Your approval makes it sure.",
-      "lookDesign": "Look at the design"
+      "lookDesign": "Look at the design",
+      "accept": "Please accept the new order.",
+      "seeLines": "See the lines"
     },
     "charges": {
       "title": "Charges",

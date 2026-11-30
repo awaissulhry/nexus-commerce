@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Camera, CircleCheck, Eye, FileText, List, Sheet, Trash2, Undo2 } from 'lucide-react'
+import { Camera, CircleCheck, Eye, FileText, List, Sheet, ShoppingBag, Trash2, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -89,9 +89,14 @@ export interface SentLineModel {
   readonly busy: boolean
   /** A refusal of Take it back in words (the server's), or null. */
   readonly refused: string | null
+  /** owr-s2-6 (P16): ONE order sent — its page ("Open the order"); null or absent: several sent (the design's line has none then). */
+  readonly open?: string | null
 }
 
-/** After Send: ONE green line that says what went, with Take it back until the factory confirms (settle 3: no number before Confirm). */
+/**
+ * After Send: ONE green line that says what went, with Take it back until the factory confirms (settle 3: no number before Confirm).
+ * owr-s2-6 (P16, prototype portal.js `sentBanner`): "Open the order · Take it back · OK" for one order; "The factory has it."
+ */
 export function SentLine({ model, onTakeBack, onOk }: { model: SentLineModel; onTakeBack?: () => void; onOk?: () => void }) {
   const t = useT(SHEET_NS)
   const one = model.titles.length === 1
@@ -103,6 +108,13 @@ export function SentLine({ model, onTakeBack, onOk }: { model: SentLineModel; on
       title={title}
       action={
         <span className="fw-pos-acts">
+          {one && model.open ? (
+            <Button asChild size="sm">
+              <a href={model.open}>
+                <ShoppingBag size={14} aria-hidden /> {t('ordersSheet.open')}
+              </a>
+            </Button>
+          ) : null}
           {model.takeBack ? (
             <Button size="sm" heldReason={model.busy ? t('ordersSheet.busy') : null} onClick={() => onTakeBack?.()}>
               <Undo2 size={14} aria-hidden /> {one ? t('ordersSheet.takeBack') : t('ordersSheet.takeBackAll')}
@@ -114,7 +126,7 @@ export function SentLine({ model, onTakeBack, onOk }: { model: SentLineModel; on
         </span>
       }
     >
-      {model.refused ? <p>{model.refused}</p> : <p>{t('ordersSheet.sentBody')}</p>}
+      {model.refused ? <p>{model.refused}</p> : <p>{one ? t('ordersSheet.sentBody') : t('ordersSheet.sentBodyMany')}</p>}
     </Banner>
   )
 }

@@ -77,13 +77,14 @@
   },
   "send": {
     "done": "Your order is with the factory.",
-    "failed": "The order was not sent. Try again in a moment."
+    "failed": "The order was not sent. Try again in a moment.",
+    "noSend": "You prepare orders; a colleague who may order sends them. Ask {names}. The draft stays as it is.",
+    "noSendNone": "You prepare orders; a colleague who may order sends them. Ask your admin. The draft stays as it is."
   },
   "held": {
     "preview": "An office preview cannot send anything.",
     "offline": "No connection",
     "busy": "Working on it…",
-    "mayOrder": "A Buyer or your admin sends orders: ask them.",
     "takeBack": "This order can no longer be taken back: ask the factory."
   },
   "lines": {

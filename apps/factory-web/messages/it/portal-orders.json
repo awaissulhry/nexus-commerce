@@ -242,7 +242,7 @@
     "bannerNoAccess": "Abbiamo rivisto questo ordine e aspettiamo la vostra conferma.",
     "askColleague": "La conferma un collega autorizzato ad approvare: chiedete al vostro amministratore.",
     "failed": "Non è stato possibile leggere l’ordine rivisto",
-    "review": "Controlla e conferma",
+    "review": "Accettate il nuovo ordine",
     "whatChanged_one": "Cosa cambia (1 modifica)",
     "whatChanged_other": "Cosa cambia ({count} modifiche)",
     "title": "Riconferma l’ordine, versione {version}",
@@ -1061,7 +1061,9 @@
       "changed": "La fabbrica ha cambiato il vostro ordine.",
       "design": "Il designer aspetta la vostra approvazione del disegno.",
       "designLine": "Il lavoro va avanti. La vostra approvazione lo rende sicuro.",
-      "lookDesign": "Guardate il disegno"
+      "lookDesign": "Guardate il disegno",
+      "accept": "Accettate il nuovo ordine, per favore.",
+      "seeLines": "Vedete le righe"
     },
     "charges": {
       "title": "Costi extra",

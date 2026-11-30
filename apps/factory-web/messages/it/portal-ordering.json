@@ -435,8 +435,8 @@
     "title": "Bozza d'ordine",
     "titleOf": "Bozza d'ordine · {title}",
     "back": "Nuovo ordine",
-    "sendHeld": "Solo chi può ordinare la invia: {names}.",
-    "sendHeldNone": "Solo chi può ordinare la invia: chiedete al vostro amministratore.",
+    "sendHeld": "La invia solo un collega che può ordinare: {names}.",
+    "sendHeldNone": "La invia solo un collega che può ordinare: chiedete al vostro amministratore.",
     "discard": "Elimina…",
     "discardHeld": "La elimina solo il collega che ha iniziato questa bozza o chi può inviare ordini.",
     "reorderHeld": "Copiare un ordine passato spetta ai colleghi che possono ordinare: chiedete al vostro amministratore.",
@@ -481,7 +481,7 @@
     "sentOne": "Inviato: il vostro ordine · {title}.",
     "sentMany_one": "Inviato: {count} ordine.",
     "sentMany_other": "Inviati: {count} ordini.",
-    "sentBody": "La fabbrica lo ha. Potete ritirarlo finché la fabbrica non lo conferma.",
+    "sentBody": "La fabbrica lo ha.",
     "takeBack": "Ritiratelo",
     "takeBackAll": "Ritirateli",
     "ok": "OK",
@@ -527,6 +527,8 @@
     "typeInWindow": "Cambiatelo nella finestra della bozza: apritela dal suo oggetto.",
     "typePieces": "Pezzi: scrivete un numero intero da 1, oppure lasciate vuoto.",
     "find": "Cercate un ordine…",
-    "request": "Richiesta"
+    "request": "Richiesta",
+    "open": "Aprite l'ordine",
+    "sentBodyMany": "La fabbrica li ha."
   }
 }

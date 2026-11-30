@@ -27,7 +27,7 @@ export type OverviewInput = Pick<OrderRecordViewModel, 'progress' | 'revision' |
 
 type StripTone = 'warning' | 'danger' | 'info'
 
-/** A strip's ONE door: Review and confirm, See what waits for you ›, Pay the deposit, Ask a question, Try again. */
+/** A strip’s ONE door: Accept the new order, See what waits for you ›, Pay the deposit, Ask a question, Try again. */
 export type StripDoor =
   | { readonly kind: 'reconfirm'; readonly held: string | null }
   | { readonly kind: 'waiting'; readonly href: string }

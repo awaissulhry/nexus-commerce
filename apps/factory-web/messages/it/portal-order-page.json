@@ -77,13 +77,14 @@
   },
   "send": {
     "done": "Il vostro ordine è presso la fabbrica.",
-    "failed": "L'ordine non è stato inviato. Riprovate tra un momento."
+    "failed": "L'ordine non è stato inviato. Riprovate tra un momento.",
+    "noSend": "Voi preparate gli ordini; li invia un collega che può ordinare. Chiedete a {names}. La bozza resta com'è.",
+    "noSendNone": "Voi preparate gli ordini; li invia un collega che può ordinare. Chiedete al vostro amministratore. La bozza resta com'è."
   },
   "held": {
     "preview": "Un'anteprima dell'ufficio non può inviare nulla.",
     "offline": "Nessuna connessione",
     "busy": "Ci stiamo lavorando…",
-    "mayOrder": "Gli ordini li invia un Buyer o il vostro amministratore: chiedete a loro.",
     "takeBack": "Questo ordine non si può più ritirare: chiedete alla fabbrica."
   },
   "lines": {

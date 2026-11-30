@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, ImageIcon } from 'lucide-react'
+import { ArrowLeftRight, Check, ImageIcon, List } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { OrderLine, OrderRecord } from '../api'
 import { bandHealthOf } from '../band'
@@ -17,7 +17,7 @@ import { AnswerLine, Flow, type SectionTone } from './sections'
 
 /**
  * owb-po-lm3 (LOOK MATCH; design `rec.js orderBody('portal', o)` › overview; LM.md "exactly like the prototype") — Order › Overview in
- * the prototype's order: ONE notice line (the factory changed your order: Review and confirm) · Where your order is (wide: the design
+ * the prototype's order: ONE notice line (the factory changed your order: See the lines · Accept the new order) · Where your order is (wide: the design
  * of a line with every line's picture · the five steps · NEXT STEP with Pieces / Promised / Open points · PROGRESS BY LINE) · in
  * production its own Progress by line · then the sections FLOW in two columns: Asks & changes · Next dates · What you pay · Quality and
  * photos · Order facts · and, before the work starts, "Need help with the graphics?". Built from the page's own reads (overview/model.ts
@@ -93,16 +93,25 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   return (
     <div className="fw-pord-tab is-lm fw-plk-overview">
       {reconfirm && reconfirm.door?.kind === 'reconfirm' ? (
+        // owr-s2-6 (G2, walks 44 + 50; P/rec.js:89): "The factory changed your order. Please accept the new order." · See the lines ·
+        // Accept the new order — its window KEEPS the typed name (D14: her proof that she accepted a changed order).
         <AnswerLine
           icon={<ArrowLeftRight size={16} aria-hidden />}
           tone="yellow"
           doors={
-            <Button size="sm" variant="secondary" heldReason={reconfirm.door.held} onClick={() => actions?.onReconfirm?.()}>
-              {t('reconfirm.review')}
-            </Button>
+            <>
+              <Button asChild size="sm" variant="secondary">
+                <a href={linesHref}>
+                  <List size={14} aria-hidden /> {t('look.notice.seeLines')}
+                </a>
+              </Button>
+              <Button size="sm" variant="secondary" heldReason={reconfirm.door.held} onClick={() => actions?.onReconfirm?.()}>
+                <Check size={14} aria-hidden /> {t('reconfirm.review')}
+              </Button>
+            </>
           }
         >
-          <strong>{t('look.notice.changed')}</strong> {reconfirm.title}
+          <strong>{t('look.notice.changed')}</strong> {t('look.notice.accept')}
         </AnswerLine>
       ) : reconfirm ? (
         <AnswerLine icon={<ArrowLeftRight size={16} aria-hidden />} tone="yellow">

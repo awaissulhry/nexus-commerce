@@ -78,7 +78,7 @@ export interface OrderRecordViewModel {
   notice: { tone: 'success' | 'info' | 'warning' | 'danger'; key: string; params?: Readonly<Record<string, string | number>> } | null
   /** The revised order that waits (B-W2b-184's REVISED_ORDER request); `noAccess`: the person cannot read approvals. */
   revision: { state: 'loading' | 'error' | 'ready' | 'noAccess'; page: ApprovalPage | null }
-  /** Why "Review and confirm" cannot open (words), or null. */
+  /** Why "Accept the new order" (the re-confirm window) cannot open (words), or null. */
   reconfirmHeld: string | null
   /** Production progress (C1); `hidden`: the account does not share it (404) — the section is not drawn. */
   progress: { state: 'loading' | 'error' | 'ready' | 'hidden'; read: ProgressRead | null }
