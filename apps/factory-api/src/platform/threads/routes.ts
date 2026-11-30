@@ -156,11 +156,11 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.patch('/portal/chat/groups/:groupId', { schema: changeGroupContract }, async (request) => changePortalGroup(request, request.params.groupId, request.body, idempotencyKeyFrom(request)))
   app.delete('/chat/groups/:groupId', { schema: deleteGroupContract }, async (request, reply) => {
     await deleteOfficeGroup(request, request.params.groupId, request.query.version, idempotencyKeyFrom(request))
-    return reply.code(204).send()
+    return reply.code(204).send(null)
   })
   app.delete('/portal/chat/groups/:groupId', { schema: deleteGroupContract }, async (request, reply) => {
     await deletePortalGroup(request, request.params.groupId, request.query.version, idempotencyKeyFrom(request))
-    return reply.code(204).send()
+    return reply.code(204).send(null)
   })
   app.post('/chat/threads/:recordType/:recordId/people', { schema: addPersonContract }, async (request) => officeAddPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.body.userId, idempotencyKeyFrom(request)))
   app.delete('/chat/threads/:recordType/:recordId/people/:userId', { schema: takeOutPersonContract }, async (request) => officeTakeOutPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.params.userId, idempotencyKeyFrom(request)))
