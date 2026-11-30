@@ -128,7 +128,7 @@ async function sentOrder(subject: string): Promise<{ id: string; number: string;
 }
 
 beforeAll(async () => {
-  h = await startHarness('owb_of_wf4_sent_price')
+  h = await startHarness('owb_wf4_sent_price')
   h.clock.set(new Date())
   usePortalOptions({ answerFloorMs: 0 })
   await seedCore({ db: h.database, namespace: NS })
