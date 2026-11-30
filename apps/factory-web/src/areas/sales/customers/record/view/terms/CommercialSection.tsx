@@ -127,6 +127,7 @@ export function CommercialSection({ model, actions }: { model: TermsTabModel; ac
       {kv.length > 0 ? <TermsKvRow kv={kv} say={say} /> : null}
       {/* a chip that marks a row inside (a company's row, a quote that waits for its PO number) opens the More: its rows are seen */}
       <Disclosure className="fw-ctr-more" summary={say(said('ct.com.more'))} {...([...marked].some((id) => id.startsWith('party-company-') || id.startsWith('party-wait-')) ? { open: true } : {})}>
+      <div className="fw-ctr-moreb">
       <div className="fw-ctr-gw">
         <div className="fw-ctr-grp">
           <div className="fw-ctr-g is-pays">
@@ -167,6 +168,7 @@ export function CommercialSection({ model, actions }: { model: TermsTabModel; ac
         <Eye size={13} aria-hidden />
         <span>{say(com.foot)}</span>
       </p>
+      </div>
       </Disclosure>
     </Section>
   )

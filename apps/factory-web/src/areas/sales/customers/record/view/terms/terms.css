@@ -209,4 +209,4 @@
 .fw-ctr-kv dd { margin: 0; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); overflow-wrap: anywhere; }
 .fw-ctr-kv dd.fw-ctr-none { font-weight: var(--nds-font-weight-normal); color: var(--nds-text-2); }
 .fw-ctr-more { margin-top: var(--nds-space-12); min-width: 0; }
-.fw-ctr-more > .nds-disclosure-body { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
+.fw-ctr-moreb { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
