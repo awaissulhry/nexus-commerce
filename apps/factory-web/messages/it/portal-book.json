@@ -96,7 +96,8 @@
     "kindNone": "Niente da cambiare.",
     "exported_one": "{count} cliente esce come file di foglio di calcolo.",
     "exported_other": "{count} clienti escono come file di foglio di calcolo.",
-    "back": "Il cliente è tornato."
+    "back": "Il cliente è tornato.",
+    "bulkLabel": "Azioni per le righe selezionate"
   },
   "field": {
     "name": "Nome",
@@ -128,7 +129,9 @@
     "shippedNone": "Ciao {first}, il tuo ordine è spedito.",
     "pay": "Ciao {first}, {open} è ancora aperto per “{subject}”. Grazie per il pagamento.",
     "payNone": "Ciao {first}, {open} è ancora aperto. Grazie per il pagamento.",
-    "remindMany": "Ciao, un pagamento è ancora aperto. Grazie."
+    "remindMany": "Ciao, un pagamento è ancora aperto. Grazie.",
+    "statusNum": "Ciao {first}, il tuo ordine {number} ora è: {life}. Ti diciamo quando parte.",
+    "shippedNum": "Ciao {first}, il tuo ordine {number} è spedito. Facci sapere quando arriva."
   },
   "pay": {
     "tiles": "Quanto vi devono i vostri clienti, in numeri",
@@ -413,6 +416,7 @@
     "book.exported": "Esportato",
     "part.contact": "Contatto · {field}",
     "part.address": "Indirizzo · {field}",
-    "part.link": "Link · {field}"
+    "part.link": "Link · {field}",
+    "inUse": "In uso"
   }
 }

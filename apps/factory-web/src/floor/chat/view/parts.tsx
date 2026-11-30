@@ -1,0 +1,144 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { Image as ImageIcon, MessageSquare, Mic, Package, Pause, Play } from 'lucide-react'
+import { FloorButton } from '@nexus/ui/floor'
+import { ChatPicture } from '../../../lib/chat-panel/view/ChatPicture'
+import { departmentToneClass } from '../../../lib/department/model'
+import type { Translate } from '../../../lib/i18n/messages'
+import { useT } from '../../../lib/i18n/provider'
+import { ASK_TO_TONE } from '../../basket/help/model'
+import type { FloorChatFile, Mention } from '../api'
+import type { FloorListRow } from '../model'
+import { floorChat } from '../store'
+import '../../../lib/department/department.css'
+import '../../basket/help/help2.css'
+import '../chat.css'
+
+/**
+ * owr-s5-3 — the floor chat's small parts (prototype chat.js `floorInfo` pictures, `chatBubble` voice / photo / @ flag, floor.js:70 the
+ * basket's 4th tile, floor.js:120 the tab's `.nb`):
+ *
+ *   ChatFace      a chat's picture: "Floor · everybody" = S1's factory tile (ChatPicture `floor`), a basket = its picture, round
+ *   ChatCount     the Chat tab's number (the device's unread) in the floor tabs' ONE red number (owr-s5-4 `.fw-fnb`, phone.css), its words
+ *                 for a screen reader
+ *   ChatTile      the basket page's 4th tile "Chat" (only while the site's gate is ON): opens the basket's chat
+ *   MentionFlag   "@ Designer" / "@ Team leader" on a bubble, in the ask's colour (designer violet, team leader purple)
+ *   PhotoBlock    a photo in a bubble (its short link), or the held tile while the file is checked
+ *   VoiceBubble   a voice message: ONE round 56 px play button, the bars, its length; a stale link is read again, then it plays
+ */
+
+export function ChatFace({ row }: { row: Pick<FloorListRow, 'title' | 'basket'> }) {
+  if (!row.basket) return <ChatPicture picture={null} door="floor" title={row.title} floor />
+  return (
+    <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
+      {row.basket.src ? <img src={row.basket.src} alt="" /> : <Package aria-hidden />}
+    </span>
+  )
+}
+
+export function ChatCount({ count }: { count: number | null | undefined }) {
+  const t = useT('floor-chat')
+  if (!count || count <= 0) return null
+  return (
+    <>
+      <span className={`fw-fnb ${departmentToneClass('red')}`} aria-hidden="true">
+        {count > 99 ? '99+' : count}
+      </span>
+      <span className="nds-vh">{t('tab.new', { count })}</span>
+    </>
+  )
+}
+
+export function ChatTile({ basketId }: { basketId: string }) {
+  const t = useT('floor-chat')
+  return (
+    <FloorButton className="fw-h2-tile" variant="secondary" icon={<MessageSquare />} onClick={() => floorChat.open(basketId)}>
+      {t('tile.chat')}
+    </FloorButton>
+  )
+}
+
+export function MentionFlag({ mention, t }: { mention: Mention; t: Translate }) {
+  return (
+    <p className="fw-fchat-flagrow">
+      <span className={`fw-fchat-flag ${departmentToneClass(ASK_TO_TONE[mention])}`}>{`@ ${t(`role.${mention}`)}`}</span>
+    </p>
+  )
+}
+
+export function PhotoBlock({ file, t }: { file: FloorChatFile; t: Translate }) {
+  return (
+    <div className="fw-fchat-photo">
+      {file.src ? (
+        <img src={file.src} alt={t('feed.photo')} decoding="async" />
+      ) : (
+        <span className="fw-fchat-held">
+          <ImageIcon aria-hidden />
+          <span>{t('feed.photoHeld')}</span>
+        </span>
+      )}
+    </div>
+  )
+}
+
+const pad2 = (value: number): string => String(value).padStart(2, '0')
+const linkStale = (file: FloorChatFile, now: number): boolean => file.expiresAt !== null && Date.parse(file.expiresAt) <= now
+
+export function VoiceBubble({ file, t, onStale }: { file: FloorChatFile; t: Translate; onStale: () => void }) {
+  const audio = useRef<HTMLAudioElement>(null)
+  const playNext = useRef(false)
+  const [playing, setPlaying] = useState(false)
+  const [seconds, setSeconds] = useState<number | null>(null)
+
+  // A link read again after a tap on a stale one: it plays at once (one tap, as the person meant it).
+  useEffect(() => {
+    if (!playNext.current || !file.src) return
+    playNext.current = false
+    void audio.current?.play().catch(() => undefined)
+  }, [file.src])
+
+  if (!file.src) {
+    return (
+      <div className="fw-fchat-voice is-held">
+        <span className="fw-fchat-play" aria-hidden="true">
+          <Mic />
+        </span>
+        <span>{t('feed.voiceHeld')}</span>
+      </div>
+    )
+  }
+  const toggle = () => {
+    const element = audio.current
+    if (!element) return
+    if (playing) return element.pause()
+    if (linkStale(file, Date.now())) {
+      playNext.current = true
+      return onStale()
+    }
+    void element.play().catch(() => undefined)
+  }
+  return (
+    <div className={playing ? 'fw-fchat-voice is-playing' : 'fw-fchat-voice'}>
+      <button type="button" className="fw-fchat-play" aria-label={t(playing ? 'feed.stop' : 'feed.play')} onClick={toggle}>
+        {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
+      </button>
+      <span className="fw-fchat-bars" aria-hidden="true">
+        <i />
+      </span>
+      <span className="fw-fchat-sec">{seconds !== null ? `${Math.floor(seconds / 60)}:${pad2(seconds % 60)}` : t('feed.voice')}</span>
+      <audio
+        ref={audio}
+        src={file.src}
+        preload="metadata"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        onLoadedMetadata={(event) => {
+          const length = event.currentTarget.duration
+          if (Number.isFinite(length) && length > 0) setSeconds(Math.round(length))
+        }}
+      />
+    </div>
+  )
+}

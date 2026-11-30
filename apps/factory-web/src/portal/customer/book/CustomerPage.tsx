@@ -7,7 +7,7 @@ import { Lock, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { EmptyState, Tabs, useToast, type TabItem } from '@nexus/ui/components'
 import { isApiError } from '../../../lib/api/errors'
-import { formatDateTime } from '../../../lib/i18n/format'
+import { formatDayTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { TabLink } from '../../../lib/tab-link/TabLink'
@@ -110,7 +110,8 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
   const day = useBookDay()
   const talkText = useTalkText(moneyWords)
   const talk = useCallback((kind: TalkKind) => (record ? talkText(record, kind) : ''), [record, talkText])
-  const at = useCallback((iso: string) => formatDateTime(iso, { locale }), [locale])
+  // owr-s3-8 (look C-11; design fmtT "26/11 07:30"): What changed names the day and the time, no year
+  const at = useCallback((iso: string) => formatDayTime(iso, { locale }), [locale])
 
   /** A write's answer redraws the page; an order now linked leaves "Link an order…". */
   const put = useCallback(
@@ -303,7 +304,8 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
 
   const tabs: TabItem[] = [
     { id: 'overview', label: m && open ? <span className="fw-bk-tabdot">{t('page.tab.overview')}<i aria-label={t('page.moneyOpen')} /></span> : t('page.tab.overview'), href: customerHref(prefix, record.id, 'overview') },
-    { id: 'work', label: t('page.tab.work'), count: record.orders.length || null, href: customerHref(prefix, record.id, 'work') },
+    // owr-s3-8 (look C-20; design ccTabsOf): Work shows its count, 0 too; Money shows none at 0
+    { id: 'work', label: t('page.tab.work'), count: record.orders.length, href: customerHref(prefix, record.id, 'work') },
     ...(seesMoney ? [{ id: 'money', label: t('page.tab.money'), count: record.payments?.length || null, href: customerHref(prefix, record.id, 'money') }] : []),
     { id: 'people', label: t('page.tab.people'), count: record.contacts.length, href: customerHref(prefix, record.id, 'people') },
   ]
@@ -326,7 +328,8 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
               {t('page.bringBack')}
             </Button>
           ) : (
-            <Button variant="ghost" onClick={() => setDeleting(true)}>
+            // owr-s3-8 (look C-11): the design's `btn ghost` has no frame (the DS `link` button)
+            <Button variant="link" onClick={() => setDeleting(true)}>
               <Trash2 size={16} aria-hidden />
               {t('page.delete')}
             </Button>

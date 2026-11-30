@@ -13,8 +13,6 @@ import {
   NexusGrid,
   gridGeometry,
   groupToneClasses,
-  groupToneHeaderClasses,
-  withGroupHeaderClass,
   type ColDef,
   type ColGroupDef,
   type GridApi,
@@ -32,7 +30,7 @@ import type { BookCustomer, CustomerOrder, OrderRef } from '../api'
 import { PAY_STATES, customerHref, isPhoneRoom, lastPayment, minorToTyped, orderHref, type PayFilter, type PayTotals } from '../model'
 import type { TalkKind } from '../words'
 import { BookInput } from './BookInput'
-import { ownKeys } from './CustomersGrid'
+import { BulkBand, ownKeys } from './CustomersGrid'
 import { LockLine, PayBar, PayFlag, CustomerPicture } from './parts'
 import { LinkSelect, PayActions, orderWords } from './pay-parts'
 import { PaymentBlocks } from './PaymentBlocks'
@@ -44,6 +42,9 @@ import { PaymentBlocks } from './PaymentBlocks'
  * flag and its bar, the last payment, "Payment received…" with the WhatsApp / e-mail reminder, or "Open Money"); a C row per linked
  * order ("Your order n", subject + life chip, "€ you sell it for" typed, the hint or "The factory sends it directly to …"); the row
  * "+ Link an order…"; the Totals row pinned under the rows; the foot. Widths 43 + 236 / 270 / 108 / 108 / 136 / 196 / 130 / 262.
+ *
+ * owr-s3-8 (look C-5): the money stands at the right of its cells (design `td.num`), "You sell it for" is a framed field (design `.pin2`),
+ * only the strip row wears the group's tint (design `tr.strip`), and the selection's actions are the band under the bar (BulkBand).
  */
 
 export interface PaymentsContext {
@@ -94,6 +95,7 @@ export interface PaymentsGridProps {
   readonly filter: PayFilter
   readonly onFilter: (filter: PayFilter) => void
   readonly bulk: ReactNode
+  readonly selectedCount: number
   readonly onSelected: (ids: readonly string[]) => void
   readonly context: Omit<PaymentsContext, 't'>
 }
@@ -115,14 +117,6 @@ export function PaymentsGrid(props: PaymentsGridProps) {
   }, [context])
 
   const columnDefs = useMemo(() => {
-    const groupOf = (colId: string): { group: string; tone?: string } | undefined => {
-      if (colId === 'identity') return { group: 'customer', tone: 'slate' }
-      if (colId === 'order') return { group: 'orders', tone: 'orange' }
-      if (colId === 'sold' || colId === 'received' || colId === 'remaining') return { group: 'money', tone: 'emerald' }
-      if (colId === 'paid' || colId === 'last') return { group: 'status', tone: 'yellow' }
-      if (colId === 'do') return { group: 'do', tone: 'violet' }
-      return undefined
-    }
     const col = (id: keyof typeof PAY_WIDTHS, renderer: ColDef<PayRow>['cellRenderer'], extra: Partial<ColDef<PayRow>> = {}): ColDef<PayRow> => ({
       colId: id,
       headerName: t(`pay.col.${id}`),
@@ -149,7 +143,8 @@ export function PaymentsGrid(props: PaymentsGridProps) {
       { groupId: 'status-band', headerName: t('pay.group.status'), headerClass: groupToneClasses('yellow'), children: [col('paid', PaidCell, { colSpan: (params) => (params.data?.kind === 'T' ? 3 : 1) }), col('last', LastCell)] },
       { groupId: 'do-band', headerName: t('pay.group.do'), headerClass: groupToneClasses('violet'), children: [col('do', DoCell)] },
     ]
-    return withGroupHeaderClass<PayRow>(bands, (params) => groupToneHeaderClasses(params, groupOf))
+    // the column names stay plain (design `tr.heads`): only the strip row wears the group's tint (book.css draws its 2px rule)
+    return bands
   }, [t])
 
   const pickable = useCallback((row: PayRow | undefined) => row?.kind === 'P', [])
@@ -169,6 +164,11 @@ export function PaymentsGrid(props: PaymentsGridProps) {
     if (!api) return
     onSelected(api.getSelectedRows().flatMap((row) => (row.kind === 'P' ? [row.customer.id] : [])))
   }, [onSelected])
+  const onClear = useCallback(() => {
+    const api = apiRef.current
+    if (api && !api.isDestroyed()) api.deselectAll()
+    onSelected([])
+  }, [onSelected])
   useEffect(() => {
     const api = apiRef.current
     if (!api || api.isDestroyed()) return
@@ -183,27 +183,30 @@ export function PaymentsGrid(props: PaymentsGridProps) {
         className="fw-bk-card"
         toolbar={
           <GridToolbar wrap count={<span className="fw-bk-count">{t('pay.bar')}</span>} right={phone ? null : <LockLine>{t('pay.lock')}</LockLine>}>
-            {props.bulk ?? (
-              <span className="fw-bk-chips" role="group" aria-label={t('pay.filters')}>
-                {(['ALL', ...PAY_STATES] as const).map((state) => (
-                  <FilterChip key={state} pressed={props.filter === state} count={props.counts[state]} onClick={() => props.onFilter(state)}>
-                    {t(`state.${state}`)}
-                  </FilterChip>
-                ))}
-              </span>
-            )}
+            <span className="fw-bk-chips" role="group" aria-label={t('pay.filters')}>
+              {(['ALL', ...PAY_STATES] as const).map((state) => (
+                <FilterChip key={state} pressed={props.filter === state} count={props.counts[state]} onClick={() => props.onFilter(state)}>
+                  {t(`state.${state}`)}
+                </FilterChip>
+              ))}
+            </span>
             {phone ? <LockLine>{t('pay.lock')}</LockLine> : null}
           </GridToolbar>
         }
         footer={
           <GridFooterStrip>
-            <span>{t('grid.count', { count: props.all })}</span>
+            <span className="fw-bk-footcount">{t('grid.count', { count: props.all })}</span>
             <GridFooterSpacer />
             <LockLine>{t('pay.foot')}</LockLine>
             <ListKeysInfo keys={keys} />
           </GridFooterStrip>
         }
       >
+        {props.bulk ? (
+          <BulkBand t={t} count={props.selectedCount} onClear={onClear}>
+            {props.bulk}
+          </BulkBand>
+        ) : null}
         {phone ? (
           <PaymentBlocks customers={shown} context={context} />
         ) : (
@@ -319,7 +322,11 @@ const SoldCell = memo(function SoldCell(params: Params) {
   const link = row.link
   const label = t('pay.sellForLabel', { order: orderWords(t, link.order) })
   if (!ctx.mayManage) return link.saleAmount == null ? <Dash /> : <span>{ctx.money(link.saleAmount)}</span>
-  return <BookInput value={minorToTyped(link.saleAmount)} label={label} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num" cellKey={`${link.id}|sale`} onCommit={(typed) => ctx.onSale(row.customer, link, typed)} />
+  return (
+    <span className="fw-bk-pin2">
+      <BookInput value={minorToTyped(link.saleAmount)} label={label} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num" cellKey={`${link.id}|sale`} onCommit={(typed) => ctx.onSale(row.customer, link, typed)} />
+    </span>
+  )
 })
 
 const ReceivedCell = memo(function ReceivedCell(params: Params) {
