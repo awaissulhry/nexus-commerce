@@ -70,6 +70,12 @@ export const beforeOrderCountsAnswer = beforeOrderCounts.extend({
   partyId: id(),
   /** The customer's sample rounds in progress, Overview's rule (sales.samples.view; with the screen's company when asked). */
   sampleRounds: maybe(),
+  /**
+   * owr-s4-1 (step 1.4; design rec.js "Before an order: … n prices asked"): the customer's open price asks (apps/factory-api
+   * modules/pricing asks.ts, the same rows as GET /pricing/agreed/asks); null without pricelists.view AND the price grain (left out,
+   * never 0). Optional: an answer made before it says nothing.
+   */
+  priceAsks: maybe().optional(),
   asOf: instant(),
 })
 export type BeforeOrderCountsAnswer = z.output<typeof beforeOrderCountsAnswer>
