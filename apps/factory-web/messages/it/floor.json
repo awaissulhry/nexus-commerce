@@ -888,6 +888,8 @@
     "chains": "Catene",
     "me": "Profilo",
     "back": "Indietro",
-    "language": "Lingua: {name}"
+    "language": "Lingua: {name}",
+    "problems_one": "{count} problema aperto",
+    "problems_other": "{count} problemi aperti"
   }
 }

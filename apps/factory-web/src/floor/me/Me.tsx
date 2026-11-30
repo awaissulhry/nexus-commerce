@@ -17,7 +17,8 @@ import { useFloorKeys } from '../keys'
 import { queuedView } from '../tasks/shared/queued'
 import { TASK_ROUTES, taskOfTile } from '../tasks/routes'
 import { keptProfileOf, postSuggestion, readMyDay, sendNamedSuggestion, uploadSuggestionVoice, wantProfile, type FloorProfile, type MyDayCounts } from './api'
-import { mayQueueSuggestion, meJobsOf, NEW_SUGGESTION, onRecord, roleOf, savedHere, suggestionHeld, suggestionPayload, type SuggestionDraft } from './model'
+import { mayQueueSuggestion, meJobsOf, NEW_SUGGESTION, roleOf, savedHere, suggestionHeld, suggestionPayload, type SuggestionDraft } from './model'
+import { myRecordOf } from './record'
 import { setFloorSetting, useFloorDeviceSettings } from './settings'
 import { MeView, type MeAction } from './view/MeView'
 import { TellOfficeWindow, type TellAction, type TellStep } from './view/TellOfficeWindow'
@@ -25,7 +26,8 @@ import { TellOfficeWindow, type TellAction, type TellStep } from './view/TellOff
 /**
  * owb-fl8 step 4 — the live Floor › Me (`/floor/me`): reads GET /floor/me/profile once on opening (and when the network is back),
  * the language through the frame's own switch (the person's language for this session), Large words and Sound on this phone only,
- * My day (its own page, behind the PIN), My record (the queue's page: one tick on this phone, two at the office), Change person (sign
+ * My day (its own page, behind the PIN), My record (owr-s5-4 F6: the last 12 actions on this phone, one tick here, two at the office;
+ * a row opens nothing), Change person (sign
  * out: the next person signs in), and Tell the office (named: online first, else kept on the phone; without the name: online only).
  * owb-fl-lm1 (look match): the language is the frame's (one tap: the other language, or the language window), this phone's department
  * comes from the head, and the phone's own jobs stand here — the home's "Other jobs" went (owb-fl-lm6: not Clock in & out: the
@@ -173,8 +175,6 @@ export function FloorMe() {
         return void setFloorSetting('large', !settings.large)
       case 'sound':
         return void setFloorSetting('sound', !settings.sound)
-      case 'record':
-        return router.push('/floor/sync')
       case 'person':
         return onFrame({ type: 'sign-out' })
       case 'language': {
@@ -210,10 +210,13 @@ export function FloorMe() {
           settings,
           online,
           waiting: savedHere(queueSnapshot.items, me.worker.id),
-          recorded: onRecord(queueSnapshot.items, me.worker.id),
+          // owr-s5-4 F6: this person's last 12 actions on this phone (the queue), with their ticks; the rows' times in the floor's language.
+          record: myRecordOf(queueSnapshot.items, me.worker.id),
+          locale,
           // My day is the page's own tiles; owb-fl-lm6: Clock in & out is not on the phone's Me; owb-fl-safety: Call for help and
-          // Report an incident are.
-          jobs: meJobsOf(phoneJobsOf(me)),
+          // Report an incident are. owr-s5-4 (R6 D8): a production station's tablet has its station's tiles here, Clock in & out among
+          // them (its old Home had it; the phone never did).
+          jobs: me.device.mode === 'PHONE' ? meJobsOf(phoneJobsOf(me)) : phoneJobsOf(me).filter((key) => key !== 'myday'),
           day,
         }}
         onAction={onAction}

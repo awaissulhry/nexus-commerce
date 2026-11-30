@@ -33,9 +33,11 @@ export interface PhoneHeadState {
   readonly team: { readonly id: string; readonly name: string } | null
   /** The department window is open. */
   readonly open: boolean
+  /** owr-s5-4 F1: the open problems of the floor's baskets (the team leader's Board tab, red); null: not read (or not a leader). */
+  readonly problems: number | null
 }
 
-const EMPTY: PhoneHeadState = Object.freeze({ person: null, look: null, known: false, picks: 0, team: null, open: false })
+const EMPTY: PhoneHeadState = Object.freeze({ person: null, look: null, known: false, picks: 0, team: null, open: false, problems: null })
 
 let state: PhoneHeadState = EMPTY
 const listeners = new Set<() => void>()
@@ -58,6 +60,10 @@ export const phoneHead = {
   },
   noteTeam(person: string, team: PhoneHeadState['team']): void {
     set({ ...forPerson(person), team })
+  },
+  /** owr-s5-4 F1: the Whole floor's board was read (the frame's host once, the Board on each read of the Whole floor). */
+  noteProblems(person: string, problems: number): void {
+    set({ ...forPerson(person), problems })
   },
   openPick(): void {
     set({ ...state, open: true })

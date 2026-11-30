@@ -1,20 +1,23 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { CheckCheck, CircleCheck, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, UserCheck, UserRound, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { Check, CheckCheck, CircleCheck, Hand, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, UserCheck, UserRound, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
+import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../lib/people-picture/view/TeamChip'
 import { HomeSection } from '../../basket/home/view/HomeSection'
+import { floorDayTime } from '../../format'
 import { FloorState } from '../../frame/view/FloorState'
 import { TILE_ICON } from '../../home/view/HomeView'
 import type { TileKey } from '../../model'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { FloorProfile, MyDayCounts } from '../api'
 import { DAY_TILES, dayToneOf, netStripShown, type DayTile } from '../model'
+import type { RecordRow } from '../record'
 import type { FloorDeviceSettings } from '../settings'
 import '../../basket/help/help2.css'
 import '../me.css'
@@ -32,8 +35,10 @@ import '../my-day.css'
  *               prototype's "Test: no network" is its own test switch, left out
  *   then        Tell the office · Change person; the phone's own jobs Me.tsx hands over (owb-fl-lm6: not Clock in & out — the
  *               prototype's Me has none; owb-fl-safety: Call for help and Report an incident, safety first)
- *   My record   what waits on this phone for the office (one tick here, two at the office) → the queue's page; none yet:
- *               "Nothing yet. Your scans show here."
+ *   My record   owr-s5-4 F6 (P/floor.js floorMe + logRow; design plan.md:787): this person's last 12 actions on this phone, newest
+ *               first — what (the basket's code), where it went, the time, ONE tick "On this phone" or TWO ticks "At the office"; a
+ *               refused one says why under it. A row opens nothing (P's row is no button): the queue's page stays the offline banner's
+ *               "Open queue". None yet: the history icon and "Nothing yet. Your scans show here." (me/record.ts reads the queue)
  */
 
 export type MeAction =
@@ -41,7 +46,6 @@ export type MeAction =
   | { readonly type: 'tell' }
   | { readonly type: 'large' }
   | { readonly type: 'sound' }
-  | { readonly type: 'record' }
   | { readonly type: 'person' }
   | { readonly type: 'language' }
   | { readonly type: 'job'; readonly key: TileKey }
@@ -62,8 +66,10 @@ export interface MeModel {
   readonly online: boolean
   /** This person's actions saved on this phone and not yet recorded by the office. */
   readonly waiting: number
-  /** This person's actions on this phone's record (the queue's page). */
-  readonly recorded: number
+  /** owr-s5-4 F6: this person's last 12 actions on this phone, newest first (me/record.ts). */
+  readonly record: readonly RecordRow[]
+  /** The floor's own language (Urdu where offered): the rows' times. */
+  readonly locale?: string
   /** The phone's own jobs of today (Call for help, Report an incident, the leader's Line view). */
   readonly jobs: readonly TileKey[]
   /** owb-fl-lm8 (look row 14): My day's numbers (GET /floor/me/day: counts only, no money, no PIN); null: not known (yet, or a site of stations). */
@@ -224,12 +230,59 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
         </div>
       ) : null}
 
-      <HomeSection id="fw-me-record" words={t('me.record')} count={model.recorded} tone="slate">
-        <button type="button" className="fw-me-record" onClick={() => send({ type: 'record' })}>
-          <History aria-hidden />
-          <span>{model.recorded > 0 ? t('me.recordOpen') : t('me.recordNone')}</span>
-        </button>
+      <HomeSection id="fw-me-record" words={t('me.record')} count={model.record.length} tone="slate">
+        <div className="fw-me-card fw-me-log">
+          {model.record.length > 0 ? (
+            <ul className="fw-me-loglist" aria-label={t('me.record')}>
+              {model.record.map((row) => (
+                <RecordLine key={row.id} row={row} locale={model.locale ?? 'en'} />
+              ))}
+            </ul>
+          ) : (
+            <p className="fw-me-logempty">
+              <History aria-hidden />
+              {t('me.recordNone')}
+            </p>
+          )}
+        </div>
       </HomeSection>
     </div>
+  )
+}
+
+/**
+ * owr-s5-4 F6 — one line of My record (P/floor.js logRow; P/fplus.js tickOf): a face (the history mark; a team's ask: a hand — the
+ * phone's queue keeps no basket picture, so P's picture face is the mark every line), what it was in two languages in Urdu (the Urdu
+ * word above its small English word, as P's FL), the basket's code, where it went (only "to": P's line from nothing), the office's
+ * reason of a refusal, the time and the ticks.
+ */
+function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale: string }) {
+  const fw = useFloorWords('floor-help2')
+  return (
+    <li className="fw-me-logi">
+      <span className="fw-me-logic" aria-hidden="true">
+        {row.what === 'teamAsk' ? <Hand /> : <History />}
+      </span>
+      <div className="fw-me-logt">
+        <div className="fw-me-logw">
+          <span className="fw-me-logwhat">{fw(`me.rec.what.${row.what}`)}</span>
+          {row.code ? <bdi className="fw-me-logcode">{row.code}</bdi> : null}
+        </div>
+        {row.to ? <div className="fw-me-logto">{fw(`me.rec.to.${row.to}`)}</div> : null}
+        {row.refusal ? (
+          <div className="fw-me-logwarn">
+            <TriangleAlert aria-hidden />
+            <bdi>{row.refusal}</bdi>
+          </div>
+        ) : null}
+        <div className="fw-me-logtime">
+          <bdi>{floorDayTime(row.at, { locale })}</bdi>
+          <span className="fw-me-tick" data-ticks={row.ticks}>
+            {row.ticks === 'office' ? <CheckCheck aria-hidden /> : <Check aria-hidden />}
+            {fw(row.ticks === 'office' ? 'me.rec.atOffice' : 'me.rec.onPhone')}
+          </span>
+        </div>
+      </div>
+    </li>
   )
 }
