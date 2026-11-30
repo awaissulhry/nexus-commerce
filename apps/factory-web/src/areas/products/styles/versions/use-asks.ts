@@ -23,7 +23,6 @@ export function useAsks({
   companyId,
   me,
   can,
-  enabled,
   loadKey,
   onChanged,
 }: {
@@ -33,8 +32,6 @@ export function useAsks({
   companyId: string | null
   me: string
   can: AsksCan
-  /** The product page shows (not its paper sheet). */
-  enabled: boolean
   /** Changes when a revision is started, released or abandoned. */
   loadKey: string | null
   /** After a write: the tab's other parts read again (Products › Changes' table in "More"). */
@@ -58,8 +55,8 @@ export function useAsks({
   }, [api, styleId, can.view])
 
   useEffect(() => {
-    if (enabled) load()
-  }, [enabled, loadKey, load])
+    load()
+  }, [loadKey, load])
 
   const afterWrite = (words: string) => {
     setSaid(words)

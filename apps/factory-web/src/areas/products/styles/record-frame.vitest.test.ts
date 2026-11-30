@@ -210,6 +210,18 @@ describe('the style on RecordFrame', () => {
     expect(view).not.toContain('DetailHeader')
   })
 
+  // owr-s4-18 (A6; Owner 2026-11-30 "remove every Print the design does not draw"; prototype chat.js:150-170 — the chat info has Search ·
+  // Open the order · Delete the group, no print): S4's pages give their docked thread no print address, so its head offers no "Print or
+  // save as PDF" (the head's row itself is S1's). The product, the project, the sample round and the change alike.
+  it('no S4 page passes a print address to its docked thread', () => {
+    for (const file of ['./record/StyleRecord.tsx', '../projects/record/ProjectRecord.tsx', '../samples/record/SampleRecord.tsx', '../changes/record/ChangeRecord.tsx']) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8')
+      expect(source, file).toMatch(/<OfficeRecordThread\s/)
+      expect(source, file).not.toContain('printHref')
+      expect(source, file).not.toContain('shell/print/print-model')
+    }
+  })
+
   it('every design case draws the studio on the frame, in it and en, with no key left on screen', () => {
     for (const item of designScreen.cases) {
       for (const locale of ['it', 'en'] as const) {

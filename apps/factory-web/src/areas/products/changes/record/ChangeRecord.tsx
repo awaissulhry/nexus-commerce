@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { formatTime } from '../../../../lib/i18n/format'
@@ -55,7 +55,6 @@ import type { ChangeRecordModel, Loaded, RecordDialog } from './view-model'
 import { ChangeRecordView } from './view/ChangeRecordView'
 // ---- B-TH-262: the docked thread on the change (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 const LIVE_TYPES = ['change_request.', 'change_order.'] as const
 
@@ -72,7 +71,6 @@ export function ChangeRecord({ kind, id }: { kind: RecordKind; id: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const params = useSearchParams()
-  const pathname = usePathname()
   const locale = useLocale()
   const prefix = companyPrefix(session.company?.code ?? '')
   const me = session.user.id
@@ -328,7 +326,7 @@ export function ChangeRecord({ kind, id }: { kind: RecordKind; id: string }) {
   const party = request?.party ? { id: request.party.id, name: request.party.name } : null
   const thread =
     record && loaded.status === 'ready' ? (
-      <OfficeRecordThread docked record={record} title={title} recordLabel={recordLabel || title} party={party} partyRole={request?.source === 'SUPPLIER' ? 'supplier' : 'customer'} printHref={printHref(pathname, params?.toString() ?? '')} />
+      <OfficeRecordThread docked record={record} title={title} recordLabel={recordLabel || title} party={party} partyRole={request?.source === 'SUPPLIER' ? 'supplier' : 'customer'} />
     ) : null
   const printThread = record && loaded.status === 'ready' ? <ThreadPrint record={record} title={title} party={party} partyRole={request?.source === 'SUPPLIER' ? 'supplier' : 'customer'} /> : null
 
