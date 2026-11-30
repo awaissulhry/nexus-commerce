@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../lib/api/client'
 import { createTranslator, catalogueFor } from '../../../lib/i18n/messages'
 import { setEveryCustomer, setExtra, setGiven, type ByCustomer } from './api'
-import { bulkStepOf, customersOfPerson, givenSetOf, nextGiven, rightsLineOf, withEvery, withExtra, withTick } from './model'
+import { bulkStepOf, customersOfPerson, givenSetOf, nextGiven, rightsLineOf, withEvery, withExtra, withTick, workRightOf } from './model'
 import { readFileSync } from 'node:fs'
 
 const t = createTranslator('en', catalogueFor('en', 'people-by-customer', 'office'))
@@ -10,8 +10,8 @@ const given = (partyId: string, userId: string) => ({ partyId, userId, since: '2
 
 const READ: ByCustomer = {
   people: [
-    { userId: 'u1', name: 'Sam Sales', roleWords: 'Sales', extra: [] },
-    { userId: 'u2', name: 'Dina Designer', roleWords: 'Designer', extra: ['PRINT_AND_START'] },
+    { userId: 'u1', name: 'Sam Sales', roleWords: 'Sales', extra: [], kind: 'SALES' },
+    { userId: 'u2', name: 'Dina Designer', roleWords: 'Designer', extra: ['PRINT_AND_START'], kind: 'DESIGNER' },
   ],
   customers: [
     { partyId: 'p1', code: 'C-ALPHA', name: 'Alpha Racing' },
@@ -94,5 +94,32 @@ describe('owb-of-lm1 — People by customer is the prototype’s (chat.js people
     expect(page).not.toContain('fw-pbc-title')
     expect(t('rights.title')).toBe('Extra rights — your yes for one person')
     expect(t('count', { people: 4, customers: 4 })).toBe('4 people · 4 customers')
+  })
+})
+
+// owr-s2-10 (M-20; prototype core.js OFFICE_STAFF, chat.js peoplePage): one right per role, the people whose work serves customers.
+describe('owr-s2-10 M-20: ONE extra right per role', () => {
+  const t = (key: string) => (JSON.parse(readFileSync(new URL('../../../../messages/en/people-by-customer.json', import.meta.url), 'utf8')) as Record<string, any>)[key.split('.')[0]!]?.[key.split('.')[1]!]?.[key.split('.')[2]!] ?? key
+  it('a designer: "Allow production" = production AND the print together; sales: pack and send; another role: no row', () => {
+    expect(workRightOf({ extra: [], kind: 'DESIGNER' })).toEqual({ kind: 'DESIGNER', rights: ['ALLOW_PRODUCTION', 'PRINT_AND_START'], on: false })
+    expect(workRightOf({ extra: ['ALLOW_PRODUCTION'], kind: 'DESIGNER' })!.on).toBe(false)
+    expect(workRightOf({ extra: ['ALLOW_PRODUCTION', 'PRINT_AND_START'], kind: 'DESIGNER' })!.on).toBe(true)
+    expect(workRightOf({ extra: ['PACK_AND_SEND'], kind: 'SALES' })).toEqual({ kind: 'SALES', rights: ['PACK_AND_SEND'], on: true })
+    expect(workRightOf({ extra: [], kind: null })).toBeNull()
+  })
+  it('the line under the name says only what the work may: sales its shipments, a designer production and the print', () => {
+    expect(rightsLineOf({ extra: [], kind: 'SALES' }, t)).toBe('Plans shipments only. The shipping person packs and sends them.')
+    expect(rightsLineOf({ extra: ['PACK_AND_SEND'], kind: 'SALES' }, t)).toBe('Plans shipments, and also packs and sends them.')
+    expect(rightsLineOf({ extra: [], kind: 'DESIGNER' }, t)).toBe('Sees no production. Cannot print and start the work.')
+  })
+  it('the page draws ONE button per row, a row only for a person with a work; the words of both works in en and it', () => {
+    const page = readFileSync(new URL('./PeopleByCustomerPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('const work = workRightOf(person)')
+    expect(page).toContain('if (!work) return []')
+    expect(page).not.toContain('EXTRA_RIGHTS.map(')
+    for (const locale of ['en', 'it']) {
+      const words = JSON.parse(readFileSync(new URL(`../../../../messages/${locale}/people-by-customer.json`, import.meta.url), 'utf8')) as { work: Record<string, Record<string, string>> }
+      for (const kind of ['DESIGNER', 'SALES']) for (const key of ['on', 'off', 'hint']) expect(typeof words.work[kind]![key], `${locale} ${kind} ${key}`).toBe('string')
+    }
   })
 })
