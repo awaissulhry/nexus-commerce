@@ -11,8 +11,8 @@ import type { FloorQueue } from './queue'
  * on the strip), and records it if the try never arrived. A refusal is an answer: it is shown, never queued.
  */
 
-/** What a screen needs of the queue. */
-export type KeepsActions = Pick<FloorQueue, 'enqueue'>
+/** What a screen needs of the queue (owr-s5-20 step 14: `remember` keeps an action that went at once for Me's My record, on the device). */
+export type KeepsActions = Pick<FloorQueue, 'enqueue'> & Partial<Pick<FloorQueue, 'remember'>>
 
 /** A try's answer: a value, or a problem of some kind (`offline`: the network failed, whatever became of the request). */
 type Outcome = { readonly ok: true } | { readonly ok: false; readonly problem: { readonly kind: string } }
@@ -33,6 +33,8 @@ export async function onlineFirst<Answer extends Outcome>(queue: KeepsActions, a
   const clientEventId = newIdempotencyKey()
   if (action.online) {
     const answer = await action.attempt(clientEventId)
+    // owr-s5-20 step 14 (look F6): an action the office took at once stays in this person's My record on this device ("✓✓ At the office").
+    if (answer.ok) queue.remember?.(action.kind, action.payload, clientEventId)
     if (answer.ok || answer.problem.kind !== 'offline') return { kept: null, answer }
   }
   return { kept: await queue.enqueue(action.kind, action.payload, clientEventId), answer: null }

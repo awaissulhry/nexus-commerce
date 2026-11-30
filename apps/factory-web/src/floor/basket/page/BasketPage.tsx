@@ -415,7 +415,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy } : null,
         stepsOpen,
         askOpen,
-        design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code, operationId: hereOperationOf(view) } : null,
+        design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code } : null,
         photo,
         online,
         accessAsked,

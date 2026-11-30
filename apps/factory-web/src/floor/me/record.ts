@@ -85,19 +85,37 @@ export function recordWhatOf(kind: string, payload: Readonly<Record<string, unkn
 /** The basket's code an action names (today's scans, ticks and timing carry `code`); null: none. */
 const codeOf = (payload: Readonly<Record<string, unknown>>): string | null => (typeof payload.code === 'string' && payload.code.trim() !== '' ? payload.code : null)
 
-/** This person's last 12 actions on this phone, newest first; never another person's, never a discarded one. */
-export function myRecordOf(items: readonly Pick<QueueItem, 'clientEventId' | 'kind' | 'payload' | 'occurredAt' | 'workerId' | 'state' | 'refusal'>[], workerId: string | null): RecordRow[] {
+/** owr-s5-20 step 14: an action this phone sent at once, as the device keeps it (me/sent-log.ts SentEntry). */
+export interface SentAction {
+  readonly id: string
+  readonly kind: string
+  readonly code: string | null
+  readonly step: string | null
+  readonly occurredAt: string
+  readonly workerId: string
+}
+
+/**
+ * This person's last 12 actions on this phone, newest first; never another person's, never a discarded one. owr-s5-20 step 14 (look F6;
+ * P/floor.js:88,106 logRow): the actions that went at once (online first) count too — kept on this device after they were sent
+ * (me/sent-log.ts), each "✓✓ At the office"; an action the queue holds is the queue's line (its own ticks), never twice.
+ */
+export function myRecordOf(items: readonly Pick<QueueItem, 'clientEventId' | 'kind' | 'payload' | 'occurredAt' | 'workerId' | 'state' | 'refusal'>[], workerId: string | null, sent: readonly SentAction[] = []): RecordRow[] {
   if (!workerId) return []
-  return items
-    .filter((item) => item.workerId === workerId && item.state !== 'discarded')
-    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
-    .slice(0, RECORD_MAX)
-    .map((item) => ({
+  const queued = items.filter((item) => item.workerId === workerId && item.state !== 'discarded')
+  const held = new Set(items.map((item) => item.clientEventId))
+  const rows: RecordRow[] = [
+    ...queued.map((item) => ({
       id: item.clientEventId,
       ...recordWhatOf(item.kind, item.payload),
       code: codeOf(item.payload),
       at: item.occurredAt,
-      ticks: item.state === 'recorded' ? 'office' : 'phone',
+      ticks: item.state === 'recorded' ? ('office' as const) : ('phone' as const),
       refusal: item.state === 'refused' ? (item.refusal?.message ?? null) : null,
-    }))
+    })),
+    ...sent
+      .filter((entry) => entry.workerId === workerId && !held.has(entry.id))
+      .map((entry) => ({ id: entry.id, ...recordWhatOf(entry.kind, entry.step ? { step: entry.step } : {}), code: entry.code, at: entry.occurredAt, ticks: 'office' as const, refusal: null })),
+  ]
+  return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, RECORD_MAX)
 }

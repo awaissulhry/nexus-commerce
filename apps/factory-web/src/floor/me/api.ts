@@ -30,7 +30,8 @@ const department = z.object({
 
 export const profileSchema = z.object({
   team: z.object({ id: z.string(), name: z.string() }).nullable(),
-  leader: z.object({ name: z.string().nullable() }).nullable(),
+  /** owr-s5-20 step 8: `self` — the leader is this person (a server before it: false). */
+  leader: z.object({ name: z.string().nullable(), self: z.boolean().catch(false) }).nullable(),
   departments: z.array(department),
   /** SKILLS: the person's own; ALL: no skill set, every open department of the site. */
   departmentsFrom: z.enum(['SKILLS', 'ALL']).optional(),

@@ -218,7 +218,8 @@ describe('F-OF-101: the body drawn — groups that flow, blocks with doors, fold
     expect(css).toContain('.fw-of-body .fw-rtv-card-name { color: var(--nds-text); }')
     // owr-s2-11 (M-59, walk 58; prototype dl.js fileRow — moved on purpose: a big card turning sideways at 300 px): a compact row, two per line.
     expect(css).toContain('.fw-of-body .fw-rtv-cards.fw-of-cards { grid-template-columns: repeat(2, minmax(0, 1fr));')
-    expect(css).toContain('.fw-of-card-in { display: grid; grid-template-columns: 48px minmax(0, 1fr);')
+    // owr-s2-27 (look round 3 M-59, the pin moved): ONE low row — the 40 px tile, the words, the row's end (chip, Download, ⋯).
+    expect(css).toContain('.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto;')
     expect(css).toContain('.fw-of-groups { container: fb / inline-size; display: flex; flex-direction: column;')
     expect(css).toContain('text-transform: uppercase;')
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)

@@ -10,6 +10,7 @@ import { measureVoice } from './media'
 import { mediaName, needsDepartment, pickOutcome, PROBLEM_CODES, raiseOutcome, tilesOf, VOICE_ASK, WINDOW_ASK_CODES, type AskTo } from './model'
 import { HelpWindowView, type WindowAction, type WindowStep } from './view/HelpWindowView'
 import { AskedLine } from './view/AskedLine'
+import { ToldLine } from './view/ToldLine'
 
 /**
  * owb-fl8 step 1 + 2 — the container of the Problem window and the Ask window: reads the site's types of the group when it opens,
@@ -18,6 +19,9 @@ import { AskedLine } from './view/AskedLine'
  * call. A told call closes the window: the red card (or the ask card) on the basket is the answer, once the basket is read again.
  * owr-s5-19 step 11 (look row W-19 (2); P/app.js:220 fask): a told ASK closes the window and the short floating line says "Asked. You see
  * here when it is done." (view/AskedLine).
+ * owr-s5-20 step 5 (look rows W-83 (3), S5-15 (4); P/app.js:196, P/fplus.js:252): a told PROBLEM closes the window and the short floating
+ * line says "The team leader and the office are told." — "The office is told." for a team leader (view/ToldLine). A problem saved on
+ * the phone (no network) keeps today's window with its ticks, as an ask does.
  */
 
 export interface HelpWindowProps {
@@ -35,7 +39,7 @@ export interface HelpWindowProps {
 const KEPT: Partial<Record<CallGroup, CallTypes>> = {}
 
 export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWindowProps) {
-  const { api, queue, queueSnapshot, online, sessionEnded } = useFloor()
+  const { api, queue, queueSnapshot, online, sessionEnded, me } = useFloor()
   const feedback = useConfirmFeedback()
   const { departments } = useDepartments(api)
   const [types, setTypes] = useState<CallTypes | null>(KEPT[group] ?? null)
@@ -45,6 +49,9 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   const [whom, setWhom] = useState<AskTo>(to ?? 'DESIGNER')
   // owr-s5-19 step 11: when this window's ask went (the floating line's moment); null: none.
   const [askedAt, setAskedAt] = useState<number | null>(null)
+  // owr-s5-20 step 5: when this window's problem went (its floating line's moment); null: none. A team leader reads "The office is told."
+  const [toldAt, setToldAt] = useState<number | null>(null)
+  const leader = me?.permissions.includes('floor.lead') ?? false
   const voiceOpenedAt = useRef(0)
   // owr-s5-15: the window's five; the locked basket's one-tap ask is never a tile (it is sent from the lock, one tap).
   const codes: readonly string[] = group === 'ASK' ? WINDOW_ASK_CODES : PROBLEM_CODES
@@ -125,6 +132,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
         }
         feedback('success')
         if (group === 'ASK') setAskedAt(Date.now())
+        if (group === 'PROBLEM') setToldAt(Date.now())
         onChanged?.()
         return close()
       }
@@ -202,6 +210,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
         onAction={onAction}
       />
       {group === 'ASK' ? <AskedLine at={askedAt} /> : null}
+      {group === 'PROBLEM' ? <ToldLine at={toldAt} leader={leader} /> : null}
     </>
   )
 }

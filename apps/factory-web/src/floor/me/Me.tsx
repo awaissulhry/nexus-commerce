@@ -19,6 +19,7 @@ import { TASK_ROUTES, taskOfTile } from '../tasks/routes'
 import { keptDayOf, keptProfileOf, postSuggestion, sendNamedSuggestion, uploadSuggestionVoice, wantMyDay, wantProfile, type FloorProfile, type MyDayCounts } from './api'
 import { mayQueueSuggestion, meJobsOf, NEW_SUGGESTION, roleOf, suggestionHeld, suggestionPayload, type SuggestionDraft } from './model'
 import { myRecordOf } from './record'
+import { useSentLog } from './sent-log'
 import { setFloorSetting, useFloorDeviceSettings } from './settings'
 import { MeView, type MeAction } from './view/MeView'
 import { TellOfficeWindow, type TellAction, type TellStep } from './view/TellOfficeWindow'
@@ -44,6 +45,8 @@ export function FloorMe() {
   // owb-fl7: the floor's own language (Urdu where offered): the department names and the language buttons.
   const { api, me, online, floorLocale: locale, queue, queueSnapshot, sessionEnded } = store
   const settings = useFloorDeviceSettings()
+  // owr-s5-20 step 14: the actions this phone sent at once, kept on this device for My record.
+  const sent = useSentLog()
   const person = me?.worker.id ?? null
   const head = usePhoneHead(person)
   const [profile, setProfile] = useState<FloorProfile | null>(() => keptProfileOf(person))
@@ -210,7 +213,8 @@ export function FloorMe() {
           languageName: FLOOR_LOCALE_NAMES[locale],
           settings,
           // owr-s5-4 F6: this person's last 12 actions on this phone (the queue), with their ticks; the rows' times in the floor's language.
-          record: myRecordOf(queueSnapshot.items, me.worker.id),
+          // owr-s5-20 step 14 (F6): and the ones that went at once, kept on this device ("✓✓ At the office").
+          record: myRecordOf(queueSnapshot.items, me.worker.id, sent),
           locale,
           // My day is the page's own tiles; owb-fl-lm6: Clock in & out is not on the phone's Me; owb-fl-safety: Call for help and
           // Report an incident are. owr-s5-4 (R6 D8): a production station's tablet has its station's tiles here, Clock in & out among

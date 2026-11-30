@@ -162,7 +162,8 @@ describe('owb-fl-lm3b — a chain on the floor looks like the prototype', () => 
     expect(html).toMatch(/fw-ld-sec-title"><bdi>Sew the body<\/bdi>/)
     expect(html).not.toContain('>Stitching<')
     expect(html).toContain('24/48')
-    expect(html).toContain('Slowest step · 24 pieces wait')
+    // Pin moved (owr-s5-20 step 11, look W-8 (4), to the new truth): the floor says no "Slowest step" (the prototype says it in the office only).
+    expect(html).not.toContain('Slowest step')
     expect(html).toContain('+12')
     expect(html).toMatch(/fw-fc-minus[^"]*"[^>]*aria-disabled="true"/)
   })

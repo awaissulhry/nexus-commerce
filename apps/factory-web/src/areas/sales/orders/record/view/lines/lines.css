@@ -553,3 +553,7 @@
   .fw-lt-chgadd { grid-template-columns: minmax(0, 1fr) auto; }
   .fw-lt-chgadd > :first-child { grid-column: 1 / -1; }
 }
+
+/* owr-s2-27 (look round 3 S2-13; prototype rec.js linesTab Totals): the four facts two by two — PIECES | LINES / CHARGES | TOTAL — at
+   every width (the design's half-width card), never three in a row with the total under them. */
+.fw-flow-kv.fw-lt-tot2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

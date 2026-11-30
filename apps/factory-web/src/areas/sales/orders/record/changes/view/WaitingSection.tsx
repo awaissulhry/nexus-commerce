@@ -176,8 +176,10 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
           <div className="fw-oc-grp" role="group" aria-labelledby="fw-oc-g-customer">
             <div className="fw-oc-grp-h">
               <h3 id="fw-oc-g-customer">{model.flow ? <GroupHead words={f('owr.waiting.onCustomer', { customer })} count={onCustomer.length} /> : t('waiting.onCustomer', { count: onCustomer.length, customer })}</h3>
-              {/* F-OC-103: ask, see and take back what we asked them — the dock's Approvals window (partners.approvals.ask only). */}
-              {model.can.askCustomer && frame?.openDoor ? (
+              {/* F-OC-103: ask, see and take back what we asked them — the dock's Approvals window (partners.approvals.ask only).
+                  owr-s2-27 (look round 3 M-48; prototype rec.js waitingGroups `.fg-h`): the design's group head is its words and count only —
+                  on the real page (the flow's face) no "Manage in the thread…" link; the chat's own Approvals door stays in the chat. */}
+              {model.can.askCustomer && frame?.openDoor && !model.flow ? (
                 <>
                   <span className="fw-oc-sp" />
                   <Button size="sm" variant="link" inline onClick={() => frame.openDoor?.('approve')}>

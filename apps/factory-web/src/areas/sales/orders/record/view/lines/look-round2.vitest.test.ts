@@ -39,7 +39,7 @@ describe('the four facts (prototype rec.js:381-382)', () => {
   })
   it('drawn as a kv grid with the four labels, in en and it', () => {
     const en = html(createElement(DesignTotals, { order: order('CONFIRMED'), rows: ROWS, pieces: 3 }))
-    expect(en).toContain('class="fw-flow-kv"')
+    expect(en).toContain('class="fw-flow-kv fw-lt-tot2"') // owr-s2-27 (look round 3 S2-13, the pin moved): two by two
     for (const label of ['Pieces', 'Lines', 'Charges', 'Total']) expect(en).toContain(`<dt>${label}</dt>`)
     const it_ = html(createElement(DesignTotals, { order: order('CONFIRMED'), rows: ROWS, pieces: 3 }), 'it')
     for (const label of ['Pezzi', 'Righe', 'Totale']) expect(it_).toContain(`<dt>${label}</dt>`)
