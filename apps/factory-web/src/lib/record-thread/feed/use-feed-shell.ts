@@ -128,6 +128,19 @@ export function useFeedShell<M extends FeedShellMessage>(model: FeedShellModel<M
     if (line && !atBottom.current) setNewCount(model.newSince ?? 0)
   }, [model.state, model.context.anchorId, model.newSince, rows, shown])
 
+  // owr-s1-11 (web A's ask; look r6 phone, r29): the reader at the bottom STAYS at the bottom when the list's room or its rows change size —
+  // the box grows (a long text, the reply bar, the @ list), a picture or a voice note loads and its row grows. Higher up: nothing moves.
+  useEffect(() => {
+    const feed = feedRef.current
+    if (!feed || model.state !== 'ready' || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (opened.current && atBottom.current) feed.scrollTop = feed.scrollHeight
+    })
+    observer.observe(feed)
+    for (const child of Array.from(feed.children)) observer.observe(child)
+    return () => observer.disconnect()
+  }, [model.state, rows])
+
   // B-TH-229 (T1-F04): what the person has seen — the newest message on screen for a second while the page is in view — goes to
   // the container, which marks the thread read up to it (forward only, once). Never a "seen by" list: the mark is the reader's own.
   const onSeen = actions?.onSeen

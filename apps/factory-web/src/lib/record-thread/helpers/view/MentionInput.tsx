@@ -1,12 +1,14 @@
 'use client'
 
 import { createContext, forwardRef, useContext, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ForwardedRef, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertTriangle, AtSign, EyeOff } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { Textarea } from '../../../i18n/ds-parts'
 import { useT } from '../../../i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { completeMention, MAX_MENTIONS, mentionAt, mentionCandidates, mentionsIn, mentionSuggestions, mentionWarnings, SUGGESTIONS_MAX, type MentionPerson } from '../model'
+import { completeMention, insertMention, MAX_MENTIONS, mentionAt, mentionCandidates, mentionsIn, mentionSuggestions, mentionWarnings, SUGGESTIONS_MAX, type MentionPerson } from '../model'
+import { ComposerTopContext } from '../../composer/view/ComposerRow'
 import '../helpers.css'
 
 export const HELPERS_NS = 'record-thread-helpers'
@@ -107,7 +109,14 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
   const [caret, setCaret] = useState(value.length)
   const [active, setActive] = useState(0)
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
+  // owr-s1-11 (look r27; prototype app.js:107 `chatAt`: the @ button opens the list and types nothing — the box keeps "Write a message"
+  // and the mic): the caret where the @ button opened the chat's list; null: closed (typing closes it, "@" typed opens the list as before).
+  const [opened, setOpened] = useState<number | null>(null)
   const pendingCaret = useRef<number | null>(null)
+  // owr-s1-11 (look r27; prototype chat.js:133-139 `.cd-at` the first part of `.cd-comp`, css v2.css:795): the chat's list is drawn in
+  // the composer's top place (ComposerRow's ComposerTopContext), a card the composer's whole width — never a popup as narrow as the box.
+  // No place (the box alone: a design case, a unit render): the list stays over the box.
+  const slot = useContext(ComposerTopContext)
 
   // owr-s1-7b: a shared message in the chat panel offers the chat's people (all of them, the list scrolls); its list opens on "@" even
   // when nobody matches (the lock note says how a person gets in); 20 named: nobody more is offered.
@@ -115,16 +124,20 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
   const candidates = useMemo(() => (inChat ? inChat.people.filter((person) => person.name.trim() !== '') : mentionCandidates(people)), [inChat, people])
   const chosen = useMemo(() => mentionsIn(value, candidates), [value, candidates])
   const at = mode === 'note' || inChat ? mentionAt(value, caret) : null
-  const listed = at !== null && dismissedAt !== at.start && (!inChat || chosen.length < MAX_MENTIONS)
-  const suggestions = at && listed ? mentionSuggestions(at.query, candidates, chosen, inChat ? Number.POSITIVE_INFINITY : SUGGESTIONS_MAX) : []
+  const byButton = inChat !== null && opened !== null && chosen.length < MAX_MENTIONS
+  const listed = byButton || (at !== null && dismissedAt !== at.start && (!inChat || chosen.length < MAX_MENTIONS))
+  const suggestions = byButton ? mentionSuggestions('', candidates, chosen, Number.POSITIVE_INFINITY) : at && listed ? mentionSuggestions(at.query, candidates, chosen, inChat ? Number.POSITIVE_INFINITY : SUGGESTIONS_MAX) : []
   const open = inChat ? listed : suggestions.length > 0
   const current = open && suggestions.length > 0 ? Math.min(active, suggestions.length - 1) : -1
   const warnings = mode === 'note' ? mentionWarnings(value, candidates) : []
 
-  useEffect(() => setActive(0), [at?.query])
+  // The list the @ button opened starts with no row picked (plain rows, as the design; ↓ picks the first); a typed "@" picks the first.
+  useEffect(() => setActive(byButton ? -1 : 0), [at?.query, byButton])
   const toldOpen = useRef(onListOpen)
   toldOpen.current = onListOpen
   useEffect(() => toldOpen.current?.(open), [open])
+  // owr-s1-11: the list the @ button opened closes when the text changes (typed, sent, a name picked); a typed "@" opens it again.
+  useEffect(() => setOpened(null), [value])
   useEffect(() => {
     if (pendingCaret.current === null || !box.current) return
     box.current.setSelectionRange(pendingCaret.current, pendingCaret.current)
@@ -134,7 +147,8 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
 
   const insert = (person: MentionPerson) => {
     if (person.canRead === false) return
-    const next = completeMention(value, caret, person)
+    const next = byButton && opened !== null ? insertMention(value, opened, person) : completeMention(value, caret, person)
+    setOpened(null)
     pendingCaret.current = next.caret
     onChange(next.text)
     box.current?.focus()
@@ -145,6 +159,13 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
     startMention: () => {
       const element = box.current
       const at = element ? element.selectionStart ?? value.length : value.length
+      if (inChat) {
+        // owr-s1-11: the chat's @ button opens the list at the caret and types nothing.
+        setOpened(at)
+        setDismissedAt(null)
+        element?.focus()
+        return
+      }
       const before = value.slice(0, at)
       const glue = before === '' || /\s$/.test(before) ? '' : ' '
       pendingCaret.current = at + glue.length + 1
@@ -153,6 +174,7 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
       element?.focus()
     },
     closeMention: () => {
+      setOpened(null)
       const now = mentionAt(value, box.current?.selectionStart ?? caret)
       if (now) setDismissedAt(now.start)
       box.current?.focus()
@@ -163,7 +185,7 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
     if (open) {
       if (suggestions.length > 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         event.preventDefault()
-        setActive((index) => (index + (event.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length)
+        setActive((index) => (index < 0 && event.key === 'ArrowUp' ? suggestions.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length))
         return
       }
       if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
@@ -174,11 +196,12 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
           return
         }
       }
-      if (event.key === 'Escape' && at) {
+      if (event.key === 'Escape' && (at || byButton)) {
         // Closes the suggestions only: the dock or window around stays open.
         event.preventDefault()
         event.stopPropagation()
-        setDismissedAt(at.start)
+        setOpened(null)
+        if (at) setDismissedAt(at.start)
         return
       }
     }
@@ -206,21 +229,25 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, c
         onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? value.length)}
         onKeyDown={keys}
       />
-      {open && inChat && (
-        // owr-s1-7b: the chat's list over the box (prototype chat.js:132-138): its people (the panel draws each), "Nobody else is in
-        // this chat yet.", then the lock note. A press inside keeps the caret in the box (the note's link still answers its click).
-        <div className="fw-rtm-list is-chat" onMouseDown={(event) => event.preventDefault()}>
-          <ul id={listId} className="fw-rtm-options" role="listbox" aria-label={inChat.listLabel}>
-            {suggestions.map((person, index) => (
-              <li key={person.id} id={`${listId}-${index}`} role="option" aria-selected={index === current} className={`fw-rtm-option is-chat${index === current ? ' is-active' : ''}`} onClick={() => insert(person)}>
-                {inChat.option(person)}
-              </li>
-            ))}
-          </ul>
-          {inChat.people.length === 0 ? inChat.empty : null}
-          {inChat.foot}
-        </div>
-      )}
+      {open && inChat && (() => {
+        // owr-s1-7b: the chat's list (prototype chat.js:132-138): its people (the panel draws each), "Nobody else is in this chat yet.",
+        // then the lock note. A press inside keeps the caret in the box (the note's link still answers its click). owr-s1-11: drawn in
+        // the composer's top place above its bar and row (ComposerTopContext) when the composer gives one, else over the box.
+        const list = (
+          <div className="fw-rtm-list is-chat" onMouseDown={(event) => event.preventDefault()}>
+            <ul id={listId} className="fw-rtm-options" role="listbox" aria-label={inChat.listLabel}>
+              {suggestions.map((person, index) => (
+                <li key={person.id} id={`${listId}-${index}`} role="option" aria-selected={index === current} className={`fw-rtm-option is-chat${index === current ? ' is-active' : ''}`} onClick={() => insert(person)}>
+                  {inChat.option(person)}
+                </li>
+              ))}
+            </ul>
+            {inChat.people.length === 0 ? inChat.empty : null}
+            {inChat.foot}
+          </div>
+        )
+        return slot ? createPortal(list, slot) : list
+      })()}
       {open && !inChat && (
         <ul id={listId} className="fw-rtm-list" role="listbox" aria-label={t('mention.list')}>
           {suggestions.map((person, index) => (

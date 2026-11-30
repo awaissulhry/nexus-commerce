@@ -8,6 +8,7 @@ import type { Locale } from '../../../i18n/locales'
 import type { Translate } from '../../../i18n/messages'
 import { useT } from '../../../i18n/provider'
 import { dayWord } from '../../parts/time'
+import { usePanelPlace } from '../../head/panel-place'
 import type { FeedShellHandles, FeedShellModel } from '../use-feed-shell'
 import '../../parts/parts.css'
 import '../feed.css'
@@ -148,9 +149,21 @@ export function FeedFailed({ onRetry }: { onRetry?: (() => void) | undefined }):
   )
 }
 
-/** No message yet (moved out of Feed as it was). */
+/**
+ * No message yet (moved out of Feed as it was). owr-s1-11 (look r5 r11 cv-C2; prototype chat.js:66 `chatFeed`: `.wsep` "No message yet.
+ * Write the first one."): in the chat panel ONE centred pill, the day line's own look, in the door's words (office "tu", portal "voi");
+ * everywhere else (a window, Incoming's pane) as it was.
+ */
 export function FeedEmpty(): ReactNode {
   const t = useT('record-thread-feed')
+  const place = usePanelPlace()
+  if (place && place.door !== 'floor') {
+    return (
+      <div className="fw-rt-pillrow is-day is-empty" role="status">
+        <span className="fw-rt-pill is-day">{t(`state.emptyChat.${place.door}`)}</span>
+      </div>
+    )
+  }
   return (
     <div className="fw-rt-empty">
       {/* tw- fx2 (walk G-15; 10-design § 14): ONE line, "No messages yet" — the box below says how to write. */}

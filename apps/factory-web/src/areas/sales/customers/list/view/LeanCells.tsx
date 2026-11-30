@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { AlertTriangle, ChevronRight } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Pause } from 'lucide-react'
 import { departmentToneClass } from '../../../../../lib/department/model'
 import { formatDate } from '../../../../../lib/i18n/format'
 import type { Locale } from '../../../../../lib/i18n/locales'
@@ -32,11 +32,20 @@ export function leanChipText(chip: LeanChip, c: Translate, p: Translate): string
   return chip.ns === 'parties' ? p(chip.key, { count: chip.count }) : c(chip.key, { count: chip.count })
 }
 
-/** The chips of a cell, all of them, wrapping (prototype `row wrap`, gap 5 px); none: `empty`. */
-export function LeanChips({ chips, prefix, partyId, c, p, empty }: { chips: readonly LeanChip[]; prefix: string; partyId: string; c: Translate; p: Translate; empty: ReactNode }) {
-  if (chips.length === 0) return <>{empty}</>
+/**
+ * The chips of a cell, all of them, wrapping (prototype `row wrap`, gap 5 px); none: `empty`. owr-s2-21 (prototype rec.js:263, `custHeld`):
+ * `held` puts the red "On hold" flag with its pause mark FIRST — a plain flag as the design's (no door: the hold lives on the Terms tab).
+ */
+export function LeanChips({ chips, prefix, partyId, c, p, empty, held = false }: { chips: readonly LeanChip[]; prefix: string; partyId: string; c: Translate; p: Translate; empty: ReactNode; held?: boolean }) {
+  if (chips.length === 0 && !held) return <>{empty}</>
   return (
     <span className="fw-cl-lean-chips">
+      {held ? (
+        <span className={`fw-oc-flag fw-cl-lean-chip ${departmentToneClass('red')}`} title={c('lean.onHoldHint')} data-chip="onHold">
+          <Pause size={12} aria-hidden />
+          {c('lean.onHold')}
+        </span>
+      ) : null}
       {chips.map((chip) => {
         const Icon = chip.icon
         const text = leanChipText(chip, c, p)

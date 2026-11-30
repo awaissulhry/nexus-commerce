@@ -689,7 +689,7 @@
     "in": "Entrata",
     "lead": "Capo squadra: {who}, {at}",
     "leadView": "Tu confermi i giorni. Le ore restano a HR: la base legale delle presenze non apre le ore di una persona ai capi squadra.",
-    "meta": "{month} · matricola {code} · stampato {at} da {person}",
+    "meta": "{month} · matricola {code}",
     "out": "Uscita",
     "overtimeApproved": "Straordinario approvato",
     "overtimePending": "Straordinario in attesa",

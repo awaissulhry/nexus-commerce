@@ -52,7 +52,7 @@ export function Timesheet({ timesheetId }: { timesheetId: string }) {
 
   return (
     <TimesheetView
-      model={{ prefix: companyPrefix(session.company?.code ?? ''), can, loaded, gateShut, busy, problem, dialog, at: new Date().toISOString(), person: session.user.displayName }}
+      model={{ prefix: companyPrefix(session.company?.code ?? ''), can, loaded, gateShut, busy, problem, dialog }}
       actions={{
         onRetry: () => void read(),
         onLead: () => approve(approveAsLead),

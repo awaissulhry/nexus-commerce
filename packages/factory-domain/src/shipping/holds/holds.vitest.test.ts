@@ -41,7 +41,7 @@ describe('placing and releasing a hold (LOG-017)', () => {
 })
 
 describe("the system's holds (FIN-079, LQ1:01)", () => {
-  const base: SystemHoldFacts = { customerCode: 'TEST-C1', orderNumber: 'SO-TEST-1', balanceOpenSince: null, accountHolds: [], creditHeld: null, holds: [] }
+  const base: SystemHoldFacts = { customerCode: 'TEST-C1', orderNumber: 'SO-TEST-1', balanceOpenSince: null, creditHeld: null, holds: [] }
 
   // owb- (order workflow, S3 ss1 step 1.4; R39 (a)): flipped — the balance before shipping is no longer a hold (a warning when the
   // goods leave, modules/shipping); the system lifts its old balance holds, never a person's.
@@ -62,11 +62,28 @@ describe("the system's holds (FIN-079, LQ1:01)", () => {
     expect(systemHoldPlan({ ...base, balanceOpenSince: at('2026-11-06T09:00:00Z'), holds: [letGo] }).place).toEqual([])
   })
 
-  it('maps account holds and the credit limit to credit, quality and other holds', () => {
-    const facts = { ...base, accountHolds: [{ reason: 'LEGAL', placedAt: at('2026-11-02T09:00:00Z') }, { reason: 'QUALITY_DISPUTE', placedAt: at('2026-11-03T09:00:00Z') }], creditHeld: { since: null } }
-    const wanted = wantedHolds(facts)
-    expect(wanted.map((row) => row.reason)).toEqual(['CREDIT', 'QUALITY', 'OTHER'])
-    expect(wanted[0]!.words).toMatch(/^TEST-C1 is over the credit limit/)
-    expect(wanted[2]!.words).toMatch(/a legal matter/)
+  // owr-s2-21 (pin moved: account holds mapped to CREDIT, QUALITY and OTHER shipment holds) — the Owner, 2026-11-30 13:02: a customer hold
+  // stops only new orders; running orders ship. The facts no longer carry the account holds: only the credit check holds a shipment.
+  it('wants the CREDIT hold from the credit check alone, in the same words; nothing else', () => {
+    expect(wantedHolds(base)).toEqual([])
+    const since = at('2026-11-03T09:00:00Z')
+    expect(wantedHolds({ ...base, creditHeld: { since } })).toEqual([{ reason: 'CREDIT', since, words: 'TEST-C1 is over the credit limit: the shipment waits until finance lets it go, and the hold lifts itself when the credit allows it.' }])
+    expect(wantedHolds({ ...base, creditHeld: { since: null } })).toEqual([expect.objectContaining({ reason: 'CREDIT', since: new Date(0) })])
+    expect(Object.keys(base)).not.toContain('accountHolds')
+  })
+
+  it('lifts its own old QUALITY and OTHER holds (placed for an account hold) in words that say why; a person\'s stays; the credit hold stays while held', () => {
+    const quality = hold({ id: 'q', reason: 'QUALITY', placedById: null })
+    const other = hold({ id: 'o', reason: 'OTHER', placedById: null })
+    const persons = hold({ id: 'p', reason: 'OTHER', placedById: 'person-1' })
+    const credit = hold({ id: 'c', reason: 'CREDIT', placedById: null })
+    const plan = systemHoldPlan({ ...base, creditHeld: { since: at('2026-11-01T09:00:00Z') }, holds: [quality, other, persons, credit] })
+    expect(plan.lift.map((row) => row.id)).toEqual(['q', 'o'])
+    expect(plan.place).toEqual([])
+    expect(LIFT_WORDS.QUALITY).toBe("A customer's account hold no longer holds a shipment: only new orders wait, running orders ship.")
+    expect(LIFT_WORDS.OTHER).toBe(LIFT_WORDS.QUALITY)
+    // Without the credit check's hold, its own CREDIT hold lifts too (its words as before).
+    expect(systemHoldPlan({ ...base, holds: [credit] }).lift.map((row) => row.id)).toEqual(['c'])
+    expect(LIFT_WORDS.CREDIT).toBe("The customer's credit allows the shipment now: the account hold for credit is released and the credit check lets it go.")
   })
 })

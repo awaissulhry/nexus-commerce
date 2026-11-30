@@ -1,7 +1,7 @@
 import { createElement, useEffect, useState } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import type { CaseRecord } from '../api'
-import { actionsFor, BUSINESS_CASE, canFor, CLOSED_CASE, CONSUMER_CASE, CONTACTS, CUSTOMERS, inShell, LINK_FOUND, LINKS, MAILS, ME, NOW, PEOPLE, PREFIX, REASONS, recordOf, RIDER_CASE, ROWS, TODAY, type RoleCase } from '../demo/fixtures'
+import { actionsFor, BUSINESS_CASE, canFor, CLOSED_CASE, CONSUMER_CASE, CONTACTS, CUSTOMERS, inShell, LINK_FOUND, LINKS, MAILS, ME, PEOPLE, PREFIX, REASONS, recordOf, RIDER_CASE, ROWS, TODAY, type RoleCase } from '../demo/fixtures'
 import { caseDraftOf, coverDraftOf, emptyReturnDraft, repairDraftOf, type RecordTab } from '../model'
 import type { RecordDialog, ServiceRecordModel } from './view-model'
 import { ServiceRecordView } from './view/ServiceRecordView'
@@ -33,7 +33,6 @@ const base = (record: CaseRecord | null, tab: RecordTab = 'case', over: Partial<
     tab,
     loaded: record ? { status: 'ready', record } : { status: 'loading' },
     live: 'live',
-    asOf: NOW,
     owners: PEOPLE,
     customers: { items: CUSTOMERS, problem: null },
     contacts: { items: CONTACTS, problem: null },

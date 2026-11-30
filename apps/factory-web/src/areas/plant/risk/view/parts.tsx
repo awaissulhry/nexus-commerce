@@ -14,6 +14,8 @@ import type { StepUpState } from '../../_shared/parts'
 import type { DvrVersion, Measure, VersionBrief } from '../api'
 import { byRole, ROLE_ORDER, signedCount, STATUS_TONE, VERSION_TONE, versionNo, versionStateKey, type Problem, type Said, type SignerRole } from '../model'
 import type { CellState } from '../view-model'
+// owr-b-6c (plan § 3 D12): the ONE way a record band draws its chips.
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 
 /**
  * View parts every SCR-209 view shares (B-W2b-144): the catalogues (`plant-risk`, the list frame's `lists`, `shell` for the
@@ -124,11 +126,21 @@ export function Law({ law, plain }: { law: string; plain: string }) {
 }
 
 /** "v4 · certain date 12/03/2026" — a version in force (the design's Pill per site); none signed yet says so. */
-export function InForcePill({ version }: { version: Pick<VersionBrief, 'versionNo' | 'certainDateOn'> | null }) {
+// owr-b-6c: `flag` (default off: the list unchanged) draws it as the record band's ONE status — the design's flag in its own tone.
+export function InForcePill({ version, flag = false }: { version: Pick<VersionBrief, 'versionNo' | 'certainDateOn'> | null; flag?: boolean }) {
   const t = useWords()
   const day = useDay()
-  if (!version) return <Pill tone="warning">{t('version.noneSigned')}</Pill>
-  return <Pill tone="success">{t('version.inForcePill', { version: versionNo(version), date: day(version.certainDateOn) })}</Pill>
+  if (!version)
+    return (
+      <Pill tone="warning" {...(flag ? { className: chipClassOf('warning') } : {})}>
+        {t('version.noneSigned')}
+      </Pill>
+    )
+  return (
+    <Pill tone="success" {...(flag ? { className: chipClassOf('success') } : {})}>
+      {t('version.inForcePill', { version: versionNo(version), date: day(version.certainDateOn) })}
+    </Pill>
+  )
 }
 
 /** A version's state in words (in force, superseded, waiting for signatures, withdrawn). */

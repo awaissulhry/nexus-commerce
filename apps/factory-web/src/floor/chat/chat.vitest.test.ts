@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from '../../lib/api/client'
 import { ApiError } from '../../lib/api/errors'
 import { LOCALES } from '../../lib/i18n/locales'
@@ -23,6 +23,16 @@ import { chatTabOf, floorChat } from './store'
 import { feedPlaceOf } from './view/Conversation'
 import { SHARED_NAMESPACES } from './view/FloorChatView'
 import { HitThumb, HitWords } from './view/parts'
+
+// owr-s5-17 (S5 lead, for lead 14: two reds on main): the page is drawn for real here, and fl8's ProblemCard and AskCard containers read the
+// floor app (useFloor) — drawn alone, their places stay empty, as basket.vitest does; the real tiles stay (Problem · Ask · Photo · Chat).
+vi.mock('../basket/help', async (importOriginal) => ({ ...(await importOriginal<typeof import('../basket/help')>()), ProblemCard: () => null, AskCard: () => null }))
+// The real tiles mount their own (closed) windows — Problem and Ask (HelpWindow), Photo, Notes — which read the floor app too: a still
+// store stands in for it (a server render runs no effect: nothing is read or sent, and a closed window draws nothing).
+vi.mock('../FloorApp', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../FloorApp')>()),
+  useFloor: () => ({ api: {}, queue: {}, queueSnapshot: { items: [] }, online: true, me: null, locale: 'en', sessionEnded: () => undefined }),
+}))
 
 /**
  * owr-s5-3 (written, not run — Owner rule) — the floor Chat page drawn: every design case in it and en (and Urdu) with no key left;

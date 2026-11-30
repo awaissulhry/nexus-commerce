@@ -18,7 +18,7 @@ function page(over: Partial<PastExportModel> = {}, role: PeopleRole = 'hr', pay 
   return {
     role,
     pay,
-    page: { prefix: PREFIX, can: payrollCan([...PEOPLE_ROLES[role], ...(pay ? ['money.pay'] : [])]), loaded: { status: 'ready', value: RECORD }, live: 'live', asOf: '2026-11-02T09:42:00.000Z', values: PREVIEW_IDLE, onlyChanged: false, withdrawing: null, dialogs: { send: null, correct: null, cancel: null }, notice: null, ...over },
+    page: { prefix: PREFIX, can: payrollCan([...PEOPLE_ROLES[role], ...(pay ? ['money.pay'] : [])]), loaded: { status: 'ready', value: RECORD }, values: PREVIEW_IDLE, onlyChanged: false, withdrawing: null, dialogs: { send: null, correct: null, cancel: null }, notice: null, ...over },
   }
 }
 
@@ -47,7 +47,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'no-pay', label: 'The admin without the pay grain: the files held with why', model: page({}, 'hr', false) },
     { id: 'read-only', label: 'Read-only: states and links; nothing opens', model: page({}, 'readOnly', false) },
     { id: 'withdrawn', label: 'A link withdrawn', model: page({ notice: { tone: 'success', words: { key: 'record.withdrawn', params: { email: 'studio@example.com' } } } }) },
-    { id: 'loading', label: 'Loading', model: page({ loaded: { status: 'loading' }, asOf: null }) },
+    { id: 'loading', label: 'Loading', model: page({ loaded: { status: 'loading' } }) },
     { id: 'error', label: "The export couldn't be read", model: page({ loaded: { status: 'error', problem: 'problem.unavailable' } }) },
     { id: 'not-found', label: 'No such export', model: page({ loaded: { status: 'notFound' } }) },
     { id: 'forbidden', label: "A role that doesn't reach every site", model: page({ loaded: { status: 'forbidden' } }) },

@@ -198,8 +198,6 @@ export interface RmaModel {
   readonly rma: Rma
   readonly people: readonly Person[]
   readonly reasons: readonly ReasonOption[] | null
-  readonly asOf: string | null
-  readonly live: LiveState
   readonly offline: boolean
   readonly today: string
   readonly receipt: { readonly tone: Tone; readonly words: Words; readonly href?: string } | null
@@ -293,8 +291,6 @@ export interface RepairModel {
   readonly me: string
   readonly tab: RepairTab
   readonly repair: Repair
-  readonly asOf: string | null
-  readonly live: LiveState
   readonly offline: boolean
   readonly today: string
   readonly receipt: { readonly tone: Tone; readonly words: Words; readonly href?: string } | null

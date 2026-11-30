@@ -7,6 +7,7 @@ import { Button, Pill, Tag, type Tone } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { QualityMessages } from '../../quality/_shared/parts'
+import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import type { CasePriority, CaseRow, CaseStatus, CaseKind } from './api'
 import { NS, type Notice, type Phrase } from './model'
 import './service.css'
@@ -46,20 +47,43 @@ export function useWords() {
 }
 
 const STATUS_TONE: Readonly<Record<CaseStatus, Tone>> = { NEW: 'info', OPEN: 'info', WAITING_CUSTOMER: 'warning', WAITING_PART: 'warning', RESOLVED: 'success', CLOSED: 'neutral' }
-export function StatusPill({ status }: { status: CaseStatus }) {
+// owr-b-5b (plan § 3 D12): `flag` — drawn in the record band as the design's flag in its tone (owr-b-12's chipClassOf); absent: as before.
+export function StatusPill({ status, flag = false }: { status: CaseStatus; flag?: boolean }) {
   const { t } = useWords()
-  return <Pill tone={STATUS_TONE[status]}>{t(`status.${status}`)}</Pill>
+  return (
+    <Pill tone={STATUS_TONE[status]} className={flag ? chipClassOf(STATUS_TONE[status]) : undefined}>
+      {t(`status.${status}`)}
+    </Pill>
+  )
 }
 
-export function KindTag({ kind }: { kind: CaseKind }) {
+export function KindTag({ kind, flag = false }: { kind: CaseKind; flag?: boolean }) {
   const { t } = useWords()
-  return <Tag tone={kind === 'SAFETY' ? 'danger' : 'neutral'}>{t(`kind.${kind}`)}</Tag>
+  const tone = kind === 'SAFETY' ? 'danger' : 'neutral'
+  return (
+    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
+      {t(`kind.${kind}`)}
+    </Tag>
+  )
 }
 
-export function PriorityTag({ priority }: { priority: CasePriority }) {
+// owr-b-5b: as a band flag a normal or low priority is a plain chip (a neutral flag) with the same words.
+export function PriorityTag({ priority, flag = false }: { priority: CasePriority; flag?: boolean }) {
   const { t } = useWords()
-  if (priority === 'NORMAL' || priority === 'LOW') return <span className="fw-svc-hint">{t(`priority.${priority}`)}</span>
-  return <Tag tone={priority === 'URGENT' ? 'danger' : 'warning'}>{t(`priority.${priority}`)}</Tag>
+  if (priority === 'NORMAL' || priority === 'LOW')
+    return flag ? (
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {t(`priority.${priority}`)}
+      </Tag>
+    ) : (
+      <span className="fw-svc-hint">{t(`priority.${priority}`)}</span>
+    )
+  const tone = priority === 'URGENT' ? 'danger' : 'warning'
+  return (
+    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
+      {t(`priority.${priority}`)}
+    </Tag>
+  )
 }
 
 const COVER_TONE: Readonly<Record<CaseRow['cover']['state'], Tone>> = { LEGAL_GUARANTEE: 'success', FACTORY_GUARANTEE: 'info', OUT_OF_COVER: 'neutral', UNKNOWN: 'warning' }

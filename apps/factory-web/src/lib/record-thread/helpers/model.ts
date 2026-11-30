@@ -81,6 +81,18 @@ export function completeMention(text: string, caret: number, person: Pick<Mentio
   return { text: next, caret: at.start + inserted.length }
 }
 
+/**
+ * owr-s1-11: `@Whole Name ` written at `at` with nothing typed before it (the chat's @ button opened the list there: prototype app.js:108
+ * `chatAtPick`), a space before it when the word before it has none; the caret after it.
+ */
+export function insertMention(text: string, at: number, person: Pick<MentionPerson, 'name'>): { readonly text: string; readonly caret: number } {
+  const where = Math.max(0, Math.min(at, text.length))
+  const before = text.slice(0, where)
+  const glue = before === '' || /\s$/.test(before) ? '' : ' '
+  const inserted = `@${person.name} `
+  return { text: `${before}${glue}${inserted}${text.slice(where).replace(/^ /, '')}`, caret: where + glue.length + inserted.length }
+}
+
 /** The people a text mentions (`@Whole Name`, not part of a longer word), in the order they appear; readers only. */
 export function mentionsIn(text: string, people: readonly MentionPerson[]): string[] {
   const lower = text.toLocaleLowerCase()

@@ -135,7 +135,6 @@
       "stock": "Stock"
     },
     "record": {
-      "title": "{kind} {code} · {name}",
       "where": "Where it is",
       "back": "Locations",
       "tabs": "Parts of the location",

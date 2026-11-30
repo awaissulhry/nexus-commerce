@@ -106,7 +106,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'changed', label: 'Changed by someone else while a dialog was open', model: recordCase('owner', { changedAt: '2026-10-30T08:50:00.000Z' }) },
     { id: 'finance', label: 'Finance: reads the prices and versions (no changes)', model: recordCase('finance', { versionId: V1.id, prices: v1Prices('finance') }) },
     { id: 'keys', label: 'The keys (?)', model: recordCase('owner', { dialog: { kind: 'help' } }) },
-    { id: 'loading', label: 'Loading', model: recordCase('owner', { list: { status: 'loading' }, asOf: null, live: 'connecting' }) },
+    { id: 'loading', label: 'Loading', model: recordCase('owner', { list: { status: 'loading' } }) },
     { id: 'not-found', label: 'Not found', model: recordCase('owner', { list: { status: 'not_found' } }) },
     { id: 'error', label: "The list couldn't be read", model: recordCase('owner', { list: { status: 'error', problem: 'problem.read.unavailable' } }) },
     { id: 'no-permission', label: 'Planner: no pricelists.view', model: recordCase('planner', { list: { status: 'forbidden' } }) },

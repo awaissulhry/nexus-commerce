@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Lock, MoreHorizontal, RefreshCw } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, KeyValue, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { Lock, RefreshCw } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, KeyValue, type MenuItemDef } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -11,8 +11,10 @@ import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { editText, minutesText } from '../../../styles/model'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
+import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey, type LibraryCan, type Notice, type WriteProblem } from '../../../library/model'
-import { KeysDialog, LibraryMessages, NoticeBanner, ReadField, RecordFrame, RecordState, SaveBar, SaveWords } from '../../../library/parts'
+import { FrameDoors, LibraryMessages, NoticeBanner, ReadField, RecordTabs, RecordWaiting, SaveBar, SaveWords } from '../../../library/parts'
 import type { OperationInput, OperationView, WhereUsed } from '../../api'
 import { codeFrozen, createHeld, differenceText, minutesInput, namesOf, OPERATION_TABS, STATUS_TONE, updateHeld, type OperationDraft, type OperationTab } from '../../model'
 import { OperationFields } from '../../view/OperationsListView'
@@ -34,7 +36,7 @@ export interface OperationRecordViewModel {
   notice: Notice | null
   changed: { at: string } | null
   refused: WriteProblem | null
-  dialog: 'archive' | 'help' | null
+  dialog: 'archive' | null
   /** Design cases: Where used rows already selected, the update dialog open. */
   selected?: string[]
   updateOpen?: boolean
@@ -51,21 +53,19 @@ export interface OperationRecordActions {
   onReactivate?: () => void
   /** Each selected draft routing step takes the library's minutes. */
   onUpdateRoutings?: (stepIds: string[]) => Promise<boolean>
-  onDialog?: (dialog: 'archive' | 'help' | null) => void
+  onDialog?: (dialog: 'archive' | null) => void
   onDismissNotice?: () => void
   /** B-W2b-235 */
   minutes?: MinutesActions
   settings?: SettingsActions
 }
 
-const KEYS = [
-  { keys: ['⌘', 'S'], does: 'keys.save' },
-  { keys: ['?'], does: 'keys.help' },
-]
-
 /**
- * SCR-049 — the operation record (design products.operations "Record: Operation"; 00 §2.2): the band (‹ Operations,
- * "<code> · <name>", department and machine as meta, its state, ⋯ Archive / Reactivate, Copy code, Keys) and the tabs
+ * SCR-049 — the operation record (design products.operations "Record: Operation"; 00 §2.2), on the shared record frame
+ * (owr-b-5c, plan § 3 D12; prototype ui.js:164-168 bandHTML): the design band (‹ Operations · the code · its name (in the
+ * reader's language) as the ref · ONE pill (its state) · its minutes, where it is used, how many differ and "department ·
+ * machine type" as flags · the save words · no main · ⋯ Archive / Reactivate, Copy code, the shell's Print, the Keyboard line
+ * with ⌘S first) and the tabs
  * Definition (what is done and how, the name in each floor language, explicit save; the code frozen once a routing copied
  * it, said in words), Minutes (the SMV, and where routings differ from it) and Where used (every routing step made from
  * it; draft steps that differ update to the library value in one action; released routings are frozen). No money.
@@ -85,7 +85,7 @@ function Record({ model, actions }: { model: OperationRecordViewModel; actions?:
   const t = useT('library')
   const back = { href: `${model.prefix}/products/operations`, label: t('operation.back') }
   if (model.operation.status === 'ready') return <Ready operation={model.operation.value} model={model} actions={actions} />
-  return <RecordState back={back} state={model.operation.status} problem={model.operation.status === 'error' ? model.operation.problem : null} onRetry={() => actions?.onRetry?.()} />
+  return <RecordWaiting recordType="Operation" back={back} state={model.operation.status} problem={model.operation.status === 'error' ? model.operation.problem : null} onRetry={() => actions?.onRetry?.()} />
 }
 
 function Ready({ operation, model, actions }: { operation: OperationView; model: OperationRecordViewModel; actions?: OperationRecordActions }) {
@@ -95,13 +95,14 @@ function Ready({ operation, model, actions }: { operation: OperationView; model:
   const locale = useLocale()
   const href = `${model.prefix}/products/operations/${operation.id}`
   const archived = operation.status === 'ARCHIVED'
+  const doors = useRef<RecordFrameState | null>(null) // owr-b-5c: the frame's Keyboard window, for the page's `?`
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!isPageKey(event) || model.dialog) return
       if (event.key === '?') {
         event.preventDefault()
-        actions?.onDialog?.('help')
+        doors.current?.openKeys?.()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -119,34 +120,54 @@ function Ready({ operation, model, actions }: { operation: OperationView; model:
         void navigator.clipboard?.writeText(operation.code).catch(() => undefined)
       },
     },
-    { id: 'keys', label: t('keys.menu'), onSelect: () => actions?.onDialog?.('help') },
   ]
+  const name = operation.nameI18n?.[locale] ?? operation.name
 
   return (
     <RecordFrame
-      back={{ href: `${model.prefix}/products/operations`, label: t('operation.back') }}
-      title={
-        <span className="fw-lib-title">
-          {operation.code} <span className="fw-lib-title-name">· {operation.nameI18n?.[locale] ?? operation.name}</span>
-        </span>
-      }
-      meta={[t(`department.${operation.workCentreKind}`), operation.machineType].filter(Boolean).join(' · ')}
-      actions={<Menu label={<MoreHorizontal size={16} aria-label={t('record.more')} />} items={more} align="right" triggerProps={{ 'aria-label': t('record.more') }} />}
-      facts={
-        <>
-          <span className="fw-lib-tags">
-            <Pill tone={STATUS_TONE[operation.status]}>{t(`status.${operation.status}`)}</Pill>
-            <Tag tone="info">{t('operations.list.minutes', { minutes: minutesText(operation.standardMinutes, locale) })}</Tag>
-            <Tag tone="neutral">{t('operations.list.usedIn', { count: operation.usedIn })}</Tag>
-            {operation.differing > 0 && <Tag tone="warning">{t('operations.list.differing', { count: operation.differing })}</Tag>}
-          </span>
-          <SaveWords state={model.save.state} at={model.save.at} />
-        </>
-      }
-      tabs={OPERATION_TABS.map((tab) => ({ id: tab, label: tab === 'machine' ? td('tab.machine') : t(`operation.tab.${tab}`), count: tab === 'whereused' ? operation.whereUsed.length : null }))}
-      active={model.tab}
-      tabHref={(tab) => `${href}?tab=${tab}`}
+      recordType="Operation"
+      personId={null}
+      thread={null}
+      threadLabel={`${operation.code} · ${name}`}
+      band={{
+        back: <Link href={`${model.prefix}/products/operations`}>{t('operation.back')}</Link>,
+        // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (the state); the minutes, where used, how many differ
+        // and today's one-line meta (department · machine type) as flags. No main (today's band had none).
+        title: operation.code,
+        ref: name,
+        status: (
+          <Pill tone={STATUS_TONE[operation.status]} className={chipClassOf(STATUS_TONE[operation.status])}>
+            {t(`status.${operation.status}`)}
+          </Pill>
+        ),
+        meta: (
+          <>
+            <Tag tone="info" className={chipClassOf('info')}>
+              {t('operations.list.minutes', { minutes: minutesText(operation.standardMinutes, locale) })}
+            </Tag>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {t('operations.list.usedIn', { count: operation.usedIn })}
+            </Tag>
+            {operation.differing > 0 && (
+              <Tag tone="warning" className={chipClassOf('warning')}>
+                {t('operations.list.differing', { count: operation.differing })}
+              </Tag>
+            )}
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {[t(`department.${operation.workCentreKind}`), operation.machineType].filter(Boolean).join(' · ')}
+            </Tag>
+          </>
+        ),
+        save: <SaveWords state={model.save.state} at={model.save.at} />,
+        more,
+        moreLabel: t('record.more'),
+        // The page's own keys, first in the frame's Keyboard window (its "Keyboard shortcuts" line left the ⋯: the frame ends it with Keyboard).
+        keys: [{ keys: ['⌘', 'S'], label: t('keys.save') }],
+        design: true,
+      }}
     >
+      <FrameDoors into={doors} />
+      <RecordTabs tabs={OPERATION_TABS.map((tab) => ({ id: tab, label: tab === 'machine' ? td('tab.machine') : t(`operation.tab.${tab}`), count: tab === 'whereused' ? operation.whereUsed.length : null }))} active={model.tab} tabHref={(tab) => `${href}?tab=${tab}`} />
       {model.changed && (
         <Banner
           tone="info"
@@ -180,7 +201,6 @@ function Ready({ operation, model, actions }: { operation: OperationView; model:
         <DefinitionTab key={`${operation.id}-${operation.version}`} operation={operation} model={model} actions={actions} />
       )}
       {model.dialog === 'archive' && <ArchiveDialog operation={operation} busy={model.busy} actions={actions} />}
-      {model.dialog === 'help' && <KeysDialog keys={KEYS.map((entry) => ({ keys: entry.keys, does: t(entry.does) }))} onClose={() => actions?.onDialog?.(null)} />}
     </RecordFrame>
   )
 }

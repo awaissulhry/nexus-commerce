@@ -5,7 +5,14 @@
 /* owr-s1-7b: the chat's @ list (prototype v2.css:795-800): a menu card over the box, at most 220 px, its people then the lock note. */
 .fw-rtm-list.is-chat { display: flex; flex-direction: column; gap: var(--nds-space-4); max-height: 220px; }
 .fw-rtm-options { margin: 0; padding: 0; list-style: none; }
-.fw-rtm-option.is-chat { min-height: 40px; }
+/* owr-s1-11 (look r27; prototype chat.js:133-135 `.cd-at`, css v2.css:795-797): in the composer's own place (ComposerRow's slot) the chat's
+   list is a card the composer's whole width — 6 padding, radius 12, a quiet lift, at most 220 high; each person ONE row (picture 26 ·
+   the name bold · what they do grey), rows 6 × 8 with radius 8, the picked one (keys, pointer) on the hover surface — never a ring; the
+   size of the panel's words (office 13.5, portal 15). */
+.fw-rt-cx-atslot > .fw-rtm-list.is-chat { position: static; display: grid; gap: 2px; max-height: 220px; padding: 6px; border-radius: 12px; box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04); margin-block-end: 4px; }
+.fw-rt-cx-atslot > .fw-rtm-list.is-chat .fw-rtm-options { display: grid; gap: 2px; }
+.fw-rtm-option.is-chat { gap: 9px; min-height: 38px; padding: 6px 8px; border-radius: 8px; font-size: inherit; }
+.fw-rtm-option.is-chat:hover, .fw-rtm-option.is-chat.is-active { background: var(--nds-surface-hover); outline: none; }
 .fw-rtm-option { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 32px; padding: var(--nds-space-4) var(--nds-space-8); border-radius: var(--nds-radius-sm); color: var(--nds-text); cursor: pointer; font-size: var(--nds-font-size-base); }
 .fw-rtm-option.is-active { background: var(--nds-surface-hover); outline: 2px solid var(--nds-text); outline-offset: -2px; }
 .fw-rtm-option.is-held { cursor: not-allowed; color: var(--nds-text-muted); }

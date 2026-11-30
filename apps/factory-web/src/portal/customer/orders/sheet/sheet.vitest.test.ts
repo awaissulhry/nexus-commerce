@@ -7,6 +7,7 @@ import { inquiryIdOfKey, inquiryLifeOf, isInquiryKey, isPortalSheetFilter, lineI
 import { requestRowSchema, type RequestRow } from '../../requests/api'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { designScreen } from './fixtures'
+import { workNowOf } from '../../../../lib/orders-sheet/rows' // owr-s2-21
 import { bulkOf, detailsOf, draftsOf, lifeOf, pageOf, pictureDoorOf, sentLineOf, waitChipsOf, withdrawnCount } from './model'
 import { DraftsBar, PictureButton, SentLine, WaitsChips, WithdrawnChip } from './view/SheetParts'
 
@@ -512,5 +513,21 @@ describe('owr-s2-3 — the portal door of the ONE sheet', () => {
       const words = createTranslator(locale, CATALOGUE[locale]['portal-ordering'] ?? {})
       for (const key of ['remakeOf', 'remakeOfTip', 'designerHelps', 'designerHelpsTip', 'withdraw', 'withdrawOne', 'withdrawnOne', 'askInWindow', 'typeSizes', 'askSizesInstead', 'sendDrafts']) expect(words(`ordersSheet.${key}`, { number: 'N', title: 'T' }), `${locale} ${key}`).not.toBe(`ordersSheet.${key}`)
     }
+  })
+})
+
+// ── owr-s2-21 (owr-s2-15's ask; prototype ui.js deptBar / lifeChip0, round 36 W2-23): a customer at share level "Status" ────────────────
+describe('owr-s2-21 — share level "Status": the server sends departments null → no dot strip, no department now, the life word', () => {
+  const t = createTranslator('en', CATALOGUE.en['portal-ordering'] ?? {})
+  const ctx = { locale: 'en' as const, t, ownColumns: [] }
+  it('an order in production with departments null: [] (no strip) and no department now — its chip says the life word; with them: the department now', () => {
+    const status = sheetOrderOf(row('ORDER', { life: 'IN_PRODUCTION', departments: null }), ctx)
+    expect(status.departments).toEqual([])
+    expect(status.life).toBe('IN_PRODUCTION')
+    expect(workNowOf(status)).toBeNull()
+    const shared = sheetOrderOf(row('ORDER', { life: 'IN_PRODUCTION', departments: [{ no: 1, state: 'DONE' }, { no: 3, state: 'NOW' }] }), ctx)
+    expect(workNowOf(shared)).toBe(3)
+    // A draft or a sent order at "Status": no strip either.
+    for (const kind of ['REQUEST', 'DRAFT'] as const) expect(sheetOrderOf(row(kind, { departments: null }), ctx).departments, kind).toEqual([])
   })
 })

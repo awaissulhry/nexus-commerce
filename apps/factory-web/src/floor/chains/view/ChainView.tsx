@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, CircleAlert, Hourglass, Plus, RotateCcw, Route, User, WifiOff } from 'lucide-react'
+import { Check, CircleAlert, Hourglass, Plus, RotateCcw, Route, Shirt, User, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
 import { useT } from '../../../lib/i18n/provider'
@@ -37,6 +37,10 @@ import '../chain-pictures.css'
  * .small, .fl .chip`): the head's pictures 84 px wide and 105 high, a lot's 72 px; the customer's code, the facts and the life chip
  * 13 px, the name 24 px; the card's top edge and a soft wash are the order's life colour (made on the chain: the step it is at;
  * Confirmed: emerald), never the default blue for an order not yet made (chain-pictures.css, board.css).
+ * owr-s5-17 (look row W-8 (1), (2); P/lines.js chainHead, chainSteps; P v2.css `.lotrows`, `.lotrow`, `.lotacts`): an order still
+ * Confirmed while its work stands on the chain is made on it too (model MADE_ON_CHAIN): the head wears the step it is at; with no
+ * picture the garment sign; on a tablet or a PC (720 px and wider) a lot's +n / −n stand one under the other at its right, the lots
+ * in columns of at least 340 px (three a row at 1440); on a phone they stay side by side under it (chain-pictures.css).
  */
 
 export interface ChainModel {
@@ -102,8 +106,10 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
             ))}
           </span>
         ) : (
+          // owr-s5-17 (look row W-8 (1); P/ui.js orderPics: the order's garment pictures): with no picture the garment sign, the floor's
+          // one no-picture mark (as the help and Steps windows), never the chain sign
           <span className="fw-fc-hero-icon" aria-hidden="true">
-            <Route />
+            <Shirt />
           </span>
         )}
         <span className="fw-fc-hero-text">

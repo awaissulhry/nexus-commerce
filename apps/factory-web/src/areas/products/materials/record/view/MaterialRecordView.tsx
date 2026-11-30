@@ -1,14 +1,17 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { Lock, MoreHorizontal, Plus } from 'lucide-react'
-import { Banner, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { Lock, Plus } from 'lucide-react'
+import { Banner, Field, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
+import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey } from '../../../library/model'
-import { KeysDialog, LibraryMessages, NoticeBanner, RecordFrame, RecordState, SaveWords } from '../../../library/parts'
+import { FrameDoors, LibraryMessages, NoticeBanner, RecordTabs, RecordWaiting, SaveWords } from '../../../library/parts'
 import type { MaterialView } from '../../api'
 import { crViText, STATUS_TONE, tabsFor, type MaterialTab } from '../../model'
 import type { MaterialRecordActions, MaterialRecordViewModel } from '../record-model'
@@ -24,19 +27,15 @@ import { APPROVAL_TONE, NO_DEPTH } from '../../approval/depth-model'
 
 export type { MaterialRecordViewModel, MaterialRecordActions } from '../record-model'
 
-const KEYS = [
-  { keys: ['n'], does: 'keys.newColour' },
-  { keys: ['⌘', 'S'], does: 'keys.save' },
-  { keys: ['?'], does: 'keys.help' },
-]
-
 /**
- * SCR-048 — the material record (design products.materials "Record: Material"; 00 §2.2; Owner L1: the tabs in the
- * band). The band: ‹ Materials & trims, "<code> · <name>", default supplier and base unit as meta, the kind, the state,
- * tracking and the Cr VI rule as tags, the save words, New colour as the primary and ⋯ (Archive / Reactivate, Copy code,
- * Keyboard shortcuts). Tabs: Overview (identity and units with the live converter; the facts people ask first),
- * Colours, Properties & grades, Suppliers & prices (the standard cost: cost grain only), Compliance (evidence rules, the
- * certificates covering it, its lots' test results) and Stock (Warehouse's numbers, read only). It fetches nothing.
+ * SCR-048 — the material record (design products.materials "Record: Material"; 00 §2.2; Owner L1: the tabs always in
+ * view), on the shared record frame (owr-b-5c, plan § 3 D12; prototype ui.js:164-168 bandHTML): the design band — ‹ Materials
+ * & trims · the code · its name as the ref · ONE pill (its state) · the kind, tracking, the Cr VI rule, PPE, the approval and
+ * "default supplier · base in <unit>" as flags · the save words · New colour as the ONE main · ⋯ (Archive / Reactivate, Copy
+ * code, the shell's Print, the Keyboard line: n · ⌘S first). Then the link tabs: Overview (identity and units with the live
+ * converter; the facts people ask first), Colours, Properties & grades, Suppliers & prices (the standard cost: cost grain
+ * only), Compliance (evidence rules, the certificates covering it, its lots' test results) and Stock (Warehouse's numbers,
+ * read only). No thread. It fetches nothing.
  */
 export function MaterialRecordView({ model, actions }: { model: MaterialRecordViewModel; actions?: MaterialRecordActions }) {
   return (
@@ -51,7 +50,7 @@ function Record({ model, actions }: { model: MaterialRecordViewModel; actions?: 
   const back = { href: `${model.prefix}/products/materials`, label: t('material.back') }
   const loaded = model.material
   if (loaded.status === 'ready') return <Ready material={loaded.value} model={model} actions={actions} />
-  return <RecordState back={back} state={loaded.status} problem={loaded.status === 'error' ? loaded.problem : null} onRetry={() => actions?.onRetry?.()} />
+  return <RecordWaiting recordType="Item" back={back} state={loaded.status} problem={loaded.status === 'error' ? loaded.problem : null} onRetry={() => actions?.onRetry?.()} />
 }
 
 function Ready({ material, model, actions }: { material: MaterialView; model: MaterialRecordViewModel; actions?: MaterialRecordActions }) {
@@ -62,8 +61,9 @@ function Ready({ material, model, actions }: { material: MaterialView; model: Ma
   const tabs = tabsFor(model.can)
   const archived = material.status === 'ARCHIVED'
   const manage = model.can.materialsManage && !archived
+  const doors = useRef<RecordFrameState | null>(null) // owr-b-5c: the frame's Keyboard window, for the page's `?`
 
-  // n: a new colour; ?: the keys — never while typing or in a dialog.
+  // n: a new colour; ?: the keys (the frame's Keyboard window) — never while typing or in a dialog.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!isPageKey(event) || model.dialog) return
@@ -72,7 +72,7 @@ function Ready({ material, model, actions }: { material: MaterialView; model: Ma
         actions?.onDialog?.({ kind: 'colour', colourId: null })
       } else if (event.key === '?') {
         event.preventDefault()
-        actions?.onDialog?.({ kind: 'help' })
+        doors.current?.openKeys?.()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -90,45 +90,75 @@ function Ready({ material, model, actions }: { material: MaterialView; model: Ma
         void navigator.clipboard?.writeText(material.code).catch(() => undefined)
       },
     },
-    { id: 'keys', label: t('keys.menu'), onSelect: () => actions?.onDialog?.({ kind: 'help' }) },
   ]
   const crvi = crViText(material, locale)
   const meta = [material.defaultSupplier?.name ?? (material.sourcing === 'MAKE' ? t('materials.list.made') : t('materials.list.noSupplier')), t('material.baseIn', { unit: t(`uom.${material.baseUom}`) })].join(' · ')
 
   return (
     <RecordFrame
-      back={{ href: `${model.prefix}/products/materials`, label: t('material.back') }}
-      title={
-        <span className="fw-lib-title">
-          {material.code} <span className="fw-lib-title-name">· {material.name}</span>
-        </span>
-      }
-      meta={meta}
-      actions={
-        <>
+      recordType="Item"
+      personId={null}
+      thread={null}
+      threadLabel={`${material.code} · ${material.name}`}
+      band={{
+        back: <Link href={`${model.prefix}/products/materials`}>{t('material.back')}</Link>,
+        // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (the state); the kind, tracking, Cr VI, PPE, the
+        // approval (was a second pill: the same tone and words as a flag) and the default supplier with the base unit as flags.
+        title: material.code,
+        ref: material.name,
+        status: (
+          <Pill tone={STATUS_TONE[material.status]} className={chipClassOf(STATUS_TONE[material.status])}>
+            {t(`status.${material.status}`)}
+          </Pill>
+        ),
+        meta: (
+          <>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {t(`kind.${material.kind}`)}
+            </Tag>
+            {material.tracking !== 'NONE' && (
+              <Tag tone="info" className={chipClassOf('info')}>
+                {t(`tracking.${material.tracking}`)}
+              </Tag>
+            )}
+            {crvi && (
+              <Tag tone="info" className={chipClassOf('info')}>
+                {t('materials.list.crvi', { limit: crvi })}
+              </Tag>
+            )}
+            {material.isPpeComponent && (
+              <Tag tone="warning" className={chipClassOf('warning')}>
+                {t('materials.list.ppe')}
+              </Tag>
+            )}
+            {material.approval && (
+              <Tag tone={APPROVAL_TONE[material.approval]} className={chipClassOf(APPROVAL_TONE[material.approval])}>
+                {td(`approval.state.${material.approval}`)}
+              </Tag>
+            )}
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {meta}
+            </Tag>
+          </>
+        ),
+        save: <SaveWords state={model.save.state} at={model.save.at} />,
+        primary: (
           <Button size="sm" variant="primary" heldReason={archived ? t('material.held.archived') : !model.can.materialsManage ? t('held.noManage') : model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.({ kind: 'colour', colourId: null })} aria-keyshortcuts="n">
             <Plus size={14} aria-hidden /> {t('material.action.newColour')}
           </Button>
-          <Menu label={<MoreHorizontal size={16} aria-label={t('record.more')} />} items={more} align="right" triggerProps={{ 'aria-label': t('record.more') }} />
-        </>
-      }
-      facts={
-        <>
-          <span className="fw-lib-tags">
-            <Tag tone="neutral">{t(`kind.${material.kind}`)}</Tag>
-            <Pill tone={STATUS_TONE[material.status]}>{t(`status.${material.status}`)}</Pill>
-            {material.tracking !== 'NONE' && <Tag tone="info">{t(`tracking.${material.tracking}`)}</Tag>}
-            {crvi && <Tag tone="info">{t('materials.list.crvi', { limit: crvi })}</Tag>}
-            {material.isPpeComponent && <Tag tone="warning">{t('materials.list.ppe')}</Tag>}
-            {material.approval && <Pill tone={APPROVAL_TONE[material.approval]}>{td(`approval.state.${material.approval}`)}</Pill>}
-          </span>
-          <SaveWords state={model.save.state} at={model.save.at} />
-        </>
-      }
-      tabs={tabs.map((tab) => ({ id: tab, label: tab === 'whereused' ? td('tab.whereused') : t(`material.tab.${tab}`), count: tab === 'colours' ? material.colours.filter((colour) => colour.status === 'ACTIVE').length : null }))}
-      active={model.tab}
-      tabHref={(tab) => `${href}?tab=${tab}`}
+        ),
+        more,
+        moreLabel: t('record.more'),
+        // The page's own keys, first in the frame's Keyboard window (its "Keyboard shortcuts" line left the ⋯: the frame ends it with Keyboard).
+        keys: [
+          { keys: ['n'], label: t('keys.newColour') },
+          { keys: ['⌘', 'S'], label: t('keys.save') },
+        ],
+        design: true,
+      }}
     >
+      <FrameDoors into={doors} />
+      <RecordTabs tabs={tabs.map((tab) => ({ id: tab, label: tab === 'whereused' ? td('tab.whereused') : t(`material.tab.${tab}`), count: tab === 'colours' ? material.colours.filter((colour) => colour.status === 'ACTIVE').length : null }))} active={model.tab} tabHref={(tab) => `${href}?tab=${tab}`} />
       {model.changed && (
         <Banner
           tone="info"
@@ -154,7 +184,6 @@ function Ready({ material, model, actions }: { material: MaterialView; model: Ma
       <Body tab={model.tab} material={material} model={model} actions={actions} />
       {model.dialog?.kind === 'colour' && <ColourDialog material={material} colourId={model.dialog.colourId} model={model} actions={actions} />}
       {model.dialog?.kind === 'archive' && <ArchiveDialog material={material} busy={model.busy} actions={actions} />}
-      {model.dialog?.kind === 'help' && <KeysDialog keys={KEYS.map((entry) => ({ keys: entry.keys, does: t(entry.does) }))} onClose={() => actions?.onDialog?.(null)} />}
     </RecordFrame>
   )
 }

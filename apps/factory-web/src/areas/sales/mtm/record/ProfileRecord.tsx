@@ -110,7 +110,6 @@ function Container({ profileId }: { profileId: string }) {
   const [today] = useState(() => todayOf())
 
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [stale, setStale] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [revisionId, setRevisionId] = useState<string | null>(null)
@@ -133,7 +132,6 @@ function Container({ profileId }: { profileId: string }) {
     try {
       const next = await getProfile(api, profileId)
       setLoaded({ status: 'ready', record: next })
-      setAsOf(new Date().toISOString())
       setStale(null)
     } catch (error) {
       setLoaded(isApiError(error) && error.kind === 'not_found' ? { status: 'notFound' } : isApiError(error) && error.kind === 'forbidden' ? { status: 'forbidden' } : { status: 'error', problem: readProblem(error) })
@@ -546,7 +544,6 @@ function Container({ profileId }: { profileId: string }) {
     can,
     tab,
     loaded,
-    asOf,
     live,
     stale,
     notice,
@@ -562,6 +559,7 @@ function Container({ profileId }: { profileId: string }) {
     lastResult,
     photos: photos.model,
     thread,
+    threadRecordId: firstId, // owr-b-5b (R8): the frame names the thread's record
     printThread, // B-TH-258
   }
 
