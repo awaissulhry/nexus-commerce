@@ -206,6 +206,10 @@
       "lineAdded": "Hai aggiunto una riga",
       "lineChanged": "Hai modificato una riga",
       "lineTakenOut": "Hai tolto una riga"
+    },
+    "whom": {
+      "you": "te",
+      "factory": "una persona della fabbrica"
     }
   },
   "face": {

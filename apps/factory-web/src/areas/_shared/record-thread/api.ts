@@ -57,7 +57,7 @@ export const officeMessageSchema = messageSchema.extend({
     .optional(),
   // owb-f1d (server po2.3 + f1b): a quiet line's key, args and grouped count, and — office feed only — who made the change (null: the side).
   // owr-s1-4 (look r10, walk 110; S1-contract § 1): a line's quiet line also answers the line's words and pieces (office feed only, no price).
-  event: z.object({ key: z.string(), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1), who: z.string().nullable().optional(), line: z.object({ words: z.string(), pieces: z.number() }).nullable().optional().catch(undefined) }).nullable().optional().catch(undefined),
+  event: z.object({ key: z.string(), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1), who: z.string().nullable().optional(), line: z.object({ words: z.string(), pieces: z.number() }).nullable().optional().catch(undefined), whom: z.object({ name: z.string().nullable(), you: z.boolean().optional(), hidden: z.boolean().optional() }).passthrough().nullable().optional().catch(undefined) /* owr-s1-5: a person line's face */ }).nullable().optional().catch(undefined),
 })
 export type OfficeMessage = z.infer<typeof officeMessageSchema>
 export const waitingMailSchema = z.object({ count: z.number().int(), reasons: z.array(z.string()), mayReview: z.boolean() })

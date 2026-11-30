@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE, createTranslator } from '../../i18n/messages'
 import { officeQuietLineOf } from './quiet'
@@ -19,5 +20,25 @@ describe('the line in the office quiet line', () => {
   it('another person by name; no line: the words as before', () => {
     expect(officeQuietLineOf({ ...ADDED, who: 'Sam Sales' }, en)).toBe('Sam Sales added a line: Race suit No. 8, 1 piece')
     expect(officeQuietLineOf({ key: 'quiet.lineAdded', args: { by: 'FACTORY' }, count: 1, line: null, who: 'Sam Sales' }, en)).toBe('Sam Sales added a line')
+  })
+})
+
+// ---- owr-s1-5 (owr-s1-2's person lines; prototype chat.js sysLine) ------------------------------------------------------------------------
+describe('a person line names {whom}: the face’s name; "you" when it is the reader; "a factory person" when hidden', () => {
+  const partner = createTranslator('en', CATALOGUE.en['record-thread-partner'] ?? {})
+  it('whomOf (office and portal words, en + it)', async () => {
+    const { whomOf } = await import('./quiet')
+    expect(whomOf({ name: 'Sam Sales' }, en)).toBe('Sam Sales')
+    expect(whomOf({ name: 'Sam Sales', you: true }, en)).toBe('you')
+    expect(whomOf({ name: null, hidden: true }, en)).toBe('a factory person')
+    expect(whomOf({ name: 'Otto Owner', hidden: true }, partner)).toBe('a factory person') // never a name the reader may not see
+    expect(whomOf({ name: null, hidden: true }, it_)).toBe('una persona della fabbrica')
+    expect(whomOf(null, en)).toBeNull()
+  })
+  it('both renderers hand {whom} to the line’s words (portal: never args.whom)', () => {
+    const source = readFileSync(new URL('./quiet.ts', import.meta.url), 'utf8')
+    expect(source).toContain('whom !== null ? { whom } : undefined')
+    expect(source).toContain("t(`quiet.office.${suffix}`, { who, ...(whom !== null ? { whom } : {}) })")
+    expect(source).not.toContain('args.whom')
   })
 })

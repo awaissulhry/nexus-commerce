@@ -206,6 +206,10 @@
       "lineAdded": "You added a line",
       "lineChanged": "You changed a line",
       "lineTakenOut": "You took out a line"
+    },
+    "whom": {
+      "you": "you",
+      "factory": "a factory person"
     }
   },
   "face": {

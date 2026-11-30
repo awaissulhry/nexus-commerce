@@ -57,6 +57,10 @@
       "pieces_other": ", {count} pezzi",
       "count_one": " · {count} modifica",
       "count_other": " · {count} modifiche"
+    },
+    "whom": {
+      "you": "te",
+      "factory": "una persona della fabbrica"
     }
   }
 }
