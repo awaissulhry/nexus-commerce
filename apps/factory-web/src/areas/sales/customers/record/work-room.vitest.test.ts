@@ -212,3 +212,18 @@ describe('F-CW-103: the Work tab keeps its own browser layout (S12; A1-B2)', () 
     for (const page of ['../../orders/list/OrdersPage.tsx', '../../mtm/MtmPage.tsx']) expect(readFileSync(new URL(page, import.meta.url), 'utf8'), page).not.toContain('WorkLayoutTools')
   })
 })
+
+// ---- owr-s2-32 step 4 (look C-O10a "⋮ on 6 column heads"; prototype rec.js:184 ordersGrid `tr.heads`: plain words, no menu button) ----
+describe('owr-s2-32 step 4 — the Work tab’s column heads carry no menu button, as the design', () => {
+  it('every column of the tab’s own sets (every room, Waiting on us / Late too) draws its head plain; Customise’s extras keep theirs', () => {
+    for (const room of ['base', 'wide', 'wider', 'widest'] as const) {
+      const preset = workPreset('all', null, false, room)
+      for (const id of preset.shown) expect(withPreset({ colId: id, headerName: id, minWidth: 100 }, preset, false).suppressHeaderMenuButton, `${room} ${id}`).toBe(true)
+    }
+    const waiting = workPreset('all', 'us', false, 'base')
+    for (const id of WAITING_SET) expect(withPreset({ colId: id, headerName: id, minWidth: 100 }, waiting, false).suppressHeaderMenuButton, id).toBe(true)
+    // a column a person adds from Customise keeps its button (its header wraps instead)
+    expect(withPreset({ colId: 'customerUrgency', headerName: 'Customer urgency', minWidth: 120 }, workPreset('all', null, false, 'base'), false).suppressHeaderMenuButton).toBeUndefined()
+    expect(WORK_SETS.widest.every((id) => workPreset('all', null, false, 'widest').plainHeads?.includes(id))).toBe(true)
+  })
+})

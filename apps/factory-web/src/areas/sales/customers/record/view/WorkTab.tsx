@@ -237,8 +237,13 @@ export const WAITING_SET: readonly string[] = Object.freeze(['picture', 'number'
 export const WORK_MIN: Readonly<Record<string, number>> = Object.freeze({ picture: 58, number: 150, subject: 147 /* owr-s2-29: Customer urgency's width; one line, cut with … */, whereItIs: 220, promised: 98, customerUrgency: 147, newMessages: 44, waitingOn: 178, deposit: 136, shipped: 104, priority: 112, units: 96, orderDate: 144 /* cw fx6 (re-walk R-5) */, supervisor: 130, status: 196 })
 /** cw fx5: the side padding of the set's narrow columns (the grid's own is 14 px): the picture in its middle; Where it is, the date and the Deposit pill closer to their edges. */
 export const WORK_PAD: Readonly<Record<string, 'tight' | 'snug'>> = Object.freeze({ picture: 'tight', whereItIs: 'snug', promised: 'snug', deposit: 'snug', orderDate: 'snug' /* cw fx6 (R-5) */ })
-/** cw fx5 (walk W-5, W-14): no menu button in the header of a narrow fixed column — "Promised" / "Promesso" whole beside its sort mark (Picture, New messages and ⋯ have none already). */
-export const WORK_PLAIN_HEADS: readonly string[] = Object.freeze(['picture', 'promised', 'newMessages'])
+/**
+ * cw fx5 (walk W-5, W-14): no menu button in the header of a narrow fixed column — "Promised" / "Promesso" whole beside its sort mark.
+ * owr-s2-32 step 4 (look C-O10a "⋮ on 6 column heads"; prototype rec.js:184 ordersGrid `tr.heads`: plain words, no menu): EVERY column
+ * of the tab's own sets draws its header without the menu button — the menu stays on the header's right click and in Customise. A
+ * column a person adds from Customise (Customer urgency, Status) keeps its button.
+ */
+export const WORK_PLAIN_HEADS: readonly string[] = Object.freeze([...WORK_SETS.widest])
 
 // ---- owr-s2-10c step 3 (O10a; prototype rec.js ordersGrid :184 `tr.strip`: ORDER slate · WHAT slate · WORK orange (3) · TALK blue) ----
 /** The design's strip over the Work columns, drawn by the list frame's ONE `columnGroups`: every Work column that joins a wider room rides with WORK. */
