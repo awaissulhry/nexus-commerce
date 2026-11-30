@@ -100,14 +100,15 @@ describe('the paper DDT (R-23, R-10)', () => {
 })
 
 describe('a customer on hold (R-9)', () => {
-  const held = { accountHold: 'C-DEMO-01 is on hold: the invoices are overdue.', creditHeld: false }
+  const held = { creditHeld: true } // owr-s3-12: the account hold's words are gone (owr-s2-21); the credit hold holds
   it('is refused unless a person who may release holds says why', () => {
-    expect(isHeld({ accountHold: null, creditHeld: false })).toBe(false)
-    expect(holdRefusal({ accountHold: null, creditHeld: false }, { mayRelease: false, reason: null })).toBeNull()
+    expect(isHeld({ creditHeld: false })).toBe(false)
+    expect(holdRefusal({ creditHeld: false }, { mayRelease: false, reason: null })).toBeNull()
     expect(holdRefusal(held, { mayRelease: false, reason: 'Delivered by the van that morning' })?.code).toBe('HELD')
     expect(holdRefusal(held, { mayRelease: true, reason: '  ' })?.code).toBe('REASON_REQUIRED')
     expect(holdRefusal(held, { mayRelease: true, reason: 'Delivered by the van that morning' })).toBeNull()
-    expect(holdRefusal({ accountHold: null, creditHeld: true }, { mayRelease: false, reason: null })?.message).toBe(ELSEWHERE_WORDS.HELD)
+    expect(holdRefusal(held, { mayRelease: false, reason: null })?.message).toBe(ELSEWHERE_WORDS.HELD)
+    expect(holdRefusal(held, { mayRelease: true, reason: null })?.message).toBe(ELSEWHERE_WORDS.REASON_REQUIRED)
   })
 
   it('the office lines say what was recorded over the hold, and which documents were not on file (it + en)', () => {

@@ -30,7 +30,7 @@ export const elsewherePreviewSchema = z.object({
   lines: z.array(z.object({ workOrderSizeId: z.string(), label: z.string(), quantity: z.number(), shippable: z.number(), releasedAt: z.string().nullable(), serialTracked: z.boolean() })),
   earliest: z.string().nullable(),
   problems: z.array(z.object({ code: z.enum(ELSEWHERE_PROBLEMS), path: z.string(), message: z.string() })),
-  holds: z.object({ held: z.boolean(), accountHold: z.string().nullable(), creditHeld: z.boolean(), mayRelease: z.boolean() }),
+  holds: z.object({ held: z.boolean(), creditHeld: z.boolean(), mayRelease: z.boolean() }), // owr-s3-12: accountHold gone (owr-s2-21: an account hold no longer holds a shipment)
   ddtUsed: z.boolean(),
   noticeOn: z.boolean(),
   ddtCitable: z.boolean(),

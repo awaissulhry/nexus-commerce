@@ -157,7 +157,7 @@ describe('B-OP-032: the preview says what the recording would say, nothing writt
     expect(preview.lines[0]).toMatchObject({ workOrderSizeId: blk52(), quantity: 1, shippable: 1, serialTracked: false })
     expect(preview.lines[0].releasedAt).not.toBeNull()
     expect(preview.earliest).toBe(preview.lines[0].releasedAt)
-    expect(preview.holds).toEqual({ held: false, accountHold: null, creditHeld: false, mayRelease: false })
+    expect(preview.holds).toEqual({ held: false, creditHeld: false, mayRelease: false })
     expect([preview.ddtUsed, preview.ddtCitable]).toEqual([false, true])
     expect(await shipments()).toBe(before)
   })
@@ -272,8 +272,8 @@ describe('B-OP-032 (R-9): a customer on hold', () => {
     const legalId = newId()
     await admin(`INSERT INTO "PartyHold" (id, "tenantId", "partyId", "companyId", reason, words, "placedAt") VALUES ($1, $2, $3, $4, 'LEGAL', 'A made-up legal matter.', now())`, [legalId, A.tenant, A.alpha, A.companyA])
     try {
-      expect((await ok('releaser', '/shipping/shipments/elsewhere/preview', body())).holds).toEqual({ held: false, accountHold: null, creditHeld: false, mayRelease: true })
-      expect((await ok('warehouse', '/shipping/shipments/elsewhere/preview', body())).holds).toEqual({ held: false, accountHold: null, creditHeld: false, mayRelease: false })
+      expect((await ok('releaser', '/shipping/shipments/elsewhere/preview', body())).holds).toEqual({ held: false, creditHeld: false, mayRelease: true })
+      expect((await ok('warehouse', '/shipping/shipments/elsewhere/preview', body())).holds).toEqual({ held: false, creditHeld: false, mayRelease: false })
     } finally {
       await admin(`UPDATE "PartyHold" SET "releasedAt" = now(), "releasedById" = $2, "releaseWords" = 'Test over' WHERE id = $1`, [legalId, newId()])
     }
@@ -290,7 +290,7 @@ describe('B-OP-032 (R-9): a customer on hold', () => {
     try {
       const before = await shipments()
       const preview = await ok('releaser', '/shipping/shipments/elsewhere/preview', body())
-      expect(preview.holds).toEqual({ held: true, accountHold: null, creditHeld: true, mayRelease: true })
+      expect(preview.holds).toEqual({ held: true, creditHeld: true, mayRelease: true })
       const held = await refused('warehouse', '/shipping/shipments/elsewhere', body(), 409)
       expect(held.issues[0].path).toBe('refusal/HELD')
       const noReason = await refused('releaser', '/shipping/shipments/elsewhere', body(), 409)

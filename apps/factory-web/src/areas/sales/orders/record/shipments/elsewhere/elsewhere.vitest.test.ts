@@ -47,7 +47,7 @@ const preview = (over: Partial<ElsewherePreview> = {}): ElsewherePreview => ({
   lines: [{ workOrderSizeId: 'c1', label: 'WO-DEMO-0051 BLK 52', quantity: 2, shippable: 3, releasedAt: '2026-11-12T09:00:00.000Z', serialTracked: false }],
   earliest: '2026-11-12T09:00:00.000Z',
   problems: [],
-  holds: { held: false, accountHold: null, creditHeld: false, mayRelease: false },
+  holds: { held: false, creditHeld: false, mayRelease: false },
   ddtUsed: false,
   noticeOn: false,
   ddtCitable: true,
@@ -131,8 +131,8 @@ describe('what holds Record, and a refusal in words', () => {
     expect(held({ preview: null })).toEqual({ key: 'elsewhere.held.reading' })
     expect(held({ problems: liveProblems(form({ ddtNumber: '' }), CELLS, preview(), NOW) })).toEqual({ key: 'elsewhere.held.problems' })
     expect(held({ preview: preview({ ddtUsed: true }) })).toEqual({ key: 'elsewhere.ddtUsed' })
-    expect(held({ preview: preview({ holds: { held: true, accountHold: 'On hold.', creditHeld: false, mayRelease: false } }) })).toEqual({ key: 'elsewhere.held.customer', params: { customer: 'Moto Demo S.r.l.' } })
-    const releaser = preview({ holds: { held: true, accountHold: null, creditHeld: true, mayRelease: true } })
+    expect(held({ preview: preview({ holds: { held: true, creditHeld: true, mayRelease: false } }) })).toEqual({ key: 'elsewhere.held.customer', params: { customer: 'Moto Demo S.r.l.' } })
+    const releaser = preview({ holds: { held: true, creditHeld: true, mayRelease: true } })
     expect(held({ preview: releaser })).toEqual({ key: 'elsewhere.held.reason' })
     expect(held({ preview: releaser, form: form({ holdReason: 'The van left before the hold' }) })).toBeNull()
   })

@@ -205,7 +205,7 @@ async function shipsWithReader(
   const own = groups.find((group) => group.salesOrderId === asked.id)
   const from = siteId ?? own?.cells[0]?.siteId ?? null
   const site = from ? await client.site.findUnique({ where: { id: from }, select: { companyId: true } }) : null
-  const shipment = joinShipmentOf(joinOrderOf(asked), { number: null, status: 'DRAFT', siteId: from ?? '', siteCompanyId: site?.companyId ?? asked.companyId, customerHold: null })
+  const shipment = joinShipmentOf(joinOrderOf(asked), { number: null, status: 'DRAFT', siteId: from ?? '', siteCompanyId: site?.companyId ?? asked.companyId })
   const others = await joinOrdersOf(client, groups.map((group) => group.salesOrderId).filter((id) => id !== asked.id))
   return (salesOrderId, siteIds) => {
     if (salesOrderId === asked.id) return null
