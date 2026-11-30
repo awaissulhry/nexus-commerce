@@ -15,6 +15,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 // ---- B-TH-269: the company on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices'
+import { BandFlags } from '../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
 import {
   addressLine,
   changedFields,
@@ -76,7 +77,8 @@ function CompanyRecord({ model, actions, thread, printThread, calendars }: { mod
   // Not found, no right, a failed read, loading: the band and its state inside the frame, no thread yet.
   if (!company) {
     return (
-      <RecordFrame {...frame} thread={null} band={{ back: backLink, title: model.problem ? t('nav.companies') : <Skeleton width={260} height={22} />, moreLabel: t('common.more') }}>
+      // owr-b-6a (D12): the states before the read draw the same design band (no jump once the company is read).
+      <RecordFrame {...frame} thread={null} band={{ back: backLink, title: model.problem ? t('nav.companies') : <Skeleton width={260} height={22} />, moreLabel: t('common.more'), design: true }}>
         {model.problem ? (
           <RecordProblem
             problem={model.problem}
@@ -110,19 +112,23 @@ function CompanyRecord({ model, actions, thread, printThread, calendars }: { mod
         {...frame}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'Company', id: company.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: backLink,
-          title: (
-            <>
-              <span className="fw-adm-code">{company.code}</span> {company.legalName}
-            </>
+          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Companies · the legal name · its code in plain words · ONE pill · the
+          // chips (trade name, invoicing ready │ missing), outlined in their tone · New site · ⋯ (the shell's Print INSIDE it, Keyboard).
+          title: company.legalName,
+          ref: company.code,
+          status: (
+            <BandFlags>
+              <Pill tone={STATUS_TONE[company.status] ?? 'neutral'}>{t(`status.${company.status}`)}</Pill>
+            </BandFlags>
           ),
-          status: <Pill tone={STATUS_TONE[company.status] ?? 'neutral'}>{t(`status.${company.status}`)}</Pill>,
           meta: (
-            <span className="fw-adm-tags">
+            <BandFlags>
               {company.tradeName && <span>{company.tradeName}</span>}
               {company.invoicing.ready ? <Tag tone="success">{t('org.invoicing.ready')}</Tag> : <Tag tone="warning">{t('org.invoicing.missing', { count: company.invoicing.issues.length })}</Tag>}
-            </span>
+            </BandFlags>
           ),
           primary: model.can.viewSites ? (
             <Button size="sm" onClick={() => actions?.onNewSite?.()} heldReason={!model.can.manageSites ? t('held.needs', { right: t('right.sites_manage') }) : archived ? t('company.held.archived') : null}>
@@ -130,6 +136,7 @@ function CompanyRecord({ model, actions, thread, printThread, calendars }: { mod
             </Button>
           ) : undefined,
           moreLabel: t('common.moreFor', { name: company.legalName }),
+          design: true, // owr-b-6a
         }}
       >
         <div className="fw-adm">

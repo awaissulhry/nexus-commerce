@@ -14,6 +14,7 @@ import { AdminMessages, FrameState, ListKeysHelp, ListState, NoticeBanner, Recor
 // ---- B-TH-269: the site on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices'
+import { BandFlags } from '../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
 import {
   archiveUses,
   floorDraft,
@@ -82,7 +83,8 @@ function SiteRecord({ model, actions, thread, printThread }: { model: SiteRecord
   // Not found, no right, a failed read, loading: the band and its state inside the frame, no thread yet.
   if (!structure) {
     return (
-      <RecordFrame {...frame} thread={null} band={{ back: <Link href={href('/companies')}>{t('nav.companies')}</Link>, title: model.problem ? t('nav.companies') : <Skeleton width={260} height={22} />, moreLabel: t('common.more') }}>
+      // owr-b-6a (D12): the states before the read draw the same design band (no jump once the site is read).
+      <RecordFrame {...frame} thread={null} band={{ back: <Link href={href('/companies')}>{t('nav.companies')}</Link>, title: model.problem ? t('nav.companies') : <Skeleton width={260} height={22} />, moreLabel: t('common.more'), design: true }}>
         {model.problem ? (
           <RecordProblem
             problem={model.problem}
@@ -115,7 +117,12 @@ function SiteRecord({ model, actions, thread, printThread }: { model: SiteRecord
   ].map((item) => ({ ...item, href: `${href(`/companies/${company.id}/sites/${site.id}`)}?tab=${item.id}` }))
   const tab = tabs.some((item) => item.id === model.tab) ? model.tab : 'structure'
   // The band's ⋯: Archive the site (with sites.manage, while it is active); the frame adds its Keyboard line.
-  const more: MenuItemDef[] = manage ? [{ id: 'archive', label: t('site.archive.action'), tone: 'danger', onSelect: () => open({ kind: 'archive', target: 'site', id: site.id }) }] : []
+  // owr-b-6a (plan § 3 D12, R6): Add line was a second button beside the main (Add station): the TOP line of the ⋯, held with the same
+  // reason in words.
+  const more: MenuItemDef[] = [
+    { id: 'line', label: t('site.addLine'), disabled: heldManage !== null, ...(heldManage ? { description: heldManage } : {}), onSelect: () => open({ kind: 'line' }) },
+    ...(manage ? [{ id: 'archive', label: t('site.archive.action'), tone: 'danger' as const, onSelect: () => open({ kind: 'archive', target: 'site', id: site.id }) }] : []),
+  ]
 
   return (
     <>
@@ -123,27 +130,31 @@ function SiteRecord({ model, actions, thread, printThread }: { model: SiteRecord
         {...frame}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'Site', id: site.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={`${href(`/companies/${company.id}`)}?tab=sites`}>{company.legalName}</Link>,
-          title: (
-            <>
-              <span className="fw-adm-code">{site.code}</span> {site.name}
-            </>
+          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ <the company's legal name> · the site's name · its code in plain words ·
+          // ONE pill · its kind · Add station · ⋯ (Add line, Archive, the shell's Print INSIDE it, Keyboard).
+          title: site.name,
+          ref: site.code,
+          status: (
+            <BandFlags>
+              <Pill tone={STATUS_TONE[site.status] ?? 'neutral'}>{t(`status.${site.status}`)}</Pill>
+            </BandFlags>
           ),
-          status: <Pill tone={STATUS_TONE[site.status] ?? 'neutral'}>{t(`status.${site.status}`)}</Pill>,
-          meta: <span>{t(`org.kind.${site.kind}`)}</span>,
+          meta: (
+            <BandFlags>
+              <span>{t(`org.kind.${site.kind}`)}</span>
+            </BandFlags>
+          ),
           primary: (
-            <span className="fw-adm-actions">
-              <Button size="sm" onClick={() => open({ kind: 'line' })} heldReason={heldManage}>
-                {t('site.addLine')}
-              </Button>
-              <Button size="sm" variant="primary" onClick={() => open({ kind: 'station' })} heldReason={heldManage ?? (structure.workCentres.some((centre) => centre.status === 'ACTIVE') ? null : t('site.held.noCentre'))}>
-                {t('site.addStation')}
-              </Button>
-            </span>
+            <Button size="sm" variant="primary" onClick={() => open({ kind: 'station' })} heldReason={heldManage ?? (structure.workCentres.some((centre) => centre.status === 'ACTIVE') ? null : t('site.held.noCentre'))}>
+              {t('site.addStation')}
+            </Button>
           ),
           more,
           moreLabel: t('common.moreFor', { name: site.name }),
+          design: true,
         }}
       >
         <div className="fw-adm">

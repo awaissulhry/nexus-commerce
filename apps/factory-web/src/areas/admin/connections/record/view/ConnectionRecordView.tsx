@@ -2,7 +2,7 @@
 
 import { useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Banner, Card, EmptyState, KeyValue, Tabs, type TabItem } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, KeyValue, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, SegmentedControl, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDateTime, formatNumber } from '../../../../../lib/i18n/format'
@@ -17,6 +17,10 @@ import { CALL_TONE, CONNECTION_TABS, FAILED_CALL, INBOUND_TONE, KNOWN_REASONS, K
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { SwitchConfirm, useStateWords } from '../../view/ConnectionsView'
+// ---- owr-b-6a (D12): the design band — the chips' outline, Test as the main, Reconnect as a ⋯ line, the answer window once ----
+import { BandFlags } from '../../../../_shared/band-flags/BandFlags'
+import { ConnectionTest, ConnectionTestAnswer, connectionTestLines, type ConnectionTestActions, type ConnectionTestModel } from '../../errors/view/ConnectionTest'
+import { ErrorQueueMessages } from '../../errors/view/ErrorQueueSection'
 import { ConnectionsMessages, ConnNotice, SecretField } from '../../view/parts'
 
 export type { ConnectionRecordModel } from '../../model'
@@ -45,17 +49,22 @@ export interface ConnectionRecordActions {
  * in the ONE notice of the body column. Fetches nothing (ConnectionRecord.tsx).
  */
 // B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows.
-export function ConnectionRecordView({ model, actions, thread, printThread, test, testCard }: { model: ConnectionRecordModel; actions?: ConnectionRecordActions; thread?: ReactNode; printThread?: ReactNode; test?: ReactNode; testCard?: ReactNode }) {
+// owr-b-6a (D12): `tester` — the connection test's model and actions (connections/errors/use-connection-test): the band draws its Test as
+// the main (or a ⋯ line while Resume leads), Reconnect as a ⋯ line, and the answer window once; absent (a design case): Test held in words.
+export function ConnectionRecordView({ model, actions, thread, printThread, tester, testCard }: { model: ConnectionRecordModel; actions?: ConnectionRecordActions; thread?: ReactNode; printThread?: ReactNode; tester?: { model: ConnectionTestModel; actions?: ConnectionTestActions }; testCard?: ReactNode }) {
   return (
     <ConnectionsMessages>
-      <ConnectionRecord model={model} actions={actions} thread={thread} printThread={printThread} test={test} testCard={testCard} />
+      <ErrorQueueMessages>
+        <ConnectionRecord model={model} actions={actions} thread={thread} printThread={printThread} tester={tester} testCard={testCard} />
+      </ErrorQueueMessages>
     </ConnectionsMessages>
   )
 }
 
-function ConnectionRecord({ model, actions, thread, printThread, test, testCard }: { model: ConnectionRecordModel; actions?: ConnectionRecordActions; thread?: ReactNode; printThread?: ReactNode; test?: ReactNode; testCard?: ReactNode }) {
+function ConnectionRecord({ model, actions, thread, printThread, tester, testCard }: { model: ConnectionRecordModel; actions?: ConnectionRecordActions; thread?: ReactNode; printThread?: ReactNode; tester?: { model: ConnectionTestModel; actions?: ConnectionTestActions }; testCard?: ReactNode }) {
   const t = useT('admin-connections')
   const tAdmin = useT('admin')
+  const th = useT('admin-integration-health') // owr-b-6a: the test lines' words
   const href = (path: string) => adminHref(model.prefix, path)
   const back = { href: href('/connections'), label: t('conn.title') }
   const stateWords = useStateWords(model.now)
@@ -66,7 +75,8 @@ function ConnectionRecord({ model, actions, thread, printThread, test, testCard 
   // Not found, no right, a failed read, loading: the band and its state inside the frame, no thread yet.
   if (!account) {
     return (
-      <RecordFrame {...frame} thread={null} band={{ back: backLink, title: model.problem ? t('conn.title') : <Skeleton width={260} height={22} />, moreLabel: tAdmin('common.more') }}>
+      // owr-b-6a (D12): the states before the read draw the same design band (no jump once the connection is read).
+      <RecordFrame {...frame} thread={null} band={{ back: backLink, title: model.problem ? t('conn.title') : <Skeleton width={260} height={22} />, moreLabel: tAdmin('common.more'), design: true }}>
         {model.problem ? (
           <RecordProblem
             problem={model.problem}
@@ -88,39 +98,56 @@ function ConnectionRecord({ model, actions, thread, printThread, test, testCard 
   const tabs: TabItem[] = CONNECTION_TABS.map((tab) => ({ id: tab, label: t(`conn.tab.${tab}`), href: `${href(`/connections/${account.id}`)}?tab=${tab}` }))
   const verb = nextSwitch(account.status)
   const state = stateWords(account)
+  // owr-b-6a (plan § 3 D12, R6 / R7): ONE main — Resume while paused (the primary act), else Test (this record's first act that is not
+  // danger); Reconnect and Pause (danger) — and Test while Resume leads — are lines of the band's ⋯, with the same words and held reasons.
+  const lines = tester ? connectionTestLines(tester.model, tester.actions, th) : null
+  const switchHeld = model.can.manage ? null : tAdmin('held.needs', { right: t('conn.right.manage') })
+  const testMain = tester ? (
+    <ConnectionTest model={tester.model} actions={tester.actions} place="card" />
+  ) : (
+    <Button size="sm" heldReason={t('conn.test.held')}>
+      {t('conn.test.action')}
+    </Button>
+  )
+  const more: MenuItemDef[] = [
+    ...(verb === 'resume' && lines ? [lines.test] : []),
+    ...(lines ? [lines.reconnect] : []),
+    ...(verb === 'pause' ? [{ id: 'pause', label: t('conn.pause.action'), tone: 'danger' as const, disabled: switchHeld !== null, ...(switchHeld ? { description: switchHeld } : {}), onSelect: () => actions?.onConfirm?.({ accountId: account.id, pause: true }) }] : []),
+  ]
   return (
     <>
       <RecordFrame
         {...frame}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'IntegrationAccount', id: account.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: backLink,
+          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Connections · the provider · "label · company" in plain words · ONE pill
+          // (its state) · the mode chip, outlined in its tone · ONE main · ⋯ (Reconnect, Pause, the shell's Print INSIDE it, Keyboard).
           title: t(`conn.provider.${account.provider}.name`),
-          // ONE state pill; the mode travels with the identity (label · company).
-          status: <Pill tone={state.tone}>{state.words}</Pill>,
+          ref: [account.label, model.companyName ?? t('conn.everyCompany')].join(' · '),
+          status: (
+            <BandFlags>
+              <Pill tone={state.tone}>{state.words}</Pill>
+            </BandFlags>
+          ),
           meta: (
-            <span className="fw-adm-tags">
+            <BandFlags>
               <Tag tone={MODE_TONE[account.mode]}>{t(`conn.mode.${account.mode}`)}</Tag>
-              <span>{[account.label, model.companyName ?? t('conn.everyCompany')].join(' · ')}</span>
-            </span>
+            </BandFlags>
           ),
-          primary: (
-            <span className="fw-adm-actions">
-              {/* B-W2b-415: Test and Reconnect (connections/errors/view/ConnectionTest); held in the old words without it. */}
-              {test ?? (
-                <Button size="sm" heldReason={t('conn.test.held')}>
-                  {t('conn.test.action')}
-                </Button>
-              )}
-              {verb && (
-                <Button size="sm" variant={verb === 'pause' ? 'danger-outline' : 'primary'} onClick={() => actions?.onConfirm?.({ accountId: account.id, pause: verb === 'pause' })} heldReason={model.can.manage ? null : tAdmin('held.needs', { right: t('conn.right.manage') })}>
-                  {t(`conn.${verb}.action`)}
-                </Button>
-              )}
-            </span>
-          ),
+          primary:
+            verb === 'resume' ? (
+              <Button size="sm" variant="primary" onClick={() => actions?.onConfirm?.({ accountId: account.id, pause: false })} heldReason={switchHeld}>
+                {t('conn.resume.action')}
+              </Button>
+            ) : (
+              testMain
+            ),
+          more,
           moreLabel: tAdmin('common.moreFor', { name: account.label }),
+          design: true,
         }}
       >
         <div className="fw-adm">
@@ -138,6 +165,7 @@ function ConnectionRecord({ model, actions, thread, printThread, test, testCard 
           {model.tab === 'inbound' && <InboundTab model={model} account={account} actions={actions} />}
         </div>
       </RecordFrame>
+      {tester && <ConnectionTestAnswer model={tester.model} actions={tester.actions} /> /* owr-b-6a: the test's answer, once (Test is the band's main or a ⋯ line) */}
       <SwitchConfirm confirm={model.confirm ?? null} account={model.confirm ? account : null} busy={!!model.busy} problem={model.dialogProblem ?? null} onClose={() => actions?.onConfirm?.(null)} onSwitch={actions?.onSwitch} />
     </>
   )

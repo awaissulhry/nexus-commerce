@@ -20,6 +20,7 @@ import { ArchiveButtons, DepthNotice, EditHeld, RoleEditor, type RoleEditorActio
 // ---- B-TH-269: the role on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices'
+import { BandFlags } from '../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
 
 export type { RoleRecordModel } from '../model'
 
@@ -70,7 +71,8 @@ function RoleRecord({ model, actions, thread, printThread }: { model: RoleRecord
   if (!role) {
     // Loading, not found, no right, a failed read: the band and its state, no thread yet.
     return (
-      <RecordFrame {...frame} thread={null} band={{ back: <Link href={back.href}>{back.label}</Link>, title: model.problem ? t('nav.roles') : <Skeleton width={220} height={22} /> }}>
+      // owr-b-6a (D12): the states before the read draw the same design band (no jump once the role is read); the admin's "More" words.
+      <RecordFrame {...frame} thread={null} band={{ back: <Link href={back.href}>{back.label}</Link>, title: model.problem ? t('nav.roles') : <Skeleton width={220} height={22} />, moreLabel: t('common.more'), design: true }}>
         {model.problem ? (
           <RecordProblem
             problem={model.problem}
@@ -115,18 +117,28 @@ function RoleRecord({ model, actions, thread, printThread }: { model: RoleRecord
         {...frame}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'Role', id: role.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,
+          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Roles · its name · ONE pill (archived │ system │ custom) · the chips
+          // (audience, what it copies), outlined in their tone · Restore (an archived copy) · ⋯ (Archive, the shell's Print INSIDE it,
+          // Keyboard; R10: the admin's "More actions for <name>").
           title: words.name(role),
-          status: <Pill tone={kind.tone}>{t(kind.key)}</Pill>,
+          status: (
+            <BandFlags>
+              <Pill tone={kind.tone}>{t(kind.key)}</Pill>
+            </BandFlags>
+          ),
           meta: (
-            <span className="fw-adm-tags">
+            <BandFlags>
               <Tag>{t(`roles.audience.${role.audience}`)}</Tag>
               <span className="fw-adm-hint">{copyOf}</span>
-            </span>
+            </BandFlags>
           ),
           ...(archive && role.archivedAt ? { primary: <ArchiveButtons role={role} held={archive.held} onArchive={actions?.archive?.onArchive} onRestore={actions?.archive?.onRestore} /> } : {}),
           more,
+          moreLabel: t('common.moreFor', { name: words.name(role) }),
+          design: true,
         }}
       >
         <div className="fw-adm-stack">

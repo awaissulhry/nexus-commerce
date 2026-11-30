@@ -14,6 +14,7 @@ import { FLOOR_LOCALES } from '../../model'
 // ---- B-TH-269: the worker on RecordFrame (the band in the shell's row, the thread docked CLOSED — R-10, art. 4 —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
 import { ownWorker, workerDraft, workerProfileProblems, type WorkerDialog, type WorkerProfileDraft, type WorkerRecordModel, type WorkerTab } from '../model'
 
 export type { WorkerRecordModel } from '../model'
@@ -68,7 +69,8 @@ function WorkerRecord({ model, actions, thread, printThread }: { model: WorkerRe
   if (!worker) {
     // Loading, not found, no right, a failed read: the band and its state, no thread yet.
     return (
-      <RecordFrame {...frame} thread={null} band={{ back: <Link href={back.href}>{back.label}</Link>, title: model.problem ? t('nav.users') : <Skeleton width={220} height={22} /> }}>
+      // owr-b-6a (D12): the states before the read draw the same design band (no jump once the worker is read); the admin's "More" words.
+      <RecordFrame {...frame} thread={null} band={{ back: <Link href={back.href}>{back.label}</Link>, title: model.problem ? t('nav.users') : <Skeleton width={220} height={22} />, moreLabel: t('common.more'), design: true }}>
         {model.problem ? (
           <RecordProblem
             problem={model.problem}
@@ -105,18 +107,25 @@ function WorkerRecord({ model, actions, thread, printThread }: { model: WorkerRe
         {...frame}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'Worker', id: worker.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,
+          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Users · the name · "site · employee no." in plain words · ONE pill · the
+          // lock chip, outlined in its tone · Issue │ Reissue badge · ⋯ (Reset PIN, the shell's Print INSIDE it, Keyboard; R10: "More
+          // actions for <name>").
           title: worker.displayName,
-          // ONE status pill; the site, the employee number and a lock travel with the title (on a phone behind the band's "i").
-          status: <Pill tone={STATUS_TONE[worker.status] ?? 'neutral'}>{t(`users.workerStatus.${worker.status}`)}</Pill>,
-          ...(identity || worker.locked
+          ...(identity ? { ref: identity } : {}),
+          status: (
+            <BandFlags>
+              <Pill tone={STATUS_TONE[worker.status] ?? 'neutral'}>{t(`users.workerStatus.${worker.status}`)}</Pill>
+            </BandFlags>
+          ),
+          ...(worker.locked
             ? {
                 meta: (
-                  <span className="fw-adm-tags">
-                    {identity && <span className="fw-adm-hint">{identity}</span>}
-                    {worker.locked && <Tag tone="warning">{t('users.locked')}</Tag>}
-                  </span>
+                  <BandFlags>
+                    <Tag tone="warning">{t('users.locked')}</Tag>
+                  </BandFlags>
                 ),
               }
             : {}),
@@ -126,6 +135,8 @@ function WorkerRecord({ model, actions, thread, printThread }: { model: WorkerRe
             </Button>
           ),
           more,
+          moreLabel: t('common.moreFor', { name: worker.displayName }),
+          design: true,
         }}
       >
         <div className="fw-adm-stack">

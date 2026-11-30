@@ -18,6 +18,7 @@ import { ScopePicker } from '../../../shared/view/ScopePicker'
 // ---- B-TH-269: the person on RecordFrame (the band in the shell's row, the thread docked CLOSED — R-10 —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
 import { endReach, giveRoleProblems, lifecycleHeld, raises, type GiveRoleDraft, type UserDialog, type UserRecordModel, type UserTab } from '../model'
 import { assignmentColumns } from './columns'
 
@@ -73,7 +74,8 @@ function UserRecord({ model, actions, thread, printThread, partner, sessions }: 
   if (!user) {
     // Loading, not found, no right, a failed read: the band and its state, no thread yet.
     return (
-      <RecordFrame {...frame} thread={null} band={{ back: <Link href={back.href}>{back.label}</Link>, title: model.problem ? t('nav.users') : <Skeleton width={220} height={22} /> }}>
+      // owr-b-6a (D12): the states before the read draw the same design band (no jump once the person is read); the admin's "More" words.
+      <RecordFrame {...frame} thread={null} band={{ back: <Link href={back.href}>{back.label}</Link>, title: model.problem ? t('nav.users') : <Skeleton width={220} height={22} />, moreLabel: t('common.more'), design: true }}>
         {model.problem ? (
           <RecordProblem
             problem={model.problem}
@@ -114,23 +116,35 @@ function UserRecord({ model, actions, thread, printThread, partner, sessions }: 
         {...frame}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'User', id: user.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,
+          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Users · the name · the e-mail in plain words · ONE pill · the two-factor
+          // chip, outlined in its tone · Give role · ⋯ (the shell's Print INSIDE it, Keyboard; R10: "More actions for <name>").
           title: user.displayName,
-          // ONE status pill; the e-mail and the two-factor mark travel with the title (on a phone behind the band's "i").
-          status: <Pill tone={STATUS_TONE[user.status] ?? 'neutral'}>{t(`users.status.${user.status}`)}</Pill>,
-          meta: (
-            <span className="fw-adm-tags">
-              <span className="fw-adm-hint">{user.email}</span>
-              {/* B-W2b-180: a partner signs in with an e-mail code: no authenticator to show. */}
-              {user.status !== 'INVITED' && !isPartner && <Tag tone={user.mfaEnabled ? 'success' : 'warning'}>{t(user.mfaEnabled ? 'user.mfaOn' : 'user.mfaOff')}</Tag>}
-            </span>
+          ref: user.email,
+          status: (
+            <BandFlags>
+              <Pill tone={STATUS_TONE[user.status] ?? 'neutral'}>{t(`users.status.${user.status}`)}</Pill>
+            </BandFlags>
           ),
+          // B-W2b-180: a partner signs in with an e-mail code: no authenticator to show.
+          ...(user.status !== 'INVITED' && !isPartner
+            ? {
+                meta: (
+                  <BandFlags>
+                    <Tag tone={user.mfaEnabled ? 'success' : 'warning'}>{t(user.mfaEnabled ? 'user.mfaOn' : 'user.mfaOff')}</Tag>
+                  </BandFlags>
+                ),
+              }
+            : {}),
           primary: (
             <Button size="sm" variant="primary" onClick={() => open('give-role')} heldReason={isPartner ? t('user.held.partnerRole') : heldText(t, held.assign)}>
               {t('user.giveRole')}
             </Button>
           ),
+          moreLabel: t('common.moreFor', { name: user.displayName }),
+          design: true,
         }}
       >
         <div className="fw-adm-stack">
