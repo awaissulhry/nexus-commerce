@@ -3,7 +3,7 @@ import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { LOCALES } from '@nexus/factory-domain/email/rules'
-import type { CreateDepartmentBody, DepartmentMoveBody, UpdateDepartmentBody } from '@nexus/factory-domain/production/departments/contracts'
+import type { CreateDepartmentBody, DepartmentMoveBody, DepartmentOrderBody, UpdateDepartmentBody } from '@nexus/factory-domain/production/departments/contracts'
 import { PRODUCTION_DEPARTMENTS_MANAGE } from '@nexus/factory-domain/production/departments/permissions'
 import {
   cleanName,
@@ -13,11 +13,13 @@ import {
   nameTakenBy,
   NEW_DEPARTMENT,
   nextDepartmentNumber,
+  orderRefusal,
   renameRefusal,
-  toneForNew,
+  seqAt,
+  turnOf,
   type DepartmentRefusal,
 } from '@nexus/factory-domain/production/departments/rules'
-import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { mayWrite } from '../../product/materials/store'
 import type { DepartmentView } from './contract'
@@ -30,8 +32,8 @@ import { DEPARTMENT_COLUMNS, departmentViewOf } from './read'
  * tenant-wide rows). Each act is ONE command with its audit rows and `production.department_changed`.
  *
  *   POST  /production/departments            { name, shortName? }                   → 201 { department }
- *         the next number (the highest ever given + 1, under the tenant's department lock, never one used before), the
- *         first free grid tone, kind ASSEMBLY, icon circle-dot, not on the floor; AND its ONE default library operation
+ *         the next number (the highest ever given + 1, under the tenant's department lock, never one used before), owr-s4-5
+ *         step 4: its icon and tone by turn (factory-domain turnOf), kind ASSEMBLY, not on the floor; AND its ONE default library operation
  *         (DEPT-<number>, the department's name and kind, 0 standard minutes, departmentDefault) — the step a route makes
  *         from the department (pd2).
  *   PATCH /production/departments/:id        { version, name?, shortName?, nameI18n? } → { department }
@@ -40,7 +42,13 @@ import { DEPARTMENT_COLUMNS, departmentViewOf } from './read'
  *         a closed department leaves the builder's list; routes keep it; nothing is deleted. Its default operation is set
  *         ARCHIVED with it (no new step names it) and ACTIVE again on open.
  *
- * Refusals (code at `refusal/<code>`, words of factory-domain production/departments/rules): NAME_EMPTY 400 · NAME_TAKEN 409 ·
+ *   PUT   /production/departments/order      { order: [{ id, version }] }              → { departments }
+ *         owr-s4-5 step 4 (D4): the factory's order — every department once (closed ones too), seq = place × 10, ONE command,
+ *         each moved row at its version (409 stale) with its audit row. No event yet: the "moved" change needs S5's yes on
+ *         production.department_changed (LF2 shared-asks 2026-11-29 23:29; unanswered) — a screen reads the list again.
+ *
+ * Refusals (code at `refusal/<code>`, words of factory-domain production/departments/rules): NAME_EMPTY 400 · ORDER_TWICE,
+ * ORDER_UNKNOWN, ORDER_MISSING 400 · NAME_TAKEN 409 ·
  * FLOOR_FIXED 409 (a floor department: its name stays, it never closes) · CLOSED 409 (rename a closed one) · CODE_TAKEN 409 (the
  * operation code DEPT-<n> is used by another operation) · a stale version 409 (command()'s record guard) · 404 for a department
  * of a company outside the person's grants.
@@ -56,7 +64,7 @@ function officeContextOf(caller: CommandCaller): RequestContext {
 
 function refused(code: DepartmentRefusal, facts: { readonly code?: string } = {}): DomainError {
   const message = departmentRefusalWords(code, 'en', facts)
-  return new DomainError(code === 'NAME_EMPTY' ? 'validation_failed' : 'conflict', message, [{ path: `refusal/${code}`, message }])
+  return new DomainError(code === 'NAME_EMPTY' || code.startsWith('ORDER_') ? 'validation_failed' : 'conflict', message, [{ path: `refusal/${code}`, message }])
 }
 
 function assertMayManage(context: RequestContext, companyId: string | null): void {
@@ -77,7 +85,7 @@ async function readForKeeping(caller: CommandCaller, departmentId: string) {
 /** The tenant's departments, one keeper at a time (numbers and names are decided under this lock). */
 async function lockDepartments(tx: CommandTx) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', ${NUMBER_LOCK}::text, current_setting('factory.tenant_id', true)), 0))`
-  return tx.department.findMany({ select: { id: true, number: true, name: true, shortName: true, tone: true, status: true } })
+  return tx.department.findMany({ select: { id: true, number: true, name: true, shortName: true, tone: true, status: true, seq: true, version: true, companyId: true } })
 }
 
 const officeActor = (tools: CommandTools): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
@@ -107,7 +115,8 @@ export async function createDepartment(caller: CommandCaller, body: CreateDepart
     const departments = await lockDepartments(tx)
     if (nameTakenBy(name, departments) || nameTakenBy(shortName, departments)) throw refused('NAME_TAKEN')
     const number = nextDepartmentNumber(departments.map((department) => department.number))
-    const tone = toneForNew(departments.filter((department) => department.status === 'ACTIVE').map((department) => department.tone))
+    // owr-s4-5 step 4 (C2): the icon and the tone by turn (the design's deptAdd), never "the first free tone".
+    const { icon, tone } = turnOf(number)
     const code = defaultOperationCode(number)
     if (await tx.operation.findFirst({ where: { code }, select: { id: true } })) throw refused('CODE_TAKEN', { code })
     const id = newId()
@@ -115,14 +124,14 @@ export async function createDepartment(caller: CommandCaller, body: CreateDepart
     const createdById = officeActor(tools)
     const kind = NEW_DEPARTMENT.workCentreKind
     await tx.department.create({
-      data: { id, number, name, shortName, tone, icon: NEW_DEPARTMENT.icon, workCentreKind: kind, seq: number, floorReady: NEW_DEPARTMENT.floorReady, createdAt: now, updatedAt: now, createdById },
+      data: { id, number, name, shortName, tone, icon, workCentreKind: kind, seq: seqAt(departments.length + 1), floorReady: NEW_DEPARTMENT.floorReady, createdAt: now, updatedAt: now, createdById },
       select: { id: true },
     })
     await tx.operation.create({
       data: { id: operationId, code, name, workCentreKind: kind, standardMinutes: '0', departmentId: id, departmentDefault: true, createdAt: now, updatedAt: now, createdById },
       select: { id: true },
     })
-    tools.audit({ recordType: 'Department', recordId: id, companyId: null, after: { number, name, shortName, tone, icon: NEW_DEPARTMENT.icon, workCentreKind: kind, floorReady: false, status: 'ACTIVE', defaultOperationId: operationId } })
+    tools.audit({ recordType: 'Department', recordId: id, companyId: null, after: { number, name, shortName, tone, icon, workCentreKind: kind, floorReady: false, status: 'ACTIVE', defaultOperationId: operationId } })
     tools.audit({ action: 'product.operations.create', recordType: 'Operation', recordId: operationId, companyId: null, after: { companyId: null, code, name, workCentreKind: kind, standardMinutes: '0', departmentId: id, departmentDefault: true, status: 'ACTIVE' } })
     tools.emit({ type: 'production.department_changed', subject: id, companyId: null, payload: { departmentId: id, number, change: 'CREATED' } })
     tools.emit({ type: 'operation.created', subject: operationId, companyId: null, payload: { operationId, code } })
@@ -228,5 +237,42 @@ export async function moveDepartment(caller: CommandCaller, departmentId: string
       return viewInTx(tx, departmentId)
     },
   )
+  return result
+}
+
+// ---- owr-s4-5 step 4 (D4): the factory's order ------------------------------------------------------------------------
+
+/** production.departments.order: every department once, seq = place × 10; each moved row at its version, audited. */
+export async function orderDepartments(caller: CommandCaller, body: DepartmentOrderBody, idempotencyKey?: string): Promise<{ departments: DepartmentView[] }> {
+  const context = officeContextOf(caller)
+  assertMayManage(context, null)
+  const { result } = await command(caller, { name: 'production.departments.order', idempotencyKey, input: body }, async (tools) => {
+    const { tx, now } = tools
+    const departments = await lockDepartments(tx)
+    const refusal = orderRefusal(
+      body.order.map((entry) => entry.id),
+      departments.map((department) => department.id),
+    )
+    if (refusal) {
+      const message = departmentRefusalWords(refusal.code)
+      throw new DomainError('validation_failed', message, [{ path: `refusal/${refusal.code}`, message }, ...refusal.ids.map((id) => ({ path: `body/order/${id}`, message }))])
+    }
+    const byId = new Map(departments.map((department) => [department.id, department]))
+    let moved = 0
+    for (const [place, entry] of body.order.entries()) {
+      const row = byId.get(entry.id)!
+      if (row.version !== entry.version) throw new StaleVersionError('Department', row.id, row.version, entry.version)
+      const seq = seqAt(place + 1)
+      if (row.seq === seq) continue
+      const { count } = await tx.department.updateMany({ where: { id: row.id, version: row.version }, data: { seq, version: row.version + 1, updatedAt: now } })
+      if (count !== 1) throw new StaleVersionError('Department', row.id, row.version + 1, row.version)
+      tools.audit({ recordType: 'Department', recordId: row.id, companyId: row.companyId, before: { seq: row.seq }, after: { seq } })
+      moved++
+    }
+    // Nothing moved: one row says so (every command is audited).
+    if (moved === 0) tools.audit({ recordType: 'Department', recordId: departments[0]!.id, companyId: null, after: { order: 'unchanged' } })
+    const rows = await tx.department.findMany({ orderBy: [{ seq: 'asc' }, { number: 'asc' }], select: DEPARTMENT_COLUMNS })
+    return { departments: rows.map(departmentViewOf) }
+  })
   return result
 }
