@@ -6,6 +6,7 @@ import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type DepartmentTone } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
 import type { ForYouItem, ForYouKind } from '../../api'
 import { askerOf, forYouActsOf, forYouChipOf, forYouWordsOf, isCallCard, type ForYouChip } from '../../for-you'
@@ -40,6 +41,18 @@ const ITEM_LOOK: Readonly<Record<ForYouKind, { readonly tone: DepartmentTone; re
   HANDOVER: { tone: 'purple', icon: <History /> },
   PROBLEM: { tone: 'red', icon: <CircleAlert /> },
   ASK: { tone: 'purple', icon: <UserCheck /> },
+}
+
+/**
+ * owr-s5-19 step 12 (a) (look rows W-82 (2), W-19 (3), W-21 (3); P/fplus.js:113 fNewsCards, fCallCards, P/fsteps.js fAskCards:
+ * `basketPic(n.b, 56)` on every card) — a line's face: the basket's picture the host knows (56 px), else, for a line of a basket, the
+ * picture part's no-picture face (the shirt mark, 56 px) — never a mark of its kind; a line of no basket (the handover note) keeps its
+ * kind's icon (null here).
+ */
+function faceOf(item: ForYouItem, picture: ReactNode): ReactNode {
+  if (picture) return picture
+  if (!item.code) return null
+  return <RecordPicture source="basket" recordId={item.bundleId ?? item.code} number={basketNameOf(item.code)} picture={null} size="lineLarge" />
 }
 
 /** owr-s5-14: the state chip's mark (P/fplus.js probState, P/core.js ASK_STATE icons). */
@@ -100,12 +113,12 @@ export function ForYouList({
           if (onAnswer && isCallCard(item)) {
             return (
               <li key={key}>
-                <CallCard item={item} picture={pictureOf?.(item) ?? null} onOpen={onOpen} onAnswer={onAnswer} pending={pending && pending.callId === item.call?.callId ? pending : null} />
+                <CallCard item={item} picture={faceOf(item, pictureOf?.(item) ?? null)} onOpen={onOpen} onAnswer={onAnswer} pending={pending && pending.callId === item.call?.callId ? pending : null} />
               </li>
             )
           }
           const look = ITEM_LOOK[item.kind]
-          const picture = pictureOf?.(item) ?? null
+          const picture = faceOf(item, pictureOf?.(item) ?? null)
           const when = item.kind === 'HANDOVER' && locale ? handoverTimeOf(item.at, locale) : ''
           const seen = item.kind === 'HANDOVER' && onSeen ? onSeen : null
           const words = forYouWordsOf(item, th)

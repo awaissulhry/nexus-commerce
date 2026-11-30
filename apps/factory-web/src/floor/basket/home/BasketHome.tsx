@@ -11,6 +11,7 @@ import { PHONE_PATHS } from '../../frame/phone-nav'
 import { fetchBasketHome, type BasketHome as HomeRead } from '../api'
 import { basketPath, clearFlash, deptOf, homeOf, peekFlash, type DoneFlash } from '../model'
 import { useUndoChanges } from '../undo/use-undo'
+import { gotItHere } from '../../tasks/mywork/order-change-seen'
 import { onBasketDevice, useBasketScan, useDepartmentPick, useSeen } from './home-kit'
 import { homeReadsAgainOn } from './live'
 import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
@@ -101,7 +102,8 @@ export function BasketHome() {
   const current = phone ? headDepartmentOf(head, locale) : load.state === 'ready' ? deptOf(load.home.department, locale) : null
   // The pick tells the head (frame/phone-head.ts); its `picks` reads the lists again (above).
   const pick = useDepartmentPick(current, () => undefined)
-  const lists = useMemo(() => (load.state === 'ready' ? homeOf(load.home, seen) : null), [load, seen])
+  // owr-s5-19 step 12 (W-82 (1)): a changed design got on this device ("Got it") leaves For you.
+  const lists = useMemo(() => (load.state === 'ready' ? homeOf(load.home, seen, gotItHere()) : null), [load, seen])
   if (!me) return null
 
   const onAction = (action: BasketHomeAction) => {

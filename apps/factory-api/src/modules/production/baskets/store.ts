@@ -301,9 +301,10 @@ export const designWordsOf = (text: string): string => (text.startsWith(DESIGN_C
  * changed: …" note for the floor of each of these work orders, on its open thread, not older than a tablet shows a note
  * (FLOOR_MESSAGES.days): its words (at most FLOOR_MESSAGES.text letters, the prefix kept: designWordsOf takes it off) and when. The same
  * notes designChangedOf finds; whether a person saw one stays on the device (settle 12). Read through the tenant's system view (the
- * floor role reads no thread).
+ * floor role reads no thread). owr-s5-19 step 12: its `id` too (the note's own id, as the floor's "For your work" read names it), so a
+ * phone hides the For-you line once "Got it" was tapped on it there — the mark stays on the device, nothing comes back.
  */
-export async function designNotesOf(db: Reader, workOrderIds: readonly string[], now: Date): Promise<Map<string, { readonly text: string; readonly at: Date }>> {
+export async function designNotesOf(db: Reader, workOrderIds: readonly string[], now: Date): Promise<Map<string, { readonly id: string; readonly text: string; readonly at: Date }>> {
   const ids = [...new Set(workOrderIds)]
   if (ids.length === 0) return new Map()
   const threads = await db.thread.findMany({ where: { recordType: 'WorkOrder', recordId: { in: ids }, status: 'OPEN' }, select: { id: true, recordId: true } })
@@ -321,12 +322,12 @@ export async function designNotesOf(db: Reader, workOrderIds: readonly string[],
     // Newest first: `distinct` keeps the first note of each thread in this order (the newest).
     orderBy: [{ at: 'desc' }, { id: 'desc' }],
     distinct: ['threadId'],
-    select: { threadId: true, bodyText: true, at: true },
+    select: { id: true, threadId: true, bodyText: true, at: true },
   })
-  const out = new Map<string, { readonly text: string; readonly at: Date }>()
+  const out = new Map<string, { readonly id: string; readonly text: string; readonly at: Date }>()
   for (const note of notes) {
     const workOrderId = orderOf.get(note.threadId)
-    if (workOrderId && !out.has(workOrderId)) out.set(workOrderId, { text: note.bodyText.slice(0, FLOOR_MESSAGES.text), at: note.at })
+    if (workOrderId && !out.has(workOrderId)) out.set(workOrderId, { id: note.id, text: note.bodyText.slice(0, FLOOR_MESSAGES.text), at: note.at })
   }
   return out
 }

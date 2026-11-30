@@ -109,6 +109,12 @@ export interface ManyBasket {
   readonly steps: readonly BasketStep[]
 }
 
+/**
+ * owr-s5-19 step 6 (look row W-94 (1); P/fsteps.js fstepsModal `fwrow` + fLab "Knee sliders · 40 pieces"): a basket's pieces as its
+ * Choose row says them — its garments when it holds more than one or small parts (the basket page's facts rule); null: one garment.
+ */
+export const piecesOfBasket = (basket: { readonly quantity: number; readonly smallParts: boolean }): number | null => (basket.smallParts || basket.quantity > 1 ? basket.quantity : null)
+
 export type Choice = { readonly mode: 'all' } | { readonly mode: 'at'; readonly departmentId: string } | { readonly mode: 'chosen'; readonly ids: readonly string[] }
 
 /** The department a basket is at now (null: ready to ship, or none named). */

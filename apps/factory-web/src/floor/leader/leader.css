@@ -589,6 +589,17 @@
   margin: 0 0 var(--nds-space-8);
   font-weight: var(--nds-font-weight-bold);
 }
+/* owr-s5-19 step 2 (look row W-97 (1); P q-floor.css:73–74 `.fwrow > .grow.b`, `@media (max-width:379px)`): the held basket's chip says
+   its short NAME ("B-0405", give.ts), so the person's name keeps its room; on the narrowest phones the row's gap is 10 px and the name
+   16 px, as the prototype's. */
+@media (max-width: 379px) {
+  .fw-ld-who-row > .nds-floor-btn-label {
+    gap: var(--nds-space-10);
+  }
+  .fw-ld-who-name {
+    font-size: 16px;
+  }
+}
 
 /* the chain and the handover note */
 .fw-ld-cap {
