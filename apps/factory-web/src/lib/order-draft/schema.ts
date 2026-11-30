@@ -190,6 +190,9 @@ export const customLineSchema = z.object({
   problems: z.array(problemSchema),
   /** "Your price" (price grain only). */
   brandUnitPrice: z.string().nullable().optional(),
+  /** owr-s2-27b (the server's contract since owr-s2-9b, portal-ordering contract.ts `priceNow`): a line that names a product and its colour —
+   * its price now from the ONE price function (a price of ours typed by hand first, owb-of-wf4); null: none known; absent: no price grain. */
+  priceNow: z.string().nullable().optional(),
   // od- R1: Standard sizes · Custom size (made to measure) · null = Not decided yet; the line's open options (names only).
   sizing: sizingSchema,
   choices: choicesSchema,

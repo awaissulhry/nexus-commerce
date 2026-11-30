@@ -458,8 +458,8 @@ export function personChanges(person: DraftPerson, draft: PersonDraft): Partial<
 
 /** A catalogue line without its prices. */
 export type DraftViewLine = Omit<DraftLine, 'unitPriceShown' | 'priceNow' | 'amount' | 'brandUnitPrice'>
-/** A line in the customer's own words without its price. */
-export type DraftViewCustomLine = Omit<CustomLine, 'brandUnitPrice'>
+/** A line in the customer's own words without its price (owr-s2-27b: nor its price now, the office's read). */
+export type DraftViewCustomLine = Omit<CustomLine, 'brandUnitPrice' | 'priceNow'>
 export type DraftViewRequest = Omit<DraftRequest, 'lines' | 'customLines' | 'summary' | 'pricesChanged' | 'currency'> & {
   lines: DraftViewLine[]
   customLines?: DraftViewCustomLine[]
@@ -477,7 +477,7 @@ export function draftViewOf(record: Pick<DraftRecord, 'request' | 'addresses'>):
     request: {
       ...rest,
       lines: lines.map(({ unitPriceShown: _shown, priceNow: _now, amount: _amount, brandUnitPrice: _brand, ...line }) => line),
-      ...(customLines ? { customLines: customLines.map(({ brandUnitPrice: _brand, ...line }) => line) } : {}),
+      ...(customLines ? { customLines: customLines.map(({ brandUnitPrice: _brand, priceNow: _now, ...line }) => line) } : {}),
       summary: { lines: summary.lines, pieces: summary.pieces },
     },
     addresses: record.addresses,

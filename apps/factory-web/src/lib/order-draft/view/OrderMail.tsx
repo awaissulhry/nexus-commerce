@@ -1,7 +1,7 @@
 'use client'
 
 import { Info } from 'lucide-react'
-import { Card, Field, KeyValue } from '@nexus/ui/components'
+import { Card, Field } from '@nexus/ui/components'
 import { Input } from '@nexus/ui/primitives'
 import { Textarea } from '../../i18n/ds-parts'
 import { SUBJECT_MAX, type HeaderDraft, type HeaderField } from '../model'
@@ -24,11 +24,6 @@ export interface OrderMailModel {
   /** Why nothing can be written now (words), or null. */
   writeHeld: string | null
   attachments: FilesBoxModel
-  /**
-   * owb-of-wf5 (the owner's "100% honest" rule): the customer's message READS (the DS read face, no field) — the office's face of a SENT
-   * order, whose server saves only its subject and wanted day (the design's two head cells). Absent: the field, as ever.
-   */
-  noteReadOnly?: boolean
 }
 
 export interface OrderMailActions {
@@ -52,13 +47,9 @@ export function OrderMail({ model, actions }: { model: OrderMailModel; actions?:
         <Field label={t('mail.subject')} error={error('subject')}>
           <Input value={model.header.subject} maxLength={SUBJECT_MAX} disabled={held} onChange={(event) => actions?.onHeader?.('subject', event.target.value)} onBlur={() => actions?.onHeaderLeave?.('subject')} />
         </Field>
-        {model.noteReadOnly ? (
-          <KeyValue labelCase="sentence" items={[{ label: t('mail.message'), value: model.header.note.trim() === '' ? '—' : model.header.note }]} />
-        ) : (
-          <Field label={t('mail.message')} hint={door === 'office' ? t('mail.messageHint') : undefined} error={error('note')}>
-            <Textarea value={model.header.note} rows={4} honourRows maxLength={4000} disabled={held} onChange={(event) => actions?.onHeader?.('note', event.target.value)} onBlur={() => actions?.onHeaderLeave?.('note')} />
-          </Field>
-        )}
+        <Field label={t('mail.message')} hint={door === 'office' ? t('mail.messageHint') : undefined} error={error('note')}>
+          <Textarea value={model.header.note} rows={4} honourRows maxLength={4000} disabled={held} onChange={(event) => actions?.onHeader?.('note', event.target.value)} onBlur={() => actions?.onHeaderLeave?.('note')} />
+        </Field>
         <div className="fw-od-stack" role="group" aria-labelledby="od-mail-attachments">
           <span id="od-mail-attachments" className="fw-od-label">
             {t('mail.attachments')}
