@@ -8,7 +8,8 @@ import { defaultWidthAt } from '../../../../lib/record-frame/model' // F-OP-316 
 import { designScreen } from './fixtures'
 import { filesReady, leftOut, orderFilesOf, orderGroup } from './order-files/fixtures'
 import { hasOrderFiles, leftOutOf, orderFilesCount, pickOf, threadChoices, type OrderFilesModel } from './order-files/model'
-import { OrderFilesBody } from './order-files/view/OrderFiles'
+import { OrderFilesBody, orderFilesLine } from './order-files/view/OrderFiles'
+import { createTranslator, messagesFor } from '../../../../lib/i18n/messages' // owr-b-5a: the band's ⋯ line words
 
 /**
  * B-TH-265 — the work order on RecordFrame (O-PRO-WO; the rule of picture 38, 08-tabs O-PRO-WO; agreement T9 with the production
@@ -89,12 +90,17 @@ describe('B-TH-265 — the work order on RecordFrame', () => {
     expect(column).not.toContain(WO.orders[0]!.partyName)
   })
 
-  it('the band: ONE status pill in the shell’s row; the next step and the hold beside it; no ⌘J handler of its own', () => {
+  // owr-b-5a (plan § 3 D12, sample band 3; pin moved): the design band — ONE status pill, ONE main (the next step); the hold left the band
+  // for a line of its ⋯ (work-orders/record/band.vitest reads the lines).
+  it('the band: the design band — ONE status pill, ONE main (the next step), the hold a line of its ⋯; no ⌘J handler of its own', () => {
     const html = draw('thread-docked')
-    const band = html.slice(html.indexOf('fw-rcf-hdr'), html.indexOf('class="fw-rcf-body"'))
+    const band = html.slice(html.indexOf('class="fw-rcf-dband'), html.indexOf('class="fw-rcf-body"'))
     expect(band.length).toBeGreaterThan(0)
     expect((band.match(/class="nds-pill /g) ?? []).length).toBe(1)
+    expect(band).not.toContain('fw-pr-actions')
     const source = readFileSync(new URL('./view/WorkOrderRecordView.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('const primary = reportButton ?? stepButton ?? undefined')
+    expect(source).toContain('...holdLine, // owr-b-5a')
     expect(source).not.toContain("event.key.toLowerCase() === 'j'")
     expect(source).toContain("from '../../../../_shared/record-frame/RecordFrame'")
   })
@@ -171,9 +177,13 @@ describe('B-TH-265 — Order files (agreement T9: their route only)', () => {
     expect(pickOf('another-order', threadChoices(WO.orders, ready))).toBe('workOrder')
   })
 
-  it('the band says "Order files (4)"; the dialog lists the order’s files, the worksheet and the thread door', () => {
-    expect(textOf(draw('thread-docked'))).toContain('Order files (4)')
-    expect(textOf(draw('thread-docked', 'it'))).toContain("File dell'ordine (4)")
+  // owr-b-5a (plan § 3 D12, sample band 3; pin moved): "Order files (4)" is a line of the band's ⋯ (a closed menu draws no line on the server).
+  it('the band\'s ⋯ says "Order files (4)"; the dialog lists the order’s files, the worksheet and the thread door', () => {
+    const en = createTranslator('en', messagesFor('en', ['production']).production!)
+    const it_ = createTranslator('it', messagesFor('it', ['production']).production!)
+    expect(orderFilesLine(en, filesReady(orderFilesOf(WO)))?.label).toBe('Order files (4)')
+    expect(orderFilesLine(it_, filesReady(orderFilesOf(WO)))?.label).toBe("File dell'ordine (4)")
+    expect(orderFilesLine(en, filesReady(orderFilesOf(WO, [])))).toBeNull()
     expect(textOf(draw('order-files-none'))).not.toContain('Order files')
     const text = body(filesReady(orderFilesOf(WO), { open: true }))
     expect(text).toContain(WO.orders[0]!.number)
