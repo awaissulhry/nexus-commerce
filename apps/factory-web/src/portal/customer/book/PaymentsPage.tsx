@@ -73,7 +73,7 @@ export function PaymentsPage() {
     [],
   )
   const onSale = useCallback(
-    async (customer: BookCustomer, link: CustomerOrder, typed: string): Promise<boolean> => {
+    async (_customer: BookCustomer, link: CustomerOrder, typed: string): Promise<boolean> => {
       const minor = parseAmount(typed)
       if (minor === undefined) {
         refuse(t('pay.badAmount'))

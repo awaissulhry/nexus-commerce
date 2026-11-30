@@ -1,0 +1,173 @@
+{
+  "page": {
+    "title": "Agreed prices {year}",
+    "titleNoYear": "Agreed prices",
+    "reading": "Reading the agreed prices…",
+    "failed": "The agreed prices could not be read.",
+    "retry": {
+      "office": "Try again",
+      "portal": "Try again"
+    },
+    "empty": "No customer yet. A customer's agreed prices show here."
+  },
+  "shut": {
+    "title": {
+      "office": "You may not open the prices.",
+      "portal": "You may not open the prices."
+    },
+    "body": {
+      "office": "Only a person who may see prices opens this page. Ask your admin if you need it.",
+      "portal": "Only a person who may see prices opens this page. Ask your admin if you need it."
+    }
+  },
+  "chips": {
+    "label": "Customer",
+    "all": "All customers"
+  },
+  "note": {
+    "title": "One price for a product in a material, for each quantity step.",
+    "body": {
+      "office": "An order line takes the price of its quantity by itself. You can still type another price on one line.",
+      "portal": "Your order takes the price of its quantity by itself. Ask for a price here: for a new product, for a bigger quantity, or a better price."
+    },
+    "prices": {
+      "office": "Prices by customer",
+      "portal": "Prices"
+    }
+  },
+  "step": {
+    "range": "{from} – {upTo}",
+    "open": "{from} and more"
+  },
+  "strip": {
+    "product": "Product",
+    "steps": "Price for one piece — by the quantity in one order",
+    "orders": "Orders"
+  },
+  "head": {
+    "product": "Product · material",
+    "pieces": "{step} pieces",
+    "from": "{from} –",
+    "piecesWord": "pieces",
+    "upTo": "Up to how many pieces",
+    "out": "Take this quantity step out",
+    "lines": "Lines that use it"
+  },
+  "bar": {
+    "yours": "Your agreed prices",
+    "agreed": "{count} agreed",
+    "offers": {
+      "office": "{count} wait for the customer’s yes",
+      "portal": "{count} new — your yes?"
+    },
+    "asks": {
+      "office": "{count} asked — your answer?",
+      "portal": "{count} asked — the factory answers"
+    },
+    "yesAll": "Yes to all {count} new prices",
+    "step": "Quantity step"
+  },
+  "cell": {
+    "agreed": "agreed",
+    "agreedTip": "Agreed by both",
+    "offer": {
+      "office": "waits for yes",
+      "portal": "new"
+    },
+    "offerTip": "The factory’s price. It waits for the customer’s yes.",
+    "askNone": "price asked",
+    "askWish": "asked {price}",
+    "askTip": "Asked by the customer. No price changes before the factory answers.",
+    "accept": "Agree to the asked price ({price})",
+    "priceFor": "Price for {step} pieces",
+    "yes": "Yes",
+    "ask": "Ask",
+    "wish": "your wish",
+    "wishLabel": "The price you wish (or leave it empty)",
+    "askSend": "Ask"
+  },
+  "add": {
+    "product": "Product",
+    "material": "Material",
+    "noMaterial": "No material",
+    "button": {
+      "office": "Add this product",
+      "portal": "Ask the factory for a price"
+    },
+    "line": {
+      "office": "Then type its prices.",
+      "portal": "The factory answers with a price. Nothing changes before that."
+    },
+    "noChoice": "No product to add."
+  },
+  "busy": "Saving…",
+  "bulk": {
+    "selected": "{count} selected",
+    "pctLabel": "Change the prices of the selected products by this many percent",
+    "percent": "Change the prices",
+    "accept": "Agree to the asked prices",
+    "yes": "Yes to the new prices",
+    "ask": "Ask for a better price",
+    "clear": "Clear"
+  },
+  "foot": {
+    "products_one": "{count} product",
+    "products_other": "{count} products",
+    "steps_one": "{count} quantity step",
+    "steps_other": "{count} quantity steps",
+    "lock": {
+      "office": "You type the prices and the steps. A new price waits for the customer’s yes. Confirmed orders keep their price.",
+      "portal": "You ask; the factory answers. You say yes to a new price. You cannot change a factory price."
+    }
+  },
+  "keys": {
+    "select": "Click a box to select a row",
+    "range": "Shift + click selects a range",
+    "all": "The top box selects all; the actions show above the grid",
+    "tab": "Saves what you typed and goes to the next field",
+    "enter": {
+      "office": "Saves the price or the step",
+      "portal": "Sends the ask from the wish field"
+    },
+    "esc": "Puts back what was there"
+  },
+  "toast": {
+    "priceSaved": "Saved. It waits for the customer’s yes.",
+    "stepSaved": "Saved.",
+    "stepOut": "The step is taken out.",
+    "stepAdd": "A new quantity step.",
+    "rowAdded": {
+      "office": "Added. Type its prices.",
+      "portal": "Asked. The factory answers with a price."
+    },
+    "percentDone_one": "{count} price changed. It waits for the customer’s yes.",
+    "percentDone_other": "{count} prices changed. They wait for the customer’s yes.",
+    "percentNone": "No price to change: the ticked products have no agreed price yet.",
+    "agreed": "Agreed.",
+    "nothingHere": "Nothing to agree here.",
+    "agreedMany": "{count} agreed.",
+    "nothingTicked": "Nothing to agree in the selection.",
+    "allAgreed_one": "{count} price agreed.",
+    "allAgreed_other": "{count} prices agreed.",
+    "noOffer": "No new price waits.",
+    "asked": "Asked. The factory answers. No price changes before that.",
+    "askedMany": "{count} asked. The factory answers.",
+    "nothingToAsk": "Nothing to ask in the selection."
+  },
+  "refused": {
+    "price": "Type a number, or a sum like =500+20.",
+    "step": "A step must be more than the step before it and less than the next one.",
+    "wish": "Type a number, or leave it empty.",
+    "percent": "Type a number of percent, for example 5 or -3.",
+    "percentRange": "Type a change from -99 to 1000 percent. A change of -100 leaves no price.",
+    "duplicate": "This product is in the list already.",
+    "forbidden": {
+      "office": "Shown to people who see prices.",
+      "portal": "Prices are not part of your access."
+    },
+    "stale": "Somebody changed these prices just now. They are read again.",
+    "gone": "This price is not here any more. The prices are read again.",
+    "offline": "No connection. Try again in a moment.",
+    "failed": "It did not work. Try again."
+  }
+}
