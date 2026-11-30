@@ -430,10 +430,12 @@ describe('od-ts: nothing is required to send; every cell of a product row is opt
     // Still open names only the draft's own items (no row): information, never a hold.
     expect(made.request.stillOpen.items.map((item: Json) => item.kind)).toEqual(['DATE', 'SHIP_TO'])
     const sent = await ok('aBuyer', 'POST', `${base(id)}/send`, { version: made.request.version })
-    expect(sent.request).toMatchObject({ status: 'SENT', number: expect.any(String), lines: [], customLines: [] })
-    expect(sent.sent).toMatchObject({ number: sent.request.number, confirmBy: null })
+    // owr-s2-9c (the portal series wall; pins moved from the portal's RQ- `number`): the portal reads none (null, the send's ''); the row
+    // holds the office's number.
+    expect(sent.request).toMatchObject({ status: 'SENT', number: null, lines: [], customLines: [] })
+    expect(sent.sent).toMatchObject({ number: '', confirmBy: null })
     expect(await admin('SELECT id FROM "PortalOrderRequestLine" WHERE "requestId" = $1', [id])).toEqual([])
-    expect((await admin<{ status: string; number: string | null }>('SELECT status::text AS status, number FROM "PortalOrderRequest" WHERE id = $1', [id]))[0]).toEqual({ status: 'SENT', number: sent.request.number })
+    expect((await admin<{ status: string; number: string | null }>('SELECT status::text AS status, number FROM "PortalOrderRequest" WHERE id = $1', [id]))[0]).toEqual({ status: 'SENT', number: expect.stringMatching(/^RQ-\d{4,}$/) })
     const [event] = await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'portal_order_request.sent' AND subject = $2`, [T, id])
     expect(event!.payload).toMatchObject({ requestId: id, partyId: partyA, lines: 0 })
   })

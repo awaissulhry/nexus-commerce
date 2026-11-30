@@ -96,7 +96,13 @@ async function sentOrder(subject: string): Promise<Json> {
   const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject }, 201)
   const url = `/portal/order-requests/${made.request.id}`
   const added = await ok(browsers.buyer, 'POST', `${url}/lines`, { version: made.request.version, lines: [{ styleId: jkt02, colourwayId: blk02, sizes: [{ size: '50', quantity: 2 }] }] })
-  return (await ok(browsers.buyer, 'POST', `${url}/send`, { version: added.request.version })).request
+  const sent = await ok(browsers.buyer, 'POST', `${url}/send`, { version: added.request.version })
+  // owr-s2-9c (the portal series wall; pin moved from the portal's `number`): the portal reads no RQ- number (null; the send's ''),
+  // so the office's number of the row is read from the database for the checks below.
+  expect(sent.request.number).toBeNull()
+  expect(sent.sent.number).toBe('')
+  const { number } = await one<{ number: string }>('SELECT number FROM "PortalOrderRequest" WHERE id = $1', [sent.request.id])
+  return { ...sent.request, number }
 }
 
 beforeAll(async () => {
@@ -147,7 +153,8 @@ describe('Take it back (owb- po1.2)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(number).toMatch(/^RQ-\d{4}$/)
     expect(sent.may.takeBack).toBe(true)
     const back = await ok(browsers.buyer, 'POST', `${url}/take-back`, { version: sent.version })
-    expect(back.request).toMatchObject({ status: 'DRAFT', number, sentAt: null })
+    // owr-s2-9c (the portal series wall; pin moved from `number`): the portal reads none; the row keeps it (below).
+    expect(back.request).toMatchObject({ status: 'DRAFT', number: null, sentAt: null })
     // owb- po2.1 (G1 (e)): "Delete" on a draft taken back withdraws it (number kept), so the draft may be deleted again.
     expect(back.request.may).toMatchObject({ send: true, takeBack: false, discard: true })
     expect(await one('SELECT status::text AS status, "sentAt", "sentById", number FROM "PortalOrderRequest" WHERE id = $1', [sent.id])).toEqual({ status: 'DRAFT', sentAt: null, sentById: null, number })
@@ -163,8 +170,10 @@ describe('Take it back (owb- po1.2)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(changed.request.summary.pieces).toBe(3)
     // Sent again: the SAME number, never a new one.
     const again = await ok(browsers.buyer, 'POST', `${url}/send`, { version: changed.request.version })
-    expect(again.request).toMatchObject({ status: 'SENT', number })
-    expect(again.sent.number).toBe(number)
+    // owr-s2-9c (the portal series wall; pins moved from `number`): the portal reads none; the row keeps the SAME number.
+    expect(again.request).toMatchObject({ status: 'SENT', number: null })
+    expect(again.sent.number).toBe('')
+    expect((await one<{ number: string }>('SELECT number FROM "PortalOrderRequest" WHERE id = $1', [sent.id])).number).toBe(number)
     expect((await listOfficeRequests(office(), { status: 'OPEN' })).requests.map((entry) => entry.id)).toContain(sent.id)
   })
 

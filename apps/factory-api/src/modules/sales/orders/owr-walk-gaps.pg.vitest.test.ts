@@ -129,6 +129,15 @@ describe('G1 a worker\'s question passed to the customer', () => {
     expect(read.statusCode, read.body.slice(0, 300)).toBe(200)
     const ask = (read.json().asks as Json[]).find((row) => row.callId === S.call)
     expect(ask).toMatchObject({ typeCode: 'ASK_LOGO', to: 'DESIGNER', state: 'ASKED', basketCode: S.basketCode, customerAskedAt: null, may: { askCustomer: true, giveAnswer: false } })
+    // owr-s2-9c (web B's ask 08:58): the piece picture, as the order read's line picture of the basket's line (or null: none to open).
+    expect(ask).toHaveProperty('picture')
+    const linePictures = ((await get('sales', `/sales/orders/${S.so2}`)).json().order.lines as Json[]).map((row) => row.picture?.fileId ?? null)
+    if (ask!.picture !== null) {
+      expect(ask!.picture).toMatchObject({ fileId: expect.any(String), contentType: expect.stringMatching(/^image\//) })
+      expect(linePictures).toContain(ask!.picture.fileId)
+    }
+    // Only the file, its type and the small address: never a storage key (files.read over the file's company is linePictureFiles's rule).
+    expect(JSON.stringify(ask)).not.toMatch(/storageKey|thumbnailKey|storeAccountId/)
   })
 
   it('WALLS: another customer\'s role 404; someone with neither right 403', async () => {
@@ -173,7 +182,8 @@ describe('G2 ask the customer to accept a change saved without the tick', () => 
 
   it('the Changes tab says it applies; the ask: the order waits, a REVISED_ORDER request on that amendment to the buyer', async () => {
     const before = await get('sales', `/sales/orders/${S.so2}/amendments`)
-    expect(before.json().askAcceptance).toEqual({ may: true, held: null })
+    // owr-s2-9c (web B's ask 08:58; pin moved: + heldCode): the held words' code beside them, null with them.
+    expect(before.json().askAcceptance).toEqual({ may: true, held: null, heldCode: null })
     const order = await one<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [S.so2])
     const asked = await post('sales', `/sales/orders/${S.so2}/ask-acceptance`, { version: order.version })
     expect(asked.statusCode, asked.body.slice(0, 400)).toBe(200)
@@ -184,7 +194,7 @@ describe('G2 ask the customer to accept a change saved without the tick', () => 
     const link = await one<Json>(`SELECT email FROM "OneOffLink" WHERE "recordId" = $1`, [asked.json().approvalRequestId])
     expect(link.email).toBe(S.buyerEmail)
     // Asked once: the tab says why not now; a second ask is refused in the same words.
-    expect((await get('sales', `/sales/orders/${S.so2}/amendments`)).json().askAcceptance).toEqual({ may: false, held: ACCEPTANCE_HELD.waiting })
+    expect((await get('sales', `/sales/orders/${S.so2}/amendments`)).json().askAcceptance).toEqual({ may: false, held: ACCEPTANCE_HELD.waiting, heldCode: 'waiting' })
     const again = await post('sales', `/sales/orders/${S.so2}/ask-acceptance`, { version: order.version + 1 })
     expect(again.statusCode).toBe(409)
     expect(again.json().error.message).toBe(ACCEPTANCE_HELD.waiting)

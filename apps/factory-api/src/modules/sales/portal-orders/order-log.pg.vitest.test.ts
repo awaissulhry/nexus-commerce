@@ -175,6 +175,30 @@ describe('owb-: the order log and the picture in the customer\'s face', { timeou
     for (const secret of [seeded.workerName, 'office note', 'rush', 'URGENT', '481.25', '30100', 'price sheet', officeOnly]) expect(said, secret).not.toContain(secret)
   })
 
+  // owr-s2-9c (the portal series wall): the shared log read labels its subjects by the office's series (SO- / RQ- / SH-); the customer's
+  // face names the order by its own number ("#N") and a request or a shipment by none — never an office series.
+  it('WS-OWR-9c: the customer\'s log names no office series — the order by its own "#N", a request and a shipment by no label', async () => {
+    const shipment = await one<{ id: string } | undefined>(`SELECT id FROM "Shipment" WHERE "tenantId" = $1 AND "salesOrderId" = $2 ORDER BY id LIMIT 1`, [T, seeded.order])
+    await planted([
+      audit({ recordType: 'SalesOrder', recordId: seeded.order, action: 'orders.changePromise', after: { previous: '2026-12-08', promiseDate: '2026-12-15' } }),
+      audit({ recordType: 'PortalOrderRequest', recordId: seeded.request, action: 'portalOrdering.send', before: { status: 'DRAFT' }, after: { status: 'SENT' } }),
+      ...(shipment ? [audit({ recordType: 'Shipment', recordId: shipment.id, action: 'shipments.ship', before: { status: 'PACKED' }, after: { status: 'SHIPPED' } })] : []),
+    ])
+    const seq = (await one<{ seq: number | null }>('SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [seeded.order])).seq
+    for (const url of [`/portal/sales-orders/${seeded.order}/log?limit=100`, `/portal/order-requests/${seeded.request}/log?limit=100`]) {
+      const answer = await browsers.a.get(url)
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+      expect(JSON.stringify(answer.body), url).not.toMatch(/\b(SO|RQ|SH)-\d/)
+      for (const row of answer.body.rows as Json[]) {
+        if (row.subject.kind === 'REQUEST' || row.subject.kind === 'SHIPMENT') expect(row.subject.label, `${url} ${row.action}`).toBeNull()
+        if (row.subject.kind === 'ORDER') expect(row.subject.label, `${url} ${row.action}`).toBe(seq ? `#${seq}` : null)
+      }
+    }
+    // Not vacuous: the promise move on the order is one of the customer's rows, its subject the order.
+    const rows = (await browsers.a.get(`/portal/sales-orders/${seeded.order}/log?limit=100`)).body.rows as Json[]
+    expect(rows.some((row) => row.action === 'PROMISE_MOVED' && row.subject.kind === 'ORDER')).toBe(true)
+  })
+
   it('WS-OWB-5: its own request\'s picture by its buyer and its Designer (one right); a file not shared with it: 400 in words; logged', async () => {
     const shared = await file('PortalOrderRequest', seeded.request, 'made-up mockup.jpg', P1)
     const officeOnly = await file('PortalOrderRequest', seeded.request, 'made-up office copy.jpg', null)

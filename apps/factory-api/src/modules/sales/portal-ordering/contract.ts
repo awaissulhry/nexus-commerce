@@ -286,6 +286,11 @@ const removedLine = output({ id: id(), seq: z.number().int(), words: z.string(),
 
 const requestBody = output({
   id: id(),
+  /**
+   * owr-s2-9c (the portal series wall): the office's RQ- number — the OFFICE door only. The portal reads null always (D7: a draft has no
+   * number, "Your order" until Confirm; a sent request is "Your order" too; the order it became names the customer's own number words
+   * in `salesOrder.number`). It was the RQ- series until owr-s2-9c.
+   */
   number: z.string().nullable(),
   status: z.enum(REQUEST_STATUSES),
   words,
@@ -402,6 +407,7 @@ export const listRequestsContract = defineContract({
       requests: z.array(
         output({
           id: id(),
+          /** owr-s2-9c (the portal series wall): the office's RQ- number in the office door; the portal reads null (D7; see `requestBody`). */
           number: z.string().nullable(),
           status: z.enum(REQUEST_STATUSES),
           words,
@@ -456,6 +462,9 @@ export const sendContract = defineContract({
   params: requestParams,
   body: input({ version }),
   // B-TH-041 (Owner decision 3): confirmBy is always null (no answer-time promise); kept until the portal's words drop it (B-TH-220).
+  // owr-s2-9c (the portal series wall): `number` is '' (the portal reads no RQ- series: "Your order" until Confirm, D7) and `words`
+  // name the customer's own PO only ("Order request sent — your PO PO-1. We confirm price, quantities and date with you."). A string
+  // still, so an older reader parses it.
   response: { 200: record.extend({ sent: output({ number: z.string(), confirmBy: z.null(), words }) }) },
 })
 export const withdrawContract = defineContract({ params: requestParams, body: input({ version }), response: { 200: record } })
@@ -797,6 +806,7 @@ export const officeListContract = defineContract({
       requests: z.array(
         output({
           id: id(),
+          /** owr-s2-9c (the portal series wall): the office's RQ- number in the office door; the portal reads null (D7; see `requestBody`). */
           number: z.string().nullable(),
           status: z.enum(REQUEST_STATUSES),
           source: z.enum(SOURCES),

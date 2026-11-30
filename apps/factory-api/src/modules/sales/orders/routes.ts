@@ -82,6 +82,9 @@ import { addChargeContract, askAcceptanceContract, askCustomerContract, customer
 import { addCharge } from './add-charge' // owr-s2-9b G3
 import { askAcceptance } from './ask-acceptance'
 import { askCustomer, customerAnswer, orderFloorAsks } from './floor-asks'
+// owr-s2-9c (O9): what waits on one customer, per open order.
+import { customerWaitsContract } from './customer-waits-contract'
+import { customerWaits } from './customer-waits'
 // owr-s2-1 O5b: Today's "Last changes" — the newest order-log lines across the orders the reader sees.
 import { latestChangesContract } from './log-contract'
 import { latestChanges } from './latest-log'
@@ -132,6 +135,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.post('/sales/orders/:orderId/charges', { schema: addChargeContract }, async (request) => addCharge(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
   // owr-s2-9 G1 (walk 88): the order's floor asks, "Ask the customer", "Give the answer to the floor".
   app.get('/sales/orders/:orderId/floor-asks', { schema: floorAsksContract }, async (request) => orderFloorAsks(ordersReader(request), request.params.orderId))
+  app.get('/sales/customers/:partyId/customer-waits', { schema: customerWaitsContract }, async (request) => customerWaits(ordersReader(request), request.params.partyId)) // owr-s2-9c
   app.post('/sales/orders/:orderId/floor-asks/:callId/ask-customer', { schema: askCustomerContract }, async (request) => askCustomer(ordersReader(request), request.params.orderId, request.params.callId, idempotencyKeyFrom(request)))
   app.post('/sales/orders/:orderId/floor-asks/:callId/customer-answer', { schema: customerAnswerContract }, async (request) => customerAnswer(ordersReader(request), request.params.orderId, request.params.callId, request.body, idempotencyKeyFrom(request)))
 
