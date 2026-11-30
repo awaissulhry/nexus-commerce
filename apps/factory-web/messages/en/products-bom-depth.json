@@ -345,8 +345,8 @@
     },
     "before": {
       "title": "Before the work starts",
-      "answer_one": "Order first: {name}. It takes {count} day.",
-      "answer_other": "Order first: {name}. It takes {count} days.",
+      "answer_one": "Order first: **{name}**. It takes {count} day.",
+      "answer_other": "Order first: **{name}**. It takes {count} days.",
       "noWaits": "No wait is known yet for the materials the factory buys.",
       "info": "The three materials that take longest to come (the material's wait, else its supplier's) and what the customer sends.",
       "days_one": "{count} day",

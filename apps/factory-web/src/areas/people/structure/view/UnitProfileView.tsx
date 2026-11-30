@@ -13,6 +13,7 @@ import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { Quiet, Section } from '../../../../lib/record-sections/Kit'
+import { chipClassOf, flagClassOf } from '../../../_shared/record-frame/band-chip' // owr-s3-14: the ONE band chip way (D12)
 import type { HistoryRow, UnitRecord, UnitRow } from '../api'
 import { openOrdersOf, STRUCTURE_NS, structureHref, unitTabsOf, type UnitNode, type UnitTab, type Words } from '../model'
 import { PageBand } from '../parts/PageBand'
@@ -89,20 +90,24 @@ export function UnitProfileView({ model, actions }: { model: UnitProfileModel; a
           back={<Link href={back}>{up ? up.name : t('profile.backToStructure')}</Link>}
           picture={<PeoplePicture source={sourceOfPicture(unit.name, unit.picture, 'team')} nameBeside />}
           title={unit.name}
-          meta={
-            <>
-              <span>{unit.takesOrders ? t('unit.team') : (unit.kindWord ?? t('unit.unit'))}</span>
-              {unit.takesOrders ? (
-                <Tag tone="info">
-                  <Flag size={12} aria-hidden /> {t('unit.takesOrders')}
-                </Tag>
-              ) : null}
-              {unit.closed ? (
-                <Tag tone="neutral">
-                  <Lock size={12} aria-hidden /> {t('unit.closed')}
-                </Tag>
-              ) : null}
-            </>
+          kind={unit.takesOrders ? t('unit.team') : (unit.kindWord ?? t('unit.unit'))}
+          // owr-s3-14 (BASE look B-25; prototype org.js:124 unitBand chips, v2.css:78 `.flag`): the flags as outlined band chips in the
+          // design's tones — takes orders violet (`flag t-violet`), closed slate (`flag t-slate`)
+          flags={
+            unit.takesOrders || unit.closed ? (
+              <>
+                {unit.takesOrders ? (
+                  <Tag tone="neutral" className={flagClassOf('violet')}>
+                    <Flag size={12} aria-hidden /> {t('unit.takesOrders')}
+                  </Tag>
+                ) : null}
+                {unit.closed ? (
+                  <Tag tone="neutral" className={chipClassOf('neutral')}>
+                    <Lock size={12} aria-hidden /> {t('unit.closed')}
+                  </Tag>
+                ) : null}
+              </>
+            ) : null
           }
           actions={
             model.manage && !unit.closed && record ? (

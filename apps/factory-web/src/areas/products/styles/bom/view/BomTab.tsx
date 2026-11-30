@@ -24,9 +24,11 @@ import { LockLine } from '../../record/view/LockLine'
 import { DepthDialogs } from '../depth/view/DepthDialogs'
 import { LeatherGrades } from '../depth/view/LeatherGrades'
 import { MaterialTable } from './MaterialTable'
+import { rich } from '../../cost/now/view/rich' // owr-s4-15b (look W80): the ONE `**…**` rule for a bold word in a sentence
 import { SizesGrid } from '../depth/view/SizesGrid'
 import { TreeSection } from '../depth/view/TreeSection'
 import '../depth/bom-depth.css'
+import { isProtective, lacksLeather } from '@nexus/factory-domain/product/sheet/paper'
 
 const VIEWS: BomViewMode[] = ['lines', 'sizes', 'colours', 'tree']
 
@@ -117,8 +119,10 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
   // owb-pd5 (steps 5.1, 5.2): the facts of each line (section, who brings it, wait, main), one piece's cost (cost grain only), the CE re-check.
   const facts = lineFactsOf(bom, structure, ready(depth.depth))
   const costs = costsOf(model.cost.status === 'ready' ? model.cost.value : null, model.grains)
-  // owr-s4-14b (look SP-7, ONE truth): the head names the leathers the Main material card presses — never another line's leather.
-  const top = topLineOf(facts, costs?.piece ?? null, chosenLeatherNamesOf(model.leathers?.status === 'ready' ? model.leathers.value : null, bom.lines))
+  // owr-s4-14b (look SP-7, ONE truth) → owr-s4-15b (look round 3 SP-7 / W80): the head names the product's main material by the ONE rule
+  // the release gate counts (the leathers read's `mainMaterial`, factory-domain sheet/paper mainMaterialNamesOf) — only for a protective
+  // product, as the design's head (mat.js:47 `prot ? …`).
+  const top = topLineOf(facts, costs?.piece ?? null, isProtective(style) ? chosenLeatherNamesOf(model.leathers?.status === 'ready' ? model.leathers.value : null) : null)
   const ce = revision.status === 'DRAFT' ? ceRecheckOf(bom, facts, model.releasedBom?.status === 'ready' ? model.releasedBom.value : null) : null
   // owb-pd-lm15: Each size up only for a product made in sizes (the prototype's `sized`, mat.js:37 `!p.mtm && sizes > 1`). owr-s4-14b
   // (look SP-8): "made to measure" is a product with NO size range (the sheet's rule, factory-domain sheet/paper `madeToMeasure`); a
@@ -231,7 +235,7 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
       )}
 
       <div className="fw-pt-pairs">
-        <MainSection bom={bom} facts={facts} editable={editable} draft={revision.status === 'DRAFT'} model={model} actions={actions} />
+        <MainSection style={style} bom={bom} facts={facts} editable={editable} draft={revision.status === 'DRAFT'} model={model} actions={actions} />
         <BeforeSection facts={facts} />
       </div>
 
@@ -241,7 +245,8 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
         tone="slate"
         count={bom.lines.length || null}
         title={td('mat.list.titlePlain')}
-        answer={t('bom.intro', { revision: bom.revision.revision })}
+        // owr-s4-15b (look W80; prototype mat.js:53 the Material list's `sec` has no answer): no extra line under the head ("Every material
+        // of one garment in revision n." was words only — the revision in view says itself in the band and in the lock line).
         info={
           <>
             <p>{td('mat.list.info')}</p>
@@ -259,6 +264,8 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
             </ul>
           </>
         }
+        // owr-s4-15b (look W80): the card-head ⋯ — kept, why: it holds the material list's Export (Excel, CSV, PDF) and Import, an existing
+        // feature with no other door on the tab (prototype mat.js:53 draws no ⋯; nothing would be lost only if they moved, so they stay).
         more={
           <Menu
             label={<MoreHorizontal size={16} aria-hidden />}
@@ -848,7 +855,7 @@ function CeSection({ ce, model, styleId }: { ce: CeRecheck; model: StyleRecordVi
  * "Main material"): the leathers of the materials library as chips, the main line's leather pressed. On a draft a chip makes that
  * leather the main material (a line that has it is marked; a main leather line takes it instead; else the add window, marked main).
  */
-function MainSection({ bom, facts, editable, draft, model, actions }: { bom: BomView; facts: readonly LineFacts[]; editable: boolean; draft: boolean; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+function MainSection({ style, bom, facts, editable, draft, model, actions }: { style: StyleView; bom: BomView; facts: readonly LineFacts[]; editable: boolean; draft: boolean; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const td = useT('products-bom-depth')
   const t = useT('products')
   const locale = useLocale()
@@ -876,13 +883,18 @@ function MainSection({ bom, facts, editable, draft, model, actions }: { bom: Bom
   }
   // owr-s4-14b (look SP-7; prototype mat.js:49): "No leather is chosen yet: the product cannot be released." only on a DRAFT — a released
   // revision draws its chosen leathers pressed (read only, `.fw-pd-chips` keeps a pressed disabled chip clear) and no such line.
-  const answer = main && !mainIsLeather ? td('mat.main.answer', { code: main.code, name: main.name }) : draft && pressed.length === 0 && read?.status === 'ready' ? td('mat.main.noLeather') : undefined
+  // owr-s4-15b (look round 3 SP-7 a: the band said "Ready for release" while this card said no leather): the card reads the SAME answer as
+  // the release gate — factory-domain sheet/paper lacksLeather on the leathers read's `mainMaterial` (ONE rule, the gate's NO_LEATHER).
+  const noLeather = draft && view !== null && lacksLeather(style, view.mainMaterial)
+  const answer = main && !mainIsLeather ? td('mat.main.answer', { code: main.code, name: main.name }) : noLeather ? td('mat.main.noLeather') : undefined
   return (
     <Section id="pd-mat-main" icon={<Layers3 />} tone="orange" title={td('mat.main.title')} answer={answer} info={<p>{td('mat.main.info')}</p>}>
       {read?.status === 'loading' ? <PartReading rows={1} height={32} /> : null}
       {read?.status === 'error' ? <Quiet>{td('mat.main.leathersFailed')}</Quiet> : null}
       {chips.length > 0 ? (
-        <span className="fw-pd-chips" role="group" aria-label={td('mat.main.chips')}>
+        // owr-s4-15b (look SP-7 b; prototype mat.js:49 `<div class="mfield"><div class="chips">` + v2.css:854 `.mfield .pchip{height:34px}`):
+        // the leather chips 34 px (a phone 44 px), product.css `.fw-pd-mainchips`.
+        <span className="fw-pd-chips fw-pd-mainchips" role="group" aria-label={td('mat.main.chips')}>
           {chips.map((chip) => {
             const on = pressed.includes(chip.itemId)
             const isMain = mainIsLeather && mainLine?.item.id === chip.itemId
@@ -907,7 +919,9 @@ function BeforeSection({ facts }: { facts: readonly LineFacts[] }) {
   const sent = customerSent(facts)
   return (
     // owr-s4-11 (look W80; prototype mat.js:50): "Order first: <material>. It takes n days." — the material's name, as the design.
-    <Section id="pd-mat-before" icon={<Clock />} tone="yellow" title={td('mat.before.title')} answer={waits[0] ? td('mat.before.answer', { name: waits[0].name, count: waits[0].wait ?? 0 }) : td('mat.before.noWaits')} info={<p>{td('mat.before.info')}</p>}>
+    // owr-s4-15b (look W80; prototype mat.js:50 `Order first: <b>${esc(slow[0].m)}</b>.`): the name bold — `**{name}**` in the words, drawn
+    // by the ONE `**…**` rule (cost/now/view/rich).
+    <Section id="pd-mat-before" icon={<Clock />} tone="yellow" title={td('mat.before.title')} answer={waits[0] ? rich(td('mat.before.answer', { name: waits[0].name, count: waits[0].wait ?? 0 })) : td('mat.before.noWaits')} info={<p>{td('mat.before.info')}</p>}>
       {waits.length > 0 ? (
         <ol className="fw-pd-mat-rows">
           {waits.map((line) => (
@@ -969,7 +983,8 @@ function NeedTable({ rows }: { rows: readonly NeedRow[] }) {
 function OrderNeedSection({ bom, facts, costs }: { bom: BomView; facts: readonly LineFacts[]; costs: ReturnType<typeof costsOf> }) {
   const td = useT('products-bom-depth')
   const locale = useLocale()
-  const [piecesText, setPiecesText] = useState('10')
+  // owr-s4-15b (look W80; prototype mat.js:32 `needState = (p) => ({ n:1, size:baseOf(p), … })`): it starts at ONE piece in the base size.
+  const [piecesText, setPiecesText] = useState('1')
   const [size, setSize] = useState<string>(bom.style.baseSize ?? bom.sizes[0]?.code ?? '')
   const pieces = piecesOf(piecesText)
   const rows = pieces === null ? [] : orderNeedOf(bom, facts, size || null, pieces)

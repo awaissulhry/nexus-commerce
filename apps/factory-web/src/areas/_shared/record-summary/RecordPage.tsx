@@ -10,12 +10,11 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { printHref } from '../../../shell/print/print-model'
 import { OfficeRecordThread } from '../record-thread/OfficeRecordThread'
 // ---- B-TH-272: the generic record page (PL5) — a summary and the full-page thread replace the six inner panels ----
-// B-TH-280: moved here from the old record-panels folder (it is an office page); the print view prints the thread with ThreadPrint.
+// B-TH-280: moved here from the old record-panels folder (it is an office page). owr-b-21: no print view, so no thread for paper any more.
 import { readPartyFacts, readRecordSummary, type RecordSummary } from './api'
 import { namesRecord, openerOf, parentHrefOf, partyRoleOf, recordLabelOf, recordName, summaryStateOf, type SummaryState } from './model'
 import { GenericRecordView } from './view/GenericRecordView'
 import { useLiveChanges } from '../../../record-panels/live'
-import { ThreadPrint } from '../record-thread/ThreadPrint'
 // ---- end B-TH-272
 
 /**
@@ -123,7 +122,6 @@ function GenericRecord({ type, id }: { type: string; id: string }) {
       printHref={printHref(pathname, search?.toString() ?? '')}
     />
   ) : null
-  const printThread = ready ? <ThreadPrint record={threadRecord} title={name} party={party ? { id: party.id, name: party.name } : null} {...(party ? { partyRole: party.role } : {})} /> : null
 
   return (
     <GenericRecordView
@@ -135,7 +133,6 @@ function GenericRecord({ type, id }: { type: string; id: string }) {
         },
       }}
       thread={thread}
-      printThread={printThread}
     />
   )
 }

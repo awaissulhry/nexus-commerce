@@ -19,7 +19,7 @@ import { designScreen as recallScreen } from './register/depth/fixtures'
 /**
  * owr-b-6b (plan § 3 D12; brief owr-b-6 § 4 rows 23–30, § 1 R1–R11, § 6) — the record bands of Compliance on the design band (prototype
  * js/ui.js:164-168 bandHTML): ‹ back · title · ref · ONE pill · the chips (each the design's outlined flag, band-chip.ts) · ONE main · ONE
- * ⋯ after it (the page's lines, the shell's Print INSIDE it, the frame's ONE Keyboard line last). No Live word, no picture, no People, no
+ * ⋯ after it (the page's lines only — owr-b-21: no Print, no Keyboard line; no lines, no ⋯). No Live word, no picture, no People, no
  * Chat of its own; a page with a thread names its record (with the office chat panel its band draws no Chat). The declaration, the label
  * and the recall moved off the quality frame onto the shared one (pattern M; the recall keeps its Builder as the body).
  */
@@ -53,10 +53,10 @@ vi.mock('@nexus/ui/components', async (original) => {
     )
   return { ...actual, Menu }
 })
-// A record page's Print (the shell's print view) is a line of the band's ⋯: every record frame here reads a slot with Print.
+// owr-b-21 (pin moved): every record frame here reads the office shell's slot as it is now — no Print in it.
 vi.mock('../../shell/office/band-slot', async (original) => {
   const actual = await original<typeof import('../../shell/office/band-slot')>()
-  const slot = { element: null, print: { href: '/w/DEMO/compliance/x?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
+  const slot = { element: null, claim: () => () => undefined }
   return { ...actual, useBandSlot: () => slot }
 })
 
@@ -104,7 +104,7 @@ const TYPE_OF: Readonly<Record<string, string>> = { 'technical file': 'Technical
 
 describe('owr-b-6b — every Compliance record band keeps the design band rule', () => {
   for (const page of PAGES) {
-    it(`${page.name}: design band, ONE pill, ONE main, ONE ⋯ after it ending Print · Keyboard, flags only, no Live`, () => {
+    it(`${page.name}: design band, ONE pill, ONE main, at most ONE ⋯ after it (no Print, no Keyboard line), flags only, no Live`, () => {
       expect(brokenRulesOf(draw(page.screen, page.ready).html), page.name).toEqual([])
     })
 
@@ -232,11 +232,12 @@ describe('owr-b-6b — the parts of each Compliance band (R2–R7, R10)', () => 
     expect(source('./labels/view-model.ts')).not.toMatch(/\| \{ kind: 'shortcuts' \}/)
   })
 
-  it("recall: ‹ the entry's Actions · number · \"kind · style\" · ONE status pill · Start recall / Close… · ⋯ Print · Keyboard; the Builder stays the body", () => {
+  it("recall: ‹ the entry's Actions · number · \"kind · style\" · ONE status pill · Start recall / Close… · no ⋯ (owr-b-21); the Builder stays the body", () => {
     const active = draw(screenOf(recallScreen), 'active')
     const band = bandOf(active.html)
     expect(typeof active.band.ref).toBe('string')
-    expect(linesOf(band)).toEqual(['print', 'keys'])
+    expect(linesOf(band)).toEqual([]) // owr-b-21 (pin moved): its ⋯ held only Print · Keyboard, so it has none
+    expect(band).not.toContain('aria-haspopup="menu"')
     expect(active.band.moreLabel).toBe(CATALOGUE.en.quality!['record.more'])
     expect(fromBand(active.html)).toContain('nds-builder')
     const draft = bandOf(draw(screenOf(recallScreen), 'draft').html)

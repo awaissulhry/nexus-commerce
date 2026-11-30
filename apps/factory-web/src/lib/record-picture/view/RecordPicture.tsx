@@ -33,6 +33,14 @@ export interface RecordPictureProps {
   readonly held?: { readonly url: string; readonly expiresAt: string } | null
   /** Opens the picture large (the viewer); none: the picture is shown, not a button. */
   readonly onOpen?: () => void
+  /**
+   * owr-b-21 (research owr-b-print § 4 item 8): the button's own name and tooltip, for a host whose button does something else than
+   * "show it large" — the order band's picture opens "The picture of the order" (prototype oplus.js:57: "The picture of the order: change
+   * it" / "Change the picture of the order"). The host passes its words. Absent: today's name and tooltip, byte for byte. Only the picture
+   * that is a button (`onOpen`) reads them; a missing file still says so in the tooltip first.
+   */
+  readonly label?: string
+  readonly title?: string
 }
 
 /**
@@ -50,7 +58,7 @@ export function RecordPicture(props: RecordPictureProps) {
   )
 }
 
-function Picture({ source, recordId, number, picture: own, styleCount: count, size, fallback, read, demo, held, onOpen }: RecordPictureProps) {
+function Picture({ source, recordId, number, picture: own, styleCount: count, size, fallback, read, demo, held, onOpen, label, title }: RecordPictureProps) {
   const t = useT(RECORD_PICTURE_NS)
   const { picture, styleCount, src } = useRecordPicture({ source, recordId, picture: own, styleCount: count, read, demo, held })
   const [broken, setBroken] = useState(false)
@@ -72,7 +80,7 @@ function Picture({ source, recordId, number, picture: own, styleCount: count, si
     // F-OO-121 (order overview §2.2): a file that does not answer says so in its title ("The picture file is missing"), on every page.
     const missing = broken ? t('broken') : undefined
     return onOpen ? (
-      <button type="button" className={className} onClick={onOpen} aria-label={name} title={missing ?? name} aria-busy={src === undefined || undefined} data-picture="">
+      <button type="button" className={className} onClick={onOpen} aria-label={label ?? name} title={missing ?? title ?? name} aria-busy={src === undefined || undefined} data-picture="">
         {body}
       </button>
     ) : (

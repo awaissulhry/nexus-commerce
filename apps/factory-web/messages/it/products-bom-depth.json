@@ -345,8 +345,8 @@
     },
     "before": {
       "title": "Prima che parta il lavoro",
-      "answer_one": "Ordina prima: {name}. Ci mette {count} giorno.",
-      "answer_other": "Ordina prima: {name}. Ci mette {count} giorni.",
+      "answer_one": "Ordina prima: **{name}**. Ci mette {count} giorno.",
+      "answer_other": "Ordina prima: **{name}**. Ci mette {count} giorni.",
       "noWaits": "Non si conosce ancora nessuna attesa per i materiali che la fabbrica compra.",
       "info": "I tre materiali che arrivano più tardi (l'attesa del materiale, se no quella del fornitore) e quello che manda il cliente.",
       "days_one": "{count} giorno",

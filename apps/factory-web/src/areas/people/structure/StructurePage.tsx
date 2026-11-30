@@ -47,6 +47,7 @@ import {
   isAsk,
   keepMerge,
   leaderChanged,
+  leftRowOf,
   mergeBodyOf,
   mergeCandidatesOf,
   mergeDraftOf,
@@ -60,6 +61,7 @@ import {
   openOrdersOf,
   personBodyOf,
   personDraftOf,
+  personFlagsOf,
   personHeldOf,
   pickColour,
   pickIcon,
@@ -615,7 +617,12 @@ function StructureContainer() {
   }
 
   if (terms.person) {
-    const row = tree ? ([...tree.order.flatMap((node) => node.here), ...tree.loose].find((each) => each.employeeId === terms.person) ?? null) : null
+    // owr-s3-14 (BASE look B-25; prototype office.js:117, personBand `left`): a person who left is not in the structure's read (ACTIVE
+    // people only); the profile opens from the person's own read, with the "left" flag and no act (moves and edits are for the factory's people).
+    const personFacts = facts.value?.id === terms.person ? facts.value : null
+    const left = personFlagsOf(personFacts, false).left
+    const inTree = tree ? ([...tree.order.flatMap((node) => node.here), ...tree.loose].find((each) => each.employeeId === terms.person) ?? null) : null
+    const row = inTree ?? (left && personFacts ? leftRowOf(personFacts) : null)
     const home = row?.unitId ? (tree?.byId.get(row.unitId)?.unit ?? null) : null
     return (
       <>
@@ -629,16 +636,16 @@ function StructureContainer() {
             row,
             line: home && tree ? [home, ...chainOf(tree, home.id)] : [],
             boss: row && tree ? bossOf(tree, row) : null,
-            facts: facts.value,
+            facts: personFacts,
             factsProblem: facts.problem,
             phone: rights.phone,
             history,
-            edit: rights.editPerson,
-            move: peopleRight,
+            edit: rights.editPerson && !left,
+            move: peopleRight && !left,
             notice,
             canWorkIn: skillsRight ? skills : undefined,
-            lend: Boolean(row && home?.takesOrders && !row.isLeader && session.permissions.includes(LOANS_RIGHT)),
-            takeOut: Boolean(row) && session.permissions.includes(LEAVERS_RIGHT),
+            lend: Boolean(row && home?.takesOrders && !row.isLeader && !left && session.permissions.includes(LOANS_RIGHT)),
+            takeOut: Boolean(row) && !left && session.permissions.includes(LEAVERS_RIGHT),
             ownFacts: ownRows ?? [],
           }}
           actions={{
