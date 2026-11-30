@@ -167,7 +167,7 @@ describe('owr-b-22b — the band diet (brief owr-b-22 B1–B6): ONE pill + at mo
     expect(body).toContain('Priority')
     expect(body).toContain('Source')
     const confirmed = jobScreen.cases.find((item) => item.id === 'lead-confirmed')!
-    const model = confirmed.model as { record: Record<string, unknown> }
+    const model = confirmed.model as unknown as { record: Record<string, unknown> }
     const onProblem = { id: 'lead-confirmed-problem', model: { ...model, record: { ...model.record, tab: 'problem' } } }
     const html = draw({ view: jobScreen.view, cases: [onProblem] }, 'lead-confirmed-problem').html
     expect(textOf(chipsOf(bandOf(html)))).not.toContain('Confirmed it works')
