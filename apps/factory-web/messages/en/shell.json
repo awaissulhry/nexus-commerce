@@ -243,7 +243,6 @@
       "inbound": "Inbound",
       "receipts": "Receipts",
       "outbound": "Outbound",
-      "shippingGroup": "Shipping",
       "shipments": "Shipments",
       "settings": "Settings",
       "shipping": "Carriers & shipping",
@@ -259,7 +258,11 @@
       "reportsGroup": "Reports",
       "reports": "Warehouse reports",
       "transfers": "Transfers",
-      "rules": "Warehouse rules",
+      "rules": "Warehouse rules"
+    },
+    "shipping": {
+      "area": "Shipping",
+      "main": "Main",
       "readyToShip": "Ready to ship",
       "ourWarehouses": "Our warehouses"
     },

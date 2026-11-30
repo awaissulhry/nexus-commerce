@@ -68,6 +68,12 @@ describe('the phone bar: Today · Orders · Baskets · Shipping, four fixed page
     expect(places.map((place) => place.id)).toEqual(ownerNav.areas.map((area) => area.id).filter((id) => !holding.has(id)))
     expect(places.length).toBeGreaterThan(0)
     for (const place of places) expect(place.href.startsWith('/'), place.id).toBe(true)
+    // owr-b-9 (O14): the Shipping tab's page (its address kept) is the design's Shipping area's: Shipping holds the tab, Warehouse (the
+    // stock pages) is a person-menu row; the Design area (the Owner holds the desk's right) is one too.
+    expect(findAreaNavPlace(ownerNav, '/warehouse/ready-to-ship')?.area.id).toBe('shipping')
+    expect(findAreaNavPlace(ownerNav, '/warehouse/our-warehouses')?.area.id).toBe('shipping')
+    expect(places.map((place) => place.id)).toEqual(expect.arrayContaining(['design', 'warehouse']))
+    expect(places.map((place) => place.id)).not.toContain('shipping')
     // A person who opens only Today: no place rows (Home's other pages are under Today's heading button).
     expect(phoneBarOf(navOf(['home.view'])).places).toEqual([])
   })

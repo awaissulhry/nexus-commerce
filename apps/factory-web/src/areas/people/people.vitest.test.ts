@@ -78,9 +78,10 @@ describe('people: the area and who may do what', () => {
     expect((people.sections ?? []).flatMap((section) => section.items.map((item) => item.href))).toEqual(rows)
   })
 
-  it('People sits after Finance and before Warehouse (pick E); HR and the production manager see Employees, a lead-only role does not; sales sees People for the Factory structure only (owb-b7)', () => {
+  it('People sits after Finance and before the design\'s Shipping (pick E, owr-b-9); HR and the production manager see Employees, a lead-only role does not; sales sees People for the Factory structure only (owb-b7)', () => {
     const rail = OFFICE_NAV.areas.map((area) => area.id)
-    expect(rail.slice(rail.indexOf('finance'), rail.indexOf('finance') + 3)).toEqual(['finance', 'people', 'warehouse'])
+    // owr-b-9 (O14): the design's Shipping area follows People (was Warehouse, with owr-b-2's Shipping heading).
+    expect(rail.slice(rail.indexOf('finance'), rail.indexOf('finance') + 3)).toEqual(['finance', 'people', 'shipping'])
     const sees = (key: string) => officeNavFor(permissionCheck(template(key))).areas.some((area) => area.id === 'people')
     expect(sees('admin')).toBe(true)
     expect(sees('production_manager')).toBe(true)

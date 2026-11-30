@@ -243,7 +243,6 @@
       "inbound": "In entrata",
       "receipts": "Ricevimenti",
       "outbound": "In uscita",
-      "shippingGroup": "Spedizione",
       "shipments": "Spedizioni",
       "settings": "Impostazioni",
       "shipping": "Corrieri e spedizioni",
@@ -259,7 +258,11 @@
       "reportsGroup": "Report",
       "reports": "Report magazzino",
       "transfers": "Trasferimenti",
-      "rules": "Regole di magazzino",
+      "rules": "Regole di magazzino"
+    },
+    "shipping": {
+      "area": "Spedizioni",
+      "main": "Principali",
       "readyToShip": "Pronto da spedire",
       "ourWarehouses": "I nostri magazzini"
     },

@@ -5,9 +5,10 @@
  * groups, pages, words, floor tiles and modes); held here so the navigation test (navigation-map.vitest.test.ts) can walk
  * it. A later wave that ships a page adds it here from the tree, with its address.
  *
- *  - OFFICE: the rail areas (the tree's `order`; owr-b-2, the Owner's pick E: the order workflow design's seven first — Today 1,
- *    Sales 2, Products 3, Production 4, Finance 5, People 6, Warehouse 7 with its Shipping heading — then Planning 8, Purchasing
- *    9, Quality 10, Compliance 11, Plant 12 right above Admin 13; owr-b-9 (O13): + the design's Design 0 on top), their groups
+ *  - OFFICE: the rail areas (the tree's `order`; owr-b-2, the Owner's pick E, and owr-b-9 (O13, O14; the Owner 2026-11-30 "follow
+ *    the design"): the order workflow design's areas first, in its order and words — Design 0 (the designer's and the Owner's),
+ *    Today 1, Sales 2, Products 3, Production 4, Finance 5, People 6, Shipping 7 — then Warehouse 8 (the stock pages), Planning 9,
+ *    Purchasing 10, Quality 11, Compliance 12, Plant 13 right above Admin 14), their groups
  *    and pages. `href` is the page's built address; `early` and `deferred` name a page the build ships outside its tree
  *    wave and why. owb- (order workflow, base settle 7): the lane's new office pages are declared here with wave `owb`,
  *    `href: null` and `deferred` naming the session that builds each; that session's land sets the address (one line) and
@@ -366,10 +367,29 @@ export const OFFICE: readonly TreeArea[] = [
       { label: 'Settings', labelIt: 'Impostazioni', hideLabel: false, pages: [{ id: 'people.settings', title: 'People settings', titleIt: 'Impostazioni persone', wave: 'W2b', href: '/people/settings' }] },
     ],
   },
+  // owr-b-9 (O14; the Owner, 2026-11-30: "follow the design"; prototype ui.js OFFICE_NAV): the order workflow design's Shipping area in its
+  // place, 7th — after People, before Warehouse — with its two pages in its order and words (their addresses stay /warehouse/…).
+  {
+    id: 'shipping',
+    order: 7,
+    title: 'Shipping',
+    titleIt: 'Spedizioni',
+    groups: [
+      {
+        label: 'Main',
+        labelIt: 'Principali',
+        hideLabel: true,
+        pages: [
+          { id: 'shipping.readyToShip', title: 'Ready to ship', titleIt: 'Pronto da spedire', wave: 'owb', href: '/warehouse/ready-to-ship' },
+          { id: 'shipping.ourWarehouses', title: 'Our warehouses', titleIt: 'I nostri magazzini', wave: 'owb', href: '/warehouse/our-warehouses' },
+        ],
+      },
+    ],
+  },
   {
     id: 'warehouse',
-    // owr-b-2 (the Owner's pick E): the design's seven first; was 6.
-    order: 7,
+    // owr-b-2 (the Owner's pick E): the design's seven first; was 6, then 7. owr-b-9 (O14): 8, right after the design's Shipping area.
+    order: 8,
     title: 'Warehouse',
     titleIt: 'Magazzino',
     groups: [
@@ -384,17 +404,7 @@ export const OFFICE: readonly TreeArea[] = [
           { id: 'warehouse.moves', title: 'Movements', titleIt: 'Movimenti', wave: 'W1', href: '/warehouse/moves' },
         ],
       },
-      // owr-b-2 (the Owner's pick E; PL-review § 2): the order workflow design's Shipping area as a heading of Warehouse, after Main
-      // (Main's label is hidden), with its two pages in the design's order; Warehouse keeps the rest.
-      {
-        label: 'Shipping',
-        labelIt: 'Spedizione',
-        hideLabel: false,
-        pages: [
-          { id: 'warehouse.readyToShip', title: 'Ready to ship', titleIt: 'Pronto da spedire', wave: 'owb', href: '/warehouse/ready-to-ship' },
-          { id: 'warehouse.ourWarehouses', title: 'Our warehouses', titleIt: 'I nostri magazzini', wave: 'owb', href: '/warehouse/our-warehouses' },
-        ],
-      },
+      // owr-b-9 (O14): owr-b-2's Shipping heading is gone — Ready to ship and Our warehouses are the design's Shipping area (above).
       {
         label: 'Inbound',
         labelIt: 'In entrata',
@@ -417,7 +427,7 @@ export const OFFICE: readonly TreeArea[] = [
         label: 'Outbound',
         labelIt: 'In uscita',
         hideLabel: false,
-        // owr-b-2: Ready to ship and Our warehouses moved up under the Shipping heading.
+        // owr-b-9: Ready to ship and Our warehouses are the Shipping area's; Outbound keeps Shipments.
         pages: [{ id: 'warehouse.shipments', title: 'Shipments', titleIt: 'Spedizioni', wave: 'W1', href: '/warehouse/shipments' }],
       },
       // W2b: B-W2b-356 Warehouse reports (SCR-257). The tree's Reports group, after Outbound and before Settings.
@@ -437,8 +447,8 @@ export const OFFICE: readonly TreeArea[] = [
   },
   {
     id: 'planning',
-    // owr-b-2 (the Owner's pick E): the design's seven first; was 4.
-    order: 8,
+    // owr-b-9 (O14): +1 for the design's Shipping area (7). owr-b-2 (the Owner's pick E): the design's seven first; was 4.
+    order: 9,
     title: 'Planning',
     titleIt: 'Pianificazione',
     groups: [
@@ -492,8 +502,8 @@ export const OFFICE: readonly TreeArea[] = [
   },
   {
     id: 'purchasing',
-    // owr-b-2 (the Owner's pick E): the design's seven first; was 5.
-    order: 9,
+    // owr-b-9 (O14): +1 for the design's Shipping area (7). owr-b-2 (the Owner's pick E): the design's seven first; was 5.
+    order: 10,
     title: 'Purchasing',
     titleIt: 'Acquisti',
     groups: [
@@ -533,8 +543,8 @@ export const OFFICE: readonly TreeArea[] = [
   },
   {
     id: 'quality',
-    // owr-b-2 (the Owner's pick E): the design's seven first; was 8.
-    order: 10,
+    // owr-b-9 (O14): +1 for the design's Shipping area (7). owr-b-2 (the Owner's pick E): the design's seven first; was 8.
+    order: 11,
     title: 'Quality',
     titleIt: 'Qualità',
     groups: [
@@ -579,8 +589,8 @@ export const OFFICE: readonly TreeArea[] = [
   },
   {
     id: 'compliance',
-    // owr-b-2 (the Owner's pick E): the design's seven first; was 9.
-    order: 11,
+    // owr-b-9 (O14): +1 for the design's Shipping area (7). owr-b-2 (the Owner's pick E): the design's seven first; was 9.
+    order: 12,
     title: 'Compliance',
     titleIt: 'Conformità',
     groups: [
@@ -623,7 +633,8 @@ export const OFFICE: readonly TreeArea[] = [
   // (SCR-149), Machines & tools (SCR-150). Preventive checks, spare parts, downtime and Health & safety join later.
   {
     id: 'plant',
-    order: 12,
+    // owr-b-9 (O14): was 12 (the design's Shipping area, 7, comes before Warehouse); still right above Admin.
+    order: 13,
     title: 'Plant',
     titleIt: 'Stabilimento',
     groups: [
@@ -678,7 +689,8 @@ export const OFFICE: readonly TreeArea[] = [
   },
   {
     id: 'admin',
-    order: 13,
+    // owr-b-9 (O14): was 13; still last.
+    order: 14,
     title: 'Admin',
     titleIt: 'Sistema',
     groups: [
