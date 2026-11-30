@@ -638,3 +638,16 @@ describe('owr-s3-10b: New unit — the kind choice, the solid colours, "Group", 
     expect(source('./StructurePage.tsx')).toContain("customers, factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null, held: unitHeld")
   })
 })
+
+describe('owr-s3-10c (re-shoot of R-77, R-78a, W2-8, W2-9b, R-78b/c)', () => {
+  const css = source('./structure.css')
+  it('the page head line keeps its link on the line (the DS dense head\'s 50 % cap lifted for it)', () => {
+    expect(css).toMatch(/\.nds-detailhdr\.fw-fs-pband \.nds-detailhdr-meta:has\(> \.fw-fs-pband-meta > \.fw-fs-pband-link\) \{\s*max-width: none;/)
+  })
+  it('a ready-made choice keeps its tile left of both lines; the day fields are 40 high; the picture beside the name is 72', () => {
+    expect(css).toMatch(/\.fw-fs-choice \{\s*display: flex;\s*flex-wrap: nowrap;/)
+    expect(css).toMatch(/\.nds-datefield\.fw-fs-date > \.nds-listbox-btn \{\s*min-height: 40px;/)
+    expect(source('./view/StructureWindows.tsx').match(/<DateField className="fw-fs-date" /g)).toHaveLength(4)
+    expect(css).toMatch(/\.fw-fs-bigface \.fw-ppic\.is-lg,\s*\.fw-fs-who > \.fw-ppic\.is-lg \{\s*width: 72px;/)
+  })
+})
