@@ -71,3 +71,26 @@ body {
   --nds-pill-success-fg: var(--nds-success-text);
   --nds-pill-success-bg: var(--nds-success-soft);
 }
+
+/* owr-b-17 (17.1, look BASE B-26; S4 TP-19 + SP-1): THE PRESSED CHIP as the design draws it — a pale fill and a NAVY RING, the words in the
+   text colour — in light AND dark, in the office (prototype css/v2.css:697 `.pchip[aria-pressed="true"]{background:var(--nds-primary-soft);
+   border-color:var(--nds-primary)}` over v2.css:696 `.pchip{…border:1px solid var(--nds-border);…color:var(--nds-text)}`; the list's
+   filter chips v2.css:693 `.fk[aria-pressed="true"]` the same three; light base.css:7 + :9 = #1c2530 · #134da3 · #e7f0fd, dark base.css:30
+   + :32 = #e7ebf1 · #98bbf0 · #1c2f4d). The DS FilterChip, pressed, reads `--nds-fchip-on-bg / -border / -fg` (packages/ui
+   primitives.css:1129-1133; a folded toolbar filter that is on reads the same three, components.css:3253-3257) = the DS's tonal trio:
+   light blue-50 / blue-200 / blue-900 (tokens.css:154-159), dark primary-soft / border-strong / text (tokens.css:506-511) — a ring of
+   1.22:1 (light) and 1.65:1 (dark) against its fill, so in dark the pressed Reader pill could not be told from the others. The DS's own
+   tokens hold the design's exact values (`--nds-primary-soft` = blue-100 #e7f0fd, `--nds-primary` = blue-800 #134da3, `--nds-text` =
+   grey-900 #1c2530; dark #1c2f4d, #98bbf0, #e7ebf1 — tokens.css:80/:99/:102, :514/:525/:527), so the three variables point there.
+   CONTRAST (WCAG 1.4.11, non-text ≥ 3:1): the ring against the fill 6.98:1 light, 6.85:1 dark; against the page's surface 8.02:1 / 7.76:1;
+   the words on the fill 13.47:1 / 11.23:1.
+   WHERE: on the chip itself (as owr-b-13's success pill above): the values resolve on the chip, so a `.dark` window or menu gives its dark
+   trio, and nothing else that reads the DS's tonal roles changes. The scope is the OFFICE only: the portal keeps its own pressed chip,
+   which already draws the design's ring in the portal's teal (portal/shell/portal-shell.css:40-52, owr-b-11 11.3; the design's portal
+   chip is the same `.pchip` rule under `.brand`, base.css:52-53); the floor keeps its own kit (no floor page draws `.fw-office`). Only the
+   three variables: the DS rule keeps drawing the chip. DS tokens only, no raw colour; packages/ui untouched. */
+:where(:root:has(.fw-office)) :is(.nds-fchip, .nds-btn.nds-toolbar-fold-trigger) {
+  --nds-fchip-on-bg: var(--nds-primary-soft);
+  --nds-fchip-on-border: var(--nds-primary);
+  --nds-fchip-on-fg: var(--nds-text);
+}
