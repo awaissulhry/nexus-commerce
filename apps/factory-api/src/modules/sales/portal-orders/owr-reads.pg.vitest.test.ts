@@ -194,6 +194,8 @@ afterAll(async () => {
 
 describe('owr-s2-1 the portal sheet\'s new facts', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('P8: a Draft with a released product draws its route, every department TO_COME; a Draft with no product: null', async () => {
+    // owr-s2-21 (pin moved): the departments are read from the share level PROGRESS on (a new PortalSettings row starts at STATUS: none).
+    await admin(`UPDATE "PortalSettings" SET "productionLevel" = 'PROGRESS'::"ProductionShareLevel", version = version + 1 WHERE "partyId" = $1`, [P1])
     const sheet = await ok(browsers.buyer, 'GET', '/portal/sales-orders/sheet?chip=ALL&drafts=true')
     const routed = sheet.items.find((row: Json) => row.id === A.routed)
     const plain = sheet.items.find((row: Json) => row.id === A.plain)
