@@ -25,6 +25,9 @@
  *   prices.agreedTag?  false            owr-s2-27b: no "agreed" tag (a read that cannot tell agreed from typed by hand).
  *   groups?     LinesGroup[]        owr-s2-27b: one card per group (the order page's kind + material); the component's `card(group,
  *                                   lines)` draws each card; the new line goes in the last; no foot (the host draws "Add a line").
+ *   confirmedFields? true            owr-s2-31 (the portal's order page only, opt-in): on a confirmed order that asks, Sizes is a field
+ *                                   (`onAsk(row, 'sizes', words)`), Material its select (an ask), Your price the "€" field (`onPrice`, saved
+ *                                   by the host at once); `askedSizes` / `askedMaterials` keep the asked ones in orange. Absent: as before.
  * actions (`OrderLinesActions`, every one optional): onModel(rowId | null, ModelChoice) · onMaterial(rowId, value) · onAddMaterial ·
  *   onSizes(rowId) · onPieces(rowId, count | null) · onOwnValue(rowId, columnId, value, version | null) · onPrice(rowId, text) ·
  *   onCopy · onTakeOut · onPutBack(lineId) · onAdd · onDropPending · onColumns · onRefused(rowId, words) · onAsk(rowId, field, value).

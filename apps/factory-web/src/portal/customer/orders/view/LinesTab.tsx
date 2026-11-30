@@ -1,8 +1,11 @@
 'use client'
 
+import { useState } from 'react'
 import { BarChart3, Columns3, Info, List, Shirt, Tag } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { OrderLinesTable, ownColumnsOfRecord } from '../../../../lib/order-lines'
+import { sizesFromText } from '../../../../lib/orders-sheet/rows' // owr-s2-31: the ONE reading of a typed size run (both doors)
+import { ownPriceOf } from '../../neworder/model' // owr-s2-31: the ONE reading of a typed own price
 import type { OrderRecord } from '../api'
 import { shownLinesOf } from '../model'
 import { linesModeOf, NO_ASKS, orderLinePricesOf, orderLineRowsOf } from '../order-lines'
@@ -21,15 +24,34 @@ import './overview/look.css' // owb-po-lm3
  * material or "Material: not decided", its pieces) holding A's table for those lines; then Charges and Totals side by side. After Confirm typing a line's pieces
  * makes an ASK (nothing changes before the factory answers): the save bar says how many wait, with Undo · Discard · Review and ask….
  * Money only for a price holder.
+ * owr-s2-31 (look round 5 M-109; P/rec.js linesTab `cell()`, `totals` kv): on a confirmed order Sizes, Material and Your price are the
+ * design's fields (the ONE table's opt-in `confirmedFields`: the office's order page does not pass it) — a size run typed and another
+ * material picked are asks with the pieces (Review and ask…), the customer's own price is saved at once (her price check); a typed
+ * value that does not read says why under its line. Totals two by two: PIECES | LINES / CHARGES | TOTAL.
  */
 export function LinesTab({ model, record, actions }: { model: OrderRecordViewModel; record: OrderRecord; actions?: OrderRecordActions }) {
   const words = useOrderWords()
   const { t } = words
   const money = record.seesPrices
   const currency = record.order.currency
-  const rows = orderLineRowsOf(record)
+  const rows = orderLineRowsOf(record, model.lineRules ?? null)
   const mode = linesModeOf(record.order.status)
   const asks = model.lineAsks ?? NO_ASKS
+  // owr-s2-31: a typed value that does not read — said under its line until the next good one (line id → words).
+  const [refused, setRefused] = useState<Readonly<Record<string, string>>>({})
+  const refuse = (rowId: string, said: string | null) =>
+    setRefused((current) => {
+      const { [rowId]: _was, ...rest } = current
+      return said === null ? rest : { ...rest, [rowId]: said }
+    })
+  // owr-s2-31 (P/rec.js linesTab `may.yprice`): Your price — the customer's own unit price (her price check); typed by who may give it.
+  const check = model.priceCheck?.state === 'ready' ? model.priceCheck.check : null
+  // The decimal as a person types it ("480", "18.5"), never the read's six places ("480.000000"); the table writes it as money.
+  const typedOf = (unit: string | null): string | null => {
+    const value = unit === null ? Number.NaN : Number(unit)
+    return unit === null ? null : Number.isFinite(value) ? String(value) : unit
+  }
+  const ownPrices = check ? { edit: mode === 'confirmed' && model.priceCheck?.access === 'write' && model.priceCheck.held === null, byLine: Object.fromEntries(check.lines.map((line) => [line.lineId, typedOf(line.row?.unitPrice ?? null)])) } : null
   const asked = asks.order.length
   const columns = ownColumnsOfRecord(record.ownColumns)
   const groups = lineGroupsOf(record.lines, words)
@@ -46,7 +68,7 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
         columns,
         styles: [],
         kinds: [],
-        prices: orderLinePricesOf(record),
+        prices: orderLinePricesOf(record, ownPrices),
         pending: false,
         removed: [],
         // Asking is the band's right too: who may not ask reads the lines, with why.
@@ -58,9 +80,31 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
         layout: 'record',
         stack: 'least', // owr-s2-17 (S1's look round, 974 px): one card a line below the columns' least widths — never cut at the right
         asked: asks.pieces, // owr-s2-12 step 6 (walk 49): the asked pieces stay in their cell, marked orange
+        // owr-s2-31 (look M-109): Sizes, Material and Your price as the design's fields on a confirmed order; the asked ones in orange.
+        confirmedFields: true,
+        askedSizes: asks.sizes ?? {},
+        askedMaterials: Object.fromEntries(Object.entries(asks.materials ?? {}).map(([lineId, material]) => [lineId, material.id])),
+        refusals: refused,
       }}
       actions={{
-        onAsk: (rowId, field, value) => (field === 'pieces' ? actions?.onLineAsk?.(rowId, value) : undefined),
+        onAsk: (rowId, field, value) => {
+          if (field === 'pieces') {
+            refuse(rowId, null)
+            actions?.onLineAsk?.(rowId, value)
+          } else if (field === 'sizes') {
+            // a run that does not read as sizes ("50 × 2 · 52 × 3") is said under its line; nothing is asked
+            const typed = sizesFromText(value)
+            if (value !== '' && (typed === null || typed.length === 0)) return refuse(rowId, t('lines.sizesRefused'))
+            refuse(rowId, null)
+            actions?.onLineSizesAsk?.(rowId, value)
+          } else if (field === 'material') actions?.onLineMaterialAsk?.(rowId, value)
+        },
+        onRefused: (rowId, said) => refuse(rowId, said),
+        onPrice: (rowId, text) => {
+          if ('problem' in ownPriceOf(text)) return refuse(rowId, t('priceCheck.problem'))
+          refuse(rowId, null)
+          actions?.onLinePrice?.(rowId, text)
+        },
         onOwnValue: (rowId, columnId, value, version) => actions?.onOwnValue?.(rowId, columnId, value, version),
         // owr-s2-19 step 2 (P/rec.js:370 "Open the mockup of line N"): the line's own design file (its `mockup.fileId`) in the ONE viewer.
         ...(actions?.onMockupBig
@@ -169,6 +213,7 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
         >
           {money ? (
             <KeyValues
+              two // owr-s2-31 (look M-109; P/rec.js linesTab Totals `kv` in a half-width card): two by two, never three in a row
               rows={[
                 [t('look.totals.pieces'), String(pieces)],
                 [t('look.totals.lines'), words.money(linesTotal, currency)],

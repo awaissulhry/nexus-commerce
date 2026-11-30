@@ -5,7 +5,7 @@ import { useActiveTabInView } from '../../../shell/view/active-tab' // pp-fx7 (r
 import { AlertCircle, WifiOff } from 'lucide-react'
 import { Banner, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
-import type { ApprovalPage, ChangeRequest, OrderRecord, ProgressRead, ShipmentsRead } from '../api'
+import type { ApprovalPage, ChangeRequest, ChangeRules, OrderRecord, ProgressRead, ShipmentsRead } from '../api'
 import type { RecordTab } from '../model'
 import { useOrderWords } from '../words'
 import type { ProductionOrder } from '../../production/api' // F-PR-12a
@@ -157,7 +157,9 @@ export interface OrderRecordViewModel {
   pricesHref?: string | null
   // ---- end F-CP-143
   /** owb-po6.1: the lines' asks typed after Confirm and not sent yet (the save bar); absent: none. */
-  lineAsks?: LineAsks  /** owb-po6.2: the money read (price grain; `hidden`: not built yet or refused — the round-1 cards) and the "I paid" window. */
+  lineAsks?: LineAsks
+  /** owr-s2-31 (look M-109): the change rules' read — a confirmed line's Material choices (the other colourways of its style); null: none. */
+  lineRules?: Pick<ChangeRules, 'lines'> | null  /** owb-po6.2: the money read (price grain; `hidden`: not built yet or refused — the round-1 cards) and the "I paid" window. */
   money?: { state: 'loading' | 'error' | 'ready' | 'hidden'; read: MoneyRead | null }
   noticeWindow?: NoticeWindowModel | null
   /** owb-po6.3 + owr-s2-6 (P7): "Report a complaint or a return…" is drawn (the returns' reading right); absent or false: not drawn. */
@@ -207,6 +209,12 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onChanges?: () => void
   // ---- owb-po6.1: the ONE lines table — an ask typed on a confirmed line, its save bar, an own column's value (at once)
   onLineAsk?: (lineId: string, text: string) => void
+  /** owr-s2-31 (look M-109): a size run typed on a confirmed line (an ask too). */
+  onLineSizesAsk?: (lineId: string, text: string) => void
+  /** owr-s2-31 (look M-109): another material picked on a confirmed line (an ask too): the option's value. */
+  onLineMaterialAsk?: (lineId: string, value: string) => void
+  /** owr-s2-31 (look M-109; P/rec.js linesTab `yprice`): the customer's own price typed on a line — saved at once (her price check). */
+  onLinePrice?: (lineId: string, text: string) => void
   onUndoAsk?: () => void
   onDiscardAsks?: () => void
   onReviewAsks?: () => void
