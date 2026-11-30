@@ -339,4 +339,10 @@ describe('owr-s4-15b — the Route tab\'s table and Who decides as the design', 
     expect(css()).toMatch(/\.fw-rt-who \.nds-kv dd \{[^}]*font-weight: var\(--nds-font-weight-semibold\);/)
     expect(readFileSync(join(HERE, '../view/RouteView.tsx'), 'utf8')).toContain('<div className="fw-rt-who">')
   })
+  // owr-s4-20c (look round 4 SP-9 / W70, phone 390: one fact a row; design prod.js:274 `kv`, v2.css:893 phone `.kv{grid-template-columns:1fr 1fr}`)
+  it('SP-9 / W70 (owr-s4-20c): Who decides — two facts a row on a phone (never one), four where the section is wide', () => {
+    expect(css()).toMatch(/\.fw-rt-who \{\n {2}display: grid;\n {2}grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/)
+    expect(css()).toMatch(/@container sec \(min-width: 900px\) \{\n {2}\.fw-rt-who \{\n {4}grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/)
+    expect(css()).not.toMatch(/\.fw-rt-who \{\n {2}display: grid;\n {2}grid-template-columns: minmax\(0, 1fr\);/)
+  })
 })

@@ -474,7 +474,7 @@ export function rowFactsOf(draft: GiveDraft, read: OrderTeams, board: TeamsBoard
 
 export interface Candidate {
   readonly facts: RowFacts
-  /** The team that worked for this customer most recently and takes new orders: first in the list, marked "Suggested". */
+  /** The team that worked for this customer most recently and takes new orders: first in the list (no mark of its own: the design draws none). */
   readonly suggested: boolean
 }
 

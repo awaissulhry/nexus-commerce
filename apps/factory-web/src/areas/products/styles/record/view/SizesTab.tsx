@@ -120,7 +120,8 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
           <span className="fw-pt-label" id="fw-pd-sizes-l">
             {t('sizes.sizesLabel')}
           </span>
-          <span className="fw-pd-chips" role="group" aria-labelledby="fw-pd-sizes-l">
+          {/* owr-s4-20c (design prod.js:207: Sizes and Base size are `.mfield .pchip` too, as How it is sized): 34 px, 44 a phone */}
+          <span className="fw-pd-chips fw-pd-mchips" role="group" aria-labelledby="fw-pd-sizes-l">
             {codes.length === 0 ? <span className="fw-st-hint">{tp('range.noSizes')}</span> : null}
             {codes.map((code) => (
               <FilterChip key={code} pressed={draft.sizes.includes(code)} disabled={!may} title={may ? undefined : t('sizes.readOnly')} onClick={() => toggle(code)}>
@@ -134,7 +135,7 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
             <span className="fw-pt-label" id="fw-pd-base-l">
               {tp('range.base')}
             </span>
-            <span className="fw-pd-chips" role="group" aria-labelledby="fw-pd-base-l">
+            <span className="fw-pd-chips fw-pd-mchips" role="group" aria-labelledby="fw-pd-base-l">
               {draft.sizes.map((code) => (
                 <FilterChip key={code} pressed={draft.baseSize === code} disabled={!may} title={may ? undefined : t('sizes.readOnly')} onClick={() => setDraft({ ...draft, baseSize: code })}>
                   {code}

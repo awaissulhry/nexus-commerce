@@ -60,6 +60,13 @@ export const priceOrderSchema = z.object({
   version: z.number(),
   customer: z.object({ id: z.string(), code: z.string(), name: z.string() }).nullable(),
   picture: z.object({ fileId: z.string(), url: z.string() }).nullable(),
+  /**
+   * owr-s4-20d (look S4 K17, P1 / P8; prototype js/sheet.js:127 `deptBar(o)`; the server's contract, factory-domain pricing/contracts.ts
+   * `departments`): an ORDER row's department bar — its route's departments in order, each DONE, NOW or TO_COME (numbers only: the web
+   * names them, lib/department). null: a DRAFT / SENT row, no route, or walled (a "Status" customer; the office outside the production
+   * wall). Optional, `.catch`: an older answer (or a broken one) still reads — no bar.
+   */
+  departments: z.array(z.object({ no: z.number(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional().catch(undefined),
   lines: z.array(priceLineSchema),
   /** The order's figures (Decimal on the server): pieces, both totals, how many lines were compared / are not equal / not priced, own − factory. */
   totals: z.object({ pieces: z.number(), own: moneyText.nullable(), factory: moneyText.nullable(), compared: z.number(), unequal: z.number(), open: z.number(), diff: moneyText }),

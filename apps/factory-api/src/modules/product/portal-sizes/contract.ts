@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { PPE_CATEGORIES, PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules'
 
 /**
  * owb-pd4s s.3 (S4 products; design order-workflow-2026-11-25 § 5q "Customer": the size table of the range, how to measure, the
@@ -25,6 +26,31 @@ export const catalogueSizesView = output({
   protectors: z.array(output({ zone: z.string(), level: z.enum(PROTECTOR_ZONE_LEVELS) })),
   /** owr-s4-14b: the material names of the newest RELEASED revision (the sheet PDF's MATERIAL); empty: none chosen, or no released revision. */
   materials: z.array(z.string()),
+  /**
+   * owr-s4-20c (look round 4 SP-5 / W67 d: the page's sheet ≠ the PDF its "Download the sheet" gives; design prod.js:142-143 ONE paper):
+   * the facts the customer's sheet PDF prints — the SAME read (product/sheet portalSheetOf), the web says them by the ONE facts function
+   * (factory-domain product/sheet/paper sheetFactsOf, door portal) — and its two pictures' files (the PDF's Front and Back, walled for this
+   * customer; null: an empty tile). Never a code, a revision, a customer's name (only `yours`) or a price.
+   */
+  sheet: output({
+    /** The product's name as the customer reads it (the PDF's title and file name). */
+    name: z.string(),
+    productType: z.enum(PRODUCT_TYPES),
+    /** Its product type's name ("Touring jacket"); null: none (the kind's word). */
+    typeName: z.string().nullable(),
+    /** The customer's own design ("Your design"), else the factory's range. */
+    yours: z.boolean(),
+    sizes: z.array(z.string()),
+    madeToMeasure: z.boolean(),
+    materials: z.array(z.string()),
+    ppeCategory: z.enum(PPE_CATEGORIES).nullable(),
+    ppeStandard: z.string().nullable(),
+    ppeClass: z.string().nullable(),
+    /** The factory's name for the foot ("<company> · no price on this page"); null: none. */
+    companyName: z.string().nullable(),
+    front: id().nullable(),
+    back: id().nullable(),
+  }),
 })
 export type CatalogueSizesView = z.infer<typeof catalogueSizesView>
 

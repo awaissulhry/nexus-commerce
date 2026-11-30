@@ -37,11 +37,11 @@
     "count_other": "{count} cesti"
   },
   "mark": {
-    "OVER_LIMIT": "Oltre il suo limite",
-    "NO_NEW_ORDERS": "Non prende nuovi ordini",
-    "MISSING_TODAY": "Persone assenti oggi",
+    "OVER_LIMIT": "oltre il suo limite",
+    "NO_NEW_ORDERS": "non prende nuovi ordini",
+    "MISSING_TODAY": "persone assenti oggi",
     "MISSING_TODAY_n": "{count} assenti oggi",
-    "LATE": "In ritardo",
+    "LATE": "in ritardo",
     "LATE_n": "{count} in ritardo"
   },
   "card": {

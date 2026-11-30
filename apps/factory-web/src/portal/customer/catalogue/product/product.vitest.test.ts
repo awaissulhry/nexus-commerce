@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
-import { sheetFileName } from '@nexus/factory-domain/product/sheet/paper'
+import { sheetFactsOf, sheetFileName, sheetPaper, typeWordOf, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
+import { sheetRowsOf } from '../../../../lib/product-sheet/sheet-words'
 import type { ApiClient } from '../../../../lib/api/client'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
@@ -9,7 +10,7 @@ import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../../lib/testing/two-brands'
 import { styleDetail } from '../../neworder/design-data'
 import { fetchOrdersWith, fetchTechPacks, type PortalOrderRow, type PortalProductSizes, type PortalTechPackRow } from './api'
-import { agreedPricesHref, changeHrefOf, keptOrders, materialOf, measuresOf, newestPacksFirst, orderCountOf, pictureOf, portalProductOf, productHref, productTabOf, readStateOf, sheetPicturesOf, sizesAnswerOf, techPackAnswerOf, techPackCardOf, techPackFileName, techPackReadOf } from './product-model'
+import { agreedPricesHref, bandPictureOf, changeHrefOf, keptOrders, materialOf, measuresOf, newestPacksFirst, orderCountOf, pictureOf, portalProductOf, portalSheetFactsOf, productHref, productTabOf, readStateOf, sheetPicturesOf, sizesAnswerOf, techPackAnswerOf, techPackCardOf, techPackFileName, techPackReadOf } from './product-model'
 import { ProductPageView, type ProductPageModel } from './view/ProductPageView'
 
 /**
@@ -47,7 +48,8 @@ describe('the wall: customer B\'s page never holds customer A\'s product', () =>
     for (const alpha of [BRAND_ALPHA.tradeName, BRAND_ALPHA.legalName, BRAND_ALPHA.code, BRAND_ALPHA.customerRef, BRAND_ALPHA.ids.order, BRAND_ALPHA.numbers.order]) expect(text, alpha).not.toContain(alpha)
     // owr-s4-14b (item 10; design prod.js:80): the row's number, its subject (none on an order row here), its life words — no day, no pieces.
     // owr-s4-19 (moved): + its kind and the order's own picture (none in this read: null, never the product's).
-    expect(page.orders?.[0]).toEqual({ id: BRAND_BETA.ids.order, kind: 'ORDER', href: `${PREFIX}/orders/${BRAND_BETA.ids.order}`, number: 'Your order 12', subject: null, state: 'In production', picture: null })
+    // owr-s4-20c (moved; look round 4 SP-5 / W67 b): no subject → its PO, the Orders list's ONE name of the row (S2's rowTitleOf) — B's own.
+    expect(page.orders?.[0]).toEqual({ id: BRAND_BETA.ids.order, kind: 'ORDER', href: `${PREFIX}/orders/${BRAND_BETA.ids.order}`, number: 'Your order 12', subject: BRAND_BETA.customerRef, state: 'In production', picture: null })
   })
   it('A\'s product read by B answers 404 (or 403): the page says "not in your catalogue" and holds no data of it', () => {
     expect(readStateOf({ kind: 'not_found' })).toBe('missing')
@@ -148,10 +150,17 @@ describe('the sheet page of the customer\'s product', () => {
     expect(page.sheet.pictures.map((picture) => picture.src)).toEqual(['data:image/png;base64,Qg==', 'data:image/png;base64,Qk=='])
     expect(page.orders).toEqual([])
   })
-  it('no design picture in the read: the main picture of the Sizes read stands as the front; none at all → none', () => {
+  // owr-s4-20c (moved; look round 4 SP-5 / W67 d, design prod.js:143 Front + Back, the PDF's empty tile): both slots always.
+  it('no design picture in the read: the main picture of the Sizes read stands as the front; none at all → two empty slots', () => {
     const base = styleDetail()
-    expect(sheetPicturesOf(base, 'data:image/png;base64,TQ==')).toEqual([{ src: 'data:image/png;base64,TQ==', side: 'FRONT' }])
-    expect(sheetPicturesOf(base, null)).toEqual([])
+    expect(sheetPicturesOf(base, 'data:image/png;base64,TQ==')).toEqual([
+      { src: 'data:image/png;base64,TQ==', side: 'FRONT' },
+      { src: null, side: 'BACK' },
+    ])
+    expect(sheetPicturesOf(base, null)).toEqual([
+      { src: null, side: 'FRONT' },
+      { src: null, side: 'BACK' },
+    ])
   })
 })
 
@@ -323,8 +332,9 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     const page = html()
     const text = textOf(page)
     expect(text).toContain('Your order 14 · Spring kit 2026 Requested')
-    expect(text).toContain('Your order 12 In production')
-    expect(text).not.toContain('Your order 12 ·')
+    // owr-s4-20c (moved; look round 4 SP-5 / W67 b): no subject → the order's PO beside its number (S2's rowTitleOf, the Orders list's ONE
+    // name of a row); a row with neither has no " · " (the owr-s4-19 describe's order 13).
+    expect(text).toContain(`Your order 12 · ${BRAND_BETA.customerRef} In production`)
     // owr-s4-19 (moved): each row draws the ONE picture part (no picture in this read: its calm placeholder), no `.fw-pprod-rowpic` stand-in.
     expect(page.match(/class="fw-rpic fw-rpic-log/g)?.length).toBe(2)
     expect(page).not.toContain('fw-pprod-rowpic')
@@ -364,8 +374,9 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
   })
 
   it('every new word in en and it; the old look\'s words are gone', () => {
-    const NEW = ['overview.facts.materials', 'overview.facts.notChosen', 'overview.facts.fabric', 'overview.facts.ceClass', 'overview.facts.noClass', 'overview.sizes.answerRange', 'overview.sizes.answerOne', 'overview.sizes.base', 'overview.sizes.mtm', 'overview.sizes.mtmHow', 'overview.sizes.none', 'overview.price.agreed', 'overview.change.none', 'overview.change.field', 'overview.change.placeholder', 'overview.change.fieldLabel', 'overview.change.send', 'overview.change.first', 'sheet.material', 'sheet.ceClass', 'sheet.ceClassStandard', 'sheet.notChosen', 'sheet.fabric', 'list.inOrders_one', 'list.inOrders_other']
-    const GONE = ['overview.sizes.range', 'overview.price.colour', 'overview.price.each', 'overview.price.ask', 'overview.orders.answer_one', 'overview.orders.pieces_one', 'overview.change.answer', 'overview.change.ask', 'overview.change.how']
+    const NEW = ['overview.facts.materials', 'overview.facts.notChosen', 'overview.facts.fabric', 'overview.facts.ceClass', 'overview.facts.noClass', 'overview.sizes.answerRange', 'overview.sizes.answerOne', 'overview.sizes.base', 'overview.sizes.mtm', 'overview.sizes.mtmHow', 'overview.sizes.none', 'overview.price.agreed', 'overview.change.none', 'overview.change.field', 'overview.change.placeholder', 'overview.change.fieldLabel', 'overview.change.send', 'overview.change.first', 'list.inOrders_one', 'list.inOrders_other']
+    // owr-s4-20c (moved): the page's own sheet words went — the sheet says the office's ONE sheet words (lib/product-sheet sheet-words)
+    const GONE = ['overview.sizes.range', 'overview.price.colour', 'overview.price.each', 'overview.price.ask', 'overview.orders.answer_one', 'overview.orders.pieces_one', 'overview.change.answer', 'overview.change.ask', 'overview.change.how', 'sheet.material', 'sheet.ceClass', 'sheet.ceClassStandard', 'sheet.notChosen', 'sheet.fabric', 'sheet.note', 'sheet.noPicture', 'sheet.type', 'sheet.family', 'sheet.sizes', 'sheet.protection', 'sheet.front', 'sheet.back', 'sheet.mtm', 'sheet.noSizes']
     const flat = (value: unknown, at = ''): Record<string, unknown> =>
       value && typeof value === 'object' ? Object.assign({}, ...Object.entries(value).map(([key, inner]) => flat(inner, at ? `${at}.${key}` : key))) : { [at]: value }
     for (const locale of LOCALES) {
@@ -428,7 +439,8 @@ describe('owr-s4-18 — "Download the sheet" downloads the PDF at once', () => {
   it('fetch + blob: GET /portal/catalogue/:styleId/sheet.pdf, saved under the API\'s file name, "Downloaded: <name>"; a failure says so', () => {
     expect(api).toContain('api.bytes(`/portal/catalogue/${encodeURIComponent(styleId)}/sheet.pdf`)')
     expect(container).toContain('portalSheetPdf(api, styleId)')
-    expect(container).toContain('const name = sheetFileName(detail.style.name)')
+    // owr-s4-20c (moved): the name the PDF's paper carries (the sheet's own facts, as the API names the file)
+    expect(container).toContain('const name = sheetFileName(page?.sheet.name ?? detail.style.name)')
     expect(container).toContain("saveBytes(name, bytes, 'application/pdf')")
     expect(container).toContain("toast(tp('design.downloaded', { name }), 'success')")
     expect(container).toContain("toast(tp('design.downloadFailed'), 'danger')")
@@ -492,25 +504,29 @@ describe('owr-s4-19 — "Your orders with it": the order\'s own picture and "You
 
   it('the model: each row its kind and the ORDER\'s own picture as read (none → null; an older answer without it → null)', () => {
     const page = portalProductOf(styleDetail(), [order11, order12, betaOrder], PREFIX, 'en', sizesWithPicture)
+    // owr-s4-20c (moved; SP-5 / W67 b): an order without a subject says its PO beside its number (the Orders list's ONE name of the row)
     expect(page.orders?.map((row) => [row.kind, row.number, row.subject, row.picture])).toEqual([
       ['ORDER', 'Your order 11', 'Race suits 2027', { small: { url: ORDER_PIC, expiresAt: '2026-11-30T18:00:00.000Z' }, styleCount: 2 }],
-      ['ORDER', 'Your order 12', null, { small: null, styleCount: 1 }],
-      ['ORDER', 'Your order 12', null, null],
+      ['ORDER', 'Your order 12', BRAND_BETA.customerRef, { small: null, styleCount: 1 }],
+      ['ORDER', 'Your order 12', BRAND_BETA.customerRef, null],
     ])
     // the product's picture is the band's and the sheet's, never a row's
     expect(JSON.stringify(page.orders)).not.toContain(PRODUCT_PIC)
   })
 
-  it('drawn: "Your order 11 · Race suits 2027" with its own picture and "+1"; an office order without subject has no " · " and its calm mark; it + en', () => {
+  // owr-s4-20c (moved; SP-5 / W67 b): the office order with no subject says its PO; one with neither has no " · ".
+  it('drawn: "Your order 11 · Race suits 2027" with its own picture and "+1"; an office order says its PO, one with neither no " · "; it + en', () => {
+    const order13: PortalOrderRow = { ...order12, id: 'beta-order-13', customerRef: null, yourNumber: { seq: 13, words: { it: 'Il vostro ordine 13', en: 'Your order 13' } } }
     for (const locale of ['it', 'en'] as const) {
-      const html = draw([order11, order12], locale)
+      const html = draw([order11, order12, order13], locale)
       const rows = rowsOf(html)
       const text = textOf(rows)
       const number = (seq: number) => (locale === 'it' ? `Il vostro ordine ${seq}` : `Your order ${seq}`)
       expect(text, locale).toContain(`${number(11)} · Race suits 2027`)
-      expect(text, locale).toContain(number(12))
-      expect(text, locale).not.toContain(`${number(12)} ·`)
-      expect(rows.match(/class="fw-rpic fw-rpic-log/g)?.length, locale).toBe(2)
+      expect(text, locale).toContain(`${number(12)} · ${BRAND_BETA.customerRef}`)
+      expect(text, locale).toContain(number(13))
+      expect(text, locale).not.toContain(`${number(13)} ·`)
+      expect(rows.match(/class="fw-rpic fw-rpic-log/g)?.length, locale).toBe(3)
       expect(rows.split(ORDER_PIC).length - 1, locale).toBe(1)
       expect(rows, locale).toContain('class="fw-rpic-more">+1<')
       // never the product's own picture as a stand-in (it stays on the band and the sheet)
@@ -555,5 +571,130 @@ describe('owr-s4-15b — the card and the page say ONE count of the customer\'s 
     expect(view).toContain('count={page.orderCount || null}')
     expect(view).not.toContain("t('overview.answer.orders', { count: page.orders.length })")
     expect(readFileSync(new URL('./api.ts', import.meta.url), 'utf8')).toContain('status: z.string().optional()')
+  })
+})
+
+// ---- owr-s4-20c (look round 4 SP-5 / W67, Bianca on SEED-JKT-02; prototype prod.js:80 the `linkrow`, :142-143 ONE paper). Written, not run
+// (Owner rule: checks at the end).
+describe('owr-s4-20c — the customer\'s product page: the order rows\' words, and the sheet IS the PDF', () => {
+  const FRONT_PIC = 'data:image/png;base64,RlJPTlQ='
+  /** The PDF's own facts as the Sizes read sends them (api product/portal-sizes `sheet`): a product type name, the factory for the foot. */
+  const pdfSheet = { name: 'Seed motorcycle jacket 2', productType: 'JACKET' as const, typeName: 'Seed touring jacket', yours: true, sizes: ['50', '52', '54'], madeToMeasure: false, materials: ['Seed cowhide 1.2 mm'], ppeCategory: 'CATEGORY_II' as const, ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA', companyName: 'Seed A', front: 'file-beta-front', back: null }
+  const sizesWithSheet: PortalProductSizes = { picture: null, mode: 'SIZES', sizes: ['50', '52', '54'], baseSize: '52', points: [], protectors: [], materials: ['Seed cowhide 1.2 mm'], sheet: pdfSheet }
+  const detail = () => {
+    const base = styleDetail()
+    return { ...base, style: { ...base.style, ownLabel: true, pictures: [{ fileId: 'file-beta-front', side: null, url: FRONT_PIC, smallUrl: null, expiresAt: '2026-11-30T23:00:00Z' }] } }
+  }
+  /** The SheetFacts the PDF paints (api product/sheet sheetRead, door portal): the code and the revisions are never printed for the customer. */
+  const pdfFacts: SheetFacts = { ...pdfSheet, code: 'SEED-JKT-02', customerName: 'yours', released: 1, draft: null }
+  const pageModel = (read: PortalProductSizes | null, locale: 'it' | 'en' = 'en'): ProductPageModel => ({
+    state: 'ready',
+    tab: 'overview',
+    page: portalProductOf(detail(), [betaOrder], PREFIX, locale, read),
+    askHref: `${PREFIX}/orders/new?styles=s1`,
+    askHeld: null,
+    tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
+    agreedHref: null,
+    techPacks: null,
+  })
+  const sheetHtml = (html: string) => html.slice(html.indexOf('<article class="fw-pd-sheet"'), html.indexOf('</article>') + 10)
+
+  it('(d) the page\'s rows are the PDF\'s rows — the ONE facts function on the PDF\'s own facts (name, TYPE, sizes, material, protection)', () => {
+    const page = portalProductOf(detail(), [betaOrder], PREFIX, 'en', sizesWithSheet)
+    const facts = portalSheetFactsOf(detail(), sizesWithSheet, 'en')
+    expect(sheetFactsOf(facts, 'portal')).toEqual(sheetFactsOf(pdfFacts, 'portal'))
+    expect(page.sheet.rows).toEqual(sheetRowsOf(sheetFactsOf(pdfFacts, 'portal')))
+    expect(sheetPaper(facts, 'portal')).toEqual(sheetPaper(pdfFacts, 'portal'))
+    // the page keeps the PDF's name and type word only — never the facts object (no `code` key on the customer's page model)
+    expect(page.sheet.name).toBe(pdfFacts.name)
+    expect(page.sheet.type).toEqual(typeWordOf(pdfFacts))
+    expect('facts' in page.sheet).toBe(false)
+    expect(page.sheet.rows.map((row) => row.label)).toEqual(['sheet.type', 'sheet.family', 'sheet.sizes', 'sheet.material', 'sheet.protection'])
+    expect(page.sheet.rows[0]!.value).toEqual({ text: 'Seed touring jacket' })
+    expect(page.sheet.foot).toEqual({ key: 'sheet.foot', params: { company: 'Seed A' } })
+    // never the code or a revision on the customer's facts
+    expect(facts.code).toBe('')
+    expect(facts.released).toBeNull()
+    expect(JSON.stringify(page.sheet)).not.toContain('SEED-JKT-02')
+  })
+
+  it('(d) both slots Front and Back: the PDF\'s Front at the address the page holds, an empty Back ("No picture"); the band takes the Front', () => {
+    const page = portalProductOf(detail(), [betaOrder], PREFIX, 'en', sizesWithSheet)
+    expect(page.sheet.pictures).toEqual([
+      { src: FRONT_PIC, side: 'FRONT' },
+      { src: null, side: 'BACK' },
+    ])
+    expect(bandPictureOf(page)).toBe(FRONT_PIC)
+    // the PDF's file the page has no address for: an empty tile, never another picture
+    expect(sheetPicturesOf(detail(), null, { front: 'file-not-here', back: null })).toEqual([
+      { src: null, side: 'FRONT' },
+      { src: null, side: 'BACK' },
+    ])
+    // the Sizes read's main picture stands for the PDF's file when it is that file
+    expect(sheetPicturesOf(styleDetail(), 'data:image/png;base64,TUFJTg==', { front: 'file-main', back: null, mainFileId: 'file-main' })[0]).toEqual({ src: 'data:image/png;base64,TUFJTg==', side: 'FRONT' })
+  })
+
+  it('(d) drawn as the PDF: its name, TYPE "Seed touring jacket", "CE class AA · EN 17092", Front + Back with "No picture", the foot — it + en', () => {
+    for (const locale of ['it', 'en'] as const) {
+      const html = render(createElement(ProductPageView, { model: pageModel(sizesWithSheet, locale) }), locale)
+      const paper = textOf(sheetHtml(html))
+      const ov = CATALOGUE[locale]['products-overview']!
+      expect(paper, locale).toContain('Seed motorcycle jacket 2')
+      expect(paper, locale).toContain('Seed touring jacket')
+      expect(paper, locale).toContain('50 · 52 · 54')
+      expect(paper, locale).toContain('Seed cowhide 1.2 mm')
+      expect(paper, locale).toContain(`${String(ov['sheet.ceClass']).replace('{class}', 'AA')} · EN 17092`)
+      expect(paper, locale).toContain(String(ov['sheet.front']))
+      expect(paper, locale).toContain(String(ov['sheet.back']))
+      expect(paper, locale).toContain(String(ov['sheet.noPicture']))
+      expect(paper, locale).toContain(String(ov['sheet.foot']).replace('{company}', 'Seed A'))
+      expect(paper, locale).toContain(String(CATALOGUE[locale]['portal-product']!['sheet.subtitle']))
+      expect(paper, locale).not.toContain('SEED-JKT-02')
+      expect(paper, locale).not.toMatch(/\bRev\b|Revisione|revision/i)
+      expect(sheetHtml(html).match(/class="fw-pd-sheet-pic"/g)?.length, locale).toBe(2)
+    }
+    expect(textOf(render(createElement(ProductPageView, { model: pageModel(sizesWithSheet) }), 'en'))).not.toContain('This sheet never shows a price.')
+    // Product facts say the same TYPE word (C4: one word in every place)
+    expect(textOf(render(createElement(ProductPageView, { model: pageModel(sizesWithSheet) }), 'en'))).toContain('Type Seed touring jacket')
+  })
+
+  it('(d) no list of its own: the view says the model\'s rows (lib/product-sheet sheet-words, the office\'s sheet too); no Material row without the Sizes read', () => {
+    const view = readFileSync(new URL('./view/ProductPageView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('facts: sheet.rows.map((row) => ({ label: say({ key: row.label }), value: say(row.value) })),')
+    expect(view).toContain('note: say(sheet.foot),')
+    for (const gone of ['const sheetFacts', "t('sheet.type')", "t('sheet.note')", "t('sheet.noPicture')", 'standardWord(']) expect(view, gone).not.toContain(gone)
+    const office = readFileSync(new URL('../../../../areas/products/styles/sheet/sheet-model.ts', import.meta.url), 'utf8')
+    expect(office).toContain('facts: sheetRowsOf(facts),')
+    expect(office).toContain('foot: sheetFootOf(input.company),')
+    // the Sizes read not there: the facts of the page's own reads, the Material row left out (never a "Not chosen yet" it does not know)
+    const unread = portalProductOf(detail(), [betaOrder], PREFIX, 'en', null)
+    expect(unread.sheet.rows.map((row) => row.label)).not.toContain('sheet.material')
+    expect(unread.sheet.pictures).toHaveLength(2)
+  })
+
+  it(`(d) wall: ${BRAND_BETA.tradeName}'s sheet holds only its own read — nothing of ${BRAND_ALPHA.tradeName}`, () => {
+    const text = JSON.stringify(portalProductOf(detail(), [betaOrder], PREFIX, 'en', sizesWithSheet).sheet)
+    for (const alpha of [BRAND_ALPHA.tradeName, BRAND_ALPHA.legalName, BRAND_ALPHA.code, BRAND_ALPHA.customerRef, BRAND_ALPHA.ids.order]) expect(text, alpha).not.toContain(alpha)
+    expect(text).not.toMatch(/€|price|cost|margin/i)
+  })
+
+  it('(a) the rows\' words: "Your order n" bold at 16 px with " · <subject>", the state at 13 px (prod.js:80, the portal\'s 16 px body)', () => {
+    const css = readFileSync(new URL('../catalogue.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-pprod-rowtext { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; font-size: 16px; overflow-wrap: anywhere; }')
+    expect(css).toContain('.fw-pprod-rowsub { font-size: var(--nds-font-size-base); color: var(--nds-text-2); }')
+    expect(css).not.toContain('.fw-pprod-rowtext { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; font-size: var(--nds-font-size-sm); }')
+    const view = readFileSync(new URL('./view/ProductPageView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('<b>{row.number}</b>')
+    expect(view).toContain("{row.subject ? ` · ${row.subject}` : ''}")
+  })
+
+  it('(b) the subject: the read sends the PO as `customerRef` (order 10\'s "Subject · product" is its PO) — the row says it as the Orders list does', () => {
+    const model = readFileSync(new URL('./product-model.ts', import.meta.url), 'utf8')
+    expect(model).toContain("import { rowTitleOf } from '../../orders/sheet/model'")
+    expect(model).toContain('if (number) return { number, subject: rowTitleOf(row) }')
+    const page = portalProductOf(detail(), [{ ...betaOrder, customerRef: 'PO look test', subject: null }], PREFIX, 'en', null)
+    expect(page.orders?.[0]?.subject).toBe('PO look test')
+    const typed = portalProductOf(detail(), [{ ...betaOrder, customerRef: 'PO look test', subject: 'Spring kit 2026' }], PREFIX, 'en', null)
+    expect(typed.orders?.[0]?.subject).toBe('Spring kit 2026')
   })
 })

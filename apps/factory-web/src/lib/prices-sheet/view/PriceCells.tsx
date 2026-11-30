@@ -15,7 +15,8 @@ import { DeptChip } from '../../department/view/DeptChip'
 import type { Department } from '../../department/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { absAmount, euroWords } from '../decimal-sum'
-import { equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayBack, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, pieceNoOf, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
+import { DeptDots } from '../../orders-sheet/view/DeptDots' // owr-s4-20d (K17): the ONE department bar part, read-only reuse
+import { equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayBack, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
 
 /**
@@ -135,6 +136,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
     const key = orderKey(order)
     const shut = ctx.shut.has(key)
     const name = orderNameOf(order, ctx.door, t, locale) // owr-s4-16: a SENT order on the portal "Your order 7"
+    const steps = orderStepsOf(order) // owr-s4-20d (K17)
     return (
       <span className="fw-prs-id">
         <button type="button" className="fw-prs-chev" onClick={() => ctx.onToggle(key)} aria-expanded={!shut} aria-label={t(shut ? 'id.show' : 'id.hide')}>
@@ -145,6 +147,15 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
         <Link href={ctx.hrefOf(order)} className="fw-prs-door fw-prs-strong" title={t('id.open')}>
           {name}
         </Link>
+        {/* owr-s4-20d (look S4 K17; prototype js/sheet.js:127 `<span class="grow">` + `deptBar(o)`): the ORDER's department bar after
+            its name, the ONE part (lib/orders-sheet DeptDots), at the design's size (prices-sheet.css `.fw-prs-id > .fw-osh-dots`); a
+            request, or an order the read sends none for, draws none. The phone cards draw none (oplus.js:59). */}
+        {steps.length > 0 && (
+          <>
+            <span className="fw-prs-grow" aria-hidden />
+            <DeptDots steps={steps} department={ctx.department} />
+          </>
+        )}
       </span>
     )
   }

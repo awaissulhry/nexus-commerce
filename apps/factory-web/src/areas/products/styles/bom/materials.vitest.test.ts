@@ -8,7 +8,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { writeProblem } from '../problems'
 import { abilitiesOf } from '../model'
-import { BOM_REFUSALS, bomRefusalOf, ceRecheckOf, chosenLeatherNamesOf, costsOf, costWriteOf, customerPicksOf, customerSent, isCeLine, leatherChipsHeld, leatherChipsOf, leatherPick, leatherPress, leathersWord, lineFactsOf, longestWaits, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, productLeathersOf, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, waitWriteOf, wasteWrite } from './materials-model'
+import { BOM_REFUSALS, bomRefusalOf, ceRecheckOf, chosenLeatherNamesOf, costsOf, costWriteOf, customerPicksOf, customerSent, isCeLine, leatherChipsHeld, leatherChipsOf, leatherPick, leatherPress, leathersWord, lineFactsOf, longestWaits, mainLineIdOf, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, productLeathersOf, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, waitWriteOf, wasteWrite } from './materials-model'
 
 /**
  * owb-pd5 steps 5.1 + 5.2 (design § 5zc "Materials"; prototype mat.js needQ, openNeed, lineCost) — the Materials tab's rules (written,
@@ -253,11 +253,20 @@ describe('C9 — the leathers this product can be made in', () => {
     expect(leatherPress({ leathers: [] }, [{ id: 'l3', isMain: true, item: item('jersey', 'TEXTILE') }], 'goat')).toEqual({ kind: 'bom', pick: { kind: 'add' } })
     expect(leatherPress({ leathers: [] }, [], 'goat')).toEqual({ kind: 'bom', pick: { kind: 'add' } })
   })
-  it('the main row: "the customer picks: Cowhide or Kangaroo" (en + it); fewer than two leathers say nothing', () => {
-    expect(customerPicksOf(view, 'en')).toBe('Cowhide or Kangaroo')
-    expect(customerPicksOf(view, 'it')).toBe('Cowhide o Kangaroo')
-    expect(customerPicksOf({ leathers: [row('cow', 'Cowhide', true)] }, 'en')).toBeNull()
+  // owr-s4-20c (moved; look round 4 SP-7 / W80, C9 — 15b open point 4; design mat.js:40 "<part> · the customer picks: <A or B>", "not
+  // chosen yet" when none, ALWAYS on the main line): the names are the ONE main-material rule's (the leathers read's `mainMaterial`), one
+  // leather too; none → "not chosen yet"; not read → nothing.
+  it('the main row: "the customer picks: Cowhide or Kangaroo" (en + it), one leather too, "not chosen yet" when none', () => {
+    expect(customerPicksOf({ mainMaterial: ['Cowhide', 'Kangaroo'] }, 'en')).toEqual({ key: 'mat.list.picks', params: { names: 'Cowhide or Kangaroo' } })
+    expect(customerPicksOf({ mainMaterial: ['Cowhide', 'Kangaroo'] }, 'it')).toEqual({ key: 'mat.list.picks', params: { names: 'Cowhide o Kangaroo' } })
+    expect(customerPicksOf({ mainMaterial: ['Seed cowhide 1.2 mm'] }, 'en')).toEqual({ key: 'mat.list.picks', params: { names: 'Seed cowhide 1.2 mm' } })
+    expect(customerPicksOf({ mainMaterial: [] }, 'en')).toEqual({ key: 'mat.list.picksNone' })
     expect(customerPicksOf(null, 'en')).toBeNull()
+    const en = createTranslator('en', CATALOGUE.en['products-bom-depth']!)
+    const ti = createTranslator('it', CATALOGUE.it['products-bom-depth']!)
+    expect(en('mat.list.picks', { names: 'Cowhide or Kangaroo' })).toBe('the customer picks: Cowhide or Kangaroo')
+    expect(en('mat.list.picksNone')).toBe('the customer picks: not chosen yet')
+    expect(ti('mat.list.picksNone')).toBe('il cliente sceglie: non ancora scelto')
   })
   it('the leathers\' refusals say why in words (409 refusal/<CODE>), nothing reloads', () => {
     for (const code of ['NOT_DRAFT', 'NO_MAIN_LINE', 'NOT_LEATHER', 'MAIN_TAKEN_OUT', 'TWICE', 'SHARED_GROUP']) {
@@ -270,11 +279,12 @@ describe('C9 — the leathers this product can be made in', () => {
     const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
     expect(tab).toContain('if (plan.kind === \'set\') void actions?.onLeathers?.(plan.itemIds)')
     const table = readFileSync(new URL('./view/MaterialTable.tsx', import.meta.url), 'utf8')
-    expect(table).toContain("t('mat.list.picks', { names: picks })")
+    // owr-s4-20c (moved): the picks' words come from customerPicksOf (one leather too, "not chosen yet") on THE main line
+    expect(table).toContain("{row.id === mainLineId && picks ? ` · ${'params' in picks ? t(picks.key, picks.params) : t(picks.key)}` : ''}")
     const en = CATALOGUE.en['products-bom-depth']!
     expect(en['mat.main.info']).toBe('The leathers this product can be made in. The customer picks one on the order line.')
     expect(en['mat.main.noLeather']).toBe('No leather is chosen yet: the product cannot be released.')
-    for (const key of ['mat.main.mainStays', 'mat.list.picks']) for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']![key], `${locale} ${key}`).toBeTruthy()
+    for (const key of ['mat.main.mainStays', 'mat.list.picks', 'mat.list.picksNone']) for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']![key], `${locale} ${key}`).toBeTruthy()
   })
 })
 
@@ -443,5 +453,46 @@ describe('owr-s4-15b — Materials look as the design', () => {
     expect(tab()).toContain("triggerProps={{ 'aria-label': td('mat.list.more') }}")
     expect(tab()).toContain('onSelect: () => actions?.onExportBom?.(format)')
     expect(tab()).toContain('onSelect: () => actions?.onImportBom?.()')
+  })
+})
+
+// owr-s4-20c (look round 4 SP-7 / W80, C9 — replaces owr-s4-6's "picks only with ≥ 2 leathers", 15b open point 4; prototype mat.js:20 the
+// main line = the first line when it is a leather of a protective product, :40 its sub line, :46 `edit && !r.main` no ×; mat.js:57, :59
+// `kv`, v2.css:883 three a row; Dina's 403). Written, not run (Owner rule).
+describe('owr-s4-20c — the main line by the ONE rule, its sub line always, no ×; What an order needs three a row; no read the role may not make', () => {
+  const item = (id: string, kind: string) => ({ id, code: id, name: id, kind, status: 'ACTIVE', baseUom: 'M2' }) as unknown as BomLine['item']
+  const table = () => readFileSync(new URL('./view/MaterialTable.tsx', import.meta.url), 'utf8')
+  const tab = () => readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
+
+  it('the main line: the marked one, else the first leather line of the list (JKT-01\'s unmarked leather line), else none', () => {
+    expect(mainLineIdOf([{ id: 'l1', seq: 10, isMain: false, item: item('zip', 'TRIM') }, { id: 'l2', seq: 20, isMain: true, item: item('jersey', 'TEXTILE') }, { id: 'l3', seq: 30, isMain: false, item: item('cow', 'LEATHER') }])).toBe('l2')
+    expect(mainLineIdOf([{ id: 'l1', seq: 10, isMain: false, item: item('zip', 'TRIM') }, { id: 'l4', seq: 40, isMain: false, item: item('goat', 'LEATHER') }, { id: 'l3', seq: 30, isMain: false, item: item('cow', 'LEATHER') }])).toBe('l3')
+    expect(mainLineIdOf([{ id: 'l1', seq: 10, isMain: false, item: item('zip', 'TRIM') }])).toBeNull()
+    expect(mainLineIdOf([])).toBeNull()
+  })
+
+  it('the sub line is "<part> · the customer picks: …" on THE main line only — no "main material" word; the main line has no ×', () => {
+    expect(table()).toContain('const mainLineId = mainLineIdOf(bom.lines)')
+    expect(table()).not.toContain("t('mat.list.mainWord')")
+    expect(table()).toContain('{editable && row.id !== mainLineId && !fact?.main && (row.structure?.groupedLineIds.length ?? 0) === 0 ? (')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']!['mat.list.mainWord'], locale).toBeUndefined()
+  })
+
+  it('W80: What an order needs (and Open orders need) in the design\'s kv — as many 170 px columns as fit (three a row at 1440), two on a phone', () => {
+    const need = tab().slice(tab().indexOf('function NeedTable('), tab().indexOf('function OrderNeedSection('))
+    expect(need).toContain('className="fw-pd-kv"')
+    expect(need).not.toContain('columns={2}')
+    const css = readFileSync(new URL('../record/product.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-pd-kv.nds-kv { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--nds-space-10) var(--nds-space-18); }')
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-pd-kv\.nds-kv \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/)
+  })
+
+  it('W80 (Dina): a role without product.materials.view never asks a material\'s own read (it answered 403)', () => {
+    const record = readFileSync(new URL('../record/StyleRecord.tsx', import.meta.url), 'utf8')
+    const load = record.slice(record.indexOf('const loadMaterial = (itemId: string) => {'), record.indexOf('const materialSeq = useRef(0)'))
+    expect(load).toContain('if (!can.materials) return')
+    expect(load.indexOf('if (!can.materials) return')).toBeLessThan(load.indexOf('getMaterial(api, itemId)'))
+    expect(abilitiesOf(['product.styles.view', 'product.bom.view', 'product.drafts.edit']).materials).toBe(false)
+    expect(abilitiesOf(['product.styles.view', 'product.materials.view']).materials).toBe(true)
   })
 })
