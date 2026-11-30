@@ -61,14 +61,10 @@ export function DecisionTag({ decision, flag = false }: { decision: SampleDecisi
   )
 }
 
-export function KindTag({ kind, flag = false }: { kind: SampleKind; flag?: boolean }) {
+// owr-b-22a (brief owr-b-22 B3): the kind left the record band (the Request tab says it, with its round) — no flag face any more.
+export function KindTag({ kind }: { kind: SampleKind }) {
   const { t } = useWords()
-  const tone = kind === 'CERTIFICATION' ? 'info' : 'neutral'
-  return (
-    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
-      {t(`kind.${kind}`)}
-    </Tag>
-  )
+  return <Tag tone={kind === 'CERTIFICATION' ? 'info' : 'neutral'}>{t(`kind.${kind}`)}</Tag>
 }
 
 /** One notice (a receipt or a refusal) with the places the API named under it. */

@@ -85,7 +85,10 @@ describe('every W2a design case of SCR-034 and SCR-035 draws in both languages w
     expect(lines).toContain('List price')
     expect(lines).toContain('off the list')
     expect(lines).toContain('Use list price')
-    expect(lines).toContain('List MODA-DEMO · version 1')
+    // owr-b-22a: the list's name and version left the band (ONE pill + at most 2 state flags) — Price & margin says it
+    expect(lines).not.toContain('List MODA-DEMO · version 1')
+    const priceEn = render(recordScreen.view as ComponentType<{ model: unknown }>, recordScreen.cases.find((item) => item.id === 'list-price-tab')!.model, 'en')
+    expect(priceEn).toContain('MODA-DEMO · Moda Demo S.r.l. — 2026, version 1')
     const price = render(recordScreen.view as ComponentType<{ model: unknown }>, recordScreen.cases.find((item) => item.id === 'list-price-tab')!.model, 'it')
     expect(price).toContain('versione 1')
     expect(price).toContain('mancano')

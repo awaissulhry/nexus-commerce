@@ -29,6 +29,9 @@ import { designScreen as templateScreen } from './sizes/templates/record/fixture
  * no Live / "Updated" word; the band object: `design`, no `chatInBand`, no picture, no People, `record` = the
  * thread's type + id where there is a thread; with the office chat panel no Chat in the band; every state before the read draws the
  * design band too.
+ * owr-b-22a (brief owr-b-22 B1–B6, the band diet; it replaces owr-b-5 R4): the chips are the ONE status pill + at most 2 STATE flags, as
+ * the list row shows them, each only while it is true (none at 0); every other old chip left the band for the page's body facts (the
+ * tests below read each moved part there); ONE row at PC, at most 3 on a phone.
  */
 
 const seen = vi.hoisted(() => ({ bands: [] as unknown[], records: [] as unknown[] }))
@@ -62,6 +65,19 @@ vi.mock('@nexus/ui/components', async (original) => {
 
 const EN = CATALOGUE.en
 const word = (ns: string, key: string): string => EN[ns]![key]!
+/** owr-b-22a: a word with its {params} filled (a counted word: its _one / _other form). */
+const fill = (ns: string, key: string, params: Readonly<Record<string, string | number>> = {}): string => {
+  const count = typeof params.count === 'number' ? params.count : null
+  const template = EN[ns]![key] ?? EN[ns]![`${key}_${count === 1 ? 'one' : 'other'}`]!
+  return template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''))
+}
+/** owr-b-22a: the words of each DS Tag among the chips, in order (a Tag is ONE span around its words: packages/ui primitives/Tag.tsx). */
+const tagsOf = (chips: string): string[] => chips.split('class="nds-tag ').slice(1).map((part) => textOf(part.slice(part.indexOf('>') + 1, part.indexOf('</span>'))).trim())
+/** owr-b-22a: the page after its band (the body: the tabs, the notices, the tab's facts). */
+const bodyOf = (html: string): string => {
+  const band = bandOf(html)
+  return html.slice(html.indexOf(band) + band.length)
+}
 const THREAD = createElement('div', { className: 'stand-in-thread' }, 'messages')
 
 type Model = Record<string, unknown>
@@ -82,12 +98,21 @@ interface Page {
   readonly record: (model: Model) => { type: string; id: string } | undefined
   /** The page's own keys in `band.keys`, in order. */
   readonly keys: readonly string[]
+  /** owr-b-22a (B2): the STATE flags the model asks for, in order (each only while true; at most 2): the chips' Tags say exactly these. */
+  readonly flags: (model: Model) => readonly string[]
+  /** owr-b-22a (B2): the same record with its flags true, and with them false (none at 0). */
+  readonly on: (model: Model) => Model
+  readonly off: (model: Model) => Model
 }
 
 const caseOf = (screen: { cases: readonly { id: string; model: unknown }[] }, id: string): unknown => screen.cases.find((item) => item.id === id)!.model
 const recordOf = (screen: { cases: readonly { id: string; model: unknown }[] }) => (id: string) => ({ model: (caseOf(screen, id) as { record: Model }).record })
 /** The sample's and the change's read (`loaded`: the round, the order or the request). */
 const ready = (model: Model): Model => model.loaded as Model
+/** owr-b-22a: the record with some of its fields changed — the library's `<key>.value`, the sample's / change's `loaded.<key>`. */
+const patchValue = (key: string, patch: Model) => (model: Model): Model => ({ ...model, [key]: { ...(model[key] as Model), value: { ...((model[key] as Model).value as Model), ...patch } } })
+const patchLoaded = (key: string, patch: Model) => (model: Model): Model => ({ ...model, loaded: { ...ready(model), [key]: { ...(ready(model)[key] as Model), ...patch } } })
+const URGENT = ['HIGH', 'URGENT']
 
 const PAGES: readonly Page[] = [
   {
@@ -102,6 +127,12 @@ const PAGES: readonly Page[] = [
     lines: (model) => ['style', 'styleRounds', 'copy', ...(isOpen((ready(model).round as { stage: Parameters<typeof isOpen>[0] }).stage) ? ['cancel'] : [])],
     record: (model) => ({ type: 'SampleRound', id: (ready(model).round as { id: string }).id }),
     keys: [],
+    flags: (model) => {
+      const decision = (ready(model).round as { decision: string | null }).decision
+      return decision ? [word('products-samples', `decision.${decision}`)] : []
+    },
+    on: patchLoaded('round', { stage: 'DECIDED', decision: 'APPROVED' }),
+    off: patchLoaded('round', { decision: null }),
   },
   {
     name: 'change order',
@@ -115,6 +146,12 @@ const PAGES: readonly Page[] = [
     lines: (model) => ['style', 'styleChanges', 'copy', ...(isLiveOrderStatus((ready(model).order as { status: Parameters<typeof isLiveOrderStatus>[0] }).status) ? ['cancel'] : [])],
     record: (model) => ({ type: 'ChangeOrder', id: (ready(model).order as { id: string }).id }),
     keys: [],
+    flags: (model) => {
+      const order = ready(model).order as { priority: string; status: string; approvals: { approved: number; required: number } }
+      return [...(URGENT.includes(order.priority) ? [word('products-changes', `priority.${order.priority}`)] : []), ...(order.status === 'SUBMITTED' && order.approvals.required > 0 ? [fill('products-changes', 'approvals.count', order.approvals)] : [])]
+    },
+    on: patchLoaded('order', { priority: 'URGENT', status: 'SUBMITTED', approvals: { approved: 1, required: 2 } }),
+    off: patchLoaded('order', { priority: 'NORMAL', status: 'DRAFT' }),
   },
   {
     name: 'change request',
@@ -128,6 +165,12 @@ const PAGES: readonly Page[] = [
     lines: (model) => ['style', 'styleChanges', ...((ready(model).request as { number: string | null }).number ? ['copy'] : [])],
     record: (model) => ({ type: 'ChangeRequest', id: (ready(model).request as { id: string }).id }),
     keys: [],
+    flags: (model) => {
+      const priority = (ready(model).request as { priority: string }).priority
+      return URGENT.includes(priority) ? [word('products-changes', `priority.${priority}`)] : []
+    },
+    on: patchLoaded('request', { priority: 'HIGH' }),
+    off: patchLoaded('request', { priority: 'LOW' }),
   },
   {
     name: 'material',
@@ -141,6 +184,12 @@ const PAGES: readonly Page[] = [
     lines: () => ['archive', 'copy'],
     record: () => undefined,
     keys: [word('library', 'keys.newColour'), word('library', 'keys.save')],
+    flags: (model) => {
+      const approval = ((model.material as Model).value as { approval?: string }).approval
+      return approval && approval !== 'APPROVED' ? [word('products-materials-depth', `approval.state.${approval}`)] : []
+    },
+    on: patchValue('material', { approval: 'PENDING' }),
+    off: patchValue('material', { approval: 'APPROVED' }),
   },
   {
     name: 'operation',
@@ -157,6 +206,12 @@ const PAGES: readonly Page[] = [
     lines: () => ['archive', 'copy'],
     record: () => undefined,
     keys: [word('library', 'keys.save')],
+    flags: (model) => {
+      const differing = ((model.operation as Model).value as { differing: number }).differing
+      return differing > 0 ? [fill('library', 'operations.list.differing', { count: differing })] : []
+    },
+    on: patchValue('operation', { differing: 3 }),
+    off: patchValue('operation', { differing: 0 }),
   },
   {
     name: 'option group',
@@ -170,6 +225,12 @@ const PAGES: readonly Page[] = [
     lines: () => ['edit', 'archive', 'copy'],
     record: () => undefined,
     keys: [word('products-options', 'keys.add'), word('library', 'keys.save')],
+    flags: (model) => {
+      const outside = ((model.group as Model).value as { outsideCertificate: number }).outsideCertificate
+      return outside > 0 ? [fill('products-options', 'record.outside', { count: outside })] : []
+    },
+    on: patchValue('group', { outsideCertificate: 2 }),
+    off: patchValue('group', { outsideCertificate: 0 }),
   },
   {
     name: 'size scale',
@@ -183,6 +244,9 @@ const PAGES: readonly Page[] = [
     lines: () => ['rename', 'archive', 'copy'],
     record: () => undefined,
     keys: [word('library', 'keys.addSizes')],
+    flags: (model) => (((model.scale as Model).value as { styleCount: number }).styleCount > 0 ? [word('library', 'scale.orderFixedTag')] : []),
+    on: patchValue('scale', { styleCount: 3 }),
+    off: patchValue('scale', { styleCount: 0 }),
   },
   {
     name: 'size template',
@@ -199,13 +263,17 @@ const PAGES: readonly Page[] = [
     lines: () => ['rename', 'archive', 'riders', 'copy'],
     record: () => undefined,
     keys: [],
+    flags: (model) => (((model.template as Model).value as { rulesOn: boolean }).rulesOn ? [word('products-mtm-templates', 'record.mtmOn')] : []),
+    on: patchValue('template', { rulesOn: true }),
+    off: patchValue('template', { rulesOn: false }),
   },
 ]
 
-function page(entry: Page, id: string, options: { slot?: BandSlot; chatPanel?: boolean } = {}): { html: string; band: RecordBand; record: unknown; model: Model } {
+function page(entry: Page, id: string, options: { slot?: BandSlot; chatPanel?: boolean; edit?: (model: Model) => Model } = {}): { html: string; band: RecordBand; record: unknown; model: Model } {
   seen.bands.length = 0
   seen.records.length = 0
-  const { view, model } = entry.of(id)
+  const { view, model: read } = entry.of(id)
+  const model = options.edit ? options.edit(read) : read // owr-b-22a: the same record with its flags true or false
   let node: ReactNode = createElement(view, { model: model as never, thread: THREAD })
   if (options.slot) node = createElement(BandSlotContext.Provider, { value: options.slot }, node)
   if (options.chatPanel) node = createElement(ChatPanelContext.Provider, { value: PANEL }, node)
@@ -240,11 +308,31 @@ describe('owr-b-5c — the Products records on the design band (D12)', () => {
         const chips = chipsOf(bandOf(page(entry, entry.ready).html))
         expect(chips.match(/class="nds-pill /g)).toHaveLength(1)
         const classes = [...chips.matchAll(/class="(nds-(?:pill|tag) [^"]*)"/g)].map((match) => match[1]!)
-        expect(classes.length).toBeGreaterThanOrEqual(2) // the status and at least one chip
+        // owr-b-22a (B2, pin moved from "the status and at least one chip"): the status and at most 2 flags.
+        expect(classes.length).toBeGreaterThanOrEqual(1)
+        expect(classes.length).toBeLessThanOrEqual(3)
         // Every DS chip carries the customer sample's flag class in a design tone (band-chip.css `.fw-band-chip.is-<tone>`).
         expect(classes.filter((name) => !/\bfw-band-chip is-(emerald|red|blue|yellow|slate)\b/.test(name)), classes.join(' | ')).toEqual([])
         expect(chips).not.toContain('<button')
         expect(chips).not.toContain('<a ')
+      })
+
+      it('owr-b-22a (B2): the chips = the ONE status pill + at most 2 STATE flags, exactly the ones the model asks for, in order', () => {
+        const { html, model } = page(entry, entry.ready)
+        const chips = chipsOf(bandOf(html))
+        expect(chips.match(/class="nds-pill /g)).toHaveLength(1)
+        expect(entry.flags(model).length).toBeLessThanOrEqual(2)
+        expect(tagsOf(chips)).toEqual(entry.flags(model))
+      })
+
+      it('owr-b-22a (B2): a flag shows only while it is true (none at 0)', () => {
+        const on = page(entry, entry.ready, { edit: entry.on })
+        expect(entry.flags(on.model).length).toBeGreaterThan(0)
+        expect(tagsOf(chipsOf(bandOf(on.html)))).toEqual(entry.flags(on.model))
+        const off = page(entry, entry.ready, { edit: entry.off })
+        expect(entry.flags(off.model)).toEqual([])
+        expect(tagsOf(chipsOf(bandOf(off.html)))).toEqual([])
+        expect(chipsOf(bandOf(off.html)).match(/class="nds-pill /g)).toHaveLength(1) // the status stays
       })
 
       it('the ⋯ lines in today’s order; owr-b-21: no shell Print, no Keyboard line; the page’s own keys line gone', () => {
@@ -292,42 +380,132 @@ describe('owr-b-5c — the Products records on the design band (D12)', () => {
   }
 })
 
-describe('owr-b-5c — what each page’s chips hold (today’s parts, in today’s order: R3, R4, R11)', () => {
-  const chipText = (entry: Page, id: string): string => textOf(chipsOf(bandOf(page(entry, id).html)))
+// owr-b-22a (brief owr-b-22 B3, B4, B6; pins moved from owr-b-5c's "what each page's chips hold (today's parts, in today's order)"):
+// every old chip that is no STATE flag left the band, and the page's body says it (the first tab's facts), never lost.
+describe('owr-b-22a — what left each band is in the page’s body (B3), said once (B6)', () => {
   const byName = (name: string): Page => PAGES.find((entry) => entry.name === name)!
+  const chipText = (html: string): string => textOf(chipsOf(bandOf(html)))
+  const escaped = (words: string): string => words.replace(/&/g, '&amp;').replace(/'/g, '&#x27;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  /** In the body as words, or as a field's value (an editable tab draws its value in the field). */
+  const inBody = (html: string, words: string): boolean => textOf(bodyOf(html)).includes(words) || bodyOf(html).includes(escaped(words))
+  const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-  it('the sample round: its kind, round, for whom, "Made from revision n" (plain words became flags)', () => {
-    const text = chipText(byName('sample round'), 'request')
-    expect(text).toContain('Made from revision')
-    const source = readFileSync(new URL('./samples/record/view/SampleRecordView.tsx', import.meta.url), 'utf8')
+  it('the sample round: kind and round, for whom and the revision left the band for the Request tab; "Fit · Fit · round n" never', () => {
+    const { html, model } = page(byName('sample round'), 'request')
+    const round = ready(model).round as { kind: string; roundNo: number; party: { code: string; name: string } | null }
+    const kind = word('products-samples', `kind.${round.kind}`)
+    const roundWords = fill('products-samples', 'round.label', { kind, n: round.roundNo })
+    for (const gone of [kind, roundWords, 'Made from revision', word('products-samples', 'row.internal')]) expect(chipText(html), gone).not.toContain(gone)
+    if (round.party) expect(chipText(html)).not.toContain(round.party.name)
+    expect(inBody(html, roundWords)).toBe(true) // the Request tab's Kind fact
+    if (round.party) expect(inBody(html, `${round.party.code} · ${round.party.name}`)).toBe(true) // its For fact
+    expect(textOf(html)).not.toContain(`${kind} · ${kind}`)
+    const source = read('./samples/record/view/SampleRecordView.tsx')
     expect(source).not.toContain('fw-smp-title-name')
+    expect(source).not.toContain('<KindTag')
+    expect(source).not.toContain("t('record.pinned'")
     expect(source).toContain("record={{ type: 'SampleRound', id: r.id }")
   })
 
-  it('the change: kind, priority, its title (one line, the whole words on hover) and a change order’s approvals', () => {
-    const source = readFileSync(new URL('./changes/record/view/ChangeRecordView.tsx', import.meta.url), 'utf8')
+  it('the change: its kind word and its title left the band for the Change tab (Kind fact, the title above the reason)', () => {
+    for (const [name, id, key] of [['change order', 'order', 'order'], ['change request', 'request', 'request']] as const) {
+      const { html, model } = page(byName(name), id)
+      const change = ready(model)[key] as { title: string }
+      const kind = word('products-changes', `kind.${key}`)
+      expect(chipText(html), name).not.toContain(change.title)
+      expect(chipText(html), name).not.toContain(kind)
+      expect(inBody(html, change.title), name).toBe(true)
+      expect(inBody(html, kind), name).toBe(true)
+    }
+    const source = read('./changes/record/view/ChangeRecordView.tsx')
     expect(source).toContain("record={{ type: model.kind === 'order' ? 'ChangeOrder' : 'ChangeRequest', id }")
-    expect(source).toContain("<Tag tone=\"neutral\" className={chipClassOf('neutral')} truncate title={(order ?? request)!.title}>")
+    expect(source).not.toContain('truncate title={(order ?? request)!.title}')
+    expect(source).not.toContain('<KindTag')
     expect(source).not.toContain('fw-chg-title-name')
   })
 
-  it('the material: the approval is a flag (no second pill), the default supplier · base unit the last flag', () => {
-    const source = readFileSync(new URL('./materials/record/view/MaterialRecordView.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('<Tag tone={APPROVAL_TONE[material.approval]} className={chipClassOf(APPROVAL_TONE[material.approval])}>')
-    expect(source).not.toContain('<Pill tone={APPROVAL_TONE')
-    const text = chipText(byName('material'), 'overview')
-    expect(text).toMatch(/· /) // "supplier · base in …"
+  it('owr-b-22a (22a.5; the BASE lead): a submitted change order\'s approvals "n of m" is the design\'s yellow flag (rec.js:171 asks, prod.js:64)', () => {
+    const source = read('./changes/record/view/ChangeRecordView.tsx')
+    expect(source).toMatch(/order\.approvals\.required > 0 && \(\s+<Tag tone="warning" className=\{chipClassOf\('warning'\)\}>\s+\{t\('approvals\.count'/)
+    const on = page(byName('change order'), 'order', { edit: patchLoaded('order', { priority: 'NORMAL', status: 'SUBMITTED', approvals: { approved: 1, required: 2 } }) })
+    expect(chipsOf(bandOf(on.html))).toMatch(/class="nds-tag warning [^"]*fw-band-chip is-yellow/)
   })
 
-  it('the size template: Made-to-measure On / Off left the status for the first flag; the status holds ONE pill only', () => {
-    const band = bandOf(page(byName('size template'), 'points').html)
-    const chips = chipsOf(band)
-    const pillAt = chips.indexOf('class="nds-pill ')
-    const firstTagAt = chips.indexOf('class="nds-tag ')
-    expect(pillAt).toBeGreaterThan(-1)
-    expect(firstTagAt).toBeGreaterThan(pillAt)
-    const onOff = [word('products-mtm-templates', 'mtm.on'), word('products-mtm-templates', 'mtm.off')]
-    expect(onOff.some((value) => textOf(chips.slice(chips.lastIndexOf('<', firstTagAt))).startsWith(value))).toBe(true)
+  it('the material: kind, tracking, Cr VI, PPE, the default supplier and the base unit left the band; the Overview says them (kind first at a glance)', () => {
+    const { html, model } = page(byName('material'), 'overview')
+    const material = (model.material as Model).value as { kind: string; tracking: string; defaultSupplier: { name: string } | null }
+    const kind = word('library', `kind.${material.kind}`)
+    for (const gone of [kind, word('library', `tracking.${material.tracking}`), ...(material.defaultSupplier ? [material.defaultSupplier.name] : []), 'Cr VI', ' · ']) expect(chipText(html), gone).not.toContain(gone)
+    expect(inBody(html, word('library', 'material.side.kind'))).toBe(true)
+    expect(inBody(html, kind)).toBe(true)
+    if (material.defaultSupplier) expect(inBody(html, material.defaultSupplier.name)).toBe(true)
+    const source = read('./materials/record/view/MaterialRecordView.tsx')
+    expect(source).toContain('<Tag tone={APPROVAL_TONE[material.approval]} className={chipClassOf(APPROVAL_TONE[material.approval])}>')
+    expect(source).not.toContain('<Pill tone={APPROVAL_TONE')
+    expect(source).not.toContain("t('material.baseIn'")
+    expect(read('./materials/record/view/OverviewTab.tsx')).toContain("{ label: t('material.side.kind'), value: t(`kind.${material.kind}`) },")
+    for (const locale of ['en', 'it'] as const) {
+      expect(CATALOGUE[locale].library!['material.side.kind'], locale).toBeTruthy()
+      expect(CATALOGUE[locale].library!['material.baseIn'], locale).toBeUndefined()
+    }
+  })
+
+  it('the operation: minutes, where used, department and machine left the band (the Definition and Minutes tabs say them)', () => {
+    const { html, model } = page(byName('operation'), 'definition')
+    const operation = (model.operation as Model).value as { workCentreKind: string; machineType: string | null; usedIn: number }
+    const department = word('library', `department.${operation.workCentreKind}`)
+    for (const gone of [department, fill('library', 'operations.list.usedIn', { count: operation.usedIn }), ...(operation.machineType ? [operation.machineType] : [])]) expect(chipText(html), gone).not.toContain(gone)
+    expect(inBody(html, department)).toBe(true)
+    if (operation.machineType) expect(inBody(html, operation.machineType)).toBe(true)
+    const source = read('./operations/record/view/OperationRecordView.tsx')
+    expect(source).toContain("<ReadField label={t('operation.smv')} value={t('operations.list.minutes'") // the Minutes tab
+    expect(source).toContain("{ label: t('operation.minutes.used'), value: t('operations.list.usedIn', { count: operation.usedIn }) }")
+  })
+
+  it('the option group: its description and "kind · picks · company" left the band for the facts above the Options tab', () => {
+    const { html, model } = page(byName('option group'), 'options')
+    const group = (model.group as Model).value as { kind: string; picks: { en: string }; description: string | null; companyId: string | null }
+    const picks = fill('products-options', 'record.picks', { picks: group.picks.en })
+    expect(chipText(html)).not.toContain(picks)
+    if (group.description) expect(chipText(html)).not.toContain(group.description)
+    expect(inBody(html, `${word('products-options', `kind.${group.kind}`)} · ${picks}`)).toBe(true)
+    expect(inBody(html, group.companyId ? ((model.companyName as string | null | undefined) ?? word('products-options', 'record.ownCompany')) : word('products-options', 'list.everyCompany'))).toBe(true)
+    if (group.description) expect(inBody(html, group.description)).toBe(true)
+    const body = bodyOf(html)
+    expect(body.indexOf(picks)).toBeGreaterThan(-1)
+    expect(body.indexOf(picks)).toBeLessThan(body.indexOf('class="fw-opt-cardhead"')) // first in the body, above the Options card
+  })
+
+  it('the size scale: how many sizes, the range and how many styles left the band for the head of the Sizes tab', () => {
+    const { html, model } = page(byName('size scale'), 'sizes')
+    const scale = (model.scale as Model).value as { codes: readonly string[]; styleCount: number }
+    const sizes = fill('library', 'sizes.list.sizeCount', { count: scale.codes.length })
+    const styles = fill('library', 'sizes.list.styles', { count: scale.styleCount })
+    expect(chipText(html)).not.toContain(sizes)
+    expect(chipText(html)).not.toContain(styles)
+    expect(inBody(html, `${sizes} · ${scale.codes[0]}–${scale.codes.at(-1)} · ${styles}`)).toBe(true)
+  })
+
+  it('the measurement template: "Made-to-measure on" says what it is (never a lone "On" / "Off"); product type and company head the Points tab', () => {
+    const on = page(byName('size template'), 'points', { edit: byName('size template').on })
+    expect(tagsOf(chipsOf(bandOf(on.html)))).toEqual([word('products-mtm-templates', 'record.mtmOn')])
+    const { html, model } = page(byName('size template'), 'points', { edit: byName('size template').off })
+    const tags = tagsOf(chipsOf(bandOf(html)))
+    for (const lone of [word('products-mtm-templates', 'mtm.on'), word('products-mtm-templates', 'mtm.off')]) expect(tags, lone).not.toContain(lone)
+    const template = (model.template as Model).value as { productType: string; companyId: string | null }
+    const type = word('products-mtm-templates', `type.${template.productType}`)
+    const company = word('products-mtm-templates', template.companyId ? 'record.ownCompany' : 'record.everyCompany')
+    expect(chipText(html)).not.toContain(type)
+    expect(chipText(html)).not.toContain(company)
+    expect(inBody(html, `${type} · ${company}`)).toBe(true)
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['products-mtm-templates']!['record.mtmOn'], locale).toBeTruthy()
+  })
+
+  it('the words only the old chips said are gone in en and it (nothing unused stays)', () => {
+    for (const locale of ['en', 'it'] as const) {
+      expect(CATALOGUE[locale]['products-samples']!['record.for'], locale).toBeUndefined()
+      expect(CATALOGUE[locale]['products-samples']!['record.pinned'], locale).toBeUndefined()
+    }
   })
 })
 
@@ -388,15 +566,23 @@ describe('owr-b-5c — pattern M: the five library records moved onto the shared
   })
 
   it('ONE flag mechanism: the chip parts take an optional `flag` (owr-b-12’s chipClassOf), the views use it, no second flag CSS', () => {
-    const viaFlag = ['./samples/parts.tsx', './changes/parts.tsx', './sizes/templates/parts.tsx']
+    const viaFlag = ['./samples/parts.tsx', './changes/parts.tsx']
     for (const path of viaFlag) {
       const source = read(path)
       expect(source, path).toContain("import { chipClassOf } from '")
       expect(source, path).toContain('className={flag ? chipClassOf(')
     }
     expect(read('./samples/record/view/SampleRecordView.tsx')).toContain('<StagePill stage={r.stage} flag />')
+    expect(read('./samples/record/view/SampleRecordView.tsx')).toContain('meta: r.decision ? <DecisionTag decision={r.decision} flag /> : undefined,')
     expect(read('./changes/record/view/ChangeRecordView.tsx')).toContain('<OrderPill status={order.status} flag />')
-    expect(read('./sizes/templates/record/view/TemplateRecordView.tsx')).toContain('<OnOffTag on={template.rulesOn} flag />')
+    expect(read('./changes/record/view/ChangeRecordView.tsx')).toContain('{urgent((order ?? request)!.priority) && <PriorityTag priority={(order ?? request)!.priority} flag />}')
+    // owr-b-22a (B6, pin moved from `<OnOffTag on={template.rulesOn} flag />`): the template's ONE flag is its own words, drawn with the
+    // same chipClassOf; OnOffTag (the list's and the Made-to-measure tab's) has no flag face any more.
+    const template = read('./sizes/templates/record/view/TemplateRecordView.tsx')
+    expect(template).toContain("<Tag tone=\"success\" className={chipClassOf('success')}>")
+    expect(template).toContain("{t('record.mtmOn')}")
+    expect(template).not.toContain('<OnOffTag')
+    expect(read('./sizes/templates/parts.tsx')).not.toContain('chipClassOf')
     for (const path of [...views, './samples/record/view/SampleRecordView.tsx', './changes/record/view/ChangeRecordView.tsx']) expect(read(path), path).not.toContain('band-flags')
   })
 })

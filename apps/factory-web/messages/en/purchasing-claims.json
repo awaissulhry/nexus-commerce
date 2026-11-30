@@ -458,7 +458,6 @@
     "backToList": "Back to Returns & claims",
     "changed": "Changed by someone else at {time}",
     "copyNumber": "Copy the number",
-    "created": "created {date}",
     "dockLabel": "The claim’s thread",
     "error": {
       "title": "Couldn't load the claim"

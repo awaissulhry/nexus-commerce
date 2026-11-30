@@ -328,8 +328,6 @@
     "back": "Made-to-measure",
     "title": "{rider} · {garment}",
     "revision": "Revision {revision} of {count}",
-    "taken": "Measured {date}",
-    "nextFitting": "Next fitting {when}",
     "more": "More actions",
     "review": "Review measurements",
     "newRevision": "New revision",

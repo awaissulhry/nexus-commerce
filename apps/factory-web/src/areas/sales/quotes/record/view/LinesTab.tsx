@@ -1,20 +1,23 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Plus, Search, ShieldAlert, Trash2 } from 'lucide-react'
+import Link from 'next/link'
+import { Inbox, Plus, Search, ShieldAlert, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu, RecordLayout, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
 import { SizeGridEditor, SizeGridView, type SizeGridIssue } from '@nexus/ui/grid/size-grid/index'
 import { Button, Checkbox, InfoTip, Input, Pill, RadioCard, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
+import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { QuoteDetail, QuoteLine, StyleDetail } from '../../api'
-import { certificateIssues, gridShapeOf, gridValueOf, isEditable, listPriceState, marginTone, money, offListPct, percent, styleBlocks, styleTags, unitPrice, unitsOf, type NextStepView, type StyleBlock } from '../../model'
+import { certificateIssues, customerSeesOf, customerSeesWords, gridShapeOf, gridValueOf, isEditable, listPriceState, marginTone, money, offListPct, percent, styleBlocks, styleTags, unitPrice, unitsOf, type NextStepView, type StyleBlock } from '../../model'
 import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 import { sizeGridWords } from './grid-copy'
 import { lineOfColour } from '../lines/key'
 import type { QuoteDepthSlots } from '../lines-depth/slots'
 import { needsApprovalKey } from '../../model' // B-CP-012
+import { requestWithdrawnOf } from '../../model' // owr-b-22a (22a.5)
 
 /**
  * The Lines tab (design `quote.lines.*`): "Add a style" (type a style, pick its colours, Add: its grid opens ready for
@@ -388,6 +391,7 @@ export function SummaryRail({ quote, model, actions, step }: { quote: QuoteDetai
           {quote.approval.needed ? t(needsApprovalKey(reasons, 'summary'), { reasons }) : t('summary.noApproval')}
         </p>
         {current.validUntil && <p className="fw-q-hint">{t('summary.validUntil', { date: new Intl.DateTimeFormat(INTL_LOCALE[locale], { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${current.validUntil}T00:00:00Z`)) })}</p>}
+        <QuoteTrail quote={quote} model={model} />
         {shortcut && (
           <Button
             size="sm"
@@ -413,6 +417,47 @@ export function SummaryRail({ quote, model, actions, step }: { quote: QuoteDetai
     </div>
   )
 }
+
+// ---- owr-b-22a (brief owr-b-22 B3; B-TH-257 / B-TH-078's words, moved from the band): where the quote came from, what the customer reads
+// of it, when the customer withdrew the request (22a.5) and the accepted quote's order — the deal's facts in its summary, each line as
+// it read in the band (a link only with the right).
+function QuoteTrail({ quote, model }: { quote: QuoteDetail; model: QuoteRecordViewModel }) {
+  const t = useT('sales')
+  const locale = useLocale()
+  const madeFrom = quote.madeFrom ?? null
+  const sees = customerSeesOf(quote)
+  const order = quote.order ?? null
+  const madeOrder = order?.state === 'MADE' && order.id && order.number ? { id: order.id, number: order.number, cancelled: order.status === 'CANCELLED' } : null
+  const withdrawn = requestWithdrawnOf(quote) // 22a.5: the band says "Withdrawn"; when, here
+  if (!madeFrom && !sees && !madeOrder && !withdrawn) return null
+  return (
+    <div className="fw-q-trail">
+      {madeFrom && (
+        <p className="fw-q-hint">
+          {model.readsRequests ? (
+            <Link href={`${model.prefix}/sales/incoming/${encodeURIComponent(madeFrom.inquiryId)}`}>
+              <Inbox size={12} aria-hidden /> {t('record.madeFrom', { number: madeFrom.number })}
+            </Link>
+          ) : (
+            t('record.madeFromPlain', { number: madeFrom.number })
+          )}
+        </p>
+      )}
+      {sees && <p className="fw-q-hint">{t('record.customerSees', { state: customerSeesWords(sees, locale) })}</p>}
+      {withdrawn && <p className="fw-q-hint">{withdrawn.at ? t('record.requestWithdrawnOn', { date: formatDate(withdrawn.at, { locale }) }) : t('record.requestWithdrawn')}</p>}
+      {madeOrder && (
+        <p className="fw-q-hint">
+          {model.orders?.view ? (
+            <Link href={`${model.prefix}/sales/orders/${encodeURIComponent(madeOrder.id)}`}>{t(madeOrder.cancelled ? 'record.orderCancelled' : 'record.order', { number: madeOrder.number })}</Link>
+          ) : (
+            t(madeOrder.cancelled ? 'record.orderCancelledPlain' : 'record.orderPlain', { number: madeOrder.number })
+          )}
+        </p>
+      )}
+    </div>
+  )
+}
+// ---- end owr-b-22a
 
 /** A colour line's list price (B-W2a-49, from the customer's price list) and its distance from the offered price. */
 function ListPriceCell({ line, currency, editable, onUseList }: { line: QuoteLine | undefined; currency: string; editable: boolean; onUseList: (lineId: string) => void }) {

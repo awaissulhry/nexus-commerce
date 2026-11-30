@@ -44,17 +44,13 @@ export function useWords() {
   return { t, say, locale, day, when }
 }
 
-// owr-b-5c (plan § 3 D12): `flag` — drawn in the record band as the design's flag in its tone (owr-b-12's chipClassOf); absent: as before.
-export function KindTag({ kind, flag = false }: { kind: ChangeKind; flag?: boolean }) {
+// owr-b-22a (brief owr-b-22 B3): the kind left the record band (the Change tab's Kind fact says it) — no flag face any more.
+export function KindTag({ kind }: { kind: ChangeKind }) {
   const { t } = useWords()
-  const tone = kind === 'order' ? 'info' : kind === 'smv' ? 'warning' : 'neutral'
-  return (
-    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
-      {t(`kind.${kind}`)}
-    </Tag>
-  )
+  return <Tag tone={kind === 'order' ? 'info' : kind === 'smv' ? 'warning' : 'neutral'}>{t(`kind.${kind}`)}</Tag>
 }
 
+// owr-b-5c (plan § 3 D12): `flag` — drawn in the record band as the design's flag in its tone (owr-b-12's chipClassOf); absent: as before.
 export function RequestPill({ status, flag = false }: { status: ChangeRequestStatus; flag?: boolean }) {
   const { t } = useWords()
   return (

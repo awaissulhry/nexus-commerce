@@ -402,7 +402,6 @@
   },
   "material": {
     "back": "Materiali e accessori",
-    "baseIn": "in {unit}",
     "tab": {
       "overview": "Panoramica",
       "colours": "Colori",
@@ -476,6 +475,7 @@
     "ppeHint": "Una protezione EN 1621 o un’altra parte citata dal certificato del capo; tracciata a lotto o matricola.",
     "side": {
       "title": "In breve",
+      "kind": "Tipo",
       "cost": "Costo standard",
       "supplier": "Fornitore predefinito",
       "colours": "Colori",

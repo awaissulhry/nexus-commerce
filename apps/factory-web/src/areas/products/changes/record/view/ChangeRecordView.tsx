@@ -7,8 +7,8 @@ import { Banner, Card, EmptyState, Field, Tabs, type MenuItemDef, type TabItem }
 import { Button, Kbd, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import type { OrderView, RequestView } from '../../api'
-import { actionHeld, isLiveOrderStatus, KIND_TABS, listHref, moveHeld, recordHref, styleHref, type RecordTab } from '../../model'
-import { ChangesMessages, isPageKey, KindTag, NoticeLine, OrderPill, PriorityTag, RequestPill, useWords } from '../../parts'
+import { actionHeld, isLiveOrderStatus, KIND_TABS, listHref, moveHeld, recordHref, styleHref, urgent, type RecordTab } from '../../model'
+import { ChangesMessages, isPageKey, NoticeLine, OrderPill, PriorityTag, RequestPill, useWords } from '../../parts'
 import { DecideDialog } from '../../view/DecideDialog'
 import type { ChangeRecordActions, ChangeRecordModel, RecordDialog } from '../view-model'
 import { OrderAffectedTab, OrderApprovalsTab, OrderChangeTab, OrderImpactTab } from './OrderTabs'
@@ -31,6 +31,8 @@ export type { ChangeRecordActions, ChangeRecordModel } from '../view-model'
  * address: ⌘-click on a row opens it in a new tab (design tab:changes.record, beside the style's draft revision).
  * owr-b-5c (plan § 3 D12): the band is the design band — ‹ back · number · its style as the ref · ONE pill · the chips as flags · ONE
  * main · ⋯ (Print inside, the Keyboard line last); the page names its record, so its conversation opens in the office chat panel.
+ * owr-b-22a (brief owr-b-22): the chips = the status pill + an urgent priority + a submitted order's approvals; kind and title are the
+ * Change tab's.
  */
 // B-TH-262: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's), `printThread` what the print view
 // shows of it (ThreadPrint: the thread for paper, B-TH-280).
@@ -162,20 +164,21 @@ function Body({ model, actions, thread, printThread }: { model: ChangeRecordMode
         band={{
           back: <Link href={list}>{t('record.back')}</Link>,
           // owr-b-5c (plan § 3 D12; prototype ui.js:164-168 bandHTML): the design band — ‹ Changes & versions · the number (the floor's "no
-          // number") · its style in plain words · ONE pill · kind, priority, title and a change order's approvals as flags · ONE main (the
-          // step its state allows) · ⋯ (today's lines, the shell's Print INSIDE it, the Keyboard line). No Chat, no picture.
+          // number") · its style in plain words · ONE pill · its flags · ONE main (the step its state allows) · ⋯ (today's lines). No Chat,
+          // no picture.
+          // owr-b-22a (brief owr-b-22 B2, B3): the ONE status pill + at most 2 STATE flags, as the list row shows them — the priority only
+          // while it is urgent (High / Urgent), and a change order's approvals "n of m" only while it waits on its approvers (Submitted).
+          // The kind word and the change's title left the band: the Change tab says both (its Kind fact and the title above the reason).
           title: number,
           ref: style.code,
           status: order ? <OrderPill status={order.status} flag /> : <RequestPill status={request!.status} flag />,
           meta: (
             <>
-              <KindTag kind={model.kind} flag />
-              <PriorityTag priority={(order ?? request)!.priority} flag />
-              <Tag tone="neutral" className={chipClassOf('neutral')} truncate title={(order ?? request)!.title}>
-                {(order ?? request)!.title}
-              </Tag>
-              {order && order.approvals.required > 0 && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {urgent((order ?? request)!.priority) && <PriorityTag priority={(order ?? request)!.priority} flag />}
+              {/* owr-b-22a (22a.5; the BASE lead): what waits on someone is the design's yellow flag — prototype rec.js:171 needChips
+                  ('asks' · t-yellow), prod.js:64 ("n things before release" · t-yellow). */}
+              {order && order.status === 'SUBMITTED' && order.approvals.required > 0 && (
+                <Tag tone="warning" className={chipClassOf('warning')}>
                   {t('approvals.count', { approved: order.approvals.approved, required: order.approvals.required })}
                 </Tag>
               )}

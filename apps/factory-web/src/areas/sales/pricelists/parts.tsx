@@ -55,14 +55,10 @@ export function StatePill({ state, flag = false }: { state: PriceListState; flag
   )
 }
 
-export function KindTag({ kind, flag = false }: { kind: PriceListKind; flag?: boolean }) {
+// owr-b-22a (brief owr-b-22 B3): the kind left the record band for the Prices tab's facts — no band flag any more.
+export function KindTag({ kind }: { kind: PriceListKind }) {
   const t = useWords()
-  const tone = kind === 'BASE' ? 'info' : 'neutral'
-  return (
-    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
-      {t(`kind.${kind}`)}
-    </Tag>
-  )
+  return <Tag tone={kind === 'BASE' ? 'info' : 'neutral'}>{t(`kind.${kind}`)}</Tag>
 }
 
 export function VersionPill({ version, today }: { version: Pick<PriceVersion, 'status' | 'validFrom' | 'validTo'>; today: string }) {
