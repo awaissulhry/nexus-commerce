@@ -56,6 +56,18 @@ export function CaseTab({ model, record, actions }: { model: ServiceRecordModel;
               {t('form.title')}
             </h2>
             {editable ? (
+              <>
+                {/* owr-b-28 (28.5; look B-12.5, B3): the channel and the day it was opened left the band (22a) for the read list
+                    only — on a case the person can edit they were nowhere. They are no fields of the form: a read-only fact line
+                    above it, in the read list's words. */}
+                <KeyValue
+                  dense
+                  columns={2}
+                  items={[
+                    { label: t('new.channel'), value: t(`channel.${record.channel}`) },
+                    { label: t('col.opened'), value: day(record.openedAt) },
+                  ]}
+                />
               <div className="fw-svc-form">
                 <Field label={t('new.party')} hint={linked ? t('form.partyLinked') : !model.can.parties ? say({ key: 'held.right', params: { right: 'right.parties.view' } }) : undefined}>
                   <Select value={draft.partyId} disabled={linked || !model.can.parties} onChange={(event) => set({ partyId: event.target.value, contactId: '', notifyCustomer: false })}>
@@ -140,6 +152,7 @@ export function CaseTab({ model, record, actions }: { model: ServiceRecordModel;
                   <Checkbox label={t('form.notifyLabel')} checked={draft.notifyCustomer} disabled={!contact?.email && !draft.notifyCustomer} onChange={(event) => set({ notifyCustomer: event.target.checked })} />
                 </Field>
               </div>
+              </>
             ) : (
               <>
                 {!noteOnly && <p className="fw-svc-hint">{t('form.viewOnly')}</p>}

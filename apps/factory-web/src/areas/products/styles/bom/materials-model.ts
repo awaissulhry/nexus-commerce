@@ -359,11 +359,28 @@ export function leatherChipsHeld(input: { editable: boolean; busy: boolean; main
   return input.busy ? 'busy' : null
 }
 
-/** "Kangaroo or Cowhide": the leathers the customer picks from, for the main line's sub line (null: fewer than two). */
-export function customerPicksOf(view: Pick<LeathersView, 'leathers'> | null, locale: 'it' | 'en'): string | null {
-  const names = view ? view.leathers.map((leather) => leather.name) : []
-  if (names.length < 2) return null
-  return new Intl.ListFormat(locale === 'it' ? 'it-IT' : 'en-GB', { type: 'disjunction' }).format(names)
+/**
+ * owr-s4-20c (look round 4 SP-7 / W80, C9: JKT-01's leather line said only "Shell" and kept its ×; design mat.js:20 `main: i === 0 &&
+ * PROTECTIVE && /leather/`, :40 the sub line, :46 `edit && !r.main` — the main line has no ×): THE main line of the material list, by 15b's
+ * ONE main-material rule (factory-domain product/sheet/paper mainMaterialNamesOf, steps 2-3): the line marked main, else the first leather
+ * line of the list (in its order). Null: neither.
+ */
+export function mainLineIdOf(lines: readonly Pick<BomLine, 'id' | 'seq' | 'isMain' | 'item'>[]): string | null {
+  const marked = lines.find((line) => line.isMain === true)
+  if (marked) return marked.id
+  return [...lines].sort((a, b) => a.seq - b.seq).find((line) => line.item.kind === 'LEATHER')?.id ?? null
+}
+
+/**
+ * owr-s4-20c (look round 4 SP-7 / W80, C9; design mat.js:40 "<part> · the customer picks: " + p.leathers.join(' or '), else "not chosen
+ * yet", only on the main line `r.main`): the main line's sub line ALWAYS says what the customer picks — the product's main
+ * material by the ONE rule (the leathers read's `mainMaterial`: "Kangaroo or Cowhide", one leather too), "not chosen yet" when none. Moved
+ * from owr-s4-6's "only with two leathers or more" (15b open point 4). Null: not read (yet).
+ */
+export function customerPicksOf(view: Pick<LeathersView, 'mainMaterial'> | null, locale: 'it' | 'en'): { key: 'mat.list.picks'; params: { names: string } } | { key: 'mat.list.picksNone' } | null {
+  if (!view) return null
+  if (view.mainMaterial.length === 0) return { key: 'mat.list.picksNone' }
+  return { key: 'mat.list.picks', params: { names: new Intl.ListFormat(locale === 'it' ? 'it-IT' : 'en-GB', { type: 'disjunction' }).format(view.mainMaterial) } }
 }
 
 // ---- owr-s4-6 (C6; prototype mat.js:40-46; lead 68 answer 2): Wait and Cost typed in the row — the MATERIAL's, for every product ----

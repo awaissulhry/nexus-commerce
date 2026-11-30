@@ -82,14 +82,16 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
   const goDialog = (dialog: 'issue' | 'translate' | 'withdraw' | 'check' | 'refresh') => actions?.onAddress?.({ dialog })
   // owr-b-6b (R7): no primary among today's two buttons — the main is the first act: Check (when it is shown), else Issue review; the
   // other is the ⋯'s TOP line (same act, words, held reason / description).
+  // owr-b-28 (28.1; look B-21; the band rule: prototype v2.css:97 `.band .acts .btn.primary`): the ONE main — Check or Issue… — is the
+  // primary (was a plain button).
   const checkShown = record.original && record.generated && row.status === 'DRAFT' && row.translationStatus !== 'CHECKED'
   const checkHeldWords = checkWhy ? t(checkWhy) : !model.online ? t('held.offline') : null
   const main = checkShown ? (
-    <Button size="sm" heldReason={checkHeldWords} onClick={() => goDialog('check')}>
+    <Button size="sm" variant="primary" heldReason={checkHeldWords} onClick={() => goDialog('check')}>
       {t('record.check')}
     </Button>
   ) : (
-    <Button size="sm" variant="secondary" onClick={() => goDialog('issue')} aria-description={issueReason}>
+    <Button size="sm" variant="primary" onClick={() => goDialog('issue')} aria-description={issueReason}>
       <Lock size={13} aria-hidden /> {t('record.issueReview')}
     </Button>
   )

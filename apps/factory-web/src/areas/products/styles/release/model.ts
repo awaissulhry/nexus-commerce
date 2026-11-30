@@ -42,7 +42,8 @@ export const OWN_FINDING_CODES: readonly string[] = GATE_FINDING_CODES.filter((c
 export interface GateFacts {
   bom: Pick<BomView, 'lines' | 'colourways'> | null
   routing: Pick<RoutingView, 'steps'> | null
-  gate: Pick<GateView, 'scope'>
+  /** owr-s4-20c: only the scope's colourways are read (a finding's colourway code); a reader without the gate passes none. */
+  gate: { scope: Pick<GateView['scope'], 'colourways'> }
 }
 
 /** A finding in words: W1's codes in the studio's `issue.*`, the rest in this step's `finding.*`, with where it is. */

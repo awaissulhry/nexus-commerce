@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PPE_CATEGORIES, PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { readFromStore } from '../../../../record-panels/store'
 
@@ -45,6 +46,28 @@ const sizesAnswer = z.object({
   protectors: z.array(z.object({ zone: z.string(), level: z.enum(['LEVEL_2', 'LEVEL_1', 'NONE']) })),
   /** owr-s4-14b (item 10; design prod.js:81 portal "Materials"): the material names the customer's sheet PDF prints; absent: an older answer. */
   materials: z.array(z.string()).optional(),
+  /**
+   * owr-s4-20c (look round 4 SP-5 / W67 d; design prod.js:142-143 ONE paper): the facts the customer's sheet PDF prints — the PDF's own read
+   * (api product/sheet portalSheetOf) — and its Front / Back files (null: an empty tile). No code, no revision, no customer's name. Absent:
+   * an older answer (the page then builds the same facts from its own reads, through the same facts function).
+   */
+  sheet: z
+    .object({
+      name: z.string(),
+      productType: z.enum(PRODUCT_TYPES),
+      typeName: z.string().nullable(),
+      yours: z.boolean(),
+      sizes: z.array(z.string()),
+      madeToMeasure: z.boolean(),
+      materials: z.array(z.string()),
+      ppeCategory: z.enum(PPE_CATEGORIES).nullable(),
+      ppeStandard: z.string().nullable(),
+      ppeClass: z.string().nullable(),
+      companyName: z.string().nullable(),
+      front: z.string().nullable(),
+      back: z.string().nullable(),
+    })
+    .optional(),
 })
 export type PortalProductSizes = z.infer<typeof sizesAnswer>
 

@@ -1,6 +1,6 @@
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { SummaryQuery, SummaryView } from '@nexus/factory-domain/product/release/contracts'
-import { releaseGate } from '@nexus/factory-domain/product/release/gate'
+import { GATE_ITEMS, releaseGate, type GateItem } from '@nexus/factory-domain/product/release/gate'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -8,6 +8,21 @@ import { contextOf, REVISION_COLUMNS, STYLE_COLUMNS } from '../bom/store'
 import { loadGate, readScopeRow, type Reader } from './facts'
 import { todayNow } from './gate'
 import { styleScope } from '../styles/store' // B-PR-10
+
+/**
+ * owr-s4-20c (look round 4 SP-3 c; design prod.js:84 one warning row per thing for every reader of Before release): the draft's blockers —
+ * the things the ONE count counts — in the gate's item order, at the item level (its finding's code and the size / field it names; whether
+ * it names a BOM line, a routing step or a colourway). The words a reader without the BOM may read; never a message, a line or a step.
+ */
+export function thingsOf(items: readonly GateItem[]): NonNullable<SummaryView['styles'][number]['things']> {
+  return [...items]
+    .sort((a, b) => GATE_ITEMS.indexOf(a.code) - GATE_ITEMS.indexOf(b.code))
+    .flatMap((item) =>
+      item.findings
+        .filter((finding) => finding.severity === 'BLOCKER')
+        .map((finding) => ({ item: item.code, code: finding.code, size: finding.cell.size, field: finding.cell.field, named: finding.cell.lineId !== null || finding.cell.stepId !== null || finding.cell.colourwayId !== null })),
+    )
+}
 
 /**
  * The styles list's completeness column and the side panel's compact check (B-W2b-231; PRD-232; design products.styles
@@ -43,6 +58,7 @@ export async function releaseSummary(caller: CommandCaller, query: SummaryQuery)
           warnings: gate.warnings.length,
           first: first ? { code: first.code, state: first.state, message: first.message, fix: first.fix } : null,
           open: open.length,
+          things: thingsOf(gate.items), // owr-s4-20c
         })
       } else if (released) {
         rows.push({

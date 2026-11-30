@@ -100,8 +100,9 @@ function DeviceRecord({ model, actions, thread }: { model: DeviceRecordModel; ac
                 meta: <Tag tone="info" className={chipClassOf('info')}>{inUseSinceWords(device, { t, locale, now: new Date(model.now).getTime() }) ?? t('devices.inUse')}</Tag>,
               }
             : {}),
+          // owr-b-28 (28.1; look B-18; prototype v2.css:97 `.band .acts .btn.primary`): the ONE main is the primary.
           primary: (
-            <Button size="sm" onClick={() => actions?.onRenew?.(device)} heldReason={!model.can.manage ? t('held.needs', { right: t('right.devices_manage') }) : revoked ? t('device.held.revoked') : null}>
+            <Button size="sm" variant="primary" onClick={() => actions?.onRenew?.(device)} heldReason={!model.can.manage ? t('held.needs', { right: t('right.devices_manage') }) : revoked ? t('device.held.revoked') : null}>
               {t('devices.newCode')}
             </Button>
           ),

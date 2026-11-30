@@ -7,6 +7,8 @@ import { render, textOf } from '../record-thread/parts/testing'
 import { DRAFT_21, EMPTY_PRICES, OFFICE_PRICES, ORDER_14, ORDER_15, PORTAL_PRICES } from './fixtures'
 import { euroWords } from './decimal-sum'
 import {
+  ADD_PIECE_STATUS,
+  ADD_PIECE_TERMS,
   GROUP_TONE,
   NS,
   NUMBER_COLUMNS,
@@ -16,6 +18,7 @@ import {
   SHEET_STRIP_PX,
   SHEET_TOTALS_PX,
   TOAST_KEYS,
+  addPieceHrefOf,
   afterFailedRead,
   cardSubOf,
   changedKeysOf,
@@ -31,6 +34,7 @@ import {
   listTipOf,
   lockedGroupOf,
   mainActOf,
+  mayAddPiece,
   mayBack,
   mayTypeOurs,
   mayTypeOwn,
@@ -948,12 +952,15 @@ describe('owr-s4-20d — K17 the order’s department bar on the P row', () => {
     expect(cells).toContain("import { DeptDots } from '../../orders-sheet/view/DeptDots'")
   })
 
-  it('none on a request row (Sent, Draft), on an order the read sends none for, on a line row; no grow either (the row as before)', () => {
+  // owr-s4-21: every row here is a request or an IN_PRODUCTION order — no "+" either (core.js:496 canEditOrder: of the orders, only a
+  // CONFIRMED one), so no grow; the CONFIRMED order's grow before its "+" is pinned in the owr-s4-21 describe
+  it('none on a request row (Sent, Draft), on an order the read sends none for, on a line row; no grow either (the row as before), no "+" (owr-s4-21)', () => {
     for (const door of ['portal', 'office'] as const) {
       for (const order of [sent, { ...draft, departments: route() }, order14, { ...inWork, departments: null }, { ...inWork, departments: [] }]) {
         const html = pRow(door, order)
         expect(html, `${door} ${order.id}`).not.toContain('fw-osh-dots')
         expect(html, `${door} ${order.id}`).not.toContain('fw-prs-grow')
+        expect(html, `${door} ${order.id}`).not.toContain('fw-prs-add')
       }
       const line = rowsOf(inWork).find((row) => row.kind === 'C')!
       expect(identity(door, line)).not.toContain('fw-osh-dots')
@@ -981,5 +988,182 @@ describe('owr-s4-20d — K17 the order’s department bar on the P row', () => {
     }
     expect(cards).not.toContain('DeptDots')
     expect(cards).not.toContain('orderStepsOf')
+  })
+})
+
+// owr-s4-21 — S4's last look items on the Prices sheet: the office's "+" (Add a piece to this order) on the P row (prototype js/sheet.js:127
+// `canEditOrder … ibtn('sheetAddLine', o.id, 'plus', 'Add a piece to this order', 'ghost')`, core.js:705 `sheetAddLine`, css/v2.css:458
+// `.idc .ibtn{width:26px;height:26px}`; S2's door owr-s2-27 `?tab=lines&add=1`), the office C-row department chip at 12 px / 24 px (look
+// round 5 P8; v2.css:70, :77), the ≠ window's labels at the tile's left padding (look round 5 P3 / P12; v2.css:472).
+describe('owr-s4-21 — the office’s "+", the C-row department chip, the ≠ window’s labels (look S4 round 5)', () => {
+  const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+  const deptCss = readFileSync(new URL('../department/department.css', import.meta.url), 'utf8')
+  const cells = readFileSync(new URL('./view/PriceCells.tsx', import.meta.url), 'utf8')
+  const cards = readFileSync(new URL('./view/PriceCards.tsx', import.meta.url), 'utf8')
+  const sheet = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+  const win = readFileSync(new URL('./view/EqualWindow.tsx', import.meta.url), 'utf8')
+  const s2Door = readFileSync(new URL('../../areas/sales/orders/record/lines-add-door.ts', import.meta.url), 'utf8')
+  /** The declarations of the FIRST rule whose selector is exactly `selector`. */
+  const ruleOf = (text: string, selector: string): string => {
+    const at = text.indexOf(`${selector} {`)
+    return at < 0 ? '' : text.slice(at, text.indexOf('}', at))
+  }
+  const depts = fixedDepartments(createTranslator('en', catalogueFor('en', 'department', 'office')))
+  const ctx = (door: PricesDoor, over: Partial<PricesContext> = {}): PricesContext => ({
+    door,
+    t: en,
+    locale: 'en',
+    shut: new Set(),
+    totals: totalsOf(OFFICE_PRICES.orders, new Set()),
+    mayPrice: door === 'office',
+    acts: { send: door === 'portal', confirm: door === 'office', withdraw: door === 'portal', askCancel: door === 'portal' },
+    department: (no) => depts.find((dept) => dept.no === no) ?? null,
+    hrefOf: (order) => `/w/seed/sales/orders/${order.id}`,
+    onToggle: () => undefined,
+    onEqual: () => undefined,
+    onBack: () => undefined,
+    ...over,
+  })
+  const pRowOf = (order: PriceOrder) => sheetRowsOf([order], new Set()).find((row) => row.kind === 'P')! as GridRow
+  const identity = (context: PricesContext, order: PriceOrder) => render(createElement(IdentityCell, { data: pRowOf(order), context } as unknown as Parameters<typeof IdentityCell>[0]))
+  const office14 = ORDER_14('SEED-SO-0107', SEED) // IN_PRODUCTION
+  const confirmed = ORDER_15('SEED-SO-0110', SEED) // CONFIRMED
+  const officeDraft = DRAFT_21('SEED-REQ-0021', SEED)
+  const officeSent: PriceOrder = { ...officeDraft, kind: 'SENT', id: 'req-22', life: 'SENT' }
+  const PLUS_HREF = 'href="/w/seed/sales/orders/so-0110?tab=lines&amp;add=1"'
+
+  it('the rule (core.js:496 canEditOrder): the office, an ORDER row only while CONFIRMED, orders.manage', () => {
+    expect(ADD_PIECE_STATUS).toBe('CONFIRMED')
+    expect(mayAddPiece({ kind: 'ORDER', life: 'CONFIRMED' }, 'office', { confirm: true })).toBe(true)
+    // the design: of the orders only a confirmed one — never In production, never Ready (though the order page may still amend them);
+    // never once anything shipped, a final order, an order still waiting for its approval
+    for (const life of ['IN_PRODUCTION', 'READY', 'PENDING_APPROVAL', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED', 'SOMETHING_ELSE']) expect(mayAddPiece({ kind: 'ORDER', life }, 'office', { confirm: true }), life).toBe(false)
+    // never a request row (Draft, Sent), whatever its life says
+    for (const kind of ['DRAFT', 'SENT'] as const) for (const life of ['DRAFT', 'SENT', 'CONFIRMED']) expect(mayAddPiece({ kind, life }, 'office', { confirm: true }), `${kind} ${life}`).toBe(false)
+    // never at the portal; never for an office person without orders.manage (the right the order page's "Add a line" asks)
+    expect(mayAddPiece({ kind: 'ORDER', life: 'CONFIRMED' }, 'portal', { confirm: true })).toBe(false)
+    expect(mayAddPiece({ kind: 'ORDER', life: 'CONFIRMED' }, 'office', { confirm: false })).toBe(false)
+    expect(mayAddPiece(office14, 'office', ctx('office').acts)).toBe(false) // IN_PRODUCTION
+    expect(mayAddPiece(confirmed, 'office', ctx('office').acts)).toBe(true) // CONFIRMED
+  })
+
+  it('where it goes: the order’s own page with S2’s door terms, `?tab=lines&add=1` exactly (owr-s2-27 lines-add-door.ts)', () => {
+    expect(ADD_PIECE_TERMS).toBe('tab=lines&add=1')
+    expect(addPieceHrefOf('/w/seed/sales/orders/so-0107')).toBe('/w/seed/sales/orders/so-0107?tab=lines&add=1')
+    expect(addPieceHrefOf('/w/seed/sales/orders/so-0107?from=prices')).toBe('/w/seed/sales/orders/so-0107?from=prices&tab=lines&add=1')
+    // S2's door reads exactly these two terms: `add` = '1' with `tab` = 'lines' (else the tab only, no window)
+    expect(s2Door).toContain("export const ADD_TERM = 'add'")
+    expect(s2Door).toContain("if (asked.add !== '1' || asked.tab !== 'lines') return 'drop'")
+    expect(cells).toContain('<Link href={addPieceHrefOf(ctx.hrefOf(order))} title={t(\'id.addPiece\')} aria-label={t(\'id.addPiece\')}>')
+  })
+
+  it('the office P row of a CONFIRMED order: the "+" after the name and the bar — a DS quiet icon link, its words its name and its tip, in English and Italian', () => {
+    const withBar: PriceOrder = { ...confirmed, departments: [{ no: 1, state: 'NOW' }, { no: 4, state: 'TO_COME' }] }
+    const html = identity(ctx('office'), withBar)
+    expect(html.match(/fw-prs-add/g)).toHaveLength(1)
+    expect(html).toMatch(/<a [^>]*class="nds-btn quiet sm icon fw-prs-add"[^>]*>/)
+    expect(html).toContain(PLUS_HREF)
+    expect(html).toContain('title="Add a piece to this order"')
+    expect(html).toContain('aria-label="Add a piece to this order"')
+    expect(html).toContain('lucide-plus')
+    // the design's order: the name · the grow · the bar · the "+"
+    const name = html.indexOf('fw-prs-door')
+    const grow = html.indexOf('<span class="fw-prs-grow" aria-hidden="true"></span>')
+    const bar = html.indexOf('class="fw-osh-dots"')
+    const plus = html.indexOf('fw-prs-add')
+    expect(name).toBeGreaterThan(-1)
+    expect(grow).toBeGreaterThan(name)
+    expect(bar).toBeGreaterThan(grow)
+    expect(plus).toBeGreaterThan(bar)
+    // no bar (the read sent none): the grow, then the "+" — once each
+    const bare = identity(ctx('office'), confirmed)
+    expect(bare).toContain('href="/w/seed/sales/orders/so-0110?tab=lines&amp;add=1"')
+    expect(bare.match(/class="fw-prs-grow"/g)).toHaveLength(1)
+    expect(bare).not.toContain('fw-osh-dots')
+    expect(bare.indexOf('fw-prs-add')).toBeGreaterThan(bare.indexOf('class="fw-prs-grow"'))
+    // Italian
+    const italian = identity(ctx('office', { t: it_, locale: 'it' }), confirmed)
+    expect(italian).toContain('title="Aggiungi un pezzo a questo ordine"')
+    expect(italian).toContain('aria-label="Aggiungi un pezzo a questo ordine"')
+    expect(en('id.addPiece')).toBe('Add a piece to this order')
+    expect(it_('id.addPiece')).toBe('Aggiungi un pezzo a questo ordine')
+  })
+
+  it('keyboard: the "+" is a link (Tab reaches it, Enter opens it), and the grid leaves a door’s keys to it', () => {
+    expect(identity(ctx('office'), confirmed)).toMatch(/<a [^>]*href="[^"]+"[^>]*class="nds-btn quiet sm icon fw-prs-add"|<a [^>]*class="nds-btn quiet sm icon fw-prs-add"[^>]*href="[^"]+"/)
+    expect(sheet).toContain('suppressKeyboardEvent: (params: { readonly editing: boolean; readonly event: KeyboardEvent }) => !params.editing && rendererOwnsKeyboard(params),')
+  })
+
+  it('none at the portal, none on a request row (Draft, Sent: left out, no door), none past Confirmed (In production, Ready, …), none without orders.manage', () => {
+    // the portal, even for a reader whose acts would say yes
+    expect(identity(ctx('portal'), confirmed)).not.toContain('fw-prs-add')
+    expect(identity(ctx('portal', { acts: { send: true, confirm: true, withdraw: true, askCancel: true } }), confirmed)).not.toContain('fw-prs-add')
+    for (const order of [officeDraft, officeSent]) {
+      const html = identity(ctx('office'), order)
+      expect(html, order.id).not.toContain('fw-prs-add')
+      expect(html, order.id).not.toContain('tab=lines')
+      expect(html, order.id).not.toContain('fw-prs-grow')
+    }
+    for (const life of ['IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'PENDING_APPROVAL']) {
+      const html = identity(ctx('office'), { ...confirmed, life })
+      expect(html, life).not.toContain('fw-prs-add')
+      expect(html, life).not.toContain('fw-prs-grow')
+    }
+    // order 14 itself (IN_PRODUCTION): none
+    expect(identity(ctx('office'), office14)).not.toContain('fw-prs-add')
+    const reader = identity(ctx('office', { acts: { send: false, confirm: false, withdraw: false, askCancel: false } }), confirmed)
+    expect(reader).not.toContain('fw-prs-add')
+    expect(reader).not.toContain('fw-prs-grow')
+    // a line row never has one
+    const line = sheetRowsOf([confirmed], new Set()).find((row) => row.kind === 'C')! as GridRow
+    expect(render(createElement(IdentityCell, { data: line, context: ctx('office') } as unknown as Parameters<typeof IdentityCell>[0]))).not.toContain('fw-prs-add')
+  })
+
+  it('none on a phone card (oplus.js:59), at both doors', () => {
+    for (const door of ['portal', 'office'] as const) {
+      const html = render(createElement(PriceCards, { orders: [office14, confirmed], door, t: en, locale: 'en', hrefOf: (order: { id: string }) => `/w/seed/sales/orders/${order.id}` }))
+      expect(html, door).toContain('SEED-SO-0110')
+      expect(html, door).not.toContain('fw-prs-add')
+      expect(html, door).not.toContain('tab=lines')
+    }
+    expect(cards).not.toContain('mayAddPiece')
+    expect(cards).not.toContain('addPieceHrefOf')
+  })
+
+  it('the design’s size: 26 px square, never giving way (v2.css:458 `.idc .ibtn{width:26px;height:26px}`, :1353 `flex:none`)', () => {
+    const rule = ruleOf(css, '.fw-prs-id > .nds-btn.sm.icon.fw-prs-add')
+    expect(rule).toContain('flex: none;')
+    expect(rule).toContain('width: 26px;')
+    expect(rule).toContain('height: 26px;')
+    expect(cells).toContain('<Button asChild size="sm" variant="quiet" className="icon fw-prs-add">')
+    expect(cells).toContain('<Plus size={16} aria-hidden />')
+  })
+
+  it('P8: a line’s department chip in "Where it is" — the office 12 px / 24 px, the portal keeps 13 px / 26 px (v2.css:70, :77)', () => {
+    const cRow = sheetRowsOf([office14], new Set()).find((row) => row.kind === 'C')! as GridRow // piece 1: Sewing → department 4
+    const where = (door: PricesDoor) => render(createElement(ValueCell, { data: cRow, context: ctx(door), sheetColumn: 'where' } as unknown as Parameters<typeof ValueCell>[0]))
+    expect(where('office')).toMatch(/^<span class="fw-prs-dept" data-door="office"><span class="fw-dept-chip [^"]*"[^>]*data-dept="4">/)
+    expect(where('portal')).toMatch(/^<span class="fw-prs-dept" data-door="portal"><span class="fw-dept-chip [^"]*"[^>]*data-dept="4">/)
+    expect(textOf(where('office'))).toContain('Stitching')
+    // the office's 12 px; the chip sizes by its em (2 em high: 24 px at 12 px, 26 px at the cell's 13 px)
+    expect(ruleOf(css, ".fw-prs-dept[data-door='office'] > .fw-dept-chip")).toContain('font-size: var(--nds-font-size-sm); /* 12px */')
+    expect(css).not.toContain(".fw-prs-dept[data-door='portal']")
+    expect(ruleOf(deptCss, '.fw-dept-chip')).toContain('min-height: 2em;')
+    const box = ruleOf(css, '.fw-prs-dept')
+    expect(box).toContain('display: inline-flex;')
+    expect(box).toContain('min-width: 0;')
+    // no department: "—" as before
+    const open = sheetRowsOf([office14], new Set()).filter((row) => row.kind === 'C')[2]! as GridRow
+    expect(textOf(render(createElement(ValueCell, { data: open, context: ctx('office'), sheetColumn: 'where' } as unknown as Parameters<typeof ValueCell>[0])))).toBe('—')
+  })
+
+  it('P3 / P12: every tile’s label at the tile’s left padding, the middle "Not equal" too — only its value and small line are centred (v2.css:472 `.pc.mid{text-align:center}`, `.pc .k{display:flex}`)', () => {
+    expect(css).not.toContain('.fw-prs-cmp-tile.is-neq .fw-prs-cmp-k')
+    expect(css).not.toMatch(/\.fw-prs-cmp-k[^{]*\{[^}]*justify-content/)
+    const label = ruleOf(css, '.fw-prs-cmp-k')
+    expect(label).toContain('display: flex;')
+    expect(label).not.toContain('justify-content')
+    expect(ruleOf(css, '.fw-prs-cmp-tile.is-neq')).toContain('text-align: center;')
+    expect(win).toContain("<div className=\"fw-prs-cmp-k\">{t('win.notEqual')}</div>")
   })
 })

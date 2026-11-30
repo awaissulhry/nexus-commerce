@@ -13,7 +13,7 @@ import { REVISION_COLUMNS, STYLE_COLUMNS } from '../bom/store'
 import { mainPictures } from '../images/main-picture'
 import { smallAddresses, type PresignFile } from '../images/small-pictures'
 import { loadSpec, specViewOf } from '../measures/store'
-import { materialsOf } from '../sheet/sheet'
+import { materialsOf, portalSheetOf, type SheetRead } from '../sheet/sheet'
 import type { CatalogueSizesView } from './contract'
 
 /**
@@ -36,8 +36,31 @@ import type { CatalogueSizesView } from './contract'
  *   picture    the style's main picture past the content wall (platform/files/content-wall: a picture whose content names another
  *              customer never leaves), as its SMALL preview presigned for 60 seconds as the tenant's system after the read (the
  *              partner role holds no store account); none without a small preview.
+ *   sheet      owr-s4-20c (look round 4 SP-5 / W67 d; design prod.js:142-143 ONE paper): the facts and the Front / Back files of the
+ *              customer's sheet PDF — the PDF's own read (product/sheet portalSheetOf), so the product page's sheet IS the PDF: its
+ *              name, TYPE, both picture slots and its foot. Without its code, its revision numbers and any customer's name.
  * Never a cost, a price, a revision number, a route, a worker or a tolerance.
  */
+
+/** owr-s4-20c: the customer's sheet PDF's facts as the Sizes read sends them (never the code, the revisions or a customer's name). */
+export function sheetAnswerOf(read: SheetRead): CatalogueSizesView['sheet'] {
+  const { facts } = read
+  return {
+    name: facts.name,
+    productType: facts.productType,
+    typeName: facts.typeName,
+    yours: facts.customerName !== null,
+    sizes: [...facts.sizes],
+    madeToMeasure: facts.madeToMeasure,
+    materials: [...facts.materials],
+    ppeCategory: facts.ppeCategory,
+    ppeStandard: facts.ppeStandard,
+    ppeClass: facts.ppeClass,
+    companyName: facts.companyName,
+    front: read.front,
+    back: read.back,
+  }
+}
 
 // owr-s4-6 (C7): the usual protector zones of a kind live in the domain now (KIND_ZONES), read by this page and the office's Sizes tab.
 
@@ -93,8 +116,10 @@ export async function portalSizesFor(db: FactoryClient, input: PortalSizesInput)
   if (!style) return null
   const pictureFile = await pictureFileOf(db, input.partyId, style.id)
   const base = { mode: style.mtmAllowed && style.sizes.length === 0 ? ('MADE_TO_MEASURE' as const) : ('SIZES' as const), sizes: [...style.sizes], baseSize: style.baseSize }
+  // owr-s4-20c: the customer's sheet PDF's own read (the same revision the catalogue names).
+  const sheet = sheetAnswerOf(await portalSheetOf(db, { companyId: input.companyId, partyId: input.partyId, offered, locale: input.locale }))
   const revision = offered.revisionNow === null ? null : await db.styleRevision.findFirst({ where: { styleId: style.id, revision: offered.revisionNow, status: 'RELEASED' }, select: REVISION_COLUMNS })
-  if (!revision) return { answer: { ...base, points: [], protectors: [], materials: [] }, pictureFile }
+  if (!revision) return { answer: { ...base, points: [], protectors: [], materials: [], sheet }, pictureFile }
 
   const spec = specViewOf(await loadSpec(db, style, revision))
   const language = (input.locale ?? '').slice(0, 2).toLowerCase()
@@ -107,7 +132,7 @@ export async function portalSizesFor(db: FactoryClient, input: PortalSizesInput)
         values: Object.fromEntries(point.cells.map((cell) => [cell.size, cell.value ? millimetres(cell.value.nominal, point.uom) : null])),
       }))
   const placements = await db.protectorPlacement.findMany({ where: { revisionId: revision.id }, select: { pocket: true, level: true }, orderBy: { seq: 'asc' } })
-  return { answer: { ...base, points, protectors: protectorZones(style.productType, placements), materials: await materialsOf(db, style.id, revision.id) }, pictureFile }
+  return { answer: { ...base, points, protectors: protectorZones(style.productType, placements), materials: await materialsOf(db, style.id, revision.id), sheet }, pictureFile }
 }
 
 /** GET /portal/catalogue/:styleId/sizes (the customer's portal session; read as the person). */

@@ -124,8 +124,9 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
           // Readiness banner). The trade name (plain words, no flag) left the band: it is the Legal tab's "Trade name" (Identity card; the
           // form's field).
           ...(company.invoicing.ready ? {} : { meta: <Tag tone="warning" className={chipClassOf('warning')}>{t('org.invoicing.missing', { count: company.invoicing.issues.length })}</Tag> }),
+          // owr-b-28 (28.1; look B-18; prototype v2.css:97 `.band .acts .btn.primary`): the ONE main is the primary.
           primary: model.can.viewSites ? (
-            <Button size="sm" onClick={() => actions?.onNewSite?.()} heldReason={!model.can.manageSites ? t('held.needs', { right: t('right.sites_manage') }) : archived ? t('company.held.archived') : null}>
+            <Button size="sm" variant="primary" onClick={() => actions?.onNewSite?.()} heldReason={!model.can.manageSites ? t('held.needs', { right: t('right.sites_manage') }) : archived ? t('company.held.archived') : null}>
               {t('org.newSite')}
             </Button>
           ) : undefined,

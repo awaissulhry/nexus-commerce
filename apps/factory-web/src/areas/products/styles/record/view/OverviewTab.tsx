@@ -27,7 +27,7 @@ import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 // B-W2b-237: the depth's parts (identity in depth, the lifecycle, completeness, where-used).
 import type { StyleDepthSlots } from '../overview/slots'
 // ---- owb-pd4 (step 4.3): the Overview in the section kit ----
-import { bandPictureOf, beforeReleaseRows, howItIsMadeOf, madeForOf, materialWordsOf, overviewSectionsFor, sizesAnswerOf, whereUsedOf } from '../product-model'
+import { bandPictureOf, beforeReleaseRows, howItIsMadeOf, madeForOf, materialWordsOf, overviewSectionsFor, sizesAnswerOf, summaryRowsOf, whereUsedOf } from '../product-model'
 import { useProductWords } from '../product-words'
 import { GallerySection } from '../gallery/view/GallerySection'
 import { VariantsTab } from './VariantsTab'
@@ -319,8 +319,22 @@ function ReleaseSection({ style, model }: { style: StyleView; model: StyleRecord
         </ul>
       )
     } else if (model.gateDetail?.status === 'loading') body = <PartReading rows={2} />
-    else if (summary?.first) {
-      // A reader without the BOM (the gate's detail is product.bom.view): the first thing by its name, and how many more.
+    else if (summary?.things && summary.things.length > 0) {
+      // owr-s4-20c (look round 4 SP-3 c; design prod.js:84): a reader without the BOM (Sam) reads one worded row per thing too — the gate
+      // summary's things, in the BOM reader's words where they name no line, step or colourway (product-model summaryRowsOf).
+      body = (
+        <ul className="fw-pd-reqs">
+          {summaryRowsOf(summary.things).map((row, index) => (
+            <li key={index} className="fw-pd-req">
+              <TriangleAlert size={15} aria-hidden />
+              <span className="fw-pd-req-text">{'words' in row ? say(row.words) : td(gateItemKey(row.item))}</span>
+            </li>
+          ))}
+        </ul>
+      )
+    } else if (summary?.first) {
+      // An older summary without its things: a reader without the BOM (the gate's detail is product.bom.view) reads the first thing by
+      // its name, and how many more.
       body = (
         <ul className="fw-pd-reqs">
           <li className="fw-pd-req">

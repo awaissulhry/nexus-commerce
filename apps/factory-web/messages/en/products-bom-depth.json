@@ -377,7 +377,6 @@
       },
       "open": "Open {name}: its section, group, alternates and more",
       "groupedUnder": "Grouped under the line above",
-      "mainWord": "main material",
       "ce": "CE part",
       "takeOut": "Take {name} out of the list",
       "input": {
@@ -407,6 +406,7 @@
         "unit": "Pick a material first: its units follow."
       },
       "picks": "the customer picks: {names}",
+      "picksNone": "the customer picks: not chosen yet",
       "tip": {
         "wait": "{name}: the days it takes to come. It changes for every product that uses it.",
         "cost": "{name}: the price for every product"

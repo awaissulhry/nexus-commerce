@@ -44,6 +44,7 @@
     "noteLabel": "Nota",
     "stateLabel": "Stato",
     "pick": "Stato di approvazione",
+    "pendingFlag": "Approvazione in attesa",
     "state": {
       "PENDING": "In attesa",
       "APPROVED": "Approvato",
