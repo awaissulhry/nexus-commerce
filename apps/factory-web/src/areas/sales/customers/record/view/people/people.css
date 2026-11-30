@@ -206,3 +206,63 @@
 /* owb-of-lm8 (LOOK MATCH; prototype v2.css .pplrow .ppl): the factory's people as face chips (letters only). */
 .fw-ca-factory.fw-flow-ppl { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
 .fw-ca-factory .fw-flow-ppl-chip { display: inline-flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-4) var(--nds-space-12) var(--nds-space-4) var(--nds-space-4); border-radius: var(--nds-radius-pill); background: var(--nds-surface-raised); border: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
+/* owr-s2-10 (O12; prototype v2.css .ppl): the People section's faces — chips that wrap, each a button with letters, the name and its
+   line; its small card (the DS DetailPopover's panel). Tokens only. */
+.fw-ca-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-ca-face {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  max-width: 100%;
+  padding: var(--nds-space-4) var(--nds-space-12) var(--nds-space-4) var(--nds-space-4);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fw-ca-face:hover {
+  border-color: var(--nds-border-strong);
+}
+.fw-ca-face:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-ca-face-words,
+.fw-ca-facecard-head {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+}
+.fw-ca-face-words > span,
+.fw-ca-facecard-head > span,
+.fw-ca-facecard-quiet,
+.fw-ca-faces-none {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-ca-facecard {
+  display: grid;
+  gap: var(--nds-space-8);
+  min-width: 220px;
+}
+.fw-ca-facecard-quiet,
+.fw-ca-faces-none {
+  margin: 0;
+}
+.fw-ca-facecard-mail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-primary);
+  overflow-wrap: anywhere;
+}

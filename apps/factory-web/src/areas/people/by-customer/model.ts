@@ -1,4 +1,5 @@
 import type { ByCustomer, ExtraRight, Given, PersonAnswer } from './api'
+import { RIGHTS_OF_WORK, type CustomerWork } from '@nexus/factory-domain/people/by-customer/rules'
 
 /**
  * owb-of4 step 3 — People by customer (design § 5f, § 5h, round 36), pure: who works for which customer (a tick per person and
@@ -68,8 +69,22 @@ export function customersOfPerson(read: Pick<ByCustomer, 'customers' | 'given'>,
  * owb-of-lm1 (LOOK MATCH, prototype peoplePage): what a person may do now, in one line — production and the print first ("Sees no
  * production. Cannot print and start the work."), then the shipments when given ("Plans shipments, and also packs and sends them.").
  */
-export function rightsLineOf(person: { readonly extra: readonly ExtraRight[] }, t: (key: string) => string): string {
+export function rightsLineOf(person: { readonly extra: readonly ExtraRight[]; readonly kind?: CustomerWork | null }, t: (key: string) => string): string {
   const production = hasExtra(person, 'ALLOW_PRODUCTION') ? t('rights.line.production') : t('rights.line.noProduction')
   const print = hasExtra(person, 'PRINT_AND_START') ? t('rights.line.print') : t('rights.line.noPrint')
+  // owr-s2-10 (M-20; prototype chat.js peoplePage): sales reads only its shipments' line; a designer its production and print
+  if (person.kind === 'SALES') return hasExtra(person, 'PACK_AND_SEND') ? t('rights.line.pack') : t('rights.line.noPack')
+  if (person.kind === 'DESIGNER') return [production, print].join(' ')
   return [production, print, ...(hasExtra(person, 'PACK_AND_SEND') ? [t('rights.line.pack')] : [])].join(' ')
+}
+
+/**
+ * owr-s2-10 (M-20; prototype chat.js peoplePage "Extra rights — your yes for one person"): the people who get a row — the ones whose work
+ * serves customers — and their ONE button: the work's rights together (a designer: production AND the print; sales: pack and send).
+ * `on`: every right of the work is held; a press gives them all (or takes them all back).
+ */
+export function workRightOf(person: { readonly extra: readonly ExtraRight[]; readonly kind?: CustomerWork | null }): { readonly kind: CustomerWork; readonly rights: readonly ExtraRight[]; readonly on: boolean } | null {
+  if (!person.kind) return null
+  const rights = RIGHTS_OF_WORK[person.kind]
+  return { kind: person.kind, rights, on: rights.every((right) => hasExtra(person, right)) }
 }

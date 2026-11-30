@@ -150,6 +150,20 @@ export interface ReorderBody {
   readonly lines?: readonly { readonly orderLineId: string; readonly colourwayId?: string | undefined }[] | undefined
 }
 
+/**
+ * owr-s2-2 P4 ("Remake of order N" in the draft's subject; ../../../../../../packages/factory-domain sales/portal-ordering/remake.ts):
+ * POST /portal/order-requests/:requestId/remake { version, yourNumber } — the customer's OWN order with that number (the partner read:
+ * row-level security by party, the portal's company; a cancelled order is not one) copied into the draft with today's past-order copy
+ * (`reorderInto`, every line), which links it (the copied lines name their order lines: the request's `remakeOf`). Another customer's
+ * order, or a number the customer has no order for: "Order not found." (the words of an unknown id).
+ */
+export async function remakeInto(app: FastifyInstance, request: FastifyRequest, requestId: string, body: { readonly version: number; readonly yourNumber: number }, idempotencyKey?: string) {
+  const reader = portalReader(app, request)
+  const order = await request.withClient((client) => client.salesOrder.findFirst({ where: { companyId: reader.session.company.id, customerSeq: body.yourNumber, status: { not: 'CANCELLED' } }, select: { id: true } }))
+  if (!order) throw new NotFoundError('Order not found.')
+  return reorderInto(app, request, requestId, { version: body.version, orderId: order.id }, idempotencyKey)
+}
+
 export async function reorderInto(app: FastifyInstance, request: FastifyRequest, requestId: string, body: ReorderBody, idempotencyKey?: string) {
   const reader = portalReader(app, request)
   const writer = portalWriter(app, request)

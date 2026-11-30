@@ -328,6 +328,12 @@ const requestBody = output({
    * each once, A → Z. Names only: never a price or a material cost.
    */
   materials: z.array(output({ id: id(), name: z.string() })).optional(),
+  /**
+   * owr-s2-2 P4 ("Remake of order 13"): the customer's own past order this draft remakes — the order its copied lines come from
+   * (sourceOrderLineId; the sheet's and the order page's ONE rule, portal-orders/remakes.ts), by the customer's own number; null: none.
+   * The office door reads it too (the office names the order by its id; the number words are the customer's).
+   */
+  remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
   /** owb- po1.4: the customer's own columns ON this draft (in order) and their values on its live lines (lineId → columnId → value). */
   ownColumns: recordOwnColumns,
   /** owb- po1.5: the order's chosen picture (fileId null: none — the first line's design), when, and the file's type when the reader opens it. */
@@ -427,7 +433,10 @@ export const addLinesContract = defineContract({ params: requestParams, body: in
 export const changeLineContract = defineContract({
   params: input({ requestId: id(), lineId: id() }),
   // od-s s.4: + sizing (custom size makes the row made to measure: its size run goes) and the row's open choices.
-  body: input({ version, colourwayId: id().optional(), sizes: sizes.optional(), note: z.string().trim().max(ORDERING_LIMITS.lineNote).nullish(), brandUnitPrice: money.price(ownPriceText()) /* B-CP-076 */, sizing: sizing.nullish(), choices: choicesInput }),
+  // owr-s2-2 P13 (the sheet types a draft's cells): + styleId — another product of the customer's catalogue on the SAME line; it needs
+  // its colour in the same call (colourwayId of the new product); the sizes are checked against the new product; its price is taken
+  // again (the ONE price function) and the line is no longer a copy of a past order line. The version check is the draft's.
+  body: input({ version, styleId: id().optional(), colourwayId: id().optional(), sizes: sizes.optional(), note: z.string().trim().max(ORDERING_LIMITS.lineNote).nullish(), brandUnitPrice: money.price(ownPriceText()) /* B-CP-076 */, sizing: sizing.nullish(), choices: choicesInput }),
   response: { 200: record },
 })
 export const removeLineContract = defineContract({ params: input({ requestId: id(), lineId: id() }), querystring: input({ version: z.coerce.number().int().min(1) }), response: { 200: record } })
@@ -551,6 +560,26 @@ export const pastOrderContract = defineContract({
         }),
       ),
       seesPrices: notMoney(z.boolean()),
+    }),
+  },
+})
+
+/**
+ * owr-s2-2 P4 ("Remake of order N" in the draft's subject; prototype core.js:499 remakeOfDraft): POST
+ * /portal/order-requests/:requestId/remake { version, yourNumber } — the customer's OWN order with that number (its own count, never
+ * the office's series; a cancelled one is not) is copied into the DRAFT with today's past-order copy (the reorder command: today's
+ * catalogue, sizes and prices; a line that cannot be copied today is skipped with its notices), which links it (`request.remakeOf`).
+ * Another customer's order, or a number the customer has no order for: 404 "Order not found.". The answer: the reorder's.
+ */
+export const remakeContract = defineContract({
+  params: requestParams,
+  body: input({ version, yourNumber: z.number().int().min(1).max(999_999_999) }),
+  response: {
+    200: record.extend({
+      added: z.number().int(),
+      merged: z.array(output({ lineId: id(), size: z.string() })),
+      kept: z.array(output({ lineId: id(), size: z.string() })),
+      skipped: z.array(output({ orderLineId: id(), seq: z.number().int(), notices: z.array(notice) })),
     }),
   },
 })

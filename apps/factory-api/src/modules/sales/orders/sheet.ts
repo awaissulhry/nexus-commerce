@@ -24,6 +24,7 @@ import { orderDepartmentsIn } from '../portal-orders/departments' // owb-of-wf2 
 import { readDraftFiles, readLines, readPeople, type LineRow, type PersonRow } from '../portal-ordering/store'
 import { mayOn, officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
 import { ownOrdersOf } from './on-the-order'
+import { designerFollowed } from './designer-helps' // owr-s2-2: "With the designer" through the ONE rule
 // owb-of2: the customer's own columns only through S1's ONE reader.
 import { ownColumnsOf, type RecordOwnColumns } from '../own-columns/read'
 import { lateWhere } from './orders'
@@ -572,26 +573,17 @@ async function lastChangesOf(client: Reader, page: readonly Picked[]): Promise<M
 // ---- With the designer: the customer's Factory designer (or backup) follows the order or the request it came from -------------
 
 async function withDesignerOf(client: Reader, page: readonly Picked[]): Promise<Set<string>> {
-  const parties = unique(page.map((entry) => entry.row.partyId))
-  const slots = await client.portalSettings.findMany({ where: { partyId: { in: parties } }, select: { partyId: true, factoryDesignerId: true, factoryDesignerBackupId: true } })
-  const designersOf = new Map(slots.map((slot) => [slot.partyId, [slot.factoryDesignerId, slot.factoryDesignerBackupId].filter((value): value is string => value !== null)]))
-  const designers = unique([...designersOf.values()].flat())
-  if (designers.length === 0) return new Set()
-  // A confirmed order is followed through itself or the request it came from.
-  const records = page.flatMap((entry) => (entry.kind === 'ORDER' ? [{ type: 'SalesOrder', id: entry.row.id, of: entry.row.id }, ...entry.row.portalOrderRequests.map((request) => ({ type: 'PortalOrderRequest', id: request.id, of: entry.row.id }))] : [{ type: 'PortalOrderRequest', id: entry.row.id, of: entry.row.id }]))
-  const follows = await client.recordFollower.findMany({
-    where: { userId: { in: designers }, OR: [{ recordType: 'SalesOrder', recordId: { in: records.filter((record) => record.type === 'SalesOrder').map((record) => record.id) } }, { recordType: 'PortalOrderRequest', recordId: { in: records.filter((record) => record.type === 'PortalOrderRequest').map((record) => record.id) } }] },
-    select: { recordType: true, recordId: true, userId: true },
-  })
-  const partyOf = new Map(page.map((entry) => [entry.row.id, entry.row.partyId]))
-  const out = new Set<string>()
-  for (const follow of follows) {
-    for (const record of records) {
-      if (record.type !== follow.recordType || record.id !== follow.recordId) continue
-      if ((designersOf.get(partyOf.get(record.of) ?? '') ?? []).includes(follow.userId)) out.add(record.of)
-    }
-  }
-  return out
+  // owr-s2-2: the ONE rule (./designer-helps.ts designerFollowed — the portal's "Designer helps" and the order's design HELP read it
+  // too): the customer's Factory designer (or backup) follows the order, the request it came from, or the Draft/Sent order itself. The
+  // office's own "not once the design is approved" stays where the row is built.
+  return designerFollowed(
+    client,
+    page.map((entry) =>
+      entry.kind === 'ORDER'
+        ? { id: entry.row.id, partyId: entry.row.partyId, orderId: entry.row.id, requestIds: entry.row.portalOrderRequests.map((request) => request.id) }
+        : { id: entry.row.id, partyId: entry.row.partyId, orderId: null, requestIds: [entry.row.id] },
+    ),
+  )
 }
 
 // ---- The picture: the record's own (one the reader may open), else the first line's design picture ------------------------------

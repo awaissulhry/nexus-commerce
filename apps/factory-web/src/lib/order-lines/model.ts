@@ -119,8 +119,20 @@ export interface LinePrices {
 export type PriceHint = { readonly kind: 'AGREED'; readonly amount: string } | { readonly kind: 'MATERIAL' } | { readonly kind: 'FACTORY' }
 export function priceHintOf(row: Pick<LineRow, 'model' | 'material'>, price: { readonly list: string | null } | undefined): PriceHint {
   if (price?.list) return { kind: 'AGREED', amount: price.list }
-  if (row.model.styleId && row.material.how === 'COLOURWAY' && row.material.value === '') return { kind: 'MATERIAL' }
+  // owr-s2-12 (walk 106; prototype composeWin `hint`): a product whose material is still open — its colourway, or its own Material
+  // option (the agreed price is per leather: S4's one price function) — says "choose the material" until it is chosen.
+  if (row.model.styleId && (row.material.how === 'COLOURWAY' || row.material.how === 'CHOICE') && row.material.value === '') return { kind: 'MATERIAL' }
   return { kind: 'FACTORY' }
+}
+
+/**
+ * owr-s2-12 (walk 106; prototype composeWin — a "New: …" line has its Material select): the materials this order already names (the
+ * first line's own Material option with two choices at least), so a line with no Material yet picks one in its select; null: none yet
+ * (the select's "Add the material…" opens the line's options).
+ */
+export function orderMaterialsOf(rows: readonly Pick<LineRow, 'material'>[]): { readonly topic: string; readonly options: readonly string[] } | null {
+  const named = rows.find((row) => row.material.how === 'CHOICE' && row.material.topic !== null && row.material.options.length >= 2)
+  return named ? { topic: named.material.topic!, options: named.material.options.map((option) => option.value) } : null
 }
 
 const MATERIAL_TOPIC = /^(material|materiale|materials|materiali|leather|pelle)$/i

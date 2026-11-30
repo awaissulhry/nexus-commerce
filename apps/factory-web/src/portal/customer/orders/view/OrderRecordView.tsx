@@ -31,6 +31,7 @@ import { CancelDialog, PayDialog, PreviewDialog, ReconfirmDialog, type CancelDia
 import { DocumentsTab } from './DocumentsTab'
 import type { OrderFilesModel } from '../../../../lib/record-thread/files-view/model' // F-SA-238
 import { LinesTab } from './LinesTab'
+import { ReviewAskWindow, type ReviewAskActions, type ReviewAskModel } from './ReviewAskWindow' // owr-s2-12 step 6 (walk 49)
 import { Loading } from './parts'
 import { ShipmentsTab } from './ShipmentsTab'
 import { OverviewTab } from './OverviewTab' // pp-w2 (w2.4): replaces Status & progress
@@ -69,6 +70,8 @@ export type OrderDialog =
   | { kind: 'photo'; model: QualityPhotoModel }
   // F-PR-13: the Ask dialog (what, the details of a production ask, what it means before Send).
   | { kind: 'ask'; model: AskDialogModel }
+  // owr-s2-12 step 6 (walk 49): the Lines' asks in ONE window, "Review and ask the factory".
+  | { kind: 'review'; model: ReviewAskModel }
 
 export interface OrderRecordViewModel {
   /** B-W2b-374 (XF3:04): the lines' options and artwork (OrderPage mounts PortalLineOptions), drawn on the Lines tab. */
@@ -214,6 +217,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   priceCheck?: PriceCheckActions
   dialog?: {
     change?: ChangeDialogActions
+    /** owr-s2-12 step 6 (walk 49): "Review and ask the factory". */
+    review?: ReviewAskActions
     cancel?: CancelDialogActions
     reconfirm?: ReconfirmDialogActions
     pay?: PayDialogActions
@@ -299,6 +304,7 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
         {model.tab === 'files' ? <DocumentsTab model={model} actions={actions} /> : null}
         {/* pp-fx4 (walk W-05): ONE Ask pop-up — a change is its steps 2 and 3 (the same Modal stays open as the steps move). */}
         {dialog?.kind === 'ask' ? <AskDialog flow={{ kind: 'ask', model: dialog.model, actions: actions?.dialog?.ask }} /> : dialog?.kind === 'change' ? <AskDialog flow={{ kind: 'change', model: dialog.model, actions: actions?.dialog?.change }} /> : null}
+        {dialog?.kind === 'review' && actions?.dialog?.review ? <ReviewAskWindow model={dialog.model} actions={actions.dialog.review} /> : null}
         {dialog?.kind === 'cancel' ? <CancelDialog model={dialog.model} actions={actions?.dialog?.cancel} /> : null}
         {dialog?.kind === 'reconfirm' ? <ReconfirmDialog model={dialog.model} actions={actions?.dialog?.reconfirm} /> : null}
         {dialog?.kind === 'pay' ? <PayDialog model={dialog.model} actions={actions?.dialog?.pay} /> : null}

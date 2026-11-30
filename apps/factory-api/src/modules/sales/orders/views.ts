@@ -53,6 +53,8 @@ import { fromByLineOf, promiseMoveKindOf } from '@nexus/factory-domain/sales/ord
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { orderMoneyFactsOf } from './later-columns'
+// owr-s2-2 (web B's ask, Order facts › Material): a line's material through S4's ONE reader of an order line's leather.
+import { orderLineLeathers } from '../../pricing/agreed-or-list'
 
 /**
  * The order record as the office reads it (A2 SCR-039; the design's Order record): the header with its dates (the
@@ -565,10 +567,27 @@ function shipmentRowAdditions(
 }
 // ── end B-OS-001 ──
 
+/**
+ * owr-s2-2 (web B's ask; prototype rec.js:118 Order facts › Material, leatherWord): each line's material — its chosen option of a MATERIAL
+ * group (S4's pricing/agreed-or-list orderLineLeathers, the ONE reader) with the option value's name; absent: not decided yet. A name,
+ * never a price.
+ */
+async function lineMaterialsOf(db: Reader, lineIds: readonly string[]): Promise<Map<string, { valueId: string; name: string }>> {
+  const out = new Map<string, { valueId: string; name: string }>()
+  if (lineIds.length === 0) return out
+  const leathers = await orderLineLeathers(db, lineIds)
+  const valueIds = [...new Set([...leathers.values()].filter((id): id is string => id !== null))]
+  if (valueIds.length === 0) return out
+  const names = new Map((await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, name: true } })).map((value) => [value.id, value.name]))
+  for (const [lineId, valueId] of leathers) if (valueId !== null && names.has(valueId)) out.set(lineId, { valueId, name: names.get(valueId)! })
+  return out
+}
+
 export async function orderView(db: Reader, order: OrderRow, today: BusinessDate, settlement: SettlementAnswer, viewer: Actor | null = null /* B-SA-034 */, office: OfficeContext | null = null /* B-OP-020 */) {
   const facts = await readOrderFacts(db, order)
   const artwork = await artworkFilesOf(db, order, facts.lines, viewer) // B-SA-035 (B-SA-035b: the files, not only how many)
   const riders = await ridersOf(db, facts.lines, viewer) // B-SA-035b
+  const materials = await lineMaterialsOf(db, facts.lines.map((line) => line.id)) // owr-s2-2
   const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true, legalName: true } })
   const styleIds = [...new Set(facts.lines.map((line) => line.styleId))]
   const styles = new Map((styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true } }) : []).map((row) => [row.id, row]))
@@ -709,6 +728,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         // B-SA-035b: the artwork files themselves (the chip opens them in the thread's viewer), and a made-to-measure line's rider.
         artwork: artwork.get(line.id) ?? [],
         rider: line.kind === 'MADE_TO_MEASURE' && line.measurementProfileId ? (riders.get(line.measurementProfileId) ?? null) : null,
+        material: materials.get(line.id) ?? null, // owr-s2-2: the line's MATERIAL option (its leather); null: not decided yet
       }
     }),
     progress: strip(facts.progress.totals, shipFigures.all),

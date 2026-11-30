@@ -96,7 +96,7 @@
     },
     "newTitle": "A new column",
     "name": "Its name",
-    "namePh": "For example: Team",
+    "namePh": "Its name, for example: Team",
     "kindAria": "The kind of the column",
     "kind": {
       "TEXT": "Text",
@@ -129,7 +129,10 @@
     "material": "choose the material",
     "factory": "the factory answers",
     "frozen": "Sent: your price is kept as it is.",
-    "agreedTag": "agreed"
+    "agreedTag": "agreed",
+    "none": "no agreed price yet",
+    "noneTip": "No agreed price yet. The factory answers with a price.",
+    "materialTip": "The agreed price depends on the material."
   },
   "chips": {
     "more_one": "{count} more: {rest}",
@@ -155,5 +158,10 @@
     "pieces_one": "{n} piece",
     "pieces_other": "{n} pieces",
     "mtm": "made to measure"
-  }
+  },
+  "totalDraft_one": "{n} piece",
+  "totalDraft_other": "{n} pieces",
+  "about": "about",
+  "noPrice_one": "({count} line with no price yet)",
+  "noPrice_other": "({count} lines with no price yet)"
 }
