@@ -2,24 +2,21 @@
 
 import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Bell, LogOut, Mail, Monitor, Moon, Printer, Search, Sun, UserRound, X } from 'lucide-react'
+import { ArrowLeft, Bell, LogOut, Mail, Monitor, Moon, Search, Sun, UserRound, X } from 'lucide-react'
 import { Banner, Menu, SearchTrigger, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
 import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
-import { Button, Kbd, ToolbarButton } from '@nexus/ui/primitives'
+import { Kbd, ToolbarButton } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useTheme } from '../../../lib/theme/use-theme'
 import { bellWords, type BellState } from '../../../areas/home/notifications/model'
 import type { LiveState } from '../../live/bus'
-import { isWindowPage, OFFICE_PAGES, officeCrumbs, palettePages, translateNav } from '../../nav/office-nav'
+import { isWindowPage, officeCrumbs, palettePages, translateNav } from '../../nav/office-nav'
 import type { PaletteRecords } from '../../palette/palette-model'
 import { CommandPaletteView } from '../../palette/view/CommandPaletteView'
-import { printAddressOf, viewHref, type PrintKind } from '../../print/print-model'
-import { PrintFrameView } from '../../print/view/PrintFrameView'
-import { scopeChip, scopeOf } from '../../scope/scope-model'
 import { CompanySwitcherView, switcherMenuItems, type CompanySwitcherViewModel } from '../../switcher/view/CompanySwitcherView'
 import { MFA_HINT_ID } from '../mfa-hint'
 import { areaTabHref, phoneBarOf, type LastPages } from '../phone-bar'
@@ -60,15 +57,15 @@ import { OfficeChatPanel, OfficeChatPanelHost } from '../chat/OfficeChatPanel'
  *  - on a phone (under 720 px) no rail: the DS `BottomBar` — owr-b-3 (plan § 1 group 2, R2 B; was B-W2b-05's area tabs + More):
  *    four fixed PAGE tabs, Today · Orders · Baskets · Shipping, the ones the person may open (phone-bar.ts), and NO More; every other
  *    area is a row of the person menu on a phone, opening the area's page used last.
- * B-W2b-05 also: the band says the tab's live state and holds Print (the page's print view in a new tab, PLT-171); a
- * WINDOW page (office-nav WINDOW_PAGES) is drawn in window mode — no rail, no Pages, no bottom bar: a slim bar with
- * Back to Office, the page's name, the company and site, the live state and Close — and its navigation row opens it
- * in a new tab; the PRINT view (`?print=1`) of any page is drawn by the print frame (shell/print).
+ * B-W2b-05 also: the band says the tab's live state; a WINDOW page (office-nav WINDOW_PAGES) is drawn in window mode — no rail,
+ * no Pages, no bottom bar: a slim bar with Back to Office, the page's name, the company and site, the live state and Close — and its
+ * navigation row opens it in a new tab. owr-b-21 (the Owner, 2026-11-30: "Why do I still find the print option …"; the design draws
+ * no Print in any band, prototype ui.js:164-168): no Print in the band and no print view — `?print=1` on an address is ignored.
  * Standard (office) density. The page itself is `children`, inside `<main id="main-content">`.
  */
 
-/** Which frame the page is drawn in (B-W2b-05). */
-export type OfficeFrame = 'office' | 'window' | 'print'
+/** Which frame the page is drawn in (B-W2b-05; owr-b-21: the print frame went). */
+export type OfficeFrame = 'office' | 'window'
 
 export interface SystemBanner {
   id: string
@@ -86,14 +83,8 @@ export interface OfficeShellViewModel {
   nav: AreaNav
   /** The current page without `/w/<company>`. */
   path: string
-  /** B-W2b-05: the address terms (without `?`): the print view keeps them. */
-  query?: string
   /** B-W2b-05: the frame (default the Office). */
   frame?: OfficeFrame
-  /** B-W2b-05: what the band's Print opens (a record, a view), or null where the page is paper already. */
-  printKind?: PrintKind | null
-  /** B-W2b-05: when the print view was opened (UTC). */
-  printedAt?: string
   /** B-W2b-05 (COL-077): the tab's live connection, said in the band (absent: not said, as in most design cases). */
   live?: LiveState
   /** B-W2b-05 (PLT-162): the page of each area the person used last (owr-b-3: the phone person menu's area rows open there). */
@@ -252,47 +243,9 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         <span className="fw-live-word">{t('live.paused')}</span>
       </span>
     ) : undefined
-  // B-W2b-05 (PLT-171): the page's print view in a new tab (a real link: ⌘-click and middle-click work too). owr-b-3 W12: a RECORD's
-  // only — a list head has no Print (the design draws none; Export / Download stay in the sheet's toolbar).
-  const query = model.query ?? ''
-  const printHref = model.printKind === 'record' ? toHref(printAddressOf(model.path, query, OFFICE_PAGES)) : null
-  const printAction = model.printKind && printHref ? (
-    <Button asChild size="sm" variant="quiet">
-      <a className="fw-band-print" href={printHref} target="_blank" rel="noopener" aria-label={t('print.record')}>
-        <Printer size={14} aria-hidden /> {t('print.print')}
-      </a>
-    </Button>
-  ) : undefined
-  // owr-b-3 (F1, D12): the same Print as a line, for the design band's ⋯ (Print INSIDE it; band-slot.tsx BandPrint).
-  const printLine = useMemo(
-    () => (printHref ? { href: printHref, label: t('print.print'), hint: t('print.record') } : undefined),
-    [printHref, t],
-  )
-  // ---- B-TH-213: a record page claims the band row (its band replaces the crumbs; live and Print stay beside it) ----
-  const band = useBandSlotHost(frame === 'office' && Boolean(area?.sections?.length), { status: liveStatus, actions: printAction, print: printLine })
-
-  if (frame === 'print') {
-    const company = model.switcher.companies.find((entry) => entry.code === model.switcher.company) ?? null
-    const site = scopeChip(scopeOf({ company: null, sites: model.switcher.sites, everySite: !model.switcher.limited, chosen: model.switcher.site }))
-    // A record without its own page yet (the panels route) is named by its label, as the panels name it.
-    const label = model.path.startsWith('/records/') ? new URLSearchParams(query).get('label') : null
-    const place = crumbs.length > 0 ? crumbs.map((crumb) => crumb.name).join(' › ') : (label ?? area?.label ?? t('print.page'))
-    return (
-      <PrintFrameView
-        model={{
-          kind: model.printKind ?? 'view',
-          company: company ? { name: company.name, code: company.code } : null,
-          site: site?.kind === 'site' ? { kind: 'site', name: site.name } : site ? { kind: 'all', limited: site.limited } : null,
-          place,
-          printedBy: model.user.displayName,
-          printedAt: model.printedAt ?? new Date(0).toISOString(),
-          backHref: viewHref(fullPath, query),
-        }}
-      >
-        {children}
-      </PrintFrameView>
-    )
-  }
+  // ---- B-TH-213: a record page claims the band row (its band replaces the crumbs; the live notice stays beside it) ----
+  // owr-b-21: the slot gives only the "updates paused" notice — no Print (the design draws none in any band).
+  const band = useBandSlotHost(frame === 'office' && Boolean(area?.sections?.length), { status: liveStatus })
 
   if (frame === 'window') {
     return (
