@@ -115,4 +115,8 @@ export const manifest = defineManifest({
   // owr-s2-9c (O9, S2 web's ask 07:27): what waits on ONE customer, per open order — orders.view, or orders.view.own (the designer's own
   // orders); the handler finds the customer first (orders.view or parties.view over it, else 404) and scopes the orders as the list does.
   'GET /sales/customers/:partyId/customer-waits': ORDER_READ,
+  // owr-s2-32 (C-O10c): what ONE customer's orders are worth, in work and delivered — orders.view, or orders.view.own (the designer's own
+  // orders); the handler finds the customer first (orders.view or parties.view over it, else 404) and scopes the orders as the list does;
+  // every amount only with the price grain (money.price-marked: absent for Sales, the designers and the floor).
+  'GET /sales/customers/:partyId/order-worth': ORDER_READ,
 })
