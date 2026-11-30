@@ -165,7 +165,7 @@
       "placedOn": "Placed on {date} by {name}: “{words}”",
       "placedOnCheck": "Placed on {date} by a credit check: “{words}”",
       "part": "the holds",
-      "another": "Put on hold for another reason…",
+      "another": "Put on hold for another company…",
       "releasedFold": "Released before ({count})",
       "releasedInline": "Released before ({count}) ›",
       "hideReleased": "Hide the released holds",
@@ -189,7 +189,7 @@
       "info": {
         "what": "Hold: stops this customer's new orders and shipments — for one company or for every company — with a reason people read on the quote, the order and the shipment. Quotes go on with a warning; invoices and payments go on.",
         "release": "Releasing a hold makes no order by itself: the accepted quotes that waited are made into orders from Quotes › Accepted, order waits.",
-        "block": "More actions › Block… on the record is a different stop (the whole record). A credit limit is Money's."
+        "block": "One hold only: More actions › Put on hold… on the record opens this same window. A credit limit is Money's."
       }
     },
     "com": {

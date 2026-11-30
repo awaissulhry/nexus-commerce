@@ -242,13 +242,15 @@ describe('owr-s4-6b (D4): the factory\'s order — ↑ ↓ on every row, one PUT
     expect(designRow).not.toContain('lucide-arrow-up')
   })
 
-  it('the server\'s order refusals in this web\'s words, in both languages; Alt + ↑ / Alt + ↓ in the ONE ⓘ', () => {
+  // owr-s4-14c (look round 2 SP-10): the builder draws no ⓘ any more (the design has none); Alt + ↑ / Alt + ↓ still move a row.
+  it('the server\'s order refusals in this web\'s words, in both languages; Alt + ↑ / Alt + ↓ still move a department (no ⓘ)', () => {
     for (const code of ['ORDER_TWICE', 'ORDER_UNKNOWN', 'ORDER_MISSING']) {
       expect(refusalOf({ kind: 'invalid', code: 'validation_failed', issues: [{ path: `refusal/${code}` }, { path: 'body/order/0194f0e2-1940-7000-8000-000000000d01' }] })).toEqual({ key: `refusal.${code}` })
       for (const locale of LOCALES) expect(has(locale, `refusal.${code}`), `${locale} ${code}`).toBe(true)
     }
-    for (const locale of LOCALES) for (const key of ['manage.upOf', 'manage.downOf', 'manage.done.moved', 'builder.keys.order']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
-    expect(read('view/RouteBuilder.tsx')).toContain("{manageSwitch ? <li>{t('builder.keys.order')}</li> : null}")
+    for (const locale of LOCALES) for (const key of ['manage.upOf', 'manage.downOf', 'manage.done.moved']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
+    expect(read('view/RouteBuilder.tsx')).not.toContain('builder.keys')
+    expect(read('view/ManageDepartments.tsx')).toContain("if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return")
   })
 })
 

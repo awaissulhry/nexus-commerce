@@ -7,6 +7,7 @@ import { readFromStore } from '../../../../record-panels/store'
  * "Your orders with it" = the customer's own orders and requests that name the product (GET /portal/sales-orders, `q` = the product's
  * code: the API matches a line's style code or name, ALL states, the person's own organisation only — the brand wall is the API's).
  * The schema keeps only what the page draws: no amount, no price (the API's `netAmount` is left out here whatever the grain).
+ * owr-s4-14b (item 10): its number, PO, subject and life words (the design's row: `Your order 11 · Spring kit 2026` · Delivered).
  */
 
 const words = z.object({ it: z.string(), en: z.string() })
@@ -16,9 +17,8 @@ const orderRow = z.object({
   customerRef: z.string().nullable(),
   subject: z.string().nullable(),
   yourNumber: z.object({ seq: z.number().int(), words }).nullable(),
-  orderedOn: z.string().nullable(),
+  // owr-s4-14b (item 10; design prod.js:80): a row says the order's number, its subject and its life words — no day, no pieces any more.
   words,
-  pieces: z.object({ ordered: z.number().int(), shipped: z.number().int(), open: z.number().int() }),
 })
 export type PortalOrderRow = z.infer<typeof orderRow>
 const ordersAnswer = z.object({ items: z.array(orderRow), count: z.number().int() })
@@ -36,6 +36,8 @@ const sizesAnswer = z.object({
   baseSize: z.string().nullable(),
   points: z.array(z.object({ code: z.string(), name: z.string(), howTo: z.string().nullable(), values: z.record(z.string(), z.number().nullable()) })),
   protectors: z.array(z.object({ zone: z.string(), level: z.enum(['LEVEL_2', 'LEVEL_1', 'NONE']) })),
+  /** owr-s4-14b (item 10; design prod.js:81 portal "Materials"): the material names the customer's sheet PDF prints; absent: an older answer. */
+  materials: z.array(z.string()).optional(),
 })
 export type PortalProductSizes = z.infer<typeof sizesAnswer>
 

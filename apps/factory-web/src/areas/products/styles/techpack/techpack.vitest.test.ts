@@ -42,6 +42,7 @@ import {
 import { artworkProblem } from './use-artwork'
 import { LogosBody, mmOf, type LogosModel } from './view/LogosWindow'
 import { MakePdfBody, type MakeDialogModel } from './view/MakePdfDialog'
+import type { TechPackTabModel } from './view/TechPackTabView'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { designScreen as windowScreen } from './window/fixtures'
 
@@ -464,5 +465,78 @@ describe('the tab on the page (round 38 prodTechTab)', () => {
     expect(css).toMatch(/\.fw-tf-kv\.nds-kv \{ grid-template-columns: repeat\(auto-fit, minmax\(170px, 1fr\)\);/)
     expect(css).toMatch(/@container pt \(max-width: 653px\) \{\s*\.fw-tf-kv\.nds-kv \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/)
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  })
+})
+
+// ---- owr-s4-14c (look round 2 TP-1 a–d, TP-4, TP-5, TP-16; prototype techpack.js:80, :94, :106-107, :119, :136, :151, q-tech.css:20-27) ----
+describe('owr-s4-14c — the parts as the design draws them (look round 2)', () => {
+  const factory = tabScreen.cases.find((item) => item.id === 'factory')!.model as { studio: unknown; tab: TechPackTabModel }
+  const draw = (tab: typeof factory.tab) => render(tabScreen as DesignScreen<unknown>, { ...factory, tab }, 'en')
+  const part = (html: string, n: number) => {
+    const from = html.indexOf(`>${n} · `)
+    const to = html.indexOf(`>${n + 1} · `)
+    return html.slice(from, to < 0 ? undefined : to)
+  }
+
+  it('(a) 7 · How it is made: the Department column is the department\'s toned flag — icon + SHORT name — never a grey pill; a name no department has is a slate flag', () => {
+    const route = part(draw(factory.tab), 7)
+    expect(route).toContain('class="fw-dept-flag fw-dept-tone-orange"')
+    expect(route).toContain('lucide-scissors')
+    // "Cucitura" is the department's long name in the copy: the flag says its short name
+    expect(route).toContain('<span class="fw-dept-flag-n">Cucito</span>')
+    expect(route).toContain('class="fw-dept-flag fw-dept-tone-slate"')
+    expect(route).not.toContain('nds-tag')
+    const source = readFileSync(join(SRC, 'view', 'Parts.tsx'), 'utf8')
+    expect(source).not.toContain('<Tag tone="neutral">')
+    expect(source).toContain('departmentByName(departments, name)')
+  })
+
+  it('TP-4: the customer\'s steps are the departments\' toned flags with an arrow between, never grey pills', () => {
+    const customer = tabScreen.cases.find((item) => item.id === 'customer')!.model as typeof factory
+    const steps = part(render(tabScreen as DesignScreen<unknown>, customer, 'en'), 7)
+    expect(steps).toContain('class="fw-tf-steps"')
+    expect(steps).toContain('class="fw-dept-flag fw-dept-tone-cyan"')
+    expect(steps).toContain('lucide-arrow-right')
+    expect(steps).not.toContain('nds-tag')
+  })
+
+  it('(b) 9 · Labels and packing, CE label: the standard · the class · THE FACTORY · the product — never the label template\'s legal maker; one function with Compliance\'s "Made by"', () => {
+    const labels = textOf(part(draw(factory.tab), 9))
+    expect(labels).toContain('EN 17092-4:2020 · class A · Fabbrica Demo Uno · Giacca Touring Demo')
+    expect(labels).not.toContain('Fabbrica Esempio S.r.l.')
+    const maker = readFileSync(join(SRC, '..', 'maker.ts'), 'utf8')
+    expect(maker).toContain('export function factoryNameOf(')
+    expect(readFileSync(join(SRC, '..', 'record', 'StyleRecord.tsx'), 'utf8')).toContain('const factoryName = factoryNameOf(session, value?.companyId ?? companyId)')
+    expect(readFileSync(join(SRC, 'TechPackTab.tsx'), 'utf8')).toContain('factoryName: factoryNameOf(session, style.companyId ?? session.company?.id ?? null)')
+  })
+
+  it('(c) 4 · Materials: "· CE part" after a material the CE certificate rests on; the unit as the Materials tab says it (m², not m2)', () => {
+    const mats = textOf(part(draw(factory.tab), 4))
+    expect(mats).toContain('Protezione spalla livello 2 · CE part')
+    expect(mats).not.toContain('Fodera in rete traspirante · CE part')
+    expect(mats).toMatch(/m²/)
+    expect(mats).not.toMatch(/\bm2\b/)
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['products-techpack']?.['techpack.face.mats.cePart'], locale).toMatch(/\{name\} · /)
+  })
+
+  it('(d) 1 · Cover NAME: the product\'s name (the band\'s) for every reader — never the copy\'s text name of a language', () => {
+    const copy = factory.tab.view!.status === 'ready' ? factory.tab.view!.value : null
+    const renamed = { ...factory.tab, view: { status: 'ready' as const, value: { ...copy!, style: { ...copy!.style, name: 'Demo text name of the customer' } } } }
+    const cover = textOf(part(draw(renamed as typeof factory.tab), 1))
+    expect(cover).toContain('Giacca Touring Demo')
+    expect(cover).not.toContain('Demo text name of the customer')
+  })
+
+  it('TP-16 phone: a table row = its head line, then two fields a line with the label before the value; a long text the whole line; the flag hugs its word; doors 40 px', () => {
+    const css = readFileSync(join(SRC, 'techpack-face.css'), 'utf8')
+    const phone = css.slice(css.indexOf('@media (max-width: 760px)'))
+    expect(phone).toContain('.fw-tf .nds-summary-table.stack-phone tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));')
+    expect(phone).toContain('.fw-tf .nds-summary-table.stack-phone td:first-child { grid-column: 1 / -1; }')
+    expect(phone).toContain('.fw-tf .nds-summary-table.stack-phone td:has(> .fw-tf-w) { display: block; grid-column: 1 / -1; order: 2; }')
+    expect(phone).toContain('.fw-tf .nds-summary-table.stack-phone td:has(> .fw-dept-flag)::before { display: none; }')
+    expect(phone).toContain('.fw-tf .fw-tf-c3 .nds-summary-table.stack-phone tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }')
+    expect(css).toContain('.fw-tf .fw-pt-head-r .nds-btn, .fw-tf .fw-tf-miss .nds-btn { min-height: 40px; }')
+    // the long texts carry the mark (What is done there, Who brings it, Colour reference, How to measure, Where, What it needs)
+    expect(readFileSync(join(SRC, 'view', 'Parts.tsx'), 'utf8').match(/className="fw-tf-w"/g)?.length).toBe(6)
   })
 })

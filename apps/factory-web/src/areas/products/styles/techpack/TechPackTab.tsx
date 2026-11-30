@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@nexus/ui/components'
+import { useDepartments } from '../../../../lib/department/use-departments'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import type { StyleView } from '../api'
+import { factoryNameOf } from '../maker'
 import { abilitiesOf, grainsOf, revisionInView, tabsFor } from '../model'
 import type { GalleryActions, GalleryModel } from '../record/gallery/gallery-model'
 import { getTechPack, listStylePdfs, techPackPdfBytes, type StylePdf, type StylePdfsView, type TechPackView } from './api'
@@ -48,6 +50,8 @@ export function TechPackTab({ style, revisionId, prefix, gallery, galleryActions
   const revision = revisionInView(style.revisions, revisionId)
   const companyId = style.companyId === null ? (session.company?.id ?? null) : null
   const archived = style.status === 'ARCHIVED'
+  // owr-s4-14c (TP-1 a, TP-4; techpack.js:136): the departments, so a step's department is its toned flag with icon and short name.
+  const { departments } = useDepartments(api)
 
   const [reader, setReader] = useState<TechPackAudience>('INTERNAL')
   const [view, setView] = useState<Read<TechPackView> | null>(null)
@@ -177,6 +181,9 @@ export function TechPackTab({ style, revisionId, prefix, gallery, galleryActions
         make: make.model,
         logos: artwork.model,
         pins: pins ? { pictureId: pins.pictureId, busy: gallery?.busy ?? false } : null,
+        departments,
+        // owr-s4-14c (TP-1 b; techpack.js:119): the factory, as Compliance's "Made by" (one function: maker.ts)
+        factoryName: factoryNameOf(session, style.companyId ?? session.company?.id ?? null),
       }}
       actions={{
         onReader: setReader,

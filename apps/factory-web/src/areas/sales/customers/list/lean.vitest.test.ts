@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import type { PartyWorkBand } from '../../../parties/_shared/api'
-import { barOf } from '../../../parties/_shared/bar'
+import { barOf, SHARED_ORDER } from '../../../parties/_shared/bar'
 import { CUSTOMER_ACT_ORDER, CUSTOMER_HIDDEN_COLUMNS, WIDE_ONLY_COLUMNS } from './model'
 import { LEAN_GROUPS, LEAN_HIDDEN_COLUMNS, LEAN_PROMOTED, LEAN_TILE_LOOK, leanAnswerOf, leanShown, leanTilesOf } from './lean'
 
@@ -63,17 +63,18 @@ describe('O8: the design’s columns first, the rest in Customise; the face only
     expect(leanShown(true, true)).toBe(false)
   })
 
-  it('the bar: Add a task, then Export N; Set production supervisor, Check VIES, Block and Archive in its More ▾ (nothing lost)', () => {
+  // owr-s2-20 (pin moved: Block was in More ▾): the Owner's "One hold" — the customers' bar has no Block (SHARED_ORDER.customers names none).
+  it('the bar: Add a task, then Export N; Set production supervisor, Check VIES and Archive in its More ▾ (no Block: owr-s2-20)', () => {
     const acts = [
-      { id: 'archive', order: 60 },
+      { id: 'archive', order: SHARED_ORDER.customers.archive! },
       { id: 'supervisor', order: CUSTOMER_ACT_ORDER.supervisor },
-      { id: 'vies', order: 40 },
+      { id: 'vies', order: SHARED_ORDER.customers.vies! },
       { id: 'task', order: CUSTOMER_ACT_ORDER.task },
-      { id: 'block', order: 50 },
     ]
+    expect(SHARED_ORDER.customers.block).toBeUndefined()
     const lean = barOf(acts, true, LEAN_PROMOTED)
     expect(lean.promoted.map((act) => act.id)).toEqual(['task'])
-    expect(lean.more.map((act) => act.id)).toEqual(['supervisor', 'vies', 'block', 'archive'])
+    expect(lean.more.map((act) => act.id)).toEqual(['supervisor', 'vies', 'archive'])
     // every other list keeps its bar: two beside Export N, three without it
     expect(barOf(acts, true).promoted.map((act) => act.id)).toEqual(['task', 'supervisor'])
     expect(barOf(acts, false).promoted).toHaveLength(3)

@@ -457,12 +457,7 @@
   },
   "column": {
     "release": {
-      "column": "Release",
-      "noRevision": "No revision",
-      "atRelease": "rev {revision} release",
-      "nothingOpen": "Nothing open",
-      "firstOpen_one": "{count} open · {item}",
-      "firstOpen_other": "{count} open · first {item}"
+      "column": "Release"
     }
   },
   "season": {

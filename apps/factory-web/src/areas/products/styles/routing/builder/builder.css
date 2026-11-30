@@ -103,13 +103,11 @@
 /* ---- the departments: one row height ---- */
 .fw-rb-list,
 .fw-rb-tpls,
-.fw-rb-keys,
 .fw-rb-issues {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.fw-rb-keys,
 .fw-rb-issues {
   display: grid;
   gap: var(--nds-space-4);
@@ -219,6 +217,38 @@
 }
 .fw-rb-copy > .nds-btn {
   flex: none;
+}
+/* owr-s4-14c (SP-10; prototype prod.js:321 `<select class="inp">` in a `.mfield`): "Start from a copy" is ONE field the room's width */
+.fw-rb-copyone {
+  display: block;
+  min-width: 0;
+}
+.fw-rb-copyone .nds-combo {
+  display: flex;
+  width: 100%;
+}
+.fw-rb-copyone .nds-combo-in {
+  min-width: 0;
+}
+
+/* owr-s4-14c (SP-10; prototype phone: a route row keeps its name whole, its ↑ ↓ × on a second line at the row's end): in a narrow room
+   the step's own part takes the first line (grip, flag, name, minutes), the DS list's buttons wrap under it */
+@container fwroom (max-width: 719px) {
+  .fw-rb-drop .nds-ordered-list-item {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-2);
+  }
+  .fw-rb-drop .nds-ordered-list-content {
+    flex: 1 1 calc(100% - 2.5rem);
+  }
+  .fw-rb-drop .nds-ordered-list-content + * {
+    margin-inline-start: auto;
+  }
+  .fw-rb-step .fw-rb-name {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+  }
 }
 .fw-rb-for {
   display: grid;

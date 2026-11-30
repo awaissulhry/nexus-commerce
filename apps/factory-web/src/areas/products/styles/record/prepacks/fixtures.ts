@@ -177,10 +177,10 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
       id: 'no-permission',
       label: 'No edit right (viewer)',
       model: recordModel('owner', { tab: 'sizes', can: { ...recordModel('owner').can, bomManage: false }, prepacks: ready(demoPrepacks(), { canManage: false }), protectors: readyProtectors(demoProtectors()) }),
-      note: 'Both read only with a banner; New prepack and Add placement held with why.',
+      note: 'Both read only with a banner; New prepack held with why (owr-s4-14b: protectors are placed with a zone\'s level chip).',
     },
     { id: 'sales', label: 'Sales (prepacks; no BOM: placement absent)', model: sizes(ready(demoPrepacks()), { protectors: undefined }, 'sales'), note: 'Sales keeps the dealer packs; the revision-bound placement reads with the BOM, which sales does not.' },
-    { id: 'empty', label: 'Nothing yet', model: sizes(ready(demoPrepacks({ empty: true })), { protectors: readyProtectors(demoProtectors({ empty: true })) }), note: '"No prepacks" + New prepack; "No protectors placed" + Add placement.' },
+    { id: 'empty', label: 'Nothing yet', model: sizes(ready(demoPrepacks({ empty: true })), { protectors: readyProtectors(demoProtectors({ empty: true })) }), note: '"No prepacks" + New prepack; the protector zones with None pressed (owr-s4-14b: a level chip places one).' },
     { id: 'loading', label: 'Loading', model: sizes({ ...NO_PREPACKS, part: { status: 'loading' } }, { protectors: { ...readyProtectors(demoProtectors()), part: { status: 'loading' } } }) },
     {
       id: 'error',

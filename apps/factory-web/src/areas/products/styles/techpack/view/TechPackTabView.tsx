@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import { YellowLine } from '../../../../../lib/record-sections/YellowLine'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import type { Department } from '../../../../../lib/department/model'
 import type { StyleView } from '../../api'
 import type { StyleTab } from '../../model'
 import type { PictureView } from '../../record/gallery/api'
@@ -54,6 +55,10 @@ export interface TechPackTabModel {
   make: MakeDialogModel | null
   logos: LogosModel | null
   pins: { pictureId: string | null; busy: boolean } | null
+  /** owr-s4-14c (TP-1 a, TP-4): the factory's departments in the page's language — a step's department is drawn as its toned flag. */
+  departments?: readonly Department[]
+  /** owr-s4-14c (TP-1 b): the factory that makes the product (`maker.ts factoryNameOf`, as Compliance's "Made by") — the CE label. */
+  factoryName?: string | null
 }
 
 export interface TechPackTabActions {

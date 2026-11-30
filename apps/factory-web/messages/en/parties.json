@@ -111,23 +111,6 @@
     "keys": {
       "new": "New customer"
     },
-    "block": {
-      "title": "Block {name}?",
-      "go": "Block customer",
-      "titleMany_one": "Block {count} customer?",
-      "titleMany_other": "Block {count} customers?",
-      "stops1": "No new quotes, orders or shipments for this customer.",
-      "stops2": "Open quotes show a warning; records already made keep it."
-    },
-    "hold": {
-      "title": "Put {name} on hold?",
-      "sub": "{code} · for new orders",
-      "body": "The office starts no new quote, order or shipment for {name}. Open quotes show a warning; records already made stay as they are. Unblock lifts it with one press.",
-      "why": "Why (if you want)",
-      "whyHint": "For example: an invoice is open",
-      "noWhy": "No reason given",
-      "go": "Put on hold"
-    },
     "archive": {
       "titleOne": "Archive {name}?",
       "titleMany_one": "Archive {count} customer?",
@@ -172,6 +155,7 @@
         "late": "{count} late"
       },
       "addTask": "Add task for {customer}…",
+      "putOnHold": "Put on hold…",
       "importOrders": "Import orders for {customer}…",
       "workOrders": "Work orders of {customer} ›"
     },
