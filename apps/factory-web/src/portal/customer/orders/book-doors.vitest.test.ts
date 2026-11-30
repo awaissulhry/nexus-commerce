@@ -219,3 +219,23 @@ describe('owr-s2-7 — every word key of the doors in en AND it, no "⋯" (U+22E
     expect(valueOf('it', 'portal-ordering', 'ordersSheet.bulkCustomer')).toBe('Per il vostro cliente…')
   })
 })
+
+describe('owr-s2-7 step 2 — "Prices ›" in the orders sheet\'s toolbar (prototype sheet.js:165), both doors, price holders only', () => {
+  it('the portal: before the autosave words, only with My access\'s price grain (the same door as the sent line)', () => {
+    const page = read('./OrdersPage.tsx')
+    expect(page).toMatch(/toolbarAside=\{\s*sentPrices \? \(\s*<Button asChild size="sm" variant="ghost">\s*<a href=\{sentPrices\}>/)
+    expect(page).toContain("{ts('ordersSheet.prices')} <ChevronRight size={14} aria-hidden />")
+  })
+  it('the office: Prices › first, then the Withdrawn chip; pricelists.view WITH the grain → Finance › Prices by customer', () => {
+    const page = read('../../../areas/sales/orders/list/office-sheet/OfficeSheetPage.tsx')
+    expect(page).toContain("session.permissions.includes('money.price') && session.permissions.includes('pricelists.view') ? `${model.prefix}/finance/prices-by-customer` : null")
+    expect(page.indexOf("{t('office.prices')}")).toBeGreaterThan(page.indexOf('toolbarAside={'))
+    expect(page.indexOf("{t('office.prices')}")).toBeLessThan(page.indexOf("{t('office.withdrawn')}"))
+    for (const locale of ['en', 'it']) {
+      const office = JSON.parse(readFileSync(new URL(`../../../../messages/${locale}/orders-sheet.json`, import.meta.url), 'utf8')) as { office: Record<string, string> }
+      const portal = JSON.parse(readFileSync(new URL(`../../../../messages/${locale}/portal-ordering.json`, import.meta.url), 'utf8')) as { ordersSheet: Record<string, string> }
+      expect(office.office.prices).toBe(locale === 'en' ? 'Prices' : 'Prezzi')
+      expect(portal.ordersSheet.prices).toBe(locale === 'en' ? 'Prices' : 'Prezzi')
+    }
+  })
+})

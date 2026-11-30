@@ -916,7 +916,8 @@
       "title": "Personalizza",
       "hint": "Qui scegli le colonne che vuoi vedere.",
       "act": "Prossimo passo"
-    }
+    },
+    "prices": "Prezzi"
   },
   "incoming": {
     "sentAsText": "Inviato come testo · prodotto non scelto",

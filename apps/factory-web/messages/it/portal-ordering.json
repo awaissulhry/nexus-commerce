@@ -547,6 +547,7 @@
     "bulkCustomerNone": "Scegliete un ordine inviato o confermato: una bozza si collega quando è inviata.",
     "bulkLinked_one": "{count} ordine collegato al vostro cliente.",
     "bulkLinked_other": "{count} ordini collegati al vostro cliente.",
-    "bulkNoneLinked": "Nessun ordine scelto si è potuto collegare."
+    "bulkNoneLinked": "Nessun ordine scelto si è potuto collegare.",
+    "prices": "Prezzi"
   }
 }

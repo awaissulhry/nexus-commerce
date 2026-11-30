@@ -547,6 +547,7 @@
     "bulkCustomerNone": "Pick a sent or confirmed order: a draft is linked once it is sent.",
     "bulkLinked_one": "{count} order linked to your customer.",
     "bulkLinked_other": "{count} orders linked to your customer.",
-    "bulkNoneLinked": "No selected order could be linked."
+    "bulkNoneLinked": "No selected order could be linked.",
+    "prices": "Prices"
   }
 }
