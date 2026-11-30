@@ -1,0 +1,293 @@
+'use client'
+
+import { memo, type CSSProperties } from 'react'
+import Link from 'next/link'
+import { BarChart3, Check, ChevronDown, ChevronRight, Lock, Send, Shirt, Undo2, X } from 'lucide-react'
+import { Button, Pill } from '@nexus/ui/primitives'
+import { Thumbnail } from '@nexus/ui/components'
+import type { ICellRendererParams } from '@nexus/ui/grid'
+import { ORDER_LIFE, type OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { Translate } from '../../i18n/messages'
+import type { Locale } from '../../i18n/locales'
+import { StateChip } from '../../order-cells/view/StateChip'
+import { DeptChip } from '../../department/view/DeptChip'
+import type { Department } from '../../department/model'
+import { absAmount, euroWords } from '../decimal-sum'
+import { equalOf, factoryTagOf, lineDepartmentOf, mainActOf, mayBack, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
+import type { PriceLine, PriceOrder } from '../schema'
+
+/**
+ * owr-s4-4 step 4.1 — the Prices sheet's cells (prototype sheet.js `sheetCell` prices :66-113, `sheetIdentity`): the pinned order column
+ * (chevron, P / C, the picture, the number as a door), the order's figures on its P row, each line's two prices on its C row (the own
+ * price typed on the portal; the factory's with its tag, the office's typed on an ORDER line, its undo arrow), "Equal?" ("✓ Equal" or the
+ * red "≠ € 40" that opens the window) and the totals row. They draw what the grid's context says; they fetch nothing.
+ */
+
+/** A totals row under the orders (P rows' kind is the order, C the line, T the totals). */
+export type GridRow = SheetRow | { readonly key: 'totals'; readonly kind: 'T'; readonly order: null; readonly line: null }
+
+export interface PricesContext {
+  readonly door: PricesDoor
+  readonly t: Translate
+  readonly locale: Locale
+  readonly shut: ReadonlySet<string>
+  readonly totals: Totals
+  readonly mayPrice: boolean
+  /** owr-s4-4: who may do which act of the act column (Send… · Confirm · Withdraw · Ask to cancel). */
+  readonly acts: ActMay
+  /** The department of a stage number (the line's "Where it is"). */
+  readonly department: (no: number) => Department | null
+  /** Where an order opens for an act: its page ("Open"), or the page that holds the act (Send…, Confirm, Withdraw, Ask to cancel). */
+  readonly hrefOf: (order: PriceOrder, act?: RowAct) => string
+  readonly onToggle: (orderKey: string) => void
+  readonly onEqual: (order: PriceOrder, line: PriceLine) => void
+  readonly onBack: (order: PriceOrder, line: PriceLine) => void
+}
+
+type CellParams = ICellRendererParams<GridRow, unknown, PricesContext>
+
+const muted = (words: string) => <span className="fw-prs-muted">{words}</span>
+const dash = () => muted('—')
+
+/** A picture of an order (the cards' 64 px, the window's 84 px): its file, else the garment mark. */
+export function PricePicture({ url, size, label }: { url: string | null; size: number; label: string }) {
+  return (
+    <span className="fw-prs-pic" style={{ '--fw-prs-pic': `${size}px` } as CSSProperties} role="img" aria-label={label}>
+      {url ? <img src={url} alt="" /> : <Shirt size={Math.round(size / 2.4)} aria-hidden />}
+    </span>
+  )
+}
+
+/** The order's life, as the orders sheet draws it (the nine words); a word the web does not know stays as text. */
+export function LifeChip({ life }: { life: string }) {
+  return (ORDER_LIFE as readonly string[]).includes(life) ? <StateChip life={life as OrderLife} /> : <span className="fw-prs-muted">{life}</span>
+}
+
+/** "✓ Equal" (emerald) · "≠ € 40" (red; a button when it opens the window). */
+export function EqualMark({ state, t, locale, onOpen, title }: { state: { kind: 'equal' } | { kind: 'notEqual'; diff: string }; t: Translate; locale: Locale; onOpen?: () => void; title?: string }) {
+  if (state.kind === 'equal') {
+    return (
+      <Pill tone="success" icon={<Check size={11} aria-hidden />} className="fw-prs-eq">
+        {t('eq.equal')}
+      </Pill>
+    )
+  }
+  const words = t('eq.notEqual', { diff: euroWords(state.diff, locale) })
+  return onOpen ? (
+    <button type="button" className="fw-prs-neq" onClick={onOpen} title={title ?? t('eq.open')} aria-label={`${words} — ${t('eq.open')}`}>
+      {words}
+    </button>
+  ) : (
+    <span className="fw-prs-neq is-static" title={title}>
+      {words}
+    </span>
+  )
+}
+
+// ---- the pinned order column --------------------------------------------------------------------------------------------------
+
+export const IdentityCell = memo(function IdentityCell(params: CellParams) {
+  const row = params.data
+  const ctx = params.context
+  if (!row || !ctx) return null
+  const { t } = ctx
+  if (row.kind === 'T') {
+    return (
+      <span className="fw-prs-id fw-prs-id-total">
+        <BarChart3 size={14} aria-hidden />
+        <span>{t('totals.head')}</span>
+      </span>
+    )
+  }
+  const order = row.order
+  if (row.kind === 'P') {
+    const key = orderKey(order)
+    const shut = ctx.shut.has(key)
+    return (
+      <span className="fw-prs-id">
+        <button type="button" className="fw-prs-chev" onClick={() => ctx.onToggle(key)} aria-expanded={!shut} aria-label={t(shut ? 'id.show' : 'id.hide')}>
+          {shut ? <ChevronRight size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
+        </button>
+        <span className="fw-prs-badge">P</span>
+        <Thumbnail src={order.picture?.url ?? null} alt={order.number} hoverPreview={false} />
+        <Link href={ctx.hrefOf(order)} className="fw-prs-door fw-prs-strong" title={t('id.open')}>
+          {order.number}
+        </Link>
+      </span>
+    )
+  }
+  const line = row.line
+  if (!line) return null
+  return (
+    <span className="fw-prs-id fw-prs-id-line">
+      <span className="fw-prs-badge is-line">C</span>
+      <Thumbnail src={line.picture?.url ?? null} alt={t('id.picture', { seq: line.seq })} hoverPreview={false} />
+      {muted(t('id.piece', { seq: line.seq, count: order.lines.length }))}
+    </span>
+  )
+})
+
+// ---- one cell of a data column --------------------------------------------------------------------------------------------------
+
+export const ValueCell = memo(function ValueCell(params: CellParams & { readonly sheetColumn: PriceColumn }) {
+  const row = params.data
+  const ctx = params.context
+  if (!row || !ctx) return null
+  const column = params.sheetColumn
+  if (row.kind === 'T') return <TotalsCell column={column} ctx={ctx} />
+  if (row.kind === 'P') return <OrderCell column={column} order={row.order} ctx={ctx} />
+  return row.line ? <LineCell column={column} order={row.order} line={row.line} ctx={ctx} /> : null
+})
+
+function OrderCell({ column, order, ctx }: { column: PriceColumn; order: PriceOrder; ctx: PricesContext }) {
+  const { t, locale } = ctx
+  switch (column) {
+    case 'what':
+      return order.subject.trim() ? <span className="fw-prs-strong fw-prs-ell">{order.subject}</span> : <span className="fw-prs-ph">{t('cell.noSubject')}</span>
+    case 'customer':
+      return order.customer ? (
+        <span className="fw-prs-ell">
+          {order.customer.name} <span className="fw-prs-code">{order.customer.code}</span>
+        </span>
+      ) : (
+        dash()
+      )
+    case 'pieces':
+      return <b className="fw-prs-num">{order.totals.pieces}</b>
+    case 'where':
+      return <LifeChip life={order.life} />
+    case 'ownTotal':
+      return order.totals.own === null ? dash() : <b className="fw-prs-num">{euroWords(order.totals.own, locale)}</b>
+    case 'factoryTotal':
+      return order.totals.factory === null ? dash() : <b className="fw-prs-num">{euroWords(order.totals.factory, locale)}</b>
+    case 'equal': {
+      const state = orderEqualOf(order)
+      if (state.kind === 'none') return dash()
+      if (state.kind === 'equal') return <EqualMark state={state} t={t} locale={locale} />
+      return <span className="fw-prs-neq is-static">{t('eq.someOf', { unequal: state.unequal, compared: state.compared })}</span>
+    }
+    case 'act':
+      return <RowActs order={order} ctx={ctx} />
+    default:
+      return null
+  }
+}
+
+/**
+ * The act column (prototype sheetCell 'act'): "Send…" on the customer's draft, "Confirm" on the office's draft or sent order (primary),
+ * else "Open ›"; the customer's icon "Withdraw this order…" / "Ask the factory to cancel this order". Each act lives on today's order page
+ * (S2's): the button is its door, worded as the design words it.
+ */
+function RowActs({ order, ctx }: { order: PriceOrder; ctx: PricesContext }) {
+  const { t, door, acts } = ctx
+  const main = mainActOf(order, door, acts)
+  const side = sideActOf(order, door, acts)
+  return (
+    <span className="fw-prs-acts">
+      {main === 'open' ? (
+        <Button asChild size="sm" variant="ghost">
+          <Link href={ctx.hrefOf(order, 'open')}>
+            {t('act.open')}
+            <ChevronRight size={14} aria-hidden />
+          </Link>
+        </Button>
+      ) : (
+        <Button asChild size="sm" variant="primary">
+          <Link href={ctx.hrefOf(order, main)}>
+            {main === 'send' ? <Send size={14} aria-hidden /> : <Check size={14} aria-hidden />}
+            {t(`act.${main}`)}
+          </Link>
+        </Button>
+      )}
+      {side && (
+        <Button asChild size="sm" variant="ghost">
+          <Link href={ctx.hrefOf(order, side)} title={t(`act.${side}`)} aria-label={t(`act.${side}`)}>
+            <X size={14} aria-hidden />
+          </Link>
+        </Button>
+      )}
+    </span>
+  )
+}
+
+function LineCell({ column, order, line, ctx }: { column: PriceColumn; order: PriceOrder; line: PriceLine; ctx: PricesContext }) {
+  const { t, locale, door } = ctx
+  switch (column) {
+    case 'what':
+      return (
+        <span className="fw-prs-ell">
+          {t('cell.piece', { product: line.product, seq: line.seq })}
+          {line.material ? <span className="fw-prs-muted"> · {line.material}</span> : null}
+        </span>
+      )
+    case 'pieces':
+      return <span className="fw-prs-num">{line.pieces}</span>
+    case 'where': {
+      const no = lineDepartmentOf(line)
+      const dept = no === null ? null : ctx.department(no)
+      return dept ? <DeptChip dept={dept} /> : dash()
+    }
+    case 'ownPrice':
+      if (line.own.price !== null) return <span className="fw-prs-num">{euroWords(line.own.price, locale)}</span>
+      return mayTypeOwn(door, line) ? <span className="fw-prs-ph">{t('cell.typeOwn')}</span> : dash()
+    case 'ownTotal':
+      return line.own.total === null ? dash() : <span className="fw-prs-num">{euroWords(line.own.total, locale)}</span>
+    case 'equal': {
+      const state = equalOf(line)
+      if (state.kind === 'none') return dash()
+      return <EqualMark state={state} t={t} locale={locale} onOpen={state.kind === 'notEqual' ? () => ctx.onEqual(order, line) : undefined} />
+    }
+    case 'factoryPrice':
+      return <FactoryPrice order={order} line={line} ctx={ctx} />
+    case 'factoryTotal':
+      return line.factory.total === null ? dash() : <span className="fw-prs-num">{euroWords(line.factory.total, locale)}</span>
+    default:
+      return null
+  }
+}
+
+/** The factory price: portal lock + tag + price ("Not priced yet"); office the undo arrow, the tag, the price ("Type our price"). */
+function FactoryPrice({ order, line, ctx }: { order: PriceOrder; line: PriceLine; ctx: PricesContext }) {
+  const { t, locale, door } = ctx
+  const tag = factoryTagOf(line, door)
+  const tagParams = tag?.tipParams?.price ? { price: euroWords(tag.tipParams.price, locale) } : tag?.tipParams
+  return (
+    <span className="fw-prs-fprice">
+      {door === 'portal' && <Lock size={12} aria-hidden className="fw-prs-lockmark" />}
+      {mayBack(door, order, line, ctx.mayPrice) && (
+        <button type="button" className="fw-prs-back" onClick={() => ctx.onBack(order, line)} title={t('cell.back', { price: euroWords(line.factory.agreed, locale) })} aria-label={t('cell.back', { price: euroWords(line.factory.agreed, locale) })}>
+          <Undo2 size={12} aria-hidden />
+        </button>
+      )}
+      {tag && (
+        <span className={`fw-prs-tag${tag.apart ? ' is-apart' : ''}`} title={t(tag.tip, tagParams)}>
+          {t(tag.key)}
+        </span>
+      )}
+      {line.factory.price === null ? (
+        door === 'office' && mayTypeOurs(door, order, ctx.mayPrice) ? <span className="fw-prs-ph">{t('cell.typeOurs')}</span> : muted(t('cell.notPriced'))
+      ) : (
+        <span className="fw-prs-num">{euroWords(line.factory.price, locale)}</span>
+      )}
+    </span>
+  )
+}
+
+function TotalsCell({ column, ctx }: { column: PriceColumn; ctx: PricesContext }) {
+  const { t, locale, totals } = ctx
+  switch (column) {
+    case 'what':
+      return <span className="fw-prs-strong">{t(totals.selected ? 'totals.selected' : 'totals.all', { count: totals.orders })}</span>
+    case 'pieces':
+      return <b className="fw-prs-num">{totals.pieces}</b>
+    case 'ownTotal':
+      return totals.own === null ? null : <b className="fw-prs-num">{euroWords(totals.own, locale)}</b>
+    case 'factoryTotal':
+      return totals.factory === null ? null : <b className="fw-prs-num">{euroWords(totals.factory, locale)}</b>
+    case 'equal':
+      if (totals.unequal > 0) return <EqualMark state={{ kind: 'notEqual', diff: absAmount(totals.diff) ?? '0.00' }} t={t} locale={locale} title={t('totals.unequal', { count: totals.unequal })} />
+      return totals.compared > 0 ? <EqualMark state={{ kind: 'equal' }} t={t} locale={locale} /> : null
+    default:
+      return null
+  }
+}

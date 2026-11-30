@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { input } from '../../core/contracts'
+import { id, input } from '../../core/contracts'
 import { DEPARTMENT_NAME_MAX } from './rules'
 
 /**
@@ -33,3 +33,7 @@ export type UpdateDepartmentBody = z.output<typeof updateDepartmentBody>
 
 export const departmentMoveBody = input({ version: version() })
 export type DepartmentMoveBody = z.output<typeof departmentMoveBody>
+
+/** owr-s4-5 step 4 (D4): the factory's order of its departments — every department once (closed ones too), each at its version. */
+export const departmentOrderBody = input({ order: z.array(input({ id: id(), version: version() })).min(1).max(500) })
+export type DepartmentOrderBody = z.output<typeof departmentOrderBody>

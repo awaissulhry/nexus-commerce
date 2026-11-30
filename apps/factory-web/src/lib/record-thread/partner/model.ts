@@ -81,6 +81,11 @@ export interface PortalThreadMessage {
   readonly deleted?: boolean | undefined
   /** owr-s1-5 (r19, r20; owr-s1-2): the writer's profile key (a Face.key); null: no profile button ("The factory" opens its lock note). */
   readonly authorFaceKey?: string | null | undefined
+  /**
+   * owr-s1-7b (S1-contract § 4 "Mentions"): the people of the chat the message names, by the face rule (a hidden face: no name), `you` the
+   * reader. Absent: it names nobody.
+   */
+  readonly mentions?: readonly { readonly name: string | null; readonly you: boolean }[] | undefined
 }
 
 /** A pin of a message shared with the reader, as the portal reads it (never who pinned). */
@@ -242,7 +247,16 @@ export function partnerRowOf(message: PartnerFeedMessage, input: { readonly name
     files: cardFiles(message.files, true, true, { priced: counted.locked }),
     ...(input.pinned ? { pinned: true } : {}),
     ...(source.deleted ? { deleted: true } : {}), // owr-s1-5 (5.4)
+    ...partnerMentionsOf(source), // owr-s1-7b
   }
+}
+
+/** owr-s1-7b: the @names a portal message colours (the named faces' names) and the reader's own (highlighted, the bubble's bar). */
+export function partnerMentionsOf(source: Pick<PortalThreadMessage, 'mentions'>): { names?: readonly string[]; atMe?: string } {
+  const named = (source.mentions ?? []).filter((face): face is { readonly name: string; readonly you: boolean } => face.name !== null && face.name.trim() !== '')
+  if (named.length === 0) return {}
+  const me = named.find((face) => face.you)
+  return { names: named.map((face) => face.name), ...(me ? { atMe: me.name } : {}) }
 }
 
 /**

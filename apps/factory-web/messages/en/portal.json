@@ -195,6 +195,9 @@
     },
     "files": {
       "failed": "It could not be sent. Try again."
+    },
+    "mention": {
+      "notInChat": "Not in the list? Add the person first. Your message was not sent; your text is still here."
     }
   },
   "record": {

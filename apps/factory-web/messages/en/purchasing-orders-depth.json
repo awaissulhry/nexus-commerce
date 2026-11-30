@@ -47,8 +47,8 @@
     "work_other": "{count} work orders"
   },
   "schedule": {
-    "hintDraft": "Split a line into deliveries, each with its day and quantity (⋯ on its row). The supplier sees them on the order.",
-    "hintSent": "The days asked stay as they were sent; the supplier’s days are kept apart. Record the supplier’s day with ⋯.",
+    "hintDraft": "Split a line into deliveries, each with its day and quantity (the Actions menu on its row). The supplier sees them on the order.",
+    "hintSent": "The days asked stay as they were sent; the supplier’s days are kept apart. Record the supplier’s day from the Actions menu on its row.",
     "tableLabel": "Deliveries",
     "count_one": "{count} delivery",
     "count_other": "{count} deliveries",
@@ -67,7 +67,7 @@
     "clear": "Back to one delivery…",
     "laterBanner_one": "{count} delivery is confirmed later than needed by {supplier}",
     "laterBanner_other": "{count} deliveries are confirmed later than needed by {supplier}",
-    "laterHint": "Planning counts the supplier’s day. Chase the supplier (⋯ in the band) or see what it blocks on Lines.",
+    "laterHint": "Planning counts the supplier’s day. Chase the supplier (in the band’s More actions menu) or see what it blocks on Lines.",
     "col": {
       "line": "Line",
       "delivery": "Delivery",

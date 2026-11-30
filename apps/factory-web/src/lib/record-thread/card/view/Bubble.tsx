@@ -20,6 +20,8 @@ export interface BubbleModel {
   readonly name?: { readonly text: string; readonly org?: string | null } | null
   /** The sender's ONE colour (parts/tones); slate without a key. */
   readonly senderTone?: SenderTone
+  /** owr-s1-7b (prototype chat.js:15 `.wb.atme`): the words name the reader, so the bubble draws a 3 px warning bar at its start. */
+  readonly atMe?: boolean
 }
 
 /**
@@ -27,7 +29,7 @@ export interface BubbleModel {
  * profile of <name>"); absent: the name line as before. Not in the model: the model keeps no author (the wall).
  */
 export function Bubble({ model, tools, children, onName, nameLabel }: { model: BubbleModel; tools?: ReactNode; children?: ReactNode; onName?: () => void; nameLabel?: string }) {
-  const cls = ['fw-rt-bub', `is-${model.side}`, model.run.first ? 'is-tail' : ''].filter(Boolean).join(' ')
+  const cls = ['fw-rt-bub', `is-${model.side}`, model.run.first ? 'is-tail' : '', model.atMe ? 'is-atme' : ''].filter(Boolean).join(' ')
   const who = model.name ? (
     <>
       <span className="fw-rt-name-who">{model.name.text}</span>

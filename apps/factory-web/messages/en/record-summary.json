@@ -13,7 +13,7 @@
     "state": "State",
     "partOf": "Part of",
     "theirRef": "Their reference",
-    "hint": "The conversation, its files and its history are in the thread: Files opens every file, View › Changes shows what changed, and its ⋯ holds tasks, approvals and sharing."
+    "hint": "The conversation, its files and its history are in the thread: Files opens every file, Thread tools › Show › Changes shows what changed, and Thread tools also holds tasks, approvals and sharing."
   },
   "thread": {
     "label": "Thread of {record}"

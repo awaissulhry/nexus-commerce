@@ -485,7 +485,7 @@
     "runs_other": "Runs on {count}",
     "notOn_one": "Not on {count}: why is beside it",
     "notOn_other": "Not on {count}: why is beside each",
-    "cancelOne": "Cancelling is one order at a time (⋯ on its row): each shows what it stops.",
+    "cancelOne": "Cancelling is one order at a time (the More menu on its row): each shows what it stops.",
     "many": {
       "title": {
         "ready_one": "Mark {count} order ready",

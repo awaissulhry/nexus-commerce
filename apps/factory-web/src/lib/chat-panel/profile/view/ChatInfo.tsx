@@ -41,7 +41,7 @@ export interface ChatInfoModel {
   readonly people: PeopleListModel
   readonly media: MediaTabsModel
   /** Which doors the host wired: a button shows only when its door works (honest UI). */
-  readonly doors: { readonly search: boolean; readonly openOrder: boolean; readonly deleteGroup: boolean; readonly photo: boolean }
+  readonly doors: { readonly search: boolean; readonly openOrder: boolean; readonly photo: boolean }
 }
 
 export interface ChatInfoActions extends PeopleListActions, PictureEditActions, MediaTabsActions {
@@ -179,7 +179,7 @@ export function ChatInfoView({ model, actions = {} }: { readonly model: ChatInfo
                 <span>{t(doorKey(door, 'info', 'openOrder'))}</span>
               </Button>
             ) : null}
-            {group && info.may.delete && model.doors.deleteGroup ? (
+            {group && info.may.delete ? (
               <Button size="sm" variant="danger" onClick={() => actions.onDeleteGroup?.()}>
                 <Trash2 size={14} aria-hidden />
                 <span>{t(doorKey(door, 'info', 'delete'))}</span>

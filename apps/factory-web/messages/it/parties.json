@@ -384,14 +384,14 @@
         "nextPromise": "prossima promessa {date}"
       },
       "quiet": {
-        "archived": "Solo lettura finché non viene riattivato (⋯ › Riattiva).",
+        "archived": "Solo lettura finché non viene riattivato (Altre azioni › Riattiva).",
         "blocked": "Niente nuovi preventivi, ordini o spedizioni.",
         "prospect": "Attivalo per poter prendere ordini.",
         "lastOrder": "Ultimo ordine {date}"
       },
       "strip": {
         "label": "Cosa ferma {customer}",
-        "unblock": "Sbloccalo dal menu ⋯ qui sopra.",
+        "unblock": "Sbloccalo dal menu Altre azioni qui sopra.",
         "hold": "In blocco — {reason} · {company}",
         "overLimit": "Oltre il fido: oltre di {amount} su un fido di {limit}",
         "invoicesLate": "Ci sono fatture scadute",
@@ -1102,7 +1102,7 @@
     "changed": "Qualcun altro ha cambiato questa scheda alle {time}. Le tue modifiche non salvate restano.",
     "reload": "Ricarica",
     "blockedReason": "Motivo: {reason}",
-    "archivedBanner": "Archiviato: solo lettura finché non viene riattivato (⋯ › Riattiva).",
+    "archivedBanner": "Archiviato: solo lettura finché non viene riattivato (Altre azioni › Riattiva).",
     "readOnly": "Puoi vedere, non modificare: il tuo ruolo non gestisce clienti e fornitori.",
     "dockLabelOf": "Conversazione di {name}",
     "startProject": "Avvia un progetto…",

@@ -1,14 +1,19 @@
 import type { Metadata } from 'next'
-import { NotBuiltYet } from '../../../../../../lib/not-built/NotBuiltYet'
+import { Suspense } from 'react'
+import { PricesByCustomerPage } from '../../../../../../areas/finance/prices-by-customer/PricesByCustomerPage'
 
 export const metadata: Metadata = { title: 'Prices by customer · Nexus Factory' }
 
 /**
- * Finance › Prices by customer (owr- order workflow, the rest — base settle 7; areas/finance/nav.ts, permission pricelists.view
- * AND the price grain, the row's alsoNeeds): a DECLARED page — its route, its nav row and its place in the approved tree are
- * placed by the base (owr-b-2). owr-s4-4 (S4 web A) replaces this file with the page. Its address joins OFFICE_PAGES at that land
- * (shell/nav/office-nav.ts: DECLARED_PAGES → OFFICE_PAGES, one line, lead 68), so until then no row shows it.
+ * Finance › Prices by customer (owr-s4-4, S4 web A; areas/finance/nav.ts row `finance-prices-by-customer`, permission pricelists.view AND
+ * the price grain — the row's `alsoNeeds`, BASE owr-b-2): every customer's lines, "the customer's price vs ours", with the KPI tiles and
+ * the tabs (`?tab=`). The page is the client container (areas/finance/prices-by-customer), which reads through the API. Its address is in
+ * OFFICE_PAGES (shell/nav/office-nav.ts), flipped in the same PR (lead 68's nav flip rule).
  */
 export default function FinancePricesByCustomerPage() {
-  return <NotBuiltYet />
+  return (
+    <Suspense>
+      <PricesByCustomerPage />
+    </Suspense>
+  )
 }

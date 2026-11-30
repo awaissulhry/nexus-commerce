@@ -4,6 +4,7 @@ import { notMoney } from '@nexus/factory-domain/money/marked'
 import {
   colourBody,
   createMaterialBody,
+  leadTimeBody,
   listMaterialsQuery,
   materialRow,
   materialView,
@@ -51,6 +52,9 @@ export const archiveMaterialContract = defineContract({ params: material, body: 
 export const reactivateMaterialContract = defineContract({ params: material, body: statusBody, response: one })
 
 export const standardCostContract = defineContract({ params: material, body: standardCostBody, response: one })
+
+/** owr-s4-5 C6: the material's own days to come; the answer is the material and its days now. */
+export const leadTimeContract = defineContract({ params: material, body: leadTimeBody, response: { 200: output({ material: materialView, leadTimeDays: z.number().int().nullable() }) } })
 
 export const addColourContract = defineContract({ params: material, body: colourBody, response: { 201: output({ material: materialView }) } })
 

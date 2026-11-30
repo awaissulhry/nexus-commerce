@@ -195,6 +195,9 @@
     },
     "files": {
       "failed": "Non è stato possibile inviarlo. Riprovate."
+    },
+    "mention": {
+      "notInChat": "Non è nella lista? Aggiungete prima la persona. Il messaggio non è stato inviato; il testo è ancora qui."
     }
   },
   "record": {

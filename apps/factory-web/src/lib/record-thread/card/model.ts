@@ -75,8 +75,10 @@ export interface CardMessage {
   body: string
   /** The tablets of the work order read this note too (B-W2b-F5). */
   forFloor?: boolean
-  /** The people a note mentioned (null: someone the reader does not know). */
+  /** The people a note mentioned (null: someone the reader does not know). owr-s1-7b: a message the customer reads names people too. */
   mentions: readonly (string | null)[]
+  /** owr-s1-7b: the reader's own name when the message names them (highlighted, the bubble's start bar); absent: it does not. */
+  atMe?: string | null
   files: readonly CardFile[]
   /**
    * A mail we sent: to whom, its subject and its state. B-TH-236 (B-TH-048): its id and copies, and — for the person who sent it,

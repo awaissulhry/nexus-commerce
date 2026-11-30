@@ -242,7 +242,9 @@ describe('one tap from the station (MES-142, MES-143, MES-137)', () => {
   })
 
   it('a second tap shows the open call, never a second one; a queued call sent again is made once', async () => {
-    const again = await ok('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.material, clientEventId: clientId() }, 200)
+    // owr-s5-2 step 5a (D5; BASE owr-b-8): moved to the new truth — one open call per station + type + BASKET: the second tap names
+    // the same basket (a tap about no basket would be a call of its own).
+    const again = await ok('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.material, clientEventId: clientId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 200)
     expect(again).toMatchObject({ existing: true, replayed: false, call: { id: materialCallId } })
     const id = clientId()
     const first = await ok('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.teamLeader, clientEventId: id }, 201)

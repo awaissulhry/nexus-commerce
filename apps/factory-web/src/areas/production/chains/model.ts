@@ -1,7 +1,7 @@
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { DepartmentTone } from '../../../lib/department/model'
 import { cardToneOf } from '../../../lib/order-life-tone/order-life-tone'
-import type { Chain, ChainBehalf, ChainCounted, ChainLot, ChainPicture, ChainStep, CountBody } from './api'
+import type { Chain, ChainBehalf, ChainCounted, ChainLot, ChainPicture, ChainStep, CountBody, TakeBackBody } from './api'
 
 /**
  * owb-fl9 step 3 — the office's Chains, pure (design § 4.8; P/lines.js chainMatrix, slowStep): a matrix lots × steps; the slowest
@@ -150,6 +150,12 @@ export const KNOWN_REFUSALS = [
   'BEHALF_NO_NOTICE',
   'BEHALF_STATION_UNKNOWN',
   'BEHALF_NAMES_NOBODY',
+  // owr-s5-2 step 4: "−12" — the office's own last count taken back.
+  'NOT_YOURS',
+  'UNDO_TOO_LATE',
+  'NEXT_REPORTED',
+  'VOIDED_ALREADY',
+  'NOT_A_REPORT',
 ] as const
 
 const refusalPhrase = (code: string): Phrase => ({ key: (KNOWN_REFUSALS as readonly string[]).includes(code) ? `refusal.${code}` : 'refusal.other' })
@@ -178,3 +184,38 @@ export function countProblem(error: unknown): Phrase {
   if (error.kind === 'not_found') return { key: 'problem.gone' }
   return { key: 'problem.write' }
 }
+
+// ---- owr-s5-2 step 4 (R6 D1; look S5 row 30; P/lines.js chainSelBar "−12"; KEEP: −1, +1 and a worker's count) ----------------------
+
+/**
+ * How long the office's own last count keeps its "−12": the floor's one Undo time (the server's UNDO_WINDOW_MS, factory-domain
+ * production/scans/rules, 2 minutes), less 5 s for the way there, so the button never stands where the server would say "too late".
+ */
+export const TAKE_BACK_MS = 2 * 60_000 - 5_000
+
+/** The office person's last count, which "−12" may take back: its scan, its cell, its pieces, until when (epoch ms). */
+export interface CountOffer {
+  readonly scanId: string
+  readonly sel: ChainSel
+  readonly pieces: number
+  readonly until: number
+}
+
+/**
+ * The last bundle a count counted ("+12 (a bundle)", or the last of "All done"), as "−12" offers it: null when it counted none (a
+ * second Done that only moved a basket on has no scan).
+ */
+export function offerOf(answer: ChainCounted, sel: ChainSel, now: number): CountOffer | null {
+  const last = [...answer.reports].reverse().find((report) => report.scan !== null)
+  return last?.scan ? { scanId: last.scan.id, sel, pieces: last.bundle.quantity, until: now + TAKE_BACK_MS } : null
+}
+
+/** "−12" stands only on its own cell, and only inside the Undo time; after it, gone. */
+export const offerShown = (offer: CountOffer | null, sel: ChainSel | null, now: number): boolean =>
+  offer !== null && sel !== null && offer.sel.workOrderSizeId === sel.workOrderSizeId && offer.sel.operationId === sel.operationId && now < offer.until
+
+/** ONE send of "−12": the count's scan, its own id. */
+export const takeBackBody = (lineId: string, offer: CountOffer, clientEventId: string): TakeBackBody => ({ lineId, scanId: offer.scanId, clientEventId })
+
+/** A take-back that went, in words: the pieces taken back. */
+export const takenBackPhrase = (offer: Pick<CountOffer, 'pieces'>): { readonly said: Phrase; readonly why: Phrase | null } => ({ said: { key: 'count.takenBack', values: { count: offer.pieces } }, why: null })

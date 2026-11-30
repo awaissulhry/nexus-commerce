@@ -38,8 +38,10 @@ import '../chains.css'
  * count for someone at the chain's site (the read of who a count may name answered) taps a cell (a lot at a step: a button, pressed
  * while selected) and, under the table, "Tap a cell to count pieces at a step." becomes the cell's bar in the step's colour: its
  * picture, "model · size S · step", "n of N done · m wait from the step before", For whom (the person, or the chain's station) and
- * "+12 (a bundle)" · "All done" — each bundle one report on that person's behalf (the server's). −12, −1 and +1 are not drawn: a count
- * is one report per bundle and step, and its take-back is the floor's own Undo. Anyone else reads the cells as before, with no hint.
+ * "+12 (a bundle)" · "All done" — each bundle one report on that person's behalf (the server's). owr-s5-2 step 4 (R6 D1; P/lines.js
+ * chainSelBar `−b` with the undo icon ↻): "−12" stands first, only on the cell of this person's last count and only inside its Undo time
+ * (the page says when: `takeBack`); −1 and +1 are not drawn (KEEP: a count is one report per bundle and step; piece pay comes from
+ * them; a worker's count is taken back with the floor's own Undo). Anyone else reads the cells as before, with no hint.
  */
 
 /** One order picture through the office picture part (the read holds its small address; nothing else is read). */
@@ -63,12 +65,16 @@ export interface ChainsModel {
   readonly busy?: boolean
   /** owb-fl-lm16: what the last count said (it went; it stopped; it was refused), in words. */
   readonly note?: { readonly tone: 'success' | 'warning' | 'danger'; readonly said: Phrase; readonly why: Phrase | null } | null
+  /** owr-s5-2 step 4: "−12" on the selected cell — this person's last count there, inside its Undo time; null or absent: none. */
+  readonly takeBack?: { readonly pieces: number } | null
 }
 
 export interface ChainsCountActions {
   readonly onCell: (sel: ChainSel) => void
   readonly onWho: (id: string) => void
   readonly onCount: (all: boolean) => void
+  /** owr-s5-2 step 4: "−12", the last count taken back. */
+  readonly onTakeBack?: () => void
 }
 
 export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsModel; onLine: (lineId: string) => void; onRetry: () => void; count?: ChainsCountActions }) {
@@ -306,6 +312,11 @@ function SelBar({ chain, model, behalf, actions }: { readonly chain: Chain; read
           </Select>
         </Field>
         <span className="fw-ch-sel-acts">
+          {model.takeBack && actions.onTakeBack ? (
+            <Button heldReason={model.busy ? t('sel.busy') : null} aria-label={t('sel.takeBackLabel', { count: model.takeBack.pieces })} onClick={actions.onTakeBack}>
+              <RotateCcw aria-hidden /> {t('sel.takeBack', { count: model.takeBack.pieces })}
+            </Button>
+          ) : null}
           <Button className="fw-ch-tone" heldReason={heldReason} onClick={() => actions.onCount(false)}>
             <Plus aria-hidden /> {selected.bundle ? t('sel.bundle', { count: selected.bundle }) : t('sel.bundleWord')}
           </Button>

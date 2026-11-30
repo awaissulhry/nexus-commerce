@@ -28,7 +28,11 @@ import { isTeamAskCode, TEAM_DAY_REFUSALS } from '@nexus/factory-domain/producti
  *                                                  another station of the site: floor.lead, MES-137 "the lead requests
  *                                                  extra material"), its line, the caller where the site names workers;
  *                                                  the same type open at the station answers that call (200, existing),
- *                                                  never a second one (MES-143); its client event id once per device
+ *                                                  never a second one (MES-143); its client event id once per device.
+ *                                                  owr-s5-2 step 5a (D5; BASE owr-b-8): "the same" is per station + type +
+ *                                                  BASKET — another basket's problem is its own call ("Already told for
+ *                                                  <its code>" only for the same basket again); a call about no basket keeps
+ *                                                  one per station + type
  *   POST /production/calls/station/:id/details     words added to the open call (call first, explain after); a material
  *                                                  call's reason tile and quantity (B-W2b-81; MES-137), each told once
  *   POST /production/calls/station/:id/solve       "It's solved" by the station itself (the tablet that sent it, or one at
@@ -83,7 +87,7 @@ export async function stationState(caller: CommandCaller) {
   })
 }
 
-/** The station's open call of the type (a second tap): the answer is that call (thrown out of the command, which writes nothing). */
+/** The station's open call of the type and basket (a second tap): the answer is that call (thrown out of the command, which writes nothing). */
 class AlreadyOpen extends Error {
   constructor(readonly call: CallRow) {
     super('already open')
@@ -117,8 +121,10 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   if (!type || type.siteId !== context.siteId) throw new NotFoundError('Help-call type not found at this site.')
   // owb-fl-lm4: a team ask goes from the Team card (POST /production/baskets/team/ask), which names the team.
   if (isTeamAskCode(type.code)) refuse(TEAM_DAY_REFUSALS.NOT_A_STATION_CALL)
-  // A second tap shows the open call, even of a type switched off since it was sent.
-  const open = await caller.withClient((db) => openCallOf(db, station.id, type.id))
+  // A second tap shows the open call, even of a type switched off since it was sent. owr-s5-2 step 5a: of the same basket (or of no
+  // basket, for a call about none).
+  const basketId = body.bundleId ?? null
+  const open = await caller.withClient((db) => openCallOf(db, station.id, type.id, basketId))
   if (open) return answer(open, true, false)
   if (!type.active) refuse(CALL_REFUSALS.TYPE_INACTIVE)
   const refused = requestRefusal({ kind: type.kind as CallKind, current: { reasonCode: null, requestedQuantity: null }, reasonCode: body.reasonCode, requestedQuantity: body.requestedQuantity, hasWords: Boolean(body.note) })
@@ -149,7 +155,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
     if (error instanceof AlreadyOpen) return answer(error.call, true, false)
     // Two taps at the same moment: the other one's call stands.
     if (isOpenCallClash(error)) {
-      const won = (await caller.withClient((db) => callByClientEvent(db, context.deviceId, body.clientEventId))) ?? (await caller.withClient((db) => openCallOf(db, station.id, type.id)))
+      const won = (await caller.withClient((db) => callByClientEvent(db, context.deviceId, body.clientEventId))) ?? (await caller.withClient((db) => openCallOf(db, station.id, type.id, basketId)))
       if (won) return answer(won, won.clientEventId !== body.clientEventId || won.deviceId !== context.deviceId, won.clientEventId === body.clientEventId && won.deviceId === context.deviceId)
     }
     throw error
@@ -172,14 +178,15 @@ export interface RaiseInput {
 
 /**
  * Writes one help call inside the caller's command (POST /production/calls/station's writing, and the floor chat's @ on a basket's
- * chat in the message's own command): the station's open call of the type is refused as AlreadyOpen (the answer is that call), the
+ * chat in the message's own command): the station's open call of the type and basket is refused as AlreadyOpen (the answer is that call), the
  * caller named where the site names workers, the row, its audit row, help_call.raised (by the FLOOR), the station's waiting for a
  * fixed tablet. The caller has made the floor's checks (the station, the type, the work order and bundle of the site).
  */
 export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput): Promise<string> {
   const { tx } = tools
   const { context, site, station, type, body, occurredAt } = input
-  const clash = await openCallOf(tx, station.id, type.id)
+  // owr-s5-2 step 5a (D5): the open call of the same station, type and BASKET (a call about no basket: one per station + type).
+  const clash = await openCallOf(tx, station.id, type.id, body.bundleId ?? null)
   if (clash) throw new AlreadyOpen(clash)
   const named = await namedWorker(tx, station.siteId, context.actorId)
   const id = newId()

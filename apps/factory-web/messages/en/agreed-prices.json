@@ -156,7 +156,9 @@
   },
   "refused": {
     "price": "Type a number, or a sum like =500+20.",
+    "priceStays": "A price stays once it is typed: type another price instead.",
     "step": "A step must be more than the step before it and less than the next one.",
+    "stepFactoryOnly": "Only the factory adds a quantity step for now. Ask the factory for it in the chat.",
     "wish": "Type a number, or leave it empty.",
     "percent": "Type a number of percent, for example 5 or -3.",
     "percentRange": "Type a change from -99 to 1000 percent. A change of -100 leaves no price.",
