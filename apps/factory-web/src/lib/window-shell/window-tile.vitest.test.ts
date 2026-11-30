@@ -16,12 +16,12 @@ const uncommented = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, ''
 
 describe('owr-b-10 — the window icon tile', () => {
   it('draws the tile (decoration, aria-hidden) in its tone, then the name', () => {
-    const html = renderToStaticMarkup(createElement(WindowTitle, { icon: Paperclip, tone: 'blue' }, 'Add a file'))
+    const html = renderToStaticMarkup(createElement(WindowTitle, { icon: Paperclip, tone: 'blue', children: 'Add a file' }))
     expect(html).toMatch(/^<span class="fw-wtile fw-dept-tone-blue" aria-hidden="true"><svg[^>]*>[\s\S]*<\/svg><\/span>Add a file$/)
   })
 
   it('slate when no tone is named (the design’s default)', () => {
-    expect(renderToStaticMarkup(createElement(WindowTitle, { icon: Paperclip }, 'x'))).toContain('class="fw-wtile fw-dept-tone-slate"')
+    expect(renderToStaticMarkup(createElement(WindowTitle, { icon: Paperclip, children: 'x' }))).toContain('class="fw-wtile fw-dept-tone-slate"')
   })
 
   it('the factory Modal draws it only when a window names its icon; the DS Modal and packages/ui stay as they are', () => {
