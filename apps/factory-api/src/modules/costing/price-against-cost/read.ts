@@ -10,10 +10,11 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { contextOf, findRevision } from '../../product/bom/store'
-import { companyFor, readStyleFor } from '../store'
+import { companyFor, readStyleFor, type CostingStyleRow, type RevisionRow } from '../store'
 // owr-s4-1 (step 1.2): the agreed prices of the one price function.
 import { agreedCellsOf } from '../../pricing/agreed-cells'
-import { costNowOf, standardOf, targetOf } from './store'
+import { costNowOf, standardOf, targetOf, type CostNow } from './store'
+import { isNoColourway } from '../sheet-components/refusals'
 
 /**
  * owb-pd3 step 3.1 (S4; design plan § 5zh "Price against cost"; brief owb-pd-server.md § Shape "pd3") — GET
@@ -28,6 +29,8 @@ import { costNowOf, standardOf, targetOf } from './store'
  * (company AND customer).
  * owr-s4-5 step 2: + `standard` — the standard the orders count with (store standardOf: KEPT → ROUGH, the rough standard of its kind
  * → null) and its kind; the rows' cost is unchanged (kept, else the cost now).
+ * owr-s4-15c (look round 3 SP-16): a product with no active colourway has no cost now (`costNow` null) — its agreed prices are still
+ * read and answered (against the kept standard, else with no cost), never a 404 for the whole card: the agreed prices did not fail.
  */
 
 type Reader = FactoryClient | CommandTx
@@ -67,6 +70,16 @@ export async function agreedPricesOf(db: Reader, actor: Actor, styleId: string, 
   return rows.sort((a, b) => (a.customer.code < b.customer.code ? -1 : a.customer.code > b.customer.code ? 1 : a.material < b.material ? -1 : a.material > b.material ? 1 : a.minQty - b.minQty))
 }
 
+/** owr-s4-15c (SP-16): the cost now, or null when the style has no active colourway to cost (sheet-components/refusals); any other refusal passes. */
+async function costNowOrNone(db: Reader, style: CostingStyleRow, revision: RevisionRow, company: { readonly id: string; readonly currency: string }, on: BusinessDate): Promise<CostNow | null> {
+  try {
+    return await costNowOf(db, style, revision, company, on)
+  } catch (error) {
+    if (isNoColourway(error)) return null
+    throw error
+  }
+}
+
 export async function priceAgainstCost(caller: CommandCaller, styleId: string, query: PriceAgainstCostQuery): Promise<PriceAgainstCostView> {
   const context = contextOf(caller)
   const actor = actorOf(context)
@@ -79,7 +92,7 @@ export async function priceAgainstCost(caller: CommandCaller, styleId: string, q
   return caller.withClient(async (db) => {
     const revision = await findRevision(db, styleId, query.revisionId)
     const euro = company.id !== null && company.currency === PRICE_AGAINST_COST_CURRENCY
-    const now = euro ? await costNowOf(db, style, revision, { id: company.id!, currency: company.currency }, day) : null
+    const now = euro ? await costNowOrNone(db, style, revision, { id: company.id!, currency: company.currency }, day) : null
     // owr-s4-5 step 2: the standard (kept → rough → none); the kept one is the same keptOf as before.
     const standard = company.id !== null ? await standardOf(db, styleId, { id: company.id, currency: company.currency }, day, style.baseSize ?? style.sizes[0] ?? null) : null
     const kept = euro ? (standard?.kept ?? null) : null

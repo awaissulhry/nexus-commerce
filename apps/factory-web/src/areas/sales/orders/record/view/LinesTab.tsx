@@ -50,7 +50,7 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
   const boxes = reader.writes && held === null && !busy
   const menu = useLineMenu(order, model, actions)
   const styles = tab?.styles ?? {}
-  const cards = styleCardsOf(order, draft, styles)
+  const cards = styleCardsOf(order, draft, styles, { byMaterial: !!model.flow }) // owr-s2-16b: one card per product and material (the design)
   const basis = taxBasisOf(order)
   // F-OL-09: the server's figures of THIS draft once its preview answered; until then the client estimate.
   const figures = tab?.figures ?? null
@@ -138,7 +138,7 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
           />
         </Card>
       ) : (
-        cards.map((card, index) => <StyleTable key={card.styleId} card={card} first={index === 0} ctx={ctx} />)
+        cards.map((card, index) => <StyleTable key={card.key} card={card} first={index === 0} ctx={ctx} />)
       )}
       {/* owb-of-lm4 (LOOK MATCH; prototype rec.js linesTab): on the real page the two cards under the lines, side by side — Charges | Totals. */}
       {model.flow ? (

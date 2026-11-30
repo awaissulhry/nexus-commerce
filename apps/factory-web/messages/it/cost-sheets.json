@@ -260,7 +260,8 @@
       "unavailable": "La fabbrica non risponde. Riprova tra poco.",
       "forbidden": "Non nel tuo ruolo.",
       "notFound": "Non c'è più.",
-      "invalid": "La richiesta è stata rifiutata così com'è."
+      "invalid": "La richiesta è stata rifiutata così com'è.",
+      "noColourway": "Questo prodotto non ha ancora una variante: aggiungila in Panoramica e varianti."
     },
     "write": {
       "unavailable": "Non salvato: la fabbrica non risponde. Riprova tra poco.",

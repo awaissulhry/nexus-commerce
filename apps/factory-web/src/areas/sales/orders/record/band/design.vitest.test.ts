@@ -44,7 +44,10 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(html(createElement(SendDesignDoor, { design: { ...design, may: false } }))).toBe('')
     // owb-of-lm2 (LOOK MATCH): the prototype's Overview has no such door — it stays on Changes › Customer's agreement (pin moved).
     expect(read('../view/overview/WhereCard.tsx')).not.toContain('<SendDesignDoor')
-    expect(read('../changes/view/AgreementSection.tsx')).toContain('<SendDesignDoor design={model.flow.design}')
+    // owr-s2-16b (pin moved; prototype rec.js:592): on the design face the door is the Customer's agreement head's own button.
+    expect(read('../changes/view/AgreementSection.tsx')).toContain('<SendDesignDoor key="send-design" design={flow.design} onSend={actions?.flow?.onSendDesign} bare />')
+    expect(html(createElement(SendDesignDoor, { design, bare: true }))).not.toContain('fw-flow-design')
+    expect(html(createElement(SendDesignDoor, { design, bare: true }))).toContain('Send the design for approval')
   })
   it('the state is the latest ARTWORK / PROOF request — the band\'s Design tag', () => {
     expect(designStateOf([{ kind: 'ARTWORK', status: 'APPROVED', createdAt: '2026-11-01T00:00:00Z' }, { kind: 'PROOF', status: 'OPEN', createdAt: '2026-11-20T00:00:00Z' }])).toBe('WAITS')

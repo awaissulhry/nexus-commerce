@@ -71,6 +71,9 @@ const progressView = output({
   // ── end B-OS-002 ──
 })
 
+/** owr-s2-16b: where an order line's unit price came from (the schema's LinePriceSource; null on the line = the list price). */
+export const LINE_PRICE_SOURCES = ['AGREED', 'HAND'] as const
+
 const lineView = output({
   id: id(),
   seq: z.number().int(),
@@ -97,6 +100,12 @@ const lineView = output({
   quantity: z.number().int(),
   /** On the order's price basis (net for a business, VAT included for a consumer), as accepted. */
   unitPrice: money.price(z.string()),
+  /**
+   * owr-s2-16b (web B's ask, shared-asks 2026-11-30 12:20; prototype rec.js:68 / :378 the "agreed" · "by hand" tag beside the unit price):
+   * where the line's unit price came from — AGREED (the customer's agreed price, S4's agreedOrListPrice), HAND (typed by a price holder);
+   * null: the list price. The price grain only (a seller, a designer and the floor never read it: the serializer drops it).
+   */
+  priceSource: money.price(z.enum(LINE_PRICE_SOURCES).nullable()),
   netAmount: money.price(z.number().int()),
   vatRatePct: z.string(),
   vatNature: z.string().nullable(),

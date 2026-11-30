@@ -199,6 +199,153 @@
   }
 }
 
+/* ---- owr-s4-15c (look round 3 SP-15 a, f): the cost sheet as the design's `table.csheet` ----
+   PC (prototype css/v2.css:1234-1235 `tr.cgrp td{background:var(--nds-surface-sunken);border-top:1px solid var(--nds-border)}`,
+   `tr.ctot td{border-top:2px solid var(--nds-border-strong);font-size:14.5px}`): each part's group row on the sunken band, "Cost now"
+   over a strong rule, 15 px */
+.fw-ct-sheet .fw-ct-group td {
+  background: var(--nds-surface-sunken);
+  border-top: 1px solid var(--nds-border);
+}
+.fw-ct-sheet .fw-ct-total td {
+  border-top: 2px solid var(--nds-border-strong);
+}
+.fw-ct-sheet .fw-ct-total td:first-child,
+.fw-ct-sheet .fw-ct-total td:nth-child(3) {
+  font-size: var(--nds-font-size-md);
+}
+/* a phone, or any narrow room (prototype css/q-office.css:44 `@container main (max-width:719px){ table.csheet … }`): no head, ONE grid a
+   row — the part (or a step's flag) · For one piece 92 px · Share 54 px on line 1, "How it is worked out" on the whole line 2; no label
+   before a figure, an empty cell takes no room; an own other cost: its name on line 1, then kind · € amount · × (was: the tab's
+   2-column small cards — a part's name one letter a line, "For one piece" over "Share") */
+@container fw-ct (max-width: 719px) {
+  .fw-ct-table.fw-ct-sheet,
+  .fw-ct-table.fw-ct-sheet tbody {
+    display: block;
+  }
+  .fw-ct-table.fw-ct-sheet thead {
+    display: none;
+  }
+  .fw-ct-table.fw-ct-sheet tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 92px 54px;
+    gap: 0;
+    align-items: center;
+    padding: 0;
+    border-bottom: 1px solid var(--nds-border-subtle);
+  }
+  .fw-ct-table.fw-ct-sheet td {
+    display: block;
+    min-width: 0;
+    padding: var(--nds-space-6) var(--nds-space-4);
+    border: 0;
+    background: transparent;
+  }
+  .fw-ct-table.fw-ct-sheet td[data-label]::before {
+    content: none;
+  }
+  .fw-ct-table.fw-ct-sheet td.fw-ct-num {
+    text-align: end;
+  }
+  .fw-ct-table.fw-ct-sheet td:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-top: 0;
+    white-space: normal;
+  }
+  .fw-ct-table.fw-ct-sheet .fw-ct-sub td:first-child,
+  .fw-ct-table.fw-ct-sheet .fw-ct-sub td:nth-child(2) {
+    padding-inline-start: var(--nds-space-14);
+  }
+  .fw-ct-table.fw-ct-sheet td[colspan] {
+    grid-column: 1 / -1;
+  }
+  .fw-ct-table.fw-ct-sheet td:empty {
+    display: none;
+  }
+  .fw-ct-table.fw-ct-sheet .fw-ct-group {
+    background: var(--nds-surface-sunken);
+    border-top: 1px solid var(--nds-border);
+  }
+  .fw-ct-table.fw-ct-sheet .fw-ct-sub {
+    border-bottom-color: transparent;
+  }
+  .fw-ct-table.fw-ct-sheet .fw-ct-total {
+    border-top: 2px solid var(--nds-border-strong);
+    border-bottom: 0;
+  }
+  /* "known so far € x" may take two lines in its 92 px */
+  .fw-ct-table.fw-ct-sheet .fw-ct-total td.fw-ct-num {
+    white-space: normal;
+  }
+  .fw-ct-table.fw-ct-sheet .fw-ct-cx {
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+  }
+  .fw-ct-table.fw-ct-sheet .fw-ct-cx td:first-child {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .fw-ct-table.fw-ct-sheet .fw-ct-cx td:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+    padding-top: var(--nds-space-4);
+  }
+  .fw-ct-table.fw-ct-sheet .fw-ct-cx td:nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .fw-ct-table.fw-ct-sheet .fw-ct-cx td:nth-child(4) {
+    grid-column: 3;
+    grid-row: 2;
+    padding-inline: 0;
+  }
+  .fw-ct-table.fw-ct-sheet .fw-ct-cx .nds-field,
+  .fw-ct-table.fw-ct-sheet .fw-ct-cx .nds-select {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+/* ---- owr-s4-15c (look round 3 SP-15 e; prototype js/cost.js:76, css/v2.css:1239 `.cup{color:danger;font-weight:700} .cdown{…700}
+   tr.cbase td{background:var(--nds-primary-soft)}`): "By size" — a plain table that keeps its 4 columns on a phone, the base row tinted */
+.fw-ct-sizes {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--nds-font-size-sm);
+}
+.fw-ct-sizes th,
+.fw-ct-sizes td {
+  padding: var(--nds-space-6) var(--nds-space-8);
+  border-bottom: 1px solid var(--nds-border-subtle);
+  text-align: start;
+  vertical-align: middle;
+}
+.fw-ct-sizes th {
+  color: var(--nds-text-muted);
+  font-weight: var(--nds-font-weight-medium);
+}
+.fw-ct-sizes .fw-ct-num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fw-ct-sizes .fw-ct-base td {
+  background: var(--nds-primary-soft);
+}
+.fw-ct-sizes .fw-ct-up,
+.fw-ct-sizes .fw-ct-down {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-ct-sizes .fw-ct-same {
+  color: var(--nds-text-muted);
+}
+@container fw-ct (max-width: 560px) {
+  .fw-ct-sizes th,
+  .fw-ct-sizes td {
+    padding-inline: var(--nds-space-4);
+  }
+}
+
 /* ---- the margin bar and its target mark ---- */
 .fw-ct-mbar {
   position: relative;
@@ -230,16 +377,17 @@
 }
 
 /* ---- what if ---- */
+/* owr-s4-15c (look round 3 SP-15 d; prototype css/v2.css:1110 `.needin{display:flex;flex-wrap:wrap;gap:10px} .needin .fld{flex:1 1 120px;
+   min-width:0}`): the three fields in one row, wrapping as the room needs (two a row on a phone, the price under them) */
 .fw-ct-fields {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--nds-space-8);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-10);
   min-width: 0;
 }
-@container fw-ct (max-width: 560px) {
-  .fw-ct-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.fw-ct-fields > * {
+  flex: 1 1 120px;
+  min-width: 0;
 }
 
 /* ---- the rates window (its body is a room: lib/window-shell `fwroom`) ---- */
@@ -312,6 +460,11 @@
   .fw-ct-three {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+/* owr-s4-15c (look round 3 SP-13; prototype css/q-office.css:46 `.qo-cr3 .inp{max-width:140px}`): the efficiency and overhead fields
+   are 140 px, never the column's width */
+.fw-ct-in140 {
+  max-width: 140px;
 }
 .fw-ct-list {
   display: grid;

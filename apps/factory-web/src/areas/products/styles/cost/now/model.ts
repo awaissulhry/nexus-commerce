@@ -106,18 +106,66 @@ export function minutesOf(view: Pick<ComponentsView, 'lines'>, size: string): nu
   return linesOfPart(view, size, 'work').reduce((sum, line) => sum + (line.uom === null ? num(line.quantity) : 0), 0)
 }
 
-/** How a part is worked out, in words (the table's second column). */
-export function howOf(view: Pick<ComponentsView, 'lines'>, size: string, part: CostPart): Words {
+/**
+ * owr-s4-15c (look round 3 SP-15 b; prototype js/cost.js:62 "60 % on the work", :90 "overhead 60 % on the work") — the overhead the live
+ * cost REALLY counts in a size, from its OVERHEAD lines (the ONE read the Overhead line and the rates card both say): the overhead
+ * rules on the labour (a line with a percent, sheet-components `absorb` PERCENT_OF_LABOUR: one percent, or the lowest and the highest),
+ * the costing settings' percent on the materials and the work (only while no rule is in force: source COSTING_SETTINGS), and the rules
+ * with an amount (per minute, per machine hour, per piece: no percent), summed for one piece. null: no overhead line.
+ */
+export interface OverheadFacts {
+  readonly onWork: { readonly low: number; readonly high: number } | null
+  readonly onAll: number | null
+  /** Two decimals; null: no overhead with an amount. */
+  readonly fixed: string | null
+}
+
+export function overheadOf(view: Pick<ComponentsView, 'lines'>, size: string): OverheadFacts | null {
+  const lines = linesOfPart(view, size, 'overhead')
+  if (lines.length === 0) return null
+  const has = (line: ComponentLine) => line.pct !== null && line.pct !== undefined
+  const work = lines.filter((line) => has(line) && line.source !== 'COSTING_SETTINGS').map((line) => Number(line.pct))
+  const all = lines.find((line) => has(line) && line.source === 'COSTING_SETTINGS')
+  const fixed = lines.filter((line) => !has(line))
+  return {
+    onWork: work.length > 0 ? { low: Math.min(...work), high: Math.max(...work) } : null,
+    onAll: all ? Number(all.pct) : null,
+    fixed: fixed.length > 0 ? cents(fixed.reduce((sum, line) => sum + num(line.cost), 0)) : null,
+  }
+}
+
+const OVERHEAD_KEYS = {
+  how: { all: 'now.how.overheadPct', work: 'now.how.overheadWork', plus: 'now.how.overheadWorkPlus', fixed: 'now.how.overheadFixed', none: 'now.how.overhead' },
+  card: { all: 'ratesCard.overhead', work: 'ratesCard.overheadWork', plus: 'ratesCard.overheadWorkPlus', fixed: 'ratesCard.overheadFixed', none: 'ratesCard.noOverhead' },
+} as const
+
+/**
+ * The overhead in words, the same facts for both places: `how` = the Overhead line's "How it is worked out" (`now.how.*`), `card` = the
+ * rates card's part of its sentence (`ratesCard.*`). null facts: no overhead (the line keeps its general words, the card "no overhead").
+ */
+export function overheadWordsOf(facts: OverheadFacts | null, form: 'how' | 'card', money: (amount: string) => string = (amount) => amount): Words {
+  const keys = OVERHEAD_KEYS[form]
+  if (!facts) return { key: keys.none }
+  const pctOf = (range: { readonly low: number; readonly high: number }) => (range.low === range.high ? range.low : `${range.low}–${range.high}`)
+  if (facts.onAll !== null) return { key: keys.all, params: { pct: facts.onAll } }
+  if (facts.onWork && facts.fixed !== null) return { key: keys.plus, params: { pct: pctOf(facts.onWork), amount: money(facts.fixed) } }
+  if (facts.onWork) return { key: keys.work, params: { pct: pctOf(facts.onWork) } }
+  if (facts.fixed !== null) return { key: keys.fixed, params: { amount: money(facts.fixed) } }
+  return { key: keys.none }
+}
+
+/** How a part is worked out, in words (the table's second column). owr-s4-15c: `money` writes the overhead's amount (overheadWordsOf). */
+export function howOf(view: Pick<ComponentsView, 'lines'>, size: string, part: CostPart, money?: (amount: string) => string): Words {
   const lines = linesOfPart(view, size, part)
   switch (part) {
     case 'materials':
       return { key: 'now.how.materials', params: { count: lines.length } }
     case 'work':
       return { key: 'now.how.work', params: { minutes: Math.round(minutesOf(view, size) * 10) / 10 } }
-    case 'overhead': {
-      const pct = lines.find((line) => line.pct !== null && line.pct !== undefined)?.pct
-      return pct ? { key: 'now.how.overheadPct', params: { pct: Number(pct) } } : { key: 'now.how.overhead' }
-    }
+    case 'overhead':
+      // owr-s4-15c (SP-15 b): what the overhead lines really are — a rule's percent is "on the work", the settings' "on the materials
+      // and the work" (was: any percent said "on the materials and the work").
+      return overheadWordsOf(overheadOf(view, size), 'how', money)
     case 'other':
       return lines.length > 0 ? { key: 'now.how.other', params: { count: lines.length } } : { key: 'now.how.otherNone' }
   }
@@ -270,8 +318,40 @@ export function refusalOf(error: unknown, known: readonly string[] = KEEP_REFUSA
   return hit ? { key: `refusal.${hit}` } : { key: problemKeyOf(error) }
 }
 
+/**
+ * owr-s4-15c (look round 3 SP-16): the API's answer "no active colourway to cost" — a 404 at the issue path `refusal/NO_COLOURWAY`
+ * (factory-api costing/sheet-components/refusals). Nothing failed: the product has no colourway yet (Overview & variants adds one).
+ */
+export const NO_COLOURWAY_PATH = 'refusal/NO_COLOURWAY'
+export function isNoColourway(error: unknown): boolean {
+  const value = error as { kind?: string; issues?: ReadonlyArray<{ path?: unknown }> } | null
+  if (value?.kind !== 'not_found') return false
+  return (value.issues ?? []).some((issue) => (typeof issue.path === 'string' ? issue.path : Array.isArray(issue.path) ? issue.path.join('/') : '') === NO_COLOURWAY_PATH)
+}
+
+/**
+ * owr-s4-15c (SP-16): the live cost's failed read (a `cost-sheets` read problem, versions/model readProblem) as the card's state and
+ * its words — no colourway = nothing to cost yet, with what is missing and where to add it (never "something went wrong on the
+ * server"); every other kind its own words (was: always "Something went wrong on the server").
+ */
+export function nowReadOf(problem: string): { readonly state: 'empty' | 'failed'; readonly problem: string } {
+  switch (problem) {
+    case 'verProblem.read.noColourway':
+      return { state: 'empty', problem: 'problem.noColourway' }
+    case 'verProblem.read.forbidden':
+      return { state: 'failed', problem: 'problem.forbidden' }
+    case 'verProblem.read.notFound':
+      return { state: 'failed', problem: 'problem.notFound' }
+    case 'verProblem.read.invalid':
+      return { state: 'failed', problem: 'problem.invalid' }
+    default:
+      return { state: 'failed', problem: 'problem.unavailable' }
+  }
+}
+
 /** A failed call as a `problem.*` key of `products-cost` (the API's kind, never its English). */
 export function problemKeyOf(error: unknown): string {
+  if (isNoColourway(error)) return 'problem.noColourway' // owr-s4-15c (SP-16)
   switch ((error as { kind?: string } | null)?.kind) {
     case 'forbidden':
     case 'step_up':
