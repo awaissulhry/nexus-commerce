@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
-import { LOCALES } from '../../../../lib/i18n/locales'
+import { LOCALES, type Locale } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { lineRowsOfDraft } from '../../../../lib/order-lines'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
@@ -10,6 +10,9 @@ import { ORDER_FLOW_NS } from '../record/flow-words'
 import { sentGroupsOf, sentPricesOf, sentTotalsOf } from './sent-lines'
 import { SentLines, type SentLinesModel } from './view/SentLines'
 import { DraftOverview } from './view/DraftOverview'
+import { BandDoorsContext } from '../record/band/view/BandDoors'
+import { designScreen } from './fixtures'
+import type { OfficeDraftModel } from './view/OfficeDraftView'
 
 /**
  * owr-s2-27b step 2 — the SENT office order's Lines tab as the design (the lead's decision (a), 2026-11-30; prototype rec.js linesTab): the
@@ -194,5 +197,43 @@ describe('step 3 — the header reads on Overview where the design shows it (no 
     expect(read('../../../../lib/order-draft/view/OrderMail.tsx')).not.toContain('noteReadOnly')
     expect(read('../../../../lib/order-draft/view/DraftPage.tsx')).not.toMatch(/sentHead|KeyValue/)
     expect(read('./OfficeDraftPage.tsx')).not.toMatch(/SENT_HEAD|sentHead/)
+  })
+})
+
+describe('step 4 — "Make style draft": a working act with no design and no other door on a SENT order → the band’s More actions (D12)', () => {
+  const screen = designScreen
+  const drawCase = (id: string, over: Partial<OfficeDraftModel> = {}, locale: 'en' | 'it' = 'en') => {
+    const entry = screen.cases.find((item) => item.id === id)!
+    const build = (at: Locale): OfficeDraftModel => ({ ...entry.model(at), ...over })
+    return render(createElement(screen.view, { model: build }), locale)
+  }
+  it('the SENT order’s Overview: More ▾ in Order facts (its label "More for this order"), the made style draft in Linked records', () => {
+    const out = drawCase('sent-overview')
+    expect(out).toContain('aria-label="More for this order"')
+    expect(textOf(out)).toContain('Style draft ALPHA-SUIT-01 · Alpha race suit · draft')
+    expect(out).toContain('href="/w/DEMO/products/styles/0194f0e2-1940-7000-8000-00000000c501"')
+    expect(textOf(out)).toContain('The order as it was written')
+    expect(textOf(out)).toContain('Two more suits for the mechanics, same colours.')
+  })
+  it('who may not make a style draft gets no More ▾ at all (a button this reader may not use is not drawn)', () => {
+    expect(drawCase('sent-overview', { mayStyles: false })).not.toContain('aria-label="More for this order"')
+  })
+  it('a Draft gives no band act (its Design work card is on its Lines tab, the draft form): no More ▾ on its Overview', () => {
+    const draft = drawCase('sent-overview', { record: designScreen.cases.find((item) => item.id === 'draft-owner')!.model('en').record })
+    expect(draft).not.toContain('aria-label="More for this order"')
+  })
+  it('the SENT order’s Lines tab: no Design work card, no Make style draft there, no draft form', () => {
+    const text = textOf(drawCase('sent-lines'))
+    expect(text).not.toContain('Design work')
+    expect(text).not.toContain('Make style draft')
+    expect(text).toContain('As in the message')
+    expect(text).toContain('No extra charge.')
+  })
+  it('BandDoorsRow draws More ▾ only with an act; the menu’s words in English and Italian', () => {
+    const row = (more: { id: string; label: string }[]) => render(createElement(BandDoorsContext.Provider, { value: { more, moreLabel: 'More for this order' } }, createElement(DraftOverview, { record: sent(), life: 'SENT' as const, number: 'SEED-RQ-0001', customer: null, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '#' })))
+    expect(row([{ id: 'style-draft', label: 'Make style draft…' }])).toContain('aria-label="More for this order"')
+    expect(row([])).not.toContain('aria-label="More for this order"')
+    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.styleDraft.make']).toBe('Make style draft…')
+    expect(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.styleDraft.make']).toBe('Crea bozza di modello…')
   })
 })

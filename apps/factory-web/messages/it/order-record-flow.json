@@ -586,6 +586,9 @@
       "pickInSheet": "Scegli il prodotto nel foglio",
       "openSheet": "Apri il foglio",
       "totalsInfo": "La somma delle righe e dei costi aggiuntivi."
+    },
+    "styleDraft": {
+      "make": "Crea bozza di modello…"
     }
   }
 }

@@ -586,6 +586,9 @@
       "pickInSheet": "Pick the product in the sheet",
       "openSheet": "Open the sheet",
       "totalsInfo": "The sum of the lines and the charges."
+    },
+    "styleDraft": {
+      "make": "Make style draft…"
     }
   }
 }

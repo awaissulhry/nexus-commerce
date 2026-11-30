@@ -5,7 +5,7 @@ import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm
 import { BandDoorsContext } from '../../record/band/view/BandDoors' // owb-of-lm20
 import Link from 'next/link'
 import { Check, CheckCircle2, Info, PencilLine, Plus, Shirt } from 'lucide-react'
-import { Banner, Card, SummaryTable, Tabs } from '@nexus/ui/components'
+import { Banner, Card, SummaryTable, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { Button, Skeleton } from '@nexus/ui/primitives'
@@ -306,8 +306,12 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const tab: RecordTab = (shownTabs as readonly string[]).includes(asked) ? (asked as RecordTab) : 'overview'
   const tabHrefOf = (id: RecordTab) => (id === 'overview' ? pageHref : `${pageHref}&tab=${id}`)
   const tabLabel = (id: RecordTab) => (id === 'overview' ? f('lm.draft.overview') : id === 'lines' ? f('lm.draft.lines') : f(`owr.draftTabs.${id}`))
+  // owr-s2-27b (the Owner's D12 rule: ONE main button in the band, the extra acts in its More actions — on the order pages placed in Order
+  // facts' More ▾, owb-of-lm20): a SENT order's "Make style draft…", a working act with no place in the design and no other door (a
+  // Draft's is the Design work card of its draft form; Incoming's is an inquiry's), for who may make one (product.styles.manage).
+  const bandMore: MenuItemDef[] = record.request.status === 'SENT' && model.mayStyles ? [{ id: 'style-draft', label: f('owr.styleDraft.make'), onSelect: () => actions?.style?.onOpen?.() }] : []
   const body = model.picture ? (
-    <BandDoorsContext.Provider value={{ live: shellSlot.status }}>
+    <BandDoorsContext.Provider value={{ live: shellSlot.status, more: bandMore, moreLabel: to('record.more') }}>
       <div className="fw-dov-tabs">
         <Tabs
           ariaLabel={f('lm.draft.tabs')}
@@ -336,6 +340,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             linesHref={linesHref}
             changesHref={(shownTabs as readonly string[]).includes('changes') ? `${pageHref}&tab=changes` : undefined /* owr-s2-16b: Asks & changes › All changes (the reader's own tab) */}
             people={model.band?.people ?? null /* owr-s2-16b (O14): the People card */}
+            styles={model.office?.request.styles ?? [] /* owr-s2-27b: the style drafts made from this order, in Linked records */}
           />
           <Windows model={model} actions={actions} record={record} />
         </>
