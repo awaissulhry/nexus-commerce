@@ -142,3 +142,15 @@ describe('step 5 — the section headings of the Will be late and Handover note 
     expect(src('./leader/view/HandoverWindowView.tsx')).toContain('<p className="fw-hand-what">{t(\'what\')}</p>')
   })
 })
+
+describe('step 7 — the room above Will be late\'s note and the handover\'s Save, as the prototype (W-90 (h))', () => {
+  it('Will be late: the note 12 px more below the reasons (P `.fq-n` style="margin-top:12px"), over its own margin 0', () => {
+    expect(src('./basket/basket.css')).toContain('.fw-bk-late > .fw-bk-steps-note {\n  margin-top: var(--nds-space-12);\n}')
+    expect(src('./basket/leader/LateWindow.tsx')).toContain('<p className="fw-bk-steps-note is-start">')
+  })
+
+  it('the handover: Save 14 px more below the words (P `.bigbtn.t-purple` style="margin-top:14px")', () => {
+    expect(src('./leader/handover.css')).toContain('.nds-floor-btn.fw-hand-save {\n  margin-top: var(--nds-space-14);\n}')
+    expect(src('./leader/view/HandoverWindowView.tsx')).toContain('className={`fw-bk-big fw-bk-dept-fill fw-hand-save ${departmentToneClass(\'purple\')}`}')
+  })
+})

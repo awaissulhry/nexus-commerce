@@ -1618,6 +1618,11 @@ button.fw-bk-srow[aria-disabled='true'] {
 .fw-bk-late > .fw-bk-fs-b ~ .fw-bk-fs-b {
   margin-top: var(--nds-space-14);
 }
+/* owr-s5-23 step 7 (P fplus.js:163 `<div class="fq-n" style="margin-top:12px">`): the note 'The customer hears it from sales, not from the
+   floor.' 12 px more below the reasons (the window's gap 14 + 12); one class above the note's own `margin: 0` */
+.fw-bk-late > .fw-bk-steps-note {
+  margin-top: var(--nds-space-12);
+}
 .fw-bk-days {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

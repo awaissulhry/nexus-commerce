@@ -72,7 +72,12 @@
   min-width: 0;
   font-size: 17px;
 }
-/* The big purple Save (P `.bigbtn.t-purple`): the basket page's solid step (basket.css `.fw-bk-big.fw-bk-dept-fill`) in purple. */
+/* The big purple Save (P `.bigbtn.t-purple`): the basket page's solid step (basket.css `.fw-bk-big.fw-bk-dept-fill`) in purple.
+   owr-s5-23 step 7 (P fplus.js:167 `<button class="bigbtn t-purple" style="margin-top:14px">`): 14 px more room above it (the window's
+   gap 14 + 14) */
+.nds-floor-btn.fw-hand-save {
+  margin-top: var(--nds-space-14);
+}
 
 /* The Voice chip of the note on the leader's home (P/fplus.js handCard: `.fstate.t-slate` mic · Voice): it plays the note, so it is a
    48 px button in the chip's look (the floor rule: nothing to tap under 48 px). */
