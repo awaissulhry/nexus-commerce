@@ -49,6 +49,11 @@ export type Words = z.infer<typeof words>
 const live = z.object({ events: z.array(z.string()) })
 /** The customer's own running number of the order ("Your order 12"); the office's series is never drawn (B-TH-303). */
 const yourNumber = z.object({ seq: z.number(), words }).nullable()
+/**
+ * The office's own number of an order: never drawn (B-TH-303). owr-s3-11 (plan § 5 walls): the API sends null in every portal answer;
+ * a text here would still never be drawn (the production tests feed one to prove it).
+ */
+const officeNumber = z.string().nullable()
 const named = z.object({ code: z.string(), name: z.string() })
 
 const stage = z.object({
@@ -106,7 +111,7 @@ const problemState = z.object({
   since: z.string().nullable(),
   on: z.string().nullable(),
   /** ANSWERED_IN: its own order whose thread holds our answer (its PO and its own number are drawn, the office's never). */
-  inOrder: z.object({ id: z.string(), number: z.string(), customerRef: z.string().nullable(), yourNumber }).nullable(),
+  inOrder: z.object({ id: z.string(), number: officeNumber, customerRef: z.string().nullable(), yourNumber }).nullable(),
 })
 export type ProblemState = z.infer<typeof problemState>
 // ---- end F-PR-24
@@ -114,8 +119,8 @@ export type ProblemState = z.infer<typeof problemState>
 export const productionRowSchema = z.object({
   id: z.string(),
   customerRef: z.string().nullable(),
-  /** The office's own number: read, never drawn (B-TH-303). */
-  number: z.string(),
+  /** The office's own number: never drawn (B-TH-303); null from the API (owr-s3-11). */
+  number: officeNumber,
   yourNumber,
   orderedOn: z.string(),
   styles: z.array(named),
@@ -216,7 +221,7 @@ export const productionOrderSchema = z.object({
   order: z.object({
     id: z.string(),
     customerRef: z.string().nullable(),
-    number: z.string(),
+    number: officeNumber,
     yourNumber,
     orderedOn: z.string(),
     promiseDate: z.string().nullable(),
@@ -364,7 +369,7 @@ export async function qualityPhotoBytes(api: ApiClient, fileId: string): Promise
 // ── the customer's urgency (B-PR-22a) ────────────────────────────────────────────────────────────────────────────────
 export const urgencyResultSchema = z.object({
   orderId: z.string(),
-  number: z.string(),
+  number: officeNumber,
   customerRef: z.string().nullable(),
   outcome: z.enum(URGENCY_OUTCOMES),
   done: z.boolean(),
@@ -392,7 +397,7 @@ export type UrgencyAnswer = z.infer<typeof urgencyAnswerSchema>
 
 export const undoAnswerSchema = urgencyAnswerSchema.extend({
   undone: z.string(),
-  skipped: z.array(z.object({ orderId: z.string(), number: z.string(), customerRef: z.string().nullable(), words })),
+  skipped: z.array(z.object({ orderId: z.string(), number: officeNumber, customerRef: z.string().nullable(), words })),
 })
 export type UndoAnswer = z.infer<typeof undoAnswerSchema>
 

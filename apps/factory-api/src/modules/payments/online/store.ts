@@ -6,6 +6,7 @@ import { openOnDeposit, openOnInvoice } from '@nexus/factory-domain/payments/pay
 import { failureWords, pickAccount, unavailableWords, type AccountRefusal, type IntentMethod, type IntentStatus, type IntentTarget, type OnlineLocale, type StartRefusal } from '@nexus/factory-domain/payments/online/rules'
 import { instalmentsOf, firstOpenDueDate, openInstalments } from '@nexus/factory-domain/receivables/ledger'
 import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document'
+import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
 import type { CommandTx } from '../../../core/command'
 
 /**
@@ -84,7 +85,7 @@ export interface TargetFacts {
   readonly open: number
   /** Paid (allocated) and credited so far. */
   readonly settled: number
-  /** "Invoice FT-2026-00012", "Deposit for order SO-2026-0007". */
+  /** "Invoice FT-2026-00012", "Deposit for your order 7" (owr-s3-11: the customer's own number, never the office series; depositLabelOf). */
   readonly label: { readonly it: string; readonly en: string }
   readonly number: string | null
   readonly orderNumber: string | null
@@ -105,6 +106,22 @@ export interface TargetFacts {
 
 const day = (value: Date | null): string | null => (value ? businessDate(value, 'UTC') : null)
 
+const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
+
+/**
+ * owr-s3-11 (plan § 5 walls): a deposit request's words as the customer reads them (the portal's To pay, the pay link, the card
+ * provider's description) — its order by the customer's own number ("Acconto per il vostro ordine 12", customerNumberOf), its PO
+ * when the order has no number of its own; never the office series (SO-…). A quote's deposit by the quote's document, as before.
+ */
+export function depositLabelOf(order: { readonly customerSeq: number | null; readonly customerRef: string | null } | null, quoteDocument: string | null): { readonly it: string; readonly en: string } {
+  if (order) {
+    const own = customerNumberOf('ORDER', order.customerSeq)
+    if (own) return { it: `Acconto per ${lowerFirst(own.words.it)}`, en: `Deposit for ${lowerFirst(own.words.en)}` }
+    return order.customerRef ? { it: `Acconto per il vostro ordine ${order.customerRef}`, en: `Deposit for your order ${order.customerRef}` } : { it: 'Acconto', en: 'Deposit' }
+  }
+  return quoteDocument ? { it: `Acconto per l'offerta ${quoteDocument}`, en: `Deposit for quote ${quoteDocument}` } : { it: 'Acconto', en: 'Deposit' }
+}
+
 /** A deposit request or an issued invoice, as paying it online needs it; null when it is not there (or not the reader's). */
 export async function targetFacts(db: Reader, target: IntentTarget, id: string): Promise<TargetFacts | null> {
   if (!isUuid(id)) return null
@@ -112,11 +129,11 @@ export async function targetFacts(db: Reader, target: IntentTarget, id: string):
     const row = await db.depositRequest.findUnique({ where: { id }, select: { id: true, companyId: true, partyId: true, currency: true, amount: true, dueDate: true, status: true, kind: true, fiscalDocument: true, fiscalRule: true, orderId: true, quoteVersionId: true, createdById: true } })
     if (!row) return null
     const allocated = (await db.paymentAllocation.aggregate({ where: { depositRequestId: row.id }, _sum: { amount: true } }))._sum.amount ?? 0
-    const order = row.orderId ? await db.salesOrder.findUnique({ where: { id: row.orderId }, select: { number: true } }) : null
+    // owr-s3-11: + the customer's own number and PO (the label's words); the office's number stays for the bank reference only.
+    const order = row.orderId ? await db.salesOrder.findUnique({ where: { id: row.orderId }, select: { number: true, customerSeq: true, customerRef: true } }) : null
     const version = row.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: row.quoteVersionId }, select: { revision: true, quoteId: true } }) : null
     const quote = version ? await db.quote.findUnique({ where: { id: version.quoteId }, select: { number: true } }) : null
     const quoteDocument = version && quote ? quoteDocumentNumber(quote.number, version.revision) : null
-    const of = order?.number ?? quoteDocument
     const open = row.status === 'OPEN' ? openOnDeposit(row.amount, allocated) : 0
     return {
       target,
@@ -127,7 +144,7 @@ export async function targetFacts(db: Reader, target: IntentTarget, id: string):
       total: row.amount,
       open,
       settled: allocated,
-      label: { it: of ? `Acconto per ${order ? "l'ordine" : "l'offerta"} ${of}` : 'Acconto', en: of ? `Deposit for ${order ? 'order' : 'quote'} ${of}` : 'Deposit' },
+      label: depositLabelOf(order, quoteDocument),
       number: null,
       orderNumber: order?.number ?? null,
       quoteDocument,

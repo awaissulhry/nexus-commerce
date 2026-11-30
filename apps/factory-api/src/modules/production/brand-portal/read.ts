@@ -145,7 +145,7 @@ interface ProductionRead {
   /** The live facts of an order the keeper has not written a row for yet (stage and who acts next). */
   readonly facts: ReadonlyMap<string, { readonly stage: OrderStage | null; readonly waiting: Waiting }>
   /** Its own orders named by a problem's answer ("Answered in your order 13": its own number, else its PO). */
-  readonly names: ReadonlyMap<string, { readonly id: string; readonly number: string; readonly customerRef: string | null; readonly customerSeq: number | null }>
+  readonly names: ReadonlyMap<string, { readonly id: string; readonly customerRef: string | null; readonly customerSeq: number | null }>
   /** B-MS-007: the orders whose cutting really started (the floor's live cut facts; never the stored stage). */
   readonly cuts: ReadonlySet<string>
 }
@@ -292,7 +292,8 @@ function problemOf(read: ProductionRead, orderId: string) {
     state: shown.state,
     since: shown.state === 'WAITING_ON_US' ? shown.since : null,
     on: shown.state === 'WAITING_ON_US' ? null : shown.on,
-    inOrder: named ? { id: named.id, number: named.number, customerRef: named.customerRef, yourNumber: customerNumberOf('ORDER', named.customerSeq) } : null,
+    // owr-s3-11 (plan § 5 walls): `number` null — the portal never reads the office series; its PO and its own number name it.
+    inOrder: named ? { id: named.id, number: null, customerRef: named.customerRef, yourNumber: customerNumberOf('ORDER', named.customerSeq) } : null,
     // fix-pr-5 (lead decision): named by the customer's own number (as the bell), else its PO; never the office's series.
     words: problemWords(shown, named ? { seq: named.customerSeq, customerRef: named.customerRef } : null),
   }
@@ -325,7 +326,9 @@ async function listRowOf(read: ProductionRead, styles: Styles, order: BrandOrder
   return {
     id: order.id,
     customerRef: order.customerRef,
-    number: order.number,
+    // owr-s3-11 (plan § 5 walls, as portal-orders fix-portal-numbers-1): the office's number is only matched by the search (below),
+    // never answered; the row is named by its PO and the customer's own number ("Your order 12").
+    number: null,
     yourNumber: customerNumberOf('ORDER', order.customerSeq),
     orderedOn: dayOf(order.orderDate),
     styles: [...new Set(goods.map((line) => line.styleId))].flatMap((styleId) => {
@@ -383,7 +386,8 @@ async function listRows(read: ProductionRead, query: ListQuery, now: Date): Prom
     if (order) rows.push(await listRowOf(read, styles, order, now))
   }
   const q = query.q?.trim().toLowerCase() ?? ''
-  const found = (row: ListRow) => q === '' || [row.customerRef, row.number, ...row.styles.flatMap((style) => [style.code, style.name])].some((value) => value !== null && value.toLowerCase().includes(q))
+  // owr-s3-11: the office's number is matched (it is printed on the order confirmation), never answered.
+  const found = (row: ListRow) => q === '' || [row.customerRef, orderOf.get(row.id)?.number ?? null, ...row.styles.flatMap((style) => [style.code, style.name])].some((value) => value !== null && value.toLowerCase().includes(q))
   const searched = rows.filter(found)
   // While its urgency is off, no urgency chip is drawn (the marks are kept, not used).
   const chips = PRODUCTION_CHIPS.filter((chip) => chip !== 'URGENT' || read.settings.urgencyOn).map((chip) => ({ chip, count: searched.filter((row) => inChip(chip, row)).length, words: CHIP_WORDS[chip] }))
@@ -426,7 +430,6 @@ export const PRODUCTION_HOME_LIVE: readonly string[] = Object.freeze([...LIVE.ev
 const HEADINGS = {
   urgency: { it: 'Urgenza', en: 'Urgency' },
   customerRef: { it: 'Vostro riferimento (PO)', en: 'Your reference (PO)' },
-  number: { it: 'Nostro ordine n.', en: 'Our order no.' },
   yourOrder: { it: 'Il vostro ordine n.', en: 'Your order no.' },
   orderedOn: { it: 'Inviato il', en: 'Sent on' },
   styles: { it: 'Modelli', en: 'Styles' },
@@ -460,7 +463,7 @@ export async function productionCsv(app: FastifyInstance, request: FastifyReques
   const headings = [
     ...(urgencyOn ? [say(HEADINGS.urgency)] : []),
     say(HEADINGS.customerRef),
-    say(HEADINGS.number),
+    // owr-s3-11 (plan § 5 walls): no "Our order no." column — the customer's file names its own number, never the office series.
     say(HEADINGS.yourOrder),
     say(HEADINGS.orderedOn),
     say(HEADINGS.styles),
@@ -489,7 +492,6 @@ export async function productionCsv(app: FastifyInstance, request: FastifyReques
   const body: ExportCell[][] = items.map((row) => [
     ...(urgencyOn ? [urgencyText(row)] : []),
     row.customerRef,
-    row.number,
     row.yourNumber?.seq ?? null,
     day(row.orderedOn),
     row.styles.map((style) => style.code).join(', '),
@@ -585,7 +587,7 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
     order: {
       id: order.id,
       customerRef: order.customerRef,
-      number: order.number,
+      number: null, // owr-s3-11 (plan § 5 walls): never the office series; `yourNumber` and the PO name it
       yourNumber: customerNumberOf('ORDER', order.customerSeq),
       orderedOn: dayOf(order.orderDate),
       promiseDate,
