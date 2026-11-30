@@ -840,6 +840,55 @@ export const orderFilesContract = defineContract({
   },
 })
 
+// ---- owr-s2-9c (web B's ask 2026-11-30 08:15): the upload places Quality · Shipments and the order's floor site --------------------
+
+interface UploadPlace {
+  readonly id: string
+  readonly label: string
+  readonly companyId: string | null
+}
+
+/**
+ * Where "Add a file" may land besides the order and its lines (the contract's `places`), and the order's ONE floor site (`floorSiteId`):
+ * the final inspections of its live work orders (not cancelled, not a repair; quality.inspections.view over the order and the work
+ * order), its shipments (shipping.view; the order's own customer's only) — each only when the reader may upload there (files.upload over
+ * the record's company and this customer) and reaches the record (the files' own record rule, as the generic POST /files checks it).
+ */
+async function uploadPlacesOf(db: Db, tenantId: string, actor: Actor, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>): Promise<{ places: { inspections: UploadPlace[]; shipments: UploadPlace[] }; floorSiteId: string | null }> {
+  const scope = { companyId: order.companyId, partyId: order.partyId }
+  const lineIds = (await db.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true } })).map((line) => line.id)
+  const cells = lineIds.length === 0 ? [] : await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: lineIds }, workOrder: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } }, select: { workOrderId: true } })
+  const workOrderIds = unique(cells.map((cell) => cell.workOrderId))
+  const workOrders = workOrderIds.length === 0 ? [] : await db.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true } })
+  const sites = unique(workOrders.map((row) => row.siteId))
+  const uploadsTo = async (recordType: string, recordId: string, companyId: string | null): Promise<boolean> =>
+    can(actor, FILES_UPLOAD, { companyId, partyId: order.partyId }) && reachesFileRecord(actor, FILES_READ, await fileRecordScope(db, tenantId, { recordType, recordId }), companyId)
+  const inspections: UploadPlace[] = []
+  if (workOrders.length > 0 && can(actor, QUALITY_INSPECTIONS_VIEW, scope)) {
+    const workOrderOf = new Map(workOrders.map((row) => [row.id, row]))
+    for (const row of await db.inspection.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, number: true, companyId: true, workOrderId: true }, orderBy: [{ number: 'asc' }, { id: 'asc' }] })) {
+      const workOrder = workOrderOf.get(row.workOrderId)
+      if (!workOrder || !reachesWorkOrder(actor, QUALITY_INSPECTIONS_VIEW, workOrder)) continue
+      if (await uploadsTo('Inspection', row.id, row.companyId)) inspections.push({ id: row.id, label: row.number ?? workOrder.number, companyId: row.companyId })
+    }
+  }
+  const shipments: UploadPlace[] = []
+  if (can(actor, SHIPPING_VIEW, scope)) {
+    for (const row of await db.shipment.findMany({ where: { AND: [shipmentsOfOrderWhere(order.id), { partyId: order.partyId }] }, select: { id: true, number: true, companyId: true }, orderBy: [{ number: 'asc' }, { id: 'asc' }] })) {
+      if (await uploadsTo('Shipment', row.id, row.companyId)) shipments.push({ id: row.id, label: row.number, companyId: row.companyId })
+    }
+  }
+  return { places: { inspections, shipments }, floorSiteId: sites.length === 1 ? sites[0]! : null }
+}
+
+/** owr-s2-9c: an earlier version of a file as `earlier` lists it. */
+interface EarlierVersion {
+  readonly versionNo: number
+  readonly name: string
+  readonly at: string
+}
+// ---- end owr-s2-9c
+
 /** GET /sales/orders/:orderId/files (no party id, no address: a file opens through its own route). */
 export async function orderFiles(caller: CommandCaller, orderId: string) {
   const read = await readOfficeOrderFiles(caller, orderId)
@@ -851,14 +900,22 @@ export async function orderFiles(caller: CommandCaller, orderId: string) {
   const fromCustomer = await caller.withClient((db) => officeAsksOfRecord(db, context, { recordType: 'SalesOrder', recordId: read.order.id }, serverClock.now()))
   // ---- B-OF-001: per shown file, how many versions its series keeps and whether Nexus made it (one query each for the shown ids).
   const shownFiles = read.groups.flatMap((group) => group.files)
+  const actor = actorOf(context)
   const facts = await caller.withClient(async (db) => {
     const roots = [...new Set(shownFiles.map((file) => file.seriesId ?? file.id))]
-    const kept = roots.length === 0 ? [] : await db.storedFile.findMany({ where: { status: { not: 'DELETED' }, OR: [{ id: { in: roots } }, { seriesId: { in: roots } }] }, select: { id: true, seriesId: true } })
+    // owr-s2-9c: + each version's number, name, day and price mark (the `earlier` rows of the order's own files).
+    const kept = roots.length === 0 ? [] : await db.storedFile.findMany({ where: { status: { not: 'DELETED' }, OR: [{ id: { in: roots } }, { seriesId: { in: roots } }] }, select: { id: true, seriesId: true, versionNo: true, originalName: true, createdAt: true, priced: true } })
     const versions = new Map<string, number>()
     for (const row of kept) versions.set(row.seriesId ?? row.id, (versions.get(row.seriesId ?? row.id) ?? 0) + 1)
-    return { versions, made: await madePapersOf(db, shownFiles.map((file) => file.id)) }
+    return { versions, kept, made: await madePapersOf(db, shownFiles.map((file) => file.id)), ...(await uploadPlacesOf(db, context.tenantId, actor, read.order)) }
   })
-  const actor = actorOf(context)
+  // owr-s2-9c: the earlier versions of one shown file — its series, a lower number, newest first; a priced one only with prices.
+  const sees = seesPrices(actor)
+  const earlierOf = (file: { readonly id: string; readonly seriesId: string | null; readonly versionNo: number }): EarlierVersion[] =>
+    facts.kept
+      .filter((row) => (row.seriesId ?? row.id) === (file.seriesId ?? file.id) && row.id !== file.id && row.versionNo < file.versionNo && (sees || !row.priced))
+      .sort((a, b) => b.versionNo - a.versionNo)
+      .map((row) => ({ versionNo: row.versionNo, name: row.originalName, at: toUtcIso(row.createdAt) }))
   const orderScope = { companyId: read.order.companyId, partyId: read.order.partyId }
   const may = {
     upload: can(actor, FILES_UPLOAD, orderScope),
@@ -880,6 +937,8 @@ export async function orderFiles(caller: CommandCaller, orderId: string) {
       versions: facts.versions.get(file.seriesId ?? file.id) ?? 1,
       made: facts.made.get(file.id)?.made ?? null,
       bornPriced: facts.made.get(file.id)?.bornPriced ?? false,
+      // owr-s2-9c: the order's OWN files (the order's and its lines') name their earlier versions.
+      ...(group.key === 'ORDER' || group.key === 'LINES' ? { earlier: earlierOf(file) } : {}),
     })),
     worksheets: group.worksheets.map(({ createdAt, ...sheet }) => ({ ...sheet, createdAt: toUtcIso(createdAt) })),
     leftOut: group.leftOut,
@@ -899,5 +958,7 @@ export async function orderFiles(caller: CommandCaller, orderId: string) {
     asksLeftOut: asked.asksLeftOut, // B-OF-033
     customerAsks: asked.customerAsks, // B-OF-033
     fromCustomer, // owr-s2-2 P10
+    places: facts.places, // owr-s2-9c
+    floorSiteId: facts.floorSiteId, // owr-s2-9c
   }
 }

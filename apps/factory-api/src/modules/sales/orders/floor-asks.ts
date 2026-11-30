@@ -6,7 +6,7 @@ import { askTo, FLOOR_ASK_CODES, isFloorAskCode, type FloorAskCode } from '@nexu
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { postFactoryMessage } from '../../../platform/threads/factory-message'
 import { answerCall } from '../../production/calls/answer'
 import { ASK_ANSWERED } from '../../production/calls/asks'
@@ -16,6 +16,8 @@ import { seesOnlyWhileOn } from './on-the-order'
 import type { OrderRow } from './store'
 import type { floorAskView } from './walk-gaps-contract'
 import type { z } from 'zod'
+// owr-s2-9c (web B's ask 08:58): the ask's piece picture — the order read's line picture rule (B-SA-035), read once per distinct line.
+import { linePictureFiles, linePictureKey, smallAddresses, type LinePictureFile } from '../../product/images/small-pictures'
 
 /**
  * owr-s2-9 G1 (walk 88; prototype fplus.js:176-180 askCustBtns / fansModal, 235-238 faskCust / faskAnswer; LF2/plan/PL-walks.md § B):
@@ -49,7 +51,7 @@ const CALL_COLUMNS = {
   sentAt: true,
   customerAskedAt: true,
   type: { select: { code: true } },
-  bundle: { select: { code: true, workOrderSize: { select: { size: true, salesOrderLine: { select: { orderId: true, style: { select: { code: true, name: true } }, colourway: { select: { name: true } } } } } } } },
+  bundle: { select: { code: true, workOrderSize: { select: { size: true, salesOrderLine: { select: { orderId: true, styleId: true, colourwayId: true, style: { select: { code: true, name: true } }, colourway: { select: { name: true } } } } } } } },
 } as const satisfies Prisma.HelpCallSelect
 type CallRow = Prisma.HelpCallGetPayload<{ select: typeof CALL_COLUMNS }>
 
@@ -81,7 +83,32 @@ function aboutOf(row: CallRow): string | null {
   return [`${line.style.code} ${line.style.name}`.trim(), line.colourway.name, cell?.size ?? null].filter((part): part is string => !!part && part.trim() !== '').join(' · ')
 }
 
-function viewOf(row: CallRow, may: boolean): FloorAskView {
+type AskPicture = NonNullable<FloorAskView['picture']>
+
+/**
+ * owr-s2-9c: the piece picture of each ask (its basket's line: style × colour), as the order read's `lines[].picture` — the colourway's
+ * own, else the style's main, only with files.read over the file's company (linePictureFiles); the small preview's address presigned
+ * after the read (smallAddresses, one per distinct file). An ask on the work order (no basket) has none.
+ */
+async function picturesOf(caller: CommandCaller, context: OfficeContext, rows: readonly CallRow[]): Promise<Map<string, AskPicture>> {
+  const lines = rows.flatMap((row) => {
+    const line = row.bundle?.workOrderSize?.salesOrderLine
+    return line ? [{ styleId: line.styleId, colourwayId: line.colourwayId }] : []
+  })
+  if (lines.length === 0) return new Map()
+  const files = await caller.withClient((db) => linePictureFiles(db, actorOf(context), lines))
+  if (files.size === 0) return new Map()
+  const addresses = await smallAddresses(caller, [...new Map([...files.values()].map((file: LinePictureFile) => [file.id, file])).values()])
+  const out = new Map<string, AskPicture>()
+  for (const row of rows) {
+    const line = row.bundle?.workOrderSize?.salesOrderLine
+    const file = line ? files.get(linePictureKey({ styleId: line.styleId, colourwayId: line.colourwayId })) : undefined
+    if (file) out.set(row.id, { fileId: file.id, contentType: file.contentType, small: addresses.get(file.id) ?? null })
+  }
+  return out
+}
+
+function viewOf(row: CallRow, may: boolean, picture: AskPicture | null = null): FloorAskView {
   const code = row.type.code as FloorAskCode
   const withCustomer = row.customerAskedAt !== null
   return {
@@ -94,6 +121,7 @@ function viewOf(row: CallRow, may: boolean): FloorAskView {
     about: aboutOf(row),
     customerAskedAt: row.customerAskedAt ? toUtcIso(row.customerAskedAt) : null,
     may: { askCustomer: may && !withCustomer, giveAnswer: may && withCustomer },
+    picture, // owr-s2-9c
   }
 }
 
@@ -102,8 +130,9 @@ export async function orderFloorAsks(caller: CommandCaller, orderId: string): Pr
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId)
   const may = mayRelay(context, order)
-  const rows = await caller.withClient((db) => readAsks(db, order))
-  return { asks: rows.filter((row) => isFloorAskCode(row.type.code)).map((row) => viewOf(row, may)) }
+  const rows = (await caller.withClient((db) => readAsks(db, order))).filter((row) => isFloorAskCode(row.type.code))
+  const pictures = await picturesOf(caller, context, rows) // owr-s2-9c
+  return { asks: rows.map((row) => viewOf(row, may, pictures.get(row.id) ?? null)) }
 }
 
 /** The question the customer reads, in its language: about what, which ask (never who asked, a worker or a basket number). */
@@ -147,7 +176,8 @@ export async function askCustomer(caller: CommandCaller, orderId: string, callId
     return posted.messageId
   })
   const fresh = await caller.withClient((db) => readAsks(db, order, row.id))
-  return { ask: viewOf(fresh[0] ?? { ...row, customerAskedAt: new Date() }, true), messageId: result }
+  const asked = fresh[0] ?? { ...row, customerAskedAt: new Date() }
+  return { ask: viewOf(asked, true, (await picturesOf(caller, context, [asked])).get(asked.id) ?? null), messageId: result }
 }
 
 /** POST /sales/orders/:orderId/floor-asks/:callId/customer-answer { answer } (see the file's head). */
