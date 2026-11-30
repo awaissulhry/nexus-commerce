@@ -28,6 +28,7 @@ import { ReportsCard, TraceReportDialog } from '../../depth/view/TraceReportDial
 // ---- B-TH-264: the lot on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
 
 export type { LotRecordActions, LotRecordModel } from '../../model'
 
@@ -108,7 +109,8 @@ function LotRecordBody({ model, actions, thread, printThread, fields }: { model:
       <RecordFrame
         recordType="Lot"
         personId={model.personId ?? null}
-        band={{ back, title: record.status === 'loading' ? <Skeleton width={260} height={22} /> : t('lt.record.name'), moreLabel: t('rec.more') }}
+        // owr-b-6a (D12): the states before the read draw the same design band (no jump once the lot is read).
+        band={{ back, title: record.status === 'loading' ? <Skeleton width={260} height={22} /> : t('lt.record.name'), moreLabel: t('rec.more'), design: true }}
         thread={null}
         threadLabel={t('lt.record.dockLabel')}
       >
@@ -172,18 +174,23 @@ function LotRecordBody({ model, actions, thread, printThread, fields }: { model:
       printThread={printThread}
       fields={fields /* B-TH-280 */}
       defaultWidth={model.tab === 'moves' ? 'grid' : undefined /* F-SA-263 */}
+      record={thread ? { type: 'Lot', id: lot.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
       band={{
         back,
-        title: (
-          <span className="fw-wl-title">
-            {t('lt.record.title', { code: lot.code })} <span className="fw-wl-title-sub">· {[`${lot.item.code} ${lot.item.name}`, lot.colour?.name, lot.supplier?.name].filter(Boolean).join(' · ')}</span>
-          </span>
+        // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Lots & traceability · "Lot <code>" · "item code name · colour · supplier"
+        // in plain words · ONE pill (its quality) · the chips (lifecycle and Cr VI as chips, R3; the site, when it came, the same
+        // conversation) · ONE main (the release checklist) · ⋯ (today's lines, the shell's Print INSIDE it, Keyboard). No Live word.
+        title: <span className="fw-wl-title">{t('lt.record.title', { code: lot.code })}</span>,
+        ref: [`${lot.item.code} ${lot.item.name}`, lot.colour?.name, lot.supplier?.name].filter(Boolean).join(' · '),
+        status: (
+          <BandFlags>
+            <QualityPill status={lot.qualityStatus} />
+          </BandFlags>
         ),
-        status: <QualityPill status={lot.qualityStatus} />,
         meta: (
-          <>
-            {dv && <LifecyclePill state={dv.lifecycle.state} />}
-            {(lot.crVi.required || lot.crVi.status !== 'NOT_REQUIRED') && <CrViPill status={lot.crVi.status} value={lot.crVi.valueMgKg} limit={lot.crVi.limitMgKg} />}
+          <BandFlags>
+            {dv && <LifecyclePill state={dv.lifecycle.state} chip />}
+            {(lot.crVi.required || lot.crVi.status !== 'NOT_REQUIRED') && <CrViPill status={lot.crVi.status} value={lot.crVi.valueMgKg} limit={lot.crVi.limitMgKg} chip />}
             <Tag tone="neutral">{lot.siteCode}</Tag>
             <span className="fw-wl-hint">{lot.receivedAt ? t('lt.record.received', { date: formatDate(lot.receivedAt, place) }) : t('lt.opening')}</span>
             {/* B-TH-264: ONE conversation per lot — the thread docked here is Compliance › Tests & substances' (the Lot record). */}
@@ -194,11 +201,12 @@ function LotRecordBody({ model, actions, thread, printThread, fields }: { model:
             ) : (
               <span className="fw-wl-hint">{t('lt.record.sameThread')}</span>
             )}
-          </>
+          </BandFlags>
         ),
         primary,
         more,
         moreLabel: t('rec.more'),
+        design: true, // owr-b-6a
       }}
     >
       <Tabs ariaLabel={t('lt.record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />

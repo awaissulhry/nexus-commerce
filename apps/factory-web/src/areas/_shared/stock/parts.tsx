@@ -29,16 +29,19 @@ export function useUnitWord(): (uom: Uom) => string {
   return (uom) => t(`uom.${uom}`)
 }
 
-export function QualityPill({ status }: { status: QualityStatus }) {
+// owr-b-6a (plan § 3 D12, band rule R3): `chip` — the same tone and words as a record band's chip (a DS Tag) where the band's ONE status
+// is another pill; absent: the pill, as everywhere else.
+export function QualityPill({ status, chip = false }: { status: QualityStatus; chip?: boolean }) {
   const t = useT('stock')
-  return <Pill tone={QUALITY_TONE[status]}>{t(`quality.${status}`)}</Pill>
+  return chip ? <Tag tone={QUALITY_TONE[status]}>{t(`quality.${status}`)}</Tag> : <Pill tone={QUALITY_TONE[status]}>{t(`quality.${status}`)}</Pill>
 }
 
-/** Cr VI in words, with the value against the limit when tested ("Cr VI pass · 1,2 < 3 mg/kg"). */
-export function CrViPill({ status, value, limit }: { status: CrViStatus; value?: string | null; limit?: string | null }) {
+/** Cr VI in words, with the value against the limit when tested ("Cr VI pass · 1,2 < 3 mg/kg"). owr-b-6a: `chip`, the band's chip (R3). */
+export function CrViPill({ status, value, limit, chip = false }: { status: CrViStatus; value?: string | null; limit?: string | null; chip?: boolean }) {
   const t = useT('stock')
   const locale = useLocale()
   const shown = value && limit ? t(status === 'FAIL' ? 'crVi.valueFail' : 'crVi.value', { value: quantity(value, locale, 3), limit: quantity(limit, locale, 3) }) : null
+  if (chip) return <Tag tone={CR_VI_TONE[status]}>{shown ? `${t(`crVi.${status}`)} · ${shown}` : t(`crVi.${status}`)}</Tag>
   return (
     <span className="fw-st-inline">
       <Pill tone={CR_VI_TONE[status]}>{t(`crVi.${status}`)}</Pill>

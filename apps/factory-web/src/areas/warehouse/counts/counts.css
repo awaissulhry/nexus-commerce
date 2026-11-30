@@ -24,11 +24,6 @@
   overflow-wrap: anywhere;
 }
 
-.fw-cn-title-sub {
-  font-weight: var(--nds-font-weight-medium);
-  color: var(--nds-text-muted);
-}
-
 .fw-cn-actions,
 .fw-cn-row {
   display: inline-flex;

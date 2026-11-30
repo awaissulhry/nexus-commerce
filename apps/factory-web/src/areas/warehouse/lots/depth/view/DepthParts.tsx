@@ -30,9 +30,10 @@ export function useDepthWords(): { t: DepthWords; say: (words: Phrase | null | u
 }
 
 
-export function LifecyclePill({ state }: { state: Lifecycle }) {
+// owr-b-6a (plan § 3 D12, band rule R3): `chip` — the lot band's chip (a DS Tag, the same tone and words) beside its ONE quality pill.
+export function LifecyclePill({ state, chip = false }: { state: Lifecycle; chip?: boolean }) {
   const { t } = useDepthWords()
-  return <Pill tone={LIFECYCLE_TONE[state]}>{t(`ld.life.state.${state}`)}</Pill>
+  return chip ? <Tag tone={LIFECYCLE_TONE[state]}>{t(`ld.life.state.${state}`)}</Tag> : <Pill tone={LIFECYCLE_TONE[state]}>{t(`ld.life.state.${state}`)}</Pill>
 }
 
 /** The notice of the last W2b write (a check, a saved attribute), with its close. */

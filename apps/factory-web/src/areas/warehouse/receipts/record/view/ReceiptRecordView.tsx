@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, Download, FileX, MoreHorizontal, PackageX, ShieldOff, Undo2, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, FileX, MoreHorizontal, PackageX, ShieldOff, XCircle } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
@@ -23,6 +23,7 @@ import { NAMESPACE as DEPTH } from '../../reception/model'
 // ---- B-TH-264: the receipt on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
 import '../../../../_shared/buying/buying.css'
 
 export type { ReceiptRecordActions, ReceiptRecordModel } from '../../model'
@@ -60,7 +61,8 @@ function ReceiptRecord({ model, actions, thread, printThread, depth }: { model: 
       <RecordFrame
         recordType="GoodsReceipt"
         personId={model.personId ?? null}
-        band={{ back: <Link href={listHref}>{t('rc.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('rc.record.title'), moreLabel: t('record.more') }}
+        // owr-b-6a (D12): the states before the read draw the same design band (no jump once the receipt is read).
+        band={{ back: <Link href={listHref}>{t('rc.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('rc.record.title'), moreLabel: t('record.more'), design: true }}
         thread={null}
         threadLabel={t('rc.record.dockLabel')}
       >
@@ -155,32 +157,28 @@ function ReadyReceipt({ receipt, model, actions, thread, printThread, depth }: {
       thread={thread ?? null}
       printThread={printThread}
       defaultWidth={isWideReceiptTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
+      record={thread ? { type: 'GoodsReceipt', id: receipt.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
       band={{
         back: <Link href={`${model.prefix}/warehouse/receipts`}>{t('rc.back')}</Link>,
-        title: (
-          <span className="fw-by-title">
-            {receipt.number}{' '}
-            <span className="fw-by-title-sub">
-              · {receipt.supplier.name}
-              {receipt.purchaseOrder ? ` · ${receipt.purchaseOrder.number}` : ''}
-            </span>
-          </span>
+        // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Receipts · the number · "supplier · PO" in plain words · ONE pill ·
+        // the chips (outlined in their own tone) · no main (R6: the Reverse button was the ⋯'s own `reverse` line again; it just goes) ·
+        // ⋯ (Reverse… first, the PO, claims, discrepancies, Copy, the reception report, the shell's Print INSIDE it, Keyboard). No Live.
+        title: <span className="fw-by-title">{receipt.number}</span>,
+        ref: [receipt.supplier.name, receipt.purchaseOrder?.number].filter(Boolean).join(' · '),
+        status: (
+          <BandFlags>
+            <Pill tone={RECEIPT_TONE[receipt.status]}>{t(`rcStatus.${receipt.status}`)}</Pill>
+          </BandFlags>
         ),
-        status: <Pill tone={RECEIPT_TONE[receipt.status]}>{t(`rcStatus.${receipt.status}`)}</Pill>,
         meta: (
-          <>
+          <BandFlags>
             {receipt.supplierDdtNumber ? <Tag tone="neutral">{t('rc.ddt', { number: receipt.supplierDdtNumber, date: receipt.supplierDdtDate ? formatDate(dayAt(receipt.supplierDdtDate), place) : '—' })}</Tag> : <Tag tone="warning">{t('rc.noDdt')}</Tag>}
             <span className="fw-by-hint">{[`${receipt.site.code} · ${receipt.site.name}`, receipt.location ? t('rc.record.at', { location: receipt.location.code }) : null, t('rc.record.receivedAt', { time: formatDateTime(receipt.receivedAt, place) })].filter(Boolean).join(' · ')}</span>
-          </>
+          </BandFlags>
         ),
-        primary:
-          receipt.status === 'POSTED' ? (
-            <Button size="sm" heldReason={reverseHeld} onClick={() => actions?.onDialog?.({ kind: 'reverse', reason: '' })}>
-              <Undo2 size={14} aria-hidden /> {t('rc.reverse.button')}
-            </Button>
-          ) : undefined,
         more,
         moreLabel: t('record.more'),
+        design: true, // owr-b-6a
       }}
     >
       <Tabs ariaLabel={t('rc.record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />

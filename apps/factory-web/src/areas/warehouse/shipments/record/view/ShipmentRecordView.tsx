@@ -17,6 +17,7 @@ import { DOOR_NS } from '../../queue/shared/door-words' // F-OS-203
 // ---- B-TH-264: the shipment on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
 import type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model'
 // B-W2b-410: the record's parts in depth (holds, split, cartons, how it travels, label prints, papers, delivery, notice).
 import type { ShipmentDepthSlots } from '../../queue/record-depth'
@@ -68,7 +69,8 @@ function ShipmentRecord({ model, actions, thread, printThread, trackingLink, dep
       <RecordFrame
         recordType="Shipment"
         personId={model.personId ?? null}
-        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more') }}
+        // owr-b-6a (D12): the states before the read draw the same design band (no jump once the shipment is read).
+        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more'), design: true }}
         thread={null}
         threadLabel={t('record.dockLabel')}
       >
@@ -228,20 +230,21 @@ function ReadyRecord({ shipment, model, actions, thread, printThread, trackingLi
         thread={thread ?? null}
         printThread={printThread}
         defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
+        record={thread ? { type: 'Shipment', id: shipment.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={`${model.prefix}/warehouse/shipments`}>{t('record.back')}</Link>,
-          title: (
-            <span className="fw-sh-title">
-              {shipment.number}{' '}
-              <span className="fw-sh-title-sub">
-                · {shipment.party.legalName}
-                {place ? ` · ${place}` : ''}
-              </span>
-            </span>
+          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Shipments · the number · "customer · city CC" in plain words · ONE
+          // pill · the chips (outlined in their own tone) · ONE main (the next step) · ⋯ (today's lines, the shell's Print INSIDE it, the
+          // Keyboard line). No Chat, no picture (the design draws them for no shipment), no Live word.
+          title: <span className="fw-sh-title">{shipment.number}</span>,
+          ref: [shipment.party.legalName, place].filter(Boolean).join(' · '),
+          status: (
+            <BandFlags>
+              <Pill tone={STATUS_TONE[shipment.status]}>{t(`status.${shipment.status}`)}</Pill>
+            </BandFlags>
           ),
-          status: <Pill tone={STATUS_TONE[shipment.status]}>{t(`status.${shipment.status}`)}</Pill>,
           meta: (
-            <>
+            <BandFlags>
               {latest && hasLeft(shipment.status) && <Tag tone={TRACKING_TONE[latest] ?? 'neutral'}>{t(`trackingStatus.${latest}`)}</Tag>}
               {!isFinal(shipment.status) && !hasLeft(shipment.status) && open > 0 && <Tag tone="warning">{t('record.checksOpen', { count: open })}</Tag>}
               {shipment.origin === 'ELSEWHERE' && <Tag tone="neutral">{shipment.externalDdt ? d('elsewhere.tag', { ddt: shipment.externalDdt.number }) : d('elsewhere.tagInvoice')}</Tag> /* F-OP-123 */}
@@ -278,11 +281,12 @@ function ReadyRecord({ shipment, model, actions, thread, printThread, trackingLi
                 {t(carrier.key, carrier.params)}
                 {shipment.serviceCode ? ` · ${shipment.serviceCode}` : ''}
               </span>
-            </>
+            </BandFlags>
           ),
           primary,
           more,
           moreLabel: t('record.more'),
+          design: true, // owr-b-6a
         }}
       >
         <div className="fw-sh">

@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CheckCheck, ClipboardList, FileX, Play, Send, ShieldCheck, ShieldOff, Stamp } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -14,6 +14,7 @@ import type { CountRecordActions, CountRecordModel } from '../../view-model'
 // ---- B-TH-264: the count on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
 import { ApprovalTab } from './ApprovalTab'
 import { DifferencesTab } from './DifferencesTab'
 import { LinesTab } from './LinesTab'
@@ -89,6 +90,7 @@ function CountRecordBody({ model, actions, thread, printThread }: { model: Count
   let more: MenuItemDef[] = []
   let status: ReactNode = null
   let meta: ReactNode = null
+  let ref: string | undefined // owr-b-6a: the scope, the band's plain words after the title
   if (value) {
     const step = nextStep(value)
     const differing = value.summary.differing
@@ -115,28 +117,16 @@ function CountRecordBody({ model, actions, thread, printThread }: { model: Count
     const editHeld = say(t, heldPhrase(value, 'edit', model.can))
     const cancelHeld = say(t, heldPhrase(value, 'cancel', model.can))
     const valuedOpen = value.kind === 'YEAR_END' && ['SUBMITTED', 'APPROVED', 'APPLIED'].includes(value.status) && model.can.cost
-    // The band's primary: the step, and Count sheets beside it (a paper the counters take to the shelves).
-    primary = (
-      <span className="fw-cn-actions">
-        {stepButton}
-        {papers && (
-          <Menu
-            label={
-              <>
-                <ClipboardList size={14} aria-hidden /> {t('sheets.menu')}
-              </>
-            }
-            align="right"
-            triggerProps={{ 'aria-label': t('sheets.menu') }}
-            items={[
-              { id: 'with', label: t('sheets.withExpected'), onSelect: () => actions?.onSheets?.(true) },
-              { id: 'blind', label: t('sheets.blind'), onSelect: () => actions?.onSheets?.(false) },
-            ]}
-          />
-        )}
-      </span>
-    )
+    // owr-b-6a (plan § 3 D12, R6): the band's ONE main is the step; Count sheets (a paper the counters take to the shelves) was a menu
+    // beside it — its two lines are now the TOP lines of the ⋯, with the same words.
+    primary = stepButton
     more = [
+      ...(papers
+        ? [
+            { id: 'sheets-with', label: t('sheets.withExpected'), icon: <ClipboardList size={15} aria-hidden />, onSelect: () => actions?.onSheets?.(true) },
+            { id: 'sheets-blind', label: t('sheets.blind'), icon: <ClipboardList size={15} aria-hidden />, onSelect: () => actions?.onSheets?.(false) },
+          ]
+        : []),
       ...(editHeld === null ? [{ id: 'edit', label: t('record.edit'), onSelect: () => actions?.onDialog?.({ kind: 'edit', team: value.countTeam ?? '', note: value.note ?? '' }) }] : []),
       ...(value.status === 'COUNTING' && value.actions.record.allowed ? [{ id: 'found', label: t('found.open'), onSelect: () => actions?.onOpenFound?.() }] : []),
       ...(value.status === 'SUBMITTED' && value.actions.sendBack.allowed ? [{ id: 'sendBack', label: t('record.sendBack'), onSelect: () => actions?.onDialog?.({ kind: 'sendBack', reason: '', recount: value.summary.recountSuggested > 0 }) }] : []),
@@ -146,7 +136,7 @@ function CountRecordBody({ model, actions, thread, printThread }: { model: Count
             { id: 'valuedXlsx', label: t('valued.previewXlsx'), onSelect: () => actions?.onValuedPreview?.('xlsx') },
           ]
         : []),
-      ...(value.kind === 'YEAR_END' && value.status === 'APPLIED' ? [{ id: 'signOff', label: t('step.signOff'), onSelect: () => actions?.onDialog?.({ kind: 'signOff', phrase: '', language: locale === 'en' ? 'en' : 'it' }) }] : []),
+      // owr-b-6a (R6): no Sign off line — a year-end count's Sign off is the main (the step) in the only state the line had (APPLIED).
       ...(value.valuedList && model.can.files
         ? [
             { id: 'frozenPdf', label: t('valued.frozenPdf'), onSelect: () => actions?.onValuedFile?.(value.valuedList!.pdfFileId) },
@@ -156,21 +146,23 @@ function CountRecordBody({ model, actions, thread, printThread }: { model: Count
       { id: 'copy', label: t('record.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(value.number).catch(() => undefined) },
       ...(cancelHeld === null ? [{ id: 'cancel', label: t('record.cancel'), tone: 'danger' as const, onSelect: () => actions?.onDialog?.({ kind: 'cancel', reason: '' }) }] : []),
     ]
-    title = (
-      <span className="fw-cn-title">
-        {t('record.title', { number: value.number })} <span className="fw-cn-title-sub">· {scopeText(t, value.scope)}</span>
-      </span>
+    // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): "Count <number>" · its scope in plain words (`ref`) · ONE pill · the chips.
+    title = <span className="fw-cn-title">{t('record.title', { number: value.number })}</span>
+    ref = scopeText(t, value.scope)
+    status = (
+      <BandFlags>
+        <StatusPill status={value.status} />
+      </BandFlags>
     )
-    status = <StatusPill status={value.status} />
     meta = (
-      <>
+      <BandFlags>
         <KindTag kind={value.kind} />
         <Tag tone="neutral">{value.site.code}</Tag>
         {value.freezeMoves && <FreezeTag />}
         {value.inventoryDate && <span className="fw-cn-hint">{t('record.asOf', { date: formatDate(value.inventoryDate, place) })}</span>}
         {value.snapshotAt && <span className="fw-cn-hint">{t('record.snapshot', { time: formatDateTime(value.snapshotAt, place) })}</span>}
         {value.countTeam && <span className="fw-cn-hint">{t('list.team', { team: value.countTeam })}</span>}
-      </>
+      </BandFlags>
     )
   }
 
@@ -185,7 +177,8 @@ function CountRecordBody({ model, actions, thread, printThread }: { model: Count
   if (model.record.status !== 'ready' || !value) {
     const loaded = model.record
     return (
-      <RecordFrame {...frame} thread={null} band={{ back, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.name'), moreLabel: t('record.more') }}>
+      // owr-b-6a (D12): the states before the read draw the same design band (no jump once the count is read).
+      <RecordFrame {...frame} thread={null} band={{ back, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.name'), moreLabel: t('record.more'), design: true }}>
         {loaded.status === 'loading' ? (
           <Card padded aria-busy="true">
             <p className="fw-cn-hint" role="status">
@@ -228,7 +221,14 @@ function CountRecordBody({ model, actions, thread, printThread }: { model: Count
   }
 
   return (
-    <RecordFrame {...frame} thread={thread ?? null} printThread={printThread} defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */} band={{ back, title, status, meta, primary, more, moreLabel: t('record.more') }}>
+    <RecordFrame
+      {...frame}
+      thread={thread ?? null}
+      printThread={printThread}
+      defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
+      record={thread ? { type: 'StockCount', id: value.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
+      band={{ back, title, ref, status, meta, primary, more, moreLabel: t('record.more'), design: true /* owr-b-6a: the design band */ }}
+    >
       <div className="fw-cn">
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
 
