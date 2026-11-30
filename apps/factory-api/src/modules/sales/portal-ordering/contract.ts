@@ -288,10 +288,18 @@ const requestBody = output({
   id: id(),
   /**
    * owr-s2-9c (the portal series wall): the office's RQ- number — the OFFICE door only. The portal reads null always (D7: a draft has no
-   * number, "Your order" until Confirm; a sent request is "Your order" too; the order it became names the customer's own number words
-   * in `salesOrder.number`). It was the RQ- series until owr-s2-9c.
+   * number, "Your order" until Confirm; the order it became names the customer's own number words in `salesOrder.number`). It was the
+   * RQ- series until owr-s2-9c. owr-s2-22: a sent request's own number is `yourNumber` ("Your order 7"), never this.
    */
   number: z.string().nullable(),
+  /**
+   * owr-s2-22 (design core.js:352 `portalNo`): the customer's own number of a SENT (or decided) request — "Your order 7", the next of the
+   * customer's ONE series with its orders, given by the database at its first Send and never changed; the order made from it says the
+   * SAME number (once it is an order: the order's own). Null on a DRAFT (D7, even one taken back that keeps its number) and on a request
+   * sent before the number existed and never numbered. Both doors read it (the office keeps its RQ- in `number`); never another
+   * customer's.
+   */
+  yourNumber: yourNumber.optional(),
   status: z.enum(REQUEST_STATUSES),
   words,
   source: z.enum(SOURCES),
@@ -409,6 +417,8 @@ export const listRequestsContract = defineContract({
           id: id(),
           /** owr-s2-9c (the portal series wall): the office's RQ- number in the office door; the portal reads null (D7; see `requestBody`). */
           number: z.string().nullable(),
+          /** owr-s2-22: the customer's own "Your order 7" of a sent or decided request; null on a draft (see `requestBody`). */
+          yourNumber: yourNumber.optional(),
           status: z.enum(REQUEST_STATUSES),
           words,
           source: z.enum(SOURCES),

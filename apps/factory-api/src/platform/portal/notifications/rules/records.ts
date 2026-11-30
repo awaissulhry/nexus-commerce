@@ -19,6 +19,7 @@ import { events as projectEvents } from '@nexus/factory-domain/projects/events'
 import { PORTAL_PROJECTS_VIEW } from '@nexus/factory-domain/projects/permissions'
 // th2-backend step 7 (§0.5): a customer's order, quote or request by its own number, never the office's series.
 import { customerRefOf, type CustomerNumberKind } from '@nexus/factory-domain/sales/customer-numbers'
+import { requestYourNumber } from '../../../../modules/sales/portal-ordering/your-number' // owr-s2-22: a sent request's own number
 // B-CP-071: a draft order's conversation is news for those who keep the party's drafts only.
 import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 // owr-s1-2 (S1 THE CHAT, D2 a): a group's message is news only for the group's portal readers (its people, the customer's buyer).
@@ -256,11 +257,12 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
   const named = await customerNamed(context.tx, thread.recordType, thread.recordId)
   // ---- B-CP-071 (customer page plan D10): a draft order's conversation (it has one from its first save) is news only for the party's
   // people who keep its drafts — the partner view opens it to them alone; a draft has no number: its label is the customer's own PO.
-  const draftOf = thread.recordType === 'PortalOrderRequest' ? await context.tx.portalOrderRequest.findUnique({ where: { id: thread.recordId }, select: { status: true, customerRef: true, salesOrder: { select: { customerSeq: true } } } }) : null
+  const draftOf = thread.recordType === 'PortalOrderRequest' ? await context.tx.portalOrderRequest.findUnique({ where: { id: thread.recordId }, select: { status: true, customerRef: true, customerSeq: true /* owr-s2-22 */, salesOrder: { select: { customerSeq: true } } } }) : null
   const isDraft = draftOf?.status === 'DRAFT'
   // owr-s2-9c (the portal series wall; owr-s2-9b finding): EVERY catalogue order, not only a draft, is named for the customer by its own
   // words — the order it became ("#12"), else its PO — never the office's RQ- number (recordLabelOf's, the office's label).
-  const draftLabel = draftOf ? ((draftOf.status === 'DRAFT' ? null : customerRefOf('ORDER', draftOf.salesOrder?.customerSeq ?? null)) ?? draftOf.customerRef ?? '—') : null
+  // owr-s2-22: a SENT one by its own number first ("#7", the ONE rule requestYourNumber); a draft none (D7), its PO.
+  const draftLabel = draftOf ? (customerRefOf('ORDER', requestYourNumber(draftOf, draftOf.salesOrder?.customerSeq ?? null)?.seq) ?? draftOf.customerRef ?? '—') : null
   // ---- end B-CP-071
   const label = named?.label ?? draftLabel ?? (await recordLabelOf(context.tx, thread.recordType, thread.recordId)) ?? thread.recordType
   // ── B-TH-045 (threads plan TH-3, thread-G04): a thread with no company — the account conversation of a customer every company

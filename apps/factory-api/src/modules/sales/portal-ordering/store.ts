@@ -42,6 +42,9 @@ export const REQUEST_COLUMNS = {
   // owb- po1.5 (order workflow): the order's chosen picture and when (partner-readable; who set it is not read here).
   pictureFileId: true,
   pictureSetAt: true,
+  // owr-s2-22: the customer's own number ("Your order 7"), given by the database at the first Send (partner-readable; null on a draft
+  // never sent). The portal shows it only once sent (./your-number.ts `requestYourNumber`, D7).
+  customerSeq: true,
 } as const satisfies Prisma.PortalOrderRequestSelect
 
 export const LINE_COLUMNS = {

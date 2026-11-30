@@ -656,7 +656,10 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
     // B-W2b-304 (SAL-244): an order from the portal is checked as such (PORTAL).
     let outcome: Awaited<ReturnType<typeof makeManualOrderInCommand>>
     try {
-      outcome = await makeManualOrderInCommand(tools, order, null, 'PORTAL')
+      // owr-s2-22: the order takes the request's own number ("Your order 7": the customer's ONE series — never two numbers for one order);
+      // the database keeps it only for this customer's sent request with no order yet, else gives the next (a request sent before the
+      // number existed has none: the order takes the next as before).
+      outcome = await makeManualOrderInCommand(tools, order, null, 'PORTAL', { customerSeq: current.customerSeq })
     } catch (error) {
       throw error instanceof ValidationError ? byPlannedLine(error, plan.lines) : error // B-CP-077: said where it is
     }

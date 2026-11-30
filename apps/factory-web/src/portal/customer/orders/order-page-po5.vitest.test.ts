@@ -52,7 +52,8 @@ describe('owb-po5.1 — the band: picture · "Your order 12 · subject" · the l
     expect(orderBandOf({ words: orderWords('en'), record: orderRecord(), prefix: PREFIX, facts: FACTS }).picture).toBeUndefined()
   })
 
-  it('the request: Draft "Review and send…", Sent "Take it back"; a Designer sees Send held (no orderRequests.manage); no number before Confirm', () => {
+  // owr-s2-22 (title moved): "no number before Confirm" → no OFFICE number (RQ-) ever; a Sent order's own number is the next test.
+  it('the request: Draft "Review and send…", Sent "Take it back"; a Designer sees Send held (no orderRequests.manage); no office number', () => {
     const draft = drawRequest('draft')
     expect(textOf(draft)).toContain('Review and send…')
     expect(textOf(draft)).toContain('Your order · Race suits for the spring team')
@@ -69,6 +70,24 @@ describe('owb-po5.1 — the band: picture · "Your order 12 · subject" · the l
     expect(requestFrameOf(draftOf({ status: 'SENT', takeBack: false }), name, buyer).may.takeBack).toBe(false)
     expect(requestFrameOf(draftOf({ status: 'SENT' }), name, { ...buyer, preview: true }).may).toEqual({ send: false, takeBack: false, picture: false })
     expect(requestFrameOf(draftOf(), name, buyer).title).not.toMatch(/RQ-/)
+  })
+
+  // owr-s2-22 (design core.js:352 `portalNo`, rec.js:80 the band's title; lead 14): a SENT order's band names its own number, given at its
+  // Send (the record's `request.yourNumber`); a draft none (D7).
+  it('owr-s2-22: a Sent order is "Your order 7 · <subject>" (en + it); a draft "Your order · <subject>" even with a stray number; an older answer as before', () => {
+    const name = { orderName: 'Your order' }
+    const buyer = { mayOrder: true, mayDraft: true, preview: false }
+    expect(requestFrameOf(draftOf({ status: 'SENT' }), name, buyer).title).toBe('Your order 7 · Race suits for the spring team')
+    expect(requestFrameOf(draftOf({ status: 'SENT' }), { orderName: 'Il vostro ordine', locale: 'it' }, buyer).title).toBe('Il vostro ordine 7 · Race suits for the spring team')
+    const stray = draftOf()
+    expect(requestFrameOf({ ...stray, request: { ...stray.request, yourNumber: { seq: 7, words: { en: 'Your order 7', it: 'Il vostro ordine 7' } } } }, name, buyer).title).toBe('Your order · Race suits for the spring team')
+    const older = draftOf({ status: 'SENT' })
+    expect(requestFrameOf({ ...older, request: { ...older.request, yourNumber: undefined } }, name, buyer).title).toBe('Your order · Race suits for the spring team')
+    expect(textOf(drawRequest('sent'))).toContain('Your order 7 · Race suits for the spring team')
+    expect(textOf(drawRequest('sent', 'it'))).toContain('Il vostro ordine 7')
+    expect(drawRequest('sent')).not.toContain('RQ-2026-0042')
+    // The page passes the reader's language (the number's words).
+    expect(readFileSync(new URL('./RequestOrderPage.tsx', import.meta.url), 'utf8')).toContain("requestFrameOf(record, { orderName: t('request.name'), locale }")
   })
 
   it('the picture saves through the portal doors (ONE right for both records: portal.orderDrafts.edit)', () => {

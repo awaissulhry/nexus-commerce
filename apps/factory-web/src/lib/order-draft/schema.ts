@@ -208,6 +208,12 @@ export type MadeToMeasure = z.infer<typeof madeToMeasureSchema>
 export const requestSchema = z.object({
   id: z.string(),
   number: z.string().nullable(),
+  /**
+   * owr-s2-22 (the server's contract, portal-ordering contract.ts `yourNumber`; design core.js:352 `portalNo`): the customer's own
+   * number of a SENT (or decided) order — "Your order 7", given at its first Send, the same on the order made from it; null on a
+   * draft (D7); absent: an older answer (the page says "Your order" with no number, as before).
+   */
+  yourNumber: z.object({ seq: z.number(), words: pair }).nullable().optional().catch(undefined),
   status: z.enum(STATUSES),
   source: z.enum(SOURCES),
   customerRef: z.string().nullable(),

@@ -10,7 +10,8 @@ import { CustomerCase, type CustomerCaseBuilder } from '../view/CustomerCase'
 
 /**
  * SCR-184-request — owb-po5.2 (lead settle 2: ONE order page for both records): a Draft and a Sent order (a portal order request) in the
- * order's frame, with MADE-UP data only: the band (picture button, "Your order · <subject>" — no number before Confirm —, their PO, the
+ * order's frame, with MADE-UP data only: the band (picture button, "Your order · <subject>" — a draft has no number (D7); owr-s2-22: a Sent
+ * order its own "Your order 7 · <subject>" —, their PO, the
  * life chip, ONE primary: Draft "Review and send…", Sent "Take it back"), the five tabs, Money and Shipments as one quiet line, the
  * files by kind, a refusal of Take it back in our words, a Designer (no Money tab, Send held with who sends).
  */
@@ -27,6 +28,8 @@ export function draftOf(over: { status?: 'DRAFT' | 'SENT'; seesPrices?: boolean;
     request: {
       id: ID,
       number: status === 'SENT' ? 'RQ-2026-0042' : null,
+      // owr-s2-22: a Sent order's own number (given at its first Send); a draft none (D7).
+      yourNumber: status === 'SENT' ? { seq: 7, words: { en: 'Your order 7', it: 'Il vostro ordine 7' } } : null,
       status,
       source: 'PICKER',
       customerRef: 'PO-ALPHA-118',
@@ -63,7 +66,7 @@ function requestCase(input: { status?: 'DRAFT' | 'SENT'; tab?: RequestTab; seesP
   return (locale) => {
     const t = words(locale)
     const record = draftOf({ status: input.status, seesPrices: input.seesPrices, send: !input.designer })
-    const frame = requestFrameOf(record, { orderName: t('request.name') }, { mayOrder: !input.designer, mayDraft: true, preview: false })
+    const frame = requestFrameOf(record, { orderName: t('request.name'), locale }, { mayOrder: !input.designer, mayDraft: true, preview: false })
     const primary =
       frame.primary === 'send'
         ? { id: 'send', label: t('band.send'), variant: 'primary' as const, heldReason: null } // owr-s2-6 (P6): pressable for the Designer too
