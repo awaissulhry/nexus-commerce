@@ -5,6 +5,10 @@ import { Ban, ChevronDown, Euro, Eye, Factory, Globe, Link2, Lock, Mail, Papercl
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox } from '@nexus/ui/primitives'
 import { MentionInput, type MentionInputHandle } from '../../helpers/view/MentionInput'
+// owr-s1-7b (7.2): in the chat panel a message the customer reads names the people of the chat (the host's ChatMentions).
+import { chatMentionsFor, chatMentionsIn, useChatMentions } from '../../helpers/view/MentionInput'
+import { withoutMention } from '../../helpers/model'
+import { usePanelPlace } from '../../head/panel-place'
 import { useLocale, useT } from '../../../i18n/provider'
 import { shortDateOf, dayOf, timeOf } from '../../parts/time'
 // B-TH-236: the amount field (B-TH-049) beside the box, price readers only.
@@ -88,7 +92,10 @@ export interface ComposerProps {
    * OFFICE; the portal: PARTNER) and sends it. Absent: no mic.
    */
   onVoice?: (take: VoiceTake, audience: 'OFFICE' | 'PARTNER') => void
-  /** owr-s1-5: the @ slot of the writing row (web B's MentionPicker button, owr-s1-7). */
+  /**
+   * owr-s1-5: the @ slot of the writing row. owr-s1-7b: absent, the chat panel's own @ button stands there while the box writes a message
+   * the customer reads (the host's ChatMentions).
+   */
   mention?: ReactNode
   /** owr-s1-5 (5.5): "Which work order?" — the floor note waits for one of the order's work orders (the ONE bar). */
   floorPick?: { readonly options: readonly { readonly id: string; readonly label: string }[]; readonly onPick: (workOrderId: string) => void; readonly onCancel: () => void } | null
@@ -133,7 +140,13 @@ export function Composer(props: ComposerProps) {
   const modes = composerModes(context)
   const party = audienceName(context)
   const prospect = !context.party && context.prospect ? context.prospect : null
-  const mentionMode = draft.mode === 'note' ? 'note' : 'reply'
+  // owr-s1-7b (7.2): in the chat panel, for THIS chat, a message the customer reads names the chat's people (office notes keep theirs).
+  const inPanel = usePanelPlace() !== null
+  const hostChat = useChatMentions()
+  const chat = inPanel && draft.mode === 'portal' ? chatMentionsFor(hostChat, { type: context.recordType, id: context.recordId }) : null
+  const [listOpen, setListOpen] = useState(false)
+  const named = chat ? chatMentionsIn(draft.body, chat) : []
+  const mentionMode = draft.mode === 'note' ? 'note' : chat ? 'chat' : 'reply'
   const held = heldReason(draft, context, { sending, hasFiles: props.hasFiles })
   const heldText = held ? t(held.key, held.params) : (props.extraHeld ?? null)
   const length = [...draft.body].length
@@ -423,7 +436,10 @@ export function Composer(props: ComposerProps) {
       chips={chips}
       plus={plus}
       camera={props.onFiles ? <CameraButton canUpload onFiles={props.onFiles} label={t('photo.office')} /> : null}
-      mention={props.mention}
+      mention={
+        props.mention ??
+        (chat ? chat.button({ pressed: listOpen || named.length > 0, onPress: () => (listOpen ? mention.current?.closeMention() : mention.current?.startMention()) }) : null)
+      }
       mic={mic}
       recording={voice.bar}
       box={{
@@ -435,6 +451,8 @@ export function Composer(props: ComposerProps) {
             onChange={(body) => change({ body })}
             people={context.people}
             mode={mentionMode}
+            chat={chat}
+            onListOpen={setListOpen}
             label={modeWords(draft.mode)}
             rows={1}
             placeholder={t('placeholder')}
@@ -501,6 +519,8 @@ export function Composer(props: ComposerProps) {
             </p>
           )}
           {hint}
+          {/* owr-s1-7b: "You mention:" — a chip per person the text names, × takes the @name out of the text. */}
+          {chat && named.length > 0 ? chat.chips({ people: named, onDrop: (person) => change({ body: withoutMention(draft.body, person.name) }) }) : null}
           {voice.failed && <p className="fw-rt-cx-line">{t('voice.office.failed')}</p>}
           {props.lines}
           {props.hint}

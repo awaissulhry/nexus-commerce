@@ -170,3 +170,65 @@
   line-height: 20px;
   text-align: center;
 }
+
+/* ── the composer's @ (owr-s1-7b; chat.js:132-138, v2.css:795-800, :803) ─────────────────────────────────────────────────── */
+.fw-cps-atbtn.nds-btn { font-size: 16px; font-weight: var(--nds-font-weight-bold); }
+.fw-cps-atbtn.nds-btn[aria-pressed='true'] { background: var(--nds-primary-soft); border-color: var(--nds-primary); color: var(--nds-text); }
+.fw-cps-atwho { display: grid; min-inline-size: 0; line-height: 1.25; }
+.fw-cps-atname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
+.fw-cps-atsub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--nds-text-2); }
+.fw-cps-atempty { margin: 0; padding: 8px 10px; font-size: 13px; color: var(--nds-text-2); }
+.fw-cps-atnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px 6px;
+  border-block-start: 1px solid var(--nds-border-subtle);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--nds-text-2);
+}
+.fw-cps-atnote svg { flex: none; margin-block-start: 2px; }
+.fw-cps-atlink {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nds-text-link);
+  font: inherit;
+  font-weight: var(--nds-font-weight-semibold);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.fw-cps-atlink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 1px; border-radius: 3px; }
+.fw-cps-atchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-inline: 4px; min-inline-size: 0; }
+.fw-cps-atcap { font-size: 12px; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); }
+.fw-cps-atchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-inline-size: 100%;
+  block-size: 26px;
+  padding-inline: 4px 2px;
+  border-radius: 13px;
+  border: 1px solid var(--nds-border);
+  background: var(--nds-surface);
+  font-size: 12px;
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-link);
+}
+.fw-cps-atchip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 22px;
+  block-size: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--nds-text-2);
+  cursor: pointer;
+}
+.fw-cps-atchip-x:hover { background: var(--nds-surface-sunken); }
+.fw-cps-atchip-x:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 1px; }

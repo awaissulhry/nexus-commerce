@@ -125,6 +125,8 @@ export function cardOf(message: ThreadApiMessage, sources: CardSources): CardMes
     body: message.body,
     forFloor: message.forFloor,
     mentions: (message.mentions ?? []).map((id) => sources.names.get(id) ?? null),
+    // owr-s1-7b: the message names the reader (a note, or a message the customer reads): their name, for the highlight and the bar.
+    ...(sources.me && (message.mentions ?? []).includes(sources.me) && sources.names.get(sources.me) ? { atMe: sources.names.get(sources.me) } : {}),
     // B-TH-231: a sheet locked for the reader (B-TH-083) and the files the API left out are counted, never shown by name.
     files: message.attachments.filter((file) => !file.locked).map((file) => ({ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, contentType: file.contentType, status: file.status })),
     ...(message.hiddenAttachments ? { hiddenFiles: message.hiddenAttachments } : {}),

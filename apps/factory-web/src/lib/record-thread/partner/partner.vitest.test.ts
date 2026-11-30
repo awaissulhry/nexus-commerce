@@ -21,7 +21,8 @@ describe('pt-w2 W2.1 — the partner model', () => {
   }
 
   it('WALL: the portal thread’s message map has no audience, note, author id or office field', () => {
-    expectTypeOf<keyof PortalThreadMessage>().toEqualTypeOf<'id' | 'side' | 'channel' | 'author' | 'body' | 'attachments' | 'at' | 'atText' | 'replyTo' | 'correctedBy' | 'erased' | 'event' | 'deleted' | 'authorFaceKey'>()
+    // owr-s1-7b: `mentions` — whom the message names, by the face rule (a name or null, and `you`): no author id, no audience.
+    expectTypeOf<keyof PortalThreadMessage>().toEqualTypeOf<'id' | 'side' | 'channel' | 'author' | 'body' | 'attachments' | 'at' | 'atText' | 'replyTo' | 'correctedBy' | 'erased' | 'event' | 'deleted' | 'authorFaceKey' | 'mentions'>()
     // owr-s1-2/-5: `authorFaceKey` is the profile key the face rule gives (`u:` only for a person the brand may see, else `factory:<n>`), never the author id field.
     expectTypeOf<keyof PortalQuote>().toEqualTypeOf<'id' | 'authorName' | 'authorKind' | 'excerpt' | 'at' | 'erased' | 'deleted' | 'mine' | 'fileCount' | 'firstFile'>()
     expectTypeOf<keyof PortalThreadFile>().toEqualTypeOf<'id' | 'name' | 'size' | 'sizeBytes' | 'href' | 'contentType' | 'locked'>()
@@ -292,5 +293,53 @@ describe('owr-s1-5: the partner face — voice, photos, files, the buyer’s bin
     const column = readFileSync(new URL('./view/PartnerColumn.tsx', import.meta.url), 'utf8')
     expect(column).toContain("const onPerson = panelPlace && panelPlace.door !== 'floor' ? panelPlace.onPerson : null")
     expect(column).toContain('...(onPerson && message.source.authorFaceKey ? { onFace: () => onPerson(message.source.authorFaceKey as string) } : {})')
+  })
+})
+
+// ---- owr-s1-7b (7.2): in the chat panel the portal's box names the people of the chat (the host's ChatMentions) -------------------------
+import { PanelPlaceContext, type PanelPlace } from '../head/panel-place'
+import { ChatMentionContext, type ChatMentions } from '../helpers/view/MentionInput'
+
+describe('owr-s1-7b: the partner box in the chat panel — the @ button, the chat’s list, "You mention:"', () => {
+  const place: PanelPlace = { door: 'portal', title: 'SO-1', sub: null, picture: null, onBack: () => undefined, onClose: null, onInfo: null, onPerson: null, onFind: null, openHref: null, narrow: false }
+  const chat: ChatMentions = {
+    chat: { recordType: 'SalesOrder', recordId: 'o1' },
+    people: [{ id: 'u1', name: 'Sam Sales' }, { id: 'u2', name: 'Dina Designer' }],
+    button: ({ pressed }) => createElement('b', { 'data-pressed': String(pressed) }, 'AT-BUTTON'),
+    option: (person) => createElement('i', null, `ROW:${person.name}`),
+    listLabel: 'People of this chat',
+    empty: createElement('i', null, 'EMPTY'),
+    foot: createElement('i', null, 'FOOT'),
+    chips: ({ people }) => createElement('i', null, `CHIPS:${people.map((person) => person.name).join(',')}`),
+  }
+  const box = async (value: string, inPanel = true, mentions: ChatMentions | null = chat) => {
+    const { PartnerComposer } = await import('./view/PartnerComposer')
+    const node = createElement(ChatMentionContext.Provider, { value: mentions }, createElement(PartnerComposer, { model: { value, busy: false, held: null } }))
+    return render(inPanel ? createElement(PanelPlaceContext.Provider, { value: place }, node) : node)
+  }
+  it('in the panel: the round @ (not pressed at rest), the box a combobox; "@" opens the chat’s list with its note', async () => {
+    const rest = await box('')
+    expect(rest).toContain('<b data-pressed="false">AT-BUTTON</b>')
+    expect(rest).toMatch(/<textarea[^>]*role="combobox"/)
+    const open = await box('Hi @')
+    expect(open).toContain('ROW:Sam Sales')
+    expect(open).toContain('ROW:Dina Designer')
+    expect(open).toContain('FOOT')
+    expect(open).toContain('role="listbox" aria-label="People of this chat"')
+  })
+  it('a person named: the button pressed, "You mention:" chips under the box, the person not offered again', async () => {
+    const html = await box('Hi @Sam Sales please check @')
+    expect(html).toContain('<b data-pressed="true">AT-BUTTON</b>')
+    expect(html).toContain('CHIPS:Sam Sales')
+    expect(html).not.toContain('ROW:Sam Sales')
+    expect(html).toContain('ROW:Dina Designer')
+  })
+  it('outside the panel, or with no chat @: today’s textbox, no @ button, no chips', async () => {
+    for (const html of [await box('Hi @Sam Sales', false), await box('Hi @Sam Sales', true, null)]) {
+      expect(html).not.toContain('AT-BUTTON')
+      expect(html).not.toContain('CHIPS:')
+      expect(html).not.toMatch(/<textarea[^>]*role="combobox"/)
+      expect(html).toMatch(/<textarea[^>]*aria-label="Your message"/)
+    }
   })
 })

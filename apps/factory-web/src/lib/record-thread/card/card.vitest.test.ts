@@ -671,7 +671,8 @@ import type { BubbleModel } from './view/Bubble'
 
 describe('tw- W1.2 — the bubble', () => {
   it('BubbleModel has no audience, note, author id or office field (the narrow shell a portal may reuse)', () => {
-    expectTypeOf<keyof BubbleModel>().toEqualTypeOf<'side' | 'run' | 'name' | 'senderTone'>()
+    // owr-s1-7b: `atMe` (the words name the reader: the start bar) — a flag of the words, no audience or author.
+    expectTypeOf<keyof BubbleModel>().toEqualTypeOf<'side' | 'run' | 'name' | 'senderTone' | 'atMe'>()
     const source = readFileSync(new URL('./view/Bubble.tsx', import.meta.url), 'utf8')
     const model = source.slice(source.indexOf('export interface BubbleModel {'), source.indexOf('\n}\n', source.indexOf('export interface BubbleModel {')))
     expect(model).not.toMatch(/\b(audience|note|office|authorId|author|kind|channel|amount)\??:/)
@@ -756,7 +757,8 @@ describe('pt-w1 W1.1 — the shared message row', () => {
   const row = readFileSync(new URL('./view/MessageRow.tsx', import.meta.url), 'utf8')
 
   it('RowModel has no audience, note, author id or office field (the narrow row both doors fill)', () => {
-    expectTypeOf<keyof RowModel>().toEqualTypeOf<'id' | 'at' | 'kindClass' | 'ariaLabel' | 'who' | 'face' | 'org' | 'tone' | 'words' | 'names' | 'pending' | 'failed' | 'corrects' | 'replyTo' | 'correctedBy' | 'files' | 'pinned' | 'deleted' | 'system'>()
+    // owr-s1-7b: `atMe` (the reader's own @name, highlighted) beside `names`.
+    expectTypeOf<keyof RowModel>().toEqualTypeOf<'id' | 'at' | 'kindClass' | 'ariaLabel' | 'who' | 'face' | 'org' | 'tone' | 'words' | 'names' | 'atMe' | 'pending' | 'failed' | 'corrects' | 'replyTo' | 'correctedBy' | 'files' | 'pinned' | 'deleted' | 'system'>()
     const start = row.indexOf('export interface RowModel {')
     const model = row.slice(start, row.indexOf('\n}\n', start)).replace(/\/\*\*[\s\S]*?\*\//g, '')
     expect(model).toContain('readonly kindClass: string')
@@ -1080,5 +1082,68 @@ describe('owr-s1-5: deleted messages, the bin, photos, file tags, the floor tag,
     expect(card(base)).not.toContain('fw-rt-tk')
     const css = readFileSync(new URL('./card.css', import.meta.url), 'utf8')
     expect(css).toContain('.fw-rt-tk {\n  color: var(--nds-text-2);')
+  })
+})
+
+// ---- owr-s1-7b (7.2; prototype chat.js:15 `.wb.atme`): the @ marks — "@Name" link colour, bold; the reader's own highlighted and the
+// bubble's 3 px warning start bar; from the office's messageView.mentions (ids → names) and the portal's partnerMessageView.mentions (faces).
+import { cardOf } from '../model'
+import { partnerFeedOf, partnerMentionsOf, partnerRowOf, type PortalThreadMessage } from '../partner/model'
+
+describe('owr-s1-7b — the @ marks in the bubbles (a note, and a message the customer reads)', () => {
+  const base: RowModel = {
+    id: 'm1',
+    at: '2026-11-30T09:41:00.000Z',
+    kindClass: 'is-theirs',
+    ariaLabel: 'Lia Modello, 09:41',
+    who: 'Lia Modello',
+    face: 'Lia Modello',
+    org: null,
+    tone: 'blue',
+    words: { text: 'Hi @Bea Esempio and @Sam Sales, the sizes are fine.', quoted: null },
+    names: ['Bea Esempio', 'Sam Sales'],
+    files: cardFiles([], true, true),
+  }
+  const run = { side: 'others' as const, first: true, last: true, showName: true }
+  it('every @name the message names is a span of its own (link colour, bold in a bubble); no reader named: no highlight, no bar', () => {
+    const html = render(createElement(MessageRow, { message: base, context: {}, run }))
+    expect(html).toContain('<span class="fw-rt-mention">@Bea Esempio</span>')
+    expect(html).toContain('<span class="fw-rt-mention">@Sam Sales</span>')
+    expect(html).not.toContain('is-atme')
+    expect(html).not.toContain('is-me')
+    expect(readFileSync(new URL('./card.css', import.meta.url), 'utf8')).toContain('.fw-rt-bub .fw-rt-mention {\n  font-weight: 700;')
+  })
+  it('the reader named: their "@name" on warning-soft, the bubble with its 3 px start bar (a deleted message: none)', () => {
+    const html = render(createElement(MessageRow, { message: { ...base, atMe: 'Bea Esempio' }, context: {}, run }))
+    expect(html).toContain('<span class="fw-rt-mention is-me">@Bea Esempio</span>')
+    expect(html).toContain('<span class="fw-rt-mention">@Sam Sales</span>')
+    expect(html).toContain('class="fw-rt-bub is-others is-tail is-atme"')
+    expect(render(createElement(MessageRow, { message: { ...base, atMe: 'Bea Esempio', deleted: true }, context: {}, run }))).not.toContain('is-atme')
+    const css = readFileSync(new URL('./card.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-rt-bub.is-atme {\n  border-inline-start: 3px solid var(--nds-warning);')
+    expect(css).toMatch(/\.fw-rt-mention\.is-me \{[^}]*background: var\(--nds-warning-soft\);/)
+  })
+  it('the office: the ids of messageView.mentions become names (a note or a reply in the portal); the reader among them → atMe', () => {
+    const sources = { emails: new Map(), names: new Map([['u-bea', 'Bea Esempio'], ['u-lia', 'Lia Modello']]), me: 'u-bea' }
+    const message = { id: 'm1', direction: 'OUTBOUND' as const, channel: 'PORTAL' as const, author: { kind: 'USER' as const, id: 'u-sam', name: 'Sam Sales' }, authorHidden: false, forFloor: false, body: 'Hi @Lia Modello and @Bea Esempio', mentions: ['u-lia', 'u-bea'], attachments: [], at: '2026-11-30T09:41:00.000Z' }
+    const named = cardOf(message, sources)
+    expect(named.mentions).toEqual(['Lia Modello', 'Bea Esempio'])
+    expect(named.atMe).toBe('Bea Esempio')
+    expect(cardOf({ ...message, mentions: ['u-lia'] }, sources).atMe).toBeUndefined()
+    expect(readFileSync(new URL('./view/MessageCard.tsx', import.meta.url), 'utf8')).toContain('atMe: message.atMe ?? null, // owr-s1-7b')
+  })
+  it('the portal: the named faces’ names (a hidden face never by name); the reader’s own → atMe', () => {
+    expect(partnerMentionsOf({ mentions: [{ name: 'Sam Sales', you: false }, { name: null, you: false }, { name: 'Bianca Brand', you: true }] })).toEqual({ names: ['Sam Sales', 'Bianca Brand'], atMe: 'Bianca Brand' })
+    expect(partnerMentionsOf({ mentions: [{ name: null, you: false }] })).toEqual({})
+    expect(partnerMentionsOf({})).toEqual({})
+    const message: PortalThreadMessage = { id: 'p1', side: 'company', channel: 'portal', author: { name: 'Sam Sales', mine: false }, body: 'Hi @Bianca Brand', at: '2026-11-30T09:41:00.000Z', mentions: [{ name: 'Bianca Brand', you: true }] }
+    const names = { you: 'You', yourTeam: 'Your team', company: 'Officina Demo' }
+    const feed = partnerFeedOf([message], names, { quotes: true })
+    const first = feed[0]
+    expect(first).toBeDefined()
+    if (!first) return
+    const shared = partnerRowOf(first, { names, label: 'Sam Sales, 09:41' })
+    expect(shared.names).toEqual(['Bianca Brand'])
+    expect(shared.atMe).toBe('Bianca Brand')
   })
 })

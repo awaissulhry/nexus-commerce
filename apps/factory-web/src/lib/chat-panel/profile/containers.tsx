@@ -6,6 +6,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { useT } from '../../i18n/provider'
 import { usePanelPlace } from '../../record-thread/head/panel-place'
 import { dayOf } from '../../record-thread/parts/time'
+import { GroupDeleteWindow } from '../delete'
 import { CHAT_PANEL_NS } from '../door'
 import { groupNameOf, nameOk } from '../groups/model'
 import type { ChatInfoAnswer, ChatPanelApi, ChatPeople, ChatSlotProps, GroupIcon, GroupTone, PersonAnswer } from '../index'
@@ -17,6 +18,7 @@ import { askChatInfo, groupVersionOf, onPeopleChanged, peopleChanged, rememberGr
 import { useChatPeopleHost } from './host'
 import { candidatesOf, changeRefusalKey, chatKeyText, CHAT_PROFILE_NS, heroOf, isAbort, PROFILE_NAMESPACES, refusalOf, rowWordsOf, sameChat, type MediaItem, type MediaKind } from './model'
 import { ChatInfoView, type ChatInfoModel } from './view/ChatInfo'
+import { HeroPicture } from './view/FaceTile'
 import { PeopleFacesView } from './view/PeopleFaces'
 import { PersonProfileView } from './view/PersonProfile'
 
@@ -274,7 +276,6 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
     doors: {
       search: SEARCH_BUILT && !!nav,
       openOrder: !!place?.openHref,
-      deleteGroup: host.renderDeleteGroup !== null,
       photo: host.uploadGroupPhoto !== null,
     },
   }
@@ -393,23 +394,26 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
           },
         }}
       />
-      {deleting && groupId && answer && host.renderDeleteGroup
-        ? host.renderDeleteGroup({
-            groupId,
-            version,
-            name: answer.title.groupName ?? '',
-            people: people0,
-            picture: answer.picture,
-            onClose: () => setDeleting(false),
-            onDeleted: () => {
-              setDeleting(false)
-              nav?.refresh()
-              // Back to the list (prototype `topicDelete`: the chat closes, the list stays): info → chat → list.
-              nav?.back()
-              nav?.back()
-            },
-          })
-        : null}
+      {/* owr-s1-7b (mount line 4b): "Delete this group?" (owr-s1-5) — the group's picture, name and people; DELETE …?version= through the
+          door's port; refusals in its words. Deleted: "The group is deleted.", the list reads again and shows (the chat is gone). */}
+      <GroupDeleteWindow
+        open={deleting && answer?.may.delete === true}
+        door={door}
+        api={api}
+        group={
+          deleting && groupId && answer
+            ? { id: groupId, version: version ?? 0, name: answer.title.groupName ?? '', picture: <HeroPicture picture={answer.picture} photoUrl={photoUrl} px={40} />, messages: null, people: people0 }
+            : null
+        }
+        onClose={() => setDeleting(false)}
+        onDeleted={() => {
+          setDeleting(false)
+          toast(panelT('group.deleted'), 'success')
+          nav?.refresh()
+          // Back to the list (prototype `topicDelete`: the chat closes, the list stays).
+          nav?.openList()
+        }}
+      />
     </>
   )
 }
