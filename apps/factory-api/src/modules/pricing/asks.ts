@@ -20,8 +20,8 @@ import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
  *   GET /pricing/agreed/asks?partyId=   office; pricelists.view over the customer (out of reach or unknown: "Customer not found.",
  *                                       the brand wall: never another customer's asks) and the price grain (403 "Shown to people
  *                                       who see prices.": a wish is a price). The open asks of that customer, of every year, oldest
- *                                       first: the product + leather (`ref`), their names, the quantity step in figures, the wish,
- *                                       when. Answered (DONE) and withdrawn asks are not listed.
+ *                                       first: the product + leather (`ref`), their names, the quantity step in figures and as
+ *                                       `from` / `upTo` numbers (owr-s4-2: the web words "101 and more"), the wish, when. Answered (DONE) and withdrawn asks are not listed.
  *   openPriceAskCounts                  the same open asks counted per customer (the customer page's "n prices asked", Before an
  *                                       order: sales/before-order counts.ts), only for a reader who holds pricelists.view and the
  *                                       price grain (`seesPriceAsks`; else the part is left out, never 0) and only of the customers
@@ -82,15 +82,21 @@ export async function readPriceAsks(caller: CommandCaller, query: PriceAsksQuery
         .map((step) => step.fromQty)
         .sort((a, b) => a - b)[0] ?? null
     return {
-      asks: rows.map((row) => ({
-        id: row.id,
-        ref: { styleId: row.styleId!, materialValueId: row.materialValueId },
-        product: row.style?.name?.trim() || row.style?.code || '',
-        material: row.materialValue?.name ?? null,
-        step: row.step ? stepWords(row.step.fromQty, nextFrom(row.year, row.step.fromQty)) : '',
-        wish: asMoney('price', row.wish === null ? null : listPriceText(row.wish.toString())),
-        at: toUtcIso(row.askedAt),
-      })),
+      asks: rows.map((row) => {
+        // owr-s4-2: the step's first and last quantity beside its figures (the web words "101 and more"); no step: both null.
+        const next = row.step ? nextFrom(row.year, row.step.fromQty) : null
+        return {
+          id: row.id,
+          ref: { styleId: row.styleId!, materialValueId: row.materialValueId },
+          product: row.style?.name?.trim() || row.style?.code || '',
+          material: row.materialValue?.name ?? null,
+          step: row.step ? stepWords(row.step.fromQty, next) : '',
+          from: row.step ? row.step.fromQty : null,
+          upTo: row.step && next !== null ? next - 1 : null,
+          wish: asMoney('price', row.wish === null ? null : listPriceText(row.wish.toString())),
+          at: toUtcIso(row.askedAt),
+        }
+      }),
     }
   })
 }
