@@ -8,7 +8,7 @@ import type { ReviewStatus } from '@nexus/factory-domain/sales/mtm/rules'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { QualityMessages } from '../../quality/_shared/parts'
-import { chipClassOf } from '../customers/record/view/CustomerBandParts' // owr-b-5b: the design's flag (the band's chips)
+import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import { NS, REVIEW_TONE, type Notice, type Phrase } from './model'
 import './mtm.css'
 

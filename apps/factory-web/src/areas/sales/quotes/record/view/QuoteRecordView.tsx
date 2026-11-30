@@ -29,7 +29,7 @@ import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import '../../quotes.css'
 // owr-b-5b (plan § 3 D12; owr-b-12's rule): every band chip is the design's flag in its tone — the ONE flag part (prototype v2.css:78 `.flag`).
-import { chipClassOf } from '../../../customers/record/view/CustomerBandParts'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 export type { QuoteRecordViewModel, QuoteRecordActions } from '../record-model'
 

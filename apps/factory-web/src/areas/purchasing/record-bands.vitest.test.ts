@@ -151,7 +151,7 @@ describe.each(PAGES)('owr-b-5b — the $name: the design band (D12)', (entry) =>
     const chips = chipsOf(row)
     const flags = [...chips.matchAll(/class="(nds-(?:pill|tag) [^"]*)"/g)].map((match) => match[1]!)
     expect(flags.length).toBeGreaterThan(0)
-    for (const flag of flags) expect(flag, flag).toMatch(/ fw-cub-chip is-(emerald|red|blue|yellow|slate)\b/)
+    for (const flag of flags) expect(flag, flag).toMatch(/ fw-band-chip is-(emerald|red|blue|yellow|slate)\b/)
     expect(chips).not.toContain('<button')
     expect(chips).not.toContain('fw-by-hint')
     // W12: no Live / freshness word (only the shell's "updates paused" notice, while updates are lost).

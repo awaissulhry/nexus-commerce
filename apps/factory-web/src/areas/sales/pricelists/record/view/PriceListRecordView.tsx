@@ -9,7 +9,7 @@ import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { archiveHeld, isWideTab, nextVersionHeld, RECORD_TABS } from '../../model'
 import { KindTag, PriceListsMessages, RecordState, say, StatePill, useDepthWords, useSayAny, useValidity, useWords } from '../../parts'
-import { chipClassOf } from '../../../customers/record/view/CustomerBandParts' // owr-b-5b: every band chip is the design's flag in its tone
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 // ---- B-TH-258: the price list on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'

@@ -8,7 +8,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { PartyRow, ViesCheck, ViesStanding } from '../api'
 import { RESULT_TONE, STATUS_TONE, VIES_TONE, type LiveState, type Notice } from '../model'
-import { chipClassOf } from '../../../sales/customers/record/view/CustomerBandParts' // owr-b-5b: the design's flag (the band's chips)
+import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import '../parties.css'
 
 /**

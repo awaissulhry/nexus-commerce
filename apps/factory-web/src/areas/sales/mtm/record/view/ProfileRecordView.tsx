@@ -6,7 +6,7 @@ import { ClipboardCheck, PencilRuler } from 'lucide-react'
 import { Banner, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { RecordProblem, RecordSkeleton } from '../../../../quality/_shared/parts'
-import { chipClassOf } from '../../../customers/record/view/CustomerBandParts' // owr-b-5b: every band chip is the design's flag in its tone
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 // ---- B-TH-258: the rider profile on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'

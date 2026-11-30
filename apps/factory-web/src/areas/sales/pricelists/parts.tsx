@@ -13,7 +13,7 @@ import type { Translate } from '../../../lib/i18n/messages'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { PriceListKind, PriceListState, PriceVersion } from './api'
 import { STATE_TONE, VERSION_TONE, type Phrase } from './model'
-import { chipClassOf } from '../customers/record/view/CustomerBandParts' // owr-b-5b: the design's flag (the band's chips)
+import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import './pricelists.css'
 
 /**

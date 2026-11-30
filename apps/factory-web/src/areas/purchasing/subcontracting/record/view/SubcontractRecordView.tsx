@@ -23,7 +23,7 @@ import '../record.css'
 // ---- B-TH-263: the subcontract order on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { chipClassOf } from '../../../../sales/customers/record/view/CustomerBandParts' // owr-b-5b: every band chip is the design's flag in its tone
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 
 export type { SubcontractRecordActions, SubcontractRecordModel } from '../record-model'
 

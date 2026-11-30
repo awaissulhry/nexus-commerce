@@ -9,7 +9,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { QualityMessages } from '../../../quality/_shared/parts'
-import { chipClassOf } from '../../customers/record/view/CustomerBandParts' // owr-b-5b: the design's flag (the band's chips)
+import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import type { RepairStage, ReturnStatus, SafetyState, StepState } from '../api'
 import { fromMinor, type AfterSalesRow, type RowKind, type Words } from '../model'
 import '../returns.css'
