@@ -101,14 +101,18 @@ export function FloorAnswerWindow({ model, actions }: { readonly model: FloorAsk
       >
         {open.problem ? <Banner tone="danger" title={t(open.problem.key, open.problem.params)} /> : null}
         <div className={`fw-fa-card ${departmentToneClass(FLOOR_ASK_TONE[ask.state])}`}>
-          <span className="fw-fa-card-t">{f(`owr.floorAsk.what.${ask.typeCode}`)}</span>
-          <span className="fw-fa-card-s">
-            {sub.map((part, index) => (
-              <span key={index} className={index === 0 && ask.basketCode ? 'fw-fa-code' : undefined}>
-                {index > 0 ? ' · ' : ''}
-                {part}
-              </span>
-            ))}
+          {/* owr-s2-16 (owr-s2-9c's picture; prototype fplus.js:177 basketPic(b, 56)): the piece's picture before the ask's words. */}
+          {ask.picture?.small ? <img className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}
+          <span className="fw-fa-card-said">
+            <span className="fw-fa-card-t">{f(`owr.floorAsk.what.${ask.typeCode}`)}</span>
+            <span className="fw-fa-card-s">
+              {sub.map((part, index) => (
+                <span key={index} className={index === 0 && ask.basketCode ? 'fw-fa-code' : undefined}>
+                  {index > 0 ? ' · ' : ''}
+                  {part}
+                </span>
+              ))}
+            </span>
           </span>
         </div>
         <Field label={f('owr.floorAsk.field')}>
