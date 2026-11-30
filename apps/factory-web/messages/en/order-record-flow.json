@@ -257,5 +257,25 @@
       "lines": "Lines",
       "tabs": "The order’s tabs"
     }
+  },
+  "owr": {
+    "people": {
+      "supervisor": "Supervisor",
+      "backup": "Backup",
+      "answers": "Answers the customer"
+    },
+    "facts": {
+      "order": "Order",
+      "customer": "Customer",
+      "material": "Material",
+      "delivery": "Delivery",
+      "more": "More facts",
+      "way": {
+        "WAREHOUSE": "By our warehouse",
+        "TOGETHER": "Together with other orders",
+        "ALONE": "Alone, in its own box",
+        "NONE": "Not chosen yet"
+      }
+    }
   }
 }

@@ -257,5 +257,25 @@
       "lines": "Righe",
       "tabs": "Le schede dell’ordine"
     }
+  },
+  "owr": {
+    "people": {
+      "supervisor": "Supervisore",
+      "backup": "Sostituto",
+      "answers": "Risponde al cliente"
+    },
+    "facts": {
+      "order": "Ordine",
+      "customer": "Cliente",
+      "material": "Materiale",
+      "delivery": "Consegna",
+      "more": "Altri dati",
+      "way": {
+        "WAREHOUSE": "Dal nostro magazzino",
+        "TOGETHER": "Insieme ad altri ordini",
+        "ALONE": "Da solo, nella sua scatola",
+        "NONE": "Non ancora scelta"
+      }
+    }
   }
 }
