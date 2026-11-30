@@ -290,6 +290,8 @@ describe('model ownership', () => {
       'MaterialCostUplift',
       'MaterialRequirement',
       'MaterialSubstitution',
+      // owr-s3-6 (#2287): the scan code's place on a measurement page (production.json); the pin was not moved there (owr-s2-fx4).
+      'MeasurementPagePlacement',
       'MeasurementPoint',
       'MeasurementProfile',
       'MeasurementRule',
