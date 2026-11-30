@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { MapPin, Plus, Undo2 } from 'lucide-react'
+import { MapPin, Plus, RotateCcw } from 'lucide-react'
 import { Button, Select } from '@nexus/ui/primitives'
 import { BOOK_KINDS, type CustomerRow } from '../api'
 import { customerHref } from '../model'
@@ -50,6 +50,7 @@ function Block({ customer, context }: { customer: CustomerRow; context: Customer
             value={value}
             label={t(`field.${cell}`)}
             cellKey={`${customer.id}|${cell}`}
+            maxLength={cell === 'email' ? 254 : cell === 'phone' ? 40 : 120}
             inputMode={cell === 'phone' ? 'tel' : cell === 'email' ? 'email' : undefined}
             onCommit={(typed) => context.onSet(customer, cell, typed)}
           />
@@ -66,7 +67,7 @@ function Block({ customer, context }: { customer: CustomerRow; context: Customer
           <CustomerPicture customer={customer} px={30} />
         </Link>
         {context.mayManage ? (
-          <BookInput size="sm" value={customer.name} label={t('field.name')} strong cellKey={`${customer.id}|name`} onCommit={(typed) => context.onSet(customer, 'name', typed)} />
+          <BookInput size="sm" value={customer.name} label={t('field.name')} strong maxLength={120} cellKey={`${customer.id}|name`} onCommit={(typed) => context.onSet(customer, 'name', typed)} />
         ) : (
           <span className="fw-bk-name">{customer.name}</span>
         )}
@@ -83,7 +84,7 @@ function Block({ customer, context }: { customer: CustomerRow; context: Customer
         {context.archive ? (
           context.mayManage ? (
             <Button size="sm" onClick={() => context.onBack(customer)}>
-              <Undo2 size={14} aria-hidden />
+              <RotateCcw size={14} aria-hidden />
               {t('grid.bringBack')}
             </Button>
           ) : null

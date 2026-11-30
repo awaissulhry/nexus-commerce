@@ -1,4 +1,4 @@
-import type { BookKind, BookOrder, CustomerRecord, CustomerRow, Money, PayRow, PayState } from './api'
+import type { BookKind, BookOrder, CustomerRecord, CustomerRow, Money, PartPatch, PayRow, PayState } from './api'
 import type { OrderStatusCode } from '../../../lib/order-cells/model'
 
 /**
@@ -317,3 +317,12 @@ export function roomWithout(money: Money | undefined, paymentAmount: number): nu
 /** Under 640 px of its own room a grid of the book is one stacked block per customer (design round 36), never the grid. */
 export const PHONE_BELOW_PX = 640
 export const isPhoneRoom = (width: number): boolean => width > 0 && width < PHONE_BELOW_PX
+
+/** A typed cell of a contact, an address or a link (People & addresses). */
+export type CellField = 'name' | 'role' | 'phone' | 'email' | 'label' | 'lines' | 'postcode' | 'city' | 'country' | 'url'
+/** The body of ONE typed cell: its field, emptied to null when the cell is cleared. */
+export function cellPatch(field: CellField, typed: string): PartPatch {
+  const patch: { -readonly [K in CellField]?: string | null } = {}
+  patch[field] = typed === '' ? null : typed
+  return patch
+}

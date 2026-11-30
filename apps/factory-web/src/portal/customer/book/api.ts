@@ -227,6 +227,38 @@ export const addPayment = (api: ApiClient, customerId: string, input: PaymentInp
     idempotencyKey: newIdempotencyKey(),
   })
 
+// ---- owr-s3-3: the customer page (its parts, Deliver directly, a payment changed or taken out, delete one) ------------------------
+export type PartKind = 'contacts' | 'addresses' | 'links'
+export type PartPatch = {
+  readonly name?: string | null
+  readonly role?: string | null
+  readonly phone?: string | null
+  readonly email?: string | null
+  readonly label?: string | null
+  readonly lines?: string | null
+  readonly postcode?: string | null
+  readonly city?: string | null
+  readonly country?: string | null
+  readonly url?: string | null
+  /** An address: moves the ONE Delivery mark here. */
+  readonly isDelivery?: true
+}
+/** A new contact, address or link (its first cells may come with it: an address's label). */
+export const addPart = (api: ApiClient, customerId: string, part: PartKind, body: PartPatch = {}): Promise<CustomerRecord> =>
+  api.post(`${ROOT}/${id(customerId)}/${part}`, { body, schema: customerRecordSchema, idempotencyKey: newIdempotencyKey() })
+export const patchPart = (api: ApiClient, customerId: string, part: PartKind, partId: string, version: number, patch: PartPatch): Promise<CustomerRecord> =>
+  api.request('PATCH', `${ROOT}/${id(customerId)}/${part}/${id(partId)}`, { body: { version, ...patch }, schema: customerRecordSchema })
+/** "Deliver directly": the factory sends this one order to the customer (it then reads that order's delivery name + address). */
+export const deliverDirectly = (api: ApiClient, customerId: string, linkId: string, on: boolean): Promise<CustomerRecord> =>
+  api.request('PUT', `${ROOT}/${id(customerId)}/orders/${id(linkId)}/deliver-directly`, { body: { on }, schema: customerRecordSchema, idempotencyKey: newIdempotencyKey() })
+export const changePayment = (api: ApiClient, customerId: string, paymentId: string, version: number, input: { readonly amount: number; readonly paidOn: string; readonly method: PayMethod; readonly note: string }): Promise<PaymentAnswer> =>
+  api.request('PATCH', `${ROOT}/${id(customerId)}/payments/${id(paymentId)}`, { body: { version, amount: input.amount, paidOn: input.paidOn, method: input.method, note: input.note === '' ? null : input.note }, schema: paymentAnswer })
+export const takeOutPayment = (api: ApiClient, customerId: string, paymentId: string, version: number): Promise<PaymentAnswer> =>
+  api.post(`${ROOT}/${id(customerId)}/payments/${id(paymentId)}/take-out`, { body: { version }, schema: paymentAnswer, idempotencyKey: newIdempotencyKey() })
+/** "Delete the customer…": no order and no payment = DELETED; else ARCHIVED (R30 a). */
+export const deleteCustomer = async (api: ApiClient, customerId: string, version: number): Promise<'DELETED' | 'ARCHIVED'> =>
+  (await api.request('DELETE', `${ROOT}/${id(customerId)}`, { query: { version }, schema: z.object({ outcome: z.enum(['DELETED', 'ARCHIVED']) }) })).outcome
+
 /**
  * The refusal's own words when the server gave them in the person's language: a 400's issue message, or a 400 / 409 domain refusal's
  * message ("This customer is in the archive."). A stale version (409 without words of ours) answers null: the page says it itself.
