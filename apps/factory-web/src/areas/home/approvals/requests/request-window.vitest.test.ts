@@ -134,7 +134,7 @@ describe('the window of one request', () => {
     expect(en).toContain('Cancel · SO-DEMO-0103')
     expect(en).toContain('Sales answers it')
     expect(en).toContain('Line 2 · M: cut already — a price applies')
-    expect(en).toMatch(/€\s?360\.00/)
+    expect(en).toMatch(/€ 360(?![\d,]|\.\d)/)
     expect(en).toContain('Line 2 · JKT-DEMO-02 · NERO · the whole line')
     expect(en).toContain('Their reason: Ordered twice by mistake')
     // A single accept for a kind that is not "Urgent – asked".

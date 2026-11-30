@@ -1,6 +1,6 @@
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
-import { moneyText } from '../costing/model'
+import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
 import {
   AGEING_BUCKETS,
   AGEING_FILTERS,
@@ -379,4 +379,12 @@ export function ageingCsv(rows: readonly AgeingRow[], can: Pick<ReceivablesCan, 
   return `${lines.join('\n')}\n`
 }
 
-export { moneyText }
+/**
+ * Minor units with the currency (`1.234,50 €`, `€ 560.00`); '—' when unknown. owr-b-10: receivables (ageing, statements, reminders)
+ * are invoices and payments — legal amounts keep their cents (formatLegalMoney).
+ */
+export function moneyText(minor: number | null | undefined, currency: string | null, locale: Locale): string {
+  if (minor === null || minor === undefined) return '—'
+  if (!currency) return formatNumber(minor / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return formatLegalMoney(minor / 100, currency, locale)
+}

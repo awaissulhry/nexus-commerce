@@ -161,7 +161,9 @@ export function actorOf(context: RequestContext): Actor {
   const tenant = context.audience === 'platform' ? {} : { tenantId: context.tenantId }
   const site = context.audience === 'floor' ? { siteId: context.siteId } : {}
   const party = context.audience === 'partner' || context.audience === 'link' ? { partyId: context.partyId } : {}
-  return { audience: context.audience, grants: context.grants, ...tenant, ...site, ...party }
+  // owr-s1-1 (lead 68's yes): the person, only where the session has one (office, portal); for membership walls only, never a grant.
+  const user = context.audience === 'office' || context.audience === 'partner' ? { userId: context.actorId } : {}
+  return { audience: context.audience, grants: context.grants, ...tenant, ...site, ...party, ...user }
 }
 
 /**

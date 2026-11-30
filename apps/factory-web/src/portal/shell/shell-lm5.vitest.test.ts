@@ -33,10 +33,13 @@ describe('owb-po-lm5 — the top bar', () => {
     expect(html).not.toMatch(/fw-ptop-name">[^<]* portal</)
   })
 
-  it('Chat WITH its word and a red count badge; the bell’s badge red; the letters avatar and the name, no person icon, no chevron', () => {
+  it('Chat WITH its word and a red count badge; a PLAIN bell (owr-s1-4); the letters avatar and the name, no person icon, no chevron', () => {
     const html = draw('customer')
     expect(html).toMatch(/class="[^"]*fw-ptop-chat[^"]*"[^>]*>.*?<span class="fw-ptop-chat-words">Chat<\/span><span class="fw-ptop-badge" aria-hidden="true">2<\/span>/)
-    expect(css).toMatch(/\.fw-ptop-bell \.nds-tbtn-badge \{\s*background: var\(--nds-danger\);/)
+    // owr-s1-4 (moved pin; design: the red count is Chat's): no badge on the bell; its name keeps the unread count in words.
+    const bell = html.slice(html.indexOf('fw-ptop-bell'), html.indexOf('</span>', html.indexOf('fw-ptop-bell')))
+    expect(bell).not.toContain('nds-tbtn-badge')
+    expect(css).not.toContain('.fw-ptop-bell .nds-tbtn-badge')
     expect(css).toMatch(/\.fw-ptop-badge \{[^}]*background: var\(--nds-danger\);/)
     expect(html).toMatch(/<span class="fw-pavatar" aria-hidden="true">[A-Z]{1,2}<\/span><span class="fw-pmenu-name">/)
     expect(initialsOf('Bianca Brand')).toBe('BB')
@@ -74,9 +77,12 @@ describe('owb-po-lm5 — the phone: four tabs, no More; More’s places in the p
     expect(view).toContain("...(places.length > 0 ? [...places, { id: 'sep-places', separator: true }] : []),")
   })
 
-  it('the phone’s top bar: the logo tile and the customer, Chat’s icon and badge, the bell, the letters', () => {
+  it('the phone’s top bar: the logo tile and the customer, Chat’s icon and badge, the bell, the letters — no search icon (owr-s1-4)', () => {
     const phone = css.slice(css.indexOf('@media (max-width: 719px) {'))
     expect(phone).toMatch(/\.fw-ptop-name,\s*\.fw-ptop-sep,\s*\.fw-ptop-chat-words,\s*\.fw-pmenu-name,/)
+    // owr-s1-4 (moved pin): the compact search button went ("/" still opens search).
+    expect(draw('customer')).not.toContain('fw-ptop-search-compact')
+    expect(css).not.toContain('fw-ptop-search-compact')
   })
 })
 

@@ -93,7 +93,7 @@ export function BandPeople({ count, number, faces, children }: { readonly count:
           <Users size={14} aria-hidden /> {count > 0 ? f('people.count', { count }) : f('people.button')}
         </Button>
       )}
-      <WindowShell open={open} onClose={() => setOpen(false)} title={f('people.window', { number })} size="lg">
+      <WindowShell open={open} onClose={() => setOpen(false)} icon={Users} tone="blue" title={f('people.window', { number })} size="lg">
         {open ? children : null}
       </WindowShell>
     </>

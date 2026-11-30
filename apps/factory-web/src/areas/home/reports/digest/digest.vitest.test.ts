@@ -99,7 +99,7 @@ describe('WIP ageing, value per stage, routes', () => {
   })
 
   it('writes a stage’s value at cost; no total with an unknown stage', () => {
-    expect(stageValueText(1846000, 'EUR', 'en')).toBe('€18,460')
+    expect(stageValueText(1846000, 'EUR', 'en')).toBe('€ 18,460')
     expect(stageValueText(null, 'EUR', 'en')).toBeNull()
     const flow = flowScreen.cases[0]!.model.read
     if (flow.status !== 'ready') throw new Error('fixture')

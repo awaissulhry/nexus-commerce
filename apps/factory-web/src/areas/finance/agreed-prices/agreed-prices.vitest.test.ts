@@ -1,0 +1,150 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import type { ApiClient } from '../../../lib/api/client'
+import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
+import { NS } from '../../../lib/agreed-grid/model'
+import { EMPTY_SHEET, OFFICE_READ, SEED_SHEET } from '../../../lib/agreed-grid/fixtures'
+import { ALSO_NEEDS, DECLARED_PAGES } from '../../../shell/nav/office-nav'
+import { runOfficeAct, type OfficeAgreedRead } from './api'
+import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, chosenIn, officeDoorOf, shownSheets, withSheet } from './model'
+
+/**
+ * owr-s4-3 step 3.2 — Finance › Agreed prices: who opens it (the price right = pricelists.view AND the price grain; Sam of Sales holds the
+ * first without the second, Dina the designer neither: the shut page, and NO read), the chips' cards, each act through its office route,
+ * the page's words. Look rows A1–A7, A12–A13.
+ */
+
+const en = createTranslator('en', catalogueFor('en', NS, 'office'))
+const it_ = createTranslator('it', catalogueFor('it', NS, 'office'))
+
+/** A client that records each call and answers what the test gives it. */
+function recording(answer: unknown): { api: ApiClient; calls: Array<{ method: string; path: string; body: unknown; query: unknown }> } {
+  const calls: Array<{ method: string; path: string; body: unknown; query: unknown }> = []
+  const request = async (method: string, path: string, options?: { body?: unknown; query?: unknown }) => {
+    calls.push({ method, path, body: options?.body, query: options?.query })
+    return answer
+  }
+  const api = {
+    request,
+    get: (path: string, options?: { body?: unknown; query?: unknown }) => request('GET', path, options),
+    post: (path: string, options?: { body?: unknown; query?: unknown }) => request('POST', path, options),
+  } as unknown as ApiClient
+  return { api, calls }
+}
+
+const OTTO = ['pricelists.view', 'pricelists.manage', 'money.price', 'money.cost']
+const SAM = ['pricelists.view', 'orders.view', 'orders.manage']
+const DINA = ['product.styles.view', 'sales.samples.view']
+const READER = ['pricelists.view', 'money.price']
+
+describe('owr-s4-3 3.2 — who opens Finance › Agreed prices', () => {
+  it('Otto (price right + pricelists.manage) opens it and types; a reader with the grain reads only', () => {
+    expect(officeDoorOf(OTTO)).toEqual({ open: true, may: { price: true, yes: false, ask: false } })
+    expect(officeDoorOf(READER)).toEqual({ open: true, may: { price: false, yes: false, ask: false } })
+  })
+
+  it('Sam (pricelists.view without the price grain) and Dina get the shut page (A7)', () => {
+    expect(officeDoorOf(SAM).open).toBe(false)
+    expect(officeDoorOf(DINA).open).toBe(false)
+    expect(officeDoorOf(['pricelists.manage', 'money.price']).open).toBe(false)
+  })
+
+  it('the shut page makes no read: the door decides before the part that reads is mounted', () => {
+    const source = readFileSync(new URL('./AgreedPricesPage.tsx', import.meta.url), 'utf8')
+    const door = source.slice(source.indexOf('function Door()'), source.indexOf('function Open('))
+    expect(door).toContain('if (!door.open)')
+    expect(door).toContain('<PricesShut door="office" />')
+    expect(door.indexOf('<PricesShut')).toBeLessThan(door.indexOf('<Open '))
+    expect(door).not.toContain('readAgreed(')
+    expect(source.slice(source.indexOf('function Open('))).toContain('readAgreed(api')
+  })
+
+  it('the nav row’s money gate (BASE owr-b-2): pricelists.view AND the price grain; the address is declared until this PR lands', () => {
+    expect(ALSO_NEEDS['finance-agreed-prices']).toContain('money.price')
+    expect(DECLARED_PAGES.has('/finance/agreed-prices')).toBe(true)
+  })
+})
+
+describe('owr-s4-3 3.2 — the cards on screen', () => {
+  const read = OFFICE_READ as OfficeAgreedRead
+
+  it('"All customers" shows every customer’s card; a chip shows its customer’s only (A1, A2)', () => {
+    expect(shownSheets(read, null).map((sheet) => sheet.party.name)).toEqual(['Seed Racing', 'Apex Moto Club', 'Volta Riders', 'Northline'])
+    expect(shownSheets(read, 'party-c1')).toEqual([SEED_SHEET])
+  })
+
+  it('a write’s answer replaces only its customer’s sheet; a chosen customer that left goes back to all', () => {
+    const changed = { ...EMPTY_SHEET, counts: { agreed: 1, offers: 0, asks: 0 } }
+    const after = withSheet(read, changed)
+    expect(after.sheets[1]).toBe(changed)
+    expect(after.sheets[0]).toBe(read.sheets[0])
+    expect(chosenIn(read, 'party-c1')).toBe('party-c1')
+    expect(chosenIn(read, 'party-gone')).toBeNull()
+  })
+})
+
+describe('owr-s4-3 3.2 — each act through its office route (server A Shape)', () => {
+  const ref = { styleId: 'st-suit', materialValueId: 'mv-kangaroo' }
+
+  it('a price: PUT /pricing/agreed/cells with the cell and its version', async () => {
+    const { api, calls } = recording({ sheet: SEED_SHEET })
+    const answer = await runOfficeAct(api, SEED_SHEET, { kind: 'price', ref, stepId: 'c1-s1', price: '500.00', version: 1 })
+    expect(answer.count).toBe(1)
+    expect(calls).toEqual([{ method: 'PUT', path: '/pricing/agreed/cells', body: { partyId: 'party-c1', year: 2027, ref, stepId: 'c1-s1', price: '500.00', version: 1 }, query: undefined }])
+  })
+
+  it('the steps: a new one, its end, taken out (DELETE with its version)', async () => {
+    const { api, calls } = recording({ sheet: SEED_SHEET })
+    await runOfficeAct(api, SEED_SHEET, { kind: 'stepAdd' })
+    await runOfficeAct(api, SEED_SHEET, { kind: 'stepUpTo', stepId: 'c1-s1', upTo: 40, version: 1 })
+    await runOfficeAct(api, SEED_SHEET, { kind: 'stepOut', stepId: 'c1-s2', version: 3 })
+    expect(calls.map((call) => [call.method, call.path])).toEqual([
+      ['POST', '/pricing/agreed/steps'],
+      ['PUT', '/pricing/agreed/steps/c1-s1'],
+      ['DELETE', '/pricing/agreed/steps/c1-s2'],
+    ])
+    expect(calls[0]!.body).toEqual({ partyId: 'party-c1', year: 2027 })
+    expect(calls[1]!.body).toEqual({ upTo: 40, version: 1 })
+    expect(calls[2]!.query).toEqual({ version: 3 })
+  })
+
+  it('a new row, the percent (its count = changed), the asked prices agreed (its count = agreed)', async () => {
+    const row = recording({ sheet: SEED_SHEET })
+    await runOfficeAct(row.api, SEED_SHEET, { kind: 'rowAdd', ref })
+    expect(row.calls[0]).toMatchObject({ method: 'POST', path: '/pricing/agreed/rows', body: { partyId: 'party-c1', year: 2027, ref } })
+    const pct = recording({ changed: 6, sheet: SEED_SHEET })
+    expect((await runOfficeAct(pct.api, SEED_SHEET, { kind: 'percent', refs: [ref], pct: '5' })).count).toBe(6)
+    expect(pct.calls[0]).toMatchObject({ method: 'POST', path: '/pricing/agreed/percent', body: { partyId: 'party-c1', year: 2027, refs: [ref], pct: '5' } })
+    const accept = recording({ agreed: 1, sheet: SEED_SHEET })
+    expect((await runOfficeAct(accept.api, SEED_SHEET, { kind: 'accept', askIds: ['ask-1'], bulk: false })).count).toBe(1)
+    expect(accept.calls[0]).toMatchObject({ method: 'POST', path: '/pricing/agreed/asks/accept', body: { partyId: 'party-c1', askIds: ['ask-1'] } })
+  })
+
+  it('the office never says yes for the customer, nor asks itself a price', async () => {
+    const { api, calls } = recording({ sheet: SEED_SHEET })
+    await expect(runOfficeAct(api, SEED_SHEET, { kind: 'yes', cells: [], scope: 'all' })).rejects.toThrow()
+    await expect(runOfficeAct(api, SEED_SHEET, { kind: 'ask', cells: [], wish: null, bulk: true })).rejects.toThrow()
+    expect(calls).toEqual([])
+  })
+})
+
+describe('owr-s4-3 3.2 — the page’s words and its live hint', () => {
+  it('the title carries the read’s year; the note and its ghost button are the office’s (A1)', () => {
+    expect(en('page.title', { year: 2027 })).toBe('Agreed prices 2027')
+    expect(it_('page.title', { year: 2027 })).toBe('Prezzi concordati 2027')
+    expect(en('note.title')).toBe('One price for a product in a material, for each quantity step.')
+    expect(en('note.body.office')).toBe('An order line takes the price of its quantity by itself. You can still type another price on one line.')
+    expect(en('note.prices.office')).toBe('Prices by customer')
+    expect(PRICES_BY_CUSTOMER_PATH).toBe('/finance/prices-by-customer')
+    expect(en('foot.lock.office')).toBe('You type the prices and the steps. A new price waits for the customer’s yes. Confirmed orders keep their price.')
+  })
+
+  it('the page order: chips, then the note, then one card per customer; reads again on agreed_price.changed', () => {
+    const source = readFileSync(new URL('./AgreedPricesPage.tsx', import.meta.url), 'utf8')
+    const open = source.slice(source.indexOf('function Open('))
+    expect(open.indexOf('<CustomerChips')).toBeLessThan(open.indexOf('<AgreedNote'))
+    expect(open.indexOf('<AgreedNote')).toBeLessThan(open.indexOf('<AgreedGrid'))
+    expect(AGREED_EVENT).toBe('agreed_price.changed')
+    expect(open).toContain('change.type === AGREED_EVENT && later()')
+  })
+})
