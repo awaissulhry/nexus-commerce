@@ -167,3 +167,34 @@ describe('owr-s2-5 steps 2–3 — every card: Chat · Mockup · its act (protot
     expect(deskSchema.parse({ ...EMPTY, floor: [{ callId: 'c', orderNumber: null, what: 'ASK_LOGO', since: 's', state: 'ASKED' }] }).floor[0]).toMatchObject({ orderId: null, basketCode: null })
   })
 })
+
+describe('owr-s2-18 — look round 2 (M-19, S2-22 dark + phone): the desk as the prototype (office.js:88-90)', () => {
+  it('the note is ONE paragraph: the bold lead, then the rest in the same line of text (the shared lib/note part, never the DS Banner)', () => {
+    const drawn = html(createElement(DesignDeskView, { model: model(EMPTY) }))
+    const note = drawn.slice(drawn.indexOf('class="fw-note is-info"'), drawn.indexOf('</div></div>', drawn.indexOf('class="fw-note is-info"')))
+    expect(note).toContain('role="note"')
+    expect(note).toContain('<span class="fw-note-lead">Your work: renderings, graphics, and the talk about them.</span>')
+    // the lead and the body share ONE paragraph (the body follows the lead inside fw-note-body, no second block)
+    const body = note.slice(note.indexOf('class="fw-note-body"'))
+    expect(body.indexOf('fw-note-lead')).toBeLessThan(body.indexOf('You help customers, workers and team leaders.'))
+    expect(body).toContain('You do not see or manage production. The owner can allow it.')
+    expect(drawn).not.toContain('nds-banner')
+    const view = read('./view/DesignDeskView.tsx')
+    expect(view).toContain("<Note tone=\"info\" icon={<ImageIcon aria-hidden />} lead={t('intro.lead')}>")
+    expect(view).not.toContain("title={t('intro.lead')}")
+    // the owner (who may print): the production sentence, in the same paragraph
+    expect(html(createElement(DesignDeskView, { model: model(EMPTY, { mayPrint: true }) }))).toContain('The owner lets you see and manage production.')
+  })
+
+  it('the counter tiles and the cards take the tone’s SOLID step for their left edge and icons, in light and dark (v2.css:105, :108, :172, :880)', () => {
+    const css = read('../../../lib/orders-sheet/view/office-cards.css')
+    const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)))
+    expect(rule('.fw-oc-tile')).toContain('border-left: 4px solid var(--fw-dept-solid, var(--fw-dept-fg));')
+    expect(rule(".fw-oc-tile[aria-pressed='true']")).toContain('border-left-color: var(--fw-dept-solid, var(--fw-dept-fg));')
+    expect(rule('.fw-oc-tile-ic')).toContain('color: var(--fw-dept-icon, var(--fw-dept-fg));')
+    expect(rule('.fw-oc-head-ic')).toContain('color: var(--fw-dept-solid, var(--fw-dept-fg));')
+    expect(rule('.fw-oc-row')).toContain('border-left: 4px solid var(--fw-dept-solid, var(--fw-dept-fg));')
+    // the solid step comes from lib/dept-solid (tokens, light + dark), loaded by the part
+    expect(read('../../../lib/orders-sheet/view/OfficeCards.tsx')).toContain("import '../../dept-solid/dept-solid.css'")
+  })
+})
