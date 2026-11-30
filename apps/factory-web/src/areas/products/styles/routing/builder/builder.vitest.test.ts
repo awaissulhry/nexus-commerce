@@ -323,7 +323,7 @@ describe('the window draws its model', () => {
     onTemplateName: () => undefined, onSaveTemplate: () => undefined, onTemplateOpen: () => undefined, onSave: () => undefined, onClose: () => undefined,
   }
 
-  it('departments with +, the route with minutes and its buttons, the key hints in ONE ⓘ; in both languages with no key left', () => {
+  it('departments with +, the route with minutes and its buttons; in both languages with no key left', () => {
     for (const locale of LOCALES) {
       const html = render(createElement(RouteBuilderBody, { model: view(leather()), actions }), locale)
       expect(textOf(html)).not.toMatch(/\b(builder|rule|routes|held)\.[a-zA-Z]/)
@@ -377,6 +377,41 @@ describe('the window draws its model', () => {
     expect(one).not.toContain('lucide-arrow-down')
     expect(one.match(/aria-label="Take step 1, /g)?.length).toBe(1)
     expect(readFileSync(join(HERE, 'view/RouteBuilder.tsx'), 'utf8')).toContain('renderTrailing={(key, index) => {')
+  })
+
+  // owr-s4-14c (look round 2 SP-10; prototype prod.js:316-321): was "the key hints in ONE ⓘ" and a "Find a product to copy from" field
+  // beside the select. The design draws neither.
+  it('owr-s4-14c (SP-10): no ⓘ after "n minutes for one piece"; "Start from a copy" is ONE field (the DS Combobox) with the search typed into it', () => {
+    const source = readFileSync(join(HERE, 'view/RouteBuilder.tsx'), 'utf8')
+    expect(source).not.toContain('DetailPopover')
+    expect(source).not.toContain('builder.keys')
+    expect(source).not.toContain("t('builder.copy.find')")
+    const products = [{ value: 'prod:style-1', name: 'DEMO-JKT-02 · Demo jacket', steps: 6 }]
+    const templates = [{ value: 'tpl:t-1', name: 'Molded, checked twice', steps: 4 }]
+    const html = render(createElement(RouteBuilderBody, { model: view(leather(), { copy: { state: 'ready', templates, products, query: '' } }), actions }))
+    const text = textOf(html)
+    expect(text).not.toContain('Keys of the route builder')
+    expect(text).not.toContain('Find a product to copy from')
+    expect(html).not.toContain('type="search"')
+    // ONE field: the Combobox's input, its words "Choose a route to copy…", the room's width (builder.css)
+    expect(html.match(/class="nds-combo-in"/g)?.length).toBe(1)
+    expect(html).toContain('placeholder="Choose a route to copy…"')
+    expect(source).toContain('onInput={(event) => actions.onQuery((event.target as HTMLInputElement).value ?? \'\')}')
+    // the choices: the ready-made routes first, each saying its group (a Combobox has no group heads)
+    expect(source).toContain("t('builder.copy.inGroup', { group: t('builder.copy.templates')")
+    for (const locale of LOCALES) for (const key of ['builder.copy.inGroup', 'builder.copy.none']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
+    for (const locale of LOCALES) for (const key of ['builder.keysLabel', 'builder.copy.find']) expect(has(locale, key), `${locale} ${key} is gone`).toBe(false)
+    const css = readFileSync(join(HERE, 'builder.css'), 'utf8')
+    expect(css).toContain('.fw-rb-copyone .nds-combo {\n  display: flex;\n  width: 100%;')
+  })
+
+  it('owr-s4-14c (SP-10, prototype phone): a narrow room keeps the step\'s name whole and puts its ↑ ↓ × on a second line', () => {
+    const css = readFileSync(join(HERE, 'builder.css'), 'utf8')
+    const narrow = css.slice(css.indexOf('@container fwroom (max-width: 719px)'))
+    expect(narrow).toContain('.fw-rb-drop .nds-ordered-list-item {\n    flex-wrap: wrap;')
+    expect(narrow).toContain('.fw-rb-drop .nds-ordered-list-content {\n    flex: 1 1 calc(100% - 2.5rem);')
+    expect(narrow).toContain('.fw-rb-drop .nds-ordered-list-content + * {\n    margin-inline-start: auto;')
+    expect(narrow).toContain('.fw-rb-step .fw-rb-name {\n    overflow: visible;\n    white-space: normal;')
   })
 
   it('a line with no reason: the reason field, and the reason\'s words among what holds Save', () => {

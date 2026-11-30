@@ -2,7 +2,7 @@
 
 import { useId, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, Info, MoreHorizontal, Plus, RotateCcw, Route, X } from 'lucide-react'
-import { Banner, DetailPopover, Disclosure, Field } from '@nexus/ui/components'
+import { Banner, Combobox, Disclosure, Field } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Select, Tag, ToolbarButton } from '@nexus/ui/primitives'
 import { OrderedList, Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
@@ -29,6 +29,11 @@ import '../builder.css'
  * department not on the floor says "new", "Save the route" carries its check, and "Save as ready-made" is solid — a press that cannot
  * save says why under it (the design's sayBad), only a running save holds it. The step row's own grip and arrows are the DS list's
  * (packages/ui OrderedList).
+ * owr-s4-14c (look round 2 SP-10, prototype prod.js:316-321 routeBuilder): no ⓘ after "n minutes for one piece" (the design draws the
+ * total alone; the two hint lines under the heads say how to add and move); "Start from a copy" is ONE field the room's width (the
+ * design's select, prod.js:321) — the DS Combobox: the ready-made routes and the routes of products, the product search typed INTO it
+ * (the typing still asks the server, a quarter second after the last key); on a phone a step keeps its name whole and its ↑ ↓ × go to a
+ * second line (builder.css).
  */
 
 /** A department dragged from the list carries its id under this type (a drop on the route adds it there). */
@@ -158,6 +163,12 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
   }
 
   const stepName = (step: StepRow) => (step.dept ? step.dept.shortName : t('routes.noDepartment'))
+  // owr-s4-14c (SP-10; prototype prod.js:321 the select's two groups): the ready-made routes first, then the routes of products; a
+  // Combobox has no group heads, so each choice says its group.
+  const copyChoices = [
+    ...model.copy.templates.map((option) => ({ value: option.value, label: t('builder.copy.inGroup', { group: t('builder.copy.templates'), option: t('builder.copy.option', { name: option.name, count: option.steps }) }) })),
+    ...model.copy.products.map((option) => ({ value: option.value, label: t('builder.copy.inGroup', { group: t('builder.copy.products'), option: t('builder.copy.option', { name: option.name, count: option.steps }) }) })),
+  ]
 
   return (
     <div className="fw-rb">
@@ -212,15 +223,8 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
           </h3>
           <span className="fw-rb-count">{model.steps.length}</span>
           <span className="fw-rb-grow" />
+          {/* owr-s4-14c (SP-10; prototype prod.js:316): the total alone — no ⓘ after it */}
           <span className="fw-rb-total">{model.total === null ? t('routes.noMinutes') : t('builder.total', { minutes: minutesWords(model.total, locale) })}</span>
-          <DetailPopover trigger={<Info size={16} aria-hidden />} triggerLabel={t('builder.keysLabel')} triggerClassName="nds-btn icon" label={t('builder.keysLabel')} hoverDelay={0}>
-            <ul className="fw-rb-keys">
-              <li>{t('builder.keys.add')}</li>
-              <li>{t('builder.keys.move')}</li>
-              {manageSwitch ? <li>{t('builder.keys.order')}</li> : null}
-              <li>{t('builder.keys.save')}</li>
-            </ul>
-          </DetailPopover>
         </div>
         <p className="fw-rb-hint">{t('builder.routeHint')}</p>
         <div className="fw-rb-drop" onDragOver={overRoute} onDrop={dropOnRoute} onKeyDown={moveByKeys}>
@@ -288,30 +292,24 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
 
       {/* ---- under them: a copy, the route's name or the line's reason, ready-made routes ---- */}
       <div className="fw-rb-more">
-        <Field label={t('builder.copy.label')} htmlFor={copyId} hint={model.copy.state === 'failed' ? t('builder.copy.failed') : model.copy.state === 'reading' ? t('builder.copy.reading') : undefined}>
-          <span className="fw-rb-copy">
-            <Select id={copyId} value="" onChange={(event) => event.target.value && actions.onCopy(event.target.value)}>
-              <option value="">{t('builder.copy.choose')}</option>
-              {model.copy.templates.length > 0 && (
-                <optgroup label={t('builder.copy.templates')}>
-                  {model.copy.templates.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {t('builder.copy.option', { name: option.name, count: option.steps })}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {model.copy.products.length > 0 && (
-                <optgroup label={t('builder.copy.products')}>
-                  {model.copy.products.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {t('builder.copy.option', { name: option.name, count: option.steps })}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </Select>
-            <Input type="search" value={model.copy.query} placeholder={t('builder.copy.find')} aria-label={t('builder.copy.find')} onChange={(event) => actions.onQuery(event.target.value)} />
+        {/* owr-s4-14c (SP-10; prototype prod.js:321): ONE field the room's width — the product search is typed INTO it. The DS Combobox
+            filters what is read; the typing also reaches the server (onInput bubbles from its input), so a product past the first 50 is
+            found too. A pick copies the route and empties the search. */}
+        <Field label={<span id={copyId}>{t('builder.copy.label')}</span>} hint={model.copy.state === 'failed' ? t('builder.copy.failed') : model.copy.state === 'reading' ? t('builder.copy.reading') : undefined}>
+          <span className="fw-rb-copyone" onInput={(event) => actions.onQuery((event.target as HTMLInputElement).value ?? '')}>
+            <Combobox
+              className="fw-rb-combo"
+              labelledBy={copyId}
+              value=""
+              placeholder={t('builder.copy.choose')}
+              labels={{ noMatches: t('builder.copy.none') }}
+              options={copyChoices}
+              onChange={(value) => {
+                if (!value) return
+                actions.onCopy(value)
+                actions.onQuery('')
+              }}
+            />
           </span>
         </Field>
 
