@@ -10,6 +10,8 @@ import { refuse } from '../../people/employees/access'
 import { officeContextOf } from '../../sales/orders/access'
 import { companyOf, openOrdersOf, readsAt, roleWordsFor, rulesOfCompany, structureRows, structuresByIds, structuresWhere, type FitsNow, type StructureRecord } from './facts'
 import { replanInCommand } from './replan'
+// owr-s3-4 step 4 (R6 B6): the structure's own route ("1 · The route").
+import { structureRoutes, type StructureRoute, type StructureRouteKind } from './route'
 
 /**
  * Order structures (owb-ss6 step 6.2; build/briefs/owb-ss6.md § Shape; design § 5zj C planModal): a named way to handle an order —
@@ -36,6 +38,72 @@ const NOT_KEEPER = 'You may read the order structures but not change them: the p
 
 /** A blank note is none. */
 const noteOf = (note: string | null | undefined): string | null => (note === undefined || note === null || note.trim() === '' ? null : note.trim())
+
+// ---- owr-s3-4 step 4 (R6 B6; design rules.js "1 · The route"): where a structure's steps come from -------------------------------
+
+/** "1 · The route" as the body says it: As the product says · a ready-made route · Its own route (Build the route…). */
+export type StructureRouteInput =
+  | { readonly kind: 'PRODUCT' }
+  | { readonly kind: 'TEMPLATE'; readonly templateId: string }
+  | { readonly kind: 'OWN'; readonly steps: readonly { readonly departmentId: string; readonly minutes?: string | null | undefined }[] }
+
+/** The words of a route refusal (409 with `refusal/<CODE>`). */
+const ROUTE_WORDS = Object.freeze({
+  ROUTE_TEMPLATE: 'Pick an open ready-made route of this company or of the whole factory.',
+  ROUTE_DEPARTMENT: 'Each step names an open department of this company or of the whole factory.',
+  ROUTE_EMPTY: 'Its own route has one step at least: add a department, or choose "As the product says".',
+})
+
+/** A structure's route as the rows show it (none read: "As the product says"). */
+const routeView = (route: StructureRoute | undefined) => ({
+  kind: (route?.kind ?? 'PRODUCT') as StructureRouteKind,
+  templateId: route?.templateId ?? null,
+  templateName: route?.templateName ?? null,
+  templateClosed: route?.templateClosed ?? false,
+  steps: (route?.steps ?? []).map((step) => ({ seq: step.seq, departmentId: step.departmentId, minutes: step.minutes })),
+})
+
+/** The audit's words of a route: its kind, its ready-made route, its steps (department and minutes). */
+const auditedRoute = (route: StructureRoute | StructureRouteInput | undefined) =>
+  route === undefined
+    ? { kind: 'PRODUCT' }
+    : 'templateName' in route
+      ? { kind: route.kind, templateId: route.templateId, steps: route.kind === 'OWN' ? route.steps.map((step) => ({ departmentId: step.departmentId, minutes: step.minutes })) : [] }
+      : { kind: route.kind, templateId: route.kind === 'TEMPLATE' ? route.templateId : null, steps: route.kind === 'OWN' ? route.steps.map((step) => ({ departmentId: step.departmentId, minutes: step.minutes ?? null })) : [] }
+
+/**
+ * Inside the structure's command: its route as the body says it. The steps are rewritten with the route (removed, then the new
+ * ones written in order, 1, 2, 3…); a ready-made route is an OPEN one of the structure's company or of the whole factory; each own
+ * step an OPEN department of the company or of the whole factory (the guards OrderStructure_route_check, OrderStructureStep_check
+ * say it too). The lines that kept the structure at their print keep their snapshot (./keep.ts): nothing printed moves.
+ */
+async function writeRoute(tx: CommandTx, structure: { readonly id: string; readonly companyId: string }, route: StructureRouteInput, actorId: string, now: Date): Promise<void> {
+  if (route.kind === 'TEMPLATE') {
+    const template = await tx.routeTemplate.findUnique({ where: { id: route.templateId }, select: { companyId: true, status: true } })
+    if (!template || template.status !== 'OPEN' || (template.companyId !== null && template.companyId !== structure.companyId)) refuse('ROUTE_TEMPLATE', ROUTE_WORDS.ROUTE_TEMPLATE, 'route/templateId')
+  }
+  if (route.kind === 'OWN') {
+    if (route.steps.length === 0) refuse('ROUTE_EMPTY', ROUTE_WORDS.ROUTE_EMPTY, 'route/steps')
+    const wanted = [...new Set(route.steps.map((step) => step.departmentId))]
+    const open = await tx.department.findMany({ where: { id: { in: wanted }, status: 'ACTIVE', OR: [{ companyId: null }, { companyId: structure.companyId }] }, select: { id: true } })
+    if (open.length !== wanted.length) refuse('ROUTE_DEPARTMENT', ROUTE_WORDS.ROUTE_DEPARTMENT, 'route/steps')
+  }
+  await tx.orderStructureStep.deleteMany({ where: { structureId: structure.id } })
+  await tx.orderStructure.update({ where: { id: structure.id }, data: { routeKind: route.kind, routeTemplateId: route.kind === 'TEMPLATE' ? route.templateId : null, updatedAt: now }, select: { id: true } })
+  if (route.kind === 'OWN') {
+    await tx.orderStructureStep.createMany({
+      data: route.steps.map((step, index) => ({ id: newId(), companyId: structure.companyId, structureId: structure.id, seq: index + 1, departmentId: step.departmentId, minutes: step.minutes ?? null, createdAt: now, updatedAt: now, createdById: actorId })),
+    })
+  }
+}
+
+/** The rows with their route ("1 · The route"). */
+async function rowsWithRoutes(client: Parameters<typeof structureRows>[0], structures: readonly StructureRecord[]) {
+  const rows = await structureRows(client, structures)
+  const routes = await structureRoutes(client, structures.map((structure) => structure.id))
+  return rows.map((row) => ({ ...row, route: routeView(routes.get(row.id)) }))
+}
+// ---- end owr-s3-4 ----------------------------------------------------------------------------------------------------------
 
 /** One structure the caller reads (else 404) and keeps (else 403). */
 async function keptStructure(caller: CommandCaller, context: OfficeContext, structureId: string): Promise<StructureRecord> {
@@ -71,7 +139,7 @@ async function checkStructure(tx: CommandTx, companyId: string, next: { readonly
 /** The row of one structure, read in the command's transaction. */
 async function rowOf(tx: CommandTx, structureId: string) {
   const structure = (await structuresByIds(tx, [structureId])).get(structureId)!
-  return (await structureRows(tx, [structure]))[0]!
+  return (await rowsWithRoutes(tx, [structure]))[0]! // owr-s3-4: with its route
 }
 
 const audited = (structure: Pick<StructureRecord, 'name' | 'teamIds' | 'peopleUserIds' | 'note'>) => ({ name: structure.name, teamIds: [...structure.teamIds], peopleUserIds: [...structure.peopleUserIds], note: structure.note })
@@ -94,7 +162,7 @@ export async function listStructures(caller: CommandCaller) {
       for (const [structureId, entry] of open.byStructure) following.set(structureId, entry)
     }
     return {
-      structures: (await structureRows(client, ordered)).map((row) => ({ ...row, openOrders: following.get(row.id) ?? { count: 0, orders: [] } })),
+      structures: (await rowsWithRoutes(client, ordered)).map((row) => ({ ...row, openOrders: following.get(row.id) ?? { count: 0, orders: [] } })), // owr-s3-4: with its route
       may: { manage: context.companyId ? can(actor, PRODUCTION_STRUCTURES_MANAGE, { companyId: context.companyId }) : holds(actor, PRODUCTION_STRUCTURES_MANAGE) },
     }
   })
@@ -120,7 +188,7 @@ export async function structurePeople(caller: CommandCaller) {
 }
 
 /** POST /production/order-structures. */
-export async function createStructure(caller: CommandCaller, body: { readonly name: string; readonly teamIds: readonly string[]; readonly peopleUserIds: readonly string[]; readonly note?: string | undefined }, idempotencyKey?: string) {
+export async function createStructure(caller: CommandCaller, body: { readonly name: string; readonly teamIds: readonly string[]; readonly peopleUserIds: readonly string[]; readonly note?: string | undefined; /* owr-s3-4 */ readonly route?: StructureRouteInput | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const teamIds = [...new Set(body.teamIds)]
   const peopleUserIds = [...new Set(body.peopleUserIds)]
@@ -137,7 +205,9 @@ export async function createStructure(caller: CommandCaller, body: { readonly na
     await checkStructure(tx, companyId, next, null)
     const id = newId()
     await tx.orderStructure.create({ data: { id, companyId, name: next.name, teamIds, peopleUserIds, note: next.note, createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
-    tools.audit({ action: 'production.createOrderStructure', recordType: RECORD, recordId: id, companyId, after: audited(next) })
+    // owr-s3-4 (B6): born "As the product says" (the column's default); another route as the body says.
+    if (body.route && body.route.kind !== 'PRODUCT') await writeRoute(tx, { id, companyId }, body.route, context.actorId, now)
+    tools.audit({ action: 'production.createOrderStructure', recordType: RECORD, recordId: id, companyId, after: { ...audited(next), route: auditedRoute(body.route) } })
     return rowOf(tx, id)
   })
 }
@@ -146,7 +216,7 @@ export async function createStructure(caller: CommandCaller, body: { readonly na
 export async function updateStructure(
   caller: CommandCaller,
   structureId: string,
-  body: { readonly version: number; readonly name?: string | undefined; readonly teamIds?: readonly string[] | undefined; readonly peopleUserIds?: readonly string[] | undefined; readonly note?: string | null | undefined },
+  body: { readonly version: number; readonly name?: string | undefined; readonly teamIds?: readonly string[] | undefined; readonly peopleUserIds?: readonly string[] | undefined; readonly note?: string | null | undefined; /* owr-s3-4 */ readonly route?: StructureRouteInput | undefined },
   idempotencyKey?: string,
 ) {
   const context = officeContextOf(caller)
@@ -164,7 +234,17 @@ export async function updateStructure(
     }
     await checkStructure(tx, before.companyId, next, before)
     await tx.orderStructure.update({ where: { id: structureId }, data: { name: next.name, teamIds: next.teamIds, peopleUserIds: next.peopleUserIds, note: next.note, updatedAt: now }, select: { id: true } })
-    tools.audit({ action: 'production.updateOrderStructure', recordType: RECORD, recordId: structureId, companyId: before.companyId, before: audited(before), after: audited(next) })
+    // owr-s3-4 (B6): "1 · The route" — written with its steps when the body names it.
+    const routeBefore = body.route ? (await structureRoutes(tx, [structureId])).get(structureId) : undefined
+    if (body.route) await writeRoute(tx, { id: structureId, companyId: before.companyId }, body.route, context.actorId, now)
+    tools.audit({
+      action: 'production.updateOrderStructure',
+      recordType: RECORD,
+      recordId: structureId,
+      companyId: before.companyId,
+      before: { ...audited(before), ...(body.route ? { route: auditedRoute(routeBefore) } : {}) },
+      after: { ...audited(next), ...(body.route ? { route: auditedRoute(body.route) } : {}) },
+    })
     await replanInCommand(tools, { companyId: before.companyId }, context.actorId, 'production.updateOrderStructure')
     return rowOf(tx, structureId)
   })
