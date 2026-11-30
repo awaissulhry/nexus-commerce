@@ -94,7 +94,8 @@ export interface OfficeDraftModel {
   done: ConfirmAnswer['made'] | null
   mayStyles: boolean
   mayConfirm: boolean
-  /** owb-of-wf3 (the design's canEditOrder): a SENT order this reader may add a line to (orders.manage over it: the server's right). */
+  /** owb-of-wf3 (the design's canEditOrder): a SENT order this reader may add a line to (orders.manage over it: the server's right);
+   * owb-of-wf5: and whose lines it changes and takes out. */
   sentAdds?: boolean
   /** owb-of5: the band of a Draft or Sent order (owb-of1's read; null: not read, or before of1 — the band reads the draft itself). */
   band?: RequestBand | null
@@ -192,7 +193,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         uploads: model.uploads,
         keys: [{ keys: ['⌘', '↵'], words: t('cf.go') }],
         customer: model.customer?.name ?? null,
-        sentAdds: model.sentAdds === true, // owb-of-wf3: its Lines tab offers "Add a line"
+        sentAdds: model.sentAdds === true, // owb-of-wf3: its Lines tab offers "Add a line"; owb-of-wf5: and changes and takes out its lines
       }}
       actions={{
         onHeader: actions?.onHeader,

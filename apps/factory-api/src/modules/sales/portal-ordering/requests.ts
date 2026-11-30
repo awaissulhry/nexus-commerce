@@ -74,6 +74,7 @@ import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, cu
 import { ownPriceView, type OwnPriced } from './people'
 // owb- po1.2 (order workflow, "Take it back"): the base's audit action (order-log faces) and the customer's words.
 import { SENT_LINE_ADDED_ACTION, TAKE_BACK_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf3: + the office's line on a SENT order
+import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_REMOVED_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf5
 import { takeBackCodeOf, takeBackProblem, TAKE_BACK_WORDS, type TakeBackRefusal } from '@nexus/factory-domain/sales/portal-ordering/take-back'
 // owb- po1.3 (order workflow): copy a line, take it out (soft), put it back; a line's material (settle 4: its choices or colourway).
 import { LINE_MOVE_WORDS, materialOf, removedLineWords } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
@@ -655,7 +656,11 @@ export async function createDraft(writer: DraftWriter, body: HeaderBody & { read
 
 /** The draft of the party, for a change by the writer: DRAFT, or 409 in words. */
 export async function ownDraft(writer: DraftWriter, requestId: string): Promise<RequestRow> {
-  const row = await ownRequest(writer, requestId)
+  return draftOnly(writer, await ownRequest(writer, requestId))
+}
+
+/** owb-of-wf5: ownDraft's rule on a request already read. */
+function draftOnly(writer: DraftWriter, row: RequestRow): RequestRow {
   if (row.status !== 'DRAFT') {
     // od-s s.2: after Send the customer reads only; the office types a late detail in the Confirm window or on the order.
     if (writer.door === 'office') throw new InvalidStateError(row.status === 'SENT' ? OFFICE_DRAFT_WORDS.SENT.en : 'This request is no longer a draft.')
@@ -663,6 +668,42 @@ export async function ownDraft(writer: DraftWriter, requestId: string): Promise<
   }
   return row
 }
+
+// ---- owb-of-wf5 (walk fix; the Owner 2026-11-30 "Follow the design") ------------------------------------------------------------
+/**
+ * The request a change of its lines (or of its subject and wanted day) goes to: a DRAFT, for either door (ownDraft's words otherwise);
+ * or a SENT request for the OFFICE — prototype core.js:496 canEditOrder (the office: draft, sent, confirmed), sheet.js `can` (subject,
+ * wanted, product, material, sizes, pieces), rec.js mayOut / oplus.js lineRemove (take-out on draft · sent). The route checked the
+ * confirmed order's right first (writer.ts officeAddLineWriter, as "+"); the customer's portal keeps a sent request as it is (it
+ * withdraws it or asks: ownDraft's words).
+ */
+async function editableRequest(writer: DraftWriter, requestId: string): Promise<RequestRow> {
+  const row = await ownRequest(writer, requestId)
+  return writer.door === 'office' && row.status === 'SENT' ? row : draftOnly(writer, row)
+}
+
+/**
+ * A change of a request's lines: a DRAFT's through onDraft (its "saved by", as ever); a SENT request's as ONE command at the version
+ * read (as addSentLine) — the request still SENT inside it (confirmed, refused, withdrawn or taken back meanwhile: 409 in words), only
+ * its version moves (no "saved by": the database keeps a sent request as it was), the audit row under the SENT action (`names.sent`:
+ * faces.ts says who reads it), its live pages told (ids only, the party routes it). A stale version names who saved it (409).
+ */
+async function onEdit<Result>(writer: DraftWriter, names: { readonly draft: `${string}.${string}`; readonly sent: `${string}.${string}` }, row: RequestRow, version: number, input: unknown, idempotencyKey: string | undefined, work: (tools: CommandTools) => Promise<Result>) {
+  if (row.status !== 'SENT') return onDraft(writer, names.draft, row, version, input, idempotencyKey, work)
+  if (writer.door !== 'office') throw new InvalidStateError(OFFICE_DRAFT_WORDS.SENT.en) // editableRequest let only the office through
+  try {
+    return await commandOn(writer.app, writer.request, { name: names.sent, idempotencyKey, input, record: { type: 'PortalOrderRequest', id: row.id, expectedVersion: version } }, async (tools) => {
+      const current = await readRequest(tools.tx, row.id)
+      if (current?.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.NOT_SENT.en)
+      const result = await work(tools)
+      draftChanged(tools, row)
+      return result
+    })
+  } catch (error) {
+    throw error instanceof StaleVersionError ? await staleDraftError(writer, row.id) : error
+  }
+}
+// ---- end owb-of-wf5
 
 /**
  * A change of the draft in the partner scope: its version checked and moved (command's record guard), then the work.
@@ -709,8 +750,9 @@ export function draftChanged(tools: Pick<CommandTools, 'emit'>, row: Pick<Reques
 // ---- end B-CP-071
 
 export async function changeHeader(writer: DraftWriter, requestId: string, body: HeaderBody & { readonly version: number }, idempotencyKey?: string) {
-  const row = await ownDraft(writer, requestId)
+  const row = await editableRequest(writer, requestId) // owb-of-wf5: a SENT request for the office too
   const { version, ...header } = body
+  if (row.status === 'SENT') return changeSentHeader(writer, row, version, header, idempotencyKey) // owb-of-wf5
   const issues = await headerIssues(writer, header, today(writer.app))
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   await onDraft(writer, 'portalOrdering.changeDraft', row, version, { requestId, ...body }, idempotencyKey, async (tools) => {
@@ -720,6 +762,28 @@ export async function changeHeader(writer: DraftWriter, requestId: string, body:
     return null
   })
   return requestView(writer, (await ownRequest(writer, requestId))!)
+}
+
+/**
+ * owb-of-wf5: the office changes a SENT request's subject or wanted day — the design's two head cells (prototype sheet.js `can`: `what`
+ * and `wanted`; core.js sheetSetOrder). Anything else of the head is the Confirm window's (400 in words); the header's own checks (the
+ * date from today, the subject's length). ONE command (onEdit), no "saved by"; the audit row is SENT_HEADER_CHANGED_ACTION — office only
+ * (the design's "Subject" and "Wanted date" rows are not the customer's log), and the customer reads the new subject and day on its
+ * order itself. The database lets the office change these two columns of a sent request and nothing else (…_owb_wf5_sent_edit_guards).
+ */
+async function changeSentHeader(writer: DraftWriter, row: RequestRow, version: number, header: HeaderBody, idempotencyKey?: string) {
+  const others = (Object.keys(header) as (keyof HeaderBody)[]).filter((key) => header[key] !== undefined && key !== 'subject' && key !== 'requestedDate')
+  if (others.length > 0) throw new ValidationError(OFFICE_DRAFT_WORDS.SENT_HEADER.en, others.map((key) => ({ path: `body/${key}`, message: OFFICE_DRAFT_WORDS.SENT_HEADER.en })))
+  const asked: HeaderBody = { ...(header.subject !== undefined ? { subject: header.subject } : {}), ...(header.requestedDate !== undefined ? { requestedDate: header.requestedDate } : {}) }
+  const issues = await headerIssues(writer, asked, today(writer.app))
+  if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
+  await onEdit(writer, { draft: 'portalOrdering.changeDraft', sent: SENT_HEADER_CHANGED_ACTION }, row, version, { requestId: row.id, ...asked, version }, idempotencyKey, async (tools) => {
+    const data = headerData(asked)
+    if (Object.keys(data).length > 0) await tools.tx.portalOrderRequest.update({ where: { id: row.id }, data, select: { id: true } })
+    tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { subject: row.subject, requestedDate: dayText(row.requestedDate) }, after: { ...(data.subject !== undefined ? { subject: data.subject } : {}), ...(asked.requestedDate !== undefined ? { requestedDate: asked.requestedDate } : {}), afterSend: true } })
+    return null
+  })
+  return requestView(writer, (await ownRequest(writer, row.id))!)
 }
 
 // ---- lines -------------------------------------------------------------------------------------------------------------
@@ -863,7 +927,10 @@ export async function changeLine(
   } & OwnPriced /* B-CP-076 */,
   idempotencyKey?: string,
 ) {
-  const row = await ownDraft(writer, requestId)
+  // owb-of-wf5: a SENT request for the office too (the design's cells of a sent order: product, colour, sizes, note, choices) — never a
+  // price there: the price it was shown stays as it was (our price is typed on the Prices sheet: owb-of-wf4).
+  const row = await editableRequest(writer, requestId)
+  const sent = row.status === 'SENT'
   const line = await writer.scoped((client) => ownCatalogueLine(client, row, lineId)) // B-CP-005: a catalogue line
   checkChoices(body.choices, 'body/choices') // od-s s.4
   if (body.sizing === 'MADE_TO_MEASURE') return catalogueToCustomSize(writer, row, line, body, idempotencyKey) // od-s s.4
@@ -885,12 +952,12 @@ export async function changeLine(
   }
   // owr-s4-1: a new colour takes the ONE price of the line (its leather, the pieces of its key over the request).
   let price = priceOrNull(line.unitPriceShown) // od-s s.2 (W4)
-  if (colourChanged) {
+  if (colourChanged && !sent) { // owb-of-wf5: a sent line keeps the price it was shown
     const all = catalogueLines(await writer.scoped((client) => readLines(client, [row.id]))).map((entry) => (entry.id === line.id ? { ...entry, styleId: next.styleId, colourwayId: next.colourwayId, sizes: next.sizes } : entry))
     const ofLine = writer.stampsPrices ? (await writer.inTenant((db) => requestLinePricesOf(db, row, today(writer.app), catalogue.chain.levels, all))).get(line.id) : undefined
     price = writer.stampsPrices ? (factsOfLine(catalogue, next.styleId, next.colourwayId, ofLine)?.priceNow ?? null) : null
   }
-  await onDraft(writer, 'portalOrdering.changeLine', row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
+  await onEdit(writer, { draft: 'portalOrdering.changeLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
     const { tx, now } = tools
     const current = await ownLine(tx, row, lineId)
     if (body.sizes !== undefined) {
@@ -902,7 +969,8 @@ export async function changeLine(
     const sizing = body.sizing !== undefined ? { sizing: body.sizing } : {} // od-s s.4: STANDARD, or null (not decided yet)
     // owr-s2-2 P13: a new product — the line names it, and it is no longer a copy of a past order line.
     const product = productChanged ? { styleId: next.styleId, sourceOrderLineId: null } : {}
-    await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { colourwayId: next.colourwayId, note: blankToNull(next.note), unitPriceShown: price, ...product, ...own, ...sizing, version: { increment: 1 } }, select: { id: true } })
+    const shown = sent ? {} : { unitPriceShown: price } // owb-of-wf5: never on a sent line (the database refuses it too)
+    await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { colourwayId: next.colourwayId, note: blankToNull(next.note), ...shown, ...product, ...own, ...sizing, version: { increment: 1 } }, select: { id: true } })
     await writeChoices(tx, lineId, body.choices) // od-s s.4
     tools.audit({
       recordType: 'PortalOrderRequest',
@@ -927,15 +995,18 @@ export const NEW_PRODUCT_NEEDS_COLOUR = 'Pick the colour of the new product: a c
 async function catalogueToCustomSize(writer: DraftWriter, row: RequestRow, line: CatalogueLineRow, body: { readonly version: number; readonly note?: string | null | undefined; readonly choices?: readonly DraftChoice[] | null | undefined } & OwnPriced, idempotencyKey?: string) {
   const mtm = await writer.inTenant((db) => madeToMeasureOf(db, row.companyId, row.partyId))
   if (!mtm.open) throw mtmClosed(writer)
-  await onDraft(writer, 'portalOrdering.changeLine', row, body.version, { requestId: row.id, lineId: line.id, ...body }, idempotencyKey, async (tools) => {
+  // owb-of-wf5: on a SENT request too (the office); the price it was shown stays there (never a price on a sent line).
+  const sent = row.status === 'SENT'
+  await onEdit(writer, { draft: 'portalOrdering.changeLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId: row.id, lineId: line.id, ...body }, idempotencyKey, async (tools) => {
     const { tx } = tools
     const current = await ownLine(tx, row, line.id)
     await tx.portalOrderRequestSize.deleteMany({ where: { lineId: line.id } })
     const own = body.brandUnitPrice !== undefined ? { brandUnitPrice: body.brandUnitPrice } : {}
     const note = body.note === undefined ? {} : { note: blankToNull(body.note) }
-    await tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { kind: 'MADE_TO_MEASURE', sizing: 'MADE_TO_MEASURE', byPerson: true, quantity: null, unitPriceShown: null, ...note, ...own, version: { increment: 1 } }, select: { id: true } })
+    const shown = sent ? {} : { unitPriceShown: null }
+    await tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { kind: 'MADE_TO_MEASURE', sizing: 'MADE_TO_MEASURE', byPerson: true, quantity: null, ...shown, ...note, ...own, version: { increment: 1 } }, select: { id: true } })
     await writeChoices(tx, line.id, body.choices)
-    tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, kind: current.kind, sizing: current.sizing, sizes: sizesOf(current), unitPriceShown: markMoney('price', priceOrNull(current.unitPriceShown)) }, after: { lineId: line.id, kind: 'MADE_TO_MEASURE', sizing: 'MADE_TO_MEASURE', sizes: [], unitPriceShown: markMoney('price', null) } })
+    tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, kind: current.kind, sizing: current.sizing, sizes: sizesOf(current), unitPriceShown: markMoney('price', priceOrNull(current.unitPriceShown)) }, after: { lineId: line.id, kind: 'MADE_TO_MEASURE', sizing: 'MADE_TO_MEASURE', sizes: [], unitPriceShown: markMoney('price', sent ? priceOrNull(current.unitPriceShown) : null) } })
     return null
   })
   return requestView(writer, (await ownRequest(writer, row.id))!)
@@ -944,13 +1015,16 @@ async function catalogueToCustomSize(writer: DraftWriter, row: RequestRow, line:
 /**
  * DELETE /portal/order-requests/:id/lines/:lineId?version= (and the office's twin) — owb- po1.3 "Take out": a soft remove. The line
  * gets `removedAt` and who took it out; its sizes, choices, people, files and own values STAY, so "Put it back" brings it back as it
- * was. From then on it counts nowhere (store.readLines). A draft's only (a sent order's lines are frozen: ownDraft); the audit action
- * stays `portalOrdering.removeLine` (the order log's "Taken out").
+ * was. From then on it counts nowhere (store.readLines). A draft's (the audit action stays `portalOrdering.removeLine`, the order
+ * log's "Taken out"); owb-of-wf5: and a SENT request's, by the office (SENT_LINE_REMOVED_ACTION, the customer's news).
  */
 export async function removeLine(writer: DraftWriter, requestId: string, lineId: string, version: number, idempotencyKey?: string) {
-  const row = await ownDraft(writer, requestId)
-  await onDraft(writer, 'portalOrdering.removeLine', row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
+  // owb-of-wf5 (prototype rec.js mayOut, oplus.js lineRemove: draft · sent; never the last line): a SENT request for the office too —
+  // never its last live line (409, the design's words); no "Put it back" there (the design has none: the log keeps what it was).
+  const row = await editableRequest(writer, requestId)
+  await onEdit(writer, { draft: 'portalOrdering.removeLine', sent: SENT_LINE_REMOVED_ACTION }, row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
     const line = await ownLine(tools.tx, row, lineId) // a live line (one already taken out is not found)
+    if (row.status === 'SENT' && (await tools.tx.portalOrderRequestLine.count({ where: { requestId: row.id, removedAt: null } })) < 2) throw new InvalidStateError(OFFICE_DRAFT_WORDS.SENT_LAST_LINE.en)
     await tools.tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { removedAt: tools.now, removedById: writer.userId, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId, seq: line.seq, kind: line.kind, styleId: line.styleId, colourwayId: line.colourwayId, sizes: sizesOf(line) }, after: { lineId, seq: line.seq, takenOut: true } })
     return null
@@ -1332,11 +1406,11 @@ export async function addCustomLine(writer: DraftWriter, requestId: string, body
  * with the confirmed order's right (writer.ts officeAddLineWriter: access.ts assertSees + orders.manage; the brand wall and the
  * designer scope of on-the-order.ts); the route refused the customer's own price (refuseOwnPrice, the money wall). The draft's own
  * checks of a new line (addCustomLine's: its kind, its choices, the customer's catalogue — a style of another customer is not one of
- * it — and made to measure, the line limit), and no size rows: the sizes of a sent order are typed in the Confirm window (the
- * database refuses them too, …_owb_wf3_sent_line_guards). ONE command at the version read, the request still SENT inside it (one
+ * it — and made to measure, the line limit); owb-of-wf5: its sizes too (was: none, "typed in the Confirm window" — the office types a
+ * sent line's sizes now, …_owb_wf5_sent_edit_guards). ONE command at the version read, the request still SENT inside it (one
  * confirmed, refused, withdrawn or taken back meanwhile: 409 in words); nothing else of the request moves but its version (no "saved
- * by": the database keeps a sent request as it was), and every line the customer sent stays as it was (the database: no line changed
- * or removed after Send, only the office's new one inserted). The line is the customer's at once: its order page, sheet and lines read
+ * by": the database keeps a sent request as it was); owb-of-wf5: the office changes or takes out a sent line through changeLine,
+ * changeCustomLine and removeLine (their SENT branches), never a price on it. The line is the customer's at once: its order page, sheet and lines read
  * the same request. The audit row is SENT_LINE_ADDED_ACTION — on the customer's ALLOW-list (order-log faces.ts), so its log reads
  * "Lines added" by "The factory", never a name.
  */
@@ -1344,7 +1418,6 @@ export async function addSentLine(writer: DraftWriter, row: RequestRow, body: Pa
   if (writer.door !== 'office' || row.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.SENT.en)
   const { brandUnitPrice: _own, ...asked } = body.line // the route refused it already (the customer types her own price)
   const line: CustomLineInput = { ...asked, kind: rowKindOf(asked.kind, asked.sizing) }
-  if ((line.sizes ?? []).length > 0) throw new ValidationError(OFFICE_DRAFT_WORDS.SENT_SIZES.en, [{ path: 'body/line/sizes', message: OFFICE_DRAFT_WORDS.SENT_SIZES.en }])
   checkChoices(line.choices, 'body/line/choices')
   const { catalogue, mtm } = await customFactsOf(writer, row, [line.styleId])
   if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed(writer)
@@ -1358,7 +1431,7 @@ export async function addSentLine(writer: DraftWriter, row: RequestRow, body: Pa
       if (existing.length >= ORDERING_LIMITS.lines) throw new ValidationError(`At most ${ORDERING_LIMITS.lines} lines per request.`, [{ path: 'body/line', message: `At most ${ORDERING_LIMITS.lines} lines per request.` }])
       const seq = await nextLineSeq(tools.tx, row.id)
       const id = await insertCustomLine(tools.tx, row, line, seq, writer.userId, tools.now)
-      tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, after: { added: id, seq, kind: line.kind, ...customLineData(line), choices: line.choices ?? null, afterSend: true } })
+      tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, after: { added: id, seq, kind: line.kind, ...customLineData(line), sizes: line.sizes ?? [] /* owb-of-wf5 */, choices: line.choices ?? null, afterSend: true } })
       draftChanged(tools, row) // the office's list and the customer's live page read it again (ids only, the party routes it)
       return null
     })
@@ -1377,7 +1450,7 @@ async function ownCustomLine(db: Reader, row: RequestRow, lineId: string): Promi
 }
 
 export async function changeCustomLine(writer: DraftWriter, requestId: string, lineId: string, body: CustomLineBody & OwnPriced /* B-CP-076 */ & { readonly version: number }, idempotencyKey?: string) {
-  const row = await ownDraft(writer, requestId)
+  const row = await editableRequest(writer, requestId) // owb-of-wf5: a SENT request for the office too (it writes no price either way)
   const line = await writer.scoped((client) => ownCustomLine(client, row, lineId))
   const keep = <T>(asked: T | undefined, now: T): T => (asked === undefined ? now : asked)
   // od-s s.4 (addendum R3): the Sizing cell changes the row's kind in this one update — custom size: made to measure (by person; its
@@ -1406,7 +1479,7 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
   const styleAsked = body.styleId !== undefined || body.colourwayId !== undefined
   const issues = checkCustomLine(next, catalogue, mtm, 'body').filter((issue) => (styleAsked || !/\/(styleId|colourwayId)$/.test(issue.path)) && (body.garmentType !== undefined || !issue.path.endsWith('/garmentType')))
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
-  await onDraft(writer, 'portalOrdering.changeCustomLine', row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
+  await onEdit(writer, { draft: 'portalOrdering.changeCustomLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
     const { tx, now } = tools
     const current = await ownCustomLine(tx, row, lineId)
     const people = await tx.portalOrderRequestPerson.count({ where: { lineId } })

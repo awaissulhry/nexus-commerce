@@ -68,6 +68,8 @@ const sheetRow = output({
   restricted: z.boolean(),
   customerOnHold: z.boolean(),
   pieces: z.number().int(),
+  /** editLines: DRAFT — the cells save in place (a draft; owb-of-wf5: a SENT request too, the office's); AMEND — a confirmed order's
+   * line sizes go to Review and save; null — read only. */
   may: output({ confirm: z.boolean(), deleteDraft: z.boolean(), editLines: z.enum(['DRAFT', 'AMEND']).nullable() }),
   lines: z.array(sheetLine),
   /**
