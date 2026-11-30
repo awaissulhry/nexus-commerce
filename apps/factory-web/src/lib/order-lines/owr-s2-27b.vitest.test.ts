@@ -100,8 +100,8 @@ describe('the office’s money on the order page (prototype rec.js linesTab: Uni
     expect(text).not.toContain('Your price')
     expect(text).not.toMatch(/\bPrice\b/)
     expect(text).not.toContain('agreed')
-    expect(text).toContain('45.00') // line 1's price; its line total 45.00 × 3 pieces
-    expect(text).toContain('135.00')
+    expect(text).toContain('€ 45') // line 1's price; its line total 45 × 3 pieces (the page's money words)
+    expect(text).toContain('€ 135')
     expect(text).toContain('no list price yet')
   })
   it('the word in English and Italian; the portal keeps "Factory price"', () => {
