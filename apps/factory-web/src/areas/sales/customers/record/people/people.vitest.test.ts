@@ -250,7 +250,7 @@ describe('the tab\'s model (tab.ts) and the windows mounted in place', () => {
     // F-CA-229 (W2.5): the e-mail tags (contactEmails, onPeople) went with People's two cards.
     expect(portal).toContain('export function usePortalAccess({ side, party, parts, enabled }: PortalAccessInput): { model: PortalAccessModel; actions: PortalAccessActions } {')
     expect(portal).toContain('const { model, actions } = usePortalAccess({ side, party, parts })')
-    expect(portal).toContain('<PortalAccessView parts={parts} model={model} actions={actions} />')
+    expect(portal).toContain('<PortalAccessView parts={parts} model={model} actions={actions} face={face} />') // owr-s2-10b (O9): the design's face
     expect(portal).not.toMatch(/contactEmails|onPeople/)
     expect(portal).toContain("const drawsRequests = (parts ?? PORTAL_PARTS).includes('requests')")
     expect(portal).toContain('if (!can.view || !on || !drawsRequests) return')
