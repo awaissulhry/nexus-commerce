@@ -55,3 +55,19 @@ body {
   padding: var(--nds-space-24) var(--nds-space-16);
   box-sizing: border-box;
 }
+
+/* owr-b-13 (13.1, look S4 K2): the success chip is GREEN, as the design draws it — "✓ agreed", Released, Done, Active (prototype
+   css/v2.css:663 `.pst.ok`, css/base.css:151 `.pill.ok`: `--pill-ok-bg` / `--pill-ok-fg` = #dcfce7 / #0b4b28 light, base.css:19, and
+   #173a2c / #6ee7a8 dark, base.css:40). The DS success pill is blue (packages/ui tokens.css:162-163 `--nds-pill-success-fg/bg` #094397 /
+   #d2e6fc, dark :550-551; primitives.css:233 `.nds-pill.success` reads them). The design's values ARE the DS's own success pair —
+   `--nds-success-soft` / `--nds-success-text` (tokens.css:104/:118 = #dcfce7 / #0b4b28; dark :530/:544 = #173a2c / #6ee7a8, the DS Tag's
+   success, primitives.css:352) — so the pill's two tokens point there (9.3:1 light, 8.1:1 dark: AAA).
+   WHERE: on the pill itself, not on the page — `--nds-pill-success-bg` is also the chat's own pale "mine" bubble (lib/record-thread/card/
+   card.css:70), which a page-wide re-point would turn green. The scope is the factory's frames — the office, the portal, the floor
+   (its design draws success green too, base.css:10; the floor kit's own pill already does, floor/floor.css:228-231) — and every window
+   or menu they open outside the frame, light AND dark: the values resolve on the pill, so a `.dark` window gives its dark pair. Weight
+   (0,2,0) as the DS rule's, and it sets only the two variables the DS rule reads. DS tokens only, no raw colour. packages/ui untouched. */
+:where(:root:has(.fw-office), :root:has(.fw-portal), :root:has(.nds-floor-frame)) .nds-pill.success {
+  --nds-pill-success-fg: var(--nds-success-text);
+  --nds-pill-success-bg: var(--nds-success-soft);
+}
