@@ -148,7 +148,7 @@ describe('owr-s2-4 step 1 (O7): the mockup viewer (prototype ui.js mockViewer)',
 describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design says them (prototype rec.js productionTab)', () => {
   const stitching = { no: 3, tone: 'pink' as const, icon: 'shirt', name: 'Stitching', shortName: 'Stitching', id: 'd3' }
   const cutting = { no: 2, tone: 'blue' as const, icon: 'scissors', name: 'Cutting', shortName: 'Cutting', id: 'd2' }
-  const basket = (id: string, dept: typeof stitching | null, done: number, worker: string | null = null) => ({ card: { bundleId: id, code: id, progress: { done, total: 6 }, worker: worker ? { name: worker } : null }, dept })
+  const basket = (id: string, dept: typeof stitching | typeof cutting | null, done: number, worker: string | null = null) => ({ card: { bundleId: id, code: id, progress: { done, total: 6 }, worker: worker ? { name: worker } : null }, dept })
   it('the sentence: before the yes "Not followed yet"; never on an order in production (M-3); no basket; every piece ready; the one furthest behind', () => {
     expect(nowSentenceOf({ status: 'PENDING_APPROVAL', baskets: null, next: null })).toEqual({ kind: 'before' })
     expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: null, next: null })).toEqual({ kind: 'none' })

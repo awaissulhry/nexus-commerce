@@ -1,7 +1,6 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { Tag } from '@nexus/ui/primitives'
 import { Avatar } from '../../../../../lib/record-thread/parts/Avatar'
 import { useFlowWords } from '../../record/flow-words'
 import type { RequestBand } from '../../record/band/api'
