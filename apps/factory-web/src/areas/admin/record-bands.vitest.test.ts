@@ -246,9 +246,9 @@ describe('owr-b-6a — each admin record: its parts and where the old band parts
   // owr-b-22b (B2: a flag only while true; the base lead): "Two-factor off" is the user's flag (yellow); two-factor on is the normal
   // state — no chip, the Profile facts say it.
   it('user: owr-b-22b — "Two-factor off" a yellow flag only while off; on: the pill alone, the Profile facts say "on"', () => {
-    const base = caseOf(personScreen, 'thread-closed') as { user: { status: string; mfaEnabled: boolean } }
-    expect(base.user.status).toBe('ACTIVE')
-    const as = (mfaEnabled: boolean): Screen => ({ ...personScreen, cases: [{ id: 'mfa', label: 'mfa', model: { ...base, user: { ...base.user, mfaEnabled } } }] }) as Screen
+    const base = caseOf(personScreen, 'thread-closed') as { kind: 'user'; model: { user: { status: string; mfaEnabled: boolean } } }
+    expect(base.model.user.status).toBe('ACTIVE')
+    const as = (mfaEnabled: boolean): Screen => ({ ...personScreen, cases: [{ id: 'mfa', label: 'mfa', model: { ...base, model: { ...base.model, user: { ...base.model.user, mfaEnabled } } } }] }) as unknown as Screen
     const off = chipsOf(bandOf(draw(as(false), 'mfa').html))
     expect(chipClassesOf(off)).toHaveLength(2)
     expect(off).toMatch(/class="nds-tag warning[^"]*fw-band-chip is-yellow/)

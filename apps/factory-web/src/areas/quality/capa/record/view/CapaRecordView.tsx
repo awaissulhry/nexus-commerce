@@ -126,7 +126,8 @@ function Body({ model, actions, thread, printThread }: { model: CapaRecordModel;
   // true and outlined in its own tone (band-chip.ts) — the due day once it is late (the list's danger "N days late", CapaListView.tsx
   // NextDueCell) and a High priority (the urgency, as the work order's rush). The type, the customer │ internal, the owner and the due day
   // left the band: the Problem tab's head facts say them (ProblemTab.tsx KeyValue: type added there; owner, due, priority, customer).
-  const late = dueSay(capa.dueOn, model.today, capa.status !== 'CLOSED' && capa.status !== 'CANCELLED')
+  // the list's own read (NextDueCell: the next due day — an action's or the CAPA's), so the band and the row say the same "N days late"
+  const late = dueSay(capa.nextDue, model.today, capa.status !== 'CLOSED' && capa.status !== 'CANCELLED')
   const meta = (
     <>
       {late?.key === 'due.late' && (

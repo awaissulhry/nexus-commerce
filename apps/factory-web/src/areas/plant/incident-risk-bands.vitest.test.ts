@@ -231,6 +231,7 @@ describe('owr-b-22b — the band diet (brief owr-b-22 B1–B6): ONE pill + at mo
   })
 
   it('risk: the pill + a version waiting + the next review only once overdue; the site and the next review in the facts under the tabs', () => {
+    const VERSIONS = riskOf('versions')
     const html = page(createElement(RiskRecordView, { model: VERSIONS })).html
     expect(flagsOf(html)).toBe(2) // the version in force + the version waiting
     const value = (VERSIONS.record as { value: { assessment: { site: { name: string } } } }).value
