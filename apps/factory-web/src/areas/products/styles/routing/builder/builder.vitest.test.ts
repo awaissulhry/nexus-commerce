@@ -332,6 +332,27 @@ describe('the window draws its model', () => {
     expect(readFileSync(join(HERE, 'view/RouteBuilder.tsx'), 'utf8')).toContain("act={{ words: t(`builder.save.${model.mode}`), onAct: actions.onSave, held: model.save.held ? say(model.save.held) : null, busy: model.save.busy }}")
   })
 
+  // owr-s4-6b (C3; owr-b-7's OrderedList renderTrailing; prototype prod.js rbDel): was "× inside the step, before ↑ ↓".
+  it('a step row reads "flag n · name · [min] min · ↑ ↓ ×": the × that takes the step out stands AFTER ↑ ↓, in the list\'s trailing slot', () => {
+    const html = render(createElement(RouteBuilderBody, { model: view(leather()), actions }))
+    const rows = html.split('data-nds-reorder-item').slice(1)
+    expect(rows).toHaveLength(6)
+    for (const [index, row] of rows.entries()) {
+      const down = row.indexOf('lucide-arrow-down')
+      const out = row.indexOf('aria-label="Take step')
+      expect(down, `row ${index + 1}`).toBeGreaterThan(-1)
+      expect(out, `row ${index + 1}`).toBeGreaterThan(down)
+      // the step's own part (flag, name, minutes) no longer holds the ×
+      const content = row.slice(row.indexOf('nds-ordered-list-content'), row.indexOf('lucide-arrow-up'))
+      expect(content, `row ${index + 1}`).not.toContain('Take step')
+    }
+    // A route of one step: nothing to move, still something to take out.
+    const one = render(createElement(RouteBuilderBody, { model: view(startBuilder('product', [{ stepId: 'step-5', departmentId: 'dept-6', minutes: '10' }])), actions }))
+    expect(one).not.toContain('lucide-arrow-down')
+    expect(one.match(/aria-label="Take step 1, /g)?.length).toBe(1)
+    expect(readFileSync(join(HERE, 'view/RouteBuilder.tsx'), 'utf8')).toContain('renderTrailing={(key, index) => {')
+  })
+
   it('a line with no reason: the reason field, and the reason\'s words among what holds Save', () => {
     const state = startBuilder('line', leather().steps)
     const text = textOf(render(createElement(RouteBuilderBody, { model: view(state), actions })))

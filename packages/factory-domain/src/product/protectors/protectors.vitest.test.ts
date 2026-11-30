@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { addPlacementBody, updatePlacementBody } from './contracts'
 import {
+  KIND_ZONES,
+  zonesOf,
   coveredSizes,
   fieldProblems,
   levelServes,
@@ -162,5 +164,24 @@ describe('bodies and the order', () => {
     expect(movedOrder([SHOULDER, ELBOW, BACK], 'e', -1)).toEqual(['e', 's', 'b'])
     expect(movedOrder([SHOULDER, ELBOW, BACK], 's', -1)).toBeNull()
     expect(movedOrder([SHOULDER, ELBOW, BACK], 'b', 1)).toBeNull()
+  })
+})
+
+// owr-s4-6 (C7; design prod.js PROT_ZONES): the kind's zones in the design's order, then any other pocket that holds a placement
+// (nothing hidden); gloves' Knuckles has no pocket (not built: the look row says why).
+describe('KIND_ZONES and zonesOf — the zones a product shows', () => {
+  it('a suit five, a jacket three, trousers two, in the design order; other kinds none', () => {
+    expect(KIND_ZONES.SUIT).toEqual(['SHOULDER', 'ELBOW', 'HIP', 'KNEE', 'BACK'])
+    expect(KIND_ZONES.JACKET).toEqual(['SHOULDER', 'ELBOW', 'BACK'])
+    expect(KIND_ZONES.TROUSERS).toEqual(['HIP', 'KNEE'])
+    expect(KIND_ZONES.GLOVES).toBeUndefined()
+    expect(Object.isFrozen(KIND_ZONES)).toBe(true)
+  })
+  it('the kind first, then a placed pocket outside it; a placed pocket of the kind is not twice; gloves show only what is placed', () => {
+    expect(zonesOf('JACKET', [])).toEqual(['SHOULDER', 'ELBOW', 'BACK'])
+    expect(zonesOf('JACKET', ['CHEST', 'ELBOW'])).toEqual(['SHOULDER', 'ELBOW', 'BACK', 'CHEST'])
+    expect(zonesOf('SUIT', ['KNEE'])).toEqual(['SHOULDER', 'ELBOW', 'HIP', 'KNEE', 'BACK'])
+    expect(zonesOf('GLOVES', [])).toEqual([])
+    expect(zonesOf('OTHER', ['BACK', 'SHOULDER'])).toEqual(['SHOULDER', 'BACK'])
   })
 })

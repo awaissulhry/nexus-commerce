@@ -61,6 +61,9 @@ enum SalesFeeKind {
   DEVELOPMENT
   SAMPLE
   TOOLING
+  /// owr-s2-9b (walk 42 "Add a charge"; lead 14's answer 2026-11-30 07:13): an extra charge the office adds to an order (a rush fee, a
+  /// special logo …); its words are the line's description. Additive: the fee kind rule (a fee kind exactly on a FEE line) is unchanged.
+  CHARGE
 }
 
 /// What a minimum order quantity counts (SAL-178).

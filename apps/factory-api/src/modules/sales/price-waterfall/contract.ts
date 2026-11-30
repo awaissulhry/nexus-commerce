@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, instant, output, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { FEE_LIMITS, START_KINDS } from '@nexus/factory-domain/sales/price-waterfall/rules'
-import { QUOTE_VERSION_STATUSES, SALES_FEE_KINDS, SALES_LINE_KINDS } from '@nexus/factory-domain/sales/quotes/quotes'
+import { ORDER_FEE_KINDS, QUOTE_VERSION_STATUSES, SALES_FEE_KINDS, SALES_LINE_KINDS } from '@nexus/factory-domain/sales/quotes/quotes' // owr-s2-9b: + ORDER_FEE_KINDS
 import { quoteView } from '../quotes/contract'
 
 /**
@@ -142,7 +142,8 @@ export const orderPricingContract = defineContract({
           lineId: id(),
           seq: z.number().int(),
           kind: z.enum(SALES_LINE_KINDS),
-          feeKind: z.enum(SALES_FEE_KINDS).nullable(),
+          /** owr-s2-9b: an order's fee line may be a CHARGE the office added (walk 42). */
+          feeKind: z.enum(ORDER_FEE_KINDS).nullable(),
           description: z.string().nullable(),
           quantity: z.number().int(),
           unitPrice: money.price(z.string()),

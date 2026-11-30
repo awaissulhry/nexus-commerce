@@ -305,10 +305,16 @@ describe('F-PR-22 — THE note dialog on screen', () => {
     }
   })
 
-  it('the band: Ask beside the supervisor fact and ⋯ Ask the supervisor; held in words without threads.post', () => {
-    const band = textOf(renderView(recordScreen.view as ComponentType<{ model: unknown }>, recordScreen.cases.find((item) => item.id === 'note-ask-band')!.model))
-    expect(band).toContain('Supervisor Bea Esempio · this order')
-    expect(band).toMatch(/Change…\s+Ask\b/)
+  // owr-b-12 (12.4, pin moved; the Owner, 2026-11-30: "the supervisor = a plain chip; Change… and Ask move into the ⋯"): the fact is a
+  // plain chip; Ask is the ⋯'s "Ask the supervisor" (beside "Change the supervisor…").
+  it('the band: the supervisor fact a plain chip (no Change…, no Ask beside it); ⋯ Ask the supervisor; held in words without threads.post', () => {
+    const html = renderView(recordScreen.view as ComponentType<{ model: unknown }>, recordScreen.cases.find((item) => item.id === 'note-ask-band')!.model)
+    const row = html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
+    expect(textOf(row)).toContain('Supervisor Bea Esempio · this order')
+    expect(textOf(row)).not.toMatch(/Change…\s+Ask\b/)
+    const view = readFileSync(new URL('../../work-orders/record/view/WorkOrderRecordView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("const askLine: MenuItemDef[] = model.note ? [{ id: 'askSupervisor', label: tn('open.ask')")
+    expect(view).not.toContain("tn('open.askFact')")
     expect(t('en')('open.selection', { count: 2 })).toBe('Note to 2…')
     expect(t('it')('open.ask')).toBe('Chiedi al supervisore')
     const held = render(createElement(NoteDialogBody, { model: noteModel({ can: false }) }))

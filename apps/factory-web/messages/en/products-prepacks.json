@@ -226,6 +226,14 @@
       "levels": "The protector at the {pocket}",
       "none": "None",
       "empty": "No protector is placed in this revision."
+    },
+    "zoneName": {
+      "SHOULDER": "Shoulders",
+      "ELBOW": "Elbows",
+      "BACK": "Back",
+      "CHEST": "Chest",
+      "HIP": "Hips",
+      "KNEE": "Knees"
     }
   }
 }

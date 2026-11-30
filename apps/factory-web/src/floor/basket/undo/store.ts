@@ -12,11 +12,14 @@ import type { BasketPicture } from '../api'
  * owr-s5-2 step 2 (design § 5zg: the bar always has Undo; P/fsteps.js undoLast `l.give`): a give nobody held before is taken back by
  * this phone (the server's take-back) inside the Undo time; when that time is over the bar keeps what was done, with no Undo
  * (`expired`, a few seconds before the server's own end, so the button never stands where the server would say "too late").
+ * owr-s5-10 step 2 (design core.js:575 done() → remember(b); fsteps.js:113 fundoBar; walk 14 "press Undo: it is back"): a worker's
+ * Done too — the basket from its step to the next, taken back by the server's own undo of a report, inside the same Undo time.
  */
 
 /**
  * owr-s5-2: how long a give nobody held keeps its Undo on the bar: the floor's one Undo time (the floor's copy of the server's
- * UNDO_WINDOW_MS, factory-domain production/scans/rules), less 5 s for the way there.
+ * UNDO_WINDOW_MS, factory-domain production/scans/rules), less 5 s for the way there. owr-s5-10: a Done's Undo too (the server
+ * takes a report back only inside that same time).
  */
 export const GIVE_UNDO_MS = UNDO_WINDOW_MS - 5_000
 
@@ -59,6 +62,27 @@ export type UndoEntry =
       /** owr-s5-2: a give nobody held, whose Undo time is over (the bar says what was done, without Undo). */
       readonly expired?: boolean
     }
+  | {
+      /** owr-s5-10 step 2: a Done (Passed, Packed) of this person: the basket from the step it was at to the next one. */
+      readonly kind: 'done'
+      /** The report the office wrote (online); null: the Done waits on the phone (`kept`), or wrote a move (`groupId`). */
+      readonly scanId: string | null
+      /** The Done kept on the phone (no network): its client id; the sync's answer names its report (or a second Done's move). */
+      readonly kept?: string
+      /** owr-s5-11: a second Done answered online: the group of the forward move it wrote (no report); taken back as that move. */
+      readonly groupId?: string
+      readonly code: string
+      readonly from: Department | null
+      /** Where it went; null with `toReady`: Ready to ship. */
+      readonly to: Department | null
+      readonly toReady: boolean
+      readonly pic?: UndoPicture | null
+      /** Its Undo time is over (the bar says what was done, without Undo). */
+      readonly expired?: boolean
+    }
+
+/** owr-s5-10: the Done entry. */
+export type DoneEntry = Extract<UndoEntry, { readonly kind: 'done' }>
 
 export interface UndoState {
   readonly entry: (UndoEntry & { readonly id: number; readonly personId: string }) | null
@@ -66,20 +90,21 @@ export interface UndoState {
   /**
    * What the last Undo said: somebody moved it after you, or it failed; owb-fl-f1c: `kept` the Undo is saved on this phone (it goes
    * when the network is back); `waiting` the move itself still waits on this phone (Undo works once it has gone). owr-s5-2: `late`
-   * the Undo time of a give is over; `notYours` only the phone that gave it takes it back. null: nothing to say.
+   * the Undo time of a give is over; `notYours` only the phone that gave it takes it back. owr-s5-10: `doneLate` the Undo time of a
+   * Done is over. null: nothing to say.
    */
   readonly said: UndoSaid | null
   /** Moves each time an Undo went through (screens read again). */
   readonly changes: number
 }
 
-export type UndoSaid = 'moved' | 'failed' | 'kept' | 'waiting' | 'late' | 'notYours'
+export type UndoSaid = 'moved' | 'failed' | 'kept' | 'waiting' | 'late' | 'notYours' | 'doneLate'
 export type UndoResult = 'undone' | UndoSaid
 
 const EMPTY: UndoState = Object.freeze({ entry: null, busy: false, said: null, changes: 0 })
 
-/** What leaves nothing to undo: the bar goes and says it (owr-s5-2: a give too late, or not this phone's). */
-const GONE: readonly UndoResult[] = ['moved', 'kept', 'late', 'notYours']
+/** What leaves nothing to undo: the bar goes and says it (owr-s5-2: a give too late, or not this phone's; owr-s5-10: a Done too late). */
+const GONE: readonly UndoResult[] = ['moved', 'kept', 'late', 'notYours', 'doneLate']
 
 export class UndoStore {
   private state: UndoState = EMPTY
@@ -100,18 +125,18 @@ export class UndoStore {
 
   /**
    * A new change of this person: the bar shows it (the one before is gone). owr-s5-2: a give nobody held keeps its Undo for
-   * GIVE_UNDO_MS, then the bar keeps it without Undo (only while it is still the one shown).
+   * GIVE_UNDO_MS, then the bar keeps it without Undo (only while it is still the one shown). owr-s5-10: a Done the same.
    */
   readonly put = (personId: string, entry: UndoEntry): void => {
     const id = this.next++
     this.set({ ...this.state, entry: { ...entry, id, personId }, busy: false, said: null })
-    if (entry.kind === 'give' && entry.backTo === null) setTimeout(() => this.expire(id), GIVE_UNDO_MS)
+    if ((entry.kind === 'give' && entry.backTo === null) || entry.kind === 'done') setTimeout(() => this.expire(id), GIVE_UNDO_MS)
   }
 
-  /** owr-s5-2: the Undo time of the give shown is over (another entry since: nothing). */
+  /** owr-s5-2: the Undo time of the give (owr-s5-10: or the Done) shown is over (another entry since: nothing). */
   private readonly expire = (id: number): void => {
     const shown = this.state.entry
-    if (shown && shown.id === id && shown.kind === 'give') this.set({ ...this.state, entry: { ...shown, expired: true } })
+    if (shown && shown.id === id && (shown.kind === 'give' || shown.kind === 'done')) this.set({ ...this.state, entry: { ...shown, expired: true } })
   }
 
   /** The cross: the bar goes; the change stays. */
@@ -157,5 +182,36 @@ export function undoGroupsOf(entry: Extract<UndoEntry, { readonly kind: 'move' }
  */
 export function takeBackSaid(problem: TaskProblem): UndoSaid {
   if (problem.kind === 'refused') return problem.code === 'TOO_LATE' ? 'late' : problem.code === 'NOT_YOURS' ? 'notYours' : problem.code === 'CHANGED' ? 'moved' : 'failed'
+  return problem.kind === 'conflict' || problem.kind === 'notFound' ? 'moved' : 'failed'
+}
+
+/** owr-s5-10: what an Undo of a Done takes back — its report, a second Done's move (a kept Done the sync recorded), or nothing yet. */
+export type DoneTarget = { readonly kind: 'scan'; readonly scanId: string } | { readonly kind: 'move'; readonly groupId: string } | { readonly kind: 'waiting' } | { readonly kind: 'none' }
+
+/**
+ * owr-s5-10 step 2 (as undoGroupsOf for a move) — the report the office wrote at once; a Done kept on the phone: the sync's answer
+ * (`QueueItem.result`: the report, or a second Done's forward move). `waiting`: not sent yet (Undo works once it has gone); a kept
+ * Done the office refused wrote nothing: there is nothing to take back (`none`). owr-s5-11: a second Done answered online: the move
+ * group the office named at once.
+ */
+export function doneTargetOf(entry: Pick<DoneEntry, 'scanId' | 'kept' | 'groupId'>, items: readonly Pick<QueueItem, 'clientEventId' | 'state' | 'result'>[]): DoneTarget {
+  if (entry.scanId) return { kind: 'scan', scanId: entry.scanId }
+  if (entry.groupId) return { kind: 'move', groupId: entry.groupId }
+  const item = entry.kept ? items.find((one) => one.clientEventId === entry.kept) : undefined
+  if (item?.state === 'waiting') return { kind: 'waiting' }
+  if (item?.state === 'recorded' && item.result?.type === 'OperationScan') return { kind: 'scan', scanId: item.result.id }
+  if (item?.state === 'recorded' && item.result?.type === 'BasketMove') return { kind: 'move', groupId: item.result.id }
+  return { kind: 'none' }
+}
+
+/**
+ * owr-s5-10 step 2 — what the bar says when the server did not take the Done back (the scans' undo refusals, factory-domain
+ * production/scans/rules undoRefusal): its Undo time is over (`doneLate`); the next step took the basket already, or it was taken back
+ * or corrected meanwhile, or a later report on this phone came after it (`moved`: the design's own sentence, P/app.js undoLast);
+ * anything else `failed`.
+ */
+const DONE_MOVED: readonly string[] = ['NEXT_REPORTED', 'VOIDED_ALREADY', 'NOT_LAST']
+export function doneUndoSaid(problem: TaskProblem): UndoSaid {
+  if (problem.kind === 'refused') return problem.code === 'UNDO_TOO_LATE' ? 'doneLate' : DONE_MOVED.includes(problem.code) ? 'moved' : 'failed'
   return problem.kind === 'conflict' || problem.kind === 'notFound' ? 'moved' : 'failed'
 }

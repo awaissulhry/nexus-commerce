@@ -63,6 +63,10 @@ export interface StyleAbilities {
    * a route or a department. The server checks it; the web offers only what it lets through.
    */
   draftsEdit: boolean
+  /** owr-s4-6 (C6; lead 68 answer 2): the material's own wait, typed in the Materials row (product.materials.manage). */
+  materialsManage?: boolean
+  /** owr-s4-6 (C6): the material's price per unit, typed in the Materials row (product.materials.cost; the cost grain too). */
+  materialsCost?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): StyleAbilities {
@@ -91,6 +95,8 @@ export function abilitiesOf(permissions: readonly string[]): StyleAbilities {
     // W2a (B-W2a-66): "Tell Compliance" makes a task on the style (tasks.manage, and threads.post on a record).
     tellCompliance: has('tasks.manage') && has('threads.post'),
     draftsEdit: has('product.drafts.edit'),
+    materialsManage: has('product.materials.manage'), // owr-s4-6 (C6)
+    materialsCost: has('product.materials.cost'), // owr-s4-6 (C6)
   }
 }
 

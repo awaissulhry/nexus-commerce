@@ -1,4 +1,4 @@
-import { Banknote, FileInput, FileText, FolderArchive, HandCoins, Landmark, PieChart, SlidersHorizontal, Receipt, Scale, TrendingUp } from 'lucide-react'
+import { Banknote, FileInput, FileText, FolderArchive, HandCoins, Landmark, PieChart, SlidersHorizontal, Scale, TrendingUp } from 'lucide-react'
 // owr- (order workflow, the rest): Agreed prices (the design's `tag`); Prices by customer takes the design's `bank` (Landmark).
 import { Tag } from 'lucide-react'
 import type { OfficeAreaNav } from '../../shell/nav/office-nav'
@@ -18,7 +18,8 @@ export const officeArea: OfficeAreaNav = {
     id: 'finance',
     label: 'shell:nav.finance.area',
     href: '/finance',
-    icon: Receipt,
+    // owr-b-12 (12.5 B-3; prototype ui.js:120 Finance icon 'bank' = the sprite's banknote, lucide Banknote): was a receipt.
+    icon: Banknote,
     phone: 'more',
     sections: [
       {

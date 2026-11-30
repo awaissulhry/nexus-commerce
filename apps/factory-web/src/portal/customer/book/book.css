@@ -554,9 +554,10 @@ a.fw-bk-tk:focus-visible {
   min-width: 0;
 }
 .fw-bk-mtitle-t small {
+  /* owr-s3-8c (BASE owr-b-11's note; design `.msub`): 12.5px, 500 */
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-normal);
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: var(--nds-font-weight-medium);
 }
 .fw-bk-micon {
   display: inline-flex;
@@ -574,9 +575,10 @@ a.fw-bk-tk:focus-visible {
   color: var(--nds-text-2);
 }
 .fw-bk-winbody {
+  /* owr-s3-8c (BASE owr-b-11's note; design `.mbody` gap 14) */
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-12);
+  gap: var(--nds-space-14);
 }
 .fw-bk-money {
   display: grid;
@@ -993,15 +995,16 @@ a.fw-bk-linkrow:hover {
   background: var(--nds-surface);
 }
 
-/* the kind in the first column reads as words until it is pointed at (design `.sheet.cc select.cin`: no frame, 12px, the second text) */
-.fw-bk-grid .fw-bk-id .nds-select select {
+/* the kind in the first column reads as words until it is pointed at (design `.sheet.cc select.cin`: no frame, 12px, the second text);
+   owr-s3-8c (look C-5): the kind only — "Link an order…" keeps its frame and its width (design `select.cin[data-cclink]`) */
+.fw-bk-grid .fw-bk-id .nds-select select.fw-bk-kind {
   max-width: 92px;
   border-color: transparent;
   background-color: transparent;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
-.fw-bk-grid .fw-bk-id .nds-select select:hover {
+.fw-bk-grid .fw-bk-id .nds-select select.fw-bk-kind:hover {
   border-color: var(--nds-border);
 }
 
@@ -1156,4 +1159,75 @@ a.fw-bk-linkrow:hover {
 .fw-pband-actions > .fw-bk-tks .fw-bk-tk {
   width: 30px;
   height: 30px;
+}
+
+/* ── owr-s3-8c: the re-shoot on main f82b458742 (LF2/look/S3.md) ── */
+
+/* the grids' text is the design's 13px (`table.sheet{font-size:13px}`), typed cells too; a faint line between cells (`.sheet td`) */
+.fw-bk-grid .ag-cell {
+  border-right-color: var(--nds-border-subtle);
+  font-size: var(--nds-font-size-base);
+}
+.fw-bk-grid .nds-field.xs > input {
+  font-size: var(--nds-font-size-base);
+}
+
+/* the phone's first block: the typed name takes the row's width, 44 high (design round 36 phone `table.sheet.cc .cin{height:42px}`, C-19) */
+.fw-bk-block.is-new .fw-bk-infield {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+}
+
+@media (max-width: 719px) {
+  /* a tab's answer line on a phone: "Link an order…" takes the line's width (design phone answerLine `.sel`) */
+  .fw-bk-tabbody .fw-sec-ans-d:has(.nds-select) {
+    flex: 1 1 100%;
+  }
+  .fw-bk-tabbody .fw-sec-ans-d .nds-select {
+    width: 100%;
+  }
+}
+
+/* ── owr-s3-8d: the re-shoot on main d5a05efe90 (LF2/look/S3.md; owr-b-11's frame in) ── */
+
+/* the windows' choices and money strip in the design's measure (`.ch-t b` 16px, line height 1.45; `.cc-money .k/.v`): the payment
+   window 566, the change 483, the take-out 343 (C-6, C-7, C-15, C-16) */
+.fw-bk-choices .nds-radiocard .rc-title {
+  font-size: 16px;
+  line-height: 1.45;
+}
+.fw-bk-choices .nds-radiocard .rc-desc {
+  line-height: 1.45;
+}
+.fw-bk-choices .nds-radiocard .rc-body {
+  gap: 1px;
+}
+.fw-bk-money-k,
+.fw-bk-money-v {
+  line-height: 1.45;
+}
+
+/* the kind takes the design's room (`.sheet.cc select.cin{padding:0 4px}`), so the name keeps its letters (C-1, C-9) */
+.fw-bk-grid .fw-bk-id .nds-select select.fw-bk-kind {
+  padding-inline: 4px 20px;
+}
+
+/* People & addresses on a phone: two fields a line (design `@media (max-width:820px){ .cc-row.c4,.cc-row.a5,.cc-row.l3{1fr 1fr} }`, C-14) */
+@media (max-width: 820px) {
+  .fw-bk-cc-row.is-c4,
+  .fw-bk-cc-row.is-a5,
+  .fw-bk-cc-row.is-l3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ── owr-s3-8e: the chosen card's tint (design `.choice[aria-pressed="true"]{background:var(--nds-primary-soft)}`, the portal's teal;
+   the DS card's own wash is the blue one; C-6, C-7, C-21) ── */
+.fw-bk-choices .nds-radiocard.on {
+  background: var(--nds-primary-soft);
+}
+/* the window's date and note fields 40 high (design `.mfield .inp{min-height:40px}`; C-6, C-7, C-16) */
+.fw-bk-win .fw-bk-grid2 .nds-field {
+  min-height: 40px;
 }

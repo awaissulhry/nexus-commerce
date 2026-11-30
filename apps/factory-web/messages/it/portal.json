@@ -25,9 +25,6 @@
     "accounting": "Contabilità",
     "auditRoom": "Sala revisione"
   },
-  "rail": {
-    "withBadge": "{area}, {badge}"
-  },
   "top": {
     "home": "Portale {name}: Home"
   },

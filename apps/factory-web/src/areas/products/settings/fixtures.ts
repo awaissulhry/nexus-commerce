@@ -28,7 +28,7 @@ const permissionsOf = (role: DesignModel['role']): readonly string[] => (role ==
 
 const canOf = (role: DesignModel['role']): SettingsCan => {
   const held = new Set(permissionsOf(role))
-  return { view: held.has('product.styles.view'), audit: held.has('audit.read'), costing: held.has('costing.view'), cost: held.has('money.cost'), finance: held.has('invoices.view'), labels: held.has('compliance.certificates.view') }
+  return { view: held.has('product.styles.view'), audit: held.has('audit.read'), costing: held.has('costing.view'), cost: held.has('money.cost'), finance: held.has('invoices.view'), labels: held.has('compliance.certificates.view'), ratesManage: held.has('costing.rates.manage') /* owr-s4-6 (C8) */ }
 }
 
 /** product.settings.manage over this company, and over every company (a person "over this company only" has the first). */

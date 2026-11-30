@@ -10,15 +10,16 @@ import { DeptStrip } from './DeptStrip'
 
 /**
  * owb-b4 w4.2 — the lab of the department parts (`/design/department-parts`): every chip of the fixed table (the page's language), a
- * department with an icon the parts do not know (a plain dot), the route bar in its three moments and the strip in its two word sets.
- * The departments are the fixed table's (`fixedDepartments`: nothing is read). Made-up data only.
+ * department made later with an icon the parts do not know, the route bar in its three moments and the strip in its two word sets.
+ * The departments are the fixed table's (`fixedDepartments`: nothing is read). Made-up data only. owr-s4-6b: the chip draws no icon
+ * (the design's stageChip), so the department made later looks like the others; the strip's tiles still draw a plain dot for it.
  */
 
 export interface DepartmentLabModel {
   readonly show: 'chips' | 'bar' | 'strip' | 'strip-pieces' | 'strip-nine'
 }
 
-/** A department made later with an icon the map does not know: drawn with a plain dot. */
+/** A department made later with an icon the map does not know: its chip as every chip (no icon); a strip tile draws a plain dot. */
 const UNKNOWN: Department = { no: 12, tone: 'red', icon: 'hand-stitch', name: 'Hand embroidery', shortName: 'Embroidery', id: null }
 
 function Box({ title, children }: { title: string; children: ReactNode }) {

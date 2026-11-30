@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { Columns3, Home, ShoppingBag, Truck } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 import { bottomBarLayout } from '@nexus/ui/components/BottomBar/index'
 import { findAreaNavPlace } from '@nexus/ui/patterns/shell/index'
@@ -6,7 +7,7 @@ import { CATALOGUE } from '../../lib/i18n/messages'
 import { permissionCheck } from '../../lib/session/session'
 import { rolePermissions } from '../design-data'
 import { officeNavFor } from '../nav/office-nav'
-import { areaTabHref, lastPageOf, PHONE_TABS, phoneBarOf } from './phone-bar'
+import { areaTabHref, DESIGN_DESK, lastPageOf, PHONE_TABS, phoneBarOf } from './phone-bar'
 
 /**
  * owr-b-3 step 3.3 (pins moved from B-W2b-05's "the person's 4 area tabs and More"; plan § 1 group 2 "Phone bar", R2 B, prototype
@@ -45,12 +46,18 @@ describe('the phone bar: Today · Orders · Baskets · Shipping, four fixed page
     // Without the right of a tab's page, its tab is gone; the others keep their order.
     const owner = rolePermissions('owner')
     expect(tabsOf(owner.filter((right) => right !== 'orders.view' && right !== 'shipping.view'))).toEqual(['today', 'baskets'])
-    // The Factory designer's rights (home.view, orders.view.own, …): owr-b-9 (O13) — her rail is Design + Products, so she opens none of
-    // the four (no Today either); her bar is her own `tab` area, Design (the Design desk), and Products is a person-menu row.
+    // The Factory designer's rights (home.view, orders.view.own, …): owr-b-9 (O13) — her rail is Design + Products, so she opens no Today
+    // page. owr-b-12 (12.5 B-2, pin moved; the Owner's O13 "follow the design"): her bar is the design's Today tab (ui.js:177: its word,
+    // its home icon, its first place) opening her start, the Design desk (office.js:106-107) — no "Design" tab the design never draws;
+    // Products is a person-menu row.
     const designer = ['home.view', 'files.read', 'threads.read', 'parties.view', 'orders.view.own', 'sales.samples.view', 'product.styles.view', 'product.bom.view']
-    expect(tabsOf(designer)).toEqual(['design'])
-    expect(bottomBarLayout(phoneBarOf(navOf(designer)).bar, '/home/design-desk').current).toBe('design')
+    expect(tabsOf(designer)).toEqual(['today'])
+    const bar = phoneBarOf(navOf(designer), words).bar
+    expect(bar.areas.map((tab) => [tab.id, tab.label, tab.href, tab.icon])).toEqual([['today', 'Today', DESIGN_DESK, PHONE_TABS[0]!.icon]])
+    expect(bottomBarLayout(bar, '/home/design-desk').current).toBe('today')
     expect(phoneBarOf(navOf(designer)).places.map((place) => place.id)).toEqual(['products'])
+    // Whoever opens Today keeps it (the Owner holds both: Today opens Today, the Design area is a person-menu row).
+    expect(phoneBarOf(ownerNav).bar.areas[0]!.href).toBe('/home/today')
   })
 
   it('the current tab is the page\'s (a record under it too); a page of another area lights none', () => {
@@ -94,6 +101,15 @@ describe('the phone bar: Today · Orders · Baskets · Shipping, four fixed page
     expect(CATALOGUE.en.shell!['phoneBar.shipping']).toBe('Shipping')
     expect(CATALOGUE.it.shell!['phoneBar.shipping']).toBe('Spedizioni')
     expect(PHONE_TABS.slice(0, 2).map((tab) => tab.label)).toEqual(['shell:nav.home.today', 'shell:nav.sales.orders'])
+  })
+
+  it('owr-b-12 (12.5 B-2): the icons are the design\'s — Today home, Orders bag, Baskets the columns square (kanban), Shipping truck', () => {
+    expect(PHONE_TABS.map((tab) => tab.icon)).toEqual([Home, ShoppingBag, Columns3, Truck])
+    const source = readFileSync(new URL('./phone-bar.ts', import.meta.url), 'utf8')
+    expect(source).toContain("{ id: 'baskets', href: '/production/baskets', label: 'shell:phoneBar.baskets', icon: Columns3 }")
+    expect(source).not.toMatch(/\bKanban\b/)
+    // The Design area is no phone tab of its own any more (the Today tab opens the desk for the designer).
+    expect(readFileSync(new URL('../../areas/design/nav.ts', import.meta.url), 'utf8')).not.toContain("phone: 'tab'")
   })
 })
 

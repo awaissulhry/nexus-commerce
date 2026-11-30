@@ -184,7 +184,9 @@ describe('owr-b-3 W12 — a LIST head is its title (no Live, no Print, no Chat, 
     expect(band).toContain('Orders')
     for (const part of ['fw-live', 'fw-band-print', 'Print', 'Chat', 'aria-haspopup="menu"']) expect(band, part).not.toContain(part)
     expect(view).toContain("const printHref = model.printKind === 'record' ? toHref(printAddressOf(model.path, query, OFFICE_PAGES)) : null")
-    expect(view).toContain('<DetailHeader dense title={here} meta={above || undefined} status={liveStatus} /* owr-b-3 W12')
+    // owr-b-12 (12.5 B-1, pin moved): no area word beside the title (prototype ui.js:167 bandHTML: the `<h1>` alone).
+    expect(view).toContain('<DetailHeader dense title={here} status={liveStatus} /* owr-b-3 W12')
+    expect(band).not.toContain('nds-detailhdr-meta')
   })
 
   it('updates lost: ONE short honest notice (en + it), in the head and in a window\'s bar; nothing while live or connecting', () => {
@@ -248,7 +250,7 @@ describe('owr-b-9: the rail lights the area of the page (the navigation\'s place
     expect(current('/home/approvals', designer)).toEqual([])
     const band = html.slice(html.indexOf('fw-office-subheader'), html.indexOf('id="main-content"'))
     expect(band).toContain('Approvals')
-    expect(band).toContain('Today')
+    expect(band).toMatch(/today pages/i) // owr-b-12 (B-1): the head draws no area word; Today's pages stay one toggle away
     // On the Design desk her Design row is lit; the shell reads where a page sits from `places` (the rail from `nav`).
     expect(current('/home/design-desk', designer)).toEqual(['Design'])
     expect(view).toContain('const places = useMemo(() => (model.places ? translateNav(model.places, named) : nav), [model.places, nav, named])')
@@ -258,3 +260,44 @@ describe('owr-b-9: the rail lights the area of the page (the navigation\'s place
   })
 })
 // ── end owr-b-9 ──
+
+// ---- owr-b-12 (12.5 B-1; BASE look B-1): the search centred, the factory chip icon, the head without its area word, the skip link ----
+describe('owr-b-12 B-1 — the office top bar and head as the design draws them', () => {
+  const head = (html: string) => html.slice(html.indexOf('<div class="nds-workspace-subheader">'), html.indexOf('<main id="main-content"'))
+
+  it('the search sits in the middle: both sides grow alike, the field keeps the design\'s 520 px; under 900 px the design stops centring', () => {
+    expect(css).toMatch(/\.fw-topbar:not\(\.fw-window-bar\) \.fw-topbar-scope \{\s*flex: 1 1 0;\s*min-width: max-content;/)
+    expect(css).toMatch(/\.fw-topbar:not\(\.fw-window-bar\) \.fw-topbar-search \{\s*flex: 0 1 calc\(520px \+ 2 \* var\(--nds-space-12\)\);/)
+    expect(css).toMatch(/\.fw-topbar:not\(\.fw-window-bar\) \.fw-topbar-utility \{\s*flex: 1 1 var\(--nds-topbar-brand-w\);\s*min-width: max-content;\s*justify-content: flex-end;\s*margin-left: 0;/)
+    const narrow = css.slice(css.indexOf('@media (max-width: 899px)'))
+    expect(narrow).toMatch(/\.fw-topbar-scope \{\s*flex: 0 1 auto;/)
+    expect(narrow).toMatch(/\.fw-topbar-utility \{\s*flex: 1 1 auto;/)
+    // The bar's order stays: F · the company chip · the search · the utility row.
+    const bar = topBar(draw('owner'))
+    const at = ['fw-topbar-brand', 'fw-topbar-scope', 'fw-topbar-search', 'fw-topbar-utility'].map((part) => bar.indexOf(part))
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+  })
+
+  it('the company chip\'s icon is the design\'s factory (lucide Factory), not a building', () => {
+    const switcher = readFileSync(new URL('../switcher/view/CompanySwitcherView.tsx', import.meta.url), 'utf8')
+    expect(switcher).toContain('<Factory size={15} aria-hidden />')
+    expect(switcher).not.toContain('Building2')
+    expect(topBar(draw('owner'))).toContain('lucide-factory')
+  })
+
+  it('a list head is its title alone: "Orders", "Today" — no area word ("Sales", "Today") beside it', () => {
+    for (const id of ['live', 'owner']) expect(head(draw(id)), id).not.toContain('nds-detailhdr-meta')
+    expect(view).not.toMatch(/meta=\{above/)
+    expect(view).not.toContain('const above =')
+  })
+
+  it('the skip link is in the reader\'s language (en "Skip to content", it "Vai al contenuto"); the root layout\'s is hidden in the office', () => {
+    const en = draw('owner')
+    expect(en).toContain('<a href="#main-content" class="fw-skip">Skip to content</a>')
+    expect(draw('owner', { locale: 'it' })).toContain('<a href="#main-content" class="fw-skip">Vai al contenuto</a>')
+    expect(en.indexOf('class="fw-skip"')).toBeLessThan(en.indexOf('<header'))
+    expect(draw('window')).toContain('<a href="#main-content" class="fw-skip">Skip to content</a>')
+    expect(css).toMatch(/body:has\(\.fw-office\) > \.fw-skip \{\s*display: none;/)
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].shell!['a11y.skipToContent'], locale).toBeTruthy()
+  })
+})

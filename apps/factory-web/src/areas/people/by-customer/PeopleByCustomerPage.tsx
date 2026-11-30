@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Lock, Plus, Users, X } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
-import { Banner, Modal } from '@nexus/ui/components'
+import { Banner } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
@@ -25,6 +25,7 @@ import {
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeApi } from '../../../lib/session/context'
 import { useT } from '../../../lib/i18n/provider'
+import { Modal } from '../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../lib/i18n/messages'
 import { isApiError } from '../../../lib/api/errors'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
@@ -287,9 +288,13 @@ function Page() {
       {value && value.people.length > 0 && <ExtraRights read={value} write={write} busy={busy} t={t} onExtra={(userId, right, on) => void onExtra(userId, right, on)} />}
 
       {asking && value && (
+        // owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — `prototype/js/app.js:65` poolout
+        // askModal('users', 'red', 'Take out for every customer?') (lucide Users, red).
         <Modal
           open
           size="sm"
+          icon={Users}
+          tone="red"
           onClose={() => setAsking(null)}
           title={t('ask.title', { count: asking.length })}
           subtitle={t('ask.subtitle', { rows: value.given.filter((row) => asking.includes(row.userId)).length })}

@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Home, Kanban, ShoppingBag, Truck } from 'lucide-react'
+import { Columns3, Home, ShoppingBag, Truck } from 'lucide-react'
 import { findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem } from '@nexus/ui/patterns/shell/index'
 
 /**
@@ -10,6 +10,11 @@ import { findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem } fr
  * dead door): the Factory designer, who opens neither Orders nor Shipping, sees fewer tabs. Every area that holds none of the person's
  * tabs is a row of the person menu on a phone (as the portal, owb-po-lm5); an area that holds a tab's page is reached from that page's
  * heading button (its sub-sidebar). A person with none of the four (one who still waits for two-factor) keeps their own `tab` areas.
+ *
+ * owr-b-12 (12.5 B-2; the Owner's O13 pick "follow the design", OWNER-YES 2026-11-30 00:49: a Design area, the Design desk, for the
+ * designer): the designer opens no Today page, and the design's bar draws her the same Today tab (ui.js:177 ['today', 'Today', 'home']),
+ * which takes her to her start, the Design desk (office.js:106-107). So a person who may not open Today but opens the Design desk has
+ * the Today tab — its word, its icon, its first place — opening the desk; her Design area is no tab of its own (Products: a menu row).
  *
  * "The page used last": a person-menu area row opens the page of that area the person used last on this device (its navigation row,
  * never a record id or a filter), as the old area tabs did.
@@ -26,13 +31,17 @@ export interface PhoneTab {
 /**
  * The four tabs in the design's order. Words: Today and Orders are their pages' own rows' words (`nav.home.today`, `nav.sales.orders`;
  * Today's word stays owr-b-2's); Baskets and Shipping are the design's short words for the Baskets board and Ready to ship.
+ * owr-b-12 (12.5 B-2): Baskets' icon is the design's 'kanban' (the sprite's square with two column rules = lucide Columns3), not the three bars it had.
  */
 export const PHONE_TABS: readonly PhoneTab[] = Object.freeze([
   { id: 'today', href: '/home/today', label: 'shell:nav.home.today', icon: Home },
   { id: 'orders', href: '/sales/orders', label: 'shell:nav.sales.orders', icon: ShoppingBag },
-  { id: 'baskets', href: '/production/baskets', label: 'shell:phoneBar.baskets', icon: Kanban },
+  { id: 'baskets', href: '/production/baskets', label: 'shell:phoneBar.baskets', icon: Columns3 },
   { id: 'shipping', href: '/warehouse/ready-to-ship', label: 'shell:phoneBar.shipping', icon: Truck },
 ])
+
+/** owr-b-12 (12.5 B-2): the designer's start page (areas/design/nav.ts), which the design's Today tab opens for her. */
+export const DESIGN_DESK = '/home/design-desk'
 
 /** A place the phone bar does not hold: a row of the person menu on a phone (its words, its address, its icon). */
 export interface PhonePlace {
@@ -55,7 +64,9 @@ function areaHolding(nav: AreaNav, href: string): AreaNavArea | null {
  * rail order.
  */
 export function phoneBarOf(nav: AreaNav, words: (key: string) => string = (key) => key): { readonly bar: AreaNav; readonly places: readonly PhonePlace[] } {
-  const open = PHONE_TABS.map((tab) => ({ tab, area: areaHolding(nav, tab.href) })).filter((entry): entry is { tab: PhoneTab; area: AreaNavArea } => entry.area !== null)
+  // owr-b-12 (12.5 B-2): the Today tab opens the Design desk for a person who opens the desk and not Today (the designer).
+  const hrefOf = (tab: PhoneTab): string => (tab.id === 'today' && !areaHolding(nav, tab.href) && areaHolding(nav, DESIGN_DESK) ? DESIGN_DESK : tab.href)
+  const open = PHONE_TABS.map((tab) => ({ tab, href: hrefOf(tab), area: areaHolding(nav, hrefOf(tab)) })).filter((entry): entry is { tab: PhoneTab; href: string; area: AreaNavArea } => entry.area !== null)
   if (open.length === 0) {
     // None of the four (the two-factor row is the person's whole navigation): their own `tab` areas, the rest as places.
     const tabs = nav.areas.filter((area) => area.phone === 'tab').map(({ sections: _sections, ...area }) => area)
@@ -64,7 +75,7 @@ export function phoneBarOf(nav: AreaNav, words: (key: string) => string = (key) 
   }
   const holding = new Set(open.map((entry) => entry.area.id))
   return {
-    bar: { ...nav, areas: open.map(({ tab }) => ({ id: tab.id, label: words(tab.label), href: tab.href, icon: tab.icon, phone: 'tab' as const })) },
+    bar: { ...nav, areas: open.map(({ tab, href }) => ({ id: tab.id, label: words(tab.label), href, icon: tab.icon, phone: 'tab' as const })) },
     places: nav.areas.filter((area) => !holding.has(area.id)).map((area) => ({ id: area.id, label: area.label, href: area.href, icon: area.icon })),
   }
 }

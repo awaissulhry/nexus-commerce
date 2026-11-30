@@ -17,8 +17,7 @@ export const officeArea: OfficeAreaNav = {
     label: 'shell:nav.design.area',
     href: '/home/design-desk',
     icon: ImageIcon,
-    // The designer opens none of the phone bar's four pages: her bar is her own `tab` areas (phone-bar.ts) — the Design desk.
-    phone: 'tab',
+    // owr-b-12 (12.5 B-2): no phone tab of its own — the design's Today tab opens the Design desk for the designer (phone-bar.ts).
     sections: [
       {
         id: 'design-main',

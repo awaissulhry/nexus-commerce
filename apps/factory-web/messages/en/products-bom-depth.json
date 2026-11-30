@@ -330,16 +330,17 @@
       "title": "Main material",
       "answer": "{code} {name}.",
       "none": "No main material is marked yet.",
-      "info": "The leather this product is made in: the main material of the list. It cannot be taken out.",
+      "info": "The leathers this product can be made in. The customer picks one on the order line.",
       "fixed": "It cannot be taken out of the list.",
       "howTo": "Open a line of the list: Make it the main material.",
       "noneRead": "The person who changes the materials marks one.",
       "make": "Make it the main material",
       "held": "The main material cannot be taken out.",
-      "noLeather": "No leather is chosen yet.",
+      "noLeather": "No leather is chosen yet: the product cannot be released.",
       "chips": "The leathers to choose from",
       "chipHeld": "Only a draft changes the main material, with the right to change the materials.",
-      "leathersFailed": "The leathers of the materials library could not be read."
+      "leathersFailed": "The leathers of this product could not be read.",
+      "mainStays": "The main material’s leather stays: mark another line as the main material first."
     },
     "before": {
       "title": "Before the work starts",
@@ -382,7 +383,9 @@
         "qty": "{name}: for one piece",
         "waste": "{name}: the waste in percent",
         "step": "{name}: more for each size up",
-        "who": "{name}: who brings it"
+        "who": "{name}: who brings it",
+        "wait": "{name}: the days it takes to come",
+        "cost": "{name}: the price of one unit"
       },
       "problem": {
         "qty": "For one piece: type a number above 0, up to {max}. The old value stays.",
@@ -390,7 +393,9 @@
         "waste": "Waste: type a number from 0 to {max}. The old value stays.",
         "noBase": "The product has no base size yet: choose it on Sizes & measurements.",
         "qtyFirst": "Type the quantity for one piece first.",
-        "belowZero": "With this value size {size} would be 0 or less. The old value stays."
+        "belowZero": "With this value size {size} would be 0 or less. The old value stays.",
+        "wait": "{name}: type a number from 0 to 365. The old value stays.",
+        "cost": "{name}: type an amount from 0 to 99999, for example 12.50. The old amount stays."
       },
       "addName": "A new material, for example: Reflective tape",
       "addNameLabel": "The name of a new material",
@@ -399,7 +404,14 @@
         "name": "Type the name of the material first.",
         "qty": "Type how much one piece needs: a number above 0.",
         "unit": "Pick a material first: its units follow."
-      }
+      },
+      "picks": "the customer picks: {names}",
+      "tip": {
+        "wait": "{name}: the days it takes to come. It changes for every product that uses it.",
+        "cost": "{name}: the price for every product"
+      },
+      "perUnit": "/ {unit}",
+      "onePiece": "{amount} one piece"
     },
     "need": {
       "title": "What an order needs",

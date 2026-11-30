@@ -171,7 +171,15 @@
       "unavailable": "Il server della fabbrica non ha risposto: nulla è stato salvato, riprova.",
       "internal": "Qualcosa è andato storto: nulla è stato salvato, riprova.",
       "piecesUse": "Da questa riga si tagliano pezzi del cartamodello: modificali prima in Cartamodelli.",
-      "bomRule": "La lista dei materiali l'ha rifiutato: la scheda Materiali dice perché. Non è stato salvato nulla."
+      "bomRule": "La lista dei materiali l'ha rifiutato: la scheda Materiali dice perché. Non è stato salvato nulla.",
+      "leather": {
+        "NOT_DRAFT": "Le pelli si cambiano solo su una bozza: l’ultima revisione di questo prodotto è rilasciata. Avvia prima una nuova revisione.",
+        "NO_MAIN_LINE": "Prima segna il materiale principale nella distinta: la pelle che sceglie il cliente va in quella riga.",
+        "NOT_LEATHER": "Solo una pelle attiva dell’azienda di questo prodotto può essere una delle sue pelli.",
+        "MAIN_TAKEN_OUT": "La pelle del materiale principale resta: segna prima un’altra riga come materiale principale, oppure tieni questa pelle.",
+        "TWICE": "Una pelle è due volte nella lista: indica ogni pelle una volta sola.",
+        "SHARED_GROUP": "Le pelli di questo prodotto vengono da un gruppo di opzioni che offrono anche altri prodotti: cambiale nella libreria delle opzioni."
+      }
     }
   },
   "notice": {
@@ -202,7 +210,12 @@
     "labelNamed": "La revisione indica la sua etichetta capo.",
     "subcontractSaved": "Dettagli del terzista salvati.",
     "inHouse": "La fase è di nuovo fatta internamente.",
-    "toldCompliance": "L'attività per la Conformità è creata: compare nelle Attività del prodotto e nelle loro Mie attività."
+    "toldCompliance": "L'attività per la Conformità è creata: compare nelle Attività del prodotto e nelle loro Mie attività.",
+    "sheetDownloaded": "Scaricato: {name}",
+    "sheetFailed": "Non è stato possibile creare la scheda.",
+    "leathersSaved": "Le pelli sono salvate.",
+    "materialWaitSaved": "{name}: l’attesa è salvata. Cambia per ogni prodotto che lo usa.",
+    "materialCostSaved": "{name}: il prezzo è salvato. Cambia per ogni prodotto che lo usa."
   },
   "identity": {
     "title": "Identità",
@@ -598,7 +611,8 @@
     "margin": {
       "pct": "{pct} %",
       "fromKept": "dal costo tenuto",
-      "fromKind": "stima standard del suo tipo"
+      "fromKind": "dai costi tenuti del suo tipo (quello di mezzo)",
+      "fromRough": "dallo standard indicativo del suo tipo"
     },
     "agreed": {
       "none": "Nessun prezzo concordato"
@@ -617,7 +631,7 @@
     "cardTitle": "Prodotti",
     "cardSub": "Un prodotto è un design che si può ordinare di nuovo.",
     "cardInfo": "Ogni chip filtra l’elenco: il numero dice quanti prodotti contiene. Spunta le righe per esportarle o archiviarle.",
-    "cardInfoMargin": "Il margine viene dal costo standard tenuto del prodotto; se non è ancora tenuto, da uno standard indicativo del suo tipo.",
+    "cardInfoMargin": "Il margine viene dal costo standard tenuto del prodotto; se non è ancora tenuto, dallo standard indicativo del suo tipo (Prodotti › Impostazioni › Tipi), altrimenti dal costo di mezzo tra quelli tenuti del suo tipo.",
     "chipsLabel": "Filtra i prodotti",
     "chip": {
       "open": "Aperti",
@@ -1137,6 +1151,7 @@
     "instructionsTitle": "Istruzioni · {step}",
     "instructions": "Istruzioni",
     "instructionsHint": "Come si fa per questo prodotto: il cartellino e lo schermo di reparto la mostrano.",
+    "instructionsMarks": "[ ] CODICE parole = un passo da spuntare · [o] = può restare aperto · [p] = serve una foto",
     "parallel": {
       "none": "In sequenza",
       "group": "Gruppo {group}",
