@@ -117,7 +117,7 @@ export async function portalSizesFor(db: FactoryClient, input: PortalSizesInput)
   const pictureFile = await pictureFileOf(db, input.partyId, style.id)
   const base = { mode: style.mtmAllowed && style.sizes.length === 0 ? ('MADE_TO_MEASURE' as const) : ('SIZES' as const), sizes: [...style.sizes], baseSize: style.baseSize }
   // owr-s4-20c: the customer's sheet PDF's own read (the same revision the catalogue names).
-  const sheet = sheetAnswerOf(await portalSheetOf(db, { companyId: input.companyId, partyId: input.partyId, styleId: style.id, revisionNow: offered.revisionNow, locale: input.locale }))
+  const sheet = sheetAnswerOf(await portalSheetOf(db, { companyId: input.companyId, partyId: input.partyId, offered, locale: input.locale }))
   const revision = offered.revisionNow === null ? null : await db.styleRevision.findFirst({ where: { styleId: style.id, revision: offered.revisionNow, status: 'RELEASED' }, select: REVISION_COLUMNS })
   if (!revision) return { answer: { ...base, points: [], protectors: [], materials: [], sheet }, pictureFile }
 

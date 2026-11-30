@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -17,7 +19,8 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
 import { renderSheet } from './pdf'
-import { portalSheetFor } from './sheet'
+import { pictureFilesOf, portalSheetFor } from './sheet'
+import { portalSizesFor } from '../portal-sizes/sizes'
 
 /**
  * owr-s4-5 step 3 (S4; C4): the product sheet PDF on a throwaway PostgreSQL 17 database from the migrations (the runtime login:
@@ -164,5 +167,97 @@ describe('GET /portal/catalogue/:styleId/sheet.pdf (portalSheetFor)', () => {
     expect(await portalRead(P1, brands.styleId)).toBeNull()
     expect(await portalRead(brands.second.partyId, jacket)).toBeNull()
     expect(await portalRead(P3, jacket)).toBeNull()
+  })
+})
+
+// owr-s4-20c — WALL FIX (the S4 lead): the portal door's Front / Back (the customer's PDF AND the portal Sizes read's `sheet`) were picked
+// from EVERY picture of the style, with only the content wall — a priced picture, a body / measurement photo, a tech-pack PAGE, a picture of a
+// colourway the catalogue does not offer or of a draft revision could print for the customer. Now only the pictures the customer's catalogue
+// shows (sales/portal-ordering catalogue-pictures shownPictures, the ONE filter), then the sheet's Front / Back rule. The office door keeps
+// every picture of the style. Written, not run (Owner rule: checks at the end).
+describe('the portal door\'s pictures are the customer catalogue\'s own (owr-s4-20c wall fix)', () => {
+  const store = idOf('files:account:r2')
+  /** A picture file of the style (AVAILABLE, a JPEG), written past the files platform's triggers (test data). */
+  async function plantFile(input: { kind?: string; category?: string | null; priced?: boolean } = {}): Promise<string> {
+    const id = newId()
+    const sha = createHash('sha256').update(id).digest('hex')
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, category, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, "availableAt", "thumbnailKey", "exifStrippedAt", priced, "createdAt", "updatedAt")
+        VALUES ('${id}', '${tenant}', '${companyA}', 'Style', '${jacket}', '${input.kind ?? 'PHOTO'}', ${input.category ? `'${input.category}'` : 'NULL'}, 'Made-up picture.jpg', 'image/jpeg', 1000, '${sha}', '${store}',
+          't/${tenant}/c/${companyA}/2026/${newId()}', 'AVAILABLE', now(), 't/${tenant}/c/${companyA}/2026/${newId()}', now(), ${input.priced ? 'true' : 'false'}, now(), now());
+    END $$`)
+    return id
+  }
+  /** A gallery picture of the jacket (written past the gallery's guard and its keys: test data — a colourway of another style stands for one the catalogue does not offer). */
+  async function plantImage(input: { fileId: string; kind?: string; view?: 'FRONT' | 'BACK' | null; revisionId?: string | null; colourwayId?: string | null; seq?: number }): Promise<void> {
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      INSERT INTO "StyleImage" (id, "tenantId", "styleId", "revisionId", "colourwayId", "fileId", kind, seq, "isMain", caption, version, view, "createdAt", "updatedAt")
+        VALUES ('${newId()}', '${tenant}', '${jacket}', ${input.revisionId ? `'${input.revisionId}'` : 'NULL'}, ${input.colourwayId ? `'${input.colourwayId}'` : 'NULL'}, '${input.fileId}', '${input.kind ?? 'PHOTO'}', ${input.seq ?? 0}, false, NULL, 1, ${input.view ? `'${input.view}'` : 'NULL'}, now(), now());
+    END $$`)
+  }
+  const dropImages = (fileId: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; DELETE FROM "StyleImage" WHERE "fileId" = '${fileId}'; END $$`)
+  /** The portal Sizes read's `sheet` (its route's function, as the person in the tenant's scope). */
+  const sizesSheet = async (partyId: string) =>
+    (await database.withScope({ audience: 'office', tenantId: tenant, actorId: newId() }, (client) => portalSizesFor(client, { companyId: companyA, partyId, day: today, styleId: jacket, locale: 'en' })))?.answer.sheet ?? null
+  /** The office door's Front / Back (its own read: every picture of the style). */
+  const officePick = (revisionId: string | null) => database.withScope({ audience: 'office', tenantId: tenant, actorId: newId() }, (client) => pictureFilesOf(client, jacket, revisionId))
+
+  it('a priced file, a body / measurement photo, a tech-pack PAGE, a colourway not offered, a draft revision: never the customer\'s Front / Back (PDF and Sizes read); the office still takes them', async () => {
+    await admin(`UPDATE "Style" SET status = 'ACTIVE', version = version + 1 WHERE id = $1 AND status <> 'ACTIVE'`, [jacket])
+    expect(await portalRead(P1, jacket)).not.toBeNull()
+    // the jacket has no gallery picture in these seeds: ONE picture the customer's catalogue shows — the customer's Front
+    expect(await admin('SELECT id FROM "StyleImage" WHERE "styleId" = $1', [jacket])).toEqual([])
+    const good = await plantFile()
+    await plantImage({ fileId: good, view: null, seq: 5 })
+    const [draft] = await admin<{ id: string }>(`SELECT id FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'DRAFT' ORDER BY revision DESC LIMIT 1`, [jacket])
+    const [elsewhere] = await admin<{ id: string }>('SELECT id FROM "Colourway" WHERE "styleId" <> $1 LIMIT 1', [jacket])
+    expect(draft, 'the jacket keeps a draft revision').toBeDefined()
+    expect(elsewhere, 'a colourway the jacket\'s catalogue row does not offer').toBeDefined()
+    const cases: { label: string; file: Parameters<typeof plantFile>[0]; image: Omit<Parameters<typeof plantImage>[0], 'fileId'>; revision: string | null }[] = [
+      { label: 'a priced file', file: { priced: true }, image: {}, revision: null },
+      { label: 'a body photo', file: { category: 'BODY_PHOTO' }, image: {}, revision: null },
+      { label: 'a measurement file', file: { category: 'MEASUREMENTS' }, image: {}, revision: null },
+      { label: 'a tech-pack PAGE', file: {}, image: { kind: 'PAGE' }, revision: null },
+      { label: 'a colourway not offered', file: {}, image: { colourwayId: elsewhere!.id }, revision: null },
+      { label: 'a draft revision', file: {}, image: { revisionId: draft!.id }, revision: draft!.id },
+    ]
+    try {
+      for (const entry of cases) {
+        // each one a perfect Front (the FRONT view, first in the gallery) — were it not walled off, the sheet's rule would take it
+        const bad = await plantFile(entry.file)
+        await plantImage({ fileId: bad, view: 'FRONT', seq: 0, ...entry.image })
+        try {
+          const pdf = (await portalRead(P1, jacket))!
+          expect([pdf.front, pdf.back], entry.label).not.toContain(bad)
+          expect(pdf.front, entry.label).toBe(good)
+          const sheet = (await sizesSheet(P1))!
+          expect([sheet.front, sheet.back], entry.label).not.toContain(bad)
+          expect(sheet.front, entry.label).toBe(good)
+          // the office door (product.styles.view, its own reader) keeps every picture of the style: it takes this one
+          expect((await officePick(entry.revision)).front, entry.label).toBe(bad)
+        } finally {
+          await dropImages(bad)
+        }
+      }
+      // brand A ↔ brand B unchanged: customer B reads nothing of A's design, and A nothing of B's
+      expect(await portalRead(P3, jacket)).toBeNull()
+      expect(await portalRead(brands.second.partyId, jacket)).toBeNull()
+      expect(await sizesSheet(P3)).toBeNull()
+      expect(await portalRead(P1, brands.styleId)).toBeNull()
+    } finally {
+      await dropImages(good)
+    }
+  })
+
+  it('ONE filter: the portal door reads the catalogue\'s own (shownPictures), the office door none — no copy of the filter in the sheet', () => {
+    const source = readFileSync(new URL('./sheet.ts', import.meta.url), 'utf8')
+    expect(source).toContain("import { shownPictures } from '../../sales/portal-ordering/catalogue-pictures'")
+    expect(source).toContain('const shown = new Set(((await shownPictures(db, input.partyId, [input.offered])).get(styleId) ?? []).map((picture) => picture.id))')
+    expect(source).toContain("return sheetRead(db, styleId, revision?.id ?? null, 'portal', input.companyId, input.partyId, input.locale, shown)")
+    for (const copy of ['priced: false', 'BODY_PHOTO', "kind: { in: ['SKETCH', 'PHOTO'] }"]) expect(source, copy).not.toContain(copy)
+    // the office door passes no filter
+    expect(source).toContain("return sheetRead(db, styleId, revision?.id ?? null, 'office', workCompany, null)")
   })
 })
