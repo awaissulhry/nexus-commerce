@@ -5,6 +5,8 @@ import { BOM_CHECK_CODES, type BomCheckCell, type BomCheckItem, type BomCheckSev
 import { isApproved, type MaterialApproval } from '../bom-structure/rules'
 import type { CellStatus } from '../compliance/rules'
 import { labelCheck, type LabelFacts } from '../../production/work-orders/release'
+import { lacksLeather, NO_LEATHER_MESSAGE } from '../sheet/paper'
+import type { PpeCategory, ProductType } from '../styles/rules'
 import { isWhole, SCOPE_PROBLEMS, scopeWithout, type ReleaseScope, type ScopeProblem, type ScopeStyle } from './scope'
 
 /**
@@ -13,7 +15,9 @@ import { isWhole, SCOPE_PROBLEMS, scopeWithout, type ReleaseScope, type ScopePro
  * modal's checklist, the completeness score (the share of the list that is done), the styles list's column and the release
  * command's refusal, so a screen never says a release would pass that the release refuses:
  *
- *   BOM           THE BOM check (B-W2b-223: W1's BOM findings and the structure's), each finding with its cell
+ *   BOM           THE BOM check (B-W2b-223: W1's BOM findings and the structure's), each finding with its cell; owr-s4-15b: and the
+ *                 leather check (NO_LEATHER, a blocker: a protective product whose main material is not chosen — product/sheet/paper
+ *                 lacksLeather on mainMaterialNamesOf, the ONE rule Materials says too; design prod.js:35 prodGaps, mat.js:49)
  *   ROUTING       W1's routing findings: operations, minutes above 0, a scan point
  *   SMV           every step of an operation whose SMV is governed (B-W2b-215: an approved version exists) has the approved
  *                 SMV in force today, and no SMV change waits for approval
@@ -74,6 +78,8 @@ export const GATE_CODES = [
   'SMV_CHANGE_WAITING',
   'MATERIAL_PENDING',
   'MATERIAL_NO_STANDARD_COST',
+  // owr-s4-15b (look SP-7 / W80): a protective product with no main material (product/sheet/paper lacksLeather).
+  'NO_LEATHER',
   'LABEL_MISSING',
   'LABEL_NOT_ACTIVE',
   'CELL_NOT_COVERED',
@@ -208,6 +214,11 @@ export interface GateFacts {
   }
   /** Null: the first release (or a frozen revision). */
   readonly drift: GateDrift | null
+  /**
+   * owr-s4-15b (look SP-7 / W80, ONE rule): the product's kind and its main material by name (product/sheet/paper mainMaterialNamesOf:
+   * its leathers, else the main line's material, else the leather lines) — the leather check of a draft (a frozen one is not checked).
+   */
+  readonly mainMaterial: { readonly productType: ProductType; readonly ppeCategory: PpeCategory | null; readonly names: readonly string[] }
   /** A frozen revision's score as stored at its release. */
   readonly storedCompletenessPct: string | null
 }
@@ -484,10 +495,14 @@ export function releaseGate(facts: GateFacts): ReleaseGate {
     }
   }
   const checks = [...facts.check!.blockers, ...facts.check!.warnings].map(fromCheck)
+  // owr-s4-15b (look SP-7 / W80; design prod.js:35 prodGaps "No material is chosen", prod.js:173 a gap refuses the release): ONE rule
+  // with Materials — a protective product whose main material is not chosen is held, and it is "a thing before release" (a blocker of
+  // the BOM item: its Fix is the Materials tab).
+  const leather = lacksLeather(facts.mainMaterial, facts.mainMaterial.names) ? [finding('NO_LEATHER', 'BLOCKER', NO_LEATHER_MESSAGE, { column: 'itemId' })] : []
   const items = [
     checkItem(
       'BOM',
-      checks.filter((entry) => !ROUTING_CODES.has(entry.code) && !MATERIAL_CODES.has(entry.code)),
+      [...checks.filter((entry) => !ROUTING_CODES.has(entry.code) && !MATERIAL_CODES.has(entry.code)), ...leather],
       { ok: 'The BOM is complete: quantities, colours per colourway and sizes.', what: 'The BOM' },
     ),
     checkItem('ROUTING', checks.filter((entry) => ROUTING_CODES.has(entry.code)), { ok: 'The routing has its operations, each with its minutes, and a scan point.', what: 'The routing' }),

@@ -29,7 +29,7 @@
   "productType": {
     "JACKET": "Jacket",
     "TROUSERS": "Trousers",
-    "SUIT": "Suit",
+    "SUIT": "Race suit",
     "GLOVES": "Gloves",
     "VEST": "Vest",
     "OTHER": "Other"
@@ -926,7 +926,6 @@
     },
     "title_one": "Materials ({count})",
     "title_other": "Materials ({count})",
-    "intro": "Every material of one garment in revision {revision}.",
     "viewLabel": "BOM view",
     "view": {
       "lines": "Lines",

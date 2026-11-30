@@ -345,24 +345,31 @@ describe('owr-s4-14b — Materials as the design', () => {
     expect(tab).toContain("leatherChipsHeld({ editable, busy: model.busy, mainIsLeather, readHeld: view?.held ? view.held[locale] : null })")
     expect(tab).not.toContain("view?.held ? view.held[locale] : model.busy")
   })
-  it('SP-7: ONE truth — the head names the leathers the card presses; none pressed is none in the head, never the first leather line', () => {
-    expect(chosenLeatherNamesOf(shared, noMain)).toEqual([])
+  // owr-s4-15b (look round 3 SP-7 / W80, moved): the head, the card, the gate, the Overview and the sheet read ONE rule — the leathers read's
+  // `mainMaterial` (factory-domain sheet/paper mainMaterialNamesOf: the leathers, else the main line, else the leather lines). The seed's
+  // case (a leather line that is not the main line) HAS its leather now: the head names it and the card presses it.
+  it('SP-7: ONE truth — the head names the main material of the ONE rule; the card presses the seed\'s leather line', () => {
+    expect(chosenLeatherNamesOf({ mainMaterial: ['Seed cowhide 1.2 mm'] })).toEqual(['Seed cowhide 1.2 mm'])
+    expect(chosenLeatherNamesOf({ mainMaterial: [] })).toEqual([])
+    expect(chosenLeatherNamesOf(null)).toBeNull()
     const facts = lineFactsOf({ lines: noMain.map((line) => ({ ...bom.lines[0]!, id: line.id, isMain: false, item: { ...bom.lines[0]!.item, id: 'cow', kind: 'LEATHER', name: 'Seed cowhide 1.2 mm' } })) as BomLine[] }, null, null)
-    expect(topLineOf(facts, null, chosenLeatherNamesOf(shared, noMain)).leathers).toEqual([])
-    const withMain = [{ id: 'l1', isMain: true, item: item('cow', 'LEATHER', 'Seed cowhide 1.2 mm') }]
-    expect(chosenLeatherNamesOf({ leathers: [], choices }, withMain)).toEqual(['Seed cowhide 1.2 mm'])
-    expect(chosenLeatherNamesOf(null, withMain)).toBeNull()
+    expect(topLineOf(facts, null, chosenLeatherNamesOf({ mainMaterial: ['Seed cowhide 1.2 mm'] })).leathers).toEqual(['Seed cowhide 1.2 mm'])
+    // pressed: no leathers and no main line → the leather lines of the list; a library group whose values name no material → none pressed
+    expect(productLeathersOf({ leathers: [] }, noMain)).toEqual(['cow'])
+    expect(productLeathersOf(shared, noMain)).toEqual([])
     expect(leathersWord(['Kangaroo', 'Cowhide'], 'en')).toBe('Kangaroo or Cowhide')
     expect(leathersWord(['Kangaroo', 'Cowhide'], 'it')).toBe('Kangaroo o Cowhide')
     const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
-    expect(tab).toContain('chosenLeatherNamesOf(model.leathers?.status === \'ready\' ? model.leathers.value : null, bom.lines)')
+    expect(tab).toContain("isProtective(style) ? chosenLeatherNamesOf(model.leathers?.status === 'ready' ? model.leathers.value : null) : null")
     expect(CATALOGUE.en['products-bom-depth']!['mat.top.noLeather']).toBe('the leather is not chosen yet')
     for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']!['mat.top.noLeather'], locale).toBeTruthy()
   })
   it('SP-7: "No leather is chosen yet: the product cannot be released." only on a draft — a released revision draws its leathers pressed, no line', () => {
     const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
-    expect(tab).toContain("draft && pressed.length === 0 && read?.status === 'ready' ? td('mat.main.noLeather')")
-    expect(tab).toContain("<MainSection bom={bom} facts={facts} editable={editable} draft={revision.status === 'DRAFT'} model={model} actions={actions} />")
+    // owr-s4-15b (moved): the sentence is the release gate's answer — lacksLeather on the ONE main material, on a draft only.
+    expect(tab).toContain('const noLeather = draft && view !== null && lacksLeather(style, view.mainMaterial)')
+    expect(tab).toContain("noLeather ? td('mat.main.noLeather')")
+    expect(tab).toContain("<MainSection style={style} bom={bom} facts={facts} editable={editable} draft={revision.status === 'DRAFT'} model={model} actions={actions} />")
   })
   it('SP-8: Each size up for every product made in sizes — a draft that may also be made to measure keeps the column', () => {
     const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
@@ -396,5 +403,44 @@ describe('owr-s4-14b — Materials as the design', () => {
     expect(CATALOGUE.en['products-bom-depth']!['mat.open.noneOwn']).toBe('No open order of yours has this product.')
     for (const key of ['mat.open.noneOwn', 'mat.open.inOrdersOwn_one', 'mat.open.inOrdersOwn_other', 'mat.open.pieces_one', 'mat.open.pieces_other', 'mat.open.inOrders_one', 'mat.open.inOrders_other'])
       for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']![key], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+// owr-s4-15b (look round 3, rows SP-7 b–c, W80; prototype mat.js:15, :32, :40, :49-50, :53-54, v2.css:854): the Materials tab's look.
+describe('owr-s4-15b — Materials look as the design', () => {
+  const tab = () => readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
+  const table = () => readFileSync(new URL('./view/MaterialTable.tsx', import.meta.url), 'utf8')
+  const css = () => readFileSync(new URL('../record/product.css', import.meta.url), 'utf8')
+  it('SP-7 b: the Main material chips are 34 px (a phone 44 px), as the other product tabs\' chips', () => {
+    expect(tab()).toContain('<span className="fw-pd-chips fw-pd-mainchips" role="group"')
+    expect(css()).toMatch(/\.fw-pd-mainchips \.nds-fchip \{ height: 34px; padding: 0 13px; border-radius: 17px;/)
+    expect(css()).toMatch(/\.fw-pd-mainchips \.nds-fchip \{ height: 44px; border-radius: 22px; \}/)
+  })
+  it('SP-7 c: a row\'s sub line is its part (and the main line\'s picks) — never the material\'s code', () => {
+    expect(table()).not.toContain('{line.item.code} · {section}')
+    expect(table()).toMatch(/<span className="fw-pd-mt-sub">\s*\{section\}/)
+  })
+  it('W80: the add row\'s unit starts on "pcs" (it "pz") before a material is picked', () => {
+    expect(table()).toContain("<option value=\"\">{tp('uom.PCS')}</option>")
+    expect(CATALOGUE.en.products!['uom.PCS']).toBe('pcs')
+    expect(CATALOGUE.it.products!['uom.PCS']).toBe('pz')
+  })
+  it('W80: What an order needs starts at ONE piece in the base size', () => {
+    expect(tab()).toContain("const [piecesText, setPiecesText] = useState('1')")
+    expect(tab()).not.toContain("useState('10')")
+    expect(tab()).toContain("useState<string>(bom.style.baseSize ?? bom.sizes[0]?.code ?? '')")
+  })
+  it('W80: "Order first: **<name>**." — the name bold (en + it), drawn by the ONE `**…**` rule', () => {
+    const en = createTranslator('en', CATALOGUE.en['products-bom-depth']!)
+    const ti = createTranslator('it', CATALOGUE.it['products-bom-depth']!)
+    expect(en('mat.before.answer', { name: 'Leather', count: 21 })).toBe('Order first: **Leather**. It takes 21 days.')
+    expect(ti('mat.before.answer', { name: 'Pelle', count: 1 })).toBe('Ordina prima: **Pelle**. Ci mette 1 giorno.')
+    expect(tab()).toContain("rich(td('mat.before.answer', { name: waits[0].name, count: waits[0].wait ?? 0 }))")
+  })
+  it('W80: the Material list has no extra line under its head; its ⋯ stays (it holds Export and Import, kept why)', () => {
+    expect(tab()).not.toContain("answer={t('bom.intro'")
+    expect(tab()).toContain("triggerProps={{ 'aria-label': td('mat.list.more') }}")
+    expect(tab()).toContain('onSelect: () => actions?.onExportBom?.(format)')
+    expect(tab()).toContain('onSelect: () => actions?.onImportBom?.()')
   })
 })

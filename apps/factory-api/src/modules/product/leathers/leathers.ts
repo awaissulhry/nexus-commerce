@@ -21,6 +21,7 @@ import {
   type ReplaceEffectFacts,
 } from '@nexus/factory-domain/product/leathers/rules'
 import type { Words } from '@nexus/factory-domain/product/options/rules'
+import { mainMaterialNamesOf, type MainMaterialLine } from '@nexus/factory-domain/product/sheet/paper'
 import type { RevisionStatus } from '@nexus/factory-domain/product/styles/revisions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { RequestContext } from '../../../core/context'
@@ -180,6 +181,29 @@ export async function leathersOf(db: Db, styleId: string, revisionId?: string): 
   return { state, leathers: await leatherRowsOf(db, state) }
 }
 
+/** The material lines of a revision as the main-material rule reads them (the material's name and kind, the main mark), in the list's order. */
+async function materialLinesOf(db: Db, revisionId: string): Promise<MainMaterialLine[]> {
+  const lines = await db.bomLine.findMany({ where: { revisionId }, select: { itemId: true, isMain: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
+  if (lines.length === 0) return []
+  const items = new Map((await db.item.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.itemId))] } }, select: { id: true, name: true, kind: true } })).map((item) => [item.id, item] as const))
+  return lines.flatMap((line) => {
+    const item = items.get(line.itemId)
+    return item ? [{ name: item.name, kind: item.kind, isMain: line.isMain === true }] : []
+  })
+}
+
+/**
+ * owr-s4-15b (look round 3 SP-7 / W80 / C4, ONE read): the product's main material by name for a revision — the domain's ONE rule
+ * (product/sheet/paper mainMaterialNamesOf: its leathers, the main one first; else the main line's material; else the leather lines of
+ * the material list). The release gate's leather check (release/facts), the sheet and its PDF and the portal's Sizes (sheet materialsOf)
+ * and this read's `mainMaterial` (the Overview, the page's sheet, Materials) all call it. Names only: never a cost or a code.
+ */
+export async function mainMaterialOf(db: Db, styleId: string, revisionId: string | null): Promise<string[]> {
+  if (revisionId === null) return []
+  const { leathers } = await leathersOf(db, styleId, revisionId)
+  return mainMaterialNamesOf(leathers, await materialLinesOf(db, revisionId))
+}
+
 /** The leathers a product may be made in: ACTIVE, not blocked materials of kind LEATHER of its company or of every company. */
 async function choicesOf(db: Db, companyId: string | null): Promise<LeathersView['choices']> {
   const rows = await db.item.findMany({
@@ -209,6 +233,7 @@ function heldOf(state: LeatherState, context: RequestContext): Words | null {
 
 async function viewOf(db: Db, state: LeatherState, context: RequestContext): Promise<LeathersView> {
   const held = heldOf(state, context)
+  const leathers = await leatherRowsOf(db, state)
   return {
     styleId: state.style.id,
     version: state.style.version,
@@ -216,7 +241,9 @@ async function viewOf(db: Db, state: LeatherState, context: RequestContext): Pro
     groupCode: state.groupOf?.group.code ?? null,
     own: state.groupOf?.own ?? false,
     mainItemId: state.mainItemId,
-    leathers: await leatherRowsOf(db, state),
+    leathers,
+    // owr-s4-15b: the newest revision's main material by the ONE rule (mainMaterialOf above), for every reader of the product.
+    mainMaterial: mainMaterialNamesOf(leathers, state.revision ? await materialLinesOf(db, state.revision.id) : []),
     choices: await choicesOf(db, state.style.companyId),
     mayChange: held === null,
     held: held ? { ...held } : null,

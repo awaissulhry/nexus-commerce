@@ -159,6 +159,7 @@
     "SMV_CHANGE_WAITING": "Operation {step}: an SMV change waits for approval.",
     "MATERIAL_PENDING": "Line {line}: the material is not approved for use yet.",
     "MATERIAL_NO_STANDARD_COST": "Line {line}: the material has no standard cost yet.",
+    "NO_LEATHER": "No material is chosen",
     "LABEL_MISSING": "The revision names no garment label template.",
     "LABEL_NOT_ACTIVE": "The garment label template is not active.",
     "CELL_NOT_COVERED": "{colourway} {size}: no valid certificate covers it.",
