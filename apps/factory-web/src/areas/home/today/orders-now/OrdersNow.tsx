@@ -22,7 +22,7 @@ import { TODAY_INCLUDE, type TodayItem } from '../model'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
-import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, needHrefOf, needKeyOf, needsOf, needSubOf, piecesByDepartmentOf, problemKindOf, rowToneOf, todayTilesOf, type Need } from './model'
+import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, needHrefOf, needKeyOf, needsOf, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
 import { LastChanges, type LastChangesRead } from './LastChanges'
 import './orders-now.css'
 
@@ -41,6 +41,12 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  * the order's "n problems on the floor". "Last changes" = the 7 newest log lines across the orders the reader sees (ONE read, `GET
  * /sales/orders/latest-changes`, owr-s2-1): letters face · what · basket · from → to · "who · order no · time" (LastChanges). The
  * five order logs are no longer read.
+ *
+ * owr-s2-18 (look round 2, S2-21; prototype office.js:46-51): "Needs you" of a reader of every order is the orders' next acts ONLY (no
+ * text rows of the queue below them); today's queue is read and drawn only for a reader of no order. "The factory now": each tile names
+ * its department's number ("7 · Design", office.js:49) and an empty tile says "—". The tiles are the board's columns — the six and every
+ * department on a running basket's route (S5's boardColumns = the prototype's usedStages): Design and Molding show when a basket goes
+ * through them, with the board's own count.
  */
 export function OrdersNow() {
   return (
@@ -67,14 +73,17 @@ function Now() {
   const [changes, setChanges] = useState<LastChangesRead>({ status: 'loading' })
   const home = useT('home')
   const orders = session.permissions.includes('orders.view')
+  // owr-s2-18 (S2-21): the queue only for a reader of no order (a reader of every order gets the prototype's Needs you).
+  const queued = readsTodayQueue(orders)
 
   useEffect(() => {
+    if (!queued) return
     const control = new AbortController()
     fetchToday(api, { include: TODAY_INCLUDE }, control.signal)
       .then((answer) => !control.signal.aborted && setQueue({ status: 'ready', value: { items: answer.items, cursor: answer.nextCursor, more: false } }))
       .catch(() => !control.signal.aborted && setQueue({ status: 'failed' }))
     return () => control.abort()
-  }, [api])
+  }, [api, queued])
   const onMore = () => {
     if (queue.status !== 'ready' || !queue.value.cursor || queue.value.more) return
     const { items, cursor } = queue.value
@@ -114,9 +123,10 @@ function Now() {
   // owr-s2-5 (O5 a): with the board, every basket with an open problem (the board's columns and Ready to ship).
   const baskets = useMemo(() => (board.status === 'ready' ? basketProblemsOf([...board.value.columns, { baskets: board.value.readyToShip }]) : null), [board])
   const needs = rows ? needsOf(rows, baskets) : []
-  const rowsNeeding = queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []
-  // Ready when the queue answered (or failed) and, for a reader of every order, the sheet and the board too (a problem is a basket's).
-  const ready = queue.status !== 'loading' && (!orders || (first.status !== 'loading' && board.status !== 'loading'))
+  const rowsNeeding = queued && queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []
+  // Ready: a reader of every order when the sheet and the board answered (a problem is a basket's); a reader of no order when the queue did.
+  const ready = orders ? first.status !== 'loading' && board.status !== 'loading' : queue.status !== 'loading'
+  const needsFailed = orders ? first.status === 'failed' : queue.status === 'failed'
   const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'phone' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
   )
@@ -131,6 +141,8 @@ function Now() {
     return kind ? t('orders.need.problemOn', { code: need.basket.code, kind: t(`orders.problemKind.${kind}`) }) : t('orders.need.problemOnOnly', { code: need.basket.code })
   }
 
+  // owr-s2-18 (S2-21; prototype office.js:49): "7 · Design" — the department's number, then its short name.
+  const numbered = (dept: ReturnType<typeof departmentOfAnswer>) => numberedDeptOf(dept, (no, name) => t('orders.deptTile', { no, name }))
   const factory = (() => {
     if (board.status === 'loading' || (board.status === 'failed' && production.status === 'loading')) return <p className="fw-onow-quiet">{t('orders.reading')}</p>
     if (board.status === 'ready') {
@@ -138,15 +150,20 @@ function Now() {
       const tiles = board.value.columns.map((column) => {
         const here = by.get(column.department.number) ?? []
         return {
-          dept: departmentOfAnswer(column.department, locale),
+          dept: numbered(departmentOfAnswer(column.department, locale)),
           count: here.length,
+          // owr-s2-18 (S2-21; office.js:49 `|| '<span class="small muted">—</span>'`): an empty tile says "—".
           pictures: here.length ? (
             <>
               {here.slice(0, 4).map((basket) => (
                 <RecordPicture key={basket.bundleId} source="order" recordId={basket.salesOrderId ?? basket.bundleId} number="" size="log" read={basket.salesOrderId ? pictures : null} />
               ))}
             </>
-          ) : undefined,
+          ) : (
+            <span className="fw-onow-dash" aria-hidden>
+              —
+            </span>
+          ),
         }
       })
       return tiles.length ? <DeptStrip kind="baskets" tiles={tiles} /> : <OfficeEmpty>{t('orders.factoryNone')}</OfficeEmpty>
@@ -156,7 +173,7 @@ function Now() {
     if (!strip) return <OfficeEmpty>{t('orders.factoryNone')}</OfficeEmpty>
     return (
       <>
-        <DeptStrip kind="pieces" tiles={departments.filter((dept) => strip.has(dept.no)).map((dept) => ({ dept, count: strip.get(dept.no) ?? 0 }))} />
+        <DeptStrip kind="pieces" tiles={departments.filter((dept) => strip.has(dept.no)).map((dept) => ({ dept: numbered(dept), count: strip.get(dept.no) ?? 0 }))} />
         {production.value.partial && <p className="fw-onow-quiet">{t('orders.factoryPartial')}</p>}
       </>
     )
@@ -196,12 +213,13 @@ function Now() {
       )}
 
       <div className={orders ? 'fw-onow-grid2' : 'fw-onow-one'}>
-        {/* owb-of-lm11 (lead 88): "Needs you" holds the orders' next acts AND every row that needs the person (today's queue). */}
+        {/* owr-s2-18 (S2-21; office.js:46-51): "Needs you" of a reader of every order = the orders' next acts only (the prototype's);
+            a reader of no order keeps the rows that need the person (today's queue, owb-of-lm11), its only content. */}
         <OfficeCard icon={Hand} tone="yellow" quiet={needs.length + rowsNeeding.length === 0} title={t('orders.needs')} count={ready ? needs.length + rowsNeeding.length : null}>
           {!ready ? (
             <p className="fw-onow-quiet">{t('orders.reading')}</p>
           ) : needs.length + rowsNeeding.length === 0 ? (
-            <OfficeEmpty>{queue.status === 'failed' ? t('orders.needsFailed') : t('orders.needsNone')}</OfficeEmpty>
+            <OfficeEmpty>{needsFailed ? t('orders.needsFailed') : t('orders.needsNone')}</OfficeEmpty>
           ) : (
             <RowCards>
               {needs.map((need) => (
@@ -212,14 +230,13 @@ function Now() {
               ))}
             </RowCards>
           )}
-          {queue.status === 'ready' && queue.value.cursor ? (
+          {queued && queue.status === 'ready' && queue.value.cursor ? (
             <div className="fw-onow-more">
               <Button size="sm" heldReason={queue.value.more ? t('orders.reading') : null} onClick={onMore}>
                 {t('orders.showMore')}
               </Button>
             </div>
           ) : null}
-          {orders && first.status === 'failed' ? <p className="fw-onow-quiet">{t('orders.changesFailed')}</p> : null}
         </OfficeCard>
 
         {orders && (

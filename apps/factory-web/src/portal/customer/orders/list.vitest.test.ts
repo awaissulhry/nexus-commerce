@@ -345,10 +345,15 @@ describe('pg-fx3: the end walk\'s fixes (40-walk.md)', () => {
     expect(render('offline')).not.toContain('No connection — showing what was loaded')
     expect(view).toContain("model.offlineSince ? t('held.offline') : null")
   })
-  it('W-04: a ticked column\'s head wraps to two lines (never cut); its tip names the column, then the hint', () => {
-    expect(view).toContain("wrapHeaderText: true, headerClass: 'fw-pgl-hwrap', headerTooltip: `${label} · ${t('sheet.columnHint')}`")
+  // owr-s2-fx2 (W-04 moved with owr-s2-3 P2, on purpose; prototype portal.js portalOrders): the List is the design's six columns — the
+  // office-ticked columns left it for the Sheet (and Download (Excel)), and the List's two-line head rule for them went with them.
+  it('W-04: the List draws no office-ticked column (no head of one to cut); each is a column of the Sheet under its own words', () => {
+    expect(view).not.toMatch(/portalColumnsOf|portalColumnLabel|portalCellText|wrapHeaderText|fw-pgl-hwrap|sheet\.columnHint/)
     const css = readFileSync(new URL('./list.css', import.meta.url), 'utf8')
-    expect(css).toMatch(/\.fw-pgl \.ag-header-cell\.fw-pgl-hwrap \.ag-header-cell-comp-wrapper,\s*\.fw-pgl \.ag-header-cell\.fw-pgl-hwrap \.ag-header-cell-text \{\s*white-space: normal;/)
+    expect(css).not.toContain('fw-pgl-hwrap')
+    const page = readFileSync(new URL('./OrdersPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('extraColumns={portalColumnsOf(read)')
+    expect(page).toContain('words: portalColumnLabel(column, locale),')
   })
   it('W-07: the two empty states draw the picture\'s magnifier (nothing in a group, nothing found); the empty list its own mark', () => {
     expect(render('chip-empty')).toContain('lucide-search')

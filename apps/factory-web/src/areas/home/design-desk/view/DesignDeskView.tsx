@@ -11,6 +11,7 @@ import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture
 import { PictureViewer } from '../../../../lib/record-picture/view/PictureViewer'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
+import { Note } from '../../../../lib/note/Note' // owr-s2-18 (M-19): the design's note, ONE paragraph
 import { OfficeCard, OfficeEmpty, OfficeFlag, OfficeTiles, RowCard, RowCards, type OfficeTone } from '../../../../lib/orders-sheet/view/OfficeCards'
 import { PlaceScanCodeWindow } from '../../../sales/orders/record/print/PlaceScanCodeWindow'
 import { PrintStartWindow } from '../../../sales/orders/record/print/PrintStartWindow'
@@ -153,9 +154,10 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
         label={t('tileTip')}
         tiles={deskTilesOf(read, prints).map((tile) => ({ key: tile.key, count: tile.count, label: t(`tile.${tile.key}`), icon: TILE_ICON[tile.key], tone: TILE_TONE[tile.key], title: t('tileTip'), onClick: () => go(tile.to) }))}
       />
-      <Banner tone="info" icon={<ImageIcon size={18} aria-hidden />} title={t('intro.lead')}>
+      {/* owr-s2-18 (look round 2, M-19; prototype office.js:89 `.note.info`): ONE paragraph — the bold lead, then the rest on its line. */}
+      <Note tone="info" icon={<ImageIcon aria-hidden />} lead={t('intro.lead')}>
         {`${t('intro.body')} ${prints ? t('intro.production') : t('intro.noProduction')}`}
-      </Banner>
+      </Note>
       {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
 
       <OfficeCard id={deskAnchorOf('floor')} icon={Factory} tone="red" quiet={read.floor.length === 0} title={t('floor.title')} count={read.floor.length} sub={t('floor.sub')}>

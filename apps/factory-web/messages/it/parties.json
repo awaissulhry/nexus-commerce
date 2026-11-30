@@ -119,6 +119,15 @@
       "stops1": "Niente nuovi preventivi, ordini o spedizioni per questo cliente.",
       "stops2": "I preventivi aperti mostrano un avviso; i documenti già fatti restano."
     },
+    "hold": {
+      "title": "Mettere {name} in blocco?",
+      "sub": "{code} · per i nuovi ordini",
+      "body": "L’ufficio non avvia nuovi preventivi, ordini o spedizioni per {name}. I preventivi aperti mostrano un avviso; i documenti già fatti restano come sono. Sblocca lo toglie con un clic.",
+      "why": "Perché (se vuoi)",
+      "whyHint": "Per esempio: una fattura è aperta",
+      "noWhy": "Nessun motivo indicato",
+      "go": "Metti in blocco"
+    },
     "archive": {
       "titleOne": "Archiviare {name}?",
       "titleMany_one": "Archiviare {count} cliente?",
