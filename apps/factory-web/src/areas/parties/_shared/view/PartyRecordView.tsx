@@ -196,6 +196,9 @@ export interface PartyBandOptions {
   readonly hold?: MenuItemDef
 }
 
+// owr-b-22a (brief owr-b-22 B2): the VIES standings the supplier band flags — a problem or a wait; VALID and NOT_APPLICABLE are no flag.
+const SUPPLIER_VIES_FLAG: ReadonlySet<Party['vies']['state']> = new Set(['UNCHECKED', 'EXPIRED', 'INVALID', 'HELD'])
+
 /**
  * F-SA-270: the band both records draw (one builder, rule 24) — ‹ list, the name, ONE status pill, the details line (code, country /
  * identity, roles, VIES, Projects (n), freshness), the primary, ⋯ and the page's keys — and what the cards need of it (`viesHeld`).
@@ -315,8 +318,8 @@ function PartyRecordBody({ model, party, actions, thread, printThread, fields, i
     count: id === 'overview' ? activeContacts.length : id === 'orders' ? ordersCount : undefined,
   }))
   // ---- owr-b-5b (plan § 3 D12; brief owr-b-5 row 7; prototype ui.js bandHTML, rec.js custBand's words): the supplier's design band — ‹
-  // Suppliers · its name · "CODE · Country" in plain words · ONE pill (its own state: holds are the customer's) · the chips (its roles, the
-  // VIES standing — each the design's flag, no button in it) · ONE main (Activate a prospect, else none) · ⋯ (the shared band's lines with
+  // Suppliers · its name · "CODE · Country" in plain words · ONE pill (its own state: holds are the customer's) · the VIES flag (owr-b-22a,
+  // below; the design's flag, no button in it) · ONE main (Activate a prospect, else none) · ⋯ (the shared band's lines with
   // Projects (n) after Start a project…, the shell's Print inside, the Keyboard line). Left the band: the VAT / fiscal code (the Overview's
   // identity card shows them, cards.tsx IdentityCard), Projects (n) (now a ⋯ line), the freshness word (W12). The shared hook
   // (usePartyBand) stays as it is; no letters picture (the design draws it only for the customer).
@@ -326,12 +329,9 @@ function PartyRecordBody({ model, party, actions, thread, printThread, fields, i
     title: shared.title,
     ref: `${party.code} · ${countryName(party.country, locale)}`,
     status: <StatusPill status={party.status} flag />,
-    meta: (
-      <>
-        <RoleTags roles={party.roles} flag />
-        {party.vies.state !== 'NOT_APPLICABLE' && <ViesMark standing={party.vies} flag />}
-      </>
-    ),
+    // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + the VIES standing only while it is a problem or waits (not checked, expired, invalid,
+    // held); a valid one and the roles are no state — the Overview says them (the identity card's VIES, the card's Roles).
+    meta: SUPPLIER_VIES_FLAG.has(party.vies.state) ? <ViesMark standing={party.vies} flag /> : undefined,
     ...(shared.primary !== undefined ? { primary: shared.primary } : {}),
     ...(shared.more ? { more: shared.more } : {}),
     ...(shared.moreLabel !== undefined ? { moreLabel: shared.moreLabel } : {}),

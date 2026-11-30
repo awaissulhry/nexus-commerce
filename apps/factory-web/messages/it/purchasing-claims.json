@@ -458,7 +458,6 @@
     "backToList": "Torna a Resi e reclami",
     "changed": "Modificato da un altro alle {time}",
     "copyNumber": "Copia il numero",
-    "created": "creato il {date}",
     "dockLabel": "La conversazione del reclamo",
     "error": {
       "title": "Impossibile caricare il reclamo"

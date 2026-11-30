@@ -6,7 +6,7 @@ import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { BandSlotContext, type BandSlot } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, chipsOf, fromBand, linesOf, mainOf, PANEL } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
+import { bandOf, chipClassesOf, chipsOf, fromBand, linesOf, mainOf, PANEL } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { SUPPLIERS } from '../parties/_shared/fixtures'
 import { countryName } from '../parties/_shared/model'
 import { designScreen as orderScreen } from './orders/record/fixtures'
@@ -151,6 +151,16 @@ describe.each(PAGES)('owr-b-5b — the $name: the design band (D12)', (entry) =>
     for (const part of ['fw-pty-asof', 'fw-rcf-live']) expect(row).not.toContain(part)
   })
 
+  // ---- owr-b-22a (brief owr-b-22 B2, B5; it replaces owr-b-5's R4): the band diet — ONE pill + at most 2 STATE flags, never a link or a
+  // plain word among the chips (they live in the page body), so the band is ONE row at PC 1440 and at most 3 rows on a 390 phone.
+  it('owr-b-22a (B2): the chips are ONE pill + at most 2 state flags; no link among them', () => {
+    const chips = chipsOf(bandOf(page(entry.screen, entry.ready).html))
+    const parts = chipClassesOf(chips)
+    expect(parts.filter((name) => name.startsWith('nds-pill ')), parts.join(' | ')).toHaveLength(1)
+    expect(parts.length, parts.join(' | ')).toBeLessThanOrEqual(3)
+    expect(chips).not.toContain('<a ')
+  })
+
   it('the ⋯ lines end with the shell\'s Print (inside the ⋯, never a button) and the ONE Keyboard line', () => {
     const row = bandOf(page(entry.screen, entry.ready).html)
     const lines = linesOf(row)
@@ -223,5 +233,52 @@ describe('owr-b-5b — each page\'s own moves (R2, R6)', () => {
     const view = source('../parties/_shared/view/PartyRecordView.tsx')
     expect(view).toContain("band={{ back: backLink, title, moreLabel: t('record.more'), design: true }}")
     expect(source('../sales/customers/record/view/CustomerRecordView.tsx')).toContain('chatInBand: true')
+  })
+})
+
+// ---- owr-b-22a (brief owr-b-22 B2, B3): what each Purchasing page keeps in its band and where every other part went ------------------
+describe('owr-b-22a — the Purchasing bands\' diet: the kept flags and the parts moved into the page body', () => {
+  it('purchase order: the revision from 2 only; the site, the currency, a sample order and the contact are the Lines tab\'s Details', () => {
+    const view = source('./orders/record/view/OrderRecordView.tsx')
+    expect(view).toMatch(/meta:\s+order\.revision > 1 \? \(/)
+    for (const gone of ["t('po.record.sampleOrder')", "order.currency, order.contact ? order.contact.name : null"]) expect(view, gone).not.toContain(gone)
+    const lines = source('./orders/record/view/LinesTab.tsx')
+    for (const fact of ["{ label: t('po.new.site'), value: `${order.site.code} · ${order.site.name}` }", "{ label: t('po.details.currency'), value: order.currency }", "...(order.sample ? [{ label: t('po.record.sampleOrder'), value: order.sample.style ?", "{ label: t('po.details.contact'), value: order.contact ?"]) expect(lines, fact).toContain(fact)
+    const chips = textOf(chipsOf(bandOf(page(orderScreen, 'thread-docked').html)))
+    expect(chips).not.toMatch(/ · EUR|Sample order/)
+  })
+
+  it('subcontract order: "Late since …" only while late; the work order (a link), its style, the site and the services head the body', () => {
+    const view = source('./subcontracting/record/view/SubcontractRecordView.tsx')
+    expect(view).toMatch(/meta: order\.late \? \(\s+<Tag tone="danger" className=\{chipClassOf\('danger'\)\}>/)
+    expect(view).toContain("label: sc('col.workOrder'),")
+    expect(view).toContain("[{ label: sc('col.service'), value: order.services.map((service) => service.name).join(' · ') }]")
+    const { html } = page(subcontractScreen, 'thread-docked')
+    const chips = chipsOf(bandOf(html))
+    expect(chips).not.toContain('/production/work-orders/')
+    const body = fromBand(html).slice(fromBand(html).indexOf('class="fw-rcf-body"'))
+    expect(textOf(body)).toContain('Work order')
+  })
+
+  it('supplier claim: the pill alone — the kind, the site, where it was found and when are the Claim tab\'s', () => {
+    expect(chipClassesOf(chipsOf(bandOf(page(claimScreen, 'record-thread-docked').html)))).toHaveLength(1)
+    const view = source('./claims/record/view/ClaimRecordView.tsx')
+    expect(view).not.toContain('KIND_TONE')
+    expect(view).not.toContain("t('record.created'")
+    const tab = source('./claims/record/view/ClaimTab.tsx')
+    for (const fact of ["label={t('field.kind')}", "label={t('field.foundAt')}", "{ label: t('fact.site'), value: claim.site.code }", "{ label: t('fact.created'), value: formatDateTime(claim.createdAt, place)"]) expect(tab, fact).toContain(fact)
+  })
+
+  it('supplier: no role tags in the band (the Overview card\'s Roles); the VIES standing only while it is a problem or waits', () => {
+    const { html } = page(supplierScreen, 'thread-docked')
+    const chips = chipsOf(bandOf(html))
+    for (const role of ['Supplier', 'Subcontractor', 'Carrier']) expect(textOf(chips), role).not.toMatch(new RegExp(`\\b${role}\\b`))
+    const view = source('../parties/_shared/view/PartyRecordView.tsx')
+    expect(view).toContain("const SUPPLIER_VIES_FLAG: ReadonlySet<Party['vies']['state']> = new Set(['UNCHECKED', 'EXPIRED', 'INVALID', 'HELD'])")
+    expect(view).toContain('meta: SUPPLIER_VIES_FLAG.has(party.vies.state) ? <ViesMark standing={party.vies} flag /> : undefined,')
+    expect(view).not.toContain('<RoleTags roles={party.roles} flag />')
+    expect(view).toContain("{ label: t('field.roles'), value: <RoleTags roles={party.roles} /> },")
+    const own = SUPPLIERS.find((item) => item.code === 'CONCERIA-DEMO')!
+    expect(chipClassesOf(chips)).toHaveLength(['UNCHECKED', 'EXPIRED', 'INVALID', 'HELD'].includes(own.vies.state) ? 2 : 1)
   })
 })
