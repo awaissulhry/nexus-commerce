@@ -468,6 +468,7 @@
     "yourOrder": "Your order",
     "subjectPh": "For example: Race suits 2027 — or: Remake of order 13",
     "wanted": "Wanted for",
+    "wantedPh": "dd/mm/yyyy",
     "reference": "Your reference",
     "referencePh": "PO number",
     "newAddress": "New address…",

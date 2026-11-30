@@ -150,7 +150,8 @@ export function linesAnswerOf(record: OrderRecord, words: OrderWords): { readonl
   return {
     pieces: t('look.lines.pieces', { count: pieces }),
     rest: [t('look.lines.lines', { count: lines.length }), t('look.lines.charges', { count: charges })].join(' · '),
-    promised: record.order.promiseDate ? day(record.order.promiseDate) : null,
+    // owr-s2-28 step 5 (look C-P3; P/rec.js linesTab head, `o.promised` set by Confirm): a Sent order has no promise yet.
+    promised: record.order.promiseDate && record.order.status !== 'REQUESTED' ? day(record.order.promiseDate) : null,
     total: gross,
   }
 }

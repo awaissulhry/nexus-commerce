@@ -55,11 +55,13 @@ describe('tabs 5 → 4: the conversation docks, never a Messages tab', () => {
     expect(recordHref('/p/X', 'o1', 'shipments' as RecordTab)).toBe('/p/X/orders/o1?tab=shipments')
   })
 
-  it('the band: "Your order 11", their PO and "Ask a question" about the order by its own name; the four link tabs under it', () => {
+  // owr-s2-28 step 8 (pin moved; lead 04, the design's band `ref:` none): the band holds NO "Your ref." — their PO is in Order facts.
+  it('the band: "Your order 11", no ref, and "Ask a question" about the order by its own name; the four link tabs under it', () => {
     const record = orderRecord()
+    expect(record.order.customerRef).toBeTruthy()
     const band = orderBandOf({ words: orderWords('en'), record, prefix: '/p/X', facts: FACTS })
     expect(band.title).toBe('Your order 11')
-    expect(band.refs).toEqual({ theirs: record.order.customerRef, ours: null })
+    expect(band.refs ?? null).toBeNull()
     // pp-w1 (w1.3, D6 a): the tabs left the band for the body (orderTabsOf).
     expect(band.tabs ?? null).toBeNull()
     // owb-po5.2: Money only with the price grain.

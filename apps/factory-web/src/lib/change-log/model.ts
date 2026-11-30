@@ -42,6 +42,18 @@ export interface LogRow {
   readonly to: LogValue | null
   /** Office only; always null in a portal answer (the server's wall). */
   readonly reason: string | null
+  /** owr-s2-28 step 7 (look M-7): a row the host words itself — a customer's ask (its what and its answer), not an audit line. */
+  readonly story?: LogStory
+}
+
+/**
+ * owr-s2-28 step 7 (look M-7; P/rec.js changeStories: "an ask is ONE story: its own log lines are not shown a second time") — the host's
+ * own row of the log: its words (what was asked) and its answer as a chip ("Waits for an answer", "The factory said yes" …). Its kind
+ * is always "Asks".
+ */
+export interface LogStory {
+  readonly what: string
+  readonly answer: { readonly tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger'; readonly words: string } | null
 }
 
 /** owr-s2-5 (O5 b): a row of the read across orders (Today › Last changes): the log's row and the order it belongs to. */
@@ -162,3 +174,18 @@ export function changeKindOf(action: string): Exclude<ChangeKind, 'all'> {
   return KIND_OF_KEY[key] ?? (key.startsWith('FILE_') ? 'design' : 'status')
 }
 // ---- end owr-s2-17
+
+// ---- owr-s2-28 step 7 (look M-7; P/rec.js changeStories `[...asks, ...logs].sort((a, b) => b.t - a.t)`) ----------------------------
+/** A row's kind for the chips: a story is an ask; an audit line by its action (changeKindOf). */
+export const rowKindOf = (row: Pick<LogRow, 'action' | 'story'>): Exclude<ChangeKind, 'all'> => (row.story ? 'asks' : changeKindOf(row.action))
+
+/**
+ * The log with the host's stories (the customer's asks): newest first; with stories given, the audit's "Change accepted" lines go — the
+ * ask's own story says its answer (ONE story per ask). No stories: the rows as read.
+ */
+export function withStories(rows: readonly LogRow[], stories: readonly LogRow[]): readonly LogRow[] {
+  if (stories.length === 0) return rows
+  const time = (row: LogRow) => Date.parse(row.at) || 0
+  return [...stories, ...rows.filter((row) => actionKeyOf(row.action) !== 'CHANGE_ACCEPTED')].sort((a, b) => time(b) - time(a))
+}
+// ---- end owr-s2-28 step 7

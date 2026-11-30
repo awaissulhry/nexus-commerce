@@ -348,6 +348,7 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
                   <DateField
                     value={model.header.requestedDate}
                     min={model.today}
+                    placeholder={t('window.wantedPh') /* owr-s2-28 (look S2-5): the design's empty date "dd/mm/yyyy", not "not set" */}
                     clearable
                     disabled={held}
                     onChange={(value) => {
@@ -447,9 +448,10 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
           </Card>
         </div>
         {/* owr-s2-17 (look S2-5; P/portal.js `aside.cmp-side` + v2.css:1269-1273): ONE side panel — the order at one look, Still open,
-            What happens next — a line between its parts, the heads small capital labels (it was three cards). */}
+            What happens next — a line between its parts, the heads small capital labels (it was three cards). owr-s2-28 (look round 3):
+            no card — the panel is the window's own side column on its right edge, one line before it (order-draft.css). */}
         <aside className="fw-odw-side" aria-label={t('window.oneLook')}>
-          <Card padded className="fw-odw-panel">
+          <div className="fw-odw-panel">
             <section className="fw-odw-sum" aria-label={t('window.oneLook')}>
               <span className="fw-odw-sumpic" aria-hidden>
                 <OrderPic picture={model.pictureRecord ?? null} words={model.title} />
@@ -477,7 +479,7 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
                 <li>{t('window.next3')}</li>
               </ol>
             </section>
-          </Card>
+          </div>
         </aside>
       </div>
     </div>

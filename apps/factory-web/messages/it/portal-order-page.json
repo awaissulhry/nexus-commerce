@@ -84,7 +84,8 @@
         "design": "Voi e la fabbrica siete d’accordo su questo ordine. Il disegno aspetta ancora la vostra approvazione.",
         "agreed": "Voi e la fabbrica siete d’accordo su questo ordine."
       },
-      "confirmed": "La conferma della fabbrica"
+      "confirmed": "La conferma della fabbrica",
+      "byFactory": "La fabbrica · {date}"
     },
     "log": {
       "title": "Cosa è cambiato",
@@ -466,6 +467,7 @@
       "whatPh": "Per esempio: foto della tuta finita",
       "needWhat": "Dite quale file volete.",
       "due": "Entro il giorno (se volete)",
+      "duePh": "gg/mm/aaaa",
       "note": "La fabbrica vede questa richiesta sull'ordine. Il lavoro può andare avanti senza il file.",
       "act": "Chiedete",
       "failed": "La richiesta non è partita. Riprovate tra poco.",
