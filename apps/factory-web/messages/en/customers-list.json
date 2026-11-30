@@ -248,6 +248,8 @@
     "late": "Late",
     "cardInWork_one": "{count} order in work",
     "cardInWork_other": "{count} orders in work",
-    "cardPromise": "next promise {date}"
+    "cardPromise": "next promise {date}",
+    "newMessages": "{count} new",
+    "newMessagesHint": "{count} new messages from {record}: open the conversation"
   }
 }

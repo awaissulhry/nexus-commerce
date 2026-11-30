@@ -25,7 +25,7 @@ const PARTS = {
   // owr-s2-10c (the design gives Sam no Money tab): the Money tab needs money.price — Sales and Read-only draw none (see below)
   noTab: ['cm-role-sales', 'cm-role-readonly'],
   rooms: ['cm-room-343', 'cm-room-865', 'cm-room-1314'],
-  windows: ['cm-win-door-reading', 'cm-win-door-held', 'cm-win-limit-change', 'cm-win-limit-set', 'cm-win-statement', 'cm-win-statement-send', 'cm-win-refund', 'cm-win-refund-move', 'cm-win-hold-place', 'cm-win-hold-release'],
+  windows: ['cm-win-door-reading', 'cm-win-door-held', 'cm-win-limit-change', 'cm-win-limit-set', 'cm-win-statement', 'cm-win-statement-send', 'cm-win-refund', 'cm-win-refund-move', 'cm-win-hold-place'], // owr-s2-29: no release window (one press)
 } as const
 
 describe('F-CM T.1: the Money tab\'s gallery cases (SCR-033, ids cm-*)', () => {
