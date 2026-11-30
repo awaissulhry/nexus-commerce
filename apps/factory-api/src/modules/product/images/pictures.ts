@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { AddPictureBody, OrderPicturesBody, StylePicturesView, UpdatePictureBody } from '@nexus/factory-domain/product/images/contracts'
 import { calloutProblems, calloutsOf, captionProblem, mainAfterRemoval, orderedCallouts, orderProblems, pictureEditKind, PICTURES_MAX, type Callout } from '@nexus/factory-domain/product/images/rules'
@@ -48,21 +48,14 @@ import {
  * owr-s4-7s (round 38 pins, R72 a; the Owner via lead 68: "Follow the design" for pins): the PINS (callouts) change at any time,
  * also on a picture of a released revision, and a pin taken out is KEPT (`out: true`, `outAt`). A change of the callouts alone
  * is the designer's too at ANY revision status (product.styles.manage or product.drafts.edit). Its caption, file, kind,
- * revision and colourway stay frozen on a released picture. Both need BASE's wave 2 (owr-b-8: the released-picture freeze and
- * the callout keys); before it lands the database refuses them and the answer says why (409 `refusal/WAITS_FOR_DATABASE`),
- * never a 500.
+ * revision and colourway stay frozen on a released picture. The database holds the same (BASE wave 2, owr-b-8:
+ * factory_style_image_guard lets a released picture's callouts change; factory_style_callouts_problem takes `out` and `outAt`).
  */
-
-/** owr-s4-7s: what a pin change says while BASE's wave 2 has not changed the database yet. */
-export const PINS_WAIT_WORDS = 'Pins on a released revision, and a pin taken out and kept, wait for the database change. Until then pins change on a draft only, and a pin is taken out by removing it.'
 
 type Tools = Pick<CommandTools, 'tx' | 'now' | 'audit' | 'emit' | 'context'>
 
-/**
- * One command on the style's pictures; a database refusal (a guard, the one main picture per style) as a 409 in words. `waits`:
- * the change needs BASE's wave 2 (owr-s4-7s pins): a guard's refusal then says so (PINS_WAIT_WORDS).
- */
-async function onPictures(request: FastifyRequest, name: `product.pictures.${string}`, idempotencyKey: string | undefined, input: unknown, work: (tools: Tools) => Promise<void>, waits: () => boolean = () => false): Promise<void> {
+/** One command on the style's pictures; a database refusal (a guard, the one main picture per style) as a 409 in words. */
+async function onPictures(request: FastifyRequest, name: `product.pictures.${string}`, idempotencyKey: string | undefined, input: unknown, work: (tools: Tools) => Promise<void>): Promise<void> {
   try {
     await command(request, { name, idempotencyKey, input }, async (tools) => {
       await work(tools)
@@ -70,7 +63,6 @@ async function onPictures(request: FastifyRequest, name: `product.pictures.${str
     })
   } catch (error) {
     const words = guardWords(error)
-    if (words && waits()) throw new DomainError('conflict', PINS_WAIT_WORDS, [{ path: 'refusal/WAITS_FOR_DATABASE', message: PINS_WAIT_WORDS }, { path: 'database', message: words }])
     if (words) throw new ConflictError(`${words} Read the pictures again.`)
     if (isUniqueViolation(error)) throw new ConflictError('Someone else changed the main picture meanwhile. Read the pictures again.')
     throw error
@@ -193,8 +185,6 @@ export async function updatePicture(request: FastifyRequest, styleId: string, pi
   await writable(request, styleId, pinsOnly)
   const problems = textProblems(body)
   if (problems.length > 0) throw new ValidationError('The picture is not valid.', problems)
-  // owr-s4-7s: a change that needs BASE's wave 2 (pins on a released picture, a pin kept taken out).
-  let needsWave2 = (body.callouts ?? []).some((callout) => callout.out === true)
   await onPictures(request, 'product.pictures.update', idempotencyKey, { styleId, pictureId, ...body }, async (tools) => {
     const { tx, now } = tools
     const before = await tx.styleImage.findUnique({ where: { id: pictureId }, select: { revisionId: true, styleId: true } })
@@ -212,10 +202,9 @@ export async function updatePicture(request: FastifyRequest, styleId: string, pi
     }
     if (changes.callouts && JSON.stringify(changes.callouts) === JSON.stringify(orderedCallouts(calloutsOf(row.callouts)))) delete (changes as { callouts?: unknown }).callouts
     if (Object.keys(changes).length === 0) return
-    // owr-s4-7s (R72 a): on a released picture only its pins change (BASE wave 2 lets the database take it).
+    // owr-s4-7s (R72 a): on a released picture only its pins change (BASE wave 2: the database takes them too).
     const onlyPins = Object.keys(changes).every((field) => field === 'callouts')
     if (shown && shown.status !== 'DRAFT' && !onlyPins) throw new InvalidStateError(frozenWords(shown))
-    if (shown && shown.status !== 'DRAFT') needsWave2 = true
     if (changes.colourwayId) await colourwayForPicture(tools, styleId, changes.colourwayId, 'body/colourwayId')
     const { count } = await tx.styleImage.updateMany({
       where: { id: pictureId, version: body.version },
@@ -230,7 +219,7 @@ export async function updatePicture(request: FastifyRequest, styleId: string, pi
       after: { ...auditedOf({ ...row, ...changes }), ...(changes.callouts ? { pins: pinChangesOf(calloutsOf(row.callouts), changes.callouts) } : {}) },
     })
     tools.emit({ type: 'style.pictures_changed', subject: styleId, companyId: style.companyId, payload: { styleId, code: style.code, change: 'CHANGED', pictureIds: [pictureId] } })
-  }, () => needsWave2)
+  })
   return picturesView(request, styleId)
 }
 
