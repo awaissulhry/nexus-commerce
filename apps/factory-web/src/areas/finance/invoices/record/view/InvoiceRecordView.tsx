@@ -61,7 +61,8 @@ function InvoiceRecord({ model, actions, thread, printThread, depth }: { model: 
       <RecordFrame
         recordType="Invoice"
         personId={model.personId ?? null}
-        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more') }}
+        // owr-b-5a (D12): the states before the read draw the same design band (no jump to another band once the invoice is read).
+        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more'), design: true }}
         thread={null}
         threadLabel={t('record.dockLabel')}
       >
@@ -176,6 +177,11 @@ function ReadyRecord({ invoice, model, actions, thread, printThread, depth }: { 
   const creditWait = creditHeld(invoice, model.can)
   // B-W2a-80: an issued credit note is refunded from Finance › Payments (the ONE Refund dialog, preset with it).
   const refundable = invoice.docType === 'TD04' && !draft && invoice.status !== 'REJECTED'
+  // ---- owr-b-5a (plan § 3 D12, sample band 2): ONE main — the next step by state (today's primary); an issued credit note's Refund is
+  // the main only while no step is due (then it IS its next step), else a line of the ⋯ (held in words without payments.view).
+  const refundMain = refundable && !primary
+  const refundLine: MenuItemDef[] = refundable && !refundMain ? [{ id: 'refund', label: d('refundLink.go'), ...(model.can.viewPayments ? { href: refundHref(model.prefix, invoice.id) } : { disabled: true, description: d('refundLink.noRight') }) }] : []
+  // ---- end owr-b-5a
   const more: MenuItemDef[] = [
     ...(invoice.xmlFileId ? [{ id: 'xml-view', label: d('xml.open'), href: xmlHref(model.prefix, invoice.id), target: '_blank' as const }] : []),
     ...(invoice.xmlFileId ? [{ id: 'xml', label: t('action.downloadXml'), onSelect: () => actions?.onDownload?.(invoice.xmlFileId!) }] : []),
@@ -184,6 +190,7 @@ function ReadyRecord({ invoice, model, actions, thread, printThread, depth }: { 
     ...(!draft && invoice.docType !== 'TD04' ? [{ id: 'credit', label: t('action.creditNote'), disabled: !!creditWait, description: creditWait ? t(creditWait.key) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'credit' }) }] : []),
     // B-W2b-417: Debit note (an issued TD01/TD24).
     ...(depth?.more ?? []),
+    ...refundLine, // owr-b-5a: B-W2a-80's Refund, when the next step is the main
     ...(draft ? [{ id: 'delete', label: t('action.deleteDraft'), tone: 'danger' as const, disabled: !model.can.manageInvoices, description: model.can.manageInvoices ? undefined : t('held.noManage'), onSelect: () => actions?.onDialog?.({ kind: 'delete' }) }] : []),
     ...(invoice.number
       ? [
@@ -219,13 +226,22 @@ function ReadyRecord({ invoice, model, actions, thread, printThread, depth }: { 
         printThread={printThread}
         band={{
           back: <Link href={`${model.prefix}/finance/invoices`}>{t('record.back')}</Link>,
-          title: (
-            <span className="fw-fin-title">
-              {invoice.number ?? t('record.draftTitle', { type: t(`docType.${invoice.docType}`) })} <span className="fw-fin-title-sub">· {invoice.party.legalName}</span>
-            </span>
-          ),
+          // owr-b-5a (plan § 3 D12, sample band 2; R2 § 3 F3): the design band — ‹ Invoices · the number (a draft: "Draft · <type>") · its
+          // customer in plain words (a link where the reader may open the customer) · ONE pill · the chips · ONE main · ⋯ (the files, the
+          // credit and debit notes, Refund, Delete a draft, Copy number, the shell's Print INSIDE it, the Keyboard line). No Chat in this
+          // band (the design draws none: the top bar's Chat opens its conversation once it lives in the chat panel), no Live (W12).
+          title: <span className="fw-fin-title">{invoice.number ?? t('record.draftTitle', { type: t(`docType.${invoice.docType}`) })}</span>,
+          ref:
+            hasRecordPage('Party', OFFICE_PAGES) && model.can.viewParties ? (
+              <Link className="fw-fin-link" href={`${model.prefix}${recordAddress({ type: 'Party', id: invoice.buyerPartyId }, OFFICE_PAGES)}`}>
+                {invoice.party.legalName}
+              </Link>
+            ) : (
+              invoice.party.legalName
+            ),
           // ONE pill: a draft's state, else where it is at SDI.
           status: draft ? <Pill tone={STATUS_TONE[invoice.status]}>{t(`invoiceStatus.${invoice.status}`)}</Pill> : <Pill tone={SDI_TONE[sdiCode]}>{t(`sdi.state.${sdiCode}`)}</Pill>,
+          // owr-b-5a: today's details as the band's chips — the type, paid / late, the deadlines, the issue day, its orders.
           meta: (
             <>
               <Tag tone="neutral">{t('record.typeChip', { type: t(`docType.${invoice.docType}`), code: invoice.docType })}</Tag>
@@ -237,11 +253,6 @@ function ReadyRecord({ invoice, model, actions, thread, printThread, depth }: { 
                 </Tag>
               )}
               {invoice.issueDate && <span className="fw-fin-hint">{t('record.issuedOn', { date: day(invoice.issueDate) })}</span>}
-              {hasRecordPage('Party', OFFICE_PAGES) && model.can.viewParties ? (
-                <Link className="fw-fin-link fw-fin-hint" href={`${model.prefix}${recordAddress({ type: 'Party', id: invoice.buyerPartyId }, OFFICE_PAGES)}`}>
-                  {invoice.party.legalName}
-                </Link>
-              ) : null}
               {orders.map((order) =>
                 model.can.viewOrders && hasRecordPage('SalesOrder', OFFICE_PAGES) ? (
                   <Link key={order.id} className="fw-fin-link fw-fin-hint" href={`${model.prefix}${recordAddress({ type: 'SalesOrder', id: order.id }, OFFICE_PAGES)}`}>
@@ -253,30 +264,25 @@ function ReadyRecord({ invoice, model, actions, thread, printThread, depth }: { 
                   </span>
                 ),
               )}
-              <span className="fw-fin-status" role="status">
-                {t(`live.${model.live}`)}
-              </span>
             </>
           ),
           primary:
-            primary || refundable ? (
-              <span className="fw-fin-actions">
-                {primary}
-                {/* B-W2a-80: an issued credit note is refunded from Finance › Payments (the ONE Refund dialog, preset with it). */}
-                {refundable &&
-                  (model.can.viewPayments ? (
-                    <Button size="sm" asChild>
-                      <Link href={refundHref(model.prefix, invoice.id)}>{d('refundLink.go')}</Link>
-                    </Button>
-                  ) : (
-                    <Button size="sm" heldReason={d('refundLink.noRight')}>
-                      {d('refundLink.go')}
-                    </Button>
-                  ))}
-              </span>
-            ) : undefined,
+            primary ??
+            (refundMain ? (
+              // B-W2a-80: an issued credit note is refunded from Finance › Payments (the ONE Refund dialog, preset with it).
+              model.can.viewPayments ? (
+                <Button size="sm" variant="primary" asChild>
+                  <Link href={refundHref(model.prefix, invoice.id)}>{d('refundLink.go')}</Link>
+                </Button>
+              ) : (
+                <Button size="sm" variant="primary" heldReason={d('refundLink.noRight')}>
+                  {d('refundLink.go')}
+                </Button>
+              )
+            ) : undefined),
           more,
           moreLabel: t('record.more'),
+          design: true, // owr-b-5a
         }}
       >
         <JourneyStrip steps={journeyOf(invoice, checks)} words={journeyWords} />

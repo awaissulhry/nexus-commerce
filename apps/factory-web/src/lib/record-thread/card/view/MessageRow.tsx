@@ -64,6 +64,12 @@ export interface RowActions {
   onOpenFile?: ((fileId: string) => void) | undefined
   /** "+14": the message's other files (the office's Files view); without it the row shows them all in place. */
   onMoreFiles?: ((messageId: string) => void) | undefined
+  /**
+   * owr-s1-4 (prototype chat.js chatBubble :58-59): in the chat panel the face and the coloured name of a run's first bubble open the
+   * writer's profile ("Open the profile of <name>"). The host maps the message to its writer (the row keeps no author id: the wall);
+   * absent: the face and the name are no buttons.
+   */
+  onFace?: ((messageId: string) => void) | undefined
 }
 
 /** The row's ONE menu: its rows in ONE order (the host's), the pick, and Answer…'s own address (null: a plain row). */
@@ -174,6 +180,7 @@ export function MessageRow({
 
   // ── the name line: the person, and their company when it is not the reader's own (P3) ────────────────────────────────
   const name = paper || place.showName ? { text: message.who, org: paper ? null : message.org } : null
+  const onFace = paper || place.side !== 'others' ? undefined : actions?.onFace // owr-s1-4
   const names = message.names ?? []
 
   // ── the album of tiles (Z1: icon + name this round; real pictures later change the cell only) ───────────────────────
@@ -291,8 +298,12 @@ export function MessageRow({
 
   return (
     <article className={cls} id={`message-${message.id}`} data-message-id={message.id} data-feed-item={message.id} tabIndex={-1} aria-label={message.ariaLabel} onContextMenu={onContextMenu} {...lit}>
-      {place.side === 'others' && place.first && !paper && <Avatar name={message.face} size="run" tone={tone} />}
-      <Bubble model={{ side: place.side, run: { first: place.first, last: place.last }, name, senderTone: tone }} tools={tools}>
+      {place.side === 'others' && place.first && !paper && (onFace ? (
+        <button type="button" className="fw-rt-avb" aria-label={t('face.open', { name: message.who })} title={message.who} onClick={() => onFace(message.id)}>
+          <Avatar name={message.face} size="run" tone={tone} />
+        </button>
+      ) : <Avatar name={message.face} size="run" tone={tone} />) /* owr-s1-4: in the chat panel the face opens the profile */}
+      <Bubble model={{ side: place.side, run: { first: place.first, last: place.last }, name, senderTone: tone }} tools={tools} {...(onFace && name ? { onName: () => onFace(message.id), nameLabel: t('face.open', { name: message.who }) } : {})}>
         {/* TOP: the correction, the quote — both from this message's OWN links (R1) — and the host's top slot. */}
         {message.corrects && <CorrectionLink link={message.corrects} onJump={onJump} />}
         {message.replyTo && <QuoteBlock link={message.replyTo} onJump={onJump} tones={context.tones} />}

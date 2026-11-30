@@ -102,6 +102,7 @@
   },
   "dock": {
     "newCount_one": "1 nuovo",
-    "newCount_other": "{count} nuovi"
+    "newCount_other": "{count} nuovi",
+    "chatOf": "Chat di"
   }
 }

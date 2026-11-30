@@ -6,6 +6,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 // pt-w2 W2.3 (lane pt-, S5): the jump both doors run — pages of 200 over the SAME portal page read, at most 1,000, the row lit.
 import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../../../lib/record-thread/jump'
+import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
 import type { PortalThreadMessage } from '../../../lib/record-thread/partner/model'
 import { fetchThread, postMessage, type PartnerMessageRead, type PartnerRecord, type PartnerThreadRead } from '../api'
 // B-TH-229: reading marks the conversation read for this portal person.
@@ -290,6 +291,8 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     },
     [frame.api, type, id, t],
   )
+  // owr-s1-7: a search hit of the chat panel opens this chat AT its message (the same jump, once the thread is read).
+  useJumpAsk({ type, id }, state === 'ready', jumpTo)
   // ---- end pt-w2 W2.3
 
   const composer = read?.composer ?? null

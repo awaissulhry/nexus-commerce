@@ -460,12 +460,34 @@
     "ours": "People of your company",
     "factory": {
       "title": "Factory people for your brand",
-      "who": "The factory decides who works for your brand.",
-      "none": "The factory gave nobody to your brand yet."
+      "none": "The factory gave nobody to your brand yet.",
+      "lock": "The factory owner decides who works for your brand. You pick from these people for a group or for an order."
     },
     "wall": "Your people see only your own orders, designs and prices. Nobody of another customer sees them.",
     "closed": "Your access does not include Your people.",
     "moved": "Your colleagues, their roles and invitations are on Your people.",
-    "open": "Open Your people"
+    "open": "Open Your people",
+    "invite": "Invite a person",
+    "change": "Change",
+    "changeOf": "Change {name}",
+    "close": "Close",
+    "acts": "What you can do",
+    "whatAdmin": "{what}, manages the people",
+    "col": {
+      "face": "Picture",
+      "person": "Person",
+      "role": "Role",
+      "what": "What this person does",
+      "change": "Change a person"
+    },
+    "what": {
+      "customer-buyer": "Orders, sees prices",
+      "customer-designer": "Starts and fills orders, sees no price",
+      "customer-finance": "Invoices and payments",
+      "customer-quality": "Quality, certificates and complaints",
+      "customer-production": "Orders in production and urgent orders",
+      "customer-viewer": "Reads orders and documents",
+      "customer-admin": "Everything, manages the people"
+    }
   }
 }

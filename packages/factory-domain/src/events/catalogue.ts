@@ -336,6 +336,8 @@ import { events as productionBrand } from '../production-brand/events'
 import { events as orderApply } from '../order-apply/events'
 // B-CP-017: the customer's own prices of an order changed (sales_order.brand_price_changed).
 import { events as brandPrices } from '../brand-prices/events'
+// owr-s4-2 (S4): a customer's agreed prices of one year changed (agreed_price.changed).
+import { events as agreedPrices } from '../pricing/events'
 import type { EventDefinition } from './define'
 
 /**
@@ -735,6 +737,8 @@ export const EVENT_DEFINITIONS = [...integration, ...files, ...links, ...threads
   ...orderApply,
   // B-CP-017
   ...brandPrices,
+  // owr-s4-2
+  ...agreedPrices,
 ] as const satisfies readonly EventDefinition[]
 
 /** Every declared event type. */

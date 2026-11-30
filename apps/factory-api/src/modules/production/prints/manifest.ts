@@ -11,4 +11,6 @@ export const manifest = defineManifest({
   // + S2's isOnOrder). The manifest takes ONE right, so it asks a signed-in office person; the handler checks the order (else 404).
   'GET /production/orders/:orderId/placements': { audiences: ['office'], permission: 'signed-in', scope: 'record' },
   'PUT /production/orders/:orderId/placements/:salesOrderLineId': { audiences: ['office'], permission: 'signed-in', scope: 'record' },
+  // owr-s3-6 (COVERAGE O2): a measurement page's place — the same people AND a reader of measurements (body data): the handler.
+  'PUT /production/orders/:orderId/measurement-placements/:salesOrderLineId': { audiences: ['office'], permission: 'signed-in', scope: 'record' },
 })

@@ -171,7 +171,7 @@ describe('F-CP-159: only the Owner gives the accountant access (it sees our pric
     expect(held('change-earlier')).toBeNull()
     expect(entryOf('change-refused').model.change!.problem).toBe(OWNER_LATER)
     // no price, no amount on any of them
-    for (const id of ['as-finance', 'as-sales']) expect(draw(id)).not.toMatch(/€\s?\d|\d+[.,]\d{2}\s?€/)
+    for (const id of ['as-finance', 'as-sales']) expect(draw(id)).not.toMatch(/€\s?\d|\d+(?:[.,]\d{2})?\s?€/) // owr-b-10: an Italian whole amount has no cents
   })
 })
 // ── end F-CP-159 ──

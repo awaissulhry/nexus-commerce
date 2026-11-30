@@ -1,0 +1,61 @@
+import { z } from 'zod'
+import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
+import type { AgreedAct, CellPick } from '../../../../lib/agreed-grid/model'
+import { agreedSheetSchema, sheetAnswerSchema, type AgreedRef, type AgreedSheet } from '../../../../lib/agreed-grid/schema'
+
+/**
+ * owr-s4-3 step 3.3 — Orders › Agreed prices' calls (server A, build/briefs/owr-s4-server-A.md § "Shape", portal routes): the session's own
+ * party only. The read needs portal.salesOrders.view AND the partner price grain (else 403 "Prices are not part of your access."); the
+ * acts (Yes, Ask, a new row, a new step) need the answer right — lead 68's answer 1: portal.salesOrders.ask + the price grain — and the
+ * read says which the person holds (`may`). The customer never sets a price: there is no portal call for it.
+ */
+
+export const portalAgreedReadSchema = z.object({
+  year: z.number(),
+  years: z.array(z.number()),
+  sheet: agreedSheetSchema,
+  may: z.object({ yes: z.boolean(), ask: z.boolean() }),
+})
+export type PortalAgreedRead = z.infer<typeof portalAgreedReadSchema>
+
+export const readPortalAgreed = (api: ApiClient, year?: number, signal?: AbortSignal): Promise<PortalAgreedRead> =>
+  api.get('/portal/pricing/agreed', { query: { year }, schema: portalAgreedReadSchema, signal })
+
+/** "Yes" on one offer, "Yes to the new prices" (ticked rows) or "Yes to all n new prices": each offer becomes agreed. */
+export const sayYes = (api: ApiClient, body: { year: number; cells: readonly CellPick[] }) =>
+  api.post('/portal/pricing/agreed/yes', { body, schema: z.object({ agreed: z.number(), sheet: agreedSheetSchema }), idempotencyKey: newIdempotencyKey() })
+
+/** "Ask" on a cell (a wish or none) or "Ask for a better price" (ticked rows): no price changes before the factory answers. */
+export const askPrices = (api: ApiClient, body: { year: number; cells: ReadonlyArray<{ ref: AgreedRef; stepId: string }>; wish: string | null }) =>
+  api.post('/portal/pricing/agreed/asks', { body, schema: z.object({ asked: z.number(), sheet: agreedSheetSchema }), idempotencyKey: newIdempotencyKey() })
+
+/** "Ask the factory for a price": a new row, an ask on each of its cells. */
+export const askRow = (api: ApiClient, body: { year: number; ref: AgreedRef }) => api.post('/portal/pricing/agreed/rows', { body, schema: sheetAnswerSchema, idempotencyKey: newIdempotencyKey() })
+
+/** "Quantity step": a new step, an ask on each row's new cell. */
+export const askStep = (api: ApiClient, body: { year: number }) => api.post('/portal/pricing/agreed/steps', { body, schema: sheetAnswerSchema, idempotencyKey: newIdempotencyKey() })
+
+/** One act of the agreed grid through its portal route: the sheet as it is now, and how many cells it agreed or asked. */
+export async function runPortalAct(api: ApiClient, year: number, act: AgreedAct): Promise<{ readonly sheet: AgreedSheet; readonly count: number }> {
+  switch (act.kind) {
+    case 'yes': {
+      const answer = await sayYes(api, { year, cells: act.cells })
+      return { sheet: answer.sheet, count: answer.agreed }
+    }
+    case 'ask': {
+      const answer = await askPrices(api, { year, cells: act.cells, wish: act.wish })
+      return { sheet: answer.sheet, count: answer.asked }
+    }
+    case 'rowAdd':
+      return { sheet: (await askRow(api, { year, ref: act.ref })).sheet, count: 1 }
+    case 'stepAdd':
+      return { sheet: (await askStep(api, { year })).sheet, count: 1 }
+    case 'price':
+    case 'stepUpTo':
+    case 'stepOut':
+    case 'percent':
+    case 'accept':
+      // The factory's acts: a customer never types a price, a step's end or a percent, and never agrees to its own ask.
+      throw new Error(`agreed prices: "${act.kind}" is not a portal act`)
+  }
+}

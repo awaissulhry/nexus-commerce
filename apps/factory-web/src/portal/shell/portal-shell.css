@@ -25,6 +25,11 @@
   --nds-primary-soft: color-mix(in srgb, var(--nds-grid-tone-emerald-bg), var(--nds-cyan-bg));
 }
 
+/* owr-b-10 (design base.css:53 `html.dark .brand`, app.js:64 the window root takes `brand` too): a DS window, menu or popup that opens
+   dark draws `.dark` on ITSELF (packages/ui Modal + lib/opens-dark), and the DS's own `.dark` block (tokens.css) sets the pale blue
+   primary again on that element. While the portal is shown, every such `.dark` surface takes the portal's teal too — a window's
+   primary button is teal in dark as in light, never pale blue. Same variables, DS tokens only; packages/ui untouched. */
+:root:has(.fw-portal) .dark,
 .dark:has(.fw-portal) {
   --nds-primary: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 60%, var(--nds-green-500));
   --nds-primary-hover: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 75%, var(--nds-green-500));
@@ -141,10 +146,6 @@ body:has(.fw-portal) > .fw-skip {
   width: 100%;
 }
 
-.fw-ptop-search-compact {
-  display: none;
-}
-
 .fw-ptop-utility {
   flex: 0 0 auto;
   display: flex;
@@ -161,11 +162,7 @@ body:has(.fw-portal) > .fw-skip {
   display: inline-flex;
 }
 
-/* owb-po-lm5: the bell's count is red, as the design's */
-.fw-ptop-bell .nds-tbtn-badge {
-  background: var(--nds-danger);
-  color: var(--nds-text-inverse);
-}
+/* owr-s1-4 (4.4): a PLAIN bell — no count on it (the red count is Chat's, as the design's). */
 
 /* owb-po-lm5: Chat WITH its word and a red count badge on its corner */
 .fw-ptop-chat {
@@ -819,6 +816,12 @@ span.fw-pband-pic {
     padding-left: 0;
   }
 
+  /* owr-s1-7 step 7.5 (re-shoot finding; prototype v2.css:1373 `.band{position:static}` under 720 px): on a phone the band scrolls
+     away with the page — never pinned. PC keeps it sticky (the prototype's base.css:115). */
+  .fw-pband {
+    position: static;
+  }
+
   .fw-pbody > .h10-rail {
     display: none;
   }
@@ -847,9 +850,7 @@ span.fw-pband-pic {
     margin-left: auto;
   }
 
-  .fw-ptop-search-compact {
-    display: flex;
-  }
+  /* owr-s1-4 (4.4): no compact search button on a phone (the design's top bar: Chat · bell · person); "/" still opens search. */
 
   /* B-W2b-F17: a record's band stacks its reference (RefPair) and status pill BELOW the title, on a line of their own,
      instead of squeezing them beside a long title (the reference wrapped letter by letter at 390 px). The band grows by

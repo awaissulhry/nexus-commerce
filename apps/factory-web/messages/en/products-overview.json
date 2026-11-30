@@ -12,20 +12,6 @@
       "body": "The CE class and the label are on the Overview's Product facts."
     }
   },
-  "revisions": {
-    "title": "Revisions",
-    "answer_one": "{count} revision. A released revision is frozen: a change goes into the next one.",
-    "answer_other": "{count} revisions. A released revision is frozen: a change goes into the next one.",
-    "none": "No revision yet.",
-    "info": "Every revision of this product. Orders use the released one.",
-    "col": {
-      "revision": "Revision",
-      "state": "State",
-      "when": "Since"
-    },
-    "rev": "Revision {revision}",
-    "held": "Comparing two revisions and their changes needs the materials right."
-  },
   "sheet": {
     "subtitle": "{code} · product sheet",
     "type": "Type",
@@ -172,5 +158,105 @@
   },
   "mat": {
     "lock": "Revision {revision} is released: its material list is frozen."
+  },
+  "more": {
+    "title": "More",
+    "open": "Show more",
+    "close": "Show less"
+  },
+  "compliance": {
+    "answer": {
+      "notPpe": "No protection class. This product is not protective clothing.",
+      "class": "CE class {class}. The label goes on each piece.",
+      "level": "CE level {level}. The label goes on each piece.",
+      "none": "No CE class yet. Choose one before release."
+    },
+    "lock": "Revision {revision} is released: it is frozen.",
+    "class": {
+      "title": "Protection class",
+      "info": "The class of the protective garment (EN 17092): AAA is the highest.",
+      "infoGloves": "The level of the protective gloves (EN 13594): level 2 takes the harder hit.",
+      "group": "The protection class",
+      "chip": "Class {class}",
+      "level": "Level {level}",
+      "levelKp": "Level {level} KP",
+      "readOnly": "Read only: the class changes on a draft, with the right to manage products or by the designer.",
+      "other": "Its standard is {standard}: its class is typed in Product facts on the Overview.",
+      "noStandard": "No standard is named yet: name it in Product facts on the Overview."
+    },
+    "label": {
+      "title": "Label",
+      "info": "The words on the label of each piece.",
+      "standard": "Standard",
+      "class": "Class",
+      "madeBy": "Made by",
+      "product": "Product"
+    },
+    "more": {
+      "answer": "The checks, the certificates, the documents, the label template and how each piece is traced.",
+      "info": "What the law asks of a protective garment besides its class: each check and what it stops, the certificates for each colourway and size, the declaration of conformity and the leaflet, the label template and how each piece is traced. Closed to keep the page short."
+    }
+  },
+  "patterns": {
+    "answer": {
+      "none": "No pattern. The route of this product does not go through Pattern.",
+      "mtm": "Made to measure. The pattern master cuts a new pattern for each order, from the rider’s measurements.",
+      "pieces_one": "{count} pattern piece for each size.",
+      "pieces_other": "{count} pattern pieces for each size.",
+      "reading": "Reading the pattern pieces…"
+    },
+    "pieces": {
+      "title": "Pattern pieces",
+      "info": "The parts that are cut for one piece.",
+      "none": "No pattern piece is written yet.",
+      "chip": "{name} ×{count}"
+    },
+    "lock": "Revision {revision} is released: its pattern pieces are frozen.",
+    "more": {
+      "answer": "The pattern files, and each pattern piece with its material, grade, grain and sizes.",
+      "info": "The pattern files of each revision and size range, and the pattern pieces in full: how many of each, the material line it is cut from, the lowest hide grade, the grain and the sizes. Closed to keep the page short."
+    }
+  },
+  "versions": {
+    "answer": "A released revision is frozen. A change goes into the next revision.",
+    "noRevision": "No revision yet.",
+    "revisions": {
+      "title": "Revisions",
+      "info": "Every revision of this product. Orders use the released one.",
+      "rev": "Revision {revision}"
+    },
+    "flag": {
+      "DRAFT": "Draft",
+      "RELEASED": "Released",
+      "OBSOLETE": "Replaced"
+    },
+    "asks": {
+      "title": "Changes asked",
+      "info": "What people ask to change. A change goes into the next revision.",
+      "none": "No change is asked.",
+      "held": "The changes asked are not in your role.",
+      "failed": "The changes asked could not be read.",
+      "retry": "Try again",
+      "state": {
+        "open": "Open",
+        "done": "Done",
+        "rejected": "Rejected"
+      },
+      "markDone": "Mark as done",
+      "markDoneOf": "Mark as done: {text}",
+      "ownHeld": "You asked for this change: another person marks it as done (four eyes).",
+      "field": "What must change?",
+      "placeholder": "For example: a wider collar",
+      "ask": "Ask for the change",
+      "empty": "Write what must change first.",
+      "long": "Write at most 200 characters.",
+      "asked": "The change is asked.",
+      "marked": "Done.",
+      "newest": "Only the newest {count} are shown here."
+    },
+    "more": {
+      "answer": "Compare revisions, each revision in full, the change requests and change orders, and the orders on older revisions.",
+      "info": "Compare two revisions part by part; each revision with why it changed, who released it and what was made from it; the change requests and change orders of this product; the open quotes and orders that still use an older revision. Closed to keep the page short."
+    }
   }
 }

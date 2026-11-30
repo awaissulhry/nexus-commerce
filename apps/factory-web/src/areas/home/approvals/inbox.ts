@@ -5,6 +5,7 @@ import type { TaskRow } from './api'
 import { leadOf, namesGroup, REQUEST_INBOX_KIND, type RequestGroup } from './requests/model'
 // F-SA-245: a work-order change waiting (B-SA-044's Today row) opens its decide window here.
 import { changeIdOfRow } from './work-order-changes/model'
+import { formatMoney } from '../../../lib/i18n/format'
 
 /**
  * Home › Approvals in depth (B-W2b-307; PLT-085; design home.approvals): ONE inbox for every request that needs a yes, in
@@ -294,7 +295,7 @@ export function decimalMoney(value: string, currency: string | null, locale: 'it
   const number = Number(value)
   if (!Number.isFinite(number)) return value
   const tag = locale === 'it' ? 'it-IT' : 'en-GB'
-  return currency ? new Intl.NumberFormat(tag, { style: 'currency', currency }).format(number) : new Intl.NumberFormat(tag).format(number)
+  return currency ? formatMoney(number, currency, locale) : new Intl.NumberFormat(tag).format(number)
 }
 
 // ---- refusals -------------------------------------------------------------------------------------------------------------

@@ -754,10 +754,12 @@ describe('B-PR-36 golden flow production: two customers', { timeout: LONG }, () 
     const group = (bell.items as Json[]).find((item) => (item.group.ids as string[]).includes(told[0]!.id))!
     expect(group.sentence.en).toMatch(/your order \d+/)
     expect(`${group.sentence.en} ${group.sentence.it}`).not.toContain(A.q1.number)
-    // The reply in its conversation signs with its writer's name (as today), never an id.
+    // owr-s1-1 (THE face rule, S1-contract § 0): the planner is not given to customer A (no pool row), so the reply in its conversation is
+    // "The factory" — no name, never an id (it signed with the planner's name before the rule).
     const thread = await ok(buyerA, 'GET', `/portal/threads/SalesOrder/${A.q1.orderId}`)
     const ours = (thread.messages as Json[]).find((message) => message.body === REPLY_BODY)!
-    expect(ours).toMatchObject({ side: 'COMPANY', author: { name: nameOf('pietro.planner@pr36-office.example.com'), mine: false } })
+    expect(ours).toMatchObject({ side: 'COMPANY', author: { name: null, hidden: true, mine: false } })
+    expect(JSON.stringify(ours)).not.toContain(nameOf('pietro.planner@pr36-office.example.com'))
     expect(ours.author.id).toBeUndefined()
     expect(await fresh(productionB)).toEqual([])
   })

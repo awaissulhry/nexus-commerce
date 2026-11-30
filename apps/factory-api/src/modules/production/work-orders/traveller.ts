@@ -212,7 +212,8 @@ function paint(pdf: PDFKit.PDFDocument, paper: TravellerPaper): void {
   if (paper.rush) {
     const boxWidth = pdf.font(BOLD).fontSize(14).widthOfString(printableText(paper.rush)) + 20
     pdf.save().rect(left, y + 6, boxWidth, 22).fillColor(RUSH).fill().restore()
-    text(paper.rush, left, y + 11, { font: BOLD, size: 14, color: '#ffffff', width: boxWidth, align: 'center' })
+    // The word in the middle of the box, by the font's own line height.
+    text(paper.rush, left, y + 6 + (22 - pdf.font(BOLD).fontSize(14).currentLineHeight(true)) / 2, { font: BOLD, size: 14, color: '#ffffff', width: boxWidth, align: 'center' })
     y += 32
   }
   const qrLeft = right - QR_SIZE
@@ -262,8 +263,12 @@ function paintTable(pdf: PDFKit.PDFDocument, table: TravellerTable, top: number,
   const right = left + width
   const columns = table.columns.map((column) => ({ ...column, width: (width * column.width) / 1000 }))
   const headerHeight = Math.max(...columns.map((column) => heightOf(column.label || ' ', column.width - 6, BOLD, 7.5))) + 6
+  // Room to write by hand: at least 16 points a row.
+  const rowHeight = (cells: readonly string[], font: string): number => Math.max(16, ...cells.map((cell, index) => heightOf(cell || ' ', columns[index]!.width - 6, font, 8.5))) + 4
+  const first = table.rows[0]
   let y = top
-  if (y + 14 + headerHeight + 18 > bottom()) y = newPage()
+  // The title and the header start a page with the first row, measured in the font they print: never alone at a page's foot.
+  if (y + heightOf(table.title, width, BOLD, 11) + 3 + headerHeight + (first ? rowHeight(first, REGULAR) : 18) > bottom()) y = newPage()
   y = text(table.title, left, y, { font: BOLD, size: 11, width }) + 3
   const header = (at: number): number => {
     pdf.save().rect(left, at, width, headerHeight).fillColor(SHADE).fill().restore()
@@ -279,8 +284,7 @@ function paintTable(pdf: PDFKit.PDFDocument, table: TravellerTable, top: number,
   const rows = [...table.rows.map((cells) => ({ cells, strong: false })), ...(table.total ? [{ cells: table.total, strong: true }] : [])]
   for (const row of rows) {
     const font = row.strong ? BOLD : REGULAR
-    // Room to write by hand: at least 16 points a row.
-    const height = Math.max(16, ...row.cells.map((cell, index) => heightOf(cell || ' ', columns[index]!.width - 6, font, 8.5))) + 4
+    const height = rowHeight(row.cells, font)
     if (y + height > bottom()) y = header(newPage())
     let x = left
     row.cells.forEach((cell, index) => {

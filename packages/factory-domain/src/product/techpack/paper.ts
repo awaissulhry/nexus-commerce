@@ -1,6 +1,6 @@
 import { formatDate, formatDateTime } from '../../documents/format'
 import type { TechPackBomLine, TechPackPicture, TechPackView } from './contracts'
-import { isPartnerAudience, type TechPackAudience, type TechPackLanguage, type TechPackSection } from './rules'
+import { isPartnerAudience, stepNamesOnly, TECH_PACK_SECTIONS, type TechPackAudience, type TechPackLanguage, type TechPackSection } from './rules'
 import { withoutMoney } from './view'
 
 /**
@@ -12,11 +12,14 @@ import { withoutMoney } from './view'
  * A PDF never carries money (the view's costs are left out here whatever the audience): a paper travels. The audience's other
  * rules are already the view's (factory-domain product/techpack view.ts).
  *
- *   header      on EVERY page: "Tech pack" · style code and name · revision and status · version · the audience; the QR to
- *               the current version (the factory web's /tech-pack/<code>) with its code printed under it
+ *   header      on EVERY page (owr-s4-7s, round 38 techPdfPages): "TECH PACK" · the name and the code (never on the customer's
+ *               copy) · "Revision N (draft)" · "Version N.x" · "For: <reader>"; the QR to the newest version (the factory web's
+ *               /tech-pack/<code>) with its code and "Scan for the / newest version" under it
  *   banner      a draft or obsolete revision, in words
- *   sections    the sections asked, in the design's order: facts, tables, notes and pictures with their numbered callouts
- *   footer      printed on (date, time), "Page n of m"
+ *   sections    the parts asked, numbered in the design's order of eleven, with the design's headings (Italian: the headings
+ *               only, round 38 TECH_IT; the words a person typed stay as they are): facts, tables, notes, "Missing: …" lines and
+ *               the FRONT / BACK pictures with their pins (red numbered circles) and logos (dark squares with the letter)
+ *   footer      printed on, "No price and no cost on any page.", "Page n of m"
  */
 
 export interface PaperColumn {
@@ -42,6 +45,8 @@ export interface PaperPicture {
   readonly fileId: string
   readonly caption: string
   readonly callouts: readonly { readonly n: number; readonly x: string; readonly y: string; readonly text: string }[]
+  /** owr-s4-7s: the logos on this picture (FRONT or BACK): the letter at x, y (shares of the width and height, 0 to 1). */
+  readonly marks: readonly { readonly letter: string; readonly x: number; readonly y: number }[]
 }
 
 export type PaperBlock =
@@ -65,17 +70,20 @@ export interface TechPackPaper {
   readonly versionLine: string
   /** "Copy for the workshop SC-W1 Workshop Srl" */
   readonly audienceLine: string
-  /** What the QR holds (the address) and the code printed under it. */
+  /** What the QR holds (the address) and the code printed under it, with the design's two lines ("Scan for the", "newest version"). */
   readonly qr: string
   readonly code: string
+  readonly qrWords: readonly [string, string]
   readonly banner: string | null
   readonly sections: readonly PaperSection[]
-  readonly footer: { readonly printed: string; readonly page: string; readonly continued: string; readonly scan: string }
+  readonly footer: { readonly printed: string; readonly page: string; readonly continued: string; readonly scan: string; readonly promise: string }
   readonly meta: { readonly title: string; readonly subject: string; readonly createdAt: string }
 }
 
 export interface PaperMeta {
   readonly version: number
+  /** owr-s4-7s: the design's version label "N.x" (pdfs.ts). */
+  readonly label: string
   readonly printedAt: Date
   readonly timeZone: string
   /** The QR's address and the printed code (scan.ts techPackAddress, formatTechPackCode). */
@@ -89,23 +97,34 @@ export interface PaperMeta {
 
 const WORDS = {
   it: {
-    title: 'Scheda tecnica',
+    title: 'SCHEDA TECNICA',
     revision: 'Revisione',
     version: 'versione',
+    head: { version: 'Versione', draft: 'bozza', for: 'Per', scanTop: 'Scansiona per la', scanBottom: 'versione più recente', promise: 'Nessun prezzo e nessun costo in nessuna pagina.' },
+    readers: { INTERNAL: 'Fabbrica', SUBCONTRACTOR: 'Laboratorio', BRAND: 'Cliente' } as Record<TechPackAudience, string>,
+    missing: 'Manca',
+    logo: { logo: 'Logo', where: 'Dove', size: 'Dimensioni', how: 'Tecnica', colour: 'Riferimento colore', none: 'Nessun logo e nessuna grafica su questo prodotto.', noName: 'Ancora senza nome', noPlace: 'Ancora senza posizione', noSize: 'Ancora senza dimensioni' },
+    methods: { PRINT: 'Stampa', PATCH: 'Toppa', EMBROIDERY: 'Ricamo' } as Record<string, string>,
+    views: { FRONT: 'Davanti', BACK: 'Dietro', DETAIL: 'Dettaglio' } as Record<string, string>,
+    zones: { title: 'Cosa richiede ogni zona', zone: 'Zona', where: 'Dove', needs: 'Cosa richiede' },
+    department: 'Reparto',
+    gaps: { bom: 'The material list is empty', spec: 'No size is chosen', route: 'The route has no steps', ce: 'No CE class is chosen' },
     status: { DRAFT: 'bozza', RELEASED: 'rilasciata', OBSOLETE: 'obsoleta' } as Record<string, string>,
     audience: { INTERNAL: 'Copia interna', SUBCONTRACTOR: 'Copia per il terzista', BRAND: 'Copia per il marchio' } as Record<TechPackAudience, string>,
     for: 'per',
+    // owr-s4-7s: round 38 TECH_IT, the design's eleven headings.
     sections: {
       COVER: 'Copertina',
-      SKETCHES: 'Disegni',
-      BOM: 'Distinta base',
-      COLOURWAYS: 'Varianti colore',
-      SIZE_SPEC: 'Tabella misure',
-      CONSTRUCTION: 'Costruzione',
-      LABELS: 'Etichette e confezionamento',
-      PROTECTION: 'Protezione e prestazioni',
+      SKETCHES: 'Immagini con note',
+      ARTWORK: 'Loghi e grafiche',
+      BOM: 'Materiali',
+      COLOURWAYS: 'Colori',
+      SIZE_SPEC: 'Taglie',
+      CONSTRUCTION: 'Come si produce',
+      PROTECTION: 'Pannelli e protezioni',
+      LABELS: 'Etichette e imballaggio',
       COMPLIANCE: 'Conformità',
-      REVISION_LOG: 'Storico revisioni',
+      REVISION_LOG: 'Modifiche',
     } as Record<TechPackSection, string>,
     bomSections: { SHELL: 'Esterno', LINING: 'Fodera', INSULATION: 'Imbottitura e membrane', PROTECTION: 'Protezioni', TRIMS: 'Accessori', THREAD: 'Filati', LABELS: 'Etichette', PACKAGING: 'Imballo', OTHER: 'Altro' } as Record<string, string>,
     f: {
@@ -233,23 +252,34 @@ const WORDS = {
     documentStates: { CURRENT: 'attuale', OLDER_REVISION: 'di una revisione precedente', MISSING: 'mancante' } as Record<string, string>,
   },
   en: {
-    title: 'Tech pack',
+    title: 'TECH PACK',
     revision: 'Revision',
     version: 'version',
+    head: { version: 'Version', draft: 'draft', for: 'For', scanTop: 'Scan for the', scanBottom: 'newest version', promise: 'No price and no cost on any page.' },
+    readers: { INTERNAL: 'Factory', SUBCONTRACTOR: 'Workshop', BRAND: 'Customer' } as Record<TechPackAudience, string>,
+    missing: 'Missing',
+    logo: { logo: 'Logo', where: 'Where', size: 'Size', how: 'How', colour: 'Colour reference', none: 'No logo and no artwork on this product yet.', noName: 'No name yet', noPlace: 'No place yet', noSize: 'No size yet' },
+    methods: { PRINT: 'Print', PATCH: 'Patch', EMBROIDERY: 'Embroidery' } as Record<string, string>,
+    views: { FRONT: 'Front', BACK: 'Back', DETAIL: 'Detail' } as Record<string, string>,
+    zones: { title: 'What each zone needs', zone: 'Zone', where: 'Where', needs: 'What it needs' },
+    department: 'Department',
+    gaps: { bom: 'The material list is empty', spec: 'No size is chosen', route: 'The route has no steps', ce: 'No CE class is chosen' },
     status: { DRAFT: 'draft', RELEASED: 'released', OBSOLETE: 'obsolete' } as Record<string, string>,
     audience: { INTERNAL: 'Internal copy', SUBCONTRACTOR: 'Copy for the workshop', BRAND: 'Copy for the brand' } as Record<TechPackAudience, string>,
     for: 'for',
+    // owr-s4-7s: round 38 TECH_PARTS, the design's eleven headings.
     sections: {
       COVER: 'Cover',
-      SKETCHES: 'Sketches',
-      BOM: 'Bill of materials',
-      COLOURWAYS: 'Colourways',
-      SIZE_SPEC: 'Size spec',
-      CONSTRUCTION: 'Construction',
-      LABELS: 'Labels and packaging',
-      PROTECTION: 'Protection and performance',
+      SKETCHES: 'Pictures with pins',
+      ARTWORK: 'Logos and artwork',
+      BOM: 'Materials',
+      COLOURWAYS: 'Colours',
+      SIZE_SPEC: 'Sizes',
+      CONSTRUCTION: 'How it is made',
+      PROTECTION: 'Panels and protection',
+      LABELS: 'Labels and packing',
       COMPLIANCE: 'Compliance',
-      REVISION_LOG: 'Revision log',
+      REVISION_LOG: 'What changed',
     } as Record<TechPackSection, string>,
     bomSections: { SHELL: 'Shell', LINING: 'Lining', INSULATION: 'Insulation and membranes', PROTECTION: 'Protection', TRIMS: 'Trims', THREAD: 'Thread', LABELS: 'Labels', PACKAGING: 'Packaging', OTHER: 'Other' } as Record<string, string>,
     f: {
@@ -382,7 +412,7 @@ type Words = (typeof WORDS)['it'] | (typeof WORDS)['en']
 
 const col = (label: string, width: number, align: PaperColumn['align'] = 'left'): PaperColumn => ({ label, width, align })
 const orDash = (value: string | null | undefined, w: Words): string => (value === null || value === undefined || value === '' ? w.no : value)
-const refText = (value: { readonly code: string; readonly name: string } | null | undefined, w: Words): string => (value ? (value.name && value.name !== value.code ? `${value.code} · ${value.name}` : value.code) : w.no)
+const refText = (value: { readonly code: string; readonly name?: string | undefined } | null | undefined, w: Words): string => (value ? (value.name && value.name !== value.code ? `${value.code} · ${value.name}` : value.code) : w.no)
 
 /** What the release takes, in the paper's words. */
 function scopeText(view: TechPackView, w: Words): string {
@@ -405,18 +435,69 @@ function widths(columns: readonly PaperColumn[]): PaperColumn[] {
 
 const table = (title: string | null, columns: readonly PaperColumn[], rows: readonly (readonly string[])[], empty: string): PaperBlock => ({ kind: 'table', table: { title, columns: widths(columns), rows, empty } })
 
-const pictureOf = (picture: TechPackPicture): PaperPicture => ({
+const pictureOf = (picture: TechPackPicture, view?: TechPackView, w?: Words): PaperPicture => ({
   fileId: picture.fileId,
-  caption: [picture.caption, picture.colourway ? refText(picture.colourway, WORDS.en) : null].filter((part): part is string => part !== null && part !== '').join(' · '),
+  caption: [picture.view && w ? (w.views[picture.view] ?? null) : null, picture.caption, picture.colourway ? refText(picture.colourway, WORDS.en) : null].filter((part): part is string => part !== null && part !== '').join(' · '),
   callouts: picture.callouts.map((callout) => ({ ...callout })),
+  // owr-s4-7s: the logo rows placed on this picture (FRONT or BACK), their letters (round 38: dark squares with the letter).
+  marks:
+    view && (picture.view === 'FRONT' || picture.view === 'BACK')
+      ? (view.artwork ?? []).flatMap((row) => (row.place && row.place.view === picture.view ? [{ letter: row.letter, x: row.place.x / 100, y: row.place.y / 100 }] : []))
+      : [],
 })
+
+/** The FRONT and BACK pictures first (the design's two pictures with pins), then the others in the gallery's order. */
+const designOrder = (pictures: readonly TechPackPicture[]): TechPackPicture[] => {
+  const rank = (picture: TechPackPicture) => (picture.view === 'FRONT' ? 0 : picture.view === 'BACK' ? 1 : 2)
+  return pictures.map((picture, index) => ({ picture, index })).sort((a, b) => rank(a.picture) - rank(b.picture) || a.index - b.index).map((entry) => entry.picture)
+}
+
+/** "Missing: …" lines of a part (round 38: each part says what it lacks). */
+const missingNotes = (w: Words, gaps: readonly string[]): PaperBlock[] => (gaps.length === 0 ? [] : [{ kind: 'notes', title: null, notes: gaps.map((gap) => `${w.missing}: ${gap}`) }])
+
+/** "Logos and artwork": the table Logo · Where · Size · How · Colour reference, and the rows' gaps. */
+function artworkOf(view: TechPackView, w: Words): PaperBlock[] {
+  const rows = view.artwork ?? []
+  if (rows.length === 0) return [{ kind: 'notes', title: null, notes: [w.logo.none] }]
+  return [
+    table(
+      null,
+      [col(w.logo.logo, 230), col(w.logo.where, 210), col(w.logo.size, 150), col(w.logo.how, 130), col(w.logo.colour, 280)],
+      rows.map((row) => [
+        `${row.letter} · ${row.name ?? w.logo.noName}`,
+        row.place ? row.place.words : w.logo.noPlace,
+        row.widthMm !== null && row.heightMm !== null ? `${row.widthMm} × ${row.heightMm} mm` : w.logo.noSize,
+        w.methods[row.method] ?? row.method,
+        row.colourRef ?? w.no,
+      ]),
+      w.none,
+    ),
+    ...missingNotes(w, rows.flatMap((row) => row.gaps)),
+  ]
+}
+
+/** A proposal (round 38 TECH_ZONES; research R2: no public page for a leather suit was found): what each zone needs. */
+const ZONES: Readonly<Partial<Record<string, readonly (readonly [string, string, string])[]>>> = Object.freeze({
+  SUIT: [
+    ['Zone 1', 'Shoulders, elbows, hips, knees', 'The strongest material. A protector pocket. Safety seams.'],
+    ['Zone 2', 'Arms, back, seat, outer legs', 'Leather of full thickness. Safety seams.'],
+    ['Zone 3', 'Chest, belly, inner arms, inner legs', 'Stretch panels and perforation can go here.'],
+  ],
+  JACKET: [
+    ['Zone 1', 'Shoulders, elbows', 'The strongest material. A protector pocket. Safety seams.'],
+    ['Zone 2', 'Arms, back', 'Leather of full thickness. Safety seams.'],
+    ['Zone 3', 'Chest, belly, inner arms', 'Stretch panels and perforation can go here.'],
+  ],
+})
+export const ZONES_PROPOSAL = 'A proposal: there is no known standard page for a leather suit.'
 
 // ---- sections --------------------------------------------------------------------------------------------------------------------
 
 function coverOf(view: TechPackView, meta: PaperMeta, w: Words, language: TechPackLanguage): PaperBlock[] {
   const { style, revision } = view
   const facts: PaperFact[] = [
-    { label: w.f.style, value: style.code },
+    // owr-s4-7s: the factory's code never on the customer's copy.
+    ...(style.code !== undefined ? [{ label: w.f.style, value: style.code }] : []),
     { label: w.f.name, value: style.name },
     { label: w.f.season, value: orDash(style.season, w) },
     { label: w.f.productType, value: style.productTypeName ?? style.productType },
@@ -479,7 +560,7 @@ function lineColumns(view: TechPackView, w: Words): PaperColumn[] {
 function bomOf(view: TechPackView, w: Words): PaperBlock[] {
   if (!view.bom) return []
   const blocks: PaperBlock[] = view.bom.sections.map((section) => table(w.bomSections[section.section] ?? section.section, lineColumns(view, w), section.lines.map((line) => lineRow(line, view, w)), w.none))
-  if (view.bom.sections.length === 0) blocks.push({ kind: 'notes', title: null, notes: [w.none] })
+  if (view.bom.sections.length === 0) blocks.push({ kind: 'notes', title: null, notes: [w.none] }, ...missingNotes(w, [w.gaps.bom]))
   const sized = view.bom.sections.flatMap((section) => section.lines).filter((line) => line.sizeDependent)
   if (sized.length > 0) {
     const sizes = view.style.sizes
@@ -534,7 +615,7 @@ function colourwaysOf(view: TechPackView, w: Words): PaperBlock[] {
 
 function sizeSpecOf(view: TechPackView, w: Words): PaperBlock[] {
   const spec = view.sizeSpec
-  if (!spec) return [{ kind: 'notes', title: null, notes: [w.noSpec] }]
+  if (!spec) return [{ kind: 'notes', title: null, notes: [w.noSpec] }, ...missingNotes(w, [w.gaps.spec])]
   const share = Math.floor(640 / Math.max(1, spec.sizes.length))
   return [
     { kind: 'notes', title: null, notes: [w.specWords(spec.points.length, spec.sizes.length, spec.baseSize, spec.missing, w.specStatus[spec.status] ?? spec.status)] },
@@ -550,6 +631,9 @@ function sizeSpecOf(view: TechPackView, w: Words): PaperBlock[] {
 function constructionOf(view: TechPackView, w: Words): PaperBlock[] {
   const construction = view.construction
   if (!construction) return []
+  const gaps = missingNotes(w, construction.steps.length < 2 ? [w.gaps.route] : [])
+  // owr-s4-7s: the customer reads of the route only the names of the steps, with their department.
+  if (stepNamesOnly(view.audience)) return [table(w.steps, [col(w.c.step, 120), col(w.f.name, 480), col(w.department, 400)], construction.steps.map((step, index) => [String(index + 1), step.name, orDash(step.department, w)]), w.none), ...gaps]
   const internal = !isPartnerAudience(view.audience)
   const blocks: PaperBlock[] = [
     table(
@@ -557,7 +641,7 @@ function constructionOf(view: TechPackView, w: Words): PaperBlock[] {
       [
         col(w.c.seq, 50),
         col(w.c.operation, 190),
-        col(w.c.centre, 120),
+        col(w.department, 120),
         col(w.c.machine, 290),
         col(w.c.checkpoint, 150),
         ...(internal ? [col(w.c.minutes, 70, 'right')] : []),
@@ -565,31 +649,32 @@ function constructionOf(view: TechPackView, w: Words): PaperBlock[] {
       ],
       construction.steps.map((step) => [
         String(step.seq),
-        [`${step.code} · ${step.name}`, step.forCells].filter((part): part is string => part !== null).join('\n'),
-        step.workCentre,
-        step.settings.map((setting) => setting.line).join('\n') || w.no,
-        orDash(step.checkpoint, w),
+        [`${step.code ?? ''} · ${step.name}`, step.forCells ?? null].filter((part): part is string => part !== null).join('\n'),
+        orDash(step.department ?? step.workCentre ?? null, w),
+        (step.settings ?? []).map((setting) => setting.line).join('\n') || w.no,
+        orDash(step.checkpoint ?? null, w),
         ...(internal ? [step.standardMinutes ?? w.no] : []),
         step.subcontracted ? (internal && step.workshopParty ? refText(step.workshopParty, w) : w.yes) : w.no,
       ]),
       w.none,
     ),
+    ...gaps,
   ]
   for (const step of construction.steps) {
     if (step.instruction) {
       blocks.push(
         table(
-          `${step.seq} ${step.code} · ${w.instruction(step.instruction.number, step.instruction.version)}`,
+          `${step.seq} ${step.code ?? ''} · ${w.instruction(step.instruction.number, step.instruction.version)}`,
           [col(w.c.step, 140), col(w.c.words, 560), col(w.c.safety, 300)],
           step.instruction.steps.map((entry) => [`${entry.code}${entry.critical ? ' !' : ''}`, entry.words, orDash(entry.safety, w)]),
           w.none,
         ),
       )
     } else if (step.instructions) {
-      blocks.push({ kind: 'notes', title: `${step.seq} ${step.code}`, notes: [step.instructions] })
+      blocks.push({ kind: 'notes', title: `${step.seq} ${step.code ?? ''}`, notes: [step.instructions] })
     }
   }
-  if (construction.pages.length > 0) blocks.push({ kind: 'notes', title: w.pages, notes: [] }, { kind: 'pictures', pictures: construction.pages.map(pictureOf), missing: w.pictureMissing })
+  if (construction.pages.length > 0) blocks.push({ kind: 'notes', title: w.pages, notes: [] }, { kind: 'pictures', pictures: construction.pages.map((picture) => pictureOf(picture)), missing: w.pictureMissing })
   if (construction.patterns.length > 0) {
     blocks.push(
       table(
@@ -645,7 +730,15 @@ function protectionOf(view: TechPackView, w: Words, language: TechPackLanguage):
   const protection = view.protection
   if (!protection) return []
   const day = (value: string | null) => (value ? formatDate(value, language) : w.no)
+  // owr-s4-7s (round 38 TECH_ZONES): a suit and a jacket say what each zone needs — a proposal, said so.
+  const zones = ZONES[view.style.productType]
+  const ppe = protection.classification.category !== 'NOT_PPE'
+  const extra: PaperBlock[] = [
+    ...(zones ? [table(w.zones.title, [col(w.zones.zone, 140), col(w.zones.where, 400), col(w.zones.needs, 460)], zones.map((row) => [...row]), w.none), { kind: 'notes' as const, title: null, notes: [ZONES_PROPOSAL] }] : []),
+    ...missingNotes(w, ppe && protection.classification.ppeClass === null ? [w.gaps.ce] : []),
+  ]
   return [
+    ...extra,
     {
       kind: 'notes',
       title: null,
@@ -746,34 +839,39 @@ export function techPackPaper(source: TechPackView, meta: PaperMeta): TechPackPa
   const w: Words = WORDS[language]
   const status = w.status[view.revision.status] ?? view.revision.status
   const sections: PaperSection[] = []
-  const add = (section: TechPackSection, blocks: PaperBlock[]) => sections.push({ section, title: w.sections[section], blocks })
+  // owr-s4-7s: each part keeps its number of the design's eleven ("3 · Logos and artwork"), whichever parts are ticked.
+  const add = (section: TechPackSection, blocks: PaperBlock[]) => sections.push({ section, title: `${TECH_PACK_SECTIONS.indexOf(section) + 1} · ${w.sections[section]}`, blocks })
   const included = new Set(view.sections.filter((entry) => entry.included).map((entry) => entry.section))
   const shown = (section: TechPackSection): boolean => included.has(section)
   if (shown('COVER')) add('COVER', coverOf(view, meta, w, language))
-  if (shown('SKETCHES')) add('SKETCHES', view.sketches && view.sketches.length > 0 ? [{ kind: 'pictures', pictures: view.sketches.map(pictureOf), missing: w.pictureMissing }] : [{ kind: 'notes', title: null, notes: [w.noPictures] }])
+  if (shown('SKETCHES')) add('SKETCHES', view.sketches && view.sketches.length > 0 ? [{ kind: 'pictures', pictures: designOrder(view.sketches).map((picture) => pictureOf(picture, view, w)), missing: w.pictureMissing }] : [{ kind: 'notes', title: null, notes: [w.noPictures] }])
+  if (shown('ARTWORK')) add('ARTWORK', artworkOf(view, w))
   if (shown('BOM')) add('BOM', bomOf(view, w))
   if (shown('COLOURWAYS')) add('COLOURWAYS', colourwaysOf(view, w))
   if (shown('SIZE_SPEC')) add('SIZE_SPEC', sizeSpecOf(view, w))
   if (shown('CONSTRUCTION')) add('CONSTRUCTION', constructionOf(view, w))
-  if (shown('LABELS')) add('LABELS', labelsOf(view, w))
   if (shown('PROTECTION')) add('PROTECTION', protectionOf(view, w, language))
+  if (shown('LABELS')) add('LABELS', labelsOf(view, w))
   if (shown('COMPLIANCE')) add('COMPLIANCE', complianceOf(view, w))
   if (shown('REVISION_LOG')) add('REVISION_LOG', revisionLogOf(view, meta, w, language))
 
-  const versionLine = [`${w.revision} ${view.revision.revision} · ${status}`, `${w.version} ${meta.version}`].join(' · ')
-  const audienceLine = `${w.audience[view.audience]}${meta.party ? ` ${w.for} ${refText(meta.party, w)}` : ''}`
-  const title = `${w.title} ${view.style.code} r${view.revision.revision} v${meta.version}`
+  // owr-s4-7s (round 38): "Revision N (draft)" · "Version N.x" · "For: <reader>"; the name, then the code (never the customer's).
+  const versionLine = `${w.revision} ${view.revision.revision}${view.revision.status === 'DRAFT' ? ` (${w.head.draft})` : view.revision.status === 'OBSOLETE' ? ` (${status})` : ''} · ${w.head.version} ${meta.label}`
+  const audienceLine = `${w.head.for}: ${w.readers[view.audience]}${meta.party ? ` · ${refText(meta.party, w)}` : ''}`
+  const named = view.style.code !== undefined ? `${view.style.name} · ${view.style.code}` : view.style.name
+  const title = `${w.title} ${view.style.code ?? view.style.name} ${meta.label}`
   return {
     language,
     title: w.title,
-    styleLine: `${view.style.code} · ${view.style.name}`,
+    styleLine: named,
     versionLine,
     audienceLine,
     qr: meta.qr,
     code: meta.code,
+    qrWords: [w.head.scanTop, w.head.scanBottom],
     banner: view.revision.status === 'DRAFT' ? w.draft(view.revision.revision) : view.revision.status === 'OBSOLETE' ? w.obsolete(view.revision.revision, view.inForce?.revision ?? null) : null,
     sections,
-    footer: { printed: `${w.printed} ${formatDateTime(meta.printedAt, meta.timeZone, language)}`, page: w.page, continued: w.continued, scan: w.scan },
-    meta: { title, subject: `${view.style.code} · ${view.style.name}`, createdAt: meta.printedAt.toISOString() },
+    footer: { printed: `${w.printed} ${formatDateTime(meta.printedAt, meta.timeZone, language)}`, page: w.page, continued: w.continued, scan: `${w.head.scanTop} ${w.head.scanBottom}`, promise: w.head.promise },
+    meta: { title, subject: named, createdAt: meta.printedAt.toISOString() },
   }
 }
