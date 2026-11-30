@@ -213,7 +213,6 @@ function ReadyRecord({ invoice, model, actions, thread, printThread, depth }: { 
     if (journey.key === 'sdi' && invoice.status === 'REJECTED') return t('journey.rejected')
     return t(`journey.${journey.key}`)
   }
-  const orders = model.related.value?.orders ?? []
   const copyWanted = sdi?.state.next.action === 'CHECK_COPY'
 
   return (
@@ -224,6 +223,7 @@ function ReadyRecord({ invoice, model, actions, thread, printThread, depth }: { 
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
         printThread={printThread}
+        record={{ type: 'Invoice', id: invoice.id } /* owr-b-12 (12.3; BASE look B-8 (1)): the page names its record, as the work order does — its conversation lives in the office chat panel (the top bar's Chat), so the band draws no Chat (the design draws none here) */}
         band={{
           back: <Link href={`${model.prefix}/finance/invoices`}>{t('record.back')}</Link>,
           // owr-b-5a (plan § 3 D12, sample band 2; R2 § 3 F3): the design band — ‹ Invoices · the number (a draft: "Draft · <type>") · its
@@ -241,7 +241,10 @@ function ReadyRecord({ invoice, model, actions, thread, printThread, depth }: { 
             ),
           // ONE pill: a draft's state, else where it is at SDI.
           status: draft ? <Pill tone={STATUS_TONE[invoice.status]}>{t(`invoiceStatus.${invoice.status}`)}</Pill> : <Pill tone={SDI_TONE[sdiCode]}>{t(`sdi.state.${sdiCode}`)}</Pill>,
-          // owr-b-5a: today's details as the band's chips — the type, paid / late, the deadlines, the issue day, its orders.
+          // owr-b-5a: today's details as the band's chips — the type, paid / late, the deadlines.
+          // owr-b-12 (12.3; BASE look B-8 (3); the design's band rule: ONE status + its flags, ONE row at 1440): "Issued <date>" and the
+          // order links left the chips — the issue day stands in the body already (Lines & VAT's "Issued <date>: it cannot change" notice,
+          // SDI & documents' "Number and date"), the orders are the Lines card's "Orders" fact (LinesTab).
           meta: (
             <>
               <Tag tone="neutral">{t('record.typeChip', { type: t(`docType.${invoice.docType}`), code: invoice.docType })}</Tag>
@@ -251,18 +254,6 @@ function ReadyRecord({ invoice, model, actions, thread, printThread, depth }: { 
                 <Tag tone={invoice.deadline.state === 'LATE' ? 'danger' : invoice.deadline.state === 'DUE_SOON' ? 'warning' : 'neutral'}>
                   {d(invoice.deadline.state === 'LATE' ? 'deferred.issueLate' : 'deferred.issueBy', { date: day(invoice.deadline.dueBy), count: Math.abs(invoice.deadline.daysLeft), type: invoice.deadline.docType })}
                 </Tag>
-              )}
-              {invoice.issueDate && <span className="fw-fin-hint">{t('record.issuedOn', { date: day(invoice.issueDate) })}</span>}
-              {orders.map((order) =>
-                model.can.viewOrders && hasRecordPage('SalesOrder', OFFICE_PAGES) ? (
-                  <Link key={order.id} className="fw-fin-link fw-fin-hint" href={`${model.prefix}${recordAddress({ type: 'SalesOrder', id: order.id }, OFFICE_PAGES)}`}>
-                    {t('record.order', { number: order.number })}
-                  </Link>
-                ) : (
-                  <span key={order.id} className="fw-fin-hint">
-                    {t('record.order', { number: order.number })}
-                  </span>
-                ),
               )}
             </>
           ),
