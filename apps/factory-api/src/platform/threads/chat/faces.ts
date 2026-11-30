@@ -156,6 +156,11 @@ export async function authorFacesOf(db: Reader, reader: FaceReader, rows: readon
 /** From a portal or link request: the same in the tenant's system scope after the caller's own read; a direct call reads nothing (all null). */
 export async function authorFacesFor(caller: CommandCaller, tenantId: string, reader: FaceReader, rows: readonly AuthoredRow[], extraUserIds: readonly string[]): Promise<{ keys: Map<string, string | null>; book: FaceBook | null }> {
   if ((rows.length === 0 && extraUserIds.length === 0) || !('server' in (caller as object))) return { keys: new Map(), book: null }
-  return systemCallerOf(caller as unknown as FastifyRequest)(tenantId).withClient((db) => authorFacesOf(db, reader, rows, extraUserIds, new Date()))
+  // Fails closed, as shownFactoryAuthorsFor: no key (null) rather than a name.
+  try {
+    return await systemCallerOf(caller as unknown as FastifyRequest)(tenantId).withClient((db) => authorFacesOf(db, reader, rows, extraUserIds, new Date()))
+  } catch {
+    return { keys: new Map(), book: null }
+  }
 }
 // ---- end owr-s1-2
