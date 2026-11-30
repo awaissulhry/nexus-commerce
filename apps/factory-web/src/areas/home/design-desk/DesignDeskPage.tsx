@@ -8,13 +8,14 @@ import { useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { WithMessages } from '../../../record-panels/i18n'
 import { answerAsk, readDesk, takeAsk } from './api'
-import { mayAnswerFloor, mayPlaceCode, mayPrintStart } from './model'
+import { mayAnswerFloor, mayPlaceCode, mayPrintStart, type DeskMockup } from './model'
 import { DESK_NS, DesignDeskView, type DesignDeskModel } from './view/DesignDeskView'
 
 /**
  * Home › Design desk (owb-of7 step 1; replaces the base's stub page) — the container: the desk read (`GET /design-desk`, owb-of2), the
  * floor's two acts (S5's call acts on today's routes), the pictures' batch read, Place the scan code… open. Rights: the page row is
  * `orders.view.own` (the designer; the owner by every()); the read lists only orders the reader may see.
+ * owr-s2-5: Mockup (the order's picture big) and "It is clear now" (a "Design not clear" ask answered, then the desk read again).
  */
 export function DesignDeskPage() {
   return (
@@ -35,6 +36,8 @@ function DeskContainer() {
   const [problem, setProblem] = useState<string | null>(null)
   const [place, setPlace] = useState<string | null>(null)
   const [print, setPrint] = useState<string | null>(null) // owb-of-lm1: Print and start the work… (S3's window)
+  const [mockup, setMockup] = useState<DeskMockup | null>(null) // owr-s2-5 (O6): the order's picture big
+  const [clearing, setClearing] = useState<string | null>(null) // owr-s2-5 (O4): "It is clear now" running
   const words = (error: unknown): string => (isApiError(error) && error.message ? error.message : t('failed'))
 
   const load = useCallback(
@@ -58,7 +61,7 @@ function DeskContainer() {
 
   return (
     <DesignDeskView
-      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), answer, taking, problem, place, print }}
+      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), answer, taking, problem, place, print, mockup, clearing }}
       actions={{
         onRetry: () => {
           setRead({ status: 'loading' })
@@ -88,6 +91,17 @@ function DeskContainer() {
         onAnswerClose: () => setAnswer((now) => (now?.busy ? now : null)),
         onPlace: (orderId) => setPlace(orderId),
         onPrint: (orderId) => setPrint(orderId),
+        onMockup: (target) => setMockup(target),
+        // "It is clear now": the floor's "Design not clear" ask is answered with no words (S5's solve, as Done — tell the worker).
+        onClear: (callId) => {
+          if (clearing) return
+          setClearing(callId)
+          setProblem(null)
+          answerAsk(api, callId, '')
+            .then(() => load())
+            .catch((error: unknown) => setProblem(words(error)))
+            .finally(() => setClearing(null))
+        },
       }}
     />
   )
