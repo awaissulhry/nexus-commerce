@@ -2,13 +2,9 @@
  * owr-s2-12 step 6 (S1's walk 49; prototype rec.js "Review and ask the factory" and its savebar) — the ONE window (760 px from a tablet up;
  * a sheet below: the shell; its foot Cancel · Discard · Ask the factory, all at the right), its Before → After table, the confirmed-order
  * note; the dark bar floating at the foot of the Lines. DS tokens only: light and dark come from the tokens.
+ * owr-s2-24: the window's 760 is its `width={760}` and Discard stands right beside the act through `beside` (owr-b-18) — no width or
+ * foot-order rule here.
  */
-@media (min-width: 720px) {
-  .nds-modal.lg.fw-wsh:has(.fw-prv) { width: min(760px, calc(100vw - 2 * var(--nds-space-24))); }
-}
-.nds-modal.fw-wsh:has(.fw-prv) > .nds-modal-f > .grow { order: -1; }
-.nds-modal.fw-wsh:has(.fw-prv) > .nds-modal-f > .fw-wsh-more { order: 1; }
-.nds-modal.fw-wsh:has(.fw-prv) > .nds-modal-f > :last-child { order: 2; }
 .fw-prv { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
 .fw-prv-table { width: 100%; border-collapse: collapse; font-size: var(--nds-font-size-sm); }
 .fw-prv-table th, .fw-prv-table td { padding: var(--nds-space-8) var(--nds-space-10); text-align: left; vertical-align: middle; }
