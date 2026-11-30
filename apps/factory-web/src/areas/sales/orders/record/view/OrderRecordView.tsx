@@ -498,7 +498,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               {model.flow ? (
                 <>
                   {order.number}
-                  {subject ? <span className="fw-so-title-sub"> · {subject}</span> : null}
+                  {/* owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `officeNo(o) · (o.subject || 'New order')`): no subject → "New order". */}
+                  <span className="fw-so-title-sub"> · {subject ?? f('owr.band.newOrder')}</span>
                 </>
               ) : (
                 <>
@@ -585,7 +586,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           // shell's Live move to the Overview (BandDoors: Order facts' More ▾, Where it is now's Live; owr-s2-25: no Print, no Keyboard line).
           // owr-b-3 (F1, D12, W12): `doorsOnPage` — those doors live on the Overview, so the design band draws no ⋯, no Print, no Live;
           // `chatInBand` — the design draws Chat in the order's band.
-          ...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party?.legalName } : {}),
+          // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `ref: custOf(o).name`): the customer's SHORT name (its trade name), else its legal name.
+          ...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party?.tradeName ?? order.party?.legalName } : {}),
         }}
       >
         <BandDoorsContext.Provider value={model.flow ? { live: shellSlot.status, more, moreLabel: t('record.more') } : null}>

@@ -207,3 +207,17 @@ describe('owr-s2-30 step 8: a designer not on a sales order reads when she sees 
     }
   })
 })
+
+// ---- step 9: BASE's final look B-4 (prototype rec.js:80 `title: officeNo(o) · (o.subject || 'New order')`, `ref: custOf(o).name`) ------
+describe('owr-s2-30 step 9: the order band — "<number> · New order" with no subject; the customer by its short name', () => {
+  const view = read('./view/OrderRecordView.tsx')
+  it('the title always says the second part: the subject, else "New order" (en and it)', () => {
+    expect(view).toContain("<span className=\"fw-so-title-sub\"> · {subject ?? f('owr.band.newOrder')}</span>")
+    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBe('New order')
+    expect(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBe('Nuovo ordine')
+  })
+  it('the ref: the trade name (the server\'s additive party.tradeName), else the legal name', () => {
+    expect(view).toContain('ref: order.party?.tradeName ?? order.party?.legalName')
+    expect(read('../api.ts')).toContain('party: z.object({ code: z.string(), legalName: z.string(), tradeName: z.string().nullable().optional() }).nullable(),')
+  })
+})

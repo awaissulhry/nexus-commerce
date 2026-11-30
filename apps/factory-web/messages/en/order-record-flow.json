@@ -406,6 +406,7 @@
       "promiseNote": "The field holds the factory’s usual day. Change it here now, or later on the order: Production › “Change the promise…”."
     },
     "band": {
+      "newOrder": "New order",
       "people": "The people of this order",
       "customer": "The customer's person",
       "factory": "The factory"
