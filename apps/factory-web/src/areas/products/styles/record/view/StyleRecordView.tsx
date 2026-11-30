@@ -345,7 +345,8 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
         fields={fields /* B-TH-280 */}
         defaultWidth={isWideTab(tab) ? 'grid' : undefined /* F-SA-263 */}
         band={{
-          // owr-s4-6 (W12; BASE owr-b-3): the design band, no `chatInBand`; its ⋯ kept with the old actions (the Owner, 2026-11-30 08:37).
+          // owr-s4-6 (W12; BASE owr-b-3): the design band, no chat button of the band's own; its ⋯ kept with the old actions (the Owner,
+          // 2026-11-30 08:37).
           design: true,
           back: <Link href={`${model.prefix}/products/styles`}>{t('record.back')}</Link>,
           // owb-pd4 (step 4.2; design prodBand): the main design picture before the title. owr-s4-14b (look SP-3; design prod.js:64
