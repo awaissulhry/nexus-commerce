@@ -126,3 +126,16 @@ describe('WALLS', () => {
     expect(answer.body).not.toMatch(/SEED-SO-\d|SH-\d{4}|"(?:amount|unitPrice|price|cost)"/)
   })
 })
+
+describe('owr-s2-2 web B\'s ask: the office order read gives each line its material', () => {
+  it('every line says its material (its MATERIAL option: id and name) or null — a name, never a price', async () => {
+    const order = await w.get('sales', `/sales/orders/${w.ids.so1}`)
+    expect(order.statusCode, order.body.slice(0, 300)).toBe(200)
+    const lines = order.json().order.lines as Json[]
+    expect(lines.length).toBeGreaterThan(0)
+    for (const line of lines) {
+      expect('material' in line, line.id).toBe(true)
+      if (line.material !== null) expect(Object.keys(line.material).sort()).toEqual(['name', 'valueId'])
+    }
+  })
+})

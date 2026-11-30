@@ -159,3 +159,16 @@ describe('owr-s2-2 P13 another product on the same line', { timeout: SLOW_TEST_T
     expect((await call(browsers.buyer, 'PUT', url, { version: added.request.version, styleId: S.jkt02, colourwayId: S.jkt02Blk })).status).toBe(409)
   })
 })
+
+describe('owr-s2-2 web C\'s ask: the portal order read names its request and its waiting design approval', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('order.requestId = the customer\'s own Draft/Sent order it came from; designApproval null when none waits; B never reads it', async () => {
+    const from = (await h.db.admin.query(`SELECT id FROM "PortalOrderRequest" WHERE "tenantId" = $1 AND "salesOrderId" = $2 ORDER BY "decidedAt" DESC NULLS LAST, id LIMIT 1`, [T, S.so2])).rows[0]
+    const waiting = (await h.db.admin.query(`SELECT count(*)::int AS n FROM "ApprovalRequest" WHERE status = 'OPEN' AND kind IN ('ARTWORK', 'PROOF') AND ("recordId" = $1 OR "recordId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1))`, [S.so2])).rows[0].n
+    const record = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${S.so2}`)
+    expect(record.order.requestId).toBe(from?.id ?? null)
+    if (waiting === 0) expect(record.order.designApproval).toBeNull()
+    else expect(record.order.designApproval).toEqual({ requestId: expect.any(String) })
+    expect(JSON.stringify(record.order)).not.toMatch(/SEED-RQ-\d|RQ-\d{4}/)
+    expect((await call(browsers.other, 'GET', `/portal/sales-orders/${S.so2}`)).status).toBe(404)
+  })
+})
