@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowRightLeft, CalendarDays, FileText, ImageIcon, Layers, Pencil, Route, ShieldCheck, UserCheck, X } from 'lucide-react'
+import { AlertTriangle, ArrowRightLeft, CalendarDays, FileText, ImageIcon, Layers, Lock, Pencil, Route, ShieldCheck, UserCheck, X } from 'lucide-react'
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
@@ -10,8 +10,9 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { Section } from '../../../../lib/record-sections/Kit'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-s3-14: the ONE band chip way (D12)
 import type { EmployeeFacts, PersonRow, UnitRow } from '../api'
-import { personTabsOf, STRUCTURE_NS, structureHref, type PersonTab, type Words } from '../model'
+import { personFlagsOf, personTabsOf, STRUCTURE_NS, structureHref, type PersonTab, type Words } from '../model'
 import { HistoryList, LineRows, type UnitProfileModel } from './UnitProfileView'
 import { PageBand } from '../parts/PageBand'
 import '../structure.css'
@@ -86,6 +87,42 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
         ...(model.ownFacts ?? []),
       ]
     : []
+  // owr-s3-14 (BASE look B-25; prototype org.js:163-165 personBand): the flags from what the page reads (the person's own read: a loan
+  // running now, the leaver steps closed; the home unit from the structure); the band's acts as the design's — Edit the profile… ·
+  // Move… · Lend… · Take the person out… — and none once the person left (`run && !gone`). The band says "Move…" always (the design's
+  // band; "Put in a unit…" is the Where section's button).
+  const flagsOn = personFlagsOf(facts, home !== null)
+  const bandActs: ReactElement[] = []
+  if (!flagsOn.left) {
+    if (model.edit && facts)
+      bandActs.push(
+        <Button key="edit" size="sm" onClick={() => actions?.onEdit()}>
+          <Pencil size={14} aria-hidden />
+          {t('profile.edit')}
+        </Button>,
+      )
+    if (model.move)
+      bandActs.push(
+        <Button key="move" size="sm" onClick={() => actions?.onMove()}>
+          <ArrowRightLeft size={14} aria-hidden />
+          {t('profile.move')}
+        </Button>,
+      )
+    if (model.lend)
+      bandActs.push(
+        <Button key="lend" size="sm" onClick={() => actions?.onLend?.()}>
+          <CalendarDays size={14} aria-hidden />
+          {t('person.lend')}
+        </Button>,
+      )
+    if (model.takeOut)
+      bandActs.push(
+        <Button key="take-out" size="sm" onClick={() => actions?.onTakeOut?.()}>
+          <X size={14} aria-hidden />
+          {t('person.takeOut')}
+        </Button>,
+      )
+  }
   return (
     <div className="fw-fs fw-fs-page">
       {row ? (
@@ -94,44 +131,31 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
           back={<Link href={back}>{home ? home.name : t('profile.backToStructure')}</Link>}
           picture={<PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} nameBeside />}
           title={row.name}
-          meta={
-            <>
-              <span>{row.role ?? t('person.noRole')}</span>
-              {home ? null : (
-                <Tag tone="warning">
-                  <AlertTriangle size={12} aria-hidden /> {t('person.looseTag')}
-                </Tag>
-              )}
-            </>
+          kind={row.role ?? t('person.noRole')}
+          // owr-s3-14 (BASE look B-25; prototype org.js:164 personBand chips, v2.css:78 `.flag`): the flags as outlined band chips in the
+          // design's order and tones — on loan blue (calendar), left slate (lock), in no unit yet yellow (alert)
+          flags={
+            flagsOn.onLoan || flagsOn.left || flagsOn.loose ? (
+              <>
+                {flagsOn.onLoan ? (
+                  <Tag tone="info" className={chipClassOf('info')}>
+                    <CalendarDays size={12} aria-hidden /> {t('person.onLoanTag')}
+                  </Tag>
+                ) : null}
+                {flagsOn.left ? (
+                  <Tag tone="neutral" className={chipClassOf('neutral')}>
+                    <Lock size={12} aria-hidden /> {t('person.leftTag')}
+                  </Tag>
+                ) : null}
+                {flagsOn.loose ? (
+                  <Tag tone="warning" className={chipClassOf('warning')}>
+                    <AlertTriangle size={12} aria-hidden /> {t('person.looseTag')}
+                  </Tag>
+                ) : null}
+              </>
+            ) : null
           }
-          actions={
-            <>
-              {model.edit && facts ? (
-                <Button size="sm" onClick={() => actions?.onEdit()}>
-                  <Pencil size={14} aria-hidden />
-                  {t('profile.edit')}
-                </Button>
-              ) : null}
-              {model.move ? (
-                <Button size="sm" onClick={() => actions?.onMove()}>
-                  <ArrowRightLeft size={14} aria-hidden />
-                  {t(home ? 'profile.move' : 'person.putIn')}
-                </Button>
-              ) : null}
-              {model.lend ? (
-                <Button size="sm" onClick={() => actions?.onLend?.()}>
-                  <CalendarDays size={14} aria-hidden />
-                  {t('person.lend')}
-                </Button>
-              ) : null}
-              {model.takeOut ? (
-                <Button size="sm" onClick={() => actions?.onTakeOut?.()}>
-                  <X size={14} aria-hidden />
-                  {t('person.takeOut')}
-                </Button>
-              ) : null}
-            </>
-          }
+          actions={bandActs.length > 0 ? <>{bandActs}</> : null}
         />
       ) : null}
 
@@ -172,10 +196,13 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
               id="where"
               title={t('person.where')}
               icon={<Route size={16} aria-hidden />}
-              tone={home ? 'violet' : 'yellow'}
+              tone={home ? 'violet' : flagsOn.left ? 'slate' : 'yellow'}
               info={t('person.whereInfo') /* owr-s3-10 (org.js person sec info): the design's ⓘ */}
               answer={
-                home ? (
+                // owr-s3-14: a person who left is in no unit any more — the design's own words for it (org.js:329), not "In no unit yet."
+                flagsOn.left ? (
+                  <b>{t('person.leftAnswer')}</b>
+                ) : home ? (
                   <>
                     <b>{row.role ?? t('person.noRole')}</b> {t('person.in')} <b>{home.name}</b>
                     {row.isLeader ? ` ${t('person.leadsItParen')}` : null}

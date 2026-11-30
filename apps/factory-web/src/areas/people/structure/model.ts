@@ -111,6 +111,28 @@ export function bossOf(tree: Tree, row: PersonRow): { readonly employeeId: strin
   return null
 }
 
+// ---- owr-s3-14 (BASE look B-25; prototype org.js:163-166 personBand, office.js:117) -------------------------------------------------
+
+/**
+ * The person band's flags, in the design's order (`chips`): on loan (a loan runs now), left (the leaver steps closed), in no unit yet (no
+ * home unit, and not left). From the reads the page has: the person's own read (`status`, `onLoan`; null while read or with no right to
+ * read it: neither flag) and the home unit from the structure.
+ */
+export function personFlagsOf(facts: { readonly status: string; readonly onLoan: boolean } | null, home: boolean): { readonly onLoan: boolean; readonly left: boolean; readonly loose: boolean } {
+  const left = facts?.status === 'LEFT'
+  return { onLoan: !left && facts?.onLoan === true, left, loose: !home && !left }
+}
+
+/**
+ * A person who left is in no unit of the structure (its read lists ACTIVE people only), yet the design opens the profile (office.js:117,
+ * the "left" flag): its row from the person's own read — the name, the role, no unit, not a leader; the name's letters as the picture
+ * (that read carries none).
+ */
+export function leftRowOf(facts: { readonly id: string; readonly name: string; readonly jobRole: string | null }): PersonRow {
+  return { employeeId: facts.id, name: facts.name, unitId: null, isLeader: false, role: facts.jobRole, picture: { kind: 'LETTERS', icon: null, colour: null, letters: '' } }
+}
+// ---- end owr-s3-14
+
 /** The list's rows: the tree in order, each with its depth; a shut unit hides the units under it (the find box opens every unit). */
 export function listRowsOf(tree: Tree, shut: ReadonlySet<string>, finding: boolean): readonly UnitNode[] {
   const out: UnitNode[] = []

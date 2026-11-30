@@ -120,6 +120,8 @@ const BASE: TechPackFacts = {
     season: 'AW27',
     productType: 'JACKET',
     productTypeName: null,
+    // owr-s4-15b (C4): the server's ONE main-material rule (no leathers, no main line → its leather line).
+    mainMaterial: ['Pelle bovina pieno fiore 1,2 mm'],
     brand: null,
     privateLabel: false,
     sizes: SIZES.map((code) => ({ code, label: code })),

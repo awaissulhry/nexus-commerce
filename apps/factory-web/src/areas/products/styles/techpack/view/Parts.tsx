@@ -6,9 +6,12 @@ import { AlertTriangle, ArrowRight, ChevronRight, Droplet, FileText, History, Im
 import { Banner, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button, FilterChip } from '@nexus/ui/primitives'
 import type { TechPackSection } from '@nexus/factory-domain/product/techpack/rules'
+import { isOneSize, standardWord } from '@nexus/factory-domain/product/sheet/paper'
 import { departmentByName, type Department } from '../../../../../lib/department/model'
 import { DeptFlag } from '../../../../../lib/department/view/DeptFlag'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
+import { historyDetail, historyRowsOf, historyWhat, historyWhen, historyWho } from '../../versions/history-model'
+import { useProductWords } from '../../record/product-words'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { Quiet, Section, type SectionTone } from '../../../../../lib/record-sections/Kit'
 import { isCeLine } from '../../bom/materials-model'
@@ -177,7 +180,7 @@ function PartBody({ part, copy, model }: { part: PartFacts; copy: TechPackView; 
     case 'COMPLIANCE':
       return <Compliance copy={copy} model={model} />
     case 'REVISION_LOG':
-      return <Log copy={copy} />
+      return <Log copy={copy} model={model} />
   }
 }
 
@@ -191,20 +194,25 @@ function Cover({ copy, model }: { copy: TechPackView; model: TechPackTabModel })
   const front = model.pictures.find((picture) => picture.view === 'FRONT') ?? null
   const src = front ? pictureSrc(front) : null
   const madeFor = madeForWords(copy)
-  const sizes = isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length === 0 ? t('techpack.face.cover.notChosen') : style.sizes.length === 1 ? style.sizes[0]! : t('techpack.face.cover.sizesRange', { from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]! })
+  // owr-s4-15b (look round 3 C4; design prod.js:243 "One size"): a one-size scale's code is said "One size" (factory-domain sheet/paper isOneSize).
+  const sizes = isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length === 0 ? t('techpack.face.cover.notChosen') : style.sizes.length === 1 ? (isOneSize(style.sizes[0]!) ? tp('list.oneSize') : style.sizes[0]!) : t('techpack.face.cover.sizesRange', { from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]! })
   const leathers = leathersOf(copy)
-  const material = leathers.length > 0 ? leathers.join(t('techpack.face.cover.or')) : isProtective(style) ? t('techpack.face.cover.notChosen') : (bomLines(copy)[0]?.material.name ?? t('techpack.face.cover.notChosen'))
+  // owr-s4-15b (look round 3 TP-5 b / C4; design techpack.js:79 `p.leathers.join(' or ') || (prot ? 'Not chosen yet' : 'Fabric')`): the ONE
+  // main material of the copy (the sheet's, the Overview's, the gate's); none: "Not chosen yet" for a protective product, else "Fabric".
+  const material = leathers.length > 0 ? leathers.join(t('techpack.face.cover.or')) : isProtective(style) ? t('techpack.face.cover.notChosen') : t('techpack.face.cover.fabric')
   // owr-s4-14c (TP-1 d; prototype techpack.js:80 `['Name', p.name]`): the product's name — the band's, for every reader — never the
   // copy's text name of a language (the style texts' "name", the customer's name of it).
   const items = [
     { label: t('techpack.face.cover.name'), value: model.styleName },
     ...(copy.style.code ? [{ label: t('techpack.face.cover.code'), value: copy.style.code }] : []),
-    { label: t('techpack.face.cover.type'), value: copy.style.productTypeName ?? tp(`productType.${copy.style.productType}`) },
+    // owr-s4-15b (C4): the type word of every place — the product type's name, else the kind (factory-domain sheet/paper typeWordOf).
+    { label: t('techpack.face.cover.type'), value: copy.style.productTypeName?.trim() || tp(`productType.${copy.style.productType}`) },
     { label: t('techpack.face.cover.revision'), value: copy.revision.status === 'DRAFT' ? t('techpack.face.cover.revisionDraft', { revision: copy.revision.revision }) : String(copy.revision.revision) },
     { label: t('techpack.face.cover.madeFor'), value: t(madeFor.key, madeFor.params) },
     { label: t('techpack.face.cover.sizes'), value: sizes },
     { label: t('techpack.face.cover.material'), value: material },
-    ...(isProtective(style) ? [{ label: t('techpack.face.cover.ce'), value: style.ppeClass ? t('techpack.face.cover.ceValue', { class: style.ppeClass, standard: style.ppeStandard ?? '' }) : t('techpack.face.cover.notChosen') }] : []),
+    // owr-s4-15b (C4; design techpack.js:80 `${p.ce} · EN 17092`, prod.js:142 the sheet): the standard without its part and edition, as the sheet.
+    ...(isProtective(style) ? [{ label: t('techpack.face.cover.ce'), value: style.ppeClass ? (standardWord(style.ppeStandard) ? t('techpack.face.cover.ceValue', { class: style.ppeClass, standard: standardWord(style.ppeStandard)! }) : style.ppeClass) : t('techpack.face.cover.notChosen') }] : []),
     { label: t('techpack.face.cover.lastPdf'), value: model.lastPdf ? t('techpack.face.cover.lastPdfValue', { label: model.lastPdf.label, time: formatDateTime(model.lastPdf.createdAt, { locale }) }) : t('techpack.face.cover.noPdf') },
   ]
   return (
@@ -564,9 +572,41 @@ function Compliance({ copy, model }: { copy: TechPackView; model: TechPackTabMod
 
 // ---- 11 What changed -------------------------------------------------------------------------------------------------------------
 
-function Log({ copy }: { copy: TechPackView }) {
+function Log({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
   const t = useT(NS)
   const locale = useLocale()
+  const { say } = useProductWords()
+  // owr-s4-15b (look round 3 TP-5 a; design techpack.js:128 part 11 = prodHist without a money line or a PDF line, `when: fmtT(l.t)`): the
+  // Factory reader reads the product's ONE history — the lines Versions › What changed draws (a revision released is one of them), the
+  // same words and the same "17/10 08:00", the newest 6. A workshop and a customer keep their copy's revision lines (no office names).
+  const history = copy.audience === 'INTERNAL' ? model.history : null
+  if (history && history.status === 'ready') {
+    const rows = historyRowsOf({ lines: history.value.lines.filter((line) => line.code !== 'TECH_PACK_PDF') })
+    if (rows.length === 0) return null
+    const shown = rows.slice(0, 6)
+    return (
+      <>
+        <ul className="fw-tf-rows">
+          {shown.map((row) => {
+            const detail = historyDetail(row, locale)
+            return (
+              <li key={row.key} className="fw-tf-row">
+                <History size={15} aria-hidden />
+                <span className="fw-tf-row-t">
+                  <span>
+                    <b>{say(historyWhat(row))}</b>
+                    {detail ? ` · ${detail.map(say).join(' → ')}` : null}
+                  </span>
+                  <small>{[say(historyWho(row)), historyWhen(row.at, locale)].join(' · ')}</small>
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+        {rows.length > shown.length ? <p className="fw-tf-muted">{t('techpack.face.log.more', { count: rows.length - shown.length })}</p> : null}
+      </>
+    )
+  }
   const lines = [...(copy.revisionLog ?? [])].sort((a, b) => b.revision - a.revision)
   if (lines.length === 0) return null
   const shown = lines.slice(0, 6)
@@ -574,7 +614,8 @@ function Log({ copy }: { copy: TechPackView }) {
     <>
       <ul className="fw-tf-rows">
         {shown.map((line) => {
-          const when = line.releasedAt ? formatDateTime(line.releasedAt, { locale }) : line.effectiveFrom ? formatDate(`${line.effectiveFrom}T12:00:00Z`, { locale }) : null
+          // owr-s4-15b (TP-5 a): the history's "17/10 08:00" (versions history-model historyWhen), never the long "17/10/2026, 08:00".
+          const when = line.releasedAt ? historyWhen(line.releasedAt, locale) : line.effectiveFrom ? formatDate(`${line.effectiveFrom}T12:00:00Z`, { locale }) : null
           return (
             <li key={line.revision} className="fw-tf-row">
               <History size={15} aria-hidden />

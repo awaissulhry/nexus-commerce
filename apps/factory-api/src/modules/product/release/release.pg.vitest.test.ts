@@ -181,6 +181,48 @@ describe('the release gate of a draft (PRD-190, PRD-232)', () => {
   })
 })
 
+// owr-s4-15b (look round 3 SP-7 / W80; design prod.js:35 prodGaps "No material is chosen", prod.js:173 a gap refuses the release): ONE
+// rule — the gate holds a protective product whose main material is not chosen (product/sheet/paper lacksLeather on mainMaterialNamesOf:
+// its leathers, else the main line, else the leather lines), so the list, the band and the Overview count it, and Materials says it.
+describe('the leather check (owr-s4-15b)', () => {
+  it('a jacket draft with no leather: one blocker NO_LEATHER (Fix = Materials), counted by the summary, in Drafts; a leather line lifts it', async () => {
+    const seedRow = await one<{ companyId: string | null; sizeScaleId: string }>('SELECT "companyId", "sizeScaleId" FROM "Style" WHERE id = $1', [jacket])
+    const leather = await one<{ id: string }>(`SELECT id FROM "Item" WHERE "tenantId" = $1 AND kind = 'LEATHER' AND status = 'ACTIVE' ORDER BY code LIMIT 1`, [T])
+    const created = (
+      await ok('manager', 'POST', '/product/styles', { companyId: seedRow.companyId, code: `LC-JKT-${run}`.slice(0, 24).toUpperCase(), name: 'Leather check jacket (made up)', productType: 'JACKET', sizeScaleId: seedRow.sizeScaleId, sizes: ['52'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] }, 201)
+    ).style
+    const draft = (await ok('manager', 'POST', `/product/styles/${created.id}/revisions`, { changeNote: 'Leather check (made up).' }, 201)).revision
+    const url = `/product/styles/${created.id}/revisions/${draft.id}`
+    let { gate } = await ok('viewer', 'GET', `${url}/release-gate`)
+    expect(gate.blockers.map((blocker: Json) => blocker.code)).toContain('NO_LEATHER')
+    expect(gate.blockers.find((blocker: Json) => blocker.code === 'NO_LEATHER').message).toBe('No leather is chosen yet: the product cannot be released. Put its leather in the material list, or choose it in Materials › Main material.')
+    expect(gate.items.find((item: Json) => item.code === 'BOM')).toMatchObject({ state: 'BLOCKED', fix: 'bom' })
+    expect(gate.releasable).toBe(false)
+    // The ONE count: the summary (Sam's too) counts it; the list puts the product in Drafts, never in Ready for release.
+    const summary = await ok('sales', 'GET', `/product/release-gate?styleIds=${created.id}`)
+    expect(summary.styles[0].blockers).toBe(gate.blockers.length)
+    const notReady = await ok('sales', 'GET', '/product/styles?status=DRAFT&ready=false&limit=200')
+    expect(notReady.styles.map((row: Json) => row.id)).toContain(created.id)
+    // The leathers read says the same main material (empty), for every reader of the product.
+    expect((await ok('sales', 'GET', `/product/styles/${created.id}/leathers`)).mainMaterial).toEqual([])
+
+    // A leather line (not marked main) names the product's leather: the check is lifted, the read names it.
+    const bom = (await ok('manager', 'GET', `${url}/bom`)).bom
+    await ok('manager', 'POST', `${url}/bom/lines`, { version: bom.revision.version, itemId: leather.id, uom: 'FT2', qty: '40', placement: 'Shell (made up)' }, 201)
+    gate = (await ok('viewer', 'GET', `${url}/release-gate`)).gate
+    expect(gate.blockers.map((blocker: Json) => blocker.code)).not.toContain('NO_LEATHER')
+    const name = await one<{ name: string }>('SELECT name FROM "Item" WHERE id = $1', [leather.id])
+    expect((await ok('sales', 'GET', `/product/styles/${created.id}/leathers`)).mainMaterial).toEqual([name.name])
+  })
+
+  it('the seed\'s jacket (its leather line, not marked main) has its leather: no NO_LEATHER — ready, as the list above says', async () => {
+    const rev1 = await revisionRow(jacket, 1)
+    const { gate } = await ok('viewer', 'GET', gateUrl(rev1.id))
+    expect([...gate.blockers, ...gate.warnings].map((finding: Json) => finding.code)).not.toContain('NO_LEATHER')
+    expect((await ok('sales', 'GET', `/product/styles/${jacket}/leathers`)).mainMaterial.length).toBeGreaterThan(0)
+  })
+})
+
 describe('release only some colourways or sizes (PRD-191), the release event (PRD-197)', () => {
   it('plans the scope on the draft; the release keeps it, stores the score and says both in style.revision_released', async () => {
     let rev1 = await revisionRow(jacket, 1)

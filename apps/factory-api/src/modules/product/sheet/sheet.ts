@@ -12,7 +12,7 @@ import { appClock } from '../../../platform/portal/tasks/clock'
 import { readCatalogue } from '../../sales/portal-ordering/catalogue'
 import { portalReader } from '../../sales/portal-orders/access'
 import { contextOf } from '../bom/store'
-import { leathersOf } from '../leathers/leathers'
+import { mainMaterialOf } from '../leathers/leathers'
 import { readStyle } from '../styles/store'
 import { pictureBytes } from '../techpack/documents'
 import { renderSheet } from './pdf'
@@ -75,15 +75,11 @@ async function pictureFilesOf(db: Reader, styleId: string, revisionId: string | 
   return { front: front?.fileId ?? null, back: back?.fileId ?? null }
 }
 
-/** The leathers' names (the main one first), else the main line's material, of a revision. owr-s4-14b (item 10): the portal Sizes
- *  read sends the same names for the product page's MATERIALS fact (ONE rule for the sheet and the page). */
+/** The main material of a revision by name. owr-s4-14b (item 10): the portal Sizes read sends the same names for the product page's
+ *  MATERIALS fact. owr-s4-15b (look round 3 SP-7 / C4): the ONE rule of the gate, the leathers read and the Tech pack (leathers/leathers
+ *  mainMaterialOf: the leathers, else the main line's material, else the leather lines of the material list). */
 export async function materialsOf(db: Reader, styleId: string, revisionId: string | null): Promise<string[]> {
-  if (revisionId === null) return []
-  const { leathers } = await leathersOf(db, styleId, revisionId)
-  if (leathers.length > 0) return leathers.map((leather) => leather.name)
-  const main = await db.bomLine.findFirst({ where: { revisionId, isMain: true }, select: { itemId: true } })
-  const item = main ? await db.item.findUnique({ where: { id: main.itemId }, select: { name: true } }) : null
-  return item ? [item.name] : []
+  return mainMaterialOf(db, styleId, revisionId)
 }
 
 /** The facts of the sheet for one door (see the module comment); `revisionId` is the revision to read the material and pictures of. */

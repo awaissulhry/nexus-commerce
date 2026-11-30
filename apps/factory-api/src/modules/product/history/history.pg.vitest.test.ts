@@ -134,6 +134,24 @@ describe('GET /product/styles/:styleId/history — the lines', () => {
     expect(body.lines.some((line: Json) => line.at.startsWith('2020-01-15'))).toBe(true)
   })
 
+  // owr-s4-15b (look round 3 TP-5 a; design prod.js:173, techpack.js:128): a revision released is a change on Versions › What changed as
+  // on the Tech pack's part 11 — from its own row when no audit row of the release names it (a seeded release has none), ONE line.
+  it('a released revision is ONE line "Revision n released", from its own row; an audit row of the same release adds no second line', async () => {
+    const [released] = await admin<{ id: string; styleId: string; revision: number; releasedAt: Date }>(
+      `SELECT r.id, r."styleId", r.revision, r."releasedAt" FROM "StyleRevision" r JOIN "Style" s ON s.id = r."styleId" WHERE s."tenantId" = $1 AND r."releasedAt" IS NOT NULL ORDER BY r."releasedAt", r.id LIMIT 1`,
+      [tenant],
+    )
+    expect(released, 'a seeded released revision').toBeDefined()
+    const releases = async () => ((await get('otto', `/product/styles/${released!.styleId}/history`)).json() as Json).lines.filter((line: Json) => line.code === 'REVISION_RELEASED' && line.subject === String(released!.revision))
+    let lines = await releases()
+    expect(lines).toHaveLength(1)
+    expect(lines[0].at).toBe(new Date(released!.releasedAt).toISOString())
+    await audit(new Date(released!.releasedAt).toISOString(), 'product.bom.release', { styleId: released!.styleId, recordType: 'StyleRevision', recordId: released!.id, after: { revision: released!.revision } })
+    lines = await releases()
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ source: 'OFFICE', by: 'Olivia Owner' })
+  })
+
   it('people: the office people of the revisions, by name (never "A colleague" where the office reads names)', async () => {
     const body = (await get('sam', `/product/styles/${jacket}/history`)).json() as Json
     const makers = await admin<{ id: string }>(`SELECT DISTINCT u.id FROM "StyleRevision" r JOIN "User" u ON u.id IN (r."createdById", r."releasedById") WHERE r."styleId" = $1`, [jacket])
