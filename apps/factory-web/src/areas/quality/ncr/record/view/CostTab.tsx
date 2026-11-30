@@ -8,6 +8,8 @@ import { Button, Input, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { COST_KINDS, type CostLine, type NcrRecord } from '../../api'
 import { costDraftHeld, costEditHeld, majorText, minorOf, NEW_COST, recordHref, type CostDraft, type NcrRecordActions, type NcrRecordModel } from '../view-model'
 import { CellMark, type RecordWords } from './words'
+import { formatMoney } from '../../../../../lib/i18n/format'
+import { DEFAULT_LOCALE, localeOf } from '../../../../../lib/i18n/locales'
 
 /**
  * Cost (B-W2b-113; QHS-086; design rec NCR › cost, ncr-cost "Cost of this NCR": material, labour, rework time, scrap value,
@@ -40,7 +42,7 @@ export function CostTab({ model, record, words, actions }: { model: NcrRecordMod
   const sheet = cost.loaded.sheet
   // The record a computed line comes from, in our words (a decision of this NCR, a rework order, a stock move).
   const recordWords = (type: string) => r(['NcrDispositionLine', 'ReworkOrder', 'StockMove'].includes(type) ? `cost.record.${type}` : 'cost.record.other')
-  const money = (minor: number | null | undefined) => (minor === null || minor === undefined ? '—' : new Intl.NumberFormat(locale, { style: 'currency', currency: sheet.currency }).format(minor / 100))
+  const money = (minor: number | null | undefined) => (minor === null || minor === undefined ? '—' : formatMoney(minor / 100, sheet.currency, localeOf(locale) ?? DEFAULT_LOCALE))
   const held = costEditHeld(record, model.can)
   const heldWords = sayAny(held)
   const editable = held === null

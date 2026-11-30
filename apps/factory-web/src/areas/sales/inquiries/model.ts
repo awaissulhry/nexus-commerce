@@ -39,6 +39,8 @@ import type { IncomingList, IncomingQuery, IncomingRow, InquiryFile, InquiryLine
 // B-TH-234: answer a new customer, hand the customer a task.
 import type { CustomerCheck, CustomerMade, RequestTaskKind } from './api'
 import type { MakeCustomerBody } from '@nexus/factory-domain/sales/inquiries/contracts'
+import { formatMoney } from '../../../lib/i18n/format'
+import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
 
 /**
  * Sales › Inquiries (SCR-105, B-W2b-322 on B-W2b-295's API), pure: who may do what, the page's address (the tiles = the API's
@@ -806,11 +808,7 @@ export function priceEditText(value: string | null | undefined): string {
 export function priceText(value: string, currency: string, locale: string): string {
   const n = Number(value)
   if (!Number.isFinite(n)) return `${value} ${currency}`
-  try {
-    return new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(n)
-  } catch {
-    return `${n.toFixed(2)} ${currency}`
-  }
+  return formatMoney(n, currency, localeOf(locale) ?? DEFAULT_LOCALE, { maximumFractionDigits: 6 })
 }
 
 const fractionDigits = (currency: string): number => {
@@ -823,12 +821,7 @@ const fractionDigits = (currency: string): number => {
 
 /** An amount in minor units (the quote's value) in the reader's language. */
 export function amountText(minor: number, currency: string, locale: string): string {
-  const digits = fractionDigits(currency)
-  try {
-    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(minor / 10 ** digits)
-  } catch {
-    return `${(minor / 10 ** digits).toFixed(digits)} ${currency}`
-  }
+  return formatMoney(minor / 10 ** fractionDigits(currency), currency, localeOf(locale) ?? DEFAULT_LOCALE)
 }
 
 export const CURRENCIES = ['EUR', 'GBP', 'USD', 'CHF'] as const

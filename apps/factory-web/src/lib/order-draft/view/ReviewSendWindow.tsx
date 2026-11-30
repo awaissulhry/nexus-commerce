@@ -7,6 +7,7 @@ import { WindowShell } from '../../window-shell/view/WindowShell'
 import { reviewPointsOf, type ReviewDraft } from '../review-send'
 import { DraftDoorProvider, useDraftWords } from '../words'
 import '../order-draft.css'
+import { formatMoney } from '../../i18n/format'
 
 /**
  * owb-po3.4 — the window "Review and send" (design § 5h; prototype sheet.js `sendModal`) for ONE or MANY drafts: each draft's lines and
@@ -61,7 +62,7 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
   const { t } = words
   const money = (amount: string) => {
     const number = Number(amount)
-    return Number.isFinite(number) ? new Intl.NumberFormat(words.locale === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency: model.currency }).format(number) : amount
+    return Number.isFinite(number) ? formatMoney(number, model.currency, words.locale) : amount
   }
   if (model.results) {
     return (

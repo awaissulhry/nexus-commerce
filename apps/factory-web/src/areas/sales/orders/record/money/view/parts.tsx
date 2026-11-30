@@ -7,7 +7,7 @@ import { Banner, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
-import { money } from '../../../../quotes/model'
+import { legalMoney } from '../../../../quotes/model'
 import { dayInstant, type Tone } from '../../../model'
 import { LineMenuButton } from '../../view/LineMenu'
 import type { MoneyWord } from '../word'
@@ -161,7 +161,8 @@ function InvoiceListRowView({ row, price, words, items, onRetrySdi }: { row: Inv
   const number = row.number ?? t('money.draft')
   // F-OM-fx5w (N5): a draft says "Draft" once — in its State; its door names what it lacks ("No number yet ›"), its sub-line no "Draft".
   const sub = [...(row.issueDate ? [formatDate(dayInstant(row.issueDate), { locale })] : []), ...row.subs.map(say)].join(' · ')
-  const amount = (value: number | null) => (value === null ? null : money(value, row.currency, locale))
+  // owr-b-10: an invoice or a credit note — a legal amount keeps its cents.
+  const amount = (value: number | null) => (value === null ? null : legalMoney(value, row.currency, locale))
   return (
     <div className="fw-om-ir" id={row.anchor} tabIndex={-1}>
       <div className="fw-om-ir-n">

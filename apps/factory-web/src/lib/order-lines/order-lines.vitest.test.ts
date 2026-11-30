@@ -117,8 +117,8 @@ describe('the room and the money wall', () => {
     const text = textOf(record)
     expect(text).toContain('Factory price')
     expect(text).toContain('Line total')
-    expect(text).toContain('€45.00 agreed')
-    expect(text).toContain('€135.00') // 45 × 3 pieces
+    expect(text).toContain('€ 45 agreed')
+    expect(text).toContain('€ 135') // 45 × 3 pieces
     expect(text.indexOf('Sizes')).toBeLessThan(text.indexOf('Material'))
     expect(record).toContain('src="https://store.example/l-1.webp"')
     expect(textOf(table({ prices: null, layout: 'record' }))).not.toMatch(/Factory price|Line total|€/)
@@ -127,7 +127,7 @@ describe('the room and the money wall', () => {
   it('with money: "agreed € 45" from today’s list price · "choose the material" · "the factory answers"', () => {
     const html = textOf(table())
     expect(html).toContain('Your price')
-    expect(html).toContain('agreed €45.00')
+    expect(html).toContain('agreed € 45')
     expect(html).toContain('the factory answers')
     expect(priceHintOf({ ...ROWS[0]!, material: { ...ROWS[0]!.material, value: '' } }, { list: null })).toEqual({ kind: 'MATERIAL' })
     expect(priceHintOf(ROWS[1]!, undefined)).toEqual({ kind: 'FACTORY' })

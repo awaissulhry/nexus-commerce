@@ -53,7 +53,8 @@ const draw = (screen: { view: unknown; cases: readonly { id: string; model: unkn
   const View = screen.view as ComponentType<{ model: unknown }>
   return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(View, { model: found.model })))
 }
-const AMOUNT = /€\s?\d|\d+[.,]\d{2}\s?€|\bEUR\s?\d/
+// owr-b-10: an Italian whole amount has no cents now (`560 €`, lib/i18n/format formatMoney) — the wall still finds it.
+const AMOUNT = /€\s?\d|\d+(?:[.,]\d{2})?\s?€|\bEUR\s?\d/
 
 describe('F-CP-160: the API’s refusal and its words', () => {
   it('knows the money wall’s refusal (403 refusal/BLIND_PRICE) and nothing else', () => {
