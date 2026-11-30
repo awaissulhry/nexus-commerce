@@ -343,6 +343,7 @@
     "piecesSoFar_other": "{count} pezzi finora",
     "other": "Ci sta lavorando un'altra persona. Il tuo capo squadra può vedere chi.",
     "pausedAtClockOut": "In pausa dalla tua timbratura di uscita",
+    "noReason": "Nessun motivo indicato",
     "team_one": "Squadra di {count}",
     "team_other": "Squadra di {count}",
     "qualification": "Questa operazione non è ancora tra le tue competenze: il tuo capo squadra viene avvisato."
