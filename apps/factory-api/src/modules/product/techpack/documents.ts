@@ -81,7 +81,7 @@ async function partyOf(caller: CommandCaller, partyId: string | undefined, compa
 }
 
 /** The pictures a version prints: the view's (sketches and pages), AVAILABLE JPEG or PNG within the limits, their bytes read. */
-async function pictureBytes(caller: CommandCaller, fileIds: readonly string[]): Promise<Map<string, Buffer>> {
+export async function pictureBytes(caller: CommandCaller, fileIds: readonly string[]): Promise<Map<string, Buffer>> {
   const out = new Map<string, Buffer>()
   const wanted = [...new Set(fileIds)].filter(isUuid)
   if (wanted.length === 0) return out
