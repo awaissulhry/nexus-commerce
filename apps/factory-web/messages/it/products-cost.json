@@ -74,8 +74,10 @@
       "margin": "Margine",
       "against": "Rispetto all'obiettivo"
     },
-    "fromPieces_one": "da {count} pezzo",
-    "fromPieces_other": "da {count} pezzi",
+    "step": {
+      "range": "{from} – {upTo}",
+      "open": "{from} e oltre"
+    },
     "costUnknown": "non noto",
     "barLabel": "Margine {margin}, obiettivo {target} %",
     "share": "Il margine è una quota del PREZZO, non del costo. L'obiettivo è il {target} %.",
