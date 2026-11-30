@@ -105,17 +105,19 @@ describe('owr-b-18 18.1 — the design\'s window widths', () => {
   })
 
   it('WindowShell passes `width` on: the shipment window at 760 (the design\'s `.sendmodal`)', () => {
-    const html = render(h(WindowShell, { open: true, onClose: close, title: 'Shipment SH-0101', size: 'xl', width: 760, act: { words: 'Ship it now', onAct: ship } }, BODY))
+    const html = render(h(WindowShell, { open: true, onClose: close, title: 'Shipment SH-0101', size: 'xl', width: 760, act: { words: 'Ship it now', onAct: ship }, children: BODY }))
     expect(html).toContain('class="nds-modal xl fw-wsh fw-win-w760"')
     expect(lastHanded().width).toBeUndefined()
   })
 
   it('no width: the factory Modal hands the DS the window\'s own props — byte-equal to the DS Modal given them (today)', () => {
     const props = { open: true, onClose: close, title: 'Delete Rita Roma?', subtitle: 'Brand Alpha', size: 'md' as const, className: 'fw-bk-win', sheet: true }
-    expect(render(h(Modal, props, BODY))).toBe(render(h(DsModal, props, BODY)))
+    const mine = render(h(Modal, props, BODY))
     expect(lastHanded().className).toBe('fw-bk-win')
-    expect(render(h(Modal, { open: true, onClose: close, title: 'Print again' }, BODY))).toBe(render(h(DsModal, { open: true, onClose: close, title: 'Print again' }, BODY)))
+    expect(mine).toBe(render(h(DsModal, props, BODY)))
+    const plain = render(h(Modal, { open: true, onClose: close, title: 'Print again' }, BODY))
     expect(lastHanded().className).toBeUndefined()
+    expect(plain).toBe(render(h(DsModal, { open: true, onClose: close, title: 'Print again' }, BODY)))
   })
 })
 
@@ -124,7 +126,7 @@ describe('owr-b-18 18.2 — a state chip in the head', () => {
   const headOf = (html: string): string => html.slice(html.indexOf('<div class="nds-modal-h">'), html.indexOf('<div class="nds-modal-b">'))
 
   it('the chip stands in the head after the name block and before the × (the DS head: name · actions · ×), never in the body or the foot', () => {
-    const html = render(h(WindowShell, { ...shipment, headChip: h(Tag, { tone: 'neutral' }, 'Draft') }, BODY))
+    const html = render(h(WindowShell, { ...shipment, headChip: h(Tag, { tone: 'neutral', children: 'Draft' }), children: BODY }))
     const head = headOf(html)
     expect(head).toContain('<div class="nds-modal-h-actions"><span class="fw-wsh-chip"><span class="nds-tag neutral">Draft</span></span></div>')
     expect(head.indexOf('class="nds-modal-hl"')).toBeLessThan(head.indexOf('fw-wsh-chip'))
@@ -133,7 +135,7 @@ describe('owr-b-18 18.2 — a state chip in the head', () => {
   })
 
   it('beside the minimise button: the chip first, then minimise, then the ×', () => {
-    const head = headOf(render(h(WindowShell, { ...shipment, headChip: h(Tag, { tone: 'info' }, 'Packed'), onMinimise: () => undefined }, BODY)))
+    const head = headOf(render(h(WindowShell, { ...shipment, headChip: h(Tag, { tone: 'info', children: 'Packed' }), onMinimise: () => undefined, children: BODY })))
     expect(head.indexOf('fw-wsh-chip')).toBeGreaterThan(-1)
     expect(head.indexOf('fw-wsh-chip')).toBeLessThan(head.indexOf('fw-wsh-min'))
     expect(head.indexOf('fw-wsh-min')).toBeLessThan(head.indexOf('nds-modal-x'))
@@ -141,7 +143,7 @@ describe('owr-b-18 18.2 — a state chip in the head', () => {
 
   it('absent, null or false: no chip and no head actions — the head as today', () => {
     for (const headChip of [undefined, null, false]) {
-      const html = render(h(WindowShell, { ...shipment, headChip }, BODY))
+      const html = render(h(WindowShell, { ...shipment, headChip, children: BODY }))
       expect(html, String(headChip)).not.toContain('fw-wsh-chip')
       expect(html, String(headChip)).not.toContain('nds-modal-h-actions')
       expect(lastHanded().headerActions, String(headChip)).toBeUndefined()
@@ -181,7 +183,7 @@ describe('owr-b-18 18.3 — a foot with no way-out button (opt-in: `leave={false
   })
 
   it('a draft shipment (ship.js:186): its act alone in the foot, no Cancel — and the DS still gets onClose (its × and Escape)', () => {
-    const html = render(h(WindowShell, { open: true, onClose: close, title: 'Shipment SH-0101', width: 760, leave: false, act: { words: 'Ship it now', onAct: ship } }, BODY))
+    const html = render(h(WindowShell, { open: true, onClose: close, title: 'Shipment SH-0101', width: 760, leave: false, act: { words: 'Ship it now', onAct: ship }, children: BODY }))
     const foot = footOf(html)
     expect(foot).toContain('Ship it now')
     expect(foot).not.toMatch(/>Cancel<|>Close</)
@@ -191,17 +193,17 @@ describe('owr-b-18 18.3 — a foot with no way-out button (opt-in: `leave={false
   })
 
   it('a delivered shipment: Close alone, given as the act (the design\'s primary Close); the way out\'s own words still work beside an act', () => {
-    const delivered = footOf(render(h(WindowShell, { open: true, onClose: close, title: 'Shipment SH-0101', leave: false, act: { words: 'Close', onAct: close } }, BODY)))
+    const delivered = footOf(render(h(WindowShell, { open: true, onClose: close, title: 'Shipment SH-0101', leave: false, act: { words: 'Close', onAct: close }, children: BODY })))
     expect(delivered.match(/<button/g)).toHaveLength(1)
     expect(delivered).toMatch(/<button[^>]*class="nds-btn primary sm"[^>]*>Close<\/button>/)
     // a shipment that left: Close + its act, as today (`leave` words)
-    const shipped = footOf(render(h(WindowShell, { open: true, onClose: close, title: 'Shipment SH-0101', leave: 'Close', act: { words: 'Mark delivered', onAct: ship } }, BODY)))
+    const shipped = footOf(render(h(WindowShell, { open: true, onClose: close, title: 'Shipment SH-0101', leave: 'Close', act: { words: 'Mark delivered', onAct: ship }, children: BODY })))
     expect(shipped.indexOf('>Close<')).toBeGreaterThan(-1)
     expect(shipped.indexOf('>Close<')).toBeLessThan(shipped.indexOf('Mark delivered'))
   })
 
   it('nothing to press: no foot at all (the design draws no empty foot) — the window still closes by its × and Escape', () => {
-    const html = render(h(WindowShell, { open: true, onClose: close, title: 'The picture of the order', leave: false }, BODY))
+    const html = render(h(WindowShell, { open: true, onClose: close, title: 'The picture of the order', leave: false, children: BODY }))
     expect(html).not.toContain('nds-modal-f')
     expect(lastHanded().footer).toBeUndefined()
     expect(lastHanded().onClose).toBe(close)
@@ -276,14 +278,14 @@ describe('owr-b-18 — a window that passes no new prop draws exactly as today',
   it('a window that acts (Cancel + its act), with the minimise button: byte-equal', () => {
     const act = { words: 'Ship', onAct: ship }
     const minimise = (): void => undefined
-    const now = render(h(WindowShell, { ...base, act, onMinimise: minimise }, BODY))
+    const now = render(h(WindowShell, { ...base, act, onMinimise: minimise, children: BODY }))
     expect(now).toBe(render(today({ leave: 'Cancel', act, onMinimise: minimise, minimise: 'Minimise' })))
     expect(now).toContain('Cancel')
     expect(now).not.toMatch(/fw-win-w|fw-wsh-chip/)
   })
 
   it('a window that only shows (Close): byte-equal', () => {
-    const now = render(h(WindowShell, base, BODY))
+    const now = render(h(WindowShell, { ...base, children: BODY }))
     expect(now).toBe(render(today({ leave: 'Close' })))
     expect(now).toContain('class="nds-modal md fw-wsh"')
     expect(now).toContain('nds-modal-f')
