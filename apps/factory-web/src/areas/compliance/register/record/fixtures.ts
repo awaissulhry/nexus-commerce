@@ -59,8 +59,6 @@ function record(role: RoleCase, entry: EntryDetail, over: Partial<EntryRecordMod
       tab: 'event',
       entry,
       releases: RELEASES,
-      asOf: NOW,
-      live: 'live',
       notice: null,
       dialog: null,
       busy: false,

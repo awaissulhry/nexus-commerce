@@ -79,6 +79,12 @@ async function ownOrders(request: FastifyRequest, reader: PortalReader, orderIds
 
 const scopeOf = (reader: PortalReader) => ({ partyId: reader.session.partyId, companyId: reader.session.company.id, userId: reader.session.userId })
 
+/**
+ * owr-s3-11 (plan § 5 walls): an order the portal's answer names never carries the office series — `number` is null; its PO and its
+ * own number (the My production row: "Your order 12") name it. The commands keep the number for their own order and audit rows.
+ */
+const withoutOfficeNumber = <Row extends { readonly number: string }>(row: Row): Omit<Row, 'number'> & { readonly number: null } => ({ ...row, number: null })
+
 /** B-PR-46a: a row of the mark's answer — the command's result and, over the quota or from Cutting, its "Urgent – asked". */
 export interface MarkResult extends UrgencyResult {
   /** The RUSH request this order became (null: it was not asked). */
@@ -134,7 +140,7 @@ export async function markUrgency(app: FastifyInstance, request: FastifyRequest,
   }
   // ── end B-PR-46a
   // End-check fix: the contract's arrays are mutable; the command's view is readonly (a copy, same rows).
-  return { ...view, results, notFound, askBatchId: asks?.batchId ?? null, replayed: replayed && (asks?.replayed ?? true) }
+  return { ...view, results: results.map(withoutOfficeNumber), notFound, askBatchId: asks?.batchId ?? null, replayed: replayed && (asks?.replayed ?? true) }
 }
 
 /** PUT /portal/production/urgent-order */
@@ -156,7 +162,7 @@ export async function orderUrgent(app: FastifyInstance, request: FastifyRequest,
     { name: 'portal.production.urgentOrder', idempotencyKey, input: { ...scope, orderIds: body.orderIds, asOf: body.asOf ?? null } },
     (tools) => urgentOrderInCommand(tools, { ...scope, orderIds: body.orderIds, asOf }),
   )
-  return { ...result, results: [...result.results], notFound: 0, replayed }
+  return { ...result, results: result.results.map(withoutOfficeNumber), notFound: 0, replayed }
 }
 
 /** POST /portal/production/urgency/undo */
@@ -170,5 +176,5 @@ export async function undoUrgency(app: FastifyInstance, request: FastifyRequest,
     { name: 'portal.production.urgencyUndo', idempotencyKey, input: { ...scope, batchId: body.batchId } },
     (tools) => undoInCommand(tools, { ...scope, batchId: body.batchId }),
   )
-  return { ...result, results: [...result.results], skipped: [...result.skipped], notFound: 0, replayed }
+  return { ...result, results: result.results.map(withoutOfficeNumber), skipped: result.skipped.map(withoutOfficeNumber), notFound: 0, replayed }
 }

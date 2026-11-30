@@ -3,7 +3,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { at, inShell, PREFIX, ROLE_PERMISSIONS, type RoleCase } from '../../_shared/fixtures'
 import type { CapaRecord } from '../api'
-import { ACTIONS, CUSTOMERS, ME, NOW, PEOPLE, recordOf, RECORD, REPORT_EN, REPORT_IT, ROWS, TODAY } from '../demo/fixtures'
+import { ACTIONS, CUSTOMERS, ME, PEOPLE, recordOf, RECORD, REPORT_EN, REPORT_IT, ROWS, TODAY } from '../demo/fixtures'
 import { capaCan, closeLinesOfRecord, emptyActionDraft, problemDraftOf, type ProblemDraft, type RecordTab } from '../model'
 import type { CloseDialogModel } from '../view/CloseCapaDialog'
 import type { CapaRecordModel, DrawerModel, RecordDialog, ReportModel } from './view-model'
@@ -50,7 +50,6 @@ function recordCase(over: Partial<CapaRecordModel> = {}, role: RoleKey = 'owner'
       tab: 'problem',
       loaded: { status: 'ready', record },
       live: 'live',
-      asOf: NOW,
       people: PEOPLE,
       draft: null,
       saving: false,
@@ -169,7 +168,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'refused', label: 'A step refused by the factory (our words for its codes)', model: tab('problem', { notice: { say: { key: 'problem.held' }, tone: 'danger', lines: [{ key: 'refused.NOT_LAST_STAGE' }, { key: 'refused.ACTIONS_OPEN' }] } }) },
     { id: 'production', label: 'Production manager: follows CAPAs up', model: tab('actions', {}, 'production') },
     { id: 'offline', label: 'Offline: the last copy, every step held', model: tab('actions', { live: 'offline' }) },
-    { id: 'loading', label: 'Loading', model: recordCase({ loaded: { status: 'loading' }, asOf: null, live: 'connecting' }) },
+    { id: 'loading', label: 'Loading', model: recordCase({ loaded: { status: 'loading' }, live: 'connecting' }) },
     { id: 'not-found', label: 'Not found', model: recordCase({ loaded: { status: 'notFound' } }) },
     { id: 'error', label: 'The API did not answer (Try again)', model: recordCase({ loaded: { status: 'error', problem: 'problem.unavailable' } }) },
     { id: 'no-permission', label: 'Warehouse: no permission', model: recordCase({}, 'noAccess') },

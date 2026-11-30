@@ -1,15 +1,17 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDown, ArrowUp, Lock, MoreHorizontal, Pencil, Plus } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { ArrowDown, ArrowUp, Lock, Pencil, Plus } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
+import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey, type LibraryCan, type Notice, type Read, type WriteProblem } from '../../../library/model'
-import { KeysDialog, LibraryMessages, NoticeBanner, RecordFrame, RecordState, SaveWords } from '../../../library/parts'
+import { FrameDoors, LibraryMessages, NoticeBanner, RecordTabs, RecordWaiting, SaveWords } from '../../../library/parts'
 import type { BodyMeasures, ScaleView, SizeView, StyleRow } from '../../api'
 // B-W2b-240: Size scale › Grade rules (its own catalogue).
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -37,7 +39,7 @@ import {
 
 export type ScaleLoad = { status: 'loading' } | { status: 'ready'; value: ScaleView } | { status: 'error'; problem: string } | { status: 'notFound' } | { status: 'forbidden' }
 
-export type ScaleDialog = { kind: 'rename' } | { kind: 'add' } | { kind: 'size'; sizeId: string } | { kind: 'archive' } | { kind: 'help' }
+export type ScaleDialog = { kind: 'rename' } | { kind: 'add' } | { kind: 'size'; sizeId: string } | { kind: 'archive' }
 
 export interface ScaleRecordViewModel {
   prefix: string
@@ -70,15 +72,11 @@ export interface ScaleRecordActions {
   onRetryRules?: () => void
 }
 
-const KEYS = [
-  { keys: ['n'], does: 'keys.addSizes' },
-  { keys: ['?'], does: 'keys.help' },
-]
-
 /**
- * SCR-049 — a size scale (design products.sizes "Record: Size scale"): the band (‹ Sizes & measurements, "<code> ·
- * <name>", the range and the styles on it, its state, Add sizes as the primary, ⋯ Rename, Archive / Reactivate, Copy
- * code, Keys) and the tabs Sizes (in order, each with its label and its body measures per point — what the PPE label
+ * SCR-049 — a size scale (design products.sizes "Record: Size scale"), on the shared record frame (owr-b-5c, plan § 3 D12;
+ * prototype ui.js:164-168 bandHTML): the design band (‹ Sizes & measurements · the code · its name as the ref · ONE pill (its
+ * state) · how many sizes, "order fixed" and "range · n styles" as flags · the save words · Add sizes as the ONE main · ⋯
+ * Rename, Archive / Reactivate, Copy code, the shell's Print, the Keyboard line with n first) and the tabs Sizes (in order, each with its label and its body measures per point — what the PPE label
  * prints and against which a made-to-measure rider is checked; the order and a used size's code stay once styles use
  * them, said before the click), Measurement points (the points its sizes measure, in their units, and where a size
  * still lacks one) and Where used (the styles on it). It fetches nothing.
@@ -98,7 +96,7 @@ function Record({ model, actions }: { model: ScaleRecordViewModel; actions?: Sca
   const t = useT('library')
   const back = { href: `${model.prefix}/products/sizes`, label: t('scale.back') }
   if (model.scale.status === 'ready') return <Ready scale={model.scale.value} model={model} actions={actions} />
-  return <RecordState back={back} state={model.scale.status} problem={model.scale.status === 'error' ? model.scale.problem : null} onRetry={() => actions?.onRetry?.()} />
+  return <RecordWaiting recordType="SizeScale" back={back} state={model.scale.status} problem={model.scale.status === 'error' ? model.scale.problem : null} onRetry={() => actions?.onRetry?.()} />
 }
 
 function Ready({ scale, model, actions }: { scale: ScaleView; model: ScaleRecordViewModel; actions?: ScaleRecordActions }) {
@@ -110,6 +108,7 @@ function Ready({ scale, model, actions }: { scale: ScaleView; model: ScaleRecord
   const archived = scale.status === 'ARCHIVED'
   const manage = model.can.scalesManage && !archived
   const addHeld = archived ? t('scale.held.archived') : !model.can.scalesManage ? t('held.noManage') : model.busy ? t('held.busy') : null
+  const doors = useRef<RecordFrameState | null>(null) // owr-b-5c: the frame's Keyboard window, for the page's `?`
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -119,7 +118,7 @@ function Ready({ scale, model, actions }: { scale: ScaleView; model: ScaleRecord
         actions?.onDialog?.({ kind: 'add' })
       } else if (event.key === '?') {
         event.preventDefault()
-        actions?.onDialog?.({ kind: 'help' })
+        doors.current?.openKeys?.()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -138,42 +137,57 @@ function Ready({ scale, model, actions }: { scale: ScaleView; model: ScaleRecord
         void navigator.clipboard?.writeText(scale.code).catch(() => undefined)
       },
     },
-    { id: 'keys', label: t('keys.menu'), onSelect: () => actions?.onDialog?.({ kind: 'help' }) },
   ]
   const dialog = model.dialog
   const sizeOpen = dialog?.kind === 'size' ? (scale.sizes.find((size) => size.id === dialog.sizeId) ?? null) : null
 
   return (
     <RecordFrame
-      back={{ href: `${model.prefix}/products/sizes`, label: t('scale.back') }}
-      title={
-        <span className="fw-lib-title">
-          {scale.code} <span className="fw-lib-title-name">· {scale.name}</span>
-        </span>
-      }
-      meta={[rangeText(scale.codes), t('sizes.list.styles', { count: scale.styleCount })].join(' · ')}
-      actions={
-        <>
+      recordType="SizeScale"
+      personId={null}
+      thread={null}
+      threadLabel={`${scale.code} · ${scale.name}`}
+      band={{
+        back: <Link href={`${model.prefix}/products/sizes`}>{t('scale.back')}</Link>,
+        // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (the state); how many sizes, "order fixed" and
+        // today's one-line meta (range · n styles) as flags.
+        title: scale.code,
+        ref: scale.name,
+        status: (
+          <Pill tone={STATUS_TONE[scale.status]} className={chipClassOf(STATUS_TONE[scale.status])}>
+            {t(`status.${scale.status}`)}
+          </Pill>
+        ),
+        meta: (
+          <>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {t('sizes.list.sizeCount', { count: scale.codes.length })}
+            </Tag>
+            {scale.styleCount > 0 && (
+              <Tag tone="info" className={chipClassOf('info')}>
+                {t('scale.orderFixedTag')}
+              </Tag>
+            )}
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {[rangeText(scale.codes), t('sizes.list.styles', { count: scale.styleCount })].join(' · ')}
+            </Tag>
+          </>
+        ),
+        save: <SaveWords state={model.save.state} at={model.save.at} />,
+        primary: (
           <Button size="sm" variant="primary" heldReason={addHeld} onClick={() => actions?.onDialog?.({ kind: 'add' })} aria-keyshortcuts="n">
             <Plus size={14} aria-hidden /> {t('scale.action.add')}
           </Button>
-          <Menu label={<MoreHorizontal size={16} aria-label={t('record.more')} />} items={more} align="right" triggerProps={{ 'aria-label': t('record.more') }} />
-        </>
-      }
-      facts={
-        <>
-          <span className="fw-lib-tags">
-            <Pill tone={STATUS_TONE[scale.status]}>{t(`status.${scale.status}`)}</Pill>
-            <Tag tone="neutral">{t('sizes.list.sizeCount', { count: scale.codes.length })}</Tag>
-            {scale.styleCount > 0 && <Tag tone="info">{t('scale.orderFixedTag')}</Tag>}
-          </span>
-          <SaveWords state={model.save.state} at={model.save.at} />
-        </>
-      }
-      tabs={RECORD_TABS.map((tab) => ({ id: tab, label: tab === 'graderules' ? tDepth('scaleTab.tab') : t(`scale.tab.${tab}`), count: tab === 'sizes' ? scale.codes.length : tab === 'whereused' ? scale.styleCount : tab === 'graderules' ? (model.gradeRules?.rules?.length ?? null) : null }))}
-      active={model.tab}
-      tabHref={(tab) => `${href}?tab=${tab}`}
+        ),
+        more,
+        moreLabel: t('record.more'),
+        // The page's own keys, first in the frame's Keyboard window (its "Keyboard shortcuts" line left the ⋯: the frame ends it with Keyboard).
+        keys: [{ keys: ['n'], label: t('keys.addSizes') }],
+        design: true,
+      }}
     >
+      <FrameDoors into={doors} />
+      <RecordTabs tabs={RECORD_TABS.map((tab) => ({ id: tab, label: tab === 'graderules' ? tDepth('scaleTab.tab') : t(`scale.tab.${tab}`), count: tab === 'sizes' ? scale.codes.length : tab === 'whereused' ? scale.styleCount : tab === 'graderules' ? (model.gradeRules?.rules?.length ?? null) : null }))} active={model.tab} tabHref={(tab) => `${href}?tab=${tab}`} />
       {model.changed && (
         <Banner
           tone="info"
@@ -204,7 +218,6 @@ function Ready({ scale, model, actions }: { scale: ScaleView; model: ScaleRecord
       {dialog?.kind === 'add' && <AddSizesDialog scale={scale} model={model} actions={actions} />}
       {sizeOpen && <SizeDialog key={`${sizeOpen.id}-${sizeOpen.version}`} scale={scale} size={sizeOpen} model={model} actions={actions} />}
       {dialog?.kind === 'archive' && <ArchiveDialog scale={scale} busy={model.busy} actions={actions} />}
-      {dialog?.kind === 'help' && <KeysDialog keys={KEYS.map((entry) => ({ keys: entry.keys, does: t(entry.does) }))} onClose={() => actions?.onDialog?.(null)} />}
     </RecordFrame>
   )
 }

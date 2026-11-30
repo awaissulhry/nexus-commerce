@@ -247,6 +247,14 @@ describe('B-PR-22a Undo of a batch (POST /portal/production/urgency/undo; R-49)'
     // The mark's rows were changed since (the drag, then its undo): nothing is put back.
     const stale = await refused('beta', 'POST', '/portal/production/urgency/undo', { batchId: batches.mark }, 409)
     expect(stale.message).toBe('Nothing was undone: every order changed since.')
+    // owr-s3-11 (plan § 5 walls): each order left as it is is named as the customer knows it (its own number "#n", else its PO),
+    // never by the office series.
+    const own = await admin<{ number: string; seq: number | null; ref: string | null }>(`SELECT number, "customerSeq" AS seq, "customerRef" AS ref FROM "SalesOrder" WHERE "partyId" = $1`, [world.ids.b])
+    const names = own.map((row) => (row.seq !== null ? `#${row.seq}` : row.ref)).filter((name): name is string => name !== null)
+    const skipped = ((stale.issues ?? []) as Json[]).filter((issue) => issue.path === 'body/batchId/SKIPPED')
+    expect(skipped.length).toBeGreaterThan(0)
+    for (const issue of skipped) expect(names.some((name) => String(issue.message).startsWith(`${name}: `)), String(issue.message)).toBe(true)
+    for (const row of own) expect(JSON.stringify(stale)).not.toContain(row.number)
     expect(await state(B.b2)).toMatchObject({ urgency: 'URGENT', urgentRank: 1 })
   })
 

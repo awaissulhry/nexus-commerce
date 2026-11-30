@@ -1,11 +1,15 @@
 'use client'
 
-import { MoreHorizontal } from 'lucide-react'
-import { Banner, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { Button } from '@nexus/ui/primitives'
+import Link from 'next/link'
+import { Banner, type MenuItemDef } from '@nexus/ui/components'
+import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDateTime, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { NoAccess, NoticeBanner, RecordFrame, RecordProblem, RecordSkeleton } from '../../../_shared/parts'
+import { NoAccess, NoticeBanner, RecordProblem } from '../../../_shared/parts'
+// owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
+import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { RecordTabs, RecordWaiting } from '../../../_shared/record-band'
 import type { StepUpState } from '../../../_shared/hooks'
 import type { LiveState, Notice, Read } from '../../../_shared/model'
 import type { PlanRecord, ProfilesAnswer, VersionRecord } from '../../api'
@@ -77,8 +81,10 @@ const TABS: readonly RecordTab[] = ['checks', 'sampling', 'applies', 'versions']
 
 /**
  * SCR-077-plan — an inspection plan's record in Builder page mode (design quality.plans rec "Inspection plan"; QHS-008,
- * QHS-009, QHS-016): the band (code and name, stage, owner, the version, its state, the one next step — Submit for
- * approval, Approve version N, or Start version N+1 — and ⋯ Print checklist, Retire, Copy), then the tabs Checks and
+ * QHS-009, QHS-016): the DESIGN band of the shared record frame (owr-b-6b, D12; prototype ui.js:164-168 bandHTML: ‹ Inspection plans ·
+ * the code · its name in plain words · ONE pill — its state — · the chips: waiting, stage, owner, the version shown · the save words ·
+ * the one next step — Submit for approval, Approve version N, or Start version N+1 — · ⋯ Print checklist, Start version N+1 (unless
+ * it is the main), Retire, Copy, Owner, the shell's Print, the Keyboard line), then the tabs Checks and
  * Sampling (one draft, one save: the builder's PUT), Applies to (the plan's own save) and Versions (read-only, compared).
  * Fetches nothing.
  */
@@ -95,21 +101,32 @@ function Record({ model, actions }: { model: PlanRecordModel; actions?: PlanReco
   const say = useSay()
   const locale = useLocale()
   const back = { href: `${model.prefix}/quality/plans`, label: t('record.back') }
-  if (!model.can.view) return <NoAccess title={t('noAccess.title')} body={t('noAccess.plans')} />
-  if (model.record.problem)
+  // owr-b-6b (D12, R1): before the plan is read — no right, failed or missing, loading — the same design band (the way back, the state's
+  // title) and today's state card in the body, with the same words.
+  if (!model.can.view)
     return (
-      <RecordProblem
-        problem={model.record.problem === 'problem.notFound' || model.record.problem === 'problem.forbidden' ? model.record.problem : 'problem.unavailable'}
-        back={
-          <Button size="sm" asChild>
-            <a href={back.href}>{back.label}</a>
-          </Button>
-        }
-        onRetry={() => actions?.onRetry?.()}
-      />
+      <RecordWaiting recordType="InspectionPlan" back={back} title={t('noAccess.title')}>
+        <NoAccess title={t('noAccess.title')} body={t('noAccess.plans')} />
+      </RecordWaiting>
     )
+  if (model.record.problem) {
+    const problem = model.record.problem === 'problem.notFound' || model.record.problem === 'problem.forbidden' ? model.record.problem : 'problem.unavailable'
+    return (
+      <RecordWaiting recordType="InspectionPlan" back={back} problem={problem}>
+        <RecordProblem
+          problem={problem}
+          back={
+            <Button size="sm" asChild>
+              <a href={back.href}>{back.label}</a>
+            </Button>
+          }
+          onRetry={() => actions?.onRetry?.()}
+        />
+      </RecordWaiting>
+    )
+  }
   const record = model.record.value
-  if (!record) return <RecordSkeleton />
+  if (!record) return <RecordWaiting recordType="InspectionPlan" back={back} />
   const plan = record.plan
   const current = record.current
   const offline = model.live === 'offline'
@@ -122,26 +139,32 @@ function Record({ model, actions }: { model: PlanRecordModel; actions?: PlanReco
   const draft = current.status === 'DRAFT' ? current : null
   const tabHref = (tab: string) => `${model.prefix}/quality/plans/${encodeURIComponent(plan.id)}${recordQuery({ ...model.address, tab: tab as RecordTab, approve: false, version: tab === 'versions' ? model.address.version : null })}`
   const unsaved = versionCount + appliesCount
-  const status = (
-    <span className="fw-qp-band-status">
-      <PlanStatePill row={plan} />
-      <span className="fw-qp-muted" role="status">
-        {model.busy === 'save' || model.busy === 'applies' ? t('record.saving') : unsaved > 0 ? t('record.unsaved', { count: unsaved }) : model.savedAt ? t('record.savedAt', { time: formatTime(model.savedAt, { locale }) }) : ''}
-      </span>
+  // owr-b-6b (R3, R5): ONE pill — the state — (its "waiting" a chip after it); the save words are the band's `save`.
+  const status = <PlanStatePill row={plan} flag />
+  const save = (
+    <span className="fw-qp-muted" role="status">
+      {model.busy === 'save' || model.busy === 'applies' ? t('record.saving') : unsaved > 0 ? t('record.unsaved', { count: unsaved }) : model.savedAt ? t('record.savedAt', { time: formatTime(model.savedAt, { locale }) }) : ''}
     </span>
   )
   const retireTarget = draft ?? (current.status === 'APPROVED' ? current : null)
   const retireWhy = retireTarget ? say(retireHeld(record, retireTarget.status, model.can)) || null : t('retire.nothing')
   const nextNumber = plan.latestNumber + 1
   const more: MenuItemDef[] = [
-    { id: 'print', label: t('record.print'), href: printHref(model.prefix, { plans: [plan.id], version: current.id }), target: '_blank' },
-    {
-      id: 'newVersion',
-      label: t('record.newVersion', { number: nextNumber }),
-      disabled: !!draft || !model.can.manage || offline,
-      description: draft ? t('record.draftExists', { number: draft.number }) : !model.can.manage ? t('held.noManage') : offline ? t('held.offline') : undefined,
-      onSelect: () => actions?.onNewVersion?.(),
-    },
+    // owr-b-6b (R10): the plan's printed checklist is its own paper (not the shell's print view of the record) — it stays, with its own
+    // words; its id is `checklist` (the shell's Print line is `print` in the same ⋯).
+    { id: 'checklist', label: t('record.print'), href: printHref(model.prefix, { plans: [plan.id], version: current.id }), target: '_blank' },
+    // owr-b-6b (R6): the same act as the main is left out while it is the main.
+    ...(primary === 'newVersion'
+      ? []
+      : [
+          {
+            id: 'newVersion',
+            label: t('record.newVersion', { number: nextNumber }),
+            disabled: !!draft || !model.can.manage || offline,
+            description: draft ? t('record.draftExists', { number: draft.number }) : !model.can.manage ? t('held.noManage') : offline ? t('held.offline') : undefined,
+            onSelect: () => actions?.onNewVersion?.(),
+          },
+        ]),
     {
       id: 'retire',
       label: retireTarget ? t('record.retire', { number: retireTarget.number }) : t('record.retireNone'),
@@ -169,34 +192,49 @@ function Record({ model, actions }: { model: PlanRecordModel; actions?: PlanReco
         {t('record.newVersion', { number: nextNumber })}
       </Button>
     ) : null
+  // owr-b-6b (R4): today's band words as the design's chips, in today's order, each outlined in its own tone (band-chip.ts).
   const meta = (
-    <span className="fw-qp-meta">
-      <span>{t(`stage.${plan.stage}`)}</span>
-      <span>{plan.owner ? t('record.owner', { name: plan.owner.name }) : t('record.noOwner')}</span>
-      <span>{t('record.showing', { number: current.number, status: t(`status.${current.status}`) })}</span>
-    </span>
+    <>
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {t(`stage.${plan.stage}`)}
+      </Tag>
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {plan.owner ? t('record.owner', { name: plan.owner.name }) : t('record.noOwner')}
+      </Tag>
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {t('record.showing', { number: current.number, status: t(`status.${current.status}`) })}
+      </Tag>
+    </>
   )
   return (
     <div className="fw-q fw-qp">
       <RecordFrame
-        back={back}
-        title={`${plan.code} · ${plan.name}`}
-        meta={meta}
-        status={status}
-        actions={
-          <>
-            {primaryButton}
-            <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('record.more') }} items={more} />
-          </>
-        }
-        tabs={TABS.map((tab) => ({
-          id: tab,
-          label: t(`recordTab.${tab}`),
-          count: tab === 'checks' ? (model.draft?.checks.length ?? current.checks.length) : tab === 'applies' ? (model.applies?.chips.length ?? plan.appliesTo.length) : tab === 'versions' ? record.versions.length : null,
-        }))}
-        active={model.address.tab}
-        tabHref={tabHref}
+        recordType="InspectionPlan"
+        personId={model.me}
+        thread={null}
+        threadLabel={`${plan.code} · ${plan.name}`}
+        band={{
+          back: <Link href={back.href}>{back.label}</Link>,
+          title: plan.code,
+          ref: plan.name, // owr-b-6b (R2): the title's sub-part in plain words
+          status,
+          meta,
+          save,
+          primary: primaryButton ?? undefined,
+          more,
+          moreLabel: t('record.more'),
+          design: true, // owr-b-6b (D12)
+        }}
       >
+        <RecordTabs
+          tabs={TABS.map((tab) => ({
+            id: tab,
+            label: t(`recordTab.${tab}`),
+            count: tab === 'checks' ? (model.draft?.checks.length ?? current.checks.length) : tab === 'applies' ? (model.applies?.chips.length ?? plan.appliesTo.length) : tab === 'versions' ? record.versions.length : null,
+          }))}
+          active={model.address.tab}
+          tabHref={tabHref}
+        />
         <NoticeBanner notice={model.notice} namespace="quality-plans" onDismiss={() => actions?.onDismissNotice?.()} />
         {model.changedElsewhere && (
           <Banner

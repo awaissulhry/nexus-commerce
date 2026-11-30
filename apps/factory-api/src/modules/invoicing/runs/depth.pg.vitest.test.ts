@@ -371,7 +371,11 @@ describe('the deposit when an order is cancelled (FIN-080)', () => {
     const decided = await as('POST', `/invoicing/orders/${order.id}/deposit-cancellation`, { cancelledBy: 'CUSTOMER' })
     expect(decided.creditNotes).toEqual([expect.objectContaining({ docType: 'TD04', status: 'DRAFT', grossTotal: deposit.creditAmount })])
     expect(decided.deposits[0].decided).toBe(true)
-    expect(decided.creditNotes[0].causale).toMatch(/Restituzione acconto - annullamento dell'ordine SEED-SO-0001/)
+    // owr-s3-11 (lead decision): the causale cites the customer's order (its PO, else its own number), never our SEED-SO-0001.
+    const [own] = await admin<{ ref: string | null; seq: number | null }>(`SELECT "customerRef" AS ref, "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1`, [order.id])
+    const cited = own!.ref?.trim() ? `vostro ordine ${own!.ref.trim()}` : `vostro ordine n. ${own!.seq}`
+    expect(decided.creditNotes[0].causale).toContain(`Restituzione acconto - annullamento del ${cited}`)
+    expect(decided.creditNotes[0].causale).not.toContain('SEED-SO-0001')
     expect((await refused('POST', `/invoicing/orders/${order.id}/deposit-cancellation`, { cancelledBy: 'CUSTOMER' }, 409)).message).toMatch(/are decided already/)
     expect((await wall('companyB', 'GET', `/invoicing/orders/${order.id}/deposit-cancellation?cancelledBy=CUSTOMER`)).status).toBe(404)
   })

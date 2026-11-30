@@ -2,16 +2,20 @@
 
 import { useEffect } from 'react'
 import Link from 'next/link'
-import { ExternalLink, FileText, MoreHorizontal, PenLine, Undo2 } from 'lucide-react'
+import { ExternalLink, FileText, PenLine, Undo2 } from 'lucide-react'
 import { GateExplainer } from '@nexus/ui/components/GateExplainer/index'
-import { Banner, EmptyState, Menu, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { Banner, EmptyState, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input, Pill, SegmentedControl, Spinner, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { StepUpState } from '../../../_shared/hooks'
 import { evidenceAddress } from '../../../_shared/model'
-import { dash, Facts, NoticeBanner, RecordFrame, Section } from '../../../_shared/parts'
+import { dash, Facts, NoticeBanner, Section } from '../../../_shared/parts'
+// owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
+import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { RecordTabs } from '../../../_shared/record-band'
 import type { DefectBody, FinalCell, Inspection } from '../../api'
 import { AssignDialog } from '../../view/AssignDialog'
 import {
@@ -107,9 +111,11 @@ const TAB_KEYS: Record<RecordTab, string> = { checks: 'record.tab.checks', aql: 
 const DEPTH_TABS: ReadonlySet<RecordTab> = new Set(['aql', 'measurements'])
 
 /**
- * SCR-076 the inspection record (design quality.inspections "Inspection" record, 00 §2.2): the band (‹ Inspections, the
- * number and the work order, the state, the primary by state — Sign result while open, Release to ship once passed — and
- * ⋯ Evidence trail, Cancel, Copy), the link tabs Checks & results (the plan, the 12 checks answered per row with their save
+ * SCR-076 the inspection record (design quality.inspections "Inspection" record, 00 §2.2): the DESIGN band of the shared record frame
+ * (owr-b-6b, D12; prototype ui.js:164-168 bandHTML: ‹ Inspections · "Final inspection <label>" · ONE pill — its state — · the chips:
+ * overridden, amended, plan version, the work order, batch, style, assigned, due and overdue · ONE main by state — Sign result while
+ * open, Release to ship once passed — · ⋯ Assign, Place hold, Create NCR, Evidence trail, Amend, the report and its share link,
+ * Cancel, Copy, the shell's Print, the Keyboard line with the record's own keys first), the link tabs Checks & results (the plan, the 12 checks answered per row with their save
  * state, the defects, and "Result now" with the rule in words and the maker check) and Decision & signature (the
  * result and its signature, who signs and why, the release per cell with the gate in words, this inspection's
  * releases). Fetches nothing: InspectionRecord.tsx reads and writes. Activity is absent: an inspection has no record
@@ -208,51 +214,91 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
       : []),
     { id: 'cancel', label: t('record.cancel'), onSelect: () => open({ kind: 'cancel' }), disabled: !!abilities.cancelHeld, description: abilities.cancelHeld ? t(abilities.cancelHeld) : undefined },
     { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(inspection.label) },
-    { id: 'sep', separator: true },
-    { id: 'keys', label: t('keys.title'), onSelect: () => open({ kind: 'shortcuts' }) },
+    // owr-b-6b (R10): the page's own "Keyboard shortcuts" line left — its keys are the band's `keys`, first in the frame's ONE Keyboard line.
   ]
   const style = model.style?.value ?? null
+  const due = inspection.dueAt && (inspection.status === 'OPEN' || inspection.overdue) ? dueState(inspection) : null
+  const assigned = assignedWords(inspection.assigned, model.me, true)
+  // owr-b-6b (D12, R3, R4): ONE pill — the state —; the overridden / amended / plan version Tags and today's facts (the work order, batch,
+  // style, who is assigned, by when it is due) are the design's chips, in that order, each outlined in its own tone (band-chip.ts).
+  const statusPill = (
+    <Pill tone={status.tone} dot className={chipClassOf(status.tone)}>
+      {t(status.key)}
+    </Pill>
+  )
   const meta = (
-    <span className="fw-q-cell-row">
-      <span className="fw-q-code">{read.workOrder.number}</span>
-      {read.workOrder.batchNumber && <span className="fw-q-hint">· {t('record.batch', { batch: read.workOrder.batchNumber })}</span>}
-      {style && <span className="fw-q-hint">· {style.code} {style.name}</span>}
-      {inspection.status === 'OPEN' && <span className="fw-q-hint">· {t(assignedWords(inspection.assigned, model.me, true).key, assignedWords(inspection.assigned, model.me, true).params)}</span>}
-      {/* B-W2b-17: by when it is due (overdue in words and in the danger tone). */}
-      {inspection.dueAt && (inspection.status === 'OPEN' || inspection.overdue) && (
-        <span className={dueState(inspection).tone === 'danger' ? 'fw-q-cell-row' : 'fw-q-hint'}>
-          · {t(dueState(inspection).key, { at: formatDateTime(inspection.dueAt, { locale }) })}
-          {dueState(inspection).tone === 'danger' && <Tag tone="danger">{t('due.overdueTag')}</Tag>}
-        </span>
+    <>
+      {inspection.overridden && (
+        <Tag tone="warning" className={chipClassOf('warning')}>
+          {t('record.overridden')}
+        </Tag>
       )}
-    </span>
+      {amended && (
+        <Tag tone="info" className={chipClassOf('info')}>
+          {td('status.AMENDED')}
+        </Tag>
+      )}
+      {inspection.planVersion && (
+        <Tag tone="neutral" className={chipClassOf('neutral')}>
+          {td('plan.version', { code: inspection.planVersion.code, number: inspection.planVersion.number })}
+        </Tag>
+      )}
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {read.workOrder.number}
+      </Tag>
+      {read.workOrder.batchNumber && (
+        <Tag tone="neutral" className={chipClassOf('neutral')}>
+          {t('record.batch', { batch: read.workOrder.batchNumber })}
+        </Tag>
+      )}
+      {style && (
+        <Tag tone="neutral" className={chipClassOf('neutral')}>
+          {style.code} {style.name}
+        </Tag>
+      )}
+      {inspection.status === 'OPEN' && (
+        <Tag tone="neutral" className={chipClassOf('neutral')}>
+          {t(assigned.key, assigned.params)}
+        </Tag>
+      )}
+      {/* B-W2b-17: by when it is due (overdue in words and in the danger tone). */}
+      {due && inspection.dueAt && (
+        <Tag tone={due.tone === 'danger' ? 'danger' : 'neutral'} className={chipClassOf(due.tone === 'danger' ? 'danger' : 'neutral')}>
+          {t(due.key, { at: formatDateTime(inspection.dueAt, { locale }) })}
+        </Tag>
+      )}
+      {due?.tone === 'danger' && (
+        <Tag tone="danger" className={chipClassOf('danger')}>
+          {t('due.overdueTag')}
+        </Tag>
+      )}
+    </>
   )
 
   return (
     <RecordFrame
-      back={{ href: `${model.prefix}/quality/inspections`, label: t('record.back') }}
-      title={t('record.title', { label: inspection.label })}
-      meta={meta}
-      status={
-        <span className="fw-q-tags">
-          <Pill tone={status.tone} dot>
-            {t(status.key)}
-          </Pill>
-          {inspection.overridden && <Tag tone="warning">{t('record.overridden')}</Tag>}
-          {amended && <Tag tone="info">{td('status.AMENDED')}</Tag>}
-          {inspection.planVersion && <Tag tone="neutral">{td('plan.version', { code: inspection.planVersion.code, number: inspection.planVersion.number })}</Tag>}
-        </span>
-      }
-      actions={
-        <>
-          {primary}
-          <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('record.more') }} items={menu} />
-        </>
-      }
-      tabs={(['checks', 'aql', 'measurements', 'defects', 'decision'] as const).map((tab) => ({ id: tab, label: DEPTH_TABS.has(tab) ? td(TAB_KEYS[tab]) : t(TAB_KEYS[tab]) }))}
-      active={model.tab}
-      tabHref={(tab) => `${base}?tab=${tab}`}
+      recordType="Inspection"
+      personId={model.me}
+      thread={null}
+      threadLabel={t('record.title', { label: inspection.label })}
+      band={{
+        back: <Link href={`${model.prefix}/quality/inspections`}>{t('record.back')}</Link>,
+        title: t('record.title', { label: inspection.label }),
+        status: statusPill,
+        meta,
+        primary: primary ?? undefined,
+        more: menu,
+        moreLabel: t('record.more'),
+        // The record's own keys (were its ⋯ › Keyboard shortcuts banner), first in the frame's Keyboard window.
+        keys: [
+          { keys: ['s'], label: t('keys.sign') },
+          { keys: ['⌘', '↵'], label: t('keys.save') },
+          { keys: ['Tab'], label: t('keys.tabs') },
+        ],
+        design: true, // owr-b-6b (D12)
+      }}
     >
+      <RecordTabs tabs={(['checks', 'aql', 'measurements', 'defects', 'decision'] as const).map((tab) => ({ id: tab, label: DEPTH_TABS.has(tab) ? td(TAB_KEYS[tab]) : t(TAB_KEYS[tab]) }))} active={model.tab} tabHref={(tab) => `${base}?tab=${tab}`} />
       <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
       {model.stale && (
         <Banner
@@ -360,21 +406,7 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
       />
       <AssignDialog state={model.assign ?? null} onValue={(value) => actions?.onAssignValue?.(value)} onSave={() => actions?.onAssignSave?.()} onClose={() => actions?.onAssignClose?.()} />
       {stepUp && <DepthStepUp state={stepUp} onSubmit={(code) => actions?.onStepUpSubmit?.(code)} onCancel={() => actions?.onStepUpCancel?.()} />}
-      {dialog?.kind === 'shortcuts' && <RecordKeys onClose={() => open(null)} />}
     </RecordFrame>
-  )
-}
-
-function RecordKeys({ onClose }: { onClose: () => void }) {
-  const t = useT('quality')
-  return (
-    <Banner tone="info" title={t('keys.title')} onDismiss={onClose}>
-      <ul className="fw-q-lines">
-        <li>{t('keys.sign')}</li>
-        <li>{t('keys.save')}</li>
-        <li>{t('keys.tabs')}</li>
-      </ul>
-    </Banner>
   )
 }
 

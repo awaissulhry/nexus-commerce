@@ -9,6 +9,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { QualityMessages } from '../../../quality/_shared/parts'
 import type { LabelTemplate, Rendered } from '../api'
 import { sheetOf, STATUS_TONE, type StandIn } from '../model'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import '../labels.css'
 
 /**
@@ -23,10 +24,11 @@ export function LabelsMessages({ children }: { children?: ReactNode }) {
   return <QualityMessages namespaces={['labels', 'compliance-labels-depth']}>{children}</QualityMessages>
 }
 
-export function StatusPill({ status }: { status: LabelTemplate['status'] }) {
+// owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
+export function StatusPill({ status, flag = false }: { status: LabelTemplate['status']; flag?: boolean }) {
   const t = useT('labels')
   return (
-    <Pill tone={STATUS_TONE[status]} dot>
+    <Pill tone={STATUS_TONE[status]} dot className={flag ? chipClassOf(STATUS_TONE[status]) : undefined}>
       {t(`status.${status}`)}
     </Pill>
   )

@@ -4,19 +4,6 @@
  * the stand-in marks, the field order list, the composition rows, the care choices, the sources, the save row and the
  * dialogs' grids. The controls are the design system's; semantic tokens only. No page max-width (Owner rule 2026-10-29).
  */
-.fw-lb-title {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-4);
-  align-items: baseline;
-  min-width: 0;
-}
-
-.fw-lb-title-kind {
-  color: var(--nds-text-2);
-  font-weight: var(--nds-font-weight-normal);
-}
-
 .fw-lb-save {
   display: inline-flex;
   align-items: center;

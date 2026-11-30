@@ -117,10 +117,6 @@
   text-decoration: underline;
 }
 
-.fw-mtm-code {
-  font-variant-numeric: tabular-nums;
-}
-
 .fw-mtm-search {
   min-width: 200px;
 }

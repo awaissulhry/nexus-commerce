@@ -379,7 +379,9 @@ afterAll(async () => {
 describe('B-PR-19 Quality & photos (GET /portal/production/:orderId/quality) — PW-P04', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('per cell: released and taken-back pieces of B’s own cells only (the mixed work order’s B cell counted, A’s never), never above what B ordered', async () => {
     const read = await get('beta', quality(w.b.salesOrderId))
-    expect(read).toMatchObject({ level: 'QUALITY', order: { id: w.b.salesOrderId, number: 'SEED-SO-B001' } })
+    // owr-s3-11 (plan § 5 walls): the order is named by its PO and own number; the office's number is null, nowhere in the answer.
+    expect(read).toMatchObject({ level: 'QUALITY', order: { id: w.b.salesOrderId, number: null } })
+    expect(JSON.stringify(read.order)).not.toContain('SEED-SO-B001')
     const line = read.lines.find((row: Json) => row.lineId === w.b.salesOrderLineId)
     expect(line.sizes).toEqual([
       { size: '50', ordered: 4, released: 2, reversed: 0 },

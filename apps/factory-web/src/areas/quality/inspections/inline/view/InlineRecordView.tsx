@@ -5,7 +5,11 @@ import { Banner, SummaryTable } from '@nexus/ui/components'
 import { Pill, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { dash, Facts, RecordFrame, Section } from '../../../_shared/parts'
+import { dash, Facts, Section } from '../../../_shared/parts'
+// owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
+import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { RecordTabs } from '../../../_shared/record-band'
 import type { StepUpState } from '../../../_shared/hooks'
 import type { Inline } from '../../depth/api'
 import { labelIn, otherStatusOf, type DepthCan } from '../../depth/model'
@@ -38,7 +42,9 @@ const OUTCOME_TONE = { PASS: 'success', FAIL: 'danger', NOT_APPLICABLE: 'neutral
  * checked — first piece, cutting, roving or end of line — on which work order, bundle, operation and line; pieces looked at,
  * defective pieces, defects and the DHU; a first piece holding the run; the plan's checks with each answer; who checked in
  * words (a worker named only behind the site's legal gate, never the operator in a list); the signature; the Amendments
- * once decided. Read here: the line answers it.
+ * once decided. Read here: the line answers it. owr-b-6b (D12): the DESIGN band of the shared record frame (prototype ui.js:164-168
+ * bandHTML): ‹ Inspections · what was checked ("First piece", "Cutting", …) · where, in plain words · ONE pill · the chips: amended,
+ * holds the run, the line, the operation, the bundle · no main · ⋯ the shell's Print and the Keyboard line.
  */
 export function InlineRecordView({ model, actions, stepUp }: { model: InlineRecordModel; actions?: InlineRecordActions; stepUp?: StepUpState }) {
   return (
@@ -59,30 +65,51 @@ function Record({ model, actions, stepUp }: { model: InlineRecordModel; actions?
   const where = check.workOrder?.number ?? check.line?.code ?? ''
   const inspector = check.inspector.workerHidden ? td('inline.inspectorHidden') : check.inspector.name ?? td(check.inspector.kind === 'FLOOR' ? 'who.bench' : 'who.office')
   const when = (iso: string | null) => (iso ? formatDateTime(iso, { locale }) : null)
+  // owr-b-6b (R2): the title is what was checked; where (the work order, else the line) is its plain words after it.
+  const title = td(`new.inline.kind.${check.kind}`)
+  // owr-b-6b (R3, R4): ONE pill; the amended / holds-the-run Tags and today's facts are the design's chips, each outlined in its own tone.
+  const chip = (words: string) => (
+    <Tag tone="neutral" className={chipClassOf('neutral')}>
+      {words}
+    </Tag>
+  )
   return (
     <RecordFrame
-      back={{ href: `${model.prefix}/quality/inspections?kind=inline`, label: t('record.back') }}
-      title={td(`inline.label.${check.kind}`, { where })}
-      meta={
-        <span className="fw-q-cell-row">
-          {check.line && <span className="fw-q-code">{check.line.code}</span>}
-          {check.operation && <span className="fw-q-hint">· {td('inline.operation', { seq: check.operation.seq, name: check.operation.name })}</span>}
-          {check.bundle && <span className="fw-q-hint">· {td('inline.bundle', { code: check.bundle.code })}</span>}
-        </span>
-      }
-      status={
-        <span className="fw-q-tags">
-          <Pill tone={status.tone} dot>
+      recordType="InProcessCheck"
+      personId={null}
+      thread={null}
+      threadLabel={where ? `${title} · ${where}` : title}
+      band={{
+        back: <Link href={`${model.prefix}/quality/inspections?kind=inline`}>{t('record.back')}</Link>,
+        title,
+        ref: where || undefined,
+        status: (
+          <Pill tone={status.tone} dot className={chipClassOf(status.tone)}>
             {td(status.key)}
           </Pill>
-          {amended && <Tag tone="info">{td('status.AMENDED')}</Tag>}
-          {check.holdsRun && <Tag tone="warning">{td('inline.holdsRun')}</Tag>}
-        </span>
-      }
-      tabs={INLINE_TABS.map((tab) => ({ id: tab, label: td(`inline.tab.${tab}`) }))}
-      active={model.tab}
-      tabHref={(tab) => `${base}?tab=${tab}`}
+        ),
+        meta: (
+          <>
+            {amended && (
+              <Tag tone="info" className={chipClassOf('info')}>
+                {td('status.AMENDED')}
+              </Tag>
+            )}
+            {check.holdsRun && (
+              <Tag tone="warning" className={chipClassOf('warning')}>
+                {td('inline.holdsRun')}
+              </Tag>
+            )}
+            {check.line && chip(check.line.code)}
+            {check.operation && chip(td('inline.operation', { seq: check.operation.seq, name: check.operation.name }))}
+            {check.bundle && chip(td('inline.bundle', { code: check.bundle.code }))}
+          </>
+        ),
+        moreLabel: t('record.more'),
+        design: true, // owr-b-6b (D12)
+      }}
     >
+      <RecordTabs tabs={INLINE_TABS.map((tab) => ({ id: tab, label: td(`inline.tab.${tab}`) }))} active={model.tab} tabHref={(tab) => `${base}?tab=${tab}`} />
       {check.status === 'OPEN' && <Banner tone="info" title={td(check.kind === 'FIRST_PIECE' ? 'inline.openFirstPiece' : 'inline.openOnLine')} />}
       {model.tab === 'check' ? (
         <div className="fw-q-stack">

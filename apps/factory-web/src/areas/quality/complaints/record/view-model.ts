@@ -1,4 +1,3 @@
-import type { LiveState } from '../../_shared/model'
 import type { ApiFile } from '../../../../record-panels/api'
 import type { AnswerCheck, AnswerTemplate, Complaint, ComplaintLinkType, ComplaintSeverity, LetterLanguage, OfficeChannel, SiteOption, StatusMove, StyleOption } from '../api'
 import type { AnswerDraft, ComplaintsCan, InvestigationDraft, SendDraft } from '../model'
@@ -80,8 +79,6 @@ export interface ComplaintRecordModel {
   readonly tab: RecordTab
   readonly complaint: Complaint
   readonly photos: readonly PhotoView[]
-  readonly asOf: string | null
-  readonly live: LiveState
   readonly offline: boolean
   readonly today: string
   readonly notice: Notice | null

@@ -6,7 +6,8 @@ import { FACTORY_ROLE, type ChatWords } from './words'
  * the API (platform/threads/chat/faces.ts facesOf) reads the people; this file decides what each reader sees of them.
  *
  *   the office    every office and portal person by name; a portal person's `company` is their customer's name
- *   the portal    its own people by name (never another customer's: no face at all); a factory person only when given to the
+ *   the portal    its own people by name, their `company` the customer's own name (owr-s1-11: "Buyer · Seed Racing", prototype
+ *                 core.js:79-80, chat.js:44 `listFace`); never another customer's person (no face at all); a factory person only when given to the
  *                 customer (an open PartyOfficePerson row: the owner's pool), else HIDDEN — no user id, no name ("The factory"),
  *                 key `factory:<n>`, tone slate, letters F, never mentionable; a factory face's `company` is the factory's name
  *   everybody     a floor person never gets a face (a Worker is no User; a person known to be floor-only is left out); a system
@@ -60,7 +61,7 @@ export interface FaceReader {
   readonly partyId: string | null
   /** The portal: the factory's company name (a factory face's company). */
   readonly companyName: string | null
-  /** The office: each customer's name by its party id (a portal face's company). */
+  /** Each customer's name by its party id (a portal face's company): the office's customers; the portal's own customer only. */
   readonly customerNames?: ReadonlyMap<string, string>
 }
 
@@ -94,7 +95,7 @@ export function faceOf(person: FacePerson, reader: FaceReader, hiddenNumber: (us
   const you = person.userId === reader.userId
   const named = (side: FaceSide, company: string | null, role: ChatWords | null): Face => ({ key: `u:${person.userId}`, userId: person.userId, name: person.name, side, role, company, letters: lettersOf(person.name), tone: toneOf(person.userId), hidden: false, you })
   if (person.audience === 'PARTNER') {
-    if (reader.door === 'PORTAL') return person.partyId !== null && person.partyId === reader.partyId ? named('CUSTOMER', null, person.role) : null
+    if (reader.door === 'PORTAL') return person.partyId !== null && person.partyId === reader.partyId ? named('CUSTOMER', reader.customerNames?.get(person.partyId) ?? null, person.role) : null
     return named('CUSTOMER', person.partyId ? (reader.customerNames?.get(person.partyId) ?? null) : null, person.role)
   }
   if (reader.door === 'PORTAL') return person.pooled ? named('FACTORY', reader.companyName, person.role ?? FACTORY_ROLE) : hiddenFace(hiddenNumber(person.userId), reader)

@@ -201,7 +201,10 @@ describe('deposit received → request PAID → TD02 issued (DPR 633/1972 art. 6
     const td02 = answer.depositInvoice.invoice
     expect(answer.depositInvoice).toMatchObject({ required: true, filesPending: false, filesProblem: null })
     expect(td02).toMatchObject({ docType: 'TD02', status: 'ISSUED', number: numberOf(before), priceBasis: 'GROSS', netTotal: 150000, vatTotal: 33000, grossTotal: 183000, depositRequestId: ids.request, salesOrderId: ids.order, filesPending: false })
-    expect(td02.lines).toMatchObject([{ description: 'Acconto 30% su ordine n. SO-0001 del 01/10/2026', vatRatePct: '22.00', netAmount: 150000, grossAmount: 183000 }])
+    // owr-s3-11 (lead decision): the line cites the customer's order (no PO here: its own number), never our SO-0001.
+    const [own] = await admin('SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [ids.order])
+    expect(td02.lines).toMatchObject([{ description: `Acconto 30% sul vostro ordine n. ${own!.seq} del 01/10/2026`, vatRatePct: '22.00', netAmount: 150000, grossAmount: 183000 }])
+    expect(JSON.stringify(td02.lines)).not.toContain('SO-0001')
     expect(await seriesNext()).toBe(before + 1)
     const [allocation] = await admin('SELECT formatted, "documentDate"::text AS day FROM "NumberAllocation" WHERE "recordId" = $1', [td02.id])
     expect(allocation).toEqual({ formatted: td02.number, day: td02.issueDate })
