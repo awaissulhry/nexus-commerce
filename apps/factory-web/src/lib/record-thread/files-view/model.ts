@@ -734,7 +734,7 @@ export interface CustomerAsk {
 
 // ── F-OF-302 / F-OF-303 (order FILES tab W3; 10-design §5 "Card ⋯", §7): every act on a file — which, for whom, held by what ──
 /** An act of a card's ⋯ on the order's own files (any other file's ⋯: Open in the conversation, Open on its home ›). */
-export type OrderFileAct = 'newVersion' | 'versions' | 'whoCanSee' | 'markPriced' | 'unmarkPriced' | 'rename' | 'useOn' | 'delete'
+export type OrderFileAct = 'newVersion' | 'versions' | 'whoCanSee' | 'markPriced' | 'unmarkPriced' | 'rename' | 'useOn' | 'delete' | /* owr-s2-13 */ 'details'
 
 /**
  * fx7w (end check 2): Read-only on the order's FILES (L3) is a reader who holds no right that acts on files or asks — not the page's
@@ -802,8 +802,8 @@ export type FileActWindow =
   | { readonly kind: 'whoCanSee'; readonly items: readonly ActItem[]; readonly to: 'OFFICE' | 'CUSTOMER' }
   | { readonly kind: 'rename'; readonly items: readonly [ActItem]; readonly name: string }
   | { readonly kind: 'delete'; readonly items: readonly ActItem[]; readonly reason: string }
-  | { readonly kind: 'newVersion'; readonly items: readonly [ActItem]; readonly file: { readonly name: string; readonly sizeBytes: number } | null; readonly keepName: boolean }
-  | { readonly kind: 'priced'; readonly items: readonly [ActItem]; readonly priced: boolean }
+  /** owr-s2-13 (M-59; prototype files.js `fdoc`): "Versions and details…" on one file — a new version's name, the delete's why as typed. */
+  | { readonly kind: 'details'; readonly fileId: string; readonly name: string; readonly reason: string }
 
 export interface FileActsState {
   readonly window: FileActWindow | null
@@ -821,10 +821,49 @@ export const ACT_REASON = Object.freeze({ min: 3, max: 500 })
 export function actHeld(window: FileActWindow): string | null {
   if (window.kind === 'delete') return window.reason.trim().length < ACT_REASON.min || window.reason.trim().length > ACT_REASON.max ? 'acts.held.why' : null
   if (window.kind === 'rename') return !window.name.trim() || window.name.trim() === window.items[0].name ? 'acts.held.sameName' : null
-  if (window.kind === 'newVersion') return window.file ? null : 'acts.held.oneFile'
   if (window.kind === 'whoCanSee') return window.items.every((item) => (window.to === 'CUSTOMER') === item.visibility.includes('PARTNER')) ? 'acts.held.noChange' : null
   return null
 }
+
+// ── owr-s2-13 (M-59, walk 59; prototype files.js `fileModal('fdoc')`): "Versions and details…" — ONE window per file holds its versions,
+// a new version, who can see it, its prices and its delete (the design's window); the card's menu keeps beside it only what the window
+// has not (Rename…, Use on another record…, Open in the conversation, Open on …). The same commands as before (use-file-acts).
+/** The acts the window holds. */
+export const DETAIL_ACTS: readonly OrderFileAct[] = ['newVersion', 'versions', 'whoCanSee', 'markPriced', 'unmarkPriced', 'delete']
+/** One act of the window, sent from it at once (a new version with its file, who can see, the price mark, the delete with its why). */
+export type DetailStep = 'version' | 'share' | 'office' | 'priced' | 'unpriced' | 'delete'
+type ActOf = { readonly act: OrderFileAct; readonly held: string | null; readonly params?: Readonly<Record<string, string>> }
+/** The card's menu: "Versions and details…" first (when the window holds anything for this reader), then Rename… and Use on another record…. */
+export function cardMenuOf(acts: readonly ActOf[]): ActOf[] {
+  const out: ActOf[] = acts.some((one) => DETAIL_ACTS.includes(one.act)) ? [{ act: 'details', held: null }] : []
+  for (const one of acts) if (one.act === 'rename' || one.act === 'useOn') out.push(one)
+  return out
+}
+/** What the window offers this reader on this file (null: not drawn), each held with its words by the file's state. */
+export interface FileDetails {
+  readonly version: { readonly held: string | null } | null
+  readonly who: boolean
+  readonly priced: { readonly act: 'markPriced' | 'unmarkPriced'; readonly held: string | null } | null
+  readonly remove: { readonly held: string | null; readonly params?: Readonly<Record<string, string>> } | null
+  /** The page's ONE depth lists and restores the earlier versions ("Versions…"). */
+  readonly versions: boolean
+}
+export function detailsOf(acts: readonly ActOf[]): FileDetails {
+  const find = (act: OrderFileAct) => acts.find((one) => one.act === act) ?? null
+  const version = find('newVersion')
+  const priced = find('markPriced') ?? find('unmarkPriced')
+  const remove = find('delete')
+  return {
+    version: version ? { held: version.held } : null,
+    who: find('whoCanSee') !== null,
+    priced: priced ? { act: priced.act === 'unmarkPriced' ? 'unmarkPriced' : 'markPriced', held: priced.held } : null,
+    remove: remove ? { held: remove.held, ...(remove.params ? { params: remove.params } : {}) } : null,
+    versions: find('versions') !== null,
+  }
+}
+/** Delete this file: why? — 3 to 500 characters (the audit keeps it), as the Delete window. */
+export const detailWhyHeld = (reason: string): string | null => (reason.trim().length < ACT_REASON.min || reason.trim().length > ACT_REASON.max ? 'acts.held.why' : null)
+// ── end owr-s2-13
 
 /** Who can see: the visibility a file takes — shared with the customer (the floor or link it has stays), or taken back (the rest stays). */
 export function visibilityTo(current: readonly FileAudience[], to: 'OFFICE' | 'CUSTOMER'): readonly FileAudience[] {

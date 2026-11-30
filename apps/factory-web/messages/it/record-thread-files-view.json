@@ -251,7 +251,8 @@
       "versions": "Versioni…",
       "whoCanSee": "Chi può vederlo…",
       "rename": "Rinomina…",
-      "delete": "Elimina…"
+      "delete": "Elimina…",
+      "details": "Versioni e dettagli…"
     },
     "bulk": {
       "who_one": "Chi può vederlo ({count})…",
@@ -273,7 +274,6 @@
       "busy": "Salvataggio…",
       "why": "Scrivi il perché: almeno 3 caratteri.",
       "sameName": "Scrivi un nuovo nome.",
-      "oneFile": "Prima trascina o scegli il nuovo file.",
       "noChange": "Non cambia nulla: scegli chi può vederlo."
     },
     "who": {
@@ -310,24 +310,6 @@
       "happens": "Tutte le versioni del documento vanno via, insieme; un blocco legale o una conservazione rifiuta tutto.",
       "customer": "Se è condiviso, esce dal portale del cliente.",
       "never": "La traccia nel registro resta. I documenti fiscali e quelli creati da Nexus non si eliminano mai."
-    },
-    "version": {
-      "title": "Nuova versione di {name}",
-      "go": "Aggiungi come v{n}",
-      "hint": "Trascina qui un file, oppure sfoglia.",
-      "keepName": "Tieni il nome «{name}»",
-      "happens": "Il nuovo file diventa la versione in vigore; la v{n} e le precedenti restano, in sola lettura. Chi può vederlo e il segno dei prezzi restano.",
-      "customer": "Se è condiviso, il cliente vede subito la nuova versione nel suo portale.",
-      "never": "Le versioni precedenti tengono i loro byte, chi le ha aggiunte e quando."
-    },
-    "priced": {
-      "title": "Segnare {name} come documento con prezzi?",
-      "titleOff": "Togliere il segno dei prezzi da {name}?",
-      "happens": "Da ora lo apre solo chi vede i prezzi. Non va più al reparto: il reparto non vede i prezzi.",
-      "happensOff": "Chiunque raggiunga l'ordine lo apre di nuovo.",
-      "customer": "Le persone del cliente senza prezzi non lo vedono più.",
-      "customerOff": "Se è condiviso, le persone del cliente senza prezzi lo vedono di nuovo.",
-      "never": "Solo chi vede i prezzi toglie il segno."
     },
     "problem": {
       "failed": "Non è andato a buon fine: riprova.",
@@ -372,5 +354,19 @@
     "go": "Aggiungi il file",
     "goAsk": "Carica",
     "needFile": "Prima scegli un file."
+  },
+  "details": {
+    "title": "Versioni e dettagli",
+    "version": "versione {n}",
+    "versions": "Versioni",
+    "now": "Versione {n} · ora",
+    "newName": "Una nuova versione: il suo nome",
+    "addVersion": "Aggiungi la versione",
+    "ownerOnly": "Solo il titolare cambia chi può vedere un file.",
+    "pricedWhy": "Un file con prezzi è nascosto a chi non vede i prezzi. Ne vede solo il numero.",
+    "deleteWhy": "Elimina questo file: perché?",
+    "deletePh": "Per esempio: il file sbagliato",
+    "delete": "Elimina il file",
+    "preview": "Anteprima"
   }
 }

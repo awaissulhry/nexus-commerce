@@ -251,7 +251,8 @@
       "versions": "Versions…",
       "whoCanSee": "Who can see…",
       "rename": "Rename…",
-      "delete": "Delete…"
+      "delete": "Delete…",
+      "details": "Versions and details…"
     },
     "bulk": {
       "who_one": "Who can see {count}…",
@@ -273,7 +274,6 @@
       "busy": "Saving…",
       "why": "Say why: at least 3 characters.",
       "sameName": "Write a new name.",
-      "oneFile": "Drop or choose the new file first.",
       "noChange": "Nothing changes: choose who can see it."
     },
     "who": {
@@ -310,24 +310,6 @@
       "happens": "Every version of the document goes, all at once; a legal hold or a retention refuses the whole.",
       "customer": "If it is shared, it leaves the customer's portal.",
       "never": "The audit trace stays. Fiscal papers and papers Nexus made are never deleted."
-    },
-    "version": {
-      "title": "New version of {name}",
-      "go": "Add as v{n}",
-      "hint": "Drop one file here, or browse.",
-      "keepName": "Keep the name “{name}”",
-      "happens": "The new file becomes the version in force; v{n} and the earlier ones stay, read-only. Who can see it and the price mark carry over.",
-      "customer": "If it is shared, the customer sees the new version in their portal at once.",
-      "never": "The earlier versions keep their bytes, who added them and when."
-    },
-    "priced": {
-      "title": "Mark {name} as priced?",
-      "titleOff": "Take the price mark off {name}?",
-      "happens": "From now on only people who see prices open it. It stops going to the floor: the floor sees no prices.",
-      "happensOff": "Everyone who reaches the order opens it again.",
-      "customer": "Customer people without prices stop seeing it.",
-      "customerOff": "If it is shared, the customer's people without prices see it again.",
-      "never": "Only people who see prices take the mark off."
     },
     "problem": {
       "failed": "That did not go through: try again.",
@@ -372,5 +354,19 @@
     "go": "Add the file",
     "goAsk": "Upload",
     "needFile": "Choose a file first."
+  },
+  "details": {
+    "title": "Versions and details",
+    "version": "version {n}",
+    "versions": "Versions",
+    "now": "Version {n} · now",
+    "newName": "A new version: its name",
+    "addVersion": "Add the version",
+    "ownerOnly": "Only the owner changes who can see a file.",
+    "pricedWhy": "A file with prices is hidden from people who do not see prices. They see only its count.",
+    "deleteWhy": "Delete this file: why?",
+    "deletePh": "For example: the wrong file",
+    "delete": "Delete the file",
+    "preview": "Preview"
   }
 }

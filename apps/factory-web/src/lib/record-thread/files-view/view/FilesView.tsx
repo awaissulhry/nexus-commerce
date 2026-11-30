@@ -44,6 +44,8 @@ import { FileActWindows } from './FileActWindows'
 import type { FileActActions } from './FileActParts'
 import { dayWords } from '../day' // fx5w (W-11): "29 Oct", the app's day words
 import { AddFileWindow } from './AddFileWindow' // owr-s2-13 (M-59 / M-62): the order's "Add a file"
+import { FileDetailsWindow } from './FileDetailsWindow' // owr-s2-13 (M-59): "Versions and details…"
+import { cardMenuOf, detailsOf, orderFilesOf } from '../model' // owr-s2-13
 import { UseOnDialog, type UseOnActions } from '../../files/view/UseOnDialog'
 // ---- end F-OF-302
 import type { AskDoor, AskWindow } from '../asks/asks'
@@ -852,8 +854,10 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
       )}
       {/* F-OF-202 / F-OF-203: the band's windows — drawn once by the body, the same for the tab and the order's thread window. */}
       {model.asks && !customer && <AskWindows read={read} state={model.asks} actions={actions} customer={party?.name ?? null} orderLabel={read.order.number} />}
-      {/* F-OF-303: the file windows (Who can see…, Rename…, Delete…, New version…, Mark as priced?) and "Use on another record…" — drawn once. */}
+      {/* F-OF-303: the file windows (Who can see…, Rename…, Delete…) and "Use on another record…" — drawn once. */}
       {!customer && <FileActWindows state={model.acts} actions={actions} />}
+      {/* owr-s2-13 (M-59; prototype files.js `fdoc`): "Versions and details…" — the file from this read (null a moment after its new version). */}
+      {!customer && model.acts?.window?.kind === 'details' && <DetailsOf window={model.acts.window} acts={model.acts} read={read} sections={sections} model={model} party={party} actions={actions} words={words} />}
       {!customer && model.useOn && actions?.orderUseOn && <UseOnDialog model={model.useOn} actions={actions.orderUseOn} />}
     </div>
   )
@@ -1055,12 +1059,14 @@ const ACT_LABEL: Readonly<Record<OrderFileAct, { readonly ns: 'view' | 'priced' 
   rename: { ns: 'view', key: 'acts.menu.rename' },
   useOn: { ns: 'useOn', key: 'useOn.action' },
   delete: { ns: 'view', key: 'acts.menu.delete' },
+  details: { ns: 'view', key: 'acts.menu.details' }, // owr-s2-13 (M-59): "Versions and details…"
 })
 
 function CardMenu({ file, orderId, acts, actions, words }: { file: OrderFile; orderId: string; acts: ReturnType<typeof orderFileActsOf>; actions?: FilesViewActions | undefined; words: CardWords }) {
   const { t, fileWords, locale } = words
   const priced = useT('record-files')
-  const items: MenuItemDef[] = acts.map(({ act, held, params }) => {
+  // owr-s2-13 (M-59): "Versions and details…" first (the window holds New version, Who can see, Prices, Delete), then Rename…, Use on….
+  const items: MenuItemDef[] = cardMenuOf(acts).map(({ act, held, params }) => {
     const label = ACT_LABEL[act]
     const text = label.ns === 'priced' ? priced(label.key) : label.ns === 'useOn' ? fileWords(label.key) : t(label.key)
     const heldWords = held ? t(held, params?.date ? { date: dayWords(params.date, locale) } : params) : null
@@ -1072,6 +1078,29 @@ function CardMenu({ file, orderId, acts, actions, words }: { file: OrderFile; or
   if (href) items.push({ id: 'open-on', label: home.type.startsWith('OrderChangeRequest') ? t('order.openOnChanges') : t('order.openOn', { record: home.label }), href })
   if (items.length === 0) return null
   return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('acts.menu.label', { name: file.name }), className: 'nds-btn quiet sm icon' }} items={items} />
+}
+
+/**
+ * owr-s2-13 (M-59): the "Versions and details…" window of one file of this read — its group's words, what this reader may do on it (the
+ * card's acts: orderFileActsOf), the customer by name; after a new version the file is read again (null meanwhile: the window waits).
+ */
+function DetailsOf({ window, acts, read, sections, model, party, actions, words }: { window: Extract<NonNullable<FileActsState['window']>, { kind: 'details' }>; acts: FileActsState; read: NonNullable<OrderFilesModel['read']>; sections: ReturnType<typeof orderSectionsOf>; model: OrderFilesModel; party: { readonly name: string } | null; actions?: FilesViewActions | undefined; words: CardWords }) {
+  const file = orderFilesOf(read).find((one) => one.id === window.fileId) ?? null
+  const section = file ? sections.find((one) => one.blocks.some((block) => [...block.files, ...block.older].some((entry) => entry.id === file.id))) : undefined
+  const group = section ? (section.words ? (words.locale === 'it' ? section.words.it : section.words.en) : words.t(`order.group.${section.key}`)) : ''
+  const details = detailsOf(file ? orderFileActsOf(file, { orderId: read.order.id, may: model.may, readOnly: !!model.readOnly, now: Date.now(), versions: !!model.versionsHere }) : [])
+  return (
+    <FileDetailsWindow
+      window={window}
+      file={file}
+      state={acts}
+      details={details}
+      group={group}
+      party={party}
+      seesPrices={model.seesPrices !== false}
+      actions={{ onActChange: actions?.onActChange, onActDetail: actions?.onActDetail, onActClose: actions?.onActClose, onOrderOpen: actions?.onOrderOpen, onOrderAct: actions?.onOrderAct }}
+    />
+  )
 }
 
 /** F-OF-304: what the last act did — ONE notice on the body (its own words; Dismiss clears it, the next act replaces it). */

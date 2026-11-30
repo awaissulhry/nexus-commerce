@@ -244,13 +244,13 @@ export function useOrderFiles(
       }
       fileActs.openAct(action, ids)
     },
-    // ---- F-OF-302: the card's ⋯ — Versions… opens the page's ONE depth; Use on another record… its window; the rest their window ----
+    // ---- F-OF-302: the card's menu — owr-s2-13 (M-59): "Versions and details…" opens the design's ONE window per file (New version, Who can
+    // see it, Prices, Delete inside, at once); Versions… (from that window) the page's ONE depth; Use on another record… and Rename… their window
     onOrderAct: (act, fileId) => {
       setActNotice(null)
       if (act === 'versions') return input.onVersions?.(fileId)
       if (act === 'useOn') return fileActs.openUseOn([fileId])
-      if (act === 'markPriced' || act === 'unmarkPriced') return fileActs.openAct('priced', [fileId], act === 'markPriced')
-      if (act === 'newVersion' || act === 'whoCanSee' || act === 'rename' || act === 'delete') return fileActs.openAct(act, [fileId])
+      if (act === 'details' || act === 'rename') return fileActs.openAct(act, [fileId])
     },
     ...fileActs.actActions, // F-OF-303: the windows' fields and act
     onActNoticeDismiss: () => setActNotice(null), // F-OF-304
