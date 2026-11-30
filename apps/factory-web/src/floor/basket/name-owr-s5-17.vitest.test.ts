@@ -87,7 +87,8 @@ describe('owr-s5-17 C: the floor shows the name, never the card code', () => {
   })
 
   it('For you, the rows, the leader\'s rows and Who has what, the board, the Steps, Give and Late windows: the name', () => {
-    expect(source('./home/view/ForYouList.tsx').match(/basketNameOf\(item\.code\)/g)).toHaveLength(4)
+    // owr-s5-19 step 12: + the card's picture names the basket too (the shirt mark's number) — 5.
+    expect(source('./home/view/ForYouList.tsx').match(/basketNameOf\(item\.code\)/g)).toHaveLength(5)
     expect(source('./home/view/BasketHomeView.tsx')).toContain('<bdi className="fw-bk-code">{basketNameOf(row.code)}</bdi>')
     expect(source('./steps/view/StepsWindowView.tsx')).toContain('<bdi className="fw-bk-code">{basketNameOf(basket.code)}</bdi>')
     expect(source('./steps/view/StepsWindowView.tsx')).toContain('{head.label ?? basketNameOf(head.code)}')

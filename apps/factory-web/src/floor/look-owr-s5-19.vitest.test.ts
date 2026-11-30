@@ -134,7 +134,8 @@ describe('step 3 — the Undo bar after a give: the letters and the first name o
     const css = src('./basket/basket.css')
     expect(css).toContain('.fw-bk-undo-way:has(> .fw-rw-who) {\n  flex-wrap: nowrap;\n}')
     expect(css).toContain('.fw-bk-undo-way > .fw-rw-who > bdi {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}')
-    expect(css).not.toContain('.fw-bk-undo-p')
+    // The old person-icon rules (`.fw-bk-undo-p {`, `> bdi`, `> svg`) are gone; `.fw-bk-undo-pic` (the basket's picture) stays.
+    expect(css).not.toMatch(/\.fw-bk-undo-p[\s{>]/)
   })
 })
 
