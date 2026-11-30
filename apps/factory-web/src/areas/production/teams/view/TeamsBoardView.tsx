@@ -2,7 +2,7 @@
 
 import type { CSSProperties, ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowLeftRight, Clock, Eye, HelpCircle, Lock, Pause, Pencil, Plus, ShieldCheck, Users } from 'lucide-react'
+import { AlertTriangle, ArrowRightLeft, Clock, Eye, HelpCircle, Lock, Pause, Pencil, Plus, ShieldCheck, Users } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, InfoTip, Skeleton, Tag } from '@nexus/ui/primitives'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
@@ -13,9 +13,10 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { roomOf } from '../../../../lib/window-shell/model'
+import { chipClassOf, flagClassOf } from '../../../_shared/record-frame/band-chip'
 import { PageBand } from '../../../people/structure/parts/PageBand'
 import type { BoardDept } from '../api'
-import { BOARD_NS, markToneOf, markWordsOf, orderHref, type BoardModel, type CardModel, type ColumnModel, type MarkCode, type MemberModel, type TeamsRights, type Words } from '../model'
+import { BOARD_NS, markToneOf, markWordsOf, orderHref, type BoardModel, type CardModel, type ColumnModel, type Mark, type MarkCode, type MemberModel, type TeamsRights, type Words } from '../model'
 import '../../../../lib/department/department.css'
 import '../../../people/structure/structure.css'
 import '../teams.css'
@@ -23,13 +24,18 @@ import '../teams.css'
 /**
  * owb-ss7 (7.1; design § 5za "a new page Production › Teams: one column a team, one for No team yet"; prototype teams.js teamsPage) — the
  * Teams page. Each column: the team's picture, name and leader (the profile; the pencil edits it), its facts "3 orders · 9 of 12
- * baskets in work · 4 people", its marks (Over its limit · Takes no new order · n missing today · late), its people (tap a person:
+ * baskets in work · 4 people", its marks (over its limit · takes no new order · n missing today · n late), its people (tap a person:
  * lend), and its orders as cards (picture, number, customer CODE, not started / baskets, Late, "2 teams · in charge", "split · 3
  * baskets", Give to a team… / Change the team…); "No team yet" first. A card opens the order's Production tab. Never a figure for a
  * small team: "—" with the ⓘ words "Small teams show no numbers". Narrow room: the columns stack; wide: they fill the width. Sales
  * reads the page. Draws one model; fetches nothing.
  * owb-ss-lm3c (look match): the head line in the band row, the answer line (yellow while an order has no team, else green) with New
  * team… or "You read this page", the readers' note, the prototype's column head and card; no phone filter, no ⓘ in the head.
+ * owr-s3-17 (prototype teams.js:62, :65, :71; ui.js:49 lateFlag; v2.css:77-79 `.flag`): every mark of the board is the design's flag —
+ * the base's band chip (areas/_shared/record-frame/band-chip: a DS Tag + `chipClassOf(tone)` / `flagClassOf(tone)`), as the teams
+ * window's since owr-s3-16. A column's marks stand where the design puts them, in small letters: over its limit · takes no new order
+ * after the baskets, n missing today · n late after the people. A card: Late (red), "2 teams · in charge" (violet), "split · 3
+ * baskets" (blue, the design's swap). The answer line's "You read this page" (slate).
  */
 
 export interface TeamsBoardViewModel {
@@ -58,6 +64,8 @@ export interface TeamsBoardViewActions {
 }
 
 const MARK_ICONS: Readonly<Record<MarkCode, typeof Clock>> = { OVER_LIMIT: AlertTriangle, NO_NEW_ORDERS: Pause, MISSING_TODAY: AlertTriangle, LATE: Clock }
+/** teams.js:65: the marks that speak of the team's load stand after its baskets; the ones that speak of its people and orders after its people. */
+const LOAD_MARKS: readonly MarkCode[] = ['OVER_LIMIT', 'NO_NEW_ORDERS']
 
 export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardViewModel; actions?: TeamsBoardViewActions; /** owb-ss-lm3g: the page's "Asked by a team leader" part (S5's TeamAsksPart), after the answer line and the readers' note. */ asks?: ReactNode }): ReactElement {
   const t = useT(BOARD_NS)
@@ -97,8 +105,9 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
               </Link>
             </Button>
           ) : model.rights.give ? null : (
-            <Tag tone="neutral">
-              <Eye size={12} aria-hidden /> {t('head.readOnly')}
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              <Eye size={12} aria-hidden />
+              {t('head.readOnly')}
             </Tag>
           )}
         </span>
@@ -183,6 +192,17 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
   const name = team?.name ?? t('column.none')
   const load = column.load
   const profile = team ? `${model.prefix}/people/structure?unit=${encodeURIComponent(team.id)}` : null
+  const flag = (mark: Mark): ReactElement => {
+    const said = markWordsOf(mark)
+    const tone = markToneOf(mark.code)
+    const Icon = MARK_ICONS[mark.code]
+    return (
+      <Tag key={mark.code} tone={tone} className={chipClassOf(tone)}>
+        <Icon size={12} aria-hidden />
+        {t(said.key, said.params)}
+      </Tag>
+    )
+  }
   return (
     <section className={`fw-tm-col${team ? '' : ' is-none'}`} aria-label={name}>
       <header className="fw-tm-col-h">
@@ -229,16 +249,9 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
               {t('fact.inWork', { count: load.kind === 'of' ? load.max : load.inWork })}
             </Fact>
           )}
+          {column.marks.filter((mark) => LOAD_MARKS.includes(mark.code)).map(flag)}
           {team.people !== null ? <Fact n={team.people}>{t('fact.people', { count: team.people })}</Fact> : null}
-          {column.marks.map((mark) => {
-            const said = markWordsOf(mark)
-            const Icon = MARK_ICONS[mark.code]
-            return (
-              <Tag key={mark.code} tone={markToneOf(mark.code)}>
-                <Icon size={12} aria-hidden /> {t(said.key, said.params)}
-              </Tag>
-            )
-          })}
+          {column.marks.filter((mark) => !LOAD_MARKS.includes(mark.code)).map(flag)}
         </div>
       ) : null}
       {team && column.people && column.people.length > 0 ? (
@@ -320,17 +333,20 @@ function OrderCard({ card, hasTeam, model, onGive }: { card: CardModel; hasTeam:
       <span className="fw-tm-card-foot">
         {card.departments.length > 0 ? <DeptSegments steps={card.departments} /> : null}
         {card.late ? (
-          <Tag tone="danger">
-            <Clock size={12} aria-hidden /> {t('card.late')}
+          <Tag tone="danger" className={chipClassOf('danger')}>
+            <Clock size={12} aria-hidden />
+            {t('card.late')}
           </Tag>
         ) : null}
         {card.share !== null ? (
-          <Tag tone="info">
-            <ArrowLeftRight size={12} aria-hidden /> {t('card.splitShare', { count: card.share })}
+          <Tag tone="info" className={chipClassOf('info')}>
+            <ArrowRightLeft size={12} aria-hidden />
+            {t('card.splitShare', { count: card.share })}
           </Tag>
         ) : card.teams > 1 ? (
-          <Tag tone="info">
-            <Users size={12} aria-hidden /> {t(card.inCharge ? 'card.teamsInCharge' : 'card.teams', { count: card.teams })}
+          <Tag tone="info" className={flagClassOf('violet')}>
+            <Users size={12} aria-hidden />
+            {t(card.inCharge ? 'card.teamsInCharge' : 'card.teams', { count: card.teams })}
           </Tag>
         ) : null}
         <span className="fw-tm-grow" />

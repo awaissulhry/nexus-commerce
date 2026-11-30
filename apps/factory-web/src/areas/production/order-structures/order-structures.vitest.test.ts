@@ -631,9 +631,11 @@ describe('owr-s3-15 (D5; rules.js:187-195 oplanModal, v2.css:856-858 `.choice`, 
   const windows = source('./view/Windows.tsx')
   const css = source('./order-structures.css')
 
+  // owr-s3-17: the second heading's pin MOVED — it was a `legend` inside the group of choices (0 px over the first card, 2 px to the
+  // right); it is a part of the body of its own now, as the design's `.b` (the block "owr-s3-17 (R4-1)" below pins its spaces).
   it('the two headings are 13 px semibold (`fw-os-olabel`), not the 12 px medium label', () => {
     expect(windows).toContain("<span className=\"fw-os-olabel\">{t(started ? 'order.startedWith' : 'order.howRead')}</span>")
-    expect(windows).toContain("<legend className=\"fw-os-olabel\">{t('order.byHand')}</legend>")
+    expect(windows).toContain("<span id={handId} className=\"fw-os-olabel is-hand\">\n            {t('order.byHand')}\n          </span>")
     expect(css).toMatch(/\.fw-os-olabel \{\s*font-size: var\(--nds-font-size-base\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text\);/)
     expect(css).toMatch(/\.fw-os-group-h \{[^}]*font-size: var\(--nds-font-size-base\);/)
   })
@@ -728,5 +730,88 @@ describe('owr-s3-16: the customer\'s part "How its orders are handled" names its
     expect(source('./parts/OrderStructurePart.tsx')).toContain("<WithMessages namespaces={[ORDER_STRUCTURES_NS, 'orders']}>")
     expect(source('./view/Parts.tsx')).toContain("info={t('customer.info')}")
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['orders']?.['productionTab.info'], locale).toContain('{section}')
+  })
+})
+
+// ---- owr-s3-17 (look re-shoot 4, R4-1; prototype js/rules.js:191, :193-195, css/v2.css:851, :856, :1321-1322, :1331) ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-17 (R4-1): Another structure for this order — the spaces between its parts are the design\'s', () => {
+  const windows = source('./view/Windows.tsx')
+  const order = windows.slice(windows.indexOf('export function OrderStructureWindow('))
+  const css = source('./order-structures.css').replace(/\/\*[\s\S]*?\*\//g, '')
+
+  it('"Or choose by hand…" is a part of the body of its own, before the group it names (as a heading inside the group it stood right on the first card, 2 px to the right)', () => {
+    expect(order).not.toContain('<legend')
+    expect(order).toContain('<fieldset className="fw-os-fieldset" aria-labelledby={handId}>')
+    expect(order.indexOf('className="fw-os-olabel is-hand"')).toBeGreaterThan(-1)
+    expect(order.indexOf('className="fw-os-olabel is-hand"')).toBeLessThan(order.indexOf('<fieldset className="fw-os-fieldset"'))
+    // the id is asked before the window's first return (a hook after it broke the page once: owb-ss-lm4d)
+    expect(order.indexOf('const handId = useId()')).toBeGreaterThan(-1)
+    expect(order.indexOf('const handId = useId()')).toBeLessThan(order.indexOf('if (!read || !draft) return null'))
+    expect(windows).toContain("import { useId, type ReactElement, type ReactNode } from 'react'")
+  })
+
+  it('rules.js:191, :193 — 12 px over the first heading, 14 over the second, 6 under both: with the body\'s 14 that is 26 / 20 and 36 / 20', () => {
+    expect(css).toMatch(/\.fw-os-olabel \{[^}]*margin: var\(--nds-space-12\) 0 var\(--nds-space-6\);\s*\}/)
+    expect(css).toMatch(/\.fw-os-olabel\.is-hand \{\s*margin-top: var\(--nds-space-14\);\s*\}/)
+    // a heading that opens the body keeps no space of its own over it
+    expect(css).toMatch(/\.fw-os-olabel:first-child \{\s*margin-top: 0;\s*\}/)
+    // the body's own 14 is the window frame's (the design's `.mbody` gap)
+    expect(source('../../../lib/window-shell/window-shell.css')).toMatch(/\.fw-wsh-body \{[^}]*gap: var\(--nds-space-14\);/)
+  })
+
+  it('v2.css:1331, :1322, :1321 — a category\'s box keeps 8 px under it; its rules stand 8 px under its head, a kept answer 10', () => {
+    expect(css).toMatch(/\.fw-os-group \{\s*display: flex;\s*flex-direction: column;\s*margin-bottom: var\(--nds-space-8\);\s*padding: var\(--nds-space-10\) var\(--nds-space-12\);/)
+    // the box has no gap of its own, and no rule takes the two parts' own space away
+    expect(css).not.toMatch(/\.fw-os-group \.fw-os-(trace|res)/)
+    expect(css).toMatch(/\.fw-os-trace \{\s*gap: var\(--nds-space-4\);\s*margin-top: var\(--nds-space-8\);\s*\}/)
+    expect(css).toMatch(/\.fw-os-res \{[^}]*margin-top: var\(--nds-space-10\);/)
+  })
+
+  it('v2.css:856 — the choice cards stand 8 px apart', () => {
+    expect(css).toMatch(/\.fw-os-fieldset \{\s*display: flex;\s*flex-direction: column;\s*gap: var\(--nds-space-8\);/)
+  })
+
+  it('rules.js:194-195 — "Why is this order different?" 10 px lower, the line under it 6, a reader\'s last line 10', () => {
+    expect(order).toContain("<Field label={t('order.why')} className=\"fw-os-why\">")
+    expect(css).toMatch(/\.nds-field-w\.fw-os-why \{\s*margin-top: var\(--nds-space-10\);\s*\}/)
+    expect(order).toContain('<span className="fw-os-lock fw-os-sub fw-os-always">')
+    expect(css).toMatch(/\.fw-os-always \{\s*margin-top: var\(--nds-space-6\);\s*\}/)
+    expect(order).toContain('<span className="fw-os-lock fw-os-sub fw-os-who">')
+    expect(css).toMatch(/\.fw-os-who \{\s*margin-top: var\(--nds-space-10\);\s*\}/)
+  })
+
+  it('tokens only in the sheet', () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
+  })
+})
+
+// ---- owr-s3-17 (owr-s3-16's "Left, named" a; prototype js/rules.js:148-149, css/q-office.css:128 `.qo-mend`) ----
+describe('owr-s3-17 (rules.js:148-149): on a phone "Close this rule" stands at the END of the body — the same way as the open structure', () => {
+  const windows = source('./view/Windows.tsx')
+  const rule = windows.slice(windows.indexOf('export function RuleWindow('), windows.indexOf('function DoesNow('))
+  const css = source('./order-structures.css').replace(/\/\*[\s\S]*?\*\//g, '')
+
+  it('ONE door, two places: the foot\'s left on a PC (`more`, marked `fw-os-foot-pc`), the end of the body on a phone (`fw-os-mend`)', () => {
+    expect(rule).toContain("      more={closeRule('fw-os-foot-pc')}\n    >")
+    expect(rule).toContain('      {model.rule ? <div className="fw-os-mend">{closeRule()}</div> : null}\n    </WindowShell>')
+    const door = rule.slice(rule.indexOf('const closeRule = '), rule.indexOf('  return (\n    <WindowShell'))
+    expect(door).toContain('model.rule ? (')
+    expect(door).toContain('<Button size="sm" className={place} onClick={actions.onCloseRule}>')
+    expect(door).toContain("<Lock size={14} aria-hidden />\n        {t('rule.close')}")
+    // a new rule has neither place
+    expect(door).toContain(') : undefined')
+    // one press path: the same act in both places
+    expect(rule.match(/actions\.onCloseRule/g)).toHaveLength(1)
+  })
+
+  it('no second way: the two classes and the sheet rules of the structure window (owr-s3-16), none written for the rule', () => {
+    expect(windows.match(/className="fw-os-mend"/g)).toHaveLength(2)
+    expect(css.match(/\.fw-os-mend \{/g)).toHaveLength(2) // hidden on a PC, drawn on a phone
+    expect(css.match(/\.fw-os-foot-pc/g)).toHaveLength(2) // the button, and the foot's left group that holds it
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.nds-btn\.fw-os-foot-pc,\s*\.fw-wsh-more:has\(> \.fw-os-foot-pc\) \{\s*display: none;\s*\}/)
+    expect(css).toMatch(/\.fw-os-mend > \.nds-btn\.sm \{\s*height: 44px;/)
+    // the design's foot on a phone: Save over Cancel, nothing else (the frame stacks the foot there)
+    expect(source('../../../lib/window-shell/window-shell.css')).toContain('@media (max-width: 719px) {\n  .nds-modal.fw-wsh > .nds-modal-f { flex-direction: column-reverse; align-items: stretch; }')
   })
 })

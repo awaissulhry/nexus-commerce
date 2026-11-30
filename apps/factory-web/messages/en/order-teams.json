@@ -61,7 +61,6 @@
     "noMore": "Every team of the factory is on this order.",
     "noMatch": "No team matches “{query}”.",
     "noBoard": "The teams could not be read.",
-    "suggested": "Suggested",
     "worked": "worked for this customer",
     "why": "Why (not needed)",
     "whyHint": "For example: a big order, a short date",
