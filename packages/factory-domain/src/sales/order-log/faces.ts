@@ -108,6 +108,13 @@ export const LEG_LABEL_ACTION = 'shipping.warehouseLeg.label'
 export const FILE_ASK_ACTION = 'orders.customerFileAsk.ask'
 export const FILE_ASK_ANSWER_ACTION = 'orders.customerFileAsk.answer'
 export const FILE_ASK_WITHDRAW_ACTION = 'orders.customerFileAsk.withdraw'
+/**
+ * owb-of-wf3 (walk fix; the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, the office adds a piece to a
+ * draft, a SENT or a confirmed order; P_WHAT shows "Line added" to the customer): a line the OFFICE added to a SENT request
+ * (apps/factory-api portal-ordering requests.ts addSentLine). On the customer's ALLOW-list but NOT own-rows-only: once the order is
+ * sent, the factory's added line is the customer's news ("Lines added" by "The factory"); the factory's lines on a draft stay inside.
+ */
+export const SENT_LINE_ADDED_ACTION = 'portalOrdering.addSentLine'
 
 /** The words of the log (factory-web lib/change-log: `action.<KEY>` in its catalogue, EN + IT). */
 export const ORDER_LOG_ACTIONS = [
@@ -205,6 +212,7 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'portalOrdering.changeDraft': 'DRAFT_CHANGED',
   'portalOrdering.addLines': 'LINES_ADDED',
   'portalOrdering.addCustomLine': 'LINES_ADDED',
+  [SENT_LINE_ADDED_ACTION]: 'LINES_ADDED', // owb-of-wf3
   'portalOrdering.reorder': 'LINES_ADDED',
   'portalOrdering.changeLine': 'LINE_CHANGED',
   'portalOrdering.changeCustomLine': 'LINE_CHANGED',
@@ -284,6 +292,7 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   'portalOrdering.changeDraft',
   'portalOrdering.addLines',
   'portalOrdering.addCustomLine',
+  SENT_LINE_ADDED_ACTION, // owb-of-wf3: the office's line on a SENT order (never own-rows-only: the factory wrote it)
   'portalOrdering.reorder',
   'portalOrdering.changeLine',
   'portalOrdering.changeCustomLine',
