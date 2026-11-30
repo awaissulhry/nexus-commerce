@@ -4,10 +4,11 @@ import { useEffect } from 'react'
 import Link from 'next/link'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { WithMessages } from '../../../../../../record-panels/i18n'
-import { MoneyAnswer } from '../../../../orders/record/money/view/parts'
+import { Landmark, Lock } from 'lucide-react' // owr-s2-10c step 4 (O10c): the green line's bank tile, the wall's lock
+import { Button } from '@nexus/ui/primitives'
 import { keepNumbers, sentenceOf } from '../../../../orders/record/money/view/say'
 import { word } from '../../../../orders/record/money/word'
-import { Section } from '../../../../../../lib/record-sections/Kit'
+import { AnswerLine, Section } from '../../../../../../lib/record-sections/Kit' // owr-s2-10c step 4: + AnswerLine
 import { balanceOf } from '../../money/balance'
 import { collectOf, type CollectInPlace, type CollectRow } from '../../money/collect'
 import { documentsOf, type DocumentChip, type DocumentsRead } from '../../money/documents' // F-CM-202
@@ -262,7 +263,29 @@ function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onAct, lazy }
 
   return (
     <div className="fw-pt fw-om fw-cm">
-      <MoneyAnswer tone={answer.tone} reading={answer.reading} title={title} below={answer.wall.map(say)} />
+      {/* owr-s2-10c step 4 (O10c; prototype rec.js money :213 answerLine('bank', 'emerald', …, 'Prices by customer')): the tab's ONE answer as
+          the design's green line (the bank tile; red or yellow only while money is late or waits, never a green lie), "Prices by customer"
+          at its end for a price holder; the money wall under it, quiet. In place of today's banner. */}
+      <AnswerLine
+        icon={<Landmark aria-hidden />}
+        tone={answer.tone === 'danger' ? 'red' : answer.tone === 'warning' ? 'yellow' : 'emerald'}
+        doors={
+          price ? (
+            <Button asChild size="sm">
+              <Link href={`${prefix}/finance/prices-by-customer`}>
+                <Landmark size={14} aria-hidden /> {say(word('cm.answer.pricesByCustomer'))}
+              </Link>
+            </Button>
+          ) : null
+        }
+      >
+        {title}
+      </AnswerLine>
+      {answer.wall.length > 0 ? (
+        <p className="fw-pt-sub fw-cm-wall">
+          <Lock size={13} aria-hidden /> {answer.wall.map(say).join(' ')}
+        </p>
+      ) : null}
       {/* owr-s2-10b step 3 (O10; prototype rec.js money secFlow): the sections two-up, each from the top (one column under 860 px of the tab). */}
       <div className="fw-sec-flow">
       <BalanceSection model={balance} present={present} sayIn={sayIn} unit={unit} asOf={asOf} menu={balanceMenu} failed={pageFailed} onRetry={() => onRetry('page')} onRetryTerms={() => onRetry('terms') /* ct-fx3 G-W11 */} recordPaymentHref={can.paymentsRecord && can.price ? recordPaymentForCustomerHref(prefix, partyId) : null /* F-CM-204 */} {...(chase?.statement && onStatement ? { onStatement: () => onStatement(false) } : {}) /* F-CM-302 */} />

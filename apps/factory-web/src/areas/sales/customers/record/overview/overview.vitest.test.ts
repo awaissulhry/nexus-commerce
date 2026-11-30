@@ -682,13 +682,17 @@ describe('the tab\'s reads (S11, S12; 13-backend §1.3)', () => {
 describe('source pins (15-steps T.2)', () => {
   const VIEW = readFileSync(new URL('../view/overview/CustomerOverviewView.tsx', import.meta.url), 'utf8')
 
-  it('S6: the band is the Work tab\'s own band INSIDE a kit card — never a direct child of the kit\'s root (its size container and phone fold stay)', () => {
-    // owr-s2-10b step 3 (O10) — MOVED: the card carries the design's mark (the bag tile in orange); the band stays inside it.
-    const start = VIEW.indexOf('<OverviewCard icon={<ShoppingBag aria-hidden />} tone="orange" title={bandTitle}>')
-    expect(start).toBeGreaterThan(-1)
-    const card = VIEW.slice(start, VIEW.indexOf('</OverviewCard>', start))
-    expect(card).toContain('<WorkBand model={band.model} actions={band.actions} />')
-    expect(VIEW.match(/<WorkBand /g)).toHaveLength(1)
+  // owr-s2-10c step 4 (O10b; prototype rec.js overview :206) — MOVED to the new truth: the design draws the six counter tiles INSIDE "Where
+  // <customer> stands" (WorkGroupTiles, the Work card's own tiles, inside the kit card — never a direct child of the kit's root); the
+  // bag card "All orders of <customer>" stays only for the no-band state (no order yet, its Before-an-order line). No WorkBand here.
+  it('S6: the six group tiles are INSIDE the Where card (a kit card); the bag card only without a band; no groups band on the Overview', () => {
+    const where = VIEW.indexOf('<OverviewCard lead icon={<Route aria-hidden />} tone="emerald"')
+    expect(where).toBeGreaterThan(-1)
+    const card = VIEW.slice(where, VIEW.indexOf('</OverviewCard>', where))
+    expect(card).toContain("{model.band === 'band' && band ? <WorkGroupTiles model={band.model} onGroup={band.actions?.onGroup ?? null} /> : null}")
+    expect(VIEW).toContain("{model.band !== 'off' && !(model.band === 'band' && band) && (")
+    expect(VIEW).toContain('<OverviewCard icon={<ShoppingBag aria-hidden />} tone="orange" title={bandTitle}>')
+    expect(VIEW).not.toContain('<WorkBand ')
   })
 
   it('co-fx2 (walk CO-W-1): every link-like door inside a value wraps at its spaces — the DS\'s own `wrap` (`.nds-btn` is nowrap): a long task title never runs past its card', () => {

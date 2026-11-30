@@ -51,7 +51,7 @@ describe('O10: the design’s two-up flow and the Work card', () => {
     const tab = read('./view/money/CustomerMoneyTab.tsx')
     expect(tab).toContain('<div className="fw-pt fw-om fw-cm">')
     const flow = tab.indexOf('<div className="fw-sec-flow">')
-    expect(flow).toBeGreaterThan(tab.indexOf('<MoneyAnswer'))
+    expect(flow).toBeGreaterThan(tab.indexOf('<AnswerLine')) // owr-s2-10c step 4 (O10c) — MOVED: the green line in the banner's place
     expect(flow).toBeLessThan(tab.indexOf('<BalanceSection'))
     expect(tab.indexOf('<MarginSection')).toBeGreaterThan(flow)
   })

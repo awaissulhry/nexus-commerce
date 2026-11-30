@@ -138,6 +138,24 @@ function Body({ model, actions, quotesHref }: { model: WorkBandModel; actions?: 
   )
 }
 
+/**
+ * owr-s2-10c step 4 (O10b; prototype rec.js overview :206 `groupTiles('office', ORD_GROUPS, work, '', 'custGroupGo', c)`): the same six
+ * counter tiles inside the Overview's "Where <customer> stands" card — a press opens the Work tab at that group (the band's door).
+ */
+export function WorkGroupTiles({ model, onGroup }: { model: Pick<WorkBandModel, 'picture' | 'shown' | 'customer'>; onGroup: ((group: BandGroup) => void) | null }) {
+  return (
+    <WithMessages namespaces={WORK_CARD_NAMESPACES}>
+      <GroupTiles model={model} onGroup={onGroup} />
+    </WithMessages>
+  )
+}
+
+function GroupTiles({ model, onGroup }: { model: Pick<WorkBandModel, 'picture' | 'shown' | 'customer'>; onGroup: ((group: BandGroup) => void) | null }) {
+  const t = useT('parties')
+  const c = useT('customers-list')
+  return <OfficeTiles tiles={workCardTilesOf(model, c, onGroup)} label={t('customers.work.card.tiles', { customer: model.customer })} />
+}
+
 /** The card's ⓘ: the band's extras the design leaves out of the card (the whys, the work orders' door), in the band's own words. */
 export function WorkCardInfo({ model }: { model: Pick<WorkBandModel, 'whys' | 'workOrdersHref' | 'customer'> }) {
   const t = useT('parties')
