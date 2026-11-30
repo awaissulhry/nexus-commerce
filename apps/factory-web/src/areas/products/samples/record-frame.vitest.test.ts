@@ -56,7 +56,8 @@ describe('the sample round on RecordFrame', () => {
   it('the band sits in the frame: the design band — ONE pill (the stage), the round’s details beside it as flags, the dock’s ONE door without a panel', () => {
     const html = draw('request')
     expect(html).toContain('class="fw-rcf-dband"')
-    expect(html).not.toContain('nds-detailhdr')
+    // the record frame draws no DetailHeader (the office shell around this static render draws its own page head before the frame)
+    expect(html.slice(html.indexOf('class="fw-rcf-dband"'))).not.toContain('nds-detailhdr')
     const band = html.slice(html.indexOf('class="fw-rcf-dband'), html.indexOf('class="fw-rcf has-thread'))
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
     expect(textOf(band)).toContain('Made from revision')
