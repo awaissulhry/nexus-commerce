@@ -384,20 +384,21 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
   })
 
   // owb-po-lm1b: the department bar on each card, the "All waiting" door in Waiting for you's head.
-  it('each order card draws its department bar (names and tones by number); Waiting for you’s head has "All waiting" — it and en', () => {
+  it('each order card draws its department bar (names and tones by number); Waiting for you’s head has no "All waiting" (owr-s2-3) — it and en', () => {
     const html = caseHtml('lm-home', 'en')
     expect(html).toContain('aria-label="The route: 6 steps: Pattern done · Cutting done · Patch &amp; print here now · Stitching to come · Quality to come · Packing to come"')
     expect(html).toContain('aria-label="The route: 6 steps: Pattern to come · Cutting to come · Patch &amp; print to come · Stitching to come · Quality to come · Packing to come"')
     expect(html).toContain('aria-label="The route: 5 steps: Design done · Molding here now · Assembly to come · Quality to come · Packing to come"')
     expect(html.match(/class="fw-pch-deptbar"/g)).toHaveLength(3)
     expect(html).toContain('class="fw-dept-tone-pink" data-state="NOW"')
-    expect(html).toMatch(new RegExp(`<a[^>]*href="${PREFIX}/waiting"[^>]*>All waiting</a>`))
-    expect(caseHtml('lm-home', 'it')).toMatch(new RegExp(`<a[^>]*href="${PREFIX}/waiting"[^>]*>Tutto ciò che vi aspetta</a>`))
+    // owr-s2-3 (P5, pin moved; prototype portal.js:40): Waiting for you's head has no "All waiting" door any more (the page is in the menu)
+    expect(html).not.toContain(`href="${PREFIX}/waiting"`)
+    expect(caseHtml('lm-home', 'it')).not.toContain(`href="${PREFIX}/waiting"`)
     // A draft or a sent order has no bar; who may not open the Waiting for you page has no door.
     expect(caseHtml('lm-before-confirm', 'en').match(/class="fw-pch-deptbar"/g)).toHaveLength(3)
     const entry = designScreen.cases.find((item) => item.id === 'lm-home')!
     const model = entry.model('en')
-    const noDoor = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['portal-customer-home', 'ds-words']) }, createElement(CustomerHomeView, { model: { ...model.home, waiting: { ...model.home.waiting, allHref: null } } })))
+    const noDoor = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['portal-customer-home', 'ds-words']) }, createElement(CustomerHomeView, { model: model.home })))
     expect(noDoor).not.toContain('/waiting"')
     expect(noDoor).toContain('fw-pch-deptbar')
   })
