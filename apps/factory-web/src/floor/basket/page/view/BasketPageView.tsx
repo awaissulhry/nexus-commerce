@@ -16,6 +16,8 @@ import { teamPictureOf, type BasketOwnFact, type BasketRead } from '../../api'
 import { BasketDock, DockChip, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
 import { QcCard, type QcAction, type QcCardModel } from '../../dock/QcCard'
 import { AskCard, AskTile, AskWindow, NotesTile, PhotoTile, ProblemCard, ProblemTile } from '../../help'
+import { useFloorChatOn } from '../../../chat/store' // owr-s5-3
+import { ChatTile } from '../../../chat/view/parts' // owr-s5-3
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { readyOf, type BasketView, type StepBarModel, type StepBarStep } from '../../model'
@@ -38,7 +40,8 @@ import '../../basket.css'
  *                     "The customer says: …" (the page stays short)
  *   what needs you    a hold's words · the changed design (See the design · Got it) · the ask and the problem (fl8's cards)
  *   the quality check at Quality while it is worked on (the points, the photos, send back)
- *   4 tiles           Problem (red) · Ask (purple) · Photo · Notes (fl8; Notes in Chat's place, pick C)
+ *   4 tiles           Problem (red) · Ask (purple) · Photo · Notes (fl8; Notes in Chat's place, pick C); owr-s5-3: Chat in Notes' place
+ *                     while the site's floor chat is ON (P/floor.js:70; D13 — OFF: today's four)
  *   the leader's row  "Team leader" · Give to… · Do this first · Will be late (fl6)
  * owb-fl-lm2a (look match, P/floor.js floorBasket): a PC (the frame 900 px and wider) draws two columns — the head with the big picture
  * on the left, the rest on the right — on one screen. A worker in another department sees the basket's number only, "This basket is in
@@ -116,6 +119,7 @@ export function BasketPageView({ model, onAction, onFrame }: { readonly model: B
 function Basket({ model, view, read, onAction }: { readonly model: BasketPageViewModel; readonly view: BasketView; readonly read: BasketRead; readonly onAction: (action: BasketPageAction) => void }) {
   const tb = useT(BASKET_NS)
   const ds = useDsWords()
+  const chatOn = useFloorChatOn() // owr-s5-3: the 4th tile is Chat while the site's floor chat is ON
   const changed = () => onAction({ type: 'changed' })
   const ready = readyOf(view.route.steps)
   const bar = model.bar
@@ -202,7 +206,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
             <ProblemTile read={view} onChanged={changed} />
             <AskTile read={view} onChanged={changed} />
             <PhotoTile read={view} onChanged={changed} />
-            <NotesTile read={view} onChanged={changed} />
+            {chatOn ? <ChatTile basketId={view.basket.id} /> : <NotesTile read={view} onChanged={changed} />}
           </div>
         ) : null}
         {model.leader ? <LeaderRow view={view} leader={model.leader} onChanged={changed} /> : null}
