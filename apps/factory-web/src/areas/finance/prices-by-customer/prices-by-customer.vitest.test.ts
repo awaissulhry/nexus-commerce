@@ -121,3 +121,13 @@ describe('owr-s4-4 4.3 — chips, doors, words', () => {
     expect(open).toContain('mayTake={false}')
   })
 })
+
+describe('owr-s4-10 — the page head (P13)', () => {
+  it('open or shut, the page draws its own head "Prices by customer" — Sam\'s shut page never reads the bare area "Finance"', () => {
+    const source = readFileSync(new URL('./PricesByCustomerPage.tsx', import.meta.url), 'utf8')
+    const door = source.slice(source.indexOf('function Door()'), source.indexOf('function Open('))
+    expect(door.split("<FinancePageHead title={t('page.title.office')} />").length - 1).toBe(2)
+    expect(door.indexOf('<FinancePageHead')).toBeLessThan(door.indexOf('<PricesShut'))
+    expect(en('page.title.office')).toBe('Prices by customer')
+  })
+})

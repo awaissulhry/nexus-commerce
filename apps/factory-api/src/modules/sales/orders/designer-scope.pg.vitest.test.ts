@@ -29,7 +29,7 @@ import { OWN_ORDER_PARTS, PRODUCTION_NEEDS_ALLOW } from './production-read'
  *   DS-2  on it (a follow of the order, or of the request it came from) → 200; the request's log too
  *   DS-3  the Production read needs workorders.view beside orders.view.own ("Allow production"): 403 in words without it
  *   DS-4  the orders list lists only his orders (filtered in SQL: the page and the board count only them)
- *   DS-5  Incoming: orders.view.own alone → 403; a command that writes stays orders.manage → 403
+ *   DS-5  Incoming: orders.view.own alone → 403 (and no Incoming count in the shell's nav-counts); a command that writes stays orders.manage → 403
  *   DS-6  Sales (orders.view) unchanged: every order of its scope; someone with neither right is refused 403 as before
  *   DS-7  the customer's Factory designer slot opens every order of that customer to its designer
  *   DS-8  owb-of-lm12: on the order, the Overview's parts asked by name are read with orders.view.own alone (people and the
@@ -192,7 +192,8 @@ describe('DS-4: the orders list lists only his orders', () => {
 describe('DS-5: no Incoming, no writes', () => {
   it('Incoming answers 403 to orders.view.own alone; a command that writes stays orders.manage (403)', async () => {
     expect((await get('designer', '/sales/incoming')).statusCode).toBe(403)
-    expect((await get('designer', '/sales/incoming/waiting-count')).statusCode).toBe(403)
+    // owr-s2-9b (moved: GET /sales/incoming/waiting-count is gone, BASE 04:13): the shell's count of Incoming is no key for her.
+    expect((await get('designer', '/shell/nav-counts')).json().incoming).toBeUndefined()
     const order = await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [seeded.so1])
     expect((await post('designer', `/sales/orders/${seeded.so1}/cancel`, { version: order.version, reason: 'Made-up reason', confirmNumber: 'SEED-SO-0001' })).statusCode).toBe(403)
   })

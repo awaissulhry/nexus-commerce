@@ -74,34 +74,52 @@ export const ProductCell = memo(function ProductCell(params: CellParams) {
   )
 })
 
-/** The last row's identity cell: the "+" mark, the product picker, the material picker (a product without leather: no choice). */
+/**
+ * The last row's identity cell: the "+" mark, the product picker, the material picker (a product without leather: no choice). owr-s4-10
+ * (K9): a picker with nothing to pick shows the design's "—" (its words on hover and for a screen reader), never an empty box or words
+ * cut in half ("No materi…"); with choices the first product and its first leather stand picked (pickOf), as the design shows them.
+ */
 function AddPickers({ ctx }: { ctx: AgreedContext }) {
   const { t, sheet, pick } = ctx
   const products = productChoicesOf(sheet.choices)
   const materials = materialChoicesOf(sheet.choices, pick?.styleId ?? null)
   const noMaterial = materials.length === 0 || (materials.length === 1 && materials[0]?.materialValueId === null)
+  const noProduct = products.length === 0
   return (
     <span className="fw-agr-id fw-agr-add">
       <span className="fw-agr-plus" aria-hidden>
         <Plus size={12} />
       </span>
-      <Select size="xs" className="fw-agr-pick" aria-label={t('add.product')} value={pick?.styleId ?? ''} disabled={products.length === 0} onChange={(event) => ctx.onPick(event.target.value, null)}>
-        {products.map((choice) => (
-          <option key={choice.styleId} value={choice.styleId}>
-            {choice.product}
-          </option>
-        ))}
+      <Select
+        size="xs"
+        className="fw-agr-pick"
+        aria-label={noProduct ? `${t('add.product')}: ${t('add.noChoice')}` : t('add.product')}
+        title={noProduct ? t('add.noChoice') : undefined}
+        value={pick?.styleId ?? ''}
+        disabled={noProduct}
+        onChange={(event) => ctx.onPick(event.target.value, null)}
+      >
+        {noProduct ? (
+          <option value="">—</option>
+        ) : (
+          products.map((choice) => (
+            <option key={choice.styleId} value={choice.styleId}>
+              {choice.product}
+            </option>
+          ))
+        )}
       </Select>
       <Select
         size="xs"
         className="fw-agr-pick"
-        aria-label={t('add.material')}
+        aria-label={noMaterial ? `${t('add.material')}: ${t('add.noMaterial')}` : t('add.material')}
+        title={noMaterial ? t('add.noMaterial') : undefined}
         value={pick?.materialValueId ?? ''}
         disabled={noMaterial}
         onChange={(event) => pick && ctx.onPick(pick.styleId, event.target.value === '' ? null : event.target.value)}
       >
         {noMaterial ? (
-          <option value="">{t('add.noMaterial')}</option>
+          <option value="">—</option>
         ) : (
           materials.map((choice) => (
             <option key={choice.materialValueId ?? ''} value={choice.materialValueId ?? ''}>

@@ -2,7 +2,7 @@ import type { Issue } from '../../core/errors'
 import { fitsDecimal, minorPlaces, UNIT_PRICE, type CurrencyCode } from '../../core/money'
 import { decimalText } from '../../product/units/units'
 import { Dec, HUNDRED, ZERO, parseDecimal, type Decimal } from '../../tax/decimal'
-import { SALES_FEE_KINDS, type SalesFeeKind } from '../quotes/quotes'
+import { SALES_FEE_KINDS, type OrderFeeKind, type SalesFeeKind } from '../quotes/quotes' // owr-s2-9b: + OrderFeeKind
 
 /**
  * The price of a line (B-W2b-330; SAL-173, SAL-174, SAL-175, SAL-181, SAL-189), pure.
@@ -453,10 +453,12 @@ export function lowersAFloor(before: Readonly<Record<string, string>> | null, af
 
 export const FEE_LIMITS = { quantity: 9999, description: 1000, note: 2000 } as const
 
-export const FEE_WORDS: Readonly<Record<SalesFeeKind, string>> = Object.freeze({
+/** owr-s2-9b: + CHARGE (an order's extra charge; its own words are the line's description, these the fallback). */
+export const FEE_WORDS: Readonly<Record<OrderFeeKind, string>> = Object.freeze({
   DEVELOPMENT: 'Development fee',
   SAMPLE: 'Sample fee',
   TOOLING: 'Tooling fee',
+  CHARGE: 'Charge',
 })
 
 export interface FeeInput {

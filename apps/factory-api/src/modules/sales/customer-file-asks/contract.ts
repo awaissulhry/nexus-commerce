@@ -10,22 +10,32 @@ import { notMoney } from '@nexus/factory-domain/money/marked'
  *   the ask    which file (the customer's words, 1–200), by when (a day, or none), on one order of the customer: a confirmed order
  *              (SalesOrder) or a Draft / Sent order (PortalOrderRequest)
  *   states     OPEN ("Not here yet" / "n days late") → ARRIVED (the factory answered with a file of the order shared with the
- *              customer: once) — or WITHDRAWN by the customer ("Cancel this ask", once, never after it arrived). The schema keeps no
- *              "accepted" and no "asked again" for the customer's own ask: an ARRIVED ask is done.
+ *              customer: once) — or WITHDRAWN by the customer ("Cancel this ask", once, never after it arrived).
+ *              owr-s2-9b (prototype files.js:28, 101-104): an ARRIVED ask is then ACCEPTED by the customer ("Accept": done, it leaves
+ *              "Waiting for files"), or ASKED_AGAIN ("Ask again…" with a why): it keeps its file, and its next ROUND is a new OPEN ask of
+ *              the same order and words (`round` n + 1, `again` { times, why } — "asked again once: “…”"), which the factory answers
+ *              again. The lists show OPEN and ARRIVED only (an accepted ask is done; an asked-again one is followed by its next round).
  *   walls      the portal reads and asks only on its OWN orders (row-level security by party; another customer's order is "Order not
  *              found."), never sees who in the office answered ("the factory"), never an office series; the office reads them with
  *              the order's own wall (orders.view, or orders.view.own while on it: on-the-order.ts) and answers with files.upload over
  *              the order — the file uploaded first, shared with the customer (sharing is files.manage, the platform's rule).
  */
 
-export const FILE_ASK_STATES = ['OPEN', 'ARRIVED', 'WITHDRAWN'] as const
+export const FILE_ASK_STATES = ['OPEN', 'ARRIVED', 'WITHDRAWN', /* owr-s2-9b */ 'ACCEPTED', 'ASKED_AGAIN'] as const
 export type FileAskState = (typeof FILE_ASK_STATES)[number]
 export const FILE_ASK_RECORDS = ['SalesOrder', 'PortalOrderRequest'] as const
 export type FileAskRecord = (typeof FILE_ASK_RECORDS)[number]
 export const FILE_ASK_WHAT_MAX = 200
+/** owr-s2-9b: why the customer asks again ("Why? What must be different?", prototype files.js:58 maxlength 200). */
+export const FILE_ASK_AGAIN_WHY_MAX = 200
 
 const day = businessDate()
 const words = output({ it: z.string(), en: z.string() })
+/** owr-s2-9b: the round of an ask (1 the first) and, on a later round, how often it was asked again and the last why. */
+const roundFields = {
+  round: z.number().int().min(1),
+  again: output({ times: z.number().int().min(1), why: z.string().nullable() }).nullable(),
+}
 
 // ---- the portal ---------------------------------------------------------------------------------------------------------------
 
@@ -46,8 +56,15 @@ export const portalFileAskView = output({
   state: z.enum(FILE_ASK_STATES),
   /** ARRIVED: when, and the file (one of the order's files shared with the customer; null when the content wall keeps it out). */
   answered: output({ at: instant(), file: output({ id: id(), name: z.string() }).nullable() }).nullable(),
-  /** Withdraw ("Cancel this ask"): an OPEN ask, for a person who may add files to the order (portal.upload), never in a preview. */
-  may: output({ withdraw: z.boolean() }),
+  /** owr-s2-9b: the round (1 the first) and `again` on a later round ("asked again once: “<why>”"). */
+  ...roundFields,
+  /** owr-s2-9b: ACCEPTED: when (the customer's own act). */
+  accepted: output({ at: instant() }).nullable(),
+  /**
+   * Withdraw ("Cancel this ask"): an OPEN ask, for a person who may add files to the order (portal.upload), never in a preview.
+   * owr-s2-9b: accept ("Accept") and askAgain ("Ask again…"): an ARRIVED ask, for the same person.
+   */
+  may: output({ withdraw: z.boolean(), accept: z.boolean(), askAgain: z.boolean() }),
 })
 export type PortalFileAskView = z.infer<typeof portalFileAskView>
 
@@ -67,6 +84,17 @@ export const portalAsksOfOrderContract = defineContract({ params: input({ orderI
 export const portalAsksOfRequestContract = defineContract({ params: input({ requestId: id() }), response: { 200: output({ asks: z.array(portalFileAskView), may: output({ ask: z.boolean() }) }) } })
 /** POST /portal/file-asks/:askId/withdraw { version } — "Cancel this ask" (an OPEN ask of the customer's own); 200 { ask }. */
 export const portalWithdrawAskContract = defineContract({ params: input({ askId: id() }), body: input({ version: z.number().int().min(1) }), response: { 200: output({ ask: portalFileAskView }) } })
+/** owr-s2-9b: POST /portal/file-asks/:askId/accept { version } — "Accept" (an ARRIVED ask of the customer's own): ACCEPTED; 200 { ask }. */
+export const portalAcceptAskContract = defineContract({ params: input({ askId: id() }), body: input({ version: z.number().int().min(1) }), response: { 200: output({ ask: portalFileAskView }) } })
+/**
+ * owr-s2-9b: POST /portal/file-asks/:askId/ask-again { version, why } — "Ask again…" (an ARRIVED ask of the customer's own): the ask is
+ * ASKED_AGAIN (it keeps its file) and its next round is a new OPEN ask (`ask`; round n + 1, `again.why` the words typed). 201 { ask, earlier }.
+ */
+export const portalAskAgainContract = defineContract({
+  params: input({ askId: id() }),
+  body: input({ version: z.number().int().min(1), why: z.string().trim().min(1).max(FILE_ASK_AGAIN_WHY_MAX) }),
+  response: { 201: output({ ask: portalFileAskView, earlier: portalFileAskView }) },
+})
 
 // ---- the office ---------------------------------------------------------------------------------------------------------------
 
@@ -85,7 +113,14 @@ export const officeFileAskView = output({
   state: z.enum(FILE_ASK_STATES),
   /** ARRIVED: when, who in the office answered, and the file. */
   answered: output({ at: instant(), by: output({ name: z.string() }), file: output({ id: id(), name: z.string() }) }).nullable(),
-  /** "Upload for this ask…": an OPEN ask, files.upload over the order. */
+  /** owr-s2-9b: the round (1 the first) and `again` on a later round — the factory reads the customer's why on the open ask. */
+  ...roundFields,
+  /** owr-s2-9b: ACCEPTED by the customer: when, and who (its portal person). */
+  accepted: output({ at: instant(), by: output({ name: z.string() }) }).nullable(),
+  /**
+   * "Upload for this ask…": an OPEN ask, files.upload over the order. owr-s2-9b: the file uploaded for the ask is shared with the ask's
+   * customer by the answer itself (files.upload is enough for THAT file and THAT customer; every other share stays files.manage).
+   */
   may: output({ answer: z.boolean() }),
 })
 export type OfficeFileAskView = z.infer<typeof officeFileAskView>
@@ -97,7 +132,9 @@ export const officeAsksOfRecordContract = defineContract({
 })
 /**
  * POST /sales/customer-file-asks/:askId/answer { fileId, version } — "Upload for this ask": the file (uploaded first on the ask's order,
- * shared with its customer, available) answers the ask; the ask is ARRIVED. 200 { ask }.
+ * available) answers the ask; the ask is ARRIVED. 200 { ask }. owr-s2-9b (lead 14, 2026-11-30 07:13): a file not shared yet is shared
+ * with the ask's customer in the same command under files.upload (only that file, only that customer; never an
+ * earlier version); a file shared with another customer is refused.
  */
 export const officeAnswerAskContract = defineContract({
   params: input({ askId: id() }),

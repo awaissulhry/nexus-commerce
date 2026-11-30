@@ -5,6 +5,7 @@
 //
 //   CustomerFileAsk  one ask of a customer's portal person on one order of the customer (a SalesOrder or a PortalOrderRequest):
 //                    open → answered (the file, when, by whom: once), or withdrawn by the customer (once). Never deleted.
+//                    owr-s2-9b: an answered ask is then accepted by the customer, or asked again (why) — its next round a new ask.
 //
 // Who writes what (ownership/customer-file-asks.json): a portal session (factory_partner_runtime, its own party) reads its
 // party's asks, makes them and withdraws its own (withdrawnAt only); the office (factory_runtime) reads every ask and answers
@@ -36,6 +37,20 @@ model CustomerFileAsk {
   answeredById   String?   @db.Uuid
   /// Withdrawn by the customer: when; set once, never on an answered ask.
   withdrawnAt    DateTime? @db.Timestamptz(3)
+  // ── owr-s2-9b (owr- S2 small wave; shared-asks 2026-11-30 06:46 → lead 14's answer 07:13; prototype files.js:28 "Accept" /
+  // "Ask again…" with a why): the customer's answer to the file that came for its ask, once, by a portal session (…_owr_s2_file_ask_guards).
+  /// The customer accepted the file that came (the ask is done): when, and who (an active portal person of the party) — both or
+  /// neither, once, only on an answered ask that is not asked again. Partner-readable (its own colleague).
+  acceptedAt     DateTime? @db.Timestamptz(3)
+  acceptedById   String?   @db.Uuid
+  /// The customer asked again (the file is not right): when, and why (1 to 200 characters, the factory reads it) — both or neither,
+  /// once, only on an answered ask that is not accepted. The ask KEEPS its answer (nothing is erased); the next round is a new ask.
+  askedAgainAt   DateTime? @db.Timestamptz(3)
+  askedAgainWhy  String?
+  /// Which round of the ask this row is: 1 the first; "Ask again…" makes round n + 1 as a new ask of the same order and words (one
+  /// round for each ask asked again). Never changes. The default is the database's (dbgenerated), so a Prisma insert leaves it out.
+  rounds         Int       @default(dbgenerated("('1'::text)::integer"))
+  // ── end owr-s2-9b
   version        Int       @default(1)
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime  @default(now()) @updatedAt @db.Timestamptz(3)

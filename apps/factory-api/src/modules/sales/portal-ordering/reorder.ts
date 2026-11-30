@@ -10,7 +10,7 @@ import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { portalReader, type PortalReader } from '../portal-orders/access'
 import { portalWriter } from './writer' // od-s s.2: the draft's reads and its 409 through the portal's writer
 import { factsOf, readCatalogue, type CustomerCatalogue } from './catalogue'
-import { addLinesInCommand, draftChanged, ownRequest, pricesFor, requestView, type NewLine } from './requests'
+import { addLinesInCommand, draftChanged, ownNumberWords, ownRequest, pricesFor, requestView, type NewLine } from './requests'
 // B-CP-075: who saved the draft, and a 409 that names the colleague who changed it meanwhile.
 import { staleDraftError } from './requests'
 import { StaleVersionError } from '../../../core/command'
@@ -70,11 +70,8 @@ export async function pastOrders(app: FastifyInstance, request: FastifyRequest, 
   }
 }
 
-/**
- * owr-s2-9 (the portal series wall; owr-s2-2 finding): the past order's `number` as the portal may read it — the customer's own number
- * words ("Your order 12"; English: the web draws `yourNumber` in the reader's language), else its PO, else '' — never the office's series.
- */
-export const ownNumberWords = (customerSeq: number | null, customerRef: string | null): string => customerNumberOf('ORDER', customerSeq)?.words.en ?? customerRef ?? ''
+/** owr-s2-9 (the portal series wall): ONE rule, now in ./requests.ts (owr-s2-9b: the request record reads it too); kept here by name. */
+export { ownNumberWords } from './requests'
 
 async function orderLinesOf(request: FastifyRequest, reader: PortalReader, orderId: string) {
   if (!isUuid(orderId)) throw new NotFoundError('Order not found.')

@@ -23,8 +23,8 @@
 .fw-ctr > #answer,
 .fw-ctr > #party-hold,
 .fw-ctr > #party-commercial,
-.fw-ctr > #party-requirements,
-.fw-ctr > #party-identity { scroll-margin-top: var(--fw-ctr-land); }
+.fw-ctr > .fw-sec-flow > #party-requirements,
+.fw-ctr > .fw-sec-flow > #party-identity { scroll-margin-top: var(--fw-ctr-land); }
 
 /* (1) the answer line */
 .fw-ctr-ans { min-width: 0; }
