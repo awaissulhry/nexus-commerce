@@ -65,6 +65,7 @@ export function CustomerRecordView({
   termsNotice, // F-CT-406
   onHold, // owr-b-5a
   needs, // owr-b-5a
+  onPutOnHold, // owr-s2-20
 }: {
   model: PartyRecordModel
   actions?: PartyRecordActions
@@ -119,11 +120,16 @@ export function CustomerRecordView({
   onHold?: boolean | null
   /** owr-b-5a (prototype rec.js needChips): what waits, as the band's chips after the status (to confirm · asks · late); null: none read. */
   needs?: CustomerNeeds | null
+  /**
+   * owr-s2-20 (the Owner, 2026-11-30 "One hold"): the band's More actions line "Put on hold…" opens the Terms tab's ONE hold window (the
+   * container mounts it once); absent: the reader may not put this customer on hold (no line). Hidden while a hold is in force.
+   */
+  onPutOnHold?: () => void
 }) {
   return (
     <WithMessages namespaces={[CUSTOMER_MONEY_NAMESPACE]}>
       <PartiesMessages>
-        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} printThread={printThread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} money={moneyModel ?? null} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} />
+        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} printThread={printThread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} money={moneyModel ?? null} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} onPutOnHold={onPutOnHold /* owr-s2-20 */} />
       </PartiesMessages>
     </WithMessages>
   )
@@ -157,6 +163,7 @@ interface CustomerProps {
   termsNotice?: ReactNode // F-CT-406
   onHold?: boolean | null // owr-b-5a
   needs?: CustomerNeeds | null // owr-b-5a
+  onPutOnHold?: (() => void) | undefined // owr-s2-20
 }
 
 function Customer(props: CustomerProps) {
@@ -228,7 +235,7 @@ function ScrollOnArrival({ id }: { id: string }) {
   return null
 }
 
-function CustomerBody({ model, party, actions, thread, printThread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, money: moneyModel, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */ }: CustomerProps & { party: Party }) {
+function CustomerBody({ model, party, actions, thread, printThread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, money: moneyModel, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */, onPutOnHold /* owr-s2-20 */ }: CustomerProps & { party: Party }) {
   const t = useT('parties')
   const locale = useLocale() // owr-b-5a: the band's country in words
   const side = model.side
@@ -286,13 +293,19 @@ function CustomerBody({ model, party, actions, thread, printThread, overviewTab 
         </Button>
       )
     ) : party.status === 'PROSPECT' ? undefined : null
-  const { band: shared } = usePartyBand(model, party, actions, { primary, viesInMore: true, more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */) })
+  // ---- owr-s2-20 (the Owner, 2026-11-30 "One hold"; prototype rec.js:476 `ohold`, no window while held): the ⋯'s first line opens the Terms
+  // tab's ONE hold window — for who may put on hold (the container's), while no hold is in force; held in words for an archived customer.
+  // No Block line for a customer any more (one already blocked keeps Unblock: a way out).
+  const archived = party.status === 'ARCHIVED'
+  const holdLine: MenuItemDef | null = onPutOnHold && onHold !== true ? { id: 'hold', label: t('customers.band.putOnHold'), onSelect: onPutOnHold, disabled: archived, description: archived ? t('held.archived') : undefined } : null
+  const { band: shared } = usePartyBand(model, party, actions, { primary, viesInMore: true, block: false, ...(holdLine ? { hold: holdLine } : {}), more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */) })
+  // ---- end owr-s2-20
   // ---- owr-b-5a (plan § 3 D12, sample band 1; R2 § 3 F2; prototype rec.js custBand + ui.js bandHTML): the design band — ‹ Customers ·
   // the customer's letter · its name · "CODE · Country" · ONE status (On hold / Active; the record's other states in their own word) ·
   // the need chips (to confirm · asks · late) · Chat (the design draws it on the customer: `chatInBand`) · ONE main (New order, none while
   // on hold; a prospect's Activate) · ⋯ with every other act of
-  // the shared band (Check VIES, Block / Unblock, Archive / Reactivate, Start a project…, Projects (n), the customer's own lines, Copy
-  // code), the shell's Print INSIDE it and the Keyboard line. The details line left the band: the code and country are its words, the
+  // the shared band (Check VIES, Put on hold… — owr-s2-20, in Block's place —, Unblock of one already blocked, Archive / Reactivate,
+  // Start a project…, Projects (n), the customer's own lines, Copy code), the shell's Print INSIDE it and the Keyboard line. The details line left the band: the code and country are its words, the
   // tax mode, roles and VIES live on Terms & requirements and the Overview's facts, Projects (n) is a ⋯ line, no Live (W12: only the
   // shell's "updates paused" notice). The states before the read keep the shared gate's band (PartyRecordGate, both records).
   const band: RecordBand = {

@@ -375,9 +375,9 @@
   "keys": {
     "title": "Scorciatoie da tastiera",
     "new": "Nuova ispezione",
-    "sign": "s — firma l'esito (quando si può firmare)",
-    "save": "⌘↵ — conferma la finestra",
-    "tabs": "Tab — muoviti tra le sezioni"
+    "sign": "Firma l'esito (quando si può firmare)",
+    "save": "Conferma la finestra",
+    "tabs": "Muoviti tra le sezioni"
   },
   "csv": {
     "inspection": "Ispezione",

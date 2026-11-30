@@ -14,14 +14,21 @@ import '../../../lib/agreed-grid/agreed-grid.css'
  * draws no band row (no page of the Finance area, as Dina) still reads the title — the head then stands on top of the page (as
  * production's PageBand); the shut page of a person whose shell knows other Finance pages (Sam) reads the page's own title, never the
  * bare area.
+ * owr-s4-14a (look S4 A7, P13 — Dina): where the shell draws no band row, the head IS the page's band row as the design draws it — from
+ * the rail's edge to the right edge, right under the top bar, its line under it (prototype: the band of every page) — never a white box
+ * inside the page's gutter. It reuses the shell's band row parts (the DS WorkspaceSubheader's band classes around the same dense
+ * DetailHeader, as OfficeShellView draws it) and steps out of the page's gutter (agreed-grid.css `.fw-agr-band`). The sub-sidebar button
+ * stays the shell's (a person with no Finance page has no Finance sub-sidebar).
  */
 export function FinancePageHead({ title }: { title: string }) {
   const slot = useBandSlot()
   useLayoutEffect(() => slot.claim(), [slot.claim])
   if (slot.element) return createPortal(<DetailHeader dense title={title} status={slot.status} />, slot.element)
   return (
-    <div className="fw-agr-band">
-      <DetailHeader dense title={title} />
+    <div className="nds-workspace-subheader fw-agr-band">
+      <div className="nds-workspace-subheader-main">
+        <DetailHeader dense title={title} />
+      </div>
     </div>
   )
 }

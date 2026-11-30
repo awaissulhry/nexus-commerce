@@ -27,6 +27,7 @@ export interface DeleteGroup {
  * "{n} messages · {people}" · "The group and its messages go away for everyone. The history keeps who deleted it and when." · Cancel ·
  * Delete the group (danger) → `DELETE /chat/groups/:id?version=` (portal twin, through the door's port); `409 GROUP_FACTORY_WROTE` /
  * `403 NOT_YOUR_GROUP` in words. Web B's group info opens it (owr-s1-6); `onDeleted` says "The group is deleted." and goes to the list.
+ * owr-s1-10 (look r32): the design's window width (560 = the DS `md`) and its `.bcard` (white, the grey start bar), as the message's.
  */
 export function GroupDeleteWindow(props: { open: boolean; door: ChatDoor; api: ChatPanelApi; group: DeleteGroup | null; onClose: () => void; onDeleted: () => void }): ReactElement | null {
   if (!props.open || !props.group) return null
@@ -57,7 +58,7 @@ function Window({ door, api, group, onClose, onDeleted }: { door: ChatDoor; api:
   return (
     <Modal
       open
-      size="sm"
+      size="md"
       icon={Trash2}
       tone="red"
       title={t('group.delTitle')}

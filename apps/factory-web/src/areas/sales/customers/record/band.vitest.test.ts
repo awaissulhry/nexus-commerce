@@ -51,11 +51,12 @@ vi.mock('@nexus/ui/components', async (original) => {
 
 const caseModel = (id: string): PartyRecordModel & { onHold?: boolean; needs?: CustomerNeeds } => designScreen.cases.find((item) => item.id === id)!.model as PartyRecordModel & { onHold?: boolean; needs?: CustomerNeeds }
 const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/sales/customers/c1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
-function page(id: string, options: { onHold?: boolean | null; slot?: BandSlot; locale?: 'en' | 'it' } = {}): { html: string; band: RecordBand } {
+function page(id: string, options: { onHold?: boolean | null; slot?: BandSlot; locale?: 'en' | 'it'; hold?: boolean } = {}): { html: string; band: RecordBand } {
   seen.bands.length = 0
   const model = caseModel(id)
   // The case's own hold and needs (the design cases `band-on-hold`, `band-needs`), unless the test names a hold.
-  const view = createElement(CustomerRecordView, { model, thread: createElement('div', { className: 'stand-in-thread' }, 'messages'), onHold: options.onHold !== undefined ? options.onHold : (model.onHold ?? null), needs: model.needs ?? null })
+  // owr-s2-20: `hold` — the reader may put this customer on hold (the container hands `onPutOnHold`: the band's "Put on hold…").
+  const view = createElement(CustomerRecordView, { model, thread: createElement('div', { className: 'stand-in-thread' }, 'messages'), onHold: options.onHold !== undefined ? options.onHold : (model.onHold ?? null), needs: model.needs ?? null, ...(options.hold ? { onPutOnHold: () => undefined } : {}) })
   const html = render(options.slot ? createElement(BandSlotContext.Provider, { value: options.slot }, view) : view, options.locale ?? 'en')
   return { html, band: seen.bands.at(-1) as RecordBand }
 }
@@ -179,9 +180,11 @@ describe('owr-b-5a sample band 1 — the need chips after the status (the base l
 })
 
 describe('owr-b-5a sample band 1 — nothing lost: every act of today\'s band in the ⋯, Print inside it', () => {
-  it('the ⋯ lines in order: Block · Archive · Start a project… · Projects (2) · Add task… · Import orders… · Open in Sales › Orders · Copy code · Print · Keyboard', () => {
-    const lines = linesOf(bandOf(page('overview', { slot: PRINT }).html))
-    const order = ['block', 'archive', 'project', 'projects', 'task', 'import', 'orders', 'copy', 'print', 'keys']
+  // owr-s2-20 (pin moved: Block led the ⋯): the Owner's "One hold" — Put on hold… stands where Block stood; a customer has no Block.
+  it('the ⋯ lines in order: Put on hold… · Archive · Start a project… · Projects (2) · Add task… · Import orders… · Open in Sales › Orders · Copy code · Print · Keyboard', () => {
+    const lines = linesOf(bandOf(page('overview', { slot: PRINT, hold: true }).html))
+    expect(lines).not.toContain('block')
+    const order = ['hold', 'archive', 'project', 'projects', 'task', 'import', 'orders', 'copy', 'print', 'keys']
     const at = order.map((id) => lines.indexOf(id))
     expect(at.every((index) => index >= 0), `${lines.join(',')}`).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
@@ -228,3 +231,47 @@ describe('owr-b-12 (12.2; BASE look B-7) — the band\'s chips as the design\'s 
     expect(parts).not.toContain('problems')
   })
 })
+
+// ---- owr-s2-20 (the Owner, 2026-11-30 "One hold": the customer's menu item opens the SAME Hold as the Terms tab; the separate Block
+// goes; prototype rec.js:476 `ohold`, no window while held) — the band's ONE hold line ---------------------------------------------------
+describe('owr-s2-20 — one hold: the band\'s "Put on hold…" opens the Terms tab\'s window; no Block for a customer', () => {
+  it('"Put on hold…" first in the ⋯ for who may put on hold; never a Block line, with the right or without', () => {
+    const lines = linesOf(bandOf(page('overview', { hold: true }).html))
+    expect(lines[0]).toBe('hold')
+    expect(lines).not.toContain('block')
+    expect(textOf(bandOf(page('overview', { hold: true }).html))).toContain('Put on hold…')
+    expect(textOf(bandOf(page('overview', { hold: true, locale: 'it' }).html))).toContain('Metti in blocco…')
+    const without = linesOf(bandOf(page('overview').html))
+    expect(without).not.toContain('hold') // no onPutOnHold: the reader may not (hidden, never held for a right)
+    expect(without).not.toContain('block')
+  })
+
+  it('hidden while a hold is in force (the design draws no window then: rec.js:476 `custHeld(id)`); the band says On hold', () => {
+    const { html } = page('band-on-hold', { hold: true })
+    expect(linesOf(bandOf(html))).not.toContain('hold')
+    expect(textOf(bandOf(html))).toContain('On hold')
+    expect(linesOf(bandOf(page('overview', { hold: true, onHold: null }).html))).toContain('hold') // not read yet: the line stays (the server refuses a twin in words)
+  })
+
+  it('a customer ALREADY blocked keeps Unblock and its held Archive — a way out, never a way in; an archived one\'s hold line is held in words', () => {
+    const blocked = linesOf(bandOf(page('blocked', { hold: true }).html))
+    expect(blocked).toContain('unblock')
+    expect(blocked).toContain('archive-held')
+    expect(blocked).not.toContain('block')
+    const archived = bandOf(page('archived', { hold: true }).html)
+    expect(archived).toContain('data-line="hold" data-held="true"')
+  })
+
+  it('the view passes no Block to the shared band and its ONE hold line; the container hands onPutOnHold only while mayPlace', () => {
+    expect(VIEW).toContain("const { band: shared } = usePartyBand(model, party, actions, { primary, viesInMore: true, block: false, ...(holdLine ? { hold: holdLine } : {}), more: customerMore(model, party, t, onAddTask, onImport /* F-CP-104 */) })")
+    expect(VIEW).toContain("const holdLine: MenuItemDef | null = onPutOnHold && onHold !== true ? { id: 'hold', label: t('customers.band.putOnHold'), onSelect: onPutOnHold, disabled: archived, description: archived ? t('held.archived') : undefined } : null")
+    const shared = readFileSync(new URL('../../../parties/_shared/view/PartyRecordView.tsx', import.meta.url), 'utf8')
+    expect(shared).toContain("...(options.hold ? [options.hold] : []), // owr-s2-20: the customer's ONE hold")
+    expect(shared).toContain("...(party.status === 'ACTIVE' && options.block !== false ? [{ id: 'block'")
+    const container = readFileSync(new URL('./CustomerRecord.tsx', import.meta.url), 'utf8')
+    expect(container).toContain('{...(hold.mayPlace ? { onPutOnHold: hold.place } : {}) /* owr-s2-20 */}')
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].parties!['customers.band.putOnHold'], locale).toBeTruthy()
+    expect(CATALOGUE.en.parties!['customers.band.putOnHold']).toBe('Put on hold…')
+  })
+})
+// ---- end owr-s2-20

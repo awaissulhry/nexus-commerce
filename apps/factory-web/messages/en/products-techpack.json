@@ -373,7 +373,8 @@
         },
         "customerSends": "The customer sends it",
         "factoryBuys": "The factory buys it",
-        "supplier": "{name}"
+        "supplier": "{name}",
+        "cePart": "{name} · CE part"
       },
       "cols": {
         "one": "One colourway: the colours of the design page.",

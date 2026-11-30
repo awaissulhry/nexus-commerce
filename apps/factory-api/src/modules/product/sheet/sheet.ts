@@ -3,7 +3,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { sheetPaper, type SheetDoor, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
+import { sheetPaper, sheetPicturesOf, type SheetDoor, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { contentWalledFor } from '../../../platform/files/content-wall'
@@ -34,8 +34,9 @@ import type { SheetQuery } from './contract'
  *                                                        the newest RELEASED revision's material and pictures; a picture whose
  *                                                        content names another customer never prints (platform/files/content-wall).
  *
- * The pictures: the style's StyleImage of view FRONT and BACK — the revision's own first, then one of no revision; the main one,
- * then the first in its order. Their bytes as the tech pack reads them (techpack/documents pictureBytes: AVAILABLE JPEG or PNG
+ * The pictures: the style's StyleImage — the revision's own first, then one of no revision — picked by the domain's ONE rule
+ * (sheetPicturesOf: the FRONT / BACK views, else the main picture and the next one; owr-s4-14b, look SP-4). Their bytes as the tech
+ * pack reads them (techpack/documents pictureBytes: AVAILABLE JPEG or PNG
  * within the limits, its sha256 checked); none, or a picture the PDF cannot embed: the tile says "No picture" (the reason is not
  * printed). For the portal the store is read as the tenant's system after the reach check (the partner role holds no store
  * account). Answer: the PDF and its file name "<Name>-product-sheet.pdf".
@@ -57,21 +58,26 @@ export interface SheetRead {
   readonly back: string | null
 }
 
-/** The FRONT and BACK pictures of a style for a revision: the revision's own first, then one of no revision; main first. */
+/**
+ * The front and back pictures of a style for a revision. owr-s4-14b (look SP-4: the PDF drew "No picture" in both tiles while the page's
+ * Design card showed the front picture — it took only pictures marked FRONT / BACK, and a picture of no view, as the seed's and most
+ * uploads, never printed): the domain's ONE rule (product/sheet/paper sheetPicturesOf), the one the page's preview follows — the FRONT
+ * view, else the main picture, else the first; the BACK view, else the next picture of no view. The revision's own pictures first, then
+ * the ones of no revision, each in the gallery's order (its place, then the oldest).
+ */
 async function pictureFilesOf(db: Reader, styleId: string, revisionId: string | null): Promise<{ front: string | null; back: string | null }> {
   const rows = await db.styleImage.findMany({
-    where: { styleId, view: { in: ['FRONT', 'BACK'] }, OR: [{ revisionId: null }, ...(revisionId === null ? [] : [{ revisionId }])] },
+    where: { styleId, OR: [{ revisionId: null }, ...(revisionId === null ? [] : [{ revisionId }])] },
     select: { fileId: true, view: true, revisionId: true, isMain: true, seq: true, createdAt: true, id: true },
   })
-  const pick = (view: 'FRONT' | 'BACK'): string | null =>
-    rows
-      .filter((row) => row.view === view)
-      .sort((a, b) => Number(b.revisionId !== null) - Number(a.revisionId !== null) || Number(b.isMain) - Number(a.isMain) || a.seq - b.seq || a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))[0]?.fileId ?? null
-  return { front: pick('FRONT'), back: pick('BACK') }
+  const ordered = [...rows].sort((a, b) => Number(b.revisionId !== null) - Number(a.revisionId !== null) || a.seq - b.seq || a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
+  const { front, back } = sheetPicturesOf(ordered)
+  return { front: front?.fileId ?? null, back: back?.fileId ?? null }
 }
 
-/** The leathers' names (the main one first), else the main line's material, of a revision. */
-async function materialsOf(db: Reader, styleId: string, revisionId: string | null): Promise<string[]> {
+/** The leathers' names (the main one first), else the main line's material, of a revision. owr-s4-14b (item 10): the portal Sizes
+ *  read sends the same names for the product page's MATERIALS fact (ONE rule for the sheet and the page). */
+export async function materialsOf(db: Reader, styleId: string, revisionId: string | null): Promise<string[]> {
   if (revisionId === null) return []
   const { leathers } = await leathersOf(db, styleId, revisionId)
   if (leathers.length > 0) return leathers.map((leather) => leather.name)

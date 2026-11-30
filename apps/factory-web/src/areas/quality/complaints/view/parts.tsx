@@ -10,6 +10,7 @@ import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { QualityMessages } from '../../_shared/parts'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import type { ComplaintCategory, ComplaintSeverity, ComplaintStatus, SafetyAlert } from '../api'
 import { alertGarment, answerDueWords, CATEGORY_TONE, dayAt, recordHref, SEVERITY_TONE, STATUS_TONE, type Translate, type Words } from '../model'
 import '../complaints.css'
@@ -34,16 +35,28 @@ export function useWords(): Translate {
 
 export const say = (t: Translate, words: Words | null | undefined): string => (words ? t(words.key, words.params) : '')
 
-export function StatusPill({ status }: { status: ComplaintStatus }) {
+// owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
+export function StatusPill({ status, flag = false }: { status: ComplaintStatus; flag?: boolean }) {
   const t = useWords()
-  return <Pill tone={STATUS_TONE[status]}>{t(`status.${status}`)}</Pill>
+  return (
+    <Pill tone={STATUS_TONE[status]} className={flag ? chipClassOf(STATUS_TONE[status]) : undefined}>
+      {t(`status.${status}`)}
+    </Pill>
+  )
 }
 
-export function CategoryTag({ category }: { category: ComplaintCategory | null }) {
+export function CategoryTag({ category, flag = false }: { category: ComplaintCategory | null; flag?: boolean }) {
   const t = useWords()
-  if (!category) return <span className="fw-q-hint">{t('category.none')}</span>
+  if (!category)
+    return flag ? (
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {t('category.none')}
+      </Tag>
+    ) : (
+      <span className="fw-q-hint">{t('category.none')}</span>
+    )
   return (
-    <Tag tone={CATEGORY_TONE[category]}>
+    <Tag tone={CATEGORY_TONE[category]} className={flag ? chipClassOf(CATEGORY_TONE[category]) : undefined}>
       {category === 'SAFETY' && <ShieldAlert size={11} aria-hidden />} {t(`category.${category}`)}
     </Tag>
   )

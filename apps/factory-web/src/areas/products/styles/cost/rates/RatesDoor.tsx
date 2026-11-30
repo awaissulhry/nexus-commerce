@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
+import { useToast } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import type { ApiClient } from '../../../../../lib/api/client'
 import type { DepartmentAnswer } from '../../../../../lib/department/model'
@@ -15,7 +16,7 @@ import { deptLooksOf } from '../../routing/route/model'
 import { useOfficeReach } from '../../routing/route/office'
 import { problemKeyOf, refusalOf, type Words } from '../now/model'
 import { createRate, readRates, readSettings, saveSettings, updateRate, type CostingSettings, type RateRow } from './api'
-import { deptRatesOf, draftOf, draftProblems, effToday, leatherPercentsOf, mayChangeRates, rateInUse, ratesHeldOf, writesOf, type RatesDraft } from './model'
+import { deptRatesOf, draftOf, draftProblems, effToday, leatherPercentsOf, mayChangeRates, rateInUse, ratesHeldOf, ratesPressOf, writesOf, type RatesDraft } from './model'
 import { RatesWindow, type RatesWindowModel } from './view/RatesWindow'
 
 /**
@@ -51,6 +52,7 @@ type Loaded = { status: 'reading' } | { status: 'failed'; problem: string } | { 
 function Door({ api, change, companyId, onSaved, reference }: { api: ApiClient; change: boolean; companyId: string | null; onSaved?: () => void; reference: string | null }): ReactElement {
   const t = useT('products-cost')
   const locale = useLocale()
+  const { toast } = useToast()
   const [open, setOpen] = useState(false)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'reading' })
   const [draft, setDraft] = useState<RatesDraft>({ cpm: {}, eff: '', overhead: '', oneKeeper: false, reason: '' })
@@ -102,6 +104,15 @@ function Door({ api, change, companyId, onSaved, reference }: { api: ApiClient; 
 
   const save = async () => {
     if (!settings || ratesHeldOf(problems, writes, busy)) return
+    // owr-s4-14c (SP-13; prototype js/cost.js:131-133): a wrong field says why and saves nothing; nothing changed closes the window.
+    const press = ratesPressOf(problems, writes)
+    if (press.kind === 'refused') return setSaveProblem(press.words)
+    if (press.kind === 'same') {
+      setOpen(false)
+      setSaveProblem(null)
+      toast(t('rates.noChange'))
+      return
+    }
     setBusy(true)
     setSaveProblem(null)
     try {

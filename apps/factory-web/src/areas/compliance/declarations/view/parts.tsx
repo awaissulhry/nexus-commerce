@@ -16,6 +16,7 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { ApiProblem, DocStatus, Source } from '../api'
 import { CELL_TONE, indicatorKind, LAW, languageName, problemCodeKey, sourceHref, sourceKey, STATUS_TONE, BLOCKING } from '../model'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import '../declarations.css'
 
 /**
@@ -49,10 +50,11 @@ export function useLanguage(): (tag: string) => string {
   return useMemo(() => (tag) => languageName(tag, locale), [locale])
 }
 
-export function StatusPill({ status }: { status: DocStatus }) {
+// owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
+export function StatusPill({ status, flag = false }: { status: DocStatus; flag?: boolean }) {
   const t = useWords()
   return (
-    <Pill tone={STATUS_TONE[status]} dot>
+    <Pill tone={STATUS_TONE[status]} dot className={flag ? chipClassOf(STATUS_TONE[status]) : undefined}>
       {t(`status.${status}`)}
     </Pill>
   )

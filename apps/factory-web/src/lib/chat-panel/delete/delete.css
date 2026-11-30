@@ -1,32 +1,42 @@
-/* owr-s1-5 step 5.4 — the delete windows' card and the polite status that says it was done (DS tokens only, logical properties). */
+/* owr-s1-5 step 5.4 — the delete windows' card and the polite status that says it was done (DS tokens only, logical properties).
+   owr-s1-10 (look r28, r32): the card is the design's `.bcard` (prototype v2.css:172-175): white, a subtle line, the 4 px grey bar on
+   its start side (border-strong: the card names no tone), radius 10, padding 12, the face and the words 12 px apart; the name 600 with
+   2 px above it, the words .9 em in the second text colour; the muted line 14 px under it (the window body's gap, v2.css:851). */
 .fw-cp-delcard {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 12px;
   border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface-raised);
+  border-inline-start: 4px solid var(--nds-border-strong);
+  border-radius: 10px;
+  background: var(--nds-surface);
 }
 
 .fw-cp-delcard-text {
   display: grid;
-  gap: 2px;
   min-inline-size: 0;
 }
 
 .fw-cp-delcard-who {
-  font-weight: 700;
+  margin-block-start: 2px;
+  font-weight: 600;
 }
 
 .fw-cp-delcard-words {
   color: var(--nds-text-2);
+  font-size: 0.9em;
   overflow-wrap: anywhere;
 }
 
 .fw-cp-delline {
   margin: 10px 0 0;
   color: var(--nds-text-2);
+}
+
+.fw-cp-delcard + .fw-cp-delline {
+  margin-block-start: 14px;
 }
 
 .fw-cp-oldtext {

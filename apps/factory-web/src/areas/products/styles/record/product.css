@@ -4,6 +4,19 @@
  * containers), never the screen; DS tokens only (no raw colour), so light and dark follow the theme.
  */
 .fw-pd-bandpic { display: block; width: 28px; height: 28px; border-radius: var(--nds-radius-sm); border: 1px solid var(--nds-border-subtle); object-fit: cover; background: var(--nds-surface-sunken); }
+/* owr-s4-14b (look SP-3; design prod.js:64 `bandpic` — always a tile): a product with no picture yet keeps the same tile, empty. */
+.fw-pd-bandpic.is-empty { flex: none; }
+/* owr-s4-14b (look SP-3; design base.css:118 `.band h1{font-weight:700}`): "CODE · name" — the name after the code bold too, in the
+   title's own colour. */
+.fw-st-title .fw-st-title-name { font-weight: inherit; color: inherit; }
+/* owr-s4-14b (look SP-3; design prod.js:64 `flag t-yellow`, v2.css:12 `.t-yellow` --t-rule, v2.css:78 `.flag{border:1px solid var(--t-rule)}`):
+   the band's "n things before release" chip is bordered in its yellow. */
+.nds-tag.warning.fw-pd-things { background: var(--nds-grid-tone-yellow-bg); color: var(--nds-grid-tone-yellow-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-yellow-rule); }
+/* owr-s4-14b (look C3; design prod.js:69 the Versions tab's tone 'yellow', v2.css:115 `.tab .n{background:var(--t-bg);color:var(--t-fg);
+   font-weight:700;min-width:20px;text-align:center}`, base.css:181 `font-size:11px;border-radius:999px;padding:0 6px`): open asks are a
+   yellow count on the tab, its hint "A change is asked". */
+.fw-pd-tabwith { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.fw-pd-tabmark { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; padding: 0 6px; border-radius: var(--nds-radius-full); background: var(--nds-grid-tone-yellow-bg); color: var(--nds-grid-tone-yellow-fg); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.6; }
 .fw-pd-pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-12); min-width: 0; }
 @container sec (max-width: 420px) {
   .fw-pd-pics { grid-template-columns: minmax(0, 1fr); }
@@ -12,8 +25,19 @@
 .fw-pd-pic img { width: 100%; max-height: 360px; object-fit: contain; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-sm); background: var(--nds-surface); }
 .fw-pd-pic figcaption { font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); text-align: center; }
 .fw-pd-sizes { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
+/* owr-s4-14b (look C4; design prod.js:77 a chip per size, v2.css:854 `.mfield .pchip{height:34px;padding:0 13px;border-radius:17px}`,
+   :696 `.pchip` 12.5 px 600, :697 pressed = primary-soft fill + primary border): each size of the product a round chip, pressed; the
+   base one says "L · base". */
 .fw-pd-size { display: inline-flex; align-items: center; padding: var(--nds-space-2) var(--nds-space-8); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-sm); font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; }
 .fw-pd-size.is-base { border-color: var(--nds-primary); font-weight: var(--nds-font-weight-semibold); }
+.fw-pd-ov .fw-pd-size { height: 34px; padding: 0 13px; border-color: var(--nds-primary); border-radius: 17px; background: var(--nds-primary-soft); color: var(--nds-text); font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); }
+/* owr-s4-14b (look C4; design prod.js:84 one `reqrow` per thing, v2.css:884 `.reqrow{display:flex;align-items:center;gap:10px;padding:8px
+   10px;border-radius:10px;background:var(--nds-surface-raised);border:1px solid var(--nds-border-subtle)}`, the icon 15 px in text-2):
+   Before release, one warning row per thing. */
+.fw-pd-reqs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.fw-pd-req { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-10); border-radius: 10px; background: var(--nds-surface-raised); border: 1px solid var(--nds-border-subtle); min-width: 0; }
+.fw-pd-req > svg { flex: none; color: var(--nds-text-2); }
+.fw-pd-req-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 
 /* ---- owb-pd-lm2 (look match A3 + A4, prototype prodBand / prodBody) ---- */
 /* owr-s4-6 (W12): "Made for …" is the design band's own `ref` (record-frame.css .fw-rcf-dref); no rule of its own here. */

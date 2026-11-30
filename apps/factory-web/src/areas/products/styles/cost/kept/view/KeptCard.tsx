@@ -1,9 +1,11 @@
 'use client'
 
-import { Card } from '@nexus/ui/components'
+import { History } from 'lucide-react'
 import { Skeleton, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
+import { Section } from '../../../../../../lib/record-sections/Kit'
 import type { Words } from '../../now/model'
+import { rich } from '../../now/view/rich'
 import type { KeptRow, RoughRow } from '../model'
 import '../../now/cost.css'
 
@@ -13,6 +15,9 @@ import '../../now/cost.css'
  * Materials · Work + overhead · Other · Total · Why. A version sent for approval says it waits. On a narrow room each row is a small
  * card (the cost table's container query). The versions' own work (approve, compare, a new version, a draft's lines) stays under
  * "More". Draws its model; fetches nothing.
+ * owr-s4-14c (look round 2 SP-16; prototype js/cost.js:86-87 `sec({ title:'Standard cost, kept', icon:'history', tone:'emerald', n, info,
+ * answer })`): the section kit's head — the emerald history tile, the count of kept versions, the ⓘ (what a version is); the answer the
+ * section's first line with its bold words ("version n", "rough standard of a <kind>: € x").
  */
 
 export interface KeptCardModel {
@@ -31,7 +36,15 @@ export function KeptCard({ model }: { model: KeptCardModel }) {
   const t = useT('products-cost')
   const cell = (amount: string | null) => (amount === null ? '—' : model.money(amount))
   return (
-    <Card header={t('kept.title')} headingLevel={2} description={model.state === 'ready' ? t(model.answer.key, model.answer.params) : undefined}>
+    <Section
+      id="ct-kept"
+      icon={<History />}
+      tone="emerald"
+      title={t('kept.title')}
+      count={model.state === 'ready' ? model.rows.length || null : null}
+      info={<p>{t('kept.info')}</p>}
+      answer={model.state === 'ready' ? rich(t(model.answer.key, model.answer.params)) : undefined}
+    >
       {model.state === 'reading' && <Skeleton height={96} />}
       {model.state === 'failed' && <p className="fw-ct-hint">{t('kept.failed')}</p>}
       {model.state === 'ready' && (
@@ -122,6 +135,6 @@ export function KeptCard({ model }: { model: KeptCardModel }) {
           ))}
         </div>
       )}
-    </Card>
+    </Section>
   )
 }

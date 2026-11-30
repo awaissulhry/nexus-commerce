@@ -4,11 +4,14 @@ import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, ArrowRight, ChevronRight, Droplet, FileText, History, Image as ImageIcon, Info, Layers, ListChecks, Package, Pencil, Route, Ruler, Shield, Tag as TagIcon } from 'lucide-react'
 import { Banner, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, FilterChip, Tag } from '@nexus/ui/primitives'
+import { Button, FilterChip } from '@nexus/ui/primitives'
 import type { TechPackSection } from '@nexus/factory-domain/product/techpack/rules'
+import { departmentByName, type Department } from '../../../../../lib/department/model'
+import { DeptFlag } from '../../../../../lib/department/view/DeptFlag'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { Quiet, Section, useUnitWords, type SectionTone } from '../../../../../lib/record-sections/Kit'
+import { Quiet, Section, type SectionTone } from '../../../../../lib/record-sections/Kit'
+import { isCeLine } from '../../bom/materials-model'
 import { pictureSrc } from '../../record/gallery/gallery-model'
 import { PinStage } from '../../record/gallery/view/PinStage'
 import type { TechPackView } from '../api'
@@ -63,6 +66,31 @@ export function useGapWords(): (words: Words) => string {
     }
     return t(words.key, words.params)
   }
+}
+
+/**
+ * owr-s4-14c (look round 2 TP-1 c; prototype techpack.js:94 `${qWord(r.q)} ${r.u}`) — a unit in the words the Materials tab says ("ft²",
+ * "m²", "pcs": the `products` catalogue's `uom.*`), ONE formatter for both; a unit the catalogue does not know: its code in small letters.
+ */
+export function useProductUnit(): (uom: string | null | undefined) => string {
+  const tp = useT('products')
+  return (uom) => {
+    if (!uom) return ''
+    const key = `uom.${uom.toUpperCase()}`
+    const words = tp(key)
+    return words === key ? uom.toLowerCase() : words
+  }
+}
+
+/**
+ * owr-s4-14c (look round 2 TP-1 a, TP-4; prototype techpack.js:106 `{ t:deptWord(d), tone, icon }`, :136 `techCell` → `<span class="flag
+ * t-<tone>">{icon}{short name}</span>`) — a step's department as the design's flag: the factory's department the copy names (by its name,
+ * in the page's language) with its tone, icon and SHORT name ("Quality", never "Quality check"); a name no department has ("Outside"):
+ * a slate flag with that name.
+ */
+function StepDept({ name, departments }: { name: string; departments: readonly Department[] }) {
+  const dept = departmentByName(departments, name) ?? ({ no: 0, tone: 'slate', icon: '', name, shortName: name } satisfies Department)
+  return <DeptFlag dept={dept} />
 }
 
 /** The 11 parts of the copy in the design's order (prototype techPartCard), each a section of the kit. */
@@ -141,7 +169,7 @@ function PartBody({ part, copy, model }: { part: PartFacts; copy: TechPackView; 
     case 'SIZE_SPEC':
       return <Sizes copy={copy} model={model} />
     case 'CONSTRUCTION':
-      return <HowMade copy={copy} />
+      return <HowMade copy={copy} model={model} />
     case 'PROTECTION':
       return <Protection copy={copy} model={model} />
     case 'LABELS':
@@ -166,8 +194,10 @@ function Cover({ copy, model }: { copy: TechPackView; model: TechPackTabModel })
   const sizes = isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length === 0 ? t('techpack.face.cover.notChosen') : style.sizes.length === 1 ? style.sizes[0]! : t('techpack.face.cover.sizesRange', { from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]! })
   const leathers = leathersOf(copy)
   const material = leathers.length > 0 ? leathers.join(t('techpack.face.cover.or')) : isProtective(style) ? t('techpack.face.cover.notChosen') : (bomLines(copy)[0]?.material.name ?? t('techpack.face.cover.notChosen'))
+  // owr-s4-14c (TP-1 d; prototype techpack.js:80 `['Name', p.name]`): the product's name — the band's, for every reader — never the
+  // copy's text name of a language (the style texts' "name", the customer's name of it).
   const items = [
-    { label: t('techpack.face.cover.name'), value: copy.style.name },
+    { label: t('techpack.face.cover.name'), value: model.styleName },
     ...(copy.style.code ? [{ label: t('techpack.face.cover.code'), value: copy.style.code }] : []),
     { label: t('techpack.face.cover.type'), value: copy.style.productTypeName ?? tp(`productType.${copy.style.productType}`) },
     { label: t('techpack.face.cover.revision'), value: copy.revision.status === 'DRAFT' ? t('techpack.face.cover.revisionDraft', { revision: copy.revision.revision }) : String(copy.revision.revision) },
@@ -179,7 +209,7 @@ function Cover({ copy, model }: { copy: TechPackView; model: TechPackTabModel })
   ]
   return (
     <div className="fw-tf-cover">
-      <span className="fw-tf-cpic">{src ? <img src={src} alt={t('techpack.face.cover.picture', { name: copy.style.name })} /> : null}</span>
+      <span className="fw-tf-cpic">{src ? <img src={src} alt={t('techpack.face.cover.picture', { name: model.styleName })} /> : null}</span>
       <KeyValue className="fw-tf-kv" items={items} />
     </div>
   )
@@ -269,7 +299,7 @@ function Logos({ copy }: { copy: TechPackView }) {
           placeWords(row.place) ?? t('techpack.face.logos.noPlace'),
           row.widthMm !== null && row.heightMm !== null ? t('techpack.face.logos.sizeValue', { w: row.widthMm, h: row.heightMm }) : t('techpack.face.logos.noSize'),
           t(`techpack.face.logos.method.${row.method}`),
-          row.colourRef?.trim() || '—',
+          <span key="c" className="fw-tf-w">{row.colourRef?.trim() || '—'}</span>,
         ],
       }))}
     />
@@ -280,7 +310,7 @@ function Logos({ copy }: { copy: TechPackView }) {
 
 function Materials({ copy }: { copy: TechPackView }) {
   const t = useT(NS)
-  const unit = useUnitWords()
+  const unit = useProductUnit()
   const lines = bomLines(copy)
   if (lines.length === 0) return null
   const factory = copy.audience === 'INTERNAL'
@@ -299,7 +329,9 @@ function Materials({ copy }: { copy: TechPackView }) {
         const who = whoBringsWords(line)
         return {
           id: line.id,
-          cells: [<b key="m">{line.material.name}</b>, line.placement ?? part(line.section), `${line.qty} ${unit(line.uom)}`.trim(), ...(factory ? [t(who.key, who.params)] : [])],
+          // owr-s4-14c (TP-1 c; techpack.js:94 `${r.ce ? ' · CE part' : ''}`): "· CE part" after a material the CE certificate rests on (the
+          // Materials tab's own rule, bom/materials-model isCeLine).
+          cells: [<b key="m">{isCeLine({ item: line.material }, line.section) ? t('techpack.face.mats.cePart', { name: line.material.name }) : line.material.name}</b>, line.placement ?? part(line.section), `${line.qty} ${unit(line.uom)}`.trim(), ...(factory ? [<span key="w" className="fw-tf-w">{t(who.key, who.params)}</span>] : [])],
         }
       })}
     />
@@ -367,7 +399,7 @@ function Sizes({ copy, model }: { copy: TechPackView; model: TechPackTabModel })
         stackOnPhone
         columns={[t('techpack.face.sizes.col.point'), t('techpack.face.sizes.col.howTo'), t('techpack.face.sizes.col.tolerance')]}
         align={['left', 'left', 'right']}
-        rows={spec.points.map((point) => ({ id: point.code, cells: [<b key="p">{point.name}</b>, point.howTo ?? '—', toleranceUnit(toleranceText(point.values.find((value) => value !== null)), point.unit)] }))}
+        rows={spec.points.map((point) => ({ id: point.code, cells: [<b key="p">{point.name}</b>, <span key="h" className="fw-tf-w">{point.howTo ?? '—'}</span>, toleranceUnit(toleranceText(point.values.find((value) => value !== null)), point.unit)] }))}
       />
     )
   }
@@ -392,17 +424,19 @@ const toleranceUnit = (text: string, unit: string): string => (text === '—' ? 
 
 // ---- 7 How it is made -------------------------------------------------------------------------------------------------------------
 
-function HowMade({ copy }: { copy: TechPackView }) {
+function HowMade({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
   const t = useT(NS)
+  const departments = model.departments ?? []
   const steps = copy.construction?.steps ?? []
   if (steps.length === 0) return null
+  // owr-s4-14c (TP-4; techpack.js:151): the customer's copy — the step names as the departments' toned flags, an arrow between.
   if (copy.audience === 'BRAND')
     return (
       <div className="fw-tf-steps">
         {steps.map((step, index) => (
           <span key={step.seq} className="fw-tf-step">
             {index > 0 ? <ArrowRight size={13} aria-hidden /> : null}
-            <Tag tone="neutral">{step.department ?? step.name}</Tag>
+            <StepDept name={step.department ?? step.name} departments={departments} />
           </span>
         ))}
       </div>
@@ -418,7 +452,8 @@ function HowMade({ copy }: { copy: TechPackView }) {
           align={['left', 'left', 'left', 'right']}
           rows={steps.map((step, index) => ({
             id: String(step.seq),
-            cells: [<b key="s" className="fw-tf-nowrap">{t('techpack.face.route.stepN', { n: index + 1 })}</b>, step.department ? <Tag key="d" tone="neutral">{step.department}</Tag> : '—', step.name, ...(minutes !== null ? [step.standardMinutes ?? '—'] : [])],
+            // owr-s4-14c (TP-1 a; techpack.js:107): the Department column is the department's toned flag (icon + short name), never a grey pill.
+            cells: [<b key="s" className="fw-tf-nowrap">{t('techpack.face.route.stepN', { n: index + 1 })}</b>, step.department ? <StepDept key="d" name={step.department} departments={departments} /> : '—', <span key="w" className="fw-tf-w">{step.name}</span>, ...(minutes !== null ? [step.standardMinutes ?? '—'] : [])],
           }))}
         />
       </div>
@@ -461,7 +496,7 @@ function Protection({ copy, model }: { copy: TechPackView; model: TechPackTabMod
             stackOnPhone
             columns={[t('techpack.face.prot.col.zone'), t('techpack.face.prot.col.where'), t('techpack.face.prot.col.needs')]}
             align={['left', 'left', 'left']}
-            rows={proposal.map(([zone, where, needs]) => ({ id: zone, cells: [<b key="z">{t(zone)}</b>, t(where), t(needs)] }))}
+            rows={proposal.map(([zone, where, needs]) => ({ id: zone, cells: [<b key="z">{t(zone)}</b>, <span key="w" className="fw-tf-w">{t(where)}</span>, <span key="n" className="fw-tf-w">{t(needs)}</span>] }))}
           />
           <p className="fw-tf-note">
             <Info size={14} aria-hidden /> {t('techpack.face.prot.proposal')}
@@ -476,22 +511,25 @@ function Protection({ copy, model }: { copy: TechPackView; model: TechPackTabMod
 
 function Labels({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
   const t = useT(NS)
-  const unit = useUnitWords()
+  const unit = useProductUnit()
   const style = model.style
   const leathers = leathersOf(copy)
   const material = leathers.length ? leathers.join(t('techpack.face.cover.or')) : null
   const packing = (copy.labels?.lines ?? bomLines(copy)).filter((line) => line.section === 'PACKAGING')
   const steps = copy.construction?.steps ?? []
   const last = steps[steps.length - 1]
-  const maker = copy.labels?.template?.maker ?? null
+  const lastDept = last?.department ? departmentByName(model.departments ?? [], last.department) : null
   const items = [
     { label: t('techpack.face.labels.size'), value: isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length ? t('techpack.face.labels.oneOf', { sizes: style.sizes.join(', ') }) : t('techpack.face.cover.notChosen') },
     { label: t('techpack.face.labels.care'), value: material ? t('techpack.face.labels.careValue', { material }) : t('techpack.face.labels.careNone') },
     ...(isProtective(style)
-      ? [{ label: t('techpack.face.labels.ce'), value: style.ppeClass ? [style.ppeStandard, t('techpack.face.labels.ceClass', { class: style.ppeClass }), maker, copy.style.name].filter(Boolean).join(' · ') : t('techpack.face.labels.ceWaits') }]
+      ? // owr-s4-14c (TP-1 b; techpack.js:119 "EN 17092 · class AA · Seed Factory A · <name>"): the factory that makes it (maker.ts, as
+        // Compliance's "Made by") and the product's name — never the label template's legal maker (the customer on a private label).
+        [{ label: t('techpack.face.labels.ce'), value: style.ppeClass ? [style.ppeStandard, t('techpack.face.labels.ceClass', { class: style.ppeClass }), model.factoryName ?? null, model.styleName].filter(Boolean).join(' · ') : t('techpack.face.labels.ceWaits') }]
       : []),
     { label: t('techpack.face.labels.packing'), value: packing.length ? packing.map((line) => `${line.material.name} · ${line.qty} ${unit(line.uom)}`.trim()).join('; ') : t('techpack.face.labels.noPacking') },
-    ...(last ? [{ label: t('techpack.face.labels.lastStep'), value: last.department ?? last.name }] : []),
+    // owr-s4-14c (techpack.js:119 `deptWord(...)`): the last step's department by its SHORT name
+    ...(last ? [{ label: t('techpack.face.labels.lastStep'), value: lastDept?.shortName ?? last.department ?? last.name }] : []),
   ]
   return <KeyValue className="fw-tf-kv" items={items} />
 }

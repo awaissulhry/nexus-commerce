@@ -311,6 +311,7 @@
       "lines_other": "{count} material lines",
       "customer_one": "{count} line from the customer",
       "customer_other": "{count} lines from the customer",
+      "noLeather": "the leather is not chosen yet",
       "waitLead": "longest wait",
       "costLead": "materials",
       "costTail": "a piece"
@@ -427,8 +428,14 @@
     },
     "open": {
       "title": "Open orders need",
-      "answer": "{pieces} pieces in {orders} open orders.",
+      "pieces_one": "{count} piece",
+      "pieces_other": "{count} pieces",
+      "inOrders_one": "in {count} open order.",
+      "inOrders_other": "in {count} open orders.",
+      "inOrdersOwn_one": "in {count} open order of yours.",
+      "inOrdersOwn_other": "in {count} open orders of yours.",
       "none": "No open order has this product.",
+      "noneOwn": "No open order of yours has this product.",
       "info": "The open pieces of the open orders with this product, all counted at the base size: the sizes of each order are not split here."
     },
     "refusal": {

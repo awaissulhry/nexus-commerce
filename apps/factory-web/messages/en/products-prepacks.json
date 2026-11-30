@@ -112,7 +112,6 @@
     "title": "Protectors",
     "failed": "Couldn't load the protector placement",
     "rule": "Each pocket takes one protector per size. The list is checked against the revision's BOM and the certificates; what does not agree is said here, it never blocks.",
-    "add": "Add placement",
     "inBom": "in the BOM",
     "level": "Level {level}",
     "offline": "Offline: {count} change(s) wait on this page and go when the connection is back.",

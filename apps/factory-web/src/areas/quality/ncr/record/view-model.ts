@@ -433,7 +433,6 @@ export interface NcrRecordModel {
   readonly timeZone: string
   readonly now: string
   readonly live: LiveState
-  readonly asOf: string | null
   /** Office people by name (owners, deciders, approvers); null while read or when the role cannot list them. */
   readonly people: readonly Person[] | null
   /** The NCR's site, when the sites are read. */

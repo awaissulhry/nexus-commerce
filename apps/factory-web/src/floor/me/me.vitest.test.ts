@@ -6,10 +6,11 @@ import { I18nProvider } from '../../lib/i18n/provider'
 import en from '../../../messages/en/floor-help2.json'
 import { PROFILE_PATH, SUGGESTION_KIND, profileSchema } from './api'
 import { readFileSync } from 'node:fs'
-import { mayQueueSuggestion, meJobsOf, NEW_SUGGESTION, netStripShown, roleOf, savedHere, suggestionHeld, suggestionPayload } from './model'
+import { mayQueueSuggestion, meJobsOf, NEW_SUGGESTION, roleOf, suggestionHeld, suggestionPayload } from './model'
 import { myRecordOf } from './record'
 import { DEFAULT_SETTINGS, floorSettings, readSettings, resetFloorSettings, setFloorSetting, SETTINGS_KEY } from './settings'
 import { MeView, type MeModel } from './view/MeView'
+import type { Department } from '../../lib/department/model'
 
 const word = (path: string): string => path.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown>)[key], en) as string
 
@@ -63,14 +64,6 @@ describe('owb-fl8 — the Me page', () => {
     expect(myRecordOf([item('w1', 'waiting', '2026-11-30T08:00:00Z')], null)).toEqual([])
   })
 
-  it('counts this person\'s actions saved on this phone, and shows the strip only offline or while something waits', () => {
-    const item = (workerId: string, state: string, final = false) => ({ workerId, state, refusal: state === 'refused' ? { id: null, code: 'X', message: 'm', fix: 'f', final } : null }) as never
-    expect(savedHere([item('w1', 'waiting'), item('w1', 'recorded'), item('w2', 'waiting'), item('w1', 'refused'), item('w1', 'refused', true)], 'w1')).toBe(2)
-    expect(savedHere([item('w1', 'waiting')], null)).toBe(0)
-    expect(netStripShown(true, 0)).toBe(false)
-    expect(netStripShown(true, 2)).toBe(true)
-    expect(netStripShown(false, 0)).toBe(true)
-  })
 })
 
 describe('owb-fl8 — Large words and Sound live on this phone only', () => {
@@ -104,8 +97,6 @@ describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
     department: null,
     languageName: 'English',
     settings: { large: false, sound: true },
-    online: true,
-    waiting: 0,
     record: [],
     // owr-s5-6 (F7): the Line view tile left the phone's Me; a job the Me keeps (Call for help) stands in its place.
     jobs: ['help'],
@@ -141,6 +132,35 @@ describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
     const css = readFileSync(new URL('./me.css', import.meta.url), 'utf8')
     expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));')
     expect(css).not.toContain(':last-child:nth-child(odd)')
+  })
+
+  // owr-s5-16 (look W-84, W-91; P/floor.js floorMe, P/fplus.js:103 fNet, P css v2 `.acts2.c2`, `.fl .tchip`).
+  it('owr-s5-16: Me draws no no-network line of its own (the prototype\'s is ONE line in the foot of every floor page, the frame\'s)', () => {
+    const html = draw(createElement(MeView, { model: { ...model, record: [] }, onAction: () => undefined }))
+    expect(html).not.toContain('No network')
+    expect(html).not.toContain('Saved on this phone')
+    for (const gone of ['waiting_one', 'waiting_other', 'offline_one', 'offline_other']) expect((en.me as Record<string, unknown>)[gone]).toBeUndefined()
+  })
+
+  it('owr-s5-16: on a PC Me runs the whole width (no cap) and keeps two settings a row (no three-a-row auto-fit)', () => {
+    const css = readFileSync(new URL('./me.css', import.meta.url), 'utf8')
+    const page = css.slice(css.indexOf('.fw-me {'), css.indexOf('}', css.indexOf('.fw-me {')))
+    expect(page).not.toContain('max-width')
+    expect(page).not.toContain('margin-inline: auto')
+    expect(css).not.toContain('auto-fit')
+  })
+
+  it('owr-s5-16: the team chip\'s words stand at the chips\' size (14 px, semibold), so they grow with Large words', () => {
+    const css = readFileSync(new URL('./me.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-me .fw-ppic-chip {\n  font-size: 14px;\n  font-weight: var(--nds-font-weight-semibold);\n}')
+  })
+
+  it('owr-s5-16: "I can work in" stays — the prototype draws it too for a person with departments (P/floor.js:99)', () => {
+    const cutting: Department = { no: 2, tone: 'orange', icon: 'scissors', name: 'Cutting', shortName: 'Cutting', id: 'd-2' }
+    const html = draw(createElement(MeView, { model: { ...model, departments: [cutting] }, onAction: () => undefined }))
+    expect(html).toContain(word('me.canWork'))
+    expect(html.indexOf(word('me.canWork'))).toBeLessThan(html.indexOf('My day'))
+    expect(draw(createElement(MeView, { model, onAction: () => undefined }))).not.toContain(word('me.canWork'))
   })
 
 })

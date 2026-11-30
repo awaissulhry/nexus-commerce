@@ -559,6 +559,22 @@
   font-size: var(--nds-font-size-sm);
 }
 
+/* owr-s4-14b (look SP-1 b, d; design prod.js:51-52 `td.lname`, v2.css:888 `table.lt2 td{padding:8px 10px}` — a row of the design is 56 px,
+   and its words wrap at the column's width, never cut with "…"): in the Products list (table and phone cards) the second lines wrap;
+   the cells that wrap (Product, Type, Status, Sizes: AG autoHeight) are at least 56 px high with the design's 8 px above and below, so
+   every row is 56 px and grows only when a name or "Made for <customer>" needs a second line. */
+.fw-stl .fw-st-row-sub {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.fw-stl .ag-cell-wrap-text .fw-st-cell {
+  box-sizing: border-box;
+  min-height: 56px;
+  padding-block: 8px;
+}
+
 .fw-st-right {
   align-items: flex-end;
   text-align: right;

@@ -160,6 +160,11 @@ export const listStylesQuery = input({
   mtmAllowed: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
   /** true: a DRAFT revision is waiting for its release (SCR-040 "Waiting for release"); false: none is. */
   draftRevision: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+  /**
+   * owr-s4-14b (look SP-2; design prod.js:37, :48): only DRAFT products — true: those whose newest draft would release now (its release
+   * gate has no blocker: "Ready for release"); false: the others ("Drafts", with things before release). Disjoint.
+   */
+  ready: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
   /** Exactly this company's styles and the tenant-wide ones. */
   companyId: id().optional(),
   // B-OL-033 (order lines plan, 18 F1): the style search for an order ("Add a style").
