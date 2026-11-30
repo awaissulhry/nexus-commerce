@@ -100,8 +100,9 @@ const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code:
 
 /** Every field of the § 3 sketch (and the fields the web builders added), top level and inside `basket`. */
 const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'changedDesign', 'flags', 'restricted', 'quality', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
-// owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6); owb-fl-lm13: `ownColumns` (look row 4).
-const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns'].sort()
+// owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6); owb-fl-lm13: `ownColumns` (look row 4); owr-s5-6: `restricted`
+// (F5, the head's chip) and `photos` (F4, the "Photos n" chip).
+const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns', 'restricted', 'photos'].sort()
 const PRICE_KEY = /"(price|unitPrice|amount|amountMinor|cost|margin|total)[A-Za-z]*"\s*:/i
 
 beforeAll(async () => {
@@ -251,8 +252,10 @@ describe('POST /floor/session/department and the home', () => {
     const home = await ok('worker', 'GET', '/production/baskets/home')
     expect(home.department).toMatchObject({ number: 4 })
     for (const row of [...home.here, ...home.comingNext]) {
-      // owb-fl-lm8 (look G6): `label`, `pieces`, `worker` and `flags.newDesign`.
-      expect(Object.keys(row).sort()).toEqual(['bundleId', 'code', 'customerCode', 'flags', 'label', 'picture', 'pieces', 'state', 'step', 'worker'])
+      // owb-fl-lm8 (look G6): `label`, `pieces`, `worker` and `flags.newDesign`; owr-s5-6 (F5): `restricted` and `onHold` (the chips).
+      expect(Object.keys(row).sort()).toEqual(['bundleId', 'code', 'customerCode', 'flags', 'label', 'onHold', 'picture', 'pieces', 'restricted', 'state', 'step', 'worker'])
+      expect(typeof row.restricted).toBe('boolean')
+      expect(typeof row.onHold).toBe('boolean')
       expect(Object.keys(row.flags).sort()).toEqual(['first', 'late', 'newDesign', 'problem'])
       expect(JSON.stringify(row)).not.toMatch(/Seed Customer One|Seed Racing/)
     }
