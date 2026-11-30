@@ -2,8 +2,8 @@ import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { NO_TEAM, NO_TEAM_ORDERS, teamNumbers } from '@nexus/factory-domain/production/baskets/board'
-// owr-s5-15: the asks of a basket are the Ask window's five AND the locked basket's one-tap ask (FLOOR_ALL_ASK_CODES).
-import { FLOOR_ALL_ASK_CODES, FLOOR_PROBLEM_CODES } from '@nexus/factory-domain/production/baskets/signals'
+// owr-s5-15: the asks the team leader answers are the Ask window's five AND the locked basket's one-tap ask (FLOOR_ALL_ASK_CODES).
+import { askTo, FLOOR_ALL_ASK_CODES, FLOOR_PROBLEM_CODES, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
@@ -34,7 +34,9 @@ import { voicesOf } from './handover-voice-read'
  *               the office gives the team an order (S3 fills OrderTeam), an honest-empty answer with a sentence
  *   numbers     Working · Waiting · Late · Problem of the TEAM's baskets (factory-domain production/baskets/board teamNumbers;
  *               never one person's count)
- *   forYou      the open problems and asks on the team's baskets and the line's newest handover note
+ *   forYou      the open problems and asks on the team's baskets and the line's newest handover note; owr-s5-14: only the asks the
+ *               team leader answers (askTo TEAM_LEADER), each call's line with its call (code, state, minutes, who asked where the site
+ *               names workers), so the leader answers it on the line
  *   people      "Who has what": the team's people and the basket they hold now (the open stretch at its step) — a name only
  *               where the site names workers (scanSubject WORKER); a site that records stations names nobody and holds none
  *   missing     how many of the team are not signed in on any device now (a number, never who); owb-fl-lm4: the leader's own
@@ -113,7 +115,7 @@ export async function teamHome(caller: CommandCaller) {
     const ask = openAsk ? { kind: openAsk.kind, at: toUtcIso(openAsk.at) } : null
 
     const rows = await db.orderTeam.findMany({ where: { teamId: team.id, endedAt: null }, select: { salesOrderId: true, bundleIds: true } })
-    if (rows.length === 0) return { team: teamLook, empty: NO_TEAM_ORDERS, numbers: zero, ...nothing, ...shown, ask, handover, forYou: handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt, picture: null }] : [] }
+    if (rows.length === 0) return { team: teamLook, empty: NO_TEAM_ORDERS, numbers: zero, ...nothing, ...shown, ask, handover, forYou: handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt, picture: null, call: null }] : [] }
 
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
     const { facts, more } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
@@ -144,15 +146,21 @@ export async function teamHome(caller: CommandCaller) {
       const salesOrderId = bundleId ? (orderOfBasket.get(bundleId) ?? null) : null
       return salesOrderId ? (pictures.get(salesOrderId) ?? null) : null
     }
+    // owr-s5-14 (look/S5.md W-19; P/fsteps.js fAskCards = fasksFor('leader')): the asks the TEAM LEADER answers (askTo by the code); a
+    // designer's ask waits on the Design desk, not here.
+    const leaderAsks = FLOOR_ALL_ASK_CODES.filter((code) => askTo(code) === 'TEAM_LEADER')
     const calls = facts.length === 0
       ? []
       : await db.helpCall.findMany({
-          where: { bundleId: { in: facts.map((fact) => fact.bundleId) }, status: { in: [...OPEN_CALL_STATUSES] }, type: { code: { in: [...FLOOR_PROBLEM_CODES, ...FLOOR_ALL_ASK_CODES] } } },
+          where: { bundleId: { in: facts.map((fact) => fact.bundleId) }, status: { in: [...OPEN_CALL_STATUSES] }, type: { code: { in: [...FLOOR_PROBLEM_CODES, ...leaderAsks] } } },
           orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
           take: 50,
-          select: { id: true, bundleId: true, sentAt: true, type: { select: { code: true } } },
+          select: { id: true, bundleId: true, sentAt: true, status: true, escalatedAt: true, workerId: true, type: { select: { code: true } } },
         })
     const words = await codeWordsOf(db, calls.map((call) => call.type.code))
+    // owr-s5-14 (P/fsteps.js fAskCards `UI.floorWho === 'name'`): who asked, only where the site names workers (the call carries the
+    // worker only then: calls/station.ts namedWorker).
+    const askers = subject === 'WORKER' ? await workerNames(db, calls.flatMap((call) => (call.workerId ? [call.workerId] : []))) : new Map<string, string>()
     const forYou = [
       ...calls.map((call) => ({
         kind: ((FLOOR_ALL_ASK_CODES as readonly string[]).includes(call.type.code) ? 'ASK' : 'PROBLEM') as 'ASK' | 'PROBLEM',
@@ -161,8 +169,18 @@ export async function teamHome(caller: CommandCaller) {
         words: words.get(call.type.code)?.labelEn ?? call.type.code,
         at: toUtcIso(call.sentAt),
         picture: pictureOfBasket(call.bundleId),
+        // owr-s5-14 (W-83, W-19; P/fplus.js fCallCards, P/fsteps.js fAskCards): the line's call — the leader answers it on the line
+        // (On my way · Solved, I take it · Answered: today's call steps), and the phone says the reason in its language.
+        call: {
+          callId: call.id,
+          typeCode: call.type.code,
+          state: call.status,
+          minutes: minutesOpen(call.sentAt, now),
+          escalated: call.escalatedAt !== null,
+          by: call.workerId ? (askers.get(call.workerId) ?? null) : null,
+        },
       })),
-      ...(handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt, picture: null }] : []),
+      ...(handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt, picture: null, call: null }] : []),
     ]
 
     // Who has what: a name and a basket only where the site names workers (the names read above).

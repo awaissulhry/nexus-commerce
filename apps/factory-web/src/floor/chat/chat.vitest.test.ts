@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../lib/api/client'
 import { ApiError } from '../../lib/api/errors'
 import { LOCALES } from '../../lib/i18n/locales'
-import { CATALOGUE, messagesFor, URDU } from '../../lib/i18n/messages'
+import { CATALOGUE, catalogueFor, createTranslator, messagesFor, URDU } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
 import { FLOOR_PAGES } from '../moves'
@@ -16,13 +16,13 @@ import { BasketPageView, type BasketPageViewModel } from '../basket/page/view/Ba
 import { STEPS_READY } from '../basket/steps'
 import { chatRowSchema, listSchema, messageSchema, messagesSchema, pinnedSchema, readOlderMessages, searchResultSchema } from './api'
 import { readAll, sendWaiting } from './FloorChatHost'
-import { BASKET_ID, CASES, designScreen, HIT_PHOTO, ROWS } from './fixtures'
-import { jumpStepOf, JUMP_PAGES } from './model'
+import { BASKET_ID, CASES, designScreen, FOUND_VOICE, HIT_PHOTO, ROWS } from './fixtures'
+import { jumpStepOf, JUMP_PAGES, voiceLengthOf } from './model'
 import { EMPTY_BOOK } from './seen'
 import { chatTabOf, floorChat } from './store'
 import { feedPlaceOf } from './view/Conversation'
 import { SHARED_NAMESPACES } from './view/FloorChatView'
-import { HitThumb } from './view/parts'
+import { HitThumb, HitWords } from './view/parts'
 
 /**
  * owr-s5-3 (written, not run — Owner rule) — the floor Chat page drawn: every design case in it and en (and Urdu) with no key left;
@@ -195,9 +195,10 @@ describe('walls: no person id, no customer name, no price in what the page reads
   })
 
   // Pin moved (owr-s5-8 step 3, to the new truth): a result carries `file` (a photo hit's photo; null for words and voice).
-  it('owr-s5-7\'s search and pinned shapes keep only their fields (exact, every field required; owr-s5-8 `file` too)', () => {
-    const found = searchResultSchema.parse({ key: BASKET_ID, messageId: 'm1', text: 'Hi', face: 'WORKER', name: 'Omar Demo', kind: 'TEXT', at: '2026-11-30T10:00:00.000Z', file: null, customerName: 'Brand Alpha', workerId: 'w-1', price: 9 })
-    expect(Object.keys(found).sort()).toEqual(['at', 'face', 'file', 'key', 'kind', 'messageId', 'name', 'text'])
+  // Pin moved (owr-s5-9 step 3, to the new truth): and `seconds` (a voice hit's length; null for words and photos).
+  it('owr-s5-7\'s search and pinned shapes keep only their fields (exact, every field required; owr-s5-8 `file`, owr-s5-9 `seconds` too)', () => {
+    const found = searchResultSchema.parse({ key: BASKET_ID, messageId: 'm1', text: 'Hi', face: 'WORKER', name: 'Omar Demo', kind: 'TEXT', at: '2026-11-30T10:00:00.000Z', file: null, seconds: null, customerName: 'Brand Alpha', workerId: 'w-1', price: 9 })
+    expect(Object.keys(found).sort()).toEqual(['at', 'face', 'file', 'key', 'kind', 'messageId', 'name', 'seconds', 'text'])
     expect(() => searchResultSchema.parse({ key: BASKET_ID, messageId: 'm1', text: 'Hi', face: 'WORKER', kind: 'TEXT', at: '2026-11-30T10:00:00.000Z' })).toThrow()
     const pin = pinnedSchema.parse({ messageId: 'm1', text: 'Hi', face: 'OFFICE', name: null, kind: 'TEXT', authorId: 'u-1' })
     expect(Object.keys(pin).sort()).toEqual(['face', 'kind', 'messageId', 'name', 'text'])
@@ -402,16 +403,15 @@ describe('owr-s5-8 — older messages, and search hits as the design draws them'
     expect(css).toMatch(/\.fw-fchat-pic\.is-voice \{\n {2}background: var\(--nds-success-soft\);\n {2}color: var\(--nds-success-text\);/)
   })
 
-  it('a voice hit says the floor door\'s word as the prototype (chat.js:90 FWt sVoice): "Voice", "Vocale", "آواز"; no length is invented', () => {
+  // Pin moved (owr-s5-9 step 3, to the new truth): the store keeps a voice note's length now, so the hit says it as the prototype.
+  it('a voice hit says the floor door\'s word and its length as the prototype (chat.js:90): "Voice · 0:06", "Vocale · 0:06", "آواز · 0:06"', () => {
     for (const [locale, word] of [['en', 'Voice'], ['it', 'Vocale']] as const) {
       const html = draw({ view: CASES.findVoice }, locale)
       expect(html.slice(html.indexOf('fw-fchat-hits')), locale).toContain('fw-fchat-pic is-voice')
-      const line = lineOf(html, 'fw-fchat-hits')
-      expect(line, locale).toMatch(new RegExp(`>${word}$`))
-      expect(line, locale).not.toMatch(/\d:\d\d|·/)
+      expect(lineOf(html, 'fw-fchat-hits'), locale).toMatch(new RegExp(`>${word} · 0:06$`))
     }
     expect(lineOf(draw({ view: CASES.findVoice }, 'en'), 'fw-fchat-hits')).not.toContain('Voice message')
-    expect(lineOf(draw({ view: CASES.findVoice, ur: true }, 'en'), 'fw-fchat-hits')).toMatch(/>آواز$/)
+    expect(lineOf(draw({ view: CASES.findVoice, ur: true }, 'en'), 'fw-fchat-hits')).toMatch(/>آواز · 0:06$/)
   })
 
   it('the in-chat hit row is the list\'s (the same parts): a photo found in this chat draws its photo too', () => {
@@ -463,11 +463,67 @@ describe('owr-s5-8 — older messages, and search hits as the design draws them'
     expect(calls).toEqual([{ path: `/floor/chat/${BASKET_ID}/messages`, query: { before: 'm-1' } }])
   })
 
+  // Pin moved (owr-s5-9 step 3, to the new truth): a file carries its length too (`seconds`, null for a photo).
   it('a hit\'s file keeps only its fields (never an uploaded name, never a store key); a server before owr-s5-8 reads as no photo', () => {
     const base = { key: BASKET_ID, messageId: 'm1', text: 'Hi', face: 'OFFICE', name: null, kind: 'PHOTO', at: '2026-11-30T10:00:00.000Z' }
-    const found = searchResultSchema.parse({ ...base, file: { ...HIT_PHOTO, originalName: 'Made-up Mario.jpg', storageKey: 't/x' } })
-    expect(Object.keys(found.file!).sort()).toEqual(['expiresAt', 'id', 'kind', 'src'])
+    const found = searchResultSchema.parse({ ...base, file: { ...HIT_PHOTO, originalName: 'Made-up Mario.jpg', storageKey: 't/x', durationSeconds: 6 } })
+    expect(Object.keys(found.file!).sort()).toEqual(['expiresAt', 'id', 'kind', 'seconds', 'src'])
     expect(searchResultSchema.parse(base).file).toBeNull()
   })
 })
 // ---- end owr-s5-8
+
+// ---- owr-s5-9 step 3 (prototype chat.js:90 hitRow "Voice · 0:06", :56 the bubble's `0:${pad2(m.secs)}`) ----------------------------
+describe('owr-s5-9 — a voice message says its length', () => {
+  const lineOf = (html: string, from: string, nth = 0): string => [...html.slice(html.indexOf(from)).matchAll(/fw-cp-prev">(.*?)<\/span>/g)][nth]?.[1] ?? ''
+  const t = createTranslator('en', catalogueFor('en', 'floor-chat', 'office'))
+
+  it('the length as the floor says it: minutes, a colon, two digits of seconds (one formatter for the hit and the bubble)', () => {
+    expect(voiceLengthOf(6)).toBe('0:06')
+    expect(voiceLengthOf(59)).toBe('0:59')
+    expect(voiceLengthOf(60)).toBe('1:00')
+    expect(voiceLengthOf(75)).toBe('1:15')
+    expect(voiceLengthOf(120)).toBe('2:00')
+  })
+
+  it('Find in Voice: the hit with a kept length says "Voice · 0:06"; a voice kept before owr-s5-9 says "Voice" alone (nothing made up)', () => {
+    const html = draw({ view: CASES.findVoice }, 'en')
+    expect(html).toContain('Found · 2')
+    expect(lineOf(html, 'fw-fchat-hits', 0)).toMatch(/>Voice · 0:06$/)
+    expect(lineOf(html, 'fw-fchat-hits', 1)).toMatch(/>Voice$/)
+    expect(FOUND_VOICE.map((result) => result.seconds)).toEqual([6, null])
+  })
+
+  it('the hit\'s words: the length only on a voice hit; words and photos as before', () => {
+    const words = (kind: 'TEXT' | 'PHOTO' | 'VOICE', seconds: number | null, text = '') => renderToString(createElement(HitWords, { kind, text, q: '', seconds, t })).replace(/<svg[\s\S]*?<\/svg>/g, '')
+    expect(words('VOICE', 6)).toBe('Voice · 0:06')
+    expect(words('VOICE', 75)).toBe('Voice · 1:15')
+    expect(words('VOICE', null)).toBe('Voice')
+    expect(words('PHOTO', 6)).toBe('Photo')
+    expect(words('TEXT', 6, 'Made-up words')).toContain('Made-up words')
+    expect(words('TEXT', 6, 'Made-up words')).not.toMatch(/\d:\d\d/)
+  })
+
+  it('the list\'s search draws the same words for a voice hit (the ONE pair of hit parts)', () => {
+    const view = { ...CASES.listSearch, find: { q: '', kind: 'VOICE' as const, from: null }, search: { ...CASES.listSearch.search!, results: [FOUND_VOICE[0]!] } }
+    const html = draw({ view }, 'en')
+    expect(html.slice(html.indexOf('Messages · 1'))).toMatch(/fw-cp-prev"><b>Omar: <\/b>(<svg[\s\S]*?<\/svg>)?Voice · 0:06<\/span>/)
+  })
+
+  it('the voice bubble says the length the store kept until the sound loads its own (the sound\'s own is kept as before); none kept: the word', () => {
+    const voice = draw({ view: CASES.voice }, 'en')
+    expect(voice).toContain('<span class="fw-fchat-sec">0:06</span>')
+    const unsaid = { ...CASES.voice, chat: { ...CASES.voice.chat!, messages: CASES.voice.chat!.messages.map((message) => ({ ...message, files: message.files.map((file) => ({ ...file, seconds: null })) })) } }
+    expect(draw({ view: unsaid }, 'en')).toContain('<span class="fw-fchat-sec">Voice message</span>')
+  })
+
+  it('a server before owr-s5-9: no `seconds` reads as none (the word alone), on a result and on a file; a wrong one too', () => {
+    const base = { key: BASKET_ID, messageId: 'm1', text: '', face: 'OFFICE', name: null, kind: 'VOICE', at: '2026-11-30T10:00:00.000Z', file: null }
+    expect(searchResultSchema.parse(base).seconds).toBeNull()
+    expect(searchResultSchema.parse({ ...base, seconds: 6 }).seconds).toBe(6)
+    for (const wrong of [0, -1, 6.5, '6']) expect(searchResultSchema.parse({ ...base, seconds: wrong }).seconds, String(wrong)).toBeNull()
+    const message = messageSchema.parse({ id: 'm1', at: '2026-11-30T10:00:00.000Z', face: 'OFFICE', name: null, kind: 'VOICE', text: '', cut: false, files: [{ id: 'f', kind: 'AUDIO', src: null, expiresAt: null }], quote: null, mention: null, erased: false })
+    expect(message.files[0]!.seconds).toBeNull()
+  })
+})
+// ---- end owr-s5-9 step 3

@@ -45,10 +45,13 @@
     },
     "answered": "Risposto",
     "voiceLost": "Il messaggio vocale ha bisogno della rete: non è partito. Di' al tuo caposquadra cosa ti serve.",
-    "voiceFailed": "La richiesta è partita, il messaggio vocale no. Di' al tuo caposquadra cosa ti serve."
+    "voiceFailed": "La richiesta è partita, il messaggio vocale no. Di' al tuo caposquadra cosa ti serve.",
+    "takeIt": "Lo prendo io",
+    "answerGroup": "Rispondi alla richiesta"
   },
   "answer": {
-    "title": "Una risposta per te"
+    "title": "Una risposta per te",
+    "prefix": "Risposta:"
   },
   "window": {
     "loading": "Apertura…",

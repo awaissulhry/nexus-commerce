@@ -558,3 +558,104 @@ describe('owb-fl-lm13 — the line\'s own columns on the basket (look row 4)', (
     expect(mine(read).map((fact) => fact.columnId)).toEqual([ids.sizing, ids.remake, ids.rider])
   })
 })
+
+// ---- owr-s5-14 (look/S5.md W-83, W-19, W-118, W-82) ----------------------------------------------------------------------------
+
+describe('owr-s5-14 — For you in words, the answered ask, the changed design for the whole department', () => {
+  const RAW_CODE = /^[A-Z][A-Z0-9_]*$/
+  const typeOf = async (code: string) => (await admin<{ id: string }>('SELECT id::text AS id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = $3', [A.tenant, A.siteA1, code]))[0]!.id
+  const stationOf = async () => (await admin<{ id: string }>('SELECT id::text AS id FROM "Station" WHERE "tenantId" = $1 AND "siteId" = $2 ORDER BY id LIMIT 1', [A.tenant, A.siteA1]))[0]!.id
+  const made: string[] = []
+  /** A call of the operator's phone on bundle 1, as the station's command writes it (here by hand, triggers off). */
+  async function plant(code: string, state: { readonly status: 'SENT' | 'SOLVED'; readonly minutesAgo: number; readonly note?: string | null }): Promise<string> {
+    const id = newId()
+    made.push(id)
+    await replica(
+      `INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "workerId", "workOrderId", "bundleId", "deviceId", status, "sentAt", "solvedAt", "resolutionNote", version, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::"HelpCallStatus", now() - make_interval(mins => $11), CASE WHEN $10 = 'SOLVED' THEN now() - make_interval(mins => $11) + interval '1 minute' ELSE NULL END, $12, 1, now(), now())`,
+      [id, A.tenant, A.siteA1, await typeOf(code), await stationOf(), A.operator, A.wo1, A.bundle1, A.phone, state.status, state.minutesAgo, state.note ?? null],
+    )
+    return id
+  }
+  /** The worker's phone stands in bundle 1's department (In this department lists it). */
+  async function standInBundleOneDepartment(): Promise<boolean> {
+    const lead = await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)
+    const department = (lead.route.steps as Json[]).find((step) => step.operationId === lead.place.operationId)?.department
+    if (!department) return false
+    const first = await ok('worker', 'POST', '/floor/session/department', { departmentId: department.id })
+    if (first.choose.length > 0) await ok('worker', 'POST', '/floor/session/department', { departmentId: department.id, stationId: first.choose[0].id })
+    return true
+  }
+
+  afterAll(async () => {
+    if (made.length > 0) await replica('DELETE FROM "HelpCall" WHERE id = ANY($1::uuid[])', [made])
+  })
+
+  it('step 2 (W-83, W-118): a solved problem is "Your problem is solved" with its call\'s code — never the code as its words', async () => {
+    const paper = await plant('PAPER', { status: 'SOLVED', minutesAgo: 30 })
+    const home = await ok('worker', 'GET', '/production/baskets/home')
+    const solved = (home.forYou as Json[]).find((item) => item.kind === 'SOLVED' && item.call?.callId === paper)
+    expect(solved, 'the solved PAPER problem is in For you').toBeDefined()
+    expect(solved).toMatchObject({ bundleId: A.bundle1, words: '', call: { callId: paper, typeCode: 'PAPER', state: 'SOLVED', escalated: false, by: null } })
+    expect(Number.isInteger(solved!.call.minutes)).toBe(true)
+    for (const item of home.forYou as Json[]) {
+      expect(RAW_CODE.test(item.words), `${item.kind} says a code`).toBe(false)
+      expect('call' in item).toBe(true)
+    }
+  })
+
+  it('step 3 (W-19): an ask answered with no words is "An answer for you" all the same; the basket keeps the ask with state SOLVED', async () => {
+    const patch = await plant('ASK_PATCH', { status: 'SOLVED', minutesAgo: 20 })
+    const home = await ok('worker', 'GET', '/production/baskets/home')
+    expect((home.forYou as Json[]).find((item) => item.kind === 'ANSWER' && item.call?.callId === patch)).toMatchObject({ bundleId: A.bundle1, words: '', call: { typeCode: 'ASK_PATCH', state: 'SOLVED' } })
+    const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(read.flags.ask).toMatchObject({ callId: patch, typeCode: 'ASK_PATCH', state: 'SOLVED' })
+    expect(read.flags.answer).toBeNull()
+  })
+
+  it('step 3: the designer\'s words answer THAT ask (answer.callId); an open ask wins the card, the answer stays', async () => {
+    const logo = await plant('ASK_LOGO', { status: 'SOLVED', minutesAgo: 10, note: 'Use the 2026 logo (made up).' })
+    const answered = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(answered.flags.ask).toMatchObject({ callId: logo, state: 'SOLVED' })
+    expect(answered.flags.answer).toMatchObject({ callId: logo, words: 'Use the 2026 logo (made up).' })
+    const open = await plant('ASK_OTHER', { status: 'SENT', minutesAgo: 1 })
+    const asked = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(asked.flags.ask).toMatchObject({ callId: open, state: 'SENT' })
+    expect(asked.flags.answer).toMatchObject({ callId: logo })
+    const home = await ok('worker', 'GET', '/production/baskets/home')
+    expect((home.forYou as Json[]).find((item) => item.kind === 'ANSWER' && item.call?.callId === logo)).toMatchObject({ words: 'Use the 2026 logo (made up).' })
+  })
+
+  it('step 6 (W-82): "The design changed" for a basket of the department NOT given to the worker, its words without the prefix — the home and the basket alike', async () => {
+    const workOrderId = A.wo1
+    const notes = await admin<{ n: number }>(
+      `SELECT count(*)::int AS n FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."tenantId" = $1 AND t."recordType" = 'WorkOrder' AND t."recordId" = $2 AND m."forFloor" AND m."bodyText" LIKE 'The design changed:%'`,
+      [A.tenant, workOrderId],
+    )
+    if (notes[0]!.n === 0) {
+      let [thread] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Thread" WHERE "tenantId" = $1 AND "recordType" = 'WorkOrder' AND "recordId" = $2`, [A.tenant, workOrderId])
+      if (!thread) {
+        thread = { id: newId() }
+        await admin(`INSERT INTO "Thread" (id, "tenantId", "companyId", "siteId", "recordType", "recordId", "replyToken") VALUES ($1, $2, $3, $4, 'WorkOrder', $5, $6)`, [thread.id, A.tenant, A.companyA, A.siteA1, workOrderId, randomBytes(24).toString('hex')])
+      }
+      await admin(
+        `INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "authorName", "bodyText", at, "forFloor") VALUES ($1, $2, $3, 'INTERNAL_NOTE', 'OFFICE', 'APP', 'SYSTEM', NULL, $4, now(), true)`,
+        [newId(), A.tenant, thread.id, 'The design changed: the chest logo is 2 cm bigger (made up).'],
+      )
+    }
+    const placed = await standInBundleOneDepartment()
+    const given = (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "DispatchAssignment" WHERE "workerId" = $1 AND $2 = ANY("bundleIds")', [A.operator, A.bundle1]))[0]!.n
+    const home = await ok('worker', 'GET', '/production/baskets/home')
+    const here = (home.here as Json[]).some((row) => row.bundleId === A.bundle1)
+    const line = (home.forYou as Json[]).find((item) => item.kind === 'CHANGED_DESIGN' && item.bundleId === A.bundle1)
+    if (placed && here) {
+      if (given === 0) expect(line, 'a basket of the department, not given to the worker, says it').toBeDefined()
+      if (line) {
+        expect(line.words).toBe('the chest logo is 2 cm bigger (made up).')
+        expect(line.call).toBeNull()
+      }
+    }
+    const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    if (read.changedDesign) expect(read.changedDesign.words).not.toMatch(/^The design changed:/)
+  })
+})

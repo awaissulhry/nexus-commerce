@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, type ReactElement } from 'react'
-import { Expand, FileText, QrCode, ScanLine } from 'lucide-react'
+import { useState, type ComponentProps, type ReactElement } from 'react'
+import { ChevronLeft, ChevronRight, Download, Expand, FileText, Minus, Plus, QrCode, ScanLine } from 'lucide-react'
 import { Modal } from '../../../../../../lib/i18n/ds-parts' // the DS window with its words
+import { Banner } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import type { ReadPictures } from '../../../../../../lib/record-picture/cache'
 import type { PictureSource } from '../../../../../../lib/record-picture/model'
@@ -45,10 +46,10 @@ export function MockupPages(props: MockupPagesProps): ReactElement {
   const read = props.pagesRead ?? null
   const answer = read?.answer ?? null
   if (!read || read.pages.length === 0 || answer === null || answer === 'none') return <MockupViewer orderId={props.orderId} number={props.number} read={props.read} source={props.source} />
-  return <Pages {...props} pages={read.pages} drawn={read.drawn} placements={answer.placements} onPlaced={read.again} />
+  return <Pages {...props} pages={read.pages} drawn={read.drawn} placements={answer.placements} onPlaced={read.again} download={read.download} />
 }
 
-function Pages({ orderId, companyId, number, pages, drawn, placements, mayPlace, onPlaced }: MockupPagesProps & { readonly pages: readonly MockPage[]; readonly drawn: MockupPagesRead['drawn']; readonly placements: Placements['placements']; readonly onPlaced: () => void }): ReactElement {
+function Pages({ orderId, companyId, pages, drawn, placements, mayPlace, onPlaced, download }: MockupPagesProps & { readonly pages: readonly MockPage[]; readonly drawn: MockupPagesRead['drawn']; readonly placements: Placements['placements']; readonly onPlaced: () => void; readonly download?: MockupPagesRead['download'] }): ReactElement {
   const f = useFlowWords()
   const [at, setAt] = useState(0)
   const [big, setBig] = useState(false)
@@ -104,9 +105,7 @@ function Pages({ orderId, companyId, number, pages, drawn, placements, mayPlace,
           ))}
         </div>
       ) : null}
-      <Modal open={big} onClose={() => setBig(false)} title={page.name} subtitle={`${number} · ${page.label}`} size="lg" className="fw-mkv-big" footer={<Button size="sm" onClick={() => setBig(false)}>{f('owr.mock.close')}</Button>}>
-        <PageThumb drawn={shown} fallback={A4_UPRIGHT} code={code.place} waiting={waiting} />
-      </Modal>
+      {big ? <BigPage pages={pages} index={index} onIndex={setAt} shown={shown} code={code.place} waiting={waiting} download={download} onClose={() => setBig(false)} /> : null}
       {placing ? (
         <PlaceScanCodeWindow
           open
@@ -120,5 +119,75 @@ function Pages({ orderId, companyId, number, pages, drawn, placements, mayPlace,
         />
       ) : null}
     </div>
+  )
+}
+
+/**
+ * owr-s2-16 (look round 2 S2-11; prototype ui.js mockModal) — "Open big": the line's design page in a wide window. Head: the file tile, its
+ * name, "A4 page · front and back". Body: the whole page, at 100 % to 300 % (it scrolls when bigger). Foot: ‹ i of n › between the lines'
+ * pages (several lines only), then − zoom + · Whole page · Download (the order files' route; a refusal said in the window). The DS window
+ * size xxl (the design's 1180 px is BASE's frame to set).
+ */
+const ZOOMS = [1, 1.5, 2, 2.5, 3] as const
+function BigPage({ pages, index, onIndex, shown, code, waiting, download, onClose }: { readonly pages: readonly MockPage[]; readonly index: number; readonly onIndex: (index: number) => void; /** The page drawn (the current one), null while it draws. */ readonly shown: ComponentProps<typeof PageThumb>['drawn']; readonly code: ComponentProps<typeof PageThumb>['code']; readonly waiting: string; readonly download?: MockupPagesRead['download']; readonly onClose: () => void }): ReactElement {
+  const f = useFlowWords()
+  const [zoom, setZoom] = useState<number>(1)
+  const [refused, setRefused] = useState(false)
+  const page = pages[index]!
+  const n = pages.length
+  const step = (by: number) => {
+    setRefused(false)
+    onIndex((index + by + n) % n)
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      icon={FileText}
+      tone="red"
+      title={page.name}
+      subtitle={f('owr.mock.bigSub', { size: pageSizeWordsOf(shown, f) })}
+      size="xxl"
+      className="fw-mkv-big"
+      footer={
+        <div className="fw-mkv-bigfoot">
+          {n > 1 ? (
+            <span className="fw-mkv-bigstep">
+              <Button size="sm" variant="secondary" className="icon" aria-label={f('owr.mock.before')} title={f('owr.mock.before')} onClick={() => step(-1)}>
+                <ChevronLeft size={16} aria-hidden />
+              </Button>
+              <span className="fw-mkv-bigof">{f('owr.mock.of', { i: index + 1, n })}</span>
+              <Button size="sm" variant="secondary" className="icon" aria-label={f('owr.mock.next')} title={f('owr.mock.next')} onClick={() => step(1)}>
+                <ChevronRight size={16} aria-hidden />
+              </Button>
+            </span>
+          ) : null}
+          <span className="fw-mkv-bigzoom">
+            <Button size="sm" variant="secondary" className="icon" aria-label={f('owr.mock.smaller')} title={f('owr.mock.smaller')} disabled={zoom <= ZOOMS[0]} onClick={() => setZoom((value) => Math.max(ZOOMS[0], value - 0.5))}>
+              <Minus size={16} aria-hidden />
+            </Button>
+            <span className="fw-mkv-bigpct">{f('owr.mock.zoom', { pct: Math.round(zoom * 100) })}</span>
+            <Button size="sm" variant="secondary" className="icon" aria-label={f('owr.mock.bigger')} title={f('owr.mock.bigger')} disabled={zoom >= ZOOMS[ZOOMS.length - 1]} onClick={() => setZoom((value) => Math.min(ZOOMS[ZOOMS.length - 1], value + 0.5))}>
+              <Plus size={16} aria-hidden />
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setZoom(1)}>
+              <Expand size={14} aria-hidden /> {f('owr.mock.whole')}
+            </Button>
+            {download ? (
+              <Button size="sm" variant="secondary" onClick={() => void download(page.fileId, page.name).then((done) => setRefused(!done))}>
+                <Download size={14} aria-hidden /> {f('owr.mock.download')}
+              </Button>
+            ) : null}
+          </span>
+        </div>
+      }
+    >
+      {refused ? <Banner tone="danger" title={f('owr.mock.downloadFailed')} /> : null}
+      <div className="fw-mkv-bigscroll">
+        <div className="fw-mkv-bigpage" style={{ width: `${Math.round(zoom * 100)}%` }}>
+          <PageThumb drawn={shown} fallback={A4_UPRIGHT} code={code} waiting={waiting} />
+        </div>
+      </div>
+    </Modal>
   )
 }

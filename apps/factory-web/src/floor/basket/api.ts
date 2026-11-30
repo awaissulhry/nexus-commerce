@@ -143,7 +143,8 @@ export const basketReadSchema = z.object({
       late: z.object({ days: z.number().int(), reason: z.string() }).nullable(),
       problem: callFlagSchema.nullable(),
       ask: callFlagSchema.nullable(),
-      answer: z.object({ words: z.string(), at: z.string() }).nullable(),
+      // owr-s5-14: `callId` — the ask it answers (its words stand in that ask's card). Optional: an older server sends none.
+      answer: z.object({ callId: z.string().optional(), words: z.string(), at: z.string() }).nullable(),
     })
     .nullable()
     .optional()
@@ -180,8 +181,16 @@ export type ForYouKind = (typeof FOR_YOU_KINDS)[number]
 /** A row's picture: the team read (fl4) may name a file with no address yet (`src` null): drawn as no picture. */
 const rowPictureSchema = z.preprocess((value) => (value && typeof value === 'object' && (value as { src?: unknown }).src == null ? null : value), basketPictureSchema.nullable())
 
+/**
+ * owr-s5-14 (look/S5.md W-83, W-19, W-118): a line's help call — a PROBLEM or ASK line that waits (its state and minutes: the leader
+ * answers it on the line), a SOLVED or ANSWER line's (its code: the reason's words in the page's language, never the code). `by`: who
+ * asked, only where the site names workers. Optional (no default): an older server sends none, and a fixture of another screen need not.
+ */
+const forYouCallSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), by: z.string().nullable().optional() })
+export type ForYouCall = z.infer<typeof forYouCallSchema>
+
 /** A line of "For you": a HANDOVER note names no basket. owb-fl-lm8 (look row 1): `picture` — its basket's picture, when it has one. */
-const forYouSchema = z.object({ kind: z.enum(FOR_YOU_KINDS), bundleId: z.string().nullable(), code: z.string().nullable(), words: z.string(), at: z.string(), picture: rowPictureSchema.optional() })
+const forYouSchema = z.object({ kind: z.enum(FOR_YOU_KINDS), bundleId: z.string().nullable(), code: z.string().nullable(), words: z.string(), at: z.string(), picture: rowPictureSchema.optional(), call: forYouCallSchema.nullable().optional() })
 export type ForYouItem = z.infer<typeof forYouSchema>
 
 /** A row flag: a yes/no, or the call / warning object the server may send in its place (present = yes). */

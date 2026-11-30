@@ -71,26 +71,6 @@
   color: var(--nds-text-strong);
 }
 
-/* "On the floor" in Order facts: label | value | door; the door goes under the words in a narrow card. */
-.fw-flow-floor {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6) var(--nds-space-10);
-  padding-top: var(--nds-space-8);
-  border-top: 1px solid var(--nds-border-subtle);
-  min-width: 0;
-}
-.fw-flow-floor-label {
-  color: var(--nds-text-2);
-  min-width: 120px;
-}
-.fw-flow-floor-value {
-  flex: 1 1 200px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 /* People's doors (Add people · Give the graphics to the designer): they wrap at 375 px. */
 /* owr-s2-4 step 2 (O8; prototype rec.js peopleRow .ppl): the name, and its role under it (Supervisor · Backup · Answers the customer). */
 .fw-flow-ppl-said { display: inline-flex; flex-direction: column; line-height: 1.2; }
@@ -150,7 +130,24 @@
 .fw-flow-mock img { border-radius: var(--nds-radius-sm); background: var(--nds-surface); box-shadow: 0 1px 2px color-mix(in srgb, var(--nds-text) 12%, transparent); }
 @container fw-so-ov-card (max-width: 719px) { .fw-flow-hero { grid-template-columns: minmax(0, 1fr); } }
 
-.fw-flow-life { min-width: 0; }
+/* owr-s2-16 (look round 2 S2-12; prototype v2.css:150-160 .lifeline, q-order.css:35): the five steps — a 34 px round dot each (done green
+   with a tick, now filled blue with a soft ring, to come an outlined dot with the step's icon), a 3 px line to the next step (green after
+   a done one), the word bold on one line and its state under it; stacked in a narrow card. Tokens only (light and dark). */
+.fw-flow-lifeline { display: flex; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.fw-flow-lifeline > li { position: relative; flex: 1; min-width: 0; padding: 40px var(--nds-space-12) 0 0; }
+.fw-flow-lifeline > li::before { content: ''; position: absolute; top: 16px; left: 34px; right: 0; height: 3px; border-radius: 2px; background: var(--nds-border); }
+.fw-flow-lifeline > li:last-child::before { display: none; }
+.fw-flow-lifeline > li.is-done::before { background: var(--nds-success); }
+.fw-flow-lifeline-dot { position: absolute; top: 0; left: 0; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--nds-border-strong); background: var(--nds-surface); color: var(--nds-text-2); }
+.fw-flow-lifeline > li.is-done .fw-flow-lifeline-dot { border-color: var(--nds-success); background: var(--nds-success); color: var(--nds-text-inverse); }
+.fw-flow-lifeline > li.is-now .fw-flow-lifeline-dot { border-color: var(--nds-primary); background: var(--nds-primary); color: var(--nds-text-inverse); box-shadow: 0 0 0 4px var(--nds-primary-soft); }
+.fw-flow-lifeline-lab { display: block; font-weight: var(--nds-font-weight-bold); font-size: 0.95em; white-space: nowrap; }
+.fw-flow-lifeline-sub { display: block; color: var(--nds-text-2); font-size: 0.85em; overflow-wrap: anywhere; }
+@container fw-so-ov-card (max-width: 479px) {
+  .fw-flow-lifeline { flex-direction: column; gap: var(--nds-space-10); }
+  .fw-flow-lifeline > li { min-height: 38px; padding: var(--nds-space-4) 0 var(--nds-space-4) 46px; }
+  .fw-flow-lifeline > li::before { top: 36px; left: 16px; right: auto; width: 3px; height: calc(100% - 22px); }
+}
 
 .fw-flow-next { gap: var(--nds-space-10); padding: var(--nds-space-14) var(--nds-space-16); border-radius: var(--nds-radius-xl); background: var(--nds-surface-sunken); }
 .fw-flow-next-row { display: flex; align-items: flex-start; gap: var(--nds-space-12); min-width: 0; }
@@ -199,4 +196,28 @@
 .fw-mkv-th { flex: none; width: 62px; padding: var(--nds-space-2); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-sm); background: var(--nds-surface); cursor: pointer; }
 .fw-mkv-th[aria-pressed='true'] { border-color: var(--nds-border-strong); box-shadow: var(--nds-focus-ring); }
 .fw-mkv-th:focus-visible { outline: none; box-shadow: var(--nds-focus-ring); }
-.nds-modal.lg.fw-mkv-big { width: min(760px, calc(100vw - 2 * var(--nds-space-24))); }
+/* owr-s2-16 (look round 2 S2-11; prototype ui.js mockModal, v2.css .mkmodal): "Open big" — the page whole (it scrolls when zoomed), the foot
+   ‹ i of n › on the left, − zoom + · Whole page · Download on the right. The window's own size is the DS xxl (the frame is BASE's). */
+.fw-mkv-bigscroll { max-height: 64vh; overflow: auto; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); padding: var(--nds-space-10); }
+.fw-mkv-bigpage { min-width: 100%; margin: 0 auto; }
+.fw-mkv-bigfoot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); width: 100%; }
+.fw-mkv-bigstep, .fw-mkv-bigzoom { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.fw-mkv-bigzoom { margin-left: auto; flex-wrap: wrap; }
+.fw-mkv-bigof, .fw-mkv-bigpct { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-bold); font-variant-numeric: tabular-nums; }
+.fw-mkv-bigpct { min-width: 44px; text-align: center; }
+
+/* owr-s2-16 (look round 2 S2-12; prototype v2.css:883 .kv, v2.css:914-915 .steps2, q-order.css:82): a card's facts in two columns with
+   capital labels; the six steps to shipping as chips, two rows of three; a card's ⓘ. Tokens only (light and dark). */
+.fw-flow-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--nds-space-10) var(--nds-space-18); margin: 0; }
+.fw-flow-kv > div { min-width: 0; }
+.fw-flow-kv dt { font-size: 11.5px; font-weight: var(--nds-font-weight-bold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--nds-text-2); }
+.fw-flow-kv dd { margin: var(--nds-space-2) 0 0; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); overflow-wrap: anywhere; }
+@container fw-so-ov-card (max-width: 400px) { .fw-flow-kv { grid-template-columns: 1fr 1fr; } }
+.fw-flow-steps2 { display: grid; grid-template-columns: repeat(3, max-content); justify-content: start; justify-items: start; gap: var(--nds-space-6) var(--nds-space-4); margin: var(--nds-space-6) 0 0; padding: 0; list-style: none; }
+.fw-flow-steps2 > li { display: inline-flex; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-4) var(--nds-space-10) var(--nds-space-4) 5px; border-radius: 14px; border: 1px solid var(--nds-border-subtle); background: var(--nds-surface-raised); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); }
+.fw-flow-steps2-d { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--nds-border-strong); }
+.fw-flow-steps2 > li.is-done { border-color: transparent; background: var(--nds-pill-success-bg); color: var(--nds-pill-success-fg); }
+.fw-flow-steps2 > li.is-done .fw-flow-steps2-d { border-color: var(--nds-success); background: var(--nds-success); color: var(--nds-text-inverse); }
+@container fw-so-ov-card (max-width: 380px) { .fw-flow-steps2 { grid-template-columns: repeat(2, max-content); } }
+.fw-flow-cardinfo { display: inline-flex; }
+.fw-flow-restricted { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-danger-text); }

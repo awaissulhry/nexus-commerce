@@ -44,6 +44,63 @@
   overflow: hidden;
 }
 
+/* owr-s2-19 step 2 (P/ui.js:231 `mk-stage` + v2.css:727-729 `mk-zoom`): a stage whose design file opens big — the door lies over the whole
+   page (zoom-in), the stage's rule turns primary on hover, the dark pill "Open big" sits at its corner on hover and focus (always on a
+   touch screen). Tokens only: the pill is the strong text as its ground with the inverse text on it (light and dark). */
+.fw-plk-stage.is-big {
+  position: relative;
+}
+
+.fw-plk-stage.is-big:hover {
+  border-color: var(--nds-primary);
+}
+
+.fw-plk-big {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: var(--nds-space-12);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: zoom-in;
+}
+
+.fw-plk-big:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+
+.fw-plk-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  height: var(--nds-space-30);
+  padding: 0 var(--nds-space-11);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-text-strong);
+  color: var(--nds-text-inverse);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+
+.fw-plk-big:hover .fw-plk-zoom,
+.fw-plk-big:focus-visible .fw-plk-zoom {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .fw-plk-zoom {
+    opacity: 1;
+  }
+}
+
 /* owb-po-lm6 (design `mockViewer()`: the page fills the stage): the WHOLE picture fitted to the stage — contain, never cropped. */
 .fw-plk-stage img {
   width: 100%;

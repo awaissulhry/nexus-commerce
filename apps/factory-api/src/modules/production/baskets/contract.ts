@@ -50,6 +50,23 @@ const callView = output({
 })
 
 /**
+ * owr-s5-14 (look/S5.md W-83, W-19, W-118; P/fplus.js fCallCards, P/fsteps.js fAskCards, P/fplus.js fnewsList) — the help call of a For-you
+ * line: a PROBLEM or ASK line that waits carries its state and minutes (the team leader answers it right on the line: On my way · Solved,
+ * I take it · Answered — today's call steps, one path); a SOLVED or ANSWER line carries its code, so the phone says the reason's words in
+ * its own language, never the code. `by`: who asked, only where the site names workers (the call then carries the worker); null
+ * otherwise and on the worker's own lines. No customer name, no price.
+ */
+export const forYouCallView = output({
+  callId: id(),
+  typeCode: z.string(),
+  state: z.enum(['SENT', 'SEEN', 'ON_THE_WAY', 'SOLVED', 'CANCELLED']),
+  minutes: z.number().int(),
+  escalated: z.boolean(),
+  by: z.string().nullable(),
+})
+export type ForYouCallView = z.infer<typeof forYouCallView>
+
+/**
  * owb-fl-lm8 (S5 LM round 2; LF look/S5.md G6): who holds a basket now — a name only where the site names workers (scanSubject
  * WORKER; the office: the people worker gate), `mine` for the reader's own basket (the card says "Mine"). Null: nobody works it now, or the site names nobody.
  */
@@ -128,9 +145,13 @@ export const basketView = output({
     first: z.boolean(),
     late: output({ days: z.number().int(), reason: z.enum(['MATERIAL', 'MACHINE', 'PEOPLE', 'REDO']) }).nullable(),
     problem: callView.nullable(),
+    /**
+     * The open ask; owr-s5-14 (walk 19 "you see Designer · Logo missing · Answered"; P/floor.js floorBasket `fasksOf`): with none open,
+     * the newest answered one (state SOLVED), so the worker sees it answered.
+     */
     ask: callView.nullable(),
-    /** "An answer for you": the newest answered ask (its resolution note). */
-    answer: output({ words: z.string(), at: instant() }).nullable(),
+    /** "An answer for you": the newest answered ask (its resolution note). owr-s5-14: `callId` — that ask (its words stand in its card). */
+    answer: output({ callId: id(), words: z.string(), at: instant() }).nullable(),
   }),
   restricted: z.enum(RESTRICTIONS).nullable(),
   /**
@@ -191,9 +212,10 @@ export const homeView = output({
   department: departmentView.nullable(),
   /**
    * A HANDOVER line names no basket (bundleId and code null). owb-fl-lm8 (look row 1): `picture` — the basket's picture (its
-   * order's, stamped for this site); null: none, or no basket.
+   * order's, stamped for this site); null: none, or no basket. owr-s5-14: `call` — the line's help call (see forYouCallView); null on
+   * a CHANGED_DESIGN or HANDOVER line. A CHANGED_DESIGN line's words come without the note's "The design changed:" prefix (the title says it).
    */
-  forYou: z.array(output({ kind: z.enum(FOR_YOU_KINDS), bundleId: id().nullable(), code: z.string().nullable(), words: z.string(), at: instant(), picture: pictureView.nullable() })),
+  forYou: z.array(output({ kind: z.enum(FOR_YOU_KINDS), bundleId: id().nullable(), code: z.string().nullable(), words: z.string(), at: instant(), picture: pictureView.nullable(), call: forYouCallView.nullable() })),
   here: z.array(homeRowView),
   comingNext: z.array(homeRowView),
 })

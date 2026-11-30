@@ -144,9 +144,12 @@ describe('F-CP-142: the design cases', () => {
   it('MoneyTab mounts the section with ONE marked line, after Totals, Payments and Invoices, with the price grain only', () => {
     const tab = readFileSync(new URL('./money/view/MoneyTab.tsx', import.meta.url), 'utf8')
     const mounts = tab.split('\n').filter((line) => line.includes('<PriceCheckSection'))
-    expect(mounts).toHaveLength(1)
-    expect(mounts[0]).toContain('F-OM-301')
-    expect(mounts[0]).toContain('model.can.price && <PriceCheckSection order={order} model={model} actions={actions} />')
+    // owr-s2-16 (pin moved; look round 2 S2-15): on the real page it is the pair's second card beside Invoices, mounted only under
+    // `model.flow && model.can.price`; a design case keeps the ONE marked line after Invoices, with the price grain only.
+    expect(mounts).toHaveLength(2)
+    expect(tab).toContain('{model.flow && model.can.price ? (\n        <div className="fw-pt-pairs">')
+    expect(mounts[1]).toContain('F-OM-301')
+    expect(mounts[1]).toContain('model.can.price && <PriceCheckSection order={order} model={model} actions={actions} />')
     expect(tab).toContain("import { PriceCheckSection } from './PriceCheckSection'")
     for (const before of ['<TotalsSection', '<PaymentsSection', '<InvoicesSection']) expect(tab.indexOf('<PriceCheckSection'), before).toBeGreaterThan(tab.indexOf(before))
   })
