@@ -100,6 +100,11 @@ model HelpCall {
   /// as a message ("Give the answer to the floor…"), not a column.
   customerAskedAt   DateTime?      @db.Timestamptz(3)
   customerAskedById String?        @db.Uuid
+  /// owr-s5-15 (lane owr-, S5 the floor; lead 14's yes, look W-19 (2); design P help window: the five needs under BOTH Designer and
+  /// Team leader): whom the worker asked — the one PICKED in the Ask window. Set once, when the call is sent, never changed (the
+  /// …_production_help_call_ask_to_guards trigger HelpCall_ask_to); no default. null: by the type's code (factory-domain
+  /// production/baskets/signals askTo) — every call sent before, and every call that is no ask of the window.
+  askTo             HelpCallAskTo?
   status            HelpCallStatus @default(SENT)
   sentAt            DateTime       @db.Timestamptz(3)
   /// Each step's time and who took it (a team leader, a responder; an office user or a floor worker), set once.
@@ -161,6 +166,12 @@ enum HelpCallStatus {
   ON_THE_WAY
   SOLVED
   CANCELLED
+}
+
+/// owr-s5-15: whom a floor ask goes to, as the worker picked it (factory-domain production/baskets/signals ASK_TO_KINDS).
+enum HelpCallAskTo {
+  DESIGNER
+  TEAM_LEADER
 }
 
 /// One line's target for one hour of one day (MES-161, MES-162, ANA-007): pieces, against which the line's output hour

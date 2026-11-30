@@ -92,7 +92,8 @@
     "OTHER_TEAM": "یہ ٹوکری دوسری ٹیم کے پاس ہے۔",
     "askLeader": "ٹیم لیڈر سے پوچھیں",
     "helpTake": "مدد: یہ لے لیں",
-    "pickDepartment": "پہلے اپنا شعبہ چنیں۔"
+    "pickDepartment": "پہلے اپنا شعبہ چنیں۔",
+    "asked": "پوچھا گیا"
   },
   "stepBar": {
     "step": "مرحلہ {at} / {total}",

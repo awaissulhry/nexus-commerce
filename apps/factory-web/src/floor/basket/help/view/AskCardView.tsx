@@ -10,7 +10,7 @@ import { useFloorFormatLocale } from '../../../use-floor-locale'
 import { Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
 import type { CallFlag } from '../api'
 import { askIcon, askToIcon } from '../icons'
-import { askStateKey, askTo, isAskCode, leaderButtons } from '../model'
+import { askStateKey, askTakesIt, askTo, isAskCode, leaderButtons } from '../model'
 import '../help2.css'
 
 /**
@@ -23,6 +23,8 @@ import '../help2.css'
  * done): an answered ask stays with a green "✓ Answered" chip (the read sends the newest answered ask while none is open); its answer's
  * words stand in its card as "Answer: …" (no Listen there: the prototype has none — the S5 lead, 2026-11-30). An answer of an older ask
  * keeps its own "An answer for you" card.
+ * owr-s5-15: the locked basket's one-tap ask ("Let me work on this basket") shows to the team leader with Answered only; Answered gives
+ * the basket to the one who asked.
  */
 
 export interface AskCardModel {
@@ -44,9 +46,11 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
   const { ask, answer } = model
   const stateKey = ask ? askStateKey(ask) : null
   const answered = stateKey === 'ask.state.answered'
-  const to = ask && isAskCode(ask.typeCode) ? askTo(ask.typeCode) : null
+  // owr-s5-15 (W-19 (2)): who answers is the person the worker picked (the call's `to`), else by the code.
+  const to = ask && isAskCode(ask.typeCode) ? askTo(ask.typeCode, ask.to) : null
   const theirs = Boolean(ask) && model.answers && to === 'TEAM_LEADER' && !answered
-  const buttons = theirs && ask ? leaderButtons(ask) : []
+  // owr-s5-15 (P/fsteps.js:138): the locked basket's ask has Answered only — no On my way / I take it (the answer gives the basket).
+  const buttons = theirs && ask ? leaderButtons(ask).filter((step) => step !== 'ON_THE_WAY' || askTakesIt(ask.typeCode)) : []
   // owr-s5-14: the answer of THIS answered ask stands in its card (P `fa-ans`); another ask's answer keeps its own card.
   const inCard = answer && ask && answered && answer.callId !== undefined && answer.callId === ask.callId ? answer : null
   const apart = answer && !inCard ? answer : null
