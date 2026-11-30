@@ -45,6 +45,12 @@ function recordOf(over: { seesPrices?: boolean; custom?: boolean } = {}): DraftR
   })
 }
 
+/** owr-s2-27b: the same order, SENT (its number given), with the customer's message. */
+const sentOf = (): DraftRecord => {
+  const record = recordOf()
+  return { ...record, request: { ...record.request, status: 'SENT', number: 'RQ-DEMO-0007', note: 'Two more suits for the mechanics, same colours.', stillOpen: { openCount: 0, confirmHeld: false, items: [] } } }
+}
+
 const DRAFTS: DraftRow[] = []
 
 function model(over: Partial<OfficeDraftModel> = {}): OfficeDraftModel {
@@ -116,5 +122,9 @@ export const designScreen = defineDesignScreen<Builder>({
     // od-fx8 (walk W-06, W-08, W-10, W-28): the Production manager reads the order and makes the style draft; a reader's start.
     { id: 'reader-styles', label: 'The Production manager: reads the order (windows open to read), makes the style draft', model: (locale) => model({ writeHeld: words(locale).t('save.readonly'), mayConfirm: false, mayStyles: true }) },
     { id: 'start-reader', label: 'A reader’s start: said in words, no customer read, no typed order', model: (locale) => model({ record: null, writeHeld: words(locale).t('save.readonly'), start: { customers: { state: 'loading', rows: [] }, partyId: null, drafts: { state: 'off', rows: [] } } }) },
+    // owr-s2-27b (the lead's decision (a); prototype rec.js linesTab / orderBody for a Sent order): a SENT order — its Lines tab is the order
+    // page's face (no draft form); with the picture's ports, the page's tabs (Overview first: the band's More ▾ holds Make style draft…).
+    { id: 'sent-lines', label: 'A SENT order’s Lines tab: the answer line, one card per kind + material, Charges | Totals', model: () => model({ record: sentOf(), sentAdds: true }) },
+    { id: 'sent-overview', label: 'A SENT order’s Overview: the order as it was written, Order facts with More ▾ (Make style draft…)', model: () => model({ record: sentOf(), sentAdds: true, picture: { read: null, save: null, choices: [] }, tabs: ['overview', 'lines'] }) },
   ],
 })

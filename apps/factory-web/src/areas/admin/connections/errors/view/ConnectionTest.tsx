@@ -33,10 +33,11 @@ export interface ConnectionTestActions {
  * call through the gateway and opens the answer in words (a small dialog: Esc or Close — the DS toggletip's trigger is an inline
  * icon, not a button); Reconnect first closes the account's circuit (forgets its failures in a row), then tests. Held in words
  * where it cannot run (no right, disabled, paused for Reconnect, a live service without a harmless test call yet). `place`:
- * the record's header (both buttons and the answer) or the Overview's "Test the connection" card (Test only). Fetches nothing
+ * the record's header (both buttons and the answer), the Overview's "Test the connection" card (Test only) or the record band's
+ * main (Test only, the primary). Fetches nothing
  * (use-connection-test.ts).
  */
-export function ConnectionTest({ model, actions, place = 'header' }: { model: ConnectionTestModel; actions?: ConnectionTestActions; place?: 'header' | 'card' }) {
+export function ConnectionTest({ model, actions, place = 'header' }: { model: ConnectionTestModel; actions?: ConnectionTestActions; place?: 'header' | 'card' | 'band' }) {
   return (
     <ErrorQueueMessages>
       <Test model={model} actions={actions} place={place} />
@@ -44,17 +45,19 @@ export function ConnectionTest({ model, actions, place = 'header' }: { model: Co
   )
 }
 
-function Test({ model, actions, place }: { model: ConnectionTestModel; actions?: ConnectionTestActions; place: 'header' | 'card' }) {
+function Test({ model, actions, place }: { model: ConnectionTestModel; actions?: ConnectionTestActions; place: 'header' | 'card' | 'band' }) {
   const t = useT('admin-integration-health')
   const running = model.running ? 'aih.test.held.running' : null
   const testHeld = running ?? testHeldKey(model.account, false, model.canManage)
   const reconnectHeld = running ?? testHeldKey(model.account, true, model.canManage)
+  // owr-b-28 (28.1; look B-18): `place="band"` — the record band's ONE main, drawn as the primary (prototype v2.css:97
+  // `.band .acts .btn.primary`); the Overview card's Test stays a plain button.
   const test = (
-    <Button size="sm" heldReason={testHeld ? t(testHeld) : null} onClick={() => actions?.onTest?.()}>
+    <Button size="sm" variant={place === 'band' ? 'primary' : undefined} heldReason={testHeld ? t(testHeld) : null} onClick={() => actions?.onTest?.()}>
       <Activity size={13} aria-hidden /> {t('aih.test.action')}
     </Button>
   )
-  if (place === 'card') return test
+  if (place === 'card' || place === 'band') return test
   return (
     <span className="fw-aih-test">
       {test}
@@ -68,7 +71,7 @@ function Test({ model, actions, place }: { model: ConnectionTestModel; actions?:
   )
 }
 
-// ---- owr-b-6a (plan § 3 D12, band rule R6): the connection record's design band holds ONE main — Test (this part's `place="card"` button)
+// ---- owr-b-6a (plan § 3 D12, band rule R6): the connection record's design band holds ONE main — Test (this part's `place="band"` button)
 // or Resume —, so Reconnect (and Test while Resume leads) are lines of the band's ⋯, with the same words, held reasons and acts; the
 // answer opens in the same small window (ConnectionTestAnswer, mounted by the record once). `t` is this part's words
 // (`admin-integration-health`; the record loads them with ErrorQueueMessages).

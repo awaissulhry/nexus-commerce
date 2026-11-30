@@ -2,8 +2,8 @@
  * owb-ss4 — the windows "Print and start the work" and "Print again" (print/view/*). DS tokens only (no raw colour): light and dark come
  * from the tokens. The window body is a room (lib/window-shell `fwroom`): what is inside follows the window's width.
  */
-/* owb-ss-lm2a: the windows' root is `.fw-pwin` (not `.fw-print`: shell/print/print.css owns `.fw-print` and `.fw-print-hint`, the print view
-   of an office page — its `min-height: 100vh` and page background leaked into these windows). */
+/* owb-ss-lm2a: the windows' root is `.fw-pwin` (not `.fw-print`, the root of the old office print view: its `min-height: 100vh` and page
+   background leaked into these windows). owr-b-27: that view and its print.css went (owr-b-21, owr-b-25); the name stays `.fw-pwin`. */
 .fw-pwin {
   display: flex;
   flex-direction: column;

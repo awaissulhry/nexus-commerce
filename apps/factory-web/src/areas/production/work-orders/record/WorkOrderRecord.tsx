@@ -60,7 +60,6 @@ import { useClose } from '../close/use-close'
 import { useVarianceAtClose } from '../labour/variance/use-variance'
 // ---- B-TH-265: the docked thread on the work order (RecordFrame; Activity's tools in its "⋯") and "Order files (n)" ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 import { pickOf, threadChoices } from './order-files/model'
 import { useOrderFiles } from './order-files/use-order-files'
 import { WorkOrderThreads } from './view/WorkOrderThreads'
@@ -425,7 +424,7 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
             recordHref={`${prefix}/sales/orders/${encodeURIComponent(pickedOrder.orderId)}`}
           />
         ) : (
-          <OfficeRecordThread key="work-order" docked record={own} title={`${value.number} · ${value.style.code}`} recordLabel={value.number} party={null} printHref={printHref(pathname, params?.toString() ?? '')} />
+          <OfficeRecordThread key="work-order" docked record={own} title={`${value.number} · ${value.style.code}`} recordLabel={value.number} party={null} />
         )}
       </WorkOrderThreads>
     ) : null

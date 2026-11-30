@@ -127,7 +127,9 @@ export function Law({ law, plain }: { law: string; plain: string }) {
 
 /** "v4 · certain date 12/03/2026" — a version in force (the design's Pill per site); none signed yet says so. */
 // owr-b-6c: `flag` (default off: the list unchanged) draws it as the record band's ONE status — the design's flag in its own tone.
-export function InForcePill({ version, flag = false }: { version: Pick<VersionBrief, 'versionNo' | 'certainDateOn'> | null; flag?: boolean }) {
+// owr-b-28 (28.2d; look B-24 (1), B5): `short` says only "v4 in force" (the page's own `measure.versionInForce`) — the record band's
+// pill beside a version waiting for signatures fits one phone row; the certain date stays in the Versions tab.
+export function InForcePill({ version, flag = false, short = false }: { version: Pick<VersionBrief, 'versionNo' | 'certainDateOn'> | null; flag?: boolean; short?: boolean }) {
   const t = useWords()
   const day = useDay()
   if (!version)
@@ -138,7 +140,7 @@ export function InForcePill({ version, flag = false }: { version: Pick<VersionBr
     )
   return (
     <Pill tone="success" {...(flag ? { className: chipClassOf('success') } : {})}>
-      {t('version.inForcePill', { version: versionNo(version), date: day(version.certainDateOn) })}
+      {short ? t('measure.versionInForce', { version: versionNo(version) }) : t('version.inForcePill', { version: versionNo(version), date: day(version.certainDateOn) })}
     </Pill>
   )
 }

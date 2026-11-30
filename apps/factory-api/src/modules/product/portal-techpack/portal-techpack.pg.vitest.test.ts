@@ -78,7 +78,7 @@ async function signedIn(email: string): Promise<Browser> {
 }
 
 beforeAll(async () => {
-  h = await startHarness('owr_s4_7s_portal_techpack')
+  h = await startHarness('s4_portal_techpack')
   h.clock.set(new Date())
   usePortalOptions({ answerFloorMs: 0 })
   await seedCore({ db: h.database, namespace: NS })

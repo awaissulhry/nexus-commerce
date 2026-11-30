@@ -75,6 +75,11 @@ function expectBandRule(html: string, band: RecordBand, label: string): void {
   expect(band.people, label).toBeUndefined()
 }
 const source = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+/** owr-b-28: the band's ONE main control — the first button or link from the main's place on; '' with no main. */
+const mainControlOf = (band: string): string => {
+  const at = band.indexOf('class="fw-rcf-primary"')
+  return at < 0 ? '' : (band.slice(at).match(/<(?:button|a)\b[^>]*>/)?.[0] ?? '')
+}
 const bundleOf = (id: string): BundleRecordModel => bundleScreen.cases.find((item) => item.id === id)!.model as unknown as BundleRecordModel
 const orderOf = (id: string): CutOrderRecordModel => (orderScreen.cases.find((item) => item.id === id)!.model as unknown as { model: CutOrderRecordModel }).model
 
@@ -222,5 +227,17 @@ describe('owr-b-22b — the band diet (brief owr-b-22 B1–B6): ONE pill + at mo
       const production = JSON.parse(readFileSync(new URL(`../../../messages/${locale}/production.json`, import.meta.url), 'utf8')) as { customer: Record<string, unknown> }
       expect(production.customer.facts, locale).toBeUndefined() // only the band's "Customers: A, B" chip read it (F-PR-02)
     }
+  })
+})
+
+describe('owr-b-28 — the D12 re-shoot (look B-24 (3)): the ONE main is the primary (prototype v2.css:97 `.band .acts .btn.primary`)', () => {
+  it('cut order: Reconcile cut is the primary in every state (while cutting it was a plain 30 px button); Release while planned', () => {
+    for (const id of ['lays', 'cut', 'supervisor']) {
+      const band = bandOf(page(createElement(CutOrderRecordView, { model: orderOf(id) })).html)
+      expect(mainOf(band), id).toMatch(/^Reconcile cut/)
+      expect(mainControlOf(band), id).toContain('class="nds-btn primary sm"')
+    }
+    expect(mainControlOf(bandOf(page(createElement(CutOrderRecordView, { model: orderOf('planned') })).html))).toContain('class="nds-btn primary sm"')
+    expect(source('./cutting/orders/record/view/CutOrderRecordView.tsx')).not.toContain("variant={order.status === 'CUT' ? 'primary' : undefined}")
   })
 })

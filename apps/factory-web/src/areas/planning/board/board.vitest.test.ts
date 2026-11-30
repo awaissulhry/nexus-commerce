@@ -2,8 +2,8 @@ import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 // F-SA-283: the picture part's route and the sources read as written.
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isBatchSource, PICTURE_ROUTES } from '../../../lib/record-picture/api'
 import { SCHEDULE_REASONS, SCHEDULE_STATUSES } from '@nexus/factory-domain/planning/schedule/backward'
@@ -449,7 +449,17 @@ describe('F-SA-283 — the planning board: the work order’s style picture in t
     expect(files.length).toBeGreaterThan(0)
     const naming = files.filter((name) => readFileSync(join(floor, name), 'utf8').includes('record-picture'))
     // owb-fl-f2: the Steps window's picture row (owb-fl-lm2b, P/fsteps.js fsHead) mounts the same site-stamped basket picture.
-    expect(naming.sort()).toEqual([join('basket', 'model.ts'), join('basket', 'parts.tsx'), join('basket', 'steps', 'view', 'StepsWindowView.tsx')])
+    // owr-s5-19 step 12 (look W-82 (2)): ForYouList — a For you card wears its basket's picture; mounted only by the signed-in worker's
+    // home (BasketHomeView / LeaderHomeView → BasketStart → FloorStart → /floor), never by a shared screen (the next test walks it).
+    // owr-s5-19 step 5 (look W-84 (3), F6): MeView — a My record row wears its basket's picture; mounted only by the worker's own Me
+    // (/floor/me), never by a shared screen (the next test).
+    expect(naming.sort()).toEqual([
+      join('basket', 'home', 'view', 'ForYouList.tsx'),
+      join('basket', 'model.ts'),
+      join('basket', 'parts.tsx'),
+      join('basket', 'steps', 'view', 'StepsWindowView.tsx'),
+      join('me', 'view', 'MeView.tsx'),
+    ])
     for (const name of naming) {
       const source = readFileSync(join(floor, name), 'utf8')
       expect(source, name).not.toContain('record-picture/api')
@@ -457,6 +467,62 @@ describe('F-SA-283 — the planning board: the work order’s style picture in t
       for (const mount of source.matchAll(/<RecordPicture\b[^>]*>/g)) expect(mount[0], name).toContain('source="basket"')
     }
     expect(isBatchSource('basket')).toBe(false)
+  })
+
+  // owr-s5-22 (lead 04, 2026-11-30; the Owner's pick "1", OWNER-YES addendum 22:30): the design window shows the style's own FRONT / BACK
+  // WITHOUT the floor's FLOOR mark, so it may reach ONLY a worker's own basket page (/floor/basket/[code], after sign-in, the read's card +
+  // need-to-know checks). The three SHARED floor screens — /floor/display (a line's TV), /floor/lineview, /floor/board — never mount it,
+  // nor the For you cards or Me (their basket pictures belong to the signed-in worker). A real check over the IMPORT GRAPH of the three page
+  // trees (every relative import followed, type imports too), so a new file cannot slip past a list.
+  it('the shared floor screens (display, line view, board) never reach the design window, the For you cards or Me — walked over their import graph', () => {
+    const src = fileURLToPath(new URL('../../..', import.meta.url))
+    const resolveImport = (from: string, spec: string): string | null => {
+      const base = resolve(dirname(from), spec)
+      for (const candidate of [base, `${base}.tsx`, `${base}.ts`, join(base, 'index.tsx'), join(base, 'index.ts')]) {
+        if (/\.tsx?$/.test(candidate) && existsSync(candidate)) return candidate
+      }
+      return null
+    }
+    const reached = (entry: string): Set<string> => {
+      const seen = new Set<string>()
+      const queue = [entry]
+      while (queue.length > 0) {
+        const file = queue.pop()!
+        if (seen.has(file)) continue
+        seen.add(file)
+        const source = readFileSync(file, 'utf8')
+        for (const match of source.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)['"](\.{1,2}\/[^'"]+)['"]/g)) {
+          const next = resolveImport(file, match[1]!)
+          if (next && !seen.has(next)) queue.push(next)
+        }
+      }
+      return seen
+    }
+    const FORBIDDEN = [
+      join('floor', 'basket', 'design') + '/',
+      join('floor', 'basket', 'home', 'view', 'ForYouList.tsx'),
+      join('floor', 'me', 'view', 'MeView.tsx'),
+      join('floor', 'basket', 'page') + '/',
+    ]
+    const SHARED = {
+      display: join(src, 'app', '(floor)', 'floor', 'display', 'page.tsx'),
+      lineview: join(src, 'app', '(floor)', 'floor', 'lineview', 'page.tsx'),
+      board: join(src, 'app', '(floor)', 'floor', 'board', 'page.tsx'),
+    }
+    for (const [screen, page] of Object.entries(SHARED)) {
+      expect(existsSync(page), screen).toBe(true)
+      const files = [...reached(page)].map((file) => relative(src, file))
+      // Not vacuous: the walk left the page and reached the screen's own folder.
+      expect(files.length, screen).toBeGreaterThan(2)
+      const hits = files.filter((file) => FORBIDDEN.some((bad) => (bad.endsWith('/') ? file.startsWith(bad) : file === bad)))
+      expect(hits, screen).toEqual([])
+    }
+    // The design window's ONE mount: the worker's basket page.
+    const floor = join(src, 'floor')
+    const mounts = readdirSync(floor, { recursive: true }).map(String)
+      .filter((name) => /\.tsx?$/.test(name) && !name.includes('.vitest.test.') && !name.startsWith(join('basket', 'design') + '/'))
+      .filter((name) => /from '[^']*\/design\/DesignWindow'/.test(readFileSync(join(floor, name), 'utf8')))
+    expect(mounts).toEqual([join('basket', 'page', 'view', 'BasketPageView.tsx')])
   })
 })
 // ── end F-SA-283

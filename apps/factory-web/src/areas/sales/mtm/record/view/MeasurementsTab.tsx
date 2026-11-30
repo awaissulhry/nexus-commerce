@@ -71,6 +71,8 @@ export function MeasurementsTab({ model, record, actions }: { model: ProfileReco
       <div className="fw-mtm-two">
         <div className="fw-mtm-stack">
           <Section id="mtm-measures" title={t('meas.title', { revision: shown.revision })} sub={shown.byLink ? t('meas.byLink', { when: when(shown.submittedAt) }) : t('meas.byOffice')}>
+            {/* owr-b-28 (28.2a, B3): the garment type left the band's title for its ref, which a phone hides — the measures say it here */}
+            <p className="fw-mtm-hint">{t('chip.garment', { garment: record.garmentType })}</p>
             {!record.may.record && <p className="fw-mtm-hint">{t('meas.viewOnly')}</p>}
             {record.template ? null : <Banner tone="warning" title={t('off.noTemplate')} />}
             {lines.length === 0 ? (

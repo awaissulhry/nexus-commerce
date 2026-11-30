@@ -146,7 +146,8 @@
   },
   "office": {
     "col": {
-      "price": "Price"
+      "price": "Price",
+      "factory": "Unit price"
     },
     "mode": {
       "sent": "Sent by the customer: it reads until you confirm it or the customer takes it back.",

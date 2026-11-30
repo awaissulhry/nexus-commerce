@@ -13,7 +13,6 @@ import { RegisterMessages } from '../view/parts'
 import { EntryRecordState, EntryRecordView, type EntryDepth } from './view/EntryRecordView'
 // ---- B-TH-267: the docked thread on the register entry (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 // B-W2b-271: the entry's W2b parts (Authority notices, recall progress, the distributor log) on B-W2b-260's API.
 import type { ReactNode } from 'react'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -147,7 +146,7 @@ function EntryContainer({ entryId }: { entryId: string }) {
   const record = { type: 'PpeRegisterEntry', id: entry.id, companyId: entry.companyId, siteId: null }
   const party = entry.party ? { id: entry.party.id, name: entry.party.name } : null
   const thread = threads ? (
-    <OfficeRecordThread docked record={record} title={party ? `${entry.reference} · ${party.name}` : entry.reference} recordLabel={entry.reference} party={party} partyRole="customer" printHref={printHref(pathname, params?.toString() ?? '')} />
+    <OfficeRecordThread docked record={record} title={party ? `${entry.reference} · ${party.name}` : entry.reference} recordLabel={entry.reference} party={party} partyRole="customer" />
   ) : null
 
   return (

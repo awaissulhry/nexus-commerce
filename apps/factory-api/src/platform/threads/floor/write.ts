@@ -17,6 +17,7 @@ import { callPlaceOf, siteOf, stationOf, typesOfSite, type SiteRow, type Station
 import { siteUploader } from '../../../modules/production/floornotes/notes'
 import { deviceStationOf, readStations, workerNames, type Reader } from '../../../modules/production/scans/store'
 import { hasAcknowledgedNotice, scanSubjectFor } from '../../../modules/production/settings/subject'
+import type { FileView } from '../../files/contract'
 import { completeUpload, requestUpload } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { attachmentProblems, ensureThread, floorPriceHeld, writeMessage, type MessageInput } from '../threads'
@@ -217,6 +218,16 @@ async function fileRecordOf(caller: CommandCaller, context: FloorContext, place:
   return { recordType: 'WorkOrder', recordId: place.basket.workOrderId, companyId: place.basket.companyId, siteId: place.basket.siteId }
 }
 
+/**
+ * owr-s5-21: the floor chat's file answers (announce, complete) as a floor device may read them. The upload runs through the site's
+ * SYSTEM uploader (floornotes siteUploader), so the files platform answers with the OFFICE's columns: a floor device gets none of the
+ * columns the floor role may not read (files.ts SELECT_FOR.floor leaves out partyId, legalHold, scanEngine, scanFinding, seriesId,
+ * sourceFileId) and no price-named key (the `priced` lock flag: a floor chat file is the floor's own upload, never priced) — the floor
+ * chat's walls: no price key and no person id in any answer (floor-chat.pg). All of them are optional in fileView: the contract holds.
+ */
+const NOT_FOR_THE_FLOOR: readonly string[] = ['partyId', 'legalHold', 'scanEngine', 'scanFinding', 'seriesId', 'sourceFileId', 'priced']
+const asFloorFile = (file: FileView): FileView => Object.fromEntries(Object.entries(file).filter(([key]) => !NOT_FOR_THE_FLOOR.includes(key))) as FileView
+
 /** POST /floor/chat/:key/files: a photo or a voice message of this chat announced, then the presigned PUT. */
 export async function announceChatFile(request: FastifyRequest, rawKey: string, body: ChatFileBody, idempotencyKey?: string) {
   const { context, place } = await placeOfKey(request, rawKey)
@@ -239,7 +250,7 @@ export async function announceChatFile(request: FastifyRequest, rawKey: string, 
   )
   // owr-s5-9 (design chat.js:90 "Voice · 0:06"): a voice message keeps its length; a photo never takes one.
   if (kind === 'AUDIO') await keepVoiceLength(uploader, answer.file, body.durationSeconds, idempotencyKey)
-  return { ...answer, reminder: kind === 'PHOTO' ? NO_FACES_REMINDER : null }
+  return { ...answer, file: asFloorFile(answer.file), reminder: kind === 'PHOTO' ? NO_FACES_REMINDER : null }
 }
 
 /** POST /floor/chat/:key/files/:fileId/complete: the announced file of this chat, confirmed. */
@@ -249,5 +260,5 @@ export async function completeChatFile(request: FastifyRequest, rawKey: string, 
   const uploader = siteUploader(request, context.tenantId, record)
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: record.recordType, recordId: record.recordId, kind: { in: ['PHOTO', 'AUDIO'] } }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
-  return { file: await completeUpload(processFiles(), uploader, fileId, idempotencyKey) }
+  return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }

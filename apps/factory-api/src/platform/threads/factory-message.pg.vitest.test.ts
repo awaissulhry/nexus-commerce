@@ -39,7 +39,7 @@ const seeded = { so1: '', draft: '', p3: '' }
 const BODY = 'Made-up: is the left sleeve logo 8 cm or 10 cm wide?'
 
 beforeAll(async () => {
-  h = await startHarness('owr_s1_factory_message')
+  h = await startHarness('owr_s1_fmsg') // owr-s1-18: the label held 22 characters (at most 20: "Bad test database label"), so the file never ran
   h.clock.set(new Date())
   freshGuard(h)
   world = await partnerWorld(h, NS)

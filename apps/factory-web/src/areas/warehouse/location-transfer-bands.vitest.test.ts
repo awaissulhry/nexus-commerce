@@ -192,3 +192,27 @@ describe('owr-b-6c — pattern M: both on the shared frame, their own band CSS g
     expect(source('./transfers/transfers.css')).not.toContain('.fw-trf-title-name')
   })
 })
+
+describe('owr-b-28 — the D12 re-shoot (look B-24 (2)): the late transfer draws the red Late flag (B2)', () => {
+  it('28.6: while it is late — the ONE status + "Late: expected <day>" (the list row\'s words) in red; not late — the pill alone', () => {
+    const late = transferOf('transit-carrier')
+    expect((late.loaded as unknown as { transfer: { late: boolean } }).transfer.late).toBe(true)
+    const { html, band } = page(createElement(TransferRecordView, { model: late }))
+    expectBandRule(html, band, 'late transfer')
+    const chips = chipsOf(bandOf(html))
+    expect(chipClassesOf(chips)).toHaveLength(2)
+    expect(chips).toMatch(/class="nds-tag danger [^"]*fw-band-chip is-red/)
+    expect(textOf(chips)).toMatch(/Late: expected \S+/)
+    expect(textOf(bodyOf(html))).toContain('Late: it was expected on') // the body's banner stays
+    for (const id of ['draft', 'shipped-lines']) {
+      const model = transferOf(id)
+      expect((model.loaded as unknown as { transfer: { late: boolean } }).transfer.late, id).toBe(false)
+      const plain = chipsOf(bandOf(page(createElement(TransferRecordView, { model })).html))
+      expect(chipClassesOf(plain), id).toHaveLength(1)
+      expect(textOf(plain), id).not.toContain('Late')
+    }
+    const view = source('./transfers/record/view/TransferRecordView.tsx')
+    expect(view).toContain("meta: r.late ? (\n          <Tag tone=\"danger\" className={chipClassOf('danger')}>\n            {t('row.late', { day: day(r.expectedOn) })}")
+    expect(view).toContain("_shared/record-frame/band-chip'")
+  })
+})

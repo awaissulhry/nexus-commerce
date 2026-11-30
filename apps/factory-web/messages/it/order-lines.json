@@ -146,7 +146,8 @@
   },
   "office": {
     "col": {
-      "price": "Prezzo"
+      "price": "Prezzo",
+      "factory": "Prezzo unitario"
     },
     "mode": {
       "sent": "Inviato dal cliente: resta in lettura finché non lo confermi o il cliente lo ritira.",

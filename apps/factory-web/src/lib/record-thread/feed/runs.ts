@@ -10,7 +10,7 @@ import { dayOf, THREAD_TIME_ZONE } from '../parts/time'
  *   name    on a run's first bubble of someone else, and again on one that starts with a block (a quote, a correction, files: W-018)
  *   R5      a message without a sender key (a floor writer the site's gate keeps back, the system) never joins a run: each of them is
  *           a run of its own with the "?" tile, whoever wrote it — never keyed on an id
- * On paper (`paper`) every message stands alone, on the left, with its name (R18). Pure: the feed's rows carry the answer.
+ * Pure: the feed's rows carry the answer. (owr-b-27: the paper mode went with the thread print.)
  */
 
 export interface RunPlace {
@@ -40,8 +40,7 @@ export function sameRun(previous: RunMessage | null | undefined, next: RunMessag
 export const startsWithBlock = (message: RunMessage): boolean => Boolean(message.replyTo || message.corrects || (message.files && message.files.length > 0))
 
 /** The place of `message` between its neighbours in the feed (null: a row that is not a message, or none). */
-export function runPlace(previous: RunMessage | null, message: RunMessage, next: RunMessage | null, options: { readonly timeZone?: string; readonly paper?: boolean } = {}): RunPlace {
-  if (options.paper) return { side: 'others', first: true, last: true, showName: true }
+export function runPlace(previous: RunMessage | null, message: RunMessage, next: RunMessage | null, options: { readonly timeZone?: string } = {}): RunPlace {
   const timeZone = options.timeZone ?? THREAD_TIME_ZONE
   const side = sideOf(message)
   const first = !sameRun(previous, message, timeZone)

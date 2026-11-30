@@ -12,6 +12,8 @@ import { designScreen as priceListScreen } from './pricelists/record/fixtures'
 import { designScreen as returnScreen } from './returns/record/fixtures'
 import { designScreen as serviceScreen } from './service/record/fixtures'
 import { designScreen as profileScreen } from './mtm/record/fixtures'
+import { RECORD as PROFILE } from './mtm/demo/fixtures'
+import { CONSUMER_CASE } from './service/demo/fixtures'
 
 /**
  * owr-b-5b (plan § 3 D12 "one band rule for every record"; brief owr-b-5 § 1, § 3 rows 1–6, § 6; prototype ui.js:164-168 bandHTML; the
@@ -239,9 +241,10 @@ describe('owr-b-5b — each page\'s own moves (R2, R6)', () => {
     for (const view of PAGES.map((entry) => entry.view)) expect(source(view), view).not.toContain('<Freshness')
   })
 
-  it('the measurement profile: the customer "name · code" is the ref; the frame names the chain\'s first revision', () => {
+  // owr-b-28 (28.2a; pin moved): the garment type left the title for the ref, which it leads — "garment · customer name · code".
+  it('the measurement profile: "garment · customer name · code" is the ref; the frame names the chain\'s first revision', () => {
     const { band, record } = page(profileScreen, 'measurements')
-    expect(words(band.ref)).toMatch(/ · /)
+    expect(words(band.ref)).toMatch(/^JACKET · .+ · \S+$/)
     expect(record).toEqual({ type: 'MeasurementProfile', id: expect.any(String) })
     expect(source('./mtm/record/ProfileRecord.tsx')).toContain('threadRecordId: firstId')
   })
@@ -316,5 +319,52 @@ describe('owr-b-22a — the Sales bands\' diet: the kept flags and the parts mov
     expect(textOf(chips)).not.toMatch(/Measured|Next fitting/)
     expect(source('./mtm/record/view/FittingsTab.tsx')).toContain("t('fit.nextAt', { when: when(tab.nextFittingAt) })")
     expect(source('./mtm/record/view/MeasurementsTab.tsx')).toContain('<dd>{when(shown.takenAt)}</dd>')
+  })
+})
+
+// ---- owr-b-28 (the D12 re-shoot, look/BASE.md B-12.6): the band rows on a 390 phone ---------------------------------------------------
+describe('owr-b-28 — the measurement profile fits 3 phone rows (B5)', () => {
+  it('28.2a: the title is the rider alone (it fits beside "‹ Made-to-measure"); the garment type leads the ref; the old "rider · garment" key is gone', () => {
+    const { band, html } = page(profileScreen, 'measurements')
+    expect(band.title).toBe(PROFILE.riderName)
+    expect(words(band.ref)).toBe(`${PROFILE.garmentType} · ${PROFILE.customer.name} · ${PROFILE.customer.code}`)
+    const drawn = bandOf(html)
+    const title = drawn.slice(0, drawn.indexOf('class="fw-rcf-dref"'))
+    expect(textOf(title)).toContain(PROFILE.riderName)
+    expect(textOf(title)).not.toContain(PROFILE.garmentType)
+    expect(source('./mtm/record/view/ProfileRecordView.tsx')).toContain("ref: [record.garmentType, record.customer.name, record.customer.code].join(' · '),")
+    // B3: a phone hides the ref — the Measurements section says the garment type too
+    expect(source('./mtm/record/view/MeasurementsTab.tsx')).toContain("<p className=\"fw-mtm-hint\">{t('chip.garment', { garment: record.garmentType })}</p>")
+    for (const lang of ['en', 'it']) {
+      const catalogue = JSON.parse(readFileSync(new URL(`../../../messages/${lang}/sales-mtm.json`, import.meta.url), 'utf8')) as { band: Record<string, string> }
+      expect(catalogue.band.title, lang).toBeUndefined()
+      expect(catalogue.band.back, lang).toBeTruthy()
+    }
+  })
+})
+
+// ---- owr-b-28 (the D12 re-shoot, look/BASE.md B-12.5): what left the band is in the body in every mode (B3) -------------------------
+describe('owr-b-28 — the service case: its channel and the day it was opened on an editable case too', () => {
+  const CHANNEL: Readonly<Record<string, string>> = { OFFICE: 'At the office', MAIL: 'By mail', PHONE: 'By phone', PORTAL: 'From the portal', LINK: 'From a link' }
+
+  it('28.5: an editable case shows "How it came" and "Opened" as a read-only fact line above the form (once); a reader sees them in the read list (once)', () => {
+    const editable = fromBand(page(serviceScreen, 'case').html)
+    expect(editable).toContain('class="fw-svc-form"')
+    const facts = editable.slice(0, editable.indexOf('class="fw-svc-form"'))
+    expect(textOf(facts)).toContain('How it came')
+    expect(textOf(facts)).toContain(CHANNEL[CONSUMER_CASE.channel]!)
+    expect(textOf(facts)).toContain('Opened')
+    // Facts, never fields: the form below has no channel and no opened field.
+    const form = editable.slice(editable.indexOf('class="fw-svc-form"'))
+    expect(textOf(form)).not.toContain('How it came')
+    expect(textOf(form)).not.toContain('Opened')
+    const reader = fromBand(page(serviceScreen, 'case-production').html)
+    expect(reader).not.toContain('class="fw-svc-form"')
+    for (const [label, html] of [['editable', editable], ['reader', reader]] as const) {
+      expect(textOf(html).split('How it came').length - 1, label).toBe(1)
+      expect(textOf(html).split(CHANNEL[CONSUMER_CASE.channel]!).length - 1, label).toBe(1)
+    }
+    const view = source('./service/record/view/CaseTab.tsx')
+    expect(view).toContain("{ label: t('new.channel'), value: t(`channel.${record.channel}`) },\n                    { label: t('col.opened'), value: day(record.openedAt) },\n                  ]}\n                />\n              <div className=\"fw-svc-form\">")
   })
 })
