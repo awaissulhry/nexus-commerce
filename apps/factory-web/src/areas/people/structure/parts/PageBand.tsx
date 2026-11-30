@@ -9,10 +9,10 @@ import '../structure.css'
 /**
  * owb-ss-lm3a (look match; prototype officeShell head: the page's title, then ONE line of words under it, e.g. "Factory structure — Who
  * leads whom. Every unit and every person has a profile. Which orders are handled how: Order structures ›") — S3's page head. It claims
- * the shell's band row (shell/office/band-slot, the same row a record band uses: the crumbs give way, Live and Print stay beside it) and
- * draws the DS DetailHeader there. A record (a unit, a person) passes `back`, `picture`, `meta` and `actions` (prototype unitBand /
- * personBand). Where the shell has no band row (the design index, a server-drawn test) a page head draws nothing and a record band
- * draws in the page's own column (`inPage`).
+ * the shell's band row (shell/office/band-slot, the same row a record band uses: the crumbs give way, the live notice stays beside it)
+ * and draws the DS DetailHeader there. A record (a unit, a person) passes `back`, `picture`, `meta` and `actions` (prototype unitBand /
+ * personBand). owr-s3-13: the shell's Print (`slot.actions`) is not drawn in this band (the design draws none). Where the shell has no
+ * band row (the design index, a server-drawn test) a page head draws nothing and a record band draws in the page's own column (`inPage`).
  */
 export interface PageBandProps {
   readonly title: ReactNode
@@ -50,14 +50,9 @@ export function PageBand({ title, meta, back, picture, actions, inPage = false }
       }
       meta={meta ? <span className="fw-fs-pband-meta">{meta}</span> : undefined}
       status={slot.status}
-      actions={
-        actions || slot.actions ? (
-          <span className="fw-fs-pband-acts">
-            {actions}
-            {slot.actions}
-          </span>
-        ) : undefined
-      }
+      // owr-s3-13 (BASE's print research A2; prototype unitBand / personBand / officeShell head): the band draws the record's own acts only —
+      // the shell's Print (`slot.actions`) is not drawn here, the design draws no Print in this band
+      actions={actions ? <span className="fw-fs-pband-acts">{actions}</span> : undefined}
     />
   )
   if (slot.element) return createPortal(header, slot.element)

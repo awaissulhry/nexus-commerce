@@ -907,9 +907,10 @@ describe('F-SA-231: Lines — totals by grain instead of the rail, no layer swit
     const source = readFileSync(new URL('./record/view/LinesTab.tsx', import.meta.url), 'utf8')
     expect(source).not.toContain('SegmentedControl')
     expect(source).not.toContain('SummaryRail')
-    // F-OL-02: one table per style (StyleTable), the style's picture on its card.
+    // F-OL-02: one table per style (StyleTable), the style's picture on its card. owr-s2-16b (pin moved): a card per style AND material on
+    // the design face (prototype rec.js linesTab), so each card has its own key.
     const table = readFileSync(new URL('./record/view/lines/StyleTable.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('<StyleTable key={card.styleId}')
+    expect(source).toContain('<StyleTable key={card.key}')
     expect(table).toContain('<RecordPicture')
     const model = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
     expect(model).not.toContain('SIZE_LAYERS')

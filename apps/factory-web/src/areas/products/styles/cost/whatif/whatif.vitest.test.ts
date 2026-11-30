@@ -1,7 +1,13 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { asMoney } from '@nexus/factory-domain/money/marked'
+import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { costOfOne } from '../now/model'
 import { marginAt, pctOf, priceForTarget, priceOf, whatIf, whatIfBaseOf, type WhatIfBase } from './model'
+import { WhatIfCard } from './view/WhatIfCard'
 
 /**
  * owb-pd5b step 5.3 (S4; design plan § 5zh "What if") — the calculator's arithmetic, in the browser, nothing saved: the materials and
@@ -73,5 +79,31 @@ describe('the arithmetic', () => {
     const amount = (value: string) => asMoney('cost', value)
     const cost = costOfOne({ split: [{ size: '52', categories: [{ category: 'LEATHER', amount: amount('30') }, { category: 'MATERIAL', amount: amount('10') }, { category: 'LABOUR', amount: amount('50') }, { category: 'OVERHEAD', amount: amount('9') }, { category: 'PACKAGING', amount: amount('1') }], knownTotal: amount('100'), total: amount('100'), complete: true }] }, '52')!
     expect(whatIfBaseOf(cost)).toEqual(BASE)
+  })
+})
+
+// owr-s4-15c (look round 3 SP-15 d; prototype js/cost.js:81-82 `.needin.cwhat` + `kv([…])`, css/v2.css:883, :893, :1110)
+describe('owr-s4-15c — What if as the design: the results side by side in small capitals', () => {
+  const HERE = dirname(fileURLToPath(import.meta.url))
+  const input = { materialsPct: '+10', workPct: '', price: '480' }
+  const html = render(createElement(WhatIfCard, { model: { input, answer: whatIf(BASE, input, 35), targetPct: 35, partial: false, money: (amount: string | null | undefined) => `€${amount}` }, onInput: () => undefined, onClear: () => undefined }))
+
+  it('COST · MARGIN AT THAT PRICE · PRICE FOR 35 % in ONE row of three (two a row on a phone), the DS KeyValue\'s small capitals — never one stacked column', () => {
+    expect(html).toContain('data-columns="3"')
+    expect(html).toContain('data-phone-columns="2"')
+    expect(html).not.toMatch(/class="[^"]*nds-kv[^"]*sentence/)
+    expect(html.match(/<dt>/g)).toHaveLength(3)
+    const text = textOf(html)
+    for (const part of ['Cost', 'Margin at that price', 'Price for 35 %', 'Nothing is saved.']) expect(text, part).toContain(part)
+    const card = readFileSync(join(HERE, 'view/WhatIfCard.tsx'), 'utf8')
+    expect(card).toContain('<KeyValue\n          columns={3}\n          phoneColumns={2}')
+    expect(card).not.toContain('labelCase="sentence"')
+  })
+
+  it('the three fields wrap as the design\'s `.needin` (flex 1 1 120px): two a row on a phone, the price under them', () => {
+    const css = readFileSync(join(HERE, '../now/cost.css'), 'utf8')
+    expect(css).toContain('.fw-ct-fields {\n  display: flex;\n  flex-wrap: wrap;')
+    expect(css).toContain('.fw-ct-fields > * {\n  flex: 1 1 120px;\n  min-width: 0;')
+    expect(css).not.toContain('.fw-ct-fields {\n  display: grid;')
   })
 })

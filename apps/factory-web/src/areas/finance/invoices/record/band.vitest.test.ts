@@ -6,7 +6,7 @@ import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BandSlotContext, type BandSlot } from '../../../../shell/office/band-slot'
 import { ChatPanelContext } from '../../../../lib/record-frame/chat-panel' // owr-b-6a: the office chat panel
-import { PANEL } from '../../../_shared/record-frame/band-testing' // owr-b-6a
+import { bandOf, linesOf, mainOf, PANEL, PRINT } from '../../../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { bandChatOf, chatTargetOf } from '../../../_shared/record-frame/model'
 import type { RecordBand, RecordFrameProps } from '../../../_shared/record-frame/RecordFrame'
 import { TD04_ISSUED } from '../daily/demo/fixtures'
@@ -20,7 +20,7 @@ import { InvoiceRecordView } from './view/InvoiceRecordView'
  * "Draft · <type>") · its customer in plain words · ONE pill · the chips (type, paid / late, deadlines; owr-b-12: the issue day and the
  * orders left them for the body) · ONE main
  * (the next step by state; an issued credit note's Refund while no step is due) · ⋯ (the files, credit / debit note, Refund, Delete a
- * draft, Copy the number, the shell's Print INSIDE it, the Keyboard line). No Chat drawn for it (the design draws none), no Live.
+ * draft, Copy the number; owr-b-21: no Print, no Keyboard line). No Chat drawn for it (the design draws none), no Live.
  */
 
 const seen = vi.hoisted(() => ({ bands: [] as unknown[], records: [] as unknown[] }))
@@ -53,21 +53,12 @@ vi.mock('@nexus/ui/components', async (original) => {
 })
 
 const recordOf = (id: string): InvoiceRecordModel => (designScreen.cases.find((item) => item.id === id)!.model as unknown as { record: InvoiceRecordModel }).record
-const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/finance/invoices/i1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
 function page(model: InvoiceRecordModel, slot?: BandSlot): { html: string; band: RecordBand } {
   seen.bands.length = 0
   seen.records.length = 0
   const view = createElement(InvoiceRecordView, { model, thread: createElement('div', { className: 'stand-in-thread' }, 'messages') })
   const html = render(slot ? createElement(BandSlotContext.Provider, { value: slot }, view) : view)
   return { html, band: seen.bands.at(-1) as RecordBand }
-}
-const bandOf = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
-/** The band's ONE main button: its words (from the main's place to the ⋯). */
-const mainOf = (band: string): string => {
-  // whole tags only: from the end of the main's opening tag to the start of the ⋯ stand-in's tag (textOf reads whole tags)
-  const from = band.indexOf('>', band.indexOf('class="fw-rcf-primary"')) + 1
-  return textOf(band.slice(from, band.lastIndexOf('<', band.indexOf('class="menu-stand-in"')))).trim()
 }
 const DELIVERED = recordOf('thread-docked')
 const NAME = DELIVERED.invoice.status === 'ready' ? DELIVERED.invoice.value.party.legalName : ''
@@ -127,16 +118,17 @@ describe('owr-b-5a sample band 2 — the invoice: the design band, its parts in 
   })
 })
 
-describe('owr-b-5a sample band 2 — nothing lost: every act of today\'s band in the ⋯, Print inside it', () => {
-  it('the ⋯ lines in order: View the XML · Download the XML · the courtesy PDF · Create a credit note · Copy the number · Print · Keyboard', () => {
+describe('owr-b-5a sample band 2 — nothing lost: every act of today\'s band in the ⋯ (owr-b-21: no Print, no Keyboard line)', () => {
+  it('the ⋯ lines in order: View the XML · Download the XML · the courtesy PDF · Create a credit note · Copy the number', () => {
     const lines = linesOf(bandOf(page(DELIVERED, PRINT).html))
-    const order = ['xml-view', 'xml', 'pdf', 'credit', 'copy', 'print', 'keys']
+    expect(lines.filter((id) => id === 'print' || id === 'keys')).toEqual([]) // owr-b-21 (pin moved)
+    const order = ['xml-view', 'xml', 'pdf', 'credit', 'copy']
     const at = order.map((id) => lines.indexOf(id))
     expect(at.every((index) => index >= 0), lines.join(',')).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
-  it('the shell\'s Print is a line INSIDE the ⋯, never a button in the band', () => {
+  it('owr-b-21 (pin moved): no Print anywhere — never a button in the band; the ⋯ holds the page\'s own lines', () => {
     const band = bandOf(page(DELIVERED, PRINT).html)
     expect(band).not.toContain('fw-band-print')
     expect(band.match(/aria-haspopup="menu"/g)).toHaveLength(1)

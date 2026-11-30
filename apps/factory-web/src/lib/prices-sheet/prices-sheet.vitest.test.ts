@@ -51,7 +51,7 @@ import {
   touchesPrices,
   type PricesDoor,
 } from './model'
-import type { PriceOrder, PricesRead } from './schema'
+import { priceOrderSchema, type PriceOrder, type PricesRead } from './schema'
 import { fixedDepartments } from '../department/model'
 import { PriceCards } from './view/PriceCards'
 import { PriceKpis } from './view/PriceKpis'
@@ -375,17 +375,50 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
     expect(csvOf([tens], 'portal', {}).split('\n')[2]).toContain(',Race suit 2,')
   })
 
-  it('owr-s4-10 (P1, P7): an order is named by the read’s number; a draft "Draft"; the portal’s sent order "Your order" — never the office’s series', () => {
-    expect(orderNameOf({ kind: 'ORDER', number: 'Your order 14' }, 'portal', en)).toBe('Your order 14')
-    expect(orderNameOf({ kind: 'DRAFT', number: '' }, 'portal', en)).toBe('Draft')
-    expect(orderNameOf({ kind: 'SENT', number: '' }, 'portal', en)).toBe('Your order')
-    expect(orderNameOf({ kind: 'DRAFT', number: '' }, 'office', en)).toBe('Draft')
-    expect(orderNameOf({ kind: 'SENT', number: 'SEED-RQ-0001' }, 'office', en)).toBe('SEED-RQ-0001')
-    expect(orderNameOf({ kind: 'SENT', number: '' }, 'portal', it_)).toBe('Il vostro ordine')
-    expect(orderNameOf({ kind: 'DRAFT', number: '  ' }, 'portal', it_)).toBe('Bozza')
+  // owr-s4-16 (pin moved to the new truth): `orderNameOf` takes the reader's language (a SENT order's "Your order 7" words); a SENT order
+  // with no number read (sent before the number existed, or an older answer) still says "Your order".
+  it('owr-s4-10 (P1, P7): an order is named by the read’s number; a draft "Draft"; the portal’s sent order with no number "Your order" — never the office’s series', () => {
+    expect(orderNameOf({ kind: 'ORDER', number: 'Your order 14' }, 'portal', en, 'en')).toBe('Your order 14')
+    expect(orderNameOf({ kind: 'DRAFT', number: '' }, 'portal', en, 'en')).toBe('Draft')
+    expect(orderNameOf({ kind: 'SENT', number: '' }, 'portal', en, 'en')).toBe('Your order')
+    expect(orderNameOf({ kind: 'DRAFT', number: '' }, 'office', en, 'en')).toBe('Draft')
+    expect(orderNameOf({ kind: 'SENT', number: 'SEED-RQ-0001' }, 'office', en, 'en')).toBe('SEED-RQ-0001')
+    expect(orderNameOf({ kind: 'SENT', number: '' }, 'portal', it_, 'it')).toBe('Il vostro ordine')
+    expect(orderNameOf({ kind: 'DRAFT', number: '  ' }, 'portal', it_, 'it')).toBe('Bozza')
     const p = render(createElement(IdentityCell, { data: rowOf(orderKey(draft)), context: ctx('portal') } as unknown as Parameters<typeof IdentityCell>[0]))
     expect(textOf(p)).toContain('Draft')
     expect(textOf(render(createElement(PriceCards, { orders: [draft], door: 'portal', t: en, locale: 'en', hrefOf: () => '/x' })))).toContain('Draft')
+  })
+
+  it('owr-s4-16 (look S4 P7): a SENT request with its number reads "Your order 7" on the sheet row and the phone card, en + it; a draft never; the office keeps its series', () => {
+    const seven = { seq: 7, words: { en: 'Your order 7', it: 'Il vostro ordine 7' } }
+    const sent7: PriceOrder = { ...DRAFT_21('', null), kind: 'SENT', id: 'req-22', life: 'SENT', yourNumber: seven }
+    expect(orderNameOf(sent7, 'portal', en, 'en')).toBe('Your order 7')
+    expect(orderNameOf(sent7, 'portal', it_, 'it')).toBe('Il vostro ordine 7')
+    // A draft: "Draft" even with a stray number (D7: a draft taken back keeps its number in the database).
+    expect(orderNameOf({ ...draft, yourNumber: { seq: 8, words: { en: 'Your order 8', it: 'Il vostro ordine 8' } } }, 'portal', en, 'en')).toBe('Draft')
+    expect(orderNameOf({ ...draft, yourNumber: null }, 'portal', it_, 'it')).toBe('Bozza')
+    // No number read (sent before the number existed; an older answer): "Your order", as before.
+    expect(orderNameOf({ ...sent7, yourNumber: null }, 'portal', en, 'en')).toBe('Your order')
+    expect(orderNameOf({ ...sent7, yourNumber: undefined }, 'portal', it_, 'it')).toBe('Il vostro ordine')
+    // The office names the row by its own series, as before (the read sends it no `yourNumber`; even with one, its own number).
+    expect(orderNameOf({ ...sent7, number: 'SEED-RQ-0022', yourNumber: null }, 'office', en, 'en')).toBe('SEED-RQ-0022')
+    expect(orderNameOf({ ...sent7, number: 'SEED-RQ-0022' }, 'office', en, 'en')).toBe('SEED-RQ-0022')
+    // The sheet's P row and the phone card, in both languages.
+    const row = sheetRowsOf([sent7], new Set()).find((entry) => entry.kind === 'P')! as GridRow
+    const identity = (context: PricesContext) => textOf(render(createElement(IdentityCell, { data: row, context } as unknown as Parameters<typeof IdentityCell>[0])))
+    expect(identity(ctx('portal'))).toContain('Your order 7')
+    expect(identity(ctx('portal', { t: it_, locale: 'it' }))).toContain('Il vostro ordine 7')
+    expect(identity(ctx('portal'))).not.toContain('Draft')
+    const card = (locale: 'en' | 'it') => textOf(render(createElement(PriceCards, { orders: [sent7], door: 'portal', t: locale === 'en' ? en : it_, locale, hrefOf: () => '/x' })))
+    expect(card('en')).toContain('Your order 7')
+    expect(card('it')).toContain('Il vostro ordine 7')
+    // The read keeps the field; an older answer without it, or a broken one, parses (no number: "Your order").
+    const read = (yourNumber: unknown) => priceOrderSchema.parse({ ...sent7, yourNumber })
+    expect(read(seven).yourNumber).toEqual(seven)
+    expect(read(null).yourNumber).toBeNull()
+    expect(read(undefined).yourNumber).toBeUndefined()
+    expect(read({ seq: 'seven' }).yourNumber).toBeUndefined()
   })
 
   it('owr-s4-10 (P1 bug): a status code outside the nine life words is said in them — PARTLY_SHIPPED reads "Shipped", never the raw code', () => {

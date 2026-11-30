@@ -73,6 +73,20 @@
 .fw-lt-style a:focus-visible {
   text-decoration: underline;
 }
+/* owr-s2-16b (prototype v2.css .szb): the card's material as a small dark tag beside the product's name */
+.fw-lt-szb {
+  display: inline-flex;
+  align-items: center;
+  height: var(--nds-space-20);
+  padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-chrome-bg);
+  color: var(--nds-chrome-fg-strong);
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  white-space: nowrap;
+}
 .fw-lt-scroll {
   overflow-x: auto;
   min-width: 0;

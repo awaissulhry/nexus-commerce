@@ -26,6 +26,8 @@ import '../../now/cost.css'
  * standard cost" bold; the leathers say "<leather>, % more than <reference>" whenever the window knows the product's main leather
  * (opened from its Cost tab) — still read only (plan.md § 2: one price per leather); "Save the rates" is solid with its check: only a
  * running save holds it (a press with a wrong field says why; with nothing changed it closes: "No rate changed …", cost.js:133).
+ * owr-s4-15c (look round 3 SP-13; css/q-office.css:46 `.qo-cr3 .inp{max-width:140px}`): the efficiency and overhead fields 140 px wide;
+ * a product with no main leather says so (its Materials tab), not "open the rates from its Cost tab".
  */
 
 export interface RateRowModel {
@@ -52,6 +54,8 @@ export interface RatesWindowModel {
   readonly overhead: string
   /** owr-s4-6 (C10): the reference leather (the product's main one; null: no product, the rows carry no %) and every other leather. */
   readonly reference: string | null
+  /** owr-s4-15c (SP-13): opened from the Cost tab of a product that has no main leather yet (the Cost tab knows none). */
+  readonly noMainLeather?: boolean
   readonly leathers: readonly LeatherPercent[]
   /** Refused fields, by field key (`cpm.<id>`, `eff`, `overhead`). */
   readonly problems: Readonly<Record<string, Words>>
@@ -149,25 +153,27 @@ export function RatesWindow({ model, actions }: { model: RatesWindowModel; actio
             <div className="fw-ct-three">
               {model.change ? (
                 <Field label={t('rates.eff')} hint={differs ? t('rates.effDiffers', { low: model.effToday.low!, high: model.effToday.high! }) : t('rates.effHint')} error={problem('eff')}>
-                  <Input inputMode="numeric" maxLength={6} value={model.eff} placeholder={differs ? `${model.effToday.low}–${model.effToday.high}` : undefined} onChange={(event) => actions.onEff(event.target.value)} />
+                  <Input fieldClassName="fw-ct-in140" inputMode="numeric" maxLength={6} value={model.eff} placeholder={differs ? `${model.effToday.low}–${model.effToday.high}` : undefined} onChange={(event) => actions.onEff(event.target.value)} />
                 </Field>
               ) : (
                 <p className="fw-ct-hint">{model.effToday.same !== null ? t('rates.effIs', { pct: Number(model.effToday.same) }) : differs ? t('rates.effDiffersIs', { low: model.effToday.low!, high: model.effToday.high! }) : '—'}</p>
               )}
               {model.change ? (
                 <Field label={t('rates.overhead')} hint={t('rates.overheadHint')} error={problem('overhead')}>
-                  <Input inputMode="numeric" maxLength={6} value={model.overhead} onChange={(event) => actions.onOverhead(event.target.value)} />
+                  <Input fieldClassName="fw-ct-in140" inputMode="numeric" maxLength={6} value={model.overhead} onChange={(event) => actions.onOverhead(event.target.value)} />
                 </Field>
               ) : (
                 <p className="fw-ct-hint">{model.overhead ? t('rates.overheadIs', { pct: model.overhead }) : t('rates.noOverhead')}</p>
               )}
               {/* owr-s4-6 (C10): each leather against the reference, read only — no field to type (plan.md § 2). owr-s4-14c (SP-13; cost.js:109):
-                  "<leather>, % more than <reference>" whenever the reference is known (the Cost tab passes the product's main leather). */}
+                  "<leather>, % more than <reference>" whenever the reference is known (the Cost tab passes the product's main leather).
+                  owr-s4-15c (look round 3 SP-13): opened from a Cost tab of a product with no main leather, the hint says so and where to
+                  choose it (was: "open the rates from its Cost tab" — it WAS opened there); from Settings (no product) it stays. */}
               {model.leathers.map((leather) => (
                 <div key={leather.id} className="fw-ct-crfield">
                   <span className="fw-ct-crlabel">{model.reference ? t(leather.pct !== null && leather.pct < 0 ? 'rates.leatherLess' : 'rates.leatherMore', { leather: leather.name, reference: model.reference }) : leather.name}</span>
                   <span className="fw-ct-num">{leather.pct === null ? (model.reference ? t('rates.leatherNoPrice') : '—') : t('rates.leatherPct', { pct: Math.abs(leather.pct) })}</span>
-                  <small className="fw-ct-hint">{model.reference ? t('rates.leatherHint') : t('rates.leatherNoReference')}</small>
+                  <small className="fw-ct-hint">{model.reference ? t('rates.leatherHint') : model.noMainLeather ? t('rates.leatherNoMain') : t('rates.leatherNoReference')}</small>
                 </div>
               ))}
             </div>

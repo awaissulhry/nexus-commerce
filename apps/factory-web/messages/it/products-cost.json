@@ -45,7 +45,10 @@
       "overhead": "Una percentuale sui materiali e sul lavoro",
       "other_one": "{count} riga",
       "other_other": "{count} righe",
-      "otherNone": "ancora nessuna riga"
+      "otherNone": "ancora nessuna riga",
+      "overheadWork": "{pct} % sul lavoro: affitto, energia, chi non cuce",
+      "overheadWorkPlus": "{pct} % sul lavoro e {amount} per un pezzo: affitto, energia, chi non cuce",
+      "overheadFixed": "{amount} per un pezzo: affitto, energia, chi non cuce"
     },
     "line": {
       "minutes": "{minutes} min",
@@ -61,7 +64,8 @@
     "toMaterials": "Materiali",
     "toRoute": "Percorso",
     "moreOnMaterials_one": "e {count} riga in più nella scheda Materiali",
-    "moreOnMaterials_other": "e {count} righe in più nella scheda Materiali"
+    "moreOnMaterials_other": "e {count} righe in più nella scheda Materiali",
+    "toOverview": "Panoramica e varianti"
   },
   "price": {
     "title": "Prezzo contro costo",
@@ -187,10 +191,11 @@
     "leatherPct": "{pct} %",
     "leatherNoPrice": "Ancora nessun prezzo",
     "leatherHint": "Il materiale principale di un capo. Calcolato dai prezzi delle pelli nella scheda Materiali: solo lettura.",
-    "leatherNoReference": "La % si conta rispetto alla pelle principale di un prodotto: apri le tariffe dalla sua scheda Costo."
+    "leatherNoReference": "La % si conta rispetto alla pelle principale di un prodotto: apri le tariffe dalla sua scheda Costo.",
+    "leatherNoMain": "Questo prodotto non ha ancora una pelle principale: sceglila nella sua scheda Materiali, poi qui compare la %."
   },
   "more": {
-    "summary": "Altro: le versioni e la loro approvazione, gli altri costi passo per passo, il prezzo obiettivo di una versione, il mix di taglie, il foglio riga per riga"
+    "summary": "Altro: le versioni e la loro approvazione, le maggiorazioni per taglia, gli altri costi passo per passo, il prezzo obiettivo di una versione, il mix di taglie, il foglio riga per riga"
   },
   "common": {
     "retry": "Riprova"
@@ -209,7 +214,8 @@
     "invalid": "Qualcosa di scritto non è accettato: controlla i campi.",
     "signedOut": "Sei uscito: accedi di nuovo.",
     "offline": "Il server della fabbrica non risponde: non è cambiato nulla.",
-    "unavailable": "Qualcosa è andato storto sul server: non è cambiato nulla."
+    "unavailable": "Qualcosa è andato storto sul server: non è cambiato nulla.",
+    "noColourway": "Niente da calcolare: questo prodotto non ha ancora una variante. Aggiungila in Panoramica e varianti."
   },
   "ratesCard": {
     "title": "Le tariffe della fabbrica",
@@ -221,7 +227,10 @@
     "eff": "efficienza **{pct} %**",
     "effRange": "efficienza **da {low} % a {high} %**",
     "overhead": "spese generali **{pct} %** sui materiali e sul lavoro",
-    "noOverhead": "nessuna spesa generale"
+    "noOverhead": "nessuna spesa generale",
+    "overheadWork": "spese generali **{pct} %** sul lavoro",
+    "overheadWorkPlus": "spese generali **{pct} %** sul lavoro e **{amount}** per un pezzo",
+    "overheadFixed": "spese generali **{amount}** per un pezzo"
   },
   "other": {
     "failed": "Non è stato possibile leggere gli altri costi.",
@@ -279,5 +288,20 @@
     "roughWhy": "lo standard indicativo del tipo {kind}",
     "notInForce": "Oggi non vale nessuna versione tenuta e il suo tipo non ha uno standard indicativo (Prodotti › Impostazioni › Tipi).",
     "notInForceRough": "Oggi non vale nessuna versione tenuta. Gli ordini contano con lo **standard indicativo del tipo {kind}: {amount}**."
+  },
+  "size": {
+    "title": "Per taglia",
+    "info": "Una taglia più grande richiede più dei materiali che crescono con la taglia (la colonna “Per taglia in più” nella scheda Materiali). Il lavoro si conta uguale.",
+    "col": {
+      "size": "Taglia",
+      "materials": "Materiali",
+      "now": "Costo attuale",
+      "against": "Rispetto a {base}"
+    },
+    "base": "base",
+    "answer": "Dalla taglia **{size}** un pezzo costa {amount} o più sopra la taglia base. Una maggiorazione per taglia mantiene il margine.",
+    "near": "Nessuna taglia è lontana dalla taglia base.",
+    "baseUnknown": "Il costo della taglia base non è ancora noto: manca un dato.",
+    "notKnown": "non noto"
   }
 }

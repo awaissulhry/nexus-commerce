@@ -48,6 +48,12 @@ export const priceOrderSchema = z.object({
   kind: z.enum(['DRAFT', 'SENT', 'ORDER']),
   id: z.string(),
   number: z.string(),
+  /**
+   * owr-s4-16 (look S4 P7; the server's contract, factory-domain pricing/contracts.ts `yourNumber`, S2's owr-s2-22 shape): the customer's
+   * own number of the row at the portal — "Your order 7" in both languages (a SENT request's, given at its first Send; an order's). Null on
+   * a DRAFT (D7) and at the office door. Optional, `.catch`: an older answer says "Your order" as before.
+   */
+  yourNumber: z.object({ seq: z.number(), words: z.object({ it: z.string(), en: z.string() }) }).nullable().optional().catch(undefined),
   subject: z.string(),
   life: z.string(),
   /** The request's or the order's own version (a draft's own price is a draft command at it). */

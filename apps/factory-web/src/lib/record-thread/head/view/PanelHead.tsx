@@ -14,8 +14,8 @@ const PANEL_NS = 'chat-panel'
 /**
  * owr-s1-4 step 4.2 (design § 5d; prototype chat.js `chatConversation` :121-124, `headBtn` :118, css v2.css `.cd-head`, `.cd-headb`) —
  * the head of a chat in the panel: ONE row — back (ChevronLeft) · ONE button = the picture 40 + title + sub (it opens the chat info) ·
- * the thread's own tools (`tools`: Search · Files · ⓘ · ⋮ on the office, ⓘ on the portal) · Open the order (ShoppingBag, orders only)
- * · close (X). Buttons 32 high. `line` (closed · done · offline) replaces the sub while it says one of those. Null outside the panel.
+ * the thread's own tools (`tools`: Search · ⋮ on the office — owr-s1-13: Files and ⓘ are ⋮ rows; none on the portal, owr-s1-11) · Open the order
+ * (ShoppingBag, orders only) · close (X). Buttons 32 high. `line` (closed · done · offline) replaces the sub while it says one of those. Null outside the panel.
  */
 export function PanelHead({ tools, line, lock = false }: { tools?: ReactNode; line?: ReactNode; lock?: boolean }) {
   const place = usePanelPlace()

@@ -15,6 +15,8 @@ import '../../now/cost.css'
  * Nothing is saved; it counts with the cost now, not with the standard cost (the card says it). Draws its model; fetches nothing.
  * owr-s4-14c (look round 2 SP-15; prototype js/cost.js:80 `sec({ title:'What if', icon:'sliders', tone:'violet', info, acts })`): the
  * section kit's head — the violet sliders tile, Clear (only once something is typed), the ⓘ ("A calculator …"; no subtitle any more).
+ * owr-s4-15c (look round 3 SP-15 d; cost.js:81-82): the three fields wrap as the design's `.needin` (two a row on a phone), the three
+ * results side by side in small capitals (the DS KeyValue's own terms).
  */
 
 export interface WhatIfModel {
@@ -65,9 +67,12 @@ export function WhatIfCard({ model, onInput, onClear }: { model: WhatIfModel; on
             <Input value={input.price} inputMode="decimal" maxLength={12} aria-label={t('whatif.priceLabel')} onChange={(event) => set({ price: event.target.value })} />
           </Field>
         </div>
+        {/* owr-s4-15c (look round 3 SP-15 d; prototype js/cost.js:82 `kv([…])`, css/v2.css:883 `.kv{grid-template-columns:repeat(auto-fit,
+            minmax(170px,1fr))} .kv dt{…uppercase…}`, :893 `.kv{grid-template-columns:1fr 1fr}` on a phone): the three results side by
+            side under small capitals — COST · MARGIN AT THAT PRICE · PRICE FOR n % — two a row on a phone (was: one stacked column). */}
         <KeyValue
-          dense
-          labelCase="sentence"
+          columns={3}
+          phoneColumns={2}
           items={[
             {
               label: t('whatif.cost'),

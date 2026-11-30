@@ -7,6 +7,7 @@ import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BandSlotContext, type BandSlot } from '../../../../shell/office/band-slot'
 import { bandChatOf } from '../../../_shared/record-frame/model'
 import type { RecordBand, RecordFrameProps } from '../../../_shared/record-frame/RecordFrame'
+import { bandOf, chipsOf, linesOf, PRINT } from '../../../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { workOrder } from '../../_shared/fixtures'
 import { designScreen, recordCase } from './fixtures'
 import type { WorkOrderRecordModel } from './record-model'
@@ -17,8 +18,8 @@ import { WorkOrderRecordView } from './view/WorkOrderRecordView'
  * § 2g, § 3 F3) — sample band 3, the WORK ORDER (the design never drew it; it follows the band's rule): ‹ Work orders · the number · its
  * orders and product in plain words · ONE pill · the chips (customer, % done, health, waiting on, the supervisor, rush, batch, revision,
  * due, site) · ONE main (Report finished while released garments wait, else the next step) · ⋯ (the hold, Order files (n), Order thread,
- * Ask the supervisor, Split, the traveller, Change request, Copy number, Preview, Cancel, the shell's Print INSIDE it, the Keyboard
- * line). No Chat drawn for it (the design draws none), no Live.
+ * Ask the supervisor, Split, the traveller, Change request, Copy number, Preview, Cancel; owr-b-21: no Print, no Keyboard line). No
+ * Chat drawn for it (the design draws none), no Live.
  * owr-b-12 (12.4; BASE look B-9): the chips are customer · % done · the supervisor as a PLAIN chip · rush · due (ONE row on a PC); the
  * product line, health, waiting on, split from, batch, revision and site went to the Overview; the style picture before the title; a held
  * main says why beside it; Change the supervisor… is a line of the ⋯.
@@ -57,19 +58,16 @@ vi.mock('@nexus/ui/components', async (original) => {
   return { ...actual, Menu }
 })
 
-const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/production/work-orders/wo1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
 function page(model: WorkOrderRecordModel, slot?: BandSlot): { html: string; band: RecordBand } {
   seen.bands.length = 0
   const view = createElement(WorkOrderRecordView, { model, thread: createElement('div', { className: 'stand-in-thread' }, 'messages') })
   const html = render(slot ? createElement(BandSlotContext.Provider, { value: slot }, view) : view)
   return { html, band: seen.bands.at(-1) as RecordBand }
 }
-const bandOf = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
 /** The band without its ⋯ lines (what the row itself shows). */
 const rowOf = (band: string): string => band.replace(/<ul>[\s\S]*?<\/ul>/g, '')
-/** The main's place: from it to the ⋯. */
-const mainOf = (band: string): string => band.slice(band.indexOf('class="fw-rcf-primary"'), band.indexOf('class="menu-stand-in"'))
+/** The main's place: from it to the ⋯ (its html: the test counts its buttons; the kit's mainOf reads its words). */
+const mainPartOf = (band: string): string => band.slice(band.indexOf('class="fw-rcf-primary"'), band.indexOf('class="menu-stand-in"'))
 const WO = workOrder('IN_PROGRESS')
 const RUNNING = recordCase('manager', 'IN_PROGRESS').record
 
@@ -88,7 +86,7 @@ describe('owr-b-5a sample band 3 — the work order: the design band, its parts 
     expect(band.indexOf('class="fw-rcf-dref"')).toBeLessThan(band.indexOf('class="fw-rcf-dchips"'))
     expect(band.match(/class="nds-pill /g)).toHaveLength(1) // ONE status
     // ONE main: one button (or link) in the main's place, then the ⋯.
-    expect(mainOf(band).match(/<(button|a)\b/g)).toHaveLength(1)
+    expect(mainPartOf(band).match(/<(button|a)\b/g)).toHaveLength(1)
     expect(band.match(/aria-haspopup="menu"/g)).toHaveLength(1)
     expect(band.indexOf('aria-haspopup="menu"')).toBeGreaterThan(band.indexOf('class="fw-rcf-primary"'))
   })
@@ -120,10 +118,11 @@ describe('owr-b-5a sample band 3 — the work order: the design band, its parts 
   })
 })
 
-describe('owr-b-5a sample band 3 — nothing lost: every act of today\'s band in the ⋯, Print inside it', () => {
-  it('the ⋯ lines in order: Put on hold · Order files (4) · Order thread · Split · the traveller · Copy number · Print · Keyboard', () => {
+describe('owr-b-5a sample band 3 — nothing lost: every act of today\'s band in the ⋯ (owr-b-21: no Print, no Keyboard line)', () => {
+  it('the ⋯ lines in order: Put on hold · Order files (4) · Order thread · Split · the traveller · Copy number', () => {
     const lines = linesOf(bandOf(page(RUNNING, PRINT).html))
-    const order = ['hold', 'orderFiles', 'orderThread', 'split', 'traveller', 'copy', 'print', 'keys']
+    expect(lines.filter((id) => id === 'print' || id === 'keys')).toEqual([]) // owr-b-21 (pin moved)
+    const order = ['hold', 'orderFiles', 'orderThread', 'split', 'traveller', 'copy']
     const at = order.map((id) => lines.indexOf(id))
     expect(at.every((index) => index >= 0), lines.join(',')).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
@@ -137,7 +136,7 @@ describe('owr-b-5a sample band 3 — nothing lost: every act of today\'s band in
     expect(lines).not.toContain('hold')
   })
 
-  it('the shell\'s Print is a line INSIDE the ⋯, never a button in the band', () => {
+  it('owr-b-21 (pin moved): no Print anywhere — never a button in the band; the ⋯ holds the page\'s own lines', () => {
     const band = bandOf(page(RUNNING, PRINT).html)
     expect(band).not.toContain('fw-band-print')
     expect(band.match(/aria-haspopup="menu"/g)).toHaveLength(1)
@@ -157,7 +156,6 @@ describe('owr-b-5a sample band 3 — nothing lost: every act of today\'s band in
 
 describe('owr-b-12 (12.4; BASE look B-9) — the work order band on ONE row: the pill + its flags, the picture, no door in a chip', () => {
   const caseOf = (id: string): WorkOrderRecordModel => (designScreen.cases.find((item) => item.id === id)!.model as unknown as { record: WorkOrderRecordModel }).record
-  const chipsOf = (band: string): string => band.slice(band.indexOf('class="fw-rcf-dchips"'), band.indexOf('class="fw-rcf-dacts"'))
   const VIEW = readFileSync(new URL('./view/WorkOrderRecordView.tsx', import.meta.url), 'utf8')
 
   // owr-b-14 (14.1, pin moved): was "the chips: (the customer ·) % done · due" — the design's chips are ONE status + its flags only.
@@ -207,7 +205,7 @@ describe('owr-b-12 (12.4; BASE look B-9) — the work order band on ONE row: the
   it('a held main keeps its reason in its own tooltip and aria-description; no held words beside it (the design draws none)', () => {
     // Complete, held without workorders.manage (production _shared/model nextStep: held.noManage).
     const ready = caseOf('ready-to-complete')
-    const main = mainOf(bandOf(page({ ...ready, can: { ...ready.can, manage: false } }).html))
+    const main = mainPartOf(bandOf(page({ ...ready, can: { ...ready.can, manage: false } }).html))
     expect(main).toContain('aria-disabled="true"')
     const why = main.match(/aria-description="([^"]+)"/)?.[1] ?? ''
     expect(why.length).toBeGreaterThan(0)

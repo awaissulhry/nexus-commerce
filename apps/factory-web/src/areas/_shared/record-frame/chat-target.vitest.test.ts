@@ -12,7 +12,7 @@ import { RecordFrame, type RecordBand } from './RecordFrame'
  * owr-s1-4 step 4.3 — the NEW TRUTH of the record frame's chat (the dock rule, C1–C4): with the office shell's chat panel the frame draws
  * no dock (`fw-rcf-dock`), its band's Chat names the panel (`aria-controls`), its thread is portaled into the panel (`createPortal(thread`)
  * — so every door of the dock rides along: office notes, approvals, Discuss, files, pins, drafts, done (one pin per door below: its
- * handler is still wired through the portaled element). Without a panel (a window page, the print view, a unit render) the dock as today.
+ * handler is still wired through the portaled element). Without a panel (a window page, a unit render) the dock as today.
  */
 const frameSource = readFileSync(new URL('./RecordFrame.tsx', import.meta.url), 'utf8')
 const docked = readFileSync(new URL('../record-thread/DockedOfficeThread.tsx', import.meta.url), 'utf8')
@@ -60,8 +60,9 @@ describe('every dock door rides along into the panel (the thread is the same ele
     expect(frameSource).toContain('if (toPanel) openPanel() // owr-b-3 (item 3): with the panel, the panel AT the record')
     expect(docked).toContain('frame?.discussAsk')
   })
-  it('files: the Files icon in the panel head (into the ⋮ under 400 px); the frame\'s openFiles still reaches the thread', () => {
-    expect(head).toContain('{!narrow && model.files && <FilesButton count={model.files.count} onFiles={actions?.onFiles} />}')
+  // owr-s1-13 (look r8, moved): the design's chat head has no Files icon — Files is a row of the panel head's ⋮ at every width.
+  it('files: the Files row in the panel head\'s ⋮ (no icon in the head); the frame\'s openFiles still reaches the thread', () => {
+    expect(head).not.toContain('{!narrow && model.files && <FilesButton count={model.files.count} onFiles={actions?.onFiles} />}')
     expect(head).toContain("id: 'files', label: t('files.label', { count: model.files.count })")
     expect(frameSource).toContain('...(hasThread ? { openFiles, filesAsk, clearFiles } : {})')
   })

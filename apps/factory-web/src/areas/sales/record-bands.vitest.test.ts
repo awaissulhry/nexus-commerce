@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuItemDef } from '@nexus/ui/components'
-import { ChatPanelContext, type ChatPanel } from '../../lib/record-frame/chat-panel'
+import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { BandSlotContext, type BandSlot } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
+import { bandOf, chipsOf, fromBand, heldLinesOf, linesOf, mainOf, PANEL } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { designScreen as quoteScreen } from './quotes/record/fixtures'
 import { designScreen as priceListScreen } from './pricelists/record/fixtures'
 import { designScreen as returnScreen } from './returns/record/fixtures'
@@ -16,16 +17,15 @@ import { designScreen as profileScreen } from './mtm/record/fixtures'
  * owr-b-5b (plan § 3 D12 "one band rule for every record"; brief owr-b-5 § 1, § 3 rows 1–6, § 6; prototype ui.js:164-168 bandHTML; the
  * Owner's sample changes owr-b-12 / owr-b-14) — the six Sales record pages draw the design band: ‹ back · the title (no "· sub-part") ·
  * its ref in plain words · ONE pill · the chips, each the design's flag in its tone (chipClassOf) · ONE main · ONE ⋯ after it (the moved
- * buttons first, today's lines, the shell's Print, the Keyboard line last). No Live word, no picture, no People, no `chatInBand`; a page
+ * buttons first, today's lines; owr-b-21: no Print, no Keyboard line). No Live word, no picture, no People, no `chatInBand`; a page
  * with a thread names its record, so with the office chat panel the band has no Chat. Every state before the read draws the design band.
  */
 
-const PRINT = vi.hoisted(() => ({ href: '/w/DEMO/sales/x?print=1', label: 'Print', hint: 'Print view of the record (new tab)' })) // hoisted: the vi.mock factories below read it
 const seen = vi.hoisted(() => ({ bands: [] as unknown[], records: [] as unknown[] }))
-// The frame as it is, with the band the page hands it recorded and the shell's Print slot under it (the design shell has no print kind).
+// The frame as it is, with the band the page hands it recorded and the shell's slot under it (owr-b-21, pin moved: no Print in it).
 vi.mock('../_shared/record-frame/RecordFrame', async (original) => {
   const actual = await original<typeof import('../_shared/record-frame/RecordFrame')>()
-  const slot: BandSlot = { element: null, print: PRINT, claim: () => () => undefined }
+  const slot: BandSlot = { element: null, claim: () => () => undefined }
   return {
     ...actual,
     RecordFrame: (props: RecordFrameProps) => {
@@ -53,28 +53,16 @@ vi.mock('@nexus/ui/components', async (original) => {
 })
 
 type Screen = { readonly view: unknown; readonly cases: readonly { readonly id: string; readonly model: unknown }[] }
-const panel = (): ChatPanel => ({ open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' })
 function page(screen: Screen, id: string, options: { panel?: boolean } = {}): { html: string; band: RecordBand; record: unknown } {
   seen.bands.length = 0
   seen.records.length = 0
   const found = screen.cases.find((item) => item.id === id)
   if (!found) throw new Error(`no case ${id}`)
   const view = createElement(screen.view as ComponentType<{ model: unknown }>, { model: found.model })
-  const html = render(options.panel ? createElement(ChatPanelContext.Provider, { value: panel() }, view) : view)
+  const html = render(options.panel ? createElement(ChatPanelContext.Provider, { value: PANEL }, view) : view)
   return { html, band: seen.bands.at(-1) as RecordBand, record: seen.records.at(-1) }
 }
-/** From the record's band on (the office shell's own page head, drawn before the frame in a static render, is not the record's band). */
-const fromBand = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'))
-const bandOf = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
-const chipsOf = (band: string): string => band.slice(band.indexOf('class="fw-rcf-dchips"'), band.indexOf('class="fw-rcf-dacts"'))
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
-const heldLines = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)" data-held="true"/g)].map((match) => match[1]!)
 const words = (node: ReactNode): string => textOf(render(node))
-/** The band's ONE main button: its words (from the main's place to the ⋯). */
-const mainOf = (band: string): string => {
-  const from = band.indexOf('>', band.indexOf('class="fw-rcf-primary"')) + 1
-  return textOf(band.slice(from, band.lastIndexOf('<', band.indexOf('class="menu-stand-in"')))).trim()
-}
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 interface Page {
@@ -161,12 +149,13 @@ describe.each(PAGES)('owr-b-5b — the $name: the design band (D12)', (entry) =>
     for (const part of ['fw-q-asof', 'fw-pty-asof', 'fw-rcf-live']) expect(row).not.toContain(part)
   })
 
-  it('the ⋯ lines end with the shell\'s Print (inside the ⋯, never a button) and the ONE Keyboard line', () => {
+  it('owr-b-21 (pin moved; the Owner, 2026-11-30): the ⋯ holds the page\'s own lines only — no shell Print, no Keyboard line', () => {
     const row = bandOf(page(entry.screen, entry.ready).html)
     const lines = linesOf(row)
-    expect(lines.slice(-2), lines.join(',')).toEqual(['print', 'keys'])
-    expect(lines.filter((line) => line === 'keys')).toHaveLength(1)
+    expect(lines.length, lines.join(',')).toBeGreaterThan(0)
+    expect(lines.filter((line) => line === 'keys')).toHaveLength(0)
     expect(row).not.toContain('fw-band-print')
+    expect(row).not.toContain('?print=1')
   })
 
   it.runIf(entry.preRead.length > 0)('every state before the read draws the same design band (no jump once the record is read)', () => {
@@ -184,7 +173,7 @@ describe('owr-b-5b — each page\'s own moves (R2, R6)', () => {
     const row = bandOf(page(quoteScreen, 'below-floor-sales').html)
     expect(mainOf(row)).toMatch(/^Ask for approval/)
     expect(linesOf(row)[0]).toBe('send')
-    expect(heldLines(row)).toContain('send')
+    expect(heldLinesOf(row)).toContain('send')
     expect(row.match(/class="fw-rcf-primary"/g)).toHaveLength(1)
   })
 

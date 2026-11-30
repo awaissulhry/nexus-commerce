@@ -177,9 +177,13 @@ export function refusalCode(error: unknown): string | null {
   return null
 }
 
-/** A failed read in words (a key of this catalogue). */
+/**
+ * A failed read in words (a key of this catalogue). owr-s4-15c (look round 3 SP-16): the components' 404 at `refusal/NO_COLOURWAY`
+ * (factory-api sheet-components/refusals) says the product has no colourway yet and where to add one — never a fault.
+ */
 export function readProblem(error: unknown): string {
   if (!isApiError(error)) return 'verProblem.read.unavailable'
+  if (error.kind === 'not_found' && refusalCode(error) === 'NO_COLOURWAY') return 'verProblem.read.noColourway'
   if (error.kind === 'forbidden') return 'verProblem.read.forbidden'
   if (error.kind === 'not_found') return 'verProblem.read.notFound'
   if (error.kind === 'invalid') return 'verProblem.read.invalid'

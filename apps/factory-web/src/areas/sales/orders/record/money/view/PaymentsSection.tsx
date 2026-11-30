@@ -16,6 +16,9 @@ import { stillToPayOf } from '../totals'
 import { Fold } from './parts' // F-CM-k1: the shared fold
 import { PlanRowView } from './PlanRow'
 import { lineOf, useSay, type Say } from './say'
+import { formatNumber } from '../../../../../../lib/i18n/format' // owr-s2-16b
+import { useFlowWords } from '../../flow-words' // owr-s2-16b
+import { planLineOf } from '../plan-line' // owr-s2-16b: the design's ONE plan sentence
 
 /**
  * F-OM-103 (order MONEY tab, 10-design §5) — section 2, Payments (#payments; #deposit and #schedule land here): the ONE payment plan,
@@ -50,7 +53,7 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
   // F-OM-fx3 (W-08): History › — the audit of the plan's hand changes (audit.read), for every reader who holds it.
   if (model.can.auditRead) head.push({ id: 'history', label: t('moneyTab.payments.history'), href: planHistoryHref(model.prefix, order.id) })
   return (
-    <Section id="payments" {...sectionMarkOf(model.flow, 'payments')} title={title} answer={lineOf(plan.answer.map(say))} info={info} more={head.length > 0 ? <LineMenuButton label={t('moneyTab.payments.more')} items={head} /> : undefined}>
+    <Section id="payments" {...sectionMarkOf(model.flow, 'payments')} title={title} answer={model.flow ? <PlanLineWords line={planLineOf(part.value)} /> : lineOf(plan.answer.map(say))} info={info} more={head.length > 0 ? <LineMenuButton label={t('moneyTab.payments.more')} items={head} /> : undefined}>
       {aliases}
       {plan.rows.length > 0 ? (
         <div className="fw-om-pl">
@@ -82,4 +85,17 @@ function EarlierSteps({ rows, say, currency }: { rows: readonly EarlierRow[]; sa
         : null}
     </div>
   )
+}
+
+/**
+ * owr-s2-16b (look round 2 S2-15; prototype rec.js:668 planLine): the design face's answer — the ONE plan in one sentence ("ONE plan: 30 %
+ * with the order, the rest before it ships."); the rows below keep each step's amount, state and its acts (the working plan).
+ */
+export function PlanLineWords({ line }: { line: ReturnType<typeof planLineOf> }) {
+  const f = useFlowWords()
+  const locale = useLocale()
+  if (line.kind === 'all') return <>{f('owr.money.plan.all')}</>
+  const when = f(`owr.money.plan.when.${line.when}`)
+  if (line.kind === 'none') return <>{f('owr.money.plan.none', { when })}</>
+  return <>{f('owr.money.plan.split', { pct: formatNumber(line.pct, locale, { maximumFractionDigits: 2 }), when })}</>
 }

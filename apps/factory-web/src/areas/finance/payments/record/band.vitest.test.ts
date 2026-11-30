@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuItemDef } from '@nexus/ui/components'
-import { ChatPanelContext, type ChatPanel } from '../../../../lib/record-frame/chat-panel'
+import { ChatPanelContext } from '../../../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
-import { BandSlotContext, type BandSlot } from '../../../../shell/office/band-slot'
+import { BandSlotContext } from '../../../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../../../_shared/record-frame/RecordFrame'
+import { bandOf, chipsOf, inOrder, linesOf, PANEL, PRINT } from '../../../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { record } from '../list/fixtures'
 import type { PaymentRecordModel } from './record-model'
 import { PaymentRecordView } from './view/PaymentRecordView'
@@ -13,7 +14,7 @@ import { PaymentRecordView } from './view/PaymentRecordView'
 /**
  * owr-b-6c (BASE; plan § 3 D12; brief owr-b-6 § 5 row 37; pattern M) — the payment on the shared record frame's design band (prototype
  * js/ui.js:164-168 bandHTML): ‹ Payments · the bank reference · its customer in plain words · ONE pill (placed state │ payment status) ·
- * the chip (received date · method) · Place the rest · ⋯ (Refund, Void, Copy reference, the shell's Print, the Keyboard line). No Live
+ * the chip (received date · method) · Place the rest · ⋯ (Refund, Void, Copy reference; owr-b-21: no Print, no Keyboard line). No Live
  * word, no thread (by design: its history is the ledger), so no `record` and no Chat. The harness is owr-b-5a's.
  */
 
@@ -45,9 +46,6 @@ vi.mock('@nexus/ui/components', async (original) => {
   return { ...actual, Menu }
 })
 
-const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/finance/payments/p1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
-const PANEL: ChatPanel = { open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' }
-
 function page(model: PaymentRecordModel, options: { panel?: boolean } = {}): { html: string; band: RecordBand; record: unknown } {
   seen.bands.length = 0
   seen.records.length = 0
@@ -55,19 +53,6 @@ function page(model: PaymentRecordModel, options: { panel?: boolean } = {}): { h
   if (options.panel) view = createElement(ChatPanelContext.Provider, { value: PANEL }, view)
   const html = render(view)
   return { html, band: seen.bands.at(-1) as RecordBand, record: seen.records.at(-1) }
-}
-const bandOf = (html: string): string => {
-  const from = html.indexOf('class="fw-rcf-dband')
-  return from < 0 ? '' : html.slice(from, html.search(/class="fw-rcf[ "]/))
-}
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
-const chipsOf = (band: string): string => {
-  const from = band.indexOf('class="fw-rcf-dchips"')
-  return from < 0 ? '' : band.slice(from, band.indexOf('class="fw-rcf-dacts"'))
-}
-const inOrder = (text: string, parts: readonly string[]): boolean => {
-  const at = parts.map((part) => text.indexOf(part))
-  return at.every((index) => index >= 0) && at.every((index, n) => n === 0 || index > at[n - 1]!)
 }
 const modelOf = (over: Partial<PaymentRecordModel> = {}): PaymentRecordModel => {
   const made = record('finance', undefined, over)
@@ -94,11 +79,11 @@ describe('owr-b-6c — the payment on the design band (row 37)', () => {
     expect(named).toBeUndefined() // no thread of its own (by design): no record for the chat panel
   })
 
-  it('the ⋯ keeps today\'s lines in today\'s order (Refund, Void (danger), Copy reference), then the shell\'s Print, the Keyboard line last', () => {
+  it('the ⋯ keeps today\'s lines in today\'s order (Refund, Void (danger), Copy reference); owr-b-21: no Print, no Keyboard line', () => {
     const drawn = bandOf(page(modelOf()).html)
     const lines = linesOf(drawn)
-    expect(inOrder(lines.join(' '), ['refund', 'void', 'copy', 'print', 'keys'])).toBe(true)
-    expect(lines.at(-1)).toBe('keys')
+    expect(inOrder(lines.join(' '), ['refund', 'void', 'copy'])).toBe(true)
+    expect(lines.at(-1)).toBe('copy') // owr-b-21 (pin moved): Copy reference is the last line
     expect(drawn).toMatch(/data-line="void"[^>]*data-danger="true"/)
   })
 

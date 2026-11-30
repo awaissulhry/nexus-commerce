@@ -11,7 +11,8 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey } from '../../../library/model'
-import { FrameDoors, RecordTabs, RecordWaiting, SaveWords } from '../../../library/parts'
+import { LIBRARY_WAITING, SaveWords } from '../../../library/parts'
+import { FrameDoors, RecordTabs, RecordWaiting } from '../../../../_shared/record-frame/pattern-m'
 import { effectsInOrder, OPTION_TABS, STATUS_TONE, type GroupRecord, type OptionTab } from '../../model'
 import type { GroupRecordActions, GroupRecordModel } from '../../view-model'
 import { GroupFormDialog } from '../../view/GroupFormDialog'
@@ -53,7 +54,7 @@ function Record({ model, actions }: { model: GroupRecordModel; actions?: GroupRe
   const t = useT('products-options')
   const back = { href: `${model.prefix}/products/options`, label: t('record.back') }
   if (model.group.status === 'ready') return <Ready group={model.group.value} model={model} actions={actions} />
-  return <RecordWaiting recordType="OptionGroup" back={back} state={model.group.status} problem={model.group.status === 'error' ? model.group.problem : null} onRetry={() => actions?.onRetry?.()} />
+  return <RecordWaiting look={LIBRARY_WAITING} recordType="OptionGroup" back={back} state={model.group.status} problem={model.group.status === 'error' ? model.group.problem : null} onRetry={() => actions?.onRetry?.()} />
 }
 
 /** Why the library's cells, rules and effects may not change now (null: they may). */
@@ -174,7 +175,7 @@ function Ready({ group, model, actions }: { group: GroupRecord; model: GroupReco
       }}
     >
       <FrameDoors into={doors} />
-      <RecordTabs tabs={OPTION_TABS.map((tab) => ({ id: tab, label: t(`tab.${tab}`), count: counts[tab] }))} active={model.tab} tabHref={(tab) => `${href}?tab=${tab}`} />
+      <RecordTabs ns="library" tabs={OPTION_TABS.map((tab) => ({ id: tab, label: t(`tab.${tab}`), count: counts[tab] }))} active={model.tab} tabHref={(tab) => `${href}?tab=${tab}`} />
       {model.changed && (
         <Banner
           tone="info"

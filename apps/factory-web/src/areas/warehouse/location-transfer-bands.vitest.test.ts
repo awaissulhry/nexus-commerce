@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuItemDef } from '@nexus/ui/components'
-import { ChatPanelContext, type ChatPanel } from '../../lib/record-frame/chat-panel'
+import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
-import { BandSlotContext, type BandSlot } from '../../shell/office/band-slot'
+import { BandSlotContext } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
+import { bandOf, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { designScreen as locationScreen } from './locations/record/fixtures'
 import { LocationRecordView, type LocationRecordModel } from './locations/record/view/LocationRecordView'
 import { designScreen as transferScreen } from './transfers/record/fixtures'
@@ -15,7 +16,7 @@ import { TransferRecordView } from './transfers/record/view/TransferRecordView'
 /**
  * owr-b-6c (BASE; plan § 3 D12; brief owr-b-6 § 5 rows 34, 35; pattern M) — the location and the transfer on the shared record frame's
  * design band (prototype js/ui.js:164-168 bandHTML). Per page: the design band (never the old DetailHeader), parts in order, ONE pill,
- * at most ONE main, ONE ⋯ after it (each moved button first, the shell's Print, the Keyboard line last), no "Updated" / Live word, the
+ * at most ONE main, ONE ⋯ after it (each moved button first; owr-b-21: no Print, no Keyboard line), no "Updated" / Live word, the
  * band object, every chip the design's flag, no Chat with the office chat panel, every state before the read draws the design band
  * (the location drew no band at all before). No thread: no `record`. The harness is owr-b-5a's.
  */
@@ -48,9 +49,6 @@ vi.mock('@nexus/ui/components', async (original) => {
   return { ...actual, Menu }
 })
 
-const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/warehouse/x?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
-const PANEL: ChatPanel = { open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' }
-
 function page(node: ReactNode, options: { panel?: boolean } = {}): { html: string; band: RecordBand; record: unknown } {
   seen.bands.length = 0
   seen.records.length = 0
@@ -58,27 +56,6 @@ function page(node: ReactNode, options: { panel?: boolean } = {}): { html: strin
   if (options.panel) view = createElement(ChatPanelContext.Provider, { value: PANEL }, view)
   const html = render(view)
   return { html, band: seen.bands.at(-1) as RecordBand, record: seen.records.at(-1) }
-}
-const bandOf = (html: string): string => {
-  const from = html.indexOf('class="fw-rcf-dband')
-  return from < 0 ? '' : html.slice(from, html.search(/class="fw-rcf[ "]/))
-}
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
-const mainOf = (band: string): string => {
-  const at = band.indexOf('class="fw-rcf-primary"')
-  if (at < 0) return ''
-  const from = band.indexOf('>', at) + 1
-  const menu = band.indexOf('class="menu-stand-in"')
-  return textOf(band.slice(from, menu < 0 ? band.length : band.lastIndexOf('<', menu))).trim()
-}
-const chipsOf = (band: string): string => {
-  const from = band.indexOf('class="fw-rcf-dchips"')
-  return from < 0 ? '' : band.slice(from, band.indexOf('class="fw-rcf-dacts"'))
-}
-const unflagged = (chips: string): string[] => [...chips.matchAll(/class="(nds-(?:pill|tag) [^"]*)"/g)].map((match) => match[1]!).filter((name) => !/\bfw-band-chip is-(?:emerald|red|blue|yellow|slate)\b/.test(name))
-const inOrder = (text: string, parts: readonly string[]): boolean => {
-  const at = parts.map((part) => text.indexOf(part))
-  return at.every((index) => index >= 0) && at.every((index, n) => n === 0 || index > at[n - 1]!)
 }
 function expectBandRule(html: string, band: RecordBand, label: string): void {
   const drawn = bandOf(html)
@@ -91,7 +68,7 @@ function expectBandRule(html: string, band: RecordBand, label: string): void {
   if (main >= 0) expect(drawn.indexOf('aria-haspopup="menu"'), label).toBeGreaterThan(main)
   expect(drawn, label).not.toContain('fw-rcf-live')
   expect(textOf(drawn), label).not.toMatch(/\bLive\b|Updated \d/)
-  expect(unflagged(chipsOf(drawn)), label).toEqual([])
+  expect(unflaggedOf(chipsOf(drawn)), label).toEqual([])
   expect(band.design, label).toBe(true)
   expect(band.chatInBand, label).toBeUndefined()
   expect(band.picture, label).toBeUndefined()
@@ -115,10 +92,10 @@ describe('owr-b-6c — the location on the design band (row 34)', () => {
     expect(chipsOf(bandOf(html))).toContain('nds-entitypath') // the same breadcrumb, inside its chip
   })
 
-  it('the ⋯ keeps today\'s lines in today\'s order, then the shell\'s Print and the Keyboard line', () => {
+  it('the ⋯ keeps today\'s lines in today\'s order (owr-b-21: no shell Print, no Keyboard line)', () => {
     const lines = linesOf(bandOf(page(createElement(LocationRecordView, { model: locationOf('bin') })).html))
-    expect(inOrder(lines.join(' '), ['move', 'archive', 'block', 'label', 'list', 'print', 'keys'])).toBe(true)
-    expect(lines.at(-1)).toBe('keys')
+    expect(inOrder(lines.join(' '), ['move', 'archive', 'block', 'label', 'list'])).toBe(true)
+    expect(lines.filter((line) => line === 'print' || line === 'keys')).toEqual([]) // owr-b-21 (pin moved)
   })
 
   it('every state before the read now draws the design band (it drew none): no right, loading, not found, failed', () => {
@@ -156,10 +133,11 @@ describe('owr-b-6c — the transfer on the design band (row 35)', () => {
     expect(bandOf(html)).not.toContain('fw-trf-title-name')
   })
 
-  it('the ⋯: Print DDT first (today the button beside the main; held with its reason), Copy number, All transfers, Cancel (danger), Print, Keyboard', () => {
+  it('the ⋯: Print DDT first (today the button beside the main; held with its reason), Copy number, All transfers, Cancel (danger) (owr-b-21: no shell Print, no Keyboard line)', () => {
     const lines = linesOf(bandOf(page(createElement(TransferRecordView, { model: transferOf('draft') })).html))
     expect(lines[0]).toBe('ddt')
-    expect(inOrder(lines.join(' '), ['ddt', 'copy', 'list', 'cancel', 'print', 'keys'])).toBe(true)
+    expect(inOrder(lines.join(' '), ['ddt', 'copy', 'list', 'cancel'])).toBe(true)
+    expect(lines.filter((line) => line === 'print' || line === 'keys')).toEqual([]) // owr-b-21 (pin moved)
     const draft = bandOf(page(createElement(TransferRecordView, { model: transferOf('draft') })).html)
     expect(draft).toMatch(/data-line="ddt"[^>]*data-held="true"/) // a draft has no DDT yet: held, the reason as the line's description
     expect(draft).toMatch(/data-line="cancel"[^>]*data-danger="true"/)

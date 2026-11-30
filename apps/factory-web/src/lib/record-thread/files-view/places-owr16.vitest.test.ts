@@ -66,8 +66,10 @@ describe('Where it belongs: Quality · Shipments from the read\'s places', () =>
   })
   it('the container builds them (office only), and a file is announced in its place\'s company', () => {
     const container = source('../../../areas/_shared/record-thread/use-order-files.ts')
-    expect(container).toContain("...(read?.places?.inspections ?? []).map((place): UploadPlace => ({ key: `qi:${place.id}`, record: { type: 'Inspection', id: place.id }, kind: 'quality', what: place.label, audiences: ['OFFICE'], companyId: place.companyId })),")
-    expect(container).toContain("...(read?.places?.shipments ?? []).map((place): UploadPlace => ({ key: `sh:${place.id}`, record: { type: 'Shipment', id: place.id }, kind: 'shipment', what: place.label, audiences: ['OFFICE'], companyId: place.companyId })),")
+    // owr-s3-13: the read's companyId is `string | null` (null = the order's own company) and an UploadPlace's is optional — null leaves it
+    // out, so the upload announces the file in the order's company (`chosen?.companyId ?? recordCompanyId`, below)
+    expect(container).toContain("...(read?.places?.inspections ?? []).map((place): UploadPlace => ({ key: `qi:${place.id}`, record: { type: 'Inspection', id: place.id }, kind: 'quality', what: place.label, audiences: ['OFFICE'], ...(place.companyId ? { companyId: place.companyId } : {}) })),")
+    expect(container).toContain("...(read?.places?.shipments ?? []).map((place): UploadPlace => ({ key: `sh:${place.id}`, record: { type: 'Shipment', id: place.id }, kind: 'shipment', what: place.label, audiences: ['OFFICE'], ...(place.companyId ? { companyId: place.companyId } : {}) })),")
     expect(source('./use-file-upload.ts')).toContain('const companyId = chosen?.companyId ?? recordCompanyId')
   })
 })

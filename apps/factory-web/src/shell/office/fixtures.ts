@@ -183,20 +183,14 @@ export const designScreen = defineDesignScreen<OfficeShellViewModel>({
     {
       id: 'live',
       label: 'A list head while live: its title only',
-      model: { ...at(owner, '/sales/orders'), live: 'live', printKind: 'view', query: 'late=true' },
+      model: { ...at(owner, '/sales/orders'), live: 'live' },
       note: 'owr-b-3 W12 (the Owner\'s walk): as the design — the list head is "Orders", no Live, no Print, no Chat, no ⋯ (Export stays in the sheet\'s toolbar). One live connection per tab still runs (COL-077); it says nothing while it works.',
     },
     {
       id: 'live-offline',
       label: 'A list head while updates are lost',
-      model: { ...at(owner, '/sales/orders'), live: 'offline', printKind: 'view' },
+      model: { ...at(owner, '/sales/orders'), live: 'offline' },
       note: 'owr-b-3 W12: ONE short notice, "Updates paused — reconnecting…" (its tip: the fallback read every 30 s); it goes by itself when the stream is back.',
-    },
-    {
-      id: 'print-record',
-      label: 'The band on a record: Print view of the record',
-      model: { ...at(owner, '/sales/orders/0190f0e2-3333-7000-8000-000000000002'), live: 'live', printKind: 'record' },
-      note: 'PLT-171: the record for paper in a new tab (its band and every panel), with the company, site and page numbers.',
     },
     {
       id: 'phone-owner',
