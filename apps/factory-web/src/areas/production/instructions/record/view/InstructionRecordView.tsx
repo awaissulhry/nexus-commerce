@@ -90,8 +90,8 @@ export interface RecordActions extends StepsActions, MediaActions, VersionsActio
 /**
  * SCR-285 — a work instruction's record (design production.instructions rec "Work instruction", a record page), on the shared
  * record frame (owr-b-5c, plan § 3 D12; prototype ui.js:164-168 bandHTML): the design band (‹ Work instructions · the
- * operation's code · its name as the ref · ONE pill (In force vN / None / Archived) · the draft, the instruction's number, for
- * every style or one style revision and the version shown as flags · the save words · the ONE next step — Approve version N or
+ * operation's code · its name and the instruction's number as the ref (as the list row) · ONE pill (In force vN / None / Archived) ·
+ * the draft as a flag (owr-b-22a: for whom is the Steps tab's version card's, beside the version shown) · the save words · the ONE next step — Approve version N or
  * Start version N+1 — · ⋯ Floor preview, Instruction sheet PDF, Start version N+1 (while it is not the main), Discard draft,
  * Archive / Restore, the shell's Print, the Keyboard line), then the tabs Steps and Media (one document, ONE save: the
  * EditModeBar, ⌘S), Versions (what changed, the routing revision, compare two) and Acknowledgements (a training record: counts
@@ -163,33 +163,21 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
     ) : null
 
   // owr-b-5c (D12, pattern M): ONE pill — the version in force (or none, or archived); the draft (was a second pill: the same tone and
-  // words as a flag), the instruction's number, for whom and the version shown as flags; the save words in `save` (never folded).
+  // words as a flag); the save words in `save` (never folded).
+  // owr-b-22a (brief owr-b-22 B2–B4): the draft "vN · Draft" is the ONE flag (a version word, only while a draft exists). The
+  // instruction's number joined the ref (the list row's "name · number"); for whom left for the Steps tab's version card (beside its
+  // "Version N" and pill, which is the version shown — the "Showing vN" flag said it twice).
   const statusTone = instruction.status === 'ARCHIVED' ? 'neutral' : current ? 'success' : 'warning'
   const status = (
     <Pill tone={statusTone} size="sm" className={chipClassOf(statusTone)}>
       {instruction.status === 'ARCHIVED' ? t('list.status.ARCHIVED') : current ? t('record.inForce', { number: current.number }) : t('list.status.NONE')}
     </Pill>
   )
-  const meta = (
-    <>
-      {draft && (
-        <Tag tone={STATUS_TONE.DRAFT} className={chipClassOf(STATUS_TONE.DRAFT)}>
-          {t('version.pill', { number: draft.number, status: t('status.DRAFT') })}
-        </Tag>
-      )}
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {instruction.number}
-      </Tag>
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {instruction.style ? t('record.forRevision', { code: instruction.style.code, name: instruction.style.name, revision: instruction.style.revision }) : t('record.everyStyle')}
-      </Tag>
-      {shownVersion && (
-        <Tag tone="neutral" className={chipClassOf('neutral')}>
-          {t('record.showing', { number: shownVersion.number, status: t(`status.${shownVersion.status}`) })}
-        </Tag>
-      )}
-    </>
-  )
+  const meta = draft ? (
+    <Tag tone={STATUS_TONE.DRAFT} className={chipClassOf(STATUS_TONE.DRAFT)}>
+      {t('version.pill', { number: draft.number, status: t('status.DRAFT') })}
+    </Tag>
+  ) : undefined
   const save = (
     <span className="fw-wi-hint" role="status">
       {model.busy === 'save' ? t('record.saving') : model.changes > 0 ? t('record.unsaved', { count: model.changes }) : model.savedAt ? t('record.savedAt', { time: formatTime(model.savedAt, { locale }) }) : ''}
@@ -207,7 +195,7 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
         band={{
           back: <Link href={back.href}>{back.label}</Link>,
           title: instruction.operation.code,
-          ref: instruction.operation.name,
+          ref: `${instruction.operation.name} · ${instruction.number}`,
           status,
           meta,
           save,
