@@ -79,6 +79,13 @@ describe('the windows (en + it)', () => {
     expect(html).toContain('The group and its messages go away for everyone. The history keeps who deleted it and when.')
     expect(html).toMatch(/Cancel.*Delete the group/)
   })
+  it('owr-s1-7b: no read counts the messages (messages null) — the line says the people alone, never a made-up count', () => {
+    const html = textOf(render(createElement(GroupDeleteWindow, { open: true, door: 'portal', api: DESIGN_CHAT_API, group: { id: 'g', version: 3, name: 'Leather samples for 2027', picture: null, messages: null, people: 4 }, onClose: () => undefined, onDeleted: () => undefined })))
+    expect(html).toContain('Leather samples for 2027')
+    expect(html).toContain('4 people')
+    expect(html).not.toMatch(/\d+ messages?/)
+    expect(html).not.toContain(' · 4 people')
+  })
   it('every word in both languages', () => {
     for (const locale of ['en', 'it'] as const) {
       for (const key of ['del.title', 'del.all', 'del.me', 'office.forMe', 'portal.forMe', 'office.forAll', 'portal.forAll', 'del.doneAll', 'del.doneMe', 'del.mailed', 'group.delTitle', 'group.delLine', 'office.deleteGroup', 'group.deleted', 'group.count']) {
