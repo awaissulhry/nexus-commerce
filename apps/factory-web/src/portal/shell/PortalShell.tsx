@@ -67,11 +67,14 @@ import { emailTopicNoteKey } from './model'
 // ---- end B-TH-273
 import { EmailSettingsView } from './view/EmailSettingsView'
 // ---- owb-po5.4: Chat in the top bar
-import { fetchChats, type ChatRead } from './chat/api'
-import { chatCountOf, chatOpensAt, chatRowsOf, type ChatPanelState } from './chat/model'
-import { ChatPanelView } from './chat/view/ChatPanelView'
+// owr-s1-4 (4.4): the ONE chat panel — a column beside the page (no Drawer), the contract's reads (pc/use-portal-chats.ts).
+import { chatOpensAt, followOf, type ChatPanelState } from './chat/model'
+import { usePortalChats } from './chat/use-portal-chats'
+import { PortalChatPanel } from './chat/PortalChatPanel'
+import { sameTarget, type ChatTarget } from '../../lib/chat-panel'
+import { chatKeyOf } from '../../lib/chat-panel/model'
+import { PeopleFaces } from '../../lib/chat-panel/slots'
 import { PortalThread } from './thread/PortalThread'
-import { RECORD_TYPE_WORDS } from './thread-model'
 // ---- end owb-po5.4
 import { DisplayView, MyAccessView, ShortcutsView, StillThereView, UnsavedGuardView, type ShortcutGroup } from './view/FrameDialogs'
 import { NotificationsView } from './view/NotificationsView'
@@ -375,22 +378,39 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
         .finally(() => window.location.assign(signInHref(null)))
     })
 
-  // ── owb-po5.4: Chat in the top bar — the person's chats (GET /portal/threads), their new messages, the panel beside the page ──
-  const [chat, setChat] = useState<ChatPanelState>({ open: false })
-  const [chats, setChats] = useState<{ state: 'loading' | 'error' | 'ready'; list: ChatRead[] | null }>({ state: 'loading', list: null })
-  const readChats = useCallback(async () => {
-    if (!can.has('threads.read')) return setChats({ state: 'ready', list: [] })
-    try {
-      setChats({ state: 'ready', list: (await fetchChats(api)).conversations })
-    } catch {
-      setChats((current) => ({ state: current.list ? 'ready' : 'error', list: current.list }))
-    }
-  }, [api, can])
-  readChatsRef.current = () => void readChats()
+  // ── owb-po5.4 → owr-s1-4 (4.4): Chat in the top bar — the ONE chat panel beside the page: `GET /portal/chat/conversations` (General
+  // first, always; drafts too) and `GET /portal/chat/count`, read again when a new message notifies the person. `chat` / `setChat` keep
+  // the shell's words ("open at this record, or the list") over the panel's state.
+  const chats = usePortalChats({ client: api, personId: me.user.id, enabled: can.has('threads.read') })
+  const chatCore = chats.core
+  readChatsRef.current = () => chatCore.refresh()
+  const chat: ChatPanelState = chatCore.isOpen ? { open: true, record: chatCore.shown ? { type: chatCore.shown.type, id: chatCore.shown.id, label: chatCore.shown.label } : null } : { open: false }
+  const setChat = useCallback(
+    (next: ChatPanelState) => {
+      if (!next.open) chatCore.close()
+      else if (next.record) chatCore.openAt({ type: next.record.type, id: next.record.id, label: next.record.label ?? '' })
+      else chatCore.openList()
+    },
+    [chatCore],
+  )
+  // C2 (prototype app.js :131): with the panel open, another order on screen shows ITS chat at once; a closed panel stays closed.
+  const followed = useRef<string | null>(null)
+  const bandChat = band?.chat ?? null
   useEffect(() => {
-    void readChats()
-  }, [readChats])
-  const chatRows = useMemo(() => chatRowsOf(chats.list ?? [], (type) => t(`record.type.${RECORD_TYPE_WORDS.includes(type as never) ? type : 'other'}`)), [chats.list, t])
+    const next = followOf(chatCore.isOpen, bandChat, followed.current)
+    followed.current = bandChat ? `${bandChat.type}:${bandChat.id}` : null
+    if (next) chatCore.openAt({ type: next.type, id: next.id, label: next.label ?? '' })
+    // Only when the page's chat changes (or the panel opens).
+  }, [bandChat?.type, bandChat?.id, chatCore.isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
+  const chatHereCount = (() => {
+    if (!bandChat || chatCore.list.state !== 'ready') return bandChat ? 0 : null
+    const row = chatCore.list.rows.find((one) => sameTarget({ type: one.key.recordType, id: one.key.recordId }, bandChat))
+    return row ? row.unread : 0
+  })()
+  const chatOpenHref = useCallback((target: ChatTarget) => (target.type === 'SalesOrder' || target.type === 'PortalOrderRequest' ? (() => { const page = recordPageOf(kinds, target.type, target.id); return page ? `${prefix}${page}` : null })() : null), [kinds, prefix])
+  // The band's People (S2's order pages set `band.chat`, never `band.people`): web B's faces at the band's chat (the slot's stub: none).
+  const bandChatKey = bandChat ? chatKeyOf(bandChat) : null
+  const chatPeople = bandChatKey && (bandChatKey.recordType === 'SalesOrder' || bandChatKey.recordType === 'PortalOrderRequest') ? <PeopleFaces door="portal" chat={bandChatKey} api={chats.api} /> : null
 
   // ── the pop-ups ──
   const bellAnchor = useRef<HTMLSpanElement>(null)
@@ -399,8 +419,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
     // owb-po5.4: Chat is a panel beside the page, not a pop-up: the button opens it (on a record page, at that record's chat) or shuts it.
     if (next === 'chat') {
       // owb-po6.4: a page without a dock names its chat (`band.chat`); else the band's "Ask a question" record.
-      setChat((current) => (current.open ? { open: false } : chatOpensAt(band?.chat ?? (band?.ask ? { type: band.ask.type, id: band.ask.id, label: band.ask.label ?? null } : null))))
-      void readChats()
+      setChat(chat.open ? { open: false } : chatOpensAt(band?.chat ?? (band?.ask ? { type: band.ask.type, id: band.ask.id, label: band.ask.label ?? null } : null)))
       return
     }
     setDialog(next)
@@ -653,7 +672,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
                 canSearch: can.has('portal.search'),
                 pictures, // owb-po5.1: the band's order picture
                 phonePlaces, // owb-po-lm5
-                chat: can.has('threads.read') ? { count: chatCountOf(chats.list), open: chat.open, here: band?.chat ? (chats.list?.find((entry) => entry.record.type === band.chat!.type && entry.record.id === band.chat!.id)?.newCount ?? 0) : null } : null, // owb-po5.4, owb-po6.4
+                chat: can.has('threads.read') ? { count: chatCore.topCount, open: chat.open, here: chatHereCount, panelId: chats.panelId } : null, // owb-po5.4, owb-po6.4 · owr-s1-4: the panel's count and id
               }}
               onNavigate={(href) => leaveTo(href)}
               onOpen={open}
@@ -661,28 +680,17 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
               onSignOut={signOut}
               onDismissNotice={dismiss}
               bellRef={bellAnchor}
+              chatPeople={chatPeople}
+              chatPanel={
+                // owb-po5.4 → owr-s1-4 (4.4): the ONE chat panel, a column beside the page — the list, one chat (the same PortalThread as
+                // everywhere, in the panel's place: its head ONE row), back.
+                <PortalChatPanel core={chatCore} api={chats.api} panelId={chats.panelId} pictures={pictures} openHrefOf={chatOpenHref} onNavigate={(href) => leaveTo(href)}>
+                  {chat.open && chat.record ? <PortalThread type={chat.record.type} id={chat.record.id} /> : null}
+                </PortalChatPanel>
+              }
             >
               {children}
             </PortalShellView>
-
-            {/* owb-po5.4: the Chat panel beside the page — the list, one chat (the same PortalThread as everywhere), back. */}
-            <ChatPanelView
-              model={{ open: chat.open, record: chat.open ? chat.record : null, state: chats.state, rows: chatRows }}
-              actions={{
-                onClose: () => {
-                  setChat({ open: false })
-                  void readChats()
-                },
-                onBack: () => {
-                  setChat({ open: true, record: null })
-                  void readChats()
-                },
-                onPick: (record) => setChat({ open: true, record }),
-                onRetry: () => void readChats(),
-              }}
-            >
-              {chat.open && chat.record ? <PortalThread type={chat.record.type} id={chat.record.id} /> : null}
-            </ChatPanelView>
             <SearchView
               model={{ ...searchState, open: dialog === 'search' }}
               onQuery={onQuery}

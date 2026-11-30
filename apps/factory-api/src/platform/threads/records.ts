@@ -6,6 +6,9 @@ import type { CommandTx } from '../../core/command'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { EVERY_PARTY_MARKER, holdCustomersOf, NCR_FACTS, ncrCustomersOf, NO_CUSTOMER, partyOfCustomers } from '../../modules/quality/wall'
 // ---- end B-PR-08a
+// ---- owr-s1-1 (S1 THE CHAT, D2 a): the group wall inside mayOnThread (factory-domain threads/chat/group-wall).
+import { CHAT_GROUP_RECORD, groupMayOn, type GroupFacts } from '@nexus/factory-domain/threads/chat/group-wall'
+// ---- end owr-s1-1
 
 /**
  * Which records have a thread, and whose they are (plan A1 §2.3; COL-001). A thread takes its company, site and party
@@ -29,6 +32,10 @@ export interface RecordScope {
   // none): who in the OFFICE reaches its thread (mayOnThread), never a party anything is shared with (partyId stays null).
   readonly wallPartyId?: string | null
   // ---- end B-PR-08a
+  // ---- owr-s1-1 (D2 a): a chat group's people (open member rows) and its deleted mark — the group wall in mayOnThread reads them;
+  // only the ChatGroup resolver and wallScopesOf fill it (absent or null: the roles only, fails closed).
+  readonly group?: GroupFacts | null
+  // ---- end owr-s1-1
 }
 
 export type RecordResolver = (client: FactoryClient | CommandTx, recordId: string) => Promise<RecordScope | null>
@@ -322,6 +329,12 @@ export const THREAD_RECORDS: Readonly<Record<string, RecordResolver>> = Object.f
     return project ? { companyId: project.companyId, siteId: null, partyId: project.partyId } : null
   },
   // ---- end B-TH-066
+  // ---- owr-s1-1 (S1 THE CHAT; LF2 plan.md § 1 group 2, D2 a; BASE-LANDED chat.prisma): a chat group's conversation — the group's
+  // company (its customer's, or none: the Thread_chat_record trigger pins it to the group's own) and its customer, no site, and the
+  // group's facts for the group wall (its open members and whether it was deleted: groupFactsOf, one read each). A deleted group
+  // still resolves (its readers read it by its id; every write is refused by the wall).
+  ChatGroup: async (client, id) => (await groupFactsOf(client, [id])).get(id) ?? null,
+  // ---- end owr-s1-1
 })
 
 /**
@@ -353,7 +366,11 @@ export function mayOnThread(actor: Actor, permission: Permission, recordType: st
   // ---- end B-PR-08a
   if (!can(actor, permission, at)) return false
   const gate = recordType && Object.hasOwn(THREAD_GATES, recordType) ? THREAD_GATES[recordType] : undefined
-  return gate === undefined || can(actor, gate, at)
+  if (gate !== undefined && !can(actor, gate, at)) return false
+  // ---- owr-s1-1 (D2 a): a chat group's thread also asks the group wall — its people, the customer's buyer, sales and the owner; a
+  // deleted group takes no write. Without the group's facts in the scope (a thread row read as it is): the roles only.
+  return recordType !== CHAT_GROUP_RECORD || groupMayOn(actor, permission, at, scope.group)
+  // ---- end owr-s1-1
 }
 
 // ---- B-PR-08a (production plan R-02, §2 "work order, hold and NCR threads stay internal"; threads lead T2, 2026-11-17): a work
@@ -384,7 +401,7 @@ export const notShareableRefusal = (): DomainError =>
 // on these three types, as before, and can share nothing by mistake. The thread row stays party-less.
 
 /** A scope as the office's thread checks read it: the record's (or its thread's), and a NOT_SHAREABLE record's wall party. */
-export type WallScope = ScopedRecord & { readonly wallPartyId?: string | null }
+export type WallScope = ScopedRecord & { readonly wallPartyId?: string | null; /* owr-s1-1 */ readonly group?: GroupFacts | null }
 
 /** Where a thread sits, as its row (or a message's thread) holds it. */
 export interface ThreadPlace {
@@ -425,10 +442,14 @@ export async function wallPartiesOf(client: FactoryClient | CommandTx, refs: rea
  * The office's scope of each thread: its own, and for a NOT_SHAREABLE record its wall party (a record gone: every customer only).
  * Reads only for these three types, so a partner or link caller (which never reaches them) reads nothing more.
  */
+// owr-s1-1: and for a chat group's thread its group's facts (one read of the groups named; the partner role reads its party's own).
 export async function wallScopesOf(client: FactoryClient | CommandTx, threads: readonly ThreadPlace[]): Promise<(thread: ThreadPlace) => WallScope> {
   const walls = await wallPartiesOf(client, threads.filter((thread) => !mayShare(thread.recordType)).map((thread) => ({ type: thread.recordType, id: thread.recordId })))
+  const groupIds = threads.filter((thread) => thread.recordType === CHAT_GROUP_RECORD).map((thread) => thread.recordId)
+  const groups: ReadonlyMap<string, RecordScope> = groupIds.length === 0 ? new Map<string, RecordScope>() : await groupFactsOf(client, groupIds) // owr-s1-1
   return (thread) => {
     const own: WallScope = { companyId: thread.companyId, siteId: thread.siteId, partyId: thread.partyId }
+    if (thread.recordType === CHAT_GROUP_RECORD) return { ...own, group: groups.get(thread.recordId)?.group ?? null } // owr-s1-1
     if (mayShare(thread.recordType)) return own
     const wall = walls.get(`${thread.recordType}:${thread.recordId}`)
     return { ...own, partyId: null, wallPartyId: wall === undefined ? EVERY_PARTY_MARKER : wall }
@@ -440,6 +461,28 @@ export async function wallScopeOf(client: FactoryClient | CommandTx, thread: Thr
   return (await wallScopesOf(client, [thread]))(thread)
 }
 // ---- end B-PR-08a
+
+// ---- owr-s1-1 (S1 THE CHAT, D2 a) -----------------------------------------------------------------------------------------------
+/**
+ * The scope of each chat group named, by its id, with the group's facts (its open members' people and its deleted mark) — two reads
+ * for any number of groups, in the caller's own scope (the office: every group of the tenant; a portal session: its own party's
+ * groups only, row-level security). A group not found is absent. The ChatGroup resolver, wallScopesOf, the conversation list and
+ * the group's partner view all read the facts here: one rule.
+ */
+export async function groupFactsOf(client: FactoryClient | CommandTx, groupIds: readonly string[]): Promise<Map<string, RecordScope & { readonly group: GroupFacts }>> {
+  const ids = [...new Set(groupIds.filter((groupId) => isUuid(groupId)))]
+  const out = new Map<string, RecordScope & { readonly group: GroupFacts }>()
+  if (ids.length === 0) return out
+  const groups = await client.chatGroup.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true, partyId: true, deletedAt: true } })
+  if (groups.length === 0) return out
+  const members = await client.chatGroupMember.findMany({ where: { groupId: { in: groups.map((group) => group.id) }, endedAt: null }, select: { groupId: true, userId: true } })
+  for (const group of groups) {
+    const memberIds = members.filter((member) => member.groupId === group.id).map((member) => member.userId)
+    out.set(group.id, { companyId: group.companyId, siteId: null, partyId: group.partyId, group: { memberIds, deleted: group.deletedAt !== null } })
+  }
+  return out
+}
+// ---- end owr-s1-1
 
 // ---- B-SA-002 (Sales page plan P17'): the customer a live message about a record's thread, followers or files names
 /**

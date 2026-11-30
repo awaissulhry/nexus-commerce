@@ -1,5 +1,5 @@
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import { formatNumber } from '../../../lib/i18n/format'
+import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import {
   INVOICE_DOC_TYPES,
@@ -99,10 +99,13 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 }
 
-/** Minor units in the person's language with the currency (`1.234,50 €`); '—' when the grain hides it. */
+/**
+ * Minor units in the person's language with the currency (`1.234,50 €`, `€ 560.00`); '—' when the grain hides it. owr-b-10: the
+ * finance area holds invoices, credit notes, payments, receivables and payables — legal amounts keep their cents (formatLegalMoney).
+ */
 export function money(minor: number | null | undefined, currency: string, locale: Locale): string {
   if (minor === null || minor === undefined) return '—'
-  return formatNumber(minor / 100, locale, { style: 'currency', currency })
+  return formatLegalMoney(minor / 100, currency, locale)
 }
 
 /** A unit price as the API writes it ("450", "12.5") with 2 to 4 decimals. */
@@ -110,7 +113,7 @@ export function unitPrice(value: string | null | undefined, currency: string, lo
   if (value === null || value === undefined || value === '') return '—'
   const number = Number(value)
   if (!Number.isFinite(number)) return '—'
-  return formatNumber(number, locale, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 4 })
+  return formatLegalMoney(number, currency, locale, { maximumFractionDigits: 4 })
 }
 
 /** A decimal the API writes as text ("2.0000", "22.00") without its trailing zeros, in the person's language. */

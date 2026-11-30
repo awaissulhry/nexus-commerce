@@ -421,6 +421,7 @@
       "site": "Site",
       "ATTENDANCE": "Attendance",
       "PERFORMANCE": "One person's work figures",
+      "FLOOR_CHAT": "Floor chat",
       "on": "On",
       "off": "Off",
       "settingsLink": "Change them in People › People settings",

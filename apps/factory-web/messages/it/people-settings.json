@@ -210,7 +210,8 @@
   "gate": {
     "title": {
       "ATTENDANCE": "Presenze",
-      "PERFORMANCE": "Dati di lavoro di una persona"
+      "PERFORMANCE": "Dati di lavoro di una persona",
+      "FLOOR_CHAT": "Chat del reparto"
     },
     "item": {
       "notice": "L'informativa ai lavoratori è pubblicata",
@@ -218,6 +219,7 @@
       "dpiaVersion": "Versione {version}",
       "basis": "La base giuridica del sito è registrata",
       "attendanceBasis": "La base tenuta per le presenze",
+      "floorChatBasis": "La base tenuta per la chat del reparto",
       "privacyLink": "Sistema › Privacy e informative",
       "basisLink": "Produzione › Impostazioni",
       "onRecord": "Registrata"
@@ -230,7 +232,9 @@
       "ATTENDANCE": "L. 300/1970 art. 4 c.2",
       "ATTENDANCEPlain": "Uno strumento che registra il lavoro non richiede un accordo, ma i lavoratori vanno informati.",
       "PERFORMANCE": "L. 300/1970 art. 4 c.1",
-      "PERFORMANCEPlain": "Uno strumento che può controllare il lavoro richiede un accordo o un'autorizzazione."
+      "PERFORMANCEPlain": "Uno strumento che può controllare il lavoro richiede un accordo o un'autorizzazione.",
+      "FLOOR_CHAT": "L. 300/1970 art. 4; GDPR artt. 13, 35",
+      "FLOOR_CHATPlain": "Una chat in reparto è uno strumento di lavoro: i lavoratori vanno informati prima e i rischi vanno valutati prima."
     },
     "switchOn": "Attiva",
     "switchOff": "Disattiva",
@@ -247,11 +251,13 @@
     "leadsConfirm": "Fai vedere ai capi squadra",
     "onBody": {
       "ATTENDANCE": "Timbrature e giorni di presenza partono in questo sito. L'informativa e la valutazione d'impatto in vigore restano registrate con questa decisione.",
-      "PERFORMANCE": "I dati di lavoro di una persona si aprono in questo sito, per il lavoratore e le risorse umane, una persona alla volta. La base del sito, l'informativa e la valutazione restano registrate con questa decisione."
+      "PERFORMANCE": "I dati di lavoro di una persona si aprono in questo sito, per il lavoratore e le risorse umane, una persona alla volta. La base del sito, l'informativa e la valutazione restano registrate con questa decisione.",
+      "FLOOR_CHAT": "La chat del reparto si apre in questo sito: «Reparto · tutti» e una chat per ogni cesto, sui telefoni e sui tablet del reparto. L'informativa e la valutazione d'impatto in vigore restano registrate con questa decisione."
     },
     "offBody": {
       "ATTENDANCE": "Le presenze si chiudono in questo sito: da ora le letture per persona sono rifiutate. Ciò che è registrato resta. Riattivare è una nuova decisione.",
-      "PERFORMANCE": "I dati di una persona si chiudono in questo sito. Riattivare è una nuova decisione."
+      "PERFORMANCE": "I dati di una persona si chiudono in questo sito. Riattivare è una nuova decisione.",
+      "FLOOR_CHAT": "La chat del reparto si chiude in questo sito: da ora il reparto non mostra nessuna chat. Ciò che è scritto resta. Riattivare è una nuova decisione."
     },
     "basisKind": "Base tenuta",
     "basisPick": "Scegli la base",

@@ -10,9 +10,10 @@ import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { erasedAmong, erasedForOutside } from './feed-depth'
 import { mayOnThread, mayShare, wallScopeOf } from './records'
-import { contextOf, ensureThread, officeRecord, scopeOfThread, writeMessage, type RecordRef } from './threads'
+import { contextOf, ensureThread, officeRecord, writeMessage, type RecordRef } from './threads'
 import { walledForOutside } from '../files/content-wall' // fix-wall-1
 import { workerGatesFor } from '../../modules/people/privacy/worker-gate' // tw-s S.2: a pinned floor note behind the site's gate
+import { shownFactoryAuthorsFor } from './chat/faces' // owr-s1-1 step 4: THE face rule on a portal reader's pins
 
 /**
  * B-TH-091 (threads plan TH-9, N4, L2-G11; T2-F07 "2 pinned", T3-F12 "Pin for everyone", PROJ.thread-F06, O-SAL-INQ-LIST.pane-facts-F06;
@@ -67,6 +68,8 @@ export interface PinView {
   readonly message: {
     /** Null: a floor worker the site's gate keeps back (tw-s S.2, as the note's card). */
     readonly authorName: string | null
+    /** owr-s1-1, portal only: a factory writer not given to the customer ("The factory"). */
+    readonly authorHidden?: boolean
     /** tw-s S.2, office only: who wrote it (a WORKER with no name: "A person on the floor"). */
     readonly authorKind?: AuthorKind
     /** One line of its words (empty when it carries files only). */
@@ -97,13 +100,16 @@ async function pinsOf(client: Reader, threadId: string, office: boolean): Promis
 }
 
 /** `workerShown` (tw-s S.2, B3): the site's PERFORMANCE gate lets the office read who wrote a floor note; else the pin names nobody. */
-function viewsOf(read: Awaited<ReturnType<typeof pinsOf>>, removed: ReadonlySet<string>, office: boolean, /* fix-wall-1 */ walled: ReadonlySet<string>, /* tw-s S.2 */ workerShown: boolean): PinView[] {
+// owr-s1-1 step 4: `shown` (a portal reader's; null for the office): the factory messages whose writer it may read by name — any other
+// factory writer of a pinned message is hidden (THE face rule: "The factory").
+function viewsOf(read: Awaited<ReturnType<typeof pinsOf>>, removed: ReadonlySet<string>, office: boolean, /* fix-wall-1 */ walled: ReadonlySet<string>, /* tw-s S.2 */ workerShown: boolean, /* owr-s1-1 */ shown: ReadonlySet<string> | null = null): PinView[] {
   return read.pins.map((pin) => {
     const message = read.messages.get(pin.messageId)!
     const hidden = message.authorKind === 'WORKER' && !workerShown // tw-s S.2
+    const faceHidden = shown !== null && message.authorKind !== 'PARTY' && !shown.has(message.id) // owr-s1-1
     return {
       ...pin,
-      message: { authorName: hidden ? null : message.authorName, excerpt: excerptOf(message.bodyText), at: toUtcIso(message.at), ...(office ? { audience: message.audience, /* tw-s S.2 */ authorKind: message.authorKind } : {}), attachmentCount: message.attachmentFileIds.filter((fileId) => !walled.has(fileId)).length /* fix-wall-1 */, removed: removed.has(message.id) },
+      message: { authorName: hidden || faceHidden ? null : message.authorName, ...(faceHidden ? { authorHidden: true } : {}), excerpt: excerptOf(message.bodyText), at: toUtcIso(message.at), ...(office ? { audience: message.audience, /* tw-s S.2 */ authorKind: message.authorKind } : {}), attachmentCount: message.attachmentFileIds.filter((fileId) => !walled.has(fileId)).length /* fix-wall-1 */, removed: removed.has(message.id) },
     }
   })
 }
@@ -129,7 +135,8 @@ export async function listPins(caller: CommandCaller, record: RecordRef): Promis
     // Row-level security shows a partner only its own party's thread and pins; "none" and "not yours" look the same.
     const partyId = context.audience === 'partner' ? context.partyId : null
     const thread = await client.thread.findFirst({ where: { recordType: record.type, recordId: record.id }, select: { id: true, companyId: true, siteId: true, partyId: true } })
-    if (!thread || partyId === null || thread.partyId !== partyId || !mayOnThread(actor, THREADS_READ, record.type, scopeOfThread(thread))) return null
+    // owr-s1-1 (D2 a): the thread's scope with its group's facts (a chat group's people: the group wall).
+    if (!thread || partyId === null || thread.partyId !== partyId || !mayOnThread(actor, THREADS_READ, record.type, await wallScopeOf(client, { ...thread, recordType: record.type, recordId: record.id }))) return null
     // A portal reader never reads a floor note (an office note): no gate to read.
     return { pins: await pinsOf(client, thread.id, false), removed: null, workerShown: false }
   })
@@ -137,7 +144,9 @@ export async function listPins(caller: CommandCaller, record: RecordRef): Promis
   const removed = read.removed ?? (await erasedForOutside(caller, context.tenantId, [...read.pins.messages.values()]))
   // fix-wall-1: a portal reader's count leaves out a file whose content is another customer's (it never sees it).
   const walled = office ? new Set<string>() : await walledForOutside(caller, [...read.pins.messages.values()].flatMap((message) => message.attachmentFileIds))
-  return { pins: viewsOf(read.pins, removed, office, walled, read.workerShown) }
+  // owr-s1-1 step 4: THE face rule on a portal reader's pins (a factory writer not given to the customer is "The factory").
+  const shown = office || context.audience !== 'partner' ? null : await shownFactoryAuthorsFor(caller, context.tenantId, context.partyId, [...read.pins.messages.values()].filter((message) => message.authorKind !== 'PARTY').map((message) => message.id))
+  return { pins: viewsOf(read.pins, removed, office, walled, read.workerShown, shown) }
 }
 
 /** The office writer's thread of the record (threads.post over it), or the refusal. */

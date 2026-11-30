@@ -1,0 +1,155 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Button, Spinner } from '@nexus/ui/primitives'
+import { Banner } from '@nexus/ui/components'
+import { WithMessages } from '../../../../record-panels/i18n'
+import { useT } from '../../../../lib/i18n/provider'
+import { AgreedGrid } from '../../../../lib/agreed-grid/view/AgreedGrid'
+import { AgreedNote } from '../../../../lib/agreed-grid/view/AgreedNote'
+import { PricesShut } from '../../../../lib/agreed-grid/view/PricesShut'
+import { NS, READ_ONLY, refusalWhyOf, type AgreedAct, type AgreedAnswer } from '../../../../lib/agreed-grid/model'
+import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../../shell/frame'
+import { readPortalAgreed, runPortalAct, type PortalAgreedRead } from './api'
+import { AGREED_EVENT, PRICES_PATH, portalDoorOf, portalMayOf } from './model'
+
+/**
+ * owr-s4-3 step 3.3 — the customer's Orders › Agreed prices (`/p/<party>/agreed-prices`; design § 5d; prototype sheet.js
+ * `priceListPage('portal')`, portal.js:164): the band "Agreed prices 2027", the note (the portal's words) with "Prices", then ONE agreed
+ * grid card "Your agreed prices" — Yes on an offer, Yes to all, Ask (with a wish or none), Ask for a better price, Ask the factory for a
+ * price, Quantity step; never a price typed. Only a role that sees prices opens it (else the shut page, nothing read); the acts need the
+ * answer right (the read's `may`). Reads again on `agreed_price.changed` (the portal's live channel) and after a stale act.
+ */
+export function PortalAgreedPricesPage() {
+  return (
+    <WithMessages namespaces={[NS, 'lists']}>
+      <Door />
+    </WithMessages>
+  )
+}
+
+function Door() {
+  const frame = usePortalFrame()
+  const seesPrices = frame.access ? frame.access.role?.seesPrices === true : null
+  const door = portalDoorOf(frame.me.permissions, seesPrices)
+  if (door === 'shut') return <Shut />
+  if (door === 'wait') return <Waiting />
+  return <Open />
+}
+
+function Shut() {
+  const t = useT(NS)
+  usePortalBand({ title: t('page.titleNoYear') })
+  return (
+    <div className="fw-agr-page">
+      <PricesShut door="portal" />
+    </div>
+  )
+}
+
+function Waiting() {
+  const t = useT(NS)
+  usePortalBand({ title: t('page.titleNoYear') })
+  return (
+    <div className="fw-agr-page">
+      <p className="fw-agr-loading" role="status">
+        <Spinner size={14} />
+        {t('page.reading')}
+      </p>
+    </div>
+  )
+}
+
+type Read = { readonly status: 'loading' } | { readonly status: 'failed' } | { readonly status: 'ready'; readonly value: PortalAgreedRead }
+
+/** A live change is read once the burst is over. */
+const REREAD_MS = 400
+
+function Open() {
+  const api = usePortalApi()
+  const frame = usePortalFrame()
+  const t = useT(NS)
+  const [read, setRead] = useState<Read>({ status: 'loading' })
+  const [reloading, setReloading] = useState(false)
+  const control = useRef<AbortController | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const load = useCallback(() => {
+    control.current?.abort()
+    const abort = new AbortController()
+    control.current = abort
+    setReloading(true)
+    readPortalAgreed(api, undefined, abort.signal)
+      .then((value) => !abort.signal.aborted && setRead({ status: 'ready', value }))
+      // A failed read is never drawn as empty: what was read stays, else the page says it failed.
+      .catch(() => !abort.signal.aborted && setRead((current) => (current.status === 'ready' ? current : { status: 'failed' })))
+      .finally(() => !abort.signal.aborted && setReloading(false))
+  }, [api])
+  useEffect(() => {
+    load()
+    return () => {
+      control.current?.abort()
+      if (timer.current) clearTimeout(timer.current)
+    }
+  }, [load])
+  const later = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(load, REREAD_MS)
+  }, [load])
+  usePortalLive({ onChange: (change) => change.type === AGREED_EVENT && later(), onReconnect: later })
+
+  const value = read.status === 'ready' ? read.value : null
+  const hasValue = value !== null
+  const mayYes = value?.may.yes ?? false
+  const mayAsk = value?.may.ask ?? false
+  // One object while the read's `may` stays the same (the grid draws its cells again when it changes).
+  const may = useMemo(() => (hasValue ? portalMayOf({ may: { yes: mayYes, ask: mayAsk } }) : READ_ONLY), [hasValue, mayYes, mayAsk])
+  usePortalBand({ title: value ? t('page.title', { year: value.year }) : t('page.titleNoYear') })
+
+  const onAct = useCallback(
+    async (act: AgreedAct): Promise<AgreedAnswer> => {
+      const year = read.status === 'ready' ? read.value.year : null
+      if (year === null) return { ok: false, why: 'failed' }
+      try {
+        const answer = await runPortalAct(api, year, act)
+        setRead((current) => (current.status === 'ready' ? { status: 'ready', value: { ...current.value, sheet: answer.sheet } } : current))
+        return { ok: true, count: answer.count }
+      } catch (error) {
+        const why = refusalWhyOf(error, act.kind)
+        if (why === 'stale' || why === 'gone') load()
+        return { ok: false, why }
+      }
+    },
+    [api, load, read],
+  )
+
+  return (
+    <div className="fw-agr-page">
+      <AgreedNote door="portal" pricesHref={`${frame.prefix}${PRICES_PATH}`} />
+      {read.status === 'loading' && (
+        <p className="fw-agr-loading" role="status">
+          <Spinner size={14} />
+          {t('page.reading')}
+        </p>
+      )}
+      {read.status === 'failed' && (
+        <Banner
+          tone="danger"
+          title={t('page.failed')}
+          action={
+            <Button
+              size="sm"
+              onClick={() => {
+                setRead({ status: 'loading' })
+                load()
+              }}
+            >
+              {t('page.retry.portal')}
+            </Button>
+          }
+        />
+      )}
+      {value && <AgreedGrid door="portal" sheet={value.sheet} may={may} reloading={reloading} onAct={onAct} />}
+    </div>
+  )
+}
