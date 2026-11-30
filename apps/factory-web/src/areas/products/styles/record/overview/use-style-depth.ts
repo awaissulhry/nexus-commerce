@@ -132,8 +132,9 @@ export function useStyleDepth({
   useEffect(() => {
     if (overview) loadWhereUsed()
   }, [overview, styleId])
-  // The completeness: again when a revision or the draft's BOM changes.
-  const completenessKey = overview && style ? `${style.id}:${style.version}:${gateKey ?? ''}` : null
+  // The completeness: again when a revision or the draft's BOM changes. owr-s4-14b (look SP-1 c / C4; design prod.js:64): read on EVERY
+  // tab — the band's "n things before release" is the ONE count of this summary (list-model thingsBeforeRelease), as the list's.
+  const completenessKey = can.view && style ? `${style.id}:${style.version}:${gateKey ?? ''}` : null
   useEffect(() => {
     if (completenessKey) loadGate()
   }, [completenessKey])

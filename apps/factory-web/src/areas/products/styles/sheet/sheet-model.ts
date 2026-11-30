@@ -1,7 +1,8 @@
 import type { StylePicturesView } from '@nexus/factory-domain/product/images/contracts'
+import { isProtective, sheetPicturesOf } from '@nexus/factory-domain/product/sheet/paper'
 import type { StyleView } from '../api'
-import { pictureSrc } from '../record/gallery/gallery-model'
-import { madeForOf, mainPicturesOf } from '../record/product-model'
+import { ordered, pictureSrc } from '../record/gallery/gallery-model'
+import { madeForOf } from '../record/product-model'
 import { draftOf, releasedOf } from '../model'
 import { revisionWords } from '../list/list-model'
 
@@ -32,7 +33,11 @@ export interface ProductSheet {
 export interface SheetInput {
   style: StyleView
   gallery: StylePicturesView | null
-  /** The main material's name (the BOM's main line), or null: none marked, or the person does not read the BOM. */
+  /**
+   * owr-s4-14b (look SP-4; design prod.js:142 the sheet's six facts): the material as the PDF names it — the product's leathers (the main
+   * one first), else the BOM's main line; null: none known (the row then says "Not chosen yet", or "Fabric" for a product that is not
+   * protective, as the PDF).
+   */
   material: string | null
   locale: 'it' | 'en'
 }
@@ -57,13 +62,22 @@ export function productSheetOf(input: SheetInput): ProductSheet {
       { label: 'sheet.type', value: { key: `productType.${style.productType}` } },
       { label: 'sheet.family', value: madeForOf(style) },
       { label: 'sheet.sizes', value: sizes },
-      ...(input.material ? [{ label: 'sheet.material', value: { text: input.material } }] : []),
+      // owr-s4-14b (look SP-4; design prod.js:142): ALWAYS the Material row — the page's preview names the same six facts as the PDF.
+      { label: 'sheet.material', value: input.material ? { text: input.material } : { key: isProtective(style) ? 'sheet.noMaterial' : 'sheet.fabric' } },
       { label: 'sheet.protection', value: protection },
       ...(revision.length > 0 ? [{ label: 'sheet.revisionLabel', value: { all: revision } }] : []),
     ],
-    pictures: mainPicturesOf(input.gallery).flatMap((picture) => {
+    // owr-s4-14b (look SP-4): the front and the back by the domain's ONE rule (product/sheet/paper sheetPicturesOf) — the PDF takes the same.
+    pictures: picturesOf(input.gallery).flatMap((picture) => {
       const src = pictureSrc(picture)
       return src ? [{ src, caption: picture.caption }] : []
     }),
   }
+}
+
+/** The sheet's front and back pictures (only pictures with an address), in the gallery's order, by the domain's ONE rule. */
+function picturesOf(view: StylePicturesView | null): StylePicturesView['pictures'] {
+  if (!view) return []
+  const { front, back } = sheetPicturesOf(ordered(view).filter((picture) => picture.look !== null))
+  return [front, back].filter((picture): picture is NonNullable<typeof picture> => picture !== null)
 }

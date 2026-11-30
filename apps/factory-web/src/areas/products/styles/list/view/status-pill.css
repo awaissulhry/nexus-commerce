@@ -4,3 +4,9 @@
   color: var(--nds-grid-tone-emerald-fg);
   background: var(--nds-grid-tone-emerald-bg);
 }
+/* owr-s4-14b (look SP-1 a; prototype prod.js:15 PROD_ST.ready = ['violet', 'Ready for release', 'check'], v2.css:15 `.t-violet`): a draft
+   with nothing before release is ONE violet chip, in the grid's violet tone (light and dark from the tokens). */
+.nds-pill.fw-pd-st.is-violet {
+  color: var(--nds-grid-tone-violet-fg);
+  background: var(--nds-grid-tone-violet-bg);
+}
