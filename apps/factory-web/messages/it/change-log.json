@@ -32,6 +32,7 @@
     "FILE_ADDED": "File aggiunto",
     "FILE_ASKED": "File richiesto",
     "FILE_ARRIVED": "File arrivato",
+    "FILE_ASK_CANCELLED": "Richiesta di file annullata",
     "FILE_ACCEPTED": "File accettato",
     "FILE_ASKED_AGAIN": "File richiesto di nuovo",
     "ARTWORK_SHARED": "Grafica condivisa",
