@@ -5,7 +5,8 @@ import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWin
  * owr-s3-5 step 2 — the shipment window in the design index (`/design/SCR-owr-shipment-window`; prototype `ship.js:173-187`): a draft
  * that carries two orders (parcels, the parcel chips, "Put more on this shipment", the hold row, Mark as packed + Ship it now); packed
  * (Unpack + Ship it); on its way to our warehouse (It arrived at the warehouse); held; a payment that is due after a 409 (Ship it
- * anyway); a refused step with the link to Warehouse; a planner (no pack and send). Made-up data only (example numbers).
+ * anyway); a refused step with the link to Warehouse; a planner (no pack and send); a draft whose "Put more on this shipment" read
+ * failed (owr-s3-17). Made-up data only (example numbers).
  */
 
 const base: ShipmentWindowModel = {
@@ -40,6 +41,7 @@ const base: ShipmentWindowModel = {
   ],
   more: [{ salesOrderId: 'so-44', number: 'SO-2026-0044', pieces: 3, onIt: false, cells: [{ workOrderSizeId: 'wos-1', quantity: 3 }] }],
   drafts: [{ id: 'sh-45', number: 'SH-2026-0045', orders: [{ id: 'so-45', number: 'SO-2026-0045' }], garments: 2, verdicts: [] }],
+  moreFailed: null,
   may: { edit: true, open: true, track: true },
   foot: { act: { kind: 'ship', words: 'shipNow' }, more: 'pack', planner: false },
   href: '/w/DEMO/warehouse/shipments/sh-42',
@@ -67,6 +69,12 @@ export const designScreen = defineDesignScreen<ShipmentWindowModel>({
     { id: 'owing', label: 'A payment that is due (after the 409)', model: { ...base, owing: ['SO-2026-0041', 'SO-2026-0043'], foot: { act: { kind: 'ship', words: 'anyway' }, more: 'pack', planner: false } }, note: 'Ship it anyway; the history keeps it.' },
     { id: 'refused', label: 'A refused step: the DDT is issued in Warehouse', model: { ...base, problem: { key: 'problem.write.state', detail: 'Issue the DDT first.' } } },
     { id: 'planner', label: 'Plan only (no pack and send)', model: { ...base, noCarrier: null, foot: { act: null, more: null, planner: true } } },
+    {
+      id: 'more-failed',
+      label: 'A draft: what can still go on it could not be read',
+      model: { ...base, more: [], drafts: [], moreFailed: 'problem.read.rate_limited' },
+      note: 'owr-s3-17 (honest UI): the group\'s place says the read failed, why, and Try again — never an empty place that reads "nothing to add".',
+    },
     { id: 'reading', label: 'Reading', model: { ...base, state: 'reading' } },
   ],
 })

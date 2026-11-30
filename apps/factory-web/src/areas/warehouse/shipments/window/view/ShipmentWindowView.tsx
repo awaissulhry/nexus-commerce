@@ -24,6 +24,8 @@ import '../window.css'
  * owr-s3-13: on the window frame's design options (owr-b-18) — 760 wide, the state chip in the head, a foot of acts only.
  * owr-s3-15 (D1; ship.js:29 shChip): the head chip is the design's chip — a shipment that left wears the order's life chip (S2's
  * StateChip, used as it is), any other state a line chip in the head tile's tone (window.css).
+ * owr-s3-17 (honest UI): when a read behind "Put more on this shipment" failed, the group's place says so — the window's own
+ * failed-read part (`ReadFailed`: the words, the reason, Try again), never an empty place that reads "nothing to add".
  */
 
 export interface ShipmentWindowModel {
@@ -52,6 +54,11 @@ export interface ShipmentWindowModel {
   readonly parcels: readonly ParcelBox[]
   readonly more: readonly MoreOrder[]
   readonly drafts: MoveTargets['targets']
+  /**
+   * A read behind "Put more on this shipment" failed (the ready orders or the other drafts): its reason, a key of `shipments`. The
+   * group's place then says it with Try again; what the other read gave is still drawn. null: both were read (or the reader may not plan).
+   */
+  readonly moreFailed: string | null
   readonly may: { readonly edit: boolean; readonly open: boolean; readonly track: boolean }
   readonly foot: { readonly act: FootAct; readonly more: 'pack' | 'unpack' | null; readonly planner: boolean }
   /** The shipment's page in Warehouse (the DDT, the labels, the papers: one path) and its Documents tab. */
@@ -149,11 +156,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
     >
       <div className="fw-sw">
         {model.state === 'reading' ? <PartReading rows={4} /> : null}
-        {model.state === 'failed' ? (
-          <Banner tone="danger" title={t('readFailed')} action={actions.onRetry ? <Button size="sm" onClick={actions.onRetry}>{t('retry')}</Button> : undefined}>
-            {model.readProblem ? s(model.readProblem) : null}
-          </Banner>
-        ) : null}
+        {model.state === 'failed' ? <ReadFailed title={t('readFailed')} problem={model.readProblem ? s(model.readProblem) : null} retry={t('retry')} onRetry={actions.onRetry} /> : null}
         {ready ? (
           <>
             {/* owr-s3-10 (owr-b-13 13.2; prototype ship.js:182 `.note.warn`): the window's notes are the design's note — its icon, the bold
@@ -343,6 +346,8 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                   ))}
                 </div>
               ) : null}
+              {/* owr-s3-17 (honest UI): a failed read is said here, where the group stands — never drawn as "nothing to add" */}
+              {model.may.edit && model.moreFailed ? <ReadFailed title={t('more.failed')} problem={s(model.moreFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} /> : null}
             </Section>
 
             {model.may.open ? (
@@ -379,6 +384,28 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
         ) : null}
       </div>
     </WindowShell>
+  )
+}
+
+/**
+ * The window's failed read: what could not be read, why (the Warehouse's own words), and Try again — the whole shipment, or (owr-s3-17)
+ * what may still go on it. ONE part for both, so a failed read looks the same wherever it is said.
+ */
+function ReadFailed({ title, problem, retry, onRetry, held = false }: { title: string; problem: string | null; retry: string; onRetry?: (() => void) | undefined; held?: boolean }): ReactElement {
+  return (
+    <Banner
+      tone="danger"
+      title={title}
+      action={
+        onRetry ? (
+          <Button size="sm" onClick={onRetry} disabled={held}>
+            {retry}
+          </Button>
+        ) : undefined
+      }
+    >
+      {problem}
+    </Banner>
   )
 }
 

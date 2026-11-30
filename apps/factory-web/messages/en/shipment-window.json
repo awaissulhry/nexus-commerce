@@ -90,7 +90,8 @@
     "add_other": "Add {count} pieces",
     "draft_one": "draft · {count} piece",
     "draft_other": "draft · {count} pieces",
-    "merge": "Merge into this one"
+    "merge": "Merge into this one",
+    "failed": "What can still go on this shipment could not be read"
   },
   "papers": "The DDT, the labels and the papers:",
   "openInWarehouse": "Open {number} in Warehouse",

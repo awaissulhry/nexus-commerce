@@ -206,3 +206,74 @@ describe('owr-s3-13 — the foot holds its acts only (owr-b-18 18.3, 18.4; ship.
     expect(css).not.toContain('.nds-modal-f')
   })
 })
+
+// ---- owr-s3-17 (honest UI): a read behind "Put more on this shipment" failed — the group's place says so ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-17 — a failed "Put more on this shipment" read is SAID in the group\'s place, never drawn as nothing to add', () => {
+  const view = readFileSync(new URL('./view/ShipmentWindowView.tsx', import.meta.url), 'utf8')
+  const onRetry = (): void => undefined
+  const bodyOf = (model: ShipmentWindowModel, locale: 'en' | 'it' = 'en', retry: (() => void) | null = onRetry): string => {
+    const html = render(h(ShipmentWindowView, { model, actions: retry ? { onClose, onRetry: retry } : { onClose } }), locale)
+    const B = '<div class="nds-modal-b">'
+    const F = '<div class="nds-modal-f">'
+    return html.slice(html.indexOf(B), html.includes(F) ? html.indexOf(F) : undefined)
+  }
+  const failed = caseOf('more-failed')
+
+  it('both reads failed: the words, the reason and Try again stand where the group would — not an empty place', () => {
+    const body = bodyOf(failed)
+    const text = textOf(body)
+    expect(text).toContain('What can still go on this shipment could not be read')
+    expect(text).toContain('Too many requests: wait a moment.')
+    expect(body).toMatch(/<div class="nds-banner[^"]*danger[^"]*"/)
+    expect(body).toMatch(/<button[^>]*class="nds-btn sm"[^>]*>Try again<\/button>/)
+    // in the Parcels part, after the parcels, before the hold row
+    expect(body.indexOf('What can still go on this shipment could not be read')).toBeGreaterThan(body.indexOf('fw-sw-pcl'))
+    expect(body.indexOf('What can still go on this shipment could not be read')).toBeLessThan(body.indexOf('fw-sw-holdrow'))
+    // nothing was read, so no row is offered
+    expect(text).not.toContain('Put more on this shipment')
+    expect(text).not.toContain('Merge into this one')
+  })
+
+  it('one read failed: what the other read gave is still drawn, and the failure is still said', () => {
+    const text = textOf(bodyOf({ ...failed, more: caseOf('draft-two-orders').more }))
+    expect(text).toContain('Put more on this shipment')
+    expect(text).toContain('SO-2026-0044')
+    expect(text).toContain('What can still go on this shipment could not be read')
+    expect(text).toContain('Try again')
+  })
+
+  it('both reads answered with nothing: no group and NO failure line (the read said "nothing to add")', () => {
+    const text = textOf(bodyOf({ ...caseOf('draft-two-orders'), more: [], drafts: [] }))
+    expect(text).not.toContain('Put more on this shipment')
+    expect(text).not.toContain('could not be read')
+  })
+
+  it('every other case of the window says no failure; a shipment the reader cannot change draws none either', () => {
+    for (const item of designScreen.cases.filter((each) => each.id !== 'more-failed')) expect(textOf(bodyOf(item.model)), item.id).not.toContain('could not be read')
+    expect(textOf(bodyOf({ ...caseOf('packed'), moreFailed: 'problem.read.internal' }))).not.toContain('could not be read')
+  })
+
+  it('while an act runs Try again waits; with no way to read again no button is drawn', () => {
+    expect(bodyOf({ ...failed, busy: true })).toMatch(/<button[^>]*disabled=""[^>]*>Try again<\/button>/)
+    expect(textOf(bodyOf(failed, 'en', null))).not.toContain('Try again')
+  })
+
+  it('in Italian too, with no key left on screen', () => {
+    const text = textOf(bodyOf(failed, 'it'))
+    expect(text).toContain('Non è stato possibile leggere cosa può ancora andare su questa spedizione')
+    expect(text).toContain('Riprova')
+    expect(text).not.toMatch(/\b(more|problem|retry)\.[a-z]/)
+  })
+
+  it('ONE failed-read part for the window: the whole shipment and the group draw the same part', () => {
+    expect(view.match(/<ReadFailed /g)).toHaveLength(2)
+    expect(view).toContain("{model.state === 'failed' ? <ReadFailed title={t('readFailed')} problem={model.readProblem ? s(model.readProblem) : null} retry={t('retry')} onRetry={actions.onRetry} /> : null}")
+    expect(view).toContain("{model.may.edit && model.moreFailed ? <ReadFailed title={t('more.failed')} problem={s(model.moreFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} /> : null}")
+    expect(view.match(/<Banner\b/g)).toHaveLength(1)
+    const whole = textOf(bodyOf({ ...caseOf('draft-two-orders'), state: 'failed', readProblem: 'problem.read.unavailable' }))
+    expect(whole).toContain('The shipment could not be read')
+    expect(whole).toContain('The factory is not answering: try again in a moment.')
+    expect(whole).toContain('Try again')
+  })
+})

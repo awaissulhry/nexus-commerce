@@ -4,7 +4,8 @@ import { CATALOGUE } from '../../../../lib/i18n/messages'
 import type { ReadyOrder, Shipment } from '../api'
 import type { Transport } from '../booking/api'
 import type { Holds } from '../holds/api'
-import { carrierOf, carrierWriteOf, chipLifeOf, dayOf, dueSeenOf, etaOf, footOf, headOf, holdOf, mayOf, moreOrdersOf, noCarrierOf, parcelsOf, phaseOf, splitOk } from './model'
+import type { MoveTargets } from '../queue/move/api'
+import { answered, carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, etaOf, footOf, headOf, holdOf, mayOf, MORE_NOT_ASKED, moreOrdersOf, moreReadOf, noCarrierOf, parcelsOf, phaseOf, splitOk } from './model'
 
 /**
  * owr-s3-5 step 2 (prototype ship.js shipModal; plan.md "a second door"; PL-review OVR B4) — the shipment window, pure: the state, the
@@ -232,5 +233,65 @@ describe('owr-s3-10b: Mark delivered is ONE press', () => {
     expect(container).toContain("isApiError(error) && error.issues.some((issue) => issue.path === 'body/reason')")
     expect(container).toContain("if (reasonAsked(error) && onMarkDelivered) return 'reason'")
     expect(container).toContain("if (outcome === 'reason') onMarkDelivered?.()")
+  })
+})
+
+// ---- owr-s3-17 (honest UI; look/S3.md re-shoot 4 "seen in the round": the look copy answered "Too many requests", and the window drew
+// no "Put more on this shipment" and said nothing) ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-17: a failed "Put more on this shipment" read is kept, never turned into "nothing to add"', () => {
+  const container = readFileSync(new URL('./ShipmentWindow.tsx', import.meta.url), 'utf8')
+  const order = { salesOrderId: 'so-9', number: 'SO-2026-0049', partyId: 'party-1', shipsWith: null, cells: [{ workOrderSizeId: 'wos-9', shippable: 3 }] } as unknown as ReadyOrder
+  const targets = { targets: [{ id: 'sh-45', number: 'SH-2026-0045', orders: [{ id: 'so-45', number: 'SO-2026-0045' }], garments: 2, verdicts: [] }] } as unknown as MoveTargets
+  const problemOf = (error: unknown): string => `problem.read.${String(error)}`
+
+  it('a read keeps its answer; a read that fails keeps WHY (the caller\'s words for it) and does not throw', async () => {
+    expect(await answered(Promise.resolve([order]), problemOf)).toEqual({ value: [order] })
+    expect(await answered(Promise.reject('rate_limited'), problemOf)).toEqual({ failed: 'problem.read.rate_limited' })
+    // an empty answer is an answer: "nothing to add" is said only when the read said so
+    expect(await answered(Promise.resolve([] as ReadyOrder[]), problemOf)).toEqual({ value: [] })
+  })
+
+  it('both reads answered: what they gave, nothing failed', () => {
+    expect(moreReadOf({ value: [order] }, { value: targets })).toEqual({ ready: [order], targets, failed: null })
+    expect(moreReadOf({ value: [] }, { value: { ...targets, targets: [] } as MoveTargets }).failed).toBeNull()
+  })
+
+  it('the ready orders failed: the reason is kept — the list is empty ONLY together with that reason; the other drafts still come', () => {
+    const more = moreReadOf({ failed: 'problem.read.rate_limited' }, { value: targets })
+    expect(more).toEqual({ ready: [], targets, failed: 'problem.read.rate_limited' })
+    expect(draftsOf(more.targets)).toHaveLength(1)
+  })
+
+  it('the other drafts failed: the reason is kept; the ready orders still come. Both failed: the first reason', () => {
+    expect(moreReadOf({ value: [order] }, { failed: 'problem.read.unavailable' })).toEqual({ ready: [order], targets: null, failed: 'problem.read.unavailable' })
+    expect(moreReadOf({ failed: 'problem.read.rate_limited' }, { failed: 'problem.read.unavailable' })).toEqual({ ready: [], targets: null, failed: 'problem.read.rate_limited' })
+  })
+
+  it('a reader who may not plan, or a shipment that is no draft: the reads are not made, and nothing failed', () => {
+    expect(MORE_NOT_ASKED).toEqual({ ready: [], targets: null, failed: null })
+  })
+
+  it('the container: the two reads go through `answered` with the Warehouse\'s read words; no failure is swallowed into an empty list', () => {
+    expect(container).toContain('? Promise.all([answered(readyToShip(api, { salesOrderId: shipment.salesOrderId, together: true }), readProblem), answered(readMoveTargets(api, shipmentId), readProblem)]).then(([ready, targets]) => moreReadOf(ready, targets))')
+    expect(container).toContain(': Promise.resolve(MORE_NOT_ASKED),')
+    expect(container).toContain('ready: more.ready, targets: more.targets, moreFailed: more.failed })')
+    expect(container).not.toContain('.catch(() => [] as ReadyOrder[])')
+    expect(container).not.toMatch(/readyToShip\([^\n]*\.catch\(/)
+    expect(container).not.toMatch(/readMoveTargets\([^\n]*\.catch\(/)
+  })
+
+  it('the window is told only where the group is offered (a draft the reader may change); Try again reads everything again', () => {
+    expect(container).toContain('moreFailed: may.edit ? (reads?.moreFailed ?? null) : null,')
+    expect(container).toContain('onRetry: () => void load(),')
+  })
+
+  it('the words: what could not be read (en + it); the reason and Try again are the window\'s and the Warehouse\'s own words', () => {
+    expect(CATALOGUE.en['shipment-window']?.['more.failed']).toBe('What can still go on this shipment could not be read')
+    expect(CATALOGUE.it['shipment-window']?.['more.failed']).toBe('Non è stato possibile leggere cosa può ancora andare su questa spedizione')
+    for (const locale of ['en', 'it'] as const) {
+      expect(CATALOGUE[locale]['shipment-window']?.['retry'], locale).toBeTruthy()
+      for (const kind of ['signed_out', 'forbidden', 'not_found', 'unavailable', 'rate_limited', 'internal']) expect(CATALOGUE[locale]['shipments']?.[`problem.read.${kind}`], `${locale} ${kind}`).toBeTruthy()
+    }
   })
 })

@@ -148,6 +148,41 @@ export function moreOrdersOf(shipment: Pick<Shipment, 'partyId' | 'salesOrderId'
 /** The same customer's other drafts this one may take in ("Merge into this one"). */
 export const draftsOf = (targets: Pick<MoveTargets, 'targets'> | null): MoveTargets['targets'] => [...(targets?.targets ?? [])]
 
+/** What a read gave: its answer, or why it failed (the caller's words for a failed read — here a key of `shipments`). */
+export type ReadAnswer<T> = { readonly value: T } | { readonly failed: string }
+
+/** A read with its failure KEPT as the reason, never thrown away: the caller can then say it. */
+export const answered = <T>(read: Promise<T>, problemOf: (error: unknown) => string): Promise<ReadAnswer<T>> =>
+  read.then(
+    (value): ReadAnswer<T> => ({ value }),
+    (error: unknown): ReadAnswer<T> => ({ failed: problemOf(error) }),
+  )
+
+/** What "Put more on this shipment" read: the ready orders, the other drafts, and — when a read failed — its reason. */
+export interface MoreRead {
+  readonly ready: readonly ReadyOrder[]
+  readonly targets: MoveTargets | null
+  /** A read behind the group failed: the reason (a key of `shipments`); null: both answered, or neither was asked. */
+  readonly failed: string | null
+}
+
+/** A reader who may not plan, or a shipment that is no draft: the two reads are not made, and nothing failed. */
+export const MORE_NOT_ASKED: MoreRead = Object.freeze({ ready: [], targets: null, failed: null })
+
+/**
+ * owr-s3-17 (honest UI; look/S3.md re-shoot 4 "seen in the round": the copy answered "Too many requests" and the window drew no "Put
+ * more on this shipment", with no word) — the two reads behind the group: the customer's ready orders and its other drafts. A read
+ * that failed is SAID in the group's place, with its reason and Try again; it is never an empty list, which reads "there is nothing
+ * to add". What the other read gave is still drawn. Two failures: the first one's reason.
+ */
+export function moreReadOf(ready: ReadAnswer<readonly ReadyOrder[]>, targets: ReadAnswer<MoveTargets>): MoreRead {
+  return {
+    ready: 'value' in ready ? ready.value : [],
+    targets: 'value' in targets ? targets.value : null,
+    failed: 'failed' in ready ? ready.failed : 'failed' in targets ? targets.failed : null,
+  }
+}
+
 // ---- the notes and the foot ----------------------------------------------------------------------------------------------------
 
 export interface Rights {

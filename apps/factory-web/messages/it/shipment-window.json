@@ -90,7 +90,8 @@
     "add_other": "Aggiungi {count} capi",
     "draft_one": "bozza · {count} capo",
     "draft_other": "bozza · {count} capi",
-    "merge": "Unisci in questa"
+    "merge": "Unisci in questa",
+    "failed": "Non è stato possibile leggere cosa può ancora andare su questa spedizione"
   },
   "papers": "Il DDT, le etichette e i documenti:",
   "openInWarehouse": "Apri {number} in Magazzino",
