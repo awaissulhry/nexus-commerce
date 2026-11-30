@@ -79,7 +79,7 @@ export async function basketsOfOrders(client: Client, orderIds: readonly string[
   const workOrderIds = [...new Set(sizes.map((size) => size.workOrderId))]
   const workOrders = workOrderIds.length === 0 ? [] : await client.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, status: true, styleId: true } })
   const styleIds = [...new Set(workOrders.map((order) => order.styleId))]
-  const styles = new Map(styleIds.length === 0 ? [] : (await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, productType: true } })).map((style) => [style.id, style.productType as string]))
+  const smallPartsOf = new Map(styleIds.length === 0 ? [] : (await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, productType: true, productTypeProfile: { select: { smallParts: true } } } })).map((style) => [style.id, isSmallPartsType(style.productType as string, style.productTypeProfile?.smallParts)]))
   const live = workOrders.filter((order) => order.status !== 'CANCELLED')
   const bundles = live.length === 0 ? [] : await client.bundle.findMany({ where: { workOrderId: { in: live.map((order) => order.id) }, status: 'ACTIVE' }, select: { id: true, workOrderId: true, siteId: true } })
   const workOrderOf = new Map(workOrders.map((order) => [order.id, order]))
@@ -92,7 +92,7 @@ export async function basketsOfOrders(client: Client, orderIds: readonly string[
     // Made already: its baskets; else one basket a garment (a small-parts cell: one basket); else, before any work order, its pieces.
     const fromCells = ownSizes
       .filter((size) => workOrderOf.get(size.workOrderId)?.status !== 'CANCELLED')
-      .reduce((sum, size) => sum + (isSmallPartsType(styles.get(workOrderOf.get(size.workOrderId)?.styleId ?? '') ?? null) ? 1 : size.quantity), 0)
+      .reduce((sum, size) => sum + (smallPartsOf.get(workOrderOf.get(size.workOrderId)?.styleId ?? '') === true ? 1 : size.quantity), 0)
     const fromLines = lines.filter((line) => line.orderId === orderId).reduce((sum, line) => sum + Number(line.quantity), 0)
     result.set(orderId, { inWork: inWork.map((bundle) => ({ id: bundle.id, siteId: bundle.siteId })), planned: ownBundles.length > 0 ? ownBundles.length : fromCells > 0 ? fromCells : fromLines })
   }

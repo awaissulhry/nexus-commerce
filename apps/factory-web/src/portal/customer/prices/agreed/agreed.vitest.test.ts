@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../../lib/api/client'
 import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
-import { NS } from '../../../../lib/agreed-grid/model'
+import { NS, cellChipsOf, stepWordsOf, toastOf } from '../../../../lib/agreed-grid/model'
+import type { AgreedSheet } from '../../../../lib/agreed-grid/schema'
 import { PORTAL_READ, PORTAL_READ_ONLY, SEED_SHEET } from '../../../../lib/agreed-grid/fixtures'
 import { runPortalAct } from './api'
 import { AGREED_EVENT, PRICES_PATH, portalDoorOf, portalMayOf } from './model'
@@ -70,14 +71,44 @@ describe('owr-s4-3 3.3 — each act through its portal route (server A Shape)', 
     expect(calls[0]).toEqual({ method: 'POST', path: '/portal/pricing/agreed/asks', body: { year: 2027, cells: [{ ref, stepId: 'c1-s2' }, { ref, stepId: 'c1-s3' }], wish: null } })
   })
 
-  it('Ask the factory for a price (a new row) and Quantity step: POST …/rows, …/steps', async () => {
+  it('Ask the factory for a price (a new row) and Quantity step: POST …/rows, …/steps (owr-s4-9: the step the screen draws next)', async () => {
     const { api, calls } = recording({ sheet: SEED_SHEET })
     await runPortalAct(api, 2027, { kind: 'rowAdd', ref })
+    await runPortalAct(api, 2027, { kind: 'stepAdd' }, SEED_SHEET)
     await runPortalAct(api, 2027, { kind: 'stepAdd' })
     expect(calls).toEqual([
       { method: 'POST', path: '/portal/pricing/agreed/rows', body: { year: 2027, ref } },
+      // 1 · 51 · 101 on the screen: the next step starts at 201 (+100 from 101 pieces on, core.js plAddTier).
+      { method: 'POST', path: '/portal/pricing/agreed/steps', body: { year: 2027, fromQty: 201 } },
       { method: 'POST', path: '/portal/pricing/agreed/steps', body: { year: 2027 } },
     ])
+  })
+
+  it('owr-s4-9 walk 17 — the Quantity step press adds the column, every cell of it "price asked" (no price), toast "A new quantity step."', async () => {
+    const next = { id: 'c1-s4', from: 201, upTo: null, version: 1 }
+    const after: AgreedSheet = {
+      ...SEED_SHEET,
+      steps: [...SEED_SHEET.steps.slice(0, 2), { ...SEED_SHEET.steps[2]!, upTo: 200 }, next],
+      rows: SEED_SHEET.rows.map((row, index) => ({ ...row, cells: [...row.cells, { stepId: next.id, priceId: null, price: null, state: null, ask: { id: `ask-new-${index}`, wish: null, at: '2026-11-30T09:00:00Z' }, version: null }] })),
+      counts: { ...SEED_SHEET.counts, asks: SEED_SHEET.counts.asks + SEED_SHEET.rows.length },
+    }
+    const { api } = recording({ sheet: after })
+    const answer = await runPortalAct(api, 2027, { kind: 'stepAdd' }, SEED_SHEET)
+    expect(answer.count).toBe(1)
+    expect(answer.sheet.steps).toHaveLength(SEED_SHEET.steps.length + 1)
+    const words = stepWordsOf(answer.sheet.steps.at(-1)!)
+    expect(en(words.key, words.params)).toBe('201 and more')
+    for (const row of answer.sheet.rows) {
+      const cell = row.cells.at(-1)!
+      expect(cell.stepId).toBe(next.id)
+      expect(cell.price).toBeNull()
+      expect(cellChipsOf(cell, 'portal').map((chip) => chip.id)).toEqual(['ask'])
+      expect(en(cellChipsOf(cell, 'portal')[0]!.key)).toBe('price asked')
+      expect(it_(cellChipsOf(cell, 'portal')[0]!.key)).toBe('prezzo chiesto')
+    }
+    const toast = toastOf({ kind: 'stepAdd' }, { ok: true, count: answer.count }, 'portal')
+    expect(en(toast.key)).toBe('A new quantity step.')
+    expect(toast.tone).toBe('success')
   })
 
   it('money wall: the customer never sets a price, a step’s end or a percent, and never agrees to its own ask (no call made)', async () => {

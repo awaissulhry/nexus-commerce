@@ -15,6 +15,7 @@ import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/r
 import type { BalanceModel, BalanceTile, Need } from '../../money/balance'
 import { kitId } from '../../money/sections'
 import type { CustomerSay } from '../../money/say'
+import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's section marks
 
 /**
  * F-CM-104 (customer page › MONEY tab, 10-design §5.1) — section 1, Balance (#balance), drawn in the Production kit's Section (in place)
@@ -106,6 +107,7 @@ export function BalanceSection({ model, present, sayIn, unit, asOf, menu, failed
   return (
     <Section
       id={kitId('balance')}
+      {...markOf('balance')}
       title={title}
       answer={model.answer.map(say).join(' · ')}
       asOf={asOf}

@@ -38,7 +38,7 @@ export function PortalDesign({ model }: { model: PortalAccessModel }) {
   const shown = recordPartyOf(model) // L5 (cp-fx14)
   const record = recordModel(model.side, shown, { tab: 'portal', can: { ...RECORD_CAN, partners: true } })
   const permissions = model.access?.mayGivePriceRole === false ? rolePermissions('sales') : undefined // L5 (cp-fx14): seen as Sales
-  return inShell(`/sales/customers/${shown.id}`, createElement(CustomerRecordView, { model: record, thread: partyThread(shown, model.side) /* B-TH-260 */, portal: createElement(PortalAccessView, { model }) }), permissions)
+  return inShell(`/sales/customers/${shown.id}`, createElement(CustomerRecordView, { model: record, thread: partyThread(shown, model.side) /* B-TH-260 */, portal: createElement(PortalAccessView, { model, face: model.side === 'customers' ? 'design' : 'classic' /* owr-s2-10b step 2 (O9): as the customer page draws it */ }) }), permissions)
 }
 
 const base = (over: Partial<PortalAccessModel> = {}) => portalModel('customers', over)

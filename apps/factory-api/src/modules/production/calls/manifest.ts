@@ -36,4 +36,7 @@ export const manifest = defineManifest({
   'POST /production/calls/:callId/spot': { audiences: ['floor'], permission: 'floor.work', scope: 'record' },
   'GET /production/baskets/:code/calls': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
   // ── end owb-fl3 ──
+  // owr-s5-7 step 2: the Design desk's "It is clear now" on the floor's "Design not clear" problem (./asks.ts; the designer holds the
+  // answer right, as for the asks), the brand wall in the handler.
+  'POST /production/calls/:callId/clear-now': { audiences: ['office'], permission: 'production.calls.answer', scope: 'record' },
 })

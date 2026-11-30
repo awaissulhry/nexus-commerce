@@ -20,8 +20,6 @@ export interface StyleCardsProps {
   rows: readonly ProductRow[] | null
   /** Drawn in place of the cards (a failed read, nothing yet, nothing matching). */
   state?: ReactNode
-  count: ReactNode
-  search: ReactNode
   selected: readonly string[]
   onSelected: (ids: string[]) => void
   /** The bulk actions while rows are ticked. */
@@ -40,9 +38,10 @@ export interface StyleCardsProps {
 /**
  * The products list below 720 px — owb-pd-lm1 (look match A1, prototype prodList at phone size): each row of the table becomes ONE card,
  * its box, picture, name (a real link) and code on top, then the table's columns as labelled pairs (Type │ Status, Revision │ Sizes,
- * Protection │ Orders, Agreed price │ Margin; money only with its grain). The chips above it filter, as on a wide screen.
+ * Protection │ Orders, Agreed price │ Margin; money only with its grain). The chips above it filter, as on a wide screen. owb-pd-wf1
+ * (walk W7): no search and no count line above the cards (the card's head has the count), as the prototype's.
  */
-export function StyleCards({ rows, state, count, search, selected, onSelected, bulk, grains, looks, recordHref, more, release, things }: StyleCardsProps) {
+export function StyleCards({ rows, state, selected, onSelected, bulk, grains, looks, recordHref, more, release, things }: StyleCardsProps) {
   const t = useT('products')
   const locale = useLocale()
   const say = (words: ListWords | { text: string }) => ('text' in words ? words.text : t(words.key, words.params))
@@ -50,12 +49,6 @@ export function StyleCards({ rows, state, count, search, selected, onSelected, b
   const toggle = (id: string) => onSelected(selected.includes(id) ? selected.filter((entry) => entry !== id) : [...selected, id])
   return (
     <section className="fw-stc" aria-label={t('list.tableLabel')}>
-      <div className="fw-stc-bar">
-        <div className="fw-stc-search">{search}</div>
-        <span className="fw-st-hint" role="status">
-          {count}
-        </span>
-      </div>
       {selected.length > 0 && <div className="fw-stc-bulk">{bulk}</div>}
       {state ?? (
         <ul className="fw-stc-list">

@@ -25,8 +25,10 @@ import { defaultStepId } from './sheet'
  *   Yes on an offer: OFFER → AGREED with the person and time, audited (a price agreement), one event · Yes on a cell that is no offer
  *   refused (409 in words), a changed one too · Finance reads only (403) · customer B cannot answer A's cells (404) · Ask with a wish
  *   or none, an open ask not asked twice, a refused wish in words · "Ask the factory for a price": an ask on each step; on a year the
- *   factory never started ONE ask for every quantity · a duplicate row 409 · "Quantity step" refused in words (no portal write on the
- *   steps yet) · the customer never sets a price (no route; a price key refused).
+ *   factory never started ONE ask for every quantity · a duplicate row 409 · "Quantity step" (owr-s4-9, walk 17): the step after the
+ *   last and an OPEN ask with no wish on every row at it, in one command, audited, no price, no office person in the answer; a second
+ *   press 409 in words; a year never started stores its first steps; customer B's press stays B's · the customer never sets a price
+ *   (no route; a price key refused).
  *
  * Every name and price is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/pricing/agreed-portal`. Written, not run
  * (Owner rule: checks at the end).
@@ -217,9 +219,57 @@ describe('Orders › Agreed prices in the portal (owr-s4-2 step 2.2)', { timeout
     expect(ask!.stepId).toBeNull()
   })
 
-  it('"Quantity step" is refused in words for now (the portal holds no write on the steps); nothing is written', async () => {
-    expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/steps', { year: Y }, 409)).message).toBe(AGREED_WORDS.portalStep.en)
-    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AgreedPriceStep" WHERE "partyId" = $1 AND year = $2`, [P1, Y]))[0]!.n).toBe(3)
+  it('owr-s4-9 walk 17 — "Quantity step": the step after the last (201) AND one OPEN ask with no wish per row at it, in one command; audited; no price', async () => {
+    const stepCount = async (partyId: string, year: number) => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AgreedPriceStep" WHERE "partyId" = $1 AND year = $2`, [partyId, year]))[0]!.n
+    const priceCount = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AgreedPrice" WHERE "partyId" = $1`, [P1]))[0]!.n
+    const prices = await priceCount()
+    const events = await eventCount()
+    const before = await ok(portal.buyer, 'GET', `/portal/pricing/agreed?year=${Y}`)
+    // Finance reads only: refused in words before anything is written.
+    expect((await no(portal.finance, 'POST', '/portal/pricing/agreed/steps', { year: Y, fromQty: 201 }, 403)).message).toBe(AGREED_WORDS.readsOnlyPortal.en)
+    expect(await stepCount(P1, Y)).toBe(3)
+
+    const answer = await ok(portal.buyer, 'POST', '/portal/pricing/agreed/steps', { year: Y, fromQty: 201 })
+    expect(answer.sheet.steps.map((step: Json) => [step.from, step.upTo])).toEqual([[1, 50], [51, 100], [101, 200], [201, null]])
+    const stepId = answer.sheet.steps[3].id as string
+    // Every row of the year (each product + leather) has the new cell, "asked" with no wish, and no price.
+    expect(answer.sheet.rows).toHaveLength(before.sheet.rows.length)
+    for (const row of answer.sheet.rows) expect(row.cells[3]).toMatchObject({ stepId, priceId: null, price: null, state: null, ask: { wish: null } })
+    const asks = await admin<Json>(`SELECT state::text AS state, wish, "askedById", "styleId", "materialValueId" FROM "AgreedPriceAsk" WHERE "partyId" = $1 AND "stepId" = $2 ORDER BY "styleId", "materialValueId"`, [P1, stepId])
+    expect(asks).toHaveLength(before.sheet.rows.length)
+    for (const ask of asks) expect(ask).toMatchObject({ state: 'OPEN', wish: null, askedById: userIds.buyer })
+    expect(await priceCount()).toBe(prices)
+    // The step names no person (the portal writes none); the audit rows name who: the step and each ask, as every customer price act.
+    expect((await admin<Json>(`SELECT "fromQty", version, "createdById" FROM "AgreedPriceStep" WHERE id = $1`, [stepId]))[0]).toEqual({ fromQty: 201, version: 1, createdById: null })
+    const audits = await admin<Json>(`SELECT action, "recordType", "recordId", after FROM "AuditLog" WHERE "tenantId" = $1 AND action IN ('portalPricing.stepAdd', 'portalPricing.ask') AND ("recordId"::text = $2::text OR after->>'stepId' = $2::text)`, [T, stepId])
+    expect(audits.filter((audit) => audit.action === 'portalPricing.stepAdd')).toEqual([expect.objectContaining({ recordType: 'AgreedPriceStep', recordId: stepId })])
+    expect(audits.filter((audit) => audit.action === 'portalPricing.ask')).toHaveLength(before.sheet.rows.length)
+    expect(await eventCount()).toBe(events + 1)
+    // The office person who typed the steps and prices is never in the portal's answer.
+    const office = await admin<{ id: string }>(`SELECT DISTINCT "offeredById"::text AS id FROM "AgreedPrice" WHERE "partyId" = $1 UNION SELECT DISTINCT "createdById"::text FROM "AgreedPriceStep" WHERE "partyId" = $1 AND "createdById" IS NOT NULL`, [P1])
+    expect(office.length).toBeGreaterThan(0)
+    for (const person of office) expect(JSON.stringify(answer), person.id).not.toContain(person.id)
+
+    // A second press on the same screen (the same step) is refused in words; nothing more is written.
+    expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/steps', { year: Y, fromQty: 201 }, 409)).message).toBe(AGREED_WORDS.stepTaken.en)
+    expect(await stepCount(P1, Y)).toBe(4)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AgreedPriceAsk" WHERE "partyId" = $1 AND "stepId" = $2`, [P1, stepId]))[0]!.n).toBe(before.sheet.rows.length)
+
+    // A year the factory never started: its three first steps are stored first (no person), then the new one; the row asked for every
+    // quantity (the earlier test's "Ask the factory for a price" on Y + 1) gets its ask at the new step too.
+    const later = await ok(portal.buyer, 'POST', '/portal/pricing/agreed/steps', { year: Y + 1 })
+    expect(later.sheet.steps.map((step: Json) => step.from)).toEqual([1, 51, 101, 201])
+    expect(later.sheet.steps.slice(0, 3).map((step: Json) => step.id)).toEqual([1, 51, 101].map((from) => defaultStepId(P1, Y + 1, from)))
+    expect(rowOf(later.sheet, kangaroo(seeded.styles.jkt01))!.cells.every((cell: Json) => cell.ask !== null && cell.price === null)).toBe(true)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AgreedPriceStep" WHERE "partyId" = $1 AND year = $2 AND "createdById" IS NULL`, [P1, Y + 1]))[0]!.n).toBe(4)
+
+    // Customer B's press makes B's own step, never touches customer A's, and answers none of A's rows or ids.
+    const beta = await ok(portal.beta, 'POST', '/portal/pricing/agreed/steps', { year: Y })
+    expect(beta.sheet.party.id).toBe(world.partyId)
+    expect(beta.sheet.rows).toEqual([])
+    expect(await stepCount(world.partyId, Y)).toBe(4)
+    expect(await stepCount(P1, Y)).toBe(4)
+    for (const marker of [P1, seeded.styles.jkt01, seeded.styles.jkt02, stepId]) expect(JSON.stringify(beta), marker).not.toContain(marker)
   })
 
   it('the customer never sets a price: no portal route writes one, and a price in a Yes or an Ask is refused', async () => {

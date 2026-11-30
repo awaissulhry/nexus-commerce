@@ -70,6 +70,8 @@ export interface ListDepthArgs {
   /** Press a group (null: leave it): one write of the address. */
   readonly onWork: (group: PartyWorkGroup | null) => void
   // ---- end F-CL-201
+  /** owr-s2-10b step 1 (O8): how many parties the view holds (the server's count; null before the first read). */
+  readonly total: number | null
 }
 export type ListDepthSlot = (list: ListDepthArgs) => ListDepth
 
@@ -425,6 +427,7 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
     terms: bandTerms,
     work,
     onWork: changeWork,
+    total,
   })
 
   return (

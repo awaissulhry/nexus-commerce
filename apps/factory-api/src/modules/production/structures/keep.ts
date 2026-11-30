@@ -25,7 +25,7 @@ export async function keepStructuresInCommand(tx: CommandTx, order: { readonly i
   const override = (await openOverridesOf(tx, [order.id])).get(order.id) ?? null
   const taken = fresh.map((line) => ({ line, at: structureOf({ partyId: order.partyId, category: line.category }, rules, override) }))
   const structures = await structuresByIds(tx, taken.map((entry) => entry.at.structureId))
-  const routes = await structureRoutes(tx, taken.map((entry) => entry.at.structureId))
+  const routeById = await structureRoutes(tx, taken.map((entry) => entry.at.structureId))
   const teamIds = [...new Set([...structures.values()].flatMap((structure) => structure.teamIds))]
   const teamNames = new Map((teamIds.length === 0 ? [] : await tx.team.findMany({ where: { id: { in: teamIds } }, select: { id: true, name: true } })).map((team) => [team.id, team.name]))
   const userIds = [...new Set([...structures.values()].flatMap((structure) => structure.peopleUserIds))]
@@ -46,7 +46,7 @@ export async function keepStructuresInCommand(tx: CommandTx, order: { readonly i
       steps: operations.filter((operation) => operation.workOrderId === workOrderId).map((operation) => ({ seq: operation.seq, code: operation.code, name: operation.name })),
       // owr-s3-4 (R6 B6): the structure's route as it is at this print (a ready-made one or its own steps; null: as the product
       // says) — routeOfLine reads it for this line from now on (./route.ts structureRouteFactsOf), never the structure's later route.
-      route: at.structureId === null ? null : routeSnapshotOf(routes.get(at.structureId)),
+      route: at.structureId === null ? null : routeSnapshotOf(routeById.get(at.structureId)),
       teams: (structure?.teamIds ?? []).map((teamId) => ({ id: teamId, name: teamNames.get(teamId) ?? '' })),
       people: (structure?.peopleUserIds ?? []).map((userId) => ({ id: userId, name: userNames.get(userId) ?? '' })),
     }

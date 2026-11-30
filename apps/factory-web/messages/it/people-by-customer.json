@@ -83,5 +83,9 @@
       "on": "Può imballare e spedire le spedizioni",
       "hint": "Imballa e spedisce le spedizioni"
     }
+  },
+  "role": {
+    "SALES": "Vendite",
+    "DESIGNER": "Designer"
   }
 }
