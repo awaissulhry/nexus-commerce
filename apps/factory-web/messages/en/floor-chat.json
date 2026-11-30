@@ -1,0 +1,116 @@
+{
+  "tab": {
+    "new_one": "{count} new message",
+    "new_other": "{count} new messages"
+  },
+  "tile": {
+    "chat": "Chat"
+  },
+  "list": {
+    "title": "Chats",
+    "reading": "Reading the chats…",
+    "failed": "The chats could not be read.",
+    "retry": "Try again",
+    "none": "No chat here.",
+    "found": "Chats · {count}"
+  },
+  "row": {
+    "yesterday": "Yesterday",
+    "new_one": "{count} new message",
+    "new_other": "{count} new messages",
+    "you": "You",
+    "office": "Office",
+    "floor": "The floor",
+    "voice": "Voice message",
+    "photo": "Photo",
+    "deleted": "This message was deleted"
+  },
+  "everybody": {
+    "title": "Floor · everybody",
+    "sub": "Team leader and workers"
+  },
+  "pick": "Pick a chat",
+  "off": {
+    "title": "The floor chat is not on here",
+    "text": "The office switches it on for this site."
+  },
+  "head": {
+    "back": "Back",
+    "search": "Search",
+    "openBasket": "Open the basket",
+    "chat": "Chat"
+  },
+  "find": {
+    "box": "Search",
+    "clear": "Clear the search",
+    "in": "Find in",
+    "kind": {
+      "ALL": "All",
+      "PHOTO": "Photos",
+      "VOICE": "Voice"
+    },
+    "from": "From anybody",
+    "fromLabel": "From which person",
+    "none": "Nothing found",
+    "found": "Found · {count}",
+    "close": "Close the search"
+  },
+  "feed": {
+    "label": "The messages",
+    "reading": "Reading the messages…",
+    "failed": "The messages could not be read.",
+    "retry": "Try again",
+    "gone": "This chat is not here any more.",
+    "empty": "No message yet. Write the first one.",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "unread_one": "{count} unread message",
+    "unread_other": "{count} unread messages",
+    "older": "Older messages stay in the office.",
+    "cut": "The rest stays in the office.",
+    "waiting": "Waiting",
+    "voice": "Voice message",
+    "voiceHeld": "The voice message is not ready yet.",
+    "photo": "Photo",
+    "photoHeld": "The photo is not ready yet.",
+    "row": "{who}, {time}",
+    "play": "Play the voice message",
+    "stop": "Stop the voice message"
+  },
+  "composer": {
+    "box": "Write a message",
+    "send": "Send",
+    "photo": "Send a photo",
+    "voice": "Record a voice message",
+    "mention": "Mention the designer or the team leader",
+    "noMention": "No mention",
+    "photoTitle": "A photo for {chat}",
+    "voiceTitle": "A voice message for {chat}",
+    "needsNetwork": "Needs the network",
+    "empty": "Write something first",
+    "waiting": "No network: the message waits on this phone and goes when the network is back.",
+    "sent": "Sent.",
+    "asked": {
+      "DESIGNER": "Sent. The designer is asked.",
+      "TEAM_LEADER": "Sent. The team leader is asked."
+    },
+    "askedAlready": "Sent. The ask was open already.",
+    "failed": "It could not be sent. Try again.",
+    "busy": "Sending… wait a moment."
+  },
+  "role": {
+    "DESIGNER": "Designer",
+    "TEAM_LEADER": "Team leader"
+  },
+  "refusal": {
+    "FLOOR_PRICE": "That looks like a price. The floor never sees money: take it out.",
+    "EMPTY": "Write something, or send a photo or a voice message.",
+    "NO_ASK_TILE": "The office has no ask for this. Send it without the @.",
+    "CHAT_CLOSED": "This basket's chat is closed in the office. Ask from the basket.",
+    "NOT_THIS_CHAT": "That message is not in this chat.",
+    "FILE_NOT_HERE": "Take the photo or record the voice message again in this chat.",
+    "NOT_A_CHAT_FILE": "The chat takes a photo or a voice message.",
+    "VOICE_TOO_LONG": "A voice message runs at most 2 minutes.",
+    "NO_STATION": "Pick your department first."
+  }
+}
