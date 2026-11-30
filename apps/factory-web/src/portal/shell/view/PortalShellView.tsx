@@ -248,6 +248,9 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   ) : undefined
   // owr-s3-8b: a page's own face (PortalBand.face) — its badge where the order's picture would stand, its meta and lead first in theirs
   const face = band.face ?? null
+  // owr-s1-10 (item 10; S4's look K7): on a phone the band's right side holds ONLY its ⋯ — no page lead, Chat, People or button that stays
+  // (a barred primary steps aside to the action bar) — so the ⋯ stands on the title's line, never on a line of its own (portal-shell.css).
+  const moreOnly = showMore && !face?.lead && !bandChatWords && !(band.thread && threadWords) && !band.people && !(band.chat && chatPeople) && (actions.length === 0 || barred !== null)
   const bandHeader = (
     <DetailHeader
       dense
@@ -278,7 +281,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         // before its words); the ⋯ keeps the page's other acts at the end. owb-po-lm6b: a button's size is the band's (`size`, sm unless
         // the design draws it big). Nothing to draw: no right side.
         face?.lead || bandChatWords || (band.thread && threadWords) || band.people || actions.length > 0 || showMore ? (
-        <span className="fw-pband-actions">
+        <span className={moreOnly ? 'fw-pband-actions is-more-only' : 'fw-pband-actions'}>
           {face?.lead ?? null}
           {bandChatWords ? (
             <Button size="sm" variant="tonal" className="fw-pband-thread" aria-label={bandChatWords.label ? t(bandChatWords.label.key, { count: bandChatWords.label.count }) : t(bandChatWords.key)} aria-pressed={model.chat?.open ?? false} onClick={() => onOpen?.('chat')}>

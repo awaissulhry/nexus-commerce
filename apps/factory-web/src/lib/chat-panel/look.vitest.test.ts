@@ -28,12 +28,24 @@ describe('the 12 measured points', () => {
     expect(panel).toContain('var(--fw-cp-w, 400px)')
     expect(rule('.fw-cp.is-portal')).toContain('font-size: 15px')
   })
-  it('2 over the page and on a phone: fixed under the top bar, the pop shadow, the drawer layer', () => {
+  it('2 over the page and on a phone: fixed under the top bar, the pop shadow; one layer UNDER the windows, to the bottom edge', () => {
     const over = rule('.fw-cp.is-over,\n.fw-cp.is-phone')
     expect(over).toContain('position: fixed')
     expect(over).toContain('box-shadow: var(--nds-shadow-pop)')
-    expect(over).toContain('z-index: var(--nds-z-drawer)')
+    // owr-s1-10 (look r28, r32; moved pin): the drawer layer (1410) put the panel OVER the DS window backdrop (1400) — the phone's
+    // "Delete this message?" sheet lay under the panel (only Cancel peeked out). Now one step under the windows, over the page.
+    expect(over).toContain('z-index: calc(var(--nds-z-overlay) - 1)')
+    expect(over).not.toContain('--nds-z-drawer')
+    // owr-s1-10 (item 2, look r3 – r33 phone; moved pin): to the bottom edge — the composer at the screen's bottom, over the bottom bar.
+    expect(over).toContain('inset-block-end: 0;')
+    expect(bare).not.toContain('--fw-cp-bottom')
     expect(rule('.fw-cp.is-phone')).toContain('inline-size: 100%')
+  })
+  it('2b owr-s1-10: the panel no longer measures the bottom bar (it covers it while open)', () => {
+    const panel = readFileSync(new URL('./view/ChatPanel.tsx', import.meta.url), 'utf8')
+    expect(panel).not.toContain('nds-bottombar')
+    expect(panel).not.toContain('--fw-cp-bottom')
+    expect(panel).toContain("element.style.setProperty('--fw-cp-top'")
   })
   it('3 the head: min-height 56, padding 8 / 10, a subtle bottom border; title 1.05 em bold, sub .86 em text-2; buttons 32', () => {
     const head = rule('.fw-cp-head')
@@ -92,6 +104,12 @@ describe('the 12 measured points', () => {
     expect(grip).toContain('opacity: 0.55')
     expect(bare).toContain('body.fw-cp-resizing .fw-cp-edge::after')
     expect(rule('body.fw-cp-resizing')).toContain('cursor: col-resize')
+  })
+  it('12b owr-s1-10 (look r12): the focused edge draws the design\'s focus line, its full height (base.css:64-65: info blue; dark #9cc2f3)', () => {
+    const focus = rule('.fw-cp-edge:focus-visible')
+    expect(focus).toContain('outline: 2px solid var(--nds-info)')
+    expect(focus).toContain('outline-offset: 2px')
+    expect(rule('.dark .fw-cp-edge:focus-visible')).toContain('outline-color: var(--nds-text-link)')
   })
 })
 

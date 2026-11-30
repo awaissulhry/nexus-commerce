@@ -1,4 +1,5 @@
-import { partnerUnreadOf, type PortalQuote, type PortalThreadMessage } from '../../lib/record-thread/partner/model'
+import { partnerFeedOf, partnerUnreadOf, type PartnerNames, type PortalQuote, type PortalThreadMessage } from '../../lib/record-thread/partner/model'
+import { senderTone, tonesFor, type SenderTone } from '../../lib/record-thread/parts/tones'
 import type { PartnerLinkRead, PartnerMessageRead } from './api'
 import { MAX_BODY } from '../../lib/record-thread/composer/model'
 
@@ -187,4 +188,26 @@ export function frameNewCount(
   const cut = after === undefined ? -1 : newestFirst.findIndex((message) => message.id === after)
   const loaded = cut === -1 ? newestFirst : newestFirst.slice(0, cut)
   return partnerUnreadOf(loaded.slice().reverse(), { firstNewId: reading.firstNewMessageId ?? null, newCount: reading.newCount }).newCount
+}
+
+/**
+ * owr-s1-10 (look r28; prototype chat.js chatModal delmsg `avatar(f, 36)`): the colour of the writer's face on the "Delete this message?"
+ * card — the bubble's own: the partner face's sender key (side + name: the read carries no person id) and ONE colour per person inside
+ * the list (PartnerColumn's `tonesFor` over the same messages, tw- fx2 G-7). Slate when the message is not in the list.
+ */
+export function deleteCardTone(messages: readonly PortalThreadMessage[], messageId: string, names: PartnerNames): SenderTone {
+  const feed = partnerFeedOf(messages, names, { quotes: true })
+  const key = feed.find((message) => message.id === messageId)?.senderKey
+  if (!key) return senderTone(undefined)
+  return tonesFor(feed.map((message) => message.senderKey)).get(key) ?? senderTone(key)
+}
+
+/**
+ * owr-s1-10 (item 5, look r6 phone; the prototype draws the chat again at its newest message after every act): after Reply (the bar
+ * above the box) and after a send, the thread's list shows its newest message — the shared list's scroller (`.fw-rt-feed`) at its end.
+ * Touches only the list inside `root`; no list: nothing.
+ */
+export function listToNewest(root: { querySelector(selector: string): { scrollTop: number; readonly scrollHeight: number } | null } | null | undefined): void {
+  const list = root?.querySelector('.fw-rt-feed')
+  if (list) list.scrollTop = list.scrollHeight
 }
