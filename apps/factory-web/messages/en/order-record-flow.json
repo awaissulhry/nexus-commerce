@@ -370,7 +370,32 @@
     "money": {
       "takingOut": "Taking out the payment…",
       "takingOutHint": "It goes out in 6 seconds. Undo, and nothing is taken out.",
-      "undo": "Undo"
+      "undo": "Undo",
+      "notSettled": "Not settled yet.",
+      "stepsLeft_one": "{count} payment step left.",
+      "stepsLeft_other": "{count} payment steps left.",
+      "settled": "Settled.",
+      "nothingLeft": "Nothing is left to pay.",
+      "addsUp": "How it adds up",
+      "plan": {
+        "all": "ONE plan: all with the order.",
+        "none": "ONE plan: all {when}. No deposit.",
+        "split": "ONE plan: {pct} % with the order, the rest {when}.",
+        "when": {
+          "BEFORE_SHIPPING": "before it ships",
+          "ON_DELIVERY": "on delivery",
+          "ON_INVOICE": "on the invoice"
+        }
+      },
+      "margin": {
+        "noPrice": "No price to compare.",
+        "pct": "{pct} margin",
+        "target": "the target is {pct}",
+        "floor": "the floor is {pct}",
+        "underTarget": "under the target",
+        "underFloor": "under the floor",
+        "counted": "How it is counted"
+      }
     },
     "confirm": {
       "promiseNote": "You promise this day. The customer sees it. The field holds the factory’s usual day. Change it here now, or later on the order: Production tab › “Change the promise…”."
