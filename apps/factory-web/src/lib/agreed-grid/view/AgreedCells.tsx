@@ -78,6 +78,7 @@ export const ProductCell = memo(function ProductCell(params: CellParams) {
  * The last row's identity cell: the "+" mark, the product picker, the material picker (a product without leather: no choice). owr-s4-10
  * (K9): a picker with nothing to pick shows the design's "—" (its words on hover and for a screen reader), never an empty box or words
  * cut in half ("No materi…"); with choices the first product and its first leather stand picked (pickOf), as the design shows them.
+ * owr-s4-14a (K9): the first product + leather NOT on the card yet; the "+" mark solid (prototype css/v2.css:461 `.rb.n`).
  */
 function AddPickers({ ctx }: { ctx: AgreedContext }) {
   const { t, sheet, pick } = ctx
@@ -340,12 +341,16 @@ export function MoneyField({ value, placeholder, label, busy, onCommit }: { valu
   )
 }
 
-/** The last row's button and its line: office "Add this product" · "Then type its prices."; portal "Ask the factory for a price". */
+/**
+ * The last row's button and its line: office "Add this product" · "Then type its prices."; portal "Ask the factory for a price".
+ * owr-s4-14a (look S4 K9): never faded — the pickers stand on a product from the start (pickOf), and the button adds only on a press
+ * (prototype js/sheet.js:261 `btn sm ${office ? '' : 'primary'}`: the office's plain, the portal's primary). Only its own wait holds it.
+ */
 function AddButton({ ctx }: { ctx: AgreedContext }) {
   const { t, door } = ctx
   return (
     <span className="fw-agr-addrow">
-      <Button size="xs" variant={door === 'office' ? 'secondary' : 'primary'} heldReason={!ctx.pick ? t('add.noChoice') : ctx.busy.has('add') ? t('busy') : null} onClick={ctx.onAdd}>
+      <Button size="xs" variant={door === 'office' ? 'secondary' : 'primary'} heldReason={ctx.busy.has('add') ? t('busy') : null} onClick={ctx.onAdd}>
         {door === 'office' ? <Plus size={12} aria-hidden /> : <MessageSquare size={12} aria-hidden />}
         {t(`add.button.${door}`)}
       </Button>

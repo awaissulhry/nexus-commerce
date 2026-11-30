@@ -2,11 +2,11 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { CheckCheck, CheckCircle2, FileText, Hourglass, Landmark, Maximize2, Package, Pause, Truck, Undo2, Warehouse, XCircle } from 'lucide-react'
-import { Banner } from '@nexus/ui/components'
+import { Check, CheckCheck, FileText, Hourglass, Landmark, Maximize2, Package, Pause, Truck, Undo2, Warehouse, XCircle } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { Note } from '../../../../../../lib/note/Note'
 import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
 import { rowAnchor } from '../../dock/discuss'
 import type { RowAct } from '../doors'
@@ -128,23 +128,21 @@ export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, 
       </div>
       {note?.paymentDue ? (
         // owr-s3-5 (R6 B3; ship.js shipModal's owing note): the payment that is due, BEFORE Send on — a warning, never a stop.
-        <Banner tone="warning" icon={<Landmark size={16} aria-hidden />} title={w('leg.paymentDue.title')}>
+        // owr-s3-10 (owr-b-13 13.2): the design's note (its bank icon, the bold first sentence, the rest).
+        <Note tone="warn" icon={<Landmark aria-hidden />} lead={w('leg.paymentDue.title')}>
           {w('leg.paymentDue.body')}
-        </Banner>
+        </Note>
       ) : null}
       {note ? (
-        <Banner
-          tone={note.kind === 'label' ? 'info' : 'warning'}
-          icon={note.kind === 'label' ? <CheckCircle2 size={16} aria-hidden /> : <Hourglass size={16} aria-hidden />}
-          title={note.kind === 'label' ? t('note.label') : t('note.waits', { place: note.place })}
-          action={
-            sendOn ? (
-              <Button size="sm" variant={note.kind === 'label' ? 'primary' : undefined} onClick={() => onLegAct?.('SEND_ON')}>
-                <Truck size={14} aria-hidden /> {w('leg.act.sendOn')}
-              </Button>
-            ) : undefined
-          }
-        />
+        // owr-s3-10 (prototype ship.js:162 `whNote`): `.note.info` with a check once the label is here, else `.note.warn` with the
+        // hourglass; the bold sentence, then Send on as the design's small button inline after it (primary once the label is here).
+        <Note tone={note.kind === 'label' ? 'info' : 'warn'} icon={note.kind === 'label' ? <Check aria-hidden /> : <Hourglass aria-hidden />} lead={note.kind === 'label' ? t('note.label') : t('note.waits', { place: note.place })}>
+          {sendOn ? (
+            <Button size="sm" className="fw-os-note-act" variant={note.kind === 'label' ? 'primary' : undefined} onClick={() => onLegAct?.('SEND_ON')}>
+              <Truck size={14} aria-hidden /> {w('leg.act.sendOn')}
+            </Button>
+          ) : null}
+        </Note>
       ) : null}
     </div>
   )
@@ -205,12 +203,12 @@ function NextButton({
   if (next.kind === 'leg')
     return (
       <Button size="sm" onClick={() => onLegAct?.(next.act)}>
-        <Warehouse size={14} aria-hidden /> {w('leg.act.arrived')}
+        <Check size={14} aria-hidden /> {w('leg.act.arrived')}
       </Button>
     )
   return (
     <Button size="sm" onClick={() => onRowAct?.(next.act)}>
-      <CheckCheck size={14} aria-hidden /> {say(next.act.label)}
+      <Check size={14} aria-hidden /> {say(next.act.label)}
     </Button>
   )
 }

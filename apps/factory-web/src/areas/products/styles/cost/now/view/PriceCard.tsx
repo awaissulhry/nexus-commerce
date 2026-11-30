@@ -1,8 +1,11 @@
 'use client'
 
-import { Banner, Card } from '@nexus/ui/components'
+import Link from 'next/link'
+import { Tag as TagIcon } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
+import { Section, type SectionTone } from '../../../../../../lib/record-sections/Kit'
 import type { PriceAgainstCostRow } from '../api'
 import { flagOf, marginBarOf } from '../model'
 import '../cost.css'
@@ -14,6 +17,11 @@ import '../cost.css'
  * PRICE. Read with the price AND the cost grain (the server refuses otherwise; the card then says so). Small cards in a narrow room.
  * owr-s4-10 (D3, price rows only): the customer by its name; the pieces as the design's quantity step ("1 – 50", "51 – 100", "101 and
  * more"); the bar column without a head word (its name stays for a screen reader).
+ * owr-s4-14a (look S4 D3, the card's head; prototype js/cost.js:69-70 `sec({ title:'Price against cost', icon:'tag', tone:loss ? 'red' :
+ * under ? 'yellow' : 'emerald', n:rows.length || null, acts:sbtn('go', 'office|pricelist', 'Agreed prices', 'tag'), info, answer })`): the
+ * section kit's head (lib/record-sections Section, as the product's Overview cards) — the tag icon tile in the rows' tone, the title,
+ * the count, "Agreed prices" (the door to Finance › Agreed prices, only for a person who may open it) and ONE ⓘ (what the card says;
+ * the margin is a share of the PRICE) — also when no price is agreed yet; the answer under it. The body: the table only (js/cost.js:71).
  */
 
 export interface PriceCardModel {
@@ -23,6 +31,18 @@ export interface PriceCardModel {
   readonly rows: readonly PriceAgainstCostRow[]
   readonly lowest: string | null
   readonly money: (amount: string | null | undefined) => string
+  /** owr-s4-14a (D3): Finance › Agreed prices for a person who may open it (pricelists.view AND the price grain); else null: no button. */
+  readonly agreedHref?: string | null
+}
+
+/**
+ * owr-s4-14a (D3; prototype js/cost.js:46 `under` / `loss`, :69 `tone:loss ? 'red' : under ? 'yellow' : 'emerald'`): the head's tile —
+ * red when an agreed price is under the cost, yellow when one is under the target, else green.
+ */
+export function priceToneOf(rows: readonly Pick<PriceAgainstCostRow, 'flag'>[]): SectionTone {
+  if (rows.some((row) => row.flag === 'UNDER_COST')) return 'red'
+  if (rows.some((row) => row.flag === 'UNDER_TARGET')) return 'yellow'
+  return 'emerald'
 }
 
 /**
@@ -44,11 +64,23 @@ export function PriceCard({ model, onRetry }: { model: PriceCardModel; onRetry: 
   const t = useT('products-cost')
   const target = Number(model.targetPct)
   const steps = stepsOf(model.rows)
+  const agreed = model.agreedHref ? (
+    <Button key="agreed" size="sm" asChild>
+      <Link href={model.agreedHref}>
+        <TagIcon size={13} aria-hidden /> {t('price.agreed')}
+      </Link>
+    </Button>
+  ) : null
   return (
-    <Card
-      header={t('price.title')}
-      headingLevel={2}
-      description={model.state === 'ready' ? (model.rows.length === 0 ? t('price.none') : model.lowest === null ? t('price.lowestUnknown', { target }) : t('price.lowest', { target, amount: model.money(model.lowest) })) : undefined}
+    <Section
+      id="pd-cost-prices"
+      icon={<TagIcon />}
+      tone={priceToneOf(model.state === 'ready' ? model.rows : [])}
+      title={t('price.title')}
+      count={model.state === 'ready' ? model.rows.length : null}
+      buttons={agreed ? [agreed] : []}
+      info={<p>{t('price.info', { target })}</p>}
+      answer={model.state === 'ready' ? (model.rows.length === 0 ? t('price.none') : model.lowest === null ? t('price.lowestUnknown', { target }) : t('price.lowest', { target, amount: model.money(model.lowest) })) : undefined}
     >
       {model.state === 'reading' && <Skeleton height={80} />}
       {model.state === 'failed' && (
@@ -129,9 +161,8 @@ export function PriceCard({ model, onRetry }: { model: PriceCardModel; onRetry: 
               </tbody>
             </table>
           </div>
-          <p className="fw-ct-hint">{t('price.share', { target })}</p>
         </div>
       )}
-    </Card>
+    </Section>
   )
 }
