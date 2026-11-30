@@ -28,4 +28,12 @@ describe('one window, one state: ComplaintsPage and the tab both use the hook (e
     expect(source('./LogComplaintDoor.tsx')).toContain('<LogComplaintModal model={door.model} prefix={prefix} actions={{ ...door.actions, onLogClose: onClose }} />')
     expect(source('../../sales/orders/record/use-shipments-acts.ts')).toContain('createElement(LogComplaintDoor, {')
   })
+  // owr-b-30 (look B-33): at the design's 520 the three-column row cut the file box's words — the photos take their own row
+  it('the photos field stands on its own full-width row, after the three-column row (never inside it)', () => {
+    const view = source('./view/LogComplaintModal.tsx')
+    const rows = [...view.matchAll(/<div className="fw-q-form-three">([\s\S]*?)\n {8}<\/div>/g)].map((match) => match[1]!)
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) expect(row).not.toContain("t('log.photos')")
+    expect(view).toContain("<Field label={t('log.photos')}")
+  })
 })
