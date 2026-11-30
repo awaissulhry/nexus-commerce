@@ -553,7 +553,8 @@ function NewStyleDialog({ model, actions }: { model: NewStyleModel; actions?: St
       tone="pink"
       title={t('newStyle.title')}
       subtitle={t('newStyle.intro')}
-      size="md"
+      // owr-s4-17 (BASE owr-b-18): the design's width — prototype js/prod.js:156 `modal paymodal` = 520 px (css/v2.css:852), not the DS md 560
+      width={520}
       footer={
         <>
           <Button onClick={() => actions?.onNewStyle?.(false)}>{t('newStyle.cancel')}</Button>

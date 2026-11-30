@@ -79,7 +79,8 @@ export function RatesWindow({ model, actions }: { model: RatesWindowModel; actio
     <WindowShell
       open
       onClose={actions.onClose}
-      size="xl"
+      // owr-s4-17 (BASE owr-b-18): the design's width — prototype js/cost.js:104 `modal wide` = 860 px (css/v2.css:408), not the DS xl 920
+      width={860}
       icon={SlidersHorizontal}
       tone="orange"
       title={t('rates.title')}
