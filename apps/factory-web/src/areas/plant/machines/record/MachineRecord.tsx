@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -21,7 +21,6 @@ import { machineTabOf, type MachineDraft, type MachineRecordModel, type MachineT
 import { MachineRecordView } from './view/MachineRecordView'
 // ---- B-TH-265: the docked thread on the machine (RecordFrame; new: the API had this thread, the page showed none) ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 // ---- end B-TH-265
 
 /**
@@ -34,7 +33,6 @@ export function MachineRecord({ machineId }: { machineId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const params = useSearchParams()
-  const pathname = usePathname()
   const locale = useLocale()
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => plantCan(session.permissions), [session.permissions])
@@ -327,7 +325,7 @@ export function MachineRecord({ machineId }: { machineId: string }) {
   const machineNow = value?.card.machine ?? null
   const record = machineNow ? { type: 'Machine', id: machineNow.id, companyId: machineNow.companyId, siteId: machineNow.siteId } : null
   const readsThreads = session.permissions.includes('threads.read')
-  const thread = machineNow && record && readsThreads ? <OfficeRecordThread docked record={record} title={machineNow.assetNumber} recordLabel={machineNow.assetNumber} party={null} printHref={printHref(pathname, params?.toString() ?? '')} /> : null
+  const thread = machineNow && record && readsThreads ? <OfficeRecordThread docked record={record} title={machineNow.assetNumber} recordLabel={machineNow.assetNumber} party={null} /> : null
 
   return (
     <MachineRecordView

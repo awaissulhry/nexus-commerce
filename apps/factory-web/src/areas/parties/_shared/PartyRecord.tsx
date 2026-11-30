@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -9,7 +9,6 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { RecordCustomFields } from '../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 // ---- B-TH-260: the party's thread docked beside every tab (RecordFrame; Activity's tools in its "⋯"), its band's Projects (n) ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../shell/print/print-model'
 import {
   addAddress,
   addContact,
@@ -150,7 +149,6 @@ export function usePartyRecord(side: Side, partyId: string, slots: PartySlots = 
     workorders: held.has('workorders.view'),
   }
   const prefix = companyPrefix(session.company?.code ?? '')
-  const pathname = usePathname()
   // B-TH-260 (R-8): an old `?tab=` lands on its tab today (a customer's Documents: the overview with the thread shown).
   const asked = params?.get('tab') ?? null
   const tab = partyTabOf(side, asked, recordTabs(config, can)) // F-SA-271: no tab asked: the first the reader sees
@@ -367,7 +365,7 @@ export function usePartyRecord(side: Side, partyId: string, slots: PartySlots = 
   const record = party ? { type: config.recordType, id: party.id, companyId: party.companyId, siteId: null } : null
   const thread =
     party && record && can.threads ? (
-      <OfficeRecordThread docked record={record} title={`${name} · ${party.code}`} recordLabel={party.code} party={{ id: party.id, name }} partyRole={side === 'customers' ? 'customer' : 'supplier'} printHref={printHref(pathname, params?.toString() ?? '')} />
+      <OfficeRecordThread docked record={record} title={`${name} · ${party.code}`} recordLabel={party.code} party={{ id: party.id, name }} partyRole={side === 'customers' ? 'customer' : 'supplier'} />
     ) : null
   // ---- end B-TH-260
   // ---- B-TH-280: the party's custom fields (one set for both sides) at the end of the Overview, as the old panels drew them above theirs.

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -17,7 +17,6 @@ import { jobTabOf, type Capture, type JobEditDraft, type JobRecordDialog, type J
 import { JobRecordView } from './view/JobRecordView'
 // ---- B-TH-265: the docked thread on the job (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 // ---- end B-TH-265
 
 /**
@@ -41,7 +40,6 @@ function JobRecordContainer({ jobId }: { jobId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const params = useSearchParams()
-  const pathname = usePathname()
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => plantCan(session.permissions), [session.permissions])
   const tab: JobTab = jobTabOf(params?.get('tab'))
@@ -297,7 +295,7 @@ function JobRecordContainer({ jobId }: { jobId: string }) {
   const record = value ? { type: 'MaintenanceJob', id: value.job.id, companyId: value.job.companyId, siteId: value.job.siteId } : null
   const title = value ? `${value.job.number} · ${value.job.machine.assetNumber}` : ''
   const readsThreads = session.permissions.includes('threads.read')
-  const thread = value && record && readsThreads ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.job.number} party={null} printHref={printHref(pathname, params?.toString() ?? '')} /> : null
+  const thread = value && record && readsThreads ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.job.number} party={null} /> : null
 
   return (
     <JobRecordView
