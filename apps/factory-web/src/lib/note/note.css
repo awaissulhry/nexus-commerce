@@ -1,0 +1,117 @@
+/*
+ * owr-b-13 13.2 (look S4 K1) — the design's NOTE (prototype css/base.css:196-206, css/v2.css:613, :762, :1348, :1367): a tinted panel,
+ * a 1 px border in its tone, the 18 px icon, ONE paragraph, the door a ghost button inline after the words. Every value below is the
+ * design's, written with the DS token of the same value; light and dark come from the tokens. No raw colour.
+ *   density: the office is the design's `d-standard`, the portal `d-comfortable` (js/ui.js:175 / :181); the factory's portal sets
+ *   `data-density="comfortable"` on <body> (portal/shell/PortalShell.tsx), so its windows take it too.
+ */
+.fw-note {
+  display: flex;
+  gap: var(--nds-space-10); /* base.css:196 gap 10 */
+  align-items: flex-start;
+  padding: var(--nds-space-10) var(--nds-space-12); /* base.css:196 10px 12px */
+  border: 1px solid;
+  border-radius: var(--nds-radius-xl); /* v2.css:613 10px (base.css:196 had 8) */
+  font-size: var(--nds-font-size-base); /* base.css:196 13px */
+  line-height: 1.4;
+}
+/* base.css:197 `.d-comfortable .note{font-size:14px}` — the portal */
+[data-density='comfortable'] .fw-note {
+  font-size: var(--nds-font-size-md-minus);
+}
+/* v2.css:1348 `.note:has(.btn){align-items:center}` */
+.fw-note.has-door {
+  align-items: center;
+}
+
+/* base.css:198 `.note > .ic{margin-top:1px;width:18px;height:18px}` */
+.fw-note-ic {
+  display: inline-flex;
+  flex: none;
+  margin-top: 1px;
+}
+.fw-note-ic > svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* base.css:199 `.note .body{flex:1;min-width:0}`, v2.css:1367 one long word breaks inside its line */
+.fw-note-body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* v2.css:35 `.b{font-weight:600}` — the first sentence */
+.fw-note-lead {
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* ── the tones ── */
+/* base.css:203 `.note.info{background:var(--nds-primary-soft);border-color:transparent;color:var(--nds-text)}` — the office's pale blue;
+   in the portal the primary is the teal (base.css:52-53 `.brand`; the factory's portal/shell/portal-shell.css re-points it) */
+.fw-note.is-info {
+  background: var(--nds-primary-soft);
+  border-color: transparent;
+  color: var(--nds-text);
+}
+/* base.css:201 `.note.warn` — the warning's soft ground, its border (#f0d9a8 = the DS `--nds-warning-border`), its words */
+.fw-note.is-warn {
+  background: var(--nds-warning-soft);
+  border-color: var(--nds-warning-border);
+  color: var(--nds-warning-text);
+}
+/* dark (base.css:35 `--nds-warning-border:#6a5222`): the DS keeps its light border in dark; the warning's words at 25 % on its dark
+   ground = #68522c, nearest to the design's #6a5222 */
+.dark .fw-note.is-warn {
+  border-color: color-mix(in srgb, var(--nds-warning-text) 25%, var(--nds-warning-soft));
+}
+/* base.css:202 `.note.stop` — the danger's soft ground and words; its border (#f1c4c1 light, #6a2e2e dark, base.css:11 / :34) has no DS
+   token: the danger at 25 % on its soft ground = #f7c0c1 light, #652728 dark */
+.fw-note.is-stop {
+  background: var(--nds-danger-soft);
+  border-color: color-mix(in srgb, var(--nds-danger) 25%, var(--nds-danger-soft));
+  color: var(--nds-danger-text);
+}
+/* v2.css:762 `.note.ok{background:var(--pill-ok-bg);border-color:transparent;color:var(--nds-text)} .note.ok > .ic{color:var(--pill-ok-fg)}`
+   — the pill's green = the DS success pair (#dcfce7 / #0b4b28, dark #173a2c / #6ee7a8) */
+.fw-note.is-ok {
+  background: var(--nds-success-soft);
+  border-color: transparent;
+  color: var(--nds-text);
+}
+.fw-note.is-ok > .fw-note-ic {
+  color: var(--nds-success-text);
+}
+
+/* ── the door: the design's ghost button (base.css:131 `.btn`, :132 hover, :135 `.btn.ghost`, :138 its icon; base.css:205
+   `.note .btn:not(.primary){color:var(--nds-text)}`; the size is the density's: base.css:48 / :49 `--d-control` 30 / 44, `--d-padx`
+   11 / 16, `--d-label` 12.5 / 14 = the DS density tokens of the office (standard) and the portal (comfortable)). The DS ghost is an
+   outlined blue button: three classes outweigh `.nds-btn.ghost` and `.nds-btn.ghost:hover`. ── */
+.fw-note .fw-note-door.nds-btn {
+  height: auto;
+  min-height: var(--nds-density-control-h);
+  padding: 0 var(--nds-density-pad-x);
+  gap: var(--nds-space-6);
+  border-color: transparent;
+  border-radius: var(--nds-radius-md); /* 7px */
+  background: transparent;
+  color: var(--nds-text);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-semibold);
+  white-space: nowrap;
+  text-decoration: none;
+}
+.fw-note .fw-note-door.nds-btn:hover {
+  background: var(--nds-surface-hover);
+}
+.fw-note .fw-note-door.nds-btn:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-note-door-ic {
+  display: inline-flex;
+}
+.fw-note-door-ic > svg {
+  width: 16px;
+  height: 16px;
+}

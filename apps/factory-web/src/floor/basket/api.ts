@@ -221,8 +221,11 @@ export const departmentPickedSchema = z.object({
 })
 export type DepartmentPicked = z.infer<typeof departmentPickedSchema>
 
-/** `POST /production/scans`'s answer as the dock reads it: `moved` = a second Done wrote a forward move (no scan, no pay). */
-const reportAnswerSchema = z.object({ scan: z.object({ id: z.string(), serverTime: z.string() }).nullable().optional(), replayed: z.boolean().optional(), moved: z.boolean().optional() })
+/**
+ * `POST /production/scans`'s answer as the dock reads it: `moved` = a second Done wrote a forward move (no scan, no pay). owr-s5-11:
+ * `movedGroupId` = that move's group (null or absent: no move); the Undo bar takes the Done back as that move.
+ */
+const reportAnswerSchema = z.object({ scan: z.object({ id: z.string(), serverTime: z.string() }).nullable().optional(), replayed: z.boolean().optional(), moved: z.boolean().optional(), movedGroupId: z.string().nullable().optional() })
 export type ReportAnswer = z.infer<typeof reportAnswerSchema>
 
 /** `POST /production/baskets/move` (fl2): how many moved, how many stay and why. */
@@ -297,6 +300,23 @@ export function undoMove(api: ApiClient, queue: KeepsActions, online: boolean, g
     kind: 'production.baskets.moveUndo',
     payload: { groupId },
     attempt: (clientEventId) => floorWrite(api, 'POST', `/production/baskets/moves/${seg(groupId)}/undo`, { body: { clientEventId }, schema: undoAnswerSchema, idempotencyKey: clientEventId }),
+  })
+}
+
+/** `POST /production/scans/:scanId/undo`'s answer as the bar reads it: the UNDO the office wrote. */
+const doneUndoAnswerSchema = z.object({ scan: z.object({ id: z.string() }), replayed: z.boolean().optional() })
+
+/**
+ * owr-s5-10 step 2 — Undo a Done: the server's own take-back of a report (the scans' UNDO: the own last report on this phone, inside
+ * its Undo time, while the next step has not taken the basket). Online first, kept on the phone when the network fails (floor-sync
+ * `production.scan.undo` with the report's id, as the Operation screen sends it; the same client id, so one action either way).
+ */
+export function undoDone(api: ApiClient, queue: KeepsActions, online: boolean, scanId: string) {
+  return onlineFirst(queue, {
+    online,
+    kind: 'production.scan.undo',
+    payload: { scanId },
+    attempt: (clientScanId) => floorWrite(api, 'POST', `/production/scans/${seg(scanId)}/undo`, { body: { clientScanId }, schema: doneUndoAnswerSchema, idempotencyKey: clientScanId }),
   })
 }
 

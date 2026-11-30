@@ -32,14 +32,13 @@ export const bandPictureOf = (view: StylePicturesView | null | undefined): strin
 export const madeForOf = (style: Pick<StyleView, 'brand'>): { key: string; params?: Record<string, string> } =>
   style.brand ? { key: 'family.madeFor', params: { customer: style.brand.name } } : { key: 'family.ourRange' }
 
-/** The Product sheet: the product page itself for paper (`sheet=1`), in the Office's print view (`print=1`), in a new tab. */
-export function sheetHref(prefix: string, styleId: string, revisionId: string | null): string {
-  const terms = new URLSearchParams({ sheet: '1', print: '1' })
-  if (revisionId) terms.set('rev', revisionId)
-  return `${prefix}/products/styles/${encodeURIComponent(styleId)}?${terms.toString()}`
-}
+/**
+ * owr-s4-6 (C4; design prod.js:180): "Product sheet (PDF)" and Overview › Design "Download the sheet" download the API's PDF at once,
+ * saved as "<Name>-product-sheet.pdf" — the same name the API gives it (ONE rule, the domain's). The print view below stays.
+ */
+export { sheetFileName } from '@nexus/factory-domain/product/sheet/paper'
 
-/** The address asks for the Product sheet. */
+/** The address asks for the Product sheet's print view (`?sheet=1&print=1`; an old link keeps working). */
 export const isSheet = (search: { get(name: string): string | null } | null | undefined): boolean => search?.get('sheet') === '1'
 
 // ---- the Overview (step 4.3) ----------------------------------------------------------------------------------------------------

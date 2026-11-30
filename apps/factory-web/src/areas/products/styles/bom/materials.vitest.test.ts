@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { demoBom, demoCost, GRAINS } from '../demo/fixtures'
+import { demoBom, demoCost, GRAINS, recordModel, StyleDesign } from '../demo/fixtures'
+import { renderView } from '../../../../lib/record-thread/parts/testing'
 import type { BomLine } from '../api'
 import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { writeProblem } from '../problems'
-import { BOM_REFUSALS, bomRefusalOf, ceRecheckOf, costsOf, customerSent, isCeLine, leatherPick, lineFactsOf, longestWaits, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, wasteWrite } from './materials-model'
+import { BOM_REFUSALS, bomRefusalOf, ceRecheckOf, costsOf, costWriteOf, customerPicksOf, customerSent, isCeLine, leatherChipsOf, leatherPick, leatherPress, lineFactsOf, longestWaits, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, productLeathersOf, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, waitWriteOf, wasteWrite } from './materials-model'
 
 /**
  * owb-pd5 steps 5.1 + 5.2 (design § 5zc "Materials"; prototype mat.js needQ, openNeed, lineCost) — the Materials tab's rules (written,
@@ -215,5 +216,106 @@ describe('the fields typed in the material list', () => {
     expect(leatherPick(lines, 'goat')).toEqual({ kind: 'swap', lineId: 'l1' })
     expect(leatherPick([{ id: 'l3', isMain: true, item: item('jersey', 'TEXTILE') }], 'goat')).toEqual({ kind: 'add' })
     expect(leatherPick([], 'goat')).toEqual({ kind: 'add' })
+  })
+})
+
+// owr-s4-6 (C9; prototype mat.js:40, 49, walk 65 / 80): the product's leathers — several pressed, a press adds or takes one out (ONE
+// PUT of the whole set), the main line's leather stays; no main leather line yet: today's BOM pick; the main row says the customer's pick.
+describe('C9 — the leathers this product can be made in', () => {
+  const item = (id: string, kind: string) => ({ id, code: id, name: id, kind, status: 'ACTIVE', baseUom: 'M2' }) as unknown as BomLine['item']
+  const lines = [
+    { id: 'l1', isMain: true, item: item('cow', 'LEATHER') },
+    { id: 'l2', isMain: false, item: item('zip', 'TRIM') },
+  ]
+  const row = (itemId: string, name: string, main = false) => ({ valueId: `v-${itemId}`, itemId, code: itemId, name, nameI18n: null, main })
+  const view = {
+    leathers: [row('cow', 'Cowhide', true), row('kang', 'Kangaroo')],
+    choices: [
+      { itemId: 'cow', code: 'cow', name: 'Cowhide', nameI18n: null },
+      { itemId: 'kang', code: 'kang', name: 'Kangaroo', nameI18n: null },
+      { itemId: 'goat', code: 'goat', name: 'Goat', nameI18n: null },
+    ],
+  }
+  it('pressed = the product\'s leathers, the main line\'s always among them; the chips = the library\'s, then any leather it no longer offers', () => {
+    expect(productLeathersOf(view, lines)).toEqual(['cow', 'kang'])
+    expect(productLeathersOf({ leathers: [] }, lines)).toEqual(['cow'])
+    expect(leatherChipsOf(view).map((chip) => chip.itemId)).toEqual(['cow', 'kang', 'goat'])
+    expect(leatherChipsOf({ ...view, choices: view.choices.slice(2) }).map((chip) => chip.itemId)).toEqual(['goat', 'cow', 'kang'])
+  })
+  it('a press: adds one, takes a pressed one out, the main leather stays; no main leather line → the BOM pick of today', () => {
+    expect(leatherPress(view, lines, 'goat')).toEqual({ kind: 'set', itemIds: ['cow', 'kang', 'goat'] })
+    expect(leatherPress(view, lines, 'kang')).toEqual({ kind: 'set', itemIds: ['cow'] })
+    expect(leatherPress(view, lines, 'cow')).toEqual({ kind: 'mainStays' })
+    expect(leatherPress({ leathers: [] }, [{ id: 'l3', isMain: true, item: item('jersey', 'TEXTILE') }], 'goat')).toEqual({ kind: 'bom', pick: { kind: 'add' } })
+    expect(leatherPress({ leathers: [] }, [], 'goat')).toEqual({ kind: 'bom', pick: { kind: 'add' } })
+  })
+  it('the main row: "the customer picks: Cowhide or Kangaroo" (en + it); fewer than two leathers say nothing', () => {
+    expect(customerPicksOf(view, 'en')).toBe('Cowhide or Kangaroo')
+    expect(customerPicksOf(view, 'it')).toBe('Cowhide o Kangaroo')
+    expect(customerPicksOf({ leathers: [row('cow', 'Cowhide', true)] }, 'en')).toBeNull()
+    expect(customerPicksOf(null, 'en')).toBeNull()
+  })
+  it('the leathers\' refusals say why in words (409 refusal/<CODE>), nothing reloads', () => {
+    for (const code of ['NOT_DRAFT', 'NO_MAIN_LINE', 'NOT_LEATHER', 'MAIN_TAKEN_OUT', 'TWICE', 'SHARED_GROUP']) {
+      const problem = writeProblem(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: `refusal/${code}` }]))
+      expect(problem, code).toMatchObject({ key: `problem.write.leather.${code}`, reload: false })
+      for (const locale of LOCALES) expect(CATALOGUE[locale].products![`problem.write.leather.${code}`], `${locale} ${code}`).toBeTruthy()
+    }
+  })
+  it('Main material draws the product\'s leathers and writes them through onLeathers; the words are the design\'s (en + it)', () => {
+    const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
+    expect(tab).toContain('if (plan.kind === \'set\') void actions?.onLeathers?.(plan.itemIds)')
+    const table = readFileSync(new URL('./view/MaterialTable.tsx', import.meta.url), 'utf8')
+    expect(table).toContain("t('mat.list.picks', { names: picks })")
+    const en = CATALOGUE.en['products-bom-depth']!
+    expect(en['mat.main.info']).toBe('The leathers this product can be made in. The customer picks one on the order line.')
+    expect(en['mat.main.noLeather']).toBe('No leather is chosen yet: the product cannot be released.')
+    for (const key of ['mat.main.mainStays', 'mat.list.picks']) for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']![key], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+// owr-s4-6 (C6; prototype mat.js:40-46; lead 68 answer 2, walk 80): "Wait, days" and "Cost, one piece" typed in the row — the MATERIAL's
+// own lead time and price per unit, for every product; refused in words (the old value stays); never a per-line override.
+describe('C6 — Wait and Cost typed in the Materials row', () => {
+  it('Wait: a whole number from 0 to 365; empty clears the material\'s own; the same number sends nothing', () => {
+    expect(waitWriteOf('12', 10)).toEqual({ days: 12 })
+    expect(waitWriteOf(' 0 ', null)).toEqual({ days: 0 })
+    expect(waitWriteOf('10', 10)).toBeNull()
+    expect(waitWriteOf('', 10)).toEqual({ days: null })
+    expect(waitWriteOf('', null)).toBeNull()
+    for (const wrong of ['366', '-1', '2.5', 'abc', '1000']) expect(waitWriteOf(wrong, 10), wrong).toEqual({ problem: 'mat.list.problem.wait' })
+  })
+  it('Cost: the price per unit, 0 to 99999, at most 4 decimals ("12,50" → "12.5"); the same price sends nothing', () => {
+    expect(costWriteOf('12,50', '11')).toEqual({ standardCost: '12.5' })
+    expect(costWriteOf('12.00', null)).toEqual({ standardCost: '12' })
+    expect(costWriteOf('0', null)).toEqual({ standardCost: '0' })
+    expect(costWriteOf('12.5', '12.5000')).toBeNull()
+    expect(costWriteOf('', null)).toBeNull()
+    for (const wrong of ['100000', '-3', '1.23456', 'abc', '']) expect(costWriteOf(wrong, '12'), wrong).toEqual({ problem: 'mat.list.problem.cost' })
+  })
+  it('the owner on a draft types the wait in the row; the production manager (no material right) reads it', () => {
+    const owner = renderView(StyleDesign, recordModel('owner', { tab: 'bom' }), 'en')
+    expect(owner).toContain(': the days it takes to come"')
+    const production = renderView(StyleDesign, recordModel('production', { tab: 'bom' }), 'en')
+    expect(production).not.toContain(': the days it takes to come"')
+    expect(production).not.toContain(': the price of one unit"')
+  })
+  it('both writes are the material\'s own routes (lead time; the price with product.materials.cost), each tip says every product', () => {
+    const table = readFileSync(new URL('./view/MaterialTable.tsx', import.meta.url), 'utf8')
+    expect(table).toContain('const waitTyped = editable && model.can.materialsManage === true')
+    expect(table).toContain("const costTyped = shown && model.can.materialsCost === true && style.status !== 'ARCHIVED'")
+    expect(table).toContain('void actions?.onMaterialWait?.({ id: line.item.id, version }, plan.days)')
+    expect(table).toContain('void actions?.onMaterialCost?.({ id: material.id, version: material.version }, plan.standardCost)')
+    const container = readFileSync(new URL('../record/StyleRecord.tsx', import.meta.url), 'utf8')
+    expect(container).toContain('await setLeadTime(api, material, days)')
+    expect(container).toContain('await setStandardCost(api, material, standardCost)')
+    const api = readFileSync(new URL('../../materials/api.ts', import.meta.url), 'utf8')
+    expect(api).toContain('`${path(material.id)}/lead-time`')
+    const en = CATALOGUE.en['products-bom-depth']!
+    expect(en['mat.list.tip.cost']).toBe('{name}: the price for every product')
+    expect(en['mat.list.tip.wait']).toBe('{name}: the days it takes to come. It changes for every product that uses it.')
+    expect(en['mat.list.problem.wait']).toBe('{name}: type a number from 0 to 365. The old value stays.')
+    expect(en['mat.list.problem.cost']).toBe('{name}: type an amount from 0 to 99999, for example 12.50. The old amount stays.')
+    for (const key of ['mat.list.input.wait', 'mat.list.input.cost', 'mat.list.tip.wait', 'mat.list.tip.cost', 'mat.list.perUnit', 'mat.list.onePiece', 'mat.list.problem.wait', 'mat.list.problem.cost']) for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']![key], `${locale} ${key}`).toBeTruthy()
   })
 })
