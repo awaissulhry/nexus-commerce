@@ -19,6 +19,8 @@ const orderRow = z.object({
   yourNumber: z.object({ seq: z.number().int(), words }).nullable(),
   // owr-s4-14b (item 10; design prod.js:80): a row says the order's number, its subject and its life words — no day, no pieces any more.
   words,
+  /** owr-s4-15b (look round 3 SP-5 / W67; design prod.js:36 `prodOrders` leaves a gone order out): the row's status — a CANCELLED one is left out. */
+  status: z.string().optional(),
 })
 export type PortalOrderRow = z.infer<typeof orderRow>
 const ordersAnswer = z.object({ items: z.array(orderRow), count: z.number().int() })

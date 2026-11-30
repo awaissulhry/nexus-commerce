@@ -31,6 +31,7 @@ const facts = (over: Partial<GateFacts> = {}): GateFacts => ({
   scope: { asked: WHOLE_SCOPE, problems: [], words: 'every colourway and size', waiting: null, style: STYLE },
   drift: null,
   storedCompletenessPct: null,
+  mainMaterial: { productType: 'JACKET', ppeCategory: 'CATEGORY_II', names: ['Cowhide'] },
   ...over,
 })
 
@@ -176,5 +177,28 @@ describe('the release gate (PRD-190) and its completeness score (PRD-232)', () =
       '2 open quotes were costed from revision 3 and keep their price.',
       'It is released for BLK in every size; RED wait for a later release of revision 4.',
     ])
+  })
+})
+
+// owr-s4-15b (look round 3 SP-7 / W80; design prod.js:35 prodGaps "No material is chosen", prod.js:173 a gap refuses the release): ONE rule
+// for the band, the list, the Overview and Materials — the gate holds a protective product whose main material is not chosen.
+describe('the leather check (owr-s4-15b)', () => {
+  it('a protective draft with no main material: one BLOCKER of the BOM item (its Fix = the Materials tab), not releasable', () => {
+    const gate = releaseGate(facts({ mainMaterial: { productType: 'JACKET', ppeCategory: 'CATEGORY_II', names: [] } }))
+    expect(gate.blockers.map((entry) => entry.code)).toEqual(['NO_LEATHER'])
+    expect(gate.items.find((entry) => entry.code === 'BOM')).toMatchObject({ state: 'BLOCKED', fix: 'bom' })
+    expect(gate.releasable).toBe(false)
+    expect(gate.heldBy).toBe('No leather is chosen yet: the product cannot be released. Put its leather in the material list, or choose it in Materials › Main material.')
+  })
+  it('a leather chosen (its leathers, the main line or a leather line), or a product that is not protective: nothing to hold', () => {
+    expect(releaseGate(facts()).blockers).toEqual([])
+    expect(releaseGate(facts()).releasable).toBe(true)
+    expect(releaseGate(facts({ mainMaterial: { productType: 'OTHER', ppeCategory: 'NOT_PPE', names: [] } })).blockers).toEqual([])
+    // trousers made as PPE are protective too (the sheet's own test)
+    expect(releaseGate(facts({ mainMaterial: { productType: 'TROUSERS', ppeCategory: 'CATEGORY_II', names: [] } })).blockers.map((entry) => entry.code)).toEqual(['NO_LEATHER'])
+  })
+  it('a frozen revision is not checked again', () => {
+    const gate = releaseGate(facts({ revision: { revision: 4, status: 'RELEASED' }, check: null, mainMaterial: { productType: 'JACKET', ppeCategory: 'CATEGORY_II', names: [] } }))
+    expect(gate.blockers.map((entry) => entry.code)).not.toContain('NO_LEATHER')
   })
 })

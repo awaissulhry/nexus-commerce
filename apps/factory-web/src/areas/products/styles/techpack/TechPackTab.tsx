@@ -16,6 +16,7 @@ import { failed, readProblem, ready, reading, techPackCan, valueOf, type Read, t
 import { useArtwork } from './use-artwork'
 import { useMakePdf } from './use-make'
 import { TechPackTabView } from './view/TechPackTabView'
+import { useHistory } from '../versions/use-history'
 
 /** Saves bytes as a file on this device (a PDF the API kept). */
 function saveFile(bytes: Uint8Array, name: string): void {
@@ -60,6 +61,8 @@ export function TechPackTab({ style, revisionId, prefix, gallery, galleryActions
   const [pdfsKey, setPdfsKey] = useState(0)
   const [online, setOnline] = useState(true)
   const [pins, setPins] = useState<{ pictureId: string | null } | null>(null)
+  // owr-s4-15b (look round 3 TP-5 a): part 11 reads the product's ONE history (Versions › What changed's), for the Factory reader.
+  const history = useHistory({ api, styleId: style.id, enabled: can.view && reader === 'INTERNAL', loadKey: `${style.version}:${pdfsKey}` })
 
   useEffect(() => {
     const update = () => setOnline(typeof navigator === 'undefined' || navigator.onLine !== false)
@@ -184,6 +187,7 @@ export function TechPackTab({ style, revisionId, prefix, gallery, galleryActions
         departments,
         // owr-s4-14c (TP-1 b; techpack.js:119): the factory, as Compliance's "Made by" (one function: maker.ts)
         factoryName: factoryNameOf(session, style.companyId ?? session.company?.id ?? null),
+        history: reader === 'INTERNAL' ? history.model.part : null,
       }}
       actions={{
         onReader: setReader,

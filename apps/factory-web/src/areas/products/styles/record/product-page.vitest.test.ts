@@ -8,6 +8,8 @@ import { cellProblemOf, specHeld } from './spec/spec-model'
 import { abilitiesOf, bandPrimaryOf, grainsOf, mayEditDraftParts, mayEditFacts, startRevisionHeld, STYLE_TABS, tabsFor } from '../model'
 import { productSheetOf } from '../sheet/sheet-model'
 import { readFileSync } from 'node:fs'
+import { CATALOGUE } from '../../../../lib/i18n/messages'
+import { LOCALES } from '../../../../lib/i18n/locales'
 import { beforeReleaseRows, howItIsMadeOf, howToOf, isSheet, materialWordsOf, overviewSectionsFor, ridersOf, routeSummaryOf, sheetFileName, sizesAnswerOf, whereUsedOf } from './product-model'
 
 /**
@@ -113,7 +115,7 @@ describe('step 4.2 — the Product sheet', () => {
     expect(api).toContain('`/product/styles/${enc(styleId)}/sheet.pdf`')
   })
   it('the sheet model has no price, cost or margin key, whoever opens it', () => {
-    const sheet = productSheetOf({ style: demoStyle(), gallery: null, material: 'Cowhide', locale: 'en' })
+    const sheet = productSheetOf({ style: demoStyle(), gallery: null, materials: ['Cowhide'], company: 'Fabbrica Demo Uno', locale: 'en' })
     const keys: string[] = []
     const walk = (value: unknown) => {
       if (Array.isArray(value)) value.forEach(walk)
@@ -132,12 +134,52 @@ describe('step 4.2 — the Product sheet', () => {
     expect(sheet.facts.find((fact) => fact.label === 'sheet.material')?.value).toEqual({ text: 'Cowhide' })
     // owr-s4-14b (look SP-4; design prod.js:142, pin moved): the Material row is ALWAYS there, as on the PDF — none known: "Not chosen
     // yet" for a protective product (the demo jacket is PPE), "Fabric" for another.
-    const none = productSheetOf({ style: demoStyle(), gallery: null, material: null, locale: 'en' })
+    const none = productSheetOf({ style: demoStyle(), gallery: null, materials: null, company: null, locale: 'en' })
     expect(none.facts.map((fact) => fact.label)).toEqual(['sheet.type', 'sheet.family', 'sheet.sizes', 'sheet.material', 'sheet.protection', 'sheet.revisionLabel'])
     expect(none.facts.find((fact) => fact.label === 'sheet.material')?.value).toEqual({ key: 'sheet.noMaterial' })
-    const hoodie = productSheetOf({ style: demoStyle({ ppe: { ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null } }), gallery: null, material: null, locale: 'en' })
+    const hoodie = productSheetOf({ style: demoStyle({ ppe: { ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null } }), gallery: null, materials: null, company: null, locale: 'en' })
     expect(hoodie.facts.find((fact) => fact.label === 'sheet.material')?.value).toEqual(demoStyle().productType === 'JACKET' ? { key: 'sheet.noMaterial' } : { key: 'sheet.fabric' })
-    expect(Object.keys(sheet).sort()).toEqual(['code', 'facts', 'name', 'pictures'])
+    // owr-s4-15b (look round 3 SP-4, moved): the PDF's foot words, and both picture slots always (an empty one: the PDF's "No picture").
+    expect(Object.keys(sheet).sort()).toEqual(['code', 'facts', 'foot', 'name', 'pictures'])
+    expect(sheet.foot).toEqual({ key: 'sheet.foot', params: { company: 'Fabbrica Demo Uno' } })
+    expect(none.foot).toEqual({ key: 'sheet.noPrice' })
+    expect(sheet.pictures.map((picture) => [picture.side, picture.src])).toEqual([
+      ['front', null],
+      ['back', null],
+    ])
+  })
+
+  // owr-s4-15b (look round 3 SP-4: TYPE "Jacket" vs "Seed touring jacket", "EN 17092-3:2020" vs "EN 17092", an empty Back slot only in the
+  // PDF, other foot words; design prod.js:142-143 ONE paper): the page says the domain's facts function's parts — the PDF's own rows.
+  it('SP-4: the page\'s sheet = the PDF — the type name, "CE class AA · EN 17092", "One size", the foot, both slots', () => {
+    const typed = productSheetOf({ style: { ...demoStyle(), typeName: 'Seed touring jacket', ppeClass: 'AA', ppeStandard: 'EN 17092-3:2020' }, gallery: null, materials: [], company: 'Fabbrica Demo Uno', locale: 'en' })
+    expect(typed.facts.find((fact) => fact.label === 'sheet.type')?.value).toEqual({ text: 'Seed touring jacket' })
+    expect(typed.facts.find((fact) => fact.label === 'sheet.protection')?.value).toEqual({ all: [{ key: 'sheet.ceClass', params: { class: 'AA' } }, { text: 'EN 17092' }] })
+    const one = productSheetOf({ style: { ...demoStyle(), sizes: ['ONE'], baseSize: 'ONE' }, gallery: null, materials: [], company: null, locale: 'en' })
+    expect(one.facts.find((fact) => fact.label === 'sheet.sizes')?.value).toEqual({ key: 'list.oneSize' })
+    expect(textOf(renderView(StyleDesign, recordModel('owner', { tab: 'overview' }), 'en'))).not.toContain('This sheet never shows a price.')
+    for (const locale of LOCALES) {
+      expect(CATALOGUE[locale]['products-overview']!['sheet.foot'], locale).toContain('{company}')
+      for (const key of ['sheet.noProtection', 'sheet.noRevision', 'sheet.factoryRange', 'sheet.yourDesign', 'sizes.answer.oneSize']) expect(CATALOGUE[locale]['products-overview']![key], `${locale} ${key}`).toBeTruthy()
+    }
+    const model = readFileSync(new URL('../sheet/sheet-model.ts', import.meta.url), 'utf8')
+    expect(model).toContain("const facts = sheetFactsOf(sheetFactsInput(input), 'office')")
+  })
+
+  // owr-s4-15b (look round 3 C4, "same words for the same fact"): TYPE, the sizes and the main material read ONE rule in every place.
+  it('C4: the Overview, the list, the sheet and the Tech pack cover say ONE type word, "One size" and ONE main material', () => {
+    const overview = readFileSync(new URL('./view/OverviewTab.tsx', import.meta.url), 'utf8')
+    expect(overview).toContain('say(sheetPartWords(typeWordOf({ productType: style.productType, typeName: style.typeName ?? null })))')
+    expect(overview).not.toContain("value: tp(`productType.${style.productType}`)")
+    expect(overview).toContain("t('sizes.baseMark', { size: sizeWord(size) })")
+    expect(overview).toContain("materials: model.leathers?.status === 'ready' ? model.leathers.value.mainMaterial : null")
+    const list = readFileSync(new URL('../list/list-model.ts', import.meta.url), 'utf8')
+    expect(list).toContain("isOneSize(row.sizes[0]!) ? { key: 'list.oneSize' }")
+    const cover = readFileSync(new URL('../techpack/view/Parts.tsx', import.meta.url), 'utf8')
+    expect(cover).toContain("isOneSize(style.sizes[0]!) ? tp('list.oneSize')")
+    expect(cover).toContain("copy.style.productTypeName?.trim() || tp(`productType.${copy.style.productType}`)")
+    // design core.js:201 KIND_WORD.suit = 'Race suit' — the kind's English word as the PDF's (factory-domain sheet/paper TYPE_WORDS)
+    expect(CATALOGUE.en['products']!['productType.SUIT']).toBe('Race suit')
   })
 })
 
@@ -213,6 +255,8 @@ describe('step 4.4 — the Sizes tab', () => {
     expect(sizesAnswerOf({ sizes: ['S', 'M', 'L', 'XL', 'XXL'], baseSize: 'L', mtmAllowed: false })).toEqual({ key: 'sizes.answer.range', params: { from: 'S', to: 'XXL', base: 'L' } })
     expect(sizesAnswerOf({ sizes: [], baseSize: null, mtmAllowed: true })).toEqual({ key: 'sizes.answer.mtm' })
     expect(sizesAnswerOf({ sizes: [], baseSize: null, mtmAllowed: false })).toEqual({ key: 'sizes.answer.none' })
+    // owr-s4-15b (look round 3 C4; design prod.js:243 "One size"): a one-size scale's code is said as the design's words, never "ONE to ONE".
+    expect(sizesAnswerOf({ sizes: ['ONE'], baseSize: 'ONE', mtmAllowed: false })).toEqual({ key: 'sizes.answer.oneSize' })
   })
   // owb-pd-lm3 (look match A5): How it is sized · Sizes · Base size are chips — held (disabled, with why) for who reads only.
   it('sales reads the tab and presses nothing: the size chips are held; the owner\'s are not', () => {
@@ -287,6 +331,15 @@ describe('owr-s4-14b — the band as the design', () => {
     expect(band).not.toContain("count: item === 'versions' ? asked : undefined")
     expect(source('./product.css')).toMatch(/\.fw-pd-tabmark \{[^}]*background: var\(--nds-grid-tone-yellow-bg\)/)
   })
+  // owr-s4-15b (look SP-3 phone; design prod.js:63-65): the band's two buttons wrap, never cut by the right edge at 390.
+  it('SP-3 phone: Product sheet + the main button are ONE wrapping row; on a phone it takes the band width and the main button may take the next line', () => {
+    const band = source('./view/StyleRecordView.tsx')
+    expect(band).toContain('<span className="fw-pd-bandacts">')
+    const css = source('./product.css')
+    expect(css).toMatch(/\.fw-pd-bandacts \{[^}]*flex-wrap: wrap;[^}]*max-width: 100%;/)
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-rcf-primary:has\(> \.fw-pd-bandacts\) \{ flex: 1 1 100%; min-width: 0; \}/)
+    expect(css).toContain('.fw-pd-bandacts > * { flex: 1 1 auto; justify-content: center; }')
+  })
 })
 
 describe('owr-s4-14b — the Overview as the design (C4)', () => {
@@ -328,14 +381,17 @@ describe('owr-s4-14b — the Overview as the design (C4)', () => {
   })
   it('Product facts: the design\'s grid with MATERIALS for every reader (Sam too); no "Read only" sentence', () => {
     for (const role of ['owner', 'sales'] as const) {
-      const html = renderView(StyleDesign, recordModel(role, { leathers: { status: 'ready', value: { styleId: 's', version: 1, groupId: null, groupCode: null, own: true, mainItemId: null, leathers: [{ valueId: 'v1', itemId: null, code: 'KAN', name: 'Kangaroo', nameI18n: null, main: true }, { valueId: 'v2', itemId: null, code: 'COW', name: 'Cowhide', nameI18n: null, main: false }], choices: [], mayChange: false, held: null } } }), 'en')
+      const html = renderView(StyleDesign, recordModel(role, { leathers: { status: 'ready', value: { styleId: 's', version: 1, groupId: null, groupCode: null, own: true, mainItemId: null, leathers: [{ valueId: 'v1', itemId: null, code: 'KAN', name: 'Kangaroo', nameI18n: null, main: true }, { valueId: 'v2', itemId: null, code: 'COW', name: 'Cowhide', nameI18n: null, main: false }], mainMaterial: ['Kangaroo', 'Cowhide'], choices: [], mayChange: false, held: null } } }), 'en')
       const card = /<section id="pd-facts"[\s\S]*?<\/section>/.exec(html)?.[0] ?? ''
       expect(card, role).toContain('fw-pd-kv')
       expect(textOf(card), role).toContain('Kangaroo · Cowhide')
       expect(textOf(card), role).not.toContain('Read only: your role reads this product.')
     }
-    expect(materialWordsOf({ leathers: [] }, 'Mesh lining')).toBe('Mesh lining')
-    expect(materialWordsOf(null, null)).toBeNull()
+    // owr-s4-15b (moved): the leathers read's `mainMaterial` — the server's ONE rule (leathers, else the main line, else the leather lines).
+    expect(materialWordsOf({ mainMaterial: ['Mesh lining'] })).toBe('Mesh lining')
+    expect(materialWordsOf({ mainMaterial: ['Kangaroo', 'Cowhide'] })).toBe('Kangaroo · Cowhide')
+    expect(materialWordsOf({ mainMaterial: [] })).toBeNull()
+    expect(materialWordsOf(null)).toBeNull()
   })
   it('Sizes: "Sizes (the base size is marked)" over round 34 px chips', () => {
     expect(textOf(renderView(StyleDesign, recordModel('owner'), 'en'))).toContain('Sizes (the base size is marked)')

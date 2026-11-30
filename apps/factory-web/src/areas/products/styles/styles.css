@@ -870,6 +870,16 @@
   font-size: var(--nds-font-size-sm);
   overflow-wrap: anywhere;
 }
+/* owr-s4-15b (look SP-1 phone; design prod.js:51 `<td data-l="Type">${KIND_WORD[p.kind]}<div class="small muted">${prodMadeFor(p)}</div>`,
+   :52 the status flag, then `<div class="small muted">n things before release</div>`): on a phone card the second line is its OWN line
+   under the first — never glued to it ("JacketMade for …", "Draft 3 things …"); it wraps, never cut */
+.fw-stc-kv dd > .fw-st-row-sub {
+  display: block;
+  margin-top: var(--nds-space-2);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
 
 /* W2a (B-W2a-66): Compliance › Changes that may need the notified body: each change as before → after (a composed
  * ChangeValue), wrapping on a phone. */

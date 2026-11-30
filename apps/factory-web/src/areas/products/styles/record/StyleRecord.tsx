@@ -81,9 +81,8 @@ import { useDuplicate } from '../duplicate/use-duplicate'
 import { EVERY_COMPANY, useSheetImport } from '../import/sheet-import'
 import { abilitiesOf, grainsOf, mayEditDraftParts, mayEditFacts, releasedOf, revisionInView, sha256Of, tabOf, type StyleTab } from '../model'
 // ---- owb-pd4 (steps 4.2–4.4): the Product sheet (`?sheet=1`), How it is made, Where it is used, the agreed prices ----
-import { isSheet, materialWordsOf, routeSummaryOf, sheetFileName } from './product-model'
+import { isSheet, routeSummaryOf, sheetFileName } from './product-model'
 import { productSheetOf } from '../sheet/sheet-model'
-import { isMainLine } from '../bom/materials-model'
 import { ProductSheetView } from '../sheet/view/ProductSheetView'
 // ---- end owb-pd4
 import { readProblem, writeProblem } from '../problems'
@@ -851,8 +850,9 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
             ? productSheetOf({
                 style: value,
                 gallery: gallery.model.part.status === 'ready' ? gallery.model.part.value : null,
-                // owr-s4-14b (look SP-4): the material as the PDF names it — the leathers, else the BOM's main line (the row is always there).
-                material: materialWordsOf(leathers.status === 'ready' ? leathers.value : null, bom.status === 'ready' ? (bom.value.lines.find(isMainLine)?.item.name ?? null) : null),
+                // owr-s4-15b (look SP-4 / C4): the main material by the server's ONE rule (the leathers read's `mainMaterial`), as the PDF.
+                materials: leathers.status === 'ready' ? leathers.value.mainMaterial : null,
+                company: factoryName,
                 locale,
               })
             : null
