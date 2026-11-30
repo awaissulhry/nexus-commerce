@@ -638,5 +638,52 @@
   "moneyWall": {
     "ownerGives": "Only the Owner gives a role that sees prices.",
     "ownerLater": "Only the Owner moves the end of access later: you can bring it earlier or end it now."
+  },
+  "design": {
+    "portal": {
+      "title": "Portal",
+      "info": "The customer’s people who can open the portal.",
+      "none": "Nobody of this customer has a login yet.",
+      "off": "The portal is off for {name}: nobody can sign in. The switch is under More.",
+      "invite": "Invite a person",
+      "sub": "{role} · {customer}",
+      "noRole": "No role yet",
+      "hasLogin": "Has a login"
+    },
+    "see": {
+      "title": "What they see",
+      "info": "How deep the customer looks into the production. Never a worker’s name, never a price it may not see. A press saves it at once.",
+      "lead": "This customer sees:",
+      "chip": {
+        "STATUS": "Status",
+        "PROGRESS": "Progress",
+        "GATES": "Gates",
+        "QUALITY": "Quality"
+      },
+      "line": {
+        "STATUS": "Only the status of the order.",
+        "PROGRESS": "The departments, piece by piece.",
+        "GATES": "Also the quality gates.",
+        "QUALITY": "Also quality photos and notes."
+      },
+      "chips": "What this customer sees",
+      "reading": "Reading…",
+      "saving": "Saving…"
+    },
+    "production": {
+      "title": "Production",
+      "info": "What the production part of the portal shows for this customer.",
+      "status": "The customer reads the status only.",
+      "more": "The customer sees the departments of each piece. It never sees a worker, a basket number or an office note."
+    },
+    "asks": {
+      "title": "Asks that wait for the customer",
+      "info": "Things the customer must answer or send: what we asked and still waits. A row opens its record.",
+      "none": "Nothing we asked waits for the customer.",
+      "things_one": "{count} thing",
+      "things_other": "{count} things",
+      "open": "Open {record}"
+    },
+    "more": "More"
   }
 }

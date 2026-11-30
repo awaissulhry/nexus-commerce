@@ -156,6 +156,10 @@ export interface ListFrameProps<T> {
   withheld?: readonly WithheldColumn[]
   /** F-CL-301: the list's own lines in Customise columns (under the density): what its columns are, why one is not offered. */
   customiseAbout?: ReactNode
+  // owr-s2-10b step 1 (O8; prototype rec.js custList): one additive option — false: the frame's own tools (the quick filters, Views ▾ with
+  // its saved views and Customise, Export ▾, the mode switch) are not drawn while nothing is selected; a list that keeps them in its own
+  // closed "More" passes whether it is open. Absent: every list as before.
+  toolsShown?: boolean
   /** The site's day (YYYY-MM-DD) for the calendar; default today in the site's zone. */
   today?: string
   /** Design cases: the calendar's day open, the bulk edit open at a step with its values. */
@@ -262,7 +266,7 @@ export function ListFrame<T>(props: ListFrameProps<T>) {
   )
 }
 
-function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, inCard /* owb-pd-wf1 */ }: ListFrameProps<T>) {
+function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */ }: ListFrameProps<T>) {
   const t = useT('lists')
   const locale = useLocale()
   const ds = useDsLabels()
@@ -629,7 +633,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
         {selection.trailing /* F-CL-103 */}
       </>
     ) : null
-  const frameTools = printing ? null : (
+  const frameTools = printing || toolsShown === false ? null : (
     <>
       {quick && quick.filters.length > 0 && <QuickMenu quick={quick} t={t} />}
       {listTools.transport && <ListToolsBar state={listTools} withheld={withheld} about={exportAbout} builtIns={builtInViews} suggested={viewName} /* B-TH-243 */ customise={customiseAbout} /* F-CL-301 */ />}

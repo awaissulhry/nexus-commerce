@@ -13,6 +13,7 @@ import { said, termsKitId, type Say } from '../../terms/model'
 import type { TermsTabActions, TermsTabModel } from '../../terms/tab'
 import { actItem, menuOf, useTermsSay } from './say'
 import { SectionAnswer } from './TermsAnswer' // ct-fx3 G-W09: a chip with no rows marks its section's answer line
+import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's section marks
 
 /**
  * F-CT-304 (customer page › TERMS & REQUIREMENTS tab, lane ct-; 10-design §5.2; 18-lead-settles Z2, Z11, Z21, Z24–Z26, Z29, Z31) —
@@ -56,6 +57,7 @@ export function CommercialSection({ model, actions }: { model: TermsTabModel; ac
   ])
   const head = {
     id: termsKitId('party-commercial'),
+    ...markOf('party-commercial'),
     title,
     buttons,
     more: <LineMenuButton label={say(said('ct.more', { params: { section: title } }))} items={more} />,

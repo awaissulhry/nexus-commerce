@@ -15,6 +15,7 @@ import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/r
 import type { CreditModel } from '../../money/credit'
 import { kitId } from '../../money/sections'
 import type { CustomerSay } from '../../money/say'
+import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's section marks
 
 /**
  * F-CM-301 (customer page › MONEY tab, cm-w3 W3.1; 10-design §5.5) — section 5, Credit & terms (#credit): the hold in force across the
@@ -53,7 +54,7 @@ export function CreditSection({ model, sayIn, unit, menu, onRetry, onChangeLimit
     </>
   )
   const buttons = model.change && onChangeLimit ? [<Button key="limit" size="sm" onClick={onChangeLimit}>{say(word(model.change === 'set' ? 'cm.credit.set' : 'tab.changeLimit'))}</Button>] : []
-  const head = { id: kitId('credit'), title, info, buttons, more: <LineMenuButton label={say(word('cm.credit.more'))} items={items} /> }
+  const head = { id: kitId('credit'), ...markOf('credit'), title, info, buttons, more: <LineMenuButton label={say(word('cm.credit.more'))} items={items} /> }
   if (model.reading)
     return (
       <Section {...head} answer={say(word('cm.credit.reading'))}>

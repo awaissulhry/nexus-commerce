@@ -55,6 +55,11 @@
   gap: var(--nds-space-8);
 }
 
+/* owr-s2-10b step 1 (O8): the design face's ONE "More" — open, its parts flow in the toolbar as today's did (the toolbar wraps them). */
+.fw-pty-lean-more {
+  display: contents;
+}
+
 /* ---- a read's states ---- */
 
 .fw-pty-skeleton {

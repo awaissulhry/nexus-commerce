@@ -13,6 +13,7 @@ import { DOCUMENT_CHIPS, DOCUMENTS_SHOWN, type DocumentChip, type DocumentRow, t
 import { kitId } from '../../money/sections'
 import type { CustomerSay } from '../../money/say'
 import type { DockPick } from '../WorkTab'
+import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's section marks
 
 /**
  * F-CM-202 (customer page › MONEY tab, cm-w2 W2.2; 10-design §5.3) — section 3, Invoices & credit notes (#invoices): the shared
@@ -73,7 +74,7 @@ export function DocumentsSection({ model, price, chip, onChip, onMore, sayIn, un
       )}
     </p>
   ) : null
-  const head = { id: kitId('invoices'), title, info, buttons, more: <LineMenuButton label={say(word('cm.invoices.more'))} items={items} /> }
+  const head = { id: kitId('invoices'), ...markOf('invoices'), title, info, buttons, more: <LineMenuButton label={say(word('cm.invoices.more'))} items={items} /> }
   if (model.reading)
     return (
       <Section {...head} answer={say(model.answer[0] ?? word('cm.invoices.reading'))}>

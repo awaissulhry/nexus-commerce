@@ -11,6 +11,8 @@ import { useT } from '../../../../lib/i18n/provider'
 import { customerBarActs, customerRowItems, customiseAboutOf, useCustomerColumns } from '../list/columns' // F-CL-301: + customiseAboutOf
 import { CUSTOMERS_LIST_NS, WORK_WORDS, type CustomerRights, type CustomersWorkModel } from '../list/model'
 import { bandHintOf, CustomersBand, groupName } from '../list/view/CustomersBand'
+import { CustomersTop } from '../list/view/CustomersTop' // owr-s2-10b step 1 (O8)
+import { LEAN_HIDDEN_COLUMNS, LEAN_PROMOTED } from '../list/lean' // owr-s2-10b step 1 (O8)
 import { useOverdueColumns, type OverdueListModel } from '../money/columns'
 import { CUSTOMER_MONEY_NAMESPACE } from '../money/model'
 
@@ -32,6 +34,8 @@ export interface CustomersViewWork {
   readonly today: string
   /** The list room is wide (1920). */
   readonly wide?: boolean
+  /** owr-s2-10b step 1 (O8): today's classic face (the band in the head row) in place of the design's face. */
+  readonly classic?: boolean
 }
 
 export function CustomersView({ model, actions, headActions, overdue, unread, rights, work }: { model: PartiesListModel; actions?: PartiesListActions; headActions?: ReactNode; overdue?: OverdueListModel; unread?: UnreadMap | null; rights?: CustomerRights; work?: CustomersViewWork | null }) {
@@ -56,21 +60,35 @@ function Customers({ model, actions, headActions, overdue, unread, rights, work 
   const ticked = useMemo(() => (model.rows.items ?? []).filter((row) => model.selected.includes(row.id)), [model.rows.items, model.selected])
   const bandWords = useMemo(() => ({ c, ord, sheet, p }), [c, ord, sheet, p])
   const pressed = model.work ?? null
+  // owr-s2-10b step 1 (O8): with the work facts the design's face, as the page draws it (the "All customers" card, the design's columns
+  // first, today's extras in ONE closed "More", the bar "Add a task · Export N"); the classic face only with `work.classic`.
+  const lean = !!work && work.classic !== true
   const depth = useMemo<ListDepth>(
     () => ({
       beforeName: columns.beforeName,
       nameColumn: columns.nameColumn,
       leadingColumns: columns.leadingColumns,
-      hiddenColumns: columns.hiddenColumns,
+      hiddenColumns: lean ? LEAN_HIDDEN_COLUMNS : columns.hiddenColumns,
       card: columns.card,
       rowItems: (row) => customerRowItems(rights, model.prefix, row, c, nothing),
-      acts: customerBarActs(rights, ticked, c, { onTask: nothing, onSupervisor: nothing }),
-      ...(work ? { band: <CustomersBand band={work.band.band} problem={work.band.problem} work={pressed} onWork={(group) => actions?.onWork?.(group)} wide={work.wide === true} about={p('customers.intro')} words={bandWords} /> } : {}),
+      acts: customerBarActs(rights, ticked, c, { onTask: nothing, onSupervisor: nothing }).map((act) => (lean && act.id === 'task' ? { ...act, label: c('lean.task') } : act)),
+      ...(work && !lean ? { band: <CustomersBand band={work.band.band} problem={work.band.problem} work={pressed} onWork={(group) => actions?.onWork?.(group)} wide={work.wide === true} about={p('customers.intro')} words={bandWords} /> } : {}),
+      ...(work && lean
+        ? {
+            lean: {
+              top: <CustomersTop band={work.band.band} problem={work.band.problem} total={model.total} work={pressed} onWork={(group) => actions?.onWork?.(group)} c={c} p={p} />,
+              count: c('lean.count', { count: model.total ?? (model.rows.items ?? []).length }),
+              foot: c('lean.rows', { count: (model.rows.items ?? []).length }),
+              promoted: LEAN_PROMOTED,
+              ...(pressed === 'NEEDS_US' ? { open: true } : {}),
+            },
+          }
+        : {}),
       workChip: pressed ? { label: groupName(pressed, bandWords), ...(work?.band.band ? { hint: bandHintOf(pressed, work.band.band, bandWords) } : {}), empty: pressed === 'NEEDS_US' ? c('empty.needs') : c('empty.work', { group: groupName(pressed, bandWords) }) } : null,
       exportAbout: { heading: c('export.heading'), note: c('export.note') },
       customiseAbout: customiseAboutOf(c, overdue?.can.price === true), // F-CL-301 (walk W-13)
     }),
-    [columns, rights, model.prefix, c, p, ticked, work, pressed, bandWords, actions, overdue],
+    [columns, rights, model.prefix, model.total, model.rows.items, c, p, ticked, work, lean, pressed, bandWords, actions, overdue],
   )
   return <PartiesListView model={{ ...model, side: 'customers' }} actions={actions} headActions={headActions} depth={depth} />
 }
