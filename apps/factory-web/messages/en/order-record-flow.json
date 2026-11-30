@@ -70,7 +70,10 @@
     "notice": "This order came as text. Read it and pick the product of each line. Then you can confirm."
   },
   "linked": {
-    "customer": "Customer"
+    "customer": "Customer",
+    "deliverTo": "Deliver directly to",
+    "prices": "Prices",
+    "agreed": "Agreed prices {year}"
   },
   "cf": {
     "windowTitle": "Confirm the order",

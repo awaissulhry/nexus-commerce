@@ -70,7 +70,10 @@
     "notice": "Questo ordine è arrivato come testo. Leggilo e scegli il prodotto di ogni riga. Poi puoi confermare."
   },
   "linked": {
-    "customer": "Cliente"
+    "customer": "Cliente",
+    "deliverTo": "Consegna diretta a",
+    "prices": "Prezzi",
+    "agreed": "Prezzi concordati {year}"
   },
   "cf": {
     "windowTitle": "Conferma l’ordine",

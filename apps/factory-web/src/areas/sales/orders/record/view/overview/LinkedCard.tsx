@@ -1,5 +1,6 @@
 'use client'
 
+import { todayIn } from '../../../../../../lib/order-draft/model' // owr-s2-7: the agreed prices' year
 import Link from 'next/link'
 import { Link2 } from 'lucide-react' // owb-of-lm2
 import { Fragment } from 'react'
@@ -71,6 +72,23 @@ export function LinkedCard({ order, model, actions }: { order: Order; model: Ord
           <Row label={f('linked.customer')}>
             <Link className="fw-so-link" href={`${model.prefix}/sales/customers/${encodeURIComponent(order.partyId)}`}>
               {words.door(order.party.legalName)}
+            </Link>
+          </Row>
+        ) : null}
+        {/* owr-s2-7 step 1 (R3 § 1 A, § 5h; prototype rec.js:111): "Deliver directly to" — the delivery name + address the brand put on
+            this order (the factory's ONE read of the brand's book); no door, nothing else of the book. */}
+        {model.deliverTo ? (
+          <Row label={f('linked.deliverTo')}>
+            <span>
+              <strong>{model.deliverTo.name}</strong> · {model.deliverTo.line}
+            </span>
+          </Row>
+        ) : null}
+        {/* owr-s2-7 step 2 (prototype rec.js:112): Agreed prices <year> › — Finance's page (pricelists.view with the price grain). */}
+        {model.can.price && model.can.pricelists ? (
+          <Row label={f('linked.prices')}>
+            <Link className="fw-so-link" href={`${model.prefix}/finance/agreed-prices`}>
+              {words.door(f('linked.agreed', { year: todayIn().slice(0, 4) }))}
             </Link>
           </Row>
         ) : null}
