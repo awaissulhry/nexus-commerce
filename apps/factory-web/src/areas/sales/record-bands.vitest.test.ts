@@ -20,7 +20,7 @@ import { designScreen as profileScreen } from './mtm/record/fixtures'
  * with a thread names its record, so with the office chat panel the band has no Chat. Every state before the read draws the design band.
  */
 
-const PRINT = { href: '/w/DEMO/sales/x?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }
+const PRINT = vi.hoisted(() => ({ href: '/w/DEMO/sales/x?print=1', label: 'Print', hint: 'Print view of the record (new tab)' })) // hoisted: the vi.mock factories below read it
 const seen = vi.hoisted(() => ({ bands: [] as unknown[], records: [] as unknown[] }))
 // The frame as it is, with the band the page hands it recorded and the shell's Print slot under it (the design shell has no print kind).
 vi.mock('../_shared/record-frame/RecordFrame', async (original) => {
@@ -63,6 +63,8 @@ function page(screen: Screen, id: string, options: { panel?: boolean } = {}): { 
   const html = render(options.panel ? createElement(ChatPanelContext.Provider, { value: panel() }, view) : view)
   return { html, band: seen.bands.at(-1) as RecordBand, record: seen.records.at(-1) }
 }
+/** From the record's band on (the office shell's own page head, drawn before the frame in a static render, is not the record's band). */
+const fromBand = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'))
 const bandOf = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
 const chipsOf = (band: string): string => band.slice(band.indexOf('class="fw-rcf-dchips"'), band.indexOf('class="fw-rcf-dacts"'))
 const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
@@ -105,7 +107,7 @@ describe.each(PAGES)('owr-b-5b — the $name: the design band (D12)', (entry) =>
     const { html, band } = page(entry.screen, entry.ready)
     const row = bandOf(html)
     expect(row).toContain('class="fw-rcf-dband"')
-    expect(html).not.toContain('nds-detailhdr')
+    expect(fromBand(html)).not.toContain('nds-detailhdr') // the office shell around a static render draws its own page head before the frame
     const text = textOf(row)
     const title = words(band.title)
     const ref = words(band.ref)
@@ -172,7 +174,7 @@ describe.each(PAGES)('owr-b-5b — the $name: the design band (D12)', (entry) =>
       const { html, band } = page(entry.screen, id)
       expect(band.design, id).toBe(true)
       expect(html, id).toContain('class="fw-rcf-dband"')
-      expect(html, id).not.toContain('nds-detailhdr')
+      expect(fromBand(html), id).not.toContain('nds-detailhdr')
     }
   })
 })

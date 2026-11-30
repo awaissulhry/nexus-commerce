@@ -126,7 +126,7 @@ describe('the customer on RecordFrame', () => {
       const state = customer(id)
       // owr-b-5b (row 7, R1; pin moved): the shared gate draws the design band before the read (both records) — no jump once it is read.
       expect(state, id).toContain('class="fw-rcf-dband"')
-      expect(state, id).not.toContain('nds-detailhdr')
+      expect(state.slice(state.indexOf('class="fw-rcf-dband"')), id).not.toContain('nds-detailhdr') // the office shell around the static render draws its own page head
       expect(state, id).not.toContain('class="fw-rcf-dock"')
     }
   })
