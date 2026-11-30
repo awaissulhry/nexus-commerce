@@ -159,7 +159,9 @@ describe('owr-s2-30 step 6: the confirmed Lines — "Line" head, the Material se
     expect(table).toContain("{ctx.model.flow ? <LineHead /> : t('lines.col.colour')}")
     expect(table).toContain('useState(() => !!ctx.model.flow && notesOf(row, ctx.draft).notes > 0)')
     expect(table).toContain('if (!removed && (hasNotes || ctx.boxes) && !model.flow)')
-    expect(table).toContain('{removed ? null : <NotesIcon name={rowName(row)} open={open} onOpen={onOpen} />}')
+    expect(table).toContain('<td className="fw-lt-notecell fw-lt-keep">\n          {removed ? null : <NotesIcon name={rowName(row)} open={open} onOpen={onOpen} />}')
+    // not sticky: the ⋯ alone holds the right edge while a narrow table scrolls (two sticky cells at right: 0 would lie on each other)
+    expect(read('./view/lines/lines.css')).toContain('.fw-lt-table .fw-lt-notecell { text-align: right; }')
     expect(table).toContain("f(open ? 'owr.lines.notesHide' : 'owr.lines.notesShow', { line: name })")
   })
   it('Material: the select face for who may change the line\'s options — a press opens that line\'s Options window; dashed while not decided', () => {
@@ -195,7 +197,7 @@ describe('owr-s2-30 step 7: Versions and details — 520 wide, Preview and Downl
 
 // ---- step 8: S2-18 the "with sales" sentence on a SALES ORDER (O16, D4; on-the-order.ts: only while she is on it) ----------------------
 describe('owr-s2-30 step 8: a designer not on a sales order reads when she sees it — never "when it is confirmed" (that opens nothing)', () => {
-  it('the order page says the real rule; the Draft / Sent page keeps the design\\'s words', () => {
+  it('the order page says the real rule; the Draft / Sent page keeps the design\'s words', () => {
     const page = read('./view/OrderRecordView.tsx')
     expect(page).toContain("<p className=\"fw-so-withsales-s\">{withSalesWords('owr.withSales.bodyOrder')}</p>")
     expect(page).not.toContain("withSalesWords('owr.withSales.body')")

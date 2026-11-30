@@ -439,7 +439,8 @@
     position: static;
     flex: 1 1 calc(100% - 52px);
   }
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-more {
+  .fw-lt-table tr.fw-lt-main > td.fw-lt-more,
+  .fw-lt-table tr.fw-lt-main > td.fw-lt-notecell {
     position: static;
     flex: 0 0 auto;
     width: auto;
@@ -585,3 +586,5 @@
 .fw-lt-matbtn:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-lt-matbtn.is-open { border-style: dashed; }
 .fw-lt-matbtn-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* owr-s2-30: the Notes column (the msg icon at the row's end, before the ⋯): its button at the right of its cell; not sticky (the ⋯ is). */
+.fw-lt-table .fw-lt-notecell { text-align: right; }

@@ -517,7 +517,7 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen }: { c
     case 'notes':
       // owr-s2-30 (look round 5 S2-13; prototype rec.js:375 `lacts`): the line's notes icon at the row's end — it opens the notes fold.
       return (
-        <td className="fw-lt-more fw-lt-keep">
+        <td className="fw-lt-notecell fw-lt-keep">
           {removed ? null : <NotesIcon name={rowName(row)} open={open} onOpen={onOpen} />}
         </td>
       )
@@ -869,7 +869,7 @@ function LineHead() {
 function NotesHead() {
   const f = useFlowWords()
   return (
-    <th scope="col" className="fw-lt-more">
+    <th scope="col" className="fw-lt-notecell">
       <span className="nds-vh">{f('owr.lines.notes')}</span>
     </th>
   )
