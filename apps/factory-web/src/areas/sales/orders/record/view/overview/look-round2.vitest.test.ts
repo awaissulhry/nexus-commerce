@@ -151,3 +151,16 @@ describe('step 2 — "Open big" as the design (prototype ui.js mockModal)', () =
     expect(word('en', 'owr.mock.close')).toBeUndefined()
   })
 })
+
+describe('step 10 — the band\'s acts and the Confirm window as the design (look round 2 S2-16, S2-17)', () => {
+  it('each band act carries the design\'s icon: printer, truck, warehouse; "✓ Confirm the order…" on the Draft/Sent page', () => {
+    const page = read('../OrderRecordView.tsx')
+    expect(page).toContain('{isBandAct(step.kind) ? <BandActIcon kind={step.kind} /> : null}')
+    expect(page).toContain('const BAND_ACT_ICON = { printStart: Printer, ship: Truck, arrived: Warehouse, sendOn: Truck } as const')
+    expect(read('../../../draft/view/OfficeDraftView.tsx')).toContain("<Check size={14} aria-hidden /> {f('act.confirm')}")
+  })
+  it('the Confirm window: curly quotes in its note (en + it); the open details with room above and below', () => {
+    for (const locale of ['en', 'it'] as const) expect(String(word(locale, 'owr.confirm.promiseNote'))).not.toContain("'")
+    expect(read('../../../../../../lib/order-draft/order-draft.css')).toContain('.fw-od-dialog .fw-od-notes {\n  margin-block: var(--nds-space-8);\n}')
+  })
+})

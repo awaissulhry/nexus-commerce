@@ -5,7 +5,7 @@ import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm
 import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the band's former doors, placed on the Overview
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation' // F-OP-210: the tab links keep the dock's scope
-import { FileX, Lock, ShieldOff } from 'lucide-react'
+import { FileX, Lock, Printer, ShieldOff, Truck, Warehouse } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
@@ -324,6 +324,8 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
       </Button>
     ) : step.kind ? (
       <Button size="sm" variant="primary" heldReason={primaryHeld} onClick={runPrimary} aria-keyshortcuts="Meta+Enter Control+Enter">
+        {/* owr-s2-16 (prototype office.js:63-70 officeNext): the design's icon on each band act — printer, truck, warehouse. */}
+        {isBandAct(step.kind) ? <BandActIcon kind={step.kind} /> : null}
         {primaryLabel}
       </Button>
     ) : null
@@ -759,4 +761,11 @@ function FrameBridge({ into }: { into: { current: RecordFrameState | null } }) {
 export function PartState({ problem, onRetry, label }: { problem: string | null; onRetry?: () => void; label: string }) {
   const t = useT('orders')
   return <CardState part={label} problem={problem ? t(problem) : null} onRetry={onRetry} />
+}
+
+/** owr-s2-16 (prototype office.js officeNext): the band act's icon — Print and start the work… a printer, Ship… and Send on a truck, It arrived a warehouse. */
+const BAND_ACT_ICON = { printStart: Printer, ship: Truck, arrived: Warehouse, sendOn: Truck } as const
+function BandActIcon({ kind }: { kind: keyof typeof BAND_ACT_ICON }) {
+  const Icon = BAND_ACT_ICON[kind]
+  return <Icon size={14} aria-hidden />
 }
