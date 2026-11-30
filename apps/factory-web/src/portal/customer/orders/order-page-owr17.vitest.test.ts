@@ -126,3 +126,24 @@ describe('M-53 — "I paid": no proof block', () => {
     expect(CATALOGUE.en['portal-order-page']!['money.field.file']).toBeUndefined()
   })
 })
+
+// ── M-49 / M-109 (walks 49, 109; P/rec.js linesTab `totals` + head): Totals = Pieces · Lines · Charges · Total (no VAT line); the head's
+// total is the same sum; no "N pieces in all" under a card ───────────────────────────────────────────────────────────────────────────
+describe('M-49 / M-109 — the Lines tab’s Totals and head total as the design', () => {
+  it('Pieces · Lines · Charges · Total — no VAT row; the Total and the head say the sum of the lines and the charges', () => {
+    const tab = read('./view/LinesTab.tsx')
+    expect(tab).not.toContain("t('look.totals.vat')")
+    expect(tab).toContain('linesTotal !== null && chargesTotal !== null ? linesTotal + chargesTotal : null')
+    expect(CATALOGUE.en['portal-orders']!['look.totals.vat']).toBeUndefined()
+    expect(CATALOGUE.it['portal-orders']!['look.totals.vat']).toBeUndefined()
+    const look = read('./overview/look.ts')
+    expect(look).toContain('const gross = record.seesPrices ? words.money(sum, record.order.currency) : null')
+  })
+})
+
+// ── S2-8 (walk 60; P/files.js fileModal 'fask'): "Ask" carries its send icon ──────────────────────────────────────────────────────────
+describe('S2-8 — "Ask the factory for a file…": Ask with the design’s send icon', () => {
+  it('the window’s act names the Send icon', () => {
+    expect(read('./view/DocumentsTab.tsx')).toContain("act={{ words: page('filesTab.ask.act'), icon: <Send size={14} aria-hidden />,")
+  })
+})

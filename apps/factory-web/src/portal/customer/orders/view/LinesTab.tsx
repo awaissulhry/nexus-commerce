@@ -164,9 +164,9 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
                 [t('look.totals.pieces'), String(pieces)],
                 [t('look.totals.lines'), words.money(linesTotal, currency)],
                 [t('look.totals.charges'), words.money(chargesTotal, currency)],
-                // The order's VAT, so the total is what the customer pays (the design's sum has no VAT line; the order has one).
-                [t('look.totals.vat'), words.money(typeof record.order.vatAmount === 'number' ? record.order.vatAmount : null, currency)],
-                [t('look.totals.total'), <strong key="total">{words.money(typeof record.order.grossAmount === 'number' ? record.order.grossAmount : null, currency)}</strong>],
+                // owr-s2-17 (look M-49 / M-109; P/rec.js linesTab `totals`): Pieces · Lines · Charges · Total — the sum of the lines and the
+                // charges, as the design (no VAT line: Money says what is paid with VAT).
+                [t('look.totals.total'), <strong key="total">{words.money(linesTotal !== null && chargesTotal !== null ? linesTotal + chargesTotal : null, currency)}</strong>],
               ]}
             />
           ) : null}

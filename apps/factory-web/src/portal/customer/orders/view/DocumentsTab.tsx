@@ -1,7 +1,7 @@
 'use client'
 
 import { useId } from 'react'
-import { Check, Download, FileText, Hourglass, ImageIcon, Paperclip, Plus, X } from 'lucide-react'
+import { Check, Download, FileText, Hourglass, ImageIcon, Paperclip, Plus, Send, X } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill, Select } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
@@ -225,10 +225,11 @@ function AddFileWindow({ window, order, lines, actions }: { window: AddWindow; o
 }
 
 /** owr-s2-12 P10 (prototype files.js `fask`): "Ask the factory for a file" — Which file?, Due day (if you want), Cancel · Ask. */
+// owr-s2-17 (look S2-8; P/files.js fileModal 'fask'): "Ask" carries the design's send icon.
 function AskFileWindow({ window, order, actions }: { window: AskWindow; order: string; actions?: OrderRecordActions | undefined }) {
   const page = usePageWords()
   return (
-    <WindowShell open onClose={() => actions?.onAskClose?.()} icon={Plus} tone="yellow" title={page('filesTab.ask.title')} subtitle={order || undefined} act={{ words: page('filesTab.ask.act'), onAct: () => actions?.onAskSend?.(), busy: window.busy, held: null }} size="md">
+    <WindowShell open onClose={() => actions?.onAskClose?.()} icon={Plus} tone="yellow" title={page('filesTab.ask.title')} subtitle={order || undefined} act={{ words: page('filesTab.ask.act'), icon: <Send size={14} aria-hidden />, onAct: () => actions?.onAskSend?.(), busy: window.busy, held: null }} size="md">
       {window.failed ? <Banner tone="danger" title={page('filesTab.ask.failed')} /> : null}
       <Field label={page('filesTab.ask.what')} error={window.problem === 'needWhat' ? page('filesTab.ask.needWhat') : undefined}>
         <Input value={window.what} maxLength={ASK_WHAT_MAX} placeholder={page('filesTab.ask.whatPh')} disabled={window.busy} onChange={(event) => actions?.onAskWhat?.(event.target.value)} />
