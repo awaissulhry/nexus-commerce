@@ -611,3 +611,69 @@ describe('owr-s3-13: the rule, structure and order windows are the design\'s 860
     expect(windows).not.toMatch(/width=\{(?!860\})/)
   })
 })
+
+// ---- owr-s3-15 (look re-shoot 3: D3 on W2-6, W2-7, R-125; D5 on R-125, R-125r) ----
+describe('owr-s3-15 (D3; ui.js:282 M_ICON `sliders`, index.html:64 `i-sliders`): the design\'s sliders stand upright', () => {
+  it('the three windows\' head tile, "Build the route…", the page\'s answer line and the order\'s and the customer\'s parts wear the upright icon', () => {
+    const windows = source('./view/Windows.tsx')
+    const parts = source('./view/Parts.tsx')
+    const view = source('./view/OrderStructuresView.tsx')
+    expect(windows.match(/\n {6}icon=\{SlidersVertical\}\n/g)).toHaveLength(3)
+    expect(windows).toContain("<SlidersVertical size={14} aria-hidden />\n            {t('structure.build')}")
+    expect(parts).toContain("<SlidersVertical size={14} aria-hidden />\n            {t('order.another')}")
+    expect(parts.match(/icon=\{<SlidersVertical size=\{16\} \/>\}/g)).toHaveLength(2)
+    expect(view).toContain('icon={<SlidersVertical size={18} />}')
+    for (const text of [windows, parts, view]) expect(text).not.toContain('SlidersHorizontal')
+  })
+})
+
+describe('owr-s3-15 (D5; rules.js:187-195 oplanModal, v2.css:856-858 `.choice`, :1321-1322 `.rtres` `.rtrow`): the order window at the design\'s sizes', () => {
+  const windows = source('./view/Windows.tsx')
+  const css = source('./order-structures.css')
+
+  it('the two headings are 13 px semibold (`fw-os-olabel`), not the 12 px medium label', () => {
+    expect(windows).toContain("<span className=\"fw-os-olabel\">{t(started ? 'order.startedWith' : 'order.howRead')}</span>")
+    expect(windows).toContain("<legend className=\"fw-os-olabel\">{t('order.byHand')}</legend>")
+    expect(css).toMatch(/\.fw-os-olabel \{\s*font-size: var\(--nds-font-size-base\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text\);/)
+    expect(css).toMatch(/\.fw-os-group-h \{[^}]*font-size: var\(--nds-font-size-base\);/)
+  })
+
+  it('a rule\'s line reads at 12.5 px (its end words, a `small`, at 10.4 px), its number at 11.5 px; the answer\'s second line at 12 px', () => {
+    expect(css).toMatch(/\.fw-os-trace li \{[^}]*font-size: var\(--nds-font-size-sm-plus\);/)
+    expect(css).toMatch(/\.fw-os-trace \.fw-os-no \{[^}]*font-size: var\(--nds-font-size-xs-plus\);/)
+    expect(css).toMatch(/\.fw-os-res small \{\s*color: var\(--nds-text-2\);\s*font-size: var\(--nds-font-size-sm\);/)
+    expect(windows).toContain("<small>{reason === 'wins' ? t('order.fitsTo', { name: rule.structure.name }) : t(`try.why.${reason}`)}</small>")
+  })
+
+  it('a choice is the design\'s card: 64 high, a 1.5 px line, corner 12; its tile 36 with a 17 px icon; the name 700; its line 12.5 px', () => {
+    expect(css).toMatch(/\.nds-radiocard\.fw-os-ochoice \{[^}]*min-height: 64px;\s*border-width: 1\.5px;\s*border-radius: var\(--nds-radius-2xl\);/)
+    expect(css).toMatch(/\.fw-os-choice-i \{[^}]*width: 36px;\s*height: 36px;[^}]*border-radius: var\(--nds-radius-xl\);/)
+    expect(css).toMatch(/\.fw-os-choice \{\s*display: flex;\s*align-items: center;\s*gap: var\(--nds-space-12\);/)
+    expect(css).toMatch(/\.fw-os-choice-t > b \{\s*font-weight: var\(--nds-font-weight-bold\);/)
+    expect(css).toMatch(/\.fw-os-choice-t > small \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-normal\);/)
+    expect(windows).toContain('{id ? <Layers size={17} aria-hidden /> : <Route size={17} aria-hidden />}')
+  })
+
+  it('the chosen card: the primary\'s line and soft ground, its tile solid, a check at its right (v2.css:858, rules.js:189)', () => {
+    expect(css).toMatch(/\.nds-radiocard\.fw-os-ochoice\.on \{\s*background: var\(--nds-primary-soft\);/)
+    expect(css).toMatch(/\.nds-radiocard\.fw-os-ochoice\.on \.fw-os-choice-i \{\s*background: var\(--nds-primary\);\s*color: var\(--nds-text-inverse\);/)
+    expect(css).toMatch(/\.nds-radiocard\.fw-os-ochoice > \.rc-body \{\s*flex: 1 1 auto;/)
+    expect(windows).toContain('{draft.structureId === id ? <Check size={16} aria-hidden /> : null}')
+    // the radio stays for the keyboard and a reader (owr-s3-10): still one RadioCard per choice
+    expect(windows).toContain('selected={draft.structureId === id}')
+  })
+
+  it('"Make a rule for …" is the design\'s small button, 30 high (base.css:136 `.btn.sm`)', () => {
+    expect(windows).toMatch(/<Button size="sm" onClick=\{\(\) => actions\.onMakeRule\(/)
+    expect(windows).not.toMatch(/<Button size="xs" onClick=\{\(\) => actions\.onMakeRule\(/)
+    expect(css).toMatch(/\.fw-os-lock > \.nds-btn\.sm \{\s*height: 30px;/)
+  })
+})
+
+describe('owr-s3-15: the section ⓘ is named in words ("About …"), never the raw key', () => {
+  it('lib/record-sections InfoTip speaks the `orders` words: the page loads them (en + it)', () => {
+    expect(source('../../../lib/record-sections/Kit.tsx')).toContain("triggerLabel={t('productionTab.info', { section })}")
+    expect(source('./OrderStructuresPage.tsx')).toMatch(/<WithMessages namespaces=\{\[ORDER_STRUCTURES_NS, [^\]]*'orders'\]\}>/)
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['orders']?.['productionTab.info'], locale).toContain('{section}')
+  })
+})

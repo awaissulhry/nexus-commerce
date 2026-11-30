@@ -63,9 +63,13 @@
     "noMatch": "No team matches “{query}”.",
     "noBoard": "The teams could not be read.",
     "suggested": "Suggested",
-    "worked": "Worked for this customer",
+    "worked": "worked for this customer",
     "why": "Why (not needed)",
     "whyHint": "For example: a big order, a short date",
+    "off": {
+      "line": "This order with no team at all: every worker sees its baskets.",
+      "act": "Take every team out"
+    },
     "act": "Save",
     "held": {
       "unchanged": "Nothing changed yet.",

@@ -212,18 +212,31 @@
    portal's own band, v2.css:98, drawn by its own frame) and its title 15 px, bold, the page's near-black text (base.css:118 `.band h1
    {font-size:15px;font-weight:700}`, its colour the body's `--nds-text`, base.css:58). */
 .fw-rcf-dband { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--nds-space-12); row-gap: var(--nds-space-6); min-height: 48px; padding: var(--nds-space-8) var(--nds-space-16); min-width: 0; box-sizing: border-box; }
-.fw-rcf-dback { display: inline-flex; align-items: center; gap: var(--nds-space-2); color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
+.fw-rcf-dback { display: inline-flex; align-items: center; gap: 4px; color: var(--nds-text-link); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
 .fw-rcf-dback a { color: inherit; text-decoration: none; }
 .fw-rcf-dback a:hover, .fw-rcf-dback a:focus-visible { text-decoration: underline; }
 /* the title keeps its own width (never cut, never padded): its words wrap only on a phone; a short room sends the acts to a second line */
 .fw-rcf-dtitle { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text); min-width: 0; max-width: 100%; }
-.fw-rcf-dref { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); white-space: nowrap; }
+.fw-rcf-dref { font-size: var(--nds-font-size-base); color: var(--nds-text-2); white-space: nowrap; }
 .fw-rcf-dchips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .fw-rcf-dacts { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 /* owr-b-3 W12: no Live in the band — only the shell's "updates paused" notice after the chips, while updates are lost (office-shell.css .fw-live). */
 .fw-rcf-dstatus { display: inline-flex; align-items: center; }
+/* owr-b-26 (BASE; the lead's measure 2026-11-30 20:5x, LF2/shared-asks.md): the band's parts at the design's sizes, the same on every
+   band. Prototype base.css:119 `.band .ref{font-size:13px}` (the ref above), :123 `.back{gap:4px;font-weight:600;font-size:13px}` (the back
+   above) + its chevron 16 px (:138 `.btn .ic{width:16px;height:16px}`), :131/:136 + :48 d-standard `.btn` 30 px high, 11 px sides, 12.5 px
+   words, its icons 16 px; v2.css:97 `.band .acts .btn.primary{min-height:34px;padding:0 16px;font-size:13.5px;box-shadow:0 1px 2px
+   rgb(20 28 38 / .18)}`; v2.css:893 on a phone `.band .acts .btn{min-height:36px}`. The DS `sm` button is 28 px with 14 px icons: inside
+   the band only, it takes the design's; every DS button elsewhere keeps its size. Three classes: above the DS `.nds-btn.sm`. The main's
+   1 px shadow is LEFT OUT (kept, why: tokens only — the DS has no shadow token that small, and a colour function is refused here). */
+.fw-rcf-dband .fw-rcf-dback svg { width: 16px; height: 16px; }
+.fw-rcf-dband .fw-rcf-dacts .nds-btn { height: 30px; padding: 0 11px; font-size: var(--nds-font-size-sm-plus); }
+.fw-rcf-dband .fw-rcf-dacts .nds-btn.primary { height: 34px; padding: 0 16px; font-size: var(--nds-font-size-base-plus); }
+.fw-rcf-dband .fw-rcf-dacts .nds-btn svg { width: 16px; height: 16px; }
 @media (max-width: 719px) {
   .fw-rcf-dref { display: none; }
   .fw-rcf-dacts { width: 100%; margin-left: 0; justify-content: flex-start; }
+  /* owr-b-26: on a phone every band button is 36 px high (prototype v2.css:893 `.band .acts .btn{min-height:36px}`) */
+  .fw-rcf-dband .fw-rcf-dacts .nds-btn, .fw-rcf-dband .fw-rcf-dacts .nds-btn.primary { height: 36px; }
   .fw-rcf-dband.is-thread .fw-rcf-primary, .fw-rcf-dband.is-thread .fw-rcf-people { display: none; }
 }

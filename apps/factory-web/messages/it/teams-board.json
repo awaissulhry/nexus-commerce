@@ -76,7 +76,7 @@
     "title": "Presta {name}",
     "home": "Squadra di casa: {team}",
     "homeNone": "Squadra di casa: nessuna (un operaio condiviso)",
-    "body": "La squadra di casa resta. Dopo l'ultimo giorno la persona torna in essa. La cronologia tiene chi ha prestato chi, fino a quando e perché.",
+    "body": "La squadra di casa resta. Dopo l'ultimo giorno la persona torna in essa. La cronologia tiene chi ha prestato chi, fino a quando, e perché.",
     "to": "A quale squadra",
     "noOther": "Non c'è un'altra squadra.",
     "untilChoice": {
@@ -86,14 +86,13 @@
       "DAY": "Fino a quel giorno"
     },
     "pick": "Fino a (l’ultimo giorno; al massimo 31 giorni)",
-    "reason": "Perché",
+    "reason": "Perché (facoltativo)",
     "reasonHint": "Per esempio: un ordine grande",
     "done": "{name} lavora con {team} fino al {date}.",
     "held": {
       "team": "Scegli prima la squadra.",
       "noLine": "Questa squadra non ha una linea: per ora un prestito ha bisogno di una linea.",
       "day": "Scegli un ultimo giorno da oggi, al massimo {count} giorni.",
-      "reason": "Di' perché la persona viene prestata.",
       "reasonLong": "Al massimo {count} caratteri."
     },
     "refusal": {
@@ -112,6 +111,7 @@
   "failed": "Non è stato possibile leggere le squadre.",
   "notice": {
     "saved": "Le squadre sono salvate.",
+    "noTeam": "L'ordine ora non ha una squadra. Ogni operaio vede i suoi cesti.",
     "dismiss": "Chiudi"
   },
   "common": {
