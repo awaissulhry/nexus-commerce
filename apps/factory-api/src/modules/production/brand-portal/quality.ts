@@ -328,7 +328,8 @@ export async function productionQuality(app: FastifyInstance, request: FastifyRe
     asOf: toUtcIso(now),
     level: settings.level,
     levelWords: LEVEL_WORDS[settings.level],
-    order: { id: order.id, customerRef: order.customerRef, number: order.number, yourNumber: customerNumberOf('ORDER', order.customerSeq) },
+    // owr-s3-11 (plan § 5 walls): `number` null — never the office series; its PO and its own number name the order.
+    order: { id: order.id, customerRef: order.customerRef, number: null, yourNumber: customerNumberOf('ORDER', order.customerSeq) },
     lines: goods.map((line) => {
       const sizes = figures.get(line.id) ?? []
       const style = tenant.names.styles.get(line.styleId)

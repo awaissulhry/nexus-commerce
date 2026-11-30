@@ -28,6 +28,11 @@ const day = businessDate()
 const live = output({ events: z.array(z.string()) })
 /** The customer's own running number of the order ("Your order 12"; B-TH-105). */
 const yourNumber = output({ seq: z.number().int(), words }).nullable()
+/**
+ * owr-s3-11 (plan § 5 walls; as portal-orders fix-portal-numbers-1): the office's own number of an order is never in a portal
+ * answer — always null; the customer names it by its PO (`customerRef`) and its own number (`yourNumber`).
+ */
+const officeNumber = z.null()
 const named = output({ code: z.string(), name: z.string() })
 
 export const PRODUCTION_CHIPS = ['ALL', 'URGENT', 'WAITING_ON_YOU', 'AT_RISK', 'LATE', 'ON_HOLD', 'READY'] as const
@@ -85,7 +90,7 @@ const problem = output({
   since: day.nullable(),
   on: day.nullable(),
   /** ANSWERED_IN: its own order whose thread holds our answer. */
-  inOrder: output({ id: id(), number: z.string(), customerRef: z.string().nullable(), yourNumber }).nullable(),
+  inOrder: output({ id: id(), number: officeNumber, customerRef: z.string().nullable(), yourNumber }).nullable(),
   words,
 })
 
@@ -112,7 +117,7 @@ const row = output({
   id: id(),
   /** Their purchase order number (first in the row). */
   customerRef: z.string().nullable(),
-  number: z.string(),
+  number: officeNumber,
   yourNumber,
   /** The day the order was sent (SalesOrder.orderDate): Regular orders are listed by it, oldest first. */
   orderedOn: day,
@@ -213,7 +218,7 @@ export const orderContract = defineContract({
       order: output({
         id: id(),
         customerRef: z.string().nullable(),
-        number: z.string(),
+        number: officeNumber,
         yourNumber,
         orderedOn: day,
         promiseDate: day.nullable(),
@@ -260,7 +265,7 @@ export const orderContract = defineContract({
  */
 const urgencyResult = output({
   orderId: id(),
-  number: z.string(),
+  number: officeNumber,
   customerRef: z.string().nullable(),
   outcome: z.enum(URGENCY_OUTCOMES),
   done: z.boolean(),
@@ -324,7 +329,7 @@ export const undoUrgencyContract = defineContract({
       /** The batch put back. */
       undone: id(),
       /** Its orders left as they are, with why ("Changed since: left as it is", or the mark's own rule now). */
-      skipped: z.array(output({ orderId: id(), number: z.string(), customerRef: z.string().nullable(), words })),
+      skipped: z.array(output({ orderId: id(), number: officeNumber, customerRef: z.string().nullable(), words })),
     }),
   },
 })
@@ -348,7 +353,7 @@ export const qualityContract = defineContract({
       asOf: instant(),
       level: z.enum(PRODUCTION_SHARE_LEVELS),
       levelWords: words,
-      order: output({ id: id(), customerRef: z.string().nullable(), number: z.string(), yourNumber }),
+      order: output({ id: id(), customerRef: z.string().nullable(), number: officeNumber, yourNumber }),
       /** Its goods lines: pieces released by quality and taken back, per size, never above what it ordered. */
       lines: z.array(
         output({
@@ -436,7 +441,7 @@ export const reportProblemContract = defineContract({
       results: z.array(
         output({
           orderId: id(),
-          number: z.string(),
+          number: officeNumber,
           customerRef: z.string().nullable(),
           done: z.boolean(),
           /** Why it was not sent (null: sent). */
@@ -479,7 +484,7 @@ export const askManyContract = defineContract({
       results: z.array(
         output({
           orderId: id(),
-          number: z.string(),
+          number: officeNumber,
           customerRef: z.string().nullable(),
           done: z.boolean(),
           /** The request it became (null: not asked). */
@@ -506,7 +511,7 @@ export const withdrawAskBatchContract = defineContract({
         output({
           requestId: id(),
           orderId: id(),
-          number: z.string(),
+          number: officeNumber,
           customerRef: z.string().nullable(),
           kind: z.string(),
           /** Withdrawn now. */
@@ -536,7 +541,7 @@ const commaOrderIds = z
   .transform((value) => [...new Set(value.split(',').map((part) => part.trim()).filter((part) => part !== ''))])
   .pipe(z.array(id()).min(1).max(BULK_FILES_MAX))
 
-const orderNamed = output({ orderId: id(), number: z.string(), customerRef: z.string().nullable() })
+const orderNamed = output({ orderId: id(), number: officeNumber, customerRef: z.string().nullable(), yourNumber })
 
 export const approvalsToReviewContract = defineContract({
   querystring: input({ orderIds: commaOrderIds }),
