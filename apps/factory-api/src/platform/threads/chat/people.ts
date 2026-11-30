@@ -1,0 +1,208 @@
+import type { FastifyRequest } from 'fastify'
+import type { FactoryClient } from '@nexus/factory-db'
+import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { can, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
+import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
+import { isChatRecordType, kindOfChat, type ChatKind, type ChatRecordType } from '@nexus/factory-domain/threads/chat/conversations'
+import type { Face, FaceReader } from '@nexus/factory-domain/threads/chat/faces'
+import { PORTAL_CHAT_GROUPS_MANAGE, PORTAL_ORDER_PEOPLE_MANAGE, THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '@nexus/factory-domain/threads/chat/permissions'
+import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
+import type { CommandCaller, CommandTx } from '../../../core/command'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { factoryPeopleOf } from '../../../modules/people/by-customer/given'
+import { kindsOfSession, partnerCallerOf, partnerReaderOf } from '../../search/partner/session'
+import { partnerViewOf, viewFits } from '../../search/partner/views'
+import { orderWallHolds } from '../order-wall'
+import { mayOnThread, type WallScope } from '../records'
+import { contextOf, officeRecord } from '../threads'
+import { facesOf, type FaceBook } from './faces'
+
+/**
+ * THE one people read of a chat (owr- S1 THE CHAT, owr-s1-1 step 4; LF2 plan/S1-contract.md § 2; _owr-s1-common settled 6: "the
+ * People button IS the chat's members read" — the office band's faces and the portal order band's People button read it too).
+ *
+ *   GET /chat/threads/:recordType/:recordId/people          office
+ *   GET /portal/chat/threads/:recordType/:recordId/people   portal
+ *
+ *   ORDER    the office people who follow the order AND the request it came from (RecordFollower rows that name no party: office
+ *            people only; both ways, as the order wall's "on the order") + its portal people (open OrderPortalPerson rows of the
+ *            order or its request)
+ *   GROUP    the group's open ChatGroupMember rows; `madeIt` the group's maker
+ *   GENERAL  the customer's ACTIVE portal people + the owner's pool for that customer (open PartyOfficePerson rows): `everybody`,
+ *            and nobody is added to it (`may.addPeople` false)
+ *
+ * Out of reach = 404 "Chat not found." (never 403): an unknown id or type, another customer's chat, a group outside D2 (a), an order
+ * behind the order wall (#2209), a draft for the office. The office checks its walls first (mayOnThread with the group wall, the
+ * order wall, parties.view for a General); the portal opens the record through its partner view first (the group's view keeps the
+ * group wall), and reads the office's follow rows and the pool only after, in the person's tenant scope (the partner role reads
+ * neither). Faces by THE one face rule (./faces.ts): on the portal a factory person not given to the customer is hidden ("The
+ * factory": no id, never mentionable), never a floor person, never another customer's person. Who may add or take out people
+ * (owr-s1-2 writes them): the office — the owner (threads.groups.manage) on any group and order, sales (threads.groups.manageOwn) on
+ * orders and on a group it made; the portal — portal.chatGroups.manage on its party's groups, portal.orderPeople.manage on its
+ * orders; never on a deleted group, never in General; the maker of a group is never taken out.
+ */
+
+type Reader = FactoryClient | CommandTx
+
+export type ChatPerson = Face & { madeIt: boolean; mentionable: boolean; mayTakeOut: boolean }
+export interface ChatPeopleAnswer {
+  readonly kind: ChatKind
+  readonly people: ChatPerson[]
+  readonly everybody: boolean
+  readonly may: { readonly addPeople: boolean }
+}
+
+export interface ChatKeyRef {
+  readonly type: string
+  readonly id: string
+}
+
+const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+const unique = (values: readonly (string | null | undefined)[]): string[] => [...new Set(values.filter((value): value is string => typeof value === 'string' && isUuid(value)))]
+
+/** An order's pair: the order and the requests it came from, or the request and the order it became (both ways). */
+async function orderPairOf(client: Reader, type: ChatRecordType, id: string): Promise<{ orderIds: string[]; requestIds: string[] }> {
+  if (type === 'SalesOrder') {
+    const requests = await client.portalOrderRequest.findMany({ where: { salesOrderId: id }, select: { id: true } })
+    return { orderIds: [id], requestIds: requests.map((request) => request.id) }
+  }
+  const request = await client.portalOrderRequest.findUnique({ where: { id }, select: { salesOrderId: true } })
+  return { orderIds: unique([request?.salesOrderId]), requestIds: [id] }
+}
+
+const pairWhere = (pair: { orderIds: string[]; requestIds: string[] }) => [
+  ...(pair.orderIds.length > 0 ? [{ recordType: 'SalesOrder', recordId: { in: pair.orderIds } }] : []),
+  ...(pair.requestIds.length > 0 ? [{ recordType: 'PortalOrderRequest', recordId: { in: pair.requestIds } }] : []),
+]
+
+/** The office follow rows of an order's pair: office people only (a row naming a party is a portal member's). */
+async function officeFollowersOf(client: Reader, pair: { orderIds: string[]; requestIds: string[] }): Promise<string[]> {
+  const where = pairWhere(pair)
+  if (where.length === 0) return []
+  return unique((await client.recordFollower.findMany({ where: { partyId: null, OR: where }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { userId: true } })).map((row) => row.userId))
+}
+
+/** The open portal people of an order's pair. */
+async function orderPortalPeopleOf(client: Reader, pair: { orderIds: string[]; requestIds: string[] }): Promise<string[]> {
+  const where = pairWhere(pair)
+  if (where.length === 0) return []
+  return unique((await client.orderPortalPerson.findMany({ where: { endedAt: null, OR: where }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }], select: { userId: true } })).map((row) => row.userId))
+}
+
+/** The answer from the people's ids (in order, once each), the faces book and the rights. */
+function answerOf(kind: ChatKind, userIds: readonly string[], book: FaceBook, options: { readonly makerId: string | null; readonly addPeople: boolean }): ChatPeopleAnswer {
+  const people: ChatPerson[] = []
+  const seen = new Set<string>()
+  for (const userId of userIds) {
+    const face = book.of(userId)
+    if (!face || seen.has(face.key)) continue
+    seen.add(face.key)
+    const madeIt = options.makerId !== null && face.userId === options.makerId
+    people.push({ ...face, madeIt, mentionable: !face.you && !face.hidden, mayTakeOut: options.addPeople && kind !== 'GENERAL' && !madeIt && !face.hidden })
+  }
+  // The maker first, then the factory's people, then the customer's, each by name (a hidden face last of the factory's).
+  const rank = (person: ChatPerson) => (person.madeIt ? 0 : person.side === 'FACTORY' ? 1 : 2)
+  people.sort((a, b) => rank(a) - rank(b) || (a.name ?? '￿').localeCompare(b.name ?? '￿') || a.key.localeCompare(b.key))
+  return { kind, people, everybody: kind === 'GENERAL', may: { addPeople: kind !== 'GENERAL' && options.addPeople } }
+}
+
+/** The office may add people here: the owner any group and order; sales the orders and a group it made; never a deleted group. */
+function officeMayAdd(actor: Actor, userId: string, kind: ChatKind, scope: ScopedRecord, group: { readonly createdById: string; readonly deleted: boolean } | null): boolean {
+  if (kind === 'GENERAL') return false
+  if (can(actor, THREADS_GROUPS_MANAGE, scope)) return kind === 'ORDER' || group?.deleted === false
+  if (!can(actor, THREADS_GROUPS_MANAGE_OWN, scope)) return false
+  return kind === 'ORDER' || (group !== null && !group.deleted && group.createdById === userId)
+}
+
+/** GET /chat/threads/:recordType/:recordId/people (office): the walls first, then the people (see the module's head). */
+export async function officeChatPeople(caller: CommandCaller, key: ChatKeyRef): Promise<ChatPeopleAnswer> {
+  const context = contextOf(caller)
+  if (context.audience !== 'office') throw new ForbiddenError()
+  if (!isChatRecordType(key.type) || !isUuid(key.id)) throw notFound()
+  const type: ChatRecordType = key.type
+  const office = context as OfficeContext
+  const actor = actorOf(office)
+  const kind = kindOfChat(type)
+  const now = serverClock.now()
+  return caller.withClient(async (client) => {
+    let scope: WallScope
+    try {
+      scope = (await officeRecord(client, { type, id: key.id })).scope
+    } catch (error) {
+      if (error instanceof NotFoundError) throw notFound()
+      throw error
+    }
+    if (!mayOnThread(actor, THREADS_READ, type, scope)) throw notFound()
+    const reader: FaceReader = { door: 'OFFICE', userId: office.actorId, partyId: null, companyName: null }
+    if (kind === 'ORDER') {
+      if (!(await orderWallHolds(client, office, { type, id: key.id }, scope))) throw notFound()
+      if (type === 'PortalOrderRequest' && (await client.portalOrderRequest.findUnique({ where: { id: key.id }, select: { status: true } }))?.status === 'DRAFT') throw notFound() // a draft has no office chat
+      const pair = await orderPairOf(client, type, key.id)
+      const ids = [...(await officeFollowersOf(client, pair)), ...(await orderPortalPeopleOf(client, pair))]
+      return answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: null, addPeople: officeMayAdd(actor, office.actorId, kind, scope, null) })
+    }
+    if (kind === 'GROUP') {
+      const group = await client.chatGroup.findUnique({ where: { id: key.id }, select: { createdById: true, deletedAt: true } })
+      if (!group) throw notFound()
+      const ids = unique((await client.chatGroupMember.findMany({ where: { groupId: key.id, endedAt: null }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }], select: { userId: true } })).map((row) => row.userId))
+      return answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: group.createdById, addPeople: officeMayAdd(actor, office.actorId, kind, scope, { createdById: group.createdById, deleted: group.deletedAt !== null }) })
+    }
+    // GENERAL: a customer or brand the reader may view.
+    const party = await client.party.findFirst({ where: { id: key.id, roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, select: { id: true } })
+    if (!party || !can(actor, PARTIES_VIEW, scope)) throw notFound()
+    const portalPeople = (await client.user.findMany({ where: { partyId: key.id, audience: 'PARTNER', status: 'ACTIVE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], select: { id: true } })).map((row) => row.id)
+    const pool = (await factoryPeopleOf(client, key.id)).map((person) => person.userId)
+    const ids = [...pool, ...portalPeople]
+    return answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: null, addPeople: false })
+  })
+}
+
+/** GET /portal/chat/threads/:recordType/:recordId/people (portal): its partner view first, then the people (see the module's head). */
+export async function portalChatPeople(request: FastifyRequest, key: ChatKeyRef): Promise<ChatPeopleAnswer> {
+  const caller = partnerCallerOf(request)
+  if (!isChatRecordType(key.type) || !isUuid(key.id)) throw notFound()
+  const type: ChatRecordType = key.type
+  const reader = partnerReaderOf(request, caller)
+  const partyId = caller.context.partyId
+  const kind = kindOfChat(type)
+  const now = serverClock.now()
+  // In the partner scope: the record through its partner view for this person, and the rows the partner role reads (its party's).
+  const opened = await request.withClient(async (client) => {
+    const view = partnerViewOf(type)
+    const kinds = await kindsOfSession(client, caller)
+    if (!view || !viewFits(view, kinds)) return null
+    const [record] = await view.read(client, [key.id], reader)
+    const scope: ScopedRecord = { companyId: record?.companyId ?? null, partyId }
+    if (!record || !can(caller.actor, THREADS_READ, scope)) return null
+    if (kind === 'ORDER') {
+      const pair = await orderPairOf(client, type, key.id)
+      return { scope, pair, portalIds: await orderPortalPeopleOf(client, pair), group: null }
+    }
+    if (kind === 'GROUP') {
+      const group = await client.chatGroup.findUnique({ where: { id: key.id }, select: { createdById: true, deletedAt: true } })
+      if (!group) return null
+      const portalIds = unique((await client.chatGroupMember.findMany({ where: { groupId: key.id, endedAt: null }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }], select: { userId: true } })).map((row) => row.userId))
+      return { scope, pair: null, portalIds, group }
+    }
+    const portalIds = (await client.user.findMany({ where: { partyId, audience: 'PARTNER', status: 'ACTIVE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], select: { id: true } })).map((row) => row.id)
+    return { scope, pair: null, portalIds, group: null }
+  })
+  if (!opened) throw notFound()
+  const facing: FaceReader = { door: 'PORTAL', userId: caller.context.actorId, partyId, companyName: caller.session.company.name }
+  // In the person's tenant scope, after the partner read: the office's follow rows, the pool, the faces.
+  return reader.inTenant(async (db) => {
+    if (kind === 'ORDER') {
+      const ids = [...(opened.pair ? await officeFollowersOf(db, opened.pair) : []), ...opened.portalIds]
+      return answerOf(kind, ids, await facesOf(db, facing, ids, now), { makerId: null, addPeople: can(caller.actor, PORTAL_ORDER_PEOPLE_MANAGE, opened.scope) })
+    }
+    if (kind === 'GROUP') {
+      const group = opened.group!
+      return answerOf(kind, opened.portalIds, await facesOf(db, facing, opened.portalIds, now), { makerId: group.createdById, addPeople: group.deletedAt === null && can(caller.actor, PORTAL_CHAT_GROUPS_MANAGE, opened.scope) })
+    }
+    const ids = [...(await factoryPeopleOf(db, partyId)).map((person) => person.userId), ...opened.portalIds]
+    return answerOf(kind, ids, await facesOf(db, facing, ids, now), { makerId: null, addPeople: false })
+  })
+}

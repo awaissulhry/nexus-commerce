@@ -271,6 +271,12 @@ export const SUMMARY_READERS: Readonly<Record<string, SummaryReader>> = Object.f
     const row = await client.project.findUnique({ where: { id }, select: { status: true } })
     return row ? facts(row.status) : null
   },
+  // ---- owr-s1-1 (S1 THE CHAT): a chat group — DELETED once deleted (its thread stays), else OPEN; its customer as the parent.
+  ChatGroup: async (client, id) => {
+    const row = await client.chatGroup.findUnique({ where: { id }, select: { deletedAt: true, partyId: true } })
+    return row ? facts(row.deletedAt ? 'DELETED' : 'OPEN', ref('Party', row.partyId)) : null
+  },
+  // ---- end owr-s1-1
 })
 
 /** The record types with a summary reader (every thread type: record-summary.pg.vitest.test.ts holds it). */

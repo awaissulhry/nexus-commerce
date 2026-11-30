@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import type { Checks, CreditAsk, CreditReason, Invoice, Related, Sdi } from '../../_shared/api'
-import type { LiveState, StepUpState } from '../../_shared/hooks'
+import type { StepUpState } from '../../_shared/hooks'
 import type { FinanceAbilities, LineDraft, Phrase } from '../../_shared/model'
 import type { ChargeDraft } from '../daily/model'
 
@@ -66,7 +66,6 @@ export interface InvoiceRecordModel {
   sdi: Part<Sdi> | null
   /** The courtesy PDF in the viewer (Documents), read once from the store. */
   pdf: { status: 'idle' | 'loading' | 'ready' | 'error'; src: Uint8Array | null }
-  live: LiveState
   /** B-TH-268: who reads (the docked thread's width is remembered per person and record type); design cases: none. */
   personId?: string | null
   /** Someone changed the invoice while a dialog holds typed work: "Changed at 10:42 · Reload". */
