@@ -23,8 +23,9 @@ import { migratedDatabase, type MigratedDatabase } from './testing/database'
  *     Beta's), who typed it exactly when the factory did, the portal's PORTAL line rows and the office's carry (inserted,
  *     moved with its line by a split, never changed), the line held by its row (Restrict), the partner role's grants (no
  *     enteredById), the brand wall;
- *   - PortalOrderRequestLine: CATALOGUE · DESCRIBED · MADE_TO_MEASURE shapes, the customer's own price frozen at Send, a
- *     by-person line keeps its people; OD s.1 (schema wave "order start 1/1", …_order_start_guards; addendum R1-R3): every
+ *   - PortalOrderRequestLine: CATALOGUE · DESCRIBED · MADE_TO_MEASURE shapes, the customer's own price (owr-b-8 D6,
+ *     …_owr_wave2_guards: the one column that still changes while SENT, frozen once accepted, refused or withdrawn; was frozen
+ *     at Send), a by-person line keeps its people; OD s.1 (schema wave "order start 1/1", …_order_start_guards; addendum R1-R3): every
  *     cell optional (a catalogue line's colourway, a described line's words, a made-to-measure line's garment type may
  *     wait), made to measure exactly when its sizing says so, its kind changes with its sizing; Send needs nothing (no line,
  *     no pieces: was "Send counts a line's pieces by its kind");
@@ -558,15 +559,34 @@ describe('the portal draft: line kinds, the parts sent later, Send', () => {
     expect(await refusalOf(update(office(), 'PortalOrderRequest', draft, `"laterParts" = ARRAY[]::"PortalDraftPart"[], version = version + 1`))).toMatch(SENT_STYLES_ONLY)
   })
 
-  it("freezes the customer's own price at Send with the rest of the line", async () => {
+  // owr-b-8 D6 (the Owner's yes: "the customer may change her OWN price after Send — that one column"; …_owr_wave2_guards). Was
+  // "freezes the customer's own price at Send with the rest of the line" (a SENT line's own price refused, LINES_DRAFT).
+  it("lets the customer's own price change while the request is SENT — that one column; the rest of the line stays frozen", async () => {
     const draft = await newDraft()
-    const line = draftLine(draft, 1, { brandUnitPrice: '410.000000' })
+    const line = draftLine(draft, 1, { brandUnitPrice: '410.000000', unitPriceShown: '420.000000' })
     expect(await insert(p1(), 'PortalOrderRequestLine', line)).toBe(1)
     expect(await update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = 405, version = version + 1`)).toBe(1)
     expect(await insert(p1(), 'PortalOrderRequestSize', { id: randomUUID(), partyId: P1, lineId: line.id, size: '50', quantity: 3 })).toBe(1)
     expect(await send(draft)).toBe(1)
-    expect(await refusalOf(update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = 400, version = version + 1`))).toMatch(LINES_DRAFT)
-    expect(await admin(`SELECT "brandUnitPrice"::text AS price FROM "PortalOrderRequestLine" WHERE id = $1::uuid`, [line.id])).toEqual([{ price: '405.000000' }])
+    // NEW (D6): her own price changes after Send (and may be cleared), with its version; the shape check still runs.
+    expect(await update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = 400, version = version + 1`)).toBe(1)
+    expect(await refusalOf(update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = -1, version = version + 1`))).toMatch(LINE_WORDS)
+    expect(await refusalOf(update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = 399, version = version + 2`))).toMatch(/its version goes up by one/)
+    // Every other column stays frozen after Send — alone or beside the own price; what is owed never moves.
+    for (const set of [`note = 'more'`, `"unitPriceShown" = 1`, `"brandUnitPrice" = 398, "unitPriceShown" = 1`, `"brandUnitPrice" = 398, seq = 2`, `"colourwayId" = NULL`]) {
+      expect(await refusalOf(update(p1(), 'PortalOrderRequestLine', line.id as string, `${set}, version = version + 1`)), set).toMatch(LINES_DRAFT)
+    }
+    // No line comes or goes after Send; no size row moves.
+    expect(await refusalOf(insert(p1(), 'PortalOrderRequestLine', draftLine(draft, 2, { brandUnitPrice: '10' })))).toMatch(LINES_DRAFT)
+    expect(await refusalOf(remove(p1(), 'PortalOrderRequestLine', line.id as string))).toMatch(LINES_DRAFT)
+    expect(await admin(`SELECT "brandUnitPrice"::text AS price, "unitPriceShown"::text AS shown, note FROM "PortalOrderRequestLine" WHERE id = $1::uuid`, [line.id])).toEqual([
+      { price: '400.000000', shown: '420.000000', note: null },
+    ])
+    expect(await admin(`SELECT size, quantity FROM "PortalOrderRequestSize" WHERE "lineId" = $1::uuid`, [line.id])).toEqual([{ size: '50', quantity: 3 }])
+    // Once the request is withdrawn (accepted or refused the same), her price is frozen too.
+    expect(await update(p1(), 'PortalOrderRequest', draft, `status = 'WITHDRAWN', "withdrawnAt" = now(), version = version + 1`)).toBe(1)
+    expect(await refusalOf(update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = 395, version = version + 1`))).toMatch(LINES_DRAFT)
+    expect(await admin(`SELECT "brandUnitPrice"::text AS price FROM "PortalOrderRequestLine" WHERE id = $1::uuid`, [line.id])).toEqual([{ price: '400.000000' }])
   })
 
   // OD s.1 (…_order_start_guards; addendum R1 "we should not keep any requirements at all"): Send needs nothing — no line, no
