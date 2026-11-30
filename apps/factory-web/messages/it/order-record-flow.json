@@ -488,6 +488,12 @@
       "moved_other": "Spostato {count} volte.",
       "never": "Mai spostato.",
       "none": "Nessuna promessa ancora. Si fissa quando l’ordine è confermato."
+    },
+    "waiting": {
+      "onUs": "In attesa da noi",
+      "onCustomer": "In attesa di {customer}",
+      "still": "Ancora da fare",
+      "production": "Produzione"
     }
   }
 }

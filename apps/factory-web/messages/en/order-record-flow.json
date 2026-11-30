@@ -488,6 +488,12 @@
       "moved_other": "Moved {count} times.",
       "never": "Never moved.",
       "none": "No promise yet. It is set when the order is confirmed."
+    },
+    "waiting": {
+      "onUs": "Waiting on us",
+      "onCustomer": "Waiting on {customer}",
+      "still": "Still to do",
+      "production": "Production"
     }
   }
 }
