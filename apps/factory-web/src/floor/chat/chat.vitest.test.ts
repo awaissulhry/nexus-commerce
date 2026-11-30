@@ -181,6 +181,28 @@ describe('the rest (prototype chat.js:140, :198, :204): the recording strip, the
     expect(html).toContain('<mark>thread</mark>')
     expect(html.indexOf('is on the shelf by the window.')).toBeLessThan(html.indexOf('is almost out.'))
   })
+
+  it('owr-s5-16 (look S5-3b): search in this chat before anything is typed — the bar alone, never "Nothing found"; the heads in capitals', () => {
+    const html = draw({ view: { ...CASES.find, chat: { ...CASES.find.chat!, find: { q: '', kind: 'ALL' as const, from: null }, search: null } } }, 'en')
+    expect(html).toContain('fw-fchat-find')
+    expect(html).not.toContain('Nothing found')
+    expect(html).not.toContain('Found ·')
+    // Something typed and nothing found: it says so.
+    const none = draw({ view: { ...CASES.find, chat: { ...CASES.find.chat!, search: { ...CASES.find.chat!.search!, results: [] } } } }, 'en')
+    expect(none).toContain('Nothing found')
+    // P css v2 :694 `.cd-sech`: "CHATS · 2", "MESSAGES · 2", "FOUND · 2" — the words stay as they are, the capitals are the head's look.
+    const sheet = readFileSync(new URL('./chat.css', import.meta.url), 'utf8')
+    const head = sheet.slice(sheet.indexOf('.fw-fchat-sech {'), sheet.indexOf('}', sheet.indexOf('.fw-fchat-sech {')))
+    expect(head).toContain('text-transform: uppercase;')
+    expect(head).toContain('letter-spacing: 0.06em;')
+    expect(head).toContain('font-weight: 800;')
+  })
+
+  it('owr-s5-16 (look S5-3a; P css v2 :644 `.fl .rbtn .ic` 24): the floor\'s round buttons draw 24 px icons — camera, @, microphone, Send, the strip\'s × and Send', () => {
+    const sheet = readFileSync(new URL('./chat.css', import.meta.url), 'utf8')
+    expect(sheet).toContain('.fw-fchat .fw-rt-composer .fw-rt-cx-send.nds-btn svg,')
+    expect(sheet).toContain('.fw-fchat .fw-rt-voicebar .fw-rt-roundbtn.nds-btn svg {\n  inline-size: 24px;\n  block-size: 24px;\n}')
+  })
 })
 
 describe('walls: no person id, no customer name, no price in what the page reads or draws', () => {
