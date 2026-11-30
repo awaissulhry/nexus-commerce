@@ -337,7 +337,7 @@ describe('every design case draws in both languages with no key left on screen',
 describe('money by grain (A1 §2.6): the cost per minute reaches only the cost grain', () => {
   it('the Owner reads € a minute; the product developer and sales read "Not in your role"; quality reads no costing value', () => {
     const html = (id: string) => render(designScreen.cases.find((item) => item.id === id)!.model, 'en')
-    expect(html('company')).toContain('€0.42 a minute')
+    expect(html('company')).toContain('€ 0.42 a minute')
     for (const id of ['developer', 'sales']) {
       expect(html(id), id).not.toContain('€')
       expect(html(id), id).toContain('Not in your role')
