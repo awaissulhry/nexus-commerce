@@ -17,6 +17,7 @@ import { CardInfo, RestrictDoor } from './FlowParts' // owr-s2-16: the card's �
 import { NAMESPACE as DEPTH } from '../../../depth/model'
 import { factsDoorsOf, incotermOf, languageOf, madeOf, shipToOf } from '../../overview/facts'
 import { deliveryWayOf, orderPiecesOf } from '../../overview/facts' // owr-s2-4 step 2 (O9)
+import { orderMaterialsOf } from '../../lines-table' // owr-s2-16b: the lines' materials (the read's owr-s2-2 field)
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 2
 import { Banner, Disclosure } from '@nexus/ui/components' // owr-s2-4 step 2: More facts; owr-s2-16: a refused floor setting
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
@@ -145,6 +146,7 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
     // and today's working facts under ONE closed "More facts" (the customer's PO, ship-to, priority, season, terms, the office note).
     const restrict = model.flow.restrict
     const mayRestrict = restrict.may && !readOnly && !isFinal(order)
+    const materials = orderMaterialsOf(order) // owr-s2-16b
     return (
       <OverviewCard
         title={t('overview.facts.title')}
@@ -171,10 +173,10 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
             <dt>{f('lm.facts.pieces')}</dt>
             <dd>{String(orderPiecesOf(order))}</dd>
           </div>
-          {/* The line's material is a line option the order read does not carry yet (shared-asks to the S2 server): "—", never a guess. */}
+          {/* owr-s2-16b (prototype rec.js:118 leatherWord): each line's material once ("Kangaroo · Not decided yet"); an older answer: "—". */}
           <div>
             <dt>{f('owr.facts.material')}</dt>
-            <dd>—</dd>
+            <dd>{materials.length > 0 ? materials.map((name) => name ?? f('owr.facts.notDecided')).join(' · ') : '—'}</dd>
           </div>
           <div>
             <dt>{f('owr.facts.delivery')}</dt>

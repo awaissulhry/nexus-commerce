@@ -23,7 +23,7 @@ import '../orders.css'
  *              draws the ONE lines table here
  *   Money, Shipments   ONE quiet line before the factory confirms ("Money starts when the factory confirms the order.")
  *   Files      the order's files by kind (a mockup, a size file, another file), names only
- * Never an office series (no number before Confirm), never a worker, never a price without the grain.
+ * Never an office series (no RQ-; owr-s2-22: a Sent order says its own "Your order 7" in the band), never a worker, never a price without the grain.
  */
 
 export interface RequestOrderViewModel {

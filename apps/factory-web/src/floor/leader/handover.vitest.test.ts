@@ -43,7 +43,11 @@ describe('the handover window (F3)', () => {
     const order = ['What must the next shift know?', 'Problems', 'Half done', 'Machines', 'Material', 'Quality', 'Other', 'Voice', 'A few words', 'Save the note'].map((word) => html.indexOf(word))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
-    expect(html.split('fw-hand-tile').length - 1).toBe(6)
+    // owr-s5-18: count the tile CLASS, not the text "fw-hand-tile" (the group's own class `fw-hand-tiles` holds it too: 7 hits, 6 tiles).
+    // P/fplus.js:165 fhand: six buttons in ONE group (`.acts2 c2`), no other tile.
+    const tiles = [...html.matchAll(/<(\w+)[^>]*\bclass="([^"]*)"/g)].filter((tag) => tag[2]!.split(/\s+/).includes('fw-hand-tile'))
+    expect(tiles.map((tag) => tag[1])).toEqual(['button', 'button', 'button', 'button', 'button', 'button'])
+    expect(html.split('class="fw-hand-tiles"').length - 1).toBe(1)
     expect(HAND_TOPICS).toEqual(['PROBLEMS', 'HALF_DONE_BUNDLES', 'MACHINES', 'MATERIAL', 'QUALITY', 'OTHER'])
     expect(HAND_ICON).toEqual({ PROBLEMS: 'alert', HALF_DONE_BUNDLES: 'hourglass', MACHINES: 'sliders', MATERIAL: 'layers', QUALITY: 'shield', OTHER: 'more' })
   })

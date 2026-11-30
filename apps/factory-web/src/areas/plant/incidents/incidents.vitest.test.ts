@@ -246,7 +246,7 @@ describe('incidents: the words', () => {
     const files = readdirSync(folder, { recursive: true, withFileTypes: false }) as string[]
     const source = files.filter((file) => /\.tsx?$/.test(file) && !file.includes('.vitest.') && !file.includes('fixtures')).map((file) => readFileSync(join(folder, file), 'utf8')).join('\n')
     const literal = [...source.matchAll(/\bt\('([a-zA-Z0-9_.]+)'/g)].map((match) => match[1]!)
-    const named = [...source.matchAll(/'((?:held|refusal|problem|notice|time|madeInto)\.[a-zA-Z0-9_.]+)'/g)].map((match) => match[1]!)
+    const named = [...source.matchAll(/(?<!plant\()'((?:held|refusal|problem|notice|time|madeInto)\.[a-zA-Z0-9_.]+)'/g)].map((match) => match[1]!) // owr-b-19: a key read through `plant(` lives in the plant words (their own test)
     for (const locale of LOCALES) {
       const has = (key: string) => key in words[locale] || `${key}_one` in words[locale]
       expect([...new Set([...literal, ...named])].filter((key) => !has(key)), locale).toEqual([])

@@ -1,10 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, type ReactNode, type RefObject } from 'react'
-import Link from 'next/link'
-import { AlertTriangle, FileX, Lock, ShieldOff, Wrench } from 'lucide-react'
-import { Banner, Card, EmptyState } from '@nexus/ui/components'
-import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { useMemo, type ReactNode } from 'react'
+import { AlertTriangle, Lock, ShieldOff, Wrench } from 'lucide-react'
+import { Banner, EmptyState } from '@nexus/ui/components'
+import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, StepUpModal } from '../../../lib/i18n/ds-parts'
 import { listKeys, type ListKey } from '../../../list-frame/model'
 import { formatNumber, formatTime } from '../../../lib/i18n/format'
@@ -14,10 +13,11 @@ import { iconOf } from '../../../lib/plant/symptom-icons'
 import type { JobStatus, MachineStatus, Priority, RequestStatus, Symptom } from './api'
 import { JOB_TONE, labelOf, MACHINE_TONE, PRIORITY_TONE, REQUEST_TONE, TIME_ZONE, type Words } from './model'
 import './plant.css'
+import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-6a: the record band's chips (owr-b-16)
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
-// owr-b-6c (plan § 3 D12): the shared record frame (its design band, its doors).
-import { RecordFrame as SharedRecordFrame, useRecordFrame, type RecordFrameState } from '../../_shared/record-frame/RecordFrame'
+// owr-b-19 (19.1): the pattern-M look of a Plant record before the read (the shared RecordWaiting).
+import type { WaitingLook } from '../../_shared/record-frame/pattern-m'
 
 /**
  * View parts every Plant maintenance page shares (B-W2a-53): the catalogue wrapper (`plant`, the list frame's `lists`,
@@ -45,17 +45,24 @@ export const say = (t: Translate, words: Words | null | undefined): string | nul
 
 // ---- pills -------------------------------------------------------------------------------------------------------------------
 
-export function MachinePill({ status, locked = false }: { status: MachineStatus; locked?: boolean }) {
+// owr-b-6a (plan § 3 D12): in a record band, the design's flag look (the shared chipClassOf, owr-b-16) — `flag`: the machine band's ONE
+// status; `chip` (band rule R3): the job band's chip, a DS Tag of the same tone and words beside the job's ONE pill. Off by default.
+export function MachinePill({ status, locked = false, flag = false, chip = false }: { status: MachineStatus; locked?: boolean; flag?: boolean; chip?: boolean }) {
   const t = useWords()
-  return (
-    <Pill tone={MACHINE_TONE[status]} dot>
-      {locked ? (
-        <>
-          <Lock size={11} aria-hidden /> {t('machineStatus.LOCKED')}
-        </>
-      ) : (
-        t(`machineStatus.${status}`)
-      )}
+  const words = locked ? (
+    <>
+      <Lock size={11} aria-hidden /> {t('machineStatus.LOCKED')}
+    </>
+  ) : (
+    t(`machineStatus.${status}`)
+  )
+  return chip ? (
+    <Tag tone={MACHINE_TONE[status]} className={chipClassOf(MACHINE_TONE[status])}>
+      {words}
+    </Tag>
+  ) : (
+    <Pill tone={MACHINE_TONE[status]} dot className={flag ? chipClassOf(MACHINE_TONE[status]) : undefined}>
+      {words}
     </Pill>
   )
 }
@@ -65,15 +72,21 @@ export function RequestPill({ status }: { status: RequestStatus }) {
   return <Pill tone={REQUEST_TONE[status]}>{t(`requestStatus.${status}`)}</Pill>
 }
 
-export function JobPill({ status }: { status: JobStatus }) {
-  const t = useWords()
-  return <Pill tone={JOB_TONE[status]}>{t(`jobStatus.${status}`)}</Pill>
-}
-
-export function PriorityTag({ priority }: { priority: Priority }) {
+// owr-b-6a (plan § 3 D12): `flag` — in the job's record band, the design's flag look (the shared chipClassOf, owr-b-16). Off by default.
+export function JobPill({ status, flag = false }: { status: JobStatus; flag?: boolean }) {
   const t = useWords()
   return (
-    <Tag tone={PRIORITY_TONE[priority]} title={t(`priorityHint.${priority}`)}>
+    <Pill tone={JOB_TONE[status]} className={flag ? chipClassOf(JOB_TONE[status]) : undefined}>
+      {t(`jobStatus.${status}`)}
+    </Pill>
+  )
+}
+
+// owr-b-6a: `flag` — the job band's chip in the design's flag look. Off by default.
+export function PriorityTag({ priority, flag = false }: { priority: Priority; flag?: boolean }) {
+  const t = useWords()
+  return (
+    <Tag tone={PRIORITY_TONE[priority]} title={t(`priorityHint.${priority}`)} className={flag ? chipClassOf(PRIORITY_TONE[priority]) : undefined}>
       {t(`priority.${priority}`)}
     </Tag>
   )
@@ -167,64 +180,9 @@ export function NoticeBanner({ notice, onDismiss }: { notice: Notice | null; onD
 export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'forbidden' } | { status: 'error'; problem: string }
 
 // ---- owr-b-6c (plan § 3 D12, pattern M): the incident moved onto the shared record frame; the area's own band (the DS dense header in the
-// page body) is gone. What a Plant record page shares with the frame: its states before the read, and the frame's doors.
-
-/**
- * A Plant record's states before it is read (loading, failed, not found, no right): the design band of the shared record frame (‹ back,
- * the record's kind or a Skeleton — the band never jumps once it is read), then today's state card with the same words.
- */
-export function PlantWaiting({ backHref, backLabel, loaded, noun, recordType, permission = 'plant.view', onRetry }: { backHref: string; backLabel: string; loaded: Loaded<unknown>; noun: string; recordType: string; permission?: string; onRetry?: () => void }) {
-  const t = useWords()
-  return (
-    <SharedRecordFrame recordType={recordType} personId={null} thread={null} threadLabel={noun} band={{ back: <Link href={backHref}>{backLabel}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : noun, moreLabel: t('record.more'), design: true }}>
-      <div className="fw-pl">
-        {loaded.status === 'loading' ? (
-          <Card padded aria-busy="true">
-            <p className="fw-pl-hint" role="status">
-              <Spinner size={14} /> {t('record.loading')}
-            </p>
-            <div className="fw-pl-stack tight">
-              {Array.from({ length: 6 }, (_, index) => (
-                <Skeleton key={index} height={22} />
-              ))}
-            </div>
-          </Card>
-        ) : (
-          <Card padded>
-            <EmptyState
-              icon={loaded.status === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
-              title={t(loaded.status === 'error' ? 'record.failed' : loaded.status === 'forbidden' ? 'problem.forbidden' : 'record.notFound')}
-              description={loaded.status === 'error' ? t(loaded.problem) : loaded.status === 'forbidden' ? t('problem.noPermission', { right: rightRef(permission) }) : t('record.notFoundBody')}
-              action={
-                loaded.status === 'error' ? (
-                  <Button size="sm" onClick={onRetry}>
-                    {t('common.retry')}
-                  </Button>
-                ) : (
-                  <Button size="sm" asChild>
-                    <Link href={backHref}>{backLabel}</Link>
-                  </Button>
-                )
-              }
-            />
-          </Card>
-        )}
-      </div>
-    </SharedRecordFrame>
-  )
-}
-
-/**
- * The shared frame's doors for a page key or a ⋯ line built outside the frame (the record's `?` opens the frame's Keyboard window):
- * a child of the frame keeps `useRecordFrame()` in the page's ref (the work order's pattern, WorkOrderRecordView FrameDoors).
- */
-export function FrameDoors({ into }: { into: RefObject<RecordFrameState | null> }): null {
-  const frame = useRecordFrame()
-  useEffect(() => {
-    into.current = frame
-  })
-  return null
-}
+// page body) is gone. owr-b-19 (19.1): its states before the read are the ONE pattern-M part (`RecordWaiting`,
+// areas/_shared/record-frame/pattern-m.tsx) in Plant's words and classes, and its doors the ONE `FrameDoors` there.
+export const PLANT_WAITING: WaitingLook = { ns: 'plant', keys: 'loaded', wrap: 'fw-pl', hint: 'fw-pl-hint', stack: 'fw-pl-stack tight' }
 // ---- end owr-b-6c
 
 /** `?` and the footer's "All shortcuts": every key of the screen (its own first, then the list frame's). */

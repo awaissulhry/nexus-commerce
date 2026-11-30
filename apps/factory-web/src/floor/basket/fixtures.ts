@@ -57,6 +57,8 @@ export function basketRead(extra: Partial<BasketRead> = {}): BasketRead {
     changedDesign: null,
     flags: { first: false, late: null, problem: null, ask: null, answer: null },
     restricted: null,
+    // owr-s5-15: the locked basket's one-tap ask (only on a RESTRICTED basket).
+    access: null,
     quality: null,
     next: { operationId: 'op-5', department: QUALITY },
     notes: [],

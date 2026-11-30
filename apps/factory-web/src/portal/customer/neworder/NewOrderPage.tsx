@@ -147,6 +147,8 @@ interface SentInfo {
   net: string | null
   currency: string
   seesPrices: boolean
+  /** owr-s2-22 (prototype composeSent `portalNo(o)`): the sent order's own number in the reader's words ("Your order 7"); null: none read. */
+  yourNumber: string | null
 }
 type PickerState = Omit<PickerModel, 'onDraft' | 'prefix' | 'writeHeld'>
 // od-w1.2 (R1): a row's Pieces window (what is typed until Save) and its Options window ("Add an option" as typed); a person's window.
@@ -974,6 +976,7 @@ function NewOrderContainer() {
         net: answer.request.summary.net ?? null,
         currency: answer.request.currency,
         seesPrices: answer.seesPrices,
+        yourNumber: answer.request.yourNumber?.words[locale] ?? null, // owr-s2-22: given by the database at this Send
       })
       frame.refreshTasks()
     } catch (error) {
@@ -1415,7 +1418,7 @@ function NewOrderContainer() {
     deleteAsk: discard !== null,
     writeHeld: heldWords,
     banner,
-    sent: sent ? { subject: sent.subject, lines: sent.lines, pieces: words.pieces(sent.pieces), pieceCount: sent.pieces, files: sent.files, wanted: sent.wanted ? words.day(sent.wanted) : null, openHref: `${frame.prefix}/orders/requests/${encodeURIComponent(sent.requestId)}` } : null,
+    sent: sent ? { subject: sent.subject, lines: sent.lines, pieces: words.pieces(sent.pieces), pieceCount: sent.pieces, files: sent.files, wanted: sent.wanted ? words.day(sent.wanted) : null, openHref: `${frame.prefix}/orders/requests/${encodeURIComponent(sent.requestId)}`, yourNumber: sent.yourNumber /* owr-s2-22 */ } : null,
     end,
   }
 

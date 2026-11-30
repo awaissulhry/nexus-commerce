@@ -1,0 +1,161 @@
+import { readFileSync } from 'node:fs'
+import { createElement, type ReactNode } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import type { MenuItemDef } from '@nexus/ui/components'
+import { render, textOf } from '../../lib/record-thread/parts/testing'
+import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
+import { BandSlotContext } from '../../shell/office/band-slot'
+import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
+import { bandOf, bandRule, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing'
+import { designScreen } from './payables/record/fixtures'
+import type { SupplierInvoiceModel } from './payables/record/record-model'
+import { SupplierInvoiceView } from './payables/record/view/SupplierInvoiceView'
+
+/**
+ * owr-b-6a (BASE; plan § 3 D12 "one band rule for every record", brief owr-b-6 § 1 R1–R11, § 3 row 6) — the SUPPLIER INVOICE's design
+ * band (the design never drew it; it follows the band rule of prototype ui.js:164-168, as the invoice sample owr-b-5a / owr-b-12):
+ * ‹ Supplier invoices · the number · its supplier (plain words) · ONE pill · the chips (match · source · credit note · type · dates ·
+ * company · credit of) · ONE main (Approve │ Mark paid │ else As received) · ONE ⋯ (As received while a step leads, the moves, the PDF,
+ * Copy number, the shell's Print INSIDE it, the Keyboard line). No Chat (the page names its record), no picture, no Live word.
+ */
+
+const seen = vi.hoisted(() => ({ frames: [] as RecordFrameProps[] }))
+vi.mock('../_shared/record-frame/RecordFrame', async (original) => {
+  const actual = await original<typeof import('../_shared/record-frame/RecordFrame')>()
+  return {
+    ...actual,
+    RecordFrame: (props: RecordFrameProps) => {
+      seen.frames.push(props)
+      return createElement(actual.RecordFrame, props)
+    },
+  }
+})
+// The DS Menu draws its lines only when opened in the browser; here a ⋯ draws them in place after its trigger, so the band's lines read.
+vi.mock('@nexus/ui/components', async (original) => {
+  const actual = await original<typeof import('@nexus/ui/components')>()
+  const Menu = ({ label, items, triggerProps }: { label: ReactNode; items: readonly MenuItemDef[]; triggerProps?: Record<string, unknown> }) =>
+    createElement(
+      'span',
+      { className: 'menu-stand-in' },
+      createElement('button', { type: 'button', 'aria-haspopup': 'menu', ...(triggerProps ?? {}) }, label),
+      createElement('ul', null, items.filter((item) => !item.separator).map((item) => createElement('li', { key: item.id, 'data-line': item.id, ...(item.disabled ? { 'data-held': 'true' } : {}) }, item.label))),
+    )
+  return { ...actual, Menu }
+})
+
+const recordOf = (id: string): SupplierInvoiceModel => (designScreen.cases.find((item) => item.id === id)!.model as unknown as { record: SupplierInvoiceModel }).record
+const invoiceOf = (id: string) => {
+  const loaded = recordOf(id).invoice
+  return loaded.status === 'ready' ? loaded.value : null
+}
+/** The bare page (as the office draws it: the shell's Print in its band slot), with a stand-in thread where the case has one. */
+function page(id: string, options: { print?: boolean; panel?: boolean; thread?: boolean } = {}): { html: string; frame: RecordFrameProps; band: RecordBand } {
+  seen.frames.length = 0
+  const thread = options.thread === false || !invoiceOf(id) ? undefined : createElement('div', { className: 'stand-in-thread' }, 'messages')
+  let node: ReactNode = createElement(SupplierInvoiceView, { model: recordOf(id), thread })
+  if (options.print !== false) node = createElement(BandSlotContext.Provider, { value: PRINT }, node)
+  if (options.panel) node = createElement(ChatPanelContext.Provider, { value: PANEL }, node)
+  const html = render(node)
+  const frame = seen.frames.at(-1)!
+  return { html, frame, band: frame.band }
+}
+
+describe('owr-b-6a — the supplier invoice: the design band, its parts in order', () => {
+  it('‹ Supplier invoices · the number · its supplier · ONE pill · the chips · ONE main · then ONE ⋯ after it; never the old header', () => {
+    const { html } = page('approval-ready')
+    const value = invoiceOf('approval-ready')!
+    const band = bandOf(html)
+    const rule = bandRule(html)
+    expect(rule).toMatchObject({ design: true, oldHeader: false, pills: 1, mains: 1, menus: 1, menuAfterMain: true, live: false })
+    expect(inOrder(textOf(band), ['Supplier invoices', value.number, value.supplier.name, value.company.name])).toBe(true)
+    // The supplier is the band's words (`ref`), no longer a second time after the number.
+    expect(band).not.toContain('fw-fin-title-sub')
+    expect(textOf(/class="fw-rcf-dref">([^<]*)</.exec(band)?.[1] ?? '').trim()).toBe(value.supplier.name)
+  })
+
+  it('the band object: design on the ready band; no Chat of its own, no picture, no People; the A key byte-equal (payables pin)', () => {
+    const { band } = page('approval-ready')
+    expect(band.design).toBe(true)
+    expect(band.chatInBand).toBeUndefined()
+    expect(band.picture).toBeUndefined()
+    expect(band.people).toBeUndefined()
+    expect(band.noMore).toBeUndefined()
+    expect(band.doorsOnPage).toBeUndefined()
+    const view = readFileSync(new URL('./payables/record/view/SupplierInvoiceView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("keys: [{ keys: ['A'], label: t('keys.approve') }]")
+  })
+
+  it('the states before the read (loading, failed, not found, no right) draw the design band too: no jump once it is read', () => {
+    for (const id of ['loading', 'error', 'not-found', 'no-permission']) {
+      const { html, band } = page(id)
+      expect(band.design, id).toBe(true)
+      expect(bandOf(html), id).toContain('class="fw-rcf-dband')
+      expect(html, id).not.toContain('fw-rcf-hdr')
+    }
+  })
+
+  it('the chips: the match, the source, the dates, the company — after the ONE pill, each DS chip the design\'s flag (chipClassOf: fw-band-chip is-<tone>)', () => {
+    const { html } = page('approval-ready')
+    const chips = chipsOf(bandOf(html))
+    expect(chips.match(/class="nds-pill /g)).toHaveLength(1)
+    expect(unflaggedOf(chips)).toEqual([]) // the status and every chip: `fw-band-chip is-<tone>` (owr-b-16's band-chip.ts)
+    expect(chips).toMatch(/class="nds-pill [^"]*fw-band-chip is-(?:emerald|red|blue|yellow|slate)/)
+    expect(chips.indexOf('class="nds-pill ')).toBeLessThan(chips.indexOf('class="nds-tag '))
+    expect(chips).not.toContain('<button') // no button inside a chip
+  })
+
+  it('no Live word in the band (W12): the page\'s own live word is gone, and the model no longer carries it', () => {
+    const band = bandOf(page('approval-ready').html)
+    expect(band).not.toContain('fw-fin-status')
+    for (const word of ['Live', 'Connecting…', 'Offline — reading again when back']) expect(textOf(band), word).not.toContain(word)
+    expect(readFileSync(new URL('./payables/record/record-model.ts', import.meta.url), 'utf8')).not.toMatch(/^\s+readonly live: /m)
+    expect(readFileSync(new URL('./payables/record/SupplierInvoiceRecord.tsx', import.meta.url), 'utf8')).not.toContain('const live = useLive(')
+  })
+})
+
+describe('owr-b-6a — the supplier invoice: ONE main, As received moved, Print inside the ⋯', () => {
+  it('RECEIVED: Approve is the main; As received is the TOP line of the ⋯ (R6); Print then Keyboard last', () => {
+    expect(invoiceOf('approval-ready')!.status).toBe('RECEIVED')
+    const band = bandOf(page('approval-ready').html)
+    expect(mainOf(band)).toMatch(/^Approve/)
+    const lines = linesOf(band)
+    expect(lines[0]).toBe('asReceived')
+    expect(lines.slice(-2)).toEqual(['print', 'keys'])
+    expect(inOrder(lines.join(' '), ['asReceived', 'dispute', 'copy', 'print', 'keys'])).toBe(true)
+  })
+
+  it('APPROVED: Mark paid is the main, As received the top line', () => {
+    expect(invoiceOf('approval-approved')!.status).toBe('APPROVED')
+    const band = bandOf(page('approval-approved').html)
+    expect(mainOf(band)).toMatch(/^Mark paid/)
+    expect(linesOf(band)[0]).toBe('asReceived')
+  })
+
+  it('no step due (paid): As received stays the ONE main (R7, a lone button) and is no ⋯ line', () => {
+    const value = invoiceOf('payment-paid')!
+    expect(['RECEIVED', 'APPROVED']).not.toContain(value.status)
+    const band = bandOf(page('payment-paid').html)
+    expect(mainOf(band)).toMatch(/As received/)
+    expect(linesOf(band)).not.toContain('asReceived')
+    expect(band.match(/class="fw-rcf-primary"/g)).toHaveLength(1)
+  })
+
+  it('the shell\'s Print is a line INSIDE the ⋯, never a button in the band', () => {
+    const band = bandOf(page('approval-ready').html)
+    expect(band).not.toContain('fw-band-print')
+    expect(linesOf(band)).toContain('print')
+  })
+})
+
+describe('owr-b-6a — the supplier invoice names its record: with the office chat panel, no Chat in its band', () => {
+  it('a page with a thread passes record = SupplierInvoice + its id; without a thread none', () => {
+    expect(page('thread-docked').frame.record).toEqual({ type: 'SupplierInvoice', id: invoiceOf('thread-docked')!.id })
+    expect(page('thread-none', { thread: false }).frame.record).toBeUndefined()
+  })
+
+  it('with the chat panel the band draws no Chat (no dock door, no panel door)', () => {
+    const band = bandOf(page('thread-docked', { panel: true }).html)
+    expect(band).not.toContain('aria-keyshortcuts="Meta+J Control+J"')
+    expect(textOf(band)).not.toMatch(/\bChat\b|\bThread\b/)
+  })
+})

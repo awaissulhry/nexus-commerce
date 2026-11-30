@@ -307,3 +307,10 @@ export function pinRefusalKey(error: unknown): string {
   return 'notice.pin.failed'
 }
 // ---- end B-TH-286
+
+// ---- owr-s1-13 (look r8): the box a visit starts with, before anybody touched it --------------------------------------------------
+/** The box as every visit starts it and nobody has touched yet: an Office note, no words, files, reply, About or amount. */
+export function untouchedStart(work: Pick<Work, 'draft' | 'files'>): boolean {
+  const { draft } = work
+  return draft.mode === 'note' && draft.body === '' && !draft.forFloor && !draft.link && !draft.about && draft.amount === undefined && work.files.length === 0
+}

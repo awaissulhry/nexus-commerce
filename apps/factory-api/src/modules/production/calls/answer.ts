@@ -3,10 +3,13 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
 import { CALL_REFUSALS, sentAtOf, stepRefusal, type CallStatus, type CallStep, type OutcomeType } from '@nexus/factory-domain/production/calls/rules'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { assertMayCall, assertVersion, bodyIssue, contextOf, officeOf, refuse, type CallContext } from './access'
 import { stepInCommand } from './station'
 import { callRecord, lockCall, readCall, scopeOfCall, type CallRow, type Reader } from './store'
+// owr-s5-15: Answered on the locked basket's ask gives the basket to the one who asked — Give to…'s own preparation and command body.
+import { ACCESS_REFUSALS, isAccessAskCode } from '@nexus/factory-domain/production/baskets/signals'
+import { assignInCommand, prepareAssign, type PreparedAssign } from '../dispatch/assignments'
 
 /**
  * Answering help calls (B-W2b-35; MES-145 "Responder taps 'on my way' then 'resolved'; time to acknowledge and time to
@@ -23,6 +26,15 @@ import { callRecord, lockCall, readCall, scopeOfCall, type CallRow, type Reader 
  *
  * Who answered is the actor (an office user or the floor worker signed in): a call's step, never a figure about them.
  * Anyone with the permission at the site answers; the type's team is who is told (notices.ts), not who may answer.
+ *
+ * owr-s5-15 (design P/core.js:659 faskDone: `if (a.kind === 'access') gb.worker = a.by`; P/fsteps.js:138 Answered only): SOLVED on the
+ * locked basket's ask (ASK_ACCESS) GIVES the basket to the one who asked, in the answer's ONE command — the call solved and the
+ * assignment written together, or neither (a refused give leaves the ask open, in words). The give is Give to…'s own: prepareAssign
+ * before the command (the basket's step; the ANSWERER's production.dispatch.manage at the site and every customer: knownSite) and
+ * assignInCommand in it (a person decides, the site names workers, THE person check, the assignment, its audit row
+ * production.assignOperator and dispatch.assignment_changed: logged exactly as Give to… is). The asker is the call's worker (the ask is
+ * raised only where the site names workers); nobody answers their own ask; a basket given to the asker already is not given twice.
+ * The ask alone gives nothing: only this answer opens a restricted basket.
  */
 
 async function knownCall(caller: CommandCaller, context: CallContext, callId: string): Promise<CallRow> {
@@ -43,12 +55,34 @@ export interface AnswerBody {
   readonly reason?: string | undefined
 }
 
+/** owr-s5-15: the give an answer of the locked basket's ask makes — to whom, which basket, Give to…'s checks done. */
+interface AccessGive {
+  readonly askerId: string
+  readonly bundleId: string
+  readonly prepared: PreparedAssign
+}
+
+/** owr-s5-15: the locked basket's ask, answered — its asker named, not the answerer, its basket; then Give to…'s checks (the answerer's). */
+export async function accessGiveOf(caller: CommandCaller, context: CallContext, call: Pick<CallRow, 'workerId' | 'bundleId'>): Promise<AccessGive> {
+  if (!call.workerId) refuse(ACCESS_REFUSALS.NO_NAME)
+  if (call.workerId === context.actorId) refuse(ACCESS_REFUSALS.OWN_ASK)
+  if (!call.bundleId) refuse(ACCESS_REFUSALS.NO_BASKET)
+  const askerId = call.workerId!
+  const bundleId = call.bundleId!
+  return { askerId, bundleId, prepared: await prepareAssign(caller, { workerId: askerId, bundleIds: [bundleId] }) }
+}
+
+/** owr-s5-15: the basket is given to the asker already (by the team leader's Give to…, or an earlier answer): nothing to give again. */
+const givenAlready = async (tx: CommandTx, give: AccessGive): Promise<boolean> => (await tx.dispatchAssignment.findFirst({ where: { workerId: give.askerId, bundleIds: { has: give.bundleId } }, select: { id: true } })) !== null
+
 /** A responder's step (seen, on the way, solved, cancelled) in ONE command. */
 export async function answerCall(caller: CommandCaller, callId: string, step: CallStep, body: AnswerBody, idempotencyKey?: string) {
   const context = contextOf(caller)
   const known = await knownCall(caller, context, callId)
   const early = stepRefusal({ status: known.status as CallStatus, sentAt: known.sentAt, seenAt: known.seenAt, onTheWayAt: known.onTheWayAt }, step)
   if (early) refuse(early)
+  // owr-s5-15: Answered on the locked basket's ask gives it to the one who asked (see the file's head); checked before the command.
+  const give = step === 'SOLVED' && isAccessAskCode(known.type.code) ? await accessGiveOf(caller, context, known) : null
   // A queued answer from a tablet keeps the tablet's time when believable; the office answers now.
   const occurredAt = context.audience === 'floor' && body.occurredAt ? parseInstant(body.occurredAt) : null
   const { result, replayed } = await command(caller, { name: NAMES[step], idempotencyKey, input: { callId, step, ...body }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
@@ -61,6 +95,8 @@ export async function answerCall(caller: CommandCaller, callId: string, step: Ca
       resolutionNote: body.resolutionNote,
       reason: body.reason,
     })
+    // owr-s5-15: the give in the same command (a refusal rolls the answer back: the ask stays open).
+    if (give && !(await givenAlready(tools.tx, give))) await assignInCommand(tools, give.prepared)
     return { call: await callRecord(tools.tx, after, context, tools.now) }
   })
   return { ...result, replayed }

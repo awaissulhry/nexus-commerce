@@ -7,6 +7,7 @@ import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // 
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { orderRecordsOf, peopleOf, readLogPage, requestRecordsOf, type LogRecords, type Reader } from '../orders/log'
 import { readRequest } from '../portal-ordering/store'
+import { requestYourNumber } from '../portal-ordering/your-number' // owr-s2-22: a sent request's own number (the ONE rule)
 import { partnerOrder, portalReader } from './access'
 
 /**
@@ -44,6 +45,7 @@ const pictureIdsOf = (rows: readonly { readonly action: string; readonly before:
  * a request and a shipment by the OFFICE's series (SO- / RQ- / SH-), which the portal never reads. Here: the order by the customer's own
  * number ("#12", customerRefOf; else no label), a request by the order it became ("#12"; else no label: "Your order" until Confirm, D7),
  * a shipment by no label (the subject's kind says "Shipment"). Lines ("Line 3") and file names keep theirs.
+ * owr-s2-22: a sent request by its own number ("#7", the ONE rule `requestYourNumber`: the order's once it is one; none on a draft).
  */
 async function customerLabelsOf(db: Reader, records: LogRecords): Promise<Map<string, string>> {
   const labels = new Map(records.labels)
@@ -55,9 +57,9 @@ async function customerLabelsOf(db: Reader, records: LogRecords): Promise<Map<st
     const own = customerRefOf('ORDER', order.customerSeq)
     if (own) labels.set(order.id, own)
   }
-  const requests = requestIds.length > 0 ? await db.portalOrderRequest.findMany({ where: { id: { in: [...requestIds] } }, select: { id: true, salesOrder: { select: { customerSeq: true } } } }) : []
+  const requests = requestIds.length > 0 ? await db.portalOrderRequest.findMany({ where: { id: { in: [...requestIds] } }, select: { id: true, status: true, customerSeq: true, salesOrder: { select: { customerSeq: true } } } }) : []
   for (const request of requests) {
-    const own = customerRefOf('ORDER', request.salesOrder?.customerSeq ?? null)
+    const own = customerRefOf('ORDER', requestYourNumber(request, request.salesOrder?.customerSeq ?? null)?.seq) // owr-s2-22
     if (own) labels.set(request.id, own)
   }
   return labels

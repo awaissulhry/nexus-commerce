@@ -203,3 +203,13 @@ describe('SCR-006-groups gallery · the design’s facts', () => {
     expect(textOf(html)).not.toContain('Otto')
   })
 })
+
+// ---- owr-s1-13 (look r15; prototype v2.css:503 `.cd-new .inp{min-height:34px}`): the typed name sits in the middle of its field ------
+describe('owr-s1-13: the group name field is 34 high as a box, so the typed name sits in its middle', () => {
+  it('the DS small field itself is 34 high (not the input inside its 28 px box, which put the words on the bottom edge)', () => {
+    const css = readFileSync(new URL('./groups.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-cpg-form .fw-cpg-row > .nds-field { block-size: auto; min-block-size: 34px; }')
+    expect(css).toContain('.fw-cpg-form .fw-cpg-row > .nds-field > input { block-size: auto; }')
+    expect(css).not.toContain('.fw-cpg-row input { min-block-size: 34px; }')
+  })
+})

@@ -1392,7 +1392,6 @@
       "value": "Valore"
     },
     "reverse": {
-      "button": "Storna…",
       "menu": "Storna il ricevimento…",
       "title": "Storna il ricevimento {number}",
       "confirm": "Storna il ricevimento",

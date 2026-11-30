@@ -10,11 +10,11 @@ import { Button, Checkbox, Input, SegmentedControl, Select, Skeleton, Tag } from
 import { Textarea, useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../../lib/i18n/provider'
-import { NoticeBanner } from '../../../../../quality/_shared/parts'
+import { NoticeBanner, QUALITY_WAITING } from '../../../../../quality/_shared/parts'
 // owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
 import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../../_shared/record-frame/band-chip'
-import { RecordWaiting } from '../../../../../quality/_shared/record-band'
+import { RecordWaiting } from '../../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import type { Notice, Read } from '../../../../../quality/_shared/model'
 import type { PickerReason } from '../../../../../_shared/reasons/api'
 import { RegisterMessages } from '../../../view/parts'
@@ -109,8 +109,8 @@ function RecallBuilder({ model, actions }: { model: RecallPageModel; actions?: R
   // owr-b-6b (D12, R1): before the recall is read — failed or missing, loading — the same design band (the way back to the register,
   // the state's title) and today's state card in the body, with the same words.
   const register = { href: `${model.prefix}/compliance/register`, label: d('builder.backRegister') }
-  if (read.problem && !read.value) return <RecordWaiting recordType="RecallAction" back={register} problem={read.problem} onRetry={() => actions?.onRetry?.()} />
-  if (!read.value) return <RecordWaiting recordType="RecallAction" back={register} />
+  if (read.problem && !read.value) return <RecordWaiting look={QUALITY_WAITING} recordType="RecallAction" back={register} problem={read.problem} onRetry={() => actions?.onRetry?.()} />
+  if (!read.value) return <RecordWaiting look={QUALITY_WAITING} recordType="RecallAction" back={register} />
   const recall = read.value
   const held = (action: RecallAction) => {
     const key = recallHeld(action, recall, model.can)

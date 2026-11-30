@@ -11,7 +11,8 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey } from '../../../library/model'
-import { FrameDoors, LibraryMessages, NoticeBanner, RecordTabs, RecordWaiting, SaveWords } from '../../../library/parts'
+import { LIBRARY_WAITING, LibraryMessages, NoticeBanner, SaveWords } from '../../../library/parts'
+import { FrameDoors, RecordTabs, RecordWaiting } from '../../../../_shared/record-frame/pattern-m'
 import type { MaterialView } from '../../api'
 import { crViText, STATUS_TONE, tabsFor, type MaterialTab } from '../../model'
 import type { MaterialRecordActions, MaterialRecordViewModel } from '../record-model'
@@ -50,7 +51,7 @@ function Record({ model, actions }: { model: MaterialRecordViewModel; actions?: 
   const back = { href: `${model.prefix}/products/materials`, label: t('material.back') }
   const loaded = model.material
   if (loaded.status === 'ready') return <Ready material={loaded.value} model={model} actions={actions} />
-  return <RecordWaiting recordType="Item" back={back} state={loaded.status} problem={loaded.status === 'error' ? loaded.problem : null} onRetry={() => actions?.onRetry?.()} />
+  return <RecordWaiting look={LIBRARY_WAITING} recordType="Item" back={back} state={loaded.status} problem={loaded.status === 'error' ? loaded.problem : null} onRetry={() => actions?.onRetry?.()} />
 }
 
 function Ready({ material, model, actions }: { material: MaterialView; model: MaterialRecordViewModel; actions?: MaterialRecordActions }) {
@@ -158,7 +159,7 @@ function Ready({ material, model, actions }: { material: MaterialView; model: Ma
       }}
     >
       <FrameDoors into={doors} />
-      <RecordTabs tabs={tabs.map((tab) => ({ id: tab, label: tab === 'whereused' ? td('tab.whereused') : t(`material.tab.${tab}`), count: tab === 'colours' ? material.colours.filter((colour) => colour.status === 'ACTIVE').length : null }))} active={model.tab} tabHref={(tab) => `${href}?tab=${tab}`} />
+      <RecordTabs ns="library" tabs={tabs.map((tab) => ({ id: tab, label: tab === 'whereused' ? td('tab.whereused') : t(`material.tab.${tab}`), count: tab === 'colours' ? material.colours.filter((colour) => colour.status === 'ACTIVE').length : null }))} active={model.tab} tabHref={(tab) => `${href}?tab=${tab}`} />
       {model.changed && (
         <Banner
           tone="info"

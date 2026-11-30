@@ -2,21 +2,25 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { askTo, DESIGNER_ASK_CODES, SIGNAL_REFUSALS, type AskTo, type FloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
+import { askTo, SIGNAL_REFUSALS, type AskTo, type FloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
 import { CALL_LIMITS, OPEN_CALL_STATUSES, type CallRefusal } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandCaller } from '../../../core/command'
 import { answerCall } from './answer'
 import { assertMayCall, contextOf, refuse } from './access'
 import { readCall, type Reader } from './store'
+// owr-s5-15 (W-19 (2)): an ask goes to the person the worker picked (HelpCall.askTo), else by its code.
+import { asksRoutedTo } from './routing'
 
 /**
  * The floor's asks to the designer, for S2's Design desk (owb- order workflow, S5 fl3 step 1; LF shared-asks 2026-11-28 00:36;
  * `_owb-fl-common.md` settle 5; pick C: no chat — the answer goes back as the call's resolutionNote, "An answer for you").
  *
- *   openDesignerAsks(db, { companyId, orderIds?, wall? })   the OPEN help calls of the ask codes the designer answers (askTo =
- *                                                           DESIGNER: ASK_LOGO, ASK_PATCH, ASK_UNCLEAR) of the company's sites,
- *                                                           oldest first: ASKED (sent, seen) or TAKEN (someone is on it)
+ *   openDesignerAsks(db, { companyId, orderIds?, wall? })   the OPEN asks the designer answers of the company's sites, oldest
+ *                                                           first: ASKED (sent, seen) or TAKEN (someone is on it). owr-s5-15 (lead
+ *                                                           14's yes, W-19 (2)): the asks the worker sent to the Designer (any of the
+ *                                                           window's five: HelpCall.askTo), and the asks that name nobody by their
+ *                                                           code (ASK_LOGO, ASK_PATCH, ASK_UNCLEAR: every call sent before)
  *   takeAsk(caller, callId)                                  "I take it" = today's ON_THE_WAY step (./answer.ts)
  *   answerAsk(caller, callId, words)                         "Done — tell the worker" = today's SOLVED with resolutionNote = the
  *                                                           words the worker reads (resolution code ANSWERED)
@@ -30,7 +34,8 @@ import { readCall, type Reader } from './store'
  *                                                               SOLVED with resolution code CLEAR_NOW and no words (the design draws
  *                                                               one press: the worker's basket reads "Solved"); only an UNCLEAR problem
  *
- * Who answers is fixed by the code, never stored (factory-domain production/baskets/signals `askTo`). The read takes the reader's
+ * Who answers: owr-s5-15 — the person the worker picked (HelpCall.askTo, set once), else by the code (factory-domain
+ * production/baskets/signals `askTo(code, chosen)`; ./routing.ts asksRoutedTo for a list). The read takes the reader's
  * client: S2 passes its reader's db and, for a person limited to some customers, `wall` (./access.ts `callWall`: a call on
  * another customer's work order is left out). The commands check the caller with production.calls.answer and the brand wall
  * (answer.ts knownCall), as every responder's step. No person is named: the worker who asked stays out.
@@ -58,8 +63,8 @@ export interface DesignerCallsInput {
   readonly wall?: Prisma.HelpCallWhereInput | undefined
 }
 
-/** The open help calls of these type codes of the company's sites (and of those orders, behind the wall), oldest first. */
-async function openCallsOf(db: Reader, input: DesignerCallsInput, codes: readonly string[]) {
+/** The open help calls of the company's sites the filter picks (and of those orders, behind the wall), oldest first. */
+async function openCallsOf(db: Reader, input: DesignerCallsInput, which: Prisma.HelpCallWhereInput) {
   const orders = input.orderIds ? [...new Set(input.orderIds)] : null
   if (orders !== null && orders.length === 0) return []
   const ofOrders: Prisma.HelpCallWhereInput = orders
@@ -71,7 +76,7 @@ async function openCallsOf(db: Reader, input: DesignerCallsInput, codes: readonl
       }
     : {}
   return db.helpCall.findMany({
-    where: { AND: [{ status: { in: [...OPEN_CALL_STATUSES] }, station: { companyId: input.companyId }, type: { code: { in: [...codes] } } }, ofOrders, input.wall ?? {}] },
+    where: { AND: [{ status: { in: [...OPEN_CALL_STATUSES] }, station: { companyId: input.companyId } }, which, ofOrders, input.wall ?? {}] },
     orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     take: ASKS_MAX,
     select: {
@@ -81,6 +86,7 @@ async function openCallsOf(db: Reader, input: DesignerCallsInput, codes: readonl
       workOrderId: true,
       bundleId: true,
       type: { select: { code: true } },
+      askTo: true,
       bundle: { select: { code: true, workOrderSize: { select: { salesOrderLine: { select: { orderId: true } } } } } },
       workOrder: { select: { sizes: { where: { salesOrderLineId: { not: null } }, take: 1, select: { salesOrderLine: { select: { orderId: true } } } } } },
     },
@@ -102,9 +108,9 @@ const designerRowOf = (row: OpenCallRow) => ({
 
 /** The designer's open asks of a company (optionally of some sales orders), oldest first. */
 export async function openDesignerAsks(db: Reader, input: DesignerCallsInput): Promise<DesignerAsk[]> {
-  const rows = await openCallsOf(db, input, DESIGNER_ASK_CODES)
+  const rows = await openCallsOf(db, input, asksRoutedTo('DESIGNER'))
   return rows.flatMap((row) => {
-    const to = askTo(row.type.code)
+    const to = askTo(row.type.code, row.askTo)
     if (to !== 'DESIGNER') return []
     const { callId, salesOrderId, workOrderId, bundleId, basketCode, since, state } = designerRowOf(row)
     return [{ callId, salesOrderId, workOrderId, bundleId, basketCode, typeCode: row.type.code as FloorAskCode, to, since, state }]
@@ -133,7 +139,7 @@ export interface DesignerProblem {
 
 /** The open "Design not clear" problems of a company (optionally of some sales orders, behind the wall), oldest first. */
 export async function openDesignerProblems(db: Reader, input: DesignerCallsInput): Promise<DesignerProblem[]> {
-  const rows = await openCallsOf(db, input, [DESIGN_PROBLEM_CODE])
+  const rows = await openCallsOf(db, input, { type: { code: DESIGN_PROBLEM_CODE } })
   return rows.flatMap((row) => {
     if (row.type.code !== DESIGN_PROBLEM_CODE) return []
     return [{ kind: 'PROBLEM' as const, ...designerRowOf(row), typeCode: DESIGN_PROBLEM_CODE, to: 'DESIGNER' as const }]
@@ -164,7 +170,8 @@ export async function clearDesignProblem(caller: CommandCaller, callId: string, 
 async function designerAsk(caller: CommandCaller, callId: string): Promise<void> {
   const call = isUuid(callId) ? await caller.withClient((db) => readCall(db, callId)) : null
   if (!call) throw new NotFoundError('Call not found.')
-  if (askTo(call.type.code) !== 'DESIGNER') refuse(SIGNAL_REFUSALS.NOT_AN_ASK)
+  // owr-s5-15: an ask the worker sent to the Designer, or one that names nobody and goes to the designer by its code.
+  if (askTo(call.type.code, call.askTo) !== 'DESIGNER') refuse(SIGNAL_REFUSALS.NOT_AN_ASK)
 }
 
 /** "I take it": today's ON_THE_WAY step of the ask (production.calls.answer, the brand wall: answer.ts). */

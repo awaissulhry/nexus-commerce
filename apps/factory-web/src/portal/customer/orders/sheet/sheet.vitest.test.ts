@@ -307,6 +307,18 @@ describe('owb-po-lm2d — the Orders sheet: tabs and rows count alike; Export la
     const it = createTranslator('it', CATALOGUE.it['portal-ordering'] ?? {})
     expect(sheetOrderOf(row('REQUEST'), { ...ctx, locale: 'it', t: it }).number).toBe('Il vostro ordine')
   })
+
+  // owr-s2-22 (design core.js:352 `portalNo`; lead 14): the read's `yourNumber` of a SENT request — given at its Send, the same on the order.
+  it('owr-s2-22: a sent order with its number is "Your order 7" (en + it) in the Sheet, the List and the picture window; a draft none', () => {
+    const seven = { seq: 7, words: { en: 'Your order 7', it: 'Il vostro ordine 7' } }
+    expect(sheetOrderOf(row('REQUEST', { yourNumber: seven }), ctx).number).toBe('Your order 7')
+    const it = createTranslator('it', CATALOGUE.it['portal-ordering'] ?? {})
+    expect(sheetOrderOf(row('REQUEST', { yourNumber: seven }), { ...ctx, locale: 'it', t: it }).number).toBe('Il vostro ordine 7')
+    expect(sheetOrderOf(row('DRAFT'), ctx).number).toBeNull()
+    expect(sheetRowsOfOrder(row('REQUEST', { yourNumber: seven }), 'en')[0]).toMatchObject({ row: 'P', kind: 'REQUEST', yourNumber: 'Your order 7' })
+    expect(JSON.stringify(sheetOrderOf(row('REQUEST', { yourNumber: seven }), ctx))).not.toMatch(/\b(SO|RQ|SH)-\d/)
+    expect(page).toContain("setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject, version: record.request.version")
+  })
 })
 // ── end owb-po-lm2d
 

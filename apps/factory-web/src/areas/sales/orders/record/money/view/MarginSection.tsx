@@ -20,8 +20,9 @@ import { PartFailed, PartReading, Section } from '../../../../../../lib/record-s
 import { marginOf, type MarginView } from '../margin'
 import { Fold } from './parts' // F-CM-k1: the shared fold
 import { lineOf, pctOf, useSay, type Say } from './say'
+import { useFlowWords } from '../../flow-words' // owr-s2-16b
 
-type FoldId = 'lines' | 'workOrders' | 'why' // F-CM-k1: was `Fold` (the shared part's name now)
+type FoldId = 'lines' | 'workOrders' | 'why' | 'counted' // F-CM-k1: was `Fold` (the shared part's name now); owr-s2-16b: + counted
 
 /**
  * F-OM-302 (order MONEY tab, 10-design §8) — section 5, Margin (#margin), in the kit (replaces margin/view/MarginTab.tsx): ONE card —
@@ -69,7 +70,9 @@ function Filled({ order, model, actions, detail, title, info }: { order: Order; 
   const locale = useLocale()
   const ds = useDsWords()
   const say = useSay(detail.currency)
-  const [fold, setFold] = useState<FoldId | null>(null)
+  const f = useFlowWords() // owr-s2-16b
+  const design = !!model.flow // owr-s2-16b: the design face
+  const [fold, setFold] = useState<FoldId | null>(design ? 'lines' : null)
   const marginCan = model.margin!.can
   const view = marginOf({ detail, order, can: model.can, marginCan, prefix: model.prefix })
 
@@ -87,23 +90,18 @@ function Filled({ order, model, actions, detail, title, info }: { order: Order; 
   ].filter((button) => button !== null)
   const items: MenuItemDef[] = [{ id: 'finance', label: t('moneyTab.margin.finance'), href: view.finance }]
   const pct = (value: number) => pctOf(value, locale) // F-OM-fx3 (W-19): the page's one percent format
-
-  return (
-    <Section id="margin" title={title} answer={lineOf(view.answer.map(say))} buttons={buttons} more={<LineMenuButton label={t('moneyTab.margin.more')} items={items} />} info={info}>
-      <div className="fw-om-mg">
-        <MetricStrip minTileWidth={150} metrics={view.tiles.map((tile) => ({ label: say(tile.label), value: <span className={tile.tone ? `fw-om-mg-v is-${tile.tone}` : undefined}>{say(tile.value)}</span>, hint: tile.points !== undefined ? t('moneyTab.margin.tile.points', { points: signedPoints(tile.points, locale) }) : tile.hint ? say(tile.hint) : undefined }))} />
-        <div className="fw-om-mg-m">
-          {/* F-OM-fx3 (W-09): the bar and the margin now (its sentence is its name); the ONE line under it says the rest, once. */}
-          <MarginMeter size="mini" value={view.meter.now} floor={view.meter.floor} target={view.meter.target} allowed={marginCan.margin} format={pct} labels={ds.marginMeter} label={t('moneyTab.margin.meter.label')} />
-          {view.meter.words.length > 0 ? <p className="fw-om-mg-ml">{lineOf(view.meter.words.map(say))}</p> : null}
-        </div>
-        {view.hand && view.hand.length > 0 ? <HandList view={view} currency={detail.currency} say={say} actions={actions} /> : null}
+  // owr-s2-16b (look round 2 S2-15; prototype rec.js:684-686 moneyTab "Margin"): on the design face the answer is the design's sentence
+  // ("24 % margin · € 260 · the target is 35 % · under the target."), the bar, then the lines' table open (Line · Pieces · Price · Cost ·
+  // Margin, Finance's own part in place); what it is based on, the four tiles and where it went fold under "How it is counted".
+  const tiles = (
+    <MetricStrip minTileWidth={150} metrics={view.tiles.map((tile) => ({ label: say(tile.label), value: <span className={tile.tone ? `fw-om-mg-v is-${tile.tone}` : undefined}>{say(tile.value)}</span>, hint: tile.points !== undefined ? t('moneyTab.margin.tile.points', { points: signedPoints(tile.points, locale) }) : tile.hint ? say(tile.hint) : undefined }))} />
+  )
+  const pair = (
         <div className="fw-om-mg2">
           <div className="fw-om-mg-h">
             <h3 className="fw-pt-h3">
               <TrendingDown size={14} aria-hidden /> {t('moneyTab.margin.where')}
             </h3>
-            {/* F-OM-fx3 (W-10): in points and the page's words (At quote → Materials · Making (CMT) · … → Now). */}
             {view.where ? view.where.length > 0 ? <Where rows={view.where} say={say} /> : <p className="fw-pt-quiet">{t('moneyTab.margin.whereNone')}</p> : <p className="fw-pt-quiet">{t('moneyTab.margin.bridge.noCost')}</p>}
           </div>
           <div className="fw-om-mg-h">
@@ -113,12 +111,27 @@ function Filled({ order, model, actions, detail, title, info }: { order: Order; 
             {view.bridge ? <Bridge rows={view.bridge} detail={detail} say={say} /> : <p className="fw-pt-quiet">{t('moneyTab.margin.bridge.noCost')}</p>}
           </div>
         </div>
+  )
+
+  return (
+    <Section id="margin" title={title} answer={design ? <DesignMarginAnswer view={view} detail={detail} /> : lineOf(view.answer.map(say))} buttons={buttons} more={design ? undefined : <LineMenuButton label={t('moneyTab.margin.more')} items={items} />} info={info}>
+      <div className="fw-om-mg">
+        {design ? null : tiles}
+        <div className="fw-om-mg-m">
+          {/* F-OM-fx3 (W-09): the bar and the margin now (its sentence is its name); the ONE line under it says the rest, once. */}
+          <MarginMeter size="mini" value={view.meter.now} floor={view.meter.floor} target={view.meter.target} allowed={marginCan.margin} format={pct} labels={ds.marginMeter} label={t('moneyTab.margin.meter.label')} />
+          {view.meter.words.length > 0 ? <p className="fw-om-mg-ml">{lineOf(view.meter.words.map(say))}</p> : null}
+        </div>
+        {view.hand && view.hand.length > 0 ? <HandList view={view} currency={detail.currency} say={say} actions={actions} /> : null}
+        {/* F-OM-fx3 (W-10): Where it went in points and the page's words (At quote → Materials · Making (CMT) · … → Now). */}
+        {design ? null : pair}
         <div className="fw-om-mg-folds">
           {(
             [
               ['lines', t('moneyTab.margin.fold.lines', { count: view.folds.lines })],
               ['workOrders', t('moneyTab.margin.fold.workOrders', { count: view.folds.workOrders })],
               ['why', t('moneyTab.margin.fold.why')],
+              ...(design ? ([['counted', f('owr.money.margin.counted')]] as const) : []),
             ] as const
           ).map(([id, label]) => (
             <Fold key={id} open={fold === id} onToggle={() => setFold((now) => (now === id ? null : id))} label={label} />
@@ -127,6 +140,12 @@ function Filled({ order, model, actions, detail, title, info }: { order: Order; 
         {fold === 'lines' || fold === 'workOrders' ? (
           <div className="fw-om-mg-fold">
             <WithMessages namespaces={[MARGINS_NAMESPACE]}>{fold === 'lines' ? <MarginLines detail={detail} can={marginCan} /> : <WorkOrderShares detail={detail} can={marginCan} prefix={model.prefix} />}</WithMessages>
+          </div>
+        ) : fold === 'counted' ? (
+          <div className="fw-om-mg-fold">
+            <p className="fw-pt-quiet">{lineOf(view.answer.map(say))}</p>
+            {tiles}
+            {pair}
           </div>
         ) : fold === 'why' ? (
           <ul className="fw-om-mg-fold fw-om-dlg-list">
@@ -220,5 +239,39 @@ function Bridge({ rows, detail, say }: { rows: NonNullable<MarginView['bridge']>
         ))}
       </tbody>
     </table>
+  )
+}
+
+/**
+ * owr-s2-16b (prototype rec.js:685 Margin's answer): "**24 % margin** · € 260 · the target is 35 % · **under the target**." — the margin
+ * now (the meter's), its amount with the cost grain only, against the target set by hand, else the floor; "No price to compare." without
+ * a margin.
+ */
+export function DesignMarginAnswer({ view, detail }: { view: MarginView; detail: OrderMargin }) {
+  const f = useFlowWords()
+  const locale = useLocale()
+  const now = view.meter.now
+  if (now === null) return <>{f('owr.money.margin.noPrice')}</>
+  const against = view.meter.target ?? view.meter.floor
+  const amount = detail.estimateMargin
+  const parts: ReactNode[] = []
+  if (amount !== null && amount !== undefined) parts.push(money(amount, detail.currency, locale))
+  if (view.meter.target !== null) parts.push(f('owr.money.margin.target', { pct: pctOf(view.meter.target, locale) }))
+  else if (view.meter.floor !== null) parts.push(f('owr.money.margin.floor', { pct: pctOf(view.meter.floor, locale) }))
+  const under = against !== null && now < against
+  return (
+    <>
+      <strong>{f('owr.money.margin.pct', { pct: pctOf(now, locale) })}</strong>
+      {parts.map((part, at) => (
+        <span key={at}> · {part}</span>
+      ))}
+      {under ? (
+        <>
+          {' · '}
+          <strong>{f(view.meter.target !== null ? 'owr.money.margin.underTarget' : 'owr.money.margin.underFloor')}</strong>
+        </>
+      ) : null}
+      .
+    </>
   )
 }

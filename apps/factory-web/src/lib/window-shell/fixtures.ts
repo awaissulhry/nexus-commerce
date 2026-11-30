@@ -22,5 +22,17 @@ export const designScreen = defineDesignScreen<WindowShellLabModel>({
       model: { title: 'Ship the whole order', lines: ['Alone · together · our warehouse', 'The table keeps its smallest width and scrolls inside its card.'], actWords: 'Ship', show: 'room', table: { columns: ['Basket', 'Piece', 'Size', 'Material', 'Department', 'Step', 'Ready', 'Parcel'], rows: [['B-0101-1', 'Race suit', '50', 'Leather black', 'Packing', '6 of 6', 'Yes', '1'], ['B-0101-2', 'Race suit', '52', 'Leather black', 'Quality', '5 of 6', 'No', '—']] } },
       note: 'Narrow window: the two parts stack (the room’s twin of the phone rule); one button height in the title bar.',
     },
+    {
+      id: 'design',
+      label: 'The design’s options: 760 wide, the state chip in the head, a foot with no way-out button',
+      model: { title: 'Shipment SH-0101', subtitle: 'Rossi Moto Club · 3 pieces · 1 order · 1 parcel', chip: 'Delivered', lines: ['It arrived at Rossi Moto Club’s address.'], actWords: 'Close', show: 'design' },
+      note: 'owr-b-18: width 760 (the design’s .sendmodal); the chip after the name, 12 px before the ×; no Cancel — Close is the act, as a delivered shipment (ship.js:186). Escape and the × still close it.',
+    },
+    {
+      id: 'draft',
+      label: 'A door right beside the act: a draft shipment’s Mark as packed · Ship it now, no Cancel',
+      model: { title: 'Shipment SH-0102', subtitle: 'Rossi Moto Club · 2 pieces · 1 order · 1 parcel', chip: 'Draft', lines: ['Choose the carrier below, now or after it left.'], besideWords: 'Mark as packed', actWords: 'Ship it now', show: 'draft' },
+      note: 'owr-b-18 (18.4): `beside` stands right before the act on the right, 10 px apart (ship.js:186); on a phone it stacks under the act, the full width.',
+    },
   ],
 })

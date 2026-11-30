@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import type { HideRow } from '../../../_shared/stock/api'
-import { canFor, inShell, NOW, PREFIX, PEOPLE, ROLE_PERMISSIONS, TIME_ZONE, type RoleCase } from '../../../_shared/stock/fixtures'
+import { canFor, inShell, PREFIX, PEOPLE, ROLE_PERMISSIONS, TIME_ZONE, type RoleCase } from '../../../_shared/stock/fixtures'
 import { phrase } from '../../../_shared/stock/model'
 import { PART_LOADING, part } from '../../lots/shared/model'
 import { HIDE_HOLDS, HIDE_ROWS, hideMoves, hideRecordOf, printDialog, printedDialog } from '../demo/fixtures'
@@ -49,8 +49,6 @@ function hideCase(role: RoleCase, row = HIDE_ROWS[2]!, over: Partial<HideRecordM
       tab,
       record: can.stockView ? { status: 'ready', value: record } : { status: 'forbidden' },
       moves: part(hideMoves(row)),
-      live: 'live',
-      asOf: NOW,
       timeZone: TIME_ZONE,
       print: null,
       grading: gradingModel(ROLE_PERMISSIONS[role], row),

@@ -91,7 +91,11 @@ const row = output({
    */
   subject: z.string().nullable(),
   number: z.null(),
-  /** B-TH-105 (Owner decision PR-06): "Your order 12", the customer's own count beside our number (a request: null). */
+  /**
+   * B-TH-105 (Owner decision PR-06): "Your order 12", the customer's own count beside our number. owr-s2-22: a REQUEST row's too — the
+   * sent request's own number (the next of the customer's ONE series with its orders, given at its first Send; the order made from it
+   * says the same); null: a request sent before the number existed. A DRAFT row (the sheet's): null (D7).
+   */
   yourNumber,
   orderedOn: day.nullable(),
   status,

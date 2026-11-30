@@ -536,6 +536,11 @@ export const orderLineSchema = z.object({
   rider: z.object({ profileId: z.string(), name: z.string(), garmentType: z.string(), revision: z.number() }).nullable().optional(),
   // F-OL-01: a charge line's kind (DEVELOPMENT, SAMPLE, TOOLING; not money) for the Lines tab's Charges block; absent: not read.
   feeKind: z.string().nullable().optional(),
+  // owr-s2-16b: the line's material (owr-s2-2: its chosen MATERIAL option, id + name; null: not decided yet) and — for price holders only
+  // (the server drops it for everyone else) — where its unit price came from: AGREED (the customer's agreed price), HAND (typed by a
+  // price holder); null: the list price. Absent in an older answer: no Material word, no tag (never a guess).
+  material: z.object({ valueId: z.string(), name: z.string() }).nullable().optional(),
+  priceSource: z.enum(['AGREED', 'HAND']).nullable().optional(),
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 

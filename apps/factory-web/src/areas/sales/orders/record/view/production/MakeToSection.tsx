@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react' // owb-of6: useState (Place the scan code… open)
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
-import { FileText, Reply } from 'lucide-react'
+import { FileText, MessageSquare, Reply } from 'lucide-react' // owr-s2-16b: + the design change's chat door
 import { Button, Tag, ToolbarButton } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
@@ -17,6 +17,11 @@ import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { PlaceScanCodeButton } from './FlowProduction' // owb-of6 step 1
 import { PlaceScanCodeWindow } from '../../print/PlaceScanCodeWindow' // owb-of6 step 1: S3's window, through the base's stub (L10)
+import { useFlowWords } from '../../flow-words' // owr-s2-16b
+import { goodsLines } from '../../lines-draft' // owr-s2-16b: the count of lines
+
+/** owr-s2-16b (prototype rec.js:466 dstate): the design's state chip — its tone by the band's Design state (null: not sent). */
+const DESIGN_TONE = { NONE: 'neutral', APPROVED: 'success', WAITS: 'info', CHANGE: 'warning' } as const
 
 const DISPOSITIONS = ['FINISH_OLD', 'REWORK', 'SCRAP', 'HOLD']
 
@@ -66,6 +71,24 @@ export function MakeToSection({ order, model, actions }: { order: Order; model: 
   const decide = rows.filter((row) => row.needsDecision).length
   const answer = [t('productionTab.specs.styles', { count: rows.length }), decide > 0 ? t('productionTab.specs.needDecision', { count: decide }) : null, pack?.value?.inquiry && packNewer ? t('productionTab.specs.packNewerShort') : null].filter(Boolean).join(' · ')
   const mayAsk = !!model.people?.mayNote && !!frame?.compose
+  // owr-s2-16b (look round 2 S2-14 "What we make it to"; prototype rec.js:467-469): on the design face the answer is "The design: [Not sent
+  // for approval]" (its state, the band's Design tag) with "Design change: open the chat" (the thread's Reply box), and the head counts
+  // the lines; the styles' patterns and the customer's tech pack stay below (working facts and doors).
+  const f = useFlowWords()
+  const designKey = model.flow?.design.state ?? 'NONE'
+  const designAnswer = model.flow ? (
+    <>
+      {f('owr.make.design')} <Tag tone={DESIGN_TONE[designKey]}>{f(`owr.make.state.${designKey}`)}</Tag>
+      {mayAsk ? (
+        <>
+          {' '}
+          <Button size="sm" variant="secondary" onClick={() => frame?.compose?.({ messageId: null, mode: 'reply' })}>
+            <MessageSquare size={14} aria-hidden /> {f('owr.make.chat')}
+          </Button>
+        </>
+      ) : null}
+    </>
+  ) : null
 
   const stateWords = (state: SpecState): string => {
     switch (state.kind) {
@@ -144,7 +167,7 @@ export function MakeToSection({ order, model, actions }: { order: Order; model: 
   )
 
   return (
-    <Section id="specs" {...sectionMarkOf(model.flow, 'specs')} title={t('productionTab.specs.title')} answer={answer} buttons={mayPlace ? [<PlaceScanCodeButton key="place" onOpen={() => setPlaceOpen(true)} />] : []} info={<p>{t('productionTab.specs.infoBody')}</p>}>
+    <Section id="specs" {...sectionMarkOf(model.flow, 'specs')} title={t('productionTab.specs.title')} count={model.flow ? goodsLines(order).length : undefined} answer={designAnswer ?? answer} buttons={mayPlace ? [<PlaceScanCodeButton key="place" onOpen={() => setPlaceOpen(true)} />] : []} info={<p>{t('productionTab.specs.infoBody')}</p>}>
       <PlaceScanCodeWindow open={placeOpen} onClose={() => setPlaceOpen(false)} companyId={order.companyId} orderId={order.id} />
       <div ref={seenAt} className={pack ? 'fw-pt-mk is-pair' : 'fw-pt-mk'}>
         <div className="fw-pt-now-blk">

@@ -5,6 +5,8 @@ import type { MenuItemDef } from '@nexus/ui/components'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BandSlotContext, type BandSlot } from '../../../../shell/office/band-slot'
+import { ChatPanelContext } from '../../../../lib/record-frame/chat-panel' // owr-b-6a: the office chat panel
+import { bandOf, linesOf, mainOf, PANEL, PRINT } from '../../../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { bandChatOf, chatTargetOf } from '../../../_shared/record-frame/model'
 import type { RecordBand, RecordFrameProps } from '../../../_shared/record-frame/RecordFrame'
 import { TD04_ISSUED } from '../daily/demo/fixtures'
@@ -51,21 +53,12 @@ vi.mock('@nexus/ui/components', async (original) => {
 })
 
 const recordOf = (id: string): InvoiceRecordModel => (designScreen.cases.find((item) => item.id === id)!.model as unknown as { record: InvoiceRecordModel }).record
-const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/finance/invoices/i1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
 function page(model: InvoiceRecordModel, slot?: BandSlot): { html: string; band: RecordBand } {
   seen.bands.length = 0
   seen.records.length = 0
   const view = createElement(InvoiceRecordView, { model, thread: createElement('div', { className: 'stand-in-thread' }, 'messages') })
   const html = render(slot ? createElement(BandSlotContext.Provider, { value: slot }, view) : view)
   return { html, band: seen.bands.at(-1) as RecordBand }
-}
-const bandOf = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
-/** The band's ONE main button: its words (from the main's place to the ⋯). */
-const mainOf = (band: string): string => {
-  // whole tags only: from the end of the main's opening tag to the start of the ⋯ stand-in's tag (textOf reads whole tags)
-  const from = band.indexOf('>', band.indexOf('class="fw-rcf-primary"')) + 1
-  return textOf(band.slice(from, band.lastIndexOf('<', band.indexOf('class="menu-stand-in"')))).trim()
 }
 const DELIVERED = recordOf('thread-docked')
 const NAME = DELIVERED.invoice.status === 'ready' ? DELIVERED.invoice.value.party.legalName : ''
@@ -190,6 +183,17 @@ describe('owr-b-12 (12.3; BASE look B-8) — the invoice band: no Chat, ONE row 
     const lines = readFileSync(new URL('./view/LinesTab.tsx', import.meta.url), 'utf8')
     expect(lines).toContain("{ label: t('lines.orders'), value: <InvoiceOrders orders={related?.orders ?? []} prefix={model.prefix} canOpen={model.can.viewOrders} /> }")
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].finance!['lines.orders'], locale).toBeTruthy()
+  })
+
+  // owr-b-6a (6a.1; brief owr-b-6 § 6): checked on origin/main — the invoice already names its record (owr-b-12 #2333); this pins it in
+  // the drawn band: with the office chat panel there is no Chat door in the band at all (neither the dock's nor the panel's).
+  it('with the office chat panel provided, the drawn band has no Chat (the conversation opens from the top bar\'s Chat)', () => {
+    seen.bands.length = 0
+    const view = createElement(InvoiceRecordView, { model: DELIVERED, thread: createElement('div', { className: 'stand-in-thread' }, 'messages') })
+    const band = bandOf(render(createElement(ChatPanelContext.Provider, { value: PANEL }, view)))
+    expect(band).toContain('class="fw-rcf-dband"')
+    expect(band).not.toContain('aria-keyshortcuts="Meta+J Control+J"')
+    expect(textOf(band)).not.toMatch(/\bChat\b|\bThread\b/)
   })
 
   it('no picture: the design draws no invoice page (the Owner, 2026-11-30: no original design → left out)', () => {
