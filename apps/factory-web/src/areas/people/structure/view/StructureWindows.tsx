@@ -607,7 +607,7 @@ export function ReadyMadeWindow({ model, onClose, onPick, onApply }: { model: Re
 
 export interface PersonWindowModel {
   readonly open: boolean
-  /** owr-s3-5 step 4 (R6 B8; prototype org.js pedit "Your own facts"): the person's own facts (text ones are typed here); absent: none read. */
+  /** owr-s3-5 step 4 (R6 B8; prototype org.js pedit "Your own facts"): the person's own text facts, typed here; absent: none read. */
   readonly ownFacts?: readonly OwnFact[]
   /** What is typed for each own fact (by field code). */
   readonly ownTyped?: Readonly<Record<string, string>>
@@ -715,20 +715,20 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
         </section>
       </div>
       {model.ownFacts && model.ownFacts.length > 0 ? (
-        // owr-s3-5 step 4 (prototype org.js pedit "Your own facts" + the line under it): the fields Admin › Fields keeps for a person;
-        // a text one is typed here, another kind shows its words (changed in People › Employees).
+        // owr-s3-5 step 4 (prototype org.js pedit "Your own facts" + the line under it): the text fields Admin › Fields keeps for a
+        // person, typed here (never a number: no figure about one person's work).
         <section className="fw-fs-own" aria-label={t('person.ownFacts')}>
           <h3 className="fw-fs-h3">{t('person.ownFacts')}</h3>
           <p className="fw-fs-quiet">{t('person.ownFactsNote')}</p>
           {model.ownFacts.map((fact) =>
-            fact.text && model.ownEdit ? (
+            model.ownEdit ? (
               <Field key={fact.code} label={fact.label || '—'}>
                 <Input size="sm" value={model.ownTyped?.[fact.code] ?? fact.value} maxLength={OWN_FACT_LIMIT} onChange={(event) => actions.onOwnFact?.(fact.code, event.target.value)} />
               </Field>
             ) : (
               <div key={fact.code} className="fw-fs-field">
                 <span className="fw-fs-label">{fact.label || '—'}</span>
-                <span>{fact.words ?? '—'}</span>
+                <span>{fact.value || '—'}</span>
               </div>
             ),
           )}

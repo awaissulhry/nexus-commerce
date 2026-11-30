@@ -3,7 +3,6 @@ import type { ApiPicture } from '../../../lib/people-picture/schema'
 import type { Field } from '../../admin/fields/api'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { RecordValues, ValueEntry } from '../../../record-panels/custom-fields/api'
-import { valueWords } from '../../../record-panels/custom-fields/model'
 import type { PersonRow, UnitBody, UnitRecord, UnitRow } from './api'
 
 /**
@@ -542,43 +541,37 @@ export const takeOutHeldOf = (lastDay: string): Words | null => (/^\d{4}-\d{2}-\
 // ── a person's own facts (owr-s3-5 step 4; R6 B8; prototype org.js Facts + "Your own facts") ─────────────────────────────────────
 
 /**
- * One of the person's own facts: a field of the EMPLOYEE record (Admin › Fields; the generic fields read `GET /fields/values/EMPLOYEE/:id`,
- * people.view; written through `PUT` with people.employees.manage), its words as set, and — for a text field — the value the edit window
- * types. "Not a mark for speed or quality": no figure about the work of one person is read here.
+ * One of the person's own facts the edit window types: a TEXT field of the EMPLOYEE record (Admin › Fields; the generic fields read
+ * `GET /fields/values/EMPLOYEE/:id`, written through `PUT` with people.employees.manage) at the version read. The profile's Facts rows come
+ * from the server's own read (`GET /people/employees/:id/facts`), which never shows a number or an amount: "Not a mark for speed or
+ * quality" — no figure about the work of one person is read or typed here.
  */
 export interface OwnFact {
   readonly code: string
   readonly label: string
-  /** As the profile says it; null: not set. */
-  readonly words: string | null
-  /** A text field: the edit window types it. Another kind is changed in People › Employees (its words stay here). */
-  readonly text: boolean
   readonly value: string
   readonly version: number | null
 }
 
 const OWN_FACT_MAX = 200
 
-/** The person's own facts in the fields' order (archived fields left out). */
+/** The person's own text facts in the fields' order (archived fields and every other kind left out). */
 export function ownFactsOf(read: Pick<RecordValues, 'fields' | 'values'> | null, locale: Locale): OwnFact[] {
   if (!read) return []
   const byCode = new Map(read.values.map((row) => [row.code, row]))
   return [...read.fields]
-    .filter((field: Field) => field.status === 'ACTIVE')
+    .filter((field: Field) => field.status === 'ACTIVE' && field.type === 'TEXT')
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((field) => {
       const row = byCode.get(field.code)
-      return { code: field.code, label: locale === 'it' ? field.labelIt || field.labelEn : field.labelEn || field.labelIt, words: valueWords(field, row, locale).text, text: field.type === 'TEXT', value: typeof row?.value === 'string' ? row.value : '', version: row?.version ?? null }
+      return { code: field.code, label: locale === 'it' ? field.labelIt || field.labelEn : field.labelEn || field.labelIt, value: typeof row?.value === 'string' ? row.value : '', version: row?.version ?? null }
     })
 }
 
-/** The Facts rows the profile adds after phone, language and "with us since": the facts that are set (design: "your own facts"). */
-export const ownFactRowsOf = (facts: readonly OwnFact[]): { readonly label: string; readonly value: string }[] => facts.filter((fact) => fact.words !== null && fact.words !== '').map((fact) => ({ label: fact.label || '—', value: fact.words || '—' }))
-
-/** The own facts the edit window changed: each text field whose typed words differ (blank clears it), at the version read. */
+/** The own facts the edit window changed: each whose typed words differ (blank clears it), at the version read. */
 export function ownFactChangesOf(facts: readonly OwnFact[], typed: Readonly<Record<string, string>>): ValueEntry[] {
   return facts.flatMap((fact) => {
-    if (!fact.text || typed[fact.code] === undefined) return []
+    if (typed[fact.code] === undefined) return []
     const next = typed[fact.code]!.trim()
     return next === fact.value.trim() ? [] : [{ code: fact.code, value: next === '' ? null : next, version: fact.version }]
   })

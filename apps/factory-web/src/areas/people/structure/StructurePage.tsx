@@ -19,6 +19,7 @@ import {
   closeUnit,
   createUnit,
   getEmployeeFacts,
+  getOwnFacts,
   getEmployeeSkillNames,
   getStructure,
   getUnit,
@@ -67,7 +68,6 @@ import {
   LEAVERS_RIGHT,
   LOANS_RIGHT,
   ownFactChangesOf,
-  ownFactRowsOf,
   ownFactsHeldOf,
   ownFactsOf,
   takeOutHeldOf,
@@ -136,7 +136,9 @@ function StructureContainer() {
   const [structure, setStructure] = useState<Read<Structure>>(EMPTY)
   const [unit, setUnit] = useState<Read<UnitRecord>>(EMPTY)
   const [facts, setFacts] = useState<Read<EmployeeFacts>>(EMPTY)
-  // owr-s3-5 step 4 (R6 B8): the person's own facts (GET /fields/values/EMPLOYEE/:id; people.view); null: not read, or none to read.
+  // owr-s3-5 step 4 (R6 B8): the person's own facts — the Facts rows (GET /people/employees/:id/facts: never a figure) and the text
+  // fields Edit the profile types (GET /fields/values/EMPLOYEE/:id); null: not read, or none to read.
+  const [ownRows, setOwnRows] = useState<readonly { label: string; value: string }[] | null>(null)
   const [own, setOwn] = useState<RecordValues | null>(null)
   // owb-ss-lm3e: "Can work in" — the skill names of the open person (today's skills read, people.skills.view); null: not read / no right.
   const [skills, setSkills] = useState<readonly string[] | null>(null)
@@ -176,9 +178,12 @@ function StructureContainer() {
       getEmployeeFacts(api, terms.person)
         .then((value) => setFacts({ value, problem: null }))
         .catch((error: unknown) => setFacts({ value: null, problem: problemKeyOf(error, false) }))
+      getOwnFacts(api, terms.person)
+        .then((answer) => setOwnRows(answer.facts))
+        .catch(() => setOwnRows(null)) // no own facts to show (no field, no right): Facts keeps its three rows
       readValues(api, 'EMPLOYEE', terms.person)
         .then(setOwn)
-        .catch(() => setOwn(null)) // no own facts to show (no field, no right): Facts keeps its three rows
+        .catch(() => setOwn(null))
       if (skillsRight)
         getEmployeeSkillNames(api, terms.person)
           .then(setSkills)
@@ -212,6 +217,7 @@ function StructureContainer() {
   useEffect(() => {
     setHistory({ rows: null, problem: null })
     setFacts(EMPTY)
+    setOwnRows(null)
     setOwn(null)
     setSkills(null)
     loadProfile()
@@ -632,7 +638,7 @@ function StructureContainer() {
             canWorkIn: skillsRight ? skills : undefined,
             lend: Boolean(row && home?.takesOrders && !row.isLeader && session.permissions.includes(LOANS_RIGHT)),
             takeOut: Boolean(row) && session.permissions.includes(LEAVERS_RIGHT),
-            ownFacts: ownFactRowsOf(ownFacts),
+            ownFacts: ownRows ?? [],
           }}
           actions={{
             onRetry: reload,

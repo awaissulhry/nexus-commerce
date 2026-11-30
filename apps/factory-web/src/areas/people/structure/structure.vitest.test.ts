@@ -57,7 +57,6 @@ import {
   withLeader,
   zoomBy,
   ownFactChangesOf,
-  ownFactRowsOf,
   ownFactsHeldOf,
   ownFactsOf,
   takeOutHeldOf,
@@ -443,16 +442,17 @@ describe('owb-ss-lm3e look match: section marks, window tiles, the person band, 
     expect(takeOutHeldOf('')).toEqual({ key: 'takeOut.held.day' })
   })
 
-  it('owr-s3-5 (R6 B8): a person\'s own facts — the set ones as Facts rows; a text one typed in Edit the profile, written at its version', () => {
+  it('owr-s3-5 (R6 B8): a person\'s own facts — the Facts rows from the server read (never a figure); the TEXT ones typed in Edit the profile, written at their version', () => {
     const field = (code: string, type: string, sortOrder: number, status = 'ACTIVE') => ({ id: `f-${code}`, companyId: null, code, columnId: `c-${code}`, type, labelIt: `IT ${code}`, labelEn: `EN ${code}`, section: 'main', sortOrder, required: false, unit: null, audience: 'OFFICE', grain: null, shownInPortal: false, status, version: 1, picklist: null, linkTo: null, linkRecordType: null, partyId: null })
     const value = (code: string, stored: unknown, version: number) => ({ code, value: stored, wordsIt: null, wordsEn: null, version, changedAt: '2026-11-01T09:00:00.000Z', changedById: 'u-1' })
-    const read = { fields: [field('locker', 'TEXT', 2), field('shoe', 'TEXT', 1), field('old', 'TEXT', 3, 'ARCHIVED')], values: [value('shoe', '43', 4)] } as unknown as Parameters<typeof ownFactsOf>[0]
+    const read = { fields: [field('locker', 'TEXT', 2), field('shoe', 'TEXT', 1), field('old', 'TEXT', 3, 'ARCHIVED'), field('speed', 'NUMBER', 4)], values: [value('shoe', '43', 4), value('speed', 12, 1)] } as unknown as Parameters<typeof ownFactsOf>[0]
     const facts = ownFactsOf(read, 'en')
-    expect(facts.map((fact) => [fact.code, fact.label, fact.words, fact.text, fact.version])).toEqual([
-      ['shoe', 'EN shoe', '43', true, 4],
-      ['locker', 'EN locker', null, true, null],
+    // a NUMBER field never: no figure about one person's work
+    expect(facts).toEqual([
+      { code: 'shoe', label: 'EN shoe', value: '43', version: 4 },
+      { code: 'locker', label: 'EN locker', value: '', version: null },
     ])
-    expect(ownFactRowsOf(facts)).toEqual([{ label: 'EN shoe', value: '43' }])
+    expect(ownFactsOf(read, 'it')[0]!.label).toBe('IT shoe')
     expect(ownFactChangesOf(facts, { shoe: ' 44 ', locker: 'B-12' })).toEqual([
       { code: 'shoe', value: '44', version: 4 },
       { code: 'locker', value: 'B-12', version: null },
@@ -461,6 +461,9 @@ describe('owb-ss-lm3e look match: section marks, window tiles, the person band, 
     expect(ownFactChangesOf(facts, { shoe: '' })).toEqual([{ code: 'shoe', value: null, version: 4 }])
     expect(ownFactsHeldOf({ shoe: 'x'.repeat(201) })).toEqual({ key: 'held.long', params: { count: 200 } })
     expect(ownFactsOf(null, 'en')).toEqual([])
+    const page = source('./StructurePage.tsx')
+    expect(page).toContain('getOwnFacts(api, terms.person)')
+    expect(source('./api.ts')).toContain('/facts`')
   })
 
   it('the structure windows are design cases (W1–W8 and Take out), each a window', () => {
