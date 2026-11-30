@@ -82,6 +82,13 @@ export interface OrderLinesModel {
    * "Add a line" in its own answer line). Absent (the portal, the New order window): ONE table, as before.
    */
   readonly groups?: readonly LinesGroup[]
+  /**
+   * owr-s2-30 (look round 5, F; prototype rec.js linesTab: Pieces is a field in every row, `input.cin.le.num`) — opt-in: a line's pieces
+   * COUNTED from its sizes (a row whose pieces are not typed, in a draft or a sent order the host writes) are drawn as the Sizes door's
+   * field face (the design's white field), and a press opens the line's sizes (`onSizes`), where the count is changed. Absent (the portal,
+   * the New order window): the grey read-only box, as before.
+   */
+  readonly countedOpensSizes?: boolean
 }
 
 /** owr-s2-27b: one group of lines (a card of the order page: a kind + material) — its key and its lines' ids. */
@@ -92,7 +99,7 @@ export interface LinesGroup {
 
 /** The keys the office says in its own words. owb-of-wf5: 'mode.sentAdds' gone (a sent order the office writes has no mode line).
  * owr-s2-27b: + 'col.factory' (the office's "Unit price", prototype rec.js linesTab; no office host drew it before). */
-const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'col.factory', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria', 'pieces.counted'])
+const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'col.factory', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria', 'pieces.counted', /* owr-s2-30: prototype rec.js:376 `the customer sees it` */ 'notes.onOrder'])
 
 /** owb-po-lm2d: a column's least width in rem (the model wide; the Material select whole: "Not decided yet"; the rest as before). */
 export const COLUMN_MIN_REM: Readonly<Record<string, number>> = { model: 11, material: 10.5, other: 7.5 }
@@ -435,7 +442,7 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
             )}
           </div>
         ) : (
-          <div key={id} role={card ? undefined : 'gridcell'} className={row && model.asked?.[row.id] !== undefined ? 'fw-ol-cell fw-ol-num is-asked' : 'fw-ol-cell fw-ol-num'} data-cell={cell(col++)} data-field="pieces">
+          <div key={id} role={card ? undefined : 'gridcell'} className={row && model.asked?.[row.id] !== undefined ? 'fw-ol-cell fw-ol-num is-asked' : row && draft && model.countedOpensSizes && !row.pieces.typed ? 'fw-ol-cell fw-ol-num is-field' : 'fw-ol-cell fw-ol-num'} data-cell={cell(col++)} data-field="pieces">
             {label(t('col.pieces'))}
             {row ? <PiecesCell ctx={ctx} row={row} seq={seq} /> : <span className="fw-ol-quiet">—</span>}
           </div>
@@ -690,6 +697,13 @@ function PiecesCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: num
     if (draft) actions?.onPieces?.(row.id, typed.count)
     else actions?.onAsk?.(row.id, 'pieces', text.trim())
   })
+  // owr-s2-30 (opt-in `countedOpensSizes`): the counted pieces in the design's field face; a press opens where they are counted.
+  if (!row.pieces.typed && draft && ctx.model.countedOpensSizes && actions?.onSizes)
+    return (
+      <button type="button" className="fw-ol-cellbtn" aria-haspopup="dialog" aria-label={`${t('col.pieces')} · ${t('line', { seq })}`} title={t('pieces.counted')} onClick={() => actions.onSizes?.(row.id)}>
+        {row.pieces.count === null ? '—' : words.count(row.pieces.count)}
+      </button>
+    )
   // owb-po-lm2e: in a draft, pieces counted from the sizes or the people show in a read-only field (the prototype's field in every row).
   if (!row.pieces.typed && draft)
     return (

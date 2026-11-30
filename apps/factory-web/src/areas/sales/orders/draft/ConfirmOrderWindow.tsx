@@ -55,6 +55,8 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
   const [record, setRecord] = useState<DraftRecord | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [styles, setStyles] = useState<{ id: string; code: string; name: string }[] | null>(null)
+  // owr-s2-30 (look round 5, M-2): the customer's short name for the card's line ("Volta Riders · 1 piece"), from the office read.
+  const [customer, setCustomer] = useState<string | null>(null)
   const recordRef = useRef<DraftRecord | null>(null)
   recordRef.current = record
 
@@ -67,6 +69,10 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
       .then(setRecord)
       .catch((error: unknown) => setProblem(isApiError(error) && error.message ? error.message : 'cf.readFailed'))
     readOfficeRequest(api, requestId, abort.signal)
+      .then((office) => {
+        setCustomer(office.request.party.name || null)
+        return office
+      })
       .then((office) => findStyles(api, '', abort.signal).then((all) => setStyles(mapStylesOf(all, office.request.party.id).map((style) => ({ id: style.id, code: style.code, name: style.name })))))
       .catch(() => setStyles([]))
     return () => abort.abort()
@@ -116,7 +122,7 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
   }
   return (
     <ConfirmOrderWindowView
-      model={{ record, confirm: confirm.state, details: confirm.details, styles, writeHeld: session.permissions.includes('orders.manage') ? null : t('save.readonly'), today, picture: { read: pictures } /* owr-s2-4 step 5 (O13): the ONE batch read */ }}
+      model={{ record, confirm: confirm.state, details: confirm.details, styles, writeHeld: session.permissions.includes('orders.manage') ? null : t('save.readonly'), today, picture: { read: pictures } /* owr-s2-4 step 5 (O13): the ONE batch read */, customer /* owr-s2-30 (M-2) */ }}
       actions={{ ...confirm.actions, onClose: leave }}
     />
   )

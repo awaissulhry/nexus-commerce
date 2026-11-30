@@ -60,7 +60,10 @@ export function SentLines({ model, table, dialogs = null, onReload, onSendKey }:
   // A sent order offers no new design's kind (its made-to-measure list is the draft's), as the draft page's table did.
   const kinds: NewDesignKind[] = (request.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] }))
   // The office's pieces come from the Sizes window (counted), as on the draft page's table.
-  const rows = lineRowsOfDraft(request, { styles, kinds }).map((row) => ({ ...row, pieces: { ...row.pieces, typed: false } }))
+  // owr-s2-30 (look round 5, F; prototype rec.js:375 `ibtn('leNote', …, 'msg')` at the row's end): each line carries its note on the order
+  // (null: none yet), so the table draws the line's notes icon and its row ("On the order — the customer sees it").
+  const noteOf = new Map([...request.lines, ...(request.customLines ?? [])].map((line) => [line.id, line.note ?? null] as const))
+  const rows = lineRowsOfDraft(request, { styles, kinds }).map((row) => ({ ...row, pieces: { ...row.pieces, typed: false }, note: noteOf.get(row.id) ?? null }))
   const garmentWords = (code: string) => (request.customLines ?? []).find((line) => line.garmentType?.code === code)?.garmentType?.words[locale] ?? null
   const groups = sentGroupsOf(rows, garmentWords)
   const prices = sentPricesOf(record)
@@ -169,6 +172,7 @@ export function SentLines({ model, table, dialogs = null, onReload, onSendKey }:
           layout: 'record', // the order page's columns: Line · Sizes · Pieces · Material
           stack: 'least', // one card a line below the columns' least widths: never cut at the right
           groups,
+          countedOpensSizes: true, // owr-s2-30 (prototype rec.js linesTab: Pieces is a field): the counted pieces in the field face; a press opens Sizes
         }}
         actions={actions}
         card={card}

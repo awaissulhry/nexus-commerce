@@ -73,7 +73,9 @@ describe('the Material column and the price tag (prototype rec.js:378)', () => {
     expect(table).toContain('columnsOf(reader, card.sizes, ctx.readyBy, oneSizes, !!model.flow')
     expect(table).toContain('<span className="fw-lt-szb">{card.material.name}</span>')
     expect(table).toContain("f('owr.lines.notDecidedFlag')")
-    expect(table).toContain('{line && !changed && line.priceSource ? <PriceSourceTag source={line.priceSource} /> : null}')
+    // owr-s2-30 (look round 5 S2-13, the pin moved): on the design face the tag stands before the price on its line; elsewhere under it.
+    expect(table).toContain('{ctx.model.flow && line && !changed && line.priceSource ? <PriceSourceTag source={line.priceSource} inline /> : null}')
+    expect(table).toContain('{!ctx.model.flow && line && !changed && line.priceSource ? <PriceSourceTag source={line.priceSource} /> : null}')
     expect(read('./lines.css')).toContain('.fw-lt-szb {')
   })
 })

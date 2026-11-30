@@ -173,7 +173,11 @@ function OrderRecord({ model, actions, thread, customFields }: { model: OrderRec
                 <Lock size={22} />
               </span>
               <p className="fw-so-withsales-t">{withSalesWords('owr.withSales.title')}</p>
-              <p className="fw-so-withsales-s">{withSalesWords('owr.withSales.body')}</p>
+              {/* owr-s2-30 (look round 5 S2-18; O16, D4): the order page is a SALES ORDER's, and a designer sees one only while she is on it
+                  (on-the-order.ts: she follows it — "Give the graphics to the designer" or "Add people" — or is its customer's designer);
+                  its being confirmed opens nothing, so the design's "…or when it is confirmed" (prototype core.js:433, a wider rule) would
+                  say what is not so. */}
+              <p className="fw-so-withsales-s">{withSalesWords('owr.withSales.bodyOrder')}</p>
             </div>
           </Card>
         ) : (
@@ -494,7 +498,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               {model.flow ? (
                 <>
                   {order.number}
-                  {subject ? <span className="fw-so-title-sub"> · {subject}</span> : null}
+                  {/* owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `officeNo(o) · (o.subject || 'New order')`): no subject → "New order". */}
+                  <span className="fw-so-title-sub"> · {subject ?? f('owr.band.newOrder')}</span>
                 </>
               ) : (
                 <>
@@ -581,7 +586,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           // shell's Live move to the Overview (BandDoors: Order facts' More ▾, Where it is now's Live; owr-s2-25: no Print, no Keyboard line).
           // owr-b-3 (F1, D12, W12): `doorsOnPage` — those doors live on the Overview, so the design band draws no ⋯, no Print, no Live;
           // `chatInBand` — the design draws Chat in the order's band.
-          ...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party?.legalName } : {}),
+          // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `ref: custOf(o).name`): the customer's SHORT name (its trade name), else its legal name.
+          ...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party?.tradeName ?? order.party?.legalName } : {}),
         }}
       >
         <BandDoorsContext.Provider value={model.flow ? { live: shellSlot.status, more, moreLabel: t('record.more') } : null}>

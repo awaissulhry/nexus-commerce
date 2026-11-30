@@ -486,7 +486,10 @@
 
 /* ---- owb-of-lm24 (S1's asks; prototype v2.css `.deptbar`, `.idc .deptbar`, `.idc .pic`, `.covbtn.big .covcam`) ---- */
 /* The order's route as small dots: one bar per department in its DS group tone (lib/department's tone class sets --fw-dept-*); done
-   and now full in the tone's strong colour (the department dot's own fill: department.css), now with a ring, to come quiet. */
+   and now full in the tone's strong colour (the department dot's own fill: department.css), now with a ring, to come quiet.
+   owr-s2-30 (look round 5, S2-4 / F; prototype v2.css:136 `.deptbar i.done, i.now {background: var(--t-solid)}`): done and now in the
+   tone's SOLID step (lib/dept-solid `--fw-dept-solid`, the same in light and dark, as the department chip's number dot) — was the tone's
+   text step (`--fw-dept-fg`: dark in light, pale in dark). */
 .fw-osh-dots {
   display: grid;
   grid-template-columns: repeat(var(--fw-osh-dn, 6), minmax(0, 1fr));
@@ -501,7 +504,7 @@
 }
 .fw-osh-dots > i[data-state='done'],
 .fw-osh-dots > i[data-state='now'] {
-  background: var(--fw-dept-fg);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
 }
 .fw-osh-dots > i[data-state='now'] {
   box-shadow: 0 0 0 2px var(--fw-dept-bg);
