@@ -1,10 +1,11 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { ArrowRightLeft, Check, Plus, Search, UserCheck, Users, X } from 'lucide-react'
+import { ArrowRightLeft, Check, Info, Plus, Search, UserCheck, Users, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Input, NumberStepper, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
+import { Note } from '../../../../lib/note/Note'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
@@ -26,6 +27,9 @@ import '../teams.css'
  * baskets" and "In charge" / "Put in charge" wear the unit window's pill — the SAME class `fw-fs-pill` (people/structure/structure.css),
  * so the same ONE pressed rule: the primary's soft ground, line and words, 30 high, 40 on a phone. Their icons are the design's (users ·
  * swap · the person with a check). "Share them evenly" is 40 high on a phone too (`fw-fs-sbtn`, the same phone rule).
+ * owr-s3-17 round 3 (look re-shoot 5, R5-2; teams.js:93, :96): the empty window says its line as the design's info NOTE with its icon
+ * (the shared note part, lib/note); an "Add a team" card carries the team's name and facts only — the design draws no mark on it (the
+ * team the window would choose still stands first in the list).
  */
 
 export interface GiveWindowModel {
@@ -185,7 +189,10 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
       ) : (
         // owr-s3-16 (teams.js:93, :139): with no row the window says the design's ONE line, whatever the order had — Save refuses there
         // (model giveHeldOf), so it never promises "this order will have no team"
-        <p className="fw-tm-quiet">{t('give.empty')}</p>
+        // owr-s3-17 (teams.js:93 `<div class="note info">${ic('info')}<div class="body">…`): as the design's info note with its icon
+        <Note tone="info" icon={<Info aria-hidden />}>
+          {t('give.empty')}
+        </Note>
       )}
 
       {sum ? (
@@ -215,10 +222,7 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
                 <button type="button" className="fw-tm-cand" aria-label={t('give.addOne', { team: candidate.facts.face.name })} onClick={() => actions.onAdd(candidate.facts.face.id)}>
                   <PeoplePicture source={sourceOfPicture(candidate.facts.face.name, candidate.facts.face.picture, 'team')} nameBeside />
                   <span className="fw-tm-row-t">
-                    <span className="fw-tm-row-name">
-                      {candidate.facts.face.name}
-                      {candidate.suggested ? <Tag tone="info">{t('give.suggested')}</Tag> : null}
-                    </span>
+                    <span className="fw-tm-row-name">{candidate.facts.face.name}</span>
                     <TeamFactsLine facts={candidate.facts} />
                   </span>
                   <Plus size={16} aria-hidden />

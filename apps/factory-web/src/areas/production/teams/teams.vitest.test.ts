@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { chipClassOf } from '../../_shared/record-frame/band-chip'
 import { CATALOGUE } from '../../../lib/i18n/messages'
+import { Note } from '../../../lib/note/Note'
 import { ownLettersOf, pictureOf } from '../../../lib/people-picture/model'
 import { pictureSchema, sourceOfPicture } from '../../../lib/people-picture/schema'
 import type { TeamsBoard } from './api'
@@ -699,8 +700,10 @@ describe('owr-s3-16: The teams of this order — Save with no row refuses (teams
     expect(source('./use-give.ts')).toContain('if (!current.draft || !current.orderId || current.busy || giveHeldOf(current.draft)) return')
   })
 
+  // owr-s3-17 round 3: the first pin MOVED — the line was quiet words; it is the design's info note with its icon now (teams.js:93),
+  // the same ONE line in the same words (the block "owr-s3-17 round 3" below pins the note).
   it('the empty window says the design\'s ONE line; the words that promised "no team" by Save are gone (en + it)', () => {
-    expect(give).toContain("<p className=\"fw-tm-quiet\">{t('give.empty')}</p>")
+    expect(give).toContain("<Note tone=\"info\" icon={<Info aria-hidden />}>\n          {t('give.empty')}\n        </Note>")
     expect(give).not.toContain('give.note.noTeam')
     expect(source('./model.ts')).not.toContain('give.note.noTeam')
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['order-teams']?.['give.note.noTeam'], locale).toBeUndefined()
@@ -861,5 +864,44 @@ describe('owr-s3-17 (teams.js:62, :65, :71; ui.js:49 lateFlag; v2.css:77-79): th
       }
     // a card's own flag keeps the design's capital (ui.js:49 "Late")
     expect(CATALOGUE.en['teams-board']?.['card.late']).toBe('Late')
+  })
+})
+
+// ---- owr-s3-17 round 3 (look re-shoot 5, R5-2 + the empty window; prototype js/teams.js:93, :96) ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-17 round 3: The teams of this order — no "Suggested" mark on a card; the empty window\'s line is the design\'s info note', () => {
+  const give = source('./view/GiveTeamsWindow.tsx')
+
+  it('R5-2 — teams.js:96: an "Add a team" card carries the team\'s name and facts only; the word is gone (en + it)', () => {
+    expect(give).toContain('<span className="fw-tm-row-name">{candidate.facts.face.name}</span>\n                    <TeamFactsLine facts={candidate.facts} />')
+    expect(give).not.toContain('candidate.suggested')
+    expect(give).not.toContain('give.suggested')
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['order-teams']?.['give.suggested'], locale).toBeUndefined()
+    // the only tags left in the window are a locked share and "together" on a printed split — none on a card to add
+    expect(give.match(/<Tag /g)).toHaveLength(2)
+    const card = give.slice(give.indexOf('<button type="button" className="fw-tm-cand"'), give.indexOf('<Plus size={16} aria-hidden />'))
+    expect(card).not.toContain('<Tag')
+  })
+
+  it('the order of the cards is as it was: the team the window would choose first, then the API\'s order', () => {
+    // order-107 is C-ALPHA's; Team Noor worked for C-ALPHA most recently and takes new orders
+    const list = candidatesOf(giveDraftOf(NO_TEAM), BOARD, '')
+    expect(list[0]!.facts.face.id).toBe(NOOR.id)
+    expect(list.map((candidate) => candidate.suggested)).toEqual([true, ...list.slice(1).map(() => false)])
+    // the model still knows it (the opening draft takes that team): only the mark on the card went
+    expect(suggestionOf(giveDraftOf(NO_TEAM), BOARD)).toBe(NOOR.id)
+  })
+
+  it('teams.js:93 — the empty window: the shared note part (lib/note), tone info, with the info icon and the design\'s exact words', () => {
+    expect(give).toContain("import { Note } from '../../../../lib/note/Note'")
+    expect(give).toContain("<Note tone=\"info\" icon={<Info aria-hidden />}>\n          {t('give.empty')}\n        </Note>")
+    expect(give).not.toContain("<p className=\"fw-tm-quiet\">{t('give.empty')}</p>")
+    expect(CATALOGUE.en['order-teams']?.['give.empty']).toBe('Add a team below. With no team, every worker sees the baskets of this order.')
+    expect(CATALOGUE.it['order-teams']?.['give.empty']).toBeTruthy()
+    // as drawn: the note with its icon and the one line, in both languages — the shared part, never a copy in teams.css
+    const drawn = (locale: 'en' | 'it') => render(createElement(Note, { tone: 'info', icon: createElement('svg', { 'aria-hidden': true }) }, CATALOGUE[locale]['order-teams']?.['give.empty']), locale)
+    expect(drawn('en')).toContain('<div class="fw-note is-info" role="note"><span class="fw-note-ic" aria-hidden="true"><svg aria-hidden="true"></svg></span><div class="fw-note-body">Add a team below. With no team, every worker sees the baskets of this order.</div></div>')
+    expect(textOf(drawn('it'))).toBe(CATALOGUE.it['order-teams']?.['give.empty'])
+    expect(source('./teams.css')).not.toContain('fw-note')
   })
 })
