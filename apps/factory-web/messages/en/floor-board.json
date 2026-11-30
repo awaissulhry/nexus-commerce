@@ -31,8 +31,6 @@
     "noLine": "This device belongs to no chain. Ask your team leader.",
     "noSteps": "This chain has no steps yet.",
     "steps": "Steps of the chain",
-    "slowest_one": "Slowest step · {count} piece waits",
-    "slowest_other": "Slowest step · {count} pieces wait",
     "mine": "Mine",
     "offline": "Needs the network",
     "sending": "Sending…",

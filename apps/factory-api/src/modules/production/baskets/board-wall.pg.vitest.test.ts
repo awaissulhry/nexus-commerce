@@ -537,3 +537,58 @@ describe('owr-s5-19 step 8 — the leader\'s For you says "The design changed" f
     expect((none.forYou as Json[]).filter((item) => item.kind === 'CHANGED_DESIGN')).toEqual([])
   })
 })
+
+/**
+ * owr-s5-20 step 12 (look W-118 (2); P/fplus.js fCallCards: one problem per basket) — written, run at the end (Owner rule). Two open
+ * problems on ONE basket: the leader's For you shows ONE red card for it, the newest; the asks stay one card each; once the newest is
+ * solved, the older one shows.
+ */
+describe('owr-s5-20 step 12 — the leader\'s For you: one red card per basket, its newest open problem', () => {
+  const made: string[] = []
+  const typeOf = async (code: string) => (await admin<{ id: string }>('SELECT id::text AS id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = $3', [A.tenant, A.siteA1, code]))[0]!.id
+  /** An open call of the operator on bundle 1, sent `minutes` ago (by hand, triggers off). */
+  async function plant(code: string, minutes: number): Promise<string> {
+    const id = newId()
+    made.push(id)
+    const [station] = await admin<{ id: string }>('SELECT id::text AS id FROM "Station" WHERE "tenantId" = $1 AND "siteId" = $2 ORDER BY id LIMIT 1', [A.tenant, A.siteA1])
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(
+        `INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "workerId", "workOrderId", "bundleId", status, "sentAt", version, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'SENT', now() - make_interval(mins => $9), 1, now(), now())`,
+        [id, A.tenant, A.siteA1, await typeOf(code), station!.id, A.operator, A.wo1, A.bundle1, minutes],
+      )
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+    return id
+  }
+
+  afterAll(async () => {
+    if (made.length > 0) await tidy('DELETE FROM "HelpCall" WHERE id = ANY($1::uuid[])', [made])
+  })
+
+  it('two problems on one basket: ONE red card, the newest; an ask on it stays; the newest solved: the older one shows', async () => {
+    const older = await plant('DAMAGED', 50)
+    const newer = await plant('PAPER', 1)
+    const ask = await plant('ASK_TO_PATCH', 30)
+    const lines = (await ok('lead', 'GET', '/production/baskets/team')).forYou as Json[]
+    const problems = lines.filter((item) => item.kind === 'PROBLEM' && item.bundleId === A.bundle1)
+    expect(problems.map((item) => item.call.callId)).toEqual([newer])
+    expect(lines.find((item) => item.call?.callId === older)).toBeUndefined()
+    expect(lines.find((item) => item.call?.callId === ask)).toMatchObject({ kind: 'ASK' })
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(`UPDATE "HelpCall" SET status = 'SOLVED', "solvedAt" = now() WHERE id = $1`, [newer])
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+    const after = ((await ok('lead', 'GET', '/production/baskets/team')).forYou as Json[]).filter((item) => item.kind === 'PROBLEM' && item.bundleId === A.bundle1)
+    expect(after.map((item) => item.call.callId)).toEqual([older])
+  })
+})

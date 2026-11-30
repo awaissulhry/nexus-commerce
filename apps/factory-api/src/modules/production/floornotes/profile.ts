@@ -17,7 +17,9 @@ import { scanSubjectFor } from '../settings/subject'
  * floor.work, the signed-in worker only. The floor role reads no People: after the session is checked the API reads the worker's
  * own rows in the tenant's system view (as My day). No new data:
  *   - team: the worker's live team at the site (Worker → employee → TeamMember, as floornotes/asks.ts reads it); its leader
- *     (the team's live lead) by their floor name only where the site names workers (else `{ name: null }`);
+ *     (the team's live lead) by their floor name only where the site names workers (else `{ name: null }`); owr-s5-20 step 8 (look F7;
+ *     P/floor.js floorMe `T.lead !== UI.person`): `self` — the leader IS the reader (the same employee), so a team leader's own Me
+ *     hides "Team leader: <herself>" by identity, never by role and name (a namesake). A yes or no of the reader's own: no id goes back;
  *   - departments: the departments of the operations of the worker's live skills (EmployeeSkill → Skill.operationId →
  *     Operation.departmentId); none known → every active department (`departmentsFrom: 'ALL'`);
  *   - doneToday: the baskets I reported today and did not undo, ONLY after the PIN step-up (My day's rule: every figure asks the
@@ -33,7 +35,8 @@ const DEPARTMENT = { id: true, number: true, name: true, shortName: true, tone: 
 export interface ProfileAnswer {
   readonly subject: 'WORKER' | 'STATION'
   readonly team: { readonly id: string; readonly name: string } | null
-  readonly leader: { readonly name: string | null } | null
+  /** owr-s5-20 step 8: `self` — the team's leader is the reader (the same employee). */
+  readonly leader: { readonly name: string | null; readonly self: boolean } | null
   readonly departments: { readonly id: string; readonly number: number; readonly name: string; readonly shortName: string; readonly tone: string; readonly icon: string; readonly nameI18n: Record<string, string> }[]
   readonly departmentsFrom: 'SKILLS' | 'ALL'
   readonly doneToday: number | null
@@ -65,12 +68,12 @@ export async function myProfile(caller: CommandCaller): Promise<ProfileAnswer> {
     const membership = worker?.employeeId
       ? await db.teamMember.findFirst({ where: { employeeId: worker.employeeId, siteId: context.siteId, ...live, team: { status: 'ACTIVE' } }, orderBy: [{ since: 'desc' }, { id: 'asc' }], select: { team: { select: { id: true, name: true } } } })
       : null
-    let leader: { readonly name: string | null } | null = null
+    let leader: { readonly name: string | null; readonly self: boolean } | null = null
     if (membership) {
       const lead = await db.teamMember.findFirst({ where: { teamId: membership.team.id, isLead: true, ...live }, orderBy: [{ since: 'desc' }, { id: 'asc' }], select: { employeeId: true } })
       if (lead) {
         const name = subject === 'WORKER' ? ((await db.worker.findFirst({ where: { employeeId: lead.employeeId, siteId: context.siteId, status: 'ACTIVE' }, select: { displayName: true } }))?.displayName ?? null) : null
-        leader = { name }
+        leader = { name, self: worker?.employeeId === lead.employeeId }
       }
     }
 

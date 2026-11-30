@@ -29,7 +29,7 @@ export interface ListSearch {
   readonly results: readonly SearchResult[]
 }
 
-/** Chats whose name holds the words (prototype chatResults: `info.plain` — "Floor · everybody", the basket's code). */
+/** Chats whose name holds the words (prototype chatResults: `info.plain` — "Floor · everybody", the basket's NAME "B-0405": owr-s5-20). */
 export function chatsNamed(rows: readonly FloorListRow[], q: string): FloorListRow[] {
   const words = q.trim().toLowerCase()
   if (!words) return []

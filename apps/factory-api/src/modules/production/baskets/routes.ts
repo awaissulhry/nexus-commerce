@@ -27,6 +27,10 @@ import { helpTakeContract } from './help-take-contract'
 import { announceHandoverVoice, completeHandoverVoice, handoverVoiceDownload } from './handover-voice'
 import { handoverVoiceAnnounceContract, handoverVoiceCompleteContract, handoverVoiceDownloadContract } from './handover-voice-contract'
 // ---- end owr-s5-6 imports ----
+// ---- owr-s5-20 imports ----
+import { basketDesignContract } from './contract'
+import { readBasketDesign } from './design'
+// ---- end owr-s5-20 imports ----
 
 /**
  * Baskets on the floor (owb- order workflow, S5): server A's block (fl1/fl2) and server B's block (fl3/fl4) — see ./manifest.ts.
@@ -118,4 +122,8 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
 
   app.get('/production/baskets/team/handover/:noteId/voice/:fileId/download', { schema: handoverVoiceDownloadContract }, async (request) => handoverVoiceDownload(request, request.params.noteId, request.params.fileId))
   // ---- end owr-s5-6 ----
+
+  // ---- owr-s5-20 step 7: the design sheet (Front · Back, Measurements (cm), Details) of one basket, for the floor ----
+  app.get('/production/baskets/:bundleId/design', { schema: basketDesignContract }, async (request) => readBasketDesign(request, request.params.bundleId))
+  // ---- end owr-s5-20 ----
 })

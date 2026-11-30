@@ -6,6 +6,8 @@ import type { RowModel } from '../../lib/record-thread/card/view/MessageRow'
 import { runPlace, type RunPlace } from '../../lib/record-thread/feed/runs'
 import { dayOf, dayWord, timeOf } from '../../lib/record-thread/parts/time'
 import { senderTone } from '../../lib/record-thread/parts/tones'
+import { lettersOf } from '../../lib/people-picture/model'
+import { basketNameOf } from '../basket/model'
 import { EVERYBODY, type FloorChatRow, type FloorFace, type FloorMessage, type Mention } from './api'
 
 /**
@@ -14,7 +16,7 @@ import { EVERYBODY, type FloorChatRow, type FloorFace, type FloorMessage, type M
  *
  *   keys      "everybody" ("Floor · everybody", the site's room) or a basket's id; the page is /floor/chat, one chat open = `?key=`
  *   the list  "Floor · everybody" first, then by the last message, newest first; a chat with no message after the ones with one
- *   a row     the title (Floor · everybody / the basket's code) · the sub (Team leader and workers / the customer's CODE · what it
+ *   a row     the title (Floor · everybody / the basket's NAME "B-0001J2", owr-s5-20) · the sub (Team leader and workers / the customer's CODE · what it
  *             is) — shown in place of the preview while a chat has no message, as the prototype · the time (hh:mm today, Yesterday,
  *             the day) · the preview ("You: …", "Office: …", a worker's first name, "The floor"; Voice message, Photo) · the unread
  *   unread    the DEVICE's own: what this phone has seen per chat stays on the phone (seen.ts), never sent; the first list a phone
@@ -99,9 +101,19 @@ export interface FloorListRow {
   readonly unread: number
   /** S1's ChatRow's own picture: none; the floor passes its picture (the basket's, or the factory tile). */
   readonly picture: null
-  /** The basket (its code for "Open the basket", its picture's short link); null for "Floor · everybody". */
-  readonly basket: { readonly id: string; readonly code: string; readonly src: string | null } | null
+  /**
+   * The basket (its code for "Open the basket", its picture's short link); null for "Floor · everybody". owr-s5-20 step 2: the picture
+   * whole (its file, link and end), as the floor's picture part draws it.
+   */
+  readonly basket: { readonly id: string; readonly code: string; readonly src: string | null; readonly picture: FloorChatRow['picture'] } | null
 }
+
+/**
+ * owr-s5-20 step 1 (look S5-2 (1), S5-3 (1), S5-3b (1); P/chat.js:186 floorInfo `title: b.id`, the basket's name "B-0405") — a basket's
+ * chat is named by the basket's NAME, as the floor names it everywhere ("B-0001J2": basket/model basketNameOf, the paper's), in the list
+ * row, the chat's head and a search hit; the server's title stays the card CODE in `basket.code` (what "Open the basket" opens).
+ */
+export const chatTitleOf = (row: Pick<FloorChatRow, 'kind' | 'title'>, t: Translate): string => (row.kind === 'EVERYBODY' ? t('everybody.title') : basketNameOf(row.title ?? ''))
 
 export function listRowOf(row: FloorChatRow, unread: number, words: ChatWords): FloorListRow {
   const everybody = row.kind === 'EVERYBODY'
@@ -109,14 +121,14 @@ export function listRowOf(row: FloorChatRow, unread: number, words: ChatWords): 
   return {
     key: row.key,
     kind: row.kind,
-    title: everybody ? words.t('everybody.title') : (row.title ?? ''),
+    title: chatTitleOf(row, words.t),
     sub: everybody ? words.t('everybody.sub') : (row.sub ?? ''),
     time: row.last ? rowTimeOf(row.last.at, words) : null,
     timeOn: count > 0,
     preview: row.last ? previewOf(row.last, words.t) : null,
     unread: count,
     picture: null,
-    basket: everybody || !row.basketId ? null : { id: row.basketId, code: row.title ?? '', src: row.picture?.src ?? null },
+    basket: everybody || !row.basketId ? null : { id: row.basketId, code: row.title ?? '', src: row.picture?.src ?? null, picture: row.picture },
   }
 }
 
@@ -200,7 +212,7 @@ export type FeedItem =
 
 /** A waiting text as a message of the feed (the reader's own, no file, no quote). */
 export function waitingMessageOf(waiting: WaitingText): FloorMessage {
-  return { id: `waiting:${waiting.clientEventId}`, at: waiting.at, face: 'YOU', name: null, kind: 'TEXT', text: waiting.text, cut: false, files: [], quote: null, mention: waiting.mention, erased: false }
+  return { id: `waiting:${waiting.clientEventId}`, at: waiting.at, face: 'YOU', name: null, department: null, kind: 'TEXT', text: waiting.text, cut: false, files: [], quote: null, mention: waiting.mention, erased: false }
 }
 
 const isMine = (message: Pick<FloorMessage, 'id' | 'face'>, mine: ReadonlySet<string>): boolean => message.face === 'YOU' || mine.has(message.id)
@@ -262,20 +274,33 @@ export function quoteLinkOf(quote: NonNullable<FloorMessage['quote']>, at: strin
 }
 
 /**
+ * owr-s5-20 step 9 (look S5-4 (1)): a worker's face says the letters the floor shows that person by everywhere else (the picture part's
+ * lettersOf: "Seed Worker A1-1" → "S1", never the bubble's own "SA"). The shared face (rt Avatar) takes a name and draws the first letters of
+ * its first and last word, so the two letters go to it as two words ("S 1").
+ */
+export const floorFaceWordsOf = (name: string): string => [...lettersOf(name)].join(' ')
+
+/** owr-s5-20 step 9: a worker's department after the name, in the floor's language (its own words when it has them). */
+export const departmentWordsOf = (department: FloorMessage['department'], locale: string): string | null => (department ? department.nameI18n[locale]?.trim() || department.name : null)
+
+/**
  * One message as the shared row (rt MessageRow) takes it: its words (or "erased"), who in the floor's words, the person's tile (none for
  * the nameless floor: the "?" tile, slate), no files in the row (the floor's photo and voice are drawn in its top slot).
+ * owr-s5-20 step 9 (look S5-4 (1); P/chat.js chatBubble): a worker's face wears the floor's letters for that person ("S1") and the name is
+ * followed by their department ("Petra Printer · Patch & print": the shared row's `org` after the name).
  */
 export function rowModelOf(message: FloorMessage, mine: boolean, words: ChatWords, options: { readonly waiting?: boolean; readonly quotedAt?: string | null } = {}): RowModel {
   const who = whoOf(message.face, message.name, mine, words.t)
   const nameless = !mine && message.face === 'FLOOR'
+  const worker = !mine && message.face === 'WORKER' && message.name !== null
   return {
     id: message.id,
     at: message.at,
     kindClass: 'is-floor-chat',
     ariaLabel: words.t('feed.row', { who, time: timeOf(message.at, words.locale) }),
     who,
-    face: nameless ? null : who,
-    org: null,
+    face: nameless ? null : worker ? floorFaceWordsOf(who) : who,
+    org: worker ? departmentWordsOf(message.department, words.locale) : null,
     tone: nameless ? 'slate' : senderTone(senderKeyOf(message.face, message.name, mine)),
     words: message.erased ? 'erased' : message.text.trim() ? { text: message.text, quoted: null } : null,
     files: NO_FILES,

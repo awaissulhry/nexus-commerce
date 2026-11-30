@@ -107,7 +107,8 @@ describe('owr-s5-17 A (W-8 (2)): the floor lots on a tablet or a PC — +n over 
   it('the lot: words then the buttons at the right (a picture first when it has one); the buttons one under the other', () => {
     expect(wide).toMatch(/\.fw-fc-lot \{\s*grid-template-columns: minmax\(0, 1fr\) auto;/)
     expect(wide).toMatch(/\.fw-fc-lot\[data-picture\] \{\s*grid-template-columns: auto minmax\(0, 1fr\) auto;/)
-    expect(wide).toMatch(/\.fw-fc-acts,\s*\.fw-fc-lot\[data-picture\] > \.fw-fc-acts \{\s*grid-column: auto;\s*grid-template-columns: minmax\(0, 1fr\);/)
+    // Pin moved (owr-s5-20 step 11, W-8 (2a), to the new truth): one class above board.css's pair, whatever order the sheets load in.
+    expect(wide).toMatch(/\.fw-fc-lot > \.fw-fc-acts,\s*\.fw-fc-lot\[data-picture\] > \.fw-fc-acts \{\s*grid-column: auto;\s*grid-template-columns: minmax\(0, 1fr\);/)
     // a phone keeps the two side by side under the lot (board.css, outside the rule)
     expect(css('../board/board.css')).toMatch(/\.fw-fc-acts \{\s*display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/)
     expect(sheet).not.toMatch(/#[0-9a-f]{3,8}\b/i)
