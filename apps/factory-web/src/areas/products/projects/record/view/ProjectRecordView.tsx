@@ -27,8 +27,6 @@ export interface ProjectRecordSlots {
   readonly people?: ReactNode
   readonly linked?: ReactNode
   readonly news?: ReactNode
-  /** What the print view shows of the thread (ThreadPrint: the thread for paper, B-TH-280). */
-  readonly printThread?: ReactNode
 }
 
 /**
@@ -38,15 +36,15 @@ export interface ProjectRecordSlots {
  * ~2/3 as the page's main column with the closed banner and one notice above it, the side column ~1/3: Details, People, Linked,
  * News of linked records, Tasks, Files. No tabs; one thread. A project the person may not read is "not found" (W38).
  */
-export function ProjectRecordView({ model, actions, thread, people, linked, news, printThread }: { model: ProjectRecordModel; actions?: ProjectRecordActions } & ProjectRecordSlots) {
+export function ProjectRecordView({ model, actions, thread, people, linked, news }: { model: ProjectRecordModel; actions?: ProjectRecordActions } & ProjectRecordSlots) {
   return (
     <ProjectsMessages also={[RECORD_NS, 'search', 'records']}>
-      <Page model={model} actions={actions} thread={thread} people={people} linked={linked} news={news} printThread={printThread} />
+      <Page model={model} actions={actions} thread={thread} people={people} linked={linked} news={news} />
     </ProjectsMessages>
   )
 }
 
-function Page({ model, actions, thread, people, linked, news, printThread }: { model: ProjectRecordModel; actions?: ProjectRecordActions } & ProjectRecordSlots) {
+function Page({ model, actions, thread, people, linked, news }: { model: ProjectRecordModel; actions?: ProjectRecordActions } & ProjectRecordSlots) {
   const { t, say, shared } = useWords(RECORD_NS)
   const back = <Link href={listHref(model.prefix)}>{t('band.back')}</Link>
   const page = model.page
@@ -174,7 +172,6 @@ function Page({ model, actions, thread, people, linked, news, printThread }: { m
         side={side}
         sideLabel={t('frame.sideLabel')}
         keys={keys}
-        printThread={printThread}
         detailsOpen={model.detailsOpen}
       />
       {model.dialog?.kind === 'close' && <CloseDialog project={project} draft={model.dialog.draft} busy={model.dialog.busy} problem={model.dialog.problem} offline={model.offline} actions={actions?.close} />}

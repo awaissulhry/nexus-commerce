@@ -217,10 +217,3 @@
   gap: var(--nds-space-8);
   justify-content: flex-end;
 }
-
-/* The print view (`?print=1`): the band, the details, the thread's print form, one after the other. */
-.fw-prjr-print {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-16);
-}

@@ -1,18 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { downloadLink, listFiles, type ApiFile } from '../../../../record-panels/api'
 import type { PanelRead } from '../../../../record-panels/model'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { storeUrl } from '../../../../record-panels/store'
 import { createTask, listAssignees, listTasks, taskReadProblem } from '../../../../record-panels/tasks/api'
 import { addTaskHeld, createBody, type TaskItem } from '../../../../record-panels/tasks/model'
 import { useLiveBus } from '../../../../shell/live/use-live'
-import { printHref } from '../../../../shell/print/print-model'
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 import { closeProject, moveProject, peopleChoices, readProject, updateProject, type ProjectLinks, type ProjectPage, type ProjectPeople, type ProjectView } from '../api'
 import { fieldOfPath, projectHref, projectsCan, readProblem, writeProblem, type Notice } from '../model'
@@ -35,8 +32,6 @@ import { ProjectRecordView } from './view/ProjectRecordView'
 export function ProjectRecord({ projectId }: { projectId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
-  const pathname = usePathname()
-  const params = useSearchParams()
   const prefix = companyPrefix(session.company?.code ?? '')
   const me = session.user.id
   const can = useMemo(() => projectsCan(session.permissions), [session.permissions])
@@ -264,18 +259,15 @@ export function ProjectRecord({ projectId }: { projectId: string }) {
         party={audience.party}
         {...(audience.partyRole ? { partyRole: audience.partyRole } : {})}
         recordHref={projectHref(prefix, project.id)}
-        printHref={printHref(pathname, params?.toString() ?? '')}
         // TH-5 follow-up: a closed project's thread opens only with the project (the closed banner's Reopen), never from the thread's head.
         reopenWithRecord={project.status === 'CLOSED'}
       />
     ) : null
-  const printThread = project && threadRecord ? <ThreadPrint record={threadRecord} title={title} party={project.party ? { id: project.party.id, name: project.party.name } : null} {...(audience?.partyRole ? { partyRole: audience.partyRole } : {})} /> : null
 
   return (
     <ProjectRecordView
       model={model}
       thread={thread}
-      printThread={printThread}
       people={page.status === 'ready' ? <PeopleSection project={page.data.project} people={page.data.people} offline={offline} onChanged={onPeople} /> : null}
       linked={page.status === 'ready' ? <LinkedSection project={page.data.project} links={page.data.links} offline={offline} onChanged={onLinks} /> : null}
       news={project ? <LinkedNews projectId={project.id} /> : null}
