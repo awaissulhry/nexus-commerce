@@ -857,3 +857,28 @@ describe('owr-s5-9 — a voice message keeps its length (StoredFile.durationSeco
   })
 })
 // ---- end owr-s5-9 step 2
+
+/**
+ * owr-s5-20 step 9 (look S5-4 (1); P/chat.js chatBubble "Petra Printer · Patch & print"): a named worker's bubble carries the department
+ * their phone picked in its open session (here the worker's phone: Molding, set in beforeAll); the reader's own bubble ("You"), a bubble
+ * at a site that names nobody and the office's carry none. Nothing else of the person (no id, no station).
+ */
+describe('owr-s5-20 step 9 — a worker\'s bubble names the department their phone picked', () => {
+  it('the team leader reads the worker\'s message with the worker\'s department; "You" and a site that names nobody: none', async () => {
+    const words = `Made-up: department check ${run}`
+    await post('worker', 'everybody', { text: words })
+    const molding = (await admin<{ number: number; name: string }>('SELECT number, name FROM "Department" WHERE id = $1', [A.molding]))[0]!
+    const theirs = (await ok('lead', 'GET', '/floor/chat/everybody/messages')).messages.find((message: Json) => message.text === words)
+    expect(theirs).toMatchObject({ face: 'WORKER', department: { number: molding.number, name: molding.name } })
+    expect(Object.keys(theirs.department).sort()).toEqual(['name', 'nameI18n', 'number', 'shortName'])
+    const mine = (await ok('worker', 'GET', '/floor/chat/everybody/messages')).messages.find((message: Json) => message.text === words)
+    expect(mine).toMatchObject({ face: 'YOU', department: null })
+    await replica('UPDATE "ProductionSettings" SET "scanSubject" = \'STATION\' WHERE id = $1', [A.siteA1])
+    try {
+      const nameless = (await ok('lead', 'GET', '/floor/chat/everybody/messages')).messages.find((message: Json) => message.text === words)
+      expect(nameless).toMatchObject({ face: 'FLOOR', name: null, department: null })
+    } finally {
+      await replica('UPDATE "ProductionSettings" SET "scanSubject" = \'WORKER\' WHERE id = $1', [A.siteA1])
+    }
+  })
+})

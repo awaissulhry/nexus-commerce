@@ -27,7 +27,7 @@ export const BASKET_ID = uid(0xb0405)
 export const OTHER_BASKET_ID = uid(0xb0412)
 
 export function message(n: number, extra: Partial<FloorMessage> = {}): FloorMessage {
-  return { id: uid(0xc000 + n), at: ago(60 - n), face: 'OFFICE', name: null, kind: 'TEXT', text: '', cut: false, files: [], quote: null, mention: null, erased: false, ...extra }
+  return { id: uid(0xc000 + n), at: ago(60 - n), face: 'OFFICE', name: null, department: null, kind: 'TEXT', text: '', cut: false, files: [], quote: null, mention: null, erased: false, ...extra }
 }
 
 export function chatRow(kind: 'EVERYBODY' | 'BASKET', extra: Partial<FloorChatRow> = {}): FloorChatRow {

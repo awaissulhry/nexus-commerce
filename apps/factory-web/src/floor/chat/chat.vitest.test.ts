@@ -222,7 +222,9 @@ describe('walls: no person id, no customer name, no price in what the page reads
     expect(row).not.toHaveProperty('partyId')
     expect(row).not.toHaveProperty('price')
     const message = messageSchema.parse({ id: 'm1', at: '2026-11-30T10:00:00.000Z', face: 'WORKER', name: 'Omar Demo', kind: 'TEXT', text: 'Hi', cut: false, files: [], quote: null, mention: null, erased: false, authorId: 'w-1', userId: 'u-1', amount: 3 })
-    expect(Object.keys(message).sort()).toEqual(['at', 'cut', 'erased', 'face', 'files', 'id', 'kind', 'mention', 'name', 'quote', 'text'])
+    // Pin moved (owr-s5-20 step 9, to the new truth): and `department` (a named worker's; null here: a server before it).
+    expect(Object.keys(message).sort()).toEqual(['at', 'cut', 'department', 'erased', 'face', 'files', 'id', 'kind', 'mention', 'name', 'quote', 'text'])
+    expect(message.department).toBeNull()
     expect(listSchema.parse({ chats: [] })).toEqual({ chats: [] })
   })
 

@@ -12,7 +12,10 @@ import { ToldLine } from './basket/help/view/ToldLine'
 import { profileSchema } from './me/api'
 import { leaderShownOf } from './me/model'
 import { BASKET_ID, chatRow, NOW } from './chat/fixtures'
-import { chatTitleOf, listRowsOf, NO_FIND, type ChatWords } from './chat/model'
+import { chatTitleOf, departmentWordsOf, floorFaceWordsOf, listRowsOf, NO_FIND, rowModelOf, type ChatWords } from './chat/model'
+import { message as chatMessage } from './chat/fixtures'
+import { initialsOf } from '../lib/record-thread/parts/Avatar'
+import { lettersOf } from '../lib/people-picture/model'
 import { chatsNamed, listHitsOf } from './chat/search'
 import { Composer, type ComposerModel } from './chat/view/Composer'
 import { FindBar } from './chat/view/FindBar'
@@ -275,5 +278,28 @@ describe('step 8 — Me: the leader chip by identity (the profile\'s `self`), ne
     expect(profileSchema.parse({ ...base, leader: { name: 'Tilde Lead', self: true } }).leader).toEqual({ name: 'Tilde Lead', self: true })
     expect(profileSchema.parse({ ...base, leader: { name: 'Tilde Lead' } }).leader).toEqual({ name: 'Tilde Lead', self: false })
     expect(src('./me/model.ts')).not.toContain("me.role === 'LEADER' && name.trim() === me.name.trim()")
+  })
+})
+
+describe('step 9 — a worker\'s bubble: the floor\'s letters for that person and the department after the name (S5-4 (1))', () => {
+  const PATCH = { number: 3, name: 'Patch & print', shortName: 'Patch', nameI18n: { it: 'Toppe e stampa' } }
+  const worker = chatMessage(1, { face: 'WORKER', name: 'Seed Worker A1-1', department: PATCH, text: 'Made up' })
+
+  it('the face says what the floor shows that person by ("S1", the picture part\'s letters), never the bubble\'s own "SA"', () => {
+    const row = rowModelOf(worker, false, chatWords())
+    expect(row.face).toBe(floorFaceWordsOf('Seed Worker A1-1'))
+    expect(initialsOf(row.face)).toBe(lettersOf('Seed Worker A1-1'))
+    expect(initialsOf(row.face)).toBe('S1')
+    expect(initialsOf(floorFaceWordsOf('Petra Printer'))).toBe('PR')
+  })
+
+  it('the department after the name (the shared row\'s org), in the floor\'s language; none for You, Office, the nameless floor', () => {
+    expect(rowModelOf(worker, false, chatWords()).org).toBe('Patch & print')
+    expect(rowModelOf(worker, false, chatWords('it')).org).toBe('Toppe e stampa')
+    expect(rowModelOf({ ...worker, department: null }, false, chatWords()).org).toBeNull()
+    expect(rowModelOf(worker, true, chatWords())).toMatchObject({ org: null, face: 'You' })
+    expect(rowModelOf(chatMessage(2), false, chatWords())).toMatchObject({ org: null, face: 'Office' })
+    expect(rowModelOf(chatMessage(3, { face: 'FLOOR' }), false, chatWords())).toMatchObject({ org: null, face: null })
+    expect(departmentWordsOf(null, 'en')).toBeNull()
   })
 })

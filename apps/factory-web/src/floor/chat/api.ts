@@ -69,11 +69,18 @@ const seconds = z.number().int().positive().nullable().catch(null)
 const fileSchema = z.object({ id: z.string(), kind: z.enum(['PHOTO', 'AUDIO']), src: z.string().nullable().catch(null), expiresAt: z.string().nullable().catch(null), seconds })
 const quoteSchema = z.object({ id: z.string(), face, name, kind, text: z.string().catch(''), erased: z.boolean().catch(false) })
 
+/**
+ * owr-s5-20 step 9 (look S5-4 (1); P/chat.js chatBubble "Petra Printer · Patch & print"): a named worker's department (their phone's
+ * pick); null for every other face — and from a server before owr-s5-20.
+ */
+const departmentSchema = z.object({ number: z.number().int(), name: z.string(), shortName: z.string(), nameI18n: z.record(z.string(), z.string()).catch({}) })
+
 export const messageSchema = z.object({
   id: z.string(),
   at: z.string(),
   face,
   name,
+  department: departmentSchema.nullable().catch(null),
   kind,
   text: z.string().catch(''),
   cut: z.boolean().catch(false),
