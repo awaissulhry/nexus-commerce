@@ -86,7 +86,7 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
     const followerIds = [...new Set(follows.map((follow) => follow.userId))]
     const users = followerIds.length > 0 ? await client.user.findMany({ where: { id: { in: followerIds }, status: 'ACTIVE' }, select: { id: true, displayName: true, audience: true, partyId: true } }) : []
     const userOf = new Map(users.map((user) => [user.id, user]))
-    const people = followerIds.flatMap((userId) => {
+    const faces = followerIds.flatMap((userId) => {
       const user = userOf.get(userId)
       if (!user) return []
       if (user.audience === 'OFFICE') return [{ id: user.id, name: user.displayName, customer: false }]
@@ -103,7 +103,7 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
       picture,
       open: { count: open.openCount, confirmHeld: lines.length === 0 || lines.some((line) => line.styleId === null), lines: openLines },
       may: { confirm: live && mayManage, picture: live && mayManage },
-      people, // owr-s2-1 O14
+      people: faces, // owr-s2-1 O14
     }
   })
 }

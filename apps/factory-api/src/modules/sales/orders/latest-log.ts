@@ -1,4 +1,4 @@
-import type { FactoryClient } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { buildOrderLog, type LogAuditRow } from '@nexus/factory-domain/sales/order-log/build'
 import { ACTION_FACES, type FaceGate, type LogAudience } from '@nexus/factory-domain/sales/order-log/faces'
@@ -36,6 +36,8 @@ const BATCH = 60
 const ROUNDS = 5
 
 type AuditRead = LogAuditRow & { readonly siteId: string | null }
+const AUDIT_COLUMNS = { id: true, at: true, audience: true, actorId: true, action: true, recordType: true, recordId: true, before: true, after: true, reason: true, siteId: true } as const satisfies Prisma.AuditLogSelect
+type AuditRow = Prisma.AuditLogGetPayload<{ select: typeof AUDIT_COLUMNS }>
 interface OrderOfRow {
   readonly kind: 'ORDER' | 'REQUEST'
   readonly id: string
@@ -53,11 +55,12 @@ export async function latestChanges(caller: CommandCaller, query: { readonly lim
     const kept: { row: AuditRead; order: OrderOfRow; label: string | null }[] = []
     let before: string | null = null
     for (let round = 0; round < ROUNDS && kept.length < limit; round += 1) {
-      const batch = await client.auditLog.findMany({
+      // Typed here: the page's last id feeds the next page's `where` (else the loop's inference turns on itself).
+      const batch: AuditRow[] = await client.auditLog.findMany({
         where: { recordType: { in: [...RECORD_TYPES] }, action: { in: [...NAMED_ACTIONS] }, ...(before ? { id: { lt: before } } : {}) },
         orderBy: { id: 'desc' },
         take: BATCH,
-        select: { id: true, at: true, audience: true, actorId: true, action: true, recordType: true, recordId: true, before: true, after: true, reason: true, siteId: true },
+        select: AUDIT_COLUMNS,
       })
       if (batch.length === 0) break
       before = batch[batch.length - 1]!.id

@@ -84,7 +84,7 @@ const departments: Row[] = [
 ]
 const step = (id: number, revisionId: string, seq: number, op: keyof typeof OP, departmentId: string, kind: string): Row => ({ id: uuid(id), revisionId, seq, operationId: OP[op], code: `SEED-${op}`, name: op, workCentreKind: kind, departmentId, parallelGroup: null, standardMinutes: '10.000' })
 
-function routeWorld(extra: Partial<Record<string, Row[]>> = {}) {
+function routeWorld(extra: Record<string, Row[]> = {}) {
   return fakeClient({
     portalOrderRequestLine: [
       { requestId: uuid(0x101), partyId: P1, removedAt: null, styleId: JACKET, seq: 1 },
