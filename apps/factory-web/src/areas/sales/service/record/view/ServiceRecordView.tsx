@@ -32,11 +32,11 @@ export type { ServiceRecordActions, ServiceRecordModel } from '../view-model'
  * customer's only; a rider's case: notes only), Activity's tools in its "⋯" (R-ACT). Tabs 5 → 3: Case (with the status mails sent
  * to the customer, R1-G04), Warranty check, Linked records & actions (the actions under the records they create). ONE notice.
  */
-// B-TH-259: `thread` is the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows.
-export function ServiceRecordView({ model, actions, thread, printThread }: { model: ServiceRecordModel; actions?: ServiceRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-259: `thread` is the docked thread (the office's OfficeRecordThread, or a design case's). owr-s2-25: no print form of it (A6).
+export function ServiceRecordView({ model, actions, thread }: { model: ServiceRecordModel; actions?: ServiceRecordActions; thread?: ReactNode }) {
   return (
     <ServiceMessages>
-      <Body model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Body model={model} actions={actions} thread={thread} />
     </ServiceMessages>
   )
 }
@@ -71,7 +71,7 @@ function StatusMails({ record }: { record: CaseRecord }) {
   )
 }
 
-function Body({ model, actions, thread, printThread }: { model: ServiceRecordModel; actions?: ServiceRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Body({ model, actions, thread }: { model: ServiceRecordModel; actions?: ServiceRecordActions; thread?: ReactNode }) {
   const { t, say, day } = useWords()
   const listHref = `${model.prefix}/sales/service`
   const back = (
@@ -161,7 +161,6 @@ function Body({ model, actions, thread, printThread }: { model: ServiceRecordMod
         personId={model.me}
         threadLabel={t('record.dockLabelOf', { number: record.number })}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'ServiceCase', id: record.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={listHref}>{t('band.back')}</Link>,

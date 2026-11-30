@@ -6,7 +6,6 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useLocale } from '../../../../lib/i18n/provider'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { liveMatches, useLive } from '../../../quality/_shared/hooks'
 import { problemKey } from '../../../quality/_shared/model'
 import { RecordProblem, RecordSkeleton } from '../../../quality/_shared/parts'
@@ -66,7 +65,6 @@ import { RmaRecordView } from './view/RmaRecordView'
 // ---- B-TH-259: the return on RecordFrame — the docked thread (Activity's tools in its "⋯"); the states before the read in the frame ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
-import { printHref } from '../../../../shell/print/print-model'
 import Link from 'next/link'
 
 /**
@@ -487,12 +485,11 @@ function Container({ returnId }: { returnId: string }) {
       </RecordFrame>
     )
 
-  // ---- B-TH-259: the return's thread docked beside every tab (its Head holds Activity's doors, R-ACT), with threads.read; the print
-  // view prints the thread with ThreadPrint (B-TH-280). Brand wall (W08, W14, W20, W25, W34): the return's own customer only.
+  // ---- B-TH-259: the return's thread docked beside every tab (its Head holds Activity's doors, R-ACT), with threads.read; owr-s2-25
+  // (research A6): no print address, no print form of it. Brand wall (W08, W14, W20, W25, W34): the return's own customer only.
   const record = { type: 'ReturnAuthorisation', id: rma.id, companyId: rma.companyId, siteId: rma.siteId }
   const party = rma.party ? { id: rma.party.id, name: rma.party.legalName } : null
-  const thread = can.threadsRead ? <OfficeRecordThread docked record={record} title={rma.party ? `${rma.number} · ${rma.party.legalName}` : rma.number} recordLabel={rma.number} party={party} partyRole="customer" printHref={printHref(pathname, params?.toString() ?? '')} /> : null
-  const printThread = can.threadsRead ? <ThreadPrint record={record} title={rma.number} party={party} /> : null
+  const thread = can.threadsRead ? <OfficeRecordThread docked record={record} title={rma.party ? `${rma.number} · ${rma.party.legalName}` : rma.number} recordLabel={rma.number} party={party} partyRole="customer" /> : null
   // ---- end B-TH-259
 
   const model: RmaModel = {
@@ -528,7 +525,6 @@ function Container({ returnId }: { returnId: string }) {
     <RmaRecordView
       model={model}
       thread={thread}
-      printThread={printThread}
       returnLabels={<ReturnLabels returnId={rma.id} prefix={prefix} />}
       actions={{
         onReload: () => void load(),

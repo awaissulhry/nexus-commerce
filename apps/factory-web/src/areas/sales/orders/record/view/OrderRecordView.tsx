@@ -116,19 +116,19 @@ export type { OrderRecordActions, OrderRecordModel } from '../record-model'
  * At risk (the Late banner went), the priority in words, Made to measure; ⋯ grouped (Next steps · Edit · People · Go to · Copy;
  * Cancel last) with Assign supervisor… and Ask the supervisor… (the production lane's dialogs); notices most serious first.
  */
-// B-TH-214: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows
-// of it. F-OS-104 (18-lead-settles L5): the Shipments tab's card "Delivered (from carrier)" went — each shipment row draws its delivery.
+// B-TH-214: `thread` the docked thread (the office's OfficeRecordThread, or a design case's). owr-s2-25: no print form of it (no print
+// view, research A6). F-OS-104 (18-lead-settles L5): the Shipments tab's card "Delivered (from carrier)" went — each shipment row draws its delivery.
 // F-OO-211 (11-design §8.1): `customFields` — the order's custom fields (the container's RecordCustomFields, built once), drawn by
 // Overview beside Order facts (the 7 + 8 pair); the order page no longer fills the frame's `fields` slot (every other record page does).
-export function OrderRecordView({ model, actions, thread, printThread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; printThread?: ReactNode; /* F-OO-211 */ customFields?: ReactNode }) {
+export function OrderRecordView({ model, actions, thread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; /* F-OO-211 */ customFields?: ReactNode }) {
   return (
     <WithMessages namespaces={['orders', 'sales', 'lists', 'records', DEPTH /* B-W2b-323 */, SUPERVISOR_NS, NOTES_NS /* F-SA-230 */, OWNER_WORDS_NS /* F-OO-111 */]}>
-      <OrderRecord model={model} actions={actions} thread={thread} printThread={printThread} customFields={customFields} />
+      <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} />
     </WithMessages>
   )
 }
 
-function OrderRecord({ model, actions, thread, printThread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; printThread?: ReactNode; customFields?: ReactNode }) {
+function OrderRecord({ model, actions, thread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; customFields?: ReactNode }) {
   const t = useT('orders')
   const withSalesWords = useFlowWords() // owr-s2-4 step 5 (O16)
   const listHref = `${model.prefix}/sales/orders`
@@ -195,10 +195,10 @@ function OrderRecord({ model, actions, thread, printThread, customFields }: { mo
       </RecordFrame>
     )
   }
-  return <ReadyRecord order={loaded.value} model={model} actions={actions} thread={thread} printThread={printThread} customFields={customFields} />
+  return <ReadyRecord order={loaded.value} model={model} actions={actions} thread={thread} customFields={customFields} />
 }
 
-function ReadyRecord({ order, model, actions, thread, printThread, customFields }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; printThread?: ReactNode; customFields?: ReactNode }) {
+function ReadyRecord({ order, model, actions, thread, customFields }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; customFields?: ReactNode }) {
   const t = useT('orders')
   const d = useT(DEPTH) // B-W2b-323
   const locale = useLocale()
@@ -443,7 +443,6 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         // F-OO-211: no `fields` here — the order's custom fields are Overview's card beside Order facts (the frame slot is the other pages').
         // F-SA-263: "hidden" kept for every order. F-OP-301 (walk #5): one dock width per viewport on every tab (DOCK_DEFAULTS), and a
         // width the person picks holds on every tab.

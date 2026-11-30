@@ -44,7 +44,7 @@ export function PriceListRecordView(props: PriceListRecordProps) {
   )
 }
 
-function PriceListRecord({ model, actions, thread, printThread }: PriceListRecordProps) {
+function PriceListRecord({ model, actions, thread }: PriceListRecordProps) {
   const t = useWords()
   const d = useDepthWords()
   const sayAny = useSayAny()
@@ -165,7 +165,6 @@ function PriceListRecord({ model, actions, thread, printThread }: PriceListRecor
       personId={model.personId ?? null}
       threadLabel={t('record.dockLabel')}
       thread={thread ?? null}
-      printThread={printThread}
       defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
       record={thread ? { type: 'PriceList', id: list.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
       band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title, ref: list.code, status: <StatePill state={list.state} flag />, meta, primary, more, moreLabel: t('record.more'), design: true /* owr-b-5b */ }}

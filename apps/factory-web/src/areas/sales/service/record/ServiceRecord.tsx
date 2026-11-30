@@ -1,17 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { useLive } from '../../../quality/_shared/hooks'
 // ---- B-TH-259: the case's thread docked beside every tab (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 import {
   caseOwners,
   changeCase,
@@ -82,7 +80,6 @@ function Container({ caseId }: { caseId: string }) {
   const can = useMemo(() => serviceCan(session.permissions), [session.permissions])
   // B-TH-259 (R-8): an old `?tab=actions` lands on Linked records & actions, `?tab=activity` on Case (the frame opens the thread).
   const tab = recordTabOf(params?.get('tab'))
-  const pathname = usePathname()
   const [opened] = useState(() => new Date().toISOString())
   const today = todayOf(opened)
 
@@ -350,22 +347,20 @@ function Container({ caseId }: { caseId: string }) {
   )
 
   const model: ServiceRecordModel = { prefix, me, today, can, tab, loaded, live, owners, customers, contacts, draft, saving, dialog, notice, stale, busy, copied }
-  // ---- B-TH-259: the case's thread docked beside every tab (its Head holds Activity's doors, R-ACT), with threads.read; the print view
-  // prints the thread with ThreadPrint (B-TH-280). Brand wall (W08, W20, W25, W34): the case's own customer only (a rider's case: notes only).
+  // ---- B-TH-259: the case's thread docked beside every tab (its Head holds Activity's doors, R-ACT), with threads.read; owr-s2-25
+  // (research A6): no print address, no print form of it. Brand wall (W08, W20, W25, W34): the case's own customer only (a rider's case: notes only).
   const threadRecord = record ? { type: 'ServiceCase', id: record.id, companyId: record.companyId, siteId: null } : null
   const threadParty = record?.party ? { id: record.party.id, name: record.party.legalName } : null
   const thread =
     record && threadRecord && can.threads ? (
-      <OfficeRecordThread docked record={threadRecord} title={threadParty ? `${record.number} · ${threadParty.name}` : record.number} recordLabel={record.number} party={threadParty} partyRole="customer" printHref={printHref(pathname, params?.toString() ?? '')} />
+      <OfficeRecordThread docked record={threadRecord} title={threadParty ? `${record.number} · ${threadParty.name}` : record.number} recordLabel={record.number} party={threadParty} partyRole="customer" />
     ) : null
-  const printThread = record && threadRecord && can.threads ? <ThreadPrint record={threadRecord} title={record.number} party={threadParty} /> : null
   // ---- end B-TH-259
 
   return (
     <ServiceRecordView
       model={{ ...model, live: offline ? 'offline' : live }}
       thread={thread}
-      printThread={printThread}
       actions={{
         onRetry: () => void load(),
         onReload: () => {
