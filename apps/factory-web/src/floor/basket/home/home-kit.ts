@@ -5,10 +5,9 @@ import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { Department } from '../../../lib/department/model'
 import { useFloor } from '../../FloorApp'
 import { useDepartmentPickWith } from '../../frame/phone-head'
-import type { FloorMe } from '../../api'
-import { homeTiles, modeOf, type TileKey } from '../../model'
+import { homeTiles, modeOf } from '../../model'
 import { readScan } from '../../scan/scan-model'
-import { basketPageFor, TASK_ROUTES, taskForScan, taskOfTile } from '../../tasks/routes'
+import { basketPageFor, TASK_ROUTES, taskForScan } from '../../tasks/routes'
 import { cabinetOfScan, CABINET_PATH } from '../../tasks/sds/model'
 import { seenKeyOf, SEEN_KINDS, seenStore, type SeenItem } from './seen'
 import type { DepartmentPickAction, DepartmentPickModel } from './view/DepartmentPick'
@@ -17,7 +16,12 @@ import type { DepartmentPickAction, DepartmentPickModel } from './view/Departmen
  * owb-fl5/fl6 — what the worker's basket home and the team leader's home share: the scan router of a phone (a basket's card opens its
  * page; a tablet keeps today's router; a badge switches the person; anything else opens Scan anything), the department pick (lead
  * settle 2), what this person opened of For you (device only, settle 12) and the phone's own tiles ("Other jobs").
+ * owr-s5-4 (R6 D8): a tablet at a production station is a device of the basket screens too (`onBasketDevice`): its scan of a basket's
+ * card opens the basket page, and its station's tiles stand on Me (`phoneJobsOf`).
  */
+
+// owr-s5-4: the device's rules and the phone's own tiles live in a pure module (jobs.ts), so the tests read them without the app.
+export { onBasketDevice, phoneJobsOf } from './jobs'
 
 /** The scan of a basket home. `refused`: a badge scanned here did not open this device. */
 export function useBasketScan(): { readonly refused: boolean; readonly scan: (code: string) => Promise<void> } {
@@ -31,9 +35,9 @@ export function useBasketScan(): { readonly refused: boolean; readonly scan: (co
     const cabinet = cabinetOfScan(code)
     if (cabinet) return store.openWith(CABINET_PATH, cabinet)
     const scanned = readScan(code, me.scanTag)
-    const page = basketPageFor(me.device.mode, scanned)
-    if (page) return store.openWith(page, scanned.code)
     const mode = modeOf(me.device.station, me.device.mode)
+    const page = basketPageFor(me.device.mode, scanned, mode)
+    if (page) return store.openWith(page, scanned.code)
     const tiles = homeTiles(mode, me.permissions, me.notice.blocksScans, me.device.mode)
     const task = taskForScan(mode, scanned, tiles, me.permissions, me.notice.blocksScans)
     if (task) return store.openWith(TASK_ROUTES[task], scanned.code)
@@ -76,15 +80,4 @@ export function useSeen(person: string | null): { readonly seen: readonly string
     [person],
   )
   return { seen, mark }
-}
-
-/**
- * The phone's own tiles of today (Report an incident must never fall off: B-W2b-137); none on a tablet (its Home keeps them).
- * owb-fl-lm1: Me draws them (the prototype keeps a person's own things there); the leader's Team part too.
- */
-export function phoneJobsOf(me: FloorMe): TileKey[] {
-  if (me.device.mode !== 'PHONE') return []
-  return homeTiles(modeOf(me.device.station, me.device.mode), me.permissions, me.notice.blocksScans, me.device.mode)
-    .filter((tile) => tile.held === null && tile.key !== 'scan' && taskOfTile(tile.key) !== null)
-    .map((tile) => tile.key)
 }

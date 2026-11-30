@@ -7,7 +7,7 @@ import { queuedView } from '../tasks/shared/queued'
 import type { TickState } from '../tasks/shared/view/TaskParts'
 import { TASK_ROUTES } from '../tasks/routes'
 import { fetchTeam, type BasketTeam } from '../basket/api'
-import { phoneJobsOf, useDepartmentPick, useSeen } from '../basket/home/home-kit'
+import { onBasketDevice, phoneJobsOf, useDepartmentPick, useSeen } from '../basket/home/home-kit'
 import { basketPath } from '../basket/model'
 import { BASKET_NS } from '../basket/parts'
 import { StepsWindowOf, type StepsTarget } from '../basket/steps/StepsWindow'
@@ -50,7 +50,8 @@ export function LeaderHome() {
   const tb = useT(BASKET_NS)
   const { me, api, online, sessionEnded, queue, queueSnapshot } = store
   const feedback = useConfirmFeedback()
-  const phone = me?.device.mode === 'PHONE'
+  // owr-s5-4 (R6 D8): a tablet at a production station draws this home as the phone does (the head, the tab row, its chain by department).
+  const phone = onBasketDevice(me)
   const { frame, onFrame } = store.frame('tile.baskets', { showHome: !phone })
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [part, setPart] = useState<'baskets' | 'team'>('baskets')

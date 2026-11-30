@@ -1,3 +1,4 @@
+import { basketDeviceOn } from '../frame/phone-nav'
 import type { FloorMode, TileKey } from '../model'
 import type { ScanRead } from '../scan/scan-model'
 
@@ -57,7 +58,8 @@ export const TASK_ROUTES: Readonly<Record<TaskKey, string>> = {
   move: '/floor/move',
   // SCR-178 (B-W2b-310): Count.
   count: '/floor/count',
-  // owb-fl5 (lead settle 9): a tablet's Baskets tile opens the phone's basket home.
+  // owb-fl5 (lead settle 9): a tablet's Baskets tile opened the phone's basket home. owr-s5-4 (R6 D8): a production station's tablet now
+  // opens it at `/floor`; this address stays for an old link (it draws the same home).
   baskets: '/floor/baskets',
 }
 
@@ -119,10 +121,11 @@ export function taskForScan(mode: FloorMode | null, read: ScanRead, tiles: reado
 }
 
 /**
- * owb-fl5 (lead settle 9; design § 4.3): on a PHONE a basket's card opens the basket page (`/floor/basket/<code>`); a tablet keeps
- * today's Operation screen (`taskForScan`). Null: not a phone, or not a basket's card.
+ * owb-fl5 (lead settle 9; design § 4.3): on a PHONE a basket's card opens the basket page (`/floor/basket/<code>`). owr-s5-4 (R6 D8): a
+ * tablet at a production station too (`stationMode`: its station's mode) — the station's Operation screen is one tap from the basket
+ * page; any other tablet keeps today's router (`taskForScan`). Null: not a device of the basket screens, or not a basket's card.
  */
-export function basketPageFor(deviceMode: string | null | undefined, read: ScanRead): string | null {
-  if (deviceMode !== 'PHONE' || read.kind !== 'label' || read.type !== 'bundle') return null
+export function basketPageFor(deviceMode: string | null | undefined, read: ScanRead, stationMode?: FloorMode | null): string | null {
+  if (!basketDeviceOn(deviceMode, stationMode) || read.kind !== 'label' || read.type !== 'bundle') return null
   return `/floor/basket/${encodeURIComponent(read.code)}`
 }

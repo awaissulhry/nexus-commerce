@@ -20,12 +20,16 @@ import { FloorFrameView } from './view/FloorFrameView'
 
 const SCAN = ['production.scan', 'floor.work']
 
-describe('the phone frame stands on a phone of the basket world only', () => {
+describe('the phone frame stands on a device of the basket world only', () => {
   it('a PHONE of a person who scans, signed in, on any floor page but sign-in, the notice, enrolment and the line TV', () => {
     const on = (path: string, extra: Partial<Parameters<typeof phoneFrameOn>[0]> = {}) => phoneFrameOn({ mode: 'PHONE', signedIn: true, pinMustChange: false, permissions: SCAN, path, ...extra })
     expect(['/floor', '/floor/scan', '/floor/me', '/floor/board', '/floor/chains', '/floor/basket/B-0405', '/floor/myday', '/floor/sync'].every((path) => on(path))).toBe(true)
     expect(['/floor/sign-in', '/floor/notice', '/floor/enrol', '/floor/display'].some((path) => on(path))).toBe(false)
+    // owr-s5-4 (R6 D8): a tablet with no production station (no station's mode, a warehouse) keeps today's frame; a production
+    // station's tablet takes it on its basket pages (frame/tablet.vitest.test.ts holds that side).
     expect(on('/floor', { mode: 'STATION' })).toBe(false)
+    expect(on('/floor', { mode: 'STATION', stationMode: 'warehouse' })).toBe(false)
+    expect(on('/floor', { mode: 'STATION', stationMode: 'sewing' })).toBe(true)
     expect(on('/floor', { signedIn: false })).toBe(false)
     expect(on('/floor', { pinMustChange: true })).toBe(false)
     expect(on('/floor', { permissions: ['floor.work'] })).toBe(false)
@@ -105,7 +109,8 @@ describe('the head and the bar drawn', () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
-  it('a tablet keeps today\'s header: Help and the title, no bar', () => {
+  // owr-s5-4 (R6 D8): a tablet's task pages (Operation, Clock …) and every tablet outside the basket world keep today's header.
+  it('a frame without the phone\'s part (a tablet\'s task page) keeps today\'s header: Help and the title, no bar', () => {
     const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket']) }, createElement(FloorFrameView, { frame: signedInFrame('tile.baskets') }, 'job')))
     expect(html).toContain('>Help<')
     expect(html).not.toContain('fw-fbar')

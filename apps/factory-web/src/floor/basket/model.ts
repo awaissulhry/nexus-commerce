@@ -14,10 +14,11 @@ import { unseenForYou } from './home/seen'
 /** The basket page of a code (a scan or a list row opens it). */
 export const basketPath = (code: string): string => `/floor/basket/${encodeURIComponent(code)}`
 
-/** The phone's home is `/floor` (lead settle 9); a tablet opens the same basket home from its Baskets tile. */
-export const PHONE_HOME = '/floor'
-export const TABLET_BASKETS = '/floor/baskets'
-export const basketHomeOf = (deviceMode: string | null | undefined): string => (deviceMode === 'PHONE' ? PHONE_HOME : TABLET_BASKETS)
+/**
+ * The basket home is `/floor` (lead settle 9) on every device that opens the basket screens: a phone, and owr-s5-4 (R6 D8) a tablet at a
+ * production station (frame/phone-nav.ts basketDeviceOn) — before, a tablet opened it from its Baskets tile at `/floor/baskets`.
+ */
+export const BASKET_HOME = '/floor'
 
 // ---- departments and pictures ---------------------------------------------------------------------------------------------------
 
