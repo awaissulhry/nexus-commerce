@@ -130,7 +130,7 @@ function onlyNumbersAndStates(read: Json): void {
 }
 
 beforeAll(async () => {
-  h = await startHarness('owr_s4_20d_departments')
+  h = await startHarness('s4_prices_depts')
   h.clock.set(new Date())
   usePortalOptions({ answerFloorMs: 0 })
   await seedCore({ db: h.database, namespace: NS })

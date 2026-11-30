@@ -77,7 +77,6 @@ import { IDLE, optionKey, UPLOAD_CHOICE, type EvidenceDialog, type FileDialog, t
 import { RecordLoadingView, RecordProblemView, TechFileRecordView } from './view/TechFileRecordView'
 // ---- B-TH-267: the technical file on RecordFrame (its thread docked beside every tab; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 const NO_RISK_UI: RiskUi = { shown: null, zone: null, marks: {}, selected: [], reasoning: null, reasoningMark: null, sign: null, writing: IDLE }
 
@@ -542,7 +541,7 @@ export function TechFileRecord({ fileId }: { fileId: string }) {
   const fileRef = { type: 'TechnicalFile', id: current.file.id, companyId: current.file.companyId, siteId: null }
   const threadTitle = `${current.file.number} · ${current.file.style.code}`
   const brand = current.file.brand ?? null
-  const thread = threads ? <OfficeRecordThread docked record={fileRef} title={threadTitle} recordLabel={current.file.number} party={brand ? { id: brand.id, name: brand.name } : null} partyRole="customer" printHref={printHref(pathname, params?.toString() ?? '')} /> : null
+  const thread = threads ? <OfficeRecordThread docked record={fileRef} title={threadTitle} recordLabel={current.file.number} party={brand ? { id: brand.id, name: brand.name } : null} partyRole="customer" /> : null
   // ---- end B-TH-267
 
   return (

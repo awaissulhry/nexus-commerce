@@ -1051,3 +1051,23 @@ describe('B-TH-280 — the old record panels and dock copies stay gone', () => {
     expect(quality).not.toMatch(/has-dock|fw-q-record-dock|fw-q-keys/)
   })
 })
+
+// ---- owr-b-27 (the lead's decision, LF2/shared-asks.md 2026-11-30 20:54): the thread head draws no "Print or save as PDF" since
+// owr-s1-14, so its print address went — from the head's host (DockedHost) and from every page that passed it. The documents' own print
+// links (reports, plans, dispatch, picking, costing, valuation, health, incidents, staff, Today's list) are their own names and stay.
+describe('owr-b-27 — no page passes the thread head a print address', () => {
+  const SRC = new URL('../../../', import.meta.url).pathname
+  // Code, not the comments that say the prop went.
+  const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+
+  it('DockedHost has no printHref, and no file under src passes one or imports the gone shell/print', () => {
+    expect(code(readFileSync(new URL('./DockedOfficeThread.tsx', import.meta.url), 'utf8'))).not.toMatch(/\bprintHref\b/)
+    const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((path) => /\.tsx?$/.test(path) && !/\.vitest\.test\.tsx?$/.test(path))
+    expect(files.length).toBeGreaterThan(1000)
+    for (const path of files) {
+      const text = readFileSync(join(SRC, path), 'utf8')
+      if (!text.includes('printHref') && !text.includes('shell/print')) continue
+      expect(code(text), path).not.toMatch(/\bprintHref=|shell\/print\//)
+    }
+  })
+})

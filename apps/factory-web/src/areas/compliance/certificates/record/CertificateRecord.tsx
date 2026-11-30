@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
@@ -61,7 +61,6 @@ import { useBodies } from '../bodies/use-bodies'
 import { bodiesCsv } from '../depth/model'
 // ---- B-TH-267: the docked thread on the certificate (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 const ACTS = ['check', 'register', 'coverage', 'suspend', 'withdraw', 'reinstate'] as const
 
@@ -106,7 +105,6 @@ export function CertificateRecord({ certificateId }: { certificateId: string }) 
 function CertificateRecordContainer({ certificateId }: { certificateId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
-  const pathname = usePathname()
   const params = useSearchParams()
   const can = useMemo(() => certCan(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
@@ -505,7 +503,7 @@ function CertificateRecordContainer({ certificateId }: { certificateId: string }
   const title = value ? (party ? `${value.number} · ${party.name}` : value.number) : ''
   const thread =
     value && record && can.threads ? (
-      <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={party} partyRole="customer" printHref={printHref(pathname, params?.toString() ?? '')} />
+      <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={party} partyRole="customer" />
     ) : null
 
   return (

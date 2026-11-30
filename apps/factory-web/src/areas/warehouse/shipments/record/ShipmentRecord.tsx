@@ -84,7 +84,6 @@ import { DEPTH_NS } from '../queue/shared/depth'
 import { DOOR_NS } from '../queue/shared/door-words' // F-OS-203
 // ---- B-TH-264: the docked thread on the shipment (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 // ---- owb-ss3 step 3.3: to our warehouse first (the SAME marks and window as the order's Shipments tab) and the payment warning ----
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { LegActWindow } from '../../../sales/orders/record/shipments/legs/LegActWindow'
@@ -531,7 +530,6 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
             recordLabel={value.number}
             party={{ id: value.partyId, name: value.party.legalName }}
             partyRole="customer"
-            printHref={printHref(pathname, params?.toString() ?? '')}
           />
         ) : null
       }

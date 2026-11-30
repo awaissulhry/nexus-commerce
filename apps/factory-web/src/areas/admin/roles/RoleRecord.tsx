@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { listCompanies, listRoles, listUsers, roleCatalogue, type PermissionCatalogue, type Role, type User } from '../shared/api'
@@ -16,7 +16,6 @@ import { useSaveRole } from './save-role/use-save-role'
 import { RoleRecordView } from './view/RoleRecordView'
 // ---- B-TH-269: the docked thread on the role (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../shell/print/print-model'
 
 /**
  * `/w/<company>/admin/roles/<id>` (SCR-012 Role record; `?tab=permissions|rules|users`, the old activity lands on Permissions with
@@ -29,7 +28,6 @@ export function RoleRecord({ roleId }: { roleId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()
-  const pathname = usePathname()
   const params = useSearchParams()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
@@ -105,7 +103,7 @@ export function RoleRecord({ roleId }: { roleId: string }) {
   const archiveHeld = !held.has('roles.manage') ? 'saveRole.held.right' : heldByMe ? 'saveRole.held.mine' : null
   // B-TH-269: the role's thread (notes only) with threads.read and roles.view.
   const record = role && roleThreadMounted(held) ? { type: 'Role', id: role.id, companyId: null } : null
-  const thread = role && record ? <OfficeRecordThread docked record={record} title={role.name} recordLabel={role.name} party={null} printHref={printHref(pathname, params?.toString() ?? '')} /> : null
+  const thread = role && record ? <OfficeRecordThread docked record={record} title={role.name} recordLabel={role.name} party={null} /> : null
 
   return (
     <>

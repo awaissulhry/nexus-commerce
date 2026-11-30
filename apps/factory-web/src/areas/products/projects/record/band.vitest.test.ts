@@ -109,6 +109,11 @@ describe('owr-b-24 — the project band is the design band (B1–B5), in every c
     }
     // The outside company stays a link for who may open it (today's band part was one).
     expect(bandOf(upToBody(draw('customer')))).toMatch(/class="fw-rcf-dref"><a [^>]*href="[^"]+"[^>]*>Brand Alpha<\/a>/)
+    // owr-b-30 (look B-32): in the DS link colour (as the invoice band's .fw-fin-link), never the browser's raw blue
+    expect(bandOf(upToBody(draw('customer')))).toMatch(/class="fw-rcf-dref"><a [^>]*class="fw-prjband-link"/)
+    const css = readFileSync(new URL('./record.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-prjband-link { color: var(--nds-text-link); font-weight: var(--nds-font-weight-medium); text-decoration: none; }')
+    expect(css).toContain('.fw-prjband-link:hover, .fw-prjband-link:focus-visible { text-decoration: underline; }')
   })
 
   it('the chips: ONE status pill in its tone, + the target state flag only while it is true (the list row\'s)', () => {
