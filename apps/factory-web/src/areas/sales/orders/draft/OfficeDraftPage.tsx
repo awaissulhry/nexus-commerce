@@ -93,6 +93,8 @@ interface StyleState {
 }
 
 const kindOf = (error: unknown): string | null => (isApiError(error) ? error.kind : null)
+/** owb-of-wf5: the head fields the office saves on a SENT order (the design's two head cells: the subject and the wanted day). */
+const SENT_HEAD: readonly HeaderField[] = ['subject', 'requestedDate']
 
 function OfficeDraftContainer() {
   const api = useOfficeApi()
@@ -318,8 +320,13 @@ function OfficeDraftContainer() {
             return false
           })
       }
-      if (current.request.status !== 'DRAFT') return Promise.resolve(true)
-      const fields: HeaderField[] = field ? [field] : HEADER_FIELDS
+      // owb-of-wf5 (the Owner 2026-11-30 "Follow the design": canEditOrder, sheet.js `can`): on a SENT order the office saves its subject
+      // and wanted day (the server's two head cells of a sent order, with the confirmed order's right); the rest of its head waits for
+      // the Confirm window, as before.
+      const sentHead = current.request.status === 'SENT' && (office?.may.confirm ?? manages)
+      if (current.request.status !== 'DRAFT' && !sentHead) return Promise.resolve(true)
+      const fields: HeaderField[] = (field ? [field] : HEADER_FIELDS).filter((name) => !sentHead || SENT_HEAD.includes(name))
+      if (fields.length === 0) return Promise.resolve(true)
       const errors = Object.fromEntries(fields.flatMap((name) => {
         const key = headerProblem(name, typed, today)
         return key ? [[name, key]] : []
@@ -331,12 +338,13 @@ function OfficeDraftContainer() {
       })
       const body = headerChanges(headerDraftOf(current.request), typed, field)
       for (const name of Object.keys(errors) as HeaderField[]) delete body[name]
+      if (sentHead) for (const name of Object.keys(body) as HeaderField[]) if (!SENT_HEAD.includes(name)) delete body[name] // owb-of-wf5
       if (Object.keys(body).length === 0) return Promise.resolve(Object.keys(errors).length === 0)
       setSave({ kind: 'saving' })
       return write(`head:${JSON.stringify(body)}`, (version, key) => port.header(current.request.id, { version, ...body }, key)).then((next) => next !== null)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [held, partyId, ensureDraft, write, port, today],
+    [held, partyId, ensureDraft, write, port, today, office, manages],
   )
 
   // ── the products table ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -657,6 +665,7 @@ function OfficeDraftContainer() {
         mayConfirm: (office?.may.confirm ?? manages) && rows.length > 0,
         // owb-of-wf3 (the Owner 2026-11-30 "Follow the design": core.js:496 canEditOrder): a SENT order takes the office's new line —
         // the confirmed order's right (orders.manage over it: the office read's may.confirm, else the session's), as the server asks.
+        // owb-of-wf5: and the office changes and takes out its lines (the same right; the lines table's sentAdds).
         sentAdds: record?.request.status === 'SENT' && (office?.may.confirm ?? manages),
       }}
       actions={{

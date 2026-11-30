@@ -73,7 +73,8 @@ export interface DraftPageModel {
   keys: readonly { keys: string[]; words: string }[]
   /** od-fx8 W-09: the office's customer name ("Saved 11:20 by Bianca Brand (Seed Racing)"); the portal passes none. */
   customer?: string | null
-  /** owb-of-wf3 (the design's canEditOrder): the office may still add a line to this SENT order (the lines table's `sentAdds`); the portal passes none. */
+  /** owb-of-wf3 (the design's canEditOrder): the office may still add a line to this SENT order (the lines table's `sentAdds`); owb-of-wf5:
+   * and change and take out its lines there. The portal passes none. */
   sentAdds?: boolean
 }
 

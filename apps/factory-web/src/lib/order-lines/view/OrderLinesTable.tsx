@@ -63,14 +63,15 @@ export interface OrderLinesModel {
   /**
    * owb-of-wf3 (the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, the office adds a piece to a draft, a sent
    * or a confirmed order): in 'sent' the host may still ADD a line — "Add a line", the new line's Model picked and saved on that first
-   * pick (as in a draft); every saved line still reads, and what the new line leaves open the host's Confirm window asks. Absent: a
-   * sent order reads (the portal's).
+   * pick (as in a draft). owb-of-wf5 (canEditOrder again; sheet.js `can`, rec.js mayOut): and the saved lines write as a draft's too —
+   * Model, Material, Sizes, Pieces — and a line is taken out (never the last one); no Copy and no "Put it back" there (the design has
+   * neither on a sent order), and no mode line. Absent: a sent order reads (the portal's).
    */
   readonly sentAdds?: boolean
 }
 
-/** The keys the office says in its own words. owb-of-wf3: + 'mode.sentAdds' (the office's only). */
-const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria', 'pieces.counted', 'mode.sentAdds'])
+/** The keys the office says in its own words. owb-of-wf5: 'mode.sentAdds' gone (a sent order the office writes has no mode line). */
+const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria', 'pieces.counted'])
 
 /** owb-po-lm2d: a column's least width in rem (the model wide; the Material select whole: "Not decided yet"; the rest as before). */
 export const COLUMN_MIN_REM: Readonly<Record<string, number>> = { model: 11, material: 10.5, other: 7.5 }
@@ -166,12 +167,13 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   const measured = useRoomWidth(linesRoomOf, 'wide')
   const room = model.room ?? measured.value
   const asks = model.mode === 'confirmed' && actions?.onAsk !== undefined
-  const modeHeld = modeHeldOf(model.mode, asks)
-  const lineHeld = model.writeHeld ?? (modeHeld ? t(modeHeld) : null)
-  const ownHeld = model.writeHeld ?? (model.mode === 'shipped' ? t('mode.shipped') : null)
   const draft = model.mode === 'draft'
   // owb-of-wf3: a sent order that still takes a new line (the office): "Add a line" and the new line's row write as in a draft.
+  // owb-of-wf5: and its saved lines too (the design's canEditOrder): no mode line, take-out while more than one line, no Copy.
   const sentAdds = model.mode === 'sent' && model.sentAdds === true
+  const modeHeld = sentAdds ? null : modeHeldOf(model.mode, asks)
+  const lineHeld = model.writeHeld ?? (modeHeld ? t(modeHeld) : null)
+  const ownHeld = model.writeHeld ?? (model.mode === 'shipped' ? t('mode.shipped') : null)
   const adds = draft || sentAdds
   const fixed = FIXED_COLUMNS[model.layout ?? 'draft']
   const factory = model.prices?.factory === true
@@ -182,12 +184,12 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
     ...(model.prices ? [...(factory ? [{ words: t('col.factory'), num: true, min: COLUMN_MIN_REM.other }, { words: t('col.lineTotal'), num: true, min: COLUMN_MIN_REM.other }] : []), { words: t('col.price'), num: true, min: COLUMN_MIN_REM.other }] : []),
   ]
   const pieces = piecesOfRows(model.rows)
-  const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft, asks }
-  // owb-of-wf3: the new line's row of a sent order writes as a draft's (its Model saves it); the saved lines keep `ctx` (they read).
-  const pendingCtx: RowContext = sentAdds ? { ...ctx, lineHeld: model.writeHeld, draft: true } : ctx
+  // owb-of-wf5: every row of a sent order the office writes, the new line's and the saved ones, writes as a draft's (rec.js mayOut:
+  // take-out on draft · sent while more than one line; Copy is the draft's only).
+  const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft: adds, asks, copies: draft, takesOut: draft || (sentAdds && model.rows.length > 1) }
   return (
     <section ref={measured.ref} className={`fw-ol fw-ol-${room}`} aria-label={t('title')}>
-      {modeHeld ? <p className="fw-ol-mode">{t(sentAdds ? 'mode.sentAdds' : modeHeld)}</p> : null}
+      {modeHeld ? <p className="fw-ol-mode">{t(modeHeld)}</p> : null}
       {model.rows.length === 0 && !model.pending ? (
         <p className="fw-ol-quiet">{t('empty')}</p>
       ) : room === 'narrow' ? (
@@ -199,7 +201,7 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
           ))}
           {model.pending ? (
             <li className="fw-ol-card" id="line-new">
-              <Cells ctx={pendingCtx} row={null} index={model.rows.length} card />
+              <Cells ctx={ctx} row={null} index={model.rows.length} card />
             </li>
           ) : null}
         </ul>
@@ -224,7 +226,7 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
             ))}
             {model.pending ? (
               <div role="row" id="line-new" className="fw-ol-row" aria-rowindex={model.rows.length + 2}>
-                <Cells ctx={pendingCtx} row={null} index={model.rows.length} />
+                <Cells ctx={ctx} row={null} index={model.rows.length} />
               </div>
             ) : null}
           </div>
@@ -285,8 +287,13 @@ interface RowContext {
   readonly lineHeld: string | null
   /** Why the own values write nothing (words), or null. */
   readonly ownHeld: string | null
+  /** The line's cells write (a draft; owb-of-wf5: a sent order the office writes). */
   readonly draft: boolean
   readonly asks: boolean
+  /** owb-of-wf5: Copy a line (a draft's only). */
+  readonly copies: boolean
+  /** owb-of-wf5: Take out (a draft; a sent order the office writes, while it has more than one line: never the last one). */
+  readonly takesOut: boolean
 }
 
 /** One line's cells: a grid row's cells, or a card's labelled fields (`card`). */
@@ -373,20 +380,23 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
       {model.prices ? (
         <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
           {label(t('col.price'))}
-          {row ? <PriceCell prices={model.prices} row={row} seq={seq} held={draft ? lineHeld : t('price.frozen')} words={words} actions={actions} hint={model.prices.factory !== true} /> : <span className="fw-ol-quiet">—</span>}
+          {/* owb-of-wf5: the customer's own price is typed in a draft only (a sent order the office writes keeps it frozen: the money wall) */}
+          {row ? <PriceCell prices={model.prices} row={row} seq={seq} held={model.mode === 'draft' ? lineHeld : t('price.frozen')} words={words} actions={actions} hint={model.prices.factory !== true} /> : <span className="fw-ol-quiet">—</span>}
         </div>
       ) : null}
       <div role={card ? undefined : 'gridcell'} className="fw-ol-acts" data-cell={cell(col++)}>
         {draft && row ? (
           <>
-            {actions?.onCopy ? (
+            {ctx.copies && actions?.onCopy ? (
               <Button size="sm" variant="quiet" aria-label={t('copy', { seq })} heldReason={lineHeld} onClick={() => actions.onCopy?.(row.id)}>
                 <Copy size={14} aria-hidden />
               </Button>
             ) : null}
-            <Button size="sm" variant="quiet" aria-label={t('takeOut', { seq })} heldReason={lineHeld} onClick={() => actions?.onTakeOut?.(row.id)}>
-              <X size={14} aria-hidden />
-            </Button>
+            {ctx.takesOut ? (
+              <Button size="sm" variant="quiet" aria-label={t('takeOut', { seq })} heldReason={lineHeld} onClick={() => actions?.onTakeOut?.(row.id)}>
+                <X size={14} aria-hidden />
+              </Button>
+            ) : null}
           </>
         ) : draft && !row ? (
           <Button size="sm" variant="quiet" aria-label={t('dropPending')} onClick={() => actions?.onDropPending?.()}>

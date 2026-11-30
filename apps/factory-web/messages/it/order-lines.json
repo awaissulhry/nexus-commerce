@@ -145,8 +145,7 @@
     },
     "mode": {
       "sent": "Inviato dal cliente: resta in lettura finché non lo confermi o il cliente lo ritira.",
-      "confirmed": "Confermato: cambialo con Modifica.",
-      "sentAdds": "Inviato dal cliente: le sue righe restano in lettura finché non lo confermi. Puoi aggiungere una riga; la finestra di conferma chiede ciò che le manca."
+      "confirmed": "Confermato: cambialo con Modifica."
     },
     "price": {
       "factory": "ancora nessun prezzo di listino",

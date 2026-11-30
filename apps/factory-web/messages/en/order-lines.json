@@ -145,8 +145,7 @@
     },
     "mode": {
       "sent": "Sent by the customer: it reads until you confirm it or the customer takes it back.",
-      "confirmed": "Confirmed: change it with Amend.",
-      "sentAdds": "Sent by the customer: its lines read until you confirm it. You may add a line; the Confirm window asks what it still needs."
+      "confirmed": "Confirmed: change it with Amend."
     },
     "price": {
       "factory": "no list price yet",

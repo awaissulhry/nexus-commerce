@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useEffect, useState } from 'react'
-import { BarChart3, Camera, ChevronDown, ChevronRight, Hourglass, Lock, Plus, Trash2, X } from 'lucide-react'
+import { BarChart3, Camera, ChevronDown, ChevronRight, Hourglass, Plus, Trash2, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import type { ICellRendererParams } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
@@ -16,7 +16,7 @@ import { useSheetPictures } from '../pictures'
 import { DeptDots } from './DeptDots'
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
-import { addLineOf, askOf, detailsOf, heldWhyOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, sideActOf, targetOf, workNowOf, type SheetAct, type SheetRow } from '../rows'
+import { addLineOf, askOf, detailsOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, sideActOf, targetOf, workNowOf, type SheetAct, type SheetRow } from '../rows'
 
 /** What every cell of the sheet reads (AG's grid context, set again when it changes). */
 export interface SheetContext {
@@ -292,15 +292,15 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
   }
   const order = row.order
   if (!order) return null
-  const held = heldWhyOf(row, column, ctx.kind)
+  // owb-of-wf5: no lock mark any more — a Sent order's cells are the office's to type (the design's canEditOrder); a cell that reads only
+  // says why in its tip (OrdersSheet's tooltipValueGetter: heldWhyOf).
   const ask = askOf(row, column)
   const askMark = ask ? <AskMark to={ask.to} t={t} /> : null
-  const heldMark = held === 'confirmFirst' ? <Lock size={11} className="fw-osh-heldmark" aria-label={t('part.held.confirmFirst')} /> : null
 
   if (row.kind === 'P') {
     switch (column) {
       case 'what':
-        return <span className="fw-osh-cellrow">{order.subject ? <span className="fw-osh-strong fw-osh-ell">{order.subject}</span> : <span className="fw-osh-placeholder">{t('part.noSubject')}</span>}{heldMark}</span>
+        return <span className="fw-osh-cellrow">{order.subject ? <span className="fw-osh-strong fw-osh-ell">{order.subject}</span> : <span className="fw-osh-placeholder">{t('part.noSubject')}</span>}</span>
       case 'customer':
         return order.customer ? (
           <span className="fw-osh-cellrow">
@@ -311,7 +311,7 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
           <span className="fw-osh-muted">—</span>
         )
       case 'wanted':
-        return <span className="fw-osh-cellrow">{order.wantedFor ? dayWords(order.wantedFor, locale) : <span className="fw-osh-muted">—</span>}{heldMark}</span>
+        return <span className="fw-osh-cellrow">{order.wantedFor ? dayWords(order.wantedFor, locale) : <span className="fw-osh-muted">—</span>}</span>
       case 'promised':
         return order.promised && order.life !== 'DRAFT' && order.life !== 'SENT' ? (
           <span className="fw-osh-cellrow">
@@ -365,7 +365,6 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
           {words ? <span className="fw-osh-ell">{words}</span> : <span className="fw-osh-placeholder">{t('part.pickProduct')}</span>}
           {/* owr-s2-3 (P5; prototype sheet.js: "As text" is the office's word): the customer wrote it so, the chip is not for the customer */}
           {ctx.kind === 'office' && !line.product && line.text && <Pill tone="info">{t('part.asText')}</Pill>}
-          {heldMark}
           {askMark}
         </span>
       )
@@ -381,7 +380,6 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
               {t('part.notDecided')}
             </span>
           )}
-          {heldMark}
           {askMark}
         </span>
       )
@@ -398,7 +396,6 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
               {t('part.comeLater')}
             </span>
           )}
-          {heldMark}
           {askMark}
         </span>
       )
@@ -406,7 +403,6 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
       return (
         <span className="fw-osh-cellrow fw-osh-num">
           {formatNumber(line.pieces, locale)}
-          {heldMark}
           {askMark}
         </span>
       )
