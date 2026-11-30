@@ -67,3 +67,12 @@
 .fw-pord-row-t .is-muted { color: var(--nds-text-2); white-space: nowrap; }
 .fw-pord-row-t .is-mono { font-family: var(--nds-font-mono); }
 .fw-pord-row-e { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); margin-left: auto; }
+
+/* owr-s2-7 step 1 (prototype crm.js orderCustFact; v2.css .fact .v, base.css .linkbtn): Order facts › For your customer — the customer's
+   name as a link (link colour, semibold, underline on hover), "The factory delivers directly: …" as one small muted line under it with its
+   truck, the select / the said line wrapping in the fact's own room. */
+.fw-pord-bookfact { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-2); min-width: 0; }
+.fw-pord-booklink { color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); text-decoration: none; overflow-wrap: anywhere; }
+.fw-pord-booklink:hover { text-decoration: underline; }
+.fw-pord-booklink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; border-radius: var(--nds-radius-sm); }
+.fw-pord-bookdeliver { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: normal; overflow-wrap: anywhere; }
