@@ -471,6 +471,12 @@ export const OFFICE_DRAFT_WORDS = Object.freeze({
   OWN_PRICE: { it: 'Il prezzo del cliente lo scrive il cliente.', en: "The customer's own price is typed by the customer." },
   /** od-ts t.6: a measurement sheet is not moved to the logos or the references (the office voice). */
   SHEET_STAYS: { it: 'Una scheda misure resta una scheda misure: toglila e aggiungi di nuovo il file come logo o riferimento.', en: 'A measurement sheet stays a measurement sheet: remove it and add the file again as a logo or a reference.' },
+  // ---- owb-of-wf3 (the Owner 2026-11-30 "Follow the design": the office adds a piece to a SENT order; apps/factory-api requests.ts addSentLine)
+  /** A line added to a sent order comes without its sizes: they are typed in the Confirm window (a late detail, as SENT says). */
+  SENT_SIZES: { it: 'Su un ordine inviato le taglie si scrivono nella finestra di conferma.', en: 'On a sent order the sizes are typed in the Confirm window.' },
+  /** The sent order was confirmed, refused, withdrawn or taken back meanwhile. */
+  NOT_SENT: { it: 'Questo ordine non è più un ordine inviato: rileggilo.', en: 'This order is no longer a sent order: read it again.' },
+  // ---- end owb-of-wf3
 })
 // ---- end od-s s.2
 

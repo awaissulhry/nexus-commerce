@@ -4,6 +4,7 @@ import { startWithLastColumns } from '../own-columns/carry' // owb-po-lms3: a ne
 import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../product/images/small-pictures'
 import { systemCallerOf as linePictureCaller } from '../../../platform/files/files'
 import { linePairsFor } from '../portal-orders/line-pictures' // owr-s2-1 P11 c: the front + back pair (the portal's walled read)
+import { materialsOf } from './materials' // owr-s2-9 (web C's ask, walk 106): the leathers a New line may pick
 import { remakesOf } from '../portal-orders/remakes' // owr-s2-2 P4: the past order a draft remakes (the ONE rule)
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -72,7 +73,7 @@ import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, cu
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price per line, the price grain.
 import { ownPriceView, type OwnPriced } from './people'
 // owb- po1.2 (order workflow, "Take it back"): the base's audit action (order-log faces) and the customer's words.
-import { TAKE_BACK_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
+import { SENT_LINE_ADDED_ACTION, TAKE_BACK_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf3: + the office's line on a SENT order
 import { takeBackCodeOf, takeBackProblem, TAKE_BACK_WORDS, type TakeBackRefusal } from '@nexus/factory-domain/sales/portal-ordering/take-back'
 // owb- po1.3 (order workflow): copy a line, take it out (soft), put it back; a line's material (settle 4: its choices or colourway).
 import { LINE_MOVE_WORDS, materialOf, removedLineWords } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
@@ -352,6 +353,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const fileView = (file: Parameters<typeof draftFileView>[0]) => draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS')
   // owb- po1.3: a draft's lines taken out, to put back (a sent or decided request lists none: its lines are frozen).
   const removedLines = draft ? await removedLinesOf(writer, row) : []
+  // owr-s2-9 (web C's ask, walk 106): the leathers the customer may pick on a draft (names only; ./materials.ts); none once sent.
+  const materials = draft ? await writer.inTenant((db) => materialsOf(db, row.partyId, writer.locale)) : []
   // owr-s2-2 P4: the customer's own past order this draft remakes (its copied lines; portal-orders/remakes.ts), this party's only.
   const remakeOf = (await writer.inTenant((db) => remakesOf(db, row.partyId, { orderIds: [], requestIds: [row.id] }))).get(row.id) ?? null
   // owb- po1.4: the customer's own columns on it and their values on its live lines (the writer's scope: its party's rows).
@@ -407,6 +410,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       files: { logos: files.logos.map(fileView), references: files.references.map(fileView), sheets: files.sheets.map(fileView) },
       uploads: { open: closed === null, words: closed },
       removedLines, // owb- po1.3
+      materials, // owr-s2-9
       remakeOf, // owr-s2-2 P4
       ownColumns, // owb- po1.4
       picture, // owb- po1.5
@@ -1284,6 +1288,50 @@ export async function addCustomLine(writer: DraftWriter, requestId: string, body
   })
   return requestView(writer, (await ownRequest(writer, requestId))!)
 }
+
+// ---- owb-of-wf3 (walk fix; the Owner 2026-11-30 "Follow the design") ------------------------------------------------------------
+/**
+ * POST /sales/order-requests/:id/custom-lines on a SENT request: the office adds a line (a piece) to the customer's sent order — the
+ * design's "+" (prototype core.js:496 canEditOrder: the office adds to a draft, a sent or a confirmed order). The caller was checked
+ * with the confirmed order's right (writer.ts officeAddLineWriter: access.ts assertSees + orders.manage; the brand wall and the
+ * designer scope of on-the-order.ts); the route refused the customer's own price (refuseOwnPrice, the money wall). The draft's own
+ * checks of a new line (addCustomLine's: its kind, its choices, the customer's catalogue — a style of another customer is not one of
+ * it — and made to measure, the line limit), and no size rows: the sizes of a sent order are typed in the Confirm window (the
+ * database refuses them too, …_owb_wf3_sent_line_guards). ONE command at the version read, the request still SENT inside it (one
+ * confirmed, refused, withdrawn or taken back meanwhile: 409 in words); nothing else of the request moves but its version (no "saved
+ * by": the database keeps a sent request as it was), and every line the customer sent stays as it was (the database: no line changed
+ * or removed after Send, only the office's new one inserted). The line is the customer's at once: its order page, sheet and lines read
+ * the same request. The audit row is SENT_LINE_ADDED_ACTION — on the customer's ALLOW-list (order-log faces.ts), so its log reads
+ * "Lines added" by "The factory", never a name.
+ */
+export async function addSentLine(writer: DraftWriter, row: RequestRow, body: Parameters<typeof addCustomLine>[2], idempotencyKey?: string) {
+  if (writer.door !== 'office' || row.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.SENT.en)
+  const { brandUnitPrice: _own, ...asked } = body.line // the route refused it already (the customer types her own price)
+  const line: CustomLineInput = { ...asked, kind: rowKindOf(asked.kind, asked.sizing) }
+  if ((line.sizes ?? []).length > 0) throw new ValidationError(OFFICE_DRAFT_WORDS.SENT_SIZES.en, [{ path: 'body/line/sizes', message: OFFICE_DRAFT_WORDS.SENT_SIZES.en }])
+  checkChoices(line.choices, 'body/line/choices')
+  const { catalogue, mtm } = await customFactsOf(writer, row, [line.styleId])
+  if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed(writer)
+  const issues = checkCustomLine(line, catalogue, mtm)
+  if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
+  try {
+    await commandOn(writer.app, writer.request, { name: SENT_LINE_ADDED_ACTION, idempotencyKey, input: { requestId: row.id, line }, record: { type: 'PortalOrderRequest', id: row.id, expectedVersion: body.version } }, async (tools) => {
+      const current = await readRequest(tools.tx, row.id)
+      if (current?.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.NOT_SENT.en)
+      const existing = await readLines(tools.tx, [row.id])
+      if (existing.length >= ORDERING_LIMITS.lines) throw new ValidationError(`At most ${ORDERING_LIMITS.lines} lines per request.`, [{ path: 'body/line', message: `At most ${ORDERING_LIMITS.lines} lines per request.` }])
+      const seq = await nextLineSeq(tools.tx, row.id)
+      const id = await insertCustomLine(tools.tx, row, line, seq, writer.userId, tools.now)
+      tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, after: { added: id, seq, kind: line.kind, ...customLineData(line), choices: line.choices ?? null, afterSend: true } })
+      draftChanged(tools, row) // the office's list and the customer's live page read it again (ids only, the party routes it)
+      return null
+    })
+  } catch (error) {
+    throw error instanceof StaleVersionError ? await staleDraftError(writer, row.id) : error
+  }
+  return requestView(writer, (await ownRequest(writer, row.id))!)
+}
+// ---- end owb-of-wf3
 
 /** The draft's described or made-to-measure line (a catalogue line keeps its own editor: PUT …/lines/:lineId). */
 async function ownCustomLine(db: Reader, row: RequestRow, lineId: string): Promise<LineRow & { readonly kind: CustomLineKind }> {

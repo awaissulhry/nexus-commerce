@@ -739,7 +739,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    REDEFINES `factory_department_guard` of `…_order_workflow_guards` (13 tones: + indigo, brown, lime; D9),
    `factory_portal_order_request_line_guard` of `…_order_start_guards` (on a SENT request only the partner changes the line's
    own `brandUnitPrice`; D6), `factory_style_image_guard` of `…_owr_chat_rest_guards` (a released revision's picture may also
-   change its `callouts`) and `factory_style_callouts_problem` of `…_styles_libraries_w2b_guards` (a pin's `out` / `outAt`)):
+   change its `callouts`) and `factory_style_callouts_problem` of `…_styles_libraries_w2b_guards` (a pin's `out` / `outAt`)),
+   `…_owb_wf3_sent_line_guards` (walk fix owb-of-wf3, the Owner's "Follow the design" for "+" on a sent order; no schema folder of its
+   own, its policy folder follows it: REDEFINES `factory_portal_order_request_line_guard` of `…_owr_wave2_guards` — on a SENT request
+   the office (factory_runtime) inserts a new line with no customer's own price and no price shown; it changes and removes none):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

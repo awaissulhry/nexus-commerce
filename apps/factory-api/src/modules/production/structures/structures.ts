@@ -99,8 +99,8 @@ async function writeRoute(tx: CommandTx, structure: { readonly id: string; reado
 /** The rows with their route ("1 · The route"). */
 async function rowsWithRoutes(client: Parameters<typeof structureRows>[0], structures: readonly StructureRecord[]) {
   const rows = await structureRows(client, structures)
-  const routes = await structureRoutes(client, structures.map((structure) => structure.id))
-  return rows.map((row) => ({ ...row, route: routeView(routes.get(row.id)) }))
+  const routeById = await structureRoutes(client, structures.map((structure) => structure.id))
+  return rows.map((row) => ({ ...row, route: routeView(routeById.get(row.id)) }))
 }
 // ---- end owr-s3-4 ----------------------------------------------------------------------------------------------------------
 

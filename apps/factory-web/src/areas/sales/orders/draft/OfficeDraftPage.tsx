@@ -651,6 +651,9 @@ function OfficeDraftContainer() {
         picture: record ? { read: pictureRead, save: pictureSave, choices: pictureChoices } : null, // owb-of5
         mayStyles: office?.may.styleDraft ?? may('product.styles.manage'),
         mayConfirm: (office?.may.confirm ?? manages) && rows.length > 0,
+        // owb-of-wf3 (the Owner 2026-11-30 "Follow the design": core.js:496 canEditOrder): a SENT order takes the office's new line —
+        // the confirmed order's right (orders.manage over it: the office read's may.confirm, else the session's), as the server asks.
+        sentAdds: record?.request.status === 'SENT' && (office?.may.confirm ?? manages),
       }}
       actions={{
         onCustomer: (id) => {

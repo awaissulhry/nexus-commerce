@@ -78,15 +78,37 @@ export async function stepsOf(db: Reader, partyId: string, year: number): Promis
   return (await storedStepsOf(db, [{ partyId, year }])).get(key(partyId, year)) ?? defaultSteps(partyId, year)
 }
 
-/** The steps, stored: a year never started gets its three steps now, under the ids the screen read (inside the caller's command). */
+/**
+ * The steps, stored: a year never started gets its three steps now, under the ids the screen read (inside the caller's command). No
+ * person (actorId null: the customer's portal, owr-s4-9) leaves createdById out of the write: the portal role holds no grant on it.
+ */
 export async function ensureSteps(tx: CommandTx, input: { readonly partyId: string; readonly year: number; readonly actorId: string | null; readonly now: Date }): Promise<StepRow[]> {
   const steps = await stepsOf(tx, input.partyId, input.year)
   if (steps.every((step) => step.saved)) return steps
   await tx.agreedPriceStep.createMany({
-    data: steps.map((step) => ({ id: step.id, partyId: input.partyId, year: input.year, fromQty: step.fromQty, seq: step.seq, createdAt: input.now, updatedAt: input.now, createdById: input.actorId })),
+    data: steps.map((step) => ({ id: step.id, partyId: input.partyId, year: input.year, fromQty: step.fromQty, seq: step.seq, createdAt: input.now, updatedAt: input.now, ...(input.actorId === null ? {} : { createdById: input.actorId }) })),
     skipDuplicates: true,
   })
   return stepsOf(tx, input.partyId, input.year)
+}
+
+/**
+ * owr-s4-9 — the rows of one customer's year as the sheet draws them (readSheets: every product + leather with a price or an OPEN
+ * ask, in the order they came), read from the agreed tables only: the portal's command reads them in the partner scope, which reads
+ * no style or option table (and only its own party's rows).
+ */
+export async function rowRefsOf(db: Reader, partyId: string, year: number): Promise<AgreedRef[]> {
+  const prices = await db.agreedPrice.findMany({ where: { partyId, year }, select: { styleId: true, materialValueId: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const asks = await db.agreedPriceAsk.findMany({ where: { partyId, year, state: 'OPEN', styleId: { not: null } }, select: { styleId: true, materialValueId: true, askedAt: true }, orderBy: [{ askedAt: 'asc' }, { id: 'asc' }] })
+  const firsts = [...prices.map((row) => ({ at: row.createdAt.getTime(), ref: { styleId: row.styleId, materialValueId: row.materialValueId } })), ...asks.map((row) => ({ at: row.askedAt.getTime(), ref: { styleId: row.styleId!, materialValueId: row.materialValueId } }))].sort((a, b) => a.at - b.at)
+  const seen = new Set<string>()
+  const out: AgreedRef[] = []
+  for (const first of firsts) {
+    if (seen.has(refKey(first.ref))) continue
+    seen.add(refKey(first.ref))
+    out.push(first.ref)
+  }
+  return out
 }
 
 /** The year each customer's sheet shows (see the module's head), and every year any of them has steps in (with today's). */

@@ -242,11 +242,15 @@ describe('owr-s4-3 3.1 — every toast, word for word (prototype app.js 99, 201-
 
   it('an API error becomes its reason: DUPLICATE, stale, the act’s own words for a refused value', () => {
     expect(refusalWhyOf(new ApiError('conflict', 409, 'DUPLICATE', 'dup'), 'rowAdd')).toBe('duplicate')
-    // owr-s4-2's final Shape: a duplicate row is a plain 409 conflict; the customer's Quantity step is a 409 in words for now.
+    // owr-s4-2's final Shape: a duplicate row is a plain 409 conflict. owr-s4-9 (walk 17): the customer's Quantity step works; its 409 (a
+    // second press, or a step added just now) is "stale" at both doors — the prices are read again — and the old refusal words are gone.
     expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'dup'), 'rowAdd')).toBe('duplicate')
-    expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'no'), 'stepAdd', 'portal')).toBe('stepFactoryOnly')
+    expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'This quantity step is there already. The prices are read again.'), 'stepAdd')).toBe('stale')
     expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'stale'), 'stepAdd')).toBe('stale')
-    expect(en('refused.stepFactoryOnly')).toBe('Only the factory adds a quantity step for now. Ask the factory for it in the chat.')
+    expect(en('refused.stale')).toBe('Somebody changed these prices just now. They are read again.')
+    expect(TOAST_KEYS).not.toContain('refused.stepFactoryOnly')
+    expect(Object.keys(CATALOGUE.en[NS] ?? {})).not.toContain('refused.stepFactoryOnly')
+    expect(Object.keys(CATALOGUE.it[NS] ?? {})).not.toContain('refused.stepFactoryOnly')
     expect(refusalWhyOf(new ApiError('conflict', 409, 'STALE', 'stale'), 'price')).toBe('stale')
     expect(refusalWhyOf(new ApiError('invalid', 422, 'BAD_PRICE', 'bad'), 'price')).toBe('price')
     expect(refusalWhyOf(new ApiError('invalid', 422, 'BAD_STEP', 'bad'), 'stepUpTo')).toBe('step')

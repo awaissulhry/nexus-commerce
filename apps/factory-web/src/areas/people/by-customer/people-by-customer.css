@@ -207,3 +207,33 @@
   flex-direction: column;
   min-width: 0;
 }
+
+/* ── owr-s2-10b step 4 (M-20 leftover; prototype chat.js peoplePage) ── the role as the design's black chip (the DS tag, inverse: strong
+   text as its ground, the inverse text on it, mono letters — light and dark from the tokens); the customers' heads with a round letter. */
+.fw-pbc-role.nds-tag,
+.fw-pbc-role {
+  background: var(--nds-text-strong);
+  color: var(--nds-text-inverse);
+  border-color: var(--nds-text-strong);
+  font-family: var(--nds-font-mono);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-pbc-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-pbc-head-l {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+}

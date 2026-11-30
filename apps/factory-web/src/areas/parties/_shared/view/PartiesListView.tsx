@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Archive, ArrowUpDown, Ban, Building2, ChevronDown, MoreHorizontal, Search, ShieldCheck, X } from 'lucide-react'
+import { Archive, ArrowUpDown, Ban, Building2, ChevronDown, ChevronUp, MoreHorizontal, Search, ShieldCheck, X } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip, type MenuItemDef, type Metric } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton } from '@nexus/ui/primitives'
@@ -119,6 +119,27 @@ export interface ListDepth {
   // ---- end F-CL-202
   /** F-CL-301 (walk W-13): the side's own lines in Customise columns (what its columns are, why one is not offered). */
   readonly customiseAbout?: ReactNode
+  /** owr-s2-10b step 1 (O8): the side's design face (Customers only); absent, the list draws exactly as before. */
+  readonly lean?: LeanFace | null
+}
+
+/**
+ * owr-s2-10b step 1 (O8; prototype rec.js custList) — a side's design face. `top` stands in place of the head (the "All customers" card
+ * with its tiles); the toolbar says `count` ("4 customers") and, at its right, the order in words ("Most urgent first") and ONE closed
+ * "More". Open, today's extras show in the toolbar: the search, Filters, Sort ▾, the chips, the side's own `moreTools`, the head's Import
+ * and New, Updated, the ⋯ re-check, then the frame's Views ▾ (saved views, Customise) and Export ▾. A filter or a search that is on keeps
+ * More open (never hidden). The bar promotes `promoted` acts before Export N, the rest in its More ▾. The columns a side hides at first
+ * (the Picture, the row's ⋯ …) stay in Customise. The foot says `foot` ("4 rows").
+ */
+export interface LeanFace {
+  readonly top: ReactNode
+  readonly count: string
+  readonly foot?: string
+  readonly promoted: number
+  /** The side's own tools inside More (Customers: the "Needs us now" door). */
+  readonly moreTools?: ReactNode
+  /** The side asks More open: a pressed door that only More shows. */
+  readonly open?: boolean
 }
 
 export function PartiesListView({ model, actions, headActions, columns: sideColumns, depth }: { model: PartiesListModel; actions?: PartiesListActions; headActions?: ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepth | undefined }) {
@@ -137,6 +158,8 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
   const sideHidden = depth?.hiddenColumns
   const sideRowItems = depth?.rowItems
   const sideBefore = depth?.beforeName // F-CL-202
+  const lean = depth?.lean ?? null // owr-s2-10b step 1 (O8)
+  const [moreOpen, setMoreOpen] = useState(false)
   const locale = useLocale()
   const config = SIDES[model.side]
   const side = model.side
@@ -359,12 +382,10 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
     />
   ) : null
   // F-CL-101 (K12): the chips row holds the real filters only (the view is the Views ▾ label, the search is its field); Clear all with ≥ 2.
-  const tools = (
-    <>
-      <Menu label={filterCount > 0 ? t('list.filtersCount', { count: filterCount }) : t('list.filters')} items={filterItems} />
-      {sortMenu}
-      {sort && sortCapped(sort) && <span className="fw-pty-hint">{c('sort.capped')}</span>}
-      {chipCount > 0 && (
+  const filtersMenu = <Menu label={filterCount > 0 ? t('list.filtersCount', { count: filterCount }) : t('list.filters')} items={filterItems} />
+  const cappedNote = sort && sortCapped(sort) ? <span className="fw-pty-hint">{c('sort.capped')}</span> : null
+  const chipsRow =
+    chipCount > 0 ? (
         <span className="fw-pty-chips" aria-label={t('list.activeFilters')}>
           {/* F-CL-202: the band's pressed door, with its why in the hint */}
           {workChip && (
@@ -380,9 +401,57 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
             </Button>
           )}
         </span>
-      )}
+    ) : null
+  const searchField = (
+    <Input
+      size="sm"
+      type="search"
+      leadingIcon={<Search size={14} aria-hidden />}
+      aria-label={t(`${side}.search`)}
+      placeholder={t(`${side}.search`)}
+      {...search.field /* F-SA-223 */}
+    />
+  )
+  const moreMenu = moreItems.length > 0 ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={moreItems} /> : null
+  const newButton = can.manage ? (
+    <Button size="sm" variant="primary" onClick={() => open({ kind: 'new' })}>
+      {t(`${side}.new.action`)}
+    </Button>
+  ) : null
+  // owr-s2-10b step 1 (O8): on the design's face today's extras live in ONE closed "More"; a filter or a search that is on keeps it open.
+  const leanHeld = filterCount > 0 || model.query.trim() !== '' || lean?.open === true
+  const leanMoreShown = moreOpen || leanHeld
+  const tools = lean ? (
+    leanMoreShown ? (
+      <span className="fw-pty-lean-more" id="fw-pty-lean-more">
+        {searchField}
+        {filtersMenu}
+        {sortMenu}
+        {chipsRow}
+        {lean.moreTools}
+        {headActions}
+        {newButton}
+        <Freshness asOf={model.asOf} live={model.live} />
+        {moreMenu}
+      </span>
+    ) : null
+  ) : (
+    <>
+      {filtersMenu}
+      {sortMenu}
+      {cappedNote}
+      {chipsRow}
     </>
   )
+  const leanRight = lean ? (
+    <>
+      {cappedNote}
+      {sort && !leanMoreShown ? <span className="fw-pty-hint">{c(`sort.${sort.value}`)}</span> : null}
+      <Button size="sm" aria-expanded={leanMoreShown} aria-controls="fw-pty-lean-more" heldReason={leanHeld ? c('lean.moreHeld') : null} onClick={() => setMoreOpen(!leanMoreShown)}>
+        {c('lean.more')} {leanMoreShown ? <ChevronUp size={13} aria-hidden /> : <ChevronDown size={13} aria-hidden />}
+      </Button>
+    </>
+  ) : null
 
   // ---- F-CL-103 (13-backend §8.2, settles T8 / T9): the bar "3 + More ▾" — the side's acts and the shared ones by their place, two
   // promoted, Export N third (the frame's), the rest in More ▾ right of it; an act without its right is not drawn, a reach of 0 is held.
@@ -403,7 +472,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
     }
   })
   const exportShown = can.export === true
-  const bar = barOf([...(depth?.acts ?? []), ...sharedActs], exportShown)
+  const bar = barOf([...(depth?.acts ?? []), ...sharedActs], exportShown, lean?.promoted)
   const bulkActions =
     bar.promoted.length === 0 && !exportShown ? (
       <span className="fw-pty-hint">{c(`bar.none.${side}`)}</span>
@@ -492,6 +561,9 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
 
   return (
     <div className="fw-pty">
+      {lean ? (
+        lean.top
+      ) : (
       <PageHead
         intro={t(`${side}.intro`)}
         band={depth?.band /* F-CL-101 (settle T22): drawn only when a side passes one */}
@@ -509,6 +581,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
           </>
         }
       />
+      )}
       <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
       {tiles.length > 0 && <MetricStrip metrics={tiles} />}
 
@@ -519,26 +592,20 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
         rows={model.rows.problem ? [] : model.rows.items}
         rowId={(row) => row.id}
         columns={columns}
-        count={model.total === null ? t('list.countShown', { shown: rows.length }) : t('list.count', { shown: rows.length, total: model.total })}
-        search={
-          <Input
-            size="sm"
-            type="search"
-            leadingIcon={<Search size={14} aria-hidden />}
-            aria-label={t(`${side}.search`)}
-            placeholder={t(`${side}.search`)}
-            {...search.field /* F-SA-223 */}
-          />
-        }
+        count={lean ? lean.count : model.total === null ? t('list.countShown', { shown: rows.length }) : t('list.count', { shown: rows.length, total: model.total })}
+        search={lean ? undefined : searchField}
         tools={tools}
         builtInViews={builtInViews /* F-CL-101: ONE Views ▾ */}
+        toolsShown={lean ? leanMoreShown : undefined /* owr-s2-10b step 1 (O8): Views ▾ and Export ▾ live in More */}
+        {...(lean?.foot ? { foot: lean.foot } : {})}
         right={
-          depth?.band || moreItems.length > 0 ? (
+          leanRight ??
+          (depth?.band || moreItems.length > 0 ? (
             <>
               {depth?.band && <Freshness asOf={model.asOf} live={model.live} />}
-              {moreItems.length > 0 && <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={moreItems} />}
+              {moreMenu}
             </>
-          ) : undefined
+          ) : undefined)
         }
         selection={{ selected: model.selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulkActions, exportSelected: true /* F-SA-225 */, trailing: moreActs /* F-CL-103 */ }}
         // F-SA-225: the rest of a row opens its record (⌘ / Ctrl: a new tab), on Customers and Purchasing › Suppliers alike (one list).

@@ -166,8 +166,12 @@ export const askAnswer = output({ asked: z.number().int(), sheet: agreedSheetVie
 /** POST /portal/pricing/agreed/rows — "Ask the factory for a price": a new row, an ask on each of its cells. */
 export const askRowBody = input({ year: z.number().int(), ref: refInput })
 export type AskRowBody = z.output<typeof askRowBody>
-/** POST /portal/pricing/agreed/steps — "Quantity step" (refused for now: the portal holds no write on the steps; owr-s4-2 notes). */
-export const askStepBody = input({ year: z.number().int() })
+/**
+ * POST /portal/pricing/agreed/steps — "Quantity step" (owr-s4-9, walk 17): a new step after the last one and an ask (no wish) on every
+ * row at it. `fromQty`: the step the screen drew (its next step's first quantity); another one is refused 409 in words (a second press).
+ */
+export const askStepBody = input({ year: z.number().int(), fromQty: z.number().int().min(1).optional() })
+export type AskStepBody = z.output<typeof askStepBody>
 
 // ---- the Prices reads (both doors) --------------------------------------------------------------------------------------------
 

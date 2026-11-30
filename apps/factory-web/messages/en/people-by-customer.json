@@ -18,17 +18,6 @@
     "person": "Person",
     "customers": "Works for this customer"
   },
-  "extra": {
-    "ALLOW_PRODUCTION": "Allow production",
-    "PACK_AND_SEND": "May pack and send shipments",
-    "PRINT_AND_START": "Print and start",
-    "aria": "{right} for {name}"
-  },
-  "extraHint": {
-    "ALLOW_PRODUCTION": "Sees the baskets board, the chains and an order’s Production tab",
-    "PACK_AND_SEND": "Packs and sends shipments",
-    "PRINT_AND_START": "Prints and starts the work of an order"
-  },
   "tick": {
     "on": "{name} works for {customer}: take out",
     "off": "{name} does not work for {customer}: give",
@@ -79,7 +68,24 @@
       "noProduction": "Sees no production.",
       "print": "Prints and starts the work.",
       "noPrint": "Cannot print and start the work.",
-      "pack": "Plans shipments, and also packs and sends them."
+      "pack": "Plans shipments, and also packs and sends them.",
+      "noPack": "Plans shipments only. The shipping person packs and sends them."
     }
+  },
+  "work": {
+    "DESIGNER": {
+      "off": "Allow production",
+      "on": "May see and manage production",
+      "hint": "Sees the baskets board and the chains, and prints and starts the work"
+    },
+    "SALES": {
+      "off": "Allow to pack and send",
+      "on": "May pack and send shipments",
+      "hint": "Packs and sends shipments"
+    }
+  },
+  "role": {
+    "SALES": "Sales",
+    "DESIGNER": "Designer"
   }
 }

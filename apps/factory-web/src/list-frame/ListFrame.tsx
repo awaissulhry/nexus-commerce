@@ -156,6 +156,10 @@ export interface ListFrameProps<T> {
   withheld?: readonly WithheldColumn[]
   /** F-CL-301: the list's own lines in Customise columns (under the density): what its columns are, why one is not offered. */
   customiseAbout?: ReactNode
+  // owr-s2-10b step 1 (O8; prototype rec.js custList): one additive option — false: the frame's own tools (the quick filters, Views ▾ with
+  // its saved views and Customise, Export ▾, the mode switch) are not drawn while nothing is selected; a list that keeps them in its own
+  // closed "More" passes whether it is open. Absent: every list as before.
+  toolsShown?: boolean
   /** The site's day (YYYY-MM-DD) for the calendar; default today in the site's zone. */
   today?: string
   /** Design cases: the calendar's day open, the bulk edit open at a step with its values. */
@@ -208,6 +212,15 @@ export interface ListFrameProps<T> {
    */
   active?: ListActive<T> | null
   // ── end F-SA-279 ──
+  // ── owb-pd-wf1 (Products walk W7, prototype prod.js prodList: the table straight under the card's chip rows), opt-in ──
+  /**
+   * The grid straight in the page's own card: no frame of its own, and no toolbar while nothing is ticked — no count, search or
+   * tools are drawn (the card's head has the count); ticked rows bring the bulk actions in its place, waiting live changes their
+   * "N updates · Show". The footer only for "Show N more" or `foot`: the keys are the page's (its card head's ⓘ). The table only (a
+   * phone's cards keep their bar). Absent: every list as before.
+   */
+  inCard?: boolean
+  // ── end owb-pd-wf1 ──
 }
 
 /** F-SA-279: what a list that drives a dock tells the frame (see ListFrameProps.active). */
@@ -253,7 +266,7 @@ export function ListFrame<T>(props: ListFrameProps<T>) {
   )
 }
 
-function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */ }: ListFrameProps<T>) {
+function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */ }: ListFrameProps<T>) {
   const t = useT('lists')
   const locale = useLocale()
   const ds = useDsLabels()
@@ -620,7 +633,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
         {selection.trailing /* F-CL-103 */}
       </>
     ) : null
-  const frameTools = printing ? null : (
+  const frameTools = printing || toolsShown === false ? null : (
     <>
       {quick && quick.filters.length > 0 && <QuickMenu quick={quick} t={t} />}
       {listTools.transport && <ListToolsBar state={listTools} withheld={withheld} about={exportAbout} builtIns={builtInViews} suggested={viewName} /* B-TH-243 */ customise={customiseAbout} /* F-CL-301 */ />}
@@ -631,16 +644,19 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
     inline.active && inline.status.kind !== 'idle' ? (
       <SaveStatus state={inline.status} size="sm" {...(inline.retryable ? { onRetry: inline.retry } : {})} formatTime={(iso) => formatTime(iso, { locale })} labels={ds.saveStatus} />
     ) : null
+  // owb-pd-wf1: in the page's own card the bar shows only while it has something to say (ticked rows, live changes, a cell's save).
+  const bare = !!inCard && !printing
+  const barSays = picked > 0 || (!!updates && updates.count > 0) || saveStatus !== null || right != null
   // Straight into the card (no wrapper): the DS toolbar's wrap rules match only `.nds-grid-card > .nds-toolbar`, so a
   // phone's card takes a second line instead of pushing tools past its clipped edge.
-  const toolbar = printing ? (
+  const toolbar = bare && !barSays ? undefined : printing ? (
     <GridToolbar wrap count={count}>
       {search && <GridSearchSlot>{search}</GridSearchSlot>}
     </GridToolbar>
   ) : (
     <GridToolbar
       wrap
-      count={picked > 0 ? t('selected', { count: picked }) : count}
+      count={picked > 0 ? t('selected', { count: picked }) : bare ? null : count}
       right={
         <>
           {saveStatus}
@@ -660,7 +676,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
             <X size={13} aria-hidden /> <SelectionLabel>{t('clear')}</SelectionLabel>
           </Button>
         </GridSelectionActions>
-      ) : (
+      ) : bare ? null : (
         <>
           {search && <GridSearchSlot>{search}</GridSearchSlot>}
           {tools}
@@ -669,7 +685,18 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
       )}
     </GridToolbar>
   )
-  const footer = printing ? undefined : (
+  const footer = printing ? undefined : bare ? (
+    more || foot ? (
+      <GridFooterStrip>
+        {more && (
+          <Button size="sm" onClick={more.onMore} heldReason={more.held ?? null}>
+            {more.label}
+          </Button>
+        )}
+        {foot && <span className="fw-list-foot">{foot}</span>}
+      </GridFooterStrip>
+    ) : undefined
+  ) : (
     <GridFooterStrip>
       {more && (
         <Button size="sm" onClick={more.onMore} heldReason={more.held ?? null}>
@@ -886,7 +913,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           />
         </div>
       )}
-      <GridCard toolbar={toolbar} footer={footer}>
+      <GridCard toolbar={toolbar} footer={footer} {...(bare ? { className: 'fw-list-incard' } : {}) /* owb-pd-wf1 */}>
         {chips}
         {body}
         {/* B-TH-241: the grand total, pinned under the grid (the list's own figures, from the server). */}

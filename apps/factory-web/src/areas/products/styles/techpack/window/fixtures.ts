@@ -6,8 +6,9 @@ import { DEMO_COMPANIES, DEMO_TAG, DEMO_USER, demoPdf } from '../../../../../she
 import { isWindowPage, officeNavFor } from '../../../../../shell/nav/office-nav'
 import { OfficeShellView, type OfficeShellViewModel } from '../../../../../shell/office/view/OfficeShellView'
 import { REV, REVISIONS, STYLE_ID } from '../../demo/fixtures'
-import { demoScan, PARTIES, VERSIONS } from '../demo/fixtures'
-import { allowedSections, failed, ready, reading, techPackCan, WINDOW_PATH } from '../model'
+import { demoScan, VERSIONS } from '../demo/fixtures'
+import { defaultSections } from '@nexus/factory-domain/product/techpack/rules'
+import { failed, ready, reading, techPackCan, WINDOW_PATH } from '../model'
 import { TechPackWindowView, type TechPackWindowModel } from './view/TechPackWindowView'
 
 /**
@@ -71,8 +72,6 @@ const scanned = (state: Parameters<typeof demoScan>[0], overrides: Partial<TechP
   return windowCase('production', { scanCode: scan.code, scan: ready(scan), revisionId: scan.printed.revisionId, versionId: scan.printed.revisionId === REV.r3 ? version.id : null, versions: ready(scan.printed.revisionId === REV.r3 ? VERSIONS : []), pdf: scan.printed.revisionId === REV.r3 ? ready(pdf) : null, ...overrides })
 }
 
-const allowed = allowedSections(techPackCan(PERMISSIONS.production))
-
 export const designScreen = defineDesignScreen<Case>({
   screen: 'SCR-306',
   title: 'Tech pack PDF (window and scanned QR)',
@@ -81,7 +80,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'workshop', label: 'v3 workshop copy (production manager)', model: windowCase('production'), note: 'Revision and version pickers, Make new version, Print; the draft banner; who made it and the code under its QR.' },
     { id: 'customer', label: 'v2 customer copy in English', model: windowCase('production', { versionId: VERSIONS[1]!.id }) },
     { id: 'reader', label: 'A reader without Make', model: windowCase('viewer'), note: 'Make new version held: the production manager or the buyer makes it.' },
-    { id: 'make', label: 'Make new version (here)', model: windowCase('production', { make: { styleCode: 'DEMO-JKT-01', revision: { revision: 3, status: 'DRAFT' }, draft: { audience: 'SUBCONTRACTOR', language: 'it', sections: [...allowed], partyId: PARTIES.SUBCONTRACTOR[0]!.id }, allowed, parties: ready(PARTIES.SUBCONTRACTOR), privateLabel: null, busy: false, problem: null, opensHere: true } }) },
+    { id: 'make', label: 'Make new version (here)', model: windowCase('production', { make: { styleCode: 'DEMO-JKT-01', styleName: 'Giacca Touring Demo', revision: { revision: 3, status: 'DRAFT' }, nextLabel: null, complete: null, archived: false, draft: { audience: 'SUBCONTRACTOR', language: 'en', sections: defaultSections('SUBCONTRACTOR') }, busy: false, problem: null } }), note: 'owr-s4-7: the design\'s window (Reader, Language, Parts for this reader); here no next version and no gaps (this page reads neither).' },
     { id: 'made', label: 'Version made', model: windowCase('production', { notice: { key: 'techpack.notice.same', params: { version: 3, code: 'TP 0VCTY-7BFRV' }, tone: 'info' } }) },
     { id: 'none', label: 'No PDF of the revision yet', model: windowCase('production', { revisionId: REV.r2, versions: ready([]), versionId: null, pdf: null }) },
     { id: 'none-reader', label: 'No PDF yet, a reader', model: windowCase('viewer', { revisionId: REV.r2, versions: ready([]), versionId: null, pdf: null }) },

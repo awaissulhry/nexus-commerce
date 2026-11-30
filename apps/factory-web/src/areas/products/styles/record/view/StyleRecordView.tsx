@@ -36,6 +36,7 @@ import type { StyleDepthSlots } from '../overview/slots'
 // ---- B-TH-261: the style on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { TabLink } from '../../../../../lib/tab-link/TabLink' // owb-pd-wf1 (walk W11): the order page's link tabs
 import '../../styles.css'
 import '../product.css' // owb-pd4
 
@@ -155,8 +156,6 @@ function StyleRecord({ model, actions, thread, printThread, fields, techPack, de
 
 function ReadyRecord({ style, model, actions, thread, printThread, fields, techPack, depth, costSheets }: BodyProps & { style: StyleView }) {
   const t = useT('products')
-  // B-W2b-243: the band's ⋯ "Make tech pack PDF…" (it opens the Tech pack tab with its dialog).
-  const tt = useT('products-techpack')
   // B-W2b-261: the band's links to the style's sample rounds.
   const ts = useT('products-samples')
   // B-W2b-242: the band's link to the style's options (Options & rules: its option BOM lines and routing steps).
@@ -241,8 +240,7 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
   const more: MenuItemDef[] = [
     ...(revision?.status === 'DRAFT' && draft && model.can.bomManage ? [{ id: 'abandon', label: t('action.abandon', { revision: draft.revision }), onSelect: () => actions?.onDialog?.({ kind: 'abandon' }) }] : []),
     ...(model.can.manage ? [{ id: 'duplicate', label: t('action.duplicate'), onSelect: () => actions?.onDuplicate?.() }] : []),
-    // B-W2b-243 (design pop:styles.techpackPdf "Tech pack tab · band overflow").
-    ...(tabs.includes('techpack') && revision ? [{ id: 'techpack', label: tt('techpack.band.make'), href: `${tabHref('techpack')}&make=1` }] : []),
+    // owr-s4-7 (round 38): no "Make tech pack PDF…" here — the design draws ONE path, the Tech pack tab's own button.
     // B-W2b-261 (design products.styles conn "Samples & prototypes (rounds pinned to a revision)"; pop:samples.new "Style record").
     ...(model.samples?.view
       ? [{ id: 'samples', label: revision ? ts('style.rounds', { revision: revision.revision }) : ts('style.roundsAll'), href: `${model.prefix}/products/samples?style=${encodeURIComponent(style.id)}${revision ? `&revision=${encodeURIComponent(revision.id)}` : ''}` }]
@@ -348,7 +346,9 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
         }}
       >
         <div className="fw-st">
-          <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabItems} active={tab} size="sm" overflow="scroll" />
+          {/* owb-pd-wf1 (walk W11): the order page's tab strip — the DS Tabs `sm` with the factory TabLink; the open tab a blue word with
+              its bar under it (product.css gives the strip the height the order page's count pills give its own). */}
+          <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabItems} active={tab} size="sm" overflow="scroll" linkAs={TabLink} />
           {/* B-TH-261: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
           <RecordNotices>
             {model.notice && (

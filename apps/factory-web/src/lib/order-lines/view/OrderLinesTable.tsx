@@ -60,10 +60,17 @@ export interface OrderLinesModel {
   /** owr-s2-12 step 6 (walk 49; prototype rec.js — the changed cell in orange): a confirmed order's asks typed and not sent yet (line id →
    * the pieces asked): the Pieces cell keeps the asked number and is marked; absent: none. */
   readonly asked?: Readonly<Record<string, number>>
+  /**
+   * owb-of-wf3 (the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, the office adds a piece to a draft, a sent
+   * or a confirmed order): in 'sent' the host may still ADD a line — "Add a line", the new line's Model picked and saved on that first
+   * pick (as in a draft); every saved line still reads, and what the new line leaves open the host's Confirm window asks. Absent: a
+   * sent order reads (the portal's).
+   */
+  readonly sentAdds?: boolean
 }
 
-/** The keys the office says in its own words. */
-const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria', 'pieces.counted'])
+/** The keys the office says in its own words. owb-of-wf3: + 'mode.sentAdds' (the office's only). */
+const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria', 'pieces.counted', 'mode.sentAdds'])
 
 /** owb-po-lm2d: a column's least width in rem (the model wide; the Material select whole: "Not decided yet"; the rest as before). */
 export const COLUMN_MIN_REM: Readonly<Record<string, number>> = { model: 11, material: 10.5, other: 7.5 }
@@ -163,6 +170,9 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   const lineHeld = model.writeHeld ?? (modeHeld ? t(modeHeld) : null)
   const ownHeld = model.writeHeld ?? (model.mode === 'shipped' ? t('mode.shipped') : null)
   const draft = model.mode === 'draft'
+  // owb-of-wf3: a sent order that still takes a new line (the office): "Add a line" and the new line's row write as in a draft.
+  const sentAdds = model.mode === 'sent' && model.sentAdds === true
+  const adds = draft || sentAdds
   const fixed = FIXED_COLUMNS[model.layout ?? 'draft']
   const factory = model.prices?.factory === true
   // owb-po-lm2d (look S1 row 3 item 6): each column's least width — the Material select says "Not decided yet" whole.
@@ -173,9 +183,11 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   ]
   const pieces = piecesOfRows(model.rows)
   const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft, asks }
+  // owb-of-wf3: the new line's row of a sent order writes as a draft's (its Model saves it); the saved lines keep `ctx` (they read).
+  const pendingCtx: RowContext = sentAdds ? { ...ctx, lineHeld: model.writeHeld, draft: true } : ctx
   return (
     <section ref={measured.ref} className={`fw-ol fw-ol-${room}`} aria-label={t('title')}>
-      {modeHeld ? <p className="fw-ol-mode">{t(modeHeld)}</p> : null}
+      {modeHeld ? <p className="fw-ol-mode">{t(sentAdds ? 'mode.sentAdds' : modeHeld)}</p> : null}
       {model.rows.length === 0 && !model.pending ? (
         <p className="fw-ol-quiet">{t('empty')}</p>
       ) : room === 'narrow' ? (
@@ -187,7 +199,7 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
           ))}
           {model.pending ? (
             <li className="fw-ol-card" id="line-new">
-              <Cells ctx={ctx} row={null} index={model.rows.length} card />
+              <Cells ctx={pendingCtx} row={null} index={model.rows.length} card />
             </li>
           ) : null}
         </ul>
@@ -212,14 +224,14 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
             ))}
             {model.pending ? (
               <div role="row" id="line-new" className="fw-ol-row" aria-rowindex={model.rows.length + 2}>
-                <Cells ctx={ctx} row={null} index={model.rows.length} />
+                <Cells ctx={pendingCtx} row={null} index={model.rows.length} />
               </div>
             ) : null}
           </div>
         </div>
       )}
       <div className="fw-ol-foot">
-        {draft ? (
+        {adds ? (
           <Button size="sm" heldReason={model.writeHeld ?? (model.pending ? t('pending') : null)} onClick={() => actions?.onAdd?.()}>
             <Plus size={14} aria-hidden /> {t('add')}
           </Button>

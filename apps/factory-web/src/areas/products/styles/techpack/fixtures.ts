@@ -1,19 +1,22 @@
 import { createElement } from 'react'
+import { defaultSections } from '@nexus/factory-domain/product/techpack/rules'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { CAN, recordModel, REV, STYLE_ID, styleThread } from '../demo/fixtures'
+import { CAN, demoStyle, recordModel, REV, STYLE_ID, styleThread } from '../demo/fixtures'
 import { tabsFor } from '../model'
+import { PICTURES } from '../record/gallery/fixtures'
 import type { StyleRecordViewModel } from '../record/record-model'
 import { StyleRecordView } from '../record/view/StyleRecordView'
-import { demoTechPack, NOT_ALLOWED_VIEWER, PARTIES, VERSIONS } from './demo/fixtures'
-import { allowedSections, failed, ready, reading, techPackCan, type MakeDraft, type TechPackSection } from './model'
+import { DEMO_PDFS, demoTechPack, NOT_ALLOWED_VIEWER } from './demo/fixtures'
+import { lastPdfOf, nextLabelOf, techFacts } from './facts'
+import { failed, ready, reading, techPackCan, type MakeDraft, type TechPackAudience } from './model'
 import type { MakeDialogModel } from './view/MakePdfDialog'
 import { TechPackTabView, type TechPackTabModel } from './view/TechPackTabView'
 
 /**
- * SCR-305 — Style › Tech pack (B-W2b-243; design products.styles rec:Style tab style.techpack, pop:styles.techpackPdf), inside
- * the Style studio, made-up data only (demo/fixtures.ts: DEMO-JKT-01 revision 3 in draft). The audience switch is the preview:
- * each copy is made by factory-domain's own rule, so what a workshop or a customer never gets is absent as the API leaves it
- * out. Make tech pack PDF with every audience, the private-label brand copy, held and refused; the versions; every state.
+ * SCR-305 — Style › Tech pack, EXACTLY round 38 (owr-s4-7; prototype techpack.js), inside the Style studio, made-up data only
+ * (demo/fixtures.ts: DEMO-JKT-01 revision 3 in draft, two pins on the front and one on the back, a complete logo row and one with gaps,
+ * three PDFs). Each reader's copy is made by factory-domain's own rule (what a reader never gets is absent); no reader gets a price or a
+ * cost. The three windows (Pins…, Logos…, Make the tech pack PDF), the designer, an archived product, every state.
  */
 
 interface Case {
@@ -21,78 +24,82 @@ interface Case {
   tab: TechPackTabModel
 }
 
-const OWNER = ['product.bom.view', 'product.techpacks.make', 'product.routing.view', 'compliance.certificates.view', 'money.cost', 'parties.view']
-const PRODUCTION = ['product.bom.view', 'product.techpacks.make', 'product.routing.view', 'compliance.certificates.view']
+const OWNER = ['product.bom.view', 'product.techpacks.make', 'product.routing.view', 'compliance.certificates.view', 'product.styles.manage', 'product.drafts.edit']
+const DESIGNER = ['product.bom.view', 'product.drafts.edit']
 const VIEWER = ['product.bom.view']
 
 const studio = (overrides: Partial<StyleRecordViewModel> = {}) => recordModel('owner', { tab: 'techpack', ...overrides })
 
-function tab(permissions: readonly string[], overrides: Partial<TechPackTabModel> = {}): TechPackTabModel {
+function tab(permissions: readonly string[], reader: TechPackAudience = 'INTERNAL', overrides: Partial<TechPackTabModel> = {}): TechPackTabModel {
   const can = techPackCan(permissions)
+  const style = overrides.style ?? demoStyle()
+  const view = demoTechPack({ audience: reader, language: 'en' })
   return {
     prefix: '/w/DEMO',
     styleId: STYLE_ID,
     styleCode: 'DEMO-JKT-01',
+    styleName: style.name,
+    archived: style.status === 'ARCHIVED',
     revision: { id: REV.r3, revision: 3, status: 'DRAFT' },
     can,
     tabs: tabsFor(CAN.owner),
-    audience: 'INTERNAL',
-    language: 'it',
-    sections: allowedSections(can),
-    view: ready(demoTechPack()),
-    versions: ready(VERSIONS),
+    reader,
+    view: ready(view),
+    facts: techFacts(view, style),
+    style,
+    pdfs: ready(DEMO_PDFS),
+    lastPdf: lastPdfOf(DEMO_PDFS.pdfs, reader),
+    changes: DEMO_PDFS.changes.find((entry) => entry.audience === reader && entry.count > 0) ?? null,
+    pictures: PICTURES,
     online: true,
     make: null,
-    notice: null,
+    logos: null,
+    pins: null,
     ...overrides,
   }
 }
 
-function make(draft: Partial<MakeDraft>, overrides: Partial<MakeDialogModel> = {}, allowed: readonly TechPackSection[] = allowedSections(techPackCan(OWNER))): MakeDialogModel {
+function make(draft: Partial<MakeDraft> = {}, overrides: Partial<MakeDialogModel> = {}): MakeDialogModel {
   const audience = draft.audience ?? 'INTERNAL'
+  const facts = techFacts(demoTechPack({ audience }), demoStyle())
   return {
     styleCode: 'DEMO-JKT-01',
+    styleName: 'Giacca Touring Demo',
     revision: { revision: 3, status: 'DRAFT' },
-    draft: { audience, language: 'it', sections: [...allowed], partyId: null, ...draft },
-    allowed,
-    parties: audience === 'INTERNAL' ? null : ready(PARTIES[audience]),
-    privateLabel: null,
+    nextLabel: nextLabelOf(DEMO_PDFS.pdfs, { id: REV.r3, revision: 3 }),
+    complete: { done: facts.done, total: facts.total, gaps: facts.gaps.length },
+    archived: false,
+    draft: { audience, language: 'en', sections: defaultSections(audience), ...draft },
     busy: false,
     problem: null,
-    opensHere: false,
     ...overrides,
   }
 }
 
-const View = ({ model }: { model: Case }) => createElement(StyleRecordView, { model: model.studio, thread: styleThread(model.studio) /* B-TH-261 */, techPack: createElement(TechPackTabView, { model: model.tab }) })
+const View = ({ model }: { model: Case }) => createElement(StyleRecordView, { model: model.studio, thread: styleThread(model.studio), techPack: createElement(TechPackTabView, { model: model.tab }) })
 
 const owner = tab(OWNER)
-const workshop = tab(OWNER, { audience: 'SUBCONTRACTOR', view: ready(demoTechPack({ audience: 'SUBCONTRACTOR' })) })
+const logosOpen = { read: ready({ rows: [], out: [], places: [], mayEdit: true, held: null }), busy: false, said: null }
 
 export const designScreen = defineDesignScreen<Case>({
   screen: 'SCR-305',
   title: 'Style › Tech pack',
   view: View,
   cases: [
-    { id: 'internal', label: 'Internal copy (owner, cost grain)', model: { studio: studio(), tab: owner }, note: 'Every section; a BOM line shows its cost on screen only. Contents beside the sections, each linking to where its data lives; the PDF versions open in a new tab.' },
-    { id: 'production', label: 'Production manager (no cost grain)', model: { studio: recordModel('production', { tab: 'techpack' }), tab: tab(PRODUCTION, { view: ready(demoTechPack()) }) }, note: 'The same copy without a cost column: the API sends none.' },
-    { id: 'subcontractor', label: 'Workshop copy (the preview)', model: { studio: studio(), tab: workshop }, note: 'No cost, minutes, supplier or workshop names, alternates, approval states or people: absent from the answer, said in one line. The kit mark stays.' },
-    { id: 'customer', label: 'Customer copy', model: { studio: studio(), tab: tab(OWNER, { audience: 'BRAND', view: ready(demoTechPack({ audience: 'BRAND' })) }) }, note: 'As the workshop copy, and no internal notes and no kit mark.' },
-    { id: 'english', label: 'English copy on an Italian page', model: { studio: studio(), tab: tab(OWNER, { language: 'en', view: ready(demoTechPack({ language: 'en' })) }) }, note: 'The copy\'s own texts come as typed; the page says the PDF prints them so.' },
-    { id: 'some-sections', label: 'Some sections left out', model: { studio: studio(), tab: tab(OWNER, { sections: ['COVER', 'BOM', 'PROTECTION'] }) } },
-    { id: 'released', label: 'Revision 2 (released)', model: { studio: studio({ revisionId: REV.r2 }), tab: tab(OWNER, { revision: { id: REV.r2, revision: 2, status: 'RELEASED' }, view: ready(demoTechPack({ revision: 'released' })), versions: ready([]) }) }, note: 'No banner; the release takes NERO and ANTR only. No PDF yet.' },
-    { id: 'obsolete', label: 'Revision 1 (obsolete)', model: { studio: studio({ revisionId: REV.r1 }), tab: tab(OWNER, { revision: { id: REV.r1, revision: 1, status: 'OBSOLETE' }, view: ready(demoTechPack({ revision: 'obsolete' })) }) }, note: 'The banner says revision 2 is in force and goes there.' },
-    { id: 'viewer', label: 'A role without routing and certificates', model: { studio: recordModel('owner', { tab: 'techpack', can: { ...CAN.viewer, complianceView: false, complianceTab: false, routingView: false } }), tab: tab(VIEWER, { view: ready(demoTechPack({ notAllowed: NOT_ALLOWED_VIEWER })), tabs: tabsFor({ ...CAN.viewer, complianceView: false, routingView: false }) }) }, note: 'Construction, protection and compliance are held in Contents with why; Make tech pack PDF is held: the production manager or the buyer makes it.' },
-    { id: 'make-internal', label: 'Make tech pack PDF: internal', model: { studio: studio(), tab: tab(OWNER, { make: make({}) }) }, note: 'Make PDF opens the version in a new tab (opened on the press).' },
-    { id: 'make-workshop', label: 'Make tech pack PDF: workshop copy for a workshop', model: { studio: studio(), tab: { ...workshop, make: make({ audience: 'SUBCONTRACTOR', partyId: PARTIES.SUBCONTRACTOR[0]!.id }) } } },
-    { id: 'make-private-label', label: 'Make tech pack PDF: a private-label customer copy', model: { studio: studio(), tab: tab(OWNER, { audience: 'BRAND', view: ready(demoTechPack({ audience: 'BRAND', privateLabel: true })), make: make({ audience: 'BRAND', partyId: PARTIES.BRAND[0]!.id }, { privateLabel: { id: PARTIES.BRAND[0]!.id, code: PARTIES.BRAND[0]!.code, name: PARTIES.BRAND[0]!.tradeName ?? PARTIES.BRAND[0]!.legalName } }) }) }, note: 'Only its brand is offered.' },
-    { id: 'make-held', label: 'Make tech pack PDF: no section ticked', model: { studio: studio(), tab: tab(OWNER, { make: make({ sections: [] }) }) }, note: 'Make PDF held with the reason.' },
-    { id: 'make-refused', label: 'Make tech pack PDF: refused', model: { studio: studio(), tab: tab(OWNER, { make: make({ audience: 'BRAND', partyId: PARTIES.BRAND[1]!.id }, { problem: 'techpack.problem.make.party' }) }) }, note: 'The API\'s refusal in our words; nothing was made.' },
-    { id: 'make-busy', label: 'Make tech pack PDF: being made', model: { studio: studio(), tab: tab(OWNER, { make: make({}, { busy: true }) }) } },
-    { id: 'made', label: 'A version made', model: { studio: studio(), tab: tab(OWNER, { notice: { key: 'techpack.notice.made', params: { version: 4, code: 'TP 0VCTY-7BFRV' }, tone: 'success', versionId: VERSIONS[0]!.id } }) } },
-    { id: 'same', label: 'Nothing changed since the newest', model: { studio: studio(), tab: tab(OWNER, { notice: { key: 'techpack.notice.same', params: { version: 3, code: 'TP 0VCTY-7BFRV' }, tone: 'info', versionId: VERSIONS[0]!.id } }) } },
-    { id: 'offline', label: 'Offline', model: { studio: studio(), tab: tab(OWNER, { online: false }) }, note: 'Readable; Make tech pack PDF held with the reason.' },
-    { id: 'loading', label: 'Loading', model: { studio: studio(), tab: tab(OWNER, { view: reading(), versions: reading() }) } },
-    { id: 'error', label: 'Error', model: { studio: studio(), tab: tab(OWNER, { view: failed('techpack.problem.read.unavailable'), versions: failed('techpack.problem.read.unavailable') }) } },
+    { id: 'factory', label: 'Reader Factory (the owner)', model: { studio: studio(), tab: owner }, note: 'TP-1/TP-2/TP-5: the answer line, Reader, ONE filled Make, the cut line, "1 change since PDF 3.2", the gaps (a logo without place and size), PDFs made, the 11 parts. No price, no cost.' },
+    { id: 'workshop', label: 'Reader Workshop', model: { studio: studio(), tab: tab(OWNER, 'SUBCONTRACTOR') }, note: 'TP-3: no minutes, no supplier, no person; the cover says the customer by its code.' },
+    { id: 'customer', label: 'Reader Customer', model: { studio: studio(), tab: tab(OWNER, 'BRAND') }, note: 'TP-4: no Code on the cover; How it is made = the names of the steps with arrows.' },
+    { id: 'designer', label: 'The designer', model: { studio: recordModel('designer', { tab: 'techpack' }), tab: tab(DESIGNER, 'INTERNAL', { tabs: tabsFor(CAN.designer) }) }, note: 'TP-12: the lock line instead of Make; Pins… and Logos… there; a part her rights hold says "Not in your access."' },
+    { id: 'viewer', label: 'A role without routing and certificates', model: { studio: recordModel('owner', { tab: 'techpack', can: { ...CAN.viewer, complianceView: false, complianceTab: false, routingView: false } }), tab: tab(VIEWER, 'INTERNAL', { view: ready(demoTechPack({ language: 'en', notAllowed: NOT_ALLOWED_VIEWER })), facts: techFacts(demoTechPack({ language: 'en', notAllowed: NOT_ALLOWED_VIEWER }), demoStyle()), tabs: tabsFor({ ...CAN.viewer, complianceView: false, routingView: false }) }) }, note: 'How it is made, Panels and protection, Compliance: "Not in your access."' },
+    { id: 'archived', label: 'An archived product', model: { studio: studio({ style: { status: 'ready', value: demoStyle({ status: 'ARCHIVED' }) } }), tab: tab(OWNER, 'INTERNAL', { style: demoStyle({ status: 'ARCHIVED' }), archived: true }) }, note: 'TP-14: the archived lock line; no Make, no Pins…, no Logos….' },
+    { id: 'no-pdf', label: 'No PDF yet', model: { studio: studio(), tab: tab(OWNER, 'INTERNAL', { pdfs: ready({ pdfs: [], changes: [] }), lastPdf: null, changes: null }) }, note: '"PDFs made": "No PDF yet."; the cover says "No PDF yet".' },
+    { id: 'make', label: 'Make the tech pack PDF', model: { studio: studio(), tab: tab(OWNER, 'INTERNAL', { make: make() }) }, note: 'TP-9: "… it will be version 3.3"; Reader, Language (Urdu drawn, off), Parts 11 of 11 two a row, the gaps, the scan line; Cancel · Make the PDF.' },
+    { id: 'make-workshop', label: 'Make: Workshop, Italian', model: { studio: studio(), tab: tab(OWNER, 'INTERNAL', { make: make({ audience: 'SUBCONTRACTOR', language: 'it' }) }) }, note: 'Each tick says what a workshop loses; "In Italian: the headings …".' },
+    { id: 'make-none', label: 'Make: no part ticked', model: { studio: studio(), tab: tab(OWNER, 'INTERNAL', { make: make({ sections: [] }, { problem: 'techpack.face.pdf.noPart' }) }) }, note: 'TP-11: "Tick one part at least. A PDF with no part is not made."' },
+    { id: 'make-busy', label: 'Make: being made', model: { studio: studio(), tab: tab(OWNER, 'INTERNAL', { make: make({}, { busy: true }) }) } },
+    { id: 'logos', label: 'Logos and artwork (window)', model: { studio: studio(), tab: tab(OWNER, 'INTERNAL', { logos: { ...logosOpen, read: ready({ rows: (demoTechPack().artwork ?? []).map((row, index) => ({ ...row, id: `0190f0e2-7408-7000-8000-00000000000${index + 1}`, version: 1 })), out: [{ id: '0190f0e2-7408-7000-8000-000000000009', version: 2, name: 'Old sponsor' }], places: [{ key: 'chestL', words: 'Left chest', view: 'FRONT' }, { key: 'backT', words: 'Back, top', view: 'BACK' }], mayEdit: true, held: null }) } }) }, note: 'TP-8: two small pictures with letters; Logo A complete, Logo B "Not complete"; Add a logo; Taken out, and kept; Close.' },
+    { id: 'pins', label: 'Pins on the picture (window)', model: { studio: studio(), tab: tab(OWNER, 'INTERNAL', { pins: { pictureId: PICTURES[0]!.id, busy: false } }) }, note: 'TP-6: the gallery\'s ONE editor (Front · Back, the hint, the words, Taken out and kept, Close).' },
+    { id: 'loading', label: 'Reading', model: { studio: studio(), tab: tab(OWNER, 'INTERNAL', { view: reading(), facts: null, pdfs: reading() }) } },
+    { id: 'error', label: 'The copy could not be read', model: { studio: studio(), tab: tab(OWNER, 'INTERNAL', { view: failed('techpack.problem.read.unavailable'), facts: null, pdfs: failed('techpack.problem.read.unavailable') }) } },
   ],
 })
