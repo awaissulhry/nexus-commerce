@@ -74,7 +74,7 @@
     "onHold": "On hold",
     "since": "Since {date}, by {by}",
     "sinceSystem": "Since {date}, by a credit check",
-    "holdStops": "New orders and shipments wait; new quotes show a warning.",
+    "holdStops": "New orders wait; running orders ship; new quotes show a warning.",
     "openHold": "Open the hold"
   },
   "team": {
@@ -97,7 +97,7 @@
     "placedBy": "{date} by {by}",
     "placedSystem": "{date} by a credit check",
     "release": "Release…",
-    "stops": "While a hold is in force, new orders and shipments of this customer wait until it is released.",
+    "stops": "While a hold is in force, new orders of this customer wait until it is released. Running orders go on and ship.",
     "waiting_one": "{count} accepted quote waits for its order",
     "waiting_other": "{count} accepted quotes wait for their order",
     "quoteRev": "{number} rev. {revision}",

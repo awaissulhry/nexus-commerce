@@ -74,7 +74,7 @@
     "onHold": "In blocco",
     "since": "Dal {date}, da {by}",
     "sinceSystem": "Dal {date}, da un controllo del fido",
-    "holdStops": "Nuovi ordini e spedizioni attendono; i nuovi preventivi mostrano un avviso.",
+    "holdStops": "I nuovi ordini attendono; gli ordini in corso si spediscono; i nuovi preventivi mostrano un avviso.",
     "openHold": "Apri il blocco"
   },
   "team": {
@@ -97,7 +97,7 @@
     "placedBy": "{date} da {by}",
     "placedSystem": "{date} da un controllo del fido",
     "release": "Sblocca…",
-    "stops": "Finché un blocco è in vigore, nuovi ordini e spedizioni di questo cliente attendono lo sblocco.",
+    "stops": "Finché un blocco è in vigore, i nuovi ordini di questo cliente attendono lo sblocco. Gli ordini in corso proseguono e si spediscono.",
     "waiting_one": "{count} preventivo accettato attende il suo ordine",
     "waiting_other": "{count} preventivi accettati attendono il loro ordine",
     "quoteRev": "{number} rev. {revision}",

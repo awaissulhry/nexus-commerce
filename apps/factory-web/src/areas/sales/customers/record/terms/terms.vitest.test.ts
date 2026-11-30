@@ -286,8 +286,9 @@ describe('the answer line and its chips (answer.ts, 10-design §4)', () => {
 describe('Hold (holds.ts, 10-design §5.1; Z10, Z22)', () => {
   it('not on hold: one quiet line, "Put on hold…" in the head, the released ones folded', () => {
     const none = holdSection(holdsInput({ read: ready({ ...HOLDS, onHold: false, holds: [HOLDS.holds[1]!], ordersWaiting: [], ordersWaitingCount: { onHold: 0, poNumber: 0, other: 0 } }) }))
-    expect(said1(none.answer!, 'en')).toBe('Not on hold: new orders and shipments go ahead.')
-    expect(said1(none.answer!, 'it')).toBe('Non in blocco: nuovi ordini e spedizioni procedono.')
+    // owr-s2-21 (pins moved: "new orders and shipments") — the Owner, 2026-11-30 13:02: a hold stops only new orders; running orders ship.
+    expect(said1(none.answer!, 'en')).toBe('Not on hold: new orders go ahead.')
+    expect(said1(none.answer!, 'it')).toBe('Non in blocco: i nuovi ordini procedono.')
     expect(none.inForce).toEqual([])
     expect(none.released.map((released) => released.reason)).toEqual(['CREDIT'])
     expect(none.place).toEqual({ shown: true, held: null })
@@ -299,14 +300,14 @@ describe('Hold (holds.ts, 10-design §5.1; Z10, Z22)', () => {
     const one = holdSection(holdsInput())
     expect(said1(one.answer!, 'en')).toBe(`On hold since 20/11/2026, for every company (${said1(said('sales-customers-depth:reason.DATA_MISSING'), 'en').toLowerCase()}).`)
     expect(said1(one.answer!, 'it').startsWith('In blocco dal 20/11/2026, per tutte le aziende (')).toBe(true)
-    expect(said1(one.stops!.title, 'en')).toBe('New orders and shipments of Seed Customer One S.r.l. wait until the hold is released.')
+    expect(said1(one.stops!.title, 'en')).toBe('New orders of Seed Customer One S.r.l. wait until the hold is released. Running orders go on and ship.') // owr-s2-21
     expect(said1(one.stops!.desc, 'it')).toBe('I preventivi proseguono, ognuno con un avviso. Fatture e pagamenti proseguono come sempre.')
     expect(one.inForce[0]!.cause).toBe(true)
     expect(holdSection(holdsInput({ hasIdentity: true })).inForce[0]!.cause).toBe(false)
     expect(one.placeInHead).toBe(false) // Z22: the ⋯ keeps "Put on hold for another reason…"
     const two = holdSection(holdsInput({ read: ready({ ...HOLDS, holds: [hold(), hold({ id: '0190f0e2-c700-7000-8000-000000000603', reason: 'LEGAL', companyId: B.id, company: { code: B.code, name: B.name } })] }) }))
     expect(said1(two.answer!, 'en')).toMatch(/^2 holds in force: .+ \(every company\) and legal \(Seed Company B\)\.$/)
-    expect(said1(two.stops!.title, 'en')).toBe('New orders and shipments of Seed Customer One S.r.l. wait until the hold is released.')
+    expect(said1(two.stops!.title, 'en')).toBe('New orders of Seed Customer One S.r.l. wait until the hold is released. Running orders go on and ship.') // owr-s2-21
   })
 
   it('the waiting quotes by reason, with their numbers only with quotes.view (else the counts)', () => {

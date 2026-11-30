@@ -12,7 +12,7 @@ import { definePermissions } from '../../auth/permissions/registry'
 export const PARTIES_HOLD_DEFINITIONS = definePermissions('parties', {
   hold: {
     risk: 'write',
-    description: "Put a customer's account on hold with a reason (new orders and shipments wait, quotes warn) and release it with words.",
+    description: "Put a customer's account on hold with a reason (new orders wait, running orders ship, quotes warn) and release it with words.",
   },
 })
 
