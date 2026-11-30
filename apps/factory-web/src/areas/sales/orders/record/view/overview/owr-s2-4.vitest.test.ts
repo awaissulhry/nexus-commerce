@@ -9,6 +9,9 @@ import { cardChangedOf, sizesLineOf } from '../../lines-table'
 import { EMPTY_DRAFT } from '../../lines-draft'
 import { mockPagesOf, pageSizeWordsOf } from '../../overview/mockup'
 import { basketsAnswerOf, nowSentenceOf, onItOf, readyOfBaskets } from '../../production/flow-now'
+import { NOT_ON_ORDER_ISSUE, withSalesOf } from '../../with-sales'
+import { ApiError } from '../../../../../../lib/api/errors'
+import { requestBandSchema } from '../../band/api'
 
 /**
  * owr-s2-4 (the office order page; LF2 look/S2 rows S2-11 … S2-18, re-shoot M-2, M-3, M-46, M-48, M-86) — the prototype's face of the
@@ -216,5 +219,64 @@ describe('owr-s2-4 step 4 (O15): "Taking out… · Undo" — the take-out is sen
     expect(read('../../money/view/MoneyDialogs.tsx')).toContain("actions?.onUndoPayment?.({ paymentId, requestId, reason, ...(lockAsked ? { lockReason } : {}) })\n        actions?.onDialog?.(null)")
     expect(read('../../money/view/MoneyTab.tsx')).toContain('{model.takingOut ? <TakingOut onUndo={actions?.onTakeOutUndo} /> : null}')
     for (const key of ['owr.money.takingOut', 'owr.money.takingOutHint', 'owr.money.undo']) has(key)
+  })
+})
+
+describe('owr-s2-4 step 5 (O13, M-2): the Confirm window (prototype office.js officeModal confirm)', () => {
+  const view = read('../../../draft/view/ConfirmOrderWindowView.tsx')
+  it('the order card shows the order\'s picture through the ONE batch read (pin moved: the shirt stays only for a design case)', () => {
+    expect(view).toContain('{model.picture ? <RecordPicture source="portalOrder" recordId={record.request.id} number={record.request.number ?? title} size="board" read={model.picture.read} /> : <Shirt size={26} />}')
+    expect(read('../../../draft/ConfirmOrderWindow.tsx')).toContain('picture: { read: pictures }')
+    expect(read('../../../draft/view/OfficeDraftView.tsx')).toContain('picture: model.picture ? { read: model.picture.read } : null')
+  })
+  it('560 wide; the two days side by side; the note said once; no "Decided" block; the draft parts\' look comes with the window', () => {
+    expect(view).toContain('size="md"')
+    expect(view).toContain('<div className="fw-od-fields fw-od-two">')
+    expect(view).toContain("<Banner tone=\"info\" icon={<CalendarDays size={18} aria-hidden />} title={f('owr.confirm.promiseNote')} />")
+    expect(view).not.toContain("t('state.DECIDED')")
+    expect(view).not.toContain("t('cf.fromDraft')")
+    expect(view).toContain("import '../../../../../lib/order-draft/order-draft.css'")
+    has('owr.confirm.promiseNote')
+  })
+  it('Incoming: every Sent order offers "Confirm the order…" — an office-typed order (SO-) leads to its page\'s ONE act', () => {
+    const sent = read('../../../../inquiries/sent-orders/SentOrders.tsx')
+    expect(sent).toContain(") : mayConfirm && row.kind === 'ORDER' && row.may.confirm ? (")
+  })
+})
+
+describe('owr-s2-4 step 5 (O14): a Draft / Sent band shows its followers\' faces (prototype rec.js orderBand)', () => {
+  it('the band read takes the server\'s people (optional: an older answer draws no faces)', () => {
+    const base = { id: 'r1', version: 1, number: null, subject: null, party: { id: 'p1', code: 'SEED-C1', name: 'Seed Racing' }, life: 'SENT', picture: null, open: { count: 0, confirmHeld: false, lines: [] }, may: { confirm: true, picture: true } }
+    expect(requestBandSchema.parse(base).people).toBeUndefined()
+    expect(requestBandSchema.parse({ ...base, people: [{ id: 'u1', name: 'Sam Esempio', customer: false }, { id: 'c1', name: 'Bianca Esempio', customer: true }] }).people).toHaveLength(2)
+  })
+  it('the page draws BandPeople with the faces and the People window lists each person, factory or customer, letters only', () => {
+    const page = read('../../../draft/view/OfficeDraftView.tsx')
+    expect(page).toContain('<BandPeople count={model.band.people.length} number={number ?? title ?? \'\'} faces={model.band.people.map((person) => person.name)}>')
+    const list = read('../../../draft/view/RequestPeople.tsx')
+    expect(list).toContain("{person.customer ? f('owr.band.customer') : f('owr.band.factory')}")
+    expect(list).not.toMatch(/photo|src=/)
+    for (const key of ['owr.band.people', 'owr.band.customer', 'owr.band.factory']) has(key)
+  })
+})
+
+describe('owr-s2-4 step 5 (O16, D11): a designer not on the order reads "This order is with sales." (existence only)', () => {
+  it('only a 403 with the ONE issue order/notOnIt says it; a 404 or another 403 keeps today\'s words (pin moved from the 404 face)', () => {
+    expect(NOT_ON_ORDER_ISSUE).toBe('order/notOnIt')
+    expect(withSalesOf(new ApiError('forbidden', 403, 'FORBIDDEN', 'This order is with sales.', 'req-1', [{ path: 'order/notOnIt', message: 'This order is with sales.' }]))).toBe(true)
+    expect(withSalesOf(new ApiError('forbidden', 403, 'FORBIDDEN', 'No.', 'req-2', []))).toBe(false)
+    expect(withSalesOf(new ApiError('not_found', 404, 'NOT_FOUND', 'This order does not exist.', 'req-3', []))).toBe(false)
+    expect(withSalesOf(new Error('x'))).toBe(false)
+  })
+  it('the order page and the draft page say it; no number, no customer, no field of the order is drawn', () => {
+    expect(read('../../OrderRecord.tsx')).toContain("setOrder({ status: 'forbidden', ...(withSalesOf(error) ? { withSales: true } : {}) })")
+    const page = read('../OrderRecordView.tsx')
+    expect(page).toContain("loaded.status === 'forbidden' && loaded.withSales ? withSalesWords('owr.withSales.title')")
+    const draft = read('../../../draft/view/OfficeDraftView.tsx')
+    const branch = draft.slice(draft.indexOf("if (model.load === 'withSales') {"), draft.indexOf("if (model.load === 'missing'"))
+    expect(branch).toContain("title={f('owr.withSales.title')}")
+    expect(branch).not.toMatch(/record\.request|model\.customer|\bnumber\b/)
+    expect(read('../../../draft/OfficeDraftPage.tsx')).toContain("setLoad(withSalesOf(error) ? 'withSales' : kindOf(error) === 'not_found' ? 'missing' : 'error')")
+    for (const key of ['owr.withSales.title', 'owr.withSales.body']) has(key)
   })
 })

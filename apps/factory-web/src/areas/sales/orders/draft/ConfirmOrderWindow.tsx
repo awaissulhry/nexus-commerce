@@ -16,6 +16,7 @@ import { useFlowWords } from '../record/flow-words'
 import { confirmDraft, officeDraftPort, readOfficeRequest, type ConfirmAnswer } from './api'
 import { useConfirmOrder } from './use-confirm-order'
 import { ConfirmOrderWindowView } from './view/ConfirmOrderWindowView'
+import { pictureReader } from '../../../../lib/record-picture/api' // owr-s2-4 step 5 (O13)
 
 export interface ConfirmOrderWindowProps {
   readonly open: boolean
@@ -45,6 +46,7 @@ export function ConfirmOrderWindow(props: ConfirmOrderWindowProps) {
 
 function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrderWindowProps) {
   const api = useOfficeApi()
+  const pictures = useMemo(() => pictureReader(api), [api]) // owr-s2-4 step 5 (O13): the order's picture, the ONE batch read
   const session = useOfficeSession()
   const { t, locale } = useDraftWords()
   const f = useFlowWords()
@@ -114,7 +116,7 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
   }
   return (
     <ConfirmOrderWindowView
-      model={{ record, confirm: confirm.state, details: confirm.details, styles, writeHeld: session.permissions.includes('orders.manage') ? null : t('save.readonly'), today }}
+      model={{ record, confirm: confirm.state, details: confirm.details, styles, writeHeld: session.permissions.includes('orders.manage') ? null : t('save.readonly'), today, picture: { read: pictures } /* owr-s2-4 step 5 (O13): the ONE batch read */ }}
       actions={{ ...confirm.actions, onClose: leave }}
     />
   )

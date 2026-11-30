@@ -34,6 +34,7 @@ import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordT
 import { readRequestBand, type RequestBand } from '../record/band/api'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../../lib/record-picture/order-picture'
+import { withSalesOf } from '../record/with-sales' // owr-s2-4 step 5 (O16)
 // ---- end owb-of5
 
 /**
@@ -55,7 +56,7 @@ export function OfficeDraftPage() {
   )
 }
 
-type Load = 'loading' | 'error' | 'missing' | 'ready'
+type Load = 'loading' | 'error' | 'missing' | 'withSales' /* owr-s2-4 step 5 (O16) */ | 'ready'
 interface PiecesState {
   rowId: string
   mode: PiecesMode
@@ -212,7 +213,7 @@ function OfficeDraftContainer() {
       setLoad('ready')
       readOffice(draftId)
     } catch (error) {
-      setLoad(kindOf(error) === 'not_found' ? 'missing' : 'error')
+      setLoad(withSalesOf(error) ? 'withSales' : kindOf(error) === 'not_found' ? 'missing' : 'error')
     }
   }, [port, draftId, apply, startFrom, readOffice])
   useEffect(() => {

@@ -23,10 +23,14 @@ describe('owb-of-lm10: the Confirm window as the prototype', () => {
     expect(view).toContain("(product ? f('cf.pickProduct', { seq: product.seq }) : null)")
     expect(view).toContain('(promise ? f(promise) : null)')
     expect(view).not.toContain('<Modal')
+    // owr-s2-4 step 5 (M-2, pin moved): the design's window is 560 wide (the frame's md), never 660 (lg)
+    expect(view).toContain('size="md" /* owr-s2-4 step 5 (M-2)')
+    expect(view).not.toContain('size="lg"')
   })
   it('the order of the parts: the order card, the open details (words only), the two days, the blue promise note, the rows', () => {
     const view = read('./view/ConfirmOrderWindowView.tsx')
-    const at = ['className="fw-od-cfcard"', '<YellowLine>', "label={f('cf.promised')}", "title={f('lm.confirm.promiseTitle')}", '{rows.map((row) => {'].map((part) => view.indexOf(part))
+    // owr-s2-4 step 5 (M-2, pin moved): the blue note says its sentence ONCE — the design's words as its one line, no bold title over a repeat.
+    const at = ['className="fw-od-cfcard"', '<YellowLine>', "label={f('cf.promised')}", "title={f('owr.confirm.promiseNote')}", '{rows.map((row) => {'].map((part) => view.indexOf(part))
     expect(at.every((index) => index >= 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(view).not.toContain('onGoOn')

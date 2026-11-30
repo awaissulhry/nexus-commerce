@@ -352,6 +352,18 @@
       "takingOut": "Il pagamento viene tolto…",
       "takingOutHint": "Viene tolto tra 6 secondi. Annulla, e non viene tolto nulla.",
       "undo": "Annulla"
+    },
+    "confirm": {
+      "promiseNote": "Prometti questo giorno. Il cliente lo vede. Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull'ordine: Produzione › \"Cambia la promessa…\"."
+    },
+    "band": {
+      "people": "Le persone di questo ordine",
+      "customer": "Persona del cliente",
+      "factory": "La fabbrica"
+    },
+    "withSales": {
+      "title": "Questo ordine è con le vendite.",
+      "body": "Non sei su questo ordine. Le vendite te lo danno quando serve la designer."
     }
   }
 }

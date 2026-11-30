@@ -37,7 +37,8 @@ import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import type { SaveOrderPicture } from '../../../../../lib/record-picture/api'
 import type { PictureChoice } from '../../../../../lib/record-picture/order-picture'
 import type { RequestBand } from '../../record/band/api'
-import { BandPicture, useBackWords } from '../../record/band/view/BandParts'
+import { BandPeople, BandPicture, useBackWords } from '../../record/band/view/BandParts'
+import { RequestPeople } from './RequestPeople' // owr-s2-4 step 5 (O14)
 import { textCardOf } from '../../record/band/model'
 import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
 import { ConfirmOrderWindowView } from './ConfirmOrderWindowView'
@@ -59,7 +60,7 @@ import './office-draft.css'
 
 export interface OfficeDraftModel {
   prefix: string
-  load: 'loading' | 'error' | 'missing' | 'ready'
+  load: 'loading' | 'error' | 'missing' | 'withSales' /* owr-s2-4 step 5 (O16) */ | 'ready'
   today: string
   customer: { id: string; code: string; name: string } | null
   start: { customers: { state: 'loading' | 'error' | 'ready'; rows: { id: string; label: string }[] }; partyId: string | null; drafts: { state: 'off' | 'loading' | 'error' | 'ready'; rows: DraftRow[] } } | null
@@ -130,6 +131,10 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const params = useSearchParams() // owb-of-lm14: the tab (Overview · Lines) of a Draft/Sent order on the real page
   const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live and Print, placed on the Overview by the design band's page
   if (model.load === 'loading') return <Skeleton height={96} />
+  // owr-s2-4 step 5 (O16): a designer not on this order reads "This order is with sales." — existence only, no content.
+  if (model.load === 'withSales') {
+    return <EndState tone="neutral" title={f('owr.withSales.title')} body={f('owr.withSales.body')} actions={[{ label: to('record.back'), href: `${model.prefix}/home/design-desk`, variant: 'primary' as const }]} labels={ds.endState} focusOnMount={false} />
+  }
   if (model.load === 'missing' || model.load === 'error' || (model.load === 'ready' && !record && !model.start)) {
     return (
       <EndState tone="neutral" title={t('refusal.other')} actions={[{ label: to('record.back'), href: `${model.prefix}/sales/orders`, variant: 'primary' as const }]} labels={ds.endState} focusOnMount={false} />
@@ -335,6 +340,17 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
               ),
             }
           : {}),
+        // owr-s2-4 step 5 (O14; prototype rec.js orderBand: Chat · faces · Confirm the order…): the request's followers as faces, the
+        // People window listing them (an office person or the customer's own).
+        ...(model.picture && model.band?.people
+          ? {
+              people: (
+                <BandPeople count={model.band.people.length} number={number ?? title ?? ''} faces={model.band.people.map((person) => person.name)}>
+                  <RequestPeople people={model.band.people} />
+                </BandPeople>
+              ),
+            }
+          : {}),
         // owb-of5: the ONE main button — Confirm the order… (the window below; held in words while it cannot confirm).
         primary: confirmable ? (
           <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
@@ -490,7 +506,7 @@ function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?
         />
       ) : null}
       {/* owb-of5 step 4: THE Confirm window (the same one the sheet and Incoming open through ConfirmOrderWindow). */}
-      {model.confirm ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, details: model.details, styles: model.styles, writeHeld: model.writeHeld, today: model.today }} actions={actions?.confirm} /> : null}
+      {model.confirm ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, details: model.details, styles: model.styles, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */ }} actions={actions?.confirm} /> : null}
       {model.styleWin ? (
         <StyleDraftDialog
           model={{

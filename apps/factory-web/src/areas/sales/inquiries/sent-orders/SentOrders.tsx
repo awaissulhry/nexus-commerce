@@ -131,6 +131,14 @@ export function SentOrdersView({ read, prefix, allHref, pictures, mayConfirm, on
                     <Button size="sm" variant="secondary" onClick={() => onConfirm?.(row.id)}>
                       <Check size={14} aria-hidden /> {t('incoming.confirm')}
                     </Button>
+                  ) : mayConfirm && row.kind === 'ORDER' && row.may.confirm ? (
+                    // owr-s2-4 step 5 (M-2; prototype office.js Incoming: every sent order has "Confirm the order…"): an order the office
+                    // typed (SO-) is confirmed by its page's ONE act — the same words lead there.
+                    <Button size="sm" variant="secondary" asChild>
+                      <Link href={`${prefix}/sales/orders/${encodeURIComponent(row.id)}`}>
+                        <Check size={14} aria-hidden /> {t('incoming.confirm')}
+                      </Link>
+                    </Button>
                   ) : null
                 }
               />

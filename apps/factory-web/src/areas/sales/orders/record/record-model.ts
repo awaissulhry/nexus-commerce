@@ -65,7 +65,7 @@ export type NoticeWords = Phrase & { readonly ns?: 'order-shipments' }
 
 /** SCR-039 — the order studio's view model (OrderRecordView draws it and fetches nothing). */
 
-export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string } | { status: 'not_found' } | { status: 'forbidden' }
+export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string } | { status: 'not_found' } | { status: 'forbidden'; /** owr-s2-4 step 5 (O16): a designer not on the order — "This order is with sales." */ withSales?: boolean }
 
 /** One part a tab reads (null value while it loads; a problem when the read failed: never drawn as empty). */
 export interface Part<T> {
