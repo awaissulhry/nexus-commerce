@@ -545,8 +545,10 @@ describe('owr-s2-3 — the ONE sheet as the design, in both doors', () => {
     expect(html).toContain('nds-pill danger')
   })
 
+  // owr-s2-15 (moved pin): the band is the shared BulkBand now (the Sheet, the office List and the portal List draw the same one).
   it('walk 33: the selection\'s acts are ONE band under the toolbar — each act counts what it takes, holds with why at 0, Clear at the end', () => {
-    const sheet = readFileSync(new URL('./view/OrdersSheet.tsx', import.meta.url), 'utf8')
+    expect(readFileSync(new URL('./view/OrdersSheet.tsx', import.meta.url), 'utf8')).toContain('<BulkBand selected={selected} bulk={props.bulk}')
+    const sheet = readFileSync(new URL('./view/BulkBand.tsx', import.meta.url), 'utf8')
     expect(sheet).toContain('<div className="fw-osh-bulk" role="region"')
     expect(sheet).toContain("const words = count ? t('part.bulkCount', { words: act.words, count }) : act.words")
     expect(sheet).toContain("heldReason={count === 0 ? t('part.bulkNone') : null}")

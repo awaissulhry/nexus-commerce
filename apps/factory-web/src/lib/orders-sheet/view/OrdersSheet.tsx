@@ -1,18 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, CheckCheck, Hourglass, Lock, TriangleAlert, X } from 'lucide-react'
-import { Button } from '@nexus/ui/primitives'
+import { Check, Hourglass, Lock, TriangleAlert } from 'lucide-react'
 import { Banner, EmptyState, MetricStrip, Tabs } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
-  GridSelectionActions,
   GridSheet,
   GridToolbar,
   LoadedRowsSelectionHeader,
   NexusGrid,
-  SelectionLabel,
   SHEET_GRID_OPTIONS,
   gridGeometry,
   groupToneClasses,
@@ -35,7 +32,6 @@ import { useRoomWidth } from '../../order-cells/use-room-width'
 import { ORDER_LIFE_NS } from '../../order-cells/words'
 import { departmentToneClass, fixedDepartments, type Department } from '../../department/model'
 import '../../department/department.css'
-import { sheetIconOf } from '../icons'
 import type { GridTone, OrdersSheetProps, SheetColumnId } from '../model'
 import {
   COLUMN_GROUP,
@@ -65,6 +61,7 @@ import {
 } from '../rows'
 import { IdentityCell, ValueCell, type SheetContext } from './SheetCells'
 import { SheetCards } from './SheetCards'
+import { BulkBand } from './BulkBand'
 import '../orders-sheet.css'
 
 /**
@@ -312,35 +309,9 @@ function Sheet(props: OrdersSheetProps) {
   const lineCount = orders.reduce((sum, order) => sum + order.lines.length, 0)
   const lastChange = props.live?.lastChange ?? null
 
-  // owr-s2-3 (walk 33; prototype sheet.js sheetBulk + bulkBar): the selection's acts as ONE band across the card under the toolbar —
-  // "✓ n selected", each act with how many of the selected it takes ("Send the drafts · 2…"; none: held, it says why), Clear at the end.
-  const bulkBar =
-    selected.length > 0 ? (
-      <div className="fw-osh-bulk" role="region" aria-label={t('part.selected', { count: selected.length })}>
-        <GridSelectionActions>
-          <span className="fw-osh-selcount">
-            <CheckCheck size={16} aria-hidden />
-            {t('part.selected', { count: selected.length })}
-          </span>
-          {props.bulk.map((act) => {
-            const Icon = sheetIconOf(act.icon)
-            const count = act.countOf ? act.countOf(selected) : null
-            const words = count ? t('part.bulkCount', { words: act.words, count }) : act.words
-            return (
-              <Button key={act.id} size="sm" variant={act.primary ? 'primary' : 'secondary'} heldReason={count === 0 ? t('part.bulkNone') : null} onClick={() => act.run(selected)}>
-                {Icon && <Icon size={14} aria-hidden />}
-                <SelectionLabel>{act.ellipsis ? `${words}…` : words}</SelectionLabel>
-              </Button>
-            )
-          })}
-          {props.bulkSlot ? props.bulkSlot(selected) : null}
-          <span className="fw-osh-grow" />
-          <Button size="sm" variant="quiet" onClick={clear}>
-            <X size={14} aria-hidden /> {t('part.clear')}
-          </Button>
-        </GridSelectionActions>
-      </div>
-    ) : null
+  // owr-s2-3 (walk 33) → owr-s2-15: the selection's acts as ONE band across the card under the toolbar (the shared BulkBand — the same in
+  // the Lists of both doors): "✓ n selected", each act with how many of the selected it takes, Clear at the end.
+  const bulkBar = <BulkBand selected={selected} bulk={props.bulk} slot={props.bulkSlot && selected.length > 0 ? props.bulkSlot(selected) : null} onClear={clear} />
 
   // owr-s2-3 (P12): "+ New row" puts the cursor in the "New order" row's first typed cell and opens it (prototype sheetNewFocus).
   const newRowFocus = props.newRowFocus ?? 0
