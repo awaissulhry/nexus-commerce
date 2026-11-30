@@ -14,7 +14,8 @@ import { serverClock } from '../../../core/time'
 import { lockOrderLines } from '../../production/work-orders/store'
 import type { SheetCache } from '../quotes/pricing'
 import { storedVat, treatmentOfStored } from '../quotes/store'
-import { officeContextOf } from './access'
+import { mayOn, officeContextOf } from './access' // owr-s2-9: + mayOn (G2's button state)
+import { askAcceptanceStateOf } from './acceptance-state' // owr-s2-9 G2 (the leaf: never the command)
 import { officeOrder, recordAfter } from './moves'
 import { newLineDraft, orderPriceChain, priceLines, scaledCost, snapshotLine, type LineDraft, type PricedLines } from './pricing' // B-OL-033: + orderPriceChain
 import { lockStepRequests, remakeScheduleInCommand } from './schedule'
@@ -823,9 +824,12 @@ export type AmendmentView = ReturnType<typeof amendmentViewOf>
 /** orders.view: the order's amendments, newest first (the design's Changes tab; the snapshots and money by grain). */
 export async function listAmendments(caller: CommandCaller, orderId: string) {
   const order = await officeOrder(caller, orderId)
+  const context = officeContextOf(caller)
   return caller.withClient(async (client) => {
     const rows = await client.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: AMENDMENT_COLUMNS, orderBy: { revision: 'desc' } })
     const names = await namesOf(client, rows.map((row) => row.createdById))
-    return { orderId: order.id, number: order.number, reapprovalNeededAt: order.reapprovalNeededAt === null ? null : toUtcIso(order.reapprovalNeededAt), amendments: rows.map((row) => amendmentViewOf(row, names)) }
+    // owr-s2-9 G2: whether "Ask <customer> to accept" applies now (orders.manage over the order), else why not (./ask-acceptance.ts).
+    const askAcceptance = await askAcceptanceStateOf(client, mayOn(context, ORDERS_MANAGE, order), order)
+    return { orderId: order.id, number: order.number, reapprovalNeededAt: order.reapprovalNeededAt === null ? null : toUtcIso(order.reapprovalNeededAt), amendments: rows.map((row) => amendmentViewOf(row, names)), askAcceptance }
   })
 }
