@@ -261,13 +261,17 @@ export function tileOf(tile: StripTile, reads: WorkReads): TileRead {
   return { status: 'ready', count: (asks?.items.length ?? 0) + (requests?.countered ?? 0) + (board ? boardTile(board, 'waitingForCustomer') : 0), more: asks ? !asks.complete : false }
 }
 
-/** The Work tab's count: what waits on us (requests to answer + replies waiting on us); null while one is read; the mark when > 0. */
+/**
+ * owr-s2-29 (look round 3, C-O9 tabs; prototype rec.js:187 custTabsOf `['work', 'Work', <orders in work>, late || problems ? 'red' : '',
+ * 'Late or a problem']`): the Work tab's count = the customer's orders in work (every phase but Delivered and Cancelled: the board's ONE
+ * count read, `byPhase`); `attention` (its count a red chip) when an order of the customer is late. null while the board is read, or an
+ * older answer without `byPhase` (never a guess). Was: what waits on us (requests + replies).
+ */
 export function workAttention(reads: WorkReads): { readonly count: number | null; readonly attention: boolean } {
-  const parts = [reads.requests, reads.replies].filter((read) => read.status !== 'off')
-  if (parts.length === 0) return { count: null, attention: false }
-  if (parts.some((read) => read.status !== 'ready')) return { count: null, attention: false }
-  const count = (ready(reads.requests)?.open ?? 0) + (ready(reads.replies)?.count ?? 0)
-  return { count, attention: count > 0 }
+  const board = ready(reads.board)
+  if (!board || !board.byPhase) return { count: null, attention: false }
+  const count = board.byPhase.filter((entry) => entry.phase !== 'DONE' && entry.phase !== 'CANCELLED').reduce((sum, entry) => sum + entry.count, 0)
+  return { count, attention: boardTile(board, 'late') > 0 }
 }
 
 /**

@@ -2,7 +2,7 @@
 
 import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CircleAlert, Plus } from 'lucide-react' // F-SA-276: the Work tab's mark (something waits on us) · owr-b-5a: New order's plus (the design's)
+import { Plus } from 'lucide-react' // owr-b-5a: New order's plus (the design's); owr-s2-29: the tabs' marks are toned counts (NeedTabLabel)
 import { Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -21,7 +21,7 @@ import { moneyBadgeOf, pagePartsOf } from '../money/balance' // F-CM-104: the ta
 import { romeToday } from '../../../../finance/costing/model' // F-CM-104
 import { OverviewNotices } from './overview/Notices' // F-CO-103: the Overview's notices (no Blocked / Archived banner on that tab)
 // ---- owr-b-5a (plan § 3 D12, sample band 1; R2 § 3 F2; prototype rec.js custBand): the design band's picture and ONE status
-import { CustomerLetter, CustomerNeedChips, CustomerStatus } from './CustomerBandParts'
+import { CustomerLetter, CustomerNeedChips, CustomerStatus, NeedTabLabel, type TabNeedTone } from './CustomerBandParts'
 import { customerBandStatusOf, needChipsOf, type CustomerNeeds } from '../band-status'
 // ---- end owr-b-5a
 
@@ -252,20 +252,34 @@ function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 *
   // read; no chip at all when nothing is late or nothing can be counted (never "0").
   const page = pagePartsOf(moneyModel)
   const moneyCount = moneyModel && (page.ageing || page.openItems) ? moneyBadgeOf({ can: { receivables: moneyModel.can.receivables, payments: !!moneyModel.can.payments, price: moneyModel.can.price }, today: romeToday(), ageing: page.ageing, openItems: page.openItems, currency: party.currency }) : undefined
-  const tabItems: TabItem[] = tabs.map((id) => ({
-    id,
-    href: `${recordPath}?tab=${id}`,
-    label: t(`${side}.tab.${id}`),
-    // F-CM-104 (Z11): Money counts the late invoices and the late deposit requests (null while reading; none: no chip).
-    // F-SA-276: Work counts what waits on us (requests to answer + replies waiting on us), marked when something does.
-    // F-CA-119 (Z4): People counts the addresses waiting for our check only (from the party read), marked as Work is; none: no chip.
-    count: id === 'people' ? (peopleBadge?.count ?? undefined) : id === 'work' ? (workCount?.count ?? null) : id === 'quotes' ? quotesCount : id === 'money' ? moneyCount : undefined,
-    ...(id === 'work' && workCount?.attention ? { icon: <CircleAlert size={12} role="img" aria-label={t('customers.work.attention', { count: workCount.count ?? 0 })} /> } : {}),
-    ...(id === 'people' && peopleBadge?.attention ? { icon: <CircleAlert size={12} role="img" aria-label={t('customers.work.attention', { count: peopleBadge.count })} /> } : {}), // F-CA-119
-    // ---- F-CQ-302: Quotes & incoming marked as Work is, when something waits on us there.
-    ...(id === 'quotes' && quotesBadge?.attention ? { icon: <CircleAlert size={12} role="img" aria-label={t('customers.work.attention', { count: quotesBadge.count ?? 0 })} /> } : {}),
-    // ---- end F-CQ-302
-  }))
+  // owr-s2-29 (look round 3, C-O9 tabs; prototype rec.js:187 custTabsOf + :22 recTabs): a count that NEEDS you is a chip of the design's tone
+  // after the words (Work red "Late or a problem", Incoming & price asks blue "Your turn", People & addresses yellow), Terms & requirements a
+  // red dot while the customer is on hold; no small icon before the words any more. A count that needs nothing stays the DS grey pill.
+  // F-CM-104 (Z11): Money counts the late invoices and the late deposit requests (null while reading; none: no chip).
+  // Work counts the orders in work (owr-s2-29; use-customer-work workAttention), red when one is late.
+  // F-CA-119 (Z4): People counts the addresses waiting for our check only (from the party read); none: no chip.
+  // F-CQ-302: Incoming & price asks counts what waits on us there.
+  const countOf = (id: RecordTab): number | null | undefined => (id === 'people' ? (peopleBadge?.count ?? undefined) : id === 'work' ? (workCount?.count ?? null) : id === 'quotes' ? quotesCount : id === 'money' ? moneyCount : undefined)
+  const needOf = (id: RecordTab): { readonly tone: TabNeedTone; readonly tip: string } | null =>
+    id === 'work' && workCount?.attention
+      ? { tone: 'red', tip: t('customers.tabNeed.late') }
+      : id === 'quotes' && quotesBadge?.attention
+        ? { tone: 'blue', tip: t('customers.tabNeed.yourTurn') }
+        : id === 'people' && peopleBadge?.attention
+          ? { tone: 'yellow', tip: t('customers.tabNeed.check') }
+          : id === 'terms' && onHold === true
+            ? { tone: 'red', tip: t('customers.tabNeed.onHold') }
+            : null
+  const tabItems: TabItem[] = tabs.map((id) => {
+    const label = t(`${side}.tab.${id}`)
+    const count = countOf(id)
+    const need = needOf(id)
+    return {
+      id,
+      href: `${recordPath}?tab=${id}`,
+      ...(need ? { label: <NeedTabLabel label={label} count={count ?? null} tone={need.tone} tip={need.tip} /> } : { label, count }),
+    }
+  })
   // F-SA-271: the primary — Activate a prospect, New order for an active customer (orders.manage), none when blocked or archived;
   // Check VIES goes into ⋯ (and stays in Terms › VIES).
   // F-CP-104 (C2a): New order opens the New order window on this page, the customer held (no Change), no trip to Sales › Orders.
