@@ -15,7 +15,7 @@ import { TransferRecordView } from './transfers/record/view/TransferRecordView'
 /**
  * owr-b-6c (BASE; plan § 3 D12; brief owr-b-6 § 5 rows 34, 35; pattern M) — the location and the transfer on the shared record frame's
  * design band (prototype js/ui.js:164-168 bandHTML). Per page: the design band (never the old DetailHeader), parts in order, ONE pill,
- * at most ONE main, ONE ⋯ after it (each moved button first, the shell's Print, the Keyboard line last), no "Updated" / Live word, the
+ * at most ONE main, ONE ⋯ after it (each moved button first; owr-b-21: no Print, no Keyboard line), no "Updated" / Live word, the
  * band object, every chip the design's flag, no Chat with the office chat panel, every state before the read draws the design band
  * (the location drew no band at all before). No thread: no `record`. The harness is owr-b-5a's.
  */
@@ -48,7 +48,8 @@ vi.mock('@nexus/ui/components', async (original) => {
   return { ...actual, Menu }
 })
 
-const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/warehouse/x?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
+/** The office shell's band slot as it is now (owr-b-21, pin moved: no Print in it). */
+const PRINT: BandSlot = { element: null, claim: () => () => undefined }
 const PANEL: ChatPanel = { open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' }
 
 function page(node: ReactNode, options: { panel?: boolean } = {}): { html: string; band: RecordBand; record: unknown } {
@@ -115,10 +116,10 @@ describe('owr-b-6c — the location on the design band (row 34)', () => {
     expect(chipsOf(bandOf(html))).toContain('nds-entitypath') // the same breadcrumb, inside its chip
   })
 
-  it('the ⋯ keeps today\'s lines in today\'s order, then the shell\'s Print and the Keyboard line', () => {
+  it('the ⋯ keeps today\'s lines in today\'s order (owr-b-21: no shell Print, no Keyboard line)', () => {
     const lines = linesOf(bandOf(page(createElement(LocationRecordView, { model: locationOf('bin') })).html))
-    expect(inOrder(lines.join(' '), ['move', 'archive', 'block', 'label', 'list', 'print', 'keys'])).toBe(true)
-    expect(lines.at(-1)).toBe('keys')
+    expect(inOrder(lines.join(' '), ['move', 'archive', 'block', 'label', 'list'])).toBe(true)
+    expect(lines.filter((line) => line === 'print' || line === 'keys')).toEqual([]) // owr-b-21 (pin moved)
   })
 
   it('every state before the read now draws the design band (it drew none): no right, loading, not found, failed', () => {
@@ -156,10 +157,11 @@ describe('owr-b-6c — the transfer on the design band (row 35)', () => {
     expect(bandOf(html)).not.toContain('fw-trf-title-name')
   })
 
-  it('the ⋯: Print DDT first (today the button beside the main; held with its reason), Copy number, All transfers, Cancel (danger), Print, Keyboard', () => {
+  it('the ⋯: Print DDT first (today the button beside the main; held with its reason), Copy number, All transfers, Cancel (danger) (owr-b-21: no shell Print, no Keyboard line)', () => {
     const lines = linesOf(bandOf(page(createElement(TransferRecordView, { model: transferOf('draft') })).html))
     expect(lines[0]).toBe('ddt')
-    expect(inOrder(lines.join(' '), ['ddt', 'copy', 'list', 'cancel', 'print', 'keys'])).toBe(true)
+    expect(inOrder(lines.join(' '), ['ddt', 'copy', 'list', 'cancel'])).toBe(true)
+    expect(lines.filter((line) => line === 'print' || line === 'keys')).toEqual([]) // owr-b-21 (pin moved)
     const draft = bandOf(page(createElement(TransferRecordView, { model: transferOf('draft') })).html)
     expect(draft).toMatch(/data-line="ddt"[^>]*data-held="true"/) // a draft has no DDT yet: held, the reason as the line's description
     expect(draft).toMatch(/data-line="cancel"[^>]*data-danger="true"/)

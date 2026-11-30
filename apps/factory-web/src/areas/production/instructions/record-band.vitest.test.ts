@@ -16,7 +16,7 @@ import { InstructionRecordView, type RecordModel } from './record/view/Instructi
  * M): ‹ Work instructions · the operation's code · its name as the ref · ONE pill (In force vN / None / Archived) · the draft (was a second
  * pill), the instruction's number, for whom and the version shown as flags · the save words in `save` · ONE main (Approve version N, or
  * Start version N+1) · ONE ⋯ after it: Floor preview · Instruction sheet PDF (the two quiet buttons left the band: they ARE these lines) ·
- * Start version N+1 (not while it is the main) · Discard · Archive / Restore · the shell's Print · Keyboard. No thread, no Live.
+ * Start version N+1 (not while it is the main) · Discard · Archive / Restore (owr-b-21: no Print, no Keyboard line). No thread, no Live.
  */
 
 const seen = vi.hoisted(() => ({ bands: [] as unknown[], records: [] as unknown[] }))
@@ -50,7 +50,8 @@ vi.mock('@nexus/ui/components', async (original) => {
 
 const words = CATALOGUE.en[NS]!
 const stem = (key: string): string => words[key]!.split('{')[0]!.trim()
-const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/production/instructions/i1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
+/** The office shell's band slot as it is now (owr-b-21, pin moved: no Print in it). */
+const PRINT: BandSlot = { element: null, claim: () => () => undefined }
 const panel = (): ChatPanel => ({ open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' })
 const modelOf = (id: string): RecordModel => (designScreen.cases.find((item) => item.id === id)!.model as unknown as { model: RecordModel }).model
 
@@ -117,15 +118,15 @@ describe('owr-b-5c — the work instruction on the design band (D12, pattern M)'
     expect(status).not.toContain('role="status"')
   })
 
-  it('the ⋯: Floor preview · Instruction sheet PDF first (the two quiet buttons left the band), then Start version N+1 · Discard · Archive, Print, Keyboard last', () => {
+  it('the ⋯: Floor preview · Instruction sheet PDF first (the two quiet buttons left the band), then Start version N+1 · Discard · Archive last (owr-b-21: no Print, no Keyboard line)', () => {
     const { html } = page('steps-draft', { slot: PRINT })
     const band = bandOf(html)
     const lines = linesOf(band)
-    const order = ['preview', 'pdf', 'newVersion', 'discard', 'archive', 'print', 'keys']
+    const order = ['preview', 'pdf', 'newVersion', 'discard', 'archive']
     expect(order.map((id) => lines.indexOf(id))).toEqual([...order.map((id) => lines.indexOf(id))].sort((a, b) => a - b))
     expect(order.every((id) => lines.includes(id)), lines.join(',')).toBe(true)
-    expect(lines.at(-1)).toBe('keys')
-    expect(lines.filter((id) => id === 'keys')).toHaveLength(1)
+    expect(lines.at(-1)).toBe('archive') // owr-b-21 (pin moved)
+    expect(lines.filter((id) => id === 'keys' || id === 'print')).toHaveLength(0)
     // No quiet link-buttons in the band any more (they opened a new tab): only the main and the ⋯.
     expect(band).not.toMatch(/<a [^>]*target="_blank"/)
   })

@@ -20,7 +20,7 @@ import { InvoiceRecordView } from './view/InvoiceRecordView'
  * "Draft · <type>") · its customer in plain words · ONE pill · the chips (type, paid / late, deadlines; owr-b-12: the issue day and the
  * orders left them for the body) · ONE main
  * (the next step by state; an issued credit note's Refund while no step is due) · ⋯ (the files, credit / debit note, Refund, Delete a
- * draft, Copy the number, the shell's Print INSIDE it, the Keyboard line). No Chat drawn for it (the design draws none), no Live.
+ * draft, Copy the number; owr-b-21: no Print, no Keyboard line). No Chat drawn for it (the design draws none), no Live.
  */
 
 const seen = vi.hoisted(() => ({ bands: [] as unknown[], records: [] as unknown[] }))
@@ -53,7 +53,8 @@ vi.mock('@nexus/ui/components', async (original) => {
 })
 
 const recordOf = (id: string): InvoiceRecordModel => (designScreen.cases.find((item) => item.id === id)!.model as unknown as { record: InvoiceRecordModel }).record
-const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/finance/invoices/i1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
+/** The office shell's band slot as it is now (owr-b-21, pin moved: no Print in it). */
+const PRINT: BandSlot = { element: null, claim: () => () => undefined }
 function page(model: InvoiceRecordModel, slot?: BandSlot): { html: string; band: RecordBand } {
   seen.bands.length = 0
   seen.records.length = 0
@@ -127,16 +128,17 @@ describe('owr-b-5a sample band 2 — the invoice: the design band, its parts in 
   })
 })
 
-describe('owr-b-5a sample band 2 — nothing lost: every act of today\'s band in the ⋯, Print inside it', () => {
-  it('the ⋯ lines in order: View the XML · Download the XML · the courtesy PDF · Create a credit note · Copy the number · Print · Keyboard', () => {
+describe('owr-b-5a sample band 2 — nothing lost: every act of today\'s band in the ⋯ (owr-b-21: no Print, no Keyboard line)', () => {
+  it('the ⋯ lines in order: View the XML · Download the XML · the courtesy PDF · Create a credit note · Copy the number', () => {
     const lines = linesOf(bandOf(page(DELIVERED, PRINT).html))
-    const order = ['xml-view', 'xml', 'pdf', 'credit', 'copy', 'print', 'keys']
+    expect(lines.filter((id) => id === 'print' || id === 'keys')).toEqual([]) // owr-b-21 (pin moved)
+    const order = ['xml-view', 'xml', 'pdf', 'credit', 'copy']
     const at = order.map((id) => lines.indexOf(id))
     expect(at.every((index) => index >= 0), lines.join(',')).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
-  it('the shell\'s Print is a line INSIDE the ⋯, never a button in the band', () => {
+  it('owr-b-21 (pin moved): no Print anywhere — never a button in the band; the ⋯ holds the page\'s own lines', () => {
     const band = bandOf(page(DELIVERED, PRINT).html)
     expect(band).not.toContain('fw-band-print')
     expect(band.match(/aria-haspopup="menu"/g)).toHaveLength(1)

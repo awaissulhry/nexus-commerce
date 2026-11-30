@@ -59,9 +59,10 @@ export function inOrder(text: string, words: readonly string[]): boolean {
 export const PANEL: ChatPanel = { open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-test' }
 
 /**
- * The rules every design band here keeps (brief § 1, owr-b-12 / owr-b-14): the design band, ONE pill, ONE ⋯ after the main, Print then
- * Keyboard LAST in the ⋯, no Live / freshness word, every Pill / Tag drawn as the design's outlined flag, no button inside a chip, no
- * Chat door with the office chat panel. Returns the broken rules in words (empty: all kept).
+ * The rules every design band here keeps (brief § 1, owr-b-12 / owr-b-14): the design band, ONE pill, at most ONE ⋯ and after the main —
+ * owr-b-21 (the Owner, 2026-11-30; pin moved): the ⋯ holds only the page's own lines (no shell Print, no Keyboard line), so a band
+ * without lines of its own has none —, no Live / freshness word, every Pill / Tag drawn as the design's outlined flag, no button inside a
+ * chip, no Chat door with the office chat panel. Returns the broken rules in words (empty: all kept).
  */
 export function bandRule(html: string, options: { readonly panel?: boolean } = {}): string[] {
   const broken: string[] = []
@@ -69,15 +70,16 @@ export function bandRule(html: string, options: { readonly panel?: boolean } = {
   if (!band.includes('class="fw-rcf-dband')) broken.push('no design band')
   if (frameOf(html).includes('nds-detailhdr')) broken.push('an old DetailHeader in the record frame')
   if ((band.match(/class="nds-pill /g) ?? []).length !== 1) broken.push(`pills: ${(band.match(/class="nds-pill /g) ?? []).length}`)
-  if ((band.match(/aria-haspopup="menu"/g) ?? []).length !== 1) broken.push('not ONE ⋯')
+  const menus = (band.match(/aria-haspopup="menu"/g) ?? []).length
+  if (menus > 1) broken.push('more than ONE ⋯')
   const main = band.indexOf('class="fw-rcf-primary"')
-  if (main >= 0 && band.indexOf('aria-haspopup="menu"') < main) broken.push('the ⋯ before the main')
+  if (main >= 0 && menus > 0 && band.indexOf('aria-haspopup="menu"') < main) broken.push('the ⋯ before the main')
   const menuAt = band.indexOf('class="menu-stand-in"')
   const mainPart = main < 0 ? '' : band.slice(main, menuAt < 0 ? undefined : menuAt)
   if ((mainPart.match(/<(button|a)\b/g) ?? []).length > 1) broken.push('more than ONE main')
   const lines = linesOf(band)
-  if (lines.at(-1) !== 'keys' || lines.at(-2) !== 'print') broken.push(`⋯ does not end Print · Keyboard: ${lines.join(',')}`)
-  if (lines.filter((id) => id === 'keys').length !== 1) broken.push('more than one Keyboard line')
+  if (menus > 0 && lines.length === 0) broken.push('a ⋯ without lines')
+  if (lines.includes('keys')) broken.push('a Keyboard line in the ⋯ (owr-b-21: none)')
   const text = textOf(band)
   if (/\bLive\b|\bUpdated \d|fw-q-asof|fw-rcf-live/.test(text + band)) broken.push('a Live / freshness word')
   const chips = chipsOf(band)

@@ -20,7 +20,7 @@ import { designScreen as planScreen } from './plans/record/fixtures'
 /**
  * owr-b-6b (plan § 3 D12; brief owr-b-6 § 4 rows 16–22, § 1 R1–R11, § 6) — the record bands of Quality on the design band (prototype
  * js/ui.js:164-168 bandHTML): ‹ back · title · ref · ONE pill · the chips (each the design's outlined flag, band-chip.ts) · ONE main · ONE
- * ⋯ after it (the page's lines, the shell's Print INSIDE it, the frame's ONE Keyboard line last). No Live word, no picture, no People, no
+ * ⋯ after it (the page's lines only — owr-b-21: no Print, no Keyboard line; no lines, no ⋯). No Live word, no picture, no People, no
  * Chat of its own; a page with a thread names its record (with the office chat panel its band draws no Chat). The final, incoming and
  * inline inspection and the inspection plan moved off the quality frame onto the shared one (pattern M).
  */
@@ -54,10 +54,10 @@ vi.mock('@nexus/ui/components', async (original) => {
     )
   return { ...actual, Menu }
 })
-// A record page's Print (the shell's print view) is a line of the band's ⋯: every record frame here reads a slot with Print.
+// owr-b-21 (pin moved): every record frame here reads the office shell's slot as it is now — no Print in it.
 vi.mock('../../shell/office/band-slot', async (original) => {
   const actual = await original<typeof import('../../shell/office/band-slot')>()
-  const slot = { element: null, print: { href: '/w/DEMO/quality/x?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
+  const slot = { element: null, claim: () => () => undefined }
   return { ...actual, useBandSlot: () => slot }
 })
 
@@ -100,7 +100,7 @@ const PAGES: readonly Page[] = [
 
 describe('owr-b-6b — every Quality record band keeps the design band rule', () => {
   for (const page of PAGES) {
-    it(`${page.name}: design band, ONE pill, ONE main, ONE ⋯ after it ending Print · Keyboard, flags only, no Live`, () => {
+    it(`${page.name}: design band, ONE pill, ONE main, at most ONE ⋯ after it (no Print, no Keyboard line), flags only, no Live`, () => {
       const { html } = draw(page.screen, page.ready)
       expect(bandRule(html), page.name).toEqual([])
     })
@@ -142,13 +142,13 @@ describe('owr-b-6b — every Quality record band keeps the design band rule', ()
 })
 
 describe('owr-b-6b — the title is the number, its sub-part the ref (R2); the freshness left the band and its model (R4)', () => {
-  it('CAPA: number · its title as the ref · ONE stage pill · Type · Priority …; ⋯ Move to a stage · 8D report · Keep · Copy · Cancel · Print · Keyboard', () => {
+  it('CAPA: number · its title as the ref · ONE stage pill · Type · Priority …; ⋯ Move to a stage · 8D report · Keep · Copy · Cancel', () => {
     const { html, band } = draw(screenOf(capaScreen), 'thread-docked')
     const text = textOf(bandOf(html))
     expect(typeof band.title).toBe('string')
     expect(typeof band.ref).toBe('string')
     expect(inOrder(text, [band.title as string, band.ref as string])).toBe(true)
-    expect(linesOf(bandOf(html))).toEqual(['stage', 'report', 'keep', 'copy', 'cancel', 'print', 'keys'])
+    expect(linesOf(bandOf(html))).toEqual(['stage', 'report', 'keep', 'copy', 'cancel']) // owr-b-21 (pin moved): no Print, no Keyboard line
     expect(mainOf(bandOf(html))).toMatch(/^Move to /)
     expect(source('./capa/record/view-model.ts')).not.toMatch(/readonly asOf:/)
     expect(source('./capa/record/view/CapaRecordView.tsx')).not.toContain('Freshness')
@@ -177,7 +177,8 @@ describe('owr-b-6b — the title is the number, its sub-part the ref (R2); the f
     const lines = linesOf(bandOf(html))
     expect(textOf(bandOf(html))).toMatch(/Final inspection /)
     expect(mainOf(bandOf(html))).toMatch(/^Sign result/)
-    expect(inOrder(lines.join(' '), ['assign', 'hold', 'ncr', 'cancel', 'copy', 'print', 'keys'])).toBe(true)
+    expect(inOrder(lines.join(' '), ['assign', 'hold', 'ncr', 'cancel', 'copy'])).toBe(true)
+    expect(lines.filter((line) => line === 'print' || line === 'keys')).toEqual([]) // owr-b-21 (pin moved)
     expect(band.keys?.map((entry) => entry.keys.join('+'))).toEqual(['s', '⌘+↵', 'Tab'])
     // The chips: the work order (and batch, style, assigned, due) as flags after the ONE pill.
     expect(chipsOf(bandOf(html)).match(/class="nds-pill /g)).toHaveLength(1)
@@ -187,18 +188,19 @@ describe('owr-b-6b — the title is the number, its sub-part the ref (R2); the f
     expect(source('./inspections/model.ts')).not.toMatch(/RecordDialog =[\s\S]*?\| \{ kind: 'shortcuts' \}[\s\S]*?export interface PlanDraft/)
   })
 
-  it('incoming inspection: no main (the hold stays in the body), the ⋯ holds Print and the Keyboard line only', () => {
+  it('incoming inspection: no main (the hold stays in the body); owr-b-21: no ⋯ (it held only Print and the Keyboard line)', () => {
     const band = bandOf(draw(screenOf(incomingScreen), 'units').html)
     expect(textOf(band)).toMatch(/Incoming inspection /)
     expect(mainOf(band)).toBe('')
-    expect(linesOf(band)).toEqual(['print', 'keys'])
+    expect(linesOf(band)).toEqual([])
+    expect(band).not.toContain('aria-haspopup="menu"')
   })
 
   it('inline inspection: what was checked is the title ("First piece"), where it is the ref', () => {
     const { band } = draw(screenOf(inlineScreen), 'first-piece')
     expect(band.title).toBe('First piece')
     expect(typeof band.ref).toBe('string')
-    expect(linesOf(bandOf(draw(screenOf(inlineScreen), 'first-piece').html))).toEqual(['print', 'keys'])
+    expect(linesOf(bandOf(draw(screenOf(inlineScreen), 'first-piece').html))).toEqual([]) // owr-b-21 (pin moved): no Print, no Keyboard line
   })
 
   it('quality plan: code · name, its save words in `save`, its own checklist paper the first line; Start version N+1 out while it is the main', () => {

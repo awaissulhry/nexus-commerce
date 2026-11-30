@@ -17,7 +17,7 @@ import { CustomerRecordView } from './view/CustomerRecordView'
  * owr-b-5a (plan § 3 D12 "the design band + ⋯ only where a page has more actions (Print inside); you see 3 sample bands first"; R2 § 1g,
  * § 3 F2; prototype rec.js `custBand`, ui.js `bandHTML`) — sample band 1, the CUSTOMER: ‹ Customers · the customer's letter · its name ·
  * "CODE · Country" · ONE status (On hold / Active) · Chat (the design draws it here: `chatInBand`) · ONE main (New order) · ⋯ with every
- * other act of today's band, the shell's Print INSIDE it, then the Keyboard line. No details line, no Live, no People.
+ * other act of today's band (owr-b-21: no Print, no Keyboard line). No details line, no Live, no People.
  */
 
 // The band the page hands the frame (the real frame draws it): the last one seen.
@@ -50,7 +50,8 @@ vi.mock('@nexus/ui/components', async (original) => {
 })
 
 const caseModel = (id: string): PartyRecordModel & { onHold?: boolean; needs?: CustomerNeeds } => designScreen.cases.find((item) => item.id === id)!.model as PartyRecordModel & { onHold?: boolean; needs?: CustomerNeeds }
-const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/sales/customers/c1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
+/** The office shell's band slot as it is now (owr-b-21, pin moved: no Print in it). */
+const PRINT: BandSlot = { element: null, claim: () => () => undefined }
 function page(id: string, options: { onHold?: boolean | null; slot?: BandSlot; locale?: 'en' | 'it'; hold?: boolean } = {}): { html: string; band: RecordBand } {
   seen.bands.length = 0
   const model = caseModel(id)
@@ -179,19 +180,19 @@ describe('owr-b-5a sample band 1 — the need chips after the status (the base l
   })
 })
 
-describe('owr-b-5a sample band 1 — nothing lost: every act of today\'s band in the ⋯, Print inside it', () => {
+describe('owr-b-5a sample band 1 — nothing lost: every act of today\'s band in the ⋯ (owr-b-21: no Print, no Keyboard line)', () => {
   // owr-s2-20 (pin moved: Block led the ⋯): the Owner's "One hold" — Put on hold… stands where Block stood; a customer has no Block.
-  it('the ⋯ lines in order: Put on hold… · Archive · Start a project… · Projects (2) · Add task… · Import orders… · Open in Sales › Orders · Copy code · Print · Keyboard', () => {
+  it('the ⋯ lines in order: Put on hold… · Archive · Start a project… · Projects (2) · Add task… · Import orders… · Open in Sales › Orders · Copy code', () => {
     const lines = linesOf(bandOf(page('overview', { slot: PRINT, hold: true }).html))
     expect(lines).not.toContain('block')
-    const order = ['hold', 'archive', 'project', 'projects', 'task', 'import', 'orders', 'copy', 'print', 'keys']
+    const order = ['hold', 'archive', 'project', 'projects', 'task', 'import', 'orders', 'copy']
     const at = order.map((id) => lines.indexOf(id))
     expect(at.every((index) => index >= 0), `${lines.join(',')}`).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
-    expect(lines.filter((id) => id === 'print')).toHaveLength(1)
+    expect(lines.filter((id) => id === 'print' || id === 'keys')).toHaveLength(0) // owr-b-21 (pin moved)
   })
 
-  it('the shell\'s Print is a line INSIDE the ⋯, never a button in the band; no Print → the ⋯ still holds the page\'s acts', () => {
+  it('owr-b-21 (pin moved): no Print anywhere — never a button in the band; the ⋯ holds the page\'s acts', () => {
     const band = bandOf(page('overview', { slot: PRINT }).html)
     expect(band).not.toContain('fw-band-print')
     expect(band.match(/aria-haspopup="menu"/g)).toHaveLength(1)
