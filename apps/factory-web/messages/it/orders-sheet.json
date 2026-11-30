@@ -635,7 +635,6 @@
     },
     "open": "Apri {number}",
     "addLine": "Aggiungi un pezzo a {number}",
-    "addLineAfterConfirm": "Prima conferma l’ordine: poi un pezzo si aggiunge sull’ordine",
     "deleteDraft": "Elimina questa bozza ({number}): non è mai stata inviata",
     "picture": {
       "choose": "L’immagine di {number}: cambiala",
@@ -916,7 +915,8 @@
       "title": "Personalizza",
       "hint": "Qui scegli le colonne che vuoi vedere.",
       "act": "Prossimo passo"
-    }
+    },
+    "prices": "Prezzi"
   },
   "incoming": {
     "sentAsText": "Inviato come testo · prodotto non scelto",

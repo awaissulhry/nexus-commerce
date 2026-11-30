@@ -21,7 +21,8 @@ import { migratedDatabase, type MigratedDatabase } from './testing/database'
  *   - the guards      every check, partial unique and trigger refuses its bad row: names, amounts, currencies, days, own orders
  *                     only, one delivery address, delete only without orders and payments, the erase once, the history kept, the
  *                     art. 28 acceptance append-only, Deliver directly before shipping and switched off once.
- *   - agreed prices   the office types steps and prices, the customer only says Yes and asks (and withdraws its ask); a leather
+ *   - agreed prices   the office types steps and prices, the customer only says Yes, asks (and withdraws its ask) and adds a step
+ *                     after the last (owr-s4-9: insert only, no person, never another customer's, never a price); a leather
  *                     the product offers, never another customer's private label; brand B reads none of P1's prices.
  *   - order lines     SalesOrderLine.priceSource / agreedUnitPrice in pairs; a draft line picks a leather its style offers.
  * The refusals are check_violation (SQLSTATE 23514; a key a unique_violation, a grant "permission denied", a wall "row-level
@@ -353,11 +354,47 @@ describe('agreed prices: steps, prices, asks (…_owr_book_prices_guards)', () =
     expect(await refusalOf(insert(office(), 'AgreedPriceStep', step({ fromQty: 0 })))).toMatch(CHECK)
     expect(await refusalOf(insert(office(), 'AgreedPriceStep', step({ year: 1999 })))).toMatch(CHECK)
     expect(await refusalOf(insert(office(), 'AgreedPriceStep', step({ fromQty: 51 })))).toMatch(UNIQUE)
-    expect(await refusalOf(insert(brandA(), 'AgreedPriceStep', step({})))).toMatch(DENIED)
+    // owr-s4-9: the customer adds a step too (its own test below); a step the office typed is the office's to change and remove.
     expect(await insert(office(), 'AgreedPriceStep', step({}))).toBe(1)
     expect(await refusalOf(run(office(), `UPDATE "AgreedPriceStep" SET year = year + 1, version = version + 1 WHERE id = $1::uuid`, prices.steps.from1))).toMatch(/keeps its customer, year and creation|foreign key|_fkey/)
     // A step a price names is not removed (Restrict).
     expect(await refusalOf(run(office(), `DELETE FROM "AgreedPriceStep" WHERE id = $1::uuid`, prices.steps.from1))).toMatch(/foreign key|_fkey/)
+  })
+
+  it('owr-s4-9 walk 17: the customer adds a step after the last one — insert only, its person never named, never another customer\'s; no price', async () => {
+    // P1's steps of the year: 1 · 51 · 101 (seed) and 251 (the office, the test above).
+    const step = (changes: Record<string, unknown>) => ({ id: randomUUID(), partyId: prices.partyId, year: prices.year, fromQty: 351, seq: 4, ...changes })
+    // The guard (…_owr_s4_partner_step_guards, BEFORE INSERT) speaks for a portal session before the range check and the unique key.
+    expect(await refusalOf(insert(brandA(), 'AgreedPriceStep', step({ fromQty: 0 })))).toMatch(/a quantity step starts at 1 piece or more/)
+    expect(await refusalOf(insert(brandA(), 'AgreedPriceStep', step({ seq: -1 })))).toMatch(/a quantity step starts at 1 piece or more/)
+    expect(await refusalOf(insert(brandA(), 'AgreedPriceStep', step({ fromQty: 75 })))).toMatch(/adds a quantity step after the last one/)
+    expect(await refusalOf(insert(brandA(), 'AgreedPriceStep', step({ fromQty: 251 })))).toMatch(/adds a quantity step after the last one/)
+    // Its person is not the portal's to write (createdById stays hidden: no column grant); the audit row of the command names who.
+    expect(await refusalOf(insert(brandA(), 'AgreedPriceStep', step({ createdById: prices.buyerId })))).toMatch(DENIED)
+    // The brand wall: brand B never inserts a step of P1, nor P1 one of brand B (row-level security, after the guard).
+    expect(await refusalOf(insert(brandB(), 'AgreedPriceStep', step({})))).toMatch(RLS)
+    expect(await refusalOf(insert(brandA(), 'AgreedPriceStep', step({ partyId: two.second.partyId, fromQty: 51 })))).toMatch(RLS)
+    const added = randomUUID()
+    expect(await insert(brandA(), 'AgreedPriceStep', step({ id: added }))).toBe(1)
+    expect((await admin(`SELECT "fromQty", version, "createdById" FROM "AgreedPriceStep" WHERE id = $1::uuid`, [added]))[0]).toEqual({ fromQty: 351, version: 1, createdById: null })
+    // The same quantity twice: refused (the guard; the unique key behind it).
+    expect(await refusalOf(insert(brandA(), 'AgreedPriceStep', step({})))).toMatch(/adds a quantity step after the last one/)
+    // Insert only: the customer never changes or removes a step; it never reads who typed one.
+    expect(await refusalOf(run(brandA(), `UPDATE "AgreedPriceStep" SET "fromQty" = 401, version = version + 1 WHERE id = $1::uuid`, added))).toMatch(DENIED)
+    expect(await refusalOf(run(brandA(), `DELETE FROM "AgreedPriceStep" WHERE id = $1::uuid`, added))).toMatch(DENIED)
+    expect(await refusalOf(rows(brandA(), `SELECT "createdById" FROM "AgreedPriceStep" LIMIT 1`))).toMatch(DENIED)
+    expect(await rows(brandB(), `SELECT id FROM "AgreedPriceStep" WHERE id = $1::uuid`, added)).toEqual([])
+    // A step carries no price: the customer inserts no AgreedPrice (no offer, no agreed price); its asks are AgreedPriceAsk rows (OPEN, no wish).
+    expect(await refusalOf(insert(brandA(), 'AgreedPrice', priceRow({ stepId: added })))).toMatch(DENIED)
+    expect(await refusalOf(insert(brandA(), 'AgreedPrice', priceRow({ stepId: added, state: 'AGREED', agreedAt: new Date().toISOString(), agreedById: prices.buyerId })))).toMatch(DENIED)
+    expect(await insert(brandA(), 'AgreedPriceAsk', { id: randomUUID(), partyId: prices.partyId, year: prices.year, styleId: prices.styles.jkt01, materialValueId: prices.leather.cow, stepId: added, askedById: prices.buyerId })).toBe(1)
+    // A year never started: its three first steps in ONE statement, in order (a BEFORE row trigger sees the rows written before it).
+    const insertThree = (year: number, froms: readonly number[]) =>
+      run(brandA(), `INSERT INTO "AgreedPriceStep" (id, "partyId", year, "fromQty", seq) SELECT gen_random_uuid(), $1::uuid, $2::int, f, o::int - 1 FROM unnest($3::int[]) WITH ORDINALITY AS t(f, o)`, prices.partyId, year, froms)
+    expect(await insertThree(prices.year + 2, [1, 51, 101])).toBe(3)
+    expect(await refusalOf(insertThree(prices.year + 3, [101, 51]))).toMatch(/adds a quantity step after the last one/)
+    // The office is not bound by the customer's rule: it may still put a step between two.
+    expect(await insert(office(), 'AgreedPriceStep', step({ fromQty: 301, seq: 5 }))).toBe(1)
   })
 
   it('a price is above 0, offered by an office person, for a product the customer may see in a leather it offers', async () => {

@@ -1,8 +1,7 @@
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { LEFT_OUT_KINDS, TECH_PACK_AUDIENCES, TECH_PACK_SECTIONS, type LeftOutKind, type TechPackAudience, type TechPackLanguage, type TechPackSection } from '@nexus/factory-domain/product/techpack/rules'
 import { formatTechPackCode, readTechPackCode, SCAN_STATES, type ScanState } from '@nexus/factory-domain/product/techpack/scan'
-import type { StyleTab } from '../model'
-import type { CopyPartyRow, ScanView, TechPackPdfView, TechPackVersion, TechPackView } from './api'
+import type { ScanView, TechPackPdfView, TechPackVersion, TechPackView } from './api'
 
 /**
  * The tech pack screens' rules, pure (B-W2b-243; SCR-305 the Style › Tech pack tab and its Make tech pack PDF pop-up, SCR-306
@@ -12,12 +11,14 @@ import type { CopyPartyRow, ScanView, TechPackPdfView, TechPackVersion, TechPack
  */
 
 export const NS = 'products-techpack'
-export const NAMESPACES = [NS, 'products', 'products-prepacks'] as const
+// owr-s4-7: the Pins window's words live in the gallery's catalogue (ONE editor, brief § 7.4).
+export const NAMESPACES = [NS, 'products', 'products-prepacks', 'products-gallery'] as const
 
 export { LEFT_OUT_KINDS, SCAN_STATES, TECH_PACK_AUDIENCES as AUDIENCES, TECH_PACK_SECTIONS as SECTIONS }
 export type { LeftOutKind, ScanState, TechPackAudience, TechPackLanguage, TechPackSection }
 
-export const LANGUAGES = ['it', 'en'] as const satisfies readonly TechPackLanguage[]
+/** owr-s4-7 (round 38 TECH_LANGS): English first, then Italian (Urdu is drawn, not offered: a right-to-left page is new work). */
+export const LANGUAGES = ['en', 'it'] as const satisfies readonly TechPackLanguage[]
 
 export interface Words {
   readonly key: string
@@ -42,10 +43,11 @@ export interface TechPackCan {
   routing: boolean
   /** The protection and compliance sections show the certificates (compliance.certificates.view). */
   certificates: boolean
-  /** A BOM line's cost on the INTERNAL preview (money.cost). */
-  cost: boolean
-  /** Name the party a partner copy is for (parties.view). */
-  parties: boolean
+  /**
+   * owr-s4-7 (round 38 techMayEdit): place pins and logo rows — product.styles.manage, or the designer's product.drafts.edit, at any
+   * revision status (S4 lead Q2); never on an archived product (the server says so too).
+   */
+  edit: boolean
 }
 
 export function techPackCan(permissions: readonly string[]): TechPackCan {
@@ -55,8 +57,7 @@ export function techPackCan(permissions: readonly string[]): TechPackCan {
     make: held.has('product.techpacks.make'),
     routing: held.has('product.routing.view'),
     certificates: held.has('compliance.certificates.view'),
-    cost: held.has('money.cost'),
-    parties: held.has('parties.view'),
+    edit: held.has('product.styles.manage') || held.has('product.drafts.edit'),
   }
 }
 
@@ -75,24 +76,6 @@ export function withSection(chosen: readonly TechPackSection[], section: TechPac
 
 export const audienceOf = (value: string | null | undefined): TechPackAudience => ((TECH_PACK_AUDIENCES as readonly string[]).includes(value ?? '') ? (value as TechPackAudience) : 'INTERNAL')
 export const languageOf = (value: string | null | undefined, fallback: TechPackLanguage): TechPackLanguage => ((LANGUAGES as readonly string[]).includes(value ?? '') ? (value as TechPackLanguage) : fallback)
-
-/** The section's data lives on this tab of the style (design style.tp.outline "each section links to where its data lives"). */
-export const SECTION_HOME: Readonly<Record<TechPackSection, StyleTab>> = {
-  COVER: 'overview',
-  // B-W2b-274: the sketches and pictures live in the Overview's gallery section (B-W2b-236, SCR-304), not in Files & patterns.
-  SKETCHES: 'overview',
-  // owr-s4-7s (round 38): the logo rows are the tech pack's own (its "Logos…" window); web B's owr-s4-7 draws them.
-  ARTWORK: 'techpack',
-  BOM: 'bom',
-  // B-TH-261: Colourways & sizes is part of Overview & variants.
-  COLOURWAYS: 'overview',
-  SIZE_SPEC: 'sizes',
-  CONSTRUCTION: 'routing',
-  LABELS: 'compliance',
-  PROTECTION: 'sizes',
-  COMPLIANCE: 'compliance',
-  REVISION_LOG: 'overview',
-}
 
 // ---- words from facts ------------------------------------------------------------------------------------------------------
 
@@ -166,57 +149,35 @@ export function pickVersion(versions: readonly TechPackVersion[], asked: string 
 export interface MakeDraft {
   audience: TechPackAudience
   language: TechPackLanguage
+  /** The parts ticked, in the design's order (the reader's own parts to start: READER_SECTIONS). */
   sections: TechPackSection[]
-  /** Who a partner copy is for (printed on the cover); null: nobody named. */
-  partyId: string | null
 }
 
-/** A private-label style's brand (its brand copy is for that brand only, and must name it). */
-export interface PrivateLabel {
-  id: string
-  code: string
-  name: string
-}
-
-/** What holds Make PDF (a key of the catalogue), or null: it may go. */
-export function makeHeld(draft: MakeDraft, context: { can: Pick<TechPackCan, 'make'>; online: boolean; busy: boolean; revision: boolean; privateLabel: PrivateLabel | null; allowed: readonly TechPackSection[] }): string | null {
+/**
+ * What holds "Make the PDF" (a key of the catalogue), or null: it may go. No part ticked is not a hold: the press says why (round 38
+ * techPdfMake "Tick one part at least. A PDF with no part is not made.").
+ */
+export function makeHeld(context: { can: Pick<TechPackCan, 'make'>; online: boolean; busy: boolean; revision: boolean; archived?: boolean }): string | null {
   if (!context.can.make) return 'techpack.held.noMake'
+  if (context.archived) return 'techpack.face.lockArchived'
   if (!context.revision) return 'techpack.held.noRevision'
   if (!context.online) return 'techpack.held.offline'
   if (context.busy) return 'techpack.held.busy'
-  if (draft.sections.length === 0) return 'techpack.held.noSections'
-  if (draft.sections.some((section) => !context.allowed.includes(section))) return 'techpack.held.sectionNotYours'
-  if (draft.audience === 'INTERNAL' && draft.partyId !== null) return 'techpack.held.internalParty'
-  if (draft.audience === 'BRAND' && context.privateLabel && draft.partyId !== context.privateLabel.id) return 'techpack.held.privateLabel'
   return null
 }
-
-/** The party a new draft starts with: a private-label style's brand copy names its brand; anything else nobody. */
-export function startParty(audience: TechPackAudience, privateLabel: PrivateLabel | null): string | null {
-  return audience === 'BRAND' && privateLabel ? privateLabel.id : null
-}
-
-/** The parties a copy may be for: a private-label style's brand copy offers its brand only. */
-export function partyChoices(audience: TechPackAudience, rows: readonly CopyPartyRow[] | null, privateLabel: PrivateLabel | null): CopyPartyRow[] {
-  if (audience === 'INTERNAL') return []
-  if (audience === 'BRAND' && privateLabel) return [{ id: privateLabel.id, code: privateLabel.code, legalName: privateLabel.name, tradeName: null }]
-  return [...(rows ?? [])].sort((a, b) => a.code.localeCompare(b.code))
-}
-
-export const partyName = (row: Pick<CopyPartyRow, 'code' | 'legalName' | 'tradeName'>): string => `${row.code} · ${row.tradeName ?? row.legalName}`
 
 /** A refused Make PDF (or a read) in our words: a key of the catalogue, by kind and by the place the API names. */
 export function makeProblem(error: unknown): string {
   if (!isApiError(error)) return 'techpack.problem.make.internal'
   const paths = error.issues.map((issue) => issuePath(issue))
   if (error.kind === 'invalid') {
-    if (paths.some((path) => path.includes('partyId'))) return 'techpack.problem.make.party'
     if (paths.some((path) => path.includes('sections'))) return 'techpack.problem.make.sections'
     if (paths.some((path) => path.includes('companyId'))) return 'techpack.problem.make.company'
     return 'techpack.problem.make.invalid'
   }
-  if (error.kind === 'conflict') return 'techpack.problem.make.meanwhile'
-  if (error.kind === 'forbidden') return 'techpack.problem.make.forbidden'
+  // owr-s4-7s: an archived product's make answers 409 refusal/ARCHIVED; the rights' answer is the design's lock words.
+  if (error.kind === 'conflict') return paths.includes('refusal/ARCHIVED') ? 'techpack.face.lockArchived' : 'techpack.problem.make.meanwhile'
+  if (error.kind === 'forbidden') return 'techpack.face.lockMake'
   if (error.kind === 'not_found') return 'techpack.problem.make.notFound'
   if (error.kind === 'signed_out' || error.kind === 'rate_limited' || error.kind === 'unavailable') return `techpack.problem.make.${error.kind}`
   return 'techpack.problem.make.internal'

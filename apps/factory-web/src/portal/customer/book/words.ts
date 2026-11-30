@@ -49,13 +49,16 @@ export function useTalkText(money: (minor: number) => string): (customer: BookCu
       const first = firstName(customer)
       const last = [...customer.orders].reverse()[0]?.order ?? null
       const subject = last?.subject ?? ''
+      // owr-s3-8 (look C-11): an order without a subject is named by its number ("your order 2"), never by empty quotes “”
+      const number = last?.yourNumber == null ? '' : String(last.yourNumber)
+      const tidy = (text: string) => text.replace(/\s{2,}/g, ' ')
       if (kind === 'status') {
         if (!last) return t('talk.statusNone', { first })
         const chip = lifeChipOf({ life: last.life, note: last.lifeNote })
-        const life = [cells.life(chip.word.key, chip.word.params), chip.tail ? cells.life(chip.tail.key, chip.tail.params) : ''].filter(Boolean).join(' · ')
-        return t('talk.status', { first, subject, life: life.toLocaleLowerCase() })
+        const life = [cells.life(chip.word.key, chip.word.params), chip.tail ? cells.life(chip.tail.key, chip.tail.params) : ''].filter(Boolean).join(' · ').toLocaleLowerCase()
+        return subject ? t('talk.status', { first, subject, life }) : tidy(t('talk.statusNum', { first, number, life }))
       }
-      if (kind === 'shipped') return last ? t('talk.shipped', { first, subject }) : t('talk.shippedNone', { first })
+      if (kind === 'shipped') return !last ? t('talk.shippedNone', { first }) : subject ? t('talk.shipped', { first, subject }) : tidy(t('talk.shippedNum', { first, number }))
       const open = money(Math.max(0, customer.money?.open ?? 0))
       return last && subject ? t('talk.pay', { first, open, subject }) : t('talk.payNone', { first, open })
     },

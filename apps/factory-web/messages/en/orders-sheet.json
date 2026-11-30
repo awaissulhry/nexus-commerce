@@ -635,7 +635,6 @@
     },
     "open": "Open {number}",
     "addLine": "Add a piece to {number}",
-    "addLineAfterConfirm": "Confirm the order first: then a piece is added on the order",
     "deleteDraft": "Delete this draft ({number}): it was never sent",
     "picture": {
       "choose": "The picture of {number}: change it",
@@ -916,7 +915,8 @@
       "title": "Customise",
       "hint": "Here you pick the columns you want to see.",
       "act": "Next step"
-    }
+    },
+    "prices": "Prices"
   },
   "incoming": {
     "sentAsText": "Sent as text · product not picked",

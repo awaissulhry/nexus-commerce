@@ -156,6 +156,16 @@ export function useGallery({
         if (ok) setDialog(null)
       })
     },
+    // owr-s4-7 (round 38 "Pins on the picture"): ONE PATCH of the picture's callouts through the queue; the version is read when the
+    // write runs (not when it is asked), so quick moves one after the other never send a version already gone. The window stays open.
+    onPins: (pictureId, callouts) => {
+      if (!styleId) return
+      void run(async () => {
+        const picture = valueRef.current ? pictureOf(valueRef.current, pictureId) : null
+        if (!picture) return null
+        return updatePicture(api, styleId, pictureId, { version: picture.version, callouts })
+      })
+    },
     onMain: (pictureId) => {
       const picture = valueRef.current ? pictureOf(valueRef.current, pictureId) : null
       if (!styleId || !picture || picture.isMain) return

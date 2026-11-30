@@ -890,7 +890,8 @@
     "readsOnly": "Il vostro prezzo lo indica un collega che ordina per voi (un Buyer o il vostro Admin).",
     "refused": "Questi prezzi non si possono salvare così: controllate le righe segnate.",
     "notSaved": "I vostri prezzi non sono stati salvati: riprovate.",
-    "failed": "Non siamo riusciti a leggere i prezzi."
+    "failed": "Non siamo riusciti a leggere i prezzi.",
+    "openPrices": "Aprite Prezzi"
   },
   "overview": {
     "strips": "Cosa aspetta voi e cosa ferma l’ordine",
@@ -977,7 +978,12 @@
         "ALONE": "Da solo, nella sua scatola",
         "TOGETHER": "Insieme ad altri ordini",
         "WAREHOUSE": "Tramite il magazzino della fabbrica"
-      }
+      },
+      "forCustomer": "Per il vostro cliente",
+      "forCustomerAria": "Per quale dei vostri clienti è questo ordine",
+      "notLinked": "Non ancora collegato",
+      "notLinkedPick": "Non ancora collegato…",
+      "deliverDirectly": "La fabbrica consegna direttamente: {line}"
     },
     "lines": {
       "madeToMeasure": "Su misura",
@@ -1059,7 +1065,9 @@
       "total": "Totale della fabbrica",
       "paid": "pagato {paid}",
       "still": "ancora da pagare",
-      "noPrices": "I prezzi non fanno parte del vostro accesso."
+      "noPrices": "I prezzi non fanno parte del vostro accesso.",
+      "notEqual": "Diverso dal vostro prezzo",
+      "equal": "Uguale al vostro prezzo"
     },
     "quality": {
       "info": "Foto e controlli che la fabbrica condivide con voi per questo ordine.",
@@ -1102,7 +1110,10 @@
       "title": "Record collegati",
       "info": "I record che appartengono a questo ordine.",
       "remake": "Rifacimento di",
-      "anOrder": "un ordine precedente"
+      "anOrder": "un ordine precedente",
+      "forCustomer": "Per il vostro cliente",
+      "deliverTo": "Consegna diretta a",
+      "agreed": "Prezzi concordati {year}"
     },
     "retry": "Riprovate",
     "gate": {
@@ -1121,5 +1132,9 @@
       "files": "I file che avete inviato",
       "remakeTip": "Aprite l'ordine di cui è un rifacimento"
     }
+  },
+  "book": {
+    "linked": "Ora questo ordine è per {name}.",
+    "linkFailed": "L'ordine non è stato collegato. Riprovate tra poco."
   }
 }

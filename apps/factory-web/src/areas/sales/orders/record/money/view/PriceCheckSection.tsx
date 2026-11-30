@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link' // owr-s2-7: Open Prices
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, FileText, Hand, Inbox, RefreshCw } from 'lucide-react'
 import { Banner, type MenuItemDef } from '@nexus/ui/components'
@@ -94,6 +95,12 @@ function Filled({ order, model, actions, check, stale, taking, problem, title, i
     view.edit ? (
       <Button key="edit" size="sm" variant={view.edit.primary ? 'primary' : undefined} heldReason={view.edit.held ? say(view.edit.held) : null} onClick={() => actions?.priceCheck?.onEdit?.()}>
         {t('priceCheck.card.edit')}
+      </Button>
+    ) : null,
+    // owr-s2-7 step 2 (R3 § 1 C; prototype rec.js:681): Open Prices — Finance › Prices by customer (pricelists.view with the grain).
+    model.can.price && model.can.pricelists ? (
+      <Button key="prices" size="sm" variant="quiet" asChild>
+        <Link href={`${model.prefix}/finance/prices-by-customer`}>{t('priceCheck.card.openPrices')}</Link>
       </Button>
     ) : null,
     // F-OL-04: Change our price › lands on Lines at the FIRST line that differs, its Unit price box focused (one edit path).

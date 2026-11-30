@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -51,9 +51,11 @@ import {
  *   GET /floor/chat/:key/messages?after=  the bubbles: words, quote, voice, photo, @ role, time; the face through ONE allow-list
  *                                         (rules.floorFaceOf); a deleted message ("Delete for everyone", MessageErasure) is a
  *                                         line with no words and no file; owr-s5-7: `pinned`, the chat's newest pinned message
- *                                         (prototype chat.js:201/204 `cd-pin`; pinned in the office, never who pinned it)
+ *                                         (prototype chat.js:201/204 `cd-pin`; pinned in the office, never who pinned it);
+ *                                         owr-s5-8 `?before=`: the page just before a message of this chat (older messages)
  *   GET /floor/chat/search?q=&kind=&key=  owr-s5-7 (prototype chat.js:93-104, :198, :204): the messages of the list's chats (or of
- *                                         the ONE chat `key` names, after its walls) with the words and of the kind, newest first
+ *                                         the ONE chat `key` names, after its walls) with the words and of the kind, newest first;
+ *                                         owr-s5-8: a photo hit carries its photo (`file`, the message view's short link)
  * Every route asks the gate first (access.floorChatCaller). The floor role reads no thread, message or order: after the floor's
  * checks they are read through the tenant's system view, and nothing goes back but the floor's view: never a person id, a
  * customer's name, a price or an amount, a mail, an office note that is not for the floor.
@@ -143,6 +145,8 @@ export interface SearchResultView {
   readonly name: string | null
   readonly kind: FloorMessageKind
   readonly at: string
+  /** owr-s5-8: a PHOTO result's photo (the message view's file, its 60-second short link); null for TEXT and VOICE. */
+  readonly file: FileView | null
 }
 
 // ---- messages as the floor reads them ------------------------------------------------------------------------------------------
@@ -281,14 +285,19 @@ function messageOf(row: MessageRow, seen: Seen, context: FloorContext, quoted: R
 export interface MessagesQuery {
   /** A message of this chat: what came after it (oldest first). Left out: the newest page. */
   readonly after?: string | undefined
+  /** owr-s5-8: a message of this chat: the page just before it (oldest first). Never with `after`. */
+  readonly before?: string | undefined
 }
 
 /**
- * One chat's messages, oldest first. Without `after`: the newest page, `more` = older ones exist. With `after` (a message of this
- * chat): what came since, `more` = more than a page came. A message not of this chat as `after` reads as an unknown chat.
+ * One chat's messages, oldest first. Without `after` / `before`: the newest page, `more` = older ones exist. With `after` (a message of
+ * this chat): what came since, `more` = more than a page came. owr-s5-8, with `before` (a message of this chat): the page just before
+ * it, `more` = older ones still exist (the feed's older messages; a jump to an old one, prototype chatFind / chatJump). A message not of
+ * this chat as `after` or `before` reads as an unknown chat (404, after every wall of the chat itself); both at once: 400.
  */
 export async function floorChatMessages(caller: CommandCaller, rawKey: string, query: MessagesQuery = {}): Promise<{ readonly key: string; readonly messages: FloorMessageView[]; readonly more: boolean; readonly pinned: PinnedView | null }> {
   const context = await floorChatCaller(caller)
+  if (query.after && query.before) throw new ValidationError('Give after or before, not both.', [{ path: 'querystring/before', message: 'Give after or before, not both.' }])
   const key = floorChatKeyOf(rawKey)
   if (!key) throw new NotFoundError(CHAT_NOT_FOUND)
   const place = await chatPlaceOf(caller, context, key)
@@ -296,18 +305,29 @@ export async function floorChatMessages(caller: CommandCaller, rawKey: string, q
   const read = await systemView(caller).withClient(async (db: Reader) => {
     const thread = await threadOfPlace(db, place)
     if (!thread) {
-      if (query.after) throw new NotFoundError(CHAT_NOT_FOUND)
+      if (query.after || query.before) throw new NotFoundError(CHAT_NOT_FOUND)
       return { rows: [] as MessageRow[], more: false, quoted: new Map<string, MessageRow>(), pinned: null }
     }
     const where = chatMessagesWhere(place, thread.id)
+    /** The message `after` / `before` names, only of THIS chat (another chat's, or none: an unknown chat). */
+    const anchorOf = async (id: string) => {
+      const anchor = isUuid(id) ? await db.message.findFirst({ where: { AND: [where, { id }] }, select: { id: true, at: true } }) : null
+      if (!anchor) throw new NotFoundError(CHAT_NOT_FOUND)
+      return anchor
+    }
     let rows: MessageRow[]
     let more: boolean
     if (query.after) {
-      const anchor = isUuid(query.after) ? await db.message.findFirst({ where: { AND: [where, { id: query.after }] }, select: { id: true, at: true } }) : null
-      if (!anchor) throw new NotFoundError(CHAT_NOT_FOUND)
+      const anchor = await anchorOf(query.after)
       const found = await db.message.findMany({ where: { AND: [where, { OR: [{ at: { gt: anchor.at } }, { at: anchor.at, id: { gt: anchor.id } }] }] }, orderBy: [{ at: 'asc' }, { id: 'asc' }], take: page + 1, select: MESSAGE_COLUMNS })
       more = found.length > page
       rows = found.slice(0, page)
+    } else if (query.before) {
+      // owr-s5-8: the page just before the anchor, in the newest page's order (time, then id), turned oldest first.
+      const anchor = await anchorOf(query.before)
+      const found = await db.message.findMany({ where: { AND: [where, { OR: [{ at: { lt: anchor.at } }, { at: anchor.at, id: { lt: anchor.id } }] }] }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: page + 1, select: MESSAGE_COLUMNS })
+      more = found.length > page
+      rows = found.slice(0, page).reverse()
     } else {
       const found = await db.message.findMany({ where, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: page + 1, select: MESSAGE_COLUMNS })
       more = found.length > page
@@ -527,10 +547,13 @@ export async function floorChatSearch(caller: CommandCaller, query: SearchQuery 
     if (seen.erased.has(row.id)) continue
     const scope = scopeOfRow(read.scopes, row)
     if (!scope) continue
-    const messageKind = messageKindOf(filesOf(row, seen).map((file) => file.kind))
+    const files = filesOf(row, seen)
+    const messageKind = messageKindOf(files.map((file) => file.kind))
     if (!searchHit({ text: row.bodyText, kind: messageKind }, { q, kind })) continue
     const face = floorFaceOf(row, { actorId: context.actorId, namesWorkers: seen.namesWorkers })
-    results.push({ key: scope.key, messageId: row.id, text: excerptAround(row.bodyText, q), ...face, kind: messageKind, at: toUtcIso(row.at) })
+    // owr-s5-8: a photo hit draws its photo (chat.js:89): the message's first photo the floor may see, as the message view gives it.
+    const file = messageKind === 'PHOTO' ? (files.find((one) => one.kind === 'PHOTO') ?? null) : null
+    results.push({ key: scope.key, messageId: row.id, text: excerptAround(row.bodyText, q), ...face, kind: messageKind, at: toUtcIso(row.at), file })
   }
   return { results }
 }

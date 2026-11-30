@@ -1,0 +1,322 @@
+import type { Locale } from '../../lib/i18n/locales'
+import type { Translate } from '../../lib/i18n/messages'
+import { rowTimeOf, type Preview } from '../../lib/chat-panel'
+import type { CardFiles, CardLink } from '../../lib/record-thread/card/model'
+import type { RowModel } from '../../lib/record-thread/card/view/MessageRow'
+import { runPlace, type RunPlace } from '../../lib/record-thread/feed/runs'
+import { dayOf, dayWord, timeOf } from '../../lib/record-thread/parts/time'
+import { senderTone } from '../../lib/record-thread/parts/tones'
+import { EVERYBODY, type FloorChatRow, type FloorFace, type FloorMessage, type Mention } from './api'
+
+/**
+ * owr-s5-3 step 1 (design plan § 5d row 5, walks 16, 29, 98; prototype chat.js `floorThreads`, `floorChatList`, `floorConversation`,
+ * `previewOf`, `chatFeed`, core.js `floorUnread`) — the floor chat without a screen:
+ *
+ *   keys      "everybody" ("Floor · everybody", the site's room) or a basket's id; the page is /floor/chat, one chat open = `?key=`
+ *   the list  "Floor · everybody" first, then by the last message, newest first; a chat with no message after the ones with one
+ *   a row     the title (Floor · everybody / the basket's code) · the sub (Team leader and workers / the customer's CODE · what it
+ *             is) — shown in place of the preview while a chat has no message, as the prototype · the time (hh:mm today, Yesterday,
+ *             the day) · the preview ("You: …", "Office: …", a worker's first name, "The floor"; Voice message, Photo) · the unread
+ *   unread    the DEVICE's own: what this phone has seen per chat stays on the phone (seen.ts), never sent; the first list a phone
+ *             reads counts as seen (a new phone shows no old talk as new); more than a page = "99+"
+ *   faces     ONE allow-list: You · Office · a worker's name (only where the site names workers) · The floor (nameless)
+ *   the @     DESIGNER / TEAM_LEADER on both chats (walk 29); from a basket's chat it also sends today's ask (owr-s5-1 step 3)
+ *   find      the search bars' query (words, Photos / Voice, from whom); what they find: search.ts (the server, owr-s5-7)
+ * Pure: no React, no call. Nothing here names a customer, a price or a person's id.
+ */
+
+export interface ChatWords {
+  /** The floor chat's catalogue (`floor-chat`). */
+  readonly t: Translate
+  readonly locale: Locale
+  /** The company's day today (`dayOf(now)`). */
+  readonly today: string
+}
+
+export const isEverybody = (key: string): boolean => key === EVERYBODY
+
+/** The page: the list alone, or one chat open. */
+export const chatPath = (key?: string | null): string => (key ? `/floor/chat?key=${encodeURIComponent(key)}` : '/floor/chat')
+
+/** A chat key the page takes from its address: "everybody" or an id-like value (anything else: no chat open). */
+export function chatKeyFrom(raw: string | null | undefined): string | null {
+  const key = (raw ?? '').trim()
+  if (key === EVERYBODY) return key
+  return /^[0-9a-fA-F-]{8,64}$/.test(key) ? key : null
+}
+
+/** The words of one message (owr-s5-1 FLOOR_CHAT_LIMITS.text: the floor's own read limit). */
+export const FLOOR_TEXT_MAX = 1000
+
+/** The @ also sends today's ask only from a basket's chat; on "Floor · everybody" it is the chip alone (owr-s5-1 step 3, walk 29). */
+export const mentionAsks = (key: string): boolean => !isEverybody(key)
+
+/** The prototype's floorThreads order: everybody first, then the newest talk; no message last; equal ones keep their order. */
+export function chatOrder<Row extends Pick<FloorChatRow, 'kind' | 'lastAt'>>(rows: readonly Row[]): Row[] {
+  const time = (row: Row) => (row.lastAt ? Date.parse(row.lastAt) : 0)
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => Number(b.row.kind === 'EVERYBODY') - Number(a.row.kind === 'EVERYBODY') || time(b.row) - time(a.row) || a.index - b.index)
+    .map(({ row }) => row)
+}
+
+// ── faces (ONE allow-list) ────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Who wrote it, in words: You (the reader's own, or a message this phone sent) · Office · a worker's name · The floor. */
+export function whoOf(face: FloorFace, name: string | null, mine: boolean, t: Translate): string {
+  if (mine || face === 'YOU') return t('row.you')
+  if (face === 'OFFICE') return t('row.office')
+  if (face === 'WORKER' && name) return name
+  return t('row.floor')
+}
+
+/** A writer's colour key in one chat: the face and the name the server gave, never an id. */
+export const senderKeyOf = (face: FloorFace, name: string | null, mine: boolean): string => (mine || face === 'YOU' ? 'you' : face === 'WORKER' && name ? `worker:${name}` : face.toLowerCase())
+
+const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name
+
+/** A row's last line (prototype previewOf): "You: …", "Office: …", a worker's first name; Voice message, Photo, a deleted line. */
+export function previewOf(last: NonNullable<FloorChatRow['last']>, t: Translate): Preview {
+  const said = whoOf(last.face, last.name, false, t)
+  const who = last.face === 'WORKER' && last.name ? firstName(last.name) : said
+  if (last.erased) return { who, icon: null, text: t('row.deleted') }
+  if (last.kind === 'VOICE') return { who, icon: 'mic', text: t('row.voice') }
+  if (last.kind === 'PHOTO') return { who, icon: 'camera', text: t('row.photo') }
+  return { who, icon: null, text: last.text }
+}
+
+// ── a row of the list ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** One chat of the list, in words; the shape S1's ChatRow draws (`ChatRowLike`), the picture drawn by the floor (`basket`). */
+export interface FloorListRow {
+  readonly key: string
+  readonly kind: 'EVERYBODY' | 'BASKET'
+  readonly title: string
+  readonly sub: string
+  readonly time: string | null
+  /** Unread: the time in the success colour, bold. */
+  readonly timeOn: boolean
+  /** null: no message yet (the row shows its sub, muted). */
+  readonly preview: Preview | null
+  readonly unread: number
+  /** S1's ChatRow's own picture: none; the floor passes its picture (the basket's, or the factory tile). */
+  readonly picture: null
+  /** The basket (its code for "Open the basket", its picture's short link); null for "Floor · everybody". */
+  readonly basket: { readonly id: string; readonly code: string; readonly src: string | null } | null
+}
+
+export function listRowOf(row: FloorChatRow, unread: number, words: ChatWords): FloorListRow {
+  const everybody = row.kind === 'EVERYBODY'
+  const count = Math.max(0, unread)
+  return {
+    key: row.key,
+    kind: row.kind,
+    title: everybody ? words.t('everybody.title') : (row.title ?? ''),
+    sub: everybody ? words.t('everybody.sub') : (row.sub ?? ''),
+    time: row.last ? rowTimeOf(row.last.at, words) : null,
+    timeOn: count > 0,
+    preview: row.last ? previewOf(row.last, words.t) : null,
+    unread: count,
+    picture: null,
+    basket: everybody || !row.basketId ? null : { id: row.basketId, code: row.title ?? '', src: row.picture?.src ?? null },
+  }
+}
+
+/** The list in words, in the prototype's order, each with the device's unread. */
+export function listRowsOf(rows: readonly FloorChatRow[], seen: SeenMarks, counted: CountedMarks, words: ChatWords): FloorListRow[] {
+  return chatOrder(rows).map((row) => listRowOf(row, unreadOf(row, seen[row.key], counted[row.key]), words))
+}
+
+// ── unread, on the device only ────────────────────────────────────────────────────────────────────────────────────────────────────
+/** What this phone saw of a chat: its newest message on the screen (`id` null: the first list's line, a time only). */
+export interface SeenMark {
+  readonly at: string
+  readonly id: string | null
+}
+export type SeenMarks = Readonly<Record<string, SeenMark>>
+
+/** A chat's new messages counted for one last message (counted again when the chat's last message changes). */
+export interface Counted {
+  readonly lastAt: string
+  readonly count: number
+}
+export type CountedMarks = Readonly<Record<string, Counted>>
+
+/** More than one page came: S1's row draws "99+". */
+export const MANY = 100
+
+/** Talk this phone has not seen, by another writer (the list's last line; the reader's own is never new). */
+export function hasNew(row: Pick<FloorChatRow, 'lastAt' | 'last'>, seen: SeenMark | undefined): boolean {
+  if (!row.lastAt || !row.last || row.last.face === 'YOU') return false
+  return !seen || Date.parse(row.lastAt) > Date.parse(seen.at)
+}
+
+/** The chat must be counted (again): new talk, and not counted for this last message yet. */
+export const needsCount = (row: Pick<FloorChatRow, 'lastAt' | 'last'>, seen: SeenMark | undefined, counted: Counted | undefined): boolean => hasNew(row, seen) && counted?.lastAt !== row.lastAt
+
+/** The new messages of a read (since the seen mark, none of the reader's own; more than a page: MANY). */
+export function countNew(messages: readonly Pick<FloorMessage, 'id' | 'at' | 'face'>[], more: boolean, seen: SeenMark | undefined, mine: ReadonlySet<string>): number {
+  if (more) return MANY
+  const since = seen ? Date.parse(seen.at) : Number.NEGATIVE_INFINITY
+  return messages.filter((message) => message.face !== 'YOU' && !mine.has(message.id) && Date.parse(message.at) > since).length
+}
+
+/** A row's unread: 0 when seen; the count once counted for its last message; 0 until then (never a made-up number). */
+export function unreadOf(row: Pick<FloorChatRow, 'lastAt' | 'last'>, seen: SeenMark | undefined, counted: Counted | undefined): number {
+  if (!hasNew(row, seen)) return 0
+  return counted && counted.lastAt === row.lastAt ? counted.count : 0
+}
+
+/** The Chat tab's number (prototype floorChatUnread: the rows' sum). */
+export function totalUnread(rows: readonly FloorChatRow[], seen: SeenMarks, counted: CountedMarks): number {
+  return rows.reduce((sum, row) => sum + unreadOf(row, seen[row.key], counted[row.key]), 0)
+}
+
+/** The first list a phone reads: what came before counts as seen. */
+export function baselineOf(rows: readonly Pick<FloorChatRow, 'key' | 'lastAt'>[]): Record<string, SeenMark> {
+  return Object.fromEntries(rows.flatMap((row) => (row.lastAt ? [[row.key, { at: row.lastAt, id: null }]] : [])))
+}
+
+/** A chat on the screen is read (prototype "on the screen = read"): its newest message; never back in time. */
+export function seenAfter(seen: SeenMark | undefined, newest: Pick<FloorMessage, 'id' | 'at'> | null | undefined): SeenMark | undefined {
+  if (!newest) return seen
+  if (seen && Date.parse(seen.at) >= Date.parse(newest.at)) return seen
+  return { at: newest.at, id: newest.id }
+}
+
+// ── the feed ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** A message this phone keeps until it is sent (no network): drawn as the reader's own, "Waiting". */
+export interface WaitingText {
+  readonly clientEventId: string
+  readonly key: string
+  readonly text: string
+  readonly mention: Mention | null
+  /** When it was written (sent as `occurredAt`). */
+  readonly at: string
+}
+
+export type FeedItem =
+  | { readonly kind: 'day'; readonly key: string; readonly text: string }
+  | { readonly kind: 'unread'; readonly key: string; readonly count: number }
+  | { readonly kind: 'message'; readonly key: string; readonly message: FloorMessage; readonly mine: boolean; readonly place: RunPlace; readonly waiting: boolean }
+
+/** A waiting text as a message of the feed (the reader's own, no file, no quote). */
+export function waitingMessageOf(waiting: WaitingText): FloorMessage {
+  return { id: `waiting:${waiting.clientEventId}`, at: waiting.at, face: 'YOU', name: null, kind: 'TEXT', text: waiting.text, cut: false, files: [], quote: null, mention: waiting.mention, erased: false }
+}
+
+const isMine = (message: Pick<FloorMessage, 'id' | 'face'>, mine: ReadonlySet<string>): boolean => message.face === 'YOU' || mine.has(message.id)
+
+/**
+ * The feed as the prototype's chatFeed draws it: a day line ("Today", "Yesterday", the day) before each day; "3 unread messages"
+ * before the first message of another writer after what the phone had seen when the chat opened (`since`); each message with its
+ * place in its run (mine on the end side, a run's first bubble with the face and the name). The waiting texts come last.
+ */
+export function feedItemsOf(messages: readonly FloorMessage[], waiting: readonly WaitingText[], mine: ReadonlySet<string>, since: SeenMark | null | undefined, words: ChatWords): FeedItem[] {
+  const all = [...messages, ...waiting.map(waitingMessageOf)]
+  const sinceAt = since ? Date.parse(since.at) : null
+  const fresh = sinceAt === null ? [] : all.filter((message) => !message.id.startsWith('waiting:') && !isMine(message, mine) && Date.parse(message.at) > sinceAt)
+  const run = (message: FloorMessage) => ({ kind: 'note' as const, at: message.at, senderKey: senderKeyOf(message.face, message.name, isMine(message, mine)), mine: isMine(message, mine), replyTo: message.quote ? ({} as CardLink) : null })
+  const items: FeedItem[] = []
+  let day: string | null = null
+  all.forEach((message, index) => {
+    const today = dayOf(message.at)
+    if (today !== day) {
+      day = today
+      const said = dayWord(today, words.today, words.locale)
+      items.push({ kind: 'day', key: `day:${today}`, text: said.kind === 'today' ? words.t('feed.today') : said.kind === 'yesterday' ? words.t('feed.yesterday') : said.text })
+    }
+    if (fresh.length > 0 && fresh[0] === message) items.push({ kind: 'unread', key: 'unread', count: fresh.length })
+    const previous = index > 0 ? all[index - 1]! : null
+    const next = index < all.length - 1 ? all[index + 1]! : null
+    const place = runPlace(previous ? run(previous) : null, run(message), next ? run(next) : null)
+    const block = message.files.length > 0 || message.mention !== null
+    items.push({ kind: 'message', key: message.id, message, mine: isMine(message, mine), place: { ...place, showName: place.showName || (place.side === 'others' && block) }, waiting: message.id.startsWith('waiting:') })
+  })
+  return items
+}
+
+/** Messages read again or since: each once (a newer read of one replaces it: fresh short links), in time order. */
+export function mergeMessages(now: readonly FloorMessage[], came: readonly FloorMessage[]): FloorMessage[] {
+  const byId = new Map(now.map((message) => [message.id, message]))
+  for (const message of came) byId.set(message.id, message)
+  return [...byId.values()].map((message, index) => ({ message, index })).sort((a, b) => Date.parse(a.message.at) - Date.parse(b.message.at) || a.index - b.index).map(({ message }) => message)
+}
+
+/** The refusals the floor says in its own words (owr-s5-1 FLOOR_CHAT_REFUSALS, the price check, the help calls' NO_STATION). */
+export const REFUSAL_CODES = ['FLOOR_PRICE', 'EMPTY', 'NO_ASK_TILE', 'CHAT_CLOSED', 'NOT_THIS_CHAT', 'FILE_NOT_HERE', 'NOT_A_CHAT_FILE', 'VOICE_TOO_LONG', 'NO_STATION'] as const
+
+/** The word key of a refusal's code, or null (then the server's own words). */
+export const refusalKey = (code: string | null | undefined): string | null => (code && (REFUSAL_CODES as readonly string[]).includes(code) ? `refusal.${code}` : null)
+
+/** The line after a send: "Sent."; with an @ on a basket's chat, who is asked (or that the ask was open already). */
+export function saidAfterSend(mention: Mention | null, ask: { readonly existing: boolean } | null): string {
+  if (!mention || !ask) return 'composer.sent'
+  return ask.existing ? 'composer.askedAlready' : `composer.asked.${mention}`
+}
+
+const NO_FILES: CardFiles ={ photos: [], others: [], held: [], more: 0, hidden: 0, sheets: 0 }
+
+/** The quote of a reply as the shared row draws it (QuoteBlock): who in the floor's words, the words or the kind of what it quotes. */
+export function quoteLinkOf(quote: NonNullable<FloorMessage['quote']>, at: string, t: Translate): CardLink {
+  const words = quote.text.trim() || (quote.kind === 'VOICE' ? t('row.voice') : quote.kind === 'PHOTO' ? t('row.photo') : '')
+  return { id: quote.id, author: whoOf(quote.face, quote.name, false, t), excerpt: quote.erased ? '' : words, at, authorKind: 'USER', senderKey: senderKeyOf(quote.face, quote.name, false), erased: quote.erased }
+}
+
+/**
+ * One message as the shared row (rt MessageRow) takes it: its words (or "erased"), who in the floor's words, the person's tile (none for
+ * the nameless floor: the "?" tile, slate), no files in the row (the floor's photo and voice are drawn in its top slot).
+ */
+export function rowModelOf(message: FloorMessage, mine: boolean, words: ChatWords, options: { readonly waiting?: boolean; readonly quotedAt?: string | null } = {}): RowModel {
+  const who = whoOf(message.face, message.name, mine, words.t)
+  const nameless = !mine && message.face === 'FLOOR'
+  return {
+    id: message.id,
+    at: message.at,
+    kindClass: 'is-floor-chat',
+    ariaLabel: words.t('feed.row', { who, time: timeOf(message.at, words.locale) }),
+    who,
+    face: nameless ? null : who,
+    org: null,
+    tone: nameless ? 'slate' : senderTone(senderKeyOf(message.face, message.name, mine)),
+    words: message.erased ? 'erased' : message.text.trim() ? { text: message.text, quoted: null } : null,
+    files: NO_FILES,
+    replyTo: message.quote && !message.erased ? quoteLinkOf(message.quote, options.quotedAt ?? message.at, words.t) : null,
+    pending: options.waiting === true,
+  }
+}
+
+// ── the search bars' query ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Find in (prototype KIND_F on the floor, without "@ You"): All · Photos · Voice. Files: the floor chat carries none (owr-s5-7 too). */
+export const FIND_KINDS = ['ALL', 'PHOTO', 'VOICE'] as const
+export type FindKind = (typeof FIND_KINDS)[number]
+
+export interface FindQuery {
+  readonly q: string
+  readonly kind: FindKind
+  /** Who wrote it, in the floor's words ("From anybody": null). */
+  readonly from: string | null
+}
+
+export const NO_FIND: FindQuery = { q: '', kind: 'ALL', from: null }
+
+export const finding = (query: FindQuery): boolean => query.q.trim() !== '' || query.kind !== 'ALL' || query.from !== null
+
+// ── owr-s5-8: a jump to a message the chat has not read yet (prototype chatFind / chatJump hold the whole chat) ─────────────────────────
+/** A jump reads at most this many older pages (50 each) before it gives up at the chat's end. */
+export const JUMP_PAGES = 10
+
+/**
+ * What a jump to a message (a search hit, a quote, the pinned line) does with what is read: `show` it (scroll to it, focus it) once it is
+ * read; read the page `older` than the oldest while older ones exist and fewer than JUMP_PAGES were read for it; `wait` for the older
+ * page under way; else `stop` (the chat stays at its end, nothing is said: nothing false).
+ */
+export type JumpStep = 'show' | 'older' | 'wait' | 'stop'
+
+export function jumpStepOf(
+  jump: { readonly id: string; readonly pages: number },
+  read: { readonly state: 'loading' | 'ready' | 'failed' | 'gone'; readonly messages: readonly Pick<FloorMessage, 'id'>[]; readonly older: boolean },
+  readingOlder: boolean,
+): JumpStep {
+  if (read.messages.some((message) => message.id === jump.id)) return 'show'
+  if (read.state !== 'ready' || !read.older || jump.pages >= JUMP_PAGES) return 'stop'
+  return readingOlder ? 'wait' : 'older'
+}

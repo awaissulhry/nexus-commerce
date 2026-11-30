@@ -124,6 +124,7 @@ import type { ClaimKind, ClaimWindowModel } from './view/ClaimWindow'
 // B-W2b-374: the lines' options and artwork.
 import { PortalLineOptions } from './options/PortalLineOptions'
 import { usePortalPriceCheck } from './use-price-check' // F-CP-143: the customer's own price check (a price holder's)
+import { useOrderBook } from './book-doors' // owr-s2-7 step 1: For your customer
 // ---- F-PR-24: Report a problem (the dialog My production opens too), the chip of the problems reported, the order's files card
 import { NS as PRODUCTION_NS, rowName } from '../production/model'
 import { problemChipOf } from '../production/problem/model'
@@ -379,6 +380,10 @@ function OrderContainer({ id }: { id: string }) {
   // ---- F-CP-143 (customer page plan C3, D2): the price check on the Lines tab — read only for a price holder (its Buyer, Finance,
   // Admin), again with the order; "Your prices…" for the Buyer and the Admin while the order is open.
   const priceCheck = usePortalPriceCheck({ api, orderId: id, seesPrices, status: record?.order.status ?? null, mayAsk, preview, offline, refreshKey: loadedAt ?? '', t, locale })
+  // owr-s2-7 step 1 (R3 § 1 A): "For your customer" — the brand's own book, read only by its own people, never in the office's preview.
+  const book = useOrderBook({ api, order: record ? { recordType: 'SalesOrder', recordId: id } : null, enabled: !preview && can('portal.brandCustomers.view') })
+  // owr-s2-7 step 2 (R3 § 1 C): the money pages (S4's) — only for a price holder who sees the orders (their own doors check again).
+  const moneyPages = record?.seesPrices === true && can('portal.salesOrders.view')
   // ---- end F-CP-143
 
   const reconfirmNeeded = record?.order.reconfirmNeeded ?? false
@@ -1355,6 +1360,9 @@ function OrderContainer({ id }: { id: string }) {
         problem: productionReady && production.read ? { chip: problemChipOf(production.read.problem, productionWords.t, productionWords.day), report: reportFacts } : null,
         report: problemDialog.model,
         priceCheck: priceCheck.model, // F-CP-143
+        book: book.model, // owr-s2-7 step 1
+        agreedHref: moneyPages ? `${frame.prefix}/agreed-prices` : null, // owr-s2-7 step 2: Linked records "Agreed prices <year>"
+        pricesHref: moneyPages ? `${frame.prefix}/prices` : null, // owr-s2-7 step 2: Price check "Open Prices"
         lineAsks, // owb-po6.1
         money: seesMoney ? money : { state: 'hidden', read: null }, // owb-po6.2
         noticeWindow: noticeWindow ? { ...noticeWindow, fileHeld: noticeFileHeld } : null, // owb-f1d: the proof's held words
@@ -1367,6 +1375,7 @@ function OrderContainer({ id }: { id: string }) {
       }}
       actions={{
         priceCheck: priceCheck.actions, // F-CP-143
+        onBookPick: book.onPick, // owr-s2-7 step 1
         onRetry: () => {
           setState('loading')
           void load()
