@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Camera, Check, WifiOff, X } from 'lucide-react'
+import { Camera, WifiOff, X } from 'lucide-react'
 import { FloorButton, useConfirmFeedback } from '@nexus/ui/floor'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
@@ -12,6 +12,7 @@ import type { HelpRead } from '../help/api'
 import { mediaName } from '../help/model'
 import { problemWords } from '../help/view/HelpWindowView'
 import { MediaWindow } from '../help/view/MediaWindow'
+import { FloatLine, useFloatShown } from '../../frame/view/FloatLine'
 import { PHOTO_NOTE_KIND, photoHeld, photoNotePayload } from './model'
 // owr-s5-19 step 2 (look rows W-14 (t), W-6, W-97 (1)): a floor window names the basket by its NAME ("B-0001J2"), never its card code.
 import { basketNameOf } from '../model'
@@ -21,7 +22,16 @@ import '../help/help2.css'
  * owb-fl8 step 3 — the Photo tile of every basket and its window: the DS camera with "Keep faces out of the picture" → the photo
  * goes to the office as today's floor photo note on the basket's work order (uploadNoteFile of the Operation screen: imported, not
  * copied), the note through the queue. With no network the window says "Needs the network" (a photo cannot wait on the phone).
+ * owr-s5-20 step 13 (look F4 (1); P: one tap, the window closes, the toast "Photo saved. The office sees it."): after Use photo the window
+ * CLOSES and the floor's one short floating line says "Photo saved. The office sees it." (frame/view/FloatLine, as AskedLine) — no
+ * "saved" text and Close left inside the window.
  */
+
+/** owr-s5-20 step 13: the floating line after a photo went (`at`: when, ms; null: nothing to say). */
+export function PhotoSavedLine({ at }: { readonly at: number | null }) {
+  const t = useT('floor-help2')
+  return useFloatShown(at) ? <FloatLine words={t('photo.saved')} /> : null
+}
 
 export interface PhotoProps {
   readonly read: HelpRead
@@ -52,13 +62,11 @@ export function PhotoWindow({ open, onClose, read, onChanged }: PhotoWindowProps
   const feedback = useConfirmFeedback()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
+  // owr-s5-20 step 13: when the last photo went (its floating line's moment); null: none.
+  const [savedAt, setSavedAt] = useState<number | null>(null)
 
   useEffect(() => {
-    if (open) {
-      setFailed(null)
-      setSaved(false)
-    }
+    if (open) setFailed(null)
   }, [open])
 
   const close = () => {
@@ -85,39 +93,44 @@ export function PhotoWindow({ open, onClose, read, onChanged }: PhotoWindowProps
     }
     setBusy(false)
     feedback('success')
-    setSaved(true)
+    // owr-s5-20 step 13: the window closes; the floating line says the photo is saved and the office sees it.
+    setSavedAt(Date.now())
+    onClose()
     onChanged?.()
   }
 
   const held = photoHeld(online)
-  if (open && (held || saved)) {
+  const line = <PhotoSavedLine at={savedAt} />
+  if (open && held) {
     return (
-      <Modal
-        open
-        onClose={close}
-        title={t('photo.title', { code: basketNameOf(read.basket.code) })}
-        size="md"
-        sheet
-        className="fw-floor-dialog"
-        footer={
-          <FloorButton size="lg" variant={saved ? 'primary' : 'quiet'} icon={saved ? <Check /> : <X />} onClick={close}>
-            {t('window.close')}
-          </FloorButton>
-        }
-      >
-        <div className="fw-h2-window">
-          {saved ? (
-            <TaskLine tone="success" icon={<Check />}>
-              {t('photo.saved')}
-            </TaskLine>
-          ) : (
+      <>
+        <Modal
+          open
+          onClose={close}
+          title={t('photo.title', { code: basketNameOf(read.basket.code) })}
+          size="md"
+          sheet
+          className="fw-floor-dialog"
+          footer={
+            <FloorButton size="lg" variant="quiet" icon={<X />} onClick={close}>
+              {t('window.close')}
+            </FloorButton>
+          }
+        >
+          <div className="fw-h2-window">
             <TaskLine tone="warning" icon={<WifiOff />} alert>
               {t('photo.offline')}
             </TaskLine>
-          )}
-        </div>
-      </Modal>
+          </div>
+        </Modal>
+        {line}
+      </>
     )
   }
-  return <MediaWindow open={open ? { kind: 'PHOTO', title: t('photo.title', { code: basketNameOf(read.basket.code) }) } : null} busy={busy} failed={failed} onPhoto={(blob) => void send(blob)} onVoice={() => undefined} onClose={close} />
+  return (
+    <>
+      <MediaWindow open={open ? { kind: 'PHOTO', title: t('photo.title', { code: basketNameOf(read.basket.code) }) } : null} busy={busy} failed={failed} onPhoto={(blob) => void send(blob)} onVoice={() => undefined} onClose={close} />
+      {line}
+    </>
+  )
 }

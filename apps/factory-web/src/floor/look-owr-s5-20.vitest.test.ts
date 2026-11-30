@@ -9,6 +9,7 @@ import { basketDesignSchema, type BasketDesign } from './basket/design/api'
 import { cmWordsOf, designProblemOf, designSheetOf, pointNameOf } from './basket/design/model'
 import { DesignBody, type DesignWindowModel } from './basket/design/view/DesignWindowView'
 import { ToldLine } from './basket/help/view/ToldLine'
+import { PhotoSavedLine } from './basket/photo/PhotoTile'
 import { floorChainSchema } from './chains/api'
 import { lotNameOf } from './chains/model'
 import { profileSchema } from './me/api'
@@ -329,5 +330,22 @@ describe('step 11 — the floor\'s chain lots: +12 over ↺ −12 on a PC, the m
     expect(view).not.toContain("t('chain.slowest'")
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['floor-board']!['chain.slowest_one'], locale).toBeUndefined()
     expect(URDU['floor-board']!['chain.slowest_one']).toBeUndefined()
+  })
+})
+
+describe('step 13 — after Use photo the Photo window closes and the floating line says "Photo saved. The office sees it." (F4 (1))', () => {
+  it('the floor\'s one floating line says it while it stands; nothing before a photo', () => {
+    const html = draw(createElement(PhotoSavedLine, { at: Date.now() }), ['floor', 'floor-help2'])
+    expect(html).toContain('class="fw-float" role="status"')
+    expect(html).toContain('Photo saved. The office sees it.')
+    expect(draw(createElement(PhotoSavedLine, { at: null }), ['floor', 'floor-help2'])).toBe('')
+  })
+
+  it('the window closes on the send (no "saved" text and Close left inside it); the offline window keeps its Close', () => {
+    const tile = src('./basket/photo/PhotoTile.tsx')
+    expect(tile).toContain('setSavedAt(Date.now())\n    onClose()')
+    expect(tile).not.toContain("{t('photo.saved')}\n            </TaskLine>")
+    expect(tile).toContain("{t('photo.offline')}")
+    expect(tile).toContain('const line = <PhotoSavedLine at={savedAt} />')
   })
 })
