@@ -10,7 +10,7 @@ import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture
 import { cardPictureOf } from '../../baskets/model'
 import { PageBand } from '../../baskets/parts/PageBand'
 import type { Chain, ChainBehalf, ChainLine, ChainPicture } from '../api'
-import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainCodeLineOf, chainFacts, chainNameOf, chainPicturesOf, chainPlaceOf, chainToneOf, countBarOf, countHeld, madeOnChain, mayCount, selectionOf, stepShare, whoOf, type ChainSel, type Phrase } from '../model'
+import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainCodeLineOf, chainFacts, chainNameOf, chainPicturesOf, chainPlaceOf, chainToneOf, countBarOf, countHeld, lotNameOf, madeOnChain, mayCount, selectionOf, stepShare, whoOf, type ChainSel, type Phrase } from '../model'
 import '../../../../lib/department/department.css'
 import '../../../../lib/dept-solid/dept-solid.css'
 import '../chains.css'
@@ -53,8 +53,11 @@ import '../chains.css'
  * more than one piece); +1 is the same count, only when a bundle is one piece (else held: a count is one whole bundle). For whom stays.
  */
 
-/** One order picture through the office picture part (the read holds its small address; nothing else is read). */
-function OrderPic({ id, number, picture, size }: { readonly id: string; readonly number: string; readonly picture: ChainPicture; readonly size: 'board' | 'line' }) {
+/**
+ * One order picture through the office picture part (the read holds its small address; nothing else is read). owr-s5-20 step 11b: a lot
+ * with no picture draws the part's shirt mark (`picture` null), as the floor's lots now do.
+ */
+function OrderPic({ id, number, picture, size }: { readonly id: string; readonly number: string; readonly picture: ChainPicture | null; readonly size: 'board' | 'line' }) {
   const drawn = cardPictureOf(number, id, picture)
   return <RecordPicture source="order" recordId={id} number={number} picture={drawn?.picture ?? null} held={drawn?.held ?? null} size={size} />
 }
@@ -215,9 +218,10 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
                       <tr key={lot.workOrderSizeId}>
                         <th scope="row" className="fw-ch-lot">
                           <span className="fw-ch-lotrow">
-                            {lot.picture ? <OrderPic id={lot.workOrderSizeId} number={lot.model} picture={lot.picture} size="line" /> : null}
+                            {/* owr-s5-20 step 11b (look W-8 (2b)): every lot its model's picture (or the shirt mark) and the model's name */}
+                            <OrderPic id={lot.workOrderSizeId} number={lotNameOf(lot)} picture={lot.picture ?? null} size="line" />
                             <span>
-                              <span className="fw-ch-model">{lot.model}</span> <span className="fw-ch-size">{lot.size}</span>
+                              <span className="fw-ch-model">{lotNameOf(lot)}</span> <span className="fw-ch-size">{lot.size}</span>
                               {lot.quantity !== undefined ? <span className="fw-ch-pieces">{t('chain.pieces', { count: lot.quantity })}</span> : null}
                             </span>
                           </span>
@@ -243,7 +247,7 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
                                   type="button"
                                   {...look}
                                   aria-pressed={on}
-                                  aria-label={t('sel.cell', { model: lot.model, size: lot.size, step: step.name, done: cell.done, quantity: lot.quantity ?? '—' })}
+                                  aria-label={t('sel.cell', { model: lotNameOf(lot), size: lot.size, step: step.name, done: cell.done, quantity: lot.quantity ?? '—' })}
                                   onClick={() => counting.actions.onCell({ workOrderSizeId: lot.workOrderSizeId, operationId: step.operationId })}
                                 >
                                   {inner}
@@ -301,10 +305,10 @@ function SelBar({ chain, model, behalf, actions }: { readonly chain: Chain; read
   return (
     <>
       <div className={`fw-ch-sel ${tone}`} role="group" aria-labelledby="fw-ch-sel-name">
-        {selected.lot.picture ? <OrderPic id={selected.lot.workOrderSizeId} number={selected.lot.model} picture={selected.lot.picture} size="line" /> : null}
+        <OrderPic id={selected.lot.workOrderSizeId} number={lotNameOf(selected.lot)} picture={selected.lot.picture ?? null} size="line" />
         <div className="fw-ch-sel-text">
           <span id="fw-ch-sel-name" className="fw-ch-sel-name">
-            {t('sel.name', { model: selected.lot.model, size: selected.lot.size, step: selected.step.name })}
+            {t('sel.name', { model: lotNameOf(selected.lot), size: selected.lot.size, step: selected.step.name })}
           </span>
           <span className="fw-ch-sel-facts">{facts}</span>
         </div>

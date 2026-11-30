@@ -12,6 +12,7 @@ import { ToldLine } from './basket/help/view/ToldLine'
 import { PhotoSavedLine } from './basket/photo/PhotoTile'
 import { floorChainSchema } from './chains/api'
 import { lotNameOf } from './chains/model'
+import { lotNameOf as officeLotNameOf } from '../areas/production/chains/model'
 import { profileSchema } from './me/api'
 import { myRecordOf } from './me/record'
 import { keptSentOf, sentEntryOf, type SentEntry } from './me/sent-log'
@@ -384,5 +385,18 @@ describe('step 14 — My record: the last 12 actions of this person on this devi
     await onlineFirst(queue as never, { online: true, kind: 'production.scan.start', payload: { code: CODE }, attempt: async () => ({ ok: false as const, problem: { kind: 'refused' } }) })
     expect(remembered).toEqual(['production.scan.report'])
     expect(src('./me/Me.tsx')).toContain('record: myRecordOf(queueSnapshot.items, me.worker.id, sent),')
+  })
+})
+
+describe('step 11b — the office chain names each lot by its model, with its picture or the shirt mark (W-8 (2b), office half)', () => {
+  const view = src('../areas/production/chains/view/ChainsView.tsx')
+
+  it('the lot row, the cell\'s words and the count bar say the model\'s name; every lot draws the picture part', () => {
+    expect(view).toContain('<span className="fw-ch-model">{lotNameOf(lot)}</span>')
+    expect(view).toContain('<OrderPic id={lot.workOrderSizeId} number={lotNameOf(lot)} picture={lot.picture ?? null} size="line" />')
+    expect(view).toContain("t('sel.name', { model: lotNameOf(selected.lot), size: selected.lot.size, step: selected.step.name })")
+    expect(src('../areas/production/chains/api.ts')).toContain('modelName: z.string().nullable().optional(),')
+    expect(officeLotNameOf({ model: 'SEED-JKT-02 BLK', modelName: 'Hoodie (made up)' })).toBe('Hoodie (made up)')
+    expect(officeLotNameOf({ model: 'SEED-JKT-02 BLK', modelName: ' ' })).toBe('SEED-JKT-02 BLK')
   })
 })

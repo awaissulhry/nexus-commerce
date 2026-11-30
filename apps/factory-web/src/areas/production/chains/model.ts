@@ -248,3 +248,6 @@ export function countBarOf(bundle: number | null, takeBack: { readonly pieces: n
     plusOne: bundle === 1 ? null : bundle === null ? { key: 'sel.plusOneNoBundle' } : { key: 'sel.plusOneHeld', values: { count: bundle } },
   }
 }
+
+/** owr-s5-20 step 11b (look W-8 (2b); P/lines.js chainMatrix: a lot is its MODEL, "Hoodie"): the model's name; a server before it: the item label. */
+export const lotNameOf = (lot: { readonly model: string; readonly modelName?: string | null }): string => lot.modelName?.trim() || lot.model
