@@ -116,6 +116,8 @@ export const linkedMessageView = output({
   authorHidden: z.boolean().optional(),
   /** owr-s1-2 (R18, D1 a): deleted for everyone — `excerpt` '' and no file, for every reader ("This message was deleted"). */
   deleted: z.boolean().optional(),
+  /** owr-s1-2 (the S1 lead's change): the quoted writer's Face key for this reader (the profile route's: `u:` · `factory:<n>` · `c:`; null: system). */
+  authorFaceKey: z.string().nullable().optional(),
 })
 /** B-TH-050: what a new message answers or corrects — one at most, a message of the same conversation. */
 export const messageLinkInput = {
@@ -209,6 +211,12 @@ export const messageView = output({
   // the old text (`deletedText`). Absent: not deleted. A message deleted for the reader alone is not in the page at all.
   deleted: output({ at: instant(), byName: z.string().nullable().optional() }).nullable().optional(),
   deletedText: z.string().optional(),
+  /**
+   * owr-s1-2 (the S1 lead's contract change; look rows r19, r20): the writer's Face key for this reader — the key the profile route opens:
+   * `u:<userId>` named · `factory:<n>` hidden (THE face rule: on the portal a factory person not given to the customer) · `c:<16 hex>` a
+   * mail sender with no account · null for a system or quiet line. Never a `u:` key of an office person outside the owner's pool on the portal.
+   */
+  authorFaceKey: z.string().nullable().optional(),
   // ---- end owr-s1-2
   at: instant(),
 })
@@ -408,6 +416,8 @@ export const timelineEntry = z.discriminatedUnion('kind', [
     author: output({ kind: z.enum(AUTHOR_KINDS), id: id().nullable(), name: z.string().nullable() }),
     /** A floor worker wrote it and the site's PERFORMANCE gate keeps back who (no id, no name). */
     authorHidden: z.boolean(),
+    /** owr-s1-2: the writer's Face key (the profile route's); null: a system or quiet line, a floor worker. */
+    authorFaceKey: z.string().nullable().optional(),
     /** The start of its text, one line. */
     excerpt: z.string(),
     attachmentCount: z.number().int(),

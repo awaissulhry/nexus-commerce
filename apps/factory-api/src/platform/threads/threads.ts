@@ -72,10 +72,20 @@ import { portalQuietArgs, quietWhomOf } from '@nexus/factory-domain/threads/quie
 import type { Face } from '@nexus/factory-domain/threads/chat/faces' // owr-s1-2
 import { orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
 import { shownFactoryAuthorsFor } from './chat/faces' // owr-s1-1 step 4: THE face rule on a portal or link read
-import { facesOf } from './chat/faces' // owr-s1-2: a quiet line's person as a face (the office feed)
+import { authorFacesFor, authorFacesOf } from './chat/faces' // owr-s1-2: the writers' Face keys and the quiet lines' people (one book)
 import { deletionsOf, maskedMessage, notHiddenFor } from './chat/deleted' // owr-s1-2 (R18): deleted for everyone / for me in every read
 import { readsErasedText } from '@nexus/factory-domain/threads/chat/rules' // owr-s1-2 (D1 a): the Owner alone reads the old text
 const NO_QUIET: ReadonlyMap<string, number> = new Map()
+
+// ---- owr-s1-2 (the S1 lead's contract change): the writer's Face key of a message and of what it quotes, for its reader (THE face rule:
+// on the portal a factory person not given to the customer is `factory:<n>`, never `u:`).
+type LinkedView = MessageView['replyTo']
+function faceKeyed(view: MessageView, keys: ReadonlyMap<string, string | null> | null): MessageView {
+  if (!keys) return view
+  const quote = (linked: LinkedView): LinkedView => (linked ? { ...linked, authorFaceKey: keys.get(linked.id) ?? null } : linked)
+  return { ...view, authorFaceKey: keys.get(view.id) ?? null, ...(view.replyTo !== undefined ? { replyTo: quote(view.replyTo) } : {}), ...(view.corrects !== undefined ? { corrects: quote(view.corrects) } : {}) }
+}
+// ---- end owr-s1-2
 
 /**
  * Record threads (plan A1 §2.3, §3.7; features COL-001, COL-003, COL-020):
@@ -278,6 +288,8 @@ function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, Attachm
     audience: row.audience,
     channel: row.channel,
     author: { kind: row.authorKind, ...('authorId' in row ? { id: authorHidden ? null : (row.authorId ?? null) } : {}), name: authorHidden ? null : row.authorName },
+    // owr-s1-2: the writer's Face key; here only an office writer's own (`u:<id>`, the office's read); every read sets it for its reader.
+    authorFaceKey: 'authorId' in row && row.authorKind === 'USER' && row.eventKey === null && row.authorId ? `u:${row.authorId}` : null,
     ...('authorId' in row ? { authorHidden, forFloor: row.forFloor ?? false } : {}),
     body: row.bodyText,
     bodyHtml: row.bodyHtml,
@@ -351,6 +363,8 @@ export interface LinkedMessage {
   readonly authorHidden?: boolean
   /** owr-s1-2 (R18): deleted for everyone — no words, no file. */
   readonly deleted?: boolean
+  /** owr-s1-2: the quoted writer's Face key for this reader (set by the read; null: a system line). */
+  readonly authorFaceKey?: string | null
 }
 /** The messages a page's messages point at, and the newest correction of each, as far as its reader may see them. */
 export interface MessageLinks {
@@ -704,8 +718,15 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     const lines = office ? await quietLineWordsOf(client, thread, shown) : null
     // owr-s1-2: the people the page's quiet lines added or took out, as faces (ONE read; the office reads every name).
     const whomIds = office ? [...new Set(shown.flatMap((row) => quietWhomOf(row) ?? []))] : []
-    const whomBook = whomIds.length > 0 && context.audience === 'office' ? await facesOf(client, { door: 'OFFICE', userId: context.actorId, partyId: null, companyName: null }, whomIds, serverClock.now()) : null
-    const whoms = office ? new Map(whomIds.flatMap((userId) => { const face = whomBook?.of(userId); return face ? [[userId, face] as const] : [] })) : null
+    // owr-s1-2 (the S1 lead's contract change): ONE face book of the answer — every writer's key (`authorFaceKey`, the quotes' too) and
+    // the quiet lines' people (`whom`); the office names everybody.
+    const faced = office && context.audience === 'office'
+      ? await authorFacesOf(client, { door: 'OFFICE', userId: context.actorId, partyId: null, companyName: null }, [
+          ...shown.map((row) => ({ id: row.id, authorKind: row.authorKind, authorName: row.authorName, channel: row.channel, quiet: row.eventKey !== null, authorId: row.authorId ?? null })),
+          ...[...(links.sources?.values() ?? [])].map((source) => ({ id: source.id, authorKind: source.authorKind, authorName: source.authorName, channel: source.channel, ...(source.authorId !== undefined ? { authorId: source.authorId } : {}) })),
+        ], whomIds, serverClock.now())
+      : null
+    const whoms = office ? new Map(whomIds.flatMap((userId) => { const face = faced?.book.of(userId); return face ? [[userId, face] as const] : [] })) : null
     // owr-s1-2 (R18, D1 a): a message deleted for everyone is blanked for every reader; the Owner (threads.erased.read) alone reads its
     // old text and who deleted it.
     const gone = (await deletionsOf(client, { userId: null }, shown.map((row) => row.id))).erased
@@ -715,7 +736,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     const owner = readsText ? { byName: (byId: string) => goneBy.get(byId) ?? null } : null
     return {
       thread: threadViewOf(thread),
-      messages: shown.map((row) => maskedMessage(withDepth(messageViewOf(row, attachments, workerShown, links, aboutHeld, grouped.counts, quietWho, lines, whoms), erased, inbound.skipped, office ? inbound.mails : null), gone.get(row.id), owner)),
+      messages: shown.map((row) => faceKeyed(maskedMessage(withDepth(messageViewOf(row, attachments, workerShown, links, aboutHeld, grouped.counts, quietWho, lines, whoms), erased, inbound.skipped, office ? inbound.mails : null), gone.get(row.id), owner), faced?.keys ?? null)),
       nextCursor: rows.length > page.limit && last ? encodeCursor(last) : null,
       reading,
       ...(head ? { head } : {}),
@@ -739,7 +760,15 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
   const partyId = context.audience === 'partner' || context.audience === 'link' ? context.partyId : null
   const ours = told.messages.filter((message) => message.direction !== 'INBOUND').map((message) => message.id)
   const shown = partyId && ours.length > 0 ? await shownFactoryAuthorsFor(caller, context.tenantId, partyId, ours) : new Set<string>()
-  return { ...told, messages: told.messages.map((message) => (message.direction === 'INBOUND' || shown.has(message.id) ? message : { ...message, author: { ...message.author, name: null, hidden: true } })) }
+  // owr-s1-2: every writer as a Face key for this reader (the face rule: `factory:<n>` for a factory person not given to the customer).
+  const faced = partyId ? await authorFacesFor(caller, context.tenantId, { door: 'PORTAL', userId: me ?? '', partyId, companyName: null }, told.messages.map((message) => ({ id: message.id, authorKind: message.author.kind, authorName: message.author.name, channel: message.channel, quiet: message.event !== null && message.event !== undefined })), []) : null
+  return {
+    ...told,
+    messages: told.messages.map((message) => {
+      const keyed = { ...message, authorFaceKey: faced?.keys.get(message.id) ?? null }
+      return message.direction === 'INBOUND' || shown.has(message.id) ? keyed : { ...keyed, author: { ...keyed.author, name: null, hidden: true } }
+    }),
+  }
   // ---- end owr-s1-1
 }
 

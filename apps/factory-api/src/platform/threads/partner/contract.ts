@@ -51,6 +51,12 @@ export const partnerMessageView = output({
     /** owr-s1-1: a factory writer the portal does not name ("The factory"). Optional for the web's typed demo data. */
     hidden: z.boolean().optional(),
   }),
+  /**
+   * owr-s1-2 (the S1 lead's contract change; look rows r19, r20): the writer's Face key — the key the profile route opens: `u:<userId>`
+   * named (one of your people, a factory person given to your brand) · `factory:<n>` "The factory" · `c:<16 hex>` a mail sender with no
+   * account · null for a system or quiet line. Never a `u:` key of an office person outside the owner's pool.
+   */
+  authorFaceKey: z.string().nullable().optional(),
   body: z.string(),
   /** The sanitised HTML of a reply by mail; null otherwise. */
   bodyHtml: z.string().nullable(),
