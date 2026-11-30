@@ -58,6 +58,17 @@ export const BOOK_CHANGES_SHOWN = 100
  */
 export const BOOK_AGREEMENT = Object.freeze({ textVersion: 'placeholder-2026-11-30', textKey: 'brandBook.agreement.placeholder', final: false })
 
+/**
+ * owr-s3-1b (lead 68's decision, shared-asks 03:13): the PLACEHOLDER text may be accepted only where FACTORY_ENV is local (the test
+ * server, the look copy) — and in the automated test runs (FACTORY_ENV test, loopback only: the env loader refuses it elsewhere).
+ * Anywhere else (staging, production) acceptance is refused in words until the Owner's real text replaces the placeholder (final).
+ */
+export const PLACEHOLDER_ENVIRONMENTS: ReadonlySet<string> = new Set(['local', 'test'])
+
+/** Whether the agreement in force may be accepted here: its real text always; the placeholder only on this machine's test servers. */
+export const agreementAcceptable = (agreement: { readonly final: boolean }, environment: string | null | undefined): boolean =>
+  agreement.final || (environment !== null && environment !== undefined && PLACEHOLDER_ENVIRONMENTS.has(environment))
+
 /** The payment state chip of a customer (crm.js ccState). */
 export const BOOK_PAYMENT_STATES = ['NO_SALE', 'NOT_PAID', 'PART_PAID', 'PAID'] as const
 export type BookPaymentState = (typeof BOOK_PAYMENT_STATES)[number]
@@ -199,11 +210,11 @@ export const cellKey = (part: 'contact' | 'address' | 'link', field: string): Ch
 
 /**
  * The refusal codes of the book (an issue `refusal/<CODE>`; plan/S3-book-contract.md § 0): the web words them by the code.
- * BOOK_NOT_ACCEPTED (the art. 28 gate), TEXT_CHANGED, NAME_NEEDED, ORDER_NOT_YOURS, ORDER_GONE, ORDER_PAID, NOTHING_OPEN,
+ * BOOK_NOT_ACCEPTED (the art. 28 gate), TEXT_CHANGED, TEXT_NOT_READY (the placeholder outside a local server), NAME_NEEDED, ORDER_NOT_YOURS, ORDER_GONE, ORDER_PAID, NOTHING_OPEN,
  * DAY_IN_FUTURE, DAY_TOO_EARLY, AMOUNT_TOO_BIG, AMOUNT_NEEDED, PAYMENT_ORDER, TAKEN_OUT, ADDRESS_NEEDED, SHIPPED, ERASED, ARCHIVED,
  * NOT_ARCHIVED.
  */
-export const BOOK_REFUSALS = ['BOOK_NOT_ACCEPTED', 'TEXT_CHANGED', 'NAME_NEEDED', 'ORDER_NOT_YOURS', 'ORDER_GONE', 'ORDER_PAID', 'NOTHING_OPEN', 'DAY_IN_FUTURE', 'DAY_TOO_EARLY', 'AMOUNT_TOO_BIG', 'AMOUNT_NEEDED', 'PAYMENT_ORDER', 'TAKEN_OUT', 'ADDRESS_NEEDED', 'SHIPPED', 'ERASED', 'ARCHIVED', 'NOT_ARCHIVED'] as const
+export const BOOK_REFUSALS = ['BOOK_NOT_ACCEPTED', 'TEXT_CHANGED', 'TEXT_NOT_READY', 'NAME_NEEDED', 'ORDER_NOT_YOURS', 'ORDER_GONE', 'ORDER_PAID', 'NOTHING_OPEN', 'DAY_IN_FUTURE', 'DAY_TOO_EARLY', 'AMOUNT_TOO_BIG', 'AMOUNT_NEEDED', 'PAYMENT_ORDER', 'TAKEN_OUT', 'ADDRESS_NEEDED', 'SHIPPED', 'ERASED', 'ARCHIVED', 'NOT_ARCHIVED'] as const
 export type BookRefusal = (typeof BOOK_REFUSALS)[number]
 
 /** The words of every refusal and answer of the book, Italian ("voi") and English. */
@@ -213,6 +224,10 @@ export const BOOK_WORDS = Object.freeze({
     en: 'Your customers opens once your organisation accepts the data processing agreement.',
   },
   agreementVersion: { it: "Questo testo dell'accordo non è più quello in vigore. Ricaricate la pagina.", en: 'This agreement text is no longer the one in force. Reload the page.' },
+  agreementNotReady: {
+    it: "Il testo dell'accordo non è ancora pronto: la fabbrica lo aggiunge presto. I vostri clienti si aprono dopo che lo accettate.",
+    en: 'The agreement text is not ready yet: the factory adds it soon. Your customers opens once you accept it.',
+  },
   preview: { it: 'I clienti di un marchio non si vedono in un\'anteprima del portale.', en: "A brand's own customers are never shown in a preview of the portal." },
   noPrices: { it: 'I prezzi non fanno parte del vostro accesso.', en: 'Prices are not part of your access.' },
   readsOnly: { it: 'Potete leggere i vostri clienti, non cambiarli.', en: 'You can read your customers, not change them.' },

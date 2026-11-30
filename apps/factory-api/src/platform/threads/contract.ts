@@ -111,6 +111,8 @@ export const linkedMessageView = output({
   fileCount: z.number().int().min(0).optional(),
   /** tw-s: the first of those files (never a locked or walled one); null: none. */
   firstFile: output({ id: id(), kind: z.enum(FILE_KINDS), contentType: z.string() }).nullable().optional(),
+  /** owr-s1-1 (THE face rule), portal only: a factory writer not given to the customer — `authorName` null, the web draws "The factory". */
+  authorHidden: z.boolean().optional(),
 })
 /** B-TH-050: what a new message answers or corrects — one at most, a message of the same conversation. */
 export const messageLinkInput = {
@@ -134,7 +136,15 @@ export const aboutView = output({ kind: z.enum(ABOUT_KINDS), id: id() })
 export const quietEventView = output({ key: z.enum(QUIET_LINE_KEYS), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1) })
 /** owb-po-f1b: the office's quiet line also names the person who caused it (`who`: their display name; null when none was kept). The
  * portal's feed answers `quietEventView` (partner/contract.ts): never `who`. */
-export const officeQuietEventView = quietEventView.extend({ who: z.string().nullable().optional() })
+export const officeQuietEventView = quietEventView.extend({
+  who: z.string().nullable().optional(),
+  /**
+   * owr-s1-1 (S1-contract § 1; look row r10, walk 110), the office only: the line a Lines save's quiet line names (quiet.lineAdded /
+   * lineChanged / lineTakenOut) — its words and pieces ("You added a line: <words>, <n> piece(s)"); null when the line is not this
+   * order's (or gone). Never a price; never on the portal's feed.
+   */
+  line: output({ words: z.string(), pieces: z.number().int() }).nullable().optional(),
+})
 
 export const messageView = output({
   id: id(),
@@ -149,6 +159,8 @@ export const messageView = output({
     /** Office only. */
     id: id().nullable().optional(),
     name: z.string().nullable(),
+    /** owr-s1-1 (THE face rule), a portal or link read only: a factory writer not given to the customer, a system or nameless one — no name ("The factory"). */
+    hidden: z.boolean().optional(),
   }),
   /** Office only: a floor worker wrote it and the site's PERFORMANCE gate keeps back who (no id, no name). */
   authorHidden: z.boolean().optional(),
@@ -180,6 +192,10 @@ export const messageView = output({
   // ---- end B-TH-079
   // ---- tw-s S.5: office only — on an inbound mail, its details ("Email details"; null: the mail is not found). Never on a portal or link read.
   mail: inboundMailView.nullable().optional(),
+  // ---- owr-s1-3 s3.5 (S1-contract § 4 "For the floor"): office only, an order's page read `withFloor` — a note of one of the order's work
+  // orders for the floor (a floor note, or a basket's chat message: then `basketCode`, the design's "For the floor · B-<code>"). Absent:
+  // a message of the order's own thread.
+  floor: output({ workOrderId: id(), workOrderNumber: z.string(), basketCode: z.string().nullable() }).nullable().optional(),
   at: instant(),
 })
 export type MessageView = z.infer<typeof messageView>
@@ -205,7 +221,15 @@ export const setOwnerContract = defineContract({
 
 export const readThreadContract = defineContract({
   params: recordParams,
-  querystring: input({ ...page, /* B-TH-079 */ audience: feedAudience }),
+  querystring: input({
+    ...page,
+    /* B-TH-079 */ audience: feedAudience,
+    /**
+     * owr-s1-3 s3.5 (S1-contract § 4): the office's sales order page also holds the `forFloor` notes of the order's work orders (those the
+     * reader may read), on the same cursor, each with `floor`. Ignored on any other record and outside the office.
+     */
+    withFloor: z.enum(['true', 'false']).optional().transform((value) => value === 'true'),
+  }),
   response: {
     200: output({
       /** Null: the record has no message yet (or none this reader may see). */
@@ -324,6 +348,11 @@ export const postReplyContract = defineContract({
     about: aboutInput.optional(),
     /** B-CP-020 (customer page plan O5, L3): "Send it anyway" for a reply whose words look like a price (409 refusal/NAMES_A_PRICE without it). */
     pricesInWordsOk: notMoney(z.boolean().optional()),
+    /**
+     * owr-s1-3 s3.2 (S1-contract § 4 "Mentions"): the people of this chat the reply names — each one its people read offers, else 400
+     * refusal/MENTION_NOT_IN_CHAT ("Not in the list? Add the person first.") and nothing is sent. The answer's `mentions` names them.
+     */
+    mentions: z.array(id()).max(MAX_MENTIONS).optional(),
   }),
   response: { 201: output({ thread: threadView, message: messageView }) },
 })
@@ -601,6 +630,8 @@ const pinView = output({
   message: output({
     /** Null: a floor worker the site's gate keeps back (tw-s S.2, as the note's card), or no name. */
     authorName: z.string().nullable(),
+    /** owr-s1-1 (THE face rule), portal only: a factory writer not given to the customer — no name ("The factory"). */
+    authorHidden: z.boolean().optional(),
     /** tw-s S.2, office only: who wrote it (a WORKER with no name: "A person on the floor"). */
     authorKind: z.enum(AUTHOR_KINDS).optional(),
     /** One line of its words (empty when it carries files only). */

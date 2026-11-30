@@ -116,7 +116,7 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'edit', label: 'Open a piece (Enter, or a card on a phone)', model: files(ready(demoPieces(), { dialog: { kind: 'piece', pieceId: PIECES[7]!.id } })) },
     { id: 'sizes', label: 'Sizes of a piece', model: files(ready(demoPieces(), { dialog: { kind: 'sizes', pieceId: PIECES[7]!.id } })), note: 'Every size (follows the range) or only the sizes ticked.' },
     { id: 'remove', label: 'Remove two pieces', model: files(ready(demoPieces(), { dialog: { kind: 'remove', ids: [PIECES[8]!.id, PIECES[9]!.id] } })) },
-    { id: 'released', label: 'Released revision 2 (frozen)', model: files(ready(demoPieces({ revision: REVISIONS[1] })), released), note: 'Cells drawn as text; the band says "Rev 2 is released and frozen · Go to Rev 3 (draft)".' },
+    { id: 'released', label: 'Released revision 2 (frozen)', model: files(ready(demoPieces({ revision: REVISIONS[1] })), released), note: 'owr-s4-8: the face is the design’s (answer line + Pattern pieces chips); in its closed More the lock line says "Revision 2 is released: its pattern pieces are frozen" with Go to the draft, and the cells are drawn as text.' },
     {
       id: 'no-permission',
       label: 'No edit right (viewer)',

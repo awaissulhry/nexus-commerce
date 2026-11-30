@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { BOOK_AGREEMENT, BOOK_WORDS } from '@nexus/factory-domain/brand-book/rules'
+import { agreementAcceptable, BOOK_AGREEMENT, BOOK_WORDS } from '@nexus/factory-domain/brand-book/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { loadFactoryEnv } from '../../env'
 import { commandOn } from '../../platform/portal/tasks/clock'
 import { assertManages, bookReader, refusal, type BookReader } from './access'
 import { namesOfPeople } from './views'
@@ -17,11 +18,27 @@ import { namesOfPeople } from './views'
  *   GET  /portal/brand-book/agreement    the text in force (version, key), whether the brand accepted it, who and when
  *   POST /portal/brand-book/agreement    accept the text in force {textVersion} (another version: 409 refusal/TEXT_CHANGED); 201
  *
- * Shapes: plan/S3-book-contract.md § 1. `mayAccept` = the person keeps the book (portal.brandCustomers.manage); the placeholder text may
- * be accepted (so the area can be walked on a test server) — before production the Owner's text replaces it (a new version).
+ * Shapes: plan/S3-book-contract.md § 1. `mayAccept` = the person keeps the book (portal.brandCustomers.manage) AND the text may be
+ * accepted here: owr-s3-1b (lead 68, shared-asks 03:13) — the PLACEHOLDER only where FACTORY_ENV is local (the test server, the look
+ * copy; and the automated test runs), anywhere else refused (409 refusal/TEXT_NOT_READY) until the Owner's real text replaces it.
+ * `ready` says whether acceptance is possible here at all (the web words "the text is not ready yet").
  *
  * These two routes are the only ones of the book the gate does not close.
  */
+
+/** This server's FACTORY_ENV (the process's, else the env file's); null when it cannot be read (then the placeholder is refused). */
+function environmentNow(): string | null {
+  const set = process.env.FACTORY_ENV
+  if (set) return set
+  try {
+    return loadFactoryEnv().FACTORY_ENV
+  } catch {
+    return null
+  }
+}
+
+/** Whether the agreement in force may be accepted on this server (the real text: always; the placeholder: a local server only). */
+const acceptableHere = (): boolean => agreementAcceptable(BOOK_AGREEMENT, environmentNow())
 
 async function agreementView(reader: BookReader) {
   return reader.scoped(async (client) => {
@@ -34,7 +51,9 @@ async function agreementView(reader: BookReader) {
       accepted: row !== null,
       acceptedAt: row ? toUtcIso(row.acceptedAt) : null,
       acceptedByName: row ? (names.get(row.acceptedById) ?? null) : null,
-      mayAccept: reader.mayManage,
+      /** owr-s3-1b: the text may be accepted on this server (false: the placeholder outside a local server). */
+      ready: acceptableHere(),
+      mayAccept: reader.mayManage && acceptableHere(),
     }
   })
 }
@@ -49,6 +68,8 @@ export async function acceptAgreement(app: FastifyInstance, request: FastifyRequ
   const reader = bookReader(app, request)
   assertManages(reader)
   if (body.textVersion !== BOOK_AGREEMENT.textVersion) throw refusal(reader, 'TEXT_CHANGED', BOOK_WORDS.agreementVersion, 409)
+  // owr-s3-1b: the placeholder is never accepted outside a local server (staging, production): the Owner's real text first.
+  if (!acceptableHere()) throw refusal(reader, 'TEXT_NOT_READY', BOOK_WORDS.agreementNotReady, 409)
   const now = await agreementView(reader)
   if (now.accepted) return now
   await commandOn(app, request, { name: 'brandBook.agreement.accept', idempotencyKey, input: body }, async ({ tx, now: at, audit }) => {

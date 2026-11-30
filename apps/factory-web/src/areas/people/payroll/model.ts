@@ -5,6 +5,7 @@ import { PAY_BY_LINK_REFUSAL, PAYROLL_EXPORT, payByLinkProblem } from '@nexus/fa
 import { LINK_PASSWORD, linkPasswordProblem } from '@nexus/factory-domain/links/password'
 import { PAYROLL_LINK_TERMS, PAYROLL_REFUSALS } from '@nexus/factory-domain/people/payroll/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { formatLegalMoney } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { fieldOf, type Words } from '../_shared/model'
 import type { ChangeRow, Check, CheckCode, CheckPlace, CodeKind, CodeRow, ColumnKey, DefinitionBody, ExportFile, ExportRecord, ExportRow, Layout, LayoutColumn, PayrollFormat, PayrollMonth, PayrollValues, PersonRow, SendBody, ValueCell } from './api'
@@ -427,8 +428,9 @@ export function previewRows(values: PayrollValues, onlyChanged: boolean): Previe
   return onlyChanged ? all.filter((row) => row.changed > 0) : all
 }
 
+/** owr-b-10: payroll is a legal document — its amounts keep their cents (formatLegalMoney). */
 export const moneyText = (minor: number, currency: string | null, locale: Locale): string =>
-  new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', currency ? { style: 'currency', currency } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minor / 100)
+  currency ? formatLegalMoney(minor / 100, currency, locale) : new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minor / 100)
 
 /** "168,50": hours and pieces in the page's language. */
 export const quantityText = (quantity: string, locale: Locale): string => new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(quantity))

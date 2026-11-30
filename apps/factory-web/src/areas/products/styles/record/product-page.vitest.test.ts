@@ -228,5 +228,9 @@ describe('walk fix wf1 — the Compliance tab without its right says why, it nev
     const loading = textOf(renderView(StyleDesign, recordModel('sales', { tab: 'compliance', compliance: { status: 'loading' } }), 'en'))
     expect(loading).toContain('Reading compliance')
     expect(loading).not.toContain('Your role does not read the certificates yet.')
+    // owr-s4-8 (G4, the pin moved to the design's face): the face (answer line, Protection class, Label) draws at once from the product;
+    // only today's parts in the closed "More" wait for the tab's read.
+    expect(loading).toContain('CE class A. The label goes on each piece.')
+    expect(loading).toContain('Protection class')
   })
 })

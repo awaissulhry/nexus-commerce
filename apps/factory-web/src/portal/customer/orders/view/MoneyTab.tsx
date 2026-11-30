@@ -5,6 +5,7 @@ import { Banknote, BarChart3, Check, Clock, FileText, Hourglass, List, Send } fr
 import { Banner, Field, KeyValue, MetricStrip, SummaryTable, type KeyValueItem, type Metric } from '@nexus/ui/components'
 import { Button, Input, Pill } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../lib/i18n/ds-parts'
+import { formatLegalMoney } from '../../../../lib/i18n/format'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { OrderRecord } from '../api'
 import { shownLinesOf } from '../model'
@@ -70,6 +71,8 @@ function MoneyBody({ model, record, read, actions }: { model: OrderRecordViewMod
   const words = useOrderWords()
   const page = usePageWords()
   const money = (minor: number) => words.money(minor, read.currency)
+  // owr-b-10: a payment notice and an invoice are legal amounts — they keep their cents (formatLegalMoney); the rest as the design.
+  const legal = (minor: number) => (read.currency ? formatLegalMoney(minor / 100, read.currency, words.locale) : money(minor))
   const day = (iso: string | null) => (iso ? words.day(iso.slice(0, 10)) : '—')
   const stand = moneyStandOf(read, record.order.status)
   const stepLabel = (step: PlanStep) => {
@@ -83,14 +86,14 @@ function MoneyBody({ model, record, read, actions }: { model: OrderRecordViewMod
         <MoneyHead read={read} stand={stand} money={money} day={day} />
       </AnswerLine>
       <Totals read={read} record={record} stand={stand} money={money} />
-      <Payments model={model} read={read} stand={stand} money={money} day={day} stepLabel={stepLabel} actions={actions} />
+      <Payments model={model} read={read} stand={stand} money={money} legal={legal} day={day} stepLabel={stepLabel} actions={actions} />
       {check ? (
         <Flow>
-          <Invoices read={read} money={money} day={day} wide={false} />
+          <Invoices read={read} money={legal} day={day} wide={false} />
           <PriceCheckSection model={check} actions={actions?.priceCheck} />
         </Flow>
       ) : (
-        <Invoices read={read} money={money} day={day} wide />
+        <Invoices read={read} money={legal} day={day} wide />
       )}
       {check?.dialog && check.check ? <PriceCheckDialog model={check.dialog} check={check.check} actions={actions?.priceCheck?.dialog} /> : null}
       {model.noticeWindow ? <NoticeWindow window={model.noticeWindow} money={money} stepLabel={stepLabel} actions={actions} /> : null}
@@ -210,7 +213,7 @@ function addsUpItems(read: MoneyRead, money: (minor: number) => string, page: (k
 }
 
 /** Payments: ONE plan, a row per step (the step that is due carries "I paid: tell the factory…"), then what you told the factory. */
-function Payments({ model, read, stand, money, day, stepLabel, actions }: { model: OrderRecordViewModel; read: MoneyRead; stand: MoneyStand; money: (minor: number) => string; day: (iso: string | null) => string; stepLabel: (step: PlanStep) => string; actions?: OrderRecordActions }) {
+function Payments({ model, read, stand, money, legal, day, stepLabel, actions }: { model: OrderRecordViewModel; read: MoneyRead; stand: MoneyStand; money: (minor: number) => string; legal: (minor: number) => string; day: (iso: string | null) => string; stepLabel: (step: PlanStep) => string; actions?: OrderRecordActions }) {
   const words = useOrderWords()
   const page = usePageWords()
   const due = dueStepOf(read.plan)
@@ -263,7 +266,7 @@ function Payments({ model, read, stand, money, day, stepLabel, actions }: { mode
         <RowGroup title={page('money.noticesTitle')} count={read.notices.length}>
           {read.notices.map((notice) => (
             <Row key={notice.id} icon={<Send aria-hidden />} end={<Pill tone={NOTICE_TONE[notice.state]}>{page(`money.noticeState.${notice.state}`)}</Pill>}>
-              {rich(page('money.notice', { amount: money(notice.amount), date: day(notice.paidOn) }))}
+              {rich(page('money.notice', { amount: legal(notice.amount), date: day(notice.paidOn) }))}
               {notice.state !== 'DISMISSED' ? <small>{page(`money.noticeLine.${notice.state}`)}</small> : null}
             </Row>
           ))}
@@ -273,7 +276,7 @@ function Payments({ model, read, stand, money, day, stepLabel, actions }: { mode
   )
 }
 
-/** Invoices & credit notes: the customer's own documents (Document · Date · State · Payment · Amount); none: one line. */
+/** Invoices & credit notes: the customer's own documents (Document · Date · State · Payment · Amount); none: one line. `money` is the LEGAL formatter here (owr-b-10: an invoice keeps its cents). */
 function Invoices({ read, money, day, wide }: { read: MoneyRead; money: (minor: number) => string; day: (iso: string | null) => string; wide: boolean }) {
   const page = usePageWords()
   const count = read.invoices.length
@@ -325,6 +328,8 @@ function NoticeWindow({ window, money, stepLabel, actions }: { window: NoticeWin
     <WindowShell
       open
       onClose={() => actions?.onNoticeClose?.()}
+      icon={Send}
+      tone="blue"
       title={page('money.window')}
       subtitle={window.step ? `${stepLabel(window.step)} · ${page('money.stepOpen', { amount: money(stepOpen(window.step)) })}` : undefined}
       act={{ words: page('money.send'), onAct: () => actions?.onNoticeSend?.(), busy: window.busy, held: null }}
