@@ -66,7 +66,7 @@ function shell(locale: Locale, band: PortalBand, over: Partial<PortalShellViewMo
 function band(locale: Locale, inviteHeld: string | null = null): PortalBand {
   const t = words(locale)
   // owr-s1-7: the design's "Invite a person" with its plus (portal.js:162).
-  return { title: t('people.title'), actions: [{ id: 'invite', label: t('people.invite'), variant: 'primary', icon: createElement(Plus, { size: 16, 'aria-hidden': true }), heldReason: inviteHeld }] }
+  return { title: t('people.title'), actions: [{ id: 'invite', label: t('people.invite'), variant: 'primary', icon: createElement(Plus, { size: 16, 'aria-hidden': true }), heldReason: inviteHeld, size: 'lg', phone: 'band' }] }
 }
 
 const ROLE_KEYS = ['customer-buyer', 'customer-finance', 'customer-quality', 'customer-designer', 'customer-viewer', 'customer-admin'] as const

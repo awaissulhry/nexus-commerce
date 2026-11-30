@@ -16,7 +16,7 @@ import type { RecordThreadBase } from './use-record-thread'
 /**
  * owr-s1-5 step 5.4 (S1-contract § 3; D1 a) — the office's delete of a message: the bin / "Delete…" opens "Delete this message?" (only the
  * owner: `threads.erased.read`, any message, for me or for everyone) → `POST /chat/messages/:id/delete` → the thread reads again and says
- * "Deleted for everyone." / "Deleted for you." (and "The e-mail was sent already." when a mail went); the owner's "What it said" opens the
+ * "Deleted for everyone." / "Deleted for you." (and "The email was sent already." when a mail went); the owner's "What it said" opens the
  * old text. Returns the actions for the thread and the windows to draw beside it.
  */
 export function useMessageDelete(api: ApiClient, base: Pick<RecordThreadBase, 'server' | 'held' | 'notify' | 'loadThread'>, me: string): { onDelete: (messageId: string) => void; onWhatItSaid: (messageId: string) => void; dialog: ReactNode } {

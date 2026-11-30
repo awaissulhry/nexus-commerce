@@ -6,11 +6,13 @@ import { demoHead } from './fixtures'
 import { PanelPlaceContext, PickRowsContext, withPickRows, type PanelPlace, type PickRows } from './panel-place'
 import { RecordThreadHead } from './view/RecordThreadHead'
 import { PartnerHead } from '../partner/view/PartnerHead'
+import { FeedEmpty } from '../feed/view/FeedShell'
+import { QuoteBlock } from '../card/view/QuoteBlock'
 
 /**
  * owr-s1-4 step 4.2 (design § 5d; prototype chat.js chatConversation :121-124, headBtn :118) — a thread in the chat panel: its head joins
  * the panel's head as ONE row (back · picture + title + sub · Search · Files · ⓘ · ⋮ · Open the order · close), no Width rows, the pick
- * as a "Chat of" group at the top of the ⋮, closed / done / offline / a View in the sub line; the partner head the same row with its ⓘ.
+ * as a "Chat of" group at the top of the ⋮, closed / done / offline / a View in the sub line; the partner head the same row (owr-s1-11: no ⓘ).
  * Outside the panel every head is today's (head.vitest, partner.vitest).
  */
 const place = (over: Partial<PanelPlace> = {}): PanelPlace => ({
@@ -80,17 +82,69 @@ describe('the office head in the panel: ONE row', () => {
 })
 
 describe('the partner head in the panel', () => {
-  it('back · picture + title + sub · ⓘ · Open the order · close; no "Messages" title row', () => {
-    const html = inPanel(createElement(PartnerHead, { title: 'Messages', label: 'Messages of your order', help: [], quotes: true }), place({ door: 'portal', title: 'Your order 14 · Race suits 2027', sub: 'Confirmed' }))
+  // owr-s1-11 (look r5 r6 r11 cv-C4 a; prototype chat.js:119-123): the design's chat head is ‹ · picture + title · search · [bag] · × —
+  // no ⓘ ("How it works"): it cut the title and the sub.
+  it('back · picture + title + sub · Open the order · close; no ⓘ, no "Messages" title row', () => {
+    const html = inPanel(createElement(PartnerHead, { title: 'Messages', label: 'Messages of your order', help: ['You can also answer our emails.'], quotes: true }), place({ door: 'portal', title: 'Your order 14 · Race suits 2027', sub: 'Confirmed' }))
     expect(html).toContain('class="fw-cp-head is-chat"')
     expect(textOf(html)).toContain('Your order 14 · Race suits 2027')
     expect(textOf(html)).not.toContain('Messages')
-    expect(html).toContain('fw-rth-keys')
+    expect(html).not.toContain('fw-rth-keys')
+    expect(html).not.toContain('How it works')
     expect(html).toContain('aria-label="Back to the chats"')
   })
   it('the portal says "voi" in Italian', () => {
     const html = render(createElement(PanelPlaceContext.Provider, { value: place({ door: 'portal' }) }, createElement(PartnerHead, { title: 'Messaggi', label: 'Messaggi', help: [], quotes: true })), 'it')
     expect(html).toContain('aria-label="Tornate alle chat"')
     expect(html).toContain('aria-label="Chiudete la chat"')
+  })
+})
+
+// owr-s1-11 (look r5 r11 cv-C2; prototype chat.js:66 `chatFeed`): an empty chat in the panel is ONE centred pill (the day line's look)
+// "No message yet. Write the first one." — office "tu", portal "voi" in Italian; outside the panel the empty state stays as it was.
+describe('the empty chat in the panel', () => {
+  const at = (door: PanelPlace['door'], locale: 'en' | 'it' = 'en') => render(createElement(PanelPlaceContext.Provider, { value: place({ door }) }, createElement(FeedEmpty)), locale)
+  it('a centred pill with the design’s words, both doors', () => {
+    const html = at('portal')
+    expect(html).toContain('class="fw-rt-pillrow is-day is-empty"')
+    expect(html).toContain('<span class="fw-rt-pill is-day">No message yet. Write the first one.</span>')
+    expect(textOf(at('office'))).toBe('No message yet. Write the first one.')
+    expect(textOf(at('office', 'it'))).toBe('Ancora nessun messaggio. Scrivi il primo.')
+    expect(textOf(at('portal', 'it'))).toBe('Ancora nessun messaggio. Scrivete il primo.')
+  })
+  it('outside the panel: the empty state as it was', () => {
+    const html = render(createElement(FeedEmpty))
+    expect(html).not.toContain('is-empty')
+    expect(textOf(html)).toContain('No messages yet')
+  })
+})
+
+// owr-s1-11 (look r7; prototype chat.js:55 `.wq` with `<span class="ell">`): a reply's quote in the panel is ONE line cut with "…".
+describe('the quote of a reply in the panel', () => {
+  const link = { id: 'm1', author: 'Bianca Brand', excerpt: 'Can you send us two kangaroo samples for next season? We need them before the fair.', at: '2026-11-30T08:00:00.000Z', authorKind: 'PARTY' as const }
+  it('one line in the panel; 1 to 3 lines elsewhere, as it was', () => {
+    expect(inPanel(createElement(QuoteBlock, { link }), place({ door: 'portal' }))).toContain('class="fw-rt-quote-text is-ell"')
+    expect(render(createElement(QuoteBlock, { link }))).not.toContain('is-ell')
+    expect(readFileSync(new URL('../card/card.css', import.meta.url), 'utf8')).toMatch(/\.fw-rt-quote-text\.is-ell \{\s*display: block;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;\s*\}/)
+  })
+})
+
+// owr-s1-11 (look r6 r7 r29 cv-C3; prototype v2.css:522-523 `.wb.me .wbx{background:var(--nds-primary-soft)}`, :688-689 `.wfile`, `.fic`):
+// in the panel the reader's own bubble is the door's primary-soft (portal teal-soft: light / dark green), an office or floor note keeps its
+// colour; a file is a tinted card with the SOLID tag of its kind. Outside the panel both stay as they were.
+describe('the bubble’s colours and the file card in the panel (card.css)', () => {
+  const css = readFileSync(new URL('../card/card.css', import.meta.url), 'utf8')
+  it('own bubble: primary-soft in the panel only, never over a note', () => {
+    expect(css).toMatch(/\.fw-cp \.fw-rt-msg\.is-mine:not\(\.is-note\):not\(\.is-floor\) \.fw-rt-bub \{\s*--fw-rt-bub-bg: var\(--nds-primary-soft\);\s*\}/)
+    expect(css).toMatch(/\.fw-rt-msg\.is-mine \.fw-rt-bub \{\s*--fw-rt-bub-bg: var\(--nds-pill-success-bg\);\s*\}/)
+  })
+  it('a file: the tinted card and the solid tag (38 × 44, white letters: PDF red, Excel green, a picture blue)', () => {
+    expect(css).toMatch(/\.fw-cp \.fw-rt-file \{\s*position: relative;\s*isolation: isolate;\s*gap: 10px;\s*inline-size: auto;\s*min-inline-size: 200px;\s*margin: 2px 0;\s*padding: 8px 10px;\s*border-radius: 9px;\s*background: transparent;\s*\}/)
+    expect(css).toMatch(/\.fw-cp \.fw-rt-file::before \{[^}]*background: var\(--nds-text\);\s*opacity: 0\.05;/)
+    expect(css).toMatch(/\.dark \.fw-cp \.fw-rt-file::before \{\s*opacity: 0\.07;\s*\}/)
+    expect(css).toMatch(/\.fw-cp \.fw-rt-ftag \{\s*inline-size: 38px;\s*min-inline-size: 38px;\s*block-size: 44px;/)
+    expect(css).toMatch(/\.fw-cp \.fw-rt-ftag\.is-danger \{\s*background: var\(--nds-signal-red\);\s*color: var\(--nds-white\);\s*\}/)
+    expect(css).toMatch(/\.fw-cp \.fw-rt-ftag\.is-success \{\s*background: var\(--nds-green-700\);\s*color: var\(--nds-white\);\s*\}/)
+    expect(css).toMatch(/\.fw-cp \.fw-rt-ftag\.is-info \{\s*background: var\(--nds-blue-600\);\s*color: var\(--nds-white\);\s*\}/)
   })
 })

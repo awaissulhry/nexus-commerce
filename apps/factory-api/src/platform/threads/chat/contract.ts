@@ -165,7 +165,7 @@ export const deleteMessageContract = defineContract({
     200: output({
       messageId: id(),
       for: z.enum(DELETE_FOR),
-      /** An OUTBOUND e-mail went out before (words: "The e-mail was sent already."); it is deleted here anyway. */
+      /** An OUTBOUND e-mail went out before (words: "The email was sent already."); it is deleted here anyway. */
       mailed: z.boolean(),
       words: output({ en: z.string(), it: z.string() }).nullable(),
     }),

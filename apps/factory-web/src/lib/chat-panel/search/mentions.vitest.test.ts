@@ -5,8 +5,8 @@ import { portalRefusal } from '../../../areas/_shared/record-thread/state'
 import { mentionRefusalKey } from '../../../portal/shell/thread-model'
 import { ApiError } from '../../api/errors'
 import { CATALOGUE } from '../../i18n/messages'
-import { MAX_MENTIONS, withoutMention, type MentionPerson } from '../../record-thread/helpers/model'
-import { chatMentionsFor, chatMentionsIn, MentionInput } from '../../record-thread/helpers/view/MentionInput'
+import { insertMention, MAX_MENTIONS, withoutMention, type MentionPerson } from '../../record-thread/helpers/model'
+import { chatMentionsFor, chatMentionsIn, MentionInput, MentionListSlotContext } from '../../record-thread/helpers/view/MentionInput'
 import { render, textOf } from '../../record-thread/parts/testing'
 import { scanText } from '../../testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../testing/two-brands'
@@ -132,10 +132,47 @@ describe('the box (rt/ MentionInput, mode `chat`): the same list for "@" typed a
   it('the keys stay the box’s: ↑ ↓ move, Enter / Tab pick, Esc closes the list only; the button opens or closes it (source pins)', () => {
     const input = source('../../record-thread/helpers/view/MentionInput.tsx')
     expect(input).toContain("if (suggestions.length > 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp'))")
-    expect(input).toContain("if (event.key === 'Escape' && at)")
+    // owr-s1-11 (look r27): Esc also closes the list the @ button opened (it types no "@").
+    expect(input).toContain("if (event.key === 'Escape' && (at || byButton))")
     expect(input).toContain('closeMention: () => {')
     expect(input).toContain('mentionSuggestions(at.query, candidates, chosen, inChat ? Number.POSITIVE_INFINITY : SUGGESTIONS_MAX)')
     expect(input).toContain('(!inChat || chosen.length < MAX_MENTIONS)')
+  })
+})
+
+// owr-s1-11 (look r27; prototype app.js:107-108 `chatAt` / `chatAtPick`, chat.js:133-139 `.cd-at` in `.cd-comp`): the @ button opens the
+// list and types nothing (the box keeps "Write a message", the mic stays); a pick writes "@Whole Name " at the caret; the list is a card
+// in the composer's own place above its bar and row, the composer's whole width.
+describe('the @ button and the list’s place (owr-s1-11)', () => {
+  it('a pick writes "@Whole Name " where the button opened the list, a space before it when the word before has none', () => {
+    expect(insertMention('', 0, { name: 'Sam Sales' })).toEqual({ text: '@Sam Sales ', caret: 11 })
+    expect(insertMention('Hello', 5, { name: 'Sam Sales' })).toEqual({ text: 'Hello @Sam Sales ', caret: 17 })
+    expect(insertMention('Hello  there', 6, { name: 'Sam Sales' })).toEqual({ text: 'Hello @Sam Sales there', caret: 17 })
+  })
+  it('the chat’s startMention opens the list at the caret and types no "@"; typing closes it; Esc closes it (source pins)', () => {
+    const input = source('../../record-thread/helpers/view/MentionInput.tsx')
+    const start = input.slice(input.indexOf('startMention: () => {'), input.indexOf('closeMention: () => {'))
+    expect(start).toContain('if (inChat) {')
+    expect(start.slice(start.indexOf('if (inChat) {'), start.indexOf('return\n'))).not.toContain('onChange(')
+    expect(input).toContain('useEffect(() => setOpened(null), [value])')
+    expect(input).toContain("mentionSuggestions('', candidates, chosen, Number.POSITIVE_INFINITY)")
+    expect(input).toContain('return slot ? createPortal(list, slot) : list')
+  })
+  it('drawn in the composer’s slot: the same list (no slot element in a static render: over the box, as before)', () => {
+    const value = chatMentionsOf({ door: 'portal', chat: ORDER, answer: READ, locale: 'en' })
+    const html = render(createElement(MentionListSlotContext.Provider, { value: null }, createElement(MentionInput, { value: '@', onChange: () => undefined, people: [], mode: 'chat', chat: value, label: 'Your message' })))
+    expect(html).toContain('class="fw-rtm-list is-chat"')
+    const row = source('../../record-thread/composer/view/ComposerRow.tsx')
+    expect(row.indexOf('<div ref={setAtSlot} className="fw-rt-cx-atslot" />')).toBeLessThan(row.indexOf('{bar}'))
+    const css = source('../../record-thread/helpers/helpers.css')
+    expect(css).toContain('.fw-rt-cx-atslot > .fw-rtm-list.is-chat { position: static; display: grid; gap: 2px; max-height: 220px; padding: 6px; border-radius: 12px;')
+    expect(css).toContain('.fw-rtm-option.is-chat:hover, .fw-rtm-option.is-chat.is-active { background: var(--nds-surface-hover); outline: none; }')
+    expect(source('../../record-thread/composer/composer.css')).toMatch(/\.fw-rt-cx-atslot:empty \{\s*display: none;\s*\}/)
+  })
+  it('one line per person: the name, then what the person does (search.css)', () => {
+    const css = source('./search.css')
+    expect(css).toContain('.fw-cps-atwho { display: flex; align-items: baseline; gap: 9px;')
+    expect(css).toContain('.fw-cps-atname { flex: none; white-space: nowrap; font-weight: var(--nds-font-weight-semibold);')
   })
 })
 
