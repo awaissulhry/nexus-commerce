@@ -175,3 +175,11 @@ describe('owr-s2-24 step 4 — the design’s 1180 (`.modal.wide.mkmodal`)', () 
     expect(source('../../../lib/window-shell/window-width.css')).toContain(".nds-modal[role='dialog'].fw-win-w1180:not(.full, .detail, .xxl)")
   })
 })
+
+describe('owr-s2-24 step 7 — the claim link window (W-14f) in the claim window’s 520 frame, whose head it wears (owr-s2-14)', () => {
+  it('both of its faces (before and after Send) are 520: the window keeps its width as it sends', () => {
+    const text = source('../returns/claim-link/view/ClaimLinkDialog.tsx')
+    expect(text.split('<Modal').length - 1).toBe(2)
+    expect(text.match(/\bwidth=\{520\b/g)).toHaveLength(2)
+  })
+})
