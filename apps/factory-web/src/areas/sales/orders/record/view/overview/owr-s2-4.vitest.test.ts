@@ -7,6 +7,7 @@ import { personChipsOf } from '../../overview/people'
 import { deliveryWayOf, orderPiecesOf } from '../../overview/facts'
 import { cardChangedOf, sizesLineOf } from '../../lines-table'
 import { EMPTY_DRAFT } from '../../lines-draft'
+import { mockPagesOf, pageSizeWordsOf } from '../../overview/mockup'
 
 /**
  * owr-s2-4 (the office order page; LF2 look/S2 rows S2-11 … S2-18, re-shoot M-2, M-3, M-46, M-48, M-86) — the prototype's face of the
@@ -96,5 +97,41 @@ describe('owr-s2-4 step 3 (O10): ONE Sizes cell per line (prototype rec.js lines
     expect(table).toContain("if (column.key === 'sizes') return <SizesCell key=\"sizes\" row={row} card={card} ctx={ctx} mtm={mtm} onOpen={onPerSize} />")
     expect(table).toContain('onPerSize={() => setPerSize(row.key)}')
     for (const key of ['owr.lines.sizes', 'owr.lines.sizesOpen']) has(key)
+  })
+})
+
+describe('owr-s2-4 step 1 (O7): the mockup viewer (prototype ui.js mockViewer)', () => {
+  const pages = [
+    { salesOrderLineId: 'l2', label: 'Line 2 · Race suit', fileId: 'f2', contentType: 'application/pdf' },
+    { salesOrderLineId: 'l1', label: 'Line 1 · Jacket', fileId: 'f1', contentType: 'image/png' },
+  ]
+  const lines = [
+    { id: 'l1', artwork: [{ fileId: 'f1', name: 'Jacket-mockup-1.png' }] },
+    { id: 'l2', artwork: [] },
+  ]
+  it('one page a line, in the order\'s line order; the file name from the line\'s artwork, else the line\'s label (never made up)', () => {
+    expect(mockPagesOf({ pages }, lines)).toEqual([
+      { salesOrderLineId: 'l1', label: 'Line 1 · Jacket', fileId: 'f1', contentType: 'image/png', name: 'Jacket-mockup-1.png' },
+      { salesOrderLineId: 'l2', label: 'Line 2 · Race suit', fileId: 'f2', contentType: 'application/pdf', name: 'Line 2 · Race suit' },
+    ])
+    expect(mockPagesOf({ pages: [] }, lines)).toEqual([])
+  })
+  it('the page\'s size in words: A4 (upright or across, ±3 mm, and while it draws), else its millimetres', () => {
+    const f = ((key: string, params?: Record<string, unknown>) => (key === 'owr.mock.a4' ? 'A4' : `${String(params?.w)} × ${String(params?.h)} mm`)) as never
+    expect(pageSizeWordsOf(null, f)).toBe('A4')
+    expect(pageSizeWordsOf({ widthMm: 297, heightMm: 210 }, f)).toBe('A4')
+    expect(pageSizeWordsOf({ widthMm: 211.5, heightMm: 296 }, f)).toBe('A4')
+    expect(pageSizeWordsOf({ widthMm: 200, heightMm: 280 }, f)).toBe('200 × 280 mm')
+  })
+  it('the viewer reads S3\'s print read; a reader without it (403 / 404) or no design page keeps the order\'s ONE picture', () => {
+    const viewer = read('./MockupPages.tsx')
+    expect(viewer).toContain('readPlacements(api, props.orderId)')
+    expect(viewer).toContain("if (pages.length === 0 || answer === null || answer === 'none') return <MockupViewer ")
+    expect(viewer).toContain("{pages.length > 1 ? <Pill tone=\"neutral\">{f('owr.mock.of', { i: index + 1, n: pages.length })}</Pill> : null}")
+    expect(viewer).toContain("{code.by ? f('owr.mock.placedBy', { name: code.by }) : f('owr.mock.usual')}")
+    expect(viewer).toContain('atPiece={page.salesOrderLineId}')
+    expect(read('./WhereCard.tsx')).toContain('mockup={/* owr-s2-4 step 1 (O7)')
+    expect(read('./FlowParts.tsx')).toContain('{mockup ?? <MockupViewer orderId={orderId} number={number} read={read} source={source} />}')
+    for (const key of ['owr.mock.openBig', 'owr.mock.openBigShort', 'owr.mock.page', 'owr.mock.a4', 'owr.mock.mm', 'owr.mock.of', 'owr.mock.code', 'owr.mock.placedBy', 'owr.mock.usual', 'owr.mock.place', 'owr.mock.strip', 'owr.mock.thumb', 'owr.mock.close', 'owr.mock.drawing', 'owr.mock.failed', 'owr.mock.region.TOP_RIGHT', 'owr.mock.region.BOTTOM_LEFT']) has(key)
   })
 })

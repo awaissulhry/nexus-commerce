@@ -280,6 +280,34 @@
     "lines": {
       "sizes": "Sizes",
       "sizesOpen": "Change the sizes of {line}"
+    },
+    "mock": {
+      "openBig": "Open the mockup big",
+      "openBigShort": "Open big",
+      "page": "{size} page · front and back on one page",
+      "a4": "A4",
+      "mm": "{w} × {h} mm",
+      "of": "{i} of {n}",
+      "code": "Scan code on the print: {place}",
+      "placedBy": "Placed by {name}",
+      "usual": "The usual place. It is on every printed page.",
+      "place": "Place the scan code…",
+      "strip": "The mockups of the lines",
+      "thumb": "Mockup of piece {i}",
+      "close": "Close",
+      "drawing": "The page is drawn…",
+      "failed": "This page could not be drawn.",
+      "region": {
+        "TOP_LEFT": "top left",
+        "TOP_MIDDLE": "top middle",
+        "TOP_RIGHT": "top right",
+        "MIDDLE_LEFT": "middle left",
+        "MIDDLE": "the middle",
+        "MIDDLE_RIGHT": "middle right",
+        "BOTTOM_LEFT": "bottom left",
+        "BOTTOM_MIDDLE": "bottom middle",
+        "BOTTOM_RIGHT": "bottom right"
+      }
     }
   }
 }

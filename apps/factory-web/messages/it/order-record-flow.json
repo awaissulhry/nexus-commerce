@@ -280,6 +280,34 @@
     "lines": {
       "sizes": "Taglie",
       "sizesOpen": "Cambia le taglie di {line}"
+    },
+    "mock": {
+      "openBig": "Apri il mockup in grande",
+      "openBigShort": "Apri in grande",
+      "page": "Pagina {size} · fronte e retro su una pagina",
+      "a4": "A4",
+      "mm": "{w} × {h} mm",
+      "of": "{i} di {n}",
+      "code": "Codice sulla stampa: {place}",
+      "placedBy": "Messo da {name}",
+      "usual": "Il posto solito. È su ogni pagina stampata.",
+      "place": "Posiziona il codice…",
+      "strip": "I mockup delle righe",
+      "thumb": "Mockup del pezzo {i}",
+      "close": "Chiudi",
+      "drawing": "La pagina si sta disegnando…",
+      "failed": "Questa pagina non si può disegnare.",
+      "region": {
+        "TOP_LEFT": "in alto a sinistra",
+        "TOP_MIDDLE": "in alto al centro",
+        "TOP_RIGHT": "in alto a destra",
+        "MIDDLE_LEFT": "al centro a sinistra",
+        "MIDDLE": "al centro",
+        "MIDDLE_RIGHT": "al centro a destra",
+        "BOTTOM_LEFT": "in basso a sinistra",
+        "BOTTOM_MIDDLE": "in basso al centro",
+        "BOTTOM_RIGHT": "in basso a destra"
+      }
     }
   }
 }

@@ -183,3 +183,20 @@
 /* owr-s2-4 step 2 (O9; prototype rec.js "Order facts"): the customer's code beside its name, and ONE "More facts" fold under the six. */
 .fw-flow-code { font-family: var(--nds-font-mono); }
 .fw-flow-morefacts { margin-top: var(--nds-space-12); }
+
+/* owr-s2-4 step 1 (O7; prototype ui.js mockViewer .mkv): the line's design page fitted (Open big), its file line, the scan code line and
+   the page thumbs. The page tile is S3's (PageThumb: print.css). Tokens only; light and dark come from them. */
+.fw-mkv { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
+.fw-mkv-stage { position: relative; display: block; width: 100%; padding: var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface-sunken); cursor: zoom-in; font: inherit; color: inherit; }
+.fw-mkv-stage:focus-visible { outline: none; box-shadow: var(--nds-focus-ring); }
+.fw-mkv-zoom { position: absolute; right: var(--nds-space-10); bottom: var(--nds-space-10); display: inline-flex; align-items: center; gap: var(--nds-space-4); padding: var(--nds-space-2) var(--nds-space-8); border-radius: var(--nds-radius-pill); background: var(--nds-surface); border: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-xs); }
+.fw-mkv-cap { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.fw-mkv-tag { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); color: var(--nds-text-muted); }
+.fw-mkv-fn { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; line-height: 1.25; }
+.fw-mkv-fn small { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+.fw-mkv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-mkv-strip { display: flex; gap: var(--nds-space-6); overflow-x: auto; padding-bottom: var(--nds-space-2); }
+.fw-mkv-th { flex: none; width: 62px; padding: var(--nds-space-2); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-sm); background: var(--nds-surface); cursor: pointer; }
+.fw-mkv-th[aria-pressed='true'] { border-color: var(--nds-border-strong); box-shadow: var(--nds-focus-ring); }
+.fw-mkv-th:focus-visible { outline: none; box-shadow: var(--nds-focus-ring); }
+.nds-modal.lg.fw-mkv-big { width: min(760px, calc(100vw - 2 * var(--nds-space-24))); }
