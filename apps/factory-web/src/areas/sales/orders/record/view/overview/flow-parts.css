@@ -71,26 +71,6 @@
   color: var(--nds-text-strong);
 }
 
-/* "On the floor" in Order facts: label | value | door; the door goes under the words in a narrow card. */
-.fw-flow-floor {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6) var(--nds-space-10);
-  padding-top: var(--nds-space-8);
-  border-top: 1px solid var(--nds-border-subtle);
-  min-width: 0;
-}
-.fw-flow-floor-label {
-  color: var(--nds-text-2);
-  min-width: 120px;
-}
-.fw-flow-floor-value {
-  flex: 1 1 200px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 /* People's doors (Add people · Give the graphics to the designer): they wrap at 375 px. */
 /* owr-s2-4 step 2 (O8; prototype rec.js peopleRow .ppl): the name, and its role under it (Supervisor · Backup · Answers the customer). */
 .fw-flow-ppl-said { display: inline-flex; flex-direction: column; line-height: 1.2; }

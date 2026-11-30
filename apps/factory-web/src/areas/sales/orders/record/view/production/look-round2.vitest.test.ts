@@ -69,7 +69,8 @@ describe('Problems & holds (prototype rec.js:459-462)', () => {
 describe('Dates & plan (prototype rec.js:452-454)', () => {
   const section = read('./DatesSection.tsx')
   it('Wanted for · Promised · Plan says ready · Customer sees, then the steps to shipping; the tiles only without the flow', () => {
-    const parts = ['<dl className="fw-flow-kv">', "f('lm.draft.wanted')", "f('lm.facts.promised')", "t('dates.planSays')", "t('productionTab.dates.sees')", '<ShipSteps '].map((part) => section.indexOf(part))
+    const face = section.slice(section.indexOf('{flow ? ('))
+    const parts = ['<dl className="fw-flow-kv">', "f('lm.draft.wanted')", "f('lm.facts.promised')", "t('dates.planSays')", "t('productionTab.dates.sees')", '<ShipSteps '].map((part) => face.indexOf(part))
     expect(parts.every((index) => index > -1)).toBe(true)
     expect([...parts].sort((a, b) => a - b)).toEqual(parts)
     expect(section).toContain('{!flow ? <div className="fw-pt-tiles">')

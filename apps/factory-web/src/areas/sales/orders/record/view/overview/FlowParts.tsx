@@ -5,8 +5,6 @@ import { ArrowRight, Check, CheckCheck, Factory, FileText, Hourglass, Image as I
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
-import { formatDateTime } from '../../../../../../lib/i18n/format'
-import { useLocale } from '../../../../../../lib/i18n/provider'
 import { useRecordPicture } from '../../../../../../lib/record-picture/use-record-picture'
 import type { ReadPictures } from '../../../../../../lib/record-picture/cache'
 import type { PictureSource } from '../../../../../../lib/record-picture/model' // owb-of-lm14
@@ -239,36 +237,6 @@ export function WhereHero({ orderId, number, read, life, act, departments, stage
         {life === 'IN_PRODUCTION' && departments && departments.length > 0 ? <DeptStrip tiles={departments} kind="baskets" /> : null}
         {life !== 'IN_PRODUCTION' ? lines : null}
       </div>
-    </div>
-  )
-}
-
-/** "On the floor": the department sees the order, or only the named workers; Restrict on the floor / Open it to the department. */
-export function FloorFact({ restricted, may, busy, problem, onRestrict }: { readonly restricted: { readonly by: string; readonly at: string } | null; readonly may: boolean; readonly busy: boolean; readonly problem: string | null; readonly onRestrict?: (restricted: boolean) => void }) {
-  const f = useFlowWords()
-  const locale = useLocale()
-  return (
-    <div className="fw-flow-floor">
-      <span className="fw-flow-floor-label">{f('floor.label')}</span>
-      <span className="fw-flow-floor-value">
-        {restricted ? (
-          <>
-            <Tag tone="danger">
-              <Lock size={12} aria-hidden /> {f('floor.restricted')}
-            </Tag>{' '}
-            <span className="fw-so-hint">{f('floor.by', { name: restricted.by, at: formatDateTime(restricted.at, { locale }) })}</span>
-          </>
-        ) : (
-          f('floor.open')
-        )}
-      </span>
-      {/* A button you may not use is not drawn (the designer, a reader): only orders.manage (sales and the owner, L6). */}
-      {may ? (
-        <Button size="sm" variant="quiet" heldReason={busy ? f('floor.busy') : null} onClick={() => onRestrict?.(!restricted)}>
-          {restricted ? <Users size={14} aria-hidden /> : <Lock size={14} aria-hidden />} {restricted ? f('floor.lift') : f('floor.restrict')}
-        </Button>
-      ) : null}
-      {problem ? <Banner tone="danger" title={problem === 'restrict.failed' ? f('floor.failed') : problem} /> : null}
     </div>
   )
 }

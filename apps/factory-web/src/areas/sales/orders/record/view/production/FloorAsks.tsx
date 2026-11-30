@@ -17,7 +17,7 @@ import { ANSWER_MAX, FLOOR_ASK_TONE, floorAskDoorOf, type FloorAsk, type FloorAs
  * "<basket> asks the designer: Logo missing", the state chip (Asked · Works on it · With the customer), its ONE door — "Ask the
  * customer" (acts at once) or "Give the answer to the floor…" (primary, the window). The window "The customer's answer" (the design's
  * default size: md = 560 px; swap tile, blue): the ask's card, "What did the customer answer?", the one sentence of the wall, Cancel ·
- * Give the answer to the floor. Draws its props; fetches nothing (use-floor-asks.ts loads, the container passes the model).
+ * Give the answer to the floor. Draws its props; fetches nothing (the page's floor-asks hook loads, the container passes the model).
  */
 
 const TO_ICON = { DESIGNER: Pencil, TEAM_LEADER: UserCheck } as const

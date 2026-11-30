@@ -8,7 +8,7 @@ import { LOCALES } from '../../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../../flow-words'
 import { mayRestrict, textCardOf } from '../../band/model'
-import { FloorFact, NextBox, OrderTextCard } from './FlowParts'
+import { NextBox, OrderTextCard, RestrictDoor } from './FlowParts'
 
 /**
  * owb-of5 step 2 — the Overview's new parts in the section kit (design plan § 5i, § 5g): Restrict on the floor is drawn for sales
@@ -23,22 +23,23 @@ const SALES = ['orders.view', 'orders.manage', 'workorders.view']
 const DESIGNER = ['orders.view.own', 'files.read', 'files.upload', 'threads.read', 'threads.post', 'product.drafts.edit']
 
 describe('owb-of5 step 2: Restrict on the floor', () => {
-  it('drawn for sales (orders.manage), not for the designer (orders.view.own)', () => {
+  // owr-s2-16 (pins moved; look round 2 S2-12, S2-14): "On the floor" is Order facts' sixth fact and the door a head button
+  // (RestrictDoor) on Order facts and on Problems & holds — the old FloorFact row is gone (one path per job).
+  it('drawn for sales (orders.manage), not for the designer (orders.view.own): the head door, and the sixth fact\'s words', () => {
     expect(mayRestrict(SALES)).toBe(true)
     expect(mayRestrict(DESIGNER)).toBe(false)
-    const forSales = html(createElement(FloorFact, { restricted: null, may: mayRestrict(SALES), busy: false, problem: null }))
-    expect(forSales).toContain('Restrict on the floor')
-    expect(forSales).toContain('The department sees it')
-    const forDesigner = html(createElement(FloorFact, { restricted: null, may: mayRestrict(DESIGNER), busy: false, problem: null }))
-    expect(forDesigner).not.toContain('Restrict on the floor')
-    expect(forDesigner).toContain('The department sees it')
+    expect(html(createElement(RestrictDoor, { restricted: false, busy: false }))).toContain('Restrict on the floor')
+    const facts = read('./FactsCard.tsx')
+    expect(facts).toContain("f('floor.open')")
+    expect(facts).toContain('{mayRestrict ? <RestrictDoor ')
   })
-  it('a restricted order says who and offers Open it to the department; a refusal is said in words', () => {
-    const restricted = html(createElement(FloorFact, { restricted: { by: 'Bea Esempio', at: '2026-11-28T09:00:00Z' }, may: true, busy: false, problem: 'restrict.failed' }))
-    expect(restricted).toContain('Only named workers')
-    expect(restricted).toContain('Bea Esempio')
-    expect(restricted).toContain('Open it to the department')
-    expect(restricted).toContain('The floor setting could not be saved')
+  it('a restricted order says Only named workers (who and when in its title) and offers Open it to the department; a refusal is said in words', () => {
+    expect(html(createElement(RestrictDoor, { restricted: true, busy: false }))).toContain('Open it to the department')
+    const facts = read('./FactsCard.tsx')
+    expect(facts).toContain("title={f('floor.by', { name: restrict.now.by, at: formatDate(restrict.now.at, { locale }) })}")
+    expect(facts).toContain("<Lock size={12} aria-hidden /> {f('floor.restricted')}")
+    expect(facts).toContain("{restrict.problem ? <Banner tone=\"danger\" title={restrict.problem === 'restrict.failed' ? f('floor.failed') : restrict.problem} /> : null}")
+    expect(read('./FlowParts.tsx')).not.toContain('export function FloorFact(')
   })
   it('Order facts: its head door, held to who may and to an order that is not final; On the floor is the sixth fact (owr-s2-16, pin moved)', () => {
     const facts = read('./FactsCard.tsx')

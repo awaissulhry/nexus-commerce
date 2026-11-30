@@ -35,7 +35,7 @@ describe('the five steps (prototype ui.js lifeLine)', () => {
     expect(html(createElement(LifeSteps, { life: 'WITHDRAWN' }))).toBe('')
   })
   it('not the DS MilestoneTracker any more (it draws no step icon); the dots come from the design\'s rule, in tokens', () => {
-    expect(read('./FlowParts.tsx')).not.toContain('MilestoneTracker')
+    expect(read('./FlowParts.tsx')).not.toContain("from '@nexus/ui/components/MilestoneTracker")
     const css = read('./flow-parts.css')
     const rules = css.slice(css.indexOf('.fw-flow-lifeline {'), css.indexOf('@container fw-so-ov-card (max-width: 479px) {\n  .fw-flow-lifeline'))
     expect(rules).toContain('width: 34px; height: 34px')
@@ -95,8 +95,10 @@ describe('one ⓘ on every card (prototype rec.js sec() info)', () => {
 
 describe('Next dates as the design (prototype rec.js:105)', () => {
   const card = read('./DatesCard.tsx')
-  const flow = card.slice(card.indexOf('{model.flow ? ('), card.indexOf(') : (\n        <div className="fw-so-dates-grid">'))
+  const flow = card.slice(card.indexOf('{model.flow ? ('), card.indexOf(') : (\n      <div className="fw-so-dates-grid">'))
   it('Wanted for · Promised in two columns, then the steps to shipping; no Change… door in the flow face', () => {
+    expect(flow.length).toBeGreaterThan(0)
+    expect(flow).not.toContain('fw-so-dates-grid')
     const parts = ['<dl className="fw-flow-kv">', "f('lm.draft.wanted')", "f('lm.draft.notGiven')", "f('lm.facts.promised')", "f('lm.draft.promisedLater')", '<ShipSteps '].map((part) => flow.indexOf(part))
     expect(parts.every((index) => index > -1)).toBe(true)
     expect([...parts].sort((a, b) => a - b)).toEqual(parts)

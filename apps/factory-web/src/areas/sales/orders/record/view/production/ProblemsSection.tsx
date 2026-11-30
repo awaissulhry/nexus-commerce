@@ -73,7 +73,7 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
   const notes = read?.headline?.holdNotes ?? null
   const asks = model.asks ?? null
   const answers = asks?.value ? waitingAnswersOf(asks.value.issues, model.today) : null
-  // owr-s2-9w G1: the floor's open asks of this order (use-floor-asks; null: not read here).
+  // owr-s2-9w G1: the floor's open asks of this order (the page's floor-asks read; null: not read here).
   const floor = model.floorAsks ?? null
   const floorCount = floor?.asks.value?.length ?? 0
   const withheld = new Set(read?.withheld ?? [])
