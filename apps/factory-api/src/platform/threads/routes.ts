@@ -32,7 +32,7 @@ import { setDoneContract } from './contract'
 import { setThreadDone } from './work-state'
 // owr-s1-1 (S1 THE CHAT): every chat the reader may read, the top-bar count.
 import { chatCountContract, conversationsContract } from './chat/contract'
-import { officeChatCount, officeConversations } from './chat/conversations'
+import { officeChatCount, officeConversations, portalChatCount, portalConversations } from './chat/conversations'
 
 /**
  * Record threads and the record timeline (platform part; plan A1 §2.3, §3.7; features COL-001, COL-002, COL-003): read
@@ -125,5 +125,7 @@ export default defineRoutes('threads', manifest, async (app) => {
   // ---- owr-s1-1 (S1 THE CHAT, server A)
   app.get('/chat/conversations', { schema: conversationsContract }, async (request) => officeConversations(request, request.query))
   app.get('/chat/count', { schema: chatCountContract }, async (request) => officeChatCount(request))
+  app.get('/portal/chat/conversations', { schema: conversationsContract }, async (request) => portalConversations(request, request.query))
+  app.get('/portal/chat/count', { schema: chatCountContract }, async (request) => portalChatCount(request))
   // ---- end owr-s1-1
 })

@@ -55,5 +55,7 @@ export const manifest = defineManifest({
   // and count behind the order wall (#2209), the group wall (D2 a, inside mayOnThread) and the brand wall.
   'GET /chat/conversations': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
   'GET /chat/count': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /portal/chat/conversations': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'GET /portal/chat/count': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   // ---- end owr-s1-1
 })

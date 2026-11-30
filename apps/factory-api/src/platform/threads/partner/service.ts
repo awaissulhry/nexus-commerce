@@ -54,6 +54,10 @@ import { mayOpenPriced, PRICED_LOCK, seesPrices } from '@nexus/factory-domain/fi
 // ---- B-CP-079: "Ask the factory designer" rides on the post (checked before it; the note after it).
 import { askDesignerAfterPost, cappedAnswer, planDesignerAsk, type DesignerAskAnswer } from './designer-ask'
 import { feedEventOf, groupQuietLines } from '@nexus/factory-domain/threads/quiet-lines' // owb- po2.3
+// ---- owr-s1-1 (S1 THE CHAT): a deleted group takes no post or file.
+import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall'
+import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
+// ---- end owr-s1-1
 
 /**
  * A record's thread in a portal session (B-W2b-168; COL-059, COL-060; design portal.frame › thread "Ask a question /
@@ -134,6 +138,15 @@ async function openRecord(client: FactoryClient, caller: PartnerCaller, ref: Rec
 export { openRecord as openPartnerRecord }
 // ---- end B-TH-092
 
+// ---- owr-s1-1 (S1 THE CHAT, D2 a): a deleted chat group still opens for reading (its people read it by its id: the group's partner view
+// says DELETED) but takes no post and no file (409 refusal/GROUP_DELETED, in the person's language).
+function refuseDeletedGroup(caller: PartnerCaller, ref: RecordRef, record: PartnerRecord): void {
+  if (ref.type !== CHAT_GROUP_RECORD || record.status !== 'DELETED') return
+  const words = caller.session.person.locale === 'it' ? CHAT_WORDS.GROUP_DELETED.it : CHAT_WORDS.GROUP_DELETED.en
+  throw new DomainError('conflict', words, [{ path: 'refusal/GROUP_DELETED', message: words }])
+}
+// ---- end owr-s1-1
+
 // TH-5 follow-up (B-TH-253): + the record's date as its partner view gives it (a project's target date; the search already sends it).
 const recordViewOf = (type: string, record: PartnerRecord) => ({ type, id: record.id, theirRef: record.theirRef, ourRef: record.ourRef, subtitle: record.subtitle, status: record.status, date: record.date ? toUtcIso(record.date) : null })
 
@@ -161,7 +174,8 @@ async function visibleAttachments(client: FactoryClient | CommandTx, caller: Par
  * The messages of these ids the reader wrote in the portal (their posts' audit rows name them), read as the system. tw-s S.1: a page's
  * messages and the messages they quote, in one call.
  */
-async function minePosts(request: FastifyRequest, caller: PartnerCaller, rows: readonly { readonly id: string; readonly authorKind: string; readonly channel: string }[]): Promise<Set<string>> {
+// owr-s1-1: exported for the chat list (platform/threads/chat/conversations: the last line's "you").
+export async function minePosts(request: FastifyRequest, caller: PartnerCaller, rows: readonly { readonly id: string; readonly authorKind: string; readonly channel: string }[]): Promise<Set<string>> {
   const ids = rows.filter((row) => row.authorKind === 'PARTY' && row.channel === 'PORTAL').map((row) => row.id)
   if (ids.length === 0) return new Set()
   const audits = await systemCallerOf(request)(caller.context.tenantId).withClient((client) =>
@@ -436,7 +450,8 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
   const replyToMessageId = input.replyToMessageId ?? null // pt-s S.2: the message it answers (null: none)
 
   const opened = await request.withClient(async (client) => {
-    const { scope } = await openRecord(client, caller, ref, partnerReaderOf(request, caller))
+    const { record, scope } = await openRecord(client, caller, ref, partnerReaderOf(request, caller))
+    refuseDeletedGroup(caller, ref, record) // owr-s1-1
     if (caller.session.preview) throw new ForbiddenError(partnerThreadWords('PREVIEW', caller.session.person.locale, caller.session.company.name))
     if (!options.firstOfRequest && !options.requester && !can(caller.actor, PORTAL_COMMENT, scope)) throw new ForbiddenError(partnerThreadWords('NO_COMMENT', caller.session.person.locale, caller.session.company.name))
     return threadOf(client, ref)
@@ -610,6 +625,7 @@ async function uploadPlace(request: FastifyRequest, caller: PartnerCaller, ref: 
     // B-TH-081 (found while giving the repair its portal thread): the person the partner view reads for, as every other caller of
     // openRecord passes it since B-TH-069 (a project opens to its members only).
     const { record, scope } = await openRecord(client, caller, ref, partnerReaderOf(request, caller))
+    refuseDeletedGroup(caller, ref, record) // owr-s1-1
     if (caller.session.preview) throw new ForbiddenError(partnerThreadWords('PREVIEW', locale, company))
     if (!options.requester && !can(caller.actor, PORTAL_COMMENT, scope)) throw new ForbiddenError(partnerThreadWords('NO_COMMENT', locale, company))
     if (!can(caller.actor, PORTAL_UPLOAD, scope)) {
