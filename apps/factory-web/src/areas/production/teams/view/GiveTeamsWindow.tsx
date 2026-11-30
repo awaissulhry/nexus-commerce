@@ -1,14 +1,14 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { Plus, Search, Split, Users, X } from 'lucide-react'
+import { Check, Plus, Search, Split, Users, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Input, NumberStepper, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
-import { GIVE_WHY_MAX, giveHeldOf, modeNoteOf, ORDER_TEAMS_NS, splitHeldOf, startedEmpty, sumLineOf, type Candidate, type GiveDraft, type RowFacts } from '../model'
+import { GIVE_WHY_MAX, giveHeldOf, mayTakeAllOut, modeNoteOf, ORDER_TEAMS_NS, splitHeldOf, startedEmpty, sumLineOf, takeAllOutHeldOf, type Candidate, type GiveDraft, type RowFacts } from '../model'
 import { TeamFactsLine } from './TeamFactsLine'
 import '../teams.css'
 
@@ -18,6 +18,9 @@ import '../teams.css'
  * baskets are given"; § 5zd "every window has the same build": the window shell) — "Give to a team…". Draws one model; fetches nothing.
  * Save waits with words while the baskets do not add up, a share is 0, or nothing changed. After the first print the shares are read
  * only ("The baskets were shared at print"); teams that work together can still be added or taken off.
+ * owr-s3-15 (D6, D12; prototype teams.js:85-100 teamModal): Save wears the design's check; the row of the team in charge is tinted with
+ * one team too; the Why field is 40 high; and, for an order that has a team, the design's last line "This order with no team at all:
+ * every worker sees its baskets." with "Take every team out" (the same PUT with no row).
  */
 
 export interface GiveWindowModel {
@@ -50,6 +53,8 @@ export interface GiveWindowActions {
   readonly onWhy: (text: string) => void
   readonly onQuery: (text: string) => void
   readonly onSave: () => void
+  /** owr-s3-15 (D12): "Take every team out" — the order with no team at all, saved at once. */
+  readonly onTakeAllOut: () => void
 }
 
 /** More teams to add than this: the list gets a search field. */
@@ -69,7 +74,7 @@ export function GiveTeamsWindow({ model, actions }: { model: GiveWindowModel; ac
       title={t('give.title')}
       subtitle={subtitle}
       width={780} // owr-s3-13 (owr-b-18 18.1; prototype teams.js:91 `.tmmodal`, v2.css:1115): the design's 780
-      act={draft && model.phase === 'ready' ? { words: t('give.act'), onAct: actions.onSave, held: held ? t(held.key, held.params) : null, busy: model.busy } : null}
+      act={draft && model.phase === 'ready' ? { words: t('give.act'), onAct: actions.onSave, held: held ? t(held.key, held.params) : null, busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}
     >
       {model.phase === 'reading' ? (
         <div className="fw-tm-skel" aria-busy="true">
@@ -100,6 +105,7 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
   const splitHeld = splitHeldOf(draft)
   const sum = sumLineOf(draft)
   const note = modeNoteOf(draft)
+  const offHeld = takeAllOutHeldOf(draft)
   return (
     <div className="fw-tm-give">
       {model.saveProblem ? <Banner tone="danger" title={t(model.saveProblem)} /> : null}
@@ -128,7 +134,8 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
             return (
               // owb-ss-lm3e (prototype tm-row): a row whose only act is × keeps it at its right in a narrow window; a row with a
               // stepper or "Put in charge" moves its acts under the team there.
-              <li key={row.teamId} className={`fw-tm-row${boss && many ? ' is-boss' : ''}${row.locked || many || split || (draft.printed && draft.mode === 'SPLIT') ? ' is-wide' : ''}`}>
+              // owr-s3-15 (D12; teams.js:88 `tm-row ${boss ? 'boss' : ''}`): the team in charge is tinted with ONE team too.
+              <li key={row.teamId} className={`fw-tm-row${boss ? ' is-boss' : ''}${row.locked || many || split || (draft.printed && draft.mode === 'SPLIT') ? ' is-wide' : ''}`}>
                 <PeoplePicture source={sourceOfPicture(name, facts?.face.picture, 'team')} nameBeside />
                 <span className="fw-tm-row-t">
                   <span className="fw-tm-row-name">{name}</span>
@@ -216,8 +223,19 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
 
       <label className="fw-tm-field">
         <span>{t('give.why')}</span>
-        <Input size="sm" value={draft.why} maxLength={GIVE_WHY_MAX} placeholder={t('give.whyHint')} onChange={(event) => actions.onWhy(event.target.value)} />
+        <Input size="sm" fieldClassName="fw-tm-inp" value={draft.why} maxLength={GIVE_WHY_MAX} placeholder={t('give.whyHint')} onChange={(event) => actions.onWhy(event.target.value)} />
       </label>
+
+      {/* owr-s3-15 (D12; teams.js:98 `.qo-tmoff`, q-office.css:56): for an order that has a team — the line and "Take every team out" */}
+      {mayTakeAllOut(draft) ? (
+        <div className="fw-tm-off">
+          <span className="fw-tm-quiet">{t('give.off.line')}</span>
+          <Button size="sm" className="fw-tm-off-act" disabled={model.busy} heldReason={offHeld ? t(offHeld.key, offHeld.params) : null} onClick={actions.onTakeAllOut}>
+            <X size={14} aria-hidden />
+            {t('give.off.act')}
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
 }

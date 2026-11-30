@@ -108,6 +108,22 @@ export function ChecksTab({ model, record, editable, count, actions }: { model: 
   )
   const aside = (
     <div className="fw-qp-aside">
+      {/* owr-b-22b (B3): the plan's facts that left the band (only its state and its flags stay there) — its stage, its owner and the
+          version on screen — first on the side, in the list's words (col.*). */}
+      <dl className="fw-qp-facts">
+        <div>
+          <dt>{t('col.stage')}</dt>
+          <dd>{t(`stage.${record.plan.stage}`)}</dd>
+        </div>
+        <div>
+          <dt>{t('col.owner')}</dt>
+          <dd>{record.plan.owner?.name ?? t('record.noOwner')}</dd>
+        </div>
+        <div>
+          <dt>{t('col.version')}</dt>
+          <dd>{t('record.showing', { number: record.current.number, status: t(`status.${record.current.status}`) })}</dd>
+        </div>
+      </dl>
       <h3 className="fw-qp-h3">{t('bench.title')}</h3>
       <dl className="fw-qp-facts">
         <div>

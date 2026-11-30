@@ -2,20 +2,20 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Check, MoreHorizontal, PackagePlus, Search } from 'lucide-react'
-import { Banner, EmptyState, Menu } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, KeyValue, Menu } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 // B-W2b-320: frozen lines and the places the count blocks (SCM-226; conn "Locations (blocked during a count)").
 import { FrozenNote, useCountsLinesWords } from '../../depth/view/CountDepthParts'
 import type { ListKey } from '../../../../../list-frame/model'
-import { formatDateTime } from '../../../../../lib/i18n/format'
+import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { quantity } from '../../../../_shared/stock/model'
 import { Qty } from '../../../../_shared/stock/parts'
 import { LINE_FILTERS, type CountLine, type CountRecord, type LineFilter } from '../../api'
 import { heldPhrase, LINE_STATE_TONE, lineState, typedText, typedValue } from '../../model'
-import { KeysModal, PartState, say, useWords, type Words } from '../../parts'
+import { KeysModal, KindTag, PartState, say, useWords, type Words } from '../../parts'
 import type { CellSave, CountRecordActions, CountRecordModel } from '../../view-model'
 
 /**
@@ -120,6 +120,31 @@ export function lineWords(t: Words, line: CountLine): { place: string; material:
   const material = `${line.item.code} · ${line.item.name}${line.colour ? ` · ${line.colour.name}` : ''}`
   const tag = line.hide ? t('line.hide', { code: line.hide.code }) : line.lot ? t('line.lot', { code: line.lot.code }) : '—'
   return { place: `${line.location.code} · ${line.location.name}`, material, tag }
+}
+
+/**
+ * owr-b-22b (B3; brief owr-b-22): the count's facts that left the band (the kind, the site, the inventory date with the expected
+ * snapshot, the counters' team), at the head of its first tab — the words of the New count window's fields.
+ */
+function CountFacts({ value, timeZone }: { value: CountRecord; timeZone: string }) {
+  const t = useWords()
+  const locale = useLocale()
+  const place = { locale, timeZone }
+  return (
+    <Card padded>
+      <KeyValue
+        dense
+        columns={3}
+        labelCase="sentence"
+        items={[
+          { label: t('new.kind'), value: <KindTag kind={value.kind} /> },
+          { label: t('new.site'), value: `${value.site.code} · ${value.site.name}` },
+          { label: t('new.inventoryDate'), value: value.inventoryDate ? formatDate(value.inventoryDate, place) : '—', hint: value.snapshotAt ? t('record.snapshot', { time: formatDateTime(value.snapshotAt, place) }) : undefined },
+          ...(value.countTeam ? [{ label: t('new.team'), value: value.countTeam }] : []),
+        ]}
+      />
+    </Card>
+  )
 }
 
 export function LinesTab({ value, model, actions }: { value: CountRecord; model: CountRecordModel; actions?: CountRecordActions }) {
@@ -256,15 +281,20 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
   if (value.status === 'DRAFT') {
     const startHeld = say(t, heldPhrase(value, 'start', model.can))
     return (
-      <EmptyState
-        title={t('lines.draft')}
-        description={t('lines.draftBody')}
-        action={
-          <Button size="sm" variant="primary" heldReason={startHeld} onClick={() => actions?.onStart?.()}>
-            {t('step.start')}
-          </Button>
-        }
-      />
+      <div className="fw-cn-stack">
+        <CountFacts value={value} timeZone={model.timeZone} />
+        {/* owr-b-22b (B3): a draft that will freeze says so here, now that the band's flag waits for the counting. */}
+        <FrozenNote value={value} lines={null} blocked={model.blocked ?? null} prefix={model.prefix} />
+        <EmptyState
+          title={t('lines.draft')}
+          description={t('lines.draftBody')}
+          action={
+            <Button size="sm" variant="primary" heldReason={startHeld} onClick={() => actions?.onStart?.()}>
+              {t('step.start')}
+            </Button>
+          }
+        />
+      </div>
     )
   }
 
@@ -303,6 +333,7 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
 
   return (
     <div className="fw-cn-stack">
+      <CountFacts value={value} timeZone={model.timeZone} />
       <FrozenNote value={value} lines={lines.items} blocked={model.blocked ?? null} prefix={model.prefix} />
       {editable ? (
         <p className="fw-cn-hint">{t('lines.howTo')}</p>

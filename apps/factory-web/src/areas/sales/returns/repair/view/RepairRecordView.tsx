@@ -32,11 +32,11 @@ import { RepairDialogs } from './RepairDialogs'
  * customer before the work starts; `model.estimate`), and the approval and the repair held while a sent estimate waits for
  * the customer's answer or after a declined one. Prices only on the Estimate tab, with the price grain. Fetches nothing.
  */
-// B-TH-259: `thread` is the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows.
-export function RepairRecordView({ model, actions, thread, printThread }: { model: RepairModel; actions?: RepairActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-259: `thread` is the docked thread (the office's OfficeRecordThread, or a design case's). owr-s2-25: no print form of it (A6).
+export function RepairRecordView({ model, actions, thread }: { model: RepairModel; actions?: RepairActions; thread?: ReactNode }) {
   return (
     <ReturnsMessages>
-      <RepairRecord model={model} actions={actions} thread={thread} printThread={printThread} />
+      <RepairRecord model={model} actions={actions} thread={thread} />
     </ReturnsMessages>
   )
 }
@@ -50,7 +50,7 @@ const NEXT_BY_STAGE: Partial<Record<Repair['stage'], RepairAction>> = {
   REPAIRED: 'ship',
 }
 
-function RepairRecord({ model, actions, thread, printThread }: { model: RepairModel; actions?: RepairActions; thread?: ReactNode; printThread?: ReactNode }) {
+function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?: RepairActions; thread?: ReactNode }) {
   const t = useWords()
   const { repair, prefix, can } = model
   const tab: RepairTab = model.tab
@@ -99,7 +99,6 @@ function RepairRecord({ model, actions, thread, printThread }: { model: RepairMo
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabelOf', { number: repair.number })}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'RepairOrder', id: repair.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${prefix}/sales/returns`}>{t('record.back')}</Link>,

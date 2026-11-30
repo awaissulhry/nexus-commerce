@@ -12,7 +12,7 @@ import { useKeysHelp } from '../../../kit/list'
 import { adminHref } from '../../../shared/model'
 import { FrameState, RecordProblem } from '../../../shared/view/parts'
 import { INBOUND_STATUSES, type InboundDelivery, type IntegrationAccount, type IntegrationCall } from '../../api'
-import { CALL_TONE, CONNECTION_TABS, FAILED_CALL, INBOUND_TONE, KNOWN_REASONS, KNOWN_SETTINGS, MODE_TONE, isTestMode, nextSwitch, type ConnectionRecordModel, type PauseConfirm } from '../../model'
+import { CALL_TONE, CONNECTION_TABS, FAILED_CALL, INBOUND_TONE, KNOWN_REASONS, KNOWN_SETTINGS, MODE_TONE, isTestMode, nextSwitch, providerNameParts, type ConnectionRecordModel, type PauseConfirm } from '../../model'
 // ---- B-TH-269: the connection on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -98,6 +98,7 @@ function ConnectionRecord({ model, actions, thread, printThread, tester, testCar
   const tabs: TabItem[] = CONNECTION_TABS.map((tab) => ({ id: tab, label: t(`conn.tab.${tab}`), href: `${href(`/connections/${account.id}`)}?tab=${tab}` }))
   const verb = nextSwitch(account.status)
   const state = stateWords(account)
+  const named = providerNameParts(t(`conn.provider.${account.provider}.name`)) // owr-b-22b (B4)
   // owr-b-6a (plan § 3 D12, R6 / R7): ONE main — Resume while paused (the primary act), else Test (this record's first act that is not
   // danger); Reconnect and Pause (danger) — and Test while Resume leads — are lines of the band's ⋯, with the same words and held reasons.
   const lines = tester ? connectionTestLines(tester.model, tester.actions, th) : null
@@ -125,8 +126,10 @@ function ConnectionRecord({ model, actions, thread, printThread, tester, testCar
           back: backLink,
           // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Connections · the provider · "label · company" in plain words · ONE pill
           // (its state) · the mode chip, outlined in its tone · ONE main · ⋯ (Reconnect, Pause, the shell's Print INSIDE it, Keyboard).
-          title: t(`conn.provider.${account.provider}.name`),
-          ref: [account.label, model.companyName ?? t('conn.everyCompany')].join(' · '),
+          // owr-b-22b (B4; brief owr-b-22): the long service name gives its provider (the part in brackets) to the plain words: the
+          // title "File storage", the ref "Cloudflare R2 · <label> · <company>". The mode stays the ONE flag (a fake │ test mode is a state).
+          title: named.title,
+          ref: [named.sub, account.label, model.companyName ?? t('conn.everyCompany')].filter(Boolean).join(' · '),
           status: <Pill tone={state.tone} className={chipClassOf(state.tone)}>{state.words}</Pill>,
           meta: <Tag tone={MODE_TONE[account.mode]} className={chipClassOf(MODE_TONE[account.mode])}>{t(`conn.mode.${account.mode}`)}</Tag>,
           primary:

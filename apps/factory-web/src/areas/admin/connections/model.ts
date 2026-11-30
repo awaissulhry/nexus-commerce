@@ -228,6 +228,16 @@ export function nextSwitch(status: AccountStatus): 'pause' | 'resume' | null {
   return null
 }
 
+// ---- owr-b-22b (B4, B5; brief owr-b-22, the band diet): the record band's title is the service's words; the part in brackets (the
+// provider: "File storage (Cloudflare R2)" → "File storage" + "Cloudflare R2") leads the band's plain words, so the title stays on one
+// line on a phone. Every service name of admin-connections (en, it) is written "<words> (<provider>)".
+/** A service's name split into its words and the provider in brackets at its end (null when it has none). */
+export function providerNameParts(name: string): { readonly title: string; readonly sub: string | null } {
+  const match = /^(.+?)\s*\(([^()]+)\)\s*$/.exec(name)
+  return match ? { title: match[1]!, sub: match[2]! } : { title: name, sub: null }
+}
+// ---- end owr-b-22b
+
 /** Call states that count as failed in the ledger. */
 export const FAILED_CALL: ReadonlySet<string> = new Set(['FAILED', 'TIMED_OUT', 'REFUSED'])
 

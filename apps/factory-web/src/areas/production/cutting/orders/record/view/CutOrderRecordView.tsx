@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { CheckCheck, FileText, FileX, Send, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Banner, Card, EmptyState, KeyValue, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { Button, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { Part, Phrase } from '../../../model'
@@ -15,8 +15,7 @@ import { LaysTab, PiecesTab, TicketsTab, YieldTab } from './tabs'
 import '../../../cutting.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../../lib/i18n/rights'
-// F-PR-02: "Customers: A, B" on the band.
-import { useProductionWords } from '../../../../../../lib/production/words'
+// F-PR-02: its customers (owr-b-22b: in the Lay tab's facts, no longer on the band).
 import { customersText } from '../../../../_shared/customer/model'
 // ---- owr-b-6c (plan § 3 D12, pattern M): the cut order on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
@@ -75,8 +74,8 @@ export interface CutOrderRecordActions {
 
 /**
  * SCR-238-order — a cut order (design production.cutting "Record: Cut", opens as a record page, W2b: a cut order of several work
- * orders, MES-034): the band (‹ Cutting, "Cut order · CO-…", its status, kind, material and colour, the plan in words, the work
- * orders; Release while planned, Reconcile cut once cut — the record's primary —, the lay sheet / cut ticket PDF in a new tab,
+ * orders, MES-034): the band (‹ Cutting, "Cut order · CO-…", its status — owr-b-22b: kind, material and colour, the plan in words,
+ * due, the work orders and the customers are the Lay tab's first card —; Release while planned, Reconcile cut once cut — the record's primary —, the lay sheet / cut ticket PDF in a new tab,
  * ⋯ Back to planning and Cancel with a reason), the tabs Lay or hides (the marker; the Lays grid: lay · marker · sizes in the
  * marker · plies · length · rolls, Allocate rolls where mixing shade or shrinkage groups in one lay is refused with the reason;
  * leather: the work orders' hides), Pieces (ordered, cut and recut per line and size), Yield (fabric issued vs used vs returned,
@@ -142,12 +141,9 @@ function Record({ model, actions }: { model: CutOrderRecordModel; actions?: CutO
 function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutOrderRecordModel; actions?: CutOrderRecordActions }) {
   const t = useT(ORDERS_NAMESPACE)
   const say = useSay()
-  const locale = useLocale()
-  const words = useProductionWords()
   const order = record.cutOrder
   const recordHref = `${model.prefix}/production/cutting/orders/${order.id}`
   const lays = liveLays(record)
-  const plan = planPhrase(order)
   const count = (tab: OrderTab): number | null => {
     if (tab === 'lay') return order.kind === 'FABRIC' ? lays.length : null
     if (tab === 'tickets') return record.tickets.filter((ticket) => ticket.status === 'OPEN' || ticket.status === 'STARTED').length || null
@@ -175,11 +171,6 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
     },
   ]
   const customers = customersText(order.customers, model.customerNames ?? false)
-  const chip = (words: string, key: string) => (
-    <Tag key={key} tone="neutral" className={chipClassOf('neutral')}>
-      {words}
-    </Tag>
-  )
   return (
     <RecordFrame
       recordType="CutOrder"
@@ -189,25 +180,14 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
       band={{
         back: <Link href={`${model.prefix}/production/cutting`}>{t('record.back')}</Link>,
         // owr-b-6c (plan § 3 D12, pattern M): ‹ Cutting · "Cut order · CO-…" (the noun stays, as today) · ONE pill (its status, today in
-        // the meta) · the chips (kind · material · the plan · due · its work orders and styles · its customers — today one hint in the
-        // band and one line under it), each the design's flag · Release │ Reconcile cut · ⋯ (the lay sheet first, the shell's Print INSIDE
-        // it, the Keyboard line). No Live word (W12).
+        // the meta) · Release │ Reconcile cut · ⋯ (the lay sheet first, the shell's Print INSIDE it, the Keyboard line). No Live word (W12).
+        // owr-b-22b (B2/B3): no flag — none of its six chips was a state (kind · material · the plan · due · work orders and styles ·
+        // customers): they left the band for the Lay tab's facts (CutOrderFacts, the first card of the first tab).
         title: t('record.titleOf', { number: order.number }),
         status: (
           <Pill tone={ORDER_TONE[order.status]} className={chipClassOf(ORDER_TONE[order.status])}>
             {t(`status.${order.status}`)}
           </Pill>
-        ),
-        meta: (
-          <>
-            {chip(t(`kind.${order.kind}`), 'kind')}
-            {chip(orderMaterial(order), 'material')}
-            {chip(t(plan.key, plan.params), 'plan')}
-            {order.dueDate ? chip(t('record.due', { date: formatDate(`${order.dueDate}T12:00:00Z`, { locale, timeZone: model.timeZone }) }), 'due') : null}
-            {chip(t('record.workOrders', { list: order.workOrders.map((workOrder) => workOrder.number).join(', '), styles: order.styles.map((style) => style.code).join(', ') }), 'orders')}
-            {/* F-PR-02 (06-tree A.5 O-CO-rec): its customers, names only to readers who may see them (else their codes). */}
-            {customers ? chip(words.t('customer.facts', { names: customers }), 'customers') : null}
-          </>
         ),
         primary:
           order.status === 'PLANNED' ? (
@@ -245,7 +225,12 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
       ))}
 
       <div className="fw-ct-body">
-        {model.tab === 'lay' && <LaysTab record={record} model={model} actions={actions} />}
+        {model.tab === 'lay' && (
+          <>
+            <CutOrderFacts record={record} model={model} customers={customers} />
+            <LaysTab record={record} model={model} actions={actions} />
+          </>
+        )}
         {model.tab === 'pieces' && <PiecesTab record={record} model={model} actions={actions} />}
         {model.tab === 'yield' && <YieldTab record={record} model={model} actions={actions} />}
         {model.tab === 'tickets' && <TicketsTab record={record} model={model} actions={actions} />}
@@ -258,5 +243,34 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
       {(model.dialog?.kind === 'back' || model.dialog?.kind === 'cancel') && <ReasonDialog record={record} model={model} kind={model.dialog.kind} actions={actions} />}
     </div>
     </RecordFrame>
+  )
+}
+
+/**
+ * owr-b-22b (B3; brief owr-b-22): the cut order's facts — once six chips in its band (kind · material and colour · the plan · due · its
+ * work orders and styles · its customers, names only to readers who may see them, else their codes; F-PR-02) — as the first card of the
+ * Lay tab, in the same words.
+ */
+function CutOrderFacts({ record, model, customers }: { record: CutOrderRecord; model: CutOrderRecordModel; customers: string | null }) {
+  const t = useT(ORDERS_NAMESPACE)
+  const locale = useLocale()
+  const order = record.cutOrder
+  const plan = planPhrase(order)
+  return (
+    <Card padded className="fw-ct-card">
+      <KeyValue
+        columns={3}
+        items={[
+          // The labels of its own export and new-order window (csv.*, newOrder.due); the plan and the customers have their own.
+          { label: t('csv.kind'), value: t(`kind.${order.kind}`) },
+          { label: t('csv.material'), value: orderMaterial(order) },
+          { label: t('record.facts.plan'), value: t(plan.key, plan.params) },
+          { label: t('newOrder.due'), value: order.dueDate ? formatDate(`${order.dueDate}T12:00:00Z`, { locale, timeZone: model.timeZone }) : '—' },
+          { label: t('csv.workOrders'), value: order.workOrders.map((workOrder) => workOrder.number).join(', ') || '—' },
+          { label: t('csv.style'), value: order.styles.map((style) => style.code).join(', ') || '—' },
+          ...(customers ? [{ label: t('record.facts.customers'), value: customers }] : []),
+        ]}
+      />
+    </Card>
   )
 }

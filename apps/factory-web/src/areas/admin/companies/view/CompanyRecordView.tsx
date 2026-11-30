@@ -116,16 +116,15 @@ function CompanyRecord({ model, actions, thread, printThread, calendars }: { mod
         band={{
           back: backLink,
           // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Companies · the legal name · its code in plain words · ONE pill · the
-          // chips (trade name, invoicing ready │ missing), outlined in their tone · New site · ⋯ (the shell's Print INSIDE it, Keyboard).
+          // chip (invoicing missing), outlined in its tone · New site · ⋯ (the shell's Print INSIDE it, Keyboard).
           title: company.legalName,
           ref: company.code,
           status: <Pill tone={STATUS_TONE[company.status] ?? 'neutral'} className={chipClassOf(STATUS_TONE[company.status] ?? 'neutral')}>{t(`status.${company.status}`)}</Pill>,
-          meta: (
-            <>
-              {company.tradeName && <span>{company.tradeName}</span>}
-              {company.invoicing.ready ? <Tag tone="success" className={chipClassOf('success')}>{t('org.invoicing.ready')}</Tag> : <Tag tone="warning" className={chipClassOf('warning')}>{t('org.invoicing.missing', { count: company.invoicing.issues.length })}</Tag>}
-            </>
-          ),
+          // owr-b-22b (B2/B3; brief owr-b-22): ONE status + ONE state flag, "n things missing" — only while invoicing waits on something
+          // (B2: a flag only while true; "Ready to invoice" draws none: the Legal tab's invoicing card says "Ready to issue invoices", its
+          // Readiness banner). The trade name (plain words, no flag) left the band: it is the Legal tab's "Trade name" (Identity card; the
+          // form's field).
+          ...(company.invoicing.ready ? {} : { meta: <Tag tone="warning" className={chipClassOf('warning')}>{t('org.invoicing.missing', { count: company.invoicing.issues.length })}</Tag> }),
           primary: model.can.viewSites ? (
             <Button size="sm" onClick={() => actions?.onNewSite?.()} heldReason={!model.can.manageSites ? t('held.needs', { right: t('right.sites_manage') }) : archived ? t('company.held.archived') : null}>
               {t('org.newSite')}

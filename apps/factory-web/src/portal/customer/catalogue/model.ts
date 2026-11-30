@@ -1,5 +1,5 @@
 import type { Locale } from '../../../lib/i18n/locales'
-import { isRange, type CatalogueRead, type CataloguePicture, type RangeFilter, type StyleCard, type StyleDetail } from './api'
+import { isRange, type CataloguePicture, type RangeFilter, type StyleCard, type StyleDetail } from './api'
 import { storeUrl } from '../../../record-panels/store'
 // ---- B-TH-276 (P-CUS-CAT.lists): "Ask about this style" is New order's request like an e-mail with the style carried in.
 import { newOrderHref } from '../neworder/model'
@@ -8,7 +8,7 @@ import { newOrderHref } from '../neworder/model'
 /**
  * The Catalogue (B-W2b-194; design portal.customer.catalogue, SCR-226), pure: the page's address and its filters, the
  * chips in use, a style's name in the page's language, its PPE category and product type as keys of our catalogue (the
- * API's English words are dropped), why "Add to order" or "Start an order" cannot act, and the J / K walk of the detail.
+ * API's English words are dropped), why "Add to order" or "Start an order" cannot act. owr-s4-19: no J / K walk (the style window went).
  */
 
 export const NS = 'portal-ordering'
@@ -36,8 +36,8 @@ export function filtersOf(search: { get: (name: string) => string | null } | nul
   return { q: text('q') ?? '', category: text('category'), season: text('season'), ppe: text('ppe'), range: isRange(range) ? range : 'ALL' }
 }
 
-/** `/p/<party>/catalogue?…` with the filters, the view and the style on show. */
-export function catalogueHref(prefix: string, filters: CatalogueFilters, extra: { view?: CatalogueViewMode | null; style?: string | null } = {}): string {
+/** `/p/<party>/catalogue?…` with the filters and the view. owr-s4-19: no `style=` (the style window went; a card opens the product page). */
+export function catalogueHref(prefix: string, filters: CatalogueFilters, extra: { view?: CatalogueViewMode | null } = {}): string {
   const search = new URLSearchParams()
   if (filters.q.trim() !== '') search.set('q', filters.q.trim())
   if (filters.category) search.set('category', filters.category)
@@ -45,7 +45,6 @@ export function catalogueHref(prefix: string, filters: CatalogueFilters, extra: 
   if (filters.ppe) search.set('ppe', filters.ppe)
   if (filters.range !== 'ALL') search.set('range', filters.range)
   if (extra.view && extra.view !== 'cards') search.set('view', extra.view)
-  if (extra.style) search.set('style', extra.style)
   const text = search.toString()
   return `${prefix}/catalogue${text ? `?${text}` : ''}`
 }
@@ -113,10 +112,7 @@ export function askStyleHeld(facts: OrderFacts): string | null {
 }
 // ---- end B-TH-276
 
-/** The ids in the order shown (J / K in the detail walk the results). */
-export const resultIds = (read: Pick<CatalogueRead, 'styles'> | null): string[] => (read ? read.styles.map((style) => style.id) : [])
-
-/** The detail's size table: every size of the style's range a colour offers, a mark per colour. */
+/** The product's size table: every size of the style's range a colour offers, a mark per colour. */
 export function sizeMatrix(detail: StyleDetail['style']): { sizes: string[]; rows: { id: string; label: string; offered: boolean[] }[] } {
   const sizes: string[] = []
   for (const colourway of detail.colourways) for (const row of colourway.sizes) if (!sizes.includes(row.size)) sizes.push(row.size)

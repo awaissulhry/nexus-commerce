@@ -55,6 +55,13 @@ export interface WindowShellProps {
    */
   readonly beside?: ReactNode
   /**
+   * owr-b-23 (S3's ask 2026-11-30 20:05; prototype js/rules.js:168 `… ‖ New rule with it… · Cancel · Save the structure`): the host's
+   * door on the right BEFORE the way out — after the gap, 10 px before Cancel / Close (or before `beside` / the act when the window has
+   * no way-out button). A direct button of the foot, as `beside`: it wears the foot's buttons and, on a phone, stacks under the way out
+   * at the full width. The host draws it (a DS Button). Absent (or null / false): none.
+   */
+  readonly before?: ReactNode
+  /**
    * How wide on a PC (the DS sizes: md 560 · lg 660 · xl 920; owb-of-lm6: `full` = the whole screen less 60 px at each edge, its body
    * still scrolling); a phone always gets the bottom sheet (`full`: the whole phone screen).
    */
@@ -94,10 +101,10 @@ export interface WindowShellProps {
   readonly children: ReactNode
 }
 
-export function WindowShell({ open, onClose, title, subtitle, act = null, more, beside, size = 'md', width, closeHeld = null, headChip, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
+export function WindowShell({ open, onClose, title, subtitle, act = null, more, beside, before, size = 'md', width, closeHeld = null, headChip, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
   const t = useWindowWords()
   const body = useRef<HTMLDivElement>(null)
-  const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null, leaveButton: leave !== false, beside: beside != null && beside !== false })
+  const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null, leaveButton: leave !== false, beside: beside != null && beside !== false, before: before != null && before !== false })
   const held = act ? actHeldOf(act, t('busy')) : null
 
   // ⌘ Enter anywhere in THIS window (its body or its foot) does the act; a window opened over it keeps the key (its own target).
@@ -123,6 +130,9 @@ export function WindowShell({ open, onClose, title, subtitle, act = null, more, 
         return <span key="more" className="fw-wsh-more">{more}</span>
       case 'grow':
         return <span key="grow" className="grow" />
+      case 'before':
+        // owr-b-23: no wrapper — the host's button is the foot's own child, as `beside`
+        return <Fragment key="before">{before}</Fragment>
       case 'leave':
         return (
           <Button key="leave" size="sm" onClick={onClose} heldReason={closeHeld}>

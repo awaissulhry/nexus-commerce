@@ -15,7 +15,7 @@ const base: ShipmentWindowModel = {
   number: 'SH-2026-0042',
   subtitle: 'Demo Racing Club · 6 pieces · 2 orders · 2 parcels',
   head: { tone: 'slate', icon: 'draft' },
-  chip: { words: 'Draft', tone: 'neutral' },
+  chip: { words: 'Draft' },
   hold: null,
   owing: null,
   noCarrier: 'before',
@@ -56,12 +56,12 @@ export const designScreen = defineDesignScreen<ShipmentWindowModel>({
     {
       id: 'packed',
       label: 'Packed, a carrier chosen',
-      model: { ...base, head: { tone: 'violet', icon: 'packed' }, chip: { words: 'Packed', tone: 'info' }, noCarrier: null, carrier: { chip: 'GLS', other: null }, may: { edit: false, open: true, track: true }, more: [], drafts: [], foot: { act: { kind: 'ship', words: 'ship' }, more: 'unpack', planner: false } },
+      model: { ...base, head: { tone: 'violet', icon: 'packed' }, chip: { words: 'Packed' }, noCarrier: null, carrier: { chip: 'GLS', other: null }, may: { edit: false, open: true, track: true }, more: [], drafts: [], foot: { act: { kind: 'ship', words: 'ship' }, more: 'unpack', planner: false } },
     },
     {
       id: 'to-our-warehouse',
       label: 'On its way to our warehouse',
-      model: { ...base, head: { tone: 'emerald', icon: 'shipped' }, chip: { words: 'Shipped', tone: 'success' }, subtitle: 'Demo Racing Club · 6 pieces · 2 orders · 2 parcels · Left 25/11/2026', place: 'Our Milan warehouse', noCarrier: 'after', may: { edit: false, open: false, track: true }, more: [], drafts: [], foot: { act: { kind: 'arrived' }, more: null, planner: false } },
+      model: { ...base, head: { tone: 'emerald', icon: 'shipped' }, chip: { life: 'SHIPPED' }, subtitle: 'Demo Racing Club · 6 pieces · 2 orders · 2 parcels · Left 25/11/2026', place: 'Our Milan warehouse', noCarrier: 'after', may: { edit: false, open: false, track: true }, more: [], drafts: [], foot: { act: { kind: 'arrived' }, more: null, planner: false } },
     },
     { id: 'held', label: 'On hold', model: { ...base, hold: { by: 'Demo Person', why: 'The customer asked to wait', mayLift: true }, may: { edit: false, open: true, track: true }, foot: { act: null, more: null, planner: false } } },
     { id: 'owing', label: 'A payment that is due (after the 409)', model: { ...base, owing: ['SO-2026-0041', 'SO-2026-0043'], foot: { act: { kind: 'ship', words: 'anyway' }, more: 'pack', planner: false } }, note: 'Ship it anyway; the history keeps it.' },

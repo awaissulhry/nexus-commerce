@@ -261,7 +261,10 @@
     "more": "More actions",
     "copyNumber": "Copy the number",
     "due": "due {date}",
-    "workOrders": "Work orders {list} · styles {styles}",
+    "facts": {
+      "plan": "Plan",
+      "customers": "Customers"
+    },
     "sheet": "Lay sheet / ticket PDF",
     "release": "Release",
     "reconcile": "Reconcile cut",

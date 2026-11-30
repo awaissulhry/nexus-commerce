@@ -6,7 +6,7 @@ import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { BandSlotContext } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, bandRule, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing'
+import { bandOf, bandRule, chipClassesOf, chipsOf, fromBand, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing'
 import { designScreen } from './payables/record/fixtures'
 import type { SupplierInvoiceModel } from './payables/record/record-model'
 import { SupplierInvoiceView } from './payables/record/view/SupplierInvoiceView'
@@ -14,9 +14,10 @@ import { SupplierInvoiceView } from './payables/record/view/SupplierInvoiceView'
 /**
  * owr-b-6a (BASE; plan § 3 D12 "one band rule for every record", brief owr-b-6 § 1 R1–R11, § 3 row 6) — the SUPPLIER INVOICE's design
  * band (the design never drew it; it follows the band rule of prototype ui.js:164-168, as the invoice sample owr-b-5a / owr-b-12):
- * ‹ Supplier invoices · the number · its supplier (plain words) · ONE pill · the chips (match · source · credit note · type · dates ·
- * company · credit of) · ONE main (Approve │ Mark paid │ else As received) · ONE ⋯ (As received while a step leads, the moves, the PDF,
- * Copy number; owr-b-21: no Print, no Keyboard line). No Chat (the page names its record), no picture, no Live word.
+ * ‹ Supplier invoices · the number · its supplier (plain words) · ONE pill · the match (owr-b-22b: the ONE flag; source, kind, type,
+ * dates, company and credit of are the Lines tab's facts) · ONE main (Approve │ Mark paid │ else As received) · ONE ⋯ (As received while a
+ * step leads, the moves, the PDF, Copy number; owr-b-21: no Print, no Keyboard line). No Chat (the page names its record), no picture, no
+ * Live word.
  */
 
 const seen = vi.hoisted(() => ({ frames: [] as RecordFrameProps[] }))
@@ -67,7 +68,8 @@ describe('owr-b-6a — the supplier invoice: the design band, its parts in order
     const band = bandOf(html)
     const rule = bandRule(html)
     expect(rule).toMatchObject({ design: true, oldHeader: false, pills: 1, mains: 1, menus: 1, menuAfterMain: true, live: false })
-    expect(inOrder(textOf(band), ['Supplier invoices', value.number, value.supplier.name, value.company.name])).toBe(true)
+    expect(inOrder(textOf(band), ['Supplier invoices', value.number, value.supplier.name])).toBe(true)
+    expect(textOf(band)).not.toContain(value.company.name) // owr-b-22b (B3): the company is the first tab's fact, not the band's
     // The supplier is the band's words (`ref`), no longer a second time after the number.
     expect(band).not.toContain('fw-fin-title-sub')
     expect(textOf(/class="fw-rcf-dref">([^<]*)</.exec(band)?.[1] ?? '').trim()).toBe(value.supplier.name)
@@ -94,14 +96,63 @@ describe('owr-b-6a — the supplier invoice: the design band, its parts in order
     }
   })
 
-  it('the chips: the match, the source, the dates, the company — after the ONE pill, each DS chip the design\'s flag (chipClassOf: fw-band-chip is-<tone>)', () => {
-    const { html } = page('approval-ready')
-    const chips = chipsOf(bandOf(html))
-    expect(chips.match(/class="nds-pill /g)).toHaveLength(1)
-    expect(unflaggedOf(chips)).toEqual([]) // the status and every chip: `fw-band-chip is-<tone>` (owr-b-16's band-chip.ts)
-    expect(chips).toMatch(/class="nds-pill [^"]*fw-band-chip is-(?:emerald|red|blue|yellow|slate)/)
-    expect(chips.indexOf('class="nds-pill ')).toBeLessThan(chips.indexOf('class="nds-tag '))
-    expect(chips).not.toContain('<button') // no button inside a chip
+  // owr-b-22b (B2/B3; brief owr-b-22, the band diet): the chips are the ONE status + ONE state flag, the match — only while it waits or is
+  // wrong (not mapped yet, differences, waiting goods — the list's Match column); Matched and No PO draw the pill alone (B2: a flag only
+  // while true). The source, kind, SDI type, dates, company and credited invoice left the band for the first tab's facts (InvoiceFacts).
+  const MATCH_WORD = { PENDING: 'Not mapped yet', MATCHED: 'Matched', DIFFERENCES: 'Differences', NO_PO: 'No PO', WAITING_GOODS: 'Waiting goods' } as const
+  it('the chips while the match waits or is wrong: the ONE pill, then the match flag — and nothing else; each DS chip the design\'s flag', () => {
+    for (const [id, status] of [['lines-unmapped', 'PENDING'], ['lines', 'DIFFERENCES'], ['match-waiting', 'WAITING_GOODS']] as const) {
+      const value = invoiceOf(id)!
+      expect(value.matchStatus, id).toBe(status)
+      const chips = chipsOf(bandOf(page(id).html))
+      expect(chips.match(/class="nds-pill /g), id).toHaveLength(1)
+      expect(chipClassesOf(chips), id).toHaveLength(2)
+      expect(textOf(chips), id).toContain(MATCH_WORD[status])
+      for (const word of ['SDI', 'E-mail', 'Typed', 'Credit note', 'Issued', value.company.name]) expect(textOf(chips), `${id} ${word}`).not.toContain(word)
+      expect(chips, id).not.toContain('<a ') // the credited invoice is no link in the band any more
+      expect(unflaggedOf(chips), id).toEqual([]) // the status and every chip: `fw-band-chip is-<tone>` (owr-b-16's band-chip.ts)
+      expect(chips, id).toMatch(/class="nds-pill [^"]*fw-band-chip is-(?:emerald|red|blue|yellow|slate)/)
+      expect(chips.indexOf('class="nds-pill '), id).toBeLessThan(chips.indexOf('class="nds-tag '))
+      expect(chips, id).not.toContain('<button') // no button inside a chip
+    }
+  })
+
+  it('the chips in a good state (Matched │ No PO): the ONE pill alone — no match flag', () => {
+    for (const [id, status] of [['approval-ready', 'MATCHED'], ['lines-typed', 'NO_PO']] as const) {
+      expect(invoiceOf(id)!.matchStatus, id).toBe(status)
+      const chips = chipsOf(bandOf(page(id).html))
+      expect(chips.match(/class="nds-pill /g), id).toHaveLength(1)
+      expect(chipClassesOf(chips), id).toHaveLength(1)
+      expect(chips, id).not.toContain('class="nds-tag ')
+      expect(textOf(chips), id).not.toContain(MATCH_WORD[status])
+      expect(unflaggedOf(chips), id).toEqual([])
+    }
+  })
+
+  it('owr-b-22b (B3): the source, the match in words, the kind, the dates and the company are the first tab\'s facts (Lines), under the band', () => {
+    const { html } = page('lines')
+    expect(recordOf('lines').tab).toBe('lines')
+    const value = invoiceOf('lines')!
+    const band = bandOf(html)
+    const body = fromBand(html).slice(band.length)
+    const sourceWord = { SDI: 'SDI', EMAIL: 'E-mail', MANUAL: 'Typed' }[value.source]
+    // the facts card, from its first label on (the tabs before it say "Match" too)
+    const factsOf = (text: string): string => text.slice(Math.max(0, text.indexOf('Source')))
+    expect(textOf(body)).toContain('Source')
+    expect(inOrder(factsOf(textOf(body)), ['Source', sourceWord, 'Match', MATCH_WORD[value.matchStatus], 'Kind', 'Date', 'Issued', 'received', 'Company', value.company.name])).toBe(true)
+    // a good state reads in words too: the typed foreign invoice without PO says "No PO" in its facts, though its band draws no flag
+    const typed = page('lines-typed')
+    const typedBody = textOf(fromBand(typed.html).slice(bandOf(typed.html).length))
+    expect(typedBody).toContain('Source')
+    expect(inOrder(factsOf(typedBody), ['Source', 'Match', 'No PO', 'Kind'])).toBe(true)
+    for (const word of ['Issued', value.company.name]) expect(textOf(band), word).not.toContain(word)
+    const tabs = readFileSync(new URL('./payables/record/view/RecordTabs.tsx', import.meta.url), 'utf8')
+    expect(tabs).toContain('<InvoiceFacts invoice={invoice} model={model} />')
+    expect(tabs).toMatch(/t\('record\.creditOf', \{ number: invoice\.creditOf\.number \}\)/)
+    for (const lang of ['en', 'it']) {
+      const words = JSON.parse(readFileSync(new URL(`../../../messages/${lang}/finance-payables.json`, import.meta.url), 'utf8')) as { record: Record<string, unknown> }
+      expect(typeof words.record.company, lang).toBe('string')
+    }
   })
 
   it('no Live word in the band (W12): the page\'s own live word is gone, and the model no longer carries it', () => {

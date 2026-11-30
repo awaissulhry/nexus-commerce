@@ -62,16 +62,16 @@ import { RmaDialogs } from './RmaDialogs'
  * fee on Inspection & decision; Credit without return and the restocking or handling fee on Replacement & credit.
  */
 // B-W2b-398: `returnLabels` is the Shipments tab's return labels (its container reads them; the design cases need no session).
-// B-TH-259: `thread` is the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows.
-export function RmaRecordView({ model, actions, thread, printThread, returnLabels }: { model: RmaModel; actions?: RmaActions; thread?: ReactNode; printThread?: ReactNode; returnLabels?: ReactNode }) {
+// B-TH-259: `thread` is the docked thread (the office's OfficeRecordThread, or a design case's). owr-s2-25: no print form of it (A6).
+export function RmaRecordView({ model, actions, thread, returnLabels }: { model: RmaModel; actions?: RmaActions; thread?: ReactNode; returnLabels?: ReactNode }) {
   return (
     <ReturnsMessages>
-      <RmaRecord model={model} actions={actions} thread={thread} printThread={printThread} returnLabels={returnLabels} />
+      <RmaRecord model={model} actions={actions} thread={thread} returnLabels={returnLabels} />
     </ReturnsMessages>
   )
 }
 
-function RmaRecord({ model, actions, thread, printThread, returnLabels }: { model: RmaModel; actions?: RmaActions; thread?: ReactNode; printThread?: ReactNode; returnLabels?: ReactNode }) {
+function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; actions?: RmaActions; thread?: ReactNode; returnLabels?: ReactNode }) {
   const t = useWords()
   const dayWords = useDayWords()
   const { rma, prefix, can } = model
@@ -129,7 +129,6 @@ function RmaRecord({ model, actions, thread, printThread, returnLabels }: { mode
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabelOf', { number: rma.number })}
         thread={thread ?? null}
-        printThread={printThread}
         defaultWidth={tab === 'lines' ? 'grid' : undefined /* F-SA-263 */}
         record={thread ? { type: 'ReturnAuthorisation', id: rma.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{

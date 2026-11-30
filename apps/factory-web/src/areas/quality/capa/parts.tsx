@@ -63,14 +63,10 @@ export function StagePill({ stage, flag = false }: { stage: CapaStatus; flag?: b
   )
 }
 
-export function TypeTag({ type, flag = false }: { type: CapaType; flag?: boolean }) {
+// owr-b-22b (B3): the type left the CAPA's band (the Problem tab's facts say it) — its band `flag` went with it.
+export function TypeTag({ type }: { type: CapaType }) {
   const { t } = useCapaWords()
-  const tone = type === 'EIGHT_D' ? 'info' : 'neutral'
-  return (
-    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
-      {t(`type.${type}`)}
-    </Tag>
-  )
+  return <Tag tone={type === 'EIGHT_D' ? 'info' : 'neutral'}>{t(`type.${type}`)}</Tag>
 }
 
 export function PriorityTag({ priority, flag = false }: { priority: CapaPriority; flag?: boolean }) {

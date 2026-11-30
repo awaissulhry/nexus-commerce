@@ -37,8 +37,10 @@ export interface PortalProductPage {
    *  colour any more (the design draws one sentence and the "Agreed prices" button; that page shows the agreed price of each). */
   price: { currency: string; from: string | null } | null
   /** Your orders with it; null: not read (no orders right). owr-s4-14b (item 10; design prod.js:80 `<b>${num(o)}</b> · ${o.subject}` +
-   *  `<small>${lifeWords(o)}</small>`): the order's own number, its subject when the read names one, its life words. */
-  orders: Array<{ id: string; href: string; number: string; subject: string | null; state: string }> | null
+   *  `<small>${lifeWords(o)}</small>`): the order's own number, its subject when the read names one, its life words. owr-s4-19 (SP-5 /
+   *  W67; `orderPic(o, 28)`): the ORDER's own picture as the read sends it (its small address, its count of styles; null: none) — never
+   *  the product's picture; `kind` says which of the customer's records it is (an order, or a Draft/Sent order). */
+  orders: Array<{ id: string; kind: 'ORDER' | 'REQUEST'; href: string; number: string; subject: string | null; state: string; picture: OrderRowPicture | null }> | null
   /**
    * owr-s4-15b (look round 3 SP-5 / W67: the card said "in 4 orders", the page "5 orders of yours" — it counted the cancelled one; design
    * prod.js:36 `prodOrders` leaves a gone order out, :148 the card and :85 the page count the SAME list): THE count of the customer's orders
@@ -66,6 +68,12 @@ export function sheetPicturesOf(detail: StyleDetail, main: string | null): Porta
   })
   const ordered = [...named.filter((picture) => picture.side !== 'BACK'), ...named.filter((picture) => picture.side === 'BACK')]
   return ordered.length > 0 ? ordered : main ? [{ src: main, side: 'FRONT' }] : []
+}
+
+/** owr-s4-19: an order row's picture — the small preview's address (null: none yet, or walled) and the order's count of styles ("+N"). */
+export interface OrderRowPicture {
+  small: { url: string; expiresAt: string } | null
+  styleCount: number
 }
 
 export interface PortalMeasures {
@@ -167,9 +175,11 @@ export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrde
         ? null
         : keptOrders(orders).map((row) => ({
             id: row.id,
+            kind: row.kind,
             href: row.kind === 'ORDER' ? `${prefix}/orders/${encodeURIComponent(row.id)}` : `${prefix}/orders/requests/${encodeURIComponent(row.id)}`,
             ...orderWords(row, locale),
             state: row.words[locale],
+            picture: row.picture ? { small: row.picture.small ? { url: row.picture.small.url, expiresAt: row.picture.small.expiresAt } : null, styleCount: row.picture.styleCount } : null,
           })),
     orderCount: orders === null ? null : orderCountOf(style.orders, keptOrders(orders)),
     picture: pictureOf(sizes),

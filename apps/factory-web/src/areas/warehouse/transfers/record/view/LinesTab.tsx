@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Check, MoreHorizontal, PackagePlus, Trash2 } from 'lucide-react'
-import { Banner, EmptyState, Menu } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, KeyValue, Menu } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Spinner } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -147,6 +147,18 @@ export function LinesTab({ transfer, model, actions }: { transfer: TransferView;
 
   return (
     <section className="fw-trf-section" aria-label={t('tab.lines')}>
+      {/* owr-b-22b (B3; brief owr-b-22): the companies left the band — the two sites, each with its company, head the first tab. */}
+      <Card padded>
+        <KeyValue
+          dense
+          columns={2}
+          labelCase="sentence"
+          items={[
+            { label: t('new.from'), value: `${transfer.from.code} · ${transfer.from.name}`, hint: transfer.from.companyName },
+            { label: t('new.to'), value: `${transfer.to.code} · ${transfer.to.name}`, hint: transfer.to.companyName },
+          ]}
+        />
+      </Card>
       {!draft && <Banner tone="info" title={t('lines.readOnly')} />}
       <QtyContext.Provider value={context}>
         <ListFrame<LineView>

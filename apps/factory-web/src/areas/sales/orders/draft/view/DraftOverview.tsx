@@ -19,7 +19,7 @@ import { useFlowWords } from '../../record/flow-words'
 import { CardInfo, LinesWhere, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ
 import type { RequestBand } from '../../record/band/api' // owr-s2-16b: the request's followers (O14)
 import { RequestPeople } from './RequestPeople' // owr-s2-16b: the People card lists them
-import { BandDoorsRow, BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20
+import { BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20
 import './draft-overview.css'
 
 /**
@@ -195,12 +195,8 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
           icon={<FileText aria-hidden />}
           tone="slate"
           title={f('lm.draft.facts')}
-          aside={
-            <>
-              <BandDoorsRow /> {/* owb-of-lm20: Print and the Keyboard window, out of the band */}
-              <CardInfo title={f('lm.draft.facts')}>{f('owr.info.facts')}</CardInfo>
-            </>
-          }
+          // owr-s2-25 (research A4): no Print and no Keyboard line in the head — the design's Order facts head has only its ⓘ (P/rec.js:117).
+          aside={<CardInfo title={f('lm.draft.facts')}>{f('owr.info.facts')}</CardInfo>}
         >
           <dl className="fw-flow-kv">
             <div>

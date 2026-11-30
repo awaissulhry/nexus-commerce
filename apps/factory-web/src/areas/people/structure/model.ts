@@ -392,6 +392,17 @@ export const KIND_MAX = 30
 export const KIND_WORDS = ['COMPANY', 'MANAGEMENT', 'DEPARTMENT', 'GROUP', 'SERVICE'] as const
 
 /** owr-s3-10b (R-78b; prototype org.js oe: a new unit's kind starts as "Group"): `kindWord`, the page's word for it (a team has none). */
+/**
+ * owr-s3-15 (prototype org.js:184 oeInit `parent || rootUnits()[0]`, :54 unitsEvery: the units stand before the teams, :99 / :106 / :141
+ * every "new unit under" door is `!isTeam(u)`) — what a new unit goes under: the unit asked for; else the first unit at the top that is
+ * no team; none: the top (null — "Under the top"). Never under a team: a team holds people, not units.
+ */
+export function newUnitParentOf(tree: Pick<Tree, 'roots' | 'byId'> | null | undefined, askedId: string | null): string | null {
+  const asked = askedId ? tree?.byId.get(askedId)?.unit : null
+  if (asked && !asked.takesOrders) return asked.id
+  return tree?.roots.find((node) => !node.unit.takesOrders)?.unit.id ?? null
+}
+
 export function newUnitDraftOf(input: { siteId: string; parentId: string | null; takesOrders: boolean; count: number; kindWord?: string }): UnitDraft {
   return {
     id: null,
