@@ -44,7 +44,12 @@ export const floorChatListContract = defineContract({
   },
 })
 
-const fileRef = output({ id: id(), kind: z.enum(['PHOTO', 'AUDIO']) })
+/**
+ * A photo or a voice message of a message: `src` is a presigned GET that lives 60 seconds (inline, served as "photo" or
+ * "voice-message": never the uploaded name), only for an AVAILABLE file; null while it is being checked, or when the store cannot
+ * give a link now (read the chat again for fresh links).
+ */
+const fileRef = output({ id: id(), kind: z.enum(['PHOTO', 'AUDIO']), src: z.string().nullable(), expiresAt: instant().nullable() })
 const quoteView = output({ id: id(), face, name: z.string().nullable(), kind, text: z.string(), erased: z.boolean() })
 const messageView = output({
   id: id(),

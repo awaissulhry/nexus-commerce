@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -29,7 +29,8 @@ import { startHarness, type Harness } from '../../auth/sessions/testing/harness'
  *
  * Walls: the gate OFF → every route refused (409 gate/FLOOR_CHAT), the state says off; ON → the list order, a post, a resend made
  * once; the faces (You · a name where the site names workers · nameless at a station site); @ on a basket → ONE ask call; @ on
- * "everybody" → the chip, no call; tablets' My work never lists a chat message; a voice message over 2 minutes refused; a restricted order's basket hidden from a worker not given
+ * "everybody" → the chip, no call; tablets' My work never lists a chat message; a photo and a voice message carry a short link (a
+ * file being checked none); a voice message over 2 minutes refused; a restricted order's basket hidden from a worker not given
  * it, "everybody" never names it; another site's key = unknown; a partner login reads nothing; no read row is written; no price
  * key and no customer name in any answer.
  */
@@ -121,6 +122,17 @@ const orderOfBundle = async (bundleId: string): Promise<string> =>
   (await admin<{ id: string }>('SELECT l."orderId"::text AS id FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE b.id = $1', [bundleId]))[0]!.id
 const typeOf = async (code: string) => (await admin<{ id: string }>('SELECT id FROM "HelpCallType" WHERE "siteId" = $1 AND code = $2', [A.siteA1, code]))[0]!.id
 const callsOf = async (bundleId: string, code: string) => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "HelpCall" WHERE "bundleId" = $1 AND "typeId" = $2', [bundleId, await typeOf(code)]))[0]!.n
+/** A photo or a voice message of WO-0001 shared with A1's floor, AVAILABLE (as an upload leaves it), with a name that names a person. */
+async function chatFile(kind: 'PHOTO' | 'AUDIO', contentType: string): Promise<string> {
+  const id = newId()
+  const store = (await admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
+  await admin(
+    `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "floorSiteId", "availableAt")
+     VALUES ($1, $2, $3, 'WorkOrder', $4, $5, 'Made-up Mario Bianchi.bin', $6, 100, $7, $8, $9, 'AVAILABLE', '{OFFICE,FLOOR}'::"FileAudience"[], $10, now())`,
+    [id, A.tenant, A.companyA, A.wo1, kind, contentType, createHash('sha256').update(id).digest('hex'), store, `t/${A.tenant}/c/${A.companyA}/2026/${newId()}`, A.siteA1],
+  )
+  return id
+}
 const readRows = async () => (await admin<{ n: number }>('SELECT (SELECT count(*) FROM "ThreadRead") + (SELECT count(*) FROM "MessageHide") AS n'))[0]!.n
 
 let gateOffA1: (() => Promise<void>) | null = null
@@ -277,6 +289,30 @@ describe('the gate ON at A1', () => {
     expect(sent.ask).toBeNull()
     expect((await admin<{ n: number }>('SELECT count(*)::int AS n FROM "HelpCall"'))[0]!.n).toBe(calls)
     expect((await messagesOf('worker', 'everybody')).messages.find((one: Json) => one.id === sent.messageId).mention).toBe('DESIGNER')
+  })
+
+  it('a photo and a voice message carry a short link (src, inline, never the uploaded name); a file being checked carries none', async () => {
+    const photo = await chatFile('PHOTO', 'image/jpeg')
+    const voice = await chatFile('AUDIO', 'audio/webm')
+    const held = await chatFile('PHOTO', 'image/png')
+    const sent = await post('worker', A.bundle1, { text: 'Made-up: the patch, and what I said', fileIds: [photo, voice, held] })
+    await replica(`UPDATE "StoredFile" SET status = 'QUARANTINED', "quarantineReason" = 'Made-up: being checked' WHERE id = $1`, [held])
+    const response = await call('lead', 'GET', `/floor/chat/${A.bundle1}/messages`)
+    expect(response.statusCode, response.body).toBe(200)
+    bodies.push(response.body)
+    const message = response.json().messages.find((one: Json) => one.id === sent.messageId)
+    expect(message.kind).toBe('VOICE')
+    const byId = new Map<string, Json>(message.files.map((file: Json) => [file.id, file]))
+    for (const id of [photo, voice]) {
+      expect(typeof byId.get(id)!.src, id).toBe('string')
+      expect(typeof byId.get(id)!.expiresAt, id).toBe('string')
+    }
+    expect(byId.get(photo)).toMatchObject({ kind: 'PHOTO' })
+    expect(byId.get(voice)).toMatchObject({ kind: 'AUDIO' })
+    expect(byId.get(held)).toMatchObject({ kind: 'PHOTO', src: null, expiresAt: null })
+    // The uploaded name (it could name a person) is never in the answer, nor in a link.
+    expect(response.body).not.toContain('Mario')
+    expect(response.body).not.toContain('Bianchi')
   })
 
   it('a voice message over 2 minutes is refused (400 refusal/VOICE_TOO_LONG); a file that is neither picture nor sound too', async () => {

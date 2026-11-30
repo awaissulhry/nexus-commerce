@@ -7,6 +7,11 @@ import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissi
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { smallAddresses } from '../../../modules/product/images/small-pictures'
+// owr-s5-1 (file src): the floor files' short links.
+import { dispositionOf, PREVIEW_URL_SECONDS } from '@nexus/factory-domain/files/preview/rules'
+import { isStorageKey } from '@nexus/factory-domain/files/keys'
+import { storeCall } from '../../files/files'
+import { processFiles } from '../../files/service'
 import { basketHome } from '../../../modules/production/baskets/home'
 import { basketWordsFor, orderFactsOf } from '../../../modules/production/baskets/store'
 import { systemView } from '../../../modules/production/scans/access'
@@ -52,6 +57,9 @@ import {
 export interface FileView {
   readonly id: string
   readonly kind: 'PHOTO' | 'AUDIO'
+  /** A presigned GET that lives 60 seconds (the file's own short link, served inline): only for an AVAILABLE file; else null. */
+  readonly src: string | null
+  readonly expiresAt: string | null
 }
 
 export interface QuoteView {
@@ -133,19 +141,72 @@ interface Seen {
   readonly namesWorkers: boolean
 }
 
+/** Presigns at once (each writes its own gateway ledger row; the list's pictures go 8 at a time too). */
+const PRESIGN_AT_ONCE = 8
+
+interface StoredRow {
+  readonly id: string
+  readonly kind: string
+  readonly status: string
+  readonly contentType: string
+  readonly storeAccountId: string
+  readonly storageKey: string
+}
+
 /**
- * What the floor may see of these messages: their files the floor may open (AVAILABLE photos and voice notes shared with the FLOOR,
- * read as the floor: row-level security keeps them to its site), which were deleted for everyone, and whether the site names workers.
+ * The short link of each AVAILABLE file (the floor's own files path: what the floor reads at GET /files/:id/preview): a presigned GET
+ * of the file itself, 60 seconds, inline, made as the tenant's system caller (a floor caller presigns so, as the download does). The
+ * link names no file: the name it is served with is "photo" or "voice-message", never the uploaded name (it could name a person). A
+ * file the store cannot presign now, or whose key no upload could have made, gets no link (the chat still reads).
+ */
+async function linksOf(caller: CommandCaller, files: readonly StoredRow[]): Promise<Map<string, { readonly src: string; readonly expiresAt: string }>> {
+  const wanted = files.filter((file) => file.status === 'AVAILABLE' && isStorageKey(file.storageKey))
+  const links = new Map<string, { readonly src: string; readonly expiresAt: string }>()
+  if (wanted.length === 0) return links
+  const runtime = processFiles()
+  const store = systemView(caller)
+  for (let at = 0; at < wanted.length; at += PRESIGN_AT_ONCE) {
+    const part = wanted.slice(at, at + PRESIGN_AT_ONCE)
+    const made = await Promise.all(
+      part.map((file) =>
+        storeCall(() =>
+          runtime.storage.presignDownload(store, file.storeAccountId, {
+            key: file.storageKey,
+            contentType: file.contentType,
+            disposition: dispositionOf('inline', file.kind === 'AUDIO' ? 'voice-message' : 'photo'),
+            expiresInSeconds: PREVIEW_URL_SECONDS,
+            now: runtime.clock.now(),
+          }),
+        ).catch(() => null),
+      ),
+    )
+    part.forEach((file, index) => {
+      const request = made[index]
+      if (request) links.set(file.id, { src: request.url, expiresAt: toUtcIso(request.expiresAt) })
+    })
+  }
+  return links
+}
+
+/**
+ * What the floor may see of these messages: their files (photos and voice notes shared with the FLOOR, not deleted, read as the
+ * floor: row-level security keeps them to its site; a link only for an AVAILABLE one), which were deleted for everyone, and whether
+ * the site names workers.
  */
 async function seenOf(caller: CommandCaller, context: FloorContext, rows: readonly MessageRow[]): Promise<Seen> {
   const fileIds = [...new Set(rows.flatMap((row) => row.attachmentFileIds))]
   const files = await caller.withClient(async (db: Reader) => ({
-    files: fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds }, status: 'AVAILABLE', kind: { in: ['PHOTO', 'AUDIO'] }, visibility: { has: 'FLOOR' } }, select: { id: true, kind: true } }),
+    files: fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds }, status: { not: 'DELETED' }, kind: { in: ['PHOTO', 'AUDIO'] }, visibility: { has: 'FLOOR' } }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true } }),
     namesWorkers: (await scanSubjectFor(db, context.siteId)) === 'WORKER',
   }))
+  const links = await linksOf(caller, files.files)
   const ids = rows.map((row) => row.id)
   const erased = ids.length === 0 ? [] : await systemView(caller).withClient((db: Reader) => db.messageErasure.findMany({ where: { messageId: { in: ids } }, select: { messageId: true } }))
-  return { files: new Map(files.files.map((file) => [file.id, { id: file.id, kind: file.kind as 'PHOTO' | 'AUDIO' }])), erased: new Set(erased.map((row) => row.messageId)), namesWorkers: files.namesWorkers }
+  return {
+    files: new Map(files.files.map((file) => [file.id, { id: file.id, kind: file.kind as 'PHOTO' | 'AUDIO', src: links.get(file.id)?.src ?? null, expiresAt: links.get(file.id)?.expiresAt ?? null }])),
+    erased: new Set(erased.map((row) => row.messageId)),
+    namesWorkers: files.namesWorkers,
+  }
 }
 
 const mentionOf = (row: Pick<MessageRow, 'floorMention'>): FloorMention | null => (isFloorMention(row.floorMention) ? row.floorMention : null)
