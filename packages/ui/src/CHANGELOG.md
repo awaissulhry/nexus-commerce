@@ -12,6 +12,11 @@ the web app, which this change does not edit.
 - **`OrderedList.renderTrailing(item, index)`**: a slot at the end of each row, after ↑ ↓ — the design's × that takes a route
   step out (the caller passes its own `ToolbarButton`). Drawn on every row, a list of one item and the keyboard grip included;
   a button in it never starts a live drag (`useSortableDrag` skips the row's own buttons). Absent: the same markup as before.
+- **Tone solids + indigo** (`tokens/toneSteps.ts`, generated into `tokens.css` / `tokens-global.css`): every tone's SOLID step
+  `--nds-grid-tone-<tone>-solid` — the design's `--t-solid` (colour-700, slate 600), the same in light and dark (restated in
+  the dark block), white words on it at AA or more — and a new tone `indigo` with all four steps (`-bg`, `-fg`, `-rule`,
+  `-solid`) on the ten's recipe, AAA like them. `EXTRA_TONES`, `TONE_SOLIDS`, `TONE_NAMES`, `ToneName`. The ten column-group
+  tones and `GROUP_TONES` (the product sheet's ten) are untouched; nothing existing changes value.
 
 ## MetricStrip: a compact size and a tile's tip in words — `size?: 'sm'`, `Metric.title?` (cq-band) — 2026-11-23
 

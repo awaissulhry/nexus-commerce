@@ -351,6 +351,24 @@
   --nds-grid-tone-cyan-bg: #cffafe;
   --nds-grid-tone-cyan-fg: #164e63;
   --nds-grid-tone-cyan-rule: #67e8f9;
+
+  /* ── Tier 3: the design's extra tones (tokens/toneSteps.ts — owr-b-7, D8) ── */
+  --nds-grid-tone-indigo-bg: #e0e7ff;
+  --nds-grid-tone-indigo-fg: #312e81;
+  --nds-grid-tone-indigo-rule: #a5b4fc;
+
+  /* ── Tier 3: every tone's solid step, the same in light and dark (tokens/toneSteps.ts — owr-b-7, D8) ── */
+  --nds-grid-tone-slate-solid: #475569;
+  --nds-grid-tone-purple-solid: #7e22ce;
+  --nds-grid-tone-emerald-solid: #047857;
+  --nds-grid-tone-pink-solid: #be185d;
+  --nds-grid-tone-orange-solid: #c2410c;
+  --nds-grid-tone-blue-solid: #1d4ed8;
+  --nds-grid-tone-yellow-solid: #a16207;
+  --nds-grid-tone-red-solid: #b91c1c;
+  --nds-grid-tone-violet-solid: #6d28d9;
+  --nds-grid-tone-cyan-solid: #0e7490;
+  --nds-grid-tone-indigo-solid: #4338ca;
   --nds-wsgrid-auto-bg: var(--nds-blue-800);
   --nds-wsgrid-manual-bg: var(--nds-purple-600);
   --nds-wsgrid-sponsored-products-fg: var(--nds-purple-700);
@@ -636,6 +654,24 @@
   --nds-grid-tone-cyan-bg: color-mix(in srgb, #164e63 50%, transparent);
   --nds-grid-tone-cyan-fg: #a5f3fc;
   --nds-grid-tone-cyan-rule: #0e7490;
+
+  /* ── Dark: the design's extra tones (tokens/toneSteps.ts) ── */
+  --nds-grid-tone-indigo-bg: color-mix(in srgb, #312e81 50%, transparent);
+  --nds-grid-tone-indigo-fg: #c7d2fe;
+  --nds-grid-tone-indigo-rule: #4338ca;
+
+  /* ── Dark: every tone's solid step, restated with the same value (tokens/toneSteps.ts) ── */
+  --nds-grid-tone-slate-solid: #475569;
+  --nds-grid-tone-purple-solid: #7e22ce;
+  --nds-grid-tone-emerald-solid: #047857;
+  --nds-grid-tone-pink-solid: #be185d;
+  --nds-grid-tone-orange-solid: #c2410c;
+  --nds-grid-tone-blue-solid: #1d4ed8;
+  --nds-grid-tone-yellow-solid: #a16207;
+  --nds-grid-tone-red-solid: #b91c1c;
+  --nds-grid-tone-violet-solid: #6d28d9;
+  --nds-grid-tone-cyan-solid: #0e7490;
+  --nds-grid-tone-indigo-solid: #4338ca;
 }
 
 :root, [data-density='standard'] {
