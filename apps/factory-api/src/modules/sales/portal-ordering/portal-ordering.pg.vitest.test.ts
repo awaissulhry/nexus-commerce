@@ -263,10 +263,16 @@ describe('a draft and its send (SAL-074)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
     expect(view.request.lines[0]).toMatchObject({ unitPriceShown: '420.00', listPriceNow: '420.00', pieces: 7 })
     const accepted = await acceptRequest(office(), requestA.id, { version: view.request.version, as: 'ORDER' })
     expect(accepted.request.status).toBe('ACCEPTED')
-    const order = await one('SELECT number, status, "customerRef", "netAmount" FROM "SalesOrder" WHERE id = $1', [accepted.made.salesOrderId])
+    const order = await one('SELECT number, status, "customerRef", "netAmount", "customerSeq" FROM "SalesOrder" WHERE id = $1', [accepted.made.salesOrderId])
     expect(order).toMatchObject({ status: 'CONFIRMED', customerRef: 'PO-T-0001', netAmount: 294000 })
     const read = await ok(browsers.buyer, 'GET', `/portal/order-requests/${requestA.id}`)
-    expect(read.request).toMatchObject({ status: 'ACCEPTED', salesOrder: { id: accepted.made.salesOrderId, number: order.number } })
+    // owr-s2-9b (the portal series wall; pin moved from `number: order.number`, the SO- series): the order it became by the customer's
+    // own number words ("Your order N", else its PO); the office's own read keeps its series.
+    expect(read.request).toMatchObject({ status: 'ACCEPTED', salesOrder: { id: accepted.made.salesOrderId, number: order.customerSeq ? `Your order ${order.customerSeq}` : 'PO-T-0001' } })
+    expect(JSON.stringify(read.request.salesOrder)).not.toContain(order.number)
+    expect((await officeRequestView(office(), requestA.id)).request.salesOrder).toMatchObject({ number: order.number })
+    const list = await ok(browsers.buyer, 'GET', '/portal/order-requests?status=ALL')
+    expect(JSON.stringify(list.requests.map((entry: Json) => entry.salesOrder))).not.toMatch(/SO-\d/)
     // Decided once.
     await expect(refuseRequest(office(), requestA.id, { version: accepted.request.version, reason: 'Too late' })).rejects.toThrow(/already accepted/)
   })
@@ -293,7 +299,9 @@ describe('reorder (SAL-072)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const draft = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'REORDER', customerRef: 'PO-T-0002' }, 201)
     const copied = await ok(browsers.buyer, 'POST', `/portal/order-requests/${draft.request.id}/reorder`, { version: draft.request.version, orderId: so1 })
     expect(copied.added).toBe(plan.lines.filter((line: Json) => line.addable).length)
-    expect(copied.request.lines.every((line: Json) => line.source?.orderNumber === 'SEED-SO-0001')).toBe(true)
+    // owr-s2-9b (the portal series wall; pin moved from 'SEED-SO-0001'): each copied line's source names the customer's own number words.
+    expect(copied.request.lines.every((line: Json) => line.source && !/SEED-SO-\d/.test(line.source.orderNumber))).toBe(true)
+    expect(JSON.stringify(copied.request)).not.toMatch(/SEED-SO-\d/)
     // ---- B-TH-304 (pick A, plan §0.5): the catalogue door names the customer's OWN order number ("Your order N"), the same on the
     // list, the order's lines and every copied line's source — so the portal never needs the office's series.
     const own = (await ok(browsers.buyer, 'GET', '/portal/sales-orders?chip=ALL')).items.find((row: Json) => row.id === so1)?.yourNumber ?? null

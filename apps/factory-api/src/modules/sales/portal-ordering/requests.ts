@@ -210,6 +210,17 @@ export interface SourceFacts {
 }
 
 /** The order lines reorder lines came from (the partner's own: price grain, never cost), with their revision number. */
+/**
+ * owr-s2-9 (the portal series wall; owr-s2-2 finding): a past order's `number` as the portal may read it — the customer's own number
+ * words ("Your order 12"; English: the web draws `yourNumber` in the reader's language), else its PO, else '' — never the office's series.
+ * owr-s2-9b: moved here from ./reorder.ts (which re-exports it) so the request record reads the same rule.
+ */
+export const ownNumberWords = (customerSeq: number | null, customerRef: string | null): string => customerNumberOf('ORDER', customerSeq)?.words.en ?? customerRef ?? ''
+
+/** owr-s2-9b (the portal series wall): an order's number as the reader's door reads it — the portal the customer's own words, the office its series. */
+const orderNumberFor = (door: DraftWriter['door'], order: { readonly number: string; readonly customerSeq: number | null; readonly customerRef: string | null }): string =>
+  door === 'portal' ? ownNumberWords(order.customerSeq, order.customerRef) : order.number
+
 async function sourcesOf(writer: DraftWriter, lines: readonly LineRow[]): Promise<Map<string, SourceFacts>> {
   const ids = [...new Set(lines.flatMap((line) => (line.sourceOrderLineId ? [line.sourceOrderLineId] : [])))]
   if (ids.length === 0) return new Map()
@@ -229,7 +240,7 @@ async function sourcesOf(writer: DraftWriter, lines: readonly LineRow[]): Promis
       {
         orderLineId: row.id,
         orderId: row.order.id,
-        orderNumber: row.order.number,
+        orderNumber: orderNumberFor(writer.door, row.order), // owr-s2-9b: never the SO- series to the portal
         yourNumber: customerNumberOf('ORDER', row.order.customerSeq), // B-TH-304
         customerRef: row.order.customerRef,
         orderDate: dayText(row.order.orderDate)!,
@@ -349,7 +360,17 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const sheetLines = sheetLinesOf(stored)
   const sheetOf: SheetOf = sheetsLocked ? (fileId) => (stored.some((file) => file.id === fileId) ? { id: fileId, originalName: null, locked: true } : null) : ownSheetOf(stored)
   // owb- po1.3 (settle 4): + each custom line's material (its "Material" choice, else the colourway it names).
-  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }) }))
+  // owr-s2-9b (S4's yes to walk 106 a, shared-asks 07:13): a custom line that names a product (and its colour) reads `priceNow` through the
+  // ONE price function (agreedOrListPrice: its leather, the pieces of its key over the request), as a catalogue line does; a garment type
+  // with no product stays without (plan.md: an agreed price is a product + material's).
+  const priced = custom.flatMap((line) => (line.styleId && line.colourwayId ? [{ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, sizes: [{ quantity: piecesOfLine(line, people) }] }] : []))
+  const customPrices = priced.length > 0 ? await writer.inTenant((db) => requestLinePricesOf(db, row, day, catalogue.chain.levels, priced)) : new Map<string, string | null>()
+  const customPriceNow = (line: (typeof custom)[number]): string | null => {
+    if (!line.styleId || !line.colourwayId || !customPrices.has(line.id)) return null
+    const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, customPrices.get(line.id))
+    return facts?.priceNow ? priceShown(facts.priceNow) : null
+  }
+  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), priceNow: asMoney('price', customPriceNow(line)) }))
   const fileView = (file: Parameters<typeof draftFileView>[0]) => draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS')
   // owb- po1.3: a draft's lines taken out, to put back (a sent or decided request lists none: its lines are frozen).
   const removedLines = draft ? await removedLinesOf(writer, row) : []
@@ -484,9 +505,11 @@ export const draftFileView = (file: DraftFileRow & { readonly lineId: string | n
 
 /** The order or quote a request became (partner reads: their number). */
 async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderId' | 'quoteId'>) {
-  const salesOrder = row.salesOrderId ? await writer.scoped((client) => client.salesOrder.findUnique({ where: { id: row.salesOrderId! }, select: { id: true, number: true } })) : null
+  // owr-s2-9b (the portal series wall): the order it became, by the customer's own number words in the portal (the office: its series).
+  const order = row.salesOrderId ? await writer.scoped((client) => client.salesOrder.findUnique({ where: { id: row.salesOrderId! }, select: { id: true, number: true, customerSeq: true, customerRef: true } })) : null
+  const salesOrder = order ? { id: order.id, number: orderNumberFor(writer.door, order) } : null
   const quote = row.quoteId ? await writer.scoped((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
-  return { salesOrder: salesOrder ?? null, quote: quote ?? null }
+  return { salesOrder, quote: quote ?? null }
 }
 
 export async function listRequests(writer: DraftWriter, query: { readonly status: RequestStatus | 'ALL' }) {
@@ -501,7 +524,8 @@ export async function listRequests(writer: DraftWriter, query: { readonly status
   const ordered = [...rows.filter((row) => row.status === 'DRAFT'), ...rows.filter((row) => row.status !== 'DRAFT')]
   const lines = await writer.scoped((client) => readLines(client, ordered.map((row) => row.id)))
   const people = await writer.scoped((client) => readPeople(client, ordered.map((row) => row.id))) // B-CP-075: a by-person line's pieces are its people
-  const orders = await writer.scoped((client) => client.salesOrder.findMany({ where: { id: { in: ordered.flatMap((row) => (row.salesOrderId ? [row.salesOrderId] : [])) } }, select: { id: true, number: true } }))
+  // owr-s2-9b (the portal series wall): each order it became by the reader's door's number (the portal: the customer's own words).
+  const orders = (await writer.scoped((client) => client.salesOrder.findMany({ where: { id: { in: ordered.flatMap((row) => (row.salesOrderId ? [row.salesOrderId] : [])) } }, select: { id: true, number: true, customerSeq: true, customerRef: true } }))).map((order) => ({ id: order.id, number: orderNumberFor(writer.door, order) }))
   const quotes = await writer.scoped((client) => client.quote.findMany({ where: { id: { in: ordered.flatMap((row) => (row.quoteId ? [row.quoteId] : [])) } }, select: { id: true, number: true } }))
   // ---- od-s s.2 (W2): "Continue a draft" — each draft's title (line 1's own words, else its style), who started it and who saved
   // it last, from the reader's side (an office person is "the factory", never named).
