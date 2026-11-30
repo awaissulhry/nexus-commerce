@@ -1,0 +1,200 @@
+/*
+ * owr-b-11 step 11.1 — THE window frame as the design draws it, for every office and portal window (prototype `css/base.css:218-224`
+ * `.scrim` `.modal` `.mhead` `.mbody` `.mfoot`, `css/v2.css:609` the blurred scrim and the window's entrance, `css/v2.css:848-861` "POP-UP
+ * WINDOWS: one anatomy", `css/v2.css:413-417` the window root's density; `js/app.js:64` the window root = `d-standard` in the office,
+ * `d-comfortable brand` in the portal, `d-floor` on the floor). The DS Modal (packages/ui, read only) draws the window; these rules only
+ * re-dress it.
+ *
+ * WHO: a DS window (`.nds-modal`, its role="dialog") while the office (`.fw-office`) or the portal (`.fw-portal`) is the page — the
+ * factory Modal (lib/i18n/ds-parts), WindowShell, the DS patterns that open a DS Modal (ActionConfirm, StepUpModal, ReviewChangesModal,
+ * PreferencesModal; DetailModal: the look only, see below) and a screen that opens the DS Modal itself. NEVER: the floor (no floor page
+ * draws `.fw-office` or `.fw-portal`, and a floor window `.fw-floor-dialog` is left out again by name: floor/floor.css keeps its frame),
+ * the DS media viewer (size `full`; WindowShell's own `fw-wsh-full` window is a window and takes the frame), the phone bar's More sheet.
+ * - the LOOK (title, line under it, foot, frame, scrim): every such window, DetailModal and the table windows (`xxl`) too;
+ * - the ROOM (paddings, Close, height, the phone's bottom sheet): not a DetailModal (`detail`) or a table window (`xxl`): they keep the
+ *   DS's own room (a detail's tabs and Prev / Next; on a phone both are a full screen).
+ *
+ * WEIGHT (why the selectors look like this): the page scope is `:where(…)` (weight 0) and a window is `.nds-modal[role='dialog']`
+ * (0,2,0): one step over the DS's own rule (`.nds-modal`, `.nds-modal-h` … 0,1,0), never over a window's own rule that names its class
+ * (`.nds-modal.fw-bk-win`, `.nds-modal.fw-wsh:has(.fw-odw-askfoot) > .nds-modal-f` …): a window's own CSS still wins. The phone sheet
+ * adds `[aria-modal='true']` so it outruns the DS sheet (`.nds-backdrop.sheet > .nds-modal`, 0,3,0) and a width a window set for a PC.
+ *
+ * DS tokens only, no raw colour: the scrim and the shadow are the DS's own shadow colour (`--nds-shadow-rgb` = the design's
+ * rgb(20 28 38)) at the design's strength, as the DS's backdrop and shadow tokens write it. Light and dark come from the tokens.
+ */
+
+/* ── the scrim: the design's colour at .45, blurred 3 px, fading in (base.css:217, v2.css:609) ── */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-backdrop:has(> .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)) {
+  background: rgb(var(--nds-shadow-rgb) / 0.45);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: fw-win-fadein 0.14s ease;
+}
+
+/* ── the window: corner 16, a subtle line, the design's shadow; its text the door's body size (v2.css:848; base.css:219 + v2.css:413
+   `font-size: var(--d-body)`: the office 13 px, the portal 16 px — the DS density token of the page: PortalShell puts `comfortable`
+   on <body> while the portal is shown, so a window drawn on <body> reads it too) ── */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) {
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgb(var(--nds-shadow-rgb) / 0.28), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.12);
+  font-size: var(--nds-density-font-body);
+}
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-b {
+  font-size: var(--nds-density-font-body);
+}
+
+/* ── the head: the name 17 px, line 1.25, -.005em; the line under it 12.5 px, weight 500, the second text colour (v2.css:849
+   `.mhead h2`, `.msub`) ── */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h > .nds-modal-hl > .t {
+  font-size: 17px;
+  line-height: 1.25;
+  letter-spacing: -0.005em;
+}
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h > .nds-modal-hl > .sub {
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: var(--nds-font-weight-medium);
+  color: var(--nds-text-2);
+}
+
+/* ── the foot: GREY (the raised surface), its buttons corner 9 px, weight 600, the door's label size (v2.css:851 `.mfoot`,
+   `.mfoot .btn`; base.css:131 `.btn{font-size:var(--d-label)}`); with no foot the body draws no line at the window's bottom
+   (the design's line is the foot's top) ── */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f {
+  background: var(--nds-surface-raised);
+}
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-btn {
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 9px;
+  font-size: var(--nds-density-font-label);
+  font-weight: 600;
+}
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-b:last-child {
+  border-bottom: 0;
+}
+
+/* ── the room: head 16 / 20 (centred with Close, gap 12), body 18 / 20, foot 14 / 20 with a 10 px gap, at most the screen less 32 px
+   (base.css:219-222, v2.css:849-851) — not a detail or a table window (the DS's own room) ── */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) {
+  max-height: calc(100vh - 32px);
+}
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h {
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+}
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h > .nds-modal-hl > .t {
+  margin-top: 0;
+}
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h > .nds-modal-hl > .sub {
+  margin-top: 1px;
+}
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-b {
+  padding: 18px 20px;
+}
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f {
+  gap: 10px;
+  padding: 14px 20px;
+}
+/* Close: 34 px, corner 9 px (v2.css:850 `.mhead .ibtn`). On a phone the DS keeps its own Close (44 px to touch on a sheet). */
+@media (min-width: 720px) {
+  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-h .nds-modal-x {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+  }
+}
+
+/* ── the entrance: the window rises in .16 s (v2.css:609 `modalin`); none when the reader asks for less motion (v2.css:861) ── */
+@media (prefers-reduced-motion: no-preference) {
+  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) {
+    animation: fw-win-in 0.16s ease;
+  }
+}
+
+/* ── PHONE (under 720 px, the DS sheet's breakpoint): a bottom sheet the full width, corners 18 18 0 0, at most 92 % of the screen,
+   no line at its bottom, no grab bar (the design draws none), the foot's buttons stacked — the act on top, each the full width,
+   46 px high (v2.css:860, the whole rule). Every window, whether or not it asked the DS for `sheet`. ── */
+@media (max-width: 719px) {
+  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-backdrop:has(> .nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet))) {
+    align-items: flex-end;
+    padding: 0;
+  }
+  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-backdrop > .nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet)) {
+    width: 100%;
+    max-width: none;
+    max-height: 92vh;
+    border-bottom: 0;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-backdrop.sheet > .nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet)) > .nds-modal-grab {
+    display: none;
+  }
+  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f > .grow:empty {
+    display: none;
+  }
+  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-btn {
+    width: 100%;
+    min-height: 46px;
+    justify-content: center;
+  }
+  /* WindowShell's `full` window is the whole phone screen there (window-shell.css): no frame line around the screen. */
+  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog'].fw-wsh-full {
+    border: 0;
+  }
+}
+@media (max-width: 719px) and (prefers-reduced-motion: no-preference) {
+  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-backdrop > .nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet)) {
+    animation: fw-win-sheetin 0.2s ease;
+  }
+}
+/* A detail and a table window are a full screen on a phone (the DS, under 761 px): no corner, no frame line there. */
+@media (max-width: 760px) {
+  :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full):is(.detail, .xxl) {
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* ── the PORTAL's foot buttons: 44 px high at every width (v2.css:417 `#modal-root.d-comfortable .mfoot .btn{min-height:44px}` outweighs
+   v2.css:851 and v2.css:860). Last: same weight as the rules above, so it wins. ── */
+:where(:root:has(.fw-portal)) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-btn {
+  min-height: 44px;
+}
+
+@keyframes fw-win-fadein {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* v2.css:609 `modalin`: from 2 % lower (translate -48 % of a window centred at -50 %) and 98.5 % of its size */
+@keyframes fw-win-in {
+  from {
+    opacity: 0;
+    transform: translateY(2%) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* v2.css:861 `sheetin` */
+@keyframes fw-win-sheetin {
+  from {
+    opacity: 0.6;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

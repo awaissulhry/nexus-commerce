@@ -1,0 +1,227 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { WINDOW_SHEET_BELOW } from './model'
+
+/**
+ * owr-b-11 step 11.1 — the design's window frame for every office and portal window (prototype `css/base.css:217-222`, `css/v2.css:413-417`,
+ * `css/v2.css:609`, `css/v2.css:848-861`; `js/app.js:64` the window root's density per door), by CSS on the DS Modal (packages/ui read
+ * only): the name 17 px, the door's body size, head 16/20, body 18/20, a GREY foot 14/20 with 38 px buttons (44 in the portal), corner
+ * 16 + a subtle line + the design's shadow, the scrim blurred 3 px, and on a phone a bottom sheet (corners 18 18 0 0, 92 % high, the
+ * buttons stacked, 46 px). The floor keeps its own frame.
+ */
+const source = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+const uncommented = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '')
+
+interface Rule {
+  /** The @media it sits in ('' at the top). */
+  readonly at: string
+  readonly selector: string
+  readonly body: string
+}
+/** The style rules of a sheet (keyframes left out), each with the @media it sits in. */
+function rulesOf(css: string): Rule[] {
+  const out: Rule[] = []
+  const walk = (chunk: string, at: string): void => {
+    let from = 0
+    for (;;) {
+      const open = chunk.indexOf('{', from)
+      if (open < 0) return
+      const prelude = chunk.slice(from, open).trim().replace(/\s+/g, ' ')
+      let depth = 1
+      let end = open + 1
+      while (end < chunk.length && depth > 0) {
+        if (chunk[end] === '{') depth++
+        else if (chunk[end] === '}') depth--
+        end++
+      }
+      const inner = chunk.slice(open + 1, end - 1)
+      if (prelude.startsWith('@media')) walk(inner, prelude)
+      else if (!prelude.startsWith('@keyframes')) out.push({ at, selector: prelude, body: inner })
+      from = end
+    }
+  }
+  walk(uncommented(css), '')
+  return out
+}
+
+const css = source('./window-frame.css')
+const rules = rulesOf(css)
+const PAGE = ':where(:root:has(.fw-office), :root:has(.fw-portal))'
+const PORTAL = ':where(:root:has(.fw-portal))'
+/** The LOOK: every office / portal window, DetailModal and the table windows too; not the media viewer, the floor, the More sheet. */
+const LOOK = ".nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)"
+/** The ROOM: as LOOK, less a detail and a table window (the DS's own room). */
+const ROOM = ".nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full)"
+/** The phone SHEET: the dialog under the backdrop, one step heavier than the DS sheet. */
+const SHEET = ".nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet))"
+const PHONE = `@media (max-width: ${WINDOW_SHEET_BELOW - 1}px)`
+
+/** The declarations of the ONE rule with exactly this selector in this @media. */
+const ruleOf = (selector: string, at = ''): string => {
+  const found = rules.filter((rule) => rule.selector === selector && rule.at === at)
+  expect(found, `${at} ${selector}`).toHaveLength(1)
+  return found[0]!.body
+}
+
+describe('owr-b-11 11.1 — the window frame reaches every office and portal window, never the floor', () => {
+  it('the factory Modal loads the frame (both shells load lib/i18n/ds-parts) and passes its props to the DS Modal untouched', () => {
+    const parts = source('../i18n/ds-parts.tsx')
+    expect(parts).toContain("import '../window-shell/window-frame.css'")
+    expect(parts).toContain('export const Modal = ({ icon, tone, title, ...props }: ModalProps) => (')
+    // no sheet, class or size of its own: a floor window opens exactly as it asks
+    const modal = parts.slice(parts.indexOf('export const Modal ='), parts.indexOf('export const DetailModal'))
+    expect(modal).not.toMatch(/\bsheet\b|className=|size=/)
+    for (const shell of ['../../shell/office/view/OfficeShellView.tsx', '../../portal/shell/view/PortalShellView.tsx']) expect(source(shell), shell).toContain('i18n/ds-parts')
+  })
+
+  it('every rule is scoped to the office or the portal page, and every window rule leaves the floor window out by name', () => {
+    expect(rules.length).toBeGreaterThan(20)
+    for (const rule of rules) {
+      expect(rule.selector.startsWith(`${PAGE} `) || rule.selector.startsWith(`${PORTAL} `), rule.selector).toBe(true)
+      // a window rule names the floor's window to leave it out — but the one rule of WindowShell's own `full` window (never on the floor)
+      if (rule.selector.endsWith(".nds-modal[role='dialog'].fw-wsh-full")) continue
+      expect(rule.selector, rule.selector).toContain('.fw-floor-dialog')
+    }
+  })
+
+  it('the floor keeps its frame: no floor page draws the office or portal root, and floor.css keeps its own window rules', () => {
+    const floor = fileURLToPath(new URL('../../floor/', import.meta.url))
+    const views: string[] = []
+    const walk = (folder: string): void => {
+      for (const name of readdirSync(folder)) {
+        const path = join(folder, name)
+        if (statSync(path).isDirectory()) walk(path)
+        else if (/\.tsx$/.test(name) && !/\.test\./.test(name)) views.push(path)
+      }
+    }
+    walk(floor)
+    expect(views.length).toBeGreaterThan(20)
+    for (const view of views) expect(readFileSync(view, 'utf8'), view).not.toMatch(/className=["'`{][^"'`}]*\bfw-(office|portal)\b(?!-)/)
+    const floorCss = uncommented(source('../../floor/floor.css'))
+    expect(floorCss).toContain('.nds-modal.fw-floor-dialog .nds-modal-h .t {\n  font-size: 20px;')
+    expect(floorCss).toContain('.nds-backdrop.sheet > .nds-modal.fw-floor-dialog > .nds-modal-grab {\n  display: none;')
+  })
+
+  it('the selectors stand on what the DS Modal draws: role="dialog" + aria-modal on `.nds-modal`, a direct child of `.nds-backdrop`, the sheet under 720 px', () => {
+    const modal = source('../../../../../packages/ui/src/components/Modal.tsx')
+    expect(modal).toContain('role="dialog"')
+    expect(modal).toContain('aria-modal="true"')
+    expect(modal).toMatch(/className=\{\['nds-modal',/)
+    expect(modal).toMatch(/className=\{\['nds-backdrop',/)
+    expect(source('../../../../../packages/ui/src/components/modalSheet.css')).toContain(PHONE)
+  })
+})
+
+describe('owr-b-11 11.1 — the design values (file:line in window-frame.css)', () => {
+  it('the scrim: the design colour rgb(20 28 38) = the DS shadow colour, at .45, blurred 3 px (base.css:217, v2.css:609)', () => {
+    const scrim = ruleOf(`${PAGE} .nds-backdrop:has(> ${LOOK})`)
+    expect(scrim).toContain('background: rgb(var(--nds-shadow-rgb) / 0.45);')
+    expect(scrim).toContain('-webkit-backdrop-filter: blur(3px);')
+    expect(scrim).toContain('backdrop-filter: blur(3px);')
+    expect(source('../../../../../packages/ui/src/styles/tokens.css')).toContain('--nds-shadow-rgb: 20 28 38;')
+  })
+
+  it('the window: corner 16, a subtle line, the design shadow, the door body size (v2.css:848, v2.css:413)', () => {
+    const win = ruleOf(`${PAGE} ${LOOK}`)
+    expect(win).toContain('border: 1px solid var(--nds-border-subtle);')
+    expect(win).toContain('border-radius: 16px;')
+    expect(win).toContain('box-shadow: 0 24px 64px rgb(var(--nds-shadow-rgb) / 0.28), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.12);')
+    expect(win).toContain('font-size: var(--nds-density-font-body);')
+    expect(ruleOf(`${PAGE} ${LOOK} > .nds-modal-b`)).toContain('font-size: var(--nds-density-font-body);')
+    // the portal's windows read the comfortable density (16 px) from <body>, the office's the standard one (13 px)
+    expect(source('../../portal/shell/PortalShell.tsx')).toContain("body.setAttribute('data-density', 'comfortable')")
+  })
+
+  it('the head: the name 17 px / 1.25 / -.005em, the line under it 12.5 px · 500 · second colour; 16 / 20, centred, gap 12 (v2.css:849)', () => {
+    const name = ruleOf(`${PAGE} ${LOOK} > .nds-modal-h > .nds-modal-hl > .t`)
+    expect(name).toContain('font-size: 17px;')
+    expect(name).toContain('line-height: 1.25;')
+    expect(name).toContain('letter-spacing: -0.005em;')
+    const sub = ruleOf(`${PAGE} ${LOOK} > .nds-modal-h > .nds-modal-hl > .sub`)
+    expect(sub).toContain('font-size: var(--nds-font-size-sm-plus);')
+    expect(sub).toContain('font-weight: var(--nds-font-weight-medium);')
+    expect(sub).toContain('color: var(--nds-text-2);')
+    const head = ruleOf(`${PAGE} ${ROOM} > .nds-modal-h`)
+    expect(head).toContain('padding: 16px 20px;')
+    expect(head).toContain('align-items: center;')
+    expect(head).toContain('gap: 12px;')
+    expect(ruleOf(`${PAGE} ${ROOM} > .nds-modal-h > .nds-modal-hl > .t`)).toContain('margin-top: 0;')
+    const close = ruleOf(`${PAGE} ${ROOM} > .nds-modal-h .nds-modal-x`, `@media (min-width: ${WINDOW_SHEET_BELOW}px)`)
+    expect(close).toContain('width: 34px;')
+    expect(close).toContain('height: 34px;')
+    expect(close).toContain('border-radius: 9px;')
+  })
+
+  it('the body 18 / 20; the foot GREY, 14 / 20, gap 10, its buttons 38 px · padding 0 16 · corner 9 · 600 · the label size (v2.css:851)', () => {
+    expect(ruleOf(`${PAGE} ${ROOM} > .nds-modal-b`)).toContain('padding: 18px 20px;')
+    expect(ruleOf(`${PAGE} ${LOOK} > .nds-modal-f`)).toContain('background: var(--nds-surface-raised);')
+    const foot = ruleOf(`${PAGE} ${ROOM} > .nds-modal-f`)
+    expect(foot).toContain('padding: 14px 20px;')
+    expect(foot).toContain('gap: 10px;')
+    const buttons = ruleOf(`${PAGE} ${LOOK} > .nds-modal-f .nds-btn`)
+    expect(buttons).toContain('min-height: 38px;')
+    expect(buttons).toContain('padding: 0 16px;')
+    expect(buttons).toContain('border-radius: 9px;')
+    expect(buttons).toContain('font-weight: 600;')
+    expect(buttons).toContain('font-size: var(--nds-density-font-label);')
+    expect(ruleOf(`${PAGE} ${LOOK} > .nds-modal-b:last-child`)).toContain('border-bottom: 0;')
+    // WindowShell's body is the design's `.mbody` grid: its parts 14 px apart; its `full` window pads as every window
+    const shell = uncommented(source('./window-shell.css'))
+    expect(shell).toMatch(/\.fw-wsh-body \{[^}]*gap: var\(--nds-space-14\);/)
+    expect(shell).toContain('.nds-modal.full.fw-wsh-full .nds-modal-b { display: block; overflow-y: auto; padding: 18px 20px; }')
+    expect(shell).toContain('.nds-modal.full.fw-wsh-full > .nds-modal-h { padding: 16px 20px; }')
+  })
+
+  it('the PORTAL foot buttons are 44 px at every width (v2.css:417 outweighs :851 and :860): the last rule, after the phone one', () => {
+    const portal = `${PORTAL} ${LOOK} > .nds-modal-f .nds-btn`
+    expect(ruleOf(portal)).toContain('min-height: 44px;')
+    const last = rules.findIndex((rule) => rule.selector === portal)
+    const phone = rules.findIndex((rule) => rule.at === PHONE && rule.selector === `${PAGE} ${ROOM} > .nds-modal-f .nds-btn`)
+    expect(phone).toBeGreaterThan(-1)
+    expect(last).toBeGreaterThan(phone)
+  })
+
+  it('PHONE: a bottom sheet the full width, corners 18 18 0 0, 92 % high, no grab bar, the buttons stacked full width 46 px (v2.css:860)', () => {
+    const backdrop = ruleOf(`${PAGE} .nds-backdrop:has(> ${SHEET})`, PHONE)
+    expect(backdrop).toContain('align-items: flex-end;')
+    expect(backdrop).toContain('padding: 0;')
+    const sheet = ruleOf(`${PAGE} .nds-backdrop > ${SHEET}`, PHONE)
+    expect(sheet).toContain('width: 100%;')
+    expect(sheet).toContain('max-width: none;')
+    expect(sheet).toContain('max-height: 92vh;')
+    expect(sheet).toContain('border-radius: 18px 18px 0 0;')
+    expect(sheet).toContain('border-bottom: 0;')
+    expect(ruleOf(`${PAGE} .nds-backdrop.sheet > ${SHEET} > .nds-modal-grab`, PHONE)).toContain('display: none;')
+    const foot = ruleOf(`${PAGE} ${ROOM} > .nds-modal-f`, PHONE)
+    expect(foot).toContain('flex-direction: column-reverse;')
+    expect(foot).toContain('align-items: stretch;')
+    const buttons = ruleOf(`${PAGE} ${ROOM} > .nds-modal-f .nds-btn`, PHONE)
+    expect(buttons).toContain('width: 100%;')
+    expect(buttons).toContain('min-height: 46px;')
+    expect(buttons).toContain('justify-content: center;')
+    // the entrance: up from 24 px in .2 s (v2.css:861), the window's own in .16 s (v2.css:609); none for less motion
+    expect(uncommented(css)).toMatch(/@keyframes fw-win-sheetin \{\s*from \{\s*opacity: 0\.6;\s*transform: translateY\(24px\);/)
+    expect(uncommented(css)).toMatch(/@keyframes fw-win-in \{\s*from \{\s*opacity: 0;\s*transform: translateY\(2%\) scale\(0\.985\);/)
+    expect(ruleOf(`${PAGE} ${LOOK}`, '@media (prefers-reduced-motion: no-preference)')).toContain('animation: fw-win-in 0.16s ease;')
+  })
+
+  it('a detail and a table window keep the DS room, and are a full screen on a phone with no corner and no line', () => {
+    expect(ROOM).toContain('.detail, .xxl')
+    expect(SHEET).toContain('.detail, .xxl')
+    expect(LOOK).not.toContain('.detail')
+    const full = ruleOf(`${PAGE} ${LOOK}:is(.detail, .xxl)`, '@media (max-width: 760px)')
+    expect(full).toContain('border: 0;')
+    expect(full).toContain('border-radius: 0;')
+  })
+
+  it('DS tokens only: no hex, no hsl, and every rgb() is the DS shadow colour at a strength', () => {
+    const rulesText = uncommented(css)
+    expect(rulesText).not.toMatch(/#[0-9a-fA-F]{3,8}\b|hsla?\(|rgba\(/)
+    const every = rulesText.match(/rgb\(/g)?.length ?? 0
+    const shadow = rulesText.match(/rgb\(var\(--nds-shadow-rgb\) \/ 0\.\d+\)/g)?.length ?? 0
+    expect(every).toBe(3)
+    expect(shadow).toBe(every)
+  })
+})
