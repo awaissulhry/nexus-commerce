@@ -257,6 +257,16 @@ model PortalOrderRequestLine {
   /// leather is its chosen option of that group (sales-pricing.prisma SalesOrderLineOption), so SalesOrderLine has no column.
   materialValueId   String?   @db.Uuid
   // ── end owr-b-1
+  // ── owb-of-wf4 (walk fix, the Owner 2026-11-30 "Follow the design": prototype sheet.js:110 / rec.js:328, the office types OUR
+  // price on a line of any life; additive, lead 88's yes)
+  /// OUR net unit price for the line, typed by hand by the office (the Prices sheet, the price right) while the request is a DRAFT
+  /// or SENT; at least 0. Null: the line follows the one price function (its agreed or list price, live). The customer reads it as
+  /// the factory's price ("special"); at Confirm it becomes the order line's price (priceSource HAND). The line guard
+  /// (…_owb_wf4_hand_price_guards): written by the office only — the customer's portal never; while SENT it is the one column the
+  /// office still changes on a line; frozen once the request is accepted, refused or withdrawn.
+  /// @grain price
+  handUnitPrice     Decimal?  @db.Decimal(18, 6)
+  // ── end owb-of-wf4
 
   request         PortalOrderRequest       @relation(fields: [tenantId, partyId, requestId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   // B-CP-005: optional (a DESCRIBED or MADE_TO_MEASURE line may name none); Restrict, not Prisma's SetNull default for an
