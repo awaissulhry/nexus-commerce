@@ -499,7 +499,8 @@ describe('owr-s5-19 step 8 — the leader\'s For you says "The design changed" f
     await setDepartment(departmentId!)
     const team = await ok('lead', 'GET', '/production/baskets/team')
     const line = (team.forYou as Json[]).find((item) => item.kind === 'CHANGED_DESIGN' && item.bundleId === A.bundle1)
-    expect(line).toMatchObject({ code: row!.code, words: 'the knee slider is 1 cm lower (made up).', call: null })
+    // owr-s5-19 step 12: with the note's own id (the phone's "Got it" hides the line; nothing comes back).
+    expect(line).toMatchObject({ code: row!.code, words: 'the knee slider is 1 cm lower (made up).', call: null, noteId: message })
     expect('picture' in line!).toBe(true)
     // Every CHANGED_DESIGN line is a basket of this department (none of another one).
     const here = new Set((team.orders as Json[]).flatMap((order) => order.baskets as Json[]).filter((one) => one.step?.department?.id === departmentId).map((one) => one.bundleId))

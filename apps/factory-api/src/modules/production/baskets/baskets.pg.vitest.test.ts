@@ -734,3 +734,26 @@ describe('owr-s5-19 step 7 — GET /production/baskets/<the basket\'s NAME>', ()
     }
   })
 })
+
+/**
+ * owr-s5-19 step 12 (look row W-82 (1); P/fplus.js:89 chgOpen) — written, run at the end (Owner rule). A CHANGED_DESIGN line of the
+ * worker's home carries its note's own id, so the phone hides it once "Got it" was tapped for that note there (the mark stays on the
+ * device: nothing comes back, no read record of a worker); the other lines carry none.
+ */
+describe('owr-s5-19 step 12 — the For-you line of a changed design names its note', () => {
+  it('each CHANGED_DESIGN line\'s noteId is the newest "The design changed" note of its basket\'s work order; no other line has one', async () => {
+    const home = await ok('worker', 'GET', '/production/baskets/home')
+    for (const item of home.forYou as Json[]) {
+      if (item.kind !== 'CHANGED_DESIGN') {
+        expect(item.noteId ?? null).toBeNull()
+        continue
+      }
+      const [newest] = await admin<{ id: string }>(
+        `SELECT m.id::text AS id FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" JOIN "Bundle" b ON b."workOrderId" = t."recordId"
+          WHERE b.id = $1 AND t."recordType" = 'WorkOrder' AND m."forFloor" AND m."bodyText" LIKE 'The design changed:%' ORDER BY m.at DESC, m.id DESC LIMIT 1`,
+        [item.bundleId],
+      )
+      expect(item.noteId).toBe(newest!.id)
+    }
+  })
+})

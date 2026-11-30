@@ -10,14 +10,17 @@ import { LOCALES } from '../lib/i18n/locales'
 import { CATALOGUE, messagesFor, URDU } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { readDepartments } from '../lib/department/use-departments'
-import type { BasketTeam } from './basket/api'
+import { basketHomeSchema, type BasketTeam, type ForYouItem } from './basket/api'
+import { unseenForYou } from './basket/home/seen'
+import { ForYouList } from './basket/home/view/ForYouList'
 import { AskedLine } from './basket/help/view/AskedLine'
 import { QUALITY, STITCHING } from './basket/fixtures'
-import { basketNameOf, deptOf } from './basket/model'
+import { basketNameOf, deptOf, homeOf } from './basket/model'
 import { piecesOfBasket, READY_KEY } from './basket/steps/model'
 import { StepsBody, type StepsWindowModel } from './basket/steps/view/StepsWindowView'
 import { UndoBar } from './basket/undo/view/UndoBar'
 import { givePeopleOf } from './leader/give'
+import { leaderForYouOf } from './leader/model'
 import { keptDayOf, wantMyDay } from './me/api'
 import { leaderShownOf } from './me/model'
 import { myRecordOf } from './me/record'
@@ -367,5 +370,46 @@ describe('step 11 — after an ask, the short floating line "Asked. You see here
     expect(page).toContain('setAccessAskedAt(Date.now())')
     expect(page).toContain('accessAskedAt,')
     expect(src('./basket/page/view/BasketPageView.tsx')).toContain('<AskedLine at={model.accessAskedAt ?? null} />')
+  })
+})
+
+describe('step 12 — For you: every card of a basket wears its picture (the shirt mark when none); a design got here leaves (W-82, W-19 (3), W-21 (3))', () => {
+  const item = (kind: ForYouItem['kind'], code: string | null, at: string, extra: Partial<ForYouItem> = {}): ForYouItem => ({ kind, bundleId: code ? `bnd-${code}` : null, code, words: '', at, ...extra })
+  const design = item('CHANGED_DESIGN', CODE, '2026-11-30T08:00:00.000Z', { words: 'The chest logo is 2 cm bigger.', noteId: 'note-1' })
+  const answer = item('ANSWER', 'BN-NZ-0001J3-7', '2026-11-30T08:05:00.000Z')
+  const handover = item('HANDOVER', null, '2026-11-30T06:00:00.000Z', { words: 'Needle 3 is slow.' })
+
+  it('(a) a line of a basket with no picture: the picture part\'s shirt mark at 56 px, never the kind\'s mark; a handover note keeps its icon', () => {
+    const html = draw(createElement(ForYouList, { items: [design, answer, handover], onOpen: () => undefined }), ['floor', 'floor-basket', 'floor-help2'])
+    expect(html.match(/fw-rpic-line-large/g)?.length).toBe(2)
+    expect(html.match(/lucide-shirt/g)?.length).toBe(2)
+    expect(html).not.toContain('lucide-image')
+    expect(html).not.toContain('lucide-message-square')
+    expect(html).toContain('lucide-history')
+  })
+
+  it('(a) a line whose picture the page knows keeps it (the host\'s 56 px picture)', () => {
+    const html = draw(createElement(ForYouList, { items: [design], onOpen: () => undefined, pictureOf: () => createElement('img', { alt: '', src: 'https://example.com/b.png' }) }), ['floor', 'floor-basket', 'floor-help2'])
+    expect(html).toContain('https://example.com/b.png')
+    expect(html).not.toContain('lucide-shirt')
+  })
+
+  it('(b) "The design changed" leaves For you once "Got it" was tapped for its note on this device (P chgOpen); other lines stay', () => {
+    expect(unseenForYou([design, answer, handover], [], ['note-1'])).toEqual([answer, handover])
+    expect(unseenForYou([design, answer], [], ['note-2'])).toEqual([design, answer])
+    expect(unseenForYou([{ ...design, noteId: null }], [], ['note-1'])).toHaveLength(1)
+    // An ANSWER line is never hidden by a Got it mark (only by being opened, as before).
+    expect(unseenForYou([{ ...answer, noteId: 'note-1' }], [], ['note-1'])).toHaveLength(1)
+    // the worker's home and the leader's alike
+    const home = basketHomeSchema.parse({ department: null, forYou: [design, answer], here: [], comingNext: [] })
+    expect(homeOf(home, [], ['note-1']).forYou).toEqual([answer])
+    expect(leaderForYouOf({ forYou: [design, answer] }, [], ['note-1'])).toEqual([answer])
+    // the read keeps the line's note id
+    expect(home.forYou[0]!.noteId).toBe('note-1')
+  })
+
+  it('(b) the homes pass this device\'s Got it marks (never sent: tasks/mywork/order-change-seen)', () => {
+    expect(src('./basket/home/BasketHome.tsx')).toContain('homeOf(load.home, seen, gotItHere())')
+    expect(src('./leader/LeaderHome.tsx')).toContain('leaderForYouOf(team, seen, gotItHere())')
   })
 })

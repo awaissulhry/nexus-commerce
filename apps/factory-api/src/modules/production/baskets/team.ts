@@ -174,10 +174,11 @@ export async function teamHome(caller: CommandCaller) {
     // changed" for each of the team's baskets at a step of this phone's department whose work order has the floor's note, its words
     // without the prefix (as ./home.ts). No department picked: none (as the worker's home).
     const inDepartment = here.departmentId ? facts.filter((fact) => !fact.ready && fact.department?.id === here.departmentId) : []
-    const notes = inDepartment.length > 0 ? await designNotesOf(db, inDepartment.map((fact) => fact.workOrderId), now) : new Map<string, { readonly text: string; readonly at: Date }>()
+    const notes = inDepartment.length > 0 ? await designNotesOf(db, inDepartment.map((fact) => fact.workOrderId), now) : new Map<string, { readonly id: string; readonly text: string; readonly at: Date }>()
+    // owr-s5-19 step 12: with the note's id, so the phone hides the line once "Got it" was tapped there (W-82 (1)).
     const changed = inDepartment.flatMap((fact) => {
       const note = notes.get(fact.workOrderId)
-      return note ? [{ kind: 'CHANGED_DESIGN' as const, bundleId: fact.bundleId, code: fact.code, words: designWordsOf(note.text), at: toUtcIso(note.at), picture: pictureOfBasket(fact.bundleId), call: null }] : []
+      return note ? [{ kind: 'CHANGED_DESIGN' as const, bundleId: fact.bundleId, code: fact.code, words: designWordsOf(note.text), at: toUtcIso(note.at), picture: pictureOfBasket(fact.bundleId), call: null, noteId: note.id }] : []
     })
     const forYou = [
       ...changed,
