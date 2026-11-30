@@ -127,6 +127,10 @@ async function alphaIds(): Promise<Record<string, string[]>> {
       [P1(), orders],
     ),
     userId: await ids(`SELECT id::text AS id FROM "User" WHERE "partyId" = $1 ORDER BY id LIMIT 3`),
+    // owr-s2-fx4: GET /portal/chat/people/:personKey (S1's chat profile; a person's key is `u:<user id>`) — Brand Alpha's people.
+    personKey: (await ids(`SELECT id::text AS id FROM "User" WHERE "partyId" = $1 ORDER BY id LIMIT 3`)).map((user) => `u:${user}`),
+    // owr-s2-fx4: GET /portal/brand-book/customers/:id (S3's brand book, D10: the brand's own customers) — Brand Alpha's (seeded).
+    id: await ids(`SELECT id::text AS id FROM "BrandCustomer" WHERE "partyId" = $1 ORDER BY id LIMIT 3`),
     styleId: await ids(`SELECT id::text AS id FROM "Style" WHERE "brandPartyId" = $1 ORDER BY id LIMIT 3`),
     intentId: await ids(`SELECT id::text AS id FROM "PaymentIntent" WHERE "partyId" = $1 ORDER BY id LIMIT 3`),
     returnId: await ids(`SELECT id::text AS id FROM "ReturnAuthorisation" WHERE "partyId" = $1 ORDER BY id LIMIT 3`),
