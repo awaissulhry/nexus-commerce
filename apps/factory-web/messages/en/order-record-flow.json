@@ -364,6 +364,28 @@
     "withSales": {
       "title": "This order is with sales.",
       "body": "You are not on this order. Sales gives it to you when it needs the designer."
+    },
+    "draftTabs": {
+      "production": "Production",
+      "changes": "Changes",
+      "money": "Money",
+      "shipments": "Shipments",
+      "files": "Files",
+      "now": "Production now",
+      "waiting": "Waiting",
+      "waits_one": "{count} thing waits: {count} still to do.",
+      "waits_other": "{count} things wait: {count} still to do.",
+      "nothingWaits": "Nothing waits.",
+      "holdsOnProduction": "Holds and dates are on Production.",
+      "whatChanged": "What changed",
+      "noChange": "No change yet.",
+      "noPrice": "No factory price yet.",
+      "planStarts": "The payment plan starts when the price is set.",
+      "notShipped": "Not shipped yet.",
+      "noPieceReady": "No piece is ready.",
+      "noFiles": "No files yet, and nothing is asked.",
+      "filesCount_one": "{count} file.",
+      "filesCount_other": "{count} files."
     }
   }
 }

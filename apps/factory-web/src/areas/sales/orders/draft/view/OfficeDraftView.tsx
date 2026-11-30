@@ -39,6 +39,8 @@ import type { PictureChoice } from '../../../../../lib/record-picture/order-pict
 import type { RequestBand } from '../../record/band/api'
 import { BandPeople, BandPicture, useBackWords } from '../../record/band/view/BandParts'
 import { RequestPeople } from './RequestPeople' // owr-s2-4 step 5 (O14)
+import { DraftTab } from './DraftTab' // owr-s2-4 (C-O7)
+import type { RecordTab } from '../../model' // owr-s2-4 (C-O7)
 import { textCardOf } from '../../record/band/model'
 import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
 import { ConfirmOrderWindowView } from './ConfirmOrderWindowView'
@@ -61,6 +63,8 @@ import './office-draft.css'
 export interface OfficeDraftModel {
   prefix: string
   load: 'loading' | 'error' | 'missing' | 'withSales' /* owr-s2-4 step 5 (O16) */ | 'ready'
+  /** owr-s2-4 (C-O7): the order page's tabs this reader has (recordTabs); absent: Overview · Lines (a design case). */
+  tabs?: readonly RecordTab[]
   today: string
   customer: { id: string; code: string; name: string } | null
   start: { customers: { state: 'loading' | 'error' | 'ready'; rows: { id: string; label: string }[] }; partyId: string | null; drafts: { state: 'off' | 'loading' | 'error' | 'ready'; rows: DraftRow[] } } | null
@@ -267,16 +271,19 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // (every write, L2/L3). The Confirm window is mounted on both. A design case keeps today's one page.
   const pageHref = `${model.prefix}/sales/orders/new?draft=${encodeURIComponent(record.request.id)}`
   const linesHref = `${pageHref}&tab=lines`
-  const tab = params?.get('tab') === 'lines' ? 'lines' : 'overview'
+  // owr-s2-4 (C-O7; prototype rec.js orderTabsOf office): the design's tabs on a Draft / Sent order too — Overview · Lines · Production ·
+  // Changes · Money · Shipments · Files (the reader's own, by recordTabs); a tab with nothing for a request yet says the design's words.
+  const shownTabs: readonly RecordTab[] = model.tabs ?? ['overview', 'lines']
+  const asked = params?.get('tab') ?? 'overview'
+  const tab: RecordTab = (shownTabs as readonly string[]).includes(asked) ? (asked as RecordTab) : 'overview'
+  const tabHrefOf = (id: RecordTab) => (id === 'overview' ? pageHref : `${pageHref}&tab=${id}`)
+  const tabLabel = (id: RecordTab) => (id === 'overview' ? f('lm.draft.overview') : id === 'lines' ? f('lm.draft.lines') : f(`owr.draftTabs.${id}`))
   const body = model.picture ? (
     <BandDoorsContext.Provider value={{ print: shellSlot.actions, live: shellSlot.status }}>
       <div className="fw-dov-tabs">
         <Tabs
           ariaLabel={f('lm.draft.tabs')}
-          tabs={[
-            { id: 'overview', href: pageHref, label: f('lm.draft.overview') },
-            { id: 'lines', href: linesHref, label: f('lm.draft.lines'), count: rowCount > 0 ? rowCount : null },
-          ]}
+          tabs={shownTabs.map((id) => ({ id, href: id === 'lines' ? linesHref : tabHrefOf(id), label: tabLabel(id), ...(id === 'lines' ? { count: rowCount > 0 ? rowCount : null } : {}) }))}
           active={tab}
           size="sm"
           overflow="scroll"
@@ -285,6 +292,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       </div>
       {tab === 'lines' ? (
         page
+      ) : tab !== 'overview' ? (
+        <DraftTab tab={tab} open={model.band?.open.count ?? 0} files={[...(record.request.files?.logos ?? []), ...(record.request.files?.references ?? []), ...(record.request.files?.sheets ?? [])].filter((file) => file.originalName !== null).map((file) => ({ id: file.id, name: file.originalName! }))} />
       ) : (
         <>
           {textOrder ? <Banner tone="info" title={f('text.notice')} /> : null}

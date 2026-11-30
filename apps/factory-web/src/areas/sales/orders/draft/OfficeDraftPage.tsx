@@ -35,6 +35,7 @@ import { readRequestBand, type RequestBand } from '../record/band/api'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../../lib/record-picture/order-picture'
 import { withSalesOf } from '../record/with-sales' // owr-s2-4 step 5 (O16)
+import { abilitiesOf, recordTabs } from '../model' // owr-s2-4 (C-O7)
 // ---- end owb-of5
 
 /**
@@ -646,6 +647,7 @@ function OfficeDraftContainer() {
         styleWin: styleWin ? { ...styleWin, held: styleHeld(styleWin.draft) } : null,
         done,
         band, // owb-of5
+        tabs: recordTabs(abilitiesOf(session.permissions)), // owr-s2-4 (C-O7): the order page's tabs, by the ONE rule (the designer: no Money, no Shipments)
         picture: record ? { read: pictureRead, save: pictureSave, choices: pictureChoices } : null, // owb-of5
         mayStyles: office?.may.styleDraft ?? may('product.styles.manage'),
         mayConfirm: (office?.may.confirm ?? manages) && rows.length > 0,

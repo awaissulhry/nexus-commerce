@@ -12,6 +12,11 @@ import { basketsAnswerOf, nowSentenceOf, onItOf, readyOfBaskets } from '../../pr
 import { NOT_ON_ORDER_ISSUE, withSalesOf } from '../../with-sales'
 import { ApiError } from '../../../../../../lib/api/errors'
 import { requestBandSchema } from '../../band/api'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { I18nProvider } from '../../../../../../lib/i18n/provider'
+import { DraftTab } from '../../../draft/view/DraftTab'
+import { recordTabs, abilitiesOf } from '../../../model'
 
 /**
  * owr-s2-4 (the office order page; LF2 look/S2 rows S2-11 … S2-18, re-shoot M-2, M-3, M-46, M-48, M-86) — the prototype's face of the
@@ -278,5 +283,26 @@ describe('owr-s2-4 step 5 (O16, D11): a designer not on the order reads "This or
     expect(branch).not.toMatch(/record\.request|model\.customer|\bnumber\b/)
     expect(read('../../../draft/OfficeDraftPage.tsx')).toContain("setLoad(withSalesOf(error) ? 'withSales' : kindOf(error) === 'not_found' ? 'missing' : 'error')")
     for (const key of ['owr.withSales.title', 'owr.withSales.body']) has(key)
+  })
+})
+
+describe('owr-s2-4 (C-O7): a Draft / Sent order shows the design\'s tabs (prototype rec.js orderTabsOf office)', () => {
+  const html = (tab: 'production' | 'changes' | 'money' | 'shipments' | 'files', open = 0, files: { id: string; name: string }[] = []) => renderToString(createElement(I18nProvider, { locale: 'en', messages: {} }, createElement(DraftTab, { tab, open, files })))
+  it('the tabs are the order page\'s, by the ONE rule: seven for sales and the owner; the designer has no Money and no Shipments', () => {
+    expect(recordTabs(abilitiesOf(['orders.view', 'orders.manage']))).toEqual(['overview', 'lines', 'production', 'changes', 'money', 'shipments', 'files'])
+    expect(recordTabs(abilitiesOf(['orders.view.own']))).not.toContain('money')
+    expect(read('../../../draft/OfficeDraftPage.tsx')).toContain('tabs: recordTabs(abilitiesOf(session.permissions))')
+  })
+  it('each later tab says the design\'s words for an order before the yes', () => {
+    expect(html('production')).toContain('Not followed yet: production starts when the order is confirmed.')
+    expect(html('changes')).toContain('Nothing waits.')
+    expect(html('changes')).toContain('No change yet.')
+    expect(html('changes', 2)).toContain('2 things wait: 2 still to do.')
+    expect(html('money')).toContain('No factory price yet.')
+    expect(html('shipments')).toContain('Not shipped yet.')
+    expect(html('shipments')).toContain('No piece is ready.')
+    expect(html('files')).toContain('No files yet, and nothing is asked.')
+    expect(html('files', 0, [{ id: 'f1', name: 'logo.pdf' }])).toContain('logo.pdf')
+    for (const key of ['owr.draftTabs.production', 'owr.draftTabs.changes', 'owr.draftTabs.money', 'owr.draftTabs.shipments', 'owr.draftTabs.files', 'owr.draftTabs.waits_one', 'owr.draftTabs.waits_other', 'owr.draftTabs.filesCount_one', 'owr.draftTabs.filesCount_other']) has(key)
   })
 })

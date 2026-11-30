@@ -364,6 +364,28 @@
     "withSales": {
       "title": "Questo ordine è con le vendite.",
       "body": "Non sei su questo ordine. Le vendite te lo danno quando serve la designer."
+    },
+    "draftTabs": {
+      "production": "Produzione",
+      "changes": "Modifiche",
+      "money": "Soldi",
+      "shipments": "Spedizioni",
+      "files": "File",
+      "now": "Produzione ora",
+      "waiting": "In attesa",
+      "waits_one": "{count} cosa aspetta: {count} ancora da fare.",
+      "waits_other": "{count} cose aspettano: {count} ancora da fare.",
+      "nothingWaits": "Niente aspetta.",
+      "holdsOnProduction": "Blocchi e date sono in Produzione.",
+      "whatChanged": "Cosa è cambiato",
+      "noChange": "Ancora nessuna modifica.",
+      "noPrice": "Ancora nessun prezzo della fabbrica.",
+      "planStarts": "Il piano di pagamento parte quando il prezzo è impostato.",
+      "notShipped": "Non ancora spedito.",
+      "noPieceReady": "Nessun pezzo è pronto.",
+      "noFiles": "Ancora nessun file, e niente è chiesto.",
+      "filesCount_one": "{count} file.",
+      "filesCount_other": "{count} file."
     }
   }
 }
