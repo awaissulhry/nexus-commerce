@@ -210,6 +210,12 @@ export const priceLineView = output({
   equal: z.enum(['EQUAL', 'NOT_EQUAL']).nullable(),
   /** own − factory per piece (above 0: the customer's is higher); null when a price is missing. */
   diff: money.price(z.string().nullable()),
+  /** owr-s4-2 (S4 lead, for web A): the line's small picture — the portal sheet's own read (the customer's label or our collection,
+   *  the content wall, the small preview only); the office reads the same picture. null: none. */
+  picture: output({ url: z.string() }).nullable(),
+  /** owr-s4-2 (S4 lead): where the line's work stands — its order's plain stage (PREPARING · CUTTING · SEWING · QUALITY · READY,
+   *  the stage S2's stage map takes); null when unknown (a draft, a sent request, an order not in production yet). */
+  where: output({ stage: z.string() }).nullable(),
 })
 export type PriceLineView = z.output<typeof priceLineView>
 
