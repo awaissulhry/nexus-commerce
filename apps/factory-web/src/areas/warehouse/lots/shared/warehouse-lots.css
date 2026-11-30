@@ -15,11 +15,6 @@
   overflow-wrap: anywhere;
 }
 
-.fw-wl-title-sub {
-  font-weight: var(--nds-font-weight-medium);
-  color: var(--nds-text-muted);
-}
-
 .fw-wl-meta {
   display: flex;
   flex-wrap: wrap;
