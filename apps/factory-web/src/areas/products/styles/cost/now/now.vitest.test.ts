@@ -29,13 +29,23 @@ import {
   roughOf,
   topLineOf,
   type ComponentLine,
+  // owr-s4-15c
+  isNoColourway,
+  nowReadOf,
+  overheadOf,
+  overheadWordsOf,
+  problemKeyOf,
 } from './model'
 import { CostNowCard, type CostNowModel } from './view/CostNowCard'
 import { PriceCard, priceToneOf, stepsOf } from './view/PriceCard'
 import { rich } from './view/rich'
-import { lineDepartmentOf, referenceLeatherOf, routeRatesWordsOf, stepDepartmentsOf } from './route-lines'
+import { inRouteOrder, lineDepartmentOf, referenceLeatherOf, routeRatesWordsOf, stepDepartmentsOf } from './route-lines'
+import { sizeCostsOf } from '../bysize/model'
+import { SizeCostCard } from '../bysize/view/SizeCostCard'
+import { readProblem } from '../versions/model'
+import { ApiError } from '../../../../../lib/api/errors'
 import { deptRatesOf } from '../rates/model'
-import { costingSettings, type RateRow } from '../rates/api'
+import type { RateRow } from '../rates/api'
 import { DEPT_ROWS } from '../../routing/route/fixtures'
 import { deptLooksOf } from '../../routing/route/model'
 
@@ -486,15 +496,15 @@ describe('owr-s4-14c — the Cost tab as the design (look round 2)', () => {
   it('the rates card\'s ONE sentence: the cost of one minute on THIS route, the efficiency, the overhead — from the rates in force, never made up', () => {
     const rate = (over: Partial<RateRow>): RateRow => ({ id: 'r', companyId: 'c1', workCentreKind: 'CUTTING', departmentId: null, costPerMinute: '0.08', currency: 'EUR', plannedEfficiencyPct: '70', validFrom: '2026-01-01', status: 'ACTIVE', inForce: true, version: 1, ...over })
     const rows = deptRatesOf(looks, [rate({ id: 'a', departmentId: 'dept-1', costPerMinute: '0.04' }), rate({ id: 'b', departmentId: 'dept-2', costPerMinute: '0.08' }), rate({ id: 'c', departmentId: 'dept-7', costPerMinute: '0.50' })])
-    const settings = costingSettings.parse({ settings: { tenant: null, company: { id: 's', companyId: 'c1', overheadPct: '60', version: 1 }, inForce: 's' } })
     const money = (amount: string) => `€${Number(amount).toFixed(2)}`
-    expect(routeRatesWordsOf({ routeDepartments: ['dept-1', 'dept-2'], rows, settings }, money)).toEqual([
+    // owr-s4-15c (look round 3 SP-15 b): moved — the overhead is the live cost's own (overheadOf), no longer the costing settings' row.
+    expect(routeRatesWordsOf({ routeDepartments: ['dept-1', 'dept-2'], rows, overhead: { onWork: null, onAll: 60, fixed: null } }, money)).toEqual([
       { key: 'ratesCard.cpmRange', params: { low: '€0.04', high: '€0.08' } },
       { key: 'ratesCard.eff', params: { pct: 70 } },
       { key: 'ratesCard.overhead', params: { pct: 60 } },
     ])
-    expect(routeRatesWordsOf({ routeDepartments: [], rows, settings }, money)).toBeNull()
-    expect(routeRatesWordsOf({ routeDepartments: ['dept-6'], rows, settings: null }, money)).toEqual([{ key: 'ratesCard.cpmNone' }, { key: 'ratesCard.noOverhead' }])
+    expect(routeRatesWordsOf({ routeDepartments: [], rows, overhead: null }, money)).toBeNull()
+    expect(routeRatesWordsOf({ routeDepartments: ['dept-6'], rows, overhead: null }, money)).toEqual([{ key: 'ratesCard.cpmNone' }, { key: 'ratesCard.noOverhead' }])
     for (const locale of LOCALES) for (const key of ['ratesCard.line', 'ratesCard.cpmOne', 'ratesCard.cpmRange', 'ratesCard.cpmNone', 'ratesCard.eff', 'ratesCard.effRange', 'ratesCard.overhead', 'ratesCard.noOverhead', 'now.introNoSize']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
   })
 
@@ -547,5 +557,173 @@ describe('owr-s4-14a — the Price against cost card head (D3)', () => {
     expect(page).toContain("agreedHref: can('pricelists.view') && model.grains.price ? `${model.prefix}${AGREED_PATH}` : null")
     expect(page).toContain("'products-cost', /* owr-s4-14a: the section kit's ⓘ (Price against cost) */ 'orders'")
     expect([words('en')['price.agreed'], words('it')['price.agreed']]).toEqual(['Agreed prices', 'Prezzi concordati'])
+  })
+})
+
+// ---- owr-s4-15c (look round 3 SP-13, SP-15, SP-16; prototype js/cost.js:61-62, :73-76, :80-82, :90, css/q-office.css:44, css/v2.css:1234-1239) --
+describe('owr-s4-15c — the Cost tab, look round 3 (bugs first)', () => {
+  const looks = deptLooksOf(DEPT_ROWS, 'en')
+  const read = (file: string) => readFileSync(join(HERE, file), 'utf8')
+  const money = (amount: string | null | undefined) => (amount == null ? '—' : `€${amount}`)
+  const NO_COLOURWAY = new ApiError('not_found', 404, 'not_found', 'The style has no active colourway to cost.', null, [{ path: 'refusal/NO_COLOURWAY', message: 'The style has no active colourway to cost.' }])
+
+  it('SP-16: the API\'s "no active colourway" is its own answer — nothing to cost yet, what is missing and where to add it; never "something went wrong on the server"', () => {
+    expect(isNoColourway(NO_COLOURWAY)).toBe(true)
+    expect(isNoColourway({ kind: 'not_found', issues: [{ path: ['refusal', 'NO_COLOURWAY'] }] })).toBe(true)
+    expect(isNoColourway(new ApiError('not_found', 404, 'not_found', 'Style not found.'))).toBe(false)
+    expect(isNoColourway({ kind: 'conflict', issues: [{ path: 'refusal/NO_COLOURWAY' }] })).toBe(false)
+    expect(problemKeyOf(NO_COLOURWAY)).toBe('problem.noColourway')
+    expect(problemKeyOf({ kind: 'not_found' })).toBe('problem.notFound')
+    // the live components' read problem (cost-sheets words) → the card's state and words
+    expect(readProblem(NO_COLOURWAY)).toBe('verProblem.read.noColourway')
+    expect(readProblem(new ApiError('not_found', 404, 'not_found', 'Style not found.'))).toBe('verProblem.read.notFound')
+    expect(nowReadOf('verProblem.read.noColourway')).toEqual({ state: 'empty', problem: 'problem.noColourway' })
+    expect(nowReadOf('verProblem.read.forbidden')).toEqual({ state: 'failed', problem: 'problem.forbidden' })
+    expect(nowReadOf('verProblem.read.notFound')).toEqual({ state: 'failed', problem: 'problem.notFound' })
+    expect(nowReadOf('verProblem.read.unavailable')).toEqual({ state: 'failed', problem: 'problem.unavailable' })
+    const page = read('../page/CostPage.tsx')
+    expect(page).toContain("components.status === 'error' ? nowReadOf(components.problem).state")
+    expect(page).toContain("problem: components?.status === 'error' ? nowReadOf(components.problem).problem : null")
+    expect(page).not.toContain("problem: components?.status === 'error' ? 'problem.unavailable' : null")
+    expect(page).toContain("overview: recordHref('overview')")
+    // the card: the words and the door to Overview & variants — no danger banner, no "could not be worked out", no Try again
+    const model: CostNowModel = { state: 'empty', problem: 'problem.noColourway', cost: null, rows: [], missing: 0, money, keepHeld: null, tabs: { materials: '/m', route: '/r', overview: '/w/demo/products/styles/s1?tab=overview' } }
+    const html = render(createElement(CostNowCard, { model, onKeep: () => undefined, onRetry: () => undefined }))
+    const text = textOf(html)
+    expect(text).toContain('Nothing to cost yet: this product has no colourway. Add one on Overview & variants.')
+    expect(html).toMatch(/<a [^>]*href="\/w\/demo\/products\/styles\/s1\?tab=overview"[^>]*>Overview &amp; variants<\/a>/)
+    expect(text).not.toContain('could not be worked out')
+    expect(text).not.toContain('Something went wrong on the server')
+    expect(text).not.toContain('Try again')
+    // the empty route / material list keeps its own words
+    expect(textOf(render(createElement(CostNowCard, { model: { ...model, problem: null }, onKeep: () => undefined, onRetry: () => undefined })))).toContain('Nothing to cost yet: the material list or the route is empty.')
+    for (const locale of LOCALES) for (const key of ['problem.noColourway', 'now.toOverview']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['cost-sheets']?.['verProblem.read.noColourway'], `${locale} cost-sheets`).toBeTruthy()
+    expect(words('it')['problem.noColourway']).toContain('Panoramica e varianti')
+  })
+
+  it('SP-15 b: the Overhead line and the rates card say the SAME overhead — the live cost\'s own lines (a rule\'s % on the work, its amounts), never the settings\' percent alone', () => {
+    const rule = (over: Partial<PlainLine>) => line({ category: 'OVERHEAD', source: 'OVERHEAD_RULE', sourceRecordType: 'OverheadRule', label: null, quantity: '1', uom: null, pct: null, ...over })
+    const ruled: ComponentLine[] = [
+      ...LINES.filter((entry) => entry.category !== 'OVERHEAD'),
+      rule({ sourceRecordId: 'rule-labour', workCentreKind: 'SEWING', unitCost: '11', cost: '11', pct: '25' }),
+      rule({ sourceRecordId: 'rule-labour', workCentreKind: 'CUTTING', unitCost: '1.94', cost: '1.94', pct: '25' }),
+      rule({ sourceRecordId: 'rule-minute', workCentreKind: 'SEWING', quantity: '64', unitCost: '0.05', cost: '3.2' }),
+      rule({ sourceRecordId: 'rule-piece', unitCost: '2.75', cost: '2.75' }),
+    ]
+    const facts = overheadOf({ lines: ruled }, '52')
+    expect(facts).toEqual({ onWork: { low: 25, high: 25 }, onAll: null, fixed: '5.95' })
+    expect(overheadWordsOf(facts, 'how', money)).toEqual({ key: 'now.how.overheadWorkPlus', params: { pct: 25, amount: '€5.95' } })
+    expect(overheadWordsOf(facts, 'card', money)).toEqual({ key: 'ratesCard.overheadWorkPlus', params: { pct: 25, amount: '€5.95' } })
+    expect(howOf({ lines: ruled }, '52', 'overhead', money)).toEqual({ key: 'now.how.overheadWorkPlus', params: { pct: 25, amount: '€5.95' } })
+    // a rule's percent alone: "25 % on the work" (the design's words, cost.js:62 / :90)
+    const workOnly = ruled.filter((entry) => entry.sourceRecordId !== 'rule-minute' && entry.sourceRecordId !== 'rule-piece')
+    expect(howOf({ lines: workOnly }, '52', 'overhead')).toEqual({ key: 'now.how.overheadWork', params: { pct: 25 } })
+    expect(overheadWordsOf(overheadOf({ lines: workOnly }, '52'), 'card')).toEqual({ key: 'ratesCard.overheadWork', params: { pct: 25 } })
+    // two rules of different percents: the lowest and the highest
+    expect(overheadOf({ lines: [rule({ sourceRecordId: 'a', pct: '20', cost: '1' }), rule({ sourceRecordId: 'b', pct: '25', cost: '1' })] }, '52')?.onWork).toEqual({ low: 20, high: 25 })
+    expect(overheadWordsOf({ onWork: { low: 20, high: 25 }, onAll: null, fixed: null }, 'card')).toEqual({ key: 'ratesCard.overheadWork', params: { pct: '20–25' } })
+    // amounts only; the settings' percent (no rule in force) keeps "on the materials and the work"; none: no overhead
+    expect(overheadWordsOf({ onWork: null, onAll: null, fixed: '2.75' }, 'card', money)).toEqual({ key: 'ratesCard.overheadFixed', params: { amount: '€2.75' } })
+    expect(overheadOf({ lines: LINES }, '52')).toEqual({ onWork: null, onAll: 12, fixed: null })
+    expect(howOf({ lines: LINES }, '52', 'overhead')).toEqual({ key: 'now.how.overheadPct', params: { pct: 12 } })
+    expect(overheadOf({ lines: [] }, '52')).toBeNull()
+    expect(overheadWordsOf(null, 'card')).toEqual({ key: 'ratesCard.noOverhead' })
+    expect(overheadWordsOf(null, 'how')).toEqual({ key: 'now.how.overhead' })
+    // the card: the same facts; not read (undefined) → no overhead words at all, never a made-up figure
+    const rows = deptRatesOf(looks, [])
+    expect(routeRatesWordsOf({ routeDepartments: ['dept-1'], rows, overhead: facts }, (amount) => `€${amount}`)).toEqual([{ key: 'ratesCard.cpmNone' }, { key: 'ratesCard.overheadWorkPlus', params: { pct: 25, amount: '€5.95' } }])
+    expect(routeRatesWordsOf({ routeDepartments: ['dept-1'], rows, overhead: undefined }, (amount) => amount)).toEqual([{ key: 'ratesCard.cpmNone' }])
+    const page = read('../page/CostPage.tsx')
+    expect(page).toContain('overhead: view && size ? overheadOf(view, size) : undefined')
+    expect(page).toContain('how: howOf(view, size, part.part, (amount) => money(amount))')
+    expect(page).not.toMatch(/setSettings|rows: deptRatesOf\(looks, rateRows\), settings \}/)
+    for (const locale of LOCALES) for (const key of ['now.how.overheadWork', 'now.how.overheadWorkPlus', 'now.how.overheadFixed', 'ratesCard.overheadWork', 'ratesCard.overheadWorkPlus', 'ratesCard.overheadFixed']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
+    expect(words('en')['now.how.overheadWork']).toBe('{pct} % on the work: rent, power, the people who do not sew')
+    expect(words('en')['ratesCard.overheadWork']).toBe('overhead **{pct} %** on the work')
+  })
+
+  it('SP-15 a: on a phone the cost sheet is ONE grid a row (part · For one piece 92 px · Share 54 px, the "How" line under it) — no head, no label before a figure', () => {
+    const css = read('cost.css')
+    const phone = css.slice(css.indexOf('@container fw-ct (max-width: 719px) {'))
+    expect(phone.length).toBeGreaterThan(0)
+    expect(phone).toContain('.fw-ct-table.fw-ct-sheet thead {\n    display: none;')
+    expect(phone).toContain('.fw-ct-table.fw-ct-sheet tr {\n    display: grid;\n    grid-template-columns: minmax(0, 1fr) 92px 54px;')
+    expect(phone).toContain('.fw-ct-table.fw-ct-sheet td:nth-child(2) {\n    grid-column: 1 / -1;\n    grid-row: 2;')
+    expect(phone).toContain('.fw-ct-table.fw-ct-sheet td:empty {\n    display: none;')
+    expect(phone).toContain('.fw-ct-table.fw-ct-sheet td.fw-ct-num {\n    text-align: end;')
+    expect(phone).toContain('.fw-ct-table.fw-ct-sheet .fw-ct-cx {\n    grid-template-columns: minmax(0, 1fr) auto 44px;')
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
+    expect(css).not.toContain('@media')
+    // the rendered sheet: its class, and no "label before a figure" in a group row any more
+    const cost = costOfOne({ split: SPLIT }, '52')!
+    const model: CostNowModel = { state: 'ready', problem: null, cost, rows: cost.parts.map((part) => ({ part: part.part, amount: part.amount, share: part.share, how: howOf({ lines: LINES }, '52', part.part), lines: [], more: 0 })), missing: 0, money, keepHeld: null }
+    const html = render(createElement(CostNowCard, { model, onKeep: () => undefined, onRetry: () => undefined }))
+    expect(html).toContain('class="fw-ct-table fw-ct-sheet"')
+    expect(html).not.toContain('data-label=')
+  })
+
+  it('SP-15 f: the group rows on the grey band, "Cost now" over a strong rule (v2.css:1234-1235)', () => {
+    const css = read('cost.css')
+    expect(css).toContain('.fw-ct-sheet .fw-ct-group td {\n  background: var(--nds-surface-sunken);\n  border-top: 1px solid var(--nds-border);')
+    expect(css).toContain('.fw-ct-sheet .fw-ct-total td {\n  border-top: 2px solid var(--nds-border-strong);')
+    expect(css).toContain('font-size: var(--nds-font-size-md);')
+  })
+
+  it('SP-15 c: the Work lines in the route\'s order (cost.js:61), not by amount; a line of no step after them', () => {
+    const work = [
+      line({ category: 'LABOUR', source: 'ROUTING', sourceRecordType: 'RoutingOperation', sourceRecordId: 'op-stitch', cost: '48.25' }),
+      line({ category: 'LABOUR', source: 'ROUTING', sourceRecordType: 'RoutingOperation', sourceRecordId: 'op-cut', cost: '7' }),
+      line({ category: 'LABOUR', source: 'PIECE_RATE', sourceRecordType: 'PieceRateEntry', sourceRecordId: 'pr-1', cost: '5' }),
+      line({ category: 'LABOUR', source: 'ROUTING', sourceRecordType: 'RoutingOperation', sourceRecordId: 'op-quality', cost: '3.6' }),
+      line({ category: 'LABOUR', source: 'ROUTING', sourceRecordType: 'RoutingOperation', sourceRecordId: 'op-pack', cost: '1.05' }),
+    ]
+    expect(inRouteOrder(work, ['op-cut', 'op-stitch', 'op-quality', 'op-pack']).map((entry) => entry.sourceRecordId)).toEqual(['op-cut', 'op-stitch', 'op-quality', 'op-pack', 'pr-1'])
+    expect(inRouteOrder(work, []).map((entry) => entry.sourceRecordId)).toEqual(work.map((entry) => entry.sourceRecordId))
+    expect(read('../page/CostPage.tsx')).toContain("const lines = part.part === 'work' ? inRouteOrder(all, stepIds) : all")
+  })
+
+  it('SP-15 e: "By size" as the design — from the live cost, Size · Materials · Cost now · Against <base>, the answer sentence; the version\'s surcharges under More', () => {
+    const sized = {
+      sizes: ['50', '52', '54'],
+      lines: [line({ category: 'LEATHER', size: '54', cost: '30' }), ...LINES.filter((entry) => entry.size === null)],
+      split: [
+        { size: '50', categories: [{ category: 'LEATHER' as const, amount: costAmount('27') }, { category: 'LABOUR' as const, amount: costAmount('50') }], knownTotal: costAmount('77'), total: costAmount('77'), complete: true },
+        { size: '52', categories: [{ category: 'LEATHER' as const, amount: costAmount('28') }, { category: 'MATERIAL' as const, amount: costAmount('2') }, { category: 'LABOUR' as const, amount: costAmount('50') }], knownTotal: costAmount('80'), total: costAmount('80'), complete: true },
+        { size: '54', categories: [{ category: 'LEATHER' as const, amount: costAmount('32') }, { category: 'LABOUR' as const, amount: costAmount('50') }], knownTotal: costAmount('82'), total: costAmount('82'), complete: true },
+      ],
+    }
+    const costs = sizeCostsOf(sized, '52', (amount) => `€${amount}`)!
+    expect(costs.base).toBe('52')
+    expect(costs.rows).toEqual([
+      { size: '50', base: false, materials: '27.00', total: '77.00', against: '-3.00' },
+      { size: '52', base: true, materials: '30.00', total: '80.00', against: '0.00' },
+      { size: '54', base: false, materials: '32.00', total: '82.00', against: '2.00' },
+    ])
+    expect(costs.answer).toEqual({ key: 'size.answer', params: { size: '54', amount: '€2.00' } })
+    // not sized: one size, or no line that differs by size → no card
+    expect(sizeCostsOf({ ...sized, sizes: ['52'] }, '52')).toBeNull()
+    expect(sizeCostsOf({ ...sized, lines: LINES.filter((entry) => entry.size === null) }, '52')).toBeNull()
+    // no size far from the base (≥ € 1 and 2 %); the base not known
+    expect(sizeCostsOf({ ...sized, split: sized.split.map((cell) => ({ ...cell, total: costAmount('80'), knownTotal: costAmount('80') })) }, '52')?.answer).toEqual({ key: 'size.near' })
+    expect(sizeCostsOf({ ...sized, split: sized.split.map((cell) => (cell.size === '52' ? { ...cell, total: asMoney('cost', null), complete: false } : cell)) }, '52')?.answer).toEqual({ key: 'size.baseUnknown' })
+    const html = render(createElement(SizeCostCard, { model: { ...costs, money: (amount: string | null | undefined) => `€${amount}` } }))
+    const text = textOf(html)
+    for (const part of ['By size', 'Size', 'Materials', 'Cost now', 'Against 52', 'From size 54 one piece costs €2.00 or more above the base size. A size surcharge keeps the margin.', 'base', '+ €2', '− €3']) expect(text, part).toContain(part)
+    expect(html).toContain('<b>54</b>')
+    expect(html).toContain('class="fw-ct-base"')
+    expect(html).toContain('fw-sec-tile fw-sec-tone-blue')
+    expect(html).toContain('lucide-ruler')
+    expect(html).toContain('<span class="fw-sec-n">3</span>')
+    expect(text).not.toMatch(/Suggested surcharge|Use/)
+    const view = read('../page/view/CostPageView.tsx')
+    expect(view).toContain('{model.sizes ? (')
+    expect(view).toContain('<SizeCostCard model={model.sizes} />')
+    expect(view).toContain('{sheets.bySize && <BySizeCard model={sheets.bySize} actions={actions.sheets?.bySize} />}')
+    expect(view.indexOf('<BySizeCard')).toBeGreaterThan(view.indexOf('<Disclosure'))
+    const css = read('cost.css')
+    expect(css).toContain('.fw-ct-sizes .fw-ct-base td {\n  background: var(--nds-primary-soft);')
+    for (const locale of LOCALES) for (const key of ['size.title', 'size.info', 'size.col.size', 'size.col.materials', 'size.col.now', 'size.col.against', 'size.base', 'size.answer', 'size.near', 'size.baseUnknown', 'size.notKnown']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
+    expect(words('en')['size.title']).toBe('By size')
   })
 })

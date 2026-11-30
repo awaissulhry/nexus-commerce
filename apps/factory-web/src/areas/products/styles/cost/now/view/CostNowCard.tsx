@@ -25,6 +25,9 @@ import '../cost.css'
  * `.cbar`): the section kit's head — the slate chart tile, the title, the three doors on ONE row, the ⓘ (what one piece costs, in the
  * size; no subtitle any more); the bar's parts SATURATED (each tone's solid step) with white numbers; a Work line is its routing step's
  * department as the design's flag (icon + short name), never a work centre; Overhead is its one group line (no sub lines).
+ * owr-s4-15c (look round 3 SP-15 a, f, SP-16; prototype css/q-office.css:44, css/v2.css:1234-1235): the design's sheet — grey group
+ * rows, "Cost now" over a strong rule, and on a phone ONE grid a row (no head, no label before a figure; was: the 2-column small cards
+ * that stacked a part's name one letter a line); no colourway yet = what is missing and its door, never "could not be worked out".
  */
 
 export interface CostLine {
@@ -58,8 +61,9 @@ export interface CostNowModel {
   readonly money: (amount: string | null | undefined) => string
   /** Why "Keep" waits (null: it opens the window). */
   readonly keepHeld: Words | null
-  /** owb-pd-lm6: the record's Materials and Route tabs (the head's buttons, prototype `sbtn('tab', …)`); null: not in a record. */
-  readonly tabs?: { readonly materials: string; readonly route: string } | null
+  /** owb-pd-lm6: the record's Materials and Route tabs (the head's buttons, prototype `sbtn('tab', …)`); null: not in a record.
+   *  owr-s4-15c (SP-16): + Overview & variants, where a colourway is added (the door under "no colourway yet"). */
+  readonly tabs?: { readonly materials: string; readonly route: string; readonly overview?: string } | null
 }
 
 export function CostNowCard({
@@ -124,7 +128,18 @@ export function CostNowCard({
           {t(model.problem ?? 'problem.unavailable')}
         </Banner>
       )}
-      {model.state === 'empty' && <p className="fw-ct-hint">{t('now.empty')}</p>}
+      {/* owr-s4-15c (look round 3 SP-16): nothing to cost yet says WHAT is missing — the product has no colourway (the API's own
+          refusal, now/model nowReadOf) with the door to Overview & variants where one is added — never a server fault */}
+      {model.state === 'empty' && (
+        <div className="fw-ct-note">
+          <span>{t(model.problem ?? 'now.empty')}</span>
+          {model.problem === 'problem.noColourway' && model.tabs?.overview && (
+            <Button asChild size="sm">
+              <Link href={model.tabs.overview}>{t('now.toOverview')}</Link>
+            </Button>
+          )}
+        </div>
+      )}
       {model.state === 'ready' && cost && (
         <div className="fw-ct-body">
           <div className="fw-ct-bar" role="img" aria-label={t('now.barLabel', { parts: cost.parts.map((part) => `${t(`part.${part.part}`)} ${part.share} %`).join(', ') })}>
@@ -145,7 +160,9 @@ export function CostNowCard({
             ))}
           </ul>
           <div className="fw-ct-scroll">
-            <table className="fw-ct-table" aria-label={t('now.title')}>
+            {/* owr-s4-15c (look round 3 SP-15 a, f): `fw-ct-sheet` — the design's sheet (cost.css): grey group rows, the total over a
+                strong rule, and in a narrow room ONE grid a row (part · For one piece · Share, the "How" line under it). */}
+            <table className="fw-ct-table fw-ct-sheet" aria-label={t('now.title')}>
               <thead>
                 <tr>
                   <th scope="col">{t('now.col.part')}</th>
@@ -167,13 +184,9 @@ export function CostNowCard({
                         {t(`part.${row.part}`)}
                       </span>
                     </td>
-                    <td data-label={t('now.col.how')}>{say(row.how)}</td>
-                    <td className="fw-ct-num" data-label={t('now.col.amount')}>
-                      {model.money(row.amount)}
-                    </td>
-                    <td className="fw-ct-num" data-label={t('now.col.share')}>
-                      {row.share} %
-                    </td>
+                    <td>{say(row.how)}</td>
+                    <td className="fw-ct-num">{model.money(row.amount)}</td>
+                    <td className="fw-ct-num">{row.share} %</td>
                   </tr>,
                   ...row.lines.map((line) => (
                     <tr key={`${row.part}:${line.key}`} className="fw-ct-sub">

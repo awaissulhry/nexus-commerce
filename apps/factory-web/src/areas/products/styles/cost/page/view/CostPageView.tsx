@@ -7,6 +7,7 @@ import { FilterChip } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { AnswerLine, Section, type SectionTone } from '../../../../../../lib/record-sections/Kit'
 import { BySizeCard } from '../../bysize/view/BySizeCard'
+import { SizeCostCard, type SizeCostModel } from '../../bysize/view/SizeCostCard'
 import { CostStepsCard } from '../../components/view/CostStepsCard'
 import { TargetPriceCard } from '../../goalseek/view/TargetPriceCard'
 import { CostNowCard, type CostNowModel } from '../../now/view/CostNowCard'
@@ -36,6 +37,9 @@ import '../../now/cost.css'
  * rates' `sec`): the answer line is the shared AnswerLine card (its chart tile, the design's tone, the bold lead "Standard cost € x");
  * every card has the section kit's head (its icon tile, its ⓘ, no subtitle); the rates card says the rates of THIS route in one line.
  * The tab's room is also the kit's room (`pt`, cost.css), so the heads follow its width as on the other product tabs.
+ * owr-s4-15c (look round 3 SP-15 e; prototype js/cost.js:50, :73-76, :91): "By size" is the design's card from the live cost (Size ·
+ * Materials · Cost now · Against <base>, the answer sentence), beside What if, only for a product whose cost differs by size; else What
+ * if stands beside the rates. The version's "Cost by size and size surcharges" (its suggested surcharge, Use) moved under "More".
  */
 
 export interface CostPageModel {
@@ -48,6 +52,8 @@ export interface CostPageModel {
   readonly now: CostNowModel
   readonly price: PriceCardModel
   readonly whatIf: WhatIfModel | null
+  /** owr-s4-15c (SP-15 e; cost.js:73-76): "By size" from the live cost; null / absent: the cost is the same in every size (no card). */
+  readonly sizes?: SizeCostModel | null
   /** owb-pd-lm5: the inline Keep row (null: the cost now is not known). */
   readonly keep: KeepRowModel | null
   /** owb-pd-lm5: the answer line's tone (prototype answerLine: red under the cost, yellow under the target or higher, green). */
@@ -128,11 +134,12 @@ export function CostPageView({ model, actions, ratesDoor, detail }: { model: Cos
         <PriceCard model={model.price} onRetry={actions.onRetryPrice} />
 
         {/* owb-pd-lm6 (prototype prodCostTab's order): By size ⟷ What if, then Standard cost, kept, then the rates; a product with no
-            By size: What if ⟷ the rates, then Standard cost, kept (no card stands beside an empty half). */}
-        {sheets.bySize ? (
+            By size: What if ⟷ the rates, then Standard cost, kept (no card stands beside an empty half). owr-s4-15c (cost.js:91 `sized`):
+            By size = the live cost differs by size. */}
+        {model.sizes ? (
           <>
             <div className="fw-ct-pair">
-              <BySizeCard model={sheets.bySize} actions={actions.sheets?.bySize} />
+              <SizeCostCard model={model.sizes} />
               {whatIf}
             </div>
             <KeptCard model={model.kept} />
@@ -152,6 +159,8 @@ export function CostPageView({ model, actions, ratesDoor, detail }: { model: Cos
           <div className="fw-ct">
             {/* The versions' own work (approve and lock, compare, a new version, a draft's lines): nothing lost. */}
             {sheets.versions && <VersionsCard model={sheets.versions} actions={actions.sheets?.versions} />}
+            {/* owr-s4-15c (SP-15 e): the version's cost by size with its suggested surcharges and Use — kept, nothing lost. */}
+            {sheets.bySize && <BySizeCard model={sheets.bySize} actions={actions.sheets?.bySize} />}
             {sheets.steps && <CostStepsCard model={sheets.steps} actions={actions.sheets?.steps} />}
             {sheets.goal && <TargetPriceCard key={sheets.goal.sheet?.id ?? 'none'} model={sheets.goal} actions={actions.sheets?.goal} />}
             {sheets.sizeMix && <SizeMixCard model={sheets.sizeMix} actions={actions.sheets?.sizeMix} />}

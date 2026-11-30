@@ -45,7 +45,10 @@
       "overhead": "A percent on the materials and the work",
       "other_one": "{count} line",
       "other_other": "{count} lines",
-      "otherNone": "no line yet"
+      "otherNone": "no line yet",
+      "overheadWork": "{pct} % on the work: rent, power, the people who do not sew",
+      "overheadWorkPlus": "{pct} % on the work and {amount} for one piece: rent, power, the people who do not sew",
+      "overheadFixed": "{amount} for one piece: rent, power, the people who do not sew"
     },
     "line": {
       "minutes": "{minutes} min",
@@ -61,7 +64,8 @@
     "toMaterials": "Materials",
     "toRoute": "Route",
     "moreOnMaterials_one": "and {count} more line on the Materials tab",
-    "moreOnMaterials_other": "and {count} more lines on the Materials tab"
+    "moreOnMaterials_other": "and {count} more lines on the Materials tab",
+    "toOverview": "Overview & variants"
   },
   "price": {
     "title": "Price against cost",
@@ -187,10 +191,11 @@
     "leatherPct": "{pct} %",
     "leatherNoPrice": "No price yet",
     "leatherHint": "The main material of a piece. Worked out from the leathers’ prices on the Materials tab: read only.",
-    "leatherNoReference": "The % is counted against a product’s main leather: open the rates from its Cost tab."
+    "leatherNoReference": "The % is counted against a product’s main leather: open the rates from its Cost tab.",
+    "leatherNoMain": "This product has no main leather yet: choose it on its Materials tab, then the % shows here."
   },
   "more": {
-    "summary": "More: the versions and their approval, the other costs step by step, the target price of a version, the size mix, the sheet line by line"
+    "summary": "More: the versions and their approval, the size surcharges, the other costs step by step, the target price of a version, the size mix, the sheet line by line"
   },
   "common": {
     "retry": "Try again"
@@ -209,7 +214,8 @@
     "invalid": "Something typed is not accepted: check the fields.",
     "signedOut": "You were signed out: sign in again.",
     "offline": "The factory server is not answering: nothing was changed.",
-    "unavailable": "Something went wrong on the server: nothing was changed."
+    "unavailable": "Something went wrong on the server: nothing was changed.",
+    "noColourway": "Nothing to cost yet: this product has no colourway. Add one on Overview & variants."
   },
   "ratesCard": {
     "title": "The factory’s rates",
@@ -221,7 +227,10 @@
     "eff": "efficiency **{pct} %**",
     "effRange": "efficiency **{low} % to {high} %**",
     "overhead": "overhead **{pct} %** on the materials and the work",
-    "noOverhead": "no overhead"
+    "noOverhead": "no overhead",
+    "overheadWork": "overhead **{pct} %** on the work",
+    "overheadWorkPlus": "overhead **{pct} %** on the work and **{amount}** for one piece",
+    "overheadFixed": "overhead **{amount}** for one piece"
   },
   "other": {
     "failed": "The other costs could not be read.",
@@ -279,5 +288,20 @@
     "roughWhy": "the rough standard of a {kind}",
     "notInForce": "No kept version counts today, and its kind has no rough standard (Products › Settings › Types).",
     "notInForceRough": "No kept version counts today. The orders count with the **rough standard of a {kind}: {amount}**."
+  },
+  "size": {
+    "title": "By size",
+    "info": "A bigger size needs more of the materials that grow with the size (the column “Each size up” on the Materials tab). The work is counted the same.",
+    "col": {
+      "size": "Size",
+      "materials": "Materials",
+      "now": "Cost now",
+      "against": "Against {base}"
+    },
+    "base": "base",
+    "answer": "From size **{size}** one piece costs {amount} or more above the base size. A size surcharge keeps the margin.",
+    "near": "No size is far from the base size.",
+    "baseUnknown": "The cost of the base size is not known yet: an input is missing.",
+    "notKnown": "not known"
   }
 }
