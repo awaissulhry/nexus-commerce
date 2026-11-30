@@ -1,8 +1,10 @@
 'use client'
 
-import { Banner, Field, Modal } from '@nexus/ui/components'
+import { AlertTriangle } from 'lucide-react'
+import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
+import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { claimLinkHeld, OTHER_ADDRESS, type ClaimLinkActions, type ClaimLinkModel } from '../model'
@@ -11,6 +13,9 @@ import { claimLinkHeld, OTHER_ADDRESS, type ClaimLinkActions, type ClaimLinkMode
  * F-OS-303 (order SHIPMENTS tab, 10-design §5 / §6) — "Send a claim link for SEED-SH-0012": a centred window (never a drawer). To whom —
  * one of the customer's contacts with an e-mail, or another address typed; what the customer gets (a link to ask for a return or report
  * a quality problem, with photos; for them only); Send. Sent: to whom, whether the mail went, until when it works. Footer: two buttons.
+ * owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile, before and after Send — the design's window from the
+ * same door (the order's "Complaints & returns", `prototype/js/ship.js:168`) is claimModal, `ship.js:191` `micon t-red` + `alert`
+ * (lucide AlertTriangle, red).
  */
 export function ClaimLinkDialog({ model, actions }: { model: ClaimLinkModel; actions?: ClaimLinkActions }) {
   return (
@@ -29,7 +34,7 @@ function Claim({ model, actions }: { model: ClaimLinkModel; actions?: ClaimLinkA
   if (model.sent) {
     const sent = model.sent
     return (
-      <Modal open onClose={close} title={title} size="md" footer={<Button size="sm" variant="primary" onClick={close}>{t('claim.close')}</Button>}>
+      <Modal open onClose={close} icon={AlertTriangle} tone="red" title={title} size="md" footer={<Button size="sm" variant="primary" onClick={close}>{t('claim.close')}</Button>}>
         <p role="status">{t(sent.delivery === 'FAILED' ? 'claim.sent.failed' : sent.delivery === 'QUEUED' ? 'claim.sent.queued' : 'claim.sent.sent', { email: sent.link.email ?? '—' })}</p>
         <p className="fw-os-mu">{t('claim.sent.until', { day: formatDate(sent.link.expiresAt, { locale }) })}</p>
       </Modal>
@@ -39,6 +44,8 @@ function Claim({ model, actions }: { model: ClaimLinkModel; actions?: ClaimLinkA
     <Modal
       open
       onClose={close}
+      icon={AlertTriangle}
+      tone="red"
       title={title}
       size="md"
       footer={
