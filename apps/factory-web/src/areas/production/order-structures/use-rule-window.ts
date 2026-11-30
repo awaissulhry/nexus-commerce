@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../lib/api/client'
+import type { Department } from '../../../lib/department/model'
 import { getProductionCustomers } from '../_shared/customer/use-customers'
 import { closeRule, createRule, getRules, getStructures, patchRule, previewRule, type RulePreview, type RuleRow, type StructureRow } from './api'
 import { newRuleDraftOf, placeOf, problemKeyOf, ruleBodyOf, ruleDraftOf, ruleHeldOf, ruleNoOf, rulesOf, sameRuleOf, type RuleDraft } from './model'
@@ -27,6 +28,8 @@ interface Held {
   readonly onSaved?: (done: 'saved' | 'added' | 'closed') => void
   /** "Open the structure ›" in the window (the page's door; absent: the window offers no such button). */
   readonly onOpenStructure?: (structureId: string) => void
+  /** owr-s3-5: the factory's departments (the chosen structure's route said by its steps' names); absent: its words. */
+  readonly departments?: readonly Department[]
 }
 
 interface RuleState {
@@ -157,8 +160,9 @@ export function useRuleWindow(api: ApiClient | null, held: Held = {}): { readonl
       busy: state.busy,
       problem: state.problem,
       preview: previewNow,
+      departments: held.departments,
     }),
-    [state, open, structures, held.customers, held.manageStructures, held.onOpenStructure, heldWords, previewNow],
+    [state, open, structures, held.customers, held.manageStructures, held.onOpenStructure, heldWords, previewNow, held.departments],
   )
 
   const actions: RuleWindowActions = {

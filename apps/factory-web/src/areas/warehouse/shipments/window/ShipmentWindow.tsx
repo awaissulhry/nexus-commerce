@@ -18,7 +18,7 @@ import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
 import { readProblem, writeProblem } from '../model'
 import { mergeShipment, readMoveTargets, type MoveTargets } from '../queue/move/api'
 import { splitByHand } from '../queue/split/api'
-import { carrierOf, carrierWriteOf, dayOf, draftsOf, etaOf, footOf, headOf, holdOf, mayOf, moreOrdersOf, noCarrierOf, parcelsOf, phaseOf, type CarrierChip, type MoreOrder } from './model'
+import { carrierOf, carrierWriteOf, dayOf, draftsOf, dueSeenOf, etaOf, footOf, headOf, holdOf, mayOf, moreOrdersOf, noCarrierOf, parcelsOf, phaseOf, type CarrierChip, type MoreOrder } from './model'
 import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWindowView'
 
 /** The catalogues the window speaks: its own, and the Warehouse's (states, refusal words). */
@@ -133,7 +133,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, o
     }
   }
 
-  const ship = async () => {
+  /** Ship it: `seenDue` — the window showed the payment's yellow line before the press (the row's at-once press did not). */
+  const ship = async (seenDue: boolean) => {
     const ok = await run(async (shipment) => {
       let version = shipment.version
       // A draft is packed first (the Warehouse's pack, then its ship): the design's "Ship it now".
@@ -141,7 +142,9 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, o
         await markPacked(api, shipment.id, version)
         version = (await getShipment(api, shipment.id)).version
       }
-      await shipShipment(api, shipment.id, version, warnings && warnings.length > 0 ? { overrides: warnings } : {})
+      // The payment's line was read before the press (the shipment read's paymentDue) or after a 409: the press goes on with it.
+      const overrides: OrderWarningKind[] = warnings && warnings.length > 0 ? warnings : seenDue && shipment.paymentDue === true ? ['PAYMENT_DUE_AT_SHIP'] : []
+      await shipShipment(api, shipment.id, version, overrides.length > 0 ? { overrides } : {})
     }, t('done.shipped', { number: reads?.shipment.number ?? '' }))
     if (ok) {
       setWarnings(null)
@@ -155,7 +158,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, o
     if (drawn !== 'wait' || !reads || fired.current) return
     fired.current = true
     setDrawn('running')
-    void ship().then((ok) => {
+    void ship(false).then((ok) => {
       if (!ok) setDrawn('shown')
     })
   }, [drawn, reads]) // once, when read
@@ -189,7 +192,9 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, o
   const place = !shipment ? '' : leg ? t('travel.ourWarehouse', { name: leg.warehouse.name }) : t('travel.customer', { name: shipment.party.legalName })
   const ref = shipment ? { id: shipment.id, number: shipment.number } : null
   const numbers = shipment ? (shipment.salesOrders && shipment.salesOrders.length > 0 ? shipment.salesOrders.map((order) => order.number) : [shipment.salesOrder.number]) : []
-  const owing = warnings && warnings.length > 0 ? numbers : null
+  // ship.js shipModal: the payment that is due is said on a draft or a packed shipment BEFORE the press (the read's paymentDue), or after a 409.
+  const dueSeen = dueSeenOf(phase, shipment?.paymentDue)
+  const owing = (warnings && warnings.length > 0) || dueSeen ? numbers : null
 
   const model: ShipmentWindowModel = {
     open,
@@ -257,7 +262,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, o
         onAct: () => {
           const act = model.foot.act
           if (!act) return
-          if (act.kind === 'ship') void ship()
+          if (act.kind === 'ship') void ship(true)
           else if (act.kind === 'arrived' && leg)
             void run(() => markArrived(api, leg.shipmentId, leg.version), t('done.arrived')).then((ok) => {
               if (ok) onClose()

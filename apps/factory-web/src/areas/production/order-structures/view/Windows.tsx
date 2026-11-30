@@ -39,7 +39,7 @@ import {
   type StructureDraft,
   type Words,
 } from '../model'
-import { categoryWordOf, Lead, RouteSteps, summaryWordsOf, whenWordsOf } from './OrderStructuresView'
+import { categoryWordOf, deptNamesOf, Lead, RouteSteps, summaryWordsOf, whenWordsOf } from './OrderStructuresView'
 import '../order-structures.css'
 
 /**
@@ -309,6 +309,8 @@ export interface RuleWindowModel {
   readonly problem: string | null
   /** owr-s3-5 G5 (walk 122): what the rule as drafted does now — undefined: being read; null: could not be read (the old sentence stays). */
   readonly preview?: RulePreview | null
+  /** owr-s3-5: the factory's departments (the chosen structure's route by its steps' names, as the prototype's planSum). */
+  readonly departments?: readonly Department[] | undefined
 }
 
 export interface RuleWindowActions {
@@ -392,7 +394,7 @@ export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions
           <Layers size={18} aria-hidden />
           <span>
             <b>{chosen.name}</b>
-            <small>{summaryWordsOf(t, chosen)}</small>
+            <small>{summaryWordsOf(t, chosen, deptNamesOf(model.departments))}</small>
           </span>
           {model.openStructure ? (
             <Button size="sm" onClick={() => actions.onOpenStructure(chosen.id)}>

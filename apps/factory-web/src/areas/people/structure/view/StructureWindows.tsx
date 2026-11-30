@@ -845,7 +845,7 @@ export interface TakeOutWindowActions {
 export function TakeOutWindow({ model, actions }: { model: TakeOutWindowModel; actions: TakeOutWindowActions }): ReactElement {
   const t = useT(STRUCTURE_NS)
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} icon={X} tone="red" title={t('takeOut.title', { name: model.name })} act={{ words: t('takeOut.act'), onAct: actions.onTakeOut, held: said(t, model.held), danger: true, busy: model.busy }}>
+    <WindowShell open={model.open} onClose={actions.onClose} icon={X} tone="red" title={t('takeOut.title', { name: model.name })} act={{ words: t('takeOut.act'), onAct: actions.onTakeOut, held: said(t, model.held), danger: true, busy: model.busy, icon: <X size={14} aria-hidden /> }}>
       <Problem problem={model.problem} />
       <p className="fw-fs-quiet">{t('takeOut.body')}</p>
       <div className="fw-fs-field">

@@ -176,6 +176,9 @@ export function footOf(phase: Phase, input: { readonly held: boolean; readonly r
   return { act: null, more: null, planner }
 }
 
+/** ship.js shipModal `payWarn`: the payment that is due is said on a draft or a packed shipment BEFORE the press (the read's paymentDue). */
+export const dueSeenOf = (phase: Phase, paymentDue: boolean | undefined): boolean => (phase === 'draft' || phase === 'packed') && paymentDue === true
+
 /** What the window may change now (ship.js shEdit / shOpen): a draft not held → its pieces and parcels; draft or packed → the carrier, the hold, the cancel. */
 export function mayOf(phase: Phase, held: boolean, rights: Rights): { readonly edit: boolean; readonly open: boolean; readonly track: boolean } {
   return {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ReadyOrder, Shipment } from '../api'
 import type { Transport } from '../booking/api'
 import type { Holds } from '../holds/api'
-import { carrierOf, carrierWriteOf, dayOf, etaOf, footOf, headOf, holdOf, mayOf, moreOrdersOf, noCarrierOf, parcelsOf, phaseOf, splitOk } from './model'
+import { carrierOf, carrierWriteOf, dayOf, dueSeenOf, etaOf, footOf, headOf, holdOf, mayOf, moreOrdersOf, noCarrierOf, parcelsOf, phaseOf, splitOk } from './model'
 
 /**
  * owr-s3-5 step 2 (prototype ship.js shipModal; plan.md "a second door"; PL-review OVR B4) — the shipment window, pure: the state, the
@@ -132,6 +132,13 @@ describe('what may still go on it', () => {
 })
 
 describe('the hold and the foot', () => {
+  it('a payment that is due: said BEFORE Ship it on a draft or a packed shipment (the read\'s paymentDue); never once it left', () => {
+    expect(dueSeenOf('draft', true)).toBe(true)
+    expect(dueSeenOf('packed', true)).toBe(true)
+    expect(dueSeenOf('shipped', true)).toBe(false)
+    expect(dueSeenOf('draft', undefined)).toBe(false)
+  })
+
   it('the hold in force: who, why, and whether this reader may lift it', () => {
     const holds = { holds: [{ id: 'h-1', inForce: false, placedBy: 'A', words: 'old', mayRelease: true }, { id: 'h-2', inForce: true, placedBy: 'Demo Person', words: 'The customer asked to wait', mayRelease: false }] } as unknown as Pick<Holds, 'holds'>
     expect(holdOf(holds)).toEqual({ id: 'h-2', by: 'Demo Person', why: 'The customer asked to wait', mayLift: false })

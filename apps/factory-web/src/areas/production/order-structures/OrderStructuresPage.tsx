@@ -117,12 +117,26 @@ function OrderStructuresContainer() {
     }
   }
 
+  // ---- owr-s3-5: the factory's departments (a structure's route as chips and by its steps' names; the route builder) ----
+  const [deptRows, setDeptRows] = useState<readonly DepartmentAnswer[] | null>(() => keptDepartments() ?? null)
+  useEffect(() => {
+    let live = true
+    wantDepartments(api)
+      .then((rows) => live && setDeptRows(rows))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [api])
+  const departments = useMemo(() => (deptRows ?? []).map((row) => departmentOfAnswer(row, locale)), [deptRows, locale])
+
   // ---- one rule ----
   const ruleWindow = useRuleWindow(api, {
     structures: structures.value?.structures ?? null,
     rules: rules.value?.rules ?? null,
     customers,
     manageStructures: structures.value?.may.manage ?? false,
+    departments,
     onOpenStructure: (structureId) => {
       const row = (structures.value?.structures ?? []).find((each) => each.id === structureId)
       if (row) openStructure(row)
@@ -197,17 +211,6 @@ function OrderStructuresContainer() {
   }
 
   // ---- owr-s3-5 step 3: "1 · The route" — the departments, the open ready-made routes, the route builder for the structure ----
-  const [deptRows, setDeptRows] = useState<readonly DepartmentAnswer[] | null>(() => keptDepartments() ?? null)
-  useEffect(() => {
-    let live = true
-    wantDepartments(api)
-      .then((rows) => live && setDeptRows(rows))
-      .catch(() => undefined)
-    return () => {
-      live = false
-    }
-  }, [api])
-  const departments = useMemo(() => (deptRows ?? []).map((row) => departmentOfAnswer(row, locale)), [deptRows, locale])
   const [templates, setTemplates] = useState<readonly { id: string; name: string; steps: readonly RouteStepDraft[] }[] | null | undefined>(undefined)
   const readTemplatesOnce = () => {
     if (templates) return
