@@ -1,0 +1,123 @@
+{
+  "title": "Spedizione {number}",
+  "busy": "Ci sto lavorando…",
+  "readFailed": "Non è stato possibile leggere la spedizione",
+  "retry": "Riprova",
+  "chip": {
+    "atWarehouse": "Nel nostro magazzino"
+  },
+  "sub": {
+    "pieces_one": "{count} capo",
+    "pieces_other": "{count} capi",
+    "orders_one": "{count} ordine",
+    "orders_other": "{count} ordini",
+    "parcels_one": "{count} collo",
+    "parcels_other": "{count} colli",
+    "left": "Partita il {day}",
+    "expected": "Prevista il {day}",
+    "arrived": "Arrivata il {day}",
+    "delivered": "Consegnata il {day}"
+  },
+  "hold": {
+    "on": "In sospeso.",
+    "lift": "Togli la sospensione",
+    "liftWhy": "Perché la togli",
+    "liftHeld": "Di’ perché la togli: lo storico lo tiene",
+    "why": "Metti in sospeso questa spedizione: perché?",
+    "whyHint": "Per esempio: il cliente ha chiesto di aspettare",
+    "whyHeld": "Prima di’ perché: lo storico lo tiene",
+    "put": "Metti in sospeso"
+  },
+  "cancel": {
+    "act": "Annulla la spedizione",
+    "held": "Prima scrivi perché nel campo: lo storico lo tiene"
+  },
+  "owing": {
+    "title": "Un pagamento dovuto è ancora aperto",
+    "body": "per {orders}. Puoi spedire. Lo storico tiene che è partita con un pagamento aperto."
+  },
+  "noCarrier": {
+    "title": "Ancora nessun vettore.",
+    "before": "Puoi spedire. Scegli il vettore qui sotto, ora o dopo la partenza.",
+    "after": "È partita senza un vettore scelto. Scegli il vettore qui sotto: il cliente lo vede."
+  },
+  "problem": {
+    "link": "Apri i documenti di {number} in Magazzino"
+  },
+  "travel": {
+    "title": "Come viaggia",
+    "info": "Dove va la spedizione e chi la porta. Puoi cambiarlo finché non parte.",
+    "where": "Dove va",
+    "carrier": "Vettore",
+    "eta": "Arrivo previsto (se lo sai)",
+    "ourWarehouse": "Il nostro {name}",
+    "customer": "Indirizzo di {name}"
+  },
+  "carrier": {
+    "DHL": "DHL",
+    "UPS": "UPS",
+    "FedEx": "FedEx",
+    "GLS": "GLS",
+    "OWN": "Nostro autista",
+    "CUSTOMER": "Vettore del cliente"
+  },
+  "parcels": {
+    "title": "Colli",
+    "info": "Un collo è una scatola. Un collo può contenere capi di ordini diversi. Ogni collo ha il suo numero di tracciamento: scrivilo e viene salvato.",
+    "add": "Aggiungi un collo",
+    "picked_one": "{count} selezionato",
+    "picked_other": "{count} selezionati",
+    "split": "Sposta in una nuova spedizione",
+    "splitHeld": "Lascia almeno un capo su questa spedizione"
+  },
+  "parcel": {
+    "name": "Collo {n}",
+    "loose": "Non ancora in un collo",
+    "pieces_one": "{count} capo",
+    "pieces_other": "{count} capi",
+    "orders_one": "{count} ordine in una scatola",
+    "orders_other": "{count} ordini in una scatola",
+    "tracking": "Numero di tracciamento",
+    "trackingOf": "Numero di tracciamento del collo {n}",
+    "empty": "Vuoto. Sposta qui un capo con il numero del suo collo.",
+    "pick": "Seleziona {label}",
+    "moveTo": "Il collo di questo capo",
+    "takeOff": "Togli questo capo dalla spedizione"
+  },
+  "more": {
+    "title": "Metti altro su questa spedizione",
+    "ready_one": "{count} capo pronto",
+    "ready_other": "{count} capi pronti",
+    "onIt": "questo ordine è già sulla spedizione",
+    "add_one": "Aggiungi {count} capo",
+    "add_other": "Aggiungi {count} capi",
+    "draft_one": "bozza · {count} capo",
+    "draft_other": "bozza · {count} capi",
+    "merge": "Unisci in questa"
+  },
+  "papers": "Il DDT, le etichette e i documenti:",
+  "openInWarehouse": "Apri {number} in Magazzino",
+  "foot": {
+    "pack": "Segna come imballata",
+    "unpack": "Disimballa",
+    "shipNow": "Spedisci ora",
+    "ship": "Spedisci",
+    "anyway": "Spedisci comunque",
+    "arrived": "È arrivata al magazzino",
+    "delivered": "Segna come consegnata",
+    "planner": "Chi spedisce la imballa e la invia."
+  },
+  "done": {
+    "shipped": "{number} è partita.",
+    "split": "Spostati in una nuova spedizione.",
+    "added_one": "{count} capo aggiunto.",
+    "added_other": "{count} capi aggiunti.",
+    "merged": "Due spedizioni sono diventate una.",
+    "held": "In sospeso.",
+    "lifted": "La sospensione è tolta.",
+    "cancelled": "{number} è annullata. I capi sono di nuovo liberi.",
+    "packed": "Imballata.",
+    "unpacked": "Disimballata.",
+    "arrived": "È al magazzino."
+  }
+}

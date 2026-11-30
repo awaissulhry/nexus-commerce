@@ -728,6 +728,14 @@ button.fw-bk-stepbar:focus-visible {
   width: 1.75rem;
   height: 1.75rem;
 }
+/* owr-s5-4 (R6 D8): a tablet at a production station — Operation · Pause · Done in ONE row (two small squares, then Done) */
+.fw-bk-dock-row.is-three {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+.fw-bk-dock-row.is-three > .fw-bk-dock-main.nds-floor-btn {
+  padding-inline: var(--nds-space-10);
+  gap: var(--nds-space-8);
+}
 .fw-bk-dock-row > .nds-floor-btn {
   min-width: 0;
   width: 100%;
@@ -779,7 +787,9 @@ button.fw-bk-stepbar:focus-visible {
   gap: var(--nds-space-8);
   min-width: 0;
   max-width: 70%;
-  padding: var(--nds-space-4) var(--nds-space-12) var(--nds-space-4) var(--nds-space-4);
+  /* owr-s5-4 step 2 (RTL): the disc stands at the reading start — logical, so Urdu turns it */
+  padding-block: var(--nds-space-4);
+  padding-inline: var(--nds-space-4) var(--nds-space-12);
   border-radius: var(--nds-radius-pill);
   background: var(--nds-surface);
   color: var(--fw-dept-fg);
@@ -1073,7 +1083,9 @@ button.fw-bk-stepbar:focus-visible {
 .fw-bk-undo-way .fw-bk-nx {
   max-width: 100%;
   gap: var(--nds-space-6);
-  padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) 3px;
+  /* owr-s5-4 step 2 (RTL): logical, the disc at the reading start */
+  padding-block: var(--nds-space-2);
+  padding-inline: 3px var(--nds-space-10);
   border: 1px solid var(--nds-border);
   font-size: var(--nds-font-size-sm-plus);
 }

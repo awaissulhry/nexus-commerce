@@ -49,3 +49,44 @@ export const mayPlaceCode = (permissions: readonly string[]): boolean => permiss
 
 /** Who answers the floor's asks: production.calls.answer (the designer has it). */
 export const mayAnswerFloor = (permissions: readonly string[]): boolean => permissions.includes('production.calls.answer')
+
+// ---- owr-s2-5 steps 2–3 (O6, O4; prototype office.js:73-91 designDesk) -----------------------------------------------------------------
+
+/**
+ * The floor's asks the desk words (prototype core.js ASKS_F: the words and icons; the codes S5's openDesignerAsks reads). An ask of
+ * another code says "A question from the floor" (never the code on screen).
+ */
+export const DESK_ASK_CODES = ['ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER'] as const
+export type DeskAskCode = (typeof DESK_ASK_CODES)[number]
+export const deskAskOf = (what: string): DeskAskCode | null => ((DESK_ASK_CODES as readonly string[]).includes(what) ? (what as DeskAskCode) : null)
+
+/**
+ * O4 (brief owr-s2-5 step 3; C-O4): the floor's "Design not clear" (ASK_UNCLEAR, answered by the designer) is drawn as the prototype's
+ * "Design not clear" card — Chat · Mockup · "It is clear now" — after the other asks (prototype: the asks, then the unclear cards).
+ */
+export const UNCLEAR_ASK: DeskAskCode = 'ASK_UNCLEAR'
+export const isUnclear = (row: Pick<DeskRead['floor'][number], 'what'>): boolean => row.what === UNCLEAR_ASK
+
+/** The floor card's two lists, in the prototype's order: the asks (I take it · Done — tell the worker), then "Design not clear". */
+export function floorListsOf(read: Pick<DeskRead, 'floor'>): { readonly asks: DeskRead['floor']; readonly unclear: DeskRead['floor'] } {
+  return { asks: read.floor.filter((row) => !isUnclear(row)), unclear: read.floor.filter(isUnclear) }
+}
+
+/** The line under a floor card's title: the basket ("B-0405") · the order's number · when it was asked (an unclear card: no time). */
+export function floorSubOf(row: Pick<DeskRead['floor'][number], 'basketCode' | 'orderNumber'>, when: string | null): string {
+  return [row.basketCode, row.orderNumber, when].filter((part): part is string => Boolean(part)).join(' · ')
+}
+
+/** O6: what the Mockup window shows — the order's picture big (lib/record-picture PictureViewer), and the order's page beside it. */
+export interface DeskMockup {
+  readonly source: 'order' | 'portalOrder'
+  readonly id: string
+  readonly number: string
+  readonly href: string
+}
+
+/** The Mockup of an order (an order's page) or of a Draft / Sent order (the office draft page). */
+export const deskMockupOf = (prefix: string, row: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string }, number: string): DeskMockup => ({ source: row.kind === 'ORDER' ? 'order' : 'portalOrder', id: row.id, number, href: deskHrefOf(prefix, row) })
+
+/** O5 (Chat): the record a card's Chat opens the office chat panel at (lib/record-frame chat-panel: the order frame's own record). */
+export const deskChatOf = (row: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string }, label: string): { readonly type: 'SalesOrder' | 'PortalOrderRequest'; readonly id: string; readonly label: string } => ({ type: row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest', id: row.id, label })
