@@ -23,9 +23,20 @@
       "problem_other": "{count} problemi in reparto",
       "ship": "Scegli come spedire",
       "labelHere": "L’etichetta è arrivata: inoltra",
-      "labelWaits": "Attende l’etichetta del cliente"
+      "labelWaits": "Attende l’etichetta del cliente",
+      "problemOn": "Problema su {code}: {kind}",
+      "problemOnOnly": "Problema su {code}"
     },
     "needsFailed": "Ciò che serve a te non si può leggere ora.",
-    "showMore": "Mostra altro"
+    "showMore": "Mostra altro",
+    "problemKind": {
+      "MATERIAL": "Manca il materiale",
+      "DAMAGED": "Pezzo danneggiato",
+      "UNCLEAR": "Disegno non chiaro",
+      "MACHINE": "Problema alla macchina",
+      "PAPER": "Pagina persa o rovinata"
+    },
+    "changesNone": "Ancora nessuna modifica.",
+    "whoDepartment": "Reparto {name}"
   }
 }

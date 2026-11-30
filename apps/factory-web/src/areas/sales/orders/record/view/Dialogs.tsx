@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
-import { CheckCircle2 } from 'lucide-react'
+import { CalendarDays, Check, CheckCircle2 } from 'lucide-react'
+import { useFlowWords } from '../flow-words' // owr-s2-4 step 4 (M-46)
+import './promise-window.css' // owr-s2-4 step 4 (M-46)
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -156,12 +158,13 @@ export function DialogProblem({ model }: { model: Pick<OrderRecordModel, 'dialog
 
 function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
+  const f = useFlowWords() // owr-s2-4 step 4 (M-46)
   const locale = useLocale()
   const linesAllowed = linePromisesAllowed(order)
   // F-OL-04: a line's ⋯ "Ready-by date…" opens the dialog on that line (Chosen lines, it ticked).
   const asked = model.dialog?.kind === 'promise' ? (model.dialog.lineIds ?? null) : null
   const [scope, setScope] = useState<'order' | 'lines'>(model.draft?.scope ?? (asked && asked.length > 0 ? 'lines' : 'order'))
-  const [date, setDate] = useState(model.draft?.date ?? '')
+  const [date, setDate] = useState(model.draft?.date ?? (model.flow ? (order.promiseDate ?? '') : '')) // owr-s2-4 (M-46): the design's field starts on the promise
   // F-OO-142: why is picked from the curated reasons (the customer reads its words); the note is the office's own.
   const draftCode = model.draft?.reasonCode
   const [reasonCode, setReasonCode] = useState<string>(isPromiseReasonCode(draftCode) ? draftCode : '')
@@ -179,6 +182,83 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
   // the same command (B-OP-025: the whole order's, or with chosen lines only the refused line's). The ONE dialog: no second editor.
   const followUp = followUpOf(model.dialog)
   const promised = order.promiseDate ? formatDate(dayInstant(order.promiseDate), { locale }) : '—'
+  // owr-s2-4 step 4 (M-46; prototype rec.js prodModal 'promise'): on the real page the design's window — 520 wide, the calendar tile,
+  // "Change the promise" · "<number> · now <day>", New promised date | Why (if you want) side by side, one sentence, "Save the promise".
+  // Kept from today's window, and why: the curated reasons as the Why (the customer reads them: free words would reach the customer
+  // unchecked, F-OO-142); the chosen lines when a line's ⋯ opened it (F-OL-04); the customer's refusal first (F-OO-143). The office note
+  // and the scope radios go (neither the law nor the order log needs them: the reason code and the new day are what the log keeps).
+  if (model.flow) {
+    return (
+      <Modal
+        open
+        onClose={() => actions?.onDialog?.(null)}
+        size="md"
+        className="fw-promise-win"
+        title={
+          <span className="fw-promise-title">
+            <span className="fw-promise-tile" aria-hidden="true">
+              <CalendarDays size={16} />
+            </span>
+            {f('owr.promise.title')}
+          </span>
+        }
+        subtitle={f('owr.promise.sub', { number: order.number, day: order.promiseDate ? promised : f('owr.promise.notSet') })}
+        footer={
+          <>
+            <span className="grow" />
+            <Button size="sm" onClick={() => actions?.onDialog?.(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button size="sm" variant="primary" heldReason={held} onClick={go} aria-keyshortcuts="Meta+Enter Control+Enter">
+              <Check size={14} aria-hidden /> {model.busy ? t('common.working') : f('owr.promise.save')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          className="fw-so-dialog"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!held) go()
+          }}
+          onKeyDown={confirmKeys(held, go)}
+        >
+          <DialogProblem model={model} />
+          {followUp && <Banner tone="warning" title={t(scope === 'lines' ? 'dates.refusedDialogLines' : 'dates.refusedDialog', { customer: order.party?.legalName ?? '', current: promised })} />}
+          {scope === 'lines' && (
+            <fieldset className="fw-so-choices">
+              <legend className="fw-so-legend">{t('promise.lines')}</legend>
+              {promiseLines.map((line) => (
+                <Checkbox
+                  key={line.id}
+                  checked={lineIds.includes(line.id)}
+                  onChange={(event) => setLineIds((current) => (event.target.checked ? [...current, line.id] : current.filter((id) => id !== line.id)))}
+                  label={`${line.style?.code ?? '—'} · ${line.colourway ? `${line.colourway.code} ${line.colourway.name}` : '—'} (${t('list.units', { count: line.quantity })})`}
+                />
+              ))}
+              {problems.lines && <p className="fw-so-hint">{t(problems.lines)}</p>}
+            </fieldset>
+          )}
+          <div className="fw-promise-two">
+            <Field label={f('owr.promise.date')} error={date && problems.date ? t(problems.date) : undefined}>
+              <DateField value={date} onChange={setDate} min={model.today} locale={INTL_LOCALE[locale]} ariaLabel={f('owr.promise.date')} />
+            </Field>
+            <Field label={f('owr.promise.why')}>
+              <Select value={reasonCode} onChange={(event) => setReasonCode(event.target.value)}>
+                <option value="">{f('owr.promise.whyNone')}</option>
+                {promiseReasonChoices(locale, (key) => t(key)).map((choice) => (
+                  <option key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <p className="fw-so-hint">{f('owr.promise.sees')}</p>
+        </form>
+      </Modal>
+    )
+  }
   return (
     <Frame title={t('promise.title', { number: order.number })} held={held} go={go} goLabel={model.busy ? t('common.working') : t('promise.go')} onClose={() => actions?.onDialog?.(null)} problem={<DialogProblem model={model} />}>
       {followUp && <Banner tone="warning" title={t(scope === 'lines' ? 'dates.refusedDialogLines' : 'dates.refusedDialog', { customer: order.party?.legalName ?? '', current: promised })} />}

@@ -74,6 +74,52 @@ export function useBook(api: ApiClient, archive: boolean) {
   return { state, reload, put, accepted }
 }
 
+/**
+ * owr-s3-3 — one read of a page that is not the book (the customer page): the same gate first (the agreement), then the page's read; a
+ * later 409 `refusal/BOOK_NOT_ACCEPTED` brings the acceptance screen back. `change` redraws the data with a write's answer.
+ */
+export type ReadState<T> =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'failed' }
+  | { readonly kind: 'agreement'; readonly agreement: Agreement }
+  | { readonly kind: 'ready'; readonly data: T }
+
+export function useBookRead<T>(api: ApiClient, read: (signal: AbortSignal) => Promise<T>, key: string) {
+  const [state, setState] = useState<ReadState<T>>({ kind: 'loading' })
+  const [tick, setTick] = useState(0)
+  const latest = useLatest(read)
+  const reload = useCallback(() => setTick((value) => value + 1), [])
+  useEffect(() => {
+    const abort = new AbortController()
+    setState((current) => (current.kind === 'ready' ? current : { kind: 'loading' }))
+    void (async () => {
+      try {
+        const agreement = await fetchAgreement(api, abort.signal)
+        if (!agreement.accepted) {
+          setState({ kind: 'agreement', agreement })
+          return
+        }
+        const data = await latest.current(abort.signal)
+        setState({ kind: 'ready', data })
+      } catch (error) {
+        if (abort.signal.aborted) return
+        if (refusalOf(error) === 'BOOK_NOT_ACCEPTED') {
+          try {
+            setState({ kind: 'agreement', agreement: await fetchAgreement(api, abort.signal) })
+            return
+          } catch {
+            /* falls to failed */
+          }
+        }
+        setState({ kind: 'failed' })
+      }
+    })()
+    return () => abort.abort()
+  }, [api, key, tick, latest])
+  const change = useCallback((next: (data: T) => T) => setState((current) => (current.kind === 'ready' ? { kind: 'ready', data: next(current.data) } : current)), [])
+  return { state, reload, change }
+}
+
 /** A refusal in the page's words: the API's `refusal/<CODE>`, else the kind of the error. */
 export function useRefusalWords(): (error: unknown) => string {
   const t = useT(BOOK_NS)

@@ -119,13 +119,15 @@
       "product": "Costruttore del percorso · Modifica il percorso",
       "route": "Costruttore del percorso · Modifica il percorso",
       "new": "Costruttore del percorso · Un nuovo percorso per un modello o un cliente",
-      "line": "Costruttore del percorso · Un altro percorso per questo ordine"
+      "line": "Costruttore del percorso · Un altro percorso per questo ordine",
+      "structure": "Costruttore del percorso · Il percorso di una struttura"
     },
     "save": {
       "product": "Salva il percorso",
       "route": "Salva il percorso",
       "new": "Salva il nuovo percorso",
-      "line": "Usa questo percorso per l'ordine"
+      "line": "Usa questo percorso per l'ordine",
+      "structure": "Usa questo percorso"
     },
     "subtitle": {
       "product": "{product} · il percorso del prodotto",

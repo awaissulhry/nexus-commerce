@@ -113,14 +113,21 @@ export interface LoanDraft {
   readonly toLineId: string
 }
 
+/** owr-s3-4 (R6 B5): the words a loan keeps when nobody said why (the lend window's "Why (not needed)" left empty). */
+export const NO_REASON_GIVEN = 'No reason given'
+
+/** The reason a loan is stored with: the words typed, else NO_REASON_GIVEN. */
+export const loanReasonOf = (typed: string | null | undefined): string => (typed === undefined || typed === null || typed.trim() === '' ? NO_REASON_GIVEN : typed.trim())
+
 /** What is wrong with a loan as it would be stored. */
 export function loanProblems(draft: LoanDraft): Issue[] {
   const problems: Issue[] = []
   if (draft.endsAt.getTime() <= draft.startsAt.getTime()) problems.push({ path: 'endsAt', message: 'The loan ends after it starts.' })
   else if (draft.endsAt.getTime() - draft.startsAt.getTime() > LOAN_LIMITS.maxDays * 86_400_000) problems.push({ path: 'endsAt', message: `A loan lasts at most ${LOAN_LIMITS.maxDays} days: a longer move is a change of home line or team.` })
+  // owr-s3-4 (R6 B5; design teams.js "Why (not needed)"): a loan needs no reason — the API stores NO_REASON_GIVEN for an empty one,
+  // so the history stays honest and the database's guard (a reason never blank) stays true.
   const reason = draft.reason.trim()
-  if (reason.length === 0) problems.push({ path: 'reason', message: 'Say why the person is lent (the line is short, a peak, training).' })
-  else if (reason.length > LOAN_LIMITS.reason) problems.push({ path: 'reason', message: `At most ${LOAN_LIMITS.reason} characters.` })
+  if (reason.length > LOAN_LIMITS.reason) problems.push({ path: 'reason', message: `At most ${LOAN_LIMITS.reason} characters.` })
   if (draft.fromLineId !== null && draft.fromLineId === draft.toLineId) problems.push({ path: 'toLineId', message: 'This is already the person\'s home line: lend them to another line.' })
   return problems
 }

@@ -1211,7 +1211,8 @@ export default defineStage({
       await expectNothingOf(page, BRAND_BETA, world.betaNumbers, "A's Changes tab")
       await flow.shot(page, 'changes-waiting-on-customer')
 
-      // The customer answers in its portal: its order's "Review and confirm", Confirm version N, signed with the typed name.
+      // The customer answers in its portal: its order's "Accept the new order" (owr-s2-6 G2: the notice's words, the key read here),
+      // Confirm version N, signed with the typed name (D14: the window keeps it).
       await buyerMayApprove(flow, await flow.desk('owner'), alphaId)
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       await alpha.go(`/orders/${world.order.id}`)

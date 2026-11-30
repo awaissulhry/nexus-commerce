@@ -1,5 +1,5 @@
 import { defineDesignScreen } from '../design/design-screen'
-import { openPictureState, pickPicture, refusedWith, saveStarted, type OrderPictureState, type PictureChoice } from './order-picture'
+import { openPictureState, refusedWith, useStarted, type OrderPictureState, type PictureChoice } from './order-picture'
 import { RecordPictureLab, type RecordPictureLabModel } from './view/RecordPictureLab'
 
 /**
@@ -26,13 +26,13 @@ export const designScreen = defineDesignScreen<RecordPictureLabModel>({
   view: RecordPictureLab,
   cases: [
     { id: 'sizes', label: 'Every size: cell, log line, message, line, phone, large line, board; the floor’s basket', model: { show: 'sizes', demo: DEMO }, note: 'The log line is 30 px and the message 40 px; the basket is drawn from the address its host’s read gave (a site-stamped file).' },
-    { id: 'window-design', label: 'The window: the design now, nothing chosen — Save says why it waits', model: windowCase(atDesign), note: '“A picture from your computer or phone” first, then the choices. Save is held: “This is the picture now. Choose another one first.”' },
-    { id: 'window-chosen', label: 'The window: a file chosen, Save ready', model: windowCase(pickPicture(atDesign, 'f-photo')) },
-    { id: 'window-file-now', label: 'The window: a file is the picture now; “Use the design” goes back', model: windowCase(pickPicture(openPictureState({ fileId: 'f-mock', version: 4 }, FILES), 'design')) },
-    { id: 'window-saving', label: 'The window: saving — Save and Cancel wait and say why', model: windowCase(saveStarted(pickPicture(atDesign, 'f-photo'))) },
-    { id: 'window-stale', label: 'The window: someone changed the picture meanwhile (409)', model: windowCase(refusedWith(pickPicture(atDesign, 'f-photo'), 'STALE')), note: 'Save stays held: close the window and open it again.' },
-    { id: 'window-not-allowed', label: 'The window: not an allowed file (422)', model: windowCase(refusedWith(pickPicture(atDesign, 'f-pdf'), 'NOT_ALLOWED')) },
+    // owr-s2-11 (M-115, walks 108 / 109 / 113 / 114; prototype oplus.js coverModal): each act saves at once; the foot says Close.
+    { id: 'window-design', label: 'The window: the design now — “Choose an image or a PDF…”, a row per file with “Use as the picture”', model: windowCase(atDesign), note: '“A picture from your computer or phone” first, then “Or a file of this order”. Close only.' },
+    { id: 'window-file-now', label: 'The window: a file is the picture now — “The picture now” on its row, “Back to the design of the first line”', model: windowCase(openPictureState({ fileId: 'f-mock', version: 4 }, FILES)) },
+    { id: 'window-saving', label: 'The window: saving one file — the acts and Close wait and say why', model: windowCase(useStarted(atDesign, 'f-photo')) },
+    { id: 'window-stale', label: 'The window: someone changed the picture meanwhile (409)', model: windowCase(refusedWith(atDesign, 'STALE')), note: 'The acts stay held: close the window and open it again.' },
+    { id: 'window-not-allowed', label: 'The window: not an allowed file (400)', model: windowCase(refusedWith(atDesign, 'NOT_ALLOWED')) },
     { id: 'window-empty', label: 'The window: no file yet, no upload (the host gave no upload port)', model: windowCase(openPictureState({ fileId: null, version: 1 }, []), false) },
-    { id: 'window-open', label: 'The window opened for real (a centred dialog; a sheet on a phone)', model: { show: 'window-open', state: pickPicture(atDesign, 'f-photo'), canUpload: true, demo: DEMO } },
+    { id: 'window-open', label: 'The window opened for real (a centred window; a sheet on a phone)', model: { show: 'window-open', state: atDesign, canUpload: true, demo: DEMO } },
   ],
 })

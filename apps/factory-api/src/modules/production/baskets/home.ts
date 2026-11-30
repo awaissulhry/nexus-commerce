@@ -32,7 +32,7 @@ import { basketWordsFor, departmentLooks, designChangedOf, hereOfDevice, operati
  *                   department
  *   Coming next     the open baskets whose NEXT step is of this department
  *
- * The open baskets of the site's released and in-progress work orders, read in the floor's own scope (row-level security: its
+ * The open baskets of the site's released, in-progress and held (owr-s5-6: with "On hold") work orders, read in the floor's own scope (row-level security: its
  * site only); a basket of a restricted order (need to know) shows only to the team leader and to the people given it. The
  * customer's CODE and the picture come through the tenant's system view after these checks, as the basket read's. No name.
  *
@@ -44,7 +44,9 @@ import { basketWordsFor, departmentLooks, designChangedOf, hereOfDevice, operati
  * distinct order picture, for at most HOME_LIMITS.pictures orders.
  */
 
-const OPEN_WORK_ORDERS = ['RELEASED', 'IN_PROGRESS'] as const
+// owr-s5-6 (F5; P/floor.js hereList + fState → fHold): a held work order's baskets stay in the lists with ONE "On hold" chip (they still
+// cannot be worked: the basket's `hold` and `can.start`).
+const OPEN_WORK_ORDERS = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 const IN_CALLS = ['SENT', 'SEEN', 'ON_THE_WAY'] as const
 const DESIGN_CHANGED = /^The design changed:/
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -65,8 +67,9 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const departments = await departmentLooks(db)
     const here = await hereOfDevice(db, context.deviceId, departments)
     const department = departments.find((entry) => entry.id === here.departmentId) ?? null
-    const workOrders = await db.workOrder.findMany({ where: { siteId: context.siteId, status: { in: [...OPEN_WORK_ORDERS] } }, select: { id: true }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], take: HOME_LIMITS.workOrders })
+    const workOrders = await db.workOrder.findMany({ where: { siteId: context.siteId, status: { in: [...OPEN_WORK_ORDERS] } }, select: { id: true, status: true }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], take: HOME_LIMITS.workOrders })
     const workOrderIds = workOrders.map((row) => row.id)
+    const held = new Set(workOrders.filter((row) => row.status === 'ON_HOLD').map((row) => row.id))
     const bundles = workOrderIds.length === 0 ? [] : await db.bundle.findMany({ where: { workOrderId: { in: workOrderIds }, status: 'ACTIVE' }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, quantity: true, part: true } })
     const bundleIds = bundles.map((row) => row.id)
     const operations = await operationsOf(db, workOrderIds)
@@ -84,7 +87,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const given = new Set((await db.dispatchAssignment.findMany({ where: { workerId: context.actorId }, select: { bundleIds: true } })).flatMap((row) => row.bundleIds))
     const stationId = await deviceStationOf(db, context.deviceId)
     const scanSubject = await scanSubjectFor(db, context.siteId)
-    return { department, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, given, stationId, scanSubject }
+    return { department, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, given, stationId, scanSubject, held }
   })
 
   // Each open basket's place and next step on its own route.
@@ -193,6 +196,9 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     label: words.get(entry.bundle.id)?.label ?? null,
     pieces: words.get(entry.bundle.id)?.pieces ?? null,
     worker: workerOf(entry.bundle.id),
+    // owr-s5-6 (F5): the Restricted chip (a row shown to who may see it) and ONE On hold chip in the place of the state.
+    restricted: orderOf.get(entry.bundle.workOrderId)?.floorRestricted ?? false,
+    onHold: read.held.has(entry.bundle.workOrderId),
   })
   // "Do this first" first, then as the work orders come (due first).
   const ordered = (list: 'here' | 'comingNext') => shown.filter((entry) => entry.list === list).sort((a, b) => Number(read.first.has(b.bundle.id)) - Number(read.first.has(a.bundle.id))).slice(0, HOME_LIMITS.rows).map(row)

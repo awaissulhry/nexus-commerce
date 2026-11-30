@@ -816,6 +816,12 @@ span.fw-pband-pic {
     padding-left: 0;
   }
 
+  /* owr-s1-7 step 7.5 (re-shoot finding; prototype v2.css:1373 `.band{position:static}` under 720 px): on a phone the band scrolls
+     away with the page — never pinned. PC keeps it sticky (the prototype's base.css:115). */
+  .fw-pband {
+    position: static;
+  }
+
   .fw-pbody > .h10-rail {
     display: none;
   }

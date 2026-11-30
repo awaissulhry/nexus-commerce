@@ -293,3 +293,12 @@ export function roomWithout(money: Money | undefined, paymentAmount: number): nu
 /** Under 640 px of its own room a grid of the book is one stacked block per customer (design round 36), never the grid. */
 export const PHONE_BELOW_PX = 640
 export const isPhoneRoom = (width: number): boolean => width > 0 && width < PHONE_BELOW_PX
+
+/** A typed cell of a contact, an address or a link (People & addresses, owr-s3-3). */
+export type CellField = 'name' | 'role' | 'phone' | 'email' | 'label' | 'lines' | 'postcode' | 'city' | 'country' | 'url'
+/** The body of ONE typed cell: its field only ('' empties it: the contract's "'' = clear"). */
+export function cellPatch(field: CellField, typed: string): { -readonly [K in CellField]?: string } {
+  const patch: { -readonly [K in CellField]?: string } = {}
+  patch[field] = typed
+  return patch
+}

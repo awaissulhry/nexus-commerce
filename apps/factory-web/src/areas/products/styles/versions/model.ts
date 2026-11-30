@@ -1,5 +1,5 @@
 import type { OrderRow, RequestRow, StyleDriftView, VersionsCompareView } from '../../changes/api'
-import { raisedByPhrase, recordHref, rowOfOrder, rowOfRequest, statusOf, type ChangeRow, type Phrase, type Tone } from '../../changes/model'
+import { personPhrase, raisedByPhrase, recordHref, rowOfOrder, rowOfRequest, statusOf, type ChangeRow, type Phrase, type Tone } from '../../changes/model'
 import type { ReleasedScopeView } from '../release/api'
 import type { StyleVersionsView, VersionRow } from './api'
 import { formatMoney } from '../../../../lib/i18n/format'
@@ -83,6 +83,42 @@ export interface VersionsActions {
 
 /** Newest first, as the API answers; the released one first among equals never happens (one revision number each). */
 export const byNewest = (rows: readonly VersionRow[]): VersionRow[] => [...rows].sort((a, b) => b.revision - a.revision)
+
+/**
+ * owr-s4-8 step 3 (G4; design prototype prod.js, the Versions & changes branch): one row of "Revisions" — "Revision n", "<person> ·
+ * <time>" (+ why it changed), the flag Draft / Released / Replaced. Who: released → who released it, else who made it; by name from the
+ * tab's own read (product.bom.view), else "You" / "A colleague" from the product's read (a reader without the BOM's right: sales).
+ */
+export interface RevisionLine {
+  id: string
+  revision: number
+  status: VersionRow['status']
+  who: { name: string } | Phrase | null
+  at: string
+  note: string | null
+}
+
+export function revisionLinesOf(rows: readonly VersionRow[]): RevisionLine[] {
+  return byNewest(rows).map((row) => {
+    const person = row.status !== 'DRAFT' && row.releasedBy ? row.releasedBy : row.createdBy
+    return { id: row.id, revision: row.revision, status: row.status, who: person ? { name: person.name } : null, at: row.releasedAt ?? row.createdAt, note: row.changeNote }
+  })
+}
+
+export function revisionLinesOfStyle(
+  rows: readonly { id: string; revision: number; status: VersionRow['status']; changeNote: string | null; releasedAt: string | null; releasedById: string | null; createdAt: string; createdById: string | null }[],
+  me: string,
+): RevisionLine[] {
+  return [...rows]
+    .sort((a, b) => b.revision - a.revision)
+    .map((row) => {
+      const personId = row.status !== 'DRAFT' && row.releasedById ? row.releasedById : row.createdById
+      return { id: row.id, revision: row.revision, status: row.status, who: personId ? personPhrase(personId, me) : null, at: row.releasedAt ?? row.createdAt, note: row.changeNote }
+    })
+}
+
+/** The design's flags of a revision: Draft (slate), Released (emerald), Replaced (slate). */
+export const REVISION_FLAG_TONE: Readonly<Record<VersionRow['status'], Tone>> = { DRAFT: 'neutral', RELEASED: 'success', OBSOLETE: 'neutral' }
 
 /**
  * The two revisions compared when nothing was picked: the released one against the draft (what the draft changes), else the

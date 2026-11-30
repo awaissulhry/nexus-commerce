@@ -119,13 +119,15 @@
       "product": "Route builder · Edit the route",
       "route": "Route builder · Edit the route",
       "new": "Route builder · A new route for a model or a customer",
-      "line": "Route builder · Another route for this order"
+      "line": "Route builder · Another route for this order",
+      "structure": "Route builder · The route of a structure"
     },
     "save": {
       "product": "Save the route",
       "route": "Save the route",
       "new": "Save the new route",
-      "line": "Use this route for the order"
+      "line": "Use this route for the order",
+      "structure": "Use this route"
     },
     "subtitle": {
       "product": "{product} · the product's route",

@@ -12,6 +12,26 @@ export interface QuietEvent {
   readonly args: Readonly<Record<string, string | number>>
   /** One side's lines of one key, consecutive, inside 10 minutes, as ONE line (the read groups them). */
   readonly count: number
+  /** owr-s1-5 (owr-s1-2 `quiet.personAdded` / `quiet.personTakenOut`): the person added or taken out — a Face; null / absent: none. */
+  readonly whom?: QuietFace | null | undefined
+}
+
+/** owr-s1-5: the face a person line names (S1-contract § 1 Face: the name, the reader, a factory person not given to the brand). */
+export interface QuietFace {
+  readonly name: string | null
+  readonly you?: boolean | undefined
+  readonly hidden?: boolean | undefined
+}
+
+/**
+ * owr-s1-5 (prototype chat.js sysLine: "… you" / "… a factory person" / the name): the `{whom}` of a person line — "you" when it is the
+ * reader, "a factory person" when the face is hidden (never a name the reader may not see), else the face's name.
+ */
+export function whomOf(whom: QuietFace | null | undefined, t: Words): string | null {
+  if (!whom) return null
+  if (whom.you) return t('quiet.whom.you')
+  if (whom.hidden || !whom.name) return t('quiet.whom.factory')
+  return whom.name
 }
 
 type Words = (key: string, params?: Readonly<Record<string, string | number>>) => string
@@ -20,7 +40,8 @@ type Words = (key: string, params?: Readonly<Record<string, string | number>>) =
 export function quietLineOf(event: QuietEvent | null | undefined, t: Words): string | null {
   if (!event || !isQuietLineKey(event.key)) return null
   const key: QuietLineKey = event.key
-  return [t(`quiet.${key.slice('quiet.'.length)}.${sideOf(event)}`), ...detailsOf(event, t)].join('')
+  const whom = whomOf(event.whom, t) // owr-s1-5
+  return [t(`quiet.${key.slice('quiet.'.length)}.${sideOf(event)}`, whom !== null ? { whom } : undefined), ...detailsOf(event, t)].join('')
 }
 
 /** owb-f1d: the office's event carries `who` (server f1b, office feed only): the person who made the change, or null (the side then). */
@@ -42,7 +63,8 @@ export function officeQuietLineOf(event: OfficeQuietEvent | null | undefined, t:
   const suffix = key.slice('quiet.'.length)
   const who = event.who?.trim() || t(`quiet.side.${sideOf(event)}`)
   const named = event.line ? { ...event, args: { ...event.args, words: event.line.words, pieces: event.line.pieces } } : event
-  const head = mine && MINE_KEYS.has(suffix) ? t(`quiet.mine.${suffix}`) : t(`quiet.office.${suffix}`, { who })
+  const whom = whomOf(event.whom, t) // owr-s1-5: "{who} added {whom}"
+  const head = mine && MINE_KEYS.has(suffix) ? t(`quiet.mine.${suffix}`) : t(`quiet.office.${suffix}`, { who, ...(whom !== null ? { whom } : {}) })
   return [head, ...detailsOf(named, t)].join('')
 }
 

@@ -126,6 +126,12 @@ export interface CardMessage {
   mail?: CardInboundMail | null
   /** owb-f1d: a quiet line — the office draws it as the system's pill from its key, naming `who` when the read sends it. */
   event?: OfficeQuietEvent
+  // ---- owr-s1-5 (S1-contract § 3–4; D1 a): deleted for everyone (`deleted.at`, the owner's `byName` and `deletedText`), a floor note of
+  // the order's work order ("For the floor · B-0405"), the writer's profile key (`authorFaceKey`, owr-s1-2; null: no profile button).
+  deleted?: { readonly at: string; readonly byName?: string | null | undefined } | null
+  deletedText?: string | null
+  floor?: { readonly workOrderId: string; readonly workOrderNumber: string; readonly basketCode: string | null } | null
+  authorFaceKey?: string | null
   followUp?: { readonly at: string } | null
   // ---- end tw- W2.2
 }
@@ -165,6 +171,8 @@ export interface CardLink {
   audience?: 'OFFICE' | 'PARTNER'
   /** Erased after a privacy request: "Message removed", no name. */
   erased?: boolean
+  /** owr-s1-5 (5.4; prototype chat.js :50): the quoted message was deleted for everyone — the quote says "This message was deleted". */
+  deleted?: boolean
   /** The reader wrote it: "You". */
   mine?: boolean
   /** The files of the quoted message THIS reader may open (a locked or walled one never counts). */
@@ -197,6 +205,8 @@ export interface CardContext {
   anchorId?: string | null
   /** B-TH-286 (B-TH-091): "Pin for everyone" / "Unpin" — threads.post, online (the API checks again). Absent: not offered. */
   canPin?: boolean
+  /** owr-s1-5 (5.4): who sees the bin (office: the owner, any message; portal: the buyer, own messages for everyone, any for me). */
+  canDelete?: DeleteRight
   /**
    * tw- W1.1 (D4, Z12): the ways this reader may answer — an office note (threads.post), the customer by email (email.send and a
    * customer on the record), in the customer's portal (offered on the record). Reply is then on EVERY message (`replyWay`). Absent:
@@ -340,10 +350,10 @@ export const sizeWords = (bytes: number, intlLocale: string): string =>
 
 // ── the card's ⋯ menu (T3-F07, F09, F10) ─────────────────────────────────────────────────────────────────────────────
 
-export type CardAction = 'answerThere' | 'reply' | 'replyPrivately' | 'copyText' | 'link' | 'pin' | 'unpin' | 'remind' | 'task' | 'answer' | 'correct' | 'emailDetails' | 'useOn'
+export type CardAction = 'answerThere' | 'reply' | 'replyPrivately' | 'copyText' | 'link' | 'pin' | 'unpin' | 'remind' | 'task' | 'answer' | 'correct' | 'emailDetails' | 'useOn' | 'delete' | 'whatItSaid'
 
 /** tw- W2.2 (S8): the ONE order of a message's menu — whatever a row's right, a row keeps its place. */
-export const MENU_ORDER: readonly CardAction[] = ['answerThere', 'reply', 'replyPrivately', 'copyText', 'link', 'pin', 'unpin', 'remind', 'task', 'answer', 'correct', 'emailDetails', 'useOn']
+export const MENU_ORDER: readonly CardAction[] = ['answerThere', 'reply', 'replyPrivately', 'copyText', 'link', 'pin', 'unpin', 'remind', 'task', 'answer', 'correct', 'emailDetails', 'useOn', 'delete', 'whatItSaid']
 
 /** tw- W2.5 (10-design §9 "All of Brand Alpha"): a read-only card's menu — Answer in its thread · Copy text · Copy link, each by its door. */
 export const READ_ONLY_MENU: readonly CardAction[] = ['answerThere', 'copyText', 'link']
@@ -397,10 +407,12 @@ export function repliesPrivately(message: Pick<CardMessage, 'kind' | 'outbox'> &
  */
 export function cardActions(
   message: Pick<CardMessage, 'kind' | 'outbox'> &
-    Partial<Pick<CardMessage, 'channel' | 'authorKind' | 'mine' | 'email' | 'pinned' | 'body' | 'erased' | 'ask'>> & { files?: readonly Pick<CardFile, 'status'>[] },
-  context: Pick<CardContext, 'canReply' | 'canTask' | 'canUseOn' | 'canCorrect' | 'canPin' | 'replyWays' | 'canRemind'> & { readonly canReadFiles?: boolean },
+    Partial<Pick<CardMessage, 'channel' | 'authorKind' | 'mine' | 'email' | 'pinned' | 'body' | 'erased' | 'ask' | 'deleted' | 'deletedText' | 'event'>> & { files?: readonly Pick<CardFile, 'status'>[] },
+  context: Pick<CardContext, 'canReply' | 'canTask' | 'canUseOn' | 'canCorrect' | 'canPin' | 'replyWays' | 'canRemind'> & { readonly canReadFiles?: boolean; readonly canDelete?: DeleteRight | undefined },
 ): CardAction[] {
   if (message.outbox) return []
+  // owr-s1-5 (5.4; D1 a): a deleted message — only the owner's "What it said" (the office read sends `deletedText` to the owner alone).
+  if (message.deleted) return message.deletedText ? ['whatItSaid'] : []
   if (message.kind === 'note' && message.authorKind === 'SYSTEM') return []
   const offered = new Set<CardAction>()
   if (replyWay(message, context) !== null) offered.add('reply')
@@ -417,7 +429,51 @@ export function cardActions(
   if (message.channel === 'EMAIL' && (message.kind === 'theirs' || (message.kind === 'ours' && message.email))) offered.add('emailDetails')
   // B-TH-231: "Use on another record…" when the message has a file the reader opens and may add files elsewhere (files.upload).
   if (context.canUseOn && context.canReadFiles && (message.files ?? []).some((file) => file.status === 'AVAILABLE')) offered.add('useOn')
+  if (!message.event && mayDelete(context.canDelete, message.mine === true)) offered.add('delete') // owr-s1-5 (5.4): never a quiet line
   return MENU_ORDER.filter((action) => offered.has(action))
+}
+
+// ---- owr-s1-5 step 5.4 (S1-contract § 3; prototype core.js :473-474 mayDelMe / mayDelAll) ------------------------------------------------
+/**
+ * Who sees the bin (the server refuses anyway): the office's owner (`threads.erased.read`) any message, for me or for everyone; the
+ * portal's buyer (`portal.chatGroups.manage`) for everyone on its OWN messages and for me on any it reads; nobody else; the floor never.
+ */
+export interface DeleteRight {
+  /** For everyone: any message (the owner), only one's own (the buyer), none. */
+  readonly all: 'any' | 'own' | 'none'
+  /** For me: on any message the reader reads. */
+  readonly me: boolean
+}
+
+export const NO_DELETE: DeleteRight = { all: 'none', me: false }
+
+/** The office's right: `threads.erased.read` (the owner) deletes any message, for me or for everyone. */
+export const officeDeleteRight = (permissions: ReadonlySet<string> | readonly string[]): DeleteRight => (hasRight(permissions, 'threads.erased.read') ? { all: 'any', me: true } : NO_DELETE)
+
+/** The portal's right: `portal.chatGroups.manage` (the buyer; an Admin follows) — for everyone its own messages, for me any. */
+export const portalDeleteRight = (permissions: ReadonlySet<string> | readonly string[]): DeleteRight => (hasRight(permissions, 'portal.chatGroups.manage') ? { all: 'own', me: true } : NO_DELETE)
+
+const hasRight = (permissions: ReadonlySet<string> | readonly string[], right: string): boolean => ('has' in permissions ? permissions.has(right) : permissions.includes(right))
+
+/** The bin on a message: for everyone allowed, or for me allowed. */
+export const mayDelete = (right: DeleteRight | null | undefined, mine: boolean): boolean => Boolean(right) && (right!.me || right!.all === 'any' || (right!.all === 'own' && mine))
+
+/** For everyone on this message (the window's danger button). */
+export const mayDeleteForAll = (right: DeleteRight | null | undefined, mine: boolean): boolean => Boolean(right) && (right!.all === 'any' || (right!.all === 'own' && mine))
+
+/** owr-s1-5 (5.3; prototype chat.js :57 fileTag): a file's tag — PDF (danger) · XLSX / XLS / CSV (success) · JPG / PNG (info); else its kind icon. */
+export interface FileTag {
+  readonly letters: string
+  readonly tone: 'danger' | 'success' | 'info'
+}
+
+export function fileTagOf(file: Pick<CardFile, 'name' | 'contentType'>): FileTag | null {
+  const dot = file.name.lastIndexOf('.')
+  const ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : ''
+  if (ext === 'pdf' || file.contentType === 'application/pdf') return { letters: 'PDF', tone: 'danger' }
+  if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') return { letters: ext.toUpperCase(), tone: 'success' }
+  if (ext === 'jpg' || ext === 'jpeg' || ext === 'png' || ext === 'webp') return { letters: ext === 'jpeg' ? 'JPG' : ext.toUpperCase(), tone: 'info' }
+  return null
 }
 
 /** tw- W2.2: the words "Copy text" copies — the message's own words; none when erased or when it only carries files. */
@@ -565,8 +621,17 @@ export function cardDepth(message: {
   readonly mail?: CardInboundMail | null | undefined
   /** owb-f1d: a quiet line (its key, args, count and — office only — who). */
   readonly event?: OfficeQuietEvent | null | undefined
-}): Pick<CardMessage, 'erased' | 'skipped' | 'mail' | 'event'> {
+  // owr-s1-5: deleted for everyone (+ the owner's old text), a floor note, the writer's profile key.
+  readonly deleted?: { readonly at: string; readonly byName?: string | null | undefined } | null | undefined
+  readonly deletedText?: string | null | undefined
+  readonly floor?: { readonly workOrderId: string; readonly workOrderNumber: string; readonly basketCode: string | null } | null | undefined
+  readonly authorFaceKey?: string | null | undefined
+}): Pick<CardMessage, 'erased' | 'skipped' | 'mail' | 'event' | 'deleted' | 'deletedText' | 'floor' | 'authorFaceKey'> {
   return {
+    ...(message.deleted ? { deleted: message.deleted } : {}),
+    ...(message.deletedText ? { deletedText: message.deletedText } : {}),
+    ...(message.floor ? { floor: message.floor } : {}),
+    ...(message.authorFaceKey ? { authorFaceKey: message.authorFaceKey } : {}),
     ...(message.erased ? { erased: true } : {}),
     ...(message.event ? { event: message.event } : {}),
     ...(message.mail ? { mail: message.mail } : {}),

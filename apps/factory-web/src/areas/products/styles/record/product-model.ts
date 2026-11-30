@@ -116,6 +116,32 @@ export function howToOf(points: ReadonlyArray<{ code: string; name: string; name
     .map((point) => ({ code: point.code, name: point.nameI18n?.[locale]?.trim() || point.name, text: point.howTo?.trim() || null }))
 }
 
+// ---- owr-s4-8 step 2 (G4, walk 64; design prototype prod.js, the patterns branch): the Patterns tab's face -------------------------
+
+/** The department of Pattern by its number: given once, never changed, never reused (Department.number, G3; seeded 1 Pattern). */
+export const PATTERN_DEPARTMENT = 1
+
+/**
+ * The Patterns answer line: the route does not go through Pattern (no pattern), made to measure (a new pattern for each order), or
+ * "N pattern pieces for each size" from the revision's pieces — while they are read, or when the read failed, it says so.
+ */
+export type PatternsAnswer = { kind: 'none' } | { kind: 'mtm' } | { kind: 'pieces'; count: number } | { kind: 'reading' } | { kind: 'failed' }
+export function patternsAnswerOf(
+  style: Pick<StyleView, 'sizes' | 'mtmAllowed'>,
+  route: readonly Pick<RouteSummaryStep, 'number'>[] | null | undefined,
+  pieces: { status: 'idle' } | { status: 'loading' } | { status: 'ready'; value: { pieces: readonly unknown[] } } | { status: 'error'; problem: string },
+): PatternsAnswer {
+  if (!(route ?? []).some((step) => step.number === PATTERN_DEPARTMENT)) return { kind: 'none' }
+  if (style.sizes.length === 0 && style.mtmAllowed) return { kind: 'mtm' }
+  if (pieces.status === 'ready') return { kind: 'pieces', count: pieces.value.pieces.length }
+  return pieces.status === 'error' ? { kind: 'failed' } : { kind: 'reading' }
+}
+
+/** The Pattern pieces chips (prototype "Front ×2"): every piece of the revision in its order, how many of it when more than one. */
+export function pieceChipsOf(pieces: readonly { id: string; seq: number; name: string; quantity: number }[]): { id: string; name: string; count: number | null }[] {
+  return [...pieces].sort((a, b) => a.seq - b.seq).map((piece) => ({ id: piece.id, name: piece.name, count: piece.quantity > 1 ? piece.quantity : null }))
+}
+
 /** The Sizes section's answer: "S to XXL. The base size is L.", "Made to measure.", or none chosen yet (a key and its params). */
 export function sizesAnswerOf(style: Pick<StyleView, 'sizes' | 'baseSize' | 'mtmAllowed'>): { key: string; params?: Record<string, string> } {
   if (style.sizes.length === 0) return style.mtmAllowed ? { key: 'sizes.answer.mtm' } : { key: 'sizes.answer.none' }

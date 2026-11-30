@@ -33,7 +33,22 @@ import { setThreadDone } from './work-state'
 // owr-s1-1 (S1 THE CHAT): every chat the reader may read, the top-bar count.
 import { chatCountContract, chatPeopleContract, conversationsContract } from './chat/contract'
 import { officeChatPeople, portalChatPeople } from './chat/people'
+// owr-s1-2 (S1 THE CHAT): groups.
+import { changeGroupContract, createOfficeGroupContract, createPortalGroupContract, deleteGroupContract, officePickListContract, portalPickListContract } from './chat/contract'
+import { changeOfficeGroup, changePortalGroup, createOfficeGroup, createPortalGroup, deleteOfficeGroup, deletePortalGroup, officePickList, portalPickList } from './chat/groups'
+import { addPersonContract, takeOutPersonContract } from './chat/contract'
+import { officeAddPerson, officeTakeOutPerson, portalAddPerson, portalTakeOutPerson } from './chat/people-write'
+import { deleteMessageContract } from './chat/contract'
+import { deleteOfficeMessage, deletePortalMessage } from './chat/deletions'
 import { officeChatCount, officeConversations, portalChatCount, portalConversations } from './chat/conversations'
+// ---- owr-s1-3 (S1 the chat, server B): search, voice messages, small previews, profiles, "For the floor".
+import { chatInfoContract, chatMediaContract, floorNoteContract, personProfileContract, searchContract, thumbnailsContract, voiceContract } from './chat/contract'
+import { postFloorNote } from './chat/floor'
+import { chatInfo, chatMedia, personProfile } from './chat/profile'
+import { searchChats } from './chat/search'
+import { chatThumbnails } from './chat/thumbnails'
+import { announceVoice } from './chat/voice'
+// ---- end owr-s1-3
 
 /**
  * Record threads and the record timeline (platform part; plan A1 §2.3, §3.7; features COL-001, COL-002, COL-003): read
@@ -131,4 +146,41 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.get('/chat/threads/:recordType/:recordId/people', { schema: chatPeopleContract }, async (request) => officeChatPeople(request, { type: request.params.recordType, id: request.params.recordId }))
   app.get('/portal/chat/threads/:recordType/:recordId/people', { schema: chatPeopleContract }, async (request) => portalChatPeople(request, { type: request.params.recordType, id: request.params.recordId }))
   // ---- end owr-s1-1
+
+  // ---- owr-s1-2 (S1 THE CHAT, server A)
+  app.get('/chat/pick-list', { schema: officePickListContract }, async (request) => officePickList(request, request.query.partyId))
+  app.get('/portal/chat/pick-list', { schema: portalPickListContract }, async (request) => portalPickList(request))
+  app.post('/chat/groups', { schema: createOfficeGroupContract }, async (request, reply) => reply.code(201).send(await createOfficeGroup(request, request.body, idempotencyKeyFrom(request))))
+  app.post('/portal/chat/groups', { schema: createPortalGroupContract }, async (request, reply) => reply.code(201).send(await createPortalGroup(request, request.body, idempotencyKeyFrom(request))))
+  app.patch('/chat/groups/:groupId', { schema: changeGroupContract }, async (request) => changeOfficeGroup(request, request.params.groupId, request.body, idempotencyKeyFrom(request)))
+  app.patch('/portal/chat/groups/:groupId', { schema: changeGroupContract }, async (request) => changePortalGroup(request, request.params.groupId, request.body, idempotencyKeyFrom(request)))
+  app.delete('/chat/groups/:groupId', { schema: deleteGroupContract }, async (request, reply) => {
+    await deleteOfficeGroup(request, request.params.groupId, request.query.version, idempotencyKeyFrom(request))
+    return reply.code(204).send(null)
+  })
+  app.delete('/portal/chat/groups/:groupId', { schema: deleteGroupContract }, async (request, reply) => {
+    await deletePortalGroup(request, request.params.groupId, request.query.version, idempotencyKeyFrom(request))
+    return reply.code(204).send(null)
+  })
+  app.post('/chat/threads/:recordType/:recordId/people', { schema: addPersonContract }, async (request) => officeAddPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.body.userId, idempotencyKeyFrom(request)))
+  app.delete('/chat/threads/:recordType/:recordId/people/:userId', { schema: takeOutPersonContract }, async (request) => officeTakeOutPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.params.userId, idempotencyKeyFrom(request)))
+  app.post('/portal/chat/threads/:recordType/:recordId/people', { schema: addPersonContract }, async (request) => portalAddPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.body.userId, idempotencyKeyFrom(request)))
+  app.delete('/portal/chat/threads/:recordType/:recordId/people/:userId', { schema: takeOutPersonContract }, async (request) => portalTakeOutPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.params.userId, idempotencyKeyFrom(request)))
+  app.post('/chat/messages/:messageId/delete', { schema: deleteMessageContract }, async (request) => deleteOfficeMessage(request, request.params.messageId, request.body.for, idempotencyKeyFrom(request)))
+  app.post('/portal/chat/messages/:messageId/delete', { schema: deleteMessageContract }, async (request) => deletePortalMessage(request, request.params.messageId, request.body.for, idempotencyKeyFrom(request)))
+  // ---- end owr-s1-2
+  // ---- owr-s1-3 (S1-contract § 4): search across chats, the office's voice messages, small previews, profiles, "For the floor".
+  app.get('/chat/search', { schema: searchContract }, async (request) => searchChats(request, request.query))
+  app.get('/portal/chat/search', { schema: searchContract }, async (request) => searchChats(request, request.query))
+  app.post('/chat/threads/:recordType/:recordId/voice', { schema: voiceContract }, async (request, reply) => reply.code(201).send(await announceVoice(request, { type: request.params.recordType, id: request.params.recordId }, request.body, idempotencyKeyFrom(request))))
+  app.post('/chat/thumbnails', { schema: thumbnailsContract }, async (request) => chatThumbnails(request, request.body))
+  app.post('/portal/chat/thumbnails', { schema: thumbnailsContract }, async (request) => chatThumbnails(request, request.body))
+  app.get('/chat/threads/:recordType/:recordId/info', { schema: chatInfoContract }, async (request) => chatInfo(request, { type: request.params.recordType, id: request.params.recordId }))
+  app.get('/portal/chat/threads/:recordType/:recordId/info', { schema: chatInfoContract }, async (request) => chatInfo(request, { type: request.params.recordType, id: request.params.recordId }))
+  app.get('/chat/threads/:recordType/:recordId/media', { schema: chatMediaContract }, async (request) => chatMedia(request, { type: request.params.recordType, id: request.params.recordId }, request.query))
+  app.get('/portal/chat/threads/:recordType/:recordId/media', { schema: chatMediaContract }, async (request) => chatMedia(request, { type: request.params.recordType, id: request.params.recordId }, request.query))
+  app.get('/chat/people/:personKey', { schema: personProfileContract }, async (request) => personProfile(request, request.params.personKey))
+  app.get('/portal/chat/people/:personKey', { schema: personProfileContract }, async (request) => personProfile(request, request.params.personKey))
+  app.post('/chat/threads/SalesOrder/:recordId/floor-notes', { schema: floorNoteContract }, async (request, reply) => reply.code(201).send(await postFloorNote(request, request.params.recordId, request.body, idempotencyKeyFrom(request))))
+  // ---- end owr-s1-3
 })

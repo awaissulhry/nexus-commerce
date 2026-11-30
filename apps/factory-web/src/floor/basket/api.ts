@@ -43,6 +43,8 @@ const teamSchema = z.object({
   pictureKind: z.string().nullable().optional(),
   pictureIcon: z.string().nullable().optional(),
   pictureColour: z.string().nullable().optional(),
+  /** owr-s5-6 (F3): the team's line (the team read names it): its handover note goes there; null: no line, no note. */
+  lineId: z.string().nullable().optional(),
 })
 
 /** A team's picture columns, whichever way the read names them. */
@@ -117,6 +119,10 @@ const basketSchema = z.object({
   worker: workerSchema.nullable().optional(),
   /** owb-fl-lm13 (look row 4): the line's own columns, in the order's column order. Optional (no default), as `worker`. */
   ownColumns: z.array(ownFactSchema).optional(),
+  /** owr-s5-6 (F5): its order is restricted on the floor — the head's "Restricted" chip. Optional (no default), as `worker`. */
+  restricted: z.boolean().optional(),
+  /** owr-s5-6 (F4): the floor's photos of this basket — the facts' "Photos n" chip when above 0. Optional (no default), as `worker`. */
+  photos: z.number().int().optional(),
 })
 
 /** `GET /production/baskets/:code` (floor: production.scan at the device's site). A refusal comes with no basket. */
@@ -191,6 +197,10 @@ const rowSchema = z.object({
   pieces: z.number().int().nullable().optional(),
   /** owb-fl-lm8 (G6): who holds it now. */
   worker: workerSchema.nullable().optional(),
+  /** owr-s5-6 (F5): its order is restricted on the floor (the row's "Restricted" chip); its work is on hold (ONE "On hold" chip in the
+   *  place of the state). Optional (no default), as `worker`. */
+  restricted: z.boolean().optional(),
+  onHold: z.boolean().optional(),
 })
 export type BasketRow = z.infer<typeof rowSchema>
 
@@ -336,7 +346,12 @@ export const basketTeamSchema = z.object({
   /** owb-fl-lm4: the team's open "Ask the office for help" (until the office says Done), or null. */
   ask: z.object({ kind: z.enum(TEAM_ASK_KINDS), at: z.string() }).nullable().optional().default(null),
   doneToday: z.number().int(),
-  handover: z.object({ writtenAt: z.string().nullable().optional(), topics: z.array(z.string()).optional().default([]), text: z.string().nullable().optional() }).nullable().optional().default(null),
+  /** owr-s5-6 (F3): + the note's id and its voice (an AUDIO file of the note; the Voice chip plays it). */
+  handover: z
+    .object({ id: z.string().optional(), writtenAt: z.string().nullable().optional(), topics: z.array(z.string()).optional().default([]), text: z.string().nullable().optional(), voice: z.object({ fileId: z.string() }).nullable().optional() })
+    .nullable()
+    .optional()
+    .default(null),
 })
 export type BasketTeam = z.infer<typeof basketTeamSchema>
 

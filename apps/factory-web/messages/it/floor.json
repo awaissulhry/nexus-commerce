@@ -392,7 +392,6 @@
       "myworkWarehouse": "I tuoi compiti di magazzino: prima il prossimo",
       "scan": "Qualsiasi etichetta della fabbrica",
       "operation": "Segnala un fascio alla tua operazione",
-      "baskets": "I cesti del tuo reparto, Per te, In arrivo",
       "cut": "Controlla una pelle e registra il taglio",
       "fabriccut": "Buono, materasso, conteggio, taglio, etichette, ritagli, al cucito",
       "bundles": "Crea i fasci e stampa i cartellini",
@@ -888,6 +887,8 @@
     "chains": "Catene",
     "me": "Profilo",
     "back": "Indietro",
-    "language": "Lingua: {name}"
+    "language": "Lingua: {name}",
+    "problems_one": "{count} problema aperto",
+    "problems_other": "{count} problemi aperti"
   }
 }

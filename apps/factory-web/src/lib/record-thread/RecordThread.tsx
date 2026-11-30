@@ -24,6 +24,7 @@ import { HeadPickProvider } from './head/view/HeadPick'
 // and its bubbles; the head draws the panel's ONE row, a face opens the writer's profile.
 import { PanelPlaceContext, useHostedPanelPlace } from './head/panel-place'
 import { PanelHead, PanelPickMenu } from './head/view/PanelHead'
+import type { VoiceTake } from '../voice' // owr-s1-5 (5.2)
 import { PinnedBar } from './head/view/PinnedBar'
 import type { BarPin } from './head/pins-bar'
 // tw- W2.2 (B7, Z2): the ONE Email details window, opened from a message's menu, for every host.
@@ -49,6 +50,8 @@ export interface ThreadComposerModel {
   contacts: readonly Contact[]
   /** B-TH-289 (B-TH-096): the follow-up tick on a message to the customer; null or absent: not offered (an office note). */
   followUp?: FollowUpModel | null
+  /** owr-s1-5 (5.5): an order with several open work orders — "Which work order?" for the floor note waiting; null: none. */
+  floorPick?: readonly { readonly id: string; readonly label: string }[] | null
 }
 
 export interface RecordThreadModel {
@@ -74,6 +77,11 @@ export interface RecordThreadModel {
 export interface RecordThreadActions extends FeedActions {
   onDraft: (draft: ComposerDraft, notes: readonly SwitchNote[]) => void
   onSend: () => void
+  /** owr-s1-5 (5.2): a voice note recorded in the box, for the chip's audience (OFFICE · PARTNER). Absent: no mic. */
+  onVoice?: (take: VoiceTake, audience: 'OFFICE' | 'PARTNER') => void
+  /** owr-s1-5 (5.5): the work order picked for the floor note that waits; and letting it go. */
+  onFloorPick?: (workOrderId: string) => void
+  onFloorPickCancel?: () => void
   onReopen?: () => void
   onMakeCustomer?: () => void
   onFiles: (files: File[]) => void
@@ -157,7 +165,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
   const onFace = onPerson
     ? (messageId: string) => {
         const message = model.feed.state === 'ready' ? model.feed.messages.find((one) => one.id === messageId) : undefined
-        const key = faceKeyOf(message?.senderKey)
+        const key = message?.authorFaceKey ?? faceKeyOf(message?.senderKey) // owr-s1-5: the server's profile key first (owr-s1-2)
         if (key) onPerson(key)
       }
     : undefined
@@ -241,6 +249,8 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
             onMakeCustomer={actions.onMakeCustomer}
             onEscape={() => column.current?.querySelector<HTMLElement>('.fw-rt-feed')?.focus()}
             onFiles={composer.canUpload ? actions.onFiles : undefined}
+            {...(actions.onVoice ? { onVoice: actions.onVoice } : {}) /* owr-s1-5 (5.2) */}
+            floorPick={composer.floorPick && actions.onFloorPick ? { options: composer.floorPick, onPick: actions.onFloorPick, onCancel: () => actions.onFloorPickCancel?.() } : null}
             onSheets={composer.canUpload ? actions.onSheets : undefined}
             hint={<DraftLine draft={model.kept ?? null} saved={model.saved ?? null} onRetry={actions.onRetryDraft} /* B-TH-287 */ />}
             helpers={slots?.helpers}
@@ -292,12 +302,16 @@ export function emailWindowOf(message: CardMessage | undefined, card: (key: stri
 }
 
 /**
- * owr-s1-4: a writer's profile key (a Face.key, S1-contract § 1: `u:<userId>`) from the card's sender key (`USER:<id>` / `PARTY:<id>`,
- * card/model.ts senderKeyOf); none for the system, a hidden writer or a name-only sender.
+ * owr-s1-4: a writer's profile key (a Face.key, S1-contract § 1: `u:<userId>`) from the card's sender key (card/model.ts senderKeyOf);
+ * none for the system, a hidden writer or a name-only sender.
+ * owr-s1-6 (aligned with the server's face keys, th/chat/faces + the person route): only an office person's `USER:<id>` is a user id.
+ * A `PARTY:<id>` carries a party CONTACT's id (a mail sender; privacy erasure reads `authorKind PARTY, authorId = contact.id`), never a
+ * user: the server keys that writer `c:<hash>` (no account, no profile: the person route answers 404), so it opens no profile. A portal
+ * post carries no author id (`PARTY~<name>`): its poster's `u:<id>` is the server's alone — no door until the thread read names it.
  */
 export function faceKeyOf(senderKey: string | null | undefined): string | null {
-  const match = senderKey ? /^(USER|PARTY):(.+)$/.exec(senderKey) : null
-  return match ? `u:${match[2]}` : null
+  const id = senderKey ? /^USER:(.+)$/.exec(senderKey)?.[1] : undefined
+  return id ? `u:${id}` : null
 }
 
 /** tw- W2.1 (P19): a head of its title alone — the dock's pick — when the thread may not be read (no tools, no count). */

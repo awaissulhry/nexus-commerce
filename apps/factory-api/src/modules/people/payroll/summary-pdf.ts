@@ -3,7 +3,7 @@ import { pageLabel } from '@nexus/factory-domain/documents/compose'
 import type { PayrollSummary, SummaryRow } from '@nexus/factory-domain/people/payroll/summary'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
-import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
+import { FONT, oneLine, printableText, useFonts } from '../../../platform/documents/fonts'
 
 /**
  * The export summary's PDF (B-W2b-54; design people.payroll new tab "Export summary (PDF)": totals per employee for the consultant's
@@ -55,7 +55,11 @@ export async function renderSummaryPdf(summary: PayrollSummary): Promise<Buffer>
     pdf.save().moveTo(left, y + ROW_HEIGHT).lineTo(left + width, y + ROW_HEIGHT).lineWidth(0.3).strokeColor(RULE).stroke().restore()
     let x = left
     for (const cell of cells) {
-      if (cell.value) text(cell.value, x + 3, y + 3, { width: cell.width - 6, height: ROW_HEIGHT - 2, align: cell.align, ellipsis: true })
+      // One line, condensed when long (a provider's code, a change's from → to), never cut with "…" (owr-s3-7).
+      if (cell.value) {
+        pdf.font(FONT.regular).fontSize(8).fillColor(TEXT)
+        oneLine(pdf, cell.value, x + 3, y + 3, cell.width - 6, cell.align)
+      }
       x += cell.width
     }
     return y + ROW_HEIGHT

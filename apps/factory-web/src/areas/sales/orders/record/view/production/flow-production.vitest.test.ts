@@ -9,7 +9,8 @@ import { actsCanOf, rowActsOf } from '../../../../../../lib/production/work-orde
 import { abilitiesOf, recordTabs } from '../../../model'
 import { ORDER_FLOW_NS } from '../../flow-words'
 import { shownActsOf } from '../../production/work'
-import { BasketRows, basketStateKeyOf, stepWordsOf } from './FlowProduction'
+import { BasketRows, basketStateKeyOf } from './FlowProduction'
+import { howFarOf } from '../../production/flow-now'
 
 /**
  * owb-of6 step 1 — the Production tab re-faced (design plan § 5k): sales draws no Move and no hold door; the four parts other sessions
@@ -49,21 +50,28 @@ describe('owb-of6 step 1: the four parts still mounted once each, in the design 
 
 describe('owb-of6 step 1: the Baskets rows (S5\'s board read, L8)', () => {
   const dept = { no: 3, tone: 'pink' as const, icon: 'shirt', name: 'Stitching', shortName: 'Stitching', id: 'dept-3' }
+  // owr-s2-4 step 4 (O11, M-3; pins moved): the rows are the design's TABLE — Basket · Piece · Where it is · How far · Worker · Open — and
+  // "Step k of n" names the step the basket is AT (S5's `done` counts the steps done: 2 done → Step 3 of 6), as the prototype's progB.
   it('one row per basket: its code, where, its state, "Step k of n", late; the ready ones say Ready to ship', () => {
     const drawn = html(createElement(BasketRows, { baskets: [{ card: { bundleId: 'b-1', code: 'BN-0001', state: 'WORKING', progress: { done: 2, total: 6 }, late: { days: 2 }, worker: null }, dept }, { card: { bundleId: 'b-2', code: 'BN-0002', state: 'READY', progress: null, late: null }, dept: null }] }))
     expect(drawn).toContain('BN-0001')
-    expect(drawn).toContain('Step 2 of 6')
+    expect(drawn).toContain('Step 3 of 6')
+    for (const head of ['Basket', 'Piece', 'Where it is', 'How far', 'Worker']) expect(drawn).toContain(`>${head}<`)
+    expect(drawn).toContain('fw-flow-btable')
     expect(drawn).toContain('Late · 2 days')
     expect(drawn).toContain('Working')
     expect(drawn).toContain('Ready to ship')
-    expect(stepWordsOf({ done: 9, total: 6 })).toEqual({ done: 6, total: 6 })
-    expect(stepWordsOf(null)).toBeNull()
+    expect(howFarOf({ progress: { done: 9, total: 6 }, state: 'WORKING' }, false)).toEqual({ pct: 100, words: { kind: 'done', n: 6 } })
+    expect(howFarOf({ progress: { done: 2, total: 6 }, state: 'WORKING' }, false)).toEqual({ pct: 33, words: { kind: 'step', k: 3, n: 6 } })
+    expect(howFarOf({ progress: null, state: 'WAITING' }, false)).toEqual({ pct: null, words: null })
     expect(basketStateKeyOf('paused')).toBe('baskets.state.PAUSED')
     expect(basketStateKeyOf('SOMETHING')).toBeNull()
   })
   it('the section switches to them only once the read answers; until then today\'s work-order rows', () => {
     const section = read('./WorkOrdersSection.tsx')
-    expect(section).toContain('else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} />')
+    expect(section).toContain('else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} workOrderHref={')
+    // owr-s2-4 (M-3): no basket yet: the answer says it, never "0 work orders · 0 pieces"
+    expect(section).toContain('else if (model.flow?.baskets) body = null')
     expect(section.indexOf('<BasketRows')).toBeLessThan(section.indexOf('body = <Rows order={order}'))
   })
 })

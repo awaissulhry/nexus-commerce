@@ -464,3 +464,94 @@
   width: 18px;
   height: 18px;
 }
+
+/*
+ * owr-s1-5 (5.5; prototype chat.js :131, :142, css v2.css :572-574) — the office's three audience chips above the writing row (28 high,
+ * radius 14, 12 px 600; pressed = the tone's bg / rule / fg) and the hint line under the bar (11.5 px 600, the chip's tone + icon).
+ */
+.fw-rt-cx-auds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fw-rt-cx-audp,
+.fw-rt-cx-audmenu > button.fw-rt-cx-audp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  block-size: 28px;
+  min-block-size: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  border: 1px solid var(--nds-border);
+  background: var(--nds-surface);
+  color: var(--nds-text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fw-rt-cx-audp[aria-pressed='true'] {
+  background: var(--fw-aud-bg);
+  border-color: var(--fw-aud-rule);
+  color: var(--fw-aud-fg);
+}
+
+.fw-rt-cx-audp:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.fw-rt-cx-audp:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 1px;
+}
+
+.fw-rt-cx-audp.is-emerald,
+.fw-rt-cx-hint.is-emerald {
+  --fw-aud-bg: var(--nds-grid-tone-emerald-bg);
+  --fw-aud-rule: var(--nds-grid-tone-emerald-rule);
+  --fw-aud-fg: var(--nds-grid-tone-emerald-fg);
+}
+
+.fw-rt-cx-audp.is-yellow,
+.fw-rt-cx-hint.is-yellow {
+  --fw-aud-bg: var(--nds-grid-tone-yellow-bg);
+  --fw-aud-rule: var(--nds-grid-tone-yellow-rule);
+  --fw-aud-fg: var(--nds-grid-tone-yellow-fg);
+}
+
+.fw-rt-cx-audp.is-orange,
+.fw-rt-cx-hint.is-orange {
+  --fw-aud-bg: var(--nds-grid-tone-orange-bg);
+  --fw-aud-rule: var(--nds-grid-tone-orange-rule);
+  --fw-aud-fg: var(--nds-grid-tone-orange-fg);
+}
+
+.fw-rt-cx-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fw-aud-fg);
+}
+
+.fw-rt-cx-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.fw-rt-cx-row.is-recording {
+  min-block-size: 40px;
+}
+
+/* 375 px: the writing row never scrolls sideways (the box shrinks to 0, the round buttons keep 40). */
+.fw-rt-composer .fw-rt-cx-row > .fw-rt-cx-box {
+  min-inline-size: 0;
+}

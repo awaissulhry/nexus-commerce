@@ -164,6 +164,14 @@ export const LIFE_ICON: Readonly<Record<OrderLife, LucideIcon>> = Object.freeze(
 export const LIFE_LINE: ReadonlySet<OrderLife> = new Set<OrderLife>(['DRAFT', 'SENT', 'CONFIRMED', 'WITHDRAWN'])
 
 /**
+ * owr-s2-5 step 5 (R6 D2; prototype ui.js lifeChip: confirmed `chip line t-emerald`, ready `t-emerald`, shipped `t-emerald`, delivered
+ * `solid t-emerald`) — the lives the design draws EMERALD. Their DS tone stays `success` (the meaning), but the DS success pill is blue
+ * in this theme (#094397, look S5 row 30), so the chip takes the grid's emerald tone (`is-emerald`, order-cells.css: tokens only, light
+ * and dark); outlined (Confirmed) it keeps the surface and gets the emerald rule.
+ */
+export const LIFE_EMERALD: ReadonlySet<OrderLife> = new Set<OrderLife>(['CONFIRMED', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED'])
+
+/**
  * How a note joins the word: `word` — the note names the state better and IS the chip's word ("Cancelled", "Refused", "Confirmed:
  * waits for the print", "Printed": the design's names); `tail` — it follows the word after a dot ("Shipped · 40 of 114", "Sent · A
  * quote", "Sent · Waits for approval").
@@ -193,13 +201,18 @@ export interface LifeChipModel {
   readonly tone: Tone
   readonly mark: LucideIcon
   readonly line: boolean
+  /** owr-s2-5: drawn in the design's emerald (LIFE_EMERALD). */
+  readonly emerald: boolean
 }
+
+/** owr-s2-5: the life chip's classes — `fw-sheet-st`, `is-line` when outlined, `is-emerald` in the design's emerald. */
+export const lifeChipClassOf = (chip: Pick<LifeChipModel, 'line' | 'emerald'>): string => ['fw-sheet-st', chip.line ? 'is-line' : null, chip.emerald ? 'is-emerald' : null].filter(Boolean).join(' ')
 
 /** The chip of a life and its note (the domain's `orderLifeOf` answer, or the life a server's read sends). */
 export function lifeChipOf(answer: { readonly life: OrderLife; readonly note?: LifeNote | null }): LifeChipModel {
   const { life } = answer
   const note = answer.note ?? null
-  const base = { life, tone: LIFE_TONE[life], mark: LIFE_ICON[life], line: LIFE_LINE.has(life) }
+  const base = { life, tone: LIFE_TONE[life], mark: LIFE_ICON[life], line: LIFE_LINE.has(life), emerald: LIFE_EMERALD.has(life) }
   if (!note) return { ...base, word: { key: `life.${life}` } }
   if (NOTE_FORM[note.kind] === 'word') return { ...base, word: { key: `note.${note.kind}` } }
   const tail: Phrase = note.kind === 'PARTLY_SHIPPED' ? { key: 'tail.PARTLY_SHIPPED', params: { shipped: note.shipped, total: note.total } } : { key: `note.${note.kind}` }

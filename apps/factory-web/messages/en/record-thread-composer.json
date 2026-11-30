@@ -10,7 +10,8 @@
   "send": {
     "note": "Add note",
     "reply": "Send to {party}",
-    "portal": "Post to {party}"
+    "portal": "Post to {party}",
+    "floor": "Send to the floor"
   },
   "live": {
     "note": "Office note — only your colleagues read it",
@@ -50,7 +51,9 @@
     "label": "For the floor",
     "on": "The tablets of {record} show it: no prices, the first {limit} characters, for 14 days, no file, no name. Nobody records who read it.",
     "long": "The tablet shows the first {limit} characters.",
-    "locked": "The note you correct is on the tablets: the correction goes there too."
+    "locked": "The note you correct is on the tablets: the correction goes there too.",
+    "pick": "Which work order?",
+    "pickCancel": "Do not send to the floor now"
   },
   "drop": {
     "note": "Drop the files to add them to this office note (office only)",
@@ -84,5 +87,46 @@
   "modeMenu": {
     "reply": "Reply to {party} by email",
     "portal": "In {party}’s portal"
+  },
+  "photo": {
+    "office": "Send a photo",
+    "portal": "Send a photo"
+  },
+  "file": {
+    "office": "Send a file (PDF, Excel)",
+    "portal": "Send a file (PDF, Excel)"
+  },
+  "voice": {
+    "office": {
+      "record": "Record a voice message",
+      "cancel": "Stop and delete the recording",
+      "send": "Send the voice message",
+      "failed": "The microphone could not be used. Allow it in the browser and try again."
+    },
+    "portal": {
+      "record": "Record a voice message",
+      "cancel": "Stop and delete the recording",
+      "send": "Send the voice message",
+      "failed": "The microphone could not be used. Allow it in the browser and try again."
+    },
+    "recording": "Recording…"
+  },
+  "aud": {
+    "customer": "Customer sees it",
+    "office": "Office note",
+    "floor": "For the floor"
+  },
+  "hint": {
+    "customer": "The customer reads this.",
+    "office": "Only the office reads this note.",
+    "floor": "The floor reads this. The customer does not."
+  },
+  "refusal": {
+    "NO_WORK_ORDER": "This order has no work order yet: nothing went to the floor.",
+    "FLOOR_PRICE": "The floor never reads a price. Take the amount out of the words.",
+    "VOICE_TOO_LONG": "A voice message is at most 2 minutes long.",
+    "TOO_MANY_VOICE": "This chat holds as many voice messages as it may.",
+    "GROUP_DELETED": "This group was deleted: nothing more can be written in it.",
+    "other": "It could not be sent. Try again."
   }
 }

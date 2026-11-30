@@ -6,6 +6,7 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 // owb-of1a (R20): the ONE "on the order" rule (its file imports this one back, for mayOn: both use the other only inside calls).
 import { maySeeOrder } from './on-the-order'
+import { NotOnOrderError, seesOnlyWhileOn } from './on-the-order' // owr-s2-1 O16
 
 /**
  * Who works on sales orders (plan A1 §2.2, §3.11): the office, over the companies AND parties its grants reach (a role
@@ -56,6 +57,26 @@ export async function assertSees(
   if (!scope || !(await maySeeOrder(client, context, { scope, ...ids }))) throw new NotFoundError(`${what} not found.`)
   if (permission !== ORDERS_VIEW && !mayOn(context, permission, scope)) throw new ForbiddenError()
   return scope
+}
+
+/**
+ * owr-s2-1 O16 (plan.md § 3 D11; R5 O16): `assertSees` for the order PAGE reads only (the order record, the band of a Draft or Sent
+ * order). The same walls, with ONE distinct answer: a caller who reads this company's and customer's orders only while on them
+ * (orders.view.own over the scope, no orders.view: on-the-order.ts seesOnlyWhileOn) and is not on this one gets NotOnOrderError
+ * (403, issue `order/notOnIt`: "This order is with sales.") — existence only, no field of the order. Anyone else: assertSees' own
+ * answer (404 out of reach). The other reads keep assertSees (their 404).
+ */
+export async function assertSeesPage(
+  client: FactoryClient | CommandTx,
+  context: OfficeContext,
+  scope: OrderScope | null,
+  ids: { readonly salesOrderId?: string | null; readonly requestId?: string | null },
+  what = 'Sales order',
+): Promise<OrderScope> {
+  if (!scope) throw new NotFoundError(`${what} not found.`)
+  if (await maySeeOrder(client, context, { scope, ...ids })) return scope
+  if (seesOnlyWhileOn(context, scope)) throw new NotOnOrderError()
+  throw new NotFoundError(`${what} not found.`)
 }
 
 /**

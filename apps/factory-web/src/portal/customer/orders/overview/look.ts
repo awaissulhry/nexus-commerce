@@ -79,10 +79,26 @@ export function lifeSteps(input: { life: OrderLife; stage: string | null; stageN
 }
 
 /** "Confirmed." — the bold head of Where your order is; then its one sentence ("The factory prepares the work."). */
-export function whereAnswerOf(input: { life: OrderLife; stage: string | null; /** owb-po-lm6: part shipped — the chip's words "Shipped · 2 of 7". */ partly?: { readonly shipped: number; readonly total: number } | null }, words: Pick<OrderWords, 't'>): { readonly head: string; readonly line: string | null } {
+export function whereAnswerOf(
+  input: {
+    life: OrderLife
+    stage: string | null
+    /** owb-po-lm6: part shipped — the chip's words "Shipped · 2 of 7". */ partly?: { readonly shipped: number; readonly total: number } | null
+    /** owr-s2-6 (walk 47; P/rec.js orderBody › where: "1 piece in work, 0 ready."): in production at the share level Progress+; null: not said. */
+    counts?: { readonly inWork: number; readonly ready: number } | null
+  },
+  words: Pick<OrderWords, 't'>,
+): { readonly head: string; readonly line: string | null } {
   const { t } = words
   const head = input.life === 'production' && input.stage ? `${t('look.life.production')} · ${input.stage}` : input.life === 'shipped' && input.partly ? t('look.where.partly', { shipped: input.partly.shipped, total: input.partly.total }) : t(`look.place.${input.life}`)
-  return { head, line: input.life === 'confirmed' ? t('look.where.confirmed') : null }
+  const line = input.life === 'confirmed' ? t('look.where.confirmed') : input.life === 'production' && input.counts ? t('look.where.inWork', { count: input.counts.inWork, ready: input.counts.ready }) : null
+  return { head, line }
+}
+
+/** owr-s2-6 (walk 47): the pieces in work and ready from the order's production figures (ready = packed and not shipped); null: not shared. */
+export function workCountsOf(whole: { readonly ordered: number; readonly packed: number | null } | null | undefined, shipped: number): { readonly inWork: number; readonly ready: number } | null {
+  if (!whole || whole.packed === null) return null
+  return { inWork: Math.max(0, whole.ordered - whole.packed), ready: Math.max(0, whole.packed - shipped) }
 }
 
 /** The NEXT STEP box's ONE sentence (the customer's words); in production at the share level Status no department is named. */
