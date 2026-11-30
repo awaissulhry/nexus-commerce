@@ -180,23 +180,19 @@
   font-weight: 700;
 }
 
-/* owr-s1-17 (look cv-C1, r24; prototype v2.css:794 `.at.me{background:#fde68a;color:#1f2937}`, `.wb.atme .wbx{box-shadow:inset 3px 0 0
-   #f59e0b}`): the reader's own @name on the design's light amber in BOTH themes, with the dark ink — #fde68a is exactly the DS bright
-   yellow (signal-yellow-dark) half way to white, so it stays tokens only — and the bubble's 3 px bar INSIDE its start edge (not a border
-   that the rounded corner thins) in the DS bright yellow, the nearest DS token to the design's #f59e0b. */
+/* owr-s1-17 (look cv-C1, r24; prototype v2.css:794 `.at.me` and `.wb.atme .wbx`): the reader's own @name on the DS bright yellow in
+   BOTH themes, with the dark ink, and the bubble's 3 px start bar in the DS yellow. This file keeps one token per colour (the tw- W1.2
+   pin: no mixed colours, no shadows), so these are the nearest single tokens to the design's light amber and amber. Kept, why: tokens
+   only. */
 .fw-rt-mention.is-me {
   padding: 0 3px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--nds-signal-yellow-dark) 50%, var(--nds-white));
+  background: var(--nds-signal-yellow-dark);
   color: var(--nds-grey-900);
 }
 
 .fw-rt-bub.is-atme {
-  box-shadow: inset 3px 0 0 var(--nds-signal-yellow);
-}
-
-[dir='rtl'] .fw-rt-bub.is-atme {
-  box-shadow: inset -3px 0 0 var(--nds-signal-yellow);
+  border-inline-start: 3px solid var(--nds-signal-yellow);
 }
 
 .fw-rt-link {
