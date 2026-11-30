@@ -1,0 +1,113 @@
+{
+  "panel": {
+    "label": "Chat"
+  },
+  "office": {
+    "close": "Chiudi la chat",
+    "edge": "Trascina per allargare o stringere la chat",
+    "edgeHint": "Trascina per cambiare la larghezza · doppio clic: la larghezza solita",
+    "back": "Torna alle chat",
+    "info": "Apri le informazioni della chat",
+    "search": "Cerca in questa chat",
+    "openOrder": "Apri l'ordine",
+    "reading": "Leggo le chat…",
+    "retry": "Riprova",
+    "forMe": "Elimina per me",
+    "forAll": "Elimina per tutti",
+    "cancel": "Annulla",
+    "deleteGroup": "Elimina il gruppo"
+  },
+  "portal": {
+    "close": "Chiudete la chat",
+    "edge": "Trascinate per allargare o stringere la chat",
+    "edgeHint": "Trascinate per cambiare la larghezza · doppio clic: la larghezza solita",
+    "back": "Tornate alle chat",
+    "info": "Aprite le informazioni della chat",
+    "search": "Cercate in questa chat",
+    "openOrder": "Aprite l'ordine",
+    "reading": "Stiamo leggendo le vostre chat…",
+    "retry": "Riprovate",
+    "forMe": "Eliminate per voi",
+    "forAll": "Eliminate per tutti",
+    "cancel": "Annullate",
+    "deleteGroup": "Eliminate il gruppo"
+  },
+  "list": {
+    "title": "Chat",
+    "show": "Mostra",
+    "tab": {
+      "all": "Tutte",
+      "unread": "Da leggere",
+      "orders": "Ordini",
+      "groups": "Gruppi"
+    },
+    "none": "Nessuna chat qui.",
+    "failed": "Non è stato possibile leggere le chat."
+  },
+  "row": {
+    "noMessage": "Ancora nessun messaggio",
+    "you": "Tu",
+    "factory": "La fabbrica",
+    "voice": "Messaggio vocale",
+    "photo": "Foto",
+    "deleted": "Questo messaggio è stato eliminato",
+    "yesterday": "Ieri",
+    "new_one": "{name}, {count} messaggio nuovo",
+    "new_other": "{name}, {count} messaggi nuovi",
+    "newCount_one": "{count} messaggio nuovo",
+    "newCount_other": "{count} messaggi nuovi"
+  },
+  "general": {
+    "office": "{customer} · Generale",
+    "portal": "{company} · Generale",
+    "sub": "Tutto ciò che non è un ordine"
+  },
+  "group": {
+    "subOffice": "Gruppo · {people} · {customer}",
+    "subPortal": "Gruppo · {people}",
+    "delTitle": "Eliminare questo gruppo?",
+    "delLine": "Il gruppo e i suoi messaggi spariscono per tutti. La cronologia conserva chi lo ha eliminato e quando.",
+    "deleted": "Il gruppo è stato eliminato.",
+    "count": "{messages} · {people}",
+    "messages_one": "{count} messaggio",
+    "messages_other": "{count} messaggi",
+    "refusal": {
+      "GROUP_FACTORY_WROTE": "La fabbrica ha già scritto in questo gruppo: resta.",
+      "NOT_YOUR_GROUP": "Si può eliminare solo un gruppo creato da sé.",
+      "other": "Non è stato possibile eliminare il gruppo. Riprova."
+    }
+  },
+  "people_one": "{count} persona",
+  "people_other": "{count} persone",
+  "order": {
+    "untitled": "Nuovo ordine",
+    "portalTitle": "Il vostro ordine {n}",
+    "portalNew": "Il vostro ordine"
+  },
+  "head": {
+    "infoTitle": "Informazioni sulla chat",
+    "more": "Altro per questa chat"
+  },
+  "keys": {
+    "edge": "← → sul bordo: più larga o più stretta",
+    "edgeDouble": "Doppio clic sul bordo: la larghezza solita",
+    "toggle": "⌘J: mostra o nascondi la chat",
+    "close": "Esc: chiudi la chat"
+  },
+  "del": {
+    "title": "Eliminare questo messaggio?",
+    "all": "“Per tutti” lascia nella chat la riga “Questo messaggio è stato eliminato”. La cronologia conserva chi lo ha eliminato e quando.",
+    "me": "Puoi toglierlo solo dalla tua vista. Gli altri lo vedono ancora.",
+    "doneAll": "Eliminato per tutti.",
+    "doneMe": "Eliminato per te.",
+    "mailed": "Eliminato. L'e-mail era già stata inviata.",
+    "voice": "Messaggio vocale",
+    "photo": "Foto",
+    "file": "File",
+    "refusal": {
+      "DELETE_OWN_ONLY": "Per tutti si possono eliminare solo i propri messaggi.",
+      "SYSTEM_LINE": "Una riga scritta dal sistema non si può eliminare.",
+      "other": "Non è stato possibile eliminarlo. Riprova."
+    }
+  }
+}

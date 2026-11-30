@@ -47,13 +47,25 @@ export const TECH_PACK_PICTURES_MAX = 12
 export const printableInTechPack = (file: { readonly contentType: string; readonly sizeBytes: number; readonly status: string }): boolean =>
   file.status === 'AVAILABLE' && TECH_PACK_PICTURE_TYPES.includes(file.contentType) && file.sizeBytes <= TECH_PACK_PICTURE_MAX_BYTES
 
-/** One numbered callout on a picture: x and y as a share of the width and the height (decimal strings). */
+/**
+ * One numbered callout on a picture: x and y as a share of the width and the height (decimal strings). owr-s4-7s (round 38 pins,
+ * R72 a; BASE wave 2 owr-b-8's factory_style_callouts_problem): a pin TAKEN OUT is kept in the list, `out: true` with `outAt` (an
+ * ISO time with its zone, as toISOString writes it); "Put back" drops both. A pin in place has neither.
+ */
 export interface Callout {
   readonly n: number
   readonly x: string
   readonly y: string
   readonly text: string
+  readonly out?: true | undefined
+  readonly outAt?: string | undefined
 }
+
+/** An ISO 8601 time with its zone ("2026-11-30T09:15:00.000Z"), as BASE wave 2's guard asks of `outAt`. */
+export const CALLOUT_OUT_AT = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,6})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/
+
+/** A pin is in place (not taken out). */
+export const calloutIn = (callout: Pick<Callout, 'out'>): boolean => callout.out !== true
 
 const SHARE = /^(0(\.[0-9]{1,4})?|1(\.0{1,4})?)$/
 // eslint-disable-next-line no-control-regex
@@ -83,12 +95,17 @@ export function calloutProblems(callouts: readonly Callout[], path = 'body/callo
     if (!SHARE.test(callout.x)) problems.push({ path: `${at}/x`, message: 'Place the callout with x from "0" to "1" (at most 4 decimals).' })
     if (!SHARE.test(callout.y)) problems.push({ path: `${at}/y`, message: 'Place the callout with y from "0" to "1" (at most 4 decimals).' })
     if (!textOk(callout.text, CALLOUT_TEXT_MAX)) problems.push({ path: `${at}/text`, message: `Give callout ${callout.n} a text of 1 to ${CALLOUT_TEXT_MAX} characters on one line.` })
+    // owr-s4-7s: a taken-out pin says out: true with its time; a pin in place has neither.
+    if (callout.out !== undefined && callout.out !== true) problems.push({ path: `${at}/out`, message: `Pin ${callout.n}: a pin taken out says out: true (a pin in place has no out).` })
+    if ((callout.out === true) !== (callout.outAt !== undefined)) problems.push({ path: `${at}/outAt`, message: `Pin ${callout.n}: a pin taken out has the time it was taken out, and only then.` })
+    else if (callout.outAt !== undefined && !CALLOUT_OUT_AT.test(callout.outAt)) problems.push({ path: `${at}/outAt`, message: `Pin ${callout.n}: the time it was taken out, as an ISO time with its zone (2026-11-30T09:15:00.000Z).` })
   })
   return problems
 }
 
 /** The callouts in number order, their text trimmed (what is stored). */
-export const orderedCallouts = (callouts: readonly Callout[]): Callout[] => [...callouts].map((callout) => ({ n: callout.n, x: callout.x, y: callout.y, text: callout.text.trim() })).sort((a, b) => a.n - b.n)
+export const orderedCallouts = (callouts: readonly Callout[]): Callout[] =>
+  [...callouts].map((callout) => ({ n: callout.n, x: callout.x, y: callout.y, text: callout.text.trim(), ...(callout.out === true ? { out: true as const, outAt: callout.outAt } : {}) })).sort((a, b) => a.n - b.n)
 
 /** The number a new callout takes: one after the highest (1 for the first). */
 export const nextCalloutNumber = (callouts: readonly Pick<Callout, 'n'>[]): number => Math.min(CALLOUT_NUMBER_MAX, callouts.reduce((top, callout) => Math.max(top, callout.n), 0) + 1)
@@ -99,7 +116,8 @@ export function calloutsOf(value: unknown): Callout[] {
   return value.flatMap((entry) => {
     if (!entry || typeof entry !== 'object') return []
     const row = entry as Record<string, unknown>
-    return typeof row['n'] === 'number' && typeof row['x'] === 'string' && typeof row['y'] === 'string' && typeof row['text'] === 'string' ? [{ n: row['n'], x: row['x'], y: row['y'], text: row['text'] }] : []
+    if (typeof row['n'] !== 'number' || typeof row['x'] !== 'string' || typeof row['y'] !== 'string' || typeof row['text'] !== 'string') return []
+    return [{ n: row['n'], x: row['x'], y: row['y'], text: row['text'], ...(row['out'] === true && typeof row['outAt'] === 'string' ? { out: true as const, outAt: row['outAt'] } : {}) }]
   })
 }
 

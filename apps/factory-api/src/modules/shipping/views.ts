@@ -127,6 +127,12 @@ export const shipmentSchema = output({
   origin: z.enum(['NEXUS', 'ELSEWHERE']),
   /** B-OP-032: the paper DDT a shipment made elsewhere left with; null otherwise (or an immediate invoice travelled instead). */
   externalDdt: output({ number: z.string(), date: z.iso.date() }).nullable(),
+  /**
+   * owr-s3-4 (W2's ask f; prototype ship.js shipModal payWarn): a payment step due before shipping is still open on an order of it
+   * and it leaves to the CUSTOMER (not to our warehouse) — the shipment window says it BEFORE Ship it (Ship it then warns, 409 until
+   * passed on). False once it left.
+   */
+  paymentDue: z.boolean().optional(),
 })
 
 export const oneShipment = output({ shipment: shipmentSchema })

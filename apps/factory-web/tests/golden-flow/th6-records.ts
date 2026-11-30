@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openDockedChat } from './_harness/ui' // owb-of-lm22
+import { openRecordChat, recordChatCard } from './_harness/ui' // owb-of-lm22 → owr-s1-4: the record's chat in the ONE chat panel
 import { bandChatButton, chatPanel, openBandChat } from './_harness/portal-chat' // owb-po-f4b: a portal order's conversation
 import { homeHeading } from './_harness/portal-home' // owb-po-f4b: the Home's heading is the band's greeting
 import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../src/lib/testing/two-brands'
@@ -7,7 +7,7 @@ import { brandMarkersIn, expectNothingOf, pageWords } from './_harness/brand-sca
 import { seen, type Desk, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
-import { day, dialog, press, audienceChip, chooseAudience } from './_harness/ui'
+import { day, dialog, press, audienceChip, chooseAudience, customerChip } from './_harness/ui'
 import { startsWith, words } from './_harness/words'
 
 /**
@@ -24,7 +24,7 @@ import { startsWith, words } from './_harness/words'
  *       and at 1024 px alike; A writes there;
  *   2   the same buyer reports a quality problem on the order (Returns & claims' start, the claim's type): the case page docks its
  *       conversation the same way and A writes there;
- *   3   the office (sales) opens the order on the record frame: the thread docked (`.fw-rcf-dock`), A's message in it; the reply to
+ *   3   the office (sales) opens the order on the record frame: the thread in the ONE chat panel (owr-s1-4), A's message in it; the reply to
  *       Brand Alpha goes through the send check, which lists A's contact only; a message "In the portal only" follows; the Head's ⋯
  *       holds Activity's doors (R-ACT): "Ask a partner to approve" opens the Ask dialog to Brand Alpha only (cancelled: every kind an
  *       order takes needs a file — TH-7 proves the files), "Share with a partner" offers A's contacts only and invites A's contact;
@@ -115,15 +115,17 @@ async function writeIn(thread: Locator, text: string): Promise<void> {
   await seen(thread.getByText(text), 60_000)
 }
 
-/** The office record frame's docked thread (B-TH-213): the dock beside the body at 1440 px, with its Head. */
+/** owr-s1-4 (moved): the office record's conversation in the ONE chat panel (the frame portals the page's thread into its record host). */
 function officeDock(page: Page): Locator {
-  return page.locator('.fw-rcf.has-thread > aside.fw-rcf-dock')
+  return page.locator('aside.fw-cp .fw-cp-record')
 }
 
 /** Opens the Head's ⋯ (Thread tools) and picks one of Activity's doors (R-ACT): a menu line that must not be held. */
 async function openDoor(page: Page, record: string, door: 'act.approve' | 'act.share'): Promise<void> {
-  const head = officeDock(page).getByRole('group', { name: HEAD('label', { record }) })
+  // owr-s1-4 (moved): in the chat panel the thread's head is the panel's ONE row; its title names the record.
+  const head = officeDock(page).locator('.fw-cp-head').first()
   await seen(head, 60_000)
+  await expect(head.locator('.fw-cp-htitle')).toContainText(record)
   await head.getByRole('button', { name: HEAD('more.label'), exact: true }).click()
   const line = page.getByRole('menuitem', { name: startsWith(HEAD(door)) })
   await seen(line)
@@ -243,7 +245,7 @@ export default defineStage({
       const { page } = sales
       const party = BRAND_ALPHA.legalName
       await sales.go(`/sales/orders/${run.order.id}`)
-      await openDockedChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
+      await openRecordChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
       const dock = officeDock(page)
       await seen(dock, 60_000)
       await seen(dock.getByRole('group', { name: HEAD('label', { record: run.order.number }) }), 60_000)
@@ -343,17 +345,21 @@ export default defineStage({
       const { page } = sales
       const party = BRAND_ALPHA.legalName
       await sales.go(`/sales/quotes/${run.quote.id}`)
-      await openDockedChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
+      await openRecordChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
       const dock = officeDock(page)
       await seen(dock, 60_000)
-      await seen(dock.getByRole('group', { name: HEAD('label', { record: run.quote.number }) }), 60_000)
-      // tw- T.3 (W2.3): the chip's menu offers the reply to this quote's customer only; then an office note.
+      // owr-s1-4 (moved): in the chat panel the thread's head is the panel's ONE row; its title names the quote.
+      await expect(dock.locator('.fw-cp-head .fw-cp-htitle').first()).toContainText(run.quote.number, { timeout: 60_000 })
+      // owr-s1-5 (moved, 5.5): "Customer sees it" offers the reply to this quote's customer only (its menu when both ways); then an office note.
       await seen(audienceChip(dock), 60_000)
-      await audienceChip(dock).first().click()
-      const offered = page.getByRole('menu')
-      await seen(offered.getByRole('menuitemcheckbox', { name: BOX('modeMenu.reply', { party }), exact: true }))
-      expect(brandMarkersIn(await offered.innerText(), BRAND_BETA), 'the quote’s box offers customer B').toEqual([])
-      await page.keyboard.press('Escape')
+      const customer = customerChip(dock).first()
+      if ((await customer.getAttribute('aria-haspopup')) === 'menu') {
+        await customer.click()
+        const offered = page.getByRole('menu')
+        await seen(offered.getByRole('menuitemcheckbox', { name: BOX('modeMenu.reply', { party }), exact: true }))
+        expect(brandMarkersIn(await offered.innerText(), BRAND_BETA), 'the quote’s box offers customer B').toEqual([])
+        await page.keyboard.press('Escape')
+      } else expect(brandMarkersIn(await dock.locator('.fw-rt-cx-auds').innerText(), BRAND_BETA), 'the quote’s box offers customer B').toEqual([])
       await chooseAudience(page, dock, 'note')
       await dock.getByRole('combobox', { name: BOX('mode.note'), exact: true }).fill(NOTE)
       await dock.getByRole('button', { name: BOX('send.note'), exact: true }).click()
@@ -401,7 +407,7 @@ export default defineStage({
       await expect(portalDock(beta.page), 'no conversation for an order that is not theirs').toHaveCount(0)
       // owb-po-f4b: nor a Chat door to it (the band's Chat is the order's only way to its conversation now).
       await expect(bandChatButton(beta.page), 'no Chat for an order that is not theirs').toHaveCount(0)
-      await expect(chatPanel(beta.page).locator('.fw-pchat-thread')).toHaveCount(0)
+      await expect(chatPanel(beta.page).locator('.fw-cp-chat')).toHaveCount(0) // owr-s1-4: the panel's one chat
       await refused(beta, `/returns/complaints/${run.claim.id}`, RET('record.missing'), RET('record.missingBody'), 'beta address of A claim')
       await expect(portalDock(beta.page)).toHaveCount(0)
       await refused(beta, `/open/SalesOrder/${run.order.id}`, PO('record.missing'), PO('record.missingBody'), 'beta open A order')

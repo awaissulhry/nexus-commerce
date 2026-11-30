@@ -47,6 +47,8 @@ import { assertOpenSeason } from '../seasons/store'
 import { mtmOrderPlan } from '../mtm/order-gate'
 // B-W2b-374 (XF3:02): a typed line's options.
 import { assertMayTakeOptions, entryOptionsAudit, planEntryOptions, writeEntryOptions, type EntryOptions } from './lines/options-entry'
+// owr-s4-1 (step 1.3): the ONE price function (the agreed price of each line's product + leather before the list).
+import { agreedOrListPrices, leathersOfPicks } from '../../pricing/agreed-or-list'
 
 /** B-W2b-360: a line of a manual order made as a made-to-measure unit (the remake order of a return, modules/sales/fittings). */
 export interface ManualUnit {
@@ -174,13 +176,24 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   if (body.lines.length === 0) issues.push({ path: 'body/lines', message: 'An order has at least one line.' })
   if (body.lines.length > MAX_QUOTE_LINES) issues.push({ path: 'body/lines', message: `An order holds at most ${MAX_QUOTE_LINES} lines.` })
   const chain = await chainForQuote(db, { companyId: company.id }, { currency: company.currency, priceListVersionId: null }, party, now, [...new Set(body.lines.map((line) => line.styleId))])
+  // owr-s4-1 (step 1.3; R16 a, R19 a): the ONE price function — each line's leather (its pick of a MATERIAL group) and the pieces of
+  // ALL lines of one product + leather pick the customer's agreed (or offered) price; the chain above stays the fallback.
+  const typedLines = body.lines.slice(0, MAX_QUOTE_LINES)
+  const leathers = await leathersOfPicks(db, typedLines.map((line) => line.options))
+  const agreed = await agreedOrListPrices(db, {
+    companyId: company.id,
+    partyId: party.row.id,
+    day: today,
+    chain: chain.levels,
+    lines: typedLines.map((line, index) => ({ id: String(index), styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: leathers[index] ?? null, pieces: line.sizes.reduce((total, size) => total + size.quantity, 0) })),
+  })
   const cache: SheetCache = new Map()
   const drafts: LineDraft[] = []
   // B-W2b-374 (XF3:02): a line's options, checked and added to its price (written when the order is made).
   const options = new Map<number, EntryOptions>()
   const optionsCtx = { companyId: company.id, currency: company.currency, basis: priceBasisOf(taxMode), vatRatePct: storedVat(treatment).vatNature === null ? storedVat(treatment).vatRatePct : null }
-  for (const [index, line] of body.lines.slice(0, MAX_QUOTE_LINES).entries()) {
-    const draft = await newLineDraft(db, { companyId: company.id, taxMode, party, chain, cache, now }, line, (index + 1) * 10, `body/lines/${index}`)
+  for (const [index, line] of typedLines.entries()) {
+    const draft = await newLineDraft(db, { companyId: company.id, taxMode, party, chain, cache, now }, line, (index + 1) * 10, `body/lines/${index}`, { price: agreed.get(String(index)) ?? null, materialValueId: leathers[index] ?? null })
     if (isIssueList(draft)) {
       issues.push(...draft)
       continue
@@ -414,6 +427,9 @@ export async function makeManualOrderInCommand(tools: CommandTools, body: Manual
         vatAmount: line.vatAmount,
         unitCost: line.unitCost,
         costAmount: line.costAmount,
+        // owr-s4-1 (step 1.3): where its price came from (AGREED / HAND / null: the list) and the agreed price it knew.
+        priceSource: line.priceSource ?? null,
+        agreedUnitPrice: line.agreedUnitPrice ?? null,
         ...stamp,
       },
       select: { id: true },

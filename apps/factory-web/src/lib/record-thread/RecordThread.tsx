@@ -20,6 +20,11 @@ import type { DraftSaved } from './composer/server-draft'
 import { FollowUpTick, type FollowUpModel } from './helpers/view/FollowUp'
 // tw- W2.1 (Z4, Z14): the pick goes into the head's title; the pinned bar lives here, for every host.
 import { HeadPickProvider } from './head/view/HeadPick'
+// owr-s1-4 (4.2): a thread in the chat panel (drawn there, or portaled there by the office record frame) hands its place to its head
+// and its bubbles; the head draws the panel's ONE row, a face opens the writer's profile.
+import { PanelPlaceContext, useHostedPanelPlace } from './head/panel-place'
+import { PanelHead, PanelPickMenu } from './head/view/PanelHead'
+import type { VoiceTake } from '../voice' // owr-s1-5 (5.2)
 import { PinnedBar } from './head/view/PinnedBar'
 import type { BarPin } from './head/pins-bar'
 // tw- W2.2 (B7, Z2): the ONE Email details window, opened from a message's menu, for every host.
@@ -45,6 +50,8 @@ export interface ThreadComposerModel {
   contacts: readonly Contact[]
   /** B-TH-289 (B-TH-096): the follow-up tick on a message to the customer; null or absent: not offered (an office note). */
   followUp?: FollowUpModel | null
+  /** owr-s1-5 (5.5): an order with several open work orders — "Which work order?" for the floor note waiting; null: none. */
+  floorPick?: readonly { readonly id: string; readonly label: string }[] | null
 }
 
 export interface RecordThreadModel {
@@ -70,6 +77,11 @@ export interface RecordThreadModel {
 export interface RecordThreadActions extends FeedActions {
   onDraft: (draft: ComposerDraft, notes: readonly SwitchNote[]) => void
   onSend: () => void
+  /** owr-s1-5 (5.2): a voice note recorded in the box, for the chip's audience (OFFICE · PARTNER). Absent: no mic. */
+  onVoice?: (take: VoiceTake, audience: 'OFFICE' | 'PARTNER') => void
+  /** owr-s1-5 (5.5): the work order picked for the floor note that waits; and letting it go. */
+  onFloorPick?: (workOrderId: string) => void
+  onFloorPickCancel?: () => void
   onReopen?: () => void
   onMakeCustomer?: () => void
   onFiles: (files: File[]) => void
@@ -147,6 +159,17 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
   const lines = mode === 'reply' ? recipientsHeld(composer.to, composer.cc, composer.subject) : null
   const extraHeld = tray ? attach(tray.key, tray.params) : lines ? send(lines.key, lines.params) : null
   const focusBox = () => requestAnimationFrame(() => column.current?.querySelector<HTMLTextAreaElement>('.fw-rt-cx-text')?.focus())
+  // ---- owr-s1-4: the panel place (null outside the chat panel: today's column, node for node) and the face → profile door.
+  const place = useHostedPanelPlace(column)
+  const onPerson = place?.onPerson ?? null
+  const onFace = onPerson
+    ? (messageId: string) => {
+        const message = model.feed.state === 'ready' ? model.feed.messages.find((one) => one.id === messageId) : undefined
+        const key = message?.authorFaceKey ?? faceKeyOf(message?.senderKey) // owr-s1-5: the server's profile key first (owr-s1-2)
+        if (key) onPerson(key)
+      }
+    : undefined
+  // ---- end owr-s1-4
 
   // R / N from anywhere in the column outside a field (T5-F11); the feed's own J / K stay with the feed.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -169,10 +192,12 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
 
   return (
     <>
-      <section ref={column} className={`fw-rt-column${slots?.head || slots?.top /* F-OP-201 */ ? ' is-docked' : ''}`} aria-label={t('label', { record: model.title })} onKeyDown={onKeyDown}>
+      <section ref={column} className={`fw-rt-column${slots?.head || slots?.top /* F-OP-201 */ ? ' is-docked' : ''}${place ? ' is-panel' : ''}`} aria-label={t('label', { record: model.title })} onKeyDown={onKeyDown}>
+        <PanelPlaceContext.Provider value={place /* owr-s1-4: always drawn, so a place arriving never remounts the column */}>
         <HeadPickProvider pick={slots?.top ?? null}>
-        {/* tw- W2.1 (Z4, P19): the head with the pick as its title; a forbidden feed keeps only the title (the pick), no tools. */}
-        {model.feed.state !== 'forbidden' && slots?.head ? slots.head : slots?.top ? <TitleOnly pick={slots.top} /> : null}
+        {/* tw- W2.1 (Z4, P19): the head with the pick as its title; a forbidden feed keeps only the title (the pick), no tools.
+            owr-s1-4: in the panel a forbidden feed keeps the panel's head (back, close; the pick in its ⋮ comes with the head). */}
+        {model.feed.state !== 'forbidden' && slots?.head ? slots.head : place ? <PanelHead tools={<PanelPickMenu />} /> : slots?.top ? <TitleOnly pick={slots.top} /> : null}
         {/* tw- W2.1 (W-080, Z14): the pinned bar — the second and last band above the first message (S7). */}
         {model.feed.state !== 'forbidden' && model.pinned && model.pinned.length > 0 ? <PinnedBar pins={model.pinned} onJump={actions.onJump} /> : null}
         {model.notice && (
@@ -201,6 +226,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
               focusBox()
             },
             onEmailDetails: (messageId) => setDetailsOf(messageId), // tw- W2.2
+            ...(onFace ? { onFace } : {}), // owr-s1-4
           }}
         />
         {model.feed.state !== 'forbidden' && (
@@ -223,6 +249,8 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
             onMakeCustomer={actions.onMakeCustomer}
             onEscape={() => column.current?.querySelector<HTMLElement>('.fw-rt-feed')?.focus()}
             onFiles={composer.canUpload ? actions.onFiles : undefined}
+            {...(actions.onVoice ? { onVoice: actions.onVoice } : {}) /* owr-s1-5 (5.2) */}
+            floorPick={composer.floorPick && actions.onFloorPick ? { options: composer.floorPick, onPick: actions.onFloorPick, onCancel: () => actions.onFloorPickCancel?.() } : null}
             onSheets={composer.canUpload ? actions.onSheets : undefined}
             hint={<DraftLine draft={model.kept ?? null} saved={model.saved ?? null} onRetry={actions.onRetryDraft} /* B-TH-287 */ />}
             helpers={slots?.helpers}
@@ -248,6 +276,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
         {model.leaving && <LeaveConfirm files={composer.files.filter((file) => file.phase !== 'refused').length} onStay={actions.onStay} onDiscard={actions.onDiscard} />}
         {details && <OriginalEmail model={details} onClose={() => setDetailsOf(null)} />}
         </HeadPickProvider>
+        </PanelPlaceContext.Provider>
       </section>
       {slots?.overlays}
     </>
@@ -270,6 +299,19 @@ export function emailWindowOf(message: CardMessage | undefined, card: (key: stri
     sent: details.sent,
     status: details.status ? card(`delivery.${details.status}`) : null,
   }
+}
+
+/**
+ * owr-s1-4: a writer's profile key (a Face.key, S1-contract § 1: `u:<userId>`) from the card's sender key (card/model.ts senderKeyOf);
+ * none for the system, a hidden writer or a name-only sender.
+ * owr-s1-6 (aligned with the server's face keys, th/chat/faces + the person route): only an office person's `USER:<id>` is a user id.
+ * A `PARTY:<id>` carries a party CONTACT's id (a mail sender; privacy erasure reads `authorKind PARTY, authorId = contact.id`), never a
+ * user: the server keys that writer `c:<hash>` (no account, no profile: the person route answers 404), so it opens no profile. A portal
+ * post carries no author id (`PARTY~<name>`): its poster's `u:<id>` is the server's alone — no door until the thread read names it.
+ */
+export function faceKeyOf(senderKey: string | null | undefined): string | null {
+  const id = senderKey ? /^USER:(.+)$/.exec(senderKey)?.[1] : undefined
+  return id ? `u:${id}` : null
 }
 
 /** tw- W2.1 (P19): a head of its title alone — the dock's pick — when the thread may not be read (no tools, no count). */

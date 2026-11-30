@@ -1,0 +1,56 @@
+import type { ApiClient } from '../api/client'
+import type { ChatPanelApi } from './index'
+import type { ChatKey } from './model'
+import {
+  chatCountSchema,
+  conversationsSchema,
+  customersSchema,
+  deleteAnswerSchema,
+  groupAnswerSchema,
+  infoSchema,
+  mediaSchema,
+  peopleSchema,
+  personSchema,
+  pickListSchema,
+  searchSchema,
+  thumbnailsSchema,
+} from './schemas'
+
+/**
+ * owr-s1-4 — the chat's port for a door: every route of the contract (S1-contract.md § 2–4, names exact) as one object the panel and the
+ * slots call (`ChatPanelApi`). The office's routes are `/chat/…`, the portal's `/portal/chat/…`; the shapes are the same (zod,
+ * cp/schemas.ts). The office and portal containers build it with their own client; a view never imports `lib/api`. A route the server
+ * has not built yet answers 404: the caller shows its error state, never a crash.
+ */
+export function chatPanelApiOf(client: ApiClient, door: 'office' | 'portal'): ChatPanelApi {
+  const base = door === 'office' ? '/chat' : '/portal/chat'
+  const chatPath = (chat: ChatKey) => `${base}/threads/${encodeURIComponent(chat.recordType)}/${encodeURIComponent(chat.recordId)}`
+  return {
+    door,
+    conversations: (query, signal) => client.get(`${base}/conversations`, { query: { tab: query.tab, cursor: query.cursor ?? undefined, limit: query.limit ?? undefined }, schema: conversationsSchema, signal }),
+    count: (signal) => client.get(`${base}/count`, { schema: chatCountSchema, signal }),
+    people: (chat, signal) => client.get(`${chatPath(chat)}/people`, { schema: peopleSchema, signal }),
+    pickList: (partyId, signal) => client.get(`${base}/pick-list`, { query: door === 'office' ? { partyId: partyId ?? undefined } : {}, schema: pickListSchema, signal }),
+    createGroup: (body) => client.post(`${base}/groups`, { body: door === 'office' ? body : { ...body, partyId: undefined }, schema: groupAnswerSchema }),
+    updateGroup: (groupId, body) => client.request('PATCH', `${base}/groups/${encodeURIComponent(groupId)}`, { body, schema: groupAnswerSchema }),
+    deleteGroup: async (groupId, version) => {
+      await client.request('DELETE', `${base}/groups/${encodeURIComponent(groupId)}`, { query: { version } })
+    },
+    addPerson: (chat, userId) => client.post(`${chatPath(chat)}/people`, { body: { userId }, schema: peopleSchema }),
+    removePerson: (chat, userId) => client.request('DELETE', `${chatPath(chat)}/people/${encodeURIComponent(userId)}`, { schema: peopleSchema }),
+    deleteMessage: (messageId, forWhom) => client.post(`${base}/messages/${encodeURIComponent(messageId)}/delete`, { body: { for: forWhom }, schema: deleteAnswerSchema }),
+    search: (query, signal) => client.get(`${base}/search`, { query: { ...query }, schema: searchSchema, signal }),
+    thumbnails: (fileIds, signal) => client.post(`${base}/thumbnails`, { body: { fileIds }, schema: thumbnailsSchema, signal }),
+    info: (chat, signal) => client.get(`${chatPath(chat)}/info`, { schema: infoSchema, signal }),
+    media: (chat, query, signal) => client.get(`${chatPath(chat)}/media`, { query: { kind: query.kind, cursor: query.cursor ?? undefined, limit: query.limit ?? undefined }, schema: mediaSchema, signal }),
+    person: (personKey, signal) => client.get(`${base}/people/${encodeURIComponent(personKey)}`, { schema: personSchema, signal }),
+    ...(door === 'office'
+      ? {
+          customers: async (q: string, signal?: AbortSignal) => {
+            const answer = await client.get('/parties', { query: { role: 'CUSTOMER,BRAND', status: 'ACTIVE', q: q.trim() || undefined }, schema: customersSchema, signal })
+            return answer.parties.map((party) => ({ id: party.id, name: party.tradeName ?? party.legalName }))
+          },
+        }
+      : {}),
+  }
+}

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openDockedChat } from './_harness/ui' // owb-of-lm22
+import { openRecordChat, recordChatCard } from './_harness/ui' // owb-of-lm22 → owr-s1-4: the record's chat in the ONE chat panel
 import { BRAND_ALPHA, BRAND_BETA } from '../../src/lib/testing/two-brands'
 import { expectNothingOf } from './_harness/brand-scan'
 import { seen, type Desk, type Flow } from './_harness/flow'
@@ -931,8 +931,8 @@ export default defineStage({
 
       // The History says it (the order's own row of the act), after a fresh read of the page.
       await planner.go(`/sales/orders/${order.id}?tab=overview`)
-      await openDockedChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
-      await seen(page.locator('aside.fw-rcf-dock').getByText(new RegExp(escape(FEED('verb.setStageByHand')))).first(), 60_000)
+      await openRecordChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
+      await seen(recordChatCard(page).getByText(new RegExp(escape(FEED('verb.setStageByHand')))).first(), 60_000) // owr-s1-4: the panel's card
 
       // ms-fx1: the Orders sheet's hand mark, read where its "Where it is" column is drawn at first — the customer page's Work tab (the
       // same sheet and cell, WhereItIsCell; Sales › Orders' own default view has no such column, it is offered in Customise). Searched
@@ -1211,7 +1211,8 @@ export default defineStage({
       await expectNothingOf(page, BRAND_BETA, world.betaNumbers, "A's Changes tab")
       await flow.shot(page, 'changes-waiting-on-customer')
 
-      // The customer answers in its portal: its order's "Review and confirm", Confirm version N, signed with the typed name.
+      // The customer answers in its portal: its order's "Accept the new order" (owr-s2-6 G2: the notice's words, the key read here),
+      // Confirm version N, signed with the typed name (D14: the window keeps it).
       await buyerMayApprove(flow, await flow.desk('owner'), alphaId)
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       await alpha.go(`/orders/${world.order.id}`)

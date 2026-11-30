@@ -9,7 +9,8 @@ import { keysIn, MONEY_KEY, officeWorld, type OfficeWorld } from './testing/offi
  *
  *   BA-1  a Sent order: may.confirm true for Sales (orders.manage), false for the designer on it; no price key
  *   BA-2  a line without a product → confirmHeld true and the line named PRODUCT in `open.lines`
- *   BA-3  the designer not on it → 404; a party-limited role of another customer → 404; neither right → 403
+ *   BA-3  the designer not on it → 403 "This order is with sales." (owr-s2-1 O16: issue order/notOnIt, no field of it); a party-limited
+ *         role of another customer → 404; neither right → 403
  *   BA-4  "Give to the designer" (POST /sales/orders/designer): orders.manage over every order, all or nothing; once per person
  */
 
@@ -61,12 +62,17 @@ describe('BA-2 the one stop that stays (A-5)', () => {
 })
 
 describe('BA-3 the walls', () => {
-  it('another customer\'s role and an unknown id get the same 404; a request the designer is not on is 404; neither right is 403', async () => {
-    for (const [who, id] of [['onlyP4', w.ids.rq1], ['sales', newId()], ['designer', w.ids.rq3]] as const) {
+  it('another customer\'s role and an unknown id get the same 404; a request the designer is not on is "with sales" (403); neither right is 403', async () => {
+    for (const [who, id] of [['onlyP4', w.ids.rq1], ['sales', newId()]] as const) {
       const refused = await band(who, id)
       expect(refused.statusCode, `${who} ${refused.body.slice(0, 200)}`).toBe(404)
       expect(refused.body).not.toContain('SEED-RQ')
     }
+    // owr-s2-1 O16 (pin moved from 404): the designer of the request's scope reads only that it exists — its issue, no field of it.
+    const withSales = await band('designer', w.ids.rq3)
+    expect(withSales.statusCode, withSales.body.slice(0, 200)).toBe(403)
+    expect(withSales.json().error.issues).toEqual([{ path: 'order/notOnIt', message: 'This order is with sales.' }])
+    expect(withSales.body).not.toContain('SEED-RQ')
     expect((await band('nobody')).statusCode).toBe(403)
   })
 })

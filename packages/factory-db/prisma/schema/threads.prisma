@@ -204,6 +204,12 @@ model Message {
   /// message is append-only). Readable wherever the message is.
   eventKey          String?
   eventArgs         Json?
+  /// owr-s5-1 (lane owr-, S5 small wave; the floor chat, D13; design walk 29 "@ → Designer"): the role a floor chat message
+  /// calls on — DESIGNER or TEAM_LEADER (the floor's "@ Designer" · "@ Team leader", never a person). Only on an office
+  /// internal note of a work order's thread that the floor reads (forFloor: a basket's chat) or of a floor room's thread
+  /// ("Floor · everybody"): Message_floor_mention. Null on every other message. Written with the message, never changed (a
+  /// message is append-only). Hidden from the partner role (the customer never reads the floor chat).
+  floorMention      String?
 
   thread       Thread  @relation("ThreadMessages", fields: [tenantId, threadId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   // A shared message names its thread's own party: the reference is checked whenever partyId is set.

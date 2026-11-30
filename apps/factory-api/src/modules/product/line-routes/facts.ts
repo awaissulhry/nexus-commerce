@@ -5,6 +5,8 @@ import { decimalText } from '@nexus/factory-domain/product/units/units'
 import type { CommandTx } from '../../../core/command'
 import { readDepartments, type RoutingDepartment } from '../routing/read'
 import { readRoutes, type RouteData } from '../routes/store'
+// owr-s3-4 (S3, R6 B6; LF2/shared-asks.md to S4): the route of the line's order structure (the STRUCTURE and RULE levels).
+import { structureRouteFactsOf } from '../../production/structures/route'
 
 /**
  * The facts of the route of each line of ONE sales order (owb-pd2 2.4; S4 settle 3): `lineRouteFacts(db, salesOrderId)` — exported
@@ -102,6 +104,8 @@ export async function lineRouteFacts(db: Reader, salesOrderId: string): Promise<
   const routes = revisionIds.length === 0 ? [] : await readRoutes(db, { revisionId: { in: revisionIds } })
   const rows = await db.salesOrderLineRoute.findMany({ where: { salesOrderLineId: { in: lines.map((line) => line.id) } }, select: LINE_ROUTE_COLUMNS })
   const departments: RoutingDepartment[] = await readDepartments(db)
+  // owr-s3-4: each line's order structure route (by hand / by a rule; the kept one once printed).
+  const structureRoutes = await structureRouteFactsOf(db, salesOrderId)
 
   // The operations the style route steps name, and the default operation of each department an exception names.
   const exceptionDepartments = [...new Set(rows.flatMap((row) => exceptionStepsOf(row.exceptionSteps).map((step) => step.departmentId)))]
@@ -138,6 +142,7 @@ export async function lineRouteFacts(db: Reader, salesOrderId: string): Promise<
       exception,
       picked: picked ? styleRouteFacts(picked, operationOf) : null,
       customer: customer ? styleRouteFacts(customer, operationOf) : null,
+      structure: structureRoutes.get(line.id) ?? null, // owr-s3-4
     }
     return { lineId: line.id, seq: line.seq, styleId: line.styleId, revisionId, route: routeOfLine(facts), facts, choices: models.map((route) => ({ routeId: route.id, name: route.name })), row }
   })

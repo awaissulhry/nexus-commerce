@@ -1,5 +1,5 @@
 import type { SizeGridColour, SizeGridSize, SizeGridValue } from '@nexus/ui/grid/size-grid/index'
-import { formatNumber } from '../../../lib/i18n/format'
+import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type {
   ApprovalReason,
@@ -103,10 +103,16 @@ export const STATUS_TONE: Record<QuoteStatus | VersionStatus, Tone> = {
 
 export const APPROVAL_TONE: Record<ApprovalStatus, Tone> = { PENDING: 'warning', APPROVED: 'success', REJECTED: 'danger', WITHDRAWN: 'neutral' }
 
-/** Minor units (cents) as money in the person's language: `€ 6.240,00` / `€6,240.00`. */
+/** Minor units (cents) as money in the person's language, as the design writes it (lib/i18n/format formatMoney): `6240 €` / `€ 6,240`. */
 export function money(minor: number | null | undefined, currency: string, locale: Locale): string {
   if (minor === null || minor === undefined) return '—'
   return formatNumber(minor / 100, locale, { style: 'currency', currency })
+}
+
+/** owr-b-10: a legal amount (an invoice, a credit note, a payment) keeps its cents: `€ 6,240.00` / `6240,00 €`; '—' without one. */
+export function legalMoney(minor: number | null | undefined, currency: string, locale: Locale): string {
+  if (minor === null || minor === undefined) return '—'
+  return formatLegalMoney(minor / 100, currency, locale)
 }
 
 /** A unit price as the API writes it ("450", "12.5") in the person's language, 2 to 4 decimals. */

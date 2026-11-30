@@ -119,7 +119,8 @@ describe('renderDocumentPdf', () => {
     expect(text).not.toContain('?ód?')
     // The fonts travel inside the PDF (subsets), and the same document still gives the same bytes.
     expect(pdf.toString('latin1')).toMatch(/\/FontFile2/)
-    expect(pdf.toString('latin1')).toMatch(/\/BaseFont \/[A-Z]{6}\+LiberationSans/)
+    // owr-s3-7 (pin moved): Inter, the design system's font, no longer Liberation Sans (Arial's metrics).
+    expect(pdf.toString('latin1')).toMatch(/\/BaseFont \/[A-Z]{6}\+Inter-Regular/)
     expect(sha256(await renderDocumentPdf(composeDocument(foreign)))).toBe(sha256(pdf))
   })
 })

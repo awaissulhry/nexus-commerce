@@ -131,6 +131,8 @@ const customLine = output({
   material: z.string().nullable(),
   /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
   picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
+  /** owr-s2-1 P11 c (D3 a): the line's FRONT and BACK pictures in its colour (the portal order record's `pictures`, by the same walls as `picture`: both doors read the same); null: none marked. */
+  pictures: output({ front: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable(), back: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable() }).nullable().optional(),
 })
 // ---- end B-CP-075
 
@@ -153,6 +155,8 @@ const card = output({
   ppe: output({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable(), words }),
   /** The lowest of its colours' prices ("from 189.00"). */
   priceFrom: money.price(z.string().nullable()),
+  /** owr-s4-1: the customer's own agreed prices of the product, lowest and highest (agreed prices are per leather); null: none. */
+  agreed: money.price(output({ low: z.string(), high: z.string() }).nullable()),
   /**
    * owb-pd-lm18s: the style's main picture, else its first offered colourway's (./catalogue-pictures: the customer's own designs and
    * the range's pictures only, past the content wall); `small`: its ~320 px preview exists (GET /portal/catalogue/pictures serves
@@ -267,6 +271,8 @@ const line = output({
   material: z.string().nullable(),
   /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
   picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
+  /** owr-s2-1 P11 c (D3 a): the line's FRONT and BACK pictures in its colour (the portal order record's `pictures`, by the same walls as `picture`: both doors read the same); null: none marked. */
+  pictures: output({ front: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable(), back: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable() }).nullable().optional(),
 })
 
 /** owb- po1.3: a line taken out of a draft ("Put it back"): its place, what it was (style, words or garment type), when it went. */

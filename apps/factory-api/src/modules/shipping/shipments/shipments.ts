@@ -25,6 +25,10 @@ import { freightView } from './freight'
 import { assertNotOnHold } from '../../parties/holds/stops'
 // owb- (order workflow, S3 ss1 step 1.2): our warehouse first.
 import { legOf, planLegInCommand, refusedLeg, warehouseDestinationOf } from '../warehouse-leg/store'
+import { leavingWarningsOf } from '../warehouse-leg/payment' // owr-s3-4: paymentDue on the shipment read
+// owr-s3-1 (Deliver directly): an order the brand sends straight to its own customer ships to the delivery copy it put on the order.
+import { openDeliveryOfOrder } from '../../brand-book/orders'
+import { shipToOfDelivery } from '../deliver-to'
 
 /**
  * The office's shipments (B-W1-46; LOG-001, LOG-002, LOG-039, GAP-002; A2 SCR-066, SCR-067): plan a DRAFT shipment
@@ -66,6 +70,8 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     // immediate invoice travelled instead).
     origin: evidence?.origin ?? 'NEXUS',
     externalDdt: evidence?.externalDdtNumber && evidence.externalDdtDate ? { number: evidence.externalDdtNumber, date: evidence.externalDdtDate.toISOString().slice(0, 10) } : null,
+    // owr-s3-4 (W2's ask f): the yellow line of the shipment window before Ship it — the same rule Ship it warns with.
+    paymentDue: shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? (await leavingWarningsOf(db, shipment, { toOurWarehouse: (await legOf(db, shipment.id)) !== null })).length > 0 : false,
   }
 }
 
@@ -441,15 +447,19 @@ export async function createShipment(caller: CommandCaller, body: CreateShipment
     if (order.status === 'CANCELLED' || order.status === 'CLOSED') throw new InvalidStateError(`The sales order is ${order.status}; nothing more ships for it.`)
     // W2b-5 (B-W2b-281): the database refuses a shipment of an order that waits for a yes; say it in words first.
     if (order.status === 'PENDING_APPROVAL') throw new InvalidStateError('The sales order waits for a yes; nothing ships for it until it is confirmed.')
+    // owr-s3-1 (Deliver directly, design § 5h, walk 32): the brand put its own customer's delivery name and address on the order
+    // (OrderDeliverTo; the only thing of its book the factory reads): the goods go there, unless the office names another address.
+    const direct = body.shipToAddressId ? null : await openDeliveryOfOrder(client, order.id)
+    const customerShipTo = direct ? shipToOfDelivery(direct) : order.shipTo
     // owb- (S3 ss1): to our warehouse first — its address, after the warehouse and the customer's address are checked.
     const toWarehouse = body.destination?.kind === 'OUR_WAREHOUSE'
-      ? await warehouseDestinationOf(client, { warehouseSiteId: body.destination.siteId, companyId: order.companyId, fromSiteId: siteId, customerShipTo: order.shipTo, shipToAddressId: body.shipToAddressId })
+      ? await warehouseDestinationOf(client, { warehouseSiteId: body.destination.siteId, companyId: order.companyId, fromSiteId: siteId, customerShipTo, shipToAddressId: body.shipToAddressId })
       : null
     const shipTo = toWarehouse
       ? (toWarehouse.shipTo as Prisma.InputJsonValue)
       : body.shipToAddressId
         ? await shipToOf(client, order.partyId, body.shipToAddressId, 'body/shipToAddressId')
-        : (order.shipTo as Prisma.InputJsonValue)
+        : (customerShipTo as Prisma.InputJsonValue)
     // B-OP-040 (N6): the other orders asked, each checked against the first (409 in words; an order the caller may not
     // see, or another customer's, as an unknown one).
     const join = await joinShipmentFacts(client, { number: null, status: 'DRAFT', siteId, salesOrderId: order.id, shipTo })
@@ -457,9 +467,9 @@ export async function createShipment(caller: CommandCaller, body: CreateShipment
     const shipment = { siteId, partyId: order.partyId, salesOrderId: order.id, status: 'DRAFT' as const, salesOrderIds: [order.id, ...others], join }
     const cells = byCell.size > 0 ? await cellsFor(client, shipment, byCell, 'body/lines') : new Map<string, ShippableCell>()
     const settings = await client.shippingSettings.findUnique({ where: { id: siteId }, select: { defaultTransportBy: true, defaultCarrierCode: true, defaultServiceCode: true, integrationAccountId: true } })
-    return { order, siteId, cells, shipTo, settings, others, warehouseSiteId: toWarehouse?.warehouseSiteId ?? null }
+    return { order, siteId, cells, shipTo, settings, others, warehouseSiteId: toWarehouse?.warehouseSiteId ?? null, deliverDirectly: direct !== null && !toWarehouse }
   })
-  const { order, siteId, cells, shipTo, settings, others, warehouseSiteId } = plan
+  const { order, siteId, cells, shipTo, settings, others, warehouseSiteId, deliverDirectly } = plan
   const carrierCode = body.carrierCode !== undefined ? blankToNull(body.carrierCode) : (settings?.defaultCarrierCode ?? null)
   const serviceCode = body.serviceCode !== undefined ? blankToNull(body.serviceCode) : carrierCode === settings?.defaultCarrierCode ? (settings?.defaultServiceCode ?? null) : null
   const transportBy = body.transportBy ?? settings?.defaultTransportBy ?? 'CARRIER'
@@ -501,7 +511,7 @@ export async function createShipment(caller: CommandCaller, body: CreateShipment
       recordId: id,
       companyId: order.companyId,
       siteId,
-      after: { number: number.formatted, status: 'DRAFT', salesOrderId: order.id, siteId, transportBy, carrierCode, carrierName, serviceCode, shipToAddressId: body.shipToAddressId ?? null, lines: added, /* owb- */ ...(warehouseSiteId ? { destination: { kind: 'OUR_WAREHOUSE', siteId: warehouseSiteId } } : {}) },
+      after: { number: number.formatted, status: 'DRAFT', salesOrderId: order.id, siteId, transportBy, carrierCode, carrierName, serviceCode, shipToAddressId: body.shipToAddressId ?? null, lines: added, /* owb- */ ...(warehouseSiteId ? { destination: { kind: 'OUR_WAREHOUSE', siteId: warehouseSiteId } } : {}), /* owr-s3-1 */ ...(deliverDirectly ? { deliverDirectly: true } : {}) },
     })
     tools.emit({ type: 'shipment.created', subject: id, companyId: order.companyId, siteId, payload: { shipmentId: id, number: number.formatted, salesOrderId: order.id, siteId, lines: added.length, garments, partyId: order.partyId /* B-SA-004: the order row's customer, the shipment's */ } })
     changed(tools, scope, 'DRAFT', 'lines')

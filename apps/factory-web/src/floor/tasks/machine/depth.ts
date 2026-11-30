@@ -39,10 +39,9 @@ export interface TakenMedia {
   readonly name: string
 }
 
-/** What this browser records a voice note as, in order of preference (the API's AUDIO types); null: it cannot. */
-export function voiceTypeOf(supported: (type: string) => boolean): string | null {
-  return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg'].find(supported) ?? null
-}
+/** What this browser records a voice note as, in order of preference (the API's AUDIO types); null: it cannot. owr-s1-5: moved to the
+ * app's ONE recorder (lib/voice), kept here for the floor's callers and tests. */
+export { voiceTypeOf } from '../../../lib/voice/voice-core'
 
 const AUDIO_EXTENSION: Readonly<Record<string, string>> = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/aac': 'aac', 'audio/wav': 'wav' }
 

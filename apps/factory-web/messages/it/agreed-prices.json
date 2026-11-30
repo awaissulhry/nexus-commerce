@@ -1,0 +1,173 @@
+{
+  "page": {
+    "title": "Prezzi concordati {year}",
+    "titleNoYear": "Prezzi concordati",
+    "reading": "Lettura dei prezzi concordati…",
+    "failed": "Non è stato possibile leggere i prezzi concordati.",
+    "retry": {
+      "office": "Riprova",
+      "portal": "Riprovate"
+    },
+    "empty": "Ancora nessun cliente. Qui compaiono i prezzi concordati di un cliente."
+  },
+  "shut": {
+    "title": {
+      "office": "Non puoi aprire i prezzi.",
+      "portal": "Non potete aprire i prezzi."
+    },
+    "body": {
+      "office": "Apre questa pagina solo chi può vedere i prezzi. Chiedi al tuo amministratore se ti serve.",
+      "portal": "Apre questa pagina solo chi può vedere i prezzi. Chiedete al vostro amministratore se vi serve."
+    }
+  },
+  "chips": {
+    "label": "Cliente",
+    "all": "Tutti i clienti"
+  },
+  "note": {
+    "title": "Un prezzo per un prodotto in un materiale, per ogni scaglione di quantità.",
+    "body": {
+      "office": "Una riga d'ordine prende da sola il prezzo della sua quantità. Puoi comunque scrivere un altro prezzo su una riga.",
+      "portal": "Il vostro ordine prende da solo il prezzo della sua quantità. Chiedete un prezzo qui: per un nuovo prodotto, per una quantità più grande o per un prezzo migliore."
+    },
+    "prices": {
+      "office": "Prezzi per cliente",
+      "portal": "Prezzi"
+    }
+  },
+  "step": {
+    "range": "{from} – {upTo}",
+    "open": "{from} e oltre"
+  },
+  "strip": {
+    "product": "Prodotto",
+    "steps": "Prezzo per un pezzo — secondo la quantità in un ordine",
+    "orders": "Ordini"
+  },
+  "head": {
+    "product": "Prodotto · materiale",
+    "pieces": "{step} pezzi",
+    "from": "{from} –",
+    "piecesWord": "pezzi",
+    "upTo": "Fino a quanti pezzi",
+    "out": "Togli questo scaglione di quantità",
+    "lines": "Righe che lo usano"
+  },
+  "bar": {
+    "yours": "I vostri prezzi concordati",
+    "agreed": "{count} concordati",
+    "offers": {
+      "office": "{count} attendono il sì del cliente",
+      "portal": "{count} nuovi — il vostro sì?"
+    },
+    "asks": {
+      "office": "{count} chiesti — la tua risposta?",
+      "portal": "{count} chiesti — la fabbrica risponde"
+    },
+    "yesAll": "Sì a tutti i {count} nuovi prezzi",
+    "step": "Scaglione di quantità"
+  },
+  "cell": {
+    "agreed": "concordato",
+    "agreedTip": "Concordato da entrambi",
+    "offer": {
+      "office": "attende il sì",
+      "portal": "nuovo"
+    },
+    "offerTip": "Il prezzo della fabbrica. Attende il sì del cliente.",
+    "askNone": "prezzo chiesto",
+    "askWish": "chiesto {price}",
+    "askTip": "Chiesto dal cliente. Nessun prezzo cambia prima della risposta della fabbrica.",
+    "accept": "Accetta il prezzo chiesto ({price})",
+    "priceFor": "Prezzo per {step} pezzi",
+    "yes": "Sì",
+    "ask": "Chiedete",
+    "wish": "prezzo desiderato",
+    "wishLabel": "Il prezzo che desiderate (o lasciate vuoto)",
+    "askSend": "Chiedete"
+  },
+  "add": {
+    "product": "Prodotto",
+    "material": "Materiale",
+    "noMaterial": "Nessun materiale",
+    "button": {
+      "office": "Aggiungi questo prodotto",
+      "portal": "Chiedete un prezzo alla fabbrica"
+    },
+    "line": {
+      "office": "Poi scrivi i suoi prezzi.",
+      "portal": "La fabbrica risponde con un prezzo. Nulla cambia prima."
+    },
+    "noChoice": "Nessun prodotto da aggiungere."
+  },
+  "busy": "Salvataggio…",
+  "bulk": {
+    "selected": "{count} selezionati",
+    "pctLabel": "Cambia i prezzi dei prodotti selezionati di questa percentuale",
+    "percent": "Cambia i prezzi",
+    "accept": "Accetta i prezzi chiesti",
+    "yes": "Sì ai nuovi prezzi",
+    "ask": "Chiedete un prezzo migliore",
+    "clear": "Deseleziona"
+  },
+  "foot": {
+    "products_one": "{count} prodotto",
+    "products_other": "{count} prodotti",
+    "steps_one": "{count} scaglione di quantità",
+    "steps_other": "{count} scaglioni di quantità",
+    "lock": {
+      "office": "Scrivi tu i prezzi e gli scaglioni. Un nuovo prezzo attende il sì del cliente. Gli ordini confermati tengono il loro prezzo.",
+      "portal": "Voi chiedete; la fabbrica risponde. Dite sì a un nuovo prezzo. Non potete cambiare un prezzo della fabbrica."
+    }
+  },
+  "keys": {
+    "select": "Un clic su una casella seleziona una riga",
+    "range": "Maiusc + clic seleziona un intervallo",
+    "all": "La casella in alto seleziona tutto; le azioni compaiono sopra la griglia",
+    "tab": "Salva ciò che è scritto e va al campo seguente",
+    "enter": {
+      "office": "Salva il prezzo o lo scaglione",
+      "portal": "Invia la richiesta dal campo del prezzo desiderato"
+    },
+    "esc": "Rimette ciò che c'era"
+  },
+  "toast": {
+    "priceSaved": "Salvato. Attende il sì del cliente.",
+    "stepSaved": "Salvato.",
+    "stepOut": "Lo scaglione è tolto.",
+    "stepAdd": "Un nuovo scaglione di quantità.",
+    "rowAdded": {
+      "office": "Aggiunto. Scrivi i suoi prezzi.",
+      "portal": "Chiesto. La fabbrica risponde con un prezzo."
+    },
+    "percentDone_one": "{count} prezzo cambiato. Attende il sì del cliente.",
+    "percentDone_other": "{count} prezzi cambiati. Attendono il sì del cliente.",
+    "percentNone": "Nessun prezzo da cambiare: i prodotti spuntati non hanno ancora un prezzo concordato.",
+    "agreed": "Concordato.",
+    "nothingHere": "Niente da concordare qui.",
+    "agreedMany": "{count} concordati.",
+    "nothingTicked": "Niente da concordare nella selezione.",
+    "allAgreed_one": "{count} prezzo concordato.",
+    "allAgreed_other": "{count} prezzi concordati.",
+    "noOffer": "Nessun nuovo prezzo in attesa.",
+    "asked": "Chiesto. La fabbrica risponde. Nessun prezzo cambia prima.",
+    "askedMany": "{count} chiesti. La fabbrica risponde.",
+    "nothingToAsk": "Niente da chiedere nella selezione."
+  },
+  "refused": {
+    "price": "Serve un numero, o una somma come =500+20.",
+    "step": "Uno scaglione deve essere più grande di quello prima e più piccolo di quello dopo.",
+    "wish": "Serve un numero, oppure il campo vuoto.",
+    "percent": "Serve una percentuale, per esempio 5 o -3.",
+    "percentRange": "La variazione va da -99 a 1000 per cento. Con -100 non resta nessun prezzo.",
+    "duplicate": "Questo prodotto è già nell'elenco.",
+    "forbidden": {
+      "office": "Visibile solo a chi vede i prezzi.",
+      "portal": "I prezzi non fanno parte del vostro accesso."
+    },
+    "stale": "Qualcuno ha appena cambiato questi prezzi. Vengono letti di nuovo.",
+    "gone": "Questo prezzo non c'è più. I prezzi vengono letti di nuovo.",
+    "offline": "Nessuna connessione. Si può riprovare tra poco.",
+    "failed": "Non è riuscito. Si può riprovare."
+  }
+}

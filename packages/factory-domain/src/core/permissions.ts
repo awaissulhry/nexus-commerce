@@ -53,6 +53,12 @@ export interface Actor {
   readonly tenantId?: string
   readonly siteId?: string
   readonly partyId?: string
+  /**
+   * owr-s1-1 (S1 THE CHAT; lead 68's yes 2026-11-29): the signed-in person, set ONLY where the session has a user (an office or a
+   * portal person). Used ONLY for membership walls (a chat group's people, D2 a: threads/chat/group-wall) — NEVER in a grant
+   * decision: holds(), decide(), can(), scopeWhere() and reachesEveryParty() never read it.
+   */
+  readonly userId?: string
   readonly grants: readonly Grant[]
 }
 

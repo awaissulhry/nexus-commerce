@@ -81,6 +81,8 @@ export const SECTION_HOME: Readonly<Record<TechPackSection, StyleTab>> = {
   COVER: 'overview',
   // B-W2b-274: the sketches and pictures live in the Overview's gallery section (B-W2b-236, SCR-304), not in Files & patterns.
   SKETCHES: 'overview',
+  // owr-s4-7s (round 38): the logo rows are the tech pack's own (its "Logos…" window); web B's owr-s4-7 draws them.
+  ARTWORK: 'techpack',
   BOM: 'bom',
   // B-TH-261: Colourways & sizes is part of Overview & variants.
   COLOURWAYS: 'overview',

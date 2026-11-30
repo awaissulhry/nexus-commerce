@@ -1,9 +1,9 @@
 'use client'
 
-import { Banknote } from 'lucide-react'
+import { Banknote, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
-import { formatDate } from '../../../../../../lib/i18n/format'
+import { formatDate, formatLegalMoney } from '../../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../../lib/i18n/provider'
 import { Section } from '../../../../../../lib/record-sections/Kit'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
@@ -28,7 +28,8 @@ export function NoticesSection({ notices, may, price, busy, problem, onAnswer }:
   const f = useFlowWords()
   const locale = useLocale()
   const open = openNoticesOf(notices)
-  const amountOf = (notice: PaymentNotice): string | null => (price && notice.amount !== undefined ? new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency: notice.currency }).format(notice.amount / 100) : null)
+  // owr-b-10: a payment notice — a legal amount keeps its cents.
+  const amountOf = (notice: PaymentNotice): string | null => (price && notice.amount !== undefined ? formatLegalMoney(notice.amount / 100, notice.currency, locale) : null)
   return (
     <Section id="payment-notices" title={f('notices.title')} answer={open > 0 ? f('notices.open', { count: open }) : f('notices.none')} info={<p>{f('notices.info')}</p>}>
       {problem ? <Banner tone="danger" title={problem === 'notices.failed' ? f('notices.failed') : problem} /> : null}
@@ -69,7 +70,8 @@ export function NoticesSection({ notices, may, price, busy, problem, onAnswer }:
 export function PaidTooMuch({ over, currency }: { readonly over: number; readonly currency: string }) {
   const f = useFlowWords()
   const locale = useLocale()
-  const amount = new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency }).format(over / 100)
+  // owr-b-10: what is paid too much is a payment — a legal amount keeps its cents.
+  const amount = formatLegalMoney(over / 100, currency, locale)
   return <Banner tone="warning" title={f('money.paidTooMuch', { amount })} />
 }
 
@@ -87,5 +89,26 @@ export function NoticesWaitingRow({ count, href }: { readonly count: number; rea
         </TabLink>
       </p>
     </div>
+  )
+}
+
+/**
+ * owr-s2-4 step 4 (O15; prototype rec.js payTakeOut + qUndoToast) — "Taking out the payment… · Undo": the line while the 6 s run. It says
+ * "Taking out…" (never "Taken out") so nobody leaves thinking it is done; Undo stops it and nothing is sent.
+ */
+export function TakingOut({ onUndo }: { readonly onUndo?: () => void }) {
+  const f = useFlowWords()
+  return (
+    <Banner
+      tone="info"
+      title={f('owr.money.takingOut')}
+      action={
+        <Button size="sm" variant="secondary" onClick={() => onUndo?.()}>
+          <Undo2 size={14} aria-hidden /> {f('owr.money.undo')}
+        </Button>
+      }
+    >
+      {f('owr.money.takingOutHint')}
+    </Banner>
   )
 }

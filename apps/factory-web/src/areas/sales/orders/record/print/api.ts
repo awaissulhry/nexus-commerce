@@ -78,11 +78,16 @@ export function printAndStart(api: ApiClient, orderId: string, body: StartBody, 
 export const AGAIN_REASONS = ['LOST', 'DAMAGED', 'SMALL_CHANGE', 'ONE_MORE_COPY'] as const
 export type AgainReason = (typeof AGAIN_REASONS)[number]
 
+/** owr-s3-6: a printed page is a line's design page or its measurement page (factory-domain production/print-start PRINT_PAGE_KINDS). */
+export const PAGE_KINDS = ['DESIGN', 'MEASUREMENTS'] as const
+export type PageKind = (typeof PAGE_KINDS)[number]
+
 export interface AgainBody {
   readonly reason: AgainReason
   /** Required on SMALL_CHANGE (≤ 140): the floor reads it on the basket ("The design changed: …"). */
   readonly note?: string
-  readonly pages: readonly { readonly salesOrderLineId: string; readonly page: number }[]
+  /** owr-s3-6 (COVERAGE O3): `kind` MEASUREMENTS — the line's measurement page (page 1); left out: a design page. */
+  readonly pages: readonly { readonly salesOrderLineId: string; readonly page: number; readonly kind?: 'MEASUREMENTS' }[]
   readonly cards: readonly { readonly bundleId: string }[]
 }
 
@@ -189,6 +194,10 @@ export const placementsSchema = z.object({
   pages: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), fileId: z.string(), contentType: z.string() })),
   /** The order was printed: "Print this page again…" is offered to the people who print. */
   printed: z.boolean(),
+  // ---- owr-s3-6 (COVERAGE O2; server owr-s3-6): each line's measurement page (its newest measurement sheet, page 1) and the code's saved
+  // place on it — its own table (the design table keeps a code off body data); both empty for a reader without sales.measurements.view.
+  measurementPages: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), fileId: z.string(), contentType: z.string() })).default([]),
+  measurementPlacements: z.array(placementSchema).default([]),
 })
 export type Placements = z.infer<typeof placementsSchema>
 
@@ -212,4 +221,13 @@ export interface PlacementBody {
 /** Save one page's place (≥ 20 mm, wholly on the page; 400 on body/sizeMm|xMm|yMm|page|fileId; a version that moved: 409). */
 export function savePlacement(api: ApiClient, orderId: string, salesOrderLineId: string, body: PlacementBody): Promise<Placement> {
   return api.request('PUT', `/production/orders/${enc(orderId)}/placements/${enc(salesOrderLineId)}`, { body, schema: placementSchema })
+}
+
+/**
+ * owr-s3-6 (COVERAGE O2; prototype ui.js qrModal's "Measurement page" switch): save the code's place on a line's MEASUREMENT page
+ * (`PUT /production/orders/:orderId/measurement-placements/:salesOrderLineId`, sales.measurements.view; the same body and rules as a design
+ * page: ≥ 20 mm, wholly on the page, page 1 of the newest measurement sheet; a version that moved: 409).
+ */
+export function saveMeasurementPlacement(api: ApiClient, orderId: string, salesOrderLineId: string, body: PlacementBody): Promise<Placement> {
+  return api.request('PUT', `/production/orders/${enc(orderId)}/measurement-placements/${enc(salesOrderLineId)}`, { body, schema: placementSchema })
 }

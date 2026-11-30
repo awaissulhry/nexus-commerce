@@ -8,7 +8,8 @@ import { lookOf, orderFilesCount, orderNameOf, orderThreadDoor, pricedLeftOutOf,
 // F-CP-161: the priced documents left out (the API's pricedLeftOut) and the record's design cases.
 import { orderFilesSchema } from './api'
 import { designScreen as recordScreen } from '../fixtures'
-import { OrderFilesBody, OrderThreadButton } from './view/OrderFiles'
+import { OrderFilesBody, orderThreadLines } from './view/OrderFiles'
+import { createTranslator, messagesFor } from '../../../../../lib/i18n/messages' // owr-b-5a: the band's ⋯ line words
 
 /**
  * F-PR-25 — Order files and Order thread on the work order band (L16: the order's PDFs and its thread are the source; nobody re-types
@@ -110,10 +111,17 @@ describe('F-PR-25 — "Order thread" in the band', () => {
     expect(orderThreadDoor([])).toEqual({ kind: 'none' })
     expect(orderThreadDoor(choices.slice(0, 1)).kind).toBe('one')
     expect(orderThreadDoor(choices)).toEqual({ kind: 'menu', choices })
-    expect(textOf(render(createElement(OrderThreadButton, { choices: [] }), 'en'))).not.toContain('Order thread')
-    expect(textOf(render(createElement(OrderThreadButton, { choices: choices.slice(0, 1) }), 'en'))).toContain('Order thread')
-    expect(textOf(render(createElement(OrderThreadButton, { choices }), 'en'))).toContain('Order threads (2)')
-    expect(textOf(render(createElement(OrderThreadButton, { choices }), 'it'))).toContain('Conversazioni degli ordini (2)')
+    // owr-b-5a (plan § 3 D12, sample band 3; pin moved): "Order thread" is a line of the band's ⋯ — none, one line for one order, one line
+    // per order for several (each named as people name it: the PO first); a line picks its order and shows the thread.
+    const en = createTranslator('en', messagesFor('en', ['production']).production!)
+    const it_ = createTranslator('it', messagesFor('it', ['production']).production!)
+    expect(orderThreadLines(en, [], () => undefined)).toEqual([])
+    expect(orderThreadLines(en, choices.slice(0, 1), () => undefined).map((line) => line.label)).toEqual(['Order thread'])
+    expect(orderThreadLines(en, choices, () => undefined).map((line) => line.label)).toEqual([`Order thread · PO PO-ESEMPIO-7 · ${two.orders[0]!.number}`, `Order thread · PO PO-ESEMPIO-9 · ${two.orders[1]!.number}`])
+    expect(orderThreadLines(it_, choices, () => undefined)[0]!.label).toBe(`Conversazione dell'ordine · Ordine cliente PO-ESEMPIO-7 · ${two.orders[0]!.number}`)
+    const picked: string[] = []
+    orderThreadLines(en, choices, (orderId) => picked.push(orderId))[1]!.onSelect?.()
+    expect(picked).toEqual([two.orders[1]!.id])
   })
 
   it('each choice carries the order’s own company (the docked thread’s scope) and its PO; an order the route gives no thread is not offered', () => {
@@ -130,7 +138,9 @@ describe('F-PR-25 — "Order thread" in the band', () => {
     const container = readFileSync(new URL('../WorkOrderRecord.tsx', import.meta.url), 'utf8')
     expect(container).toMatch(/type: 'SalesOrder', id: pickedOrder\.orderId, companyId: pickedOrder\.companyId/)
     const view = readFileSync(new URL('../view/WorkOrderRecordView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('<OrderThreadButton choices={model.threadChoices ?? []} actions={actions?.orderFiles} />')
+    // owr-b-5a (pin moved): the band's ⋯ lines pick the order and show the thread through the frame (FrameDoors).
+    expect(view).toContain('orderThreadLines(t, model.threadChoices ?? [], (orderId) => {')
+    expect(view).toMatch(/actions\?\.orderFiles\?\.onThread\?\.\(orderId\)\s*frameDoors\.current\?\.showThread\?\.\(\)/)
   })
 })
 

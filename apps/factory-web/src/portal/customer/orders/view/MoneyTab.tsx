@@ -3,11 +3,11 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Banknote, BarChart3, Check, Clock, FileText, Hourglass, List, Send } from 'lucide-react'
 import { Banner, Field, KeyValue, MetricStrip, SummaryTable, type KeyValueItem, type Metric } from '@nexus/ui/components'
-import { Button, Input, Pill } from '@nexus/ui/primitives'
-import { Textarea } from '../../../../lib/i18n/ds-parts'
+import { Button, Input, Pill, RadioCard, SegmentedControl } from '@nexus/ui/primitives'
+import { formatLegalMoney } from '../../../../lib/i18n/format'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { OrderRecord } from '../api'
-import { shownLinesOf } from '../model'
+import { orderNameOf, shownLinesOf } from '../model'
 import { dueNowOf, dueStepOf, headPartsOf, invoicePayOf, moneyStandOf, moneyToneOf, planLineOf, stepDueOf, stepNameOf, stepOpen, stepPercentOf, stepsLeftOf, toldOn, type MoneyRead, type MoneyStand, type NoticeDraft, type PlanStep } from '../money'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
@@ -40,7 +40,12 @@ export interface NoticeWindowModel {
   file?: { readonly name: string; readonly uploadedId: string | null } | null
   /** owb-f1d: why no file can be attached (no upload right, offline, a preview), or null. */
   fileHeld?: string | null
+  /** owr-s2-6 (walk 53; P/rec.js moneyModal 'opaid'): "<step> · € …" (you paid this step) or "Another amount" (a part); absent: the step. */
+  mode?: 'step' | 'part'
 }
+
+/** owr-s2-6 (walk 53; the design's PAY_HOW): how it was paid — the chips' words (the notice keeps them as its "how"). */
+export const PAY_HOW = ['BANK', 'CASH', 'CARD', 'PAYPAL', 'OTHER'] as const
 
 const STATE_TONE: Readonly<Record<PlanStep['state'], 'success' | 'info' | 'warning' | 'danger' | 'neutral'>> = { PAID: 'success', PART_PAID: 'warning', DUE: 'warning', LATE: 'danger', LATER: 'neutral' }
 const STATE_ICON: Readonly<Record<PlanStep['state'], typeof Check>> = { PAID: Check, PART_PAID: Hourglass, DUE: Hourglass, LATE: Hourglass, LATER: Clock }
@@ -70,6 +75,8 @@ function MoneyBody({ model, record, read, actions }: { model: OrderRecordViewMod
   const words = useOrderWords()
   const page = usePageWords()
   const money = (minor: number) => words.money(minor, read.currency)
+  // owr-b-10: a payment notice and an invoice are legal amounts — they keep their cents (formatLegalMoney); the rest as the design.
+  const legal = (minor: number) => (read.currency ? formatLegalMoney(minor / 100, read.currency, words.locale) : money(minor))
   const day = (iso: string | null) => (iso ? words.day(iso.slice(0, 10)) : '—')
   const stand = moneyStandOf(read, record.order.status)
   const stepLabel = (step: PlanStep) => {
@@ -83,17 +90,17 @@ function MoneyBody({ model, record, read, actions }: { model: OrderRecordViewMod
         <MoneyHead read={read} stand={stand} money={money} day={day} />
       </AnswerLine>
       <Totals read={read} record={record} stand={stand} money={money} />
-      <Payments model={model} read={read} stand={stand} money={money} day={day} stepLabel={stepLabel} actions={actions} />
+      <Payments model={model} read={read} stand={stand} money={money} legal={legal} day={day} stepLabel={stepLabel} actions={actions} />
       {check ? (
         <Flow>
-          <Invoices read={read} money={money} day={day} wide={false} />
+          <Invoices read={read} money={legal} day={day} wide={false} />
           <PriceCheckSection model={check} actions={actions?.priceCheck} />
         </Flow>
       ) : (
-        <Invoices read={read} money={money} day={day} wide />
+        <Invoices read={read} money={legal} day={day} wide />
       )}
       {check?.dialog && check.check ? <PriceCheckDialog model={check.dialog} check={check.check} actions={actions?.priceCheck?.dialog} /> : null}
-      {model.noticeWindow ? <NoticeWindow window={model.noticeWindow} money={money} stepLabel={stepLabel} actions={actions} /> : null}
+      {model.noticeWindow ? <NoticeWindow window={model.noticeWindow} money={money} stepLabel={stepLabel} totals={read.totals} order={[orderNameOf(record.order, words.locale, words.t), record.order.subject ?? ''].filter(Boolean).join(' · ')} actions={actions} /> : null}
     </div>
   )
 }
@@ -210,7 +217,7 @@ function addsUpItems(read: MoneyRead, money: (minor: number) => string, page: (k
 }
 
 /** Payments: ONE plan, a row per step (the step that is due carries "I paid: tell the factory…"), then what you told the factory. */
-function Payments({ model, read, stand, money, day, stepLabel, actions }: { model: OrderRecordViewModel; read: MoneyRead; stand: MoneyStand; money: (minor: number) => string; day: (iso: string | null) => string; stepLabel: (step: PlanStep) => string; actions?: OrderRecordActions }) {
+function Payments({ model, read, stand, money, legal, day, stepLabel, actions }: { model: OrderRecordViewModel; read: MoneyRead; stand: MoneyStand; money: (minor: number) => string; legal: (minor: number) => string; day: (iso: string | null) => string; stepLabel: (step: PlanStep) => string; actions?: OrderRecordActions }) {
   const words = useOrderWords()
   const page = usePageWords()
   const due = dueStepOf(read.plan)
@@ -263,7 +270,7 @@ function Payments({ model, read, stand, money, day, stepLabel, actions }: { mode
         <RowGroup title={page('money.noticesTitle')} count={read.notices.length}>
           {read.notices.map((notice) => (
             <Row key={notice.id} icon={<Send aria-hidden />} end={<Pill tone={NOTICE_TONE[notice.state]}>{page(`money.noticeState.${notice.state}`)}</Pill>}>
-              {rich(page('money.notice', { amount: money(notice.amount), date: day(notice.paidOn) }))}
+              {rich(page('money.notice', { amount: legal(notice.amount), date: day(notice.paidOn) }))}
               {notice.state !== 'DISMISSED' ? <small>{page(`money.noticeLine.${notice.state}`)}</small> : null}
             </Row>
           ))}
@@ -273,7 +280,7 @@ function Payments({ model, read, stand, money, day, stepLabel, actions }: { mode
   )
 }
 
-/** Invoices & credit notes: the customer's own documents (Document · Date · State · Payment · Amount); none: one line. */
+/** Invoices & credit notes: the customer's own documents (Document · Date · State · Payment · Amount); none: one line. `money` is the LEGAL formatter here (owr-b-10: an invoice keeps its cents). */
 function Invoices({ read, money, day, wide }: { read: MoneyRead; money: (minor: number) => string; day: (iso: string | null) => string; wide: boolean }) {
   const page = usePageWords()
   const count = read.invoices.length
@@ -314,36 +321,93 @@ function Invoices({ read, money, day, wide }: { read: MoneyRead; money: (minor: 
   )
 }
 
-/** "I paid: tell the factory…": the amount, the day, how, a note → the notice (nothing owed changes; the factory records the payment). */
-function NoticeWindow({ window, money, stepLabel, actions }: { window: NoticeWindowModel; money: (minor: number) => string; stepLabel: (step: PlanStep) => string; actions?: OrderRecordActions }) {
+/**
+ * "I paid: tell the factory" — owr-s2-6 (walk 53; P/rec.js moneyModal 'opaid', moved on purpose: it was Amount · Paid on · How (free
+ * text) · Note): the order's three figures, "<step> · € …" (You paid this step.) or "Another amount" (You paid a part.: then the amount),
+ * "How was it paid?" (Bank transfer · Cash · Card · PayPal · Other), Date + "Your reference (if you want)", the foot line "This is a
+ * notice…", Cancel · Tell the factory. A notice changes nothing owed: the factory records the payment. Kept (owb-f1d, the lead's F1): the
+ * optional proof of payment.
+ */
+function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { window: NoticeWindowModel; money: (minor: number) => string; stepLabel: (step: PlanStep) => string; totals: MoneyRead['totals']; order: string; actions?: OrderRecordActions }) {
   const page = usePageWords()
   const picker = useRef<HTMLInputElement>(null) // owb-f1d
   const draft = window.draft
   const set = (patch: Partial<NoticeDraft>) => actions?.onNoticeDraft?.({ ...draft, ...patch })
   const problem = window.tried && window.problem ? page(window.problem) : null
+  const mode = window.step ? (window.mode ?? 'step') : 'part'
+  const figures: Metric[] = [
+    { label: page('money.order'), value: money(totals.order) },
+    { label: page('money.paid'), value: money(totals.paid) },
+    { label: page('money.stillToPay'), value: <span className="fw-pord-fig is-owed">{money(totals.stillToPay)}</span> },
+  ]
   return (
     <WindowShell
       open
       onClose={() => actions?.onNoticeClose?.()}
       title={page('money.window')}
-      subtitle={window.step ? `${stepLabel(window.step)} · ${page('money.stepOpen', { amount: money(stepOpen(window.step)) })}` : undefined}
-      act={{ words: page('money.send'), onAct: () => actions?.onNoticeSend?.(), busy: window.busy, held: null }}
+      subtitle={order || undefined}
+      icon={Send}
+      tone="blue"
+      act={{ words: page('money.send'), icon: <Send size={14} aria-hidden />, onAct: () => actions?.onNoticeSend?.(), busy: window.busy, held: null }}
       size="md"
     >
-      <p className="fw-pord-quiet">{page('money.windowLine')}</p>
+      <MetricStrip metrics={figures} minTileWidth={120} />
       {window.failed ? <Banner tone="danger" title={window.failed} /> : null}
-      <Field label={page('money.field.amount')} error={problem && window.problem !== 'money.problem.day' ? problem : undefined}>
-        <Input inputMode="decimal" value={draft.amount} onChange={(event) => set({ amount: event.target.value })} />
-      </Field>
-      <Field label={page('money.field.paidOn')} error={problem && window.problem === 'money.problem.day' ? problem : undefined}>
-        <Input type="date" value={draft.paidOn} onChange={(event) => set({ paidOn: event.target.value })} />
-      </Field>
+      {window.step ? (
+        <div className="fw-pord-stack" role="radiogroup" aria-label={page('money.mode.label')}>
+          <RadioCard
+            name="notice-mode"
+            value="step"
+            checked={mode === 'step'}
+            selected={mode === 'step'}
+            onChange={() => actions?.onNoticeMode?.('step')}
+            title={
+              <>
+                <Check size={16} aria-hidden /> {stepLabel(window.step)} · {money(stepOpen(window.step))}
+              </>
+            }
+            description={page('money.mode.step')}
+          />
+          <RadioCard
+            name="notice-mode"
+            value="part"
+            checked={mode === 'part'}
+            selected={mode === 'part'}
+            onChange={() => actions?.onNoticeMode?.('part')}
+            title={
+              <>
+                <Hourglass size={16} aria-hidden /> {page('money.mode.partTitle')}
+              </>
+            }
+            description={page('money.mode.part')}
+          />
+        </div>
+      ) : null}
+      {mode === 'part' ? (
+        <Field label={page('money.field.amount')} error={problem && window.problem !== 'money.problem.day' ? problem : undefined}>
+          <Input inputMode="decimal" value={draft.amount} placeholder="0" onChange={(event) => set({ amount: event.target.value })} />
+        </Field>
+      ) : problem && window.problem !== 'money.problem.day' ? (
+        <Banner tone="warning" title={problem} />
+      ) : null}
       <Field label={page('money.field.method')}>
-        <Input value={draft.method} maxLength={100} onChange={(event) => set({ method: event.target.value })} />
+        <SegmentedControl
+          ariaLabel={page('money.field.method')}
+          size="sm"
+          wrap
+          value={PAY_HOW.find((how) => page(`money.how.${how}`) === draft.method) ?? ''}
+          options={PAY_HOW.map((how) => ({ value: how, label: page(`money.how.${how}`) }))}
+          onChange={(value) => set({ method: page(`money.how.${value}`) })}
+        />
       </Field>
-      <Field label={page('money.field.note')}>
-        <Textarea value={draft.note} maxLength={2000} onChange={(event) => set({ note: event.target.value })} />
-      </Field>
+      <div className="fw-pord-two">
+        <Field label={page('money.field.paidOn')} error={problem && window.problem === 'money.problem.day' ? problem : undefined}>
+          <Input type="date" value={draft.paidOn} onChange={(event) => set({ paidOn: event.target.value })} />
+        </Field>
+        <Field label={page('money.field.note')}>
+          <Input value={draft.note} maxLength={200} placeholder={page('money.field.notePh')} onChange={(event) => set({ note: event.target.value })} />
+        </Field>
+      </div>
       {/* owb-f1d: the customer's own proof of payment (optional) — today's portal upload on the order; the notice names it. */}
       <Field label={page('money.field.file')} hint={page('money.file.hint')}>
         <span className="fw-pord-filepick">
@@ -374,6 +438,7 @@ function NoticeWindow({ window, money, stepLabel, actions }: { window: NoticeWin
           />
         </span>
       </Field>
+      <p className="fw-pord-quiet">{page('money.windowNote')}</p>
     </WindowShell>
   )
 }

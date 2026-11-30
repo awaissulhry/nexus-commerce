@@ -59,7 +59,7 @@ describe('the spend', () => {
 
   it('never adds amounts of two currencies', () => {
     const mixed = { byCurrency: [{ currency: 'EUR', production: 100_00 }, { currency: 'USD', production: 50_00 }], currency: null, mixedCurrencies: true, production: null, samples: null }
-    expect(amountText(mixed, 'production', 'en')).toBe('€100.00 · US$50.00')
+    expect(amountText(mixed, 'production', 'en')).toBe('€ 100 · US$ 50')
   })
 
   it('shows the months as pivot columns only over more than one month', () => {
@@ -78,7 +78,7 @@ describe('the spend', () => {
   it('writes a CSV without amounts for a reader without the cost grain', () => {
     const words = { header: [], group: (group: (typeof SPEND.groups)[number]) => group.name, month: (month: string) => month, locale: 'en' as const }
     expect(spendCsvRows(SPEND, { ...words, cost: false }, 'All').at(-1)).toEqual(['All', 11, 20, 2])
-    expect(spendCsvRows(SPEND, { ...words, cost: true }, 'All')[0]).toEqual(['Conceria Demo Alfa', '€18,426.00', '€0.00', 4, 7, 0, '58.4 %'])
+    expect(spendCsvRows(SPEND, { ...words, cost: true }, 'All')[0]).toEqual(['Conceria Demo Alfa', '€ 18,426', '€ 0', 4, 7, 0, '58.4 %'])
   })
 })
 
