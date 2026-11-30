@@ -276,6 +276,10 @@
         "ALONE": "Da solo, nella sua scatola",
         "NONE": "Non ancora scelta"
       }
+    },
+    "lines": {
+      "sizes": "Taglie",
+      "sizesOpen": "Cambia le taglie di {line}"
     }
   }
 }

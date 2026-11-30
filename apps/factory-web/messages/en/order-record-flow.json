@@ -276,6 +276,10 @@
         "ALONE": "Alone, in its own box",
         "NONE": "Not chosen yet"
       }
+    },
+    "lines": {
+      "sizes": "Sizes",
+      "sizesOpen": "Change the sizes of {line}"
     }
   }
 }

@@ -5,6 +5,8 @@ import { CATALOGUE } from '../../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../../flow-words'
 import { personChipsOf } from '../../overview/people'
 import { deliveryWayOf, orderPiecesOf } from '../../overview/facts'
+import { cardChangedOf, sizesLineOf } from '../../lines-table'
+import { EMPTY_DRAFT } from '../../lines-draft'
 
 /**
  * owr-s2-4 (the office order page; LF2 look/S2 rows S2-11 … S2-18, re-shoot M-2, M-3, M-46, M-48, M-86) — the prototype's face of the
@@ -73,5 +75,26 @@ describe('owr-s2-4 step 2 (O9): the six facts first, today\'s rows under "More f
     expect(today).toContain("label={q('terms.incoterm')}")
     expect(today).toContain("label={t('facts.payment')}")
     for (const key of ['owr.facts.order', 'owr.facts.customer', 'owr.facts.material', 'owr.facts.delivery', 'owr.facts.more', 'owr.facts.way.WAREHOUSE', 'owr.facts.way.TOGETHER', 'owr.facts.way.ALONE', 'owr.facts.way.NONE']) has(key)
+  })
+})
+
+describe('owr-s2-4 step 3 (O10): ONE Sizes cell per line (prototype rec.js linesTable "Sizes")', () => {
+  const line = { kind: 'line' as const, key: 'l1', removed: false, typeable: true, line: { id: 'l1', kind: 'SIZE_GRID', baseSize: null, quantity: 6, sizes: [{ size: 'S', quantity: 2 }, { size: 'M', quantity: 3 }, { size: 'L', quantity: 1 }, { size: 'XL', quantity: 0 }] } } as never
+  it('reads "S 2 · M 3 · L 1": each size with pieces, in the card\'s order; a size with none is left out', () => {
+    expect(sizesLineOf(line, ['S', 'M', 'L', 'XL'], EMPTY_DRAFT)).toBe('S 2 · M 3 · L 1')
+  })
+  it('a typed size shows as typed; a line with no piece says nothing (the cell draws "–")', () => {
+    const typed = { ...EMPTY_DRAFT, lines: { l1: { sizes: { M: 5 } } } } as never
+    expect(sizesLineOf(line, ['S', 'M', 'L'], typed)).toBe('S 2 · M 5 · L 1')
+    expect(cardChangedOf({ rows: [line], sizes: ['S', 'M', 'L'] }, typed)).toBe(true)
+    expect(cardChangedOf({ rows: [line], sizes: ['S', 'M', 'L'] }, EMPTY_DRAFT)).toBe(false)
+  })
+  it('the table: one Sizes column on the real page, the per-size editor after a press (its first box focused) or with a change', () => {
+    const table = read('../lines/StyleTable.tsx')
+    expect(table).toContain('const oneSizes = !!model.flow && perSize === null && !cardChangedOf(card, ctx.draft)')
+    expect(table).toContain('const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes)')
+    expect(table).toContain("if (column.key === 'sizes') return <SizesCell key=\"sizes\" row={row} card={card} ctx={ctx} mtm={mtm} onOpen={onPerSize} />")
+    expect(table).toContain('onPerSize={() => setPerSize(row.key)}')
+    for (const key of ['owr.lines.sizes', 'owr.lines.sizesOpen']) has(key)
   })
 })
