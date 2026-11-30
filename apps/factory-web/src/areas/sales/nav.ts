@@ -20,6 +20,8 @@ export const officeArea: OfficeAreaNav = {
     label: 'shell:nav.sales.area',
     href: '/sales',
     icon: Handshake,
+    // owr-b-4 (R2 C1; prototype ui.js railHTML: the Sales icon carries Incoming's number): the rail's Sales = Incoming's count.
+    badge: 'sales.incoming.waiting',
     phone: 'tab',
     sections: [
       {

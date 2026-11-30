@@ -887,6 +887,11 @@ describe('Sales opens on Orders; Incoming declares its badge (F-SA-210)', () => 
     // No other Sales row carries a badge.
     expect(main.items.filter((item) => item.badge).map((item) => item.id)).toEqual(['sales-incoming'])
   })
+  // owr-b-4 (R2 C1; prototype ui.js railHTML): the rail's Sales icon carries Incoming's number — the same key; no other area has one.
+  it('the Sales area (the rail) carries Incoming\'s badge key; no other area does', () => {
+    expect(OFFICE_NAV.areas.find((area) => area.id === 'sales')!.badge).toBe('sales.incoming.waiting')
+    expect(OFFICE_NAV.areas.filter((area) => area.badge).map((area) => area.id)).toEqual(['sales'])
+  })
 })
 // ── end F-SA-210 ──
 
