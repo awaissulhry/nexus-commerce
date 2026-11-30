@@ -53,14 +53,23 @@ describe('the sample round on RecordFrame', () => {
   // owr-b-5c (D12; pin moved from today's band `fw-rcf-hdr` + "Chat" to the design band, same strictness): ONE pill, the round's details
   // as flags; the page names its record, so with the office chat panel its band draws no Chat (record-bands.vitest.test.ts pins that
   // with the panel context). In this unit render (no panel) the frame keeps the dock's ONE door, as before.
-  it('the band sits in the frame: the design band — ONE pill (the stage), the round’s details beside it as flags, the dock’s ONE door without a panel', () => {
+  // owr-b-22a (brief owr-b-22 B2, B3; pin moved from "the round's details beside it as flags" + 'Made from revision' in the band): the
+  // band keeps the ONE stage pill and only the decision once decided; the round's details are the Request tab's facts.
+  it('the band sits in the frame: the design band — ONE pill (the stage), the decision only once decided, the round’s details in the Request tab, the dock’s ONE door without a panel', () => {
     const html = draw('request')
     expect(html).toContain('class="fw-rcf-dband"')
     // the record frame draws no DetailHeader (the office shell around this static render draws its own page head before the frame)
     expect(html.slice(html.indexOf('class="fw-rcf-dband"'))).not.toContain('nds-detailhdr')
     const band = html.slice(html.indexOf('class="fw-rcf-dband'), html.indexOf('class="fw-rcf has-thread'))
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
-    expect(textOf(band)).toContain('Made from revision')
+    expect(band).not.toContain('class="nds-tag ') // under review, not decided yet: no flag
+    expect(textOf(band)).not.toContain('Made from revision')
+    expect(textOf(band)).not.toContain('round 2')
+    expect(textOf(html.slice(html.indexOf('class="fw-rcf has-thread')))).toContain('Fit · round 2') // the Request tab's Kind fact
+    const decided = draw('request-read-only')
+    const decidedBand = decided.slice(decided.indexOf('class="fw-rcf-dband'), decided.indexOf('class="fw-rcf has-thread'))
+    expect(decidedBand.match(/class="nds-tag /g)?.length).toBe(1) // the decision
+    expect(textOf(decidedBand)).toContain('Rejected')
     expect(textOf(band)).toContain('Chat') // owb-of-lm16: the frame's button says the prototype's word (the dock's door, no panel here)
     const source = readFileSync(new URL('./record/view/SampleRecordView.tsx', import.meta.url), 'utf8')
     expect(source).toContain("record={{ type: 'SampleRound', id: r.id }")
