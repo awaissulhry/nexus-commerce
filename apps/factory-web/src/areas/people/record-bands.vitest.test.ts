@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuItemDef } from '@nexus/ui/components'
-import { ChatPanelContext, type ChatPanel } from '../../lib/record-frame/chat-panel'
+import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
-import { BandSlotContext, type BandSlot } from '../../shell/office/band-slot'
+import { BandSlotContext } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
+import { bandOf, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { designScreen as sheetScreen } from './attendance/timesheet/fixtures'
 import type { TimesheetModel } from './attendance/timesheet/view/TimesheetView'
 import { TimesheetView } from './attendance/timesheet/view/TimesheetView'
@@ -54,9 +55,6 @@ vi.mock('@nexus/ui/components', async (original) => {
   return { ...actual, Menu }
 })
 
-const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/people/x?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
-const PANEL: ChatPanel = { open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' }
-
 function page(node: ReactNode, options: { print?: boolean; panel?: boolean } = {}): { html: string; band: RecordBand; record: unknown } {
   seen.bands.length = 0
   seen.records.length = 0
@@ -65,27 +63,6 @@ function page(node: ReactNode, options: { print?: boolean; panel?: boolean } = {
   if (options.panel) view = createElement(ChatPanelContext.Provider, { value: PANEL }, view)
   const html = render(view)
   return { html, band: seen.bands.at(-1) as RecordBand, record: seen.records.at(-1) }
-}
-const bandOf = (html: string): string => {
-  const from = html.indexOf('class="fw-rcf-dband')
-  return from < 0 ? '' : html.slice(from, html.search(/class="fw-rcf[ "]/))
-}
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
-const mainOf = (band: string): string => {
-  const at = band.indexOf('class="fw-rcf-primary"')
-  if (at < 0) return ''
-  const from = band.indexOf('>', at) + 1
-  const menu = band.indexOf('class="menu-stand-in"')
-  return textOf(band.slice(from, menu < 0 ? band.length : band.lastIndexOf('<', menu))).trim()
-}
-const chipsOf = (band: string): string => {
-  const from = band.indexOf('class="fw-rcf-dchips"')
-  return from < 0 ? '' : band.slice(from, band.indexOf('class="fw-rcf-dacts"'))
-}
-const unflagged = (chips: string): string[] => [...chips.matchAll(/class="(nds-(?:pill|tag) [^"]*)"/g)].map((match) => match[1]!).filter((name) => !/\bfw-band-chip is-(?:emerald|red|blue|yellow|slate)\b/.test(name))
-const inOrder = (text: string, parts: readonly string[]): boolean => {
-  const at = parts.map((part) => text.indexOf(part))
-  return at.every((index) => index >= 0) && at.every((index, n) => n === 0 || index > at[n - 1]!)
 }
 /** The design band's rule on a drawn page: the band, never the old header; ONE pill; at most ONE main; ONE ⋯ after it; no Live part. */
 function expectBandRule(html: string, label: string): void {
@@ -98,7 +75,7 @@ function expectBandRule(html: string, label: string): void {
   const main = band.indexOf('class="fw-rcf-primary"')
   if (main >= 0) expect(band.indexOf('aria-haspopup="menu"'), label).toBeGreaterThan(main)
   expect(band, label).not.toContain('fw-rcf-live')
-  expect(unflagged(chipsOf(band)), label).toEqual([])
+  expect(unflaggedOf(chipsOf(band)), label).toEqual([])
 }
 function expectBandObject(band: RecordBand, label: string): void {
   expect(band.design, label).toBe(true)

@@ -6,7 +6,7 @@ import { CATALOGUE } from '../../lib/i18n/messages'
 import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, bandRule, chipsOf, frameOf, inOrder, linesOf, mainOf, PANEL } from './_shared/band-testing'
+import { bandOf, brokenRulesOf, chipsOf, fromBand, inOrder, linesOf, mainOf, PANEL } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { QUALITY_WAITING, QualityMessages } from './_shared/parts'
 import { RecordWaiting } from '../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M part
 import { designScreen as capaScreen } from './capa/record/fixtures'
@@ -102,7 +102,7 @@ describe('owr-b-6b — every Quality record band keeps the design band rule', ()
   for (const page of PAGES) {
     it(`${page.name}: design band, ONE pill, ONE main, ONE ⋯ after it ending Print · Keyboard, flags only, no Live`, () => {
       const { html } = draw(page.screen, page.ready)
-      expect(bandRule(html), page.name).toEqual([])
+      expect(brokenRulesOf(html), page.name).toEqual([])
     })
 
     it(`${page.name}: the band object — design, no Chat of its own, no picture, no People`, () => {
@@ -121,7 +121,7 @@ describe('owr-b-6b — every Quality record band keeps the design band rule', ()
           const { html, band } = draw(page.screen, id)
           expect(band.design, id).toBe(true)
           expect(html, id).toContain('class="fw-rcf-dband"')
-          expect(frameOf(html), id).not.toContain('nds-detailhdr')
+          expect(fromBand(html), id).not.toContain('nds-detailhdr')
         }
       })
 
@@ -131,7 +131,7 @@ describe('owr-b-6b — every Quality record band keeps the design band rule', ()
         const { record: named } = draw(page.screen, record.id)
         expect(named).toMatchObject({ type: record.type })
         expect(typeof (named as { id?: unknown }).id).toBe('string')
-        expect(bandRule(draw(page.screen, record.id, { panel: true }).html, { panel: true })).toEqual([])
+        expect(brokenRulesOf(draw(page.screen, record.id, { panel: true }).html, { panel: true })).toEqual([])
         expect(source(page.view)).toMatch(new RegExp(`record=\\{thread \\? \\{ type: '${record.type}', id: `))
       })
     else
@@ -244,7 +244,7 @@ describe('owr-b-6b — pattern M: the quality frame is gone, every moved page is
       const html = render(createElement(QualityMessages, null, createElement(RecordWaiting, { look: QUALITY_WAITING, recordType: 'IncomingInspection', back: { href: '/w/DEMO/quality/inspections?kind=incoming', label: 'Inspections' }, problem })))
       expect((seen.bands.at(-1) as RecordBand).design, String(problem)).toBe(true)
       expect(html).toContain('class="fw-rcf-dband"')
-      expect(frameOf(html)).not.toContain('nds-detailhdr')
+      expect(fromBand(html)).not.toContain('nds-detailhdr')
     }
     for (const path of ['./inspections/record/InspectionRecord.tsx', './inspections/incoming/IncomingRecord.tsx', './inspections/inline/InlineRecord.tsx']) {
       const container = source(path)
