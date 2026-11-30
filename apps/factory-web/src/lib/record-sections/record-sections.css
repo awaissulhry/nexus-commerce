@@ -76,6 +76,10 @@
 .fw-sec-tone-pink { --fw-sec-bg: var(--nds-grid-tone-pink-bg); --fw-sec-fg: var(--nds-grid-tone-pink-fg); --fw-sec-rule: var(--nds-grid-tone-pink-rule); }
 .fw-sec-tone-cyan { --fw-sec-bg: var(--nds-grid-tone-cyan-bg); --fw-sec-fg: var(--nds-grid-tone-cyan-fg); --fw-sec-rule: var(--nds-grid-tone-cyan-rule); }
 .fw-sec-tone-purple { --fw-sec-bg: var(--nds-grid-tone-purple-bg); --fw-sec-fg: var(--nds-grid-tone-purple-fg); --fw-sec-rule: var(--nds-grid-tone-purple-rule); }
+/* owr-s4-6b (D3): the three department tones of owr-b-7 (#2314), so a department 7, 8 or 9 colours a section as its chip. */
+.fw-sec-tone-indigo { --fw-sec-bg: var(--nds-grid-tone-indigo-bg); --fw-sec-fg: var(--nds-grid-tone-indigo-fg); --fw-sec-rule: var(--nds-grid-tone-indigo-rule); }
+.fw-sec-tone-brown { --fw-sec-bg: var(--nds-grid-tone-brown-bg); --fw-sec-fg: var(--nds-grid-tone-brown-fg); --fw-sec-rule: var(--nds-grid-tone-brown-rule); }
+.fw-sec-tone-lime { --fw-sec-bg: var(--nds-grid-tone-lime-bg); --fw-sec-fg: var(--nds-grid-tone-lime-fg); --fw-sec-rule: var(--nds-grid-tone-lime-rule); }
 
 /* owb-of-lm20 (prototype v2.css:952 "the title is never cut"): a short room sends the head's buttons to a second line; the title wraps, never "Wa…" */
 .fw-pt-head.is-marked { align-items: center; flex-wrap: wrap; }
