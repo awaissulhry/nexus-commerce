@@ -1227,3 +1227,7 @@ a.fw-bk-linkrow:hover {
 .fw-bk-choices .nds-radiocard.on {
   background: var(--nds-primary-soft);
 }
+/* the window's date and note fields 40 high (design `.mfield .inp{min-height:40px}`; C-6, C-7, C-16) */
+.fw-bk-win .fw-bk-grid2 .nds-field {
+  min-height: 40px;
+}

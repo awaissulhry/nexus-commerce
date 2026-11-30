@@ -261,5 +261,6 @@ describe('owr-s3-8e — the chosen card wears the portal\'s teal (C-6, C-7, C-21
   it('the chosen choice card takes --nds-primary-soft, not the DS card\'s blue wash', () => {
     const css = readFileSync(join(HERE, 'book.css'), 'utf8')
     expect(css).toMatch(/\.fw-bk-choices \.nds-radiocard\.on \{\s*background: var\(--nds-primary-soft\);\s*\}/)
+    expect(css).toMatch(/\.fw-bk-win \.fw-bk-grid2 \.nds-field \{\s*min-height: 40px;\s*\}/)
   })
 })
