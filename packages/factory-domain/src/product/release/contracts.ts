@@ -145,6 +145,14 @@ export const summaryRowView = output({
   first: output({ code: z.enum(GATE_ITEMS), state: z.enum(GATE_STATES), message: z.string(), fix: z.enum(GATE_FIXES) }).nullable(),
   /** Items still open (BLOCKED or WARNING). */
   open: z.number().int(),
+  /**
+   * owr-s4-20c (look round 4 SP-3 c: Sam — no product.bom.view, so no gate in detail — read ONE bare row "Materials (BOM)" and "And 2 more
+   * things." where Otto read three worded rows; design prod.js:84 one warning row per thing for each reader of the card): each blocker of
+   * the newest draft — the ONE count's things (`blockers`) — in the gate's item order, at the item level a reader of the product may know:
+   * its item, its finding code, the size or the field it names; `named` when it names a BOM line, a routing step or a colourway (those
+   * words need the BOM read: the reader without it says the item). Never a message, a line, a step or an amount. Absent: an older answer.
+   */
+  things: z.array(output({ item: z.enum(GATE_ITEMS), code: z.enum(GATE_FINDING_CODES), size: z.string().nullable(), field: z.string().nullable(), named: z.boolean() })).optional(),
 })
 export const summaryView = output({ date: businessDate(), styles: z.array(summaryRowView) })
 export type SummaryView = z.infer<typeof summaryView>

@@ -1,5 +1,7 @@
 import type { StylePicturesView } from '@nexus/factory-domain/product/images/contracts'
-import { sheetFactsOf, sheetPicturesOf, type SheetFacts, type SheetPart } from '@nexus/factory-domain/product/sheet/paper'
+import { sheetFactsOf, sheetPicturesOf, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
+// owr-s4-20c: the sheet's words are ONE part for both doors (lib/product-sheet/sheet-words): the customer's product page says the same rows.
+import { sheetFootOf, sheetRowsOf, type SheetValue, type SheetWords } from '../../../../lib/product-sheet/sheet-words'
 import type { StyleView } from '../api'
 import { ordered, pictureSrc } from '../record/gallery/gallery-model'
 import { draftOf, releasedOf } from '../model'
@@ -17,14 +19,7 @@ import { draftOf, releasedOf } from '../model'
  * one says "No picture", as the PDF's tile); the foot "<company> · no price on this page", as the PDF's.
  */
 
-/** A key of the products-overview catalogue (or of the products one, by its first part: useProductWords' `say`) and its params. */
-export interface SheetWords {
-  key: string
-  params?: Record<string, string | number>
-}
-
-/** A fact's value: words, a plain text, or several words joined by " · " ("CE class AA · EN 17092", "Rev 1 released · Rev 2 draft"). */
-export type SheetValue = SheetWords | { text: string } | { all: Array<SheetWords | { text: string }> }
+export { sheetPartWords, type SheetValue, type SheetWords } from '../../../../lib/product-sheet/sheet-words'
 
 export interface ProductSheet {
   name: string
@@ -48,46 +43,6 @@ export interface SheetInput {
   /** The factory that makes it, for the foot (areas/products/styles/maker factoryNameOf — the PDF's company); null: none known. */
   company: string | null
   locale: 'it' | 'en'
-}
-
-/** The page's labels of the facts function's rows (products-overview `sheet.*`). */
-const LABEL: Readonly<Record<string, string>> = { type: 'sheet.type', family: 'sheet.family', sizes: 'sheet.sizes', material: 'sheet.material', protection: 'sheet.protection', revision: 'sheet.revisionLabel' }
-
-/** One part of the facts function in the page's words (the PDF says the same part in English, sheet/paper englishPart). */
-export function sheetPartWords(part: SheetPart): SheetWords | { text: string } {
-  if ('text' in part) return { text: part.text }
-  switch (part.word) {
-    case 'kind':
-      return { key: `productType.${part.kind}` }
-    case 'madeFor':
-      return { key: 'family.madeFor', params: { customer: part.customer } }
-    case 'ceClass':
-      return { key: 'sheet.ceClass', params: { class: part.ppeClass } }
-    case 'released':
-      return { key: 'list.rev.released', params: { revision: part.revision } }
-    case 'draft':
-      return { key: 'list.rev.draft', params: { revision: part.revision } }
-    case 'ourRange':
-      return { key: 'family.ourRange' }
-    case 'factoryRange':
-      return { key: 'sheet.factoryRange' }
-    case 'yourDesign':
-      return { key: 'sheet.yourDesign' }
-    case 'madeToMeasure':
-      return { key: 'sheet.mtm' }
-    case 'oneSize':
-      return { key: 'list.oneSize' }
-    case 'noSizes':
-      return { key: 'sheet.noSizes' }
-    case 'noMaterial':
-      return { key: 'sheet.noMaterial' }
-    case 'fabric':
-      return { key: 'sheet.fabric' }
-    case 'noClass':
-      return { key: 'sheet.noProtection' }
-    case 'noRevision':
-      return { key: 'sheet.noRevision' }
-  }
 }
 
 /** The facts the domain's sheet reads, from the page's reads (the same fields the API's sheet reads from the database). */
@@ -118,14 +73,14 @@ export function productSheetOf(input: SheetInput): ProductSheet {
   return {
     name: style.nameI18n?.[locale]?.trim() || style.name,
     code: style.code,
-    facts: facts.map((fact) => ({ label: LABEL[fact.label]!, value: fact.parts.length === 1 ? sheetPartWords(fact.parts[0]!) : { all: fact.parts.map(sheetPartWords) } })),
+    facts: sheetRowsOf(facts),
     // owr-s4-14b (look SP-4): the front and the back by the domain's ONE rule (product/sheet/paper sheetPicturesOf) — the PDF takes the same.
     // owr-s4-15b (look SP-4; design prod.js:143 Front + Back): both slots always, an empty one is the PDF's "No picture" tile.
     pictures: [
       { side: 'front' as const, src: front ? pictureSrc(front) : null, caption: front?.caption ?? null },
       { side: 'back' as const, src: back ? pictureSrc(back) : null, caption: back?.caption ?? null },
     ],
-    foot: input.company ? { key: 'sheet.foot', params: { company: input.company } } : { key: 'sheet.noPrice' },
+    foot: sheetFootOf(input.company),
   }
 }
 

@@ -3,18 +3,18 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeftRight, ChevronRight, CircleHelp, Download, FileText, Image as ImageIcon, List, Ruler, Send, Shield, Shirt, ShoppingBag, Tag } from 'lucide-react'
-import { standardWord } from '@nexus/factory-domain/product/sheet/paper'
 import { Field, KeyValue, SummaryTable, Tabs } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { AnswerLine, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import { ProductSheetPage } from '../../../../../lib/product-sheet/ProductSheetPage'
+import { SHEET_NAMESPACES, sheetPartWords, useSheetSay } from '../../../../../lib/product-sheet/sheet-words'
 import { TabLink } from '../../../../../lib/tab-link/TabLink'
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { Loading, ReadFailed } from '../../../neworder/view/parts'
 import { useOrderingWords } from '../../../neworder/words'
-import { NS, typeKey } from '../../model'
+import { NS } from '../../model'
 import { CHANGE_MAX, changeHrefOf, materialOf, PRODUCT_TABS, sizesAnswerOf, type PortalMeasures, type PortalProductPage, type ProductTab, type TechPackCard as TechPackCardModel } from '../product-model'
 // owr-s4-7 (round 38 techPortalCard): the card "Tech pack" of the customer's OWN design.
 import { TechPackCard } from './TechPackCard'
@@ -59,7 +59,8 @@ export interface TechPackHandlers {
  */
 export function ProductPageView({ model, onRetry, ...handlers }: { model: ProductPageModel; onRetry?: () => void } & TechPackHandlers) {
   return (
-    <WithMessages namespaces={[NS, PRODUCT_NS, 'orders', 'ds-words']}>
+    // owr-s4-20c: + the sheet's words (lib/product-sheet sheet-words: the office's sheet says the same parts)
+    <WithMessages namespaces={[NS, PRODUCT_NS, 'orders', 'ds-words', ...SHEET_NAMESPACES]}>
       <Body model={model} onRetry={onRetry} {...handlers} />
     </WithMessages>
   )
@@ -91,17 +92,12 @@ function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload
       <Download size={14} aria-hidden /> {t('design.download')}
     </Button>
   )
-  // owr-s4-14b (item 10; design prod.js:142 the sheet's rows, door portal: Type · Family · Sizes · Material · Protection, no Revision): the
-  // same rows the customer's sheet PDF prints (factory-domain product/sheet sheetPaper) — the material, "CE class AA · EN 17092".
+  // owr-s4-20c (look round 4 SP-5 / W67 d; design prod.js:142-143 ONE paper): the sheet IS the customer's PDF — its name, its rows by the
+  // ONE facts function (product-model portalSheetOf: factory-domain sheetFactsOf, door portal), both slots Front + Back (an empty one "No
+  // picture", the PDF's tile) and its foot "<company> · no price on this page" — said by the sheet's ONE words (the office's sheet too).
+  const say = useSheetSay()
+  const sheet = page.sheet
   const material = materialOf(page)
-  const standard = standardWord(page.ppe.standard)
-  const sheetFacts = [
-    { label: t('sheet.type'), value: words.t(typeKey(page.type)) },
-    { label: t('sheet.family'), value: t(page.family === 'OWN' ? 'overview.facts.own' : 'overview.facts.range') },
-    { label: t('sheet.sizes'), value: page.measures?.mode === 'MADE_TO_MEASURE' ? t('sheet.mtm') : page.sizes.list.join(' · ') || t('sheet.noSizes') },
-    ...(material ? [{ label: t('sheet.material'), value: 'text' in material ? material.text : t(`sheet.${material.key}`) }] : []),
-    ...(page.protective ? [{ label: t('sheet.protection'), value: page.ppe.class ? (standard ? t('sheet.ceClassStandard', { class: page.ppe.class, standard }) : t('sheet.ceClass', { class: page.ppe.class })) : t('sheet.notChosen') }] : []),
-  ]
   const sizes = sizesAnswerOf(page)
   return (
     <>
@@ -117,13 +113,13 @@ function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload
           <ProductSheetPage
             heading="h3"
             page={{
-              label: t('sheet.label', { name: page.name }),
-              name: page.name,
+              label: t('sheet.label', { name: sheet.name }),
+              name: sheet.name,
               subtitle: t('sheet.subtitle'),
-              facts: sheetFacts,
-              pictures: page.sheet.pictures.map((picture, index) => ({ src: picture.src, caption: t(picture.side === 'BACK' || (picture.side === null && index > 0) ? 'sheet.back' : 'sheet.front') })),
-              noPicture: t('sheet.noPicture'),
-              note: t('sheet.note'),
+              facts: sheet.rows.map((row) => ({ label: say({ key: row.label }), value: say(row.value) })),
+              pictures: sheet.pictures.map((picture) => ({ src: picture.src, caption: say({ key: picture.side === 'BACK' ? 'sheet.back' : 'sheet.front' }) })),
+              noPicture: say({ key: 'sheet.noPicture' }),
+              note: say(sheet.foot),
             }}
           />
         </div>
@@ -137,7 +133,8 @@ function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload
             className="fw-pprod-kv"
             items={[
               { label: t('overview.facts.name'), value: page.name },
-              { label: t('overview.facts.type'), value: words.t(typeKey(page.type)) },
+              // owr-s4-20c (C4: one word in every place): TYPE as the sheet and its PDF say it — the product type's name, else the kind's word.
+              { label: t('overview.facts.type'), value: say(sheetPartWords(sheet.type)) },
               { label: t('overview.facts.family'), value: t(page.family === 'OWN' ? 'overview.facts.own' : 'overview.facts.range') },
               ...(material ? [{ label: t('overview.facts.materials'), value: 'text' in material ? material.text : material.key === 'notChosen' ? <span className="fw-pprod-muted">{t('overview.facts.notChosen')}</span> : t('overview.facts.fabric') }] : []),
               ...(page.protective ? [{ label: t('overview.facts.protection'), value: page.ppe.class ? t('overview.facts.ceClass', { class: page.ppe.class }) : <span className="fw-pprod-muted">{t('overview.facts.noClass')}</span> }] : []),

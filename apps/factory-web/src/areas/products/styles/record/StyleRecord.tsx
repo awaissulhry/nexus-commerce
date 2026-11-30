@@ -597,6 +597,9 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     }, done)
 
   const loadMaterial = (itemId: string) => {
+    // owr-s4-20c (look round 4 W80: Dina's Materials tab asked GET /product/materials/<id> and got 403): a material's own read is
+    // product.materials.view (api product/materials manifest) — a role without it never asks (the parts that would show it say "—").
+    if (!can.materials) return
     setMaterials((current) => (itemId in current ? current : { ...current, [itemId]: null }))
     getMaterial(api, itemId)
       .then((material) => setMaterials((current) => ({ ...current, [itemId]: material })))
