@@ -306,6 +306,7 @@ export function MessageCard({
         tone,
         words: body === 'erased' ? 'erased' : body === 'text' ? { text, quoted } : null,
         names,
+        atMe: message.atMe ?? null, // owr-s1-7b
         pending: sending,
         failed,
         corrects: message.corrects,
