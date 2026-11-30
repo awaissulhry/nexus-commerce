@@ -134,11 +134,12 @@ function SiteRecord({ model, actions, thread, printThread }: { model: SiteRecord
         band={{
           back: <Link href={`${href(`/companies/${company.id}`)}?tab=sites`}>{company.legalName}</Link>,
           // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ <the company's legal name> · the site's name · its code in plain words ·
-          // ONE pill · its kind · Add station · ⋯ (Add line, Archive, the shell's Print INSIDE it, Keyboard).
+          // ONE pill · Add station · ⋯ (Add line, Archive, the shell's Print INSIDE it, Keyboard).
+          // owr-b-22b (B2/B4; brief owr-b-22): the kind ("Plant") is no state flag: it left the chips and joins the code in the ONE plain
+          // line ("A1 · Plant": code · what kind of place), as the company's Sites tab lists it.
           title: site.name,
-          ref: site.code,
+          ref: [site.code, t(`org.kind.${site.kind}`)].join(' · '),
           status: <Pill tone={STATUS_TONE[site.status] ?? 'neutral'} className={chipClassOf(STATUS_TONE[site.status] ?? 'neutral')}>{t(`status.${site.status}`)}</Pill>,
-          meta: <span>{t(`org.kind.${site.kind}`)}</span>,
           primary: (
             <Button size="sm" variant="primary" onClick={() => open({ kind: 'station' })} heldReason={heldManage ?? (structure.workCentres.some((centre) => centre.status === 'ACTIVE') ? null : t('site.held.noCentre'))}>
               {t('site.addStation')}

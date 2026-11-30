@@ -1234,7 +1234,6 @@
       "rules": "Regole di ambito",
       "users": "Utenti"
     },
-    "copyOf": "Copia personalizzata di {key}",
     "readOnlySystem": "Ruolo pronto: sola lettura. Resta uguale al suo modello.",
     "plain": "Cosa può fare questo ruolo",
     "areaLine": "{area}: azioni {count} su {total}",
