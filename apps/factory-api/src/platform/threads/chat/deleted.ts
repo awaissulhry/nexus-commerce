@@ -22,7 +22,7 @@ export interface Deletions {
   readonly erased: ReadonlyMap<string, { readonly at: Date; readonly byId: string }>
   readonly hidden: ReadonlySet<string>
 }
-export const NO_DELETIONS: Deletions = Object.freeze({ erased: new Map(), hidden: new Set() })
+export const NO_DELETIONS: Deletions = Object.freeze({ erased: new Map<string, { readonly at: Date; readonly byId: string }>(), hidden: new Set<string>() })
 
 /** THE one read of the deletions among these messages (two reads at most); `reader.userId` null: the hidden ones are not read. */
 export async function deletionsOf(client: Reader, reader: { readonly userId: string | null }, messageIds: readonly string[]): Promise<Deletions> {
