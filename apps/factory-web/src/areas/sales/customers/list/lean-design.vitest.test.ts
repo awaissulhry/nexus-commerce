@@ -8,7 +8,7 @@ import type { PartyRow } from '../../../parties/_shared/api'
 import type { CustomerWork } from './api'
 import { customerColumnsOf } from './columns'
 import { LEAN_COLUMN_GROUPS, leanCardLineOf, leanColumnGroupsOf, leanNeedsChipsOf, leanWorkChipsOf } from './lean'
-import { LeanChips, LeanCustomerName, LeanPromiseCell, leanChipText } from './view/LeanCells'
+import { LeanChips, LeanCustomerName, LeanMessagesCell, LeanPromiseCell, leanChipText } from './view/LeanCells'
 
 /**
  * owr-s2-10c step 2 (O8, look round 2 Batch F row C-O8; prototype rec.js custList :254-260, needChips :176, ORD_GROUPS :170) — the
@@ -207,5 +207,38 @@ describe('owr-s2-21: the customers list’s "On hold" chip (the server’s onHol
     expect(list('en')['lean.onHold']).toBe('On hold')
     expect(list('it')['lean.onHold']).toBe('In blocco')
     expect(list('en')['lean.onHoldHint']).toMatch(/running orders go on and ship/)
+  })
+})
+
+// ---- owr-s2-29 (look round 3, C-O8; prototype rec.js custList: plain `<th>` heads; `nm ? flag t-blue msg "n new" : "—"`) ----------------
+describe('owr-s2-29 — the customers list: no column menu on the design face; New messages "2 new" or "—"', () => {
+  const facts = { byParty: new Map([['p1', WORK]]), problem: null, repliesComplete: true, limited: false }
+
+  it('the design face: no ⋮ on any of its heads (suppressHeaderMenuButton on every column it builds); without lean: as before', () => {
+    const built = customerColumnsOf({ prefix: '/w/DEMO', unread: {}, work: facts, today: '2026-11-24', lean: true }, words, words)
+    for (const column of [...built.beforeName, built.nameColumn, ...built.leadingColumns]) expect(column.suppressHeaderMenuButton, column.colId).toBe(true)
+    const plain = customerColumnsOf({ prefix: '/w/DEMO', unread: {}, work: facts, today: '2026-11-24' }, words, words)
+    for (const id of ['needs', 'work', 'nextPromise', 'lastOrder']) expect(plain.leadingColumns.find((column) => column.colId === id)!.suppressHeaderMenuButton, id).toBeUndefined()
+    expect(plain.nameColumn.suppressHeaderMenuButton).toBeUndefined()
+  })
+
+  it('New messages: a blue chip with the message mark "2 new" (a door to the conversation); none, or a thread the reader may not read: "—"', () => {
+    const html = renderToString(createElement(LeanMessagesCell, { unread: { newCount: 2, lastAt: '2026-11-24T08:00:00Z', readable: true }, href: '/w/DEMO/sales/customers/p1?thread=new', record: 'Moda Demo', c: words }))
+    expect(html).toContain('lean.newMessages:2')
+    expect(html).toContain('href="/w/DEMO/sales/customers/p1?thread=new"')
+    expect(html).toContain('data-chip="messages"')
+    expect(html).toMatch(/class="fw-oc-flag fw-cl-lean-chip [^"]*"/)
+    for (const unread of [undefined, { newCount: 0, lastAt: null }, { newCount: 3, lastAt: null, readable: false }]) {
+      const quiet = renderToString(createElement(LeanMessagesCell, { unread, href: '#', record: 'X', c: words }))
+      expect(quiet).toContain('—')
+      expect(quiet).not.toContain('<a')
+    }
+    expect(read('./columns.tsx')).toContain('data ? lean ? <LeanMessagesCell unread={unread?.[data.id]}')
+  })
+
+  it('the words in en and it: "{count} new" and its hint', () => {
+    expect((CATALOGUE.en['customers-list'] as Record<string, string>)['lean.newMessages']).toBe('{count} new')
+    expect((CATALOGUE.it['customers-list'] as Record<string, string>)['lean.newMessages']).toBe('{count} nuovi')
+    for (const locale of LOCALES) expect((CATALOGUE[locale]['customers-list'] as Record<string, string>)['lean.newMessagesHint'], locale).toMatch(/\{count\}.*\{record\}/)
   })
 })
