@@ -331,3 +331,31 @@ export const routeNormalContract = defineContract({
   body: input({ ...targets }),
   response: { 200: output({ groupId: id(), changed: z.number().int() }) },
 })
+
+// ---- owr-s5-20 step 7: the design sheet (look W-82 (3) c; P/ui.js:297 designSheetHTML) ------------------------------------------------
+
+/** One measurement of the sheet: a point of measure of the approved spec, for the basket's size, in centimetres (a decimal string). */
+export const designMeasureView = output({ code: z.string(), name: z.string(), nameI18n: z.record(z.string(), z.string()), cm: z.string() })
+
+/**
+ * GET /production/baskets/:bundleId/design — what the design sheet holds and nothing else: the product's name and what the basket is,
+ * its Front and Back pictures (a file shared with the floor of the basket's site only; null: none), the measurements of the basket's
+ * size (the work order's revision's APPROVED spec; none: an empty list), the details (product, material, size, pieces). No price, no
+ * cost, no customer (not even the code: the sheet names none), no person.
+ */
+export const basketDesignView = output({
+  bundleId: id(),
+  code: z.string(),
+  product: z.string().nullable(),
+  label: z.string().nullable(),
+  front: pictureView.nullable(),
+  back: pictureView.nullable(),
+  measurements: z.array(designMeasureView),
+  details: output({ product: z.string().nullable(), material: z.string().nullable(), size: z.string().nullable(), pieces: z.number().int() }),
+})
+export type BasketDesign = z.infer<typeof basketDesignView>
+
+export const basketDesignContract = defineContract({
+  params: input({ bundleId: z.string().trim().min(1).max(80) }),
+  response: { 200: basketDesignView },
+})

@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest'
 import { CATALOGUE, catalogueFor, createTranslator, messagesFor, URDU } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { dayOf } from '../lib/record-thread/parts/time'
+import { basketDesignSchema, type BasketDesign } from './basket/design/api'
+import { cmWordsOf, designProblemOf, designSheetOf, pointNameOf } from './basket/design/model'
+import { DesignBody, type DesignWindowModel } from './basket/design/view/DesignWindowView'
 import { ToldLine } from './basket/help/view/ToldLine'
 import { BASKET_ID, chatRow, NOW } from './chat/fixtures'
 import { chatTitleOf, listRowsOf, NO_FIND, type ChatWords } from './chat/model'
@@ -173,5 +176,83 @@ describe('step 6 — the tablet (834): the tab row stays ONE row; "Change all" a
     // the phone keeps its own full-width rule
     expect(leader).toContain('@container nds-floor-frame (max-width: 719.98px) {\n  .fw-ld-group-all.nds-floor-btn {\n    flex: 1 0 100%;')
     expect(src('./leader/view/LeaderHomeView.tsx')).toContain('<FloorButton size="md" variant="secondary" className="fw-ld-group-all" icon={<Route />}')
+  })
+})
+
+describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Measurements (cm), Details (W-82 (3) c)', () => {
+  const DESIGN: BasketDesign = {
+    bundleId: '00000000-0000-4000-8000-0000000000b1',
+    code: CODE,
+    product: 'Race suit (made up)',
+    label: 'Race suit (made up)',
+    front: { fileId: '00000000-0000-4000-8000-0000000000f1', src: 'https://example.com/design/front.png', expiresAt: null },
+    back: null,
+    measurements: [
+      { code: 'CHEST', name: 'Chest', nameI18n: { it: 'Petto' }, cm: '104' },
+      { code: 'SLEEVE', name: 'Sleeve', nameI18n: {}, cm: '64.5' },
+    ],
+    details: { product: 'Race suit (made up)', material: null, size: '52', pieces: 1 },
+  }
+  const drawBody = (model: Partial<DesignWindowModel>) => draw(createElement(DesignBody, { model: { title: 'Design page · Race suit (made up)', locale: 'en', load: { state: 'ready', design: DESIGN }, ...model }, onAction: () => undefined }), ['floor', 'floor-basket'])
+
+  it('the view model: points in the floor\'s language, cm as the floor writes a number, the four details (not decided: null)', () => {
+    const sheet = designSheetOf(DESIGN, 'it')
+    expect(sheet.measurements).toEqual([
+      { key: 'CHEST', name: 'Petto', value: '104' },
+      { key: 'SLEEVE', name: 'Sleeve', value: '64,5' },
+    ])
+    expect(sheet.details).toEqual([
+      { key: 'product', value: 'Race suit (made up)' },
+      { key: 'material', value: null },
+      { key: 'size', value: '52' },
+      { key: 'pieces', value: '1' },
+    ])
+    expect(designSheetOf(DESIGN, 'en').measurements[0]!.name).toBe('Chest')
+    expect(pointNameOf({ name: 'Chest', nameI18n: { ur: ' ' } }, 'ur')).toBe('Chest')
+    expect(cmWordsOf('52.5', 'en')).toBe('52.5')
+    expect(cmWordsOf('52.5', 'it')).toBe('52,5')
+  })
+
+  it('the sheet: Front (its picture) · Back (the shirt mark: no back picture), Measurements (cm), Details with "Not decided yet"', () => {
+    const html = drawBody({})
+    const at = ['Front', 'Back', 'Measurements (cm)', 'Chest', '104', 'Details', 'Product', 'Material', 'Size', 'Pieces'].map((words) => html.indexOf(words))
+    expect(at.every((index) => index >= 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(html).toContain('src="https://example.com/design/front.png"')
+    expect(html).toContain('lucide-shirt')
+    expect(html).toContain('Not decided yet')
+    expect(html).not.toMatch(/€|price|cost/i)
+  })
+
+  it('no approved measurements: one line that says so; reading, no network and failed say so in the window (Try again)', () => {
+    expect(drawBody({ load: { state: 'ready', design: { ...DESIGN, measurements: [] } } })).toContain('No measurements for this size yet.')
+    expect(drawBody({ load: { state: 'reading' } })).toContain('Reading the design…')
+    expect(drawBody({ load: { state: 'offline' } })).toContain('No network: the design shows when it is back.')
+    const failed = drawBody({ load: { state: 'failed', words: null } })
+    expect(failed).toContain('The design could not be read. Try again.')
+    expect(failed).toContain('Try again')
+    expect(designProblemOf({ kind: 'offline' })).toEqual({ state: 'offline' })
+    expect(designProblemOf({ kind: 'forbidden', path: null, message: 'This order is need to know: ask your team leader for its design.' })).toEqual({ state: 'failed', words: 'This order is need to know: ask your team leader for its design.' })
+    expect(designProblemOf({ kind: 'notFound' })).toEqual({ state: 'failed', words: null })
+  })
+
+  it('the read takes the server\'s answer (owr-s5-20 design.ts) and drops anything else; the words in en, it and Urdu', () => {
+    const parsed = basketDesignSchema.parse({ ...DESIGN, price: 10, customerCode: 'C-1' })
+    expect(Object.keys(parsed).sort()).toEqual(['back', 'bundleId', 'code', 'details', 'front', 'label', 'measurements', 'product'])
+    for (const key of ['front', 'back', 'measures', 'details', 'product', 'material', 'size', 'pieces', 'noMeasures', 'reading', 'offline', 'failed']) {
+      expect(CATALOGUE.en['floor-basket']![`design.${key}`], key).toBeTruthy()
+      expect(CATALOGUE.it['floor-basket']![`design.${key}`], key).toBeTruthy()
+      expect(URDU['floor-basket']![`design.${key}`], key).toBeTruthy()
+    }
+    expect(CATALOGUE.it['floor-basket']!['design.measures']).toBe('Misure (cm)')
+    expect(URDU['floor-basket']!['design.front']).toBe('سامنے')
+  })
+
+  it('the basket page opens the design window (its container reads GET /production/baskets/:code/design), one plain Close', () => {
+    expect(src('./basket/page/view/BasketPageView.tsx')).toContain("<DesignWindow code={model.design.code} title={designTitle} onClose={() => onAction({ type: 'closeDesign' })} />")
+    expect(src('./basket/design/api.ts')).toContain('`/production/baskets/${seg(code)}/design`')
+    const view = src('./basket/design/view/DesignWindowView.tsx')
+    expect(view).toContain('size="md" sheet className="fw-floor-dialog fw-fd-window"')
+    expect(view).toContain("variant: 'secondary', onPress: () => onAction({ type: 'close' }), id: 'close' }")
   })
 })

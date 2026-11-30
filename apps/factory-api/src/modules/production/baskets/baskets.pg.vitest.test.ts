@@ -71,6 +71,8 @@ const SESSIONS: Record<string, SessionContext> = {
   // owb-fl-lm13: an office person limited to another customer (the brand wall of the basket's own columns).
   otherCustomer: { audience: 'office', tenantId: A.tenant, actorId: idOf('actor:other-customer'), grants: [{ permissions: ['production.bundles.view'], companies: 'all', sites: 'all', parties: [idOf('party:P2')] }] } as unknown as SessionContext,
   clerk: office(['workorders.view']),
+  // owr-s5-20 step 7: a floor device of the basket's site whose grant names another customer (the brand wall of the design sheet).
+  otherCustomerFloor: { ...floorAt(A.phone, A.operator, ['floor.work', 'production.scan']), grants: [{ permissions: ['floor.work', 'production.scan'], companies: [A.companyA], sites: [A.siteA1], parties: [idOf('party:P2')] }] } as unknown as SessionContext,
 }
 
 type Json = Record<string, any>
@@ -785,6 +787,119 @@ describe('owr-s5-19 step 12 — the For-you line of a changed design names its n
         [item.bundleId],
       )
       expect(item.noteId).toBe(newest!.id)
+    }
+  })
+})
+
+/**
+ * owr-s5-20 step 7 (look W-82 (3) c; P/ui.js:297 designSheetHTML) — GET /production/baskets/:bundleId/design: the design sheet and nothing
+ * else (Front · Back pictures, Measurements (cm), Details). Walls: no price key, no customer (not even its code), no person; another
+ * site's floor and a floor limited to another customer get 404; the office has no door (403); a restricted order refuses a worker not given
+ * the basket (403) and opens for the team leader. Measurements: the APPROVED spec of the work order's revision for the basket's size, in
+ * the spec's order, in cm (a point in MM ÷ 10); a draft spec is never shown. Pictures: an office-only file never reaches the sheet, and a
+ * floor file with no small preview yet is no picture (nothing made up; the choice itself: design.vitest.test.ts).
+ */
+describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the design sheet)', () => {
+  const DESIGN_FIELDS = ['back', 'bundleId', 'code', 'details', 'front', 'label', 'measurements', 'product']
+  const design = (bundle = A.bundle1) => `/production/baskets/${encodeURIComponent(bundle)}/design`
+  const facts = async () =>
+    (
+      await admin<{ styleId: string; revisionId: string; size: string; companyId: string }>(
+        `SELECT w."styleId"::text AS "styleId", w."styleRevisionId"::text AS "revisionId", c.size, w."companyId"::text AS "companyId"
+           FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" WHERE b.id = $1`,
+        [A.bundle1],
+      )
+    )[0]!
+
+  it('the sheet and nothing else: product, what the basket is, Front · Back, measurements, details — by its id and by its card code', async () => {
+    const read = await ok('worker', 'GET', design())
+    expect(Object.keys(read).sort()).toEqual(DESIGN_FIELDS)
+    expect(Object.keys(read.details).sort()).toEqual(['material', 'pieces', 'product', 'size'])
+    const basket = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(read).toMatchObject({ bundleId: A.bundle1, code: basket.basket.code, label: basket.basket.words.label, details: { size: basket.basket.words.size, material: basket.basket.words.leather, pieces: basket.basket.quantity } })
+    expect(read.product).toEqual(expect.any(String))
+    expect(read.details.product).toBe(read.product)
+    expect((await ok('worker', 'GET', design(await codeOf(A.bundle1)))).bundleId).toBe(A.bundle1)
+  })
+
+  it('the walls: no price key, no customer (not even its code), no person', async () => {
+    const body = (await call('worker', 'GET', design())).body
+    expect(body).not.toMatch(PRICE_KEY)
+    for (const name of ['Seed Customer One', 'Seed Racing', 'S.r.l.', 'Seed Worker']) expect(body).not.toContain(name)
+    const basket = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    if (basket.basket.customerCode) expect(body).not.toContain(basket.basket.customerCode)
+    expect(body).not.toMatch(/"(customer|customerCode|partyId|worker|workerId|salesOrderId)"\s*:/)
+  })
+
+  it('the brand wall: another site\'s floor and a floor limited to another customer get 404; an unknown basket 404; the office has no door', async () => {
+    expect((await call('otherSite', 'GET', design())).statusCode).toBe(404)
+    expect((await call('otherSite', 'GET', design(await codeOf(A.bundle1)))).statusCode).toBe(404)
+    expect((await call('otherCustomerFloor', 'GET', design())).statusCode).toBe(404)
+    expect((await call('worker', 'GET', design('B-NOT-THERE'))).statusCode).toBe(404)
+    expect((await call('manager', 'GET', design())).statusCode).toBe(403)
+  })
+
+  it('need to know: a restricted order refuses a worker not given the basket (403, in words); the team leader reads its sheet', async () => {
+    const [order] = await admin<{ id: string }>(`SELECT l."orderId"::text AS id FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE b.id = $1`, [A.bundle1])
+    expect(order, 'WO-0001\'s cell names its order line (seed/production.ts)').toBeDefined()
+    await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [order!.id])
+    try {
+      const refused = await call('worker', 'GET', design())
+      expect(refused.statusCode).toBe(403)
+      expect(refused.body).toContain('need to know')
+      expect(refused.body).not.toContain('"measurements"')
+      expect((await ok('lead', 'GET', design())).bundleId).toBe(A.bundle1)
+    } finally {
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [order!.id])
+    }
+  })
+
+  it('measurements: the APPROVED spec of the work order\'s revision for the basket\'s size, in the spec\'s order, in cm (MM ÷ 10); a draft none', async () => {
+    const wo = await facts()
+    expect(wo.revisionId, 'WO-0001 names its style revision (seed/production.ts)').toBeTruthy()
+    expect((await ok('worker', 'GET', design())).measurements).toEqual([])
+    const [chest, sleeve, spec] = [newId(), newId(), newId()]
+    const [chestCode, sleeveCode] = [`DSG_${run}_CHEST`.toUpperCase(), `DSG_${run}_SLEEVE`.toUpperCase()]
+    const point = (id: string, code: string, name: string, uom: 'CM' | 'MM', words: string | null) =>
+      replica(`INSERT INTO "PointOfMeasure" (id, "tenantId", code, name, "nameI18n", kind, "bodyZone", uom) VALUES ($1, $2, $3, $4, $5::jsonb, 'GARMENT', 'UPPER', $6)`, [id, A.tenant, code, name, words, uom])
+    const value = (pointId: string, size: string, seq: number, nominal: string) =>
+      replica(`INSERT INTO "MeasurementSpecValue" (id, "tenantId", "revisionId", "specId", "pointOfMeasureId", size, seq, nominal, "toleranceMinus", "tolerancePlus") VALUES ($1, $2, $3, $4, $5, $6, $7, $8::numeric, 1, 1)`, [newId(), A.tenant, wo.revisionId, spec, pointId, size, seq, nominal])
+    try {
+      await point(chest, chestCode, 'Chest width (made up)', 'CM', JSON.stringify({ it: 'Larghezza petto (inventata)' }))
+      await point(sleeve, sleeveCode, 'Sleeve (made up)', 'MM', null)
+      await replica(`INSERT INTO "MeasurementSpec" (id, "tenantId", "styleId", "revisionId", "baseSize", status, "approvedAt", "approvedById") VALUES ($1, $2, $3, $4, $5, 'APPROVED', now(), $6)`, [spec, A.tenant, wo.styleId, wo.revisionId, wo.size, newId()])
+      await value(sleeve, wo.size, 2, '640')
+      await value(chest, wo.size, 1, '52.50')
+      await value(chest, `${wo.size}-OTHER`, 1, '99')
+      expect((await ok('worker', 'GET', design())).measurements).toEqual([
+        { code: chestCode, name: 'Chest width (made up)', nameI18n: { it: 'Larghezza petto (inventata)' }, cm: '52.5' },
+        { code: sleeveCode, name: 'Sleeve (made up)', nameI18n: {}, cm: '64' },
+      ])
+      await replica(`UPDATE "MeasurementSpec" SET status = 'DRAFT', "approvedAt" = NULL, "approvedById" = NULL WHERE id = $1`, [spec])
+      expect((await ok('worker', 'GET', design())).measurements).toEqual([])
+    } finally {
+      await replica('DELETE FROM "MeasurementSpecValue" WHERE "specId" = $1', [spec])
+      await replica('DELETE FROM "MeasurementSpec" WHERE id = $1', [spec])
+      await replica('DELETE FROM "PointOfMeasure" WHERE id = ANY($1::uuid[])', [[chest, sleeve]])
+    }
+  })
+
+  it('pictures: an office-only file never reaches the sheet; a floor file with no small preview yet is no picture (nothing made up)', async () => {
+    const wo = await facts()
+    const [file, image] = [newId(), newId()]
+    try {
+      await replica(
+        `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, 'Style', $4, 'PHOTO', 'front.png', 'image/png', 4000, repeat('f', 64), $5, $6, 'AVAILABLE', '{OFFICE}'::"FileAudience"[], now(), now(), now())`,
+        [file, A.tenant, wo.companyId, wo.styleId, newId(), `t/${A.tenant}/c/${wo.companyId}/2026/${file}`],
+      )
+      await replica(`INSERT INTO "StyleImage" (id, "tenantId", "styleId", "fileId", kind, view, seq, "isMain") VALUES ($1, $2, $3, $4, 'SKETCH', 'FRONT', 0, false)`, [image, A.tenant, wo.styleId, file])
+      expect(await ok('worker', 'GET', design())).toMatchObject({ front: null, back: null })
+      await replica(`UPDATE "StoredFile" SET visibility = '{OFFICE,FLOOR}'::"FileAudience"[], "floorSiteId" = $2 WHERE id = $1`, [file, A.siteA1])
+      expect(await ok('worker', 'GET', design())).toMatchObject({ front: null, back: null })
+    } finally {
+      await replica('DELETE FROM "StyleImage" WHERE id = $1', [image])
+      await replica('DELETE FROM "StoredFile" WHERE id = $1', [file])
     }
   })
 })

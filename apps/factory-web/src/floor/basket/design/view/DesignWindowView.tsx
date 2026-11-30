@@ -1,0 +1,124 @@
+'use client'
+
+import { Hourglass, Shirt, X } from 'lucide-react'
+import { FloorActionBar, FloorButton, type FloorAction } from '@nexus/ui/floor'
+import { Modal } from '../../../../lib/i18n/ds-parts'
+import { useT } from '../../../../lib/i18n/provider'
+import { BASKET_NS } from '../../parts'
+import type { DesignPicture } from '../api'
+import { designSheetOf, type DesignLoad } from '../model'
+import '../design.css'
+
+/**
+ * owr-s5-20 step 7 (look W-82 (3) c; P/fplus.js:117 "See the design", P/floor.js:62 "Design page" → P/office.js:172 the floor's window:
+ * "Design page · Race suit 1", the sheet, ONE plain foot button "Close"; P/ui.js:297 designSheetHTML, v2.css `.dsheet`, `.meas`,
+ * `.openlist`) — the design window over the basket page: the floor's one window (640 on a tablet or a PC, a sheet on a phone), its body
+ * the DESIGN SHEET:
+ *
+ *   Front · Back       two boxes side by side, each the picture (its short link) and its word under it; no picture: the shirt mark
+ *   Measurements (cm)  a table: the point (in the floor's language) · its value in bold; none approved for this size: one line
+ *   Details            a table: Product · Material · Size · Pieces; a value not decided: "Not decided yet" (the basket page's words)
+ *   reading / no network / failed (with Try again): one line in the window, its Close stays
+ * View only: the container (../DesignWindow) reads it.
+ */
+
+export interface DesignWindowModel {
+  readonly title: string
+  readonly load: DesignLoad
+  /** The floor's language (a point of measure's own words). */
+  readonly locale: string
+}
+
+export type DesignWindowAction = { readonly type: 'close' } | { readonly type: 'retry' }
+
+export function DesignWindowView({ model, onAction }: { model: DesignWindowModel; onAction: (action: DesignWindowAction) => void }) {
+  const tb = useT(BASKET_NS)
+  const close: FloorAction = { label: tb('steps.close'), icon: <X />, variant: 'secondary', onPress: () => onAction({ type: 'close' }), id: 'close' }
+  return (
+    <Modal open onClose={() => onAction({ type: 'close' })} title={model.title} size="md" sheet className="fw-floor-dialog fw-fd-window" footer={<FloorActionBar label={model.title} actions={[close]} />}>
+      <DesignBody model={model} onAction={onAction} />
+    </Modal>
+  )
+}
+
+export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAction: (action: DesignWindowAction) => void }) {
+  const tb = useT(BASKET_NS)
+  const { load } = model
+  if (load.state === 'reading')
+    return (
+      <p className="fw-fd-state" role="status">
+        {tb('design.reading')}
+      </p>
+    )
+  if (load.state === 'offline')
+    return (
+      <p className="fw-fd-state" role="status">
+        {tb('design.offline')}
+      </p>
+    )
+  if (load.state === 'failed')
+    return (
+      <div className="fw-fd-state" role="alert">
+        <span>{load.words ?? tb('design.failed')}</span>
+        <FloorButton size="md" variant="secondary" onClick={() => onAction({ type: 'retry' })}>
+          {tb('page.retry')}
+        </FloorButton>
+      </div>
+    )
+  const sheet = designSheetOf(load.design, model.locale)
+  return (
+    <div className="fw-fd" data-design-sheet="">
+      <div className="fw-fd-views">
+        <SideView picture={sheet.front} word={tb('design.front')} />
+        <SideView picture={sheet.back} word={tb('design.back')} />
+      </div>
+      <section className="fw-fd-sec">
+        <h3 className="fw-fd-h">{tb('design.measures')}</h3>
+        {sheet.measurements.length > 0 ? (
+          <table className="fw-fd-table">
+            <tbody>
+              {sheet.measurements.map((row) => (
+                <tr key={row.key}>
+                  <td>
+                    <bdi>{row.name}</bdi>
+                  </td>
+                  <td>{row.value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="fw-fd-open">
+            <Hourglass aria-hidden="true" />
+            {tb('design.noMeasures')}
+          </p>
+        )}
+      </section>
+      <section className="fw-fd-sec">
+        <h3 className="fw-fd-h">{tb('design.details')}</h3>
+        <table className="fw-fd-table">
+          <tbody>
+            {sheet.details.map((row) => (
+              <tr key={row.key}>
+                <td>{tb(`design.${row.key}`)}</td>
+                <td>
+                  <bdi>{row.value ?? tb('facts.notDecided')}</bdi>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  )
+}
+
+/** One side of the garment (P `.dsheet .view`): its picture, or the shirt mark, and its word under it. */
+function SideView({ picture, word }: { picture: DesignPicture | null; word: string }) {
+  return (
+    <figure className="fw-fd-view">
+      {picture ? <img src={picture.src} alt={word} decoding="async" /> : <Shirt className="fw-fd-none" aria-hidden="true" />}
+      <figcaption>{word}</figcaption>
+    </figure>
+  )
+}

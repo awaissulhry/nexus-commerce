@@ -94,7 +94,10 @@ describe('owr-s5-17 B: the basket page opens the design as a window, never the i
     expect(page).toContain("case 'closeDesign':\n        return setDesignOpen(false)")
     expect(page).not.toContain('router.push(load.read.designPageHref)')
     // owr-s5-19 step 13 (a): moved to the new truth — the window's title names what the basket is ("Design page · Race suit No. 19").
-    expect(view).toContain("<FloorInstructions window={{ code: model.design.code, operationId: model.design.operationId, title: designTitle, closeLabel: tb('steps.close'), onClose: () => onAction({ type: 'closeDesign' }) }} />")
+    // owr-s5-20 step 7 (W-82 (3) c): moved to the new truth — the window's body is the basket's design sheet (basket/design), not this
+    // screen; the same window, title and Close.
+    expect(view).toContain("<DesignWindow code={model.design.code} title={designTitle} onClose={() => onAction({ type: 'closeDesign' })} />")
+    expect(view).not.toContain('<FloorInstructions')
     expect(view).toContain("const designTitle = view.basket.words.label ? tb('page.designTitle', { name: view.basket.words.label }) : designWord")
   })
 
