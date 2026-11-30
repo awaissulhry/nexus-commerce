@@ -217,6 +217,14 @@ describe('the Products list as the design (owb-pd-wf1)', () => {
     expect(css).toMatch(/\.fw-stl \.fw-st-row-sub \{[^}]*white-space: normal;/)
     expect(css).toMatch(/\.fw-stl \.ag-cell-wrap-text \.fw-st-cell \{[^}]*min-height: 56px;/)
   })
+  // owr-s4-15b (look SP-1 phone; design prod.js:51-52 two lines in the Type and the Status cell)
+  it('SP-1 phone: the type and the family are two lines, the Draft chip and "n things before release" too — never glued', () => {
+    const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-stc-kv dd > \.fw-st-row-sub \{[^}]*display: block;[^}]*white-space: normal;/)
+    const cards = readFileSync(new URL('./view/StyleCards.tsx', import.meta.url), 'utf8')
+    expect(cards).toContain('<span className="fw-st-row-sub">{say(card.family)}</span>')
+    expect(cards).toContain("<span className=\"fw-st-row-sub\">{t('list.things', { count: open })}</span>")
+  })
   it('the ticked rows still bring their actions above the table (the frame\'s bar comes back only then)', () => {
     expect(html('selected')).toContain('2 selected')
   })

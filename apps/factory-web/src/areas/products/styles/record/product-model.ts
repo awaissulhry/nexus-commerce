@@ -5,6 +5,7 @@ import { findingWords, fixHref, type GateFacts, type Say } from '../release/mode
 import type { GateView } from '../release/api'
 import { departmentToneOf, type Department } from '../../../../lib/department/model'
 import { pictureSrc, ordered } from './gallery/gallery-model'
+import { isOneSize } from '@nexus/factory-domain/product/sheet/paper'
 import type { StyleAbilities } from '../model'
 
 /**
@@ -32,13 +33,14 @@ export const bandPictureOf = (view: StylePicturesView | null | undefined): strin
 }
 
 /**
- * owr-s4-14b (look C4 / SP-4; design prod.js:81 Product facts "Materials", :142 the sheet's "Material"): the product's material in words,
- * as the PDF names it (api product/sheet materialsOf) — its leathers, the main one first, joined " · "; else the BOM's main line's
- * material; null: none known (the facts say "Not chosen yet", or "Fabric" for a product that is not protective).
+ * owr-s4-14b (look C4 / SP-4; design prod.js:81 Product facts "Materials", :142 the sheet's "Material") → owr-s4-15b (look round 3 C4:
+ * "Not chosen yet" on the Overview and the sheet while the Tech pack cover named "Seed cowhide 1.2 mm"): the product's main material in
+ * words — the leathers read's `mainMaterial`, the server's ONE rule (factory-domain sheet/paper mainMaterialNamesOf: the leathers, else the
+ * main line's material, else the leather lines), joined " · "; null: none known (the facts say "Not chosen yet", or "Fabric").
  */
-export function materialWordsOf(leathers: Pick<LeathersView, 'leathers'> | null | undefined, mainLine: string | null | undefined): string | null {
-  const names = (leathers?.leathers ?? []).map((leather) => leather.name.trim()).filter((name) => name !== '')
-  return names.length > 0 ? names.join(' · ') : mainLine?.trim() || null
+export function materialWordsOf(leathers: Pick<LeathersView, 'mainMaterial'> | null | undefined): string | null {
+  const names = (leathers?.mainMaterial ?? []).map((name) => name.trim()).filter((name) => name !== '')
+  return names.length > 0 ? names.join(' · ') : null
 }
 
 /** "Made for ⟨customer⟩" / "Our range" — the band's and the facts' family words. */
@@ -152,9 +154,14 @@ export function pieceChipsOf(pieces: readonly { id: string; seq: number; name: s
   return [...pieces].sort((a, b) => a.seq - b.seq).map((piece) => ({ id: piece.id, name: piece.name, count: piece.quantity > 1 ? piece.quantity : null }))
 }
 
-/** The Sizes section's answer: "S to XXL. The base size is L.", "Made to measure.", or none chosen yet (a key and its params). */
+/**
+ * The Sizes section's answer: "S to XXL. The base size is L.", "Made to measure.", or none chosen yet (a key and its params). owr-s4-15b
+ * (look round 3 C4: "ONE to ONE. The base size is ONE." while the list said "One size"; design prod.js:243 PROD_SIZES.part = ['One size']):
+ * a one-size product says "One size." (factory-domain sheet/paper isOneSize, the list's and the PDF's rule).
+ */
 export function sizesAnswerOf(style: Pick<StyleView, 'sizes' | 'baseSize' | 'mtmAllowed'>): { key: string; params?: Record<string, string> } {
   if (style.sizes.length === 0) return style.mtmAllowed ? { key: 'sizes.answer.mtm' } : { key: 'sizes.answer.none' }
+  if (style.sizes.length === 1 && isOneSize(style.sizes[0]!)) return { key: 'sizes.answer.oneSize' }
   const range = { from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]! }
   if (!style.baseSize) return { key: style.mtmAllowed ? 'sizes.answer.rangeMtmNoBase' : 'sizes.answer.rangeNoBase', params: range }
   return { key: style.mtmAllowed ? 'sizes.answer.rangeMtm' : 'sizes.answer.range', params: { ...range, base: style.baseSize } }

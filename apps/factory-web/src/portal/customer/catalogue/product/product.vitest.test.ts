@@ -9,7 +9,7 @@ import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../../lib/testing/two-brands'
 import { styleDetail } from '../../neworder/design-data'
 import { fetchOrdersWith, fetchTechPacks, type PortalOrderRow, type PortalProductSizes, type PortalTechPackRow } from './api'
-import { agreedPricesHref, changeHrefOf, materialOf, measuresOf, newestPacksFirst, pictureOf, portalProductOf, productHref, productTabOf, readStateOf, sheetPicturesOf, sizesAnswerOf, techPackAnswerOf, techPackCardOf, techPackFileName, techPackReadOf } from './product-model'
+import { agreedPricesHref, changeHrefOf, keptOrders, materialOf, measuresOf, newestPacksFirst, orderCountOf, pictureOf, portalProductOf, productHref, productTabOf, readStateOf, sheetPicturesOf, sizesAnswerOf, techPackAnswerOf, techPackCardOf, techPackFileName, techPackReadOf } from './product-model'
 import { ProductPageView, type ProductPageModel } from './view/ProductPageView'
 
 /**
@@ -442,5 +442,27 @@ describe('owr-s4-18 — "Download the sheet" downloads the PDF at once', () => {
       expect(words['design.downloaded'], locale).toBe(office['notice.sheetDownloaded'])
       expect(words['design.downloadFailed'], locale).toBe(office['notice.sheetFailed'])
     }
+  })
+})
+
+// owr-s4-15b (look round 3 SP-5 / W67: the card said "in 4 orders", the page "5 orders of yours" — it counted the cancelled one; design
+// prod.js:36 `prodOrders` leaves a gone order out, :148 the card and :85 the page count the SAME list): ONE count.
+describe('owr-s4-15b — the card and the page say ONE count of the customer\'s orders', () => {
+  const cancelled: PortalOrderRow = { ...betaOrder, id: `${BRAND_BETA.ids.order}-x`, yourNumber: { seq: 9, words: { it: 'Il vostro ordine 9', en: 'Your order 9' } }, words: { it: 'Annullato', en: 'Cancelled' }, status: 'CANCELLED' }
+  it('a cancelled order is left out of the rows and the count; the count is the card\'s own (the catalogue\'s `orders`) when it is sent', () => {
+    expect(keptOrders([{ ...betaOrder, status: 'IN_PRODUCTION' }, cancelled]).map((row) => row.id)).toEqual([BRAND_BETA.ids.order])
+    expect(orderCountOf(4, [betaOrder])).toBe(4)
+    expect(orderCountOf(undefined, [betaOrder])).toBe(1)
+    const page = portalProductOf(styleDetail(), [betaOrder, cancelled], PREFIX, 'en')
+    expect(page.orders!.map((row) => row.number)).not.toContain('Your order 9')
+    expect(page.orderCount).toBe(styleDetail().style.orders ?? 1)
+    expect(portalProductOf(styleDetail(), null, PREFIX, 'en').orderCount).toBeNull()
+  })
+  it('the answer line and the card\'s count badge read THE count, never the rows\' length', () => {
+    const view = readFileSync(new URL('./view/ProductPageView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("page.orderCount ? t('overview.answer.orders', { count: page.orderCount }) : ''")
+    expect(view).toContain('count={page.orderCount || null}')
+    expect(view).not.toContain("t('overview.answer.orders', { count: page.orders.length })")
+    expect(readFileSync(new URL('./api.ts', import.meta.url), 'utf8')).toContain('status: z.string().optional()')
   })
 })

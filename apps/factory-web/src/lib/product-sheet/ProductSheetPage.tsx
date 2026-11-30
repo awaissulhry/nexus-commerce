@@ -17,8 +17,12 @@ export interface ProductSheetPageModel {
   /** "CODE · product sheet" (office) or "Product sheet" (customer). */
   subtitle: string
   facts: ReadonlyArray<{ label: string; value: string }>
-  pictures: ReadonlyArray<{ src: string; caption: string }>
-  /** Said when there is no picture yet. */
+  /**
+   * The pictures with their captions. owr-s4-15b (look SP-4; design prod.js:143 Front + Back, the PDF's empty tile "No picture"): a slot
+   * whose src is null is an empty tile that says `noPicture` under its caption — the office passes both slots always.
+   */
+  pictures: ReadonlyArray<{ src: string | null; caption: string }>
+  /** Said when there is no picture yet (the whole row, or an empty slot). */
   noPicture: string
   /** The foot ("This sheet never shows a price."). */
   note: string
@@ -39,12 +43,22 @@ export function ProductSheetPage({ page, heading }: { page: ProductSheetPageMode
               <ImageOff size={16} aria-hidden /> {page.noPicture}
             </p>
           ) : (
-            page.pictures.map((picture) => (
-              <figure key={picture.src} className="fw-pd-sheet-pic">
-                <img src={picture.src} alt={picture.caption} />
-                <figcaption>{picture.caption}</figcaption>
-              </figure>
-            ))
+            page.pictures.map((picture, index) =>
+              picture.src ? (
+                <figure key={`${index}:${picture.src}`} className="fw-pd-sheet-pic">
+                  <img src={picture.src} alt={picture.caption} />
+                  <figcaption>{picture.caption}</figcaption>
+                </figure>
+              ) : (
+                <figure key={`${index}:none`} className="fw-pd-sheet-pic">
+                  <span className="fw-pd-sheet-empty">
+                    <ImageOff size={20} aria-hidden />
+                    <span>{page.noPicture}</span>
+                  </span>
+                  <figcaption>{picture.caption}</figcaption>
+                </figure>
+              ),
+            )
           )}
         </div>
         <dl className="fw-pd-sheet-facts">

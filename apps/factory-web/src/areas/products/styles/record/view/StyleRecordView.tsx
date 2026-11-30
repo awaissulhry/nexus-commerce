@@ -240,8 +240,11 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, c
   // release check, which names each thing and refuses the release in words (design prodRelease: 'gaps'). Only a reason that is not
   // "things are open" (still checking, busy) holds it.
   const releaseHeldReason = held && held.key !== 'held.blockers' ? t(held.key, held.params) : model.busy ? t('held.busy') : null
+  // owr-s4-15b (look SP-3 phone; design prod.js:63-65 the band's acts on one line, v2.css:97 `.band .acts .btn.primary`): the two buttons
+  // sit in ONE wrapping row (product.css `.fw-pd-bandacts`) — on a 390 phone beside the sub-sidebar the main button takes the next line
+  // instead of being cut by the right edge.
   const primary = (
-    <>
+    <span className="fw-pd-bandacts">
       <Button onClick={() => actions?.onSheet?.()}>
         <Download size={14} aria-hidden /> {to('band.sheet')}
       </Button>
@@ -258,7 +261,7 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, c
           <Undo2 size={14} aria-hidden /> {to('band.takeBack')}
         </Button>
       ) : null}
-    </>
+    </span>
   )
 
   // owr-s4-6: the Owner, 2026-11-30 08:37 (OWNER-YES addendum) — "Keep the ⋯ menu": the design band keeps a small ⋯ with the old

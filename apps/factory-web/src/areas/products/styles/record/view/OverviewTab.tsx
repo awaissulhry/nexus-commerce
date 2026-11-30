@@ -16,11 +16,10 @@ import { countryName, countryOptions } from '../../../../parties/_shared/model'
 import { PpeFields, settlePpe, type PpeValue } from '../../forms'
 import { decimalText, draftOf, mayEditFacts, releasedOf, revisionChips, VARIANTS_ANCHOR } from '../../model'
 import { agreedText, revisionWords, thingsBeforeRelease } from '../../list/list-model'
-import { isProtective } from '@nexus/factory-domain/product/sheet/paper'
+import { isOneSize, isProtective, typeWordOf } from '@nexus/factory-domain/product/sheet/paper'
 import { useSay } from '../../release/words'
 import { gateItemKey } from '../overview/model'
-import { isMainLine } from '../../bom/materials-model'
-import { productSheetOf } from '../../sheet/sheet-model'
+import { productSheetOf, sheetPartWords } from '../../sheet/sheet-model'
 import { SheetPage } from '../../sheet/view/SheetPage'
 import { boldFirst, SizedChips } from './SizedChips'
 import { customsDraftOf, customsErrors, customsPatch, hsCodeText, refusedCustoms, type CustomsDraft, type CustomsField } from '../customs'
@@ -135,8 +134,8 @@ export function OverviewTab({ style, model, actions, depth }: { style: StyleView
 }
 
 /** owr-s4-14b (look C4 / SP-4; design prod.js:81, :142): the material as the PDF names it — the leathers, else the BOM's main line. */
-const materialOf = (model: StyleRecordViewModel): string | null =>
-  materialWordsOf(model.leathers?.status === 'ready' ? model.leathers.value : null, model.bom.status === 'ready' ? (model.bom.value.lines.find(isMainLine)?.item.name ?? null) : null)
+// owr-s4-15b (look C4): the main material by the server's ONE rule (the leathers read's `mainMaterial`) — the PDF, the gate and the Tech pack's.
+const materialOf = (model: StyleRecordViewModel): string | null => materialWordsOf(model.leathers?.status === 'ready' ? model.leathers.value : null)
 
 /** The answer line: the state, the revisions, the orders — one sentence before every section (design answerLine). */
 function ProductAnswer({ style, model }: { style: StyleView; model: StyleRecordViewModel }) {
@@ -169,7 +168,8 @@ function DesignSection({ style, model, actions }: { style: StyleView; model: Sty
   const sheet = productSheetOf({
     style,
     gallery: part?.status === 'ready' ? part.value : null,
-    material: materialOf(model),
+    materials: model.leathers?.status === 'ready' ? model.leathers.value.mainMaterial : null,
+    company: model.factoryName ?? null,
     locale,
   })
   const download = (
@@ -224,7 +224,9 @@ function FactsSection({ style, model, actions }: { style: StyleView; model: Styl
           items={[
             { label: tp('identity.code'), value: <span className="fw-st-mono">{style.code}</span> },
             { label: tp('identity.name'), value: style.name },
-            { label: t('sheet.type'), value: tp(`productType.${style.productType}`) },
+            // owr-s4-15b (look round 3 C4; design prod.js:81 `['Type', KIND_WORD[p.kind]]` — one word in every place): the product type's
+            // name, else the kind (factory-domain sheet/paper typeWordOf) — the list, the sheet, its PDF and the Tech pack cover say the same.
+            { label: t('sheet.type'), value: say(sheetPartWords(typeWordOf({ productType: style.productType, typeName: style.typeName ?? null }))) },
             { label: t('sheet.family'), value: say(madeForOf(style)) },
             { label: t('overview.facts.materials'), value: main ?? (reading ? '…' : <span className="fw-st-hint">{t(protective ? 'overview.facts.notChosen' : 'sheet.fabric')}</span>) },
             ...(ppe ? [{ label: t('sheet.protection'), value: style.ppeClass ? t('overview.facts.ceClass', { class: style.ppeClass }) : <span className="fw-st-hint">{t('overview.facts.noClass')}</span> }] : []),
@@ -243,8 +245,10 @@ function FactsSection({ style, model, actions }: { style: StyleView; model: Styl
  * the sizes and each size a round chip, pressed (the product is made in it).
  */
 function SizesShort({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
-  const { t } = useProductWords()
+  const { t, tp } = useProductWords()
   const answer = sizesAnswerOf(style)
+  // owr-s4-15b (look round 3 C4; design prod.js:77 "One size · base"): a one-size scale's code ("ONE") is said as the design's "One size".
+  const sizeWord = (size: string) => (isOneSize(size) ? tp('list.oneSize') : size)
   return (
     <Section id="pd-sizes" icon={<Ruler />} tone="blue" count={style.sizes.length || null} title={t('sizes.title')} answer={boldFirst(t(answer.key, answer.params))} info={<p>{t('sizes.info')}</p>}>
       <SizedChips style={style} model={model} actions={actions} />
@@ -256,7 +260,7 @@ function SizesShort({ style, model, actions }: { style: StyleView; model: StyleR
           <span className="fw-pd-sizes" role="list" aria-labelledby="fw-pd-marked">
             {style.sizes.map((size) => (
               <span key={size} role="listitem" className={size === style.baseSize ? 'fw-pd-size is-base' : 'fw-pd-size'}>
-                {size === style.baseSize ? t('sizes.baseMark', { size }) : size}
+                {size === style.baseSize ? t('sizes.baseMark', { size: sizeWord(size) }) : sizeWord(size)}
               </span>
             ))}
           </span>

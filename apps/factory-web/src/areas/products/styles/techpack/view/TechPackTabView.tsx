@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import { YellowLine } from '../../../../../lib/record-sections/YellowLine'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import type { HistoryModel } from '../../versions/history-model'
 import type { Department } from '../../../../../lib/department/model'
 import type { StyleView } from '../../api'
 import type { StyleTab } from '../../model'
@@ -59,6 +60,11 @@ export interface TechPackTabModel {
   departments?: readonly Department[]
   /** owr-s4-14c (TP-1 b): the factory that makes the product (`maker.ts factoryNameOf`, as Compliance's "Made by") — the CE label. */
   factoryName?: string | null
+  /**
+   * owr-s4-15b (look round 3 TP-5 a; design techpack.js:128 part 11 = prodHist, the history Versions › What changed reads): the product's
+   * history (GET /product/styles/:id/history, owr-s4-14b), read for the Factory reader — part 11 draws its lines (never a money line).
+   */
+  history?: HistoryModel['part'] | null
 }
 
 export interface TechPackTabActions {

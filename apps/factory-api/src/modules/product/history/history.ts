@@ -6,7 +6,7 @@ import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCT_CHANGES_VIEW } from '@nexus/factory-domain/product/changes/permissions'
 import type { CostHistoryLineView, ProductHistoryView } from '@nexus/factory-domain/product/history/contracts'
-import { askLinesOf, costLinesOf, isCostRow, newestFirst, oneRowPerChange, productLinesOf, type HistoryRow } from '@nexus/factory-domain/product/history/rules'
+import { askLinesOf, costLinesOf, isCostRow, newestFirst, oneRowPerChange, productLinesOf, releaseLinesOf, type HistoryRow } from '@nexus/factory-domain/product/history/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { requestWall } from '../changes/store'
@@ -28,6 +28,9 @@ import { historyOf, namesOf } from '../techpack/documents'
  *            amounts. The answer's money.cost field: the grain filter drops it for everyone else too.
  *   people   the office people who made or released each revision (the revision rows' names, never "A colleague" where the
  *            office reads names: the same office names the history's lines carry).
+ *   releases owr-s4-15b (look round 3 TP-5 a): every released revision is a line "Revision n released" — from its own row when no
+ *            audit row of the release names it (factory-domain product/history/rules releaseLinesOf), so the Tech pack's part 11 and
+ *            this card say the same.
  *
  * Who may read: product.styles.view over the style's company and brand — readStyle (another brand's product is not found, in the
  * words of an unknown one). The Tech pack's read asks product.bom.view; the product history is the Versions tab's, which sales
@@ -66,7 +69,8 @@ export async function productHistory(caller: CommandCaller, styleId: string): Pr
   const readsAsks = can(actor, PRODUCT_CHANGES_VIEW, scope)
   const readsCosts = heldGrains(actor).has('cost') && can(actor, COSTING_VIEW, scope)
   return caller.withClient(async (db) => {
-    const revisions = await db.styleRevision.findMany({ where: { styleId }, select: { id: true, revision: true, createdById: true, releasedById: true } })
+    const revisions = await db.styleRevision.findMany({ where: { styleId }, select: { id: true, revision: true, createdById: true, releasedById: true, releasedAt: true } })
+    const people = await namesOf(db, revisions.flatMap((row) => [row.createdById, row.releasedById]))
     const revisionNo = new Map(revisions.map((row) => [row.id, row.revision]))
     // The Tech pack's history read without "since".
     const rows = oneRowPerChange(await historyOf(db, styleId, revisions.map((row) => row.id), null))
@@ -80,7 +84,10 @@ export async function productHistory(caller: CommandCaller, styleId: string): Pr
     const titleOf = new Map(requests.map((row) => [row.id, row.title]))
     const askRows = await auditRowsOf(db, [{ recordType: 'ChangeRequest', ids: requests.map((row) => row.id) }])
 
-    const lines = newestFirst([...rows.flatMap((row) => productLinesOf(row, (id) => revisionNo.get(id) ?? null)), ...askRows.flatMap((row) => askLinesOf(row, (id) => titleOf.get(id) ?? null))])
+    const said = [...rows.flatMap((row) => productLinesOf(row, (id) => revisionNo.get(id) ?? null)), ...askRows.flatMap((row) => askLinesOf(row, (id) => titleOf.get(id) ?? null))]
+    // owr-s4-15b (TP-5 a): a revision released with no audit row of its release still is a change — from its own row.
+    const released = revisions.flatMap((row) => (row.releasedAt ? [{ revision: row.revision, releasedAt: toUtcIso(row.releasedAt), releasedById: row.releasedById, by: row.releasedById ? (people.get(row.releasedById) ?? null) : null }] : []))
+    const lines = newestFirst([...said, ...releaseLinesOf(released, said)])
 
     let costLines: CostHistoryLineView[] | null = null
     if (readsCosts) {
@@ -100,7 +107,6 @@ export async function productHistory(caller: CommandCaller, styleId: string): Pr
       costLines = newestFirst([...rows.filter(isCostRow), ...oneRowPerChange(costRows)].flatMap((row) => costLinesOf(row, (id) => sheetNo.get(id) ?? null).map((line) => ({ ...line, currency: currencyOf(row) }))))
     }
 
-    const people = await namesOf(db, revisions.flatMap((row) => [row.createdById, row.releasedById]))
     return {
       lines,
       ...(costLines === null ? {} : { costLines: asMoney('cost', costLines) }),

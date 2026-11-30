@@ -24,6 +24,7 @@ import type { CommandTx } from '../../../core/command'
 import { gateRequestFor } from '../../compliance/certificates/gate'
 import { readColourways, type BomStyleRow, type RevisionRow } from '../bom/store'
 import { checkViewOf, loadStructure } from '../bom-structure/check'
+import { mainMaterialOf } from '../leathers/leathers'
 import { MINUTES_OPERATION_COLUMNS, readVersionsOf, smvOnDay, storedMinutesOf } from '../minutes/store'
 
 /**
@@ -41,6 +42,8 @@ import { MINUTES_OPERATION_COLUMNS, readVersionsOf, smvOnDay, storedMinutesOf } 
  *   CHANGE_ORDERS            the style's live change orders (B-W2b-226) and change-order rules' releaseRefusal
  *   SCOPE                    StyleRevision.releasedColourwayIds / releasedSizes (B-W2b-212), or the scope asked
  *   DRIFT                    the counts on the revision that becomes obsolete, only those the reader may see
+ *   the leather check        owr-s4-15b: the product's kind and its main material by name (leathers/leathers mainMaterialOf, the ONE
+ *                            rule the leathers read, the sheet and the Tech pack read too)
  */
 
 export type Reader = FactoryClient | CommandTx
@@ -94,7 +97,7 @@ export async function loadGate(db: Reader, style: BomStyleRow, revision: Revisio
   const planned = orderedScope(held.scope, scopeStyle)
   const asked = orderedScope(options.asked ?? planned, scopeStyle)
   const problems = problemsOf(revision, planned, asked, scopeStyle)
-  const details = await db.style.findUniqueOrThrow({ where: { id: style.id }, select: { ppeCategory: true, productTypeProfileId: true } })
+  const details = await db.style.findUniqueOrThrow({ where: { id: style.id }, select: { ppeCategory: true, productTypeProfileId: true, productType: true } })
 
   const certificate = await certificateOf(db, style, details.ppeCategory as PpeCategory, colourways, asked, options.today)
   const scope = { asked, problems, words: scopeWords(asked, scopeStyle), waiting: waitingWords(asked, scopeStyle), style: scopeStyle }
@@ -117,6 +120,8 @@ export async function loadGate(db: Reader, style: BomStyleRow, revision: Revisio
       attributes: { typeCode: null, required: 0, missing: [] },
       changeOrders: { proposing: null, others: [] },
       drift: null,
+      // A frozen revision is not checked again (owr-s4-15b): no names are read.
+      mainMaterial: { productType: details.productType, ppeCategory: details.ppeCategory as PpeCategory, names: [] },
     }
     return { facts: frozen, ...loadedBase }
   }
@@ -148,6 +153,8 @@ export async function loadGate(db: Reader, style: BomStyleRow, revision: Revisio
     attributes: await attributesOf(db, style.id, details.productTypeProfileId),
     changeOrders: await changeOrdersOf(db, style.id, revision.id, options.today),
     drift: await driftOf(db, style, revision, options.actor),
+    // owr-s4-15b (look SP-7 / W80): the leather check reads the ONE main-material rule of this draft.
+    mainMaterial: { productType: details.productType, ppeCategory: details.ppeCategory as PpeCategory, names: await mainMaterialOf(db, style.id, revision.id) },
   }
   return { facts, ...loadedBase }
 }
