@@ -17,6 +17,7 @@ import { useDsLabels } from '../../../i18n/ds-labels'
 import { INTL_LOCALE, type Locale } from '../../../i18n/locales'
 import { useLocale, useT } from '../../../i18n/provider'
 import './ds-product-lab.css'
+import { formatMoney } from '../../../i18n/format'
 
 /**
  * The product parts lab (`/design/ds-product-parts`, B-W2b-207): VersionCompare (a BOM's Rev 3 against Rev 4, "Use as
@@ -93,8 +94,7 @@ function useNumbers() {
   return useMemo(() => {
     const intl = INTL_LOCALE[locale]
     const decimal = new Intl.NumberFormat(intl, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    const money = new Intl.NumberFormat(intl, { style: 'currency', currency: 'EUR' })
-    return { intl, area: (n: number) => `${decimal.format(n)} m²`, pieces: (n: number) => `${n} pz`, money: (n: number) => money.format(n) }
+    return { intl, area: (n: number) => `${decimal.format(n)} m²`, pieces: (n: number) => `${n} pz`, money: (n: number) => formatMoney(n, 'EUR', locale) }
   }, [locale])
 }
 

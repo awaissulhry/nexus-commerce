@@ -86,8 +86,11 @@ describe('A1 — Chat in the top bar, with its word and a red count (S1\'s slots
     expect(view).toContain('<OfficeChatPanelHost prefix={prefix}>')
     expect(view.indexOf('<OfficeChatPanel />')).toBeGreaterThan(view.indexOf('<main id="main-content"'))
     expect(view.indexOf('<OfficeChatPanel />')).toBeLessThan(view.indexOf('<BottomBar'))
-    const stub = readFileSync(new URL('./chat/OfficeChatPanel.tsx', import.meta.url), 'utf8')
-    expect(stub).toContain('Owner: S1 owr-s1-4 replaces THIS FILE ONLY')
+    // owr-s1-4 (moved pin): the slot now mounts S1's panel (areas/_shared/chat-panel); without a session it still provides nothing.
+    const slot = readFileSync(new URL('./chat/OfficeChatPanel.tsx', import.meta.url), 'utf8')
+    expect(slot).toContain("export { OfficeChatPanel, OfficeChatPanelHost } from '../../../areas/_shared/chat-panel/OfficeChatPanel'")
+    const panel = readFileSync(new URL('../../areas/_shared/chat-panel/OfficeChatPanel.tsx', import.meta.url), 'utf8')
+    expect(panel).toContain('if (!session) return <>{children}</>')
   })
 })
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
-import { DEFAULT_TIME_ZONE, formatDate, formatDateTime, formatNumber, formatTime } from '../../../lib/i18n/format'
+import { DEFAULT_TIME_ZONE, formatDate, formatDateTime, formatLegalMoney, formatTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { NS } from './model'
@@ -22,7 +22,8 @@ export interface DocumentWords {
 
 /** A calendar day is written at noon UTC so no zone moves it to the day before; an instant in the site's zone. */
 export const dayWriter = (locale: Locale) => (iso: string) => (iso.length <= 10 ? formatDate(`${iso.slice(0, 10)}T12:00:00Z`, { locale, timeZone: 'UTC' }) : formatDate(iso, { locale }))
-export const moneyWriter = (locale: Locale) => (minor: number, currency: string) => formatNumber(minor / 100, locale, { style: 'currency', currency })
+/** owr-b-10: the portal's documents are invoices, credit notes and DDTs — legal amounts keep their cents (formatLegalMoney). */
+export const moneyWriter = (locale: Locale) => (minor: number, currency: string) => formatLegalMoney(minor / 100, currency, locale)
 
 export function documentWordsOf(t: DocumentWords['t'], locale: Locale): DocumentWords {
   return {

@@ -2,6 +2,7 @@ import type { OrderRow, RequestRow, StyleDriftView, VersionsCompareView } from '
 import { raisedByPhrase, recordHref, rowOfOrder, rowOfRequest, statusOf, type ChangeRow, type Phrase, type Tone } from '../../changes/model'
 import type { ReleasedScopeView } from '../release/api'
 import type { StyleVersionsView, VersionRow } from './api'
+import { formatMoney } from '../../../../lib/i18n/format'
 
 /**
  * Style › Versions & changes (design products.styles rec:Style tab style.versions; PRD-166, PRD-168, PRD-194), pure: who
@@ -137,10 +138,9 @@ export function costLines(section: NonNullable<VersionsCompareView['cost']>, mon
 
 /** A decimal string as money (the API rounds once; two decimals for the eye). */
 export function moneyOf(currency: string, locale: 'it' | 'en'): (value: string) => string {
-  const format = new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return (value) => {
     const number = Number(value)
-    return Number.isFinite(number) ? format.format(number) : value
+    return Number.isFinite(number) ? formatMoney(number, currency, locale) : value
   }
 }
 

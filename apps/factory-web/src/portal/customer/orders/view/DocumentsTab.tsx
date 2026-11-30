@@ -1,6 +1,6 @@
 'use client'
 
-import { Download, FileText, Hourglass, ImageIcon, Plus } from 'lucide-react'
+import { Download, FileText, Hourglass, ImageIcon, Paperclip, Plus } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Input, Pill, SegmentedControl, Select } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
@@ -146,7 +146,7 @@ function AddFileWindow({ window, order, lines, actions }: { window: AddWindow; o
   const page = usePageWords()
   const lineName = (line: OrderRecord['lines'][number]) => [page('ship.where.line', { seq: line.seq }), line.style?.name ?? line.description ?? '', line.colourway?.name ?? ''].filter(Boolean).join(' · ')
   return (
-    <WindowShell open onClose={() => actions?.onWindowClose?.()} title={page('filesTab.add.title')} subtitle={order || undefined} act={{ words: page('filesTab.add.act'), onAct: () => actions?.onWindowSend?.(), busy: window.busy, held: null }} size="md">
+    <WindowShell open onClose={() => actions?.onWindowClose?.()} icon={Paperclip} tone="blue" title={page('filesTab.add.title')} subtitle={order || undefined} act={{ words: page('filesTab.add.act'), onAct: () => actions?.onWindowSend?.(), busy: window.busy, held: null }} size="md">
       {window.failed ? <Banner tone="danger" title={page('filesTab.add.failed')} /> : null}
       <Field label={page('filesTab.add.file')} error={window.problem === 'needFile' ? page('filesTab.add.needFile') : undefined}>
         <Input type="file" onChange={(event) => actions?.onAddPick?.(event.target.files?.[0] ?? null)} />

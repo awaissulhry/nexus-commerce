@@ -33,7 +33,7 @@ export default defineStage({
       const customer = await flow.visitor('customer', link.url)
       const { page } = customer
       await expect(page.getByText('The offer').first()).toBeVisible({ timeout: 60_000 })
-      await expect(page.getByText(/€1,600\.00/).first()).toBeVisible()
+      await expect(page.getByText(/€ 1,600(?![\d,]|\.\d)/).first()).toBeVisible() // owr-b-10: the design's eur() — no cents on a whole amount
       await expect(page.getByText(/margin|cost/i)).toHaveCount(0)
       await flow.shot(page, 'customer-offer')
       await page.getByRole('checkbox', { name: /^I have read and accept the terms and conditions/ }).check()

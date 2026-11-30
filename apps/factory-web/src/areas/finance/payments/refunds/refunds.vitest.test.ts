@@ -78,7 +78,7 @@ describe('the Refund dialog: capped at what is refundable; made now or to make b
   it('the body: the credit note or the payment, the amount only when typed, paid or due', () => {
     expect(refundAskOf(note, { ...emptyRefund(TODAY), reference: ' TRN-1 ' })).toEqual({ creditNoteId: note.kind === 'creditNote' ? note.creditNoteId : '', paid: { paidOn: TODAY, externalRef: 'TRN-1' } })
     expect(refundAskOf({ kind: 'payment', paymentId: 'p1', label: 'CRO', partyName: 'X', currency: 'EUR', cap: 5000 }, { ...emptyRefund(TODAY), when: 'later', amount: '20,00', dueDate: '2026-11-03', note: ' asked by phone ' })).toEqual({ paymentId: 'p1', amount: 2000, internalNote: 'asked by phone', dueDate: '2026-11-03' })
-    expect(refundGoWords(note, emptyRefund(TODAY), 'en')).toEqual({ key: 'refund.go', params: { amount: '€61.00' } })
+    expect(refundGoWords(note, emptyRefund(TODAY), 'en')).toEqual({ key: 'refund.go', params: { amount: '€ 61.00' } })
     expect(refundGoWords(null, { ...emptyRefund(TODAY), when: 'later' }, 'en').key).toBe('refund.goLaterPlain')
   })
   it('a refund’s moves: due → made or cancelled (payments.refund); made → voided (payments.void)', () => {
