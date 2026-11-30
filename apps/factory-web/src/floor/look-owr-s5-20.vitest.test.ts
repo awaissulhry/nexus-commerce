@@ -8,6 +8,7 @@ import { dayOf } from '../lib/record-thread/parts/time'
 import { BASKET_ID, chatRow, NOW } from './chat/fixtures'
 import { chatTitleOf, listRowsOf, NO_FIND, type ChatWords } from './chat/model'
 import { chatsNamed, listHitsOf } from './chat/search'
+import { Composer, type ComposerModel } from './chat/view/Composer'
 import { FindBar } from './chat/view/FindBar'
 import { ChatFace } from './chat/view/parts'
 
@@ -92,7 +93,30 @@ describe('step 3 — the chat list: the search box a filled grey pill; on the ph
     expect(css).toMatch(/\.fw-fchat \.nds-field\.fw-fchat-q \.ad\.suf \{\n {2}padding: 0;\n {2}border-inline-start: 0;\n {2}background: transparent;/)
   })
 
-  it('a phone-wide frame: the chat page\'s card fills the screen less the head, the page padding and the bottom bar', () => {
-    expect(css).toContain('@container nds-floor-frame (max-width: 759.98px) {\n  .fw-floor-phone .fw-cp.is-floor.fw-fchat {\n    block-size: calc(100dvh - 60px - 2 * var(--nds-density-gap) - 73px - env(safe-area-inset-bottom, 0px));')
+  it('a phone-wide frame: the chat page\'s card fills the screen less the head, the page padding (8 + 8, step 4) and the bottom bar', () => {
+    expect(css).toContain('  .fw-floor-phone .fw-cp.is-floor.fw-fchat {\n    block-size: calc(100dvh - 60px - 16px - 73px - env(safe-area-inset-bottom, 0px));\n    min-block-size: 440px;')
+  })
+})
+
+describe('step 4 — the composer: "Write a message" on ONE line at 390; the @ drawn pressed while its choice is open (S5-3 (3), S5-5 (1))', () => {
+  const css = src('./chat/chat.css')
+  const model = (extra: Partial<ComposerModel> = {}): ComposerModel => ({ text: '', mention: null, roles: false, online: true, busy: false, said: null, ...extra })
+  const drawComposer = (extra: Partial<ComposerModel>) => draw(createElement(Composer, { model: model(extra), t: chatWords().t, onAction: () => undefined }), ['floor-chat', 'record-thread-composer', 'chat-panel'])
+
+  it('the @ says it is pressed while the choice is open (and while one is picked); plain otherwise', () => {
+    expect(drawComposer({ roles: true })).toMatch(/fw-fchat-atb"[^>]*aria-pressed="true"/)
+    expect(drawComposer({ mention: 'DESIGNER' })).toMatch(/fw-fchat-atb"[^>]*aria-pressed="true"/)
+    expect(drawComposer({})).toMatch(/fw-fchat-atb"[^>]*aria-pressed="false"/)
+  })
+
+  it('the pressed look is the DS\'s pressed look with the prototype\'s ring, one class above S1\'s plain round button', () => {
+    expect(css).toContain(".fw-fchat .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn.fw-fchat-atb[aria-pressed='true'] {\n  border-color: var(--nds-fchip-on-border);\n  background: var(--nds-fchip-on-bg);\n  color: var(--nds-fchip-on-fg);\n  box-shadow: 0 0 0 3px var(--nds-primary-soft);")
+    expect(css).not.toContain(".fw-fchat .fw-fchat-atb[aria-pressed='true'] {")
+  })
+
+  it('"Write a message" never wraps (one line, cut with …); the phone\'s chat page keeps 8 px round it so the box is not narrowed', () => {
+    expect(css).toContain('.fw-fchat .fw-fchat-in::placeholder {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;')
+    expect(css).toContain('  .fw-floor-phone > .nds-floor-frame-main:has(.fw-fchat) {\n    padding: 8px;')
+    expect(drawComposer({})).toContain('placeholder="Write a message"')
   })
 })

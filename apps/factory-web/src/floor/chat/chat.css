@@ -77,11 +77,17 @@
 }
 
 /* owr-s5-20 step 3 (look S5-2 (4); P v2.css `.chatpage` on the phone: the page down to the bottom bar): a phone-wide frame — the head
-   (60), the page's own padding above and below, the bottom bar (60 + 2 × 6 and its line, the phone's safe area) — and the list's card
-   fills the rest, never stopping after its last row */
+   (60), the page's own padding above and below (8, step 4), the bottom bar (60 + 2 × 6 and its line, the phone's safe area) — and the
+   list's card fills the rest, never stopping after its last row.
+   owr-s5-20 step 4 (look S5-3 (3); P v2.css:652 `@container dev (max-width:719px) { .fl-body.chatbody { padding: 8px } }`): on a phone
+   the chat page keeps 8 px round it, as the prototype, so the composer's box is not narrowed */
 @container nds-floor-frame (max-width: 759.98px) {
+  .fw-floor-phone > .nds-floor-frame-main:has(.fw-fchat) {
+    padding: 8px;
+  }
+
   .fw-floor-phone .fw-cp.is-floor.fw-fchat {
-    block-size: calc(100dvh - 60px - 2 * var(--nds-density-gap) - 73px - env(safe-area-inset-bottom, 0px));
+    block-size: calc(100dvh - 60px - 16px - 73px - env(safe-area-inset-bottom, 0px));
     min-block-size: 440px;
   }
 }
@@ -473,9 +479,14 @@
   font-size: 17px;
 }
 
-.fw-fchat .fw-fchat-atb[aria-pressed='true'] {
-  background: var(--nds-primary-soft);
-  color: var(--nds-text-strong);
+/* owr-s5-20 step 4 (look S5-5 (1); P v2.css:802-803 `.rbtn[aria-pressed="true"]`: the pressed ground, line and colour, a 3 px ring): the
+   @ is drawn PRESSED while its choice is open or one is picked — the DS's pressed look (FilterChip's on: --nds-fchip-on-*) and the
+   prototype's ring. One class above S1's round-button rule (`.fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn`), which drew it plain. */
+.fw-fchat .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn.fw-fchat-atb[aria-pressed='true'] {
+  border-color: var(--nds-fchip-on-border);
+  background: var(--nds-fchip-on-bg);
+  color: var(--nds-fchip-on-fg);
+  box-shadow: 0 0 0 3px var(--nds-primary-soft);
 }
 
 .fw-fchat .fw-rt-cx-box {
@@ -488,6 +499,14 @@
   min-block-size: 52px;
   font-size: 18px;
   padding-inline: 18px 8px;
+}
+
+/* owr-s5-20 step 4 (look S5-3 (3); P chat.js chatComposer `<input class="cd-in">`: ONE line): "Write a message" stays on one line in the
+   box (S1's box is a textarea, whose words wrap), cut with "…" where the box is short — never two lines at 390 */
+.fw-fchat .fw-fchat-in::placeholder {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fw-fchat-at {
