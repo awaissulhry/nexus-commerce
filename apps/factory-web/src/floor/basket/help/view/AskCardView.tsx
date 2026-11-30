@@ -46,7 +46,8 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
   const { ask, answer } = model
   const stateKey = ask ? askStateKey(ask) : null
   const answered = stateKey === 'ask.state.answered'
-  const to = ask && isAskCode(ask.typeCode) ? askTo(ask.typeCode) : null
+  // owr-s5-15 (W-19 (2)): who answers is the person the worker picked (the call's `to`), else by the code.
+  const to = ask && isAskCode(ask.typeCode) ? askTo(ask.typeCode, ask.to) : null
   const theirs = Boolean(ask) && model.answers && to === 'TEAM_LEADER' && !answered
   // owr-s5-15 (P/fsteps.js:138): the locked basket's ask has Answered only — no On my way / I take it (the answer gives the basket).
   const buttons = theirs && ask ? leaderButtons(ask).filter((step) => step !== 'ON_THE_WAY' || askTakesIt(ask.typeCode)) : []

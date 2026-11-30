@@ -151,6 +151,16 @@ describe('the team leader\'s ask card (P/fsteps.js:138)', () => {
     expect(html).not.toContain('On my way')
   })
 
+  it('owr-s5-15 (W-19 (2)): an ask sent to the Team leader names the Team leader and has the leader\'s buttons, whatever its code', () => {
+    const sent = draw(createElement(AskCardView, { model: { ...card('ASK_LOGO'), ask: flag({ callId: 'call-logo', typeCode: 'ASK_LOGO', state: 'SENT', to: 'TEAM_LEADER' }) }, onAnswer: () => undefined }), ['floor-help2'])
+    expect(sent).toContain('Team leader')
+    expect(sent).toContain('On my way')
+    // The same need with nobody picked (an older call) goes by its code: the designer's, so no leader buttons.
+    const byCode = draw(createElement(AskCardView, { model: card('ASK_LOGO'), onAnswer: () => undefined }), ['floor-help2'])
+    expect(byCode).toContain('Designer')
+    expect(byCode).not.toContain('On my way')
+  })
+
   it('every other team leader\'s ask keeps On my way · Answered', () => {
     const html = draw(createElement(AskCardView, { model: card('ASK_OTHER'), onAnswer: () => undefined }), ['floor-help2'])
     expect(html).toContain('On my way')

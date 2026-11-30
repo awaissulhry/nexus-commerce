@@ -105,7 +105,8 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
 
   const raise = async (code: string, typeId: string, voice?: { readonly blob: Blob; readonly seconds?: number; readonly photo?: boolean }) => {
     setStep({ kind: 'sending' })
-    const result = await raiseCall(api, queue, online, raisePayload(typeId, read))
+    // owr-s5-15 (W-19 (2)): an ask goes to the one picked in the window (kept on the call); a problem names nobody.
+    const result = await raiseCall(api, queue, online, raisePayload(typeId, read, group === 'ASK' ? whom : undefined))
     const outcome = raiseOutcome(result)
     switch (outcome.kind) {
       case 'told': {

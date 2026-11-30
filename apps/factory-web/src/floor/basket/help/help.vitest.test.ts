@@ -8,6 +8,7 @@ import { askTypes, BASKET_ID, flag, helpRead, problemTypes } from './fixtures'
 import {
   ASK_CODES,
   askStateKey,
+  askTilesFor,
   askTakesIt,
   askTo,
   CARD_TONE,
@@ -175,6 +176,34 @@ describe('owr-s5-15 — the locked basket\'s one-tap ask is never a tile of the 
   it('names the need in the floor\'s words: "Let me work on this basket" (P/core.js:388), the Italian basket a "cesto"', () => {
     expect(word(en, 'ask.code.ASK_ACCESS')).toBe('Let me work on this basket')
     expect(word(it_, 'ask.code.ASK_ACCESS')).toMatch(/cesto/)
+  })
+})
+
+describe('owr-s5-15 (lead 14\'s yes, W-19 (2)) — the Ask window shows the five under BOTH people; the ask goes to the one picked', () => {
+  const five = ['ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER'].map((code) => ({ code, typeId: `type-${code.toLowerCase()}` }))
+
+  it('under the Designer and under the Team leader: all five needs, each going to the one picked', () => {
+    for (const whom of ['DESIGNER', 'TEAM_LEADER'] as const) {
+      const tiles = askTilesFor(five, whom)
+      expect(tiles.map((tile) => tile.code), whom).toEqual(['ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER'])
+      expect(tiles.every((tile) => tile.to === whom), whom).toBe(true)
+    }
+    // A problem tile is never an ask tile.
+    expect(askTilesFor([...five, { code: 'DAMAGED', typeId: 'type-damaged' }], 'DESIGNER')).toHaveLength(5)
+  })
+
+  it('the send names the one picked (kept on the call); a problem names nobody', () => {
+    expect(raisePayload('type-ask_logo', helpRead(), 'TEAM_LEADER')).toEqual({ typeId: 'type-ask_logo', bundleId: BASKET_ID, workOrderId: '00000000-0000-4000-8000-00000000a001', askTo: 'TEAM_LEADER' })
+    expect(raisePayload('type-ask_other', helpRead(), 'DESIGNER')).toMatchObject({ askTo: 'DESIGNER' })
+    expect(raisePayload('type-material', helpRead())).not.toHaveProperty('askTo')
+  })
+
+  it('who answers: the one picked (the call\'s `to`), else by the code (an older call); the locked basket\'s ask: the team leader', () => {
+    expect(askTo('ASK_LOGO', 'TEAM_LEADER')).toBe('TEAM_LEADER')
+    expect(askTo('ASK_OTHER', 'DESIGNER')).toBe('DESIGNER')
+    expect(askTo('ASK_LOGO', null)).toBe('DESIGNER')
+    expect(askTo('ASK_OTHER')).toBe('TEAM_LEADER')
+    expect(askTo('ASK_ACCESS', 'DESIGNER')).toBe('TEAM_LEADER')
   })
 })
 

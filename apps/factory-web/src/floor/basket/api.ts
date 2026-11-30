@@ -71,7 +71,8 @@ export const WORK_STATES = ['WAITING', 'WORKING', 'PAUSED'] as const
 export type WorkState = (typeof WORK_STATES)[number]
 
 /** A help call on the basket (a problem or an ask), as the floor reads it. */
-const callFlagSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), spot: z.number().int().nullable().optional() })
+// owr-s5-15 (W-19 (2)): `to` — who answers an ask: the person the worker picked in the Ask window, else by its code (absent: by the code).
+const callFlagSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), spot: z.number().int().nullable().optional(), to: z.enum(['DESIGNER', 'TEAM_LEADER']).nullable().optional() })
 export type CallFlag = z.infer<typeof callFlagSchema>
 
 const qualityStepSchema = z.object({

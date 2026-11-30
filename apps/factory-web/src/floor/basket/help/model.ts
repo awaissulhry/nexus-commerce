@@ -50,9 +50,15 @@ export type AskTo = 'DESIGNER' | 'TEAM_LEADER'
  *  the DS set), the team leader purple; the Ask window's whom tiles carry it as their tone class (its solid step: lib/dept-solid). */
 export const ASK_TO_TONE: Readonly<Record<AskTo, 'violet' | 'purple'>> = { DESIGNER: 'violet', TEAM_LEADER: 'purple' }
 
-/** Who answers an ask, fixed by its code (settle 5): logo, patch and an unclear design → the designer; the rest → the team leader
- *  (owr-s5-15: the locked basket's one-tap ask too). */
-export function askTo(code: AskCode): AskTo {
+/**
+ * Who answers an ask. owr-s5-15 (lead 14's yes, W-19 (2); P help window: the five needs under BOTH Designer and Team leader): the person
+ * the worker PICKED (`chosen`, the call's `to` / the window's whom) wins; none → by its code (settle 5): logo, patch and an unclear
+ * design → the designer; the rest → the team leader. The locked basket's one-tap ask: always the team leader (factory-domain signals
+ * askTo says the same).
+ */
+export function askTo(code: AskCode, chosen?: AskTo | null): AskTo {
+  if (code === ACCESS_ASK) return 'TEAM_LEADER'
+  if (chosen) return chosen
   switch (code) {
     case 'ASK_LOGO':
     case 'ASK_PATCH':
@@ -60,7 +66,6 @@ export function askTo(code: AskCode): AskTo {
       return 'DESIGNER'
     case 'ASK_TO_PATCH':
     case 'ASK_OTHER':
-    case 'ASK_ACCESS':
       return 'TEAM_LEADER'
   }
 }
@@ -68,6 +73,14 @@ export function askTo(code: AskCode): AskTo {
 export interface HelpTile<C extends string> {
   readonly code: C
   readonly typeId: string
+}
+
+/**
+ * owr-s5-15 (lead 14's yes, W-19 (2); P help window): the Ask window's tiles under the person picked — ALL its needs (never only the
+ * ones that person answers by the code), each going to that person (the send names them: HelpWindow.tsx raisePayload).
+ */
+export function askTilesFor<C extends string>(tiles: readonly HelpTile<C>[], whom: AskTo): (HelpTile<C> & { readonly to: AskTo })[] {
+  return tiles.filter((tile) => isAskCode(tile.code)).map((tile) => ({ ...tile, to: whom }))
 }
 
 /** The tiles of one group: the site's active types of these codes, in the codes' order (never a code the site lacks). */
