@@ -1,0 +1,305 @@
+{
+  "page": {
+    "title": {
+      "office": "Prezzi per cliente",
+      "portal": "Prezzi"
+    },
+    "reading": "Lettura dei prezzi…",
+    "failed": "Non è stato possibile leggere i prezzi.",
+    "retry": {
+      "office": "Riprova",
+      "portal": "Riprovate"
+    }
+  },
+  "note": {
+    "title": "Aprono questa pagina solo le persone che possono vedere i prezzi.",
+    "body": {
+      "office": "Un prezzo si compila da solo dai prezzi concordati per l'anno. Puoi scrivere un altro prezzo per una riga; il foglio lo segna “a mano”.",
+      "portal": "Un prezzo della fabbrica viene dai prezzi che avete concordato per l'anno. Scrivete i vostri prezzi; i prezzi della fabbrica sono in sola lettura."
+    },
+    "agreed": "Prezzi concordati {year}"
+  },
+  "kpi": {
+    "notEqual_one": "Riga non uguale",
+    "notEqual_other": "Righe non uguali",
+    "notPriced_one": "Riga ancora senza prezzo",
+    "notPriced_other": "Righe ancora senza prezzo",
+    "equal_one": "Riga uguale",
+    "equal_other": "Righe uguali",
+    "own": {
+      "office": "Il totale del cliente",
+      "portal": "Il vostro totale — vostre note"
+    },
+    "official": "Totale ufficiale — lo cambia solo la fabbrica"
+  },
+  "tabs": {
+    "label": "Quali righe",
+    "all": "Tutte",
+    "neq": "Non uguali",
+    "open": "Ancora senza prezzo",
+    "eq": "Uguali"
+  },
+  "toolbar": {
+    "orders_one": "{count} ordine",
+    "orders_other": "{count} ordini",
+    "lines_one": "{count} riga di pezzi",
+    "lines_other": "{count} righe di pezzi",
+    "find": "Cerca un ordine…",
+    "customise": "Personalizza",
+    "export": "Esporta",
+    "nothing": "Niente da esportare.",
+    "save": {
+      "idle": "Salvataggio automatico attivo",
+      "saving": "Salvataggio…",
+      "saved": "Salvato"
+    }
+  },
+  "bulk": {
+    "selected": "{count} selezionati",
+    "take": "Prendete il prezzo della fabbrica",
+    "takeCount": "Prendete il prezzo della fabbrica · {count}",
+    "clear": "Deseleziona"
+  },
+  "strip": {
+    "identity": {
+      "office": "Ordini",
+      "portal": "I vostri ordini"
+    },
+    "order": {
+      "office": "Ordine",
+      "portal": "Ordine"
+    },
+    "production": {
+      "office": "Produzione",
+      "portal": "Produzione"
+    },
+    "yours": {
+      "office": "I prezzi del cliente",
+      "portal": "I vostri prezzi — li calcolate voi"
+    },
+    "eq": {
+      "office": "=",
+      "portal": "="
+    },
+    "ours": {
+      "office": "I nostri prezzi",
+      "portal": "Prezzi della fabbrica"
+    }
+  },
+  "head": {
+    "identity": "Ordine"
+  },
+  "col": {
+    "what": {
+      "office": "Oggetto · prodotto",
+      "portal": "Oggetto · prodotto"
+    },
+    "customer": {
+      "office": "Cliente",
+      "portal": "Cliente"
+    },
+    "pieces": {
+      "office": "Pezzi",
+      "portal": "Pezzi"
+    },
+    "where": {
+      "office": "Dove si trova",
+      "portal": "Dove si trova"
+    },
+    "ownPrice": {
+      "office": "Il loro prezzo (cad.)",
+      "portal": "Il vostro prezzo (cad.)"
+    },
+    "ownTotal": {
+      "office": "Totale",
+      "portal": "Totale"
+    },
+    "equal": {
+      "office": "Uguale?",
+      "portal": "Uguale?"
+    },
+    "factoryPrice": {
+      "office": "Il nostro prezzo (cad.)",
+      "portal": "Prezzo della fabbrica (cad.)"
+    },
+    "factoryTotal": {
+      "office": "Totale",
+      "portal": "Totale"
+    }
+  },
+  "id": {
+    "show": "Mostra i pezzi",
+    "hide": "Nascondi i pezzi",
+    "open": "Apri l'ordine",
+    "piece": "Pezzo {seq} di {count}",
+    "picture": "La foto del pezzo {seq}"
+  },
+  "cell": {
+    "noSubject": "Ancora senza oggetto",
+    "piece": "{product} {seq}",
+    "typeOwn": "Un prezzo o =una somma",
+    "typeOurs": "Il nostro prezzo",
+    "notPriced": "Ancora senza prezzo",
+    "back": "Torna al prezzo concordato ({price})"
+  },
+  "act": {
+    "open": "Apri",
+    "send": "Invia…",
+    "confirm": "Conferma",
+    "withdraw": "Ritirate questo ordine. Resta sotto “Ritirati”.",
+    "askCancel": "Chiedete alla fabbrica di annullare questo ordine"
+  },
+  "tag": {
+    "agreed": "concordato",
+    "offered": "offerto",
+    "byHand": "a mano",
+    "special": "speciale",
+    "tip": {
+      "agreed": "Dai prezzi concordati",
+      "agreedStep": "Dai prezzi concordati · {step} pezzi",
+      "offered": "Dai prezzi concordati · attende il sì del cliente",
+      "hand": "Scritto a mano.",
+      "handAgreed": "Scritto a mano. Il prezzo concordato è {price}.",
+      "list": "Dal listino: ancora nessun prezzo concordato."
+    }
+  },
+  "eq": {
+    "equal": "Uguale",
+    "notEqual": "≠ {diff}",
+    "someOf": "≠ {unequal} di {compared}",
+    "open": "Vedi i due prezzi"
+  },
+  "totals": {
+    "head": "Totali",
+    "all_one": "Totali di {count} ordine",
+    "all_other": "Totali di {count} ordini",
+    "selected_one": "Totali di {count} ordine selezionato",
+    "selected_other": "Totali di {count} ordini selezionati",
+    "unequal_one": "{count} riga non è uguale",
+    "unequal_other": "{count} righe non sono uguali"
+  },
+  "win": {
+    "title": "I due prezzi non sono uguali",
+    "pieces_one": "{count} pezzo",
+    "pieces_other": "{count} pezzi",
+    "noMaterial": "Pelle ancora da decidere",
+    "own": {
+      "office": "Il prezzo del cliente",
+      "portal": "Il vostro prezzo"
+    },
+    "notEqual": "Non uguali",
+    "factory": {
+      "office": "Il nostro prezzo",
+      "portal": "Prezzo della fabbrica"
+    },
+    "lower": {
+      "office": "il loro è più basso",
+      "portal": "il vostro è più basso"
+    },
+    "higher": {
+      "office": "il loro è più alto",
+      "portal": "il vostro è più alto"
+    },
+    "line": {
+      "office": "Solo il cliente cambia il proprio prezzo. Puoi cambiare il nostro nel foglio, o scrivere al cliente.",
+      "portal": "Non potete cambiare il prezzo della fabbrica. Potete prenderlo, o chiedere alla fabbrica."
+    },
+    "ask": {
+      "office": "Scrivi al cliente",
+      "portal": "Chiedete alla fabbrica"
+    },
+    "take": "Prendete il prezzo della fabbrica ({price})",
+    "close": "Chiudi"
+  },
+  "customise": {
+    "title": "Personalizza",
+    "sub": "Le colonne da vedere."
+  },
+  "foot": {
+    "rows_one": "{count} riga",
+    "rows_other": "{count} righe",
+    "live": "In diretta",
+    "liveAt": "In diretta · ultima modifica {time}",
+    "lock": {
+      "office": "Una bozza si può eliminare. Dopo la conferma le modifiche del cliente attendono il tuo sì.",
+      "portal": "Una bozza si può eliminare. Un ordine inviato no: dopo la conferma una modifica è una richiesta alla fabbrica."
+    }
+  },
+  "keys": {
+    "arrows": "Da una cella all'altra",
+    "enter": "Scrivere un prezzo; Invio lo salva e scende",
+    "tab": "Salva e passa alla cella dopo",
+    "esc": "Esce dalla cella senza salvare",
+    "select": "Seleziona l'ordine della riga",
+    "range": "Seleziona tutti gli ordini tra due caselle"
+  },
+  "csv": {
+    "file": "prezzi.csv",
+    "order": {
+      "office": "Ordine",
+      "portal": "Ordine"
+    },
+    "customer": {
+      "office": "Cliente",
+      "portal": "Cliente"
+    },
+    "subject": {
+      "office": "Oggetto",
+      "portal": "Oggetto"
+    },
+    "product": {
+      "office": "Prodotto",
+      "portal": "Prodotto"
+    },
+    "material": {
+      "office": "Materiale",
+      "portal": "Materiale"
+    },
+    "pieces": {
+      "office": "Pezzi",
+      "portal": "Pezzi"
+    },
+    "own": {
+      "office": "Il loro prezzo (cad.)",
+      "portal": "Il vostro prezzo (cad.)"
+    },
+    "ownTotal": {
+      "office": "Il loro totale",
+      "portal": "Il vostro totale"
+    },
+    "equal": {
+      "office": "Uguale?",
+      "portal": "Uguale?"
+    },
+    "factory": {
+      "office": "Il nostro prezzo (cad.)",
+      "portal": "Prezzo della fabbrica (cad.)"
+    },
+    "factoryTotal": {
+      "office": "Il nostro totale",
+      "portal": "Totale della fabbrica"
+    }
+  },
+  "busy": "Salvataggio…",
+  "toast": {
+    "back": "Il prezzo concordato è tornato.",
+    "takeOne": "Ora i due prezzi sono uguali.",
+    "takeMany_one": "{count} riga ha preso il prezzo della fabbrica.",
+    "takeMany_other": "{count} righe hanno preso il prezzo della fabbrica.",
+    "takeNone": "Ogni riga selezionata è già uguale."
+  },
+  "refused": {
+    "price": "Serve un numero, o una somma come =480+20.",
+    "negative": "Un prezzo non può essere sotto 0.",
+    "big": "Un prezzo ha al massimo 6 cifre: fino a € 999.999.",
+    "confirmFirst": "Prima la conferma dell'ordine; poi il nostro prezzo.",
+    "forbidden": {
+      "office": "Visibile solo a chi vede i prezzi.",
+      "portal": "I prezzi non fanno parte del vostro accesso."
+    },
+    "stale": "Qualcuno ha appena cambiato questi prezzi. Vengono letti di nuovo.",
+    "gone": "Questa riga non c'è più. I prezzi vengono letti di nuovo.",
+    "offline": "Nessuna connessione. Si può riprovare tra poco.",
+    "failed": "Non è riuscito. Si può riprovare."
+  }
+}

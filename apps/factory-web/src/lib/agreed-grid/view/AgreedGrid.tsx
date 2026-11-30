@@ -171,6 +171,11 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
         say(refusalToastOf('price', door))
         return false
       }
+      // owr-s4-2's final Shape: a stored price is never emptied ("A price stays once it is typed: type another price instead.").
+      if (typed.kind === 'empty' && cell.priceId !== null) {
+        say(refusalToastOf('priceStays', door))
+        return false
+      }
       const price = typed.kind === 'empty' ? null : typed.value
       if (sameAmount(price, cell.price)) return true
       return run({ kind: 'price', ref: { styleId: row.styleId, materialValueId: row.materialValueId }, stepId: cell.stepId, price, version: cell.version }, cellKey(row, cell.stepId))
