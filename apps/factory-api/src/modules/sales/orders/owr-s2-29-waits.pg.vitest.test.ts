@@ -31,7 +31,7 @@ const deposit = (id: string, orderId: string, status: 'OPEN' | 'PAID' | 'CANCELL
 })
 
 beforeAll(async () => {
-  w = await officeWorld('owr-s2-29-waits')
+  w = await officeWorld('s229waits') // the database label holds at most 20 characters (owb_of1_ + 12)
   await w.planted([
     // SEED-SO-0003: NOT marked depositRequired, an extra deposit asked after a change is OPEN (the portal: "Deposit to pay by …").
     { sql: `UPDATE "SalesOrder" SET "depositRequired" = false, "reapprovalNeededAt" = NULL, status = 'IN_PRODUCTION' WHERE id = $1`, values: [w.ids.so3] },
