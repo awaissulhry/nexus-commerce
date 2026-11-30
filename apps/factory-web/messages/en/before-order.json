@@ -243,5 +243,22 @@
     "becameQuote": "Became quote {number} ›",
     "becameOrder": "Became order {number} ›",
     "line": "Where it came from and went"
+  },
+  "priceAsks": {
+    "title": "Price asks",
+    "info": "Prices the customer asks for: a new product, a bigger quantity, a better price.",
+    "agreedPrices": "Agreed prices",
+    "none": "No price is asked.",
+    "noPrices": "Prices are not part of your access.",
+    "readFailed": "The price asks could not be read.",
+    "stepRange": "{from} – {upTo} pieces",
+    "stepOpen": "{from} and more pieces",
+    "whatPrice": "what is your price?",
+    "asks": "asks {amount}",
+    "accept": "Accept",
+    "busy": "Saving…",
+    "agreed": "Agreed.",
+    "nothing": "Nothing to agree here.",
+    "failed": "The price was not agreed. Try again in a moment."
   }
 }

@@ -134,8 +134,15 @@ describe('owr-s2-4 step 1 (O7): the mockup viewer (prototype ui.js mockViewer)',
   })
   it('the viewer reads S3\'s print read; a reader without it (403 / 404) or no design page keeps the order\'s ONE picture', () => {
     const viewer = read('./MockupPages.tsx')
-    expect(viewer).toContain('readPlacements(api, props.orderId)')
-    expect(viewer).toContain("if (pages.length === 0 || answer === null || answer === 'none') return <MockupViewer ")
+    // owr-s2-7 (moved pin, check-view-boundaries: a view fetches nothing): the PAGE makes S3's print read and draws the pages
+    // (overview/use-mockup-pages, on the Overview only); the view draws what it is given, never the session or the API.
+    const reads = read('../../overview/use-mockup-pages.ts')
+    expect(reads).toContain('readPlacements(api, orderId)')
+    expect(reads).toContain("if (live) setAnswer('none')")
+    expect(read('../../OrderRecord.tsx')).toContain("useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview')")
+    expect(read('./WhereCard.tsx')).toContain('pagesRead={model.mockupPages ?? null}')
+    expect(viewer).not.toMatch(/useOfficeApi|lib\/session|lib\/api\/|readPlacements\(/)
+    expect(viewer).toContain("if (!read || read.pages.length === 0 || answer === null || answer === 'none') return <MockupViewer ")
     expect(viewer).toContain("{pages.length > 1 ? <Pill tone=\"neutral\">{f('owr.mock.of', { i: index + 1, n: pages.length })}</Pill> : null}")
     expect(viewer).toContain("{code.by ? f('owr.mock.placedBy', { name: code.by }) : f('owr.mock.usual')}")
     expect(viewer).toContain('atPiece={page.salesOrderLineId}')
