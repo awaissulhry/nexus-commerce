@@ -1,10 +1,9 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeft, BookOpenCheck, CircleAlert, CloudOff, Eye, FileWarning, House, Layers, ListOrdered, Pause, Play, RotateCcw, ScanLine, Send, ShieldOff, Shirt, Sparkles, TriangleAlert, X } from 'lucide-react'
+import { ArrowLeft, BookOpenCheck, CircleAlert, CloudOff, Eye, FileWarning, House, Layers, ListOrdered, Pause, Play, RotateCcw, ScanLine, Send, ShieldOff, Shirt, Sparkles, TriangleAlert } from 'lucide-react'
 import { FloorActionBar, FloorButton, FloorList, FloorListRow, ScanInput, type CameraScanner, type FloorAction, type FloorActions } from '@nexus/ui/floor'
 import type { LabelType } from '../../../scan/scan-model'
-import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Translate } from '../../../../lib/i18n/messages'
@@ -36,10 +35,8 @@ import '../instructions.css'
  *
  * Status in the head: the version, "New" when Seen waits. Never money. The view fetches nothing: Instructions.tsx reads and maps.
  *
- * owr-s5-17 (look row W-82 (3); P/fplus.js:117 "See the design" and P/floor.js:62 "Design page" → `modal sheet|…`, P/office.js:172
- * modalShell with ONE foot button "Close"): the basket page opens this SAME screen as the floor's window (`window`: 640 px on a tablet
- * or a PC, a sheet on a phone — floor.css's one window rule), over the basket page: the same head, tabs, steps, spec and Spec problem,
- * no second copy. Its foot: Close (and Seen while it is due; Back and Send in a spec problem); nothing in it leaves the basket page.
+ * owr-s5-20 step 15: the window mode owr-s5-17 gave this screen (the basket page's design window) is gone — the basket page draws the
+ * basket's design sheet in its own window now (basket/design); nothing opens this screen as a window (Owner: nothing unused stays).
  */
 
 export type ScanProblem = { readonly kind: 'wrongLabel'; readonly type: LabelType; readonly code: string } | { readonly kind: 'unknownCode'; readonly reason: 'otherFactory' | 'typo'; readonly code: string }
@@ -118,23 +115,14 @@ export type InstructionsAction =
   | { type: 'retry' }
   | { type: 'scanAnother' }
 
-/** owr-s5-17 (W-82 (3)): the screen drawn as the floor's window over another page — its title, its Close word, what Close does. */
-export interface InstructionsWindow {
-  readonly title: string
-  readonly closeLabel: string
-  readonly onClose: () => void
-}
-
 export interface InstructionsViewProps {
   model: InstructionsViewModel
   onFrame?: (action: FrameAction) => void
   onAction?: (action: InstructionsAction) => void
   camera?: CameraScanner
-  /** owr-s5-17: drawn as a window (no frame of its own); absent: the page in the floor frame, as before. */
-  window?: InstructionsWindow
 }
 
-export function InstructionsView({ model, onFrame = () => undefined, onAction = () => undefined, camera, window: shell }: InstructionsViewProps) {
+export function InstructionsView({ model, onFrame = () => undefined, onAction = () => undefined, camera }: InstructionsViewProps) {
   const t = useT(NS)
   const scansT = useT('floor-scans')
   const floor = useT('floor')
@@ -362,38 +350,11 @@ export function InstructionsView({ model, onFrame = () => undefined, onAction = 
     }
   }
 
-  if (shell) {
-    // owr-s5-17 (W-82 (3)): the window's foot — Close stands for Home, Back and Another bundle (nothing leaves the basket page); Seen
-    // while it is due, Back and Send in a spec problem, Instruction after it, as on the page.
-    const close: FloorAction = { label: shell.closeLabel, icon: <X />, variant: 'secondary', onPress: shell.onClose, id: 'close' }
-    const foot = windowActions(step, actions, close)
-    return (
-      <Modal open onClose={shell.onClose} title={shell.title} size="md" sheet className="fw-floor-dialog fw-fi-window" footer={<FloorActionBar label={t('title')} actions={foot} start={start ?? undefined} />}>
-        <div className="fw-fi">{body}</div>
-      </Modal>
-    )
-  }
-
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar label={t('title')} actions={actions} start={start ?? undefined} /> : undefined}>
       <div className="fw-fi">{body}</div>
     </FloorFrameView>
   )
-}
-
-/**
- * owr-s5-17 (W-82 (3); P/office.js:172 the design window's ONE foot button "Close") — the window's foot from the page's: Close alone,
- * or Close then the page's one main action that stays inside the window (Seen while it is due; Send in a spec problem with its Back;
- * after a sent problem, back to the instruction). Home, Back and Another bundle are the page's ways out: in the window Close is that.
- */
-export function windowActions(step: InstructionsStep, actions: FloorActions | null, close: FloorAction): FloorActions {
-  const main = actions?.find((action) => action.id === 'seen' || action.id === 'send')
-  if (step.kind === 'problem') return actions ?? [close]
-  if (step.kind === 'open' && main) return [close, main]
-  if (step.kind === 'sent') return [close, { ...actions![0]!, variant: 'primary' }]
-  // owr-s5-19 step 13 (b) (look row W-82 (3); P/office.js:172 the floor's design window: `<button class="btn">Close</button>`): Close alone
-  // is the plain button, never the strong one.
-  return [close]
 }
 
 function ScanProblemLine({ problem, t, floor }: { problem: ScanProblem; t: Translate; floor: Translate }) {

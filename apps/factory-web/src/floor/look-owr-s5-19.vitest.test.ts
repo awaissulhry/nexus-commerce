@@ -431,10 +431,13 @@ describe('step 13 — the design window: "Design page · <what the basket is>", 
     expect(URDU['floor-basket']!['page.designTitle']).toBe('ڈیزائن کا صفحہ · {name}')
   })
 
-  it('(b) Close alone is the plain (secondary) button; with Seen due, Seen stays the main one', () => {
-    const view = src('./tasks/instructions/view/InstructionsView.tsx')
-    expect(view).toContain('  return [close]\n}')
-    expect(view).not.toContain("return [{ ...close, variant: 'primary' }]")
+  // Pin moved (owr-s5-20 steps 7 + 15, to the new truth): the design window is the basket's design sheet (basket/design), its ONE
+  // Close the plain (secondary) button; the instructions screen's window foot is gone.
+  it('(b) Close alone is the plain (secondary) button', () => {
+    const design = src('./basket/design/view/DesignWindowView.tsx')
+    expect(design).toContain("variant: 'secondary', onPress: () => onAction({ type: 'close' }), id: 'close' }")
+    expect(design).toContain('actions={[close]}')
+    expect(src('./tasks/instructions/view/InstructionsView.tsx')).not.toContain('windowActions')
   })
 })
 
