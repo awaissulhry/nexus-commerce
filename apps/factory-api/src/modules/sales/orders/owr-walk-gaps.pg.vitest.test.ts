@@ -87,7 +87,7 @@ beforeAll(async () => {
   await seedAndon({ db: database, namespace: NS })
   const so2 = await one<{ id: string; companyId: string; partyId: string }>(`SELECT id, "companyId", "partyId" FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0002'`, [tenant])
   Object.assign(S, { so2: so2.id, company: so2.companyId, party: so2.partyId })
-  const basket = await one<{ id: string; workOrderId: string; siteId: string; code: string }>(`SELECT b.id, b."workOrderId", b."siteId", b.code FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE w."tenantId" = $1 AND w.number = 'WO-0001' ORDER BY b.code LIMIT 1`, [tenant])
+  const basket = await one<{ id: string; workOrderId: string; siteId: string; code: string }>(`SELECT b.id, b."workOrderId", b."siteId", b.code FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE w."tenantId" = $1 AND w.number = 'SEED-WO-0001' ORDER BY b.code LIMIT 1`, [tenant])
   S.basketCode = basket.code
   const type = await one<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = 'ASK_LOGO'`, [tenant, basket.siteId])
   const station = await one<{ id: string }>(`SELECT id FROM "Station" WHERE "tenantId" = $1 AND "siteId" = $2 ORDER BY id LIMIT 1`, [tenant, basket.siteId])
@@ -173,21 +173,29 @@ describe('G1 a worker\'s question passed to the customer', () => {
 
 describe('owr-s5-15 (W-19, S2\'s yes): an ask names who answers it', () => {
   it('a need the code sends to the designer, asked of the TEAM LEADER (HelpCall.askTo), is listed for the team leader', async () => {
-    const call = newId()
     const base = await one<{ siteId: string; stationId: string; workOrderId: string; bundleId: string }>(
       `SELECT "siteId", "stationId", "workOrderId", "bundleId" FROM "HelpCall" WHERE id = $1`, [S.call])
-    const type = await one<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = 'ASK_PATCH'`, [tenant, base.siteId])
-    await admin(
-      `INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "workOrderId", "bundleId", status, "sentAt", "askTo", version, "createdAt", "updatedAt")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'SENT', now() - interval '30 minutes', 'TEAM_LEADER', 1, now() - interval '30 minutes', now() - interval '30 minutes')`,
-      [call, tenant, base.siteId, type.id, base.stationId, base.workOrderId, base.bundleId])
+    // Two OPEN asks of this test's own (the G1 call above is answered by now): ASK_PATCH asked of the team leader, and ASK_LOGO that names nobody.
+    const open = async (code: string, to: string | null): Promise<string> => {
+      const id = newId()
+      const type = await one<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = $3`, [tenant, base.siteId, code])
+      await admin(
+        // The andon guard: a call carries the line of its station.
+        `INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "lineId", "workOrderId", "bundleId", status, "sentAt", "askTo", version, "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, (SELECT "lineId" FROM "Station" WHERE id = $5), $6, $7, 'SENT', now() - interval '30 minutes', $8::"HelpCallAskTo", 1, now() - interval '30 minutes', now() - interval '30 minutes')`,
+        [id, tenant, base.siteId, type.id, base.stationId, base.workOrderId, base.bundleId, to])
+      return id
+    }
+    const call = await open('ASK_PATCH', 'TEAM_LEADER')
+    const byCode = await open('ASK_LOGO', null)
     try {
       const asks = (await get('sales', `/sales/orders/${S.so2}/floor-asks`)).json().asks as Json[]
       expect(asks.find((row) => row.callId === call)).toMatchObject({ typeCode: 'ASK_PATCH', to: 'TEAM_LEADER' })
-      // An ask that names nobody still goes by its code (the G1 ask above: ASK_LOGO → the designer).
-      expect(asks.find((row) => row.callId === S.call)).toMatchObject({ to: 'DESIGNER' })
+      // An ask that names nobody still goes by its code (ASK_LOGO → the designer).
+      expect(asks.find((row) => row.callId === byCode)).toMatchObject({ typeCode: 'ASK_LOGO', to: 'DESIGNER' })
     } finally {
-      await admin(`DELETE FROM "HelpCall" WHERE id = $1`, [call])
+      // The andon guard keeps every call ("solved or cancelled, never deleted"): the test's own rows go as the setup's rows came.
+      await planted([{ sql: `DELETE FROM "HelpCall" WHERE id = ANY($1::uuid[])`, values: [[call, byCode]] }])
     }
   })
 })
@@ -234,8 +242,15 @@ describe('G3 (owr-s2-9b) Add a charge', () => {
     const before = await version()
     const refused = await post('sales', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee', amount: '40.00' })
     expect(refused.statusCode).toBe(403)
-    expect(refused.json().error.message).toBe(CHARGE_NEEDS_PRICES)
-    expect((await post('onlyOther', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee', amount: '40.00' })).statusCode).toBe(404)
+    // The platform's grain filter refuses a money field a reader may not see BEFORE the command (platform/auth/roles/grain-filter.ts).
+    expect(refused.json().error.message).toBe('This request sends money fields you may not see.')
+    // Without the amount the request passes the filter, and the command's own rule answers in its words — still before anything is written.
+    const bare = await post('sales', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee' })
+    expect(bare.statusCode).toBe(403)
+    expect(bare.json().error.message).toBe(CHARGE_NEEDS_PRICES)
+    // Another customer's role: with an amount the grain filter answers first (403, it says nothing of the order); without one the brand wall: 404.
+    expect((await post('onlyOther', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee', amount: '40.00' })).statusCode).toBe(403)
+    expect((await post('onlyOther', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee' })).statusCode).toBe(404)
     expect((await post('designer', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee', amount: '40.00' })).statusCode).toBe(403)
     expect(await version()).toBe(before)
   })
@@ -263,9 +278,9 @@ describe('G3 (owr-s2-9b) Add a charge', () => {
     expect(await admin(`SELECT 1 FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND action = 'orders.addCharge'`, [tenant, S.so2])).toHaveLength(1)
     // The order read: feeKind for everyone on it; the amount only for the price grain.
     const priced = (await get('priced', `/sales/orders/${S.so2}`)).json()
-    expect((priced.lines as Json[]).find((row) => row.id === body.charge.lineId)).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE', description: 'Rush fee', netAmount: body.charge.amount })
+    expect((priced.order.lines as Json[]).find((row) => row.id === body.charge.lineId)).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE', description: 'Rush fee', netAmount: body.charge.amount })
     const plain = (await get('sales', `/sales/orders/${S.so2}`)).json()
-    const seen = (plain.lines as Json[]).find((row) => row.id === body.charge.lineId)
+    const seen = (plain.order.lines as Json[]).find((row) => row.id === body.charge.lineId)
     expect(seen).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE' })
     expect(seen?.netAmount ?? null).toBeNull()
   })

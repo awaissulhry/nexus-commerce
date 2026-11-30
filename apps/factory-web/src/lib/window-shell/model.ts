@@ -29,8 +29,9 @@ export type WindowLeave = 'cancel' | 'close'
 /**
  * A part of the foot, left to right: the host's other doors, the gap, the way out, the act.
  * owr-b-18 (18.4): `beside` — the host's door right beside the act (between the way out and the act).
+ * owr-b-23 (S3's ask, LF2/shared-asks.md 2026-11-30 20:05): `before` — the host's door on the right BEFORE the way out (after the gap).
  */
-export type FootPart = 'more' | 'grow' | 'leave' | 'beside' | 'act'
+export type FootPart = 'more' | 'grow' | 'before' | 'leave' | 'beside' | 'act'
 
 export interface WindowFoot {
   readonly leave: WindowLeave
@@ -46,12 +47,15 @@ export interface WindowFoot {
  * owr-b-18 (18.4; prototype js/ship.js:186 `btn(Mark as packed) + btn(Ship it now, primary)` in `.mfoot`, css/base.css:222
  * `justify-content:flex-end`, css/v2.css:851 `gap:10px`): `beside: true` puts the host's door right beside the act, on the right — not at
  * the foot's left as the other doors (`more`). Absent or false: the foot as before.
+ * owr-b-23 (prototype js/rules.js:168, the open structure's foot `Close this structure · Copy ‖ New rule with it… · Cancel · Save the
+ * structure`): `before: true` puts the host's door on the right, right after the gap and BEFORE the way out. Absent or false: as before.
  */
-export function windowFootOf(input: { readonly acts: boolean; readonly more: boolean; readonly leaveButton?: boolean; readonly beside?: boolean }): WindowFoot {
+export function windowFootOf(input: { readonly acts: boolean; readonly more: boolean; readonly leaveButton?: boolean; readonly beside?: boolean; readonly before?: boolean }): WindowFoot {
   const leave: WindowLeave = input.acts ? 'cancel' : 'close'
   const parts: FootPart[] = []
   if (input.more) parts.push('more')
   parts.push('grow')
+  if (input.before) parts.push('before')
   if (input.leaveButton !== false) parts.push('leave')
   if (input.beside) parts.push('beside')
   if (input.acts) parts.push('act')
