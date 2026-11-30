@@ -11,6 +11,11 @@ import { switcherMenuItems } from '../switcher/view/CompanySwitcherView'
 import { OfficeChatPanel, OfficeChatPanelHost } from './chat/OfficeChatPanel'
 import { designScreen } from './fixtures'
 import { OfficeShellView } from './view/OfficeShellView'
+// owr-b-9 (O13): the designer's rail, her places and her person-menu rows.
+import type { OfficeShellViewModel } from './view/OfficeShellView'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { permissionCheck } from '../../lib/session/session'
+import { officeNavFor, officePlacesFor, personMenuPages } from '../nav/office-nav'
 
 /**
  * owr-b-3 step 3.2 — the office top bar (plan § 1 group 2 "Office top bar"; R2 A1–A6; prototype ui.js `officeShell`, chat.js
@@ -217,11 +222,11 @@ describe('owr-b-9: the person menu holds Approvals and My tasks for a person who
 
 // ── owr-b-9 (O14): the rail lights the area a page sits in — Our warehouses is the Shipping area's, not Warehouse's ──
 describe('owr-b-9: the rail lights the area of the page (the navigation\'s place), not the longest area address', () => {
-  const current = (path: string) => {
-    const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(OfficeShellView, { model: { ...model('owner'), path, switcher: { ...model('owner').switcher, path } } })))
-    const rail = html.slice(html.indexOf('h10-rail'))
-    return [...rail.matchAll(/<a\b[^>]*>/g)].map((match) => match[0]).filter((tag) => tag.includes('class="h10-item on"')).map((tag) => /aria-label="([^"]+)"/.exec(tag)?.[1])
-  }
+  const drawAt = (path: string, base: OfficeShellViewModel = model('owner')) =>
+    renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(OfficeShellView, { model: { ...base, path, switcher: { ...base.switcher, path } } })))
+  const railTags = (html: string) => [...html.slice(html.indexOf('h10-rail')).matchAll(/<a\b[^>]*>/g)].map((match) => match[0]).filter((tag) => tag.includes('class="h10-item'))
+  const labelOf = (tag: string) => /aria-label="([^"]+)"/.exec(tag)?.[1]
+  const current = (path: string, base?: OfficeShellViewModel) => railTags(drawAt(path, base)).filter((tag) => tag.includes('class="h10-item on"')).map(labelOf)
 
   it('Ready to ship and Our warehouses light Shipping; Stock lights Warehouse; the Design desk lights Design, Approvals Today', () => {
     expect(current('/warehouse/ready-to-ship')).toEqual(['Shipping'])
@@ -230,6 +235,23 @@ describe('owr-b-9: the rail lights the area of the page (the navigation\'s place
     expect(current('/home/design-desk')).toEqual(['Design'])
     expect(current('/home/approvals')).toEqual(['Today'])
     expect(view).toContain('pathname={place ? toHref(place.area.href) : fullPath}')
+  })
+
+  it('the designer: her rail is Design + Products; Approvals (from the person menu) keeps its head and Today\'s pages, and lights no rail row', () => {
+    const can = permissionCheck(templateOf('designer')!.permissions)
+    const designer: OfficeShellViewModel = { ...model('owner'), nav: officeNavFor(can), places: officePlacesFor(can) ?? undefined, menuPages: personMenuPages(can, officeNavFor(can)) }
+    const html = drawAt('/home/approvals', designer)
+    expect(railTags(html).map(labelOf)).toEqual(['Design', 'Products'])
+    expect(current('/home/approvals', designer)).toEqual([])
+    const band = html.slice(html.indexOf('fw-office-subheader'), html.indexOf('id="main-content"'))
+    expect(band).toContain('Approvals')
+    expect(band).toContain('Today')
+    // On the Design desk her Design row is lit; the shell reads where a page sits from `places` (the rail from `nav`).
+    expect(current('/home/design-desk', designer)).toEqual(['Design'])
+    expect(view).toContain('const places = useMemo(() => (model.places ? translateNav(model.places, named) : nav), [model.places, nav, named])')
+    const shell = readFileSync(new URL('./OfficeShell.tsx', import.meta.url), 'utf8')
+    expect(shell).toContain('officePlacesFor(permissionCheck(session.permissions))')
+    expect(shell).toContain('places, // owr-b-9')
   })
 })
 // ── end owr-b-9 ──

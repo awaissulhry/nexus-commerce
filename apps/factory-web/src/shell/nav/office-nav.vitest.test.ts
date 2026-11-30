@@ -8,7 +8,7 @@ import { navPages, navPermissions, OFFICE_NAV, officeAreaDeclarations, officeCru
 import { DECLARED_PAGES, navLabelKeys, OFFICE_PAGES } from './office-nav' // owb- (base settle 7)
 import { ALSO_NEEDS, builtRowsOnly } from './office-nav' // owr-b-2
 import { firstOfficePage, isOfficeDesigner } from './office-nav' // owb-of-lm15
-import { DESIGNER_AREAS, PERSON_MENU_ROWS, personMenuPages } from './office-nav' // owr-b-9
+import { DESIGNER_AREAS, officePlacesFor, PERSON_MENU_ROWS, personMenuPages } from './office-nav' // owr-b-9
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 
 const ids = (nav: typeof OFFICE_NAV) => nav.areas.map((area) => [area.id, (area.sections ?? []).flatMap((s) => s.items.map((i) => i.id))])
@@ -273,6 +273,23 @@ describe('owb-of-lm15 → owr-b-9: the designer\'s rail is the design\'s — Des
     expect(personMenuPages(noHome, officeNavFor(noHome))).toEqual([])
     // The bell is every home.view holder's (OfficeShell: useBell(…, home.view)); the designer holds it.
     expect(designer).toContain('home.view')
+  })
+
+  it('her pages keep their place outside her rail (officePlacesFor): Approvals sits in Today, an order in Sales; null for everyone else', () => {
+    const can = permissionCheck([...designer])
+    const places = officePlacesFor(can)!
+    expect(places.areas.map((area) => area.id)).toEqual(expect.arrayContaining(['design', 'home', 'sales', 'products']))
+    const home = places.areas.find((area) => area.id === 'home')!
+    expect(home.sections![0]!.items.map((item) => item.id)).toEqual(['home-approvals', 'home-tasks', 'home-notifications'])
+    const en = createScopedTranslator('en', messagesFor('en', ['shell']), 'shell')
+    expect(officeCrumbs(translateNav(places, en), '/home/approvals')).toEqual([
+      { id: 'home', name: 'Today', href: '/home' },
+      { id: 'home-approvals', name: 'Approvals' },
+    ])
+    expect(officeCrumbs(translateNav(places, en), '/home/design-desk').map((crumb) => crumb.id)).toEqual(['design', 'design-desk'])
+    // Her rail stays Design + Products; the places only say where a page sits.
+    expect(officeNavFor(can).areas.map((area) => area.id)).toEqual(['design', 'products'])
+    for (const role of ['owner', 'sales', 'read_only'] as const) expect(officePlacesFor(permissionCheck([...templateOf(role)!.permissions])), role).toBeNull()
   })
 
   it('every other person keeps their areas: the owner and sales keep Today and Sales › Orders; the owner\'s rail opens with Design, yet starts on Today', () => {

@@ -15,8 +15,8 @@ import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvi
 import { liveBus } from '../live/bus'
 import { useLiveState } from '../live/use-live'
 import { isWindowPage, officeNavFor, OFFICE_PAGES } from '../nav/office-nav'
-// owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks).
-import { personMenuPages } from '../nav/office-nav'
+// owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks) and where her pages sit outside her rail.
+import { officePlacesFor, personMenuPages } from '../nav/office-nav'
 import { useRecordSearch } from '../palette/use-record-search'
 import { isPrintView, printKindOf } from '../print/print-model'
 import { PrintModeProvider } from '../print/print-mode'
@@ -76,8 +76,13 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
       ),
     [session.permissions, session.mfa, counts, t],
   )
-  // owr-b-9 (O13): Today's Approvals and My tasks as person-menu rows for whoever's rail holds no row for them (the designer).
+  // owr-b-9 (O13): Today's Approvals and My tasks as person-menu rows for whoever's rail holds no row for them (the designer), and where
+  // her pages sit (their head, crumbs and pages button) although her rail is Design + Products. Null for everyone else (= `nav`).
   const menuPages = useMemo(() => personMenuPages(permissionCheck(session.permissions), nav), [session.permissions, nav])
+  const places = useMemo(() => {
+    const own = officePlacesFor(permissionCheck(session.permissions))
+    return own ? navWithMfaHint(own, session.mfa) : undefined
+  }, [session.permissions, session.mfa])
   // B-W2a-32: the palette's Records and Exact number groups (GET /search as this company).
   const recordSearch = useRecordSearch({ company, companies: session.companies })
   // B-W2a-40: the bell — unread notifications, one light read, then live (only for a person who reaches Home).
@@ -140,6 +145,7 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
         localMailbox,
         phoneMenu, // owr-b-3
         menuPages, // owr-b-9
+        places, // owr-b-9
         paletteRecords: recordSearch.records,
         bell,
         counts, // F-SA-210

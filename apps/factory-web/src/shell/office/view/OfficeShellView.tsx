@@ -116,6 +116,12 @@ export interface OfficeShellViewModel {
    * keys. Absent or empty: none (everyone else reaches them under Today).
    */
   menuPages?: readonly AreaNavItem[]
+  /**
+   * owr-b-9 (O13): where the person's pages sit (office-nav `officePlacesFor`) when their rail leaves areas out — the Factory designer:
+   * her rail is Design + Products, yet Approvals, My tasks, Notifications and an order keep their head, crumbs and pages button. Labels
+   * are message keys. Absent: `nav` (everyone else).
+   */
+  places?: AreaNav
   /** Badge counts by key (`approvals.waiting`); W0 has none. */
   counts?: Readonly<Record<string, number>>
   /** Open the palette at once (design fixtures). */
@@ -180,11 +186,13 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const toHref = (address: string) => `${prefix}${address}`
   const fullPath = toHref(model.path === '/' ? '' : model.path)
   const nav = useMemo(() => translateNav(model.nav, named), [model.nav, named])
-  const place = findAreaNavPlace(nav, model.path)
+  // owr-b-9 (O13): the page's place comes from `places` when the rail leaves areas out (the designer), else from the rail's navigation.
+  const places = useMemo(() => (model.places ? translateNav(model.places, named) : nav), [model.places, nav, named])
+  const place = findAreaNavPlace(places, model.path)
   const area = place?.area
   // The page's place (the crumbs): its name as the band's title, the area (› group) as its meta. A record under a page
   // keeps the page's name; the record page draws its own header below.
-  const crumbs = officeCrumbs(nav, model.path)
+  const crumbs = officeCrumbs(places, model.path)
   const here = crumbs.length > 1 ? crumbs[crumbs.length - 1].name : (area?.label ?? '')
   const above = crumbs.slice(0, -1).map((crumb) => crumb.name).join(' › ')
   const count = (key: string) => model.counts?.[key]
@@ -438,7 +446,8 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
           navItems={areaRailItems(nav, count).map((item, at) => ({ ...item, href: toHref(item.href), ...(nav.areas[at]?.id === MFA_HINT_ID ? { indicator: 'action' as const } : {}) }))}
           /* owr-b-9 (O13, O14): the rail lights the area the page sits in (`place`, the navigation's longest address), not the
              longest area address: Our warehouses (/warehouse/our-warehouses) is the Shipping area's, whose own address is Ready to
-             ship, and Warehouse's /warehouse would win the prefix test. Outside the navigation: the page's own address, as before. */
+             ship, and Warehouse's /warehouse would win the prefix test. Outside the navigation: the page's own address, as before.
+             A page whose area is not on the person's rail (the designer on Approvals) lights no row. */
           pathname={place ? toHref(place.area.href) : fullPath}
           LinkComponent={ShellLink}
           labels={ds.appRail} /* B-W2b-F41 */

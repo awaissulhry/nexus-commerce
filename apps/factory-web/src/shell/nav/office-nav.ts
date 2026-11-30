@@ -96,11 +96,12 @@ export const DESIGNER_HIDDEN_ROWS: ReadonlySet<string> = new Set(['home-today'])
 /** owr-b-9: the designer's own rights (the role template): an area opened only by these leaves her rail. */
 const DESIGNER_OWN_RIGHTS: ReadonlySet<string> = new Set<string>(templateOf('designer')?.permissions ?? [])
 
-function forDesigner(nav: AreaNav, can: (permission: string) => boolean): AreaNav {
+/** `keepAreas` (owr-b-9, `officePlacesFor`): leave her areas in — where her pages sit — and drop only the hidden rows. */
+function forDesigner(nav: AreaNav, can: (permission: string) => boolean, keepAreas = false): AreaNav {
   if (!isOfficeDesigner(can)) return nav
   const beyond = (permission: string): boolean => !DESIGNER_OWN_RIGHTS.has(permission) && can(permission)
   const opensBeyond = (item: AreaNavItem): boolean => (item.permission !== undefined && beyond(item.permission)) || (ALSO_OPENS[item.id] ?? []).some(beyond) || (item.children ?? []).some(opensBeyond)
-  const areas = nav.areas.filter((area) => DESIGNER_AREAS.has(area.id) || (area.sections ?? []).some((section) => section.items.some(opensBeyond)))
+  const areas = keepAreas ? nav.areas : nav.areas.filter((area) => DESIGNER_AREAS.has(area.id) || (area.sections ?? []).some((section) => section.items.some(opensBeyond)))
   return { ...nav, areas: areas.map((area) => (area.sections ? { ...area, sections: area.sections.map((section) => ({ ...section, items: section.items.filter((item) => !DESIGNER_HIDDEN_ROWS.has(item.id)) })) } : area)) }
 }
 
@@ -124,6 +125,17 @@ export function personMenuPages(can: (permission: string) => boolean, nav: AreaN
 /** The Office navigation this person may open. */
 export function officeNavFor(can: (permission: string) => boolean, nav: AreaNav = OFFICE_NAV): AreaNav {
   return areaNavForPerson(withAlsoOpens(withAlsoNeeds(forDesigner(nav, can), can), can), { can })
+}
+
+/**
+ * owr-b-9 (O13): where this person's pages SIT — the shell's head (the page's title), crumbs and pages button — as opposed to what their
+ * rail shows (`officeNavFor`). The same for everyone but the Factory designer: her rail is Design + Products, yet a page she reaches
+ * from the person menu, the bell or a link (Approvals, My tasks, Notifications, an order from the desk) keeps its own head and place
+ * (Today › Approvals …), never a bare page. Null when it is the rail's navigation (the shell then uses that one).
+ */
+export function officePlacesFor(can: (permission: string) => boolean, nav: AreaNav = OFFICE_NAV): AreaNav | null {
+  if (!isOfficeDesigner(can)) return null
+  return areaNavForPerson(withAlsoOpens(withAlsoNeeds(forDesigner(nav, can, true), can), can), { can })
 }
 
 /** The manifest with every label (and screen-reader name) drawn by `t`. Ids, addresses and icons stay. */
