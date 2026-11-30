@@ -37,6 +37,9 @@ export function writeProblem(error: unknown): WriteProblem {
     if (moved) return { key: 'problem.write.moved', reload: true, paths }
     // owb-pd8b (pd3): the BOM's own rules (the main material, the same material twice): nothing moved, the Materials tab says why.
     if (paths.some((path) => /^refusal\/(MAIN_REQUIRED|SAME_MATERIAL)$/.test(path))) return { key: 'problem.write.bomRule', reload: false, paths }
+    // owr-s4-6 (C9): the leathers' own rules (owr-s4-5a LEATHER_REFUSALS): nothing moved, Main material says why in words.
+    const leather = paths.map((path) => /^refusal\/(NOT_DRAFT|NO_MAIN_LINE|NOT_LEATHER|MAIN_TAKEN_OUT|TWICE|SHARED_GROUP)$/.exec(path)?.[1]).find((code) => code !== undefined)
+    if (leather) return { key: `problem.write.leather.${leather}`, reload: false, paths }
     // B-W2b-95: a BOM line that pattern pieces are cut from (removed, or turned into a material their grades cannot take).
     if (paths.some((path) => /^pieces\//.test(path))) return { key: 'problem.write.piecesUse', reload: false, paths }
     // A release refused with its blockers: the check on the page says which.

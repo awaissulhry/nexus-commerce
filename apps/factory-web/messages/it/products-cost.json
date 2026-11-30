@@ -1,7 +1,7 @@
 {
   "top": {
     "kept": "Costo standard {amount} per un pezzo · versione {version}.",
-    "rough": "Nessun costo standard è ancora fissato: gli ordini contano con lo standard indicativo del suo tipo.",
+    "rough": "Nessun costo standard è ancora fissato e il suo tipo non ha uno standard indicativo.",
     "now": "Costo attuale {amount}.",
     "nowSame": "Costo attuale {amount}: lo stesso.",
     "nowHigher": "Costo attuale {amount}: {diff} in più.",
@@ -12,7 +12,11 @@
     "under_other": "{count} di {total} prezzi concordati sono sotto l'obiettivo del {target} %.",
     "allKeep_one": "Il prezzo concordato rispetta l'obiettivo del {target} %.",
     "allKeep_other": "Tutti i {count} prezzi concordati rispettano l'obiettivo del {target} %.",
-    "frozen": "La revisione {revision} è rilasciata: la distinta e il percorso sono congelati. Un prezzo, una tariffa e gli altri costi possono cambiare in ogni momento."
+    "frozen": "La revisione {revision} è rilasciata: la distinta e il percorso sono congelati. Un prezzo, una tariffa e gli altri costi possono cambiare in ogni momento.",
+    "keptIn": "Costo standard {amount} per un pezzo in {leather} · versione {version}.",
+    "roughAmount": "Costo standard {amount} per un pezzo · lo standard indicativo del suo tipo.",
+    "roughAmountIn": "Costo standard {amount} per un pezzo in {leather} · lo standard indicativo del suo tipo.",
+    "leathers": "Il materiale del foglio costi"
   },
   "part": {
     "materials": "Materiali",
@@ -88,7 +92,7 @@
   },
   "keep": {
     "counts": "La fabbrica conta con {amount}.",
-    "countsRough": "La fabbrica conta con lo standard indicativo del suo tipo.",
+    "countsRough": "Ancora nessun costo standard: il suo tipo non ha uno standard indicativo.",
     "reason": "Perché",
     "reasonPlaceholder": "Perché? Per esempio: la pelle è aumentata",
     "alone": "Lo fissi tu (registrato con il perché).",
@@ -112,7 +116,8 @@
     "sameRead": "Il margine di ogni ordine con questo prodotto lo legge.",
     "differs": "Il costo attuale è {amount}. Il margine di ogni ordine con questo prodotto legge il costo standard.",
     "carton_one": "Conta con {count} capo per cartone (scritto sotto Altro): Tieni conserva il numero con il costo.",
-    "carton_other": "Conta con {count} capi per cartone (scritti sotto Altro): Tieni conserva il numero con il costo."
+    "carton_other": "Conta con {count} capi per cartone (scritti sotto Altro): Tieni conserva il numero con il costo.",
+    "countsRoughAmount": "La fabbrica conta con lo standard indicativo del tipo {kind}: {amount}."
   },
   "whatif": {
     "title": "E se",
@@ -155,21 +160,12 @@
     "overheadHint": "Affitto, energia, l'ufficio. Da 0 a 300.",
     "overheadIs": "Costi generali {pct} %",
     "noOverhead": "Ancora nessun costo generale.",
-    "leathers": "Pelli",
-    "noLeathers": "Ancora nessuna base pelle.",
-    "yield": "resa {pct} %",
-    "leathersWhere": "Il prezzo di una pelle è il suo, nella scheda Materiali. La sua resa si tiene in Finanza › Costi.",
-    "oneKeeper": "Una persona sola può fissare un costo",
-    "oneKeeperOn": "Attivo: chi fissa un costo standard lo approva anche, con un motivo (registrato).",
-    "oneKeeperOff": "Spento: una seconda persona (Finanza) approva ogni costo standard. Quattro occhi.",
-    "reason": "Perché cambia l'interruttore",
     "save": "Salva le tariffe",
     "failed": "Non è stato possibile leggere le tariffe",
     "bad": {
       "cpm": "Un costo sopra 0, fino a {max} (€ per un minuto), per esempio 0,08.",
       "eff": "Un numero da {min} a {max} (%).",
-      "overhead": "Un numero da 0 a {max} (%).",
-      "reason": "Scrivi perché cambia l'interruttore."
+      "overhead": "Un numero da 0 a {max} (%)."
     },
     "held": {
       "busy": "In corso…",
@@ -180,7 +176,13 @@
     "movesAll": "Una modifica sposta il costo attuale di ogni prodotto. Un costo standard tenuto resta com'è, finché non ne tieni uno nuovo.",
     "effHint": "Su 100 minuti di lavoro, quanti vengono contati. Da 20 a 100.",
     "effDiffers": "Oggi cambia da reparto a reparto: dal {low} % al {high} %. Un numero qui vale per ogni reparto. Da 20 a 100.",
-    "effDiffersIs": "Efficienza dal {low} % al {high} %, per reparto"
+    "effDiffersIs": "Efficienza dal {low} % al {high} %, per reparto",
+    "leatherMore": "{leather}, % in più di {reference}",
+    "leatherLess": "{leather}, % in meno di {reference}",
+    "leatherPct": "{pct} %",
+    "leatherNoPrice": "Ancora nessun prezzo",
+    "leatherHint": "Il materiale principale di un capo. Calcolato dai prezzi delle pelli nella scheda Materiali: solo lettura.",
+    "leatherNoReference": "La % si conta rispetto alla pelle principale di un prodotto: apri le tariffe dalla sua scheda Costo."
   },
   "more": {
     "summary": "Altro: le versioni e la loro approvazione, gli altri costi passo per passo, il prezzo obiettivo di una versione, il mix di taglie, il foglio riga per riga"
@@ -243,7 +245,7 @@
   "kept": {
     "title": "Costo standard, tenuto",
     "answer": "Gli ordini contano con la versione {version}: {amount}, tenuta il {day}.",
-    "none": "Nessuna versione è ancora tenuta. Gli ordini contano con lo standard approssimativo del suo tipo.",
+    "none": "Nessuna versione è ancora tenuta e il suo tipo non ha uno standard indicativo (Prodotti › Impostazioni › Tipi).",
     "failed": "Non è stato possibile leggere le versioni tenute. Sono sotto Altro, con la loro approvazione.",
     "col": {
       "version": "Versione",
@@ -257,6 +259,9 @@
     },
     "version": "Versione {version}",
     "inUse": "in uso",
-    "waiting": "La versione {version} attende l'approvazione (Finanza)."
+    "waiting": "La versione {version} attende l'approvazione (Finanza).",
+    "noneRough": "Nessuna versione è ancora tenuta. Gli ordini contano con lo standard indicativo del tipo {kind}: {amount}.",
+    "rough": "Standard indicativo",
+    "roughWhy": "lo standard indicativo del tipo {kind}"
   }
 }

@@ -41,7 +41,7 @@
     },
     "design": {
       "title": "Design",
-      "info": "The A4 page of the design: front and back, and its facts. \"Download the sheet\" opens it to print or to save as PDF. It never shows a price.",
+      "info": "The A4 page of the design: front and back. Press “Product sheet (PDF)” to download it.",
       "download": "Download the sheet"
     },
     "facts": {
@@ -252,7 +252,8 @@
       "long": "Write at most 200 characters.",
       "asked": "The change is asked.",
       "marked": "Done.",
-      "newest": "Only the newest {count} are shown here."
+      "newest": "Only the newest {count} are shown here.",
+      "tabHint": "A change is asked"
     },
     "more": {
       "answer": "Compare revisions, each revision in full, the change requests and change orders, and the orders on older revisions.",
