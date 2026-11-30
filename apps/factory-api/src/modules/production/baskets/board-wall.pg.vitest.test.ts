@@ -85,6 +85,18 @@ const pathsOf = (value: unknown, at = ''): string[] =>
 const STEP_COUNT = /(^|\.)progress\.total$/
 const cardsOf = (board: Json): Json[] => [...board.columns.flatMap((column: Json) => column.baskets), ...board.readyToShip, ...board.elsewhere]
 const PRICE_KEYS = /price|amount|cost|money|currency|total$/i
+/** A test's own clean-up, triggers off (the andon and append-only guards refuse a DELETE; this file's throwaway database is the test's). */
+async function tidy(sql: string, params: unknown[]): Promise<void> {
+  await admin('BEGIN')
+  try {
+    await admin("SET LOCAL session_replication_role = 'replica'")
+    await admin(sql, params)
+    await admin('COMMIT')
+  } catch (error) {
+    await admin('ROLLBACK')
+    throw error
+  }
+}
 
 beforeAll(async () => {
   h = await startHarness('board_wall')
@@ -404,7 +416,7 @@ describe('owr-s5-14 — the leader\'s For you carries each waiting call, and onl
   }
 
   afterAll(async () => {
-    if (made.length > 0) await admin('DELETE FROM "HelpCall" WHERE id = ANY($1::uuid[])', [made])
+    if (made.length > 0) await tidy('DELETE FROM "HelpCall" WHERE id = ANY($1::uuid[])', [made])
   })
 
   it('a problem and the team leader\'s ask carry their call (code, state, minutes, who asked); the designer\'s ask is not the leader\'s', async () => {
@@ -487,7 +499,7 @@ describe('owr-s5-19 step 8 — the leader\'s For you says "The design changed" f
   afterAll(async () => {
     await admin('UPDATE "Device" SET "currentSessionId" = NULL, "inUseSince" = NULL WHERE id = $1', [A.phone])
     await admin('DELETE FROM "FloorSession" WHERE id = $1', [session])
-    await admin('DELETE FROM "Message" WHERE id = $1', [message])
+    await tidy('DELETE FROM "Message" WHERE id = $1', [message])
   })
 
   it('the phone in bundle 1\'s department: a CHANGED_DESIGN line for it, its words without the prefix, its picture key, no call; no name, no price', async () => {
