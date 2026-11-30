@@ -9,8 +9,8 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
-import type { BookChange, CustomerRecord, Linkable, OrderLink, PartKind, PartPatch, Payment } from '../api'
-import { PAY_TONE, cellPatch, chipStatusOf, isWebLink, minorToTyped, orderHref, payStateOf, pictureOf, type CellField, type MainContact } from '../model'
+import type { BookChange, BookCustomer, CustomerOrder, OrderRef, Payment } from '../api'
+import { PAY_TONE, addressLine, cellPatch, deliveryAddress, isWebLink, mainContact, minorToTyped, orderHref, payStateOf, type CellField } from '../model'
 import type { TalkKind } from '../words'
 import { BookInput } from './BookInput'
 import { PayBar, PayFlag, TalkButtons } from './parts'
@@ -26,12 +26,17 @@ import { WhatsAppMark } from './WhatsAppMark'
  */
 
 export type CustomerTab = 'overview' | 'work' | 'money' | 'people'
+export type PartKind = 'contacts' | 'addresses' | 'links'
+/** One typed cell of a part ('' empties it), or the Delivery mark moved to an address. */
+export type PartPatch = { -readonly [K in CellField]?: string } & { isDelivery?: true }
 
 export interface CustomerBodyModel {
   readonly t: Translate
   readonly tab: CustomerTab
-  readonly record: CustomerRecord
-  readonly free: readonly Linkable[]
+  readonly record: BookCustomer
+  /** The brand's own history of this customer, newest first ("What changed"). */
+  readonly history: readonly BookChange[]
+  readonly free: readonly OrderRef[]
   readonly prefix: string
   readonly money: boolean
   readonly mayManage: boolean
@@ -40,9 +45,9 @@ export interface CustomerBodyModel {
 }
 
 export interface CustomerBodyActions {
-  readonly onLink: (order: Linkable) => void
-  readonly onSale: (link: OrderLink, typed: string) => Promise<boolean>
-  readonly onDeliver: (link: OrderLink) => void
+  readonly onLink: (order: OrderRef) => void
+  readonly onSale: (link: CustomerOrder, typed: string) => Promise<boolean>
+  readonly onDeliver: (link: CustomerOrder) => void
   readonly onPay: () => void
   readonly onChangePayment: (payment: Payment) => void
   readonly onTakeOut: (payment: Payment) => void
@@ -55,8 +60,8 @@ const rich = (text: string): ReactNode => {
   return parts.length < 3 ? text : <>{parts.map((part, index) => (index % 2 === 1 ? <b key={index}>{part}</b> : part))}</>
 }
 
-/** The talk person of a customer page: its main contact. */
-const mainOf = (record: CustomerRecord): MainContact | null => record.contacts[0] ?? null
+/** An order's picture: the customer's own order, or its Draft or Sent order. */
+const sourceOf = (order: Pick<OrderRef, 'recordType'>): 'customerOrder' | 'customerRequest' => (order.recordType === 'SalesOrder' ? 'customerOrder' : 'customerRequest')
 
 export function CustomerBody({ model, actions }: { model: CustomerBodyModel; actions: CustomerBodyActions }) {
   if (model.tab === 'work') return <WorkTab model={model} actions={actions} />
@@ -92,19 +97,19 @@ function MoneyStrip({ model }: { model: CustomerBodyModel }) {
   )
 }
 
-const isDelivered = (link: OrderLink): boolean => link.order?.status === 'DELIVERED' || link.order?.status === 'CLOSED'
+const isDelivered = (link: CustomerOrder): boolean => link.order.life === 'DELIVERED'
 
 // ── Overview ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 function OverviewTab({ model }: { model: CustomerBodyModel }) {
   const { t, record, words, money } = model
-  const orders = record.orders.filter((link) => !link.order?.gone)
+  const orders = record.orders.filter((link) => link.order.life !== 'WITHDRAWN')
   const inWork = orders.filter((link) => !isDelivered(link))
   const m = money ? record.money : undefined
   const state = payStateOf(m)
   const moneyWords = m && m.sold > 0 ? ` ${m.open > 0 ? t('ov.open', { amount: words.money(m.open) }) : m.over > 0 ? t('ov.paidOver', { amount: words.money(m.over) }) : t('ov.paidFull')}` : ''
-  const main = mainOf(record)
+  const main = mainContact(record)
   const texts = (['status', 'shipped', 'pay'] as const).filter((kind) => kind !== 'pay' || (m !== undefined && m.open > 0))
-  const changes = record.changes.slice(0, 6)
+  const changes = model.history.slice(0, 6)
   return (
     <div className="fw-bk-tabbody">
       <Section id="stands" title={t('ov.stands', { name: record.name })} icon={<Route size={16} />} tone={m ? PAY_TONE[state] : 'emerald'} answer={rich(`${t('ov.inWork', { count: inWork.length, delivered: orders.length - inWork.length })}${moneyWords}`)} info={t('ov.standsInfo')}>
@@ -129,7 +134,7 @@ function OverviewTab({ model }: { model: CustomerBodyModel }) {
           info={t('ov.ordersInfo')}
         >
           {orders.slice(0, 3).map((link) => (
-            <OrderRow key={link.linkId} link={link} model={model} />
+            <OrderRow key={link.id} link={link} model={model} />
           ))}
         </Section>
         <Section id="facts" title={t('ov.facts')} icon={<FileText size={16} />} tone="slate" info={t('ov.factsInfo')}>
@@ -144,7 +149,7 @@ function OverviewTab({ model }: { model: CustomerBodyModel }) {
             </div>
             <div className="is-wide">
               <dt>{t('ov.delivery')}</dt>
-              <dd>{record.delivery?.line || <span className="fw-bk-muted">{t('ov.notGiven')}</span>}</dd>
+              <dd>{addressLine(deliveryAddress(record)) || <span className="fw-bk-muted">{t('ov.notGiven')}</span>}</dd>
             </div>
           </dl>
         </Section>
@@ -159,7 +164,7 @@ function OverviewTab({ model }: { model: CustomerBodyModel }) {
             </div>
           ))}
         </Section>
-        <Section id="changed" title={t('ov.changed')} icon={<Clock size={16} />} tone="blue" count={record.changes.length || null} answer={changes.length ? undefined : t('ov.nothing')} info={t('ov.changedInfo')}>
+        <Section id="changed" title={t('ov.changed')} icon={<Clock size={16} />} tone="blue" count={model.history.length || null} answer={changes.length ? undefined : t('ov.nothing')} info={t('ov.changedInfo')}>
           {changes.map((change) => (
             <ChangeLine key={change.id} change={change} model={model} />
           ))}
@@ -187,7 +192,7 @@ function ChangeLine({ change, model }: { change: BookChange; model: CustomerBody
       <span className="fw-bk-small is-muted">{words.at(change.at)}</span>
       <b>{what}</b>
       <span className="fw-bk-small">{`${value(change.before)} → ${value(change.after)}`}</span>
-      <span className="fw-bk-small is-muted">{(change.by?.name ?? '').split(/\s+/)[0] ?? ''}</span>
+      <span className="fw-bk-small is-muted">{(change.byName ?? '').split(/\s+/)[0] ?? ''}</span>
     </div>
   )
 }
@@ -205,22 +210,19 @@ export function changeWords(t: Translate, what: string): string {
   return what
 }
 
-/** An order of the customer as a link row (Overview's Orders: picture 36, "Your order 13", subject · status). */
-function OrderRow({ link, model }: { link: OrderLink; model: CustomerBodyModel }) {
+/** An order of the customer as a link row (Overview's Orders: picture 36, "Your order 13", subject · its life). */
+function OrderRow({ link, model }: { link: CustomerOrder; model: CustomerBodyModel }) {
   const { t } = model
   const order = link.order
   const number = orderWords(t, order)
-  if (!order) return null
-  const picture = pictureOf(order)
-  const status = chipStatusOf(order)
   return (
     <Link className="fw-bk-linkrow" href={orderHref(model.prefix, order)}>
-      <RecordPicture source={picture.source} recordId={picture.id} number={number} size="cell" read={model.pictures} />
+      <RecordPicture source={sourceOf(order)} recordId={order.recordId} number={number} size="cell" read={model.pictures} />
       <span className="fw-bk-linkrow-t">
         <b>{number}</b>
         <small>
           {order.subject ? `${order.subject} · ` : ''}
-          {status ? <StateChip status={status} /> : null}
+          <StateChip life={order.life} note={order.lifeNote} />
         </small>
       </span>
       <ChevronRight size={16} aria-hidden />
@@ -247,8 +249,8 @@ function WorkTab({ model, actions }: { model: CustomerBodyModel; actions: Custom
         <option value="">{t('pay.link')}</option>
         {model.free.map((order) => (
           <option key={`${order.recordType}:${order.recordId}`} value={`${order.recordType}:${order.recordId}`}>
-            {orderWords(t, order.order)}
-            {order.order.subject ? ` · ${order.order.subject}` : ''}
+            {orderWords(t, order)}
+            {order.subject ? ` · ${order.subject}` : ''}
           </option>
         ))}
       </Select>
@@ -262,43 +264,38 @@ function WorkTab({ model, actions }: { model: CustomerBodyModel; actions: Custom
         {orders.map((link) => {
           const order = link.order
           const number = orderWords(t, order)
-          const picture = order ? pictureOf(order) : null
-          const status = order ? chipStatusOf(order) : null
+          const on = link.deliverTo !== null
           return (
-            <div key={link.linkId} className="fw-bk-ord">
-              {picture ? <RecordPicture source={picture.source} recordId={picture.id} number={number} size="line" read={model.pictures} /> : null}
+            <div key={link.id} className="fw-bk-ord">
+              <RecordPicture source={sourceOf(order)} recordId={order.recordId} number={number} size="line" read={model.pictures} />
               <div className="fw-bk-ord-t">
-                {order ? (
-                  <Link className="fw-bk-door is-strong" href={orderHref(model.prefix, order)}>
-                    {order.subject ? `${number} · ${order.subject}` : number}
-                  </Link>
-                ) : (
-                  <b>{number}</b>
-                )}
+                <Link className="fw-bk-door is-strong" href={orderHref(model.prefix, order)}>
+                  {order.subject ? `${number} · ${order.subject}` : number}
+                </Link>
                 <div className="fw-bk-ord-sub">
-                  {status ? <StateChip status={status} /> : null}
-                  {order?.promiseDate ? <span className="fw-bk-small is-muted">{t('ov.promised', { day: words.day(order.promiseDate) })}</span> : null}
+                  <StateChip life={order.life} note={order.lifeNote} />
+                  {order.promisedOn ? <span className="fw-bk-small is-muted">{t('ov.promised', { day: words.day(order.promisedOn) })}</span> : null}
                 </div>
               </div>
               {money ? (
                 model.mayManage ? (
                   <span className="fw-bk-sale">
-                    <BookInput value={minorToTyped(link.saleAmount)} label={t('pay.sellForLabel', { order: number })} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num" cellKey={`${link.linkId}|sale`} onCommit={(typed) => actions.onSale(link, typed)} />
+                    <BookInput value={minorToTyped(link.saleAmount)} label={t('pay.sellForLabel', { order: number })} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num" cellKey={`${link.id}|sale`} onCommit={(typed) => actions.onSale(link, typed)} />
                   </span>
                 ) : link.saleAmount != null ? (
                   <span>{words.money(link.saleAmount)}</span>
                 ) : null
               ) : null}
-              {!link.deliverDirectly.may ? (
-                link.deliverDirectly.on ? (
+              {order.shipped ? (
+                on ? (
                   <span className="fw-bk-flag fw-bk-tone-emerald">
                     <Check size={12} aria-hidden />
                     {t('work.delivered')}
                   </span>
                 ) : null
               ) : model.mayManage ? (
-                <FilterChip pressed={link.deliverDirectly.on} onClick={() => actions.onDeliver(link)} title={t('work.directTip')}>
-                  {link.deliverDirectly.on ? <Check size={12} aria-hidden /> : <Truck size={12} aria-hidden />} {t('work.direct')}
+                <FilterChip pressed={on} onClick={() => actions.onDeliver(link)} title={t('work.directTip')}>
+                  {on ? <Check size={12} aria-hidden /> : <Truck size={12} aria-hidden />} {t('work.direct')}
                 </FilterChip>
               ) : null}
             </div>
@@ -317,7 +314,7 @@ function MoneyTab({ model, actions }: { model: CustomerBodyModel; actions: Custo
   const tone = PAY_TONE[state]
   const payments = record.payments ?? []
   const open = (m?.open ?? 0) > 0
-  const main = mainOf(record)
+  const main = mainContact(record)
   const answer = m && m.sold > 0 ? (m.over > 0 ? t('money.answerOver', { sold: words.money(m.sold), received: words.money(m.received), over: words.money(m.over) }) : t('money.answer', { sold: words.money(m.sold), received: words.money(m.received), open: words.money(Math.max(0, m.open)) })) : t('money.none')
   return (
     <div className="fw-bk-tabbody">
@@ -360,7 +357,7 @@ function MoneyTab({ model, actions }: { model: CustomerBodyModel; actions: Custo
                   </td>
                   <td data-l={t('money.how')}>{t(`method.${payment.method}`)}</td>
                   <td data-l={t('money.note')}>{payment.note ?? ''}</td>
-                  <td data-l={t('money.who')}>{(payment.by?.name ?? '').split(/\s+/)[0] || t('money.you')}</td>
+                  <td data-l={t('money.who')}>{(payment.byName ?? '').split(/\s+/)[0] || t('money.you')}</td>
                   <td className="fw-bk-lacts">
                     {model.mayManage ? (
                       <>

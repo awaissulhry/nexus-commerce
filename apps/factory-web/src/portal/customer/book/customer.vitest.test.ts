@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../lib/api/client'
 import { createTranslator, flattenMessages } from '../../../lib/i18n/messages'
-import { addPart, changePayment, deleteCustomer, deliverDirectly, patchPart, takeOutPayment } from './api'
+import { addAddress, changePayment, deliverDirectly, eraseCustomer, patchContact, takeOutPayment } from './api'
 import { customerTabOf } from './CustomerPage'
-import { MARCO_RECORD } from './fixtures'
+import { MARCO } from './fixtures'
 import { cellPatch } from './model'
 import { changeWords } from './view/CustomerBody'
 
@@ -66,34 +66,43 @@ describe('owr-s3-3 — the address and its doors', () => {
 })
 
 describe('owr-s3-3 — the acts speak builder S\'s routes', () => {
-  it('a part added and changed, Deliver directly, a payment changed and taken out, delete one', async () => {
-    const id = MARCO_RECORD.id
-    const { api, calls } = recording({ ...MARCO_RECORD, customer: MARCO_RECORD, paidTooMuch: 0, outcome: 'ARCHIVED' })
-    await addPart(api, id, 'addresses', { label: 'Delivery' })
-    await patchPart(api, id, 'contacts', 'c-k1', 2, { phone: null })
-    await deliverDirectly(api, id, 'l-k1', true)
-    await changePayment(api, id, 'p-2', 1, { amount: 25_000, paidOn: '2026-11-30', method: 'CARD', note: '' })
-    await takeOutPayment(api, id, 'p-1', 1)
-    expect(await deleteCustomer(api, id, 4)).toBe('ARCHIVED')
+  it('an address added, a contact cell, Deliver directly, a payment changed and taken out, the GDPR erase', async () => {
+    const id = MARCO.id
+    const { api, calls } = recording({ customer: MARCO, erased: true, keptOnDeliveryNotes: 1, words: { it: 'Cancellato.', en: 'Erased.' } })
+    await addAddress(api, id)
+    await patchContact(api, 'c-k1', 2, { phone: '' })
+    await deliverDirectly(api, 'o-k1', true)
+    await changePayment(api, 'p-k1', 1, { amount: 25_000, paidOn: '2026-11-30', method: 'CARD', note: '' })
+    await takeOutPayment(api, 'p-k1', 1)
+    expect((await eraseCustomer(api, id, 3)).keptOnDeliveryNotes).toBe(1)
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
-      `POST /portal/brand-customers/${id}/addresses`,
-      `PATCH /portal/brand-customers/${id}/contacts/c-k1`,
-      `PUT /portal/brand-customers/${id}/orders/l-k1/deliver-directly`,
-      `PATCH /portal/brand-customers/${id}/payments/p-2`,
-      `POST /portal/brand-customers/${id}/payments/p-1/take-out`,
-      `DELETE /portal/brand-customers/${id}`,
+      `POST /portal/brand-book/customers/${id}/addresses`,
+      'PATCH /portal/brand-book/contacts/c-k1',
+      'POST /portal/brand-book/customer-orders/o-k1/deliver-to',
+      'PATCH /portal/brand-book/payments/p-k1',
+      'POST /portal/brand-book/payments/p-k1/take-out',
+      `POST /portal/brand-book/customers/${id}/erase`,
     ])
-    expect(calls[0]!.body).toEqual({ label: 'Delivery' })
-    expect(calls[1]!.body).toEqual({ version: 2, phone: null })
+    expect(calls[0]!.body).toEqual({})
+    expect(calls[1]!.body).toEqual({ version: 2, phone: '' })
     expect(calls[2]!.body).toEqual({ on: true })
     expect(calls[3]!.body).toEqual({ version: 1, amount: 25_000, paidOn: '2026-11-30', method: 'CARD', note: null })
     expect(calls[4]!.body).toEqual({ version: 1 })
-    expect(calls[5]!.query).toEqual({ version: 4 })
+    expect(calls[5]!.body).toEqual({ version: 3 })
   })
 
-  it('a typed cell sends ONE field; an emptied cell sends null', () => {
+  it('the Delete window of ONE customer in use offers the erase (GDPR art. 17): the orders stay, the personal data goes', () => {
+    const page = readFileSync(join(HERE, 'CustomerPage.tsx'), 'utf8')
+    expect(page).toContain('onErase={() => void onErase()}')
+    const bin = readFileSync(join(HERE, 'view/DeleteWindow.tsx'), 'utf8')
+    expect(bin).toContain("const erasable = count === 1 && archived === 1 && !!onErase")
+    expect(words('en')('bin.choiceErase')).toBe('Erase the personal data')
+    expect(words('en')('bin.choiceEraseSub')).toContain('The orders stay; the name, contacts and addresses go.')
+  })
+
+  it('a typed cell sends ONE field; an emptied cell sends \'\' (the contract\'s clear)', () => {
     expect(cellPatch('city', 'Torino')).toEqual({ city: 'Torino' })
-    expect(cellPatch('email', '')).toEqual({ email: null })
+    expect(cellPatch('email', '')).toEqual({ email: '' })
   })
 })
 

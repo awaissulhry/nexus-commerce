@@ -14,45 +14,46 @@ import { TabLink } from '../../../lib/tab-link/TabLink'
 import { usePortalBand, usePortalFrame } from '../../shell/frame'
 import {
   acceptAgreement,
-  addPart,
+  addAddress,
+  addContact,
+  addLink,
   addPayment,
   bringBack,
   changePayment,
-  deleteCustomer,
+  deleteCustomers,
   deliverDirectly,
+  eraseCustomer,
   fetchCustomer,
-  fetchLinkable,
   linkOrder,
-  patchPart,
+  patchAddress,
+  patchContact,
+  patchLink,
   setSaleAmount,
   takeOutPayment,
-  type CustomerRecord,
-  type Linkable,
-  type OrderLink,
-  type PartKind,
-  type PartPatch,
+  type BookCustomer,
+  type CustomerOrder,
+  type OneCustomer,
+  type OrderRef,
   type Payment,
   type PaymentInput,
 } from './api'
-import { AMOUNT_MAX, BOOK_NS, PAY_TONE, customerHref, parseAmount, payStateOf, rowOfRecord } from './model'
+import { AMOUNT_MAX, BOOK_NS, PAY_TONE, customerHref, parseAmount, payStateOf } from './model'
 import { useBookRead, useBookWrite, useRefusalWords } from './use-book'
 import { useBookDay, useBookMoney, useTalkText, type TalkKind } from './words'
 import { AcceptView } from './view/AcceptView'
 import { focusCell } from './view/BookInput'
-import { CustomerBody, type CustomerTab } from './view/CustomerBody'
+import { CustomerBody, type CustomerTab, type PartKind, type PartPatch } from './view/CustomerBody'
 import { DeleteWindow } from './view/DeleteWindow'
 import { LockLine } from './view/parts'
 import { PayOffWindow } from './view/PayOffWindow'
 import { PaymentWindow } from './view/PaymentWindow'
 import { BookFailed, BookReading } from './view/states'
 
-interface CustomerRead {
-  /** null: not in this brand's book (another brand's, or deleted). */
-  readonly record: CustomerRecord | null
-  readonly free: readonly Linkable[]
-}
+/** The page's read: the customer with its history and the free orders; null: not in this brand's book (another brand's, or deleted). */
+type CustomerRead = OneCustomer | null
 
 const TONE_OF = { slate: 'neutral', red: 'danger', yellow: 'warning', emerald: 'success' } as const
+const STATE_WORD = { NONE: 'state.NONE', NOT_PAID: 'state.NOT_PAID', PART: 'state.PART', FULL: 'state.FULL' } as const
 
 /** The tab of the address (`?tab=`); Money only for a role that shows prices. */
 export function customerTabOf(raw: string | null, money: boolean): CustomerTab {
@@ -78,14 +79,11 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
   const words = useRefusalWords()
   const tab = customerTabOf(search.get('tab'), money)
   const read = useCallback(
-    async (signal: AbortSignal): Promise<CustomerRead> => {
-      const record = await fetchCustomer(api, customerId, signal).catch((error: unknown) => {
+    (signal: AbortSignal): Promise<CustomerRead> =>
+      fetchCustomer(api, customerId, signal).catch((error: unknown) => {
         if (isApiError(error) && error.kind === 'not_found') return null
         throw error
-      })
-      const free = record && record.may.manage ? await fetchLinkable(api, signal) : []
-      return { record, free }
-    },
+      }),
     [api, customerId],
   )
   const book = useBookRead<CustomerRead>(api, read, customerId)
@@ -102,23 +100,25 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
     if (save.kind === 'refused') toast(save.words, 'danger')
   }, [save, toast])
 
+  const ready = book.state.kind === 'ready'
   const data = book.state.kind === 'ready' ? book.state.data : null
-  const record = data?.record ?? null
-  const mayManage = (record?.may.manage ?? false) && frame.me.permissions.includes('portal.brandCustomers.manage') && !frame.me.preview
+  const record = data?.customer ?? null
+  const mayManage = (data?.may.manage ?? false) && frame.me.permissions.includes('portal.brandCustomers.manage') && !frame.me.preview
   const seesMoney = money && record?.money !== undefined
-  const currency = record?.orders[0]?.currency ?? record?.payments?.[0]?.currency ?? 'EUR'
+  const currency = data?.currency ?? 'EUR'
   const moneyWords = useBookMoney(currency)
   const day = useBookDay()
   const talkText = useTalkText(moneyWords)
-  const talk = useCallback((kind: TalkKind) => (record ? talkText({ name: record.name, contact: record.contacts[0] ?? null, orders: record.orders, money: seesMoney ? record.money : undefined }, kind) : ''), [record, talkText, seesMoney])
+  const talk = useCallback((kind: TalkKind) => (record ? talkText(record, kind) : ''), [record, talkText])
   const at = useCallback((iso: string) => formatDateTime(iso, { locale }), [locale])
 
   /** A write's answer redraws the page; an order now linked leaves "Link an order…". */
   const put = useCallback(
-    (next: CustomerRecord) =>
+    (next: BookCustomer) =>
       change((current) => {
-        const linked = new Set(next.orders.map((link) => `${link.recordType}:${link.recordId}`))
-        return { record: next, free: current.free.filter((order) => !linked.has(`${order.recordType}:${order.recordId}`)) }
+        if (!current) return current
+        const linked = new Set(next.orders.map((link) => `${link.order.recordType}:${link.order.recordId}`))
+        return { ...current, customer: next, free: current.free.filter((order) => !linked.has(`${order.recordType}:${order.recordId}`)) }
       }),
     [change],
   )
@@ -133,22 +133,22 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
       ? {
           title: record.name,
           back,
-          status: m ? { label: open ? t('page.flagOpen', { state: t(`state.${state}`), amount: moneyWords(m.open) }) : t(`state.${state}`), tone: TONE_OF[PAY_TONE[state]] } : record.archived ? { label: t('page.archive'), tone: 'neutral' } : null,
+          status: m ? { label: open ? t('page.flagOpen', { state: t(STATE_WORD[state]), amount: moneyWords(m.open) }) : t(STATE_WORD[state]), tone: TONE_OF[PAY_TONE[state]] } : record.archivedAt ? { label: t('page.archive'), tone: 'neutral' } : null,
           actions: [
             ...(m && open && mayManage ? [{ id: 'paid', label: t('page.received'), icon: <Plus size={16} aria-hidden />, onClick: () => setPaying({ payment: null }) }] : []),
             // round 36 (walk 41): "New order" is always the ONE main button of this page (none in the archive).
-            ...(record.archived ? [] : [{ id: 'new-order', label: t('page.newOrder'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: <Plus size={16} aria-hidden />, href: `${prefix}/orders/new?forCustomer=${encodeURIComponent(record.id)}` }]),
+            ...(record.archivedAt ? [] : [{ id: 'new-order', label: t('page.newOrder'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: <Plus size={16} aria-hidden />, href: `${prefix}/orders/new?forCustomer=${encodeURIComponent(record.id)}` }]),
           ],
         }
       : { title: t('title.customers'), back },
   )
 
   // ---- the acts ---------------------------------------------------------------------------------------------------------------
-  const onLink = (order: Linkable) => {
+  const onLink = (order: OrderRef) => {
     if (!record) return
-    void run(() => linkOrder(api, record.id, order)).then((next) => next && put(next))
+    void run(() => linkOrder(api, record.id, order)).then((answer) => answer && put(answer.customer))
   }
-  const onSale = async (link: OrderLink, typed: string): Promise<boolean> => {
+  const onSale = async (link: CustomerOrder, typed: string): Promise<boolean> => {
     if (!record) return false
     const minor = parseAmount(typed)
     if (minor === undefined) {
@@ -160,14 +160,14 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
       return false
     }
     if ((link.saleAmount ?? null) === minor) return true
-    const next = await run(() => setSaleAmount(api, record.id, link.linkId, link.version, minor))
+    const next = await run(() => setSaleAmount(api, link.id, link.version, minor))
     if (next) put(next)
     return !!next
   }
-  const onDeliver = (link: OrderLink) => {
+  const onDeliver = (link: CustomerOrder) => {
     if (!record) return
-    const on = !link.deliverDirectly.on
-    void run(() => deliverDirectly(api, record.id, link.linkId, on)).then((next) => {
+    const on = link.deliverTo === null
+    void run(() => deliverDirectly(api, link.id, on)).then((next) => {
       if (!next) return
       put(next)
       toast(on ? t('work.directOn') : t('work.directOff'), 'success')
@@ -176,8 +176,8 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
   const onAddPart = (part: PartKind) => {
     if (!record) return
     const before = new Set((part === 'contacts' ? record.contacts : part === 'addresses' ? record.addresses : record.links).map((each) => each.id))
-    const body: PartPatch = part === 'addresses' ? { label: record.addresses.length === 0 ? t('people.labelMain') : t('people.labelDelivery') } : {}
-    void run(() => addPart(api, record.id, part, body)).then((next) => {
+    // the server names a new address itself: "Main" (the delivery address) when it is the first, else "Delivery"
+    void run(() => (part === 'contacts' ? addContact(api, record.id) : part === 'addresses' ? addAddress(api, record.id) : addLink(api, record.id))).then((next) => {
       if (!next) return
       put(next)
       const added = (part === 'contacts' ? next.contacts : part === 'addresses' ? next.addresses : next.links).find((each) => !before.has(each.id))
@@ -185,8 +185,7 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
     })
   }
   const onPatchPart = async (part: PartKind, partId: string, version: number, patch: PartPatch): Promise<boolean> => {
-    if (!record) return false
-    const next = await run(() => patchPart(api, record.id, part, partId, version, patch))
+    const next = await run(() => (part === 'contacts' ? patchContact(api, partId, version, patch) : part === 'addresses' ? patchAddress(api, partId, version, patch) : patchLink(api, partId, version, patch)))
     if (next) put(next)
     return !!next
   }
@@ -194,13 +193,13 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
     if (!record || !paying) return null
     try {
       const edit = paying.payment
-      const answer = edit
-        ? await changePayment(api, record.id, edit.id, edit.version, { amount: 'minor' in input.amount ? input.amount.minor : input.amount.open, paidOn: input.paidOn, method: input.method, note: input.note })
+      const next = edit
+        ? await changePayment(api, edit.id, edit.version, { amount: 'minor' in input.amount ? input.amount.minor : input.amount.open, paidOn: input.paidOn, method: input.method, note: input.note })
         : await addPayment(api, record.id, input)
-      put(answer.customer)
+      put(next)
       setPaying(null)
-      const after = answer.customer.money
-      const over = answer.paidTooMuch ?? after?.over ?? 0
+      const after = next.money
+      const over = after?.over ?? 0
       toast(over > 0 ? t('win.savedOver', { amount: moneyWords(over) }) : after && after.open <= 0 ? t('win.savedFull') : t('win.savedOpen', { amount: moneyWords(Math.max(0, after?.open ?? 0)) }), 'success')
       if (tab !== 'money') router.replace(customerHref(prefix, record.id, 'money')) // walk 31: the payment shows on the Money tab
       return null
@@ -211,8 +210,7 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
   const onTakeOut = async (): Promise<string | null> => {
     if (!record || !takingOut) return null
     try {
-      const answer = await takeOutPayment(api, record.id, takingOut.id, takingOut.version)
-      put(answer.customer)
+      put(await takeOutPayment(api, takingOut.id, takingOut.version))
       setTakingOut(null)
       toast(t('off.done'), 'success')
       return null
@@ -224,15 +222,30 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
     if (!record) return
     setBusy(true)
     try {
-      const outcome = await deleteCustomer(api, record.id, record.version)
+      const answer = await deleteCustomers(api, [record.id])
       setDeleting(false)
-      if (outcome === 'DELETED') {
+      if (answer.deleted > 0) {
         toast(t('bin.doneGone'), 'success')
         router.push(`${prefix}/customers`)
       } else {
         toast(t('bin.doneArch'), 'success')
         reload()
       }
+    } catch (error) {
+      toast(words(error), 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
+  /** GDPR art. 17 (lead 68): the orders stay; the name, contacts and addresses go. The server says what it kept, in the person's words. */
+  const onErase = async () => {
+    if (!record) return
+    setBusy(true)
+    try {
+      const answer = await eraseCustomer(api, record.id, record.version)
+      setDeleting(false)
+      toast(answer.words ? answer.words[locale === 'it' ? 'it' : 'en'] : t('bin.doneErased'), 'success')
+      reload()
     } catch (error) {
       toast(words(error), 'danger')
     } finally {
@@ -272,7 +285,7 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
       </div>
     )
   if (book.state.kind === 'failed') return <div className="fw-bk-page"><BookFailed onRetry={reload} /></div>
-  if (!data) return <div className="fw-bk-page"><BookReading /></div>
+  if (!ready) return <div className="fw-bk-page"><BookReading /></div>
   if (!record)
     return (
       <div className="fw-bk-page">
@@ -302,12 +315,12 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
         <Tabs ariaLabel={t('page.tabs')} tabs={tabs} active={tab} size="lg" overflow="scroll" linkAs={TabLink} />
       </div>
       <CustomerBody
-        model={{ t, tab, record, free: data.free, prefix, money: seesMoney, mayManage, pictures, words: { money: moneyWords, day, at, talk } }}
+        model={{ t, tab, record, history: data?.history ?? [], free: data?.free ?? [], prefix, money: seesMoney, mayManage, pictures, words: { money: moneyWords, day, at, talk } }}
         actions={{ onLink, onSale, onDeliver, onPay: () => setPaying({ payment: null }), onChangePayment: (payment) => setPaying({ payment }), onTakeOut: setTakingOut, onAddPart, onPatchPart }}
       />
       <div className="fw-bk-recfoot">
         {mayManage ? (
-          record.archived ? (
+          record.archivedAt ? (
             <Button onClick={onBack}>
               <RotateCcw size={16} aria-hidden />
               {t('page.bringBack')}
@@ -323,7 +336,7 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
       </div>
       {paying && seesMoney ? <PaymentWindow customer={record} payment={editing} money={moneyWords} onCancel={() => setPaying(null)} onSave={onSavePayment} /> : null}
       {takingOut ? <PayOffWindow name={record.name} payment={takingOut} money={record.money} words={{ money: moneyWords, day, method: t(`method.${takingOut.method}`) }} onCancel={() => setTakingOut(null)} onTakeOut={onTakeOut} /> : null}
-      {deleting ? <DeleteWindow customers={[rowOfRecord(record)]} busy={busy} onCancel={() => setDeleting(false)} onDelete={() => void onDelete()} /> : null}
+      {deleting ? <DeleteWindow customers={[record]} busy={busy} onCancel={() => setDeleting(false)} onDelete={() => void onDelete()} onErase={() => void onErase()} /> : null}
     </div>
   )
 }
