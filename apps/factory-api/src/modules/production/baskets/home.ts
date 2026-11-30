@@ -126,8 +126,10 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     )
   })
   // owb-fl-lm8: what each shown basket is (the product's name, its pieces) and the names of who holds them (only where the site names
-  // workers), read as the floor; whether a design changed lately, through the system view (the floor role reads no thread).
-  const words = await caller.withClient((db: Reader) => basketWordsFor(db, shown.map((entry) => entry.bundle)))
+  // workers); whether a design changed lately, through the system view (the floor role reads no thread). owr-s5-2 step 5b: the words
+  // through the system view too, so a molded part's profile mark counts (the floor role reads no profile); the baskets are the ones
+  // this floor read reached.
+  const words = await system.withClient((db: Reader) => basketWordsFor(db, shown.map((entry) => entry.bundle), { profiles: true }))
   const named = read.scanSubject === 'WORKER' ? await system.withClient((db: Reader) => workerNames(db, [...timing.values()].map((one) => one.workerId))) : new Map<string, string>()
   const changed = await system.withClient((db: Reader) => designChangedOf(db, shown.map((entry) => entry.bundle.workOrderId), now))
 

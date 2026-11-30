@@ -323,3 +323,38 @@ describe('owr-s5-2 — the live events: each command writes its outbox row (ids 
   })
 })
 // ---- end owr-s5-2 step 1
+
+// ---- owr-s5-2 step 5b (lane owr-, S5 the floor; R6 C13; BASE owr-b-1 ProductTypeProfile.smallParts) ---------------------------------------
+describe('owr-s5-2 — a molded part (its product type profile marked small parts) reads as small parts on the floor', () => {
+  /** Writes a row by hand, the triggers off for the one statement (the office's product settings write it in real life). */
+  async function byHand(sql: string, values: unknown[]): Promise<void> {
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(sql, values)
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+  }
+
+  it('the basket page says small parts once the style\'s profile is marked; never before (the floor role reads no profile: the system view does)', async () => {
+    const style = (await admin<{ styleId: string; productType: string; productTypeProfileId: string | null }>('SELECT s.id AS "styleId", s."productType"::text AS "productType", s."productTypeProfileId" FROM "WorkOrder" w JOIN "Style" s ON s.id = w."styleId" WHERE w.id = $1', [A.wo1]))[0]!
+    const before = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(before.basket.smallParts).toBe(false)
+    const profile = newId()
+    await byHand(`INSERT INTO "ProductTypeProfile" (id, "tenantId", "companyId", code, name, "productType", "smallParts", "updatedAt") VALUES ($1, $2, $3, $4, 'Molded part (made up)', $5::"ProductType", true, now())`, [profile, A.tenant, A.companyA, `OWR-MOLDED-${run}`, style.productType])
+    await byHand('UPDATE "Style" SET "productTypeProfileId" = $2 WHERE id = $1', [style.styleId, profile])
+    try {
+      const after = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+      expect(after.basket.smallParts).toBe(true)
+      // The answer carries a yes or no, nothing of the profile itself.
+      expect(JSON.stringify(after)).not.toContain('Molded part (made up)')
+    } finally {
+      await byHand('UPDATE "Style" SET "productTypeProfileId" = $2 WHERE id = $1', [style.styleId, style.productTypeProfileId])
+      await byHand('DELETE FROM "ProductTypeProfile" WHERE id = $1', [profile])
+    }
+  })
+})
+// ---- end owr-s5-2 step 5b
