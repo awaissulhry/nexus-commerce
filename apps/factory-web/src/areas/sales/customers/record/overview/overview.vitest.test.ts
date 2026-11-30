@@ -17,7 +17,7 @@ import { DESIGNER_CASES, designerModel, DESIGNERS, OFFICE_PEOPLE, SUPERVISOR_CAS
 import { MONEY_ANCHORS, moneyDoor, promiseDoor, termsDoor } from './doors'
 import { PEOPLE_ANCHORS, peopleDoor } from './doors' // F-CA-121
 import { PEOPLE_SECTIONS } from '../people/model' // F-CA-121
-import { boardNumbersOf, headlineOf, HEADLINE_PARTS, waitsOnUsOf } from './headline'
+import { boardNumbersOf, headlineOf } from './headline' // owr-s2-32 step 7: the design's sentence (HEADLINE_PARTS, waitsOnUsOf went with the ladder)
 import { COMPLAINTS_READ, OVERVIEW_NAMESPACES, sayOf, sayToolsOf, urgencyOf, type LooksAfter, type OverviewCan, type OverviewHeadline, type OverviewInput, type OverviewMoney, type OverviewRow, type OverviewStrip, type Say } from './model'
 import { bandStateOf, datesOf, EARLIEST_FIRST, factsOf, linkedOf, overviewOf, peopleOf, requestsOf } from './rows'
 import { stripsOf } from './strips'
@@ -89,80 +89,75 @@ const input = (over: Partial<OverviewInput> = {}): OverviewInput => ({
 
 const tools = (locale: Locale) => sayToolsOf(locale, createScopedTranslator(locale, messagesFor(locale, OVERVIEW_NAMESPACES), 'parties'))
 const said = (words: Say, locale: Locale = 'en'): string => sayOf(words, tools(locale))
-const sentence = (headline: OverviewHeadline, locale: Locale): string | null => headline.sentence?.map((part) => said(part, locale)).join(' · ') ?? null
-const quiet = (headline: OverviewHeadline, locale: Locale): string | null => (headline.quiet ? said(headline.quiet, locale) : null)
+// owr-s2-32 step 7 (prototype rec.js:214): the design's ONE sentence, said as the view says it (StandingSentence) — no quiet line any more.
+const sentence = (headline: OverviewHeadline, locale: Locale): string | null => {
+  if (headline.sentence === null || headline.lead === null) return null
+  const counts = headline.sentence.map((part) => said(part, locale)).join(', ')
+  const why = headline.why ? ` ${said(headline.why, locale).replace(/([^.!?…])$/, '$1.')}` : ''
+  const late = headline.late ? `${counts ? ', ' : ' '}${said(headline.late, locale)}` : ''
+  return `${said(headline.lead, locale)}.${why}${counts ? ` ${counts}` : ''}${late}${counts || late ? '.' : ''}${headline.since ? ` ${said(headline.since, locale)}` : ''}`
+}
 const hrefOf = (door: { readonly door: { readonly kind: string; readonly href?: string } } | undefined): string | null => (door && door.door.kind === 'href' ? (door.door.href ?? null) : null)
 const stripOf = (rows: readonly OverviewStrip[], kind: OverviewStrip['kind']): OverviewStrip => rows.find((row) => row.kind === kind)!
 const valueOf = (row: OverviewRow, locale: Locale = 'en'): string => row.parts.map((part) => said(part.say, locale)).join(' · ')
 const rowOf = (rows: readonly OverviewRow[], key: string): OverviewRow => rows.find((row) => row.key === key)!
 const allWords = (model: ReturnType<typeof overviewOf>, locale: Locale): string =>
   [
-    ...(model.headline.sentence ?? []).map((part) => said(part, locale)),
+    ...[model.headline.lead, model.headline.why, ...(model.headline.sentence ?? []), model.headline.late, model.headline.since].flatMap((part) => (part ? [said(part, locale)] : [])),
     ...model.strips.rows.flatMap((row) => [said(row.title, locale), ...row.lines.map((line) => said(line, locale))]),
     ...[...model.people.rows, ...(model.dates?.rows ?? []), ...model.linked.rows].map((row) => valueOf(row, locale)),
     ...model.facts.rows.flatMap((row) => row.parts.map((part) => said(part.say, locale))),
   ].join('\n')
 
-describe('the standing: ONE sentence, the first true line of the ladder, in English and Italian', () => {
-  const LADDER: ReadonlyArray<{ readonly line: OverviewHeadline['line']; readonly given: Partial<OverviewInput>; readonly en: string; readonly it: string; readonly quietEn: string | null; readonly quietIt: string | null }> = [
+// owr-s2-32 step 7 (look C-O10b; prototype rec.js:214) — PINS MOVED to the design's sentence (the S7 / S25 ladder was a lead's settle, never
+// the Owner's: LF2/OWNER-YES.md has no line on it). The standing lines stay the model's `line`; the words are the design's.
+describe('the standing: the design\'s ONE sentence — "<b>Active.</b> 3 orders in work, 0 orders to confirm, <b>1 late</b>. Customer since 2023."', () => {
+  const toConfirm = (n: number) => ({ counts: counts({ TO_ANSWER: n }, { byKind: { quotes: null, requests: null, portalOrders: { TO_ANSWER: n, WON: 0, MOVED: 0, LOST: 0 }, drafts: null } }), failed: false })
+  const LADDER: ReadonlyArray<{ readonly line: OverviewHeadline['line']; readonly given: Partial<OverviewInput>; readonly en: string; readonly it: string }> = [
     {
       line: 'ARCHIVED',
-      given: { party: party({ status: 'ARCHIVED' }), reads: reads({ board: board({ COMPLETED: 5 }), ...QUIET }), counts: { counts: counts(), failed: false }, standing: { status: 'ready', value: standing({ nextPromise: null }) } },
-      en: 'Archived',
-      it: 'Archiviato',
-      quietEn: 'Read only until it is reactivated (More actions › Reactivate).',
-      quietIt: 'Solo lettura finché non viene riattivato (Altre azioni › Riattiva).',
+      given: { party: party({ status: 'ARCHIVED' }), reads: reads({ board: board({ COMPLETED: 5 }), ...QUIET }), counts: toConfirm(0), standing: { status: 'ready', value: standing({ nextPromise: null }) } },
+      en: 'Archived. 0 orders in work, 0 orders to confirm. Customer since 2025.',
+      it: 'Archiviato. 0 ordini in lavoro, 0 ordini da confermare. Cliente dal 2025.',
     },
     {
       line: 'BLOCKED',
-      given: { party: party({ status: 'BLOCKED', blocked: { reason: 'Made-up reason.', at: '2026-11-12T09:00:00.000Z' } }), reads: reads({ board: board({ CONFIRMED: 3, COMPLETED: 9 }), ...QUIET }), counts: { counts: counts(), failed: false }, standing: { status: 'ready', value: standing({ nextPromise: '2026-12-04' }) } },
-      en: 'Blocked since 12/11/2026 · 3 open orders · next promise 04/12/2026',
-      it: 'Bloccato dal 12/11/2026 · 3 ordini aperti · prossima promessa 04/12/2026',
-      quietEn: 'No new quotes, orders or shipments.',
-      quietIt: 'Niente nuovi preventivi, ordini o spedizioni.',
+      given: { party: party({ status: 'BLOCKED', blocked: { reason: 'Made-up reason.', at: '2026-11-12T09:00:00.000Z' } }), reads: reads({ board: board({ CONFIRMED: 3, COMPLETED: 9 }), ...QUIET }), counts: toConfirm(0), standing: { status: 'ready', value: standing({ nextPromise: '2026-12-04' }) } },
+      en: 'Blocked since 12/11/2026. 3 orders in work, 0 orders to confirm. Customer since 2025.',
+      it: 'Bloccato dal 12/11/2026. 3 ordini in lavoro, 0 ordini da confermare. Cliente dal 2025.',
     },
     {
       line: 'ON_HOLD',
-      given: { glance: ready(glance({ hold: { onHold: true, holds: [hold('CREDIT')] } })), reads: reads({ board: board({ CONFIRMED: 5, COMPLETED: 7 }, { late: 1 }), ...QUIET }), counts: { counts: counts({ ORDER_WAITS: 1 }), failed: false } },
-      en: 'On hold (Credit) · 5 open orders · 1 late · 1 thing waits on us',
-      it: 'In blocco (Fido) · 5 ordini aperti · 1 in ritardo · 1 cosa tocca a noi',
-      // owr-s2-21 (pin moved: "New orders and shipments wait") — a hold stops only new orders; running orders ship.
-      quietEn: 'New orders wait; running orders ship; new quotes show a warning.',
-      quietIt: 'I nuovi ordini attendono; gli ordini in corso si spediscono; i nuovi preventivi mostrano un avviso.',
+      given: { glance: ready(glance({ hold: { onHold: true, holds: [hold('CREDIT')] } })), reads: reads({ board: board({ CONFIRMED: 5, COMPLETED: 7 }, { late: 1 }), ...QUIET }), counts: toConfirm(1) },
+      en: 'On hold. Made-up words of the hold. 5 orders in work, 1 order to confirm, 1 late. Customer since 2025.',
+      it: 'In blocco. Made-up words of the hold. 5 ordini in lavoro, 1 ordine da confermare, 1 in ritardo. Cliente dal 2025.',
     },
     {
       line: 'PROSPECT',
-      given: { party: party({ status: 'PROSPECT' }), reads: reads({ board: board({}), ...QUIET }), standing: { status: 'ready', value: null } },
-      en: 'Prospect · 1 thing waits on us',
-      it: 'Potenziale · 1 cosa tocca a noi',
-      quietEn: 'Activate it to take orders.',
-      quietIt: 'Attivalo per poter prendere ordini.',
+      given: { party: party({ status: 'PROSPECT' }), reads: reads({ board: board({}), ...QUIET }), counts: toConfirm(0), standing: { status: 'ready', value: null } },
+      en: 'Prospect. 0 orders in work, 0 orders to confirm. Customer since 2025.',
+      it: 'Potenziale. 0 ordini in lavoro, 0 ordini da confermare. Cliente dal 2025.',
     },
-    { line: 'NO_ORDER', given: { reads: reads({ board: board({}), ...QUIET }), counts: { counts: counts(), failed: false }, standing: { status: 'ready', value: null } }, en: 'No order yet', it: 'Ancora nessun ordine', quietEn: null, quietIt: null },
+    { line: 'NO_ORDER', given: { reads: reads({ board: board({}), ...QUIET }), counts: toConfirm(0), standing: { status: 'ready', value: null } }, en: 'Active. 0 orders in work, 0 orders to confirm. Customer since 2025.', it: 'Attivo. 0 ordini in lavoro, 0 ordini da confermare. Cliente dal 2025.' },
     {
       line: 'NO_OPEN',
-      given: { reads: reads({ board: board({ COMPLETED: 5, CANCELLED: 1 }), ...QUIET }), counts: { counts: counts(), failed: false }, standing: { status: 'ready', value: standing({ nextPromise: null, lastOrderDate: '2026-09-03' }) } },
-      en: 'No open order',
-      it: 'Nessun ordine aperto',
-      quietEn: 'Last order 03/09/2026',
-      quietIt: 'Ultimo ordine 03/09/2026',
+      given: { reads: reads({ board: board({ COMPLETED: 5, CANCELLED: 1 }), ...QUIET }), counts: toConfirm(0), standing: { status: 'ready', value: standing({ nextPromise: null, lastOrderDate: '2026-09-03' }) } },
+      en: 'Active. 0 orders in work, 0 orders to confirm. Customer since 2025.',
+      it: 'Attivo. 0 ordini in lavoro, 0 ordini da confermare. Cliente dal 2025.',
     },
     {
+      // BUSY: CONFIRMED 3 · IN_PRODUCTION 4 · READY 1 · SHIPPED 2 → 10 in work (the Work card's own number: every group but Delivered and Cancelled)
       line: 'OPEN',
-      given: {},
-      en: '8 open orders · 1 late · 4 things wait on us · next promise 27/11/2026',
-      it: '8 ordini aperti · 1 in ritardo · 4 cose toccano a noi · prossima promessa 27/11/2026',
-      quietEn: 'Last order 20/11/2026',
-      quietIt: 'Ultimo ordine 20/11/2026',
+      given: { counts: toConfirm(1) },
+      en: 'Active. 10 orders in work, 1 order to confirm, 1 late. Customer since 2025.',
+      it: 'Attivo. 10 ordini in lavoro, 1 ordine da confermare, 1 in ritardo. Cliente dal 2025.',
     },
     {
-      // S7: a reader without orders.view — the board is never asked; the status word, then only the parts whose reads are in.
+      // A reader without orders.view: the board is never asked — the status word and the year, no count.
       line: 'STATUS',
       given: { can: { ...CAN, orders: false }, reads: reads({ board: { status: 'off' }, ...QUIET }), standing: { status: 'off' } },
-      en: 'Active · 1 thing waits on us',
-      it: 'Attivo · 1 cosa tocca a noi',
-      quietEn: null,
-      quietIt: null,
+      en: 'Active. Customer since 2025.',
+      it: 'Attivo. Cliente dal 2025.',
     },
   ]
   for (const step of LADDER) {
@@ -171,24 +166,29 @@ describe('the standing: ONE sentence, the first true line of the ladder, in Engl
       expect(headline.line).toBe(step.line)
       expect(sentence(headline, 'en')).toBe(step.en)
       expect(sentence(headline, 'it')).toBe(step.it)
-      expect(quiet(headline, 'en')).toBe(step.quietEn)
-      expect(quiet(headline, 'it')).toBe(step.quietIt)
+      expect(headline).not.toHaveProperty('quiet')
     })
   }
 
-  it('only orders that wait for a yes: the sentence says so (they are not "open")', () => {
-    const headline = headlineOf(input({ reads: reads({ board: board({ PENDING_APPROVAL: 2, COMPLETED: 1 }, { waitsForYes: 2 }), ...QUIET }), counts: { counts: counts(), failed: false }, standing: { status: 'ready', value: standing({ nextPromise: null }) } }))
-    expect(headline.line).toBe('NO_OPEN')
-    expect(sentence(headline, 'en')).toBe('2 orders wait for a yes')
-    expect(sentence(headline, 'it')).toBe('2 ordini aspettano un sì')
+  it('without the read of the orders that wait for our answer: "orders to confirm" is left out, never "0"; "n late" only when > 0', () => {
+    expect(sentence(headlineOf(input()), 'en')).toBe('Active. 10 orders in work, 1 late. Customer since 2025.') // counts() names no portal orders (no right)
+    expect(sentence(headlineOf(input({ reads: reads({ board: board({ CONFIRMED: 2 }) }), counts: toConfirm(0) })), 'en')).toBe('Active. 2 orders in work, 0 orders to confirm. Customer since 2025.')
   })
 
-  it('several holds are counted; four parts at most, cut from the end; S25: "next promise", never "next delivery"', () => {
-    const headline = headlineOf(input({ glance: ready(glance({ hold: { onHold: true, holds: [hold('CREDIT'), hold('LEGAL')] } })) }))
-    expect(sentence(headline, 'en')).toBe('On hold (2 holds) · 8 open orders · 1 late · 4 things wait on us')
-    expect(sentence(headline, 'it')).toBe('In blocco (2 blocchi) · 8 ordini aperti · 1 in ritardo · 4 cose toccano a noi')
-    expect(headline.sentence).toHaveLength(HEADLINE_PARTS)
+  it('several holds are counted after the lead; no "things wait on us", no next promise (Asks & changes and Next dates say them)', () => {
+    const headline = headlineOf(input({ glance: ready(glance({ hold: { onHold: true, holds: [hold('CREDIT'), hold('LEGAL')] } })), counts: toConfirm(0) }))
+    expect(sentence(headline, 'en')).toBe('On hold. 2 holds. 10 orders in work, 0 orders to confirm, 1 late. Customer since 2025.')
+    expect(sentence(headline, 'it')).toBe('In blocco. 2 blocchi. 10 ordini in lavoro, 0 ordini da confermare, 1 in ritardo. Cliente dal 2025.')
+    for (const locale of LOCALES) expect(sentence(headlineOf(input()), locale)).not.toMatch(/next delivery|prossima consegna|wait on us|tocca a noi|next promise|prossima promessa/i)
     for (const locale of LOCALES) expect(allWords(overviewOf(input()), locale)).not.toMatch(/next delivery|prossima consegna/i)
+  })
+
+  it('drawn: the lead and "n late" bold, at the answer\'s size (no large headline)', () => {
+    const view = readFileSync(new URL('../view/overview/CustomerOverviewView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('<StandingSentence headline={headline} said={said} />')
+    expect(view).toContain('<b>{`${said(headline.lead)}.`}</b>')
+    expect(view).toContain('<b>{said(headline.late)}</b>')
+    expect(view).not.toMatch(/<Headline\b/)
   })
 })
 
@@ -197,27 +197,19 @@ describe('absent ≠ 0: a part whose read is not in is left out; a failed read n
     expect(headlineOf(input({ reads: reads({ board: { status: 'reading' } }) })).sentence).toBeNull()
     expect(headlineOf(input({ glance: LOADING })).sentence).toBeNull()
     // A blocked or archived customer's standing does not wait for the hold.
-    expect(sentence(headlineOf(input({ glance: LOADING, party: party({ status: 'ARCHIVED' }) })), 'en')).toMatch(/^Archived/)
+    expect(sentence(headlineOf(input({ glance: LOADING, party: party({ status: 'ARCHIVED' }) })), 'en')).toMatch(/^Archived\./)
   })
-  it('a board that could not be read: the status word, never "0 open orders" or "No order yet"', () => {
+  it('a board that could not be read: the status word, never "0 orders in work"', () => {
     const headline = headlineOf(input({ reads: reads({ board: { status: 'failed' } }) }))
     expect(headline.line).toBe('STATUS')
-    expect(sentence(headline, 'en')).toBe('Active · 4 things wait on us · next promise 27/11/2026')
+    expect(sentence(headline, 'en')).toBe('Active. Customer since 2025.')
     expect(bandStateOf(input({ reads: reads({ board: { status: 'failed' } }) }))).toBe('band')
   })
   it('the joined read without this customer (the reader\'s orders do not reach it): no next promise, no last order, no priority — never zeros', () => {
     const given = input({ standing: { status: 'ready', value: null } })
-    const headline = headlineOf(given)
-    expect(sentence(headline, 'en')).toBe('8 open orders · 1 late · 4 things wait on us')
-    expect(headline.quiet).toBeNull()
+    expect(sentence(headlineOf(given), 'en')).toBe('Active. 10 orders in work, 1 late. Customer since 2025.')
     expect(datesOf(given)?.rows.map((row) => row.key)).toEqual(['late'])
     expect(valueOf(rowOf(linkedOf(given).rows, 'orders'))).toBe('8 open of 14 · 1 late')
-  })
-  it('"things wait on us" waits for its reads and adds only what is in', () => {
-    expect(waitsOnUsOf(input({ reads: reads({ replies: { status: 'reading' } }) }))).toBeNull()
-    expect(waitsOnUsOf(input({ counts: { counts: null, failed: false } }))).toBeNull()
-    expect(waitsOnUsOf(input({ counts: { counts: null, failed: true } }))).toBe(3)
-    expect(waitsOnUsOf(input({ reads: reads({ requests: { status: 'off' }, replies: { status: 'off' } }), counts: { counts: counts({}, { waitsOnUs: null }), failed: false } }))).toBeNull()
   })
   it('the open orders are the board\'s own counts by state (the domain\'s open states), never a count of rows', () => {
     expect(boardNumbersOf((BUSY as Extract<WorkReads['board'], { status: 'ready' }>).value)).toEqual({ total: 14, open: 8, late: 1, waitsForYes: 0 })

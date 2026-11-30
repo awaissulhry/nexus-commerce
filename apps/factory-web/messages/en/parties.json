@@ -389,19 +389,13 @@
     "overview": {
       "where": "Where {customer} stands",
       "headline": {
-        "onHold": "On hold ({reason})",
-        "onHoldMany": "On hold ({count} holds)",
-        "openOrders_one": "{count} open order",
-        "openOrders_other": "{count} open orders",
-        "waitYes_one": "{count} order waits for a yes",
-        "waitYes_other": "{count} orders wait for a yes",
-        "nextPromise": "next promise {date}"
-      },
-      "quiet": {
-        "archived": "Read only until it is reactivated (More actions › Reactivate).",
-        "blocked": "No new quotes, orders or shipments.",
-        "prospect": "Activate it to take orders.",
-        "lastOrder": "Last order {date}"
+        "inWork_one": "{count} order in work",
+        "inWork_other": "{count} orders in work",
+        "toConfirm_one": "{count} order to confirm",
+        "toConfirm_other": "{count} orders to confirm",
+        "holds_one": "{count} hold",
+        "holds_other": "{count} holds",
+        "since": "Customer since {year}."
       },
       "strip": {
         "label": "What stops {customer}",
