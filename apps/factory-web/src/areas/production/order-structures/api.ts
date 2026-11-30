@@ -13,6 +13,27 @@ import { pictureSchema } from '../../../lib/people-picture/schema'
 
 const count = z.number().int().min(0)
 
+/**
+ * owr-s3-5 step 3 (R6 B6; prototype rules.js planModal "1 · The route"; server owr-s3-4 on BASE's wave 1: OrderStructure.routeKind,
+ * routeTemplateId, OrderStructureStep) — where the steps of a structure's orders come from: PRODUCT, "as the product says" (each line's
+ * own route, the default) · TEMPLATE, a ready-made route · OWN, its own steps (built in the route builder). A line keeps what it took at
+ * the first print.
+ */
+export const STRUCTURE_ROUTE_KINDS = ['PRODUCT', 'TEMPLATE', 'OWN'] as const
+export type StructureRouteKind = (typeof STRUCTURE_ROUTE_KINDS)[number]
+
+export const structureRouteSchema = z.object({
+  kind: z.enum(STRUCTURE_ROUTE_KINDS),
+  /** The ready-made route (TEMPLATE only); `closed`: closed since it was named (the route stays, the window says it). */
+  template: z.object({ id: z.string(), name: z.string(), closed: z.boolean() }).nullable(),
+  /** The steps in their order: the template's (TEMPLATE) or its own (OWN); none for PRODUCT. Minutes as decimal text; null: not typed. */
+  steps: z.array(z.object({ departmentId: z.string(), minutes: z.string().nullable() })),
+})
+export type StructureRoute = z.infer<typeof structureRouteSchema>
+
+/** The route as a structure write sends it (owr-s3-4): the kind, the ready-made route, or its own steps. */
+export type StructureRouteBody = { readonly kind: 'PRODUCT' } | { readonly kind: 'TEMPLATE'; readonly templateId: string } | { readonly kind: 'OWN'; readonly steps: readonly { readonly departmentId: string; readonly minutes?: string }[] }
+
 export const structureRowSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -24,6 +45,8 @@ export const structureRowSchema = z.object({
   usedByRules: count,
   /** The open orders that follow it now (owb-ss-lm4: absent until the server counts them). */
   openOrders: z.object({ count, orders: z.array(z.object({ id: z.string(), number: z.string() })) }).optional(),
+  /** owr-s3-5 (owr-s3-4): its route; absent from an older server: "as the product says". */
+  route: structureRouteSchema.optional(),
   version: z.number().int(),
 })
 export type StructureRow = z.infer<typeof structureRowSchema>
@@ -53,9 +76,9 @@ export type RulesRead = z.infer<typeof rulesSchema>
 const seg = (value: string): string => encodeURIComponent(value)
 
 export const getStructures = (api: ApiClient, signal?: AbortSignal) => api.get('/production/order-structures', { schema: structuresSchema, signal })
-export const createStructure = (api: ApiClient, body: { name: string; teamIds: string[]; peopleUserIds: string[]; note?: string }) =>
+export const createStructure = (api: ApiClient, body: { name: string; teamIds: string[]; peopleUserIds: string[]; note?: string; route?: StructureRouteBody }) =>
   api.post('/production/order-structures', { body, schema: structureRowSchema, idempotencyKey: newIdempotencyKey() })
-export const patchStructure = (api: ApiClient, id: string, body: { version: number; name?: string; teamIds?: string[]; peopleUserIds?: string[]; note?: string }) =>
+export const patchStructure = (api: ApiClient, id: string, body: { version: number; name?: string; teamIds?: string[]; peopleUserIds?: string[]; note?: string; route?: StructureRouteBody }) =>
   api.request('PATCH', `/production/order-structures/${seg(id)}`, { body, schema: structureRowSchema, idempotencyKey: newIdempotencyKey() })
 export const closeStructure = (api: ApiClient, id: string, open: boolean) => api.post(`/production/order-structures/${seg(id)}/${open ? 'reopen' : 'close'}`, { body: {}, idempotencyKey: newIdempotencyKey() })
 
@@ -66,6 +89,30 @@ export const patchRule = (api: ApiClient, id: string, body: { version: number; p
   api.request('PATCH', `/production/structure-rules/${seg(id)}`, { body, schema: ruleRowSchema, idempotencyKey: newIdempotencyKey() })
 export const orderRules = (api: ApiClient, ids: readonly string[]) =>
   api.request('PUT', '/production/structure-rules/order', { body: { ids }, schema: z.object({ rules: z.array(ruleRowSchema) }), idempotencyKey: newIdempotencyKey() })
+/**
+ * owr-s3-5 step 3 (walk 122, PL-walks G5; prototype rules.js ruleModal "What this rule does now"; server owr-s3-4) — what a rule as drafted
+ * would do NOW, before it is saved: the open orders (and lines) it would take, and the lines that would change their structure (from →
+ * to; a null name = the normal way). Orders in work are never counted: they keep what they started with. `ruleId`: the rule being changed
+ * (read as if it were changed); none: a new rule, placed where the API would place it.
+ */
+export const rulePreviewSchema = z.object({
+  fits: z.object({ count, lines: count, orders: z.array(z.object({ id: z.string(), number: z.string() })) }),
+  changes: z.array(
+    z.object({
+      orderId: z.string(),
+      orderNumber: z.string(),
+      lineId: z.string(),
+      label: z.string(),
+      from: z.object({ structureId: z.string().nullable(), name: z.string().nullable() }),
+      to: z.object({ structureId: z.string().nullable(), name: z.string().nullable() }),
+    }),
+  ),
+})
+export type RulePreview = z.infer<typeof rulePreviewSchema>
+
+export const previewRule = (api: ApiClient, terms: { ruleId: string | null; partyId: string | null; category: string | null; structureId: string }, signal?: AbortSignal) =>
+  api.get('/production/structure-rules/preview', { query: { ruleId: terms.ruleId ?? undefined, partyId: terms.partyId ?? undefined, category: terms.category ?? undefined, structureId: terms.structureId }, schema: rulePreviewSchema, signal })
+
 export const closeRule = (api: ApiClient, id: string, open: boolean) => api.post(`/production/structure-rules/${seg(id)}/${open ? 'reopen' : 'close'}`, { body: {}, idempotencyKey: newIdempotencyKey() })
 
 /** Where a line's structure comes from; BEFORE is the web's own (owb-ss-lm4d): a line of an order in work that kept nothing — the server never sends it. */

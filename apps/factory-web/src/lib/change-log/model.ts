@@ -42,6 +42,11 @@ export interface LogRow {
   readonly reason: string | null
 }
 
+/** owr-s2-5 (O5 b): a row of the read across orders (Today › Last changes): the log's row and the order it belongs to. */
+export interface LatestChange extends LogRow {
+  readonly order: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string; readonly number: string | null }
+}
+
 export interface LogPage {
   readonly rows: readonly LogRow[]
   readonly nextCursor: string | null

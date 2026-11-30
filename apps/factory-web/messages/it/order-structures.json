@@ -103,7 +103,14 @@
     "sameTitle": "La regola {n} è esattamente per questi ordini.",
     "sameBody": "Cambia quella regola. Due regole per gli stessi ordini non si usano mai entrambe.",
     "fitsWhat": "Va bene per {what}: {orders}.",
-    "placeN": "posto {n}"
+    "placeN": "posto {n}",
+    "fitsLines": "Va bene per {what} ({lines}): {orders}.",
+    "lines_one": "{count} riga",
+    "lines_other": "{count} righe",
+    "reading": "Leggo cosa fa ora…",
+    "moreChanges_one": "e {count} altra",
+    "moreChanges_other": "e altre {count}",
+    "noChange": "Nessun ordine aperto cambia la sua struttura."
   },
   "category": {
     "JACKET": "Giacca",
@@ -200,7 +207,12 @@
     "noRule": "Ancora nessuna regola la usa.",
     "follows_one": "{what} la segue: {orders}.",
     "follows_other": "{what} la seguono: {orders}.",
-    "noOrder": "Ora nessun ordine aperto la segue."
+    "noOrder": "Ora nessun ordine aperto la segue.",
+    "ownRoute": "Il suo percorso",
+    "openBuilder": "Apri il costruttore del percorso",
+    "build": "Costruisci il percorso…",
+    "templatesUnread": "Non è stato possibile leggere i percorsi pronti.",
+    "builderSub": "{name} · ogni riga che segue questa struttura prende questo percorso"
   },
   "order": {
     "title": "Struttura d'ordine",
@@ -299,7 +311,11 @@
   },
   "sum": {
     "route": "percorso come dice il prodotto",
-    "teamByHand": "squadra a mano"
+    "teamByHand": "squadra a mano",
+    "steps": "{steps}",
+    "template": "{name}",
+    "own_one": "il suo percorso · {count} passo",
+    "own_other": "il suo percorso · {count} passi"
   },
   "fromIn": {
     "rule": "da una regola",
@@ -336,5 +352,8 @@
     "structureReopened": "Struttura aperta di nuovo: {name}",
     "orderByHand": "{order}: scelta a mano → {name}",
     "orderBack": "{order}: torna alle regole"
+  },
+  "route": {
+    "unknownDept": "Passo {n}"
   }
 }

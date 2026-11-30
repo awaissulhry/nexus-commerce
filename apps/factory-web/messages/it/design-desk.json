@@ -79,7 +79,16 @@
     "send": "Fatto — avvisa l’operaio",
     "words": "Una risposta per l’operaio",
     "wordsHint": "Una riga, se vuoi. L’operaio la legge sul cesto.",
-    "sub": "Un operaio ha chiesto con un tocco. Prendila, falla, avvisa l’operaio."
+    "sub": "Un operaio ha chiesto con un tocco. Prendila, falla, avvisa l’operaio.",
+    "clear": "Ora è chiaro",
+    "what": {
+      "ASK_LOGO": "Manca il logo",
+      "ASK_PATCH": "Manca la toppa",
+      "ASK_TO_PATCH": "Mandalo alla squadra toppe",
+      "ASK_UNCLEAR": "Disegno non chiaro",
+      "ASK_OTHER": "Altro (voce)",
+      "other": "Una domanda dal reparto"
+    }
   },
   "tileTip": "Vai a questa parte della pagina",
   "design": {
@@ -87,5 +96,7 @@
     "change": "Il cliente chiede una modifica",
     "waiting": "Attende l’approvazione del cliente",
     "send": "Invia la grafica per l’approvazione"
-  }
+  },
+  "chat": "Chat",
+  "mockup": "Mockup"
 }
