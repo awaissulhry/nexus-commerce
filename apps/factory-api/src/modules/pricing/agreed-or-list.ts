@@ -1,0 +1,119 @@
+import type { FactoryClient } from '@nexus/factory-db'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import type { ChainLevel } from '@nexus/factory-domain/sales/pricelists/pricelists'
+import { agreedOrListPrice, piecesByKey, priceKeyOf, yearOfDay, type AgreedPriceFact, type AgreedStepFact, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
+import type { CommandTx } from '../../core/command'
+
+/**
+ * THE ONE PRICE FUNCTION's reads (owr-s4-1 step 1.1; plan.md § 1 group 1, R16 a, R19 a; the pure rule is factory-domain
+ * sales/pricing/agreed-or-list-price `agreedOrListPrice`). Every reader of a unit price for a customer asks here — the portal's
+ * order hint and catalogue, the office's Confirm / accept (orders/pricing newLineDraft), the office's order line search, the
+ * Products list range, Price against cost and the Prices reads — so one customer, product, leather and number of pieces gives
+ * ONE price on every screen. Never a second price source (the wall A/modules/pricing/one-source.vitest.test.ts).
+ *
+ *   agreedSourcesOf    the customer's agreed and offered prices of one selling company for these products, of every year up to
+ *                      the day's (the pure rule takes the day's year, else the latest earlier one per product + leather), and the
+ *                      customer's quantity steps of those years. ONLY the asking customer's rows: customer B's agreed price never
+ *                      prices customer A (the brand wall), whatever the reader's reach.
+ *   agreedOrListPrices the answer for every line of ONE order or request: the pieces of all its lines of one product + leather are
+ *                      summed (R19 a) before the step is picked; the fallback is the chain the caller builds TODAY (S4 lead answer
+ *                      8, no behaviour change): the portal's (portal-ordering catalogue partyListOf: the customer's list by the
+ *                      assignment of the day) or the orders' (quotes list-price chainForQuote: the list of the customer's terms
+ *                      with the company); both end in sales/pricelists priceChainOf.
+ *   leathersOfPicks    the leather of a typed line: its picked value of a MATERIAL option group (OptionGroup.takes).
+ *   orderLineLeathers  the leather of an order line: its SalesOrderLineOption of a MATERIAL group (SalesOrderLine has no column).
+ *   agreedStylesOf     the products the customer has an agreed or offered price for (any leather), on a day.
+ *
+ * Reads only, with the caller's client (a request's or a command's): never writes, never marks money — the caller shows a price
+ * only with the price grain (asMoney('price', …)). A confirmed line and an invoice are never repriced: only drafts, sent requests
+ * and lines being made ask (R16 a, the readers' rule).
+ */
+
+type Reader = FactoryClient | CommandTx
+
+/** One line to price. `id` is the caller's key of the line (a line id, or its place). */
+export interface PriceLine {
+  readonly id: string
+  readonly styleId: string
+  readonly colourwayId: string
+  /** The leather chosen (an OptionValue of the style's MATERIAL group); null: none. */
+  readonly materialValueId: string | null
+  /** The line's own pieces (all sizes); the step is picked by the pieces of ALL lines of its key. */
+  readonly pieces: number
+}
+
+export interface PriceLinesAsk {
+  /** The selling company (AgreedPrice.companyId). */
+  readonly companyId: string
+  /** The customer: only its own agreed prices are read. */
+  readonly partyId: string
+  /** The day the price holds on (its year picks the year of an agreed price). */
+  readonly day: BusinessDate
+  /** Today's list chain of this reader (the fallback), unchanged. */
+  readonly chain: readonly ChainLevel[]
+  /** Every line of the ONE order or request (also lines that are not priced: their pieces count for their key). */
+  readonly lines: readonly PriceLine[]
+}
+
+/** The customer's agreed and offered prices for these products (every year up to the day's) and its steps of those years. */
+export async function agreedSourcesOf(db: Reader, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate; readonly styleIds: readonly string[] }): Promise<{ agreed: AgreedPriceFact[]; steps: AgreedStepFact[] }> {
+  const styleIds = [...new Set(input.styleIds)]
+  if (styleIds.length === 0) return { agreed: [], steps: [] }
+  const rows = await db.agreedPrice.findMany({
+    where: { companyId: input.companyId, partyId: input.partyId, year: { lte: yearOfDay(input.day) }, styleId: { in: styleIds } },
+    select: { styleId: true, materialValueId: true, year: true, unitPrice: true, state: true, step: { select: { fromQty: true } } },
+  })
+  if (rows.length === 0) return { agreed: [], steps: [] }
+  const years = [...new Set(rows.map((row) => row.year))]
+  const steps = await db.agreedPriceStep.findMany({ where: { partyId: input.partyId, year: { in: years } }, select: { year: true, fromQty: true } })
+  return {
+    agreed: rows.map((row) => ({ styleId: row.styleId, materialValueId: row.materialValueId, year: row.year, fromQuantity: row.step.fromQty, unitPrice: row.unitPrice.toString(), state: row.state })),
+    steps: steps.map((step) => ({ year: step.year, fromQuantity: step.fromQty })),
+  }
+}
+
+/** The ONE price of every line of one order or request, by its `id` (null: nothing prices it). */
+export async function agreedOrListPrices(db: Reader, ask: PriceLinesAsk): Promise<Map<string, UnitPrice | null>> {
+  const withLeather = ask.lines.filter((line) => line.materialValueId !== null)
+  const sources = withLeather.length === 0 ? { agreed: [], steps: [] } : await agreedSourcesOf(db, { companyId: ask.companyId, partyId: ask.partyId, day: ask.day, styleIds: withLeather.map((line) => line.styleId) })
+  const pieces = piecesByKey(ask.lines)
+  return new Map(
+    ask.lines.map((line) => [
+      line.id,
+      agreedOrListPrice(
+        { partyId: ask.partyId, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, orderQuantity: pieces.get(priceKeyOf(line.styleId, line.materialValueId)) ?? 0, day: ask.day },
+        { listChain: ask.chain, agreed: sources.agreed, steps: sources.steps },
+      ),
+    ]),
+  )
+}
+
+/** The ONE price of one line, with the other lines of its order or request (their pieces count for its key, R19 a). */
+export async function agreedOrListPriceOf(db: Reader, ask: Omit<PriceLinesAsk, 'lines'> & { readonly line: PriceLine; readonly others?: readonly PriceLine[] }): Promise<UnitPrice | null> {
+  const prices = await agreedOrListPrices(db, { companyId: ask.companyId, partyId: ask.partyId, day: ask.day, chain: ask.chain, lines: [ask.line, ...(ask.others ?? []).filter((other) => other.id !== ask.line.id)] })
+  return prices.get(ask.line.id) ?? null
+}
+
+/** The leather of each line's picks (in order): its first picked value of a MATERIAL option group; null: none picked. */
+export async function leathersOfPicks(db: Reader, picks: readonly (readonly { readonly valueId: string }[] | undefined | null)[]): Promise<(string | null)[]> {
+  const valueIds = [...new Set(picks.flatMap((line) => (line ?? []).map((pick) => pick.valueId)))]
+  if (valueIds.length === 0) return picks.map(() => null)
+  const materials = new Set((await db.optionValue.findMany({ where: { id: { in: valueIds }, group: { is: { takes: 'MATERIAL' } } }, select: { id: true } })).map((row) => row.id))
+  return picks.map((line) => (line ?? []).find((pick) => materials.has(pick.valueId))?.valueId ?? null)
+}
+
+/** The leather of each order line: its chosen option of a MATERIAL group (the first by value id when, wrongly, several). */
+export async function orderLineLeathers(db: Reader, lineIds: readonly string[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>(lineIds.map((lineId) => [lineId, null]))
+  if (lineIds.length === 0) return out
+  const rows = await db.salesOrderLineOption.findMany({ where: { lineId: { in: [...new Set(lineIds)] }, group: { is: { takes: 'MATERIAL' } } }, select: { lineId: true, valueId: true }, orderBy: [{ lineId: 'asc' }, { valueId: 'asc' }] })
+  for (const row of rows) if (out.get(row.lineId) === null) out.set(row.lineId, row.valueId)
+  return out
+}
+
+/** The products (of `styleIds`) the customer has an agreed or offered price for with this company on a day (any leather). */
+export async function agreedStylesOf(db: Reader, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate; readonly styleIds: readonly string[] }): Promise<Set<string>> {
+  // Every row read is of the day's year or an earlier one: each prices its product + leather (the latest year of the key wins).
+  const { agreed } = await agreedSourcesOf(db, input)
+  return new Set(agreed.map((fact) => fact.styleId))
+}
