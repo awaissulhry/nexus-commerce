@@ -21,9 +21,10 @@ import { pageLabel, type ComposedBlock, type ComposedDocument, type ComposedFact
  *   │ legal line (art. 2250) · footer text           Pagina 1 di 2│  every page
  *   └───────────────────────────────────────────────────────────┘
  *
- * Fonts (B-W2b-GF2, G076): Liberation Sans regular and bold, embedded as subsets (./fonts.ts: Helvetica's metrics, so the
- * geometry is unchanged), so Polish, Greek, Czech and every other European letter prints as written; a character the
- * fonts lack (CJK, emoji) prints "?". Until G076 the PDF standard fonts (WinAnsi) printed "?" for any of them.
+ * Fonts (B-W2b-GF2, G076; owr-s3-7): Inter regular and bold, the design system's font, embedded as subsets (./fonts.ts), so
+ * Polish, Greek, Czech and every other European letter prints as written; a character the fonts lack (CJK, emoji) prints
+ * "?". Every box is measured in the font it prints (heightOfString), so the geometry holds Inter's wider letters. Until G076
+ * the PDF standard fonts (WinAnsi) printed "?" for any of them.
  * Metadata comes from the composition only (the creation date is the document's date), so the same document gives the
  * same bytes.
  */
