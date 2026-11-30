@@ -413,3 +413,23 @@ describe('step 12 — For you: every card of a basket wears its picture (the shi
     expect(src('./leader/LeaderHome.tsx')).toContain('leaderForYouOf(team, seen, gotItHere())')
   })
 })
+
+/**
+ * step 13 (look row W-82 (3); P/office.js:172 the floor's design window: "Design page · Race suit 1", body designSheetHTML, a plain
+ * Close). (a) + (b) built; (c) — the design sheet as its body (Front · Back, Measurements (cm), Details) — needs a floor read that does
+ * not exist (the styles' reads are the office's: product.styles.view): left to the lead's pick, see build/notes/owr-s5-19.md.
+ */
+describe('step 13 — the design window: "Design page · <what the basket is>", its Close a plain button (W-82 (3))', () => {
+  it('(a) the title names what the basket is; none known: "Design page" alone; the words in en, it and Urdu', () => {
+    expect(src('./basket/page/view/BasketPageView.tsx')).toContain("const designTitle = view.basket.words.label ? tb('page.designTitle', { name: view.basket.words.label }) : designWord")
+    expect(CATALOGUE.en['floor-basket']!['page.designTitle']).toBe('Design page · {name}')
+    expect(CATALOGUE.it['floor-basket']!['page.designTitle']).toBe('Pagina del disegno · {name}')
+    expect(URDU['floor-basket']!['page.designTitle']).toBe('ڈیزائن کا صفحہ · {name}')
+  })
+
+  it('(b) Close alone is the plain (secondary) button; with Seen due, Seen stays the main one', () => {
+    const view = src('./tasks/instructions/view/InstructionsView.tsx')
+    expect(view).toContain('  return [close]\n}')
+    expect(view).not.toContain("return [{ ...close, variant: 'primary' }]")
+  })
+})

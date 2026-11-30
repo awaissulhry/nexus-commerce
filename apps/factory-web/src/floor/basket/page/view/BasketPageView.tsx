@@ -156,6 +156,9 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   const name = basketNameOf(view.basket.code)
   const readText = () => tb('page.readAloud', { code: name, state: stateWord, step: stepWords })
   const designWord = tb('page.designPage')
+  // owr-s5-19 step 13 (a) (look row W-82 (3); P/office.js:172 floor "Design page · Race suit 1"): the design window names what the basket
+  // is (the product's name, and the part it carries when it carries one); none known: "Design page" alone.
+  const designTitle = view.basket.words.label ? tb('page.designTitle', { name: view.basket.words.label }) : designWord
 
   return (
     <div className="fw-bk-page">
@@ -246,7 +249,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
       {model.helpReady ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
       {/* owr-s5-17 (look row W-82 (3); P/fplus.js:117 + P/floor.js:62 → `modal sheet|…`, P/office.js:172 "Design page · …" + Close):
           "See the design" and "Design page" open the design as the floor's window over this page. */}
-      {model.design ? <FloorInstructions window={{ code: model.design.code, operationId: model.design.operationId, title: designWord, closeLabel: tb('steps.close'), onClose: () => onAction({ type: 'closeDesign' }) }} /> : null}
+      {model.design ? <FloorInstructions window={{ code: model.design.code, operationId: model.design.operationId, title: designTitle, closeLabel: tb('steps.close'), onClose: () => onAction({ type: 'closeDesign' }) }} /> : null}
       <Modal open={model.photo !== null} onClose={() => onAction({ type: 'photoCancel' })} title={model.photo ? tb('qc.photo', { words: model.photo.words }) : tb('qc.title')} size="md" sheet className="fw-floor-dialog">
         {model.photo ? <HidePhoto label={tb('qc.take')} heldReason={model.online ? null : tb('qc.photoOffline')} onCapture={(photo) => onAction({ type: 'photoTaken', photo: photo.photo })} onCancel={() => onAction({ type: 'photoCancel' })} /> : null}
       </Modal>
