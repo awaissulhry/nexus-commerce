@@ -906,3 +906,12 @@
    record-sections phone rule reaches its marked heads (Move…, Change the role, Edit, New unit… come under the title on a phone; the ⓘ
    stays at the title line's right). Only the container: the page keeps its own gap; the chart page is not a room. */
 .fw-fs-page { container: pt / inline-size; }
+
+/* owr-s3-5 step 4 (prototype org.js pedit "Your own facts"): the person's own facts in Edit the profile, under the two columns. */
+.fw-fs-own {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin-top: var(--nds-space-12);
+  min-width: 0;
+}

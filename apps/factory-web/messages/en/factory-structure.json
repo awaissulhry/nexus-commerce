@@ -37,7 +37,7 @@
       "GENERAL_MANAGER": "With a general manager: the levels are set again."
     },
     "lent": "{name} works with {team} until {date}.",
-    "takenOut": "{name} is in no unit now. The history keeps it."
+    "takenOut": "The leaver steps for {name} started. The history stays."
   },
   "tools": {
     "view": "View",
@@ -276,7 +276,9 @@
     "canWorkInInfo": "The skills this person holds now. It shows who can stand in for a person who is away. It is not a mark for speed or quality.",
     "newRole": "A new role…",
     "name": "The name",
-    "roleExample": "For example: Machine technician"
+    "roleExample": "For example: Machine technician",
+    "ownFacts": "Your own facts",
+    "ownFactsNote": "Anything you want to keep on this profile. Not a mark for speed or quality: no figure about the work of one person is kept."
   },
   "move": {
     "refused": {
@@ -410,9 +412,12 @@
   },
   "takeOut": {
     "title": "Take {name} out?",
-    "body": "{name} leaves {unit} and is in no unit then. The person stays in the factory; the history keeps the change.",
-    "why": "Why (not needed)",
-    "whyHint": "For example: works in the warehouse now",
-    "act": "Take out"
+    "body": "The person leaves the factory. The history stays: who did what is never erased. A unit that this person leads has no leader then.",
+    "act": "Take out",
+    "lastDay": "Last working day",
+    "steps": "Take out starts the leaver steps: follow them in Leavers in progress (papers, the last pay, what is given back).",
+    "held": {
+      "day": "Choose the last working day."
+    }
   }
 }

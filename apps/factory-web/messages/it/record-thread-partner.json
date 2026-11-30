@@ -65,6 +65,10 @@
     "personTakenOut": {
       "FACTORY": "La fabbrica ha tolto {whom}",
       "CUSTOMER": "Il vostro team ha tolto {whom}"
+    },
+    "whom": {
+      "you": "te",
+      "factory": "una persona della fabbrica"
     }
   }
 }

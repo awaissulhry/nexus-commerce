@@ -1,6 +1,5 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
 import { AudioLines, Check, CircleAlert, CircleStop, FileImage, Hourglass, Mic, RotateCcw, ScanFace, X } from 'lucide-react'
 import { PhotoCapture, type CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
 import { FloorButton } from '@nexus/ui/floor'
@@ -12,7 +11,8 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { TaskLine } from '../../shared/view/TaskParts'
 import type { StoredMedia } from '../api'
-import { mediaKey, voiceTypeOf, VOICE_SECONDS, type MediaKind, type MediaUpload, type TakenMedia } from '../depth'
+import { mediaKey, VOICE_SECONDS, type MediaKind, type MediaUpload, type TakenMedia } from '../depth'
+import { useVoiceRecorder } from '../../../../lib/voice' // owr-s1-5 (5.1): the app's ONE recorder
 
 /**
  * The photos and voice notes of the machine problem (B-W2b-102; design floor.machine "Optional photo or voice note",
@@ -67,83 +67,26 @@ export function CaptureStep({ kind, title, t, onPhoto, onVoice, onCancel }: { ki
   )
 }
 
-type VoiceStage = 'idle' | 'recording' | 'done' | 'failed'
-
 /**
- * A voice note of at most VOICE_SECONDS (composed: the DS PhotoCapture has no audio mode). The microphone never starts by
- * itself: Start recording asks the browser, it stops by itself at the limit, the person listens, then uses it or records
- * again. The microphone is released as soon as the note is taken or the step closes.
+ * A voice note of at most VOICE_SECONDS on this page (composed: the DS PhotoCapture has no audio mode). The microphone never starts by
+ * itself: Start recording asks the browser, it stops by itself at the limit, the person listens, then uses it or records again. The
+ * microphone is released as soon as the note is taken or the step closes.
+ * owr-s1-5 (5.1; S5's yes): a THIN wrapper on the app's ONE recorder (lib/voice `useVoiceRecorder`) — the same look, words and stages as
+ * before; `maxSeconds` lets each floor use keep its own limit (absent: VOICE_SECONDS, 60 s — today's behaviour). Stays exported here.
  */
-export function VoiceCapture({ t, onVoice, onCancel }: { t: Translate; onVoice: (blob: Blob) => void; onCancel: () => void }) {
+export function VoiceCapture({ t, onVoice, onCancel, maxSeconds = VOICE_SECONDS }: { t: Translate; onVoice: (blob: Blob) => void; onCancel: () => void; maxSeconds?: number }) {
   const labels = useDsWords().floorElapsed
-  const [stage, setStage] = useState<VoiceStage>('idle')
-  const [until, setUntil] = useState<number | null>(null)
-  const [url, setUrl] = useState<string | null>(null)
-  const stream = useRef<MediaStream | null>(null)
-  const recorder = useRef<MediaRecorder | null>(null)
-  const timer = useRef<number | null>(null)
-  const taken = useRef<Blob | null>(null)
-
-  const stopMicrophone = () => {
-    stream.current?.getTracks().forEach((track) => track.stop())
-    stream.current = null
-  }
-  const clearTimer = () => {
-    if (timer.current !== null) window.clearTimeout(timer.current)
-    timer.current = null
-  }
-  useEffect(
-    () => () => {
-      clearTimer()
-      if (recorder.current?.state === 'recording') recorder.current.stop()
-      stopMicrophone()
-    },
-    [],
-  )
-  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
-
-  const record = async () => {
-    const type = typeof MediaRecorder === 'undefined' ? null : voiceTypeOf((candidate) => MediaRecorder.isTypeSupported(candidate))
-    if (!type || !navigator.mediaDevices?.getUserMedia) return setStage('failed')
-    try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
-    } catch {
-      stopMicrophone()
-      return setStage('failed')
-    }
-    const chunks: Blob[] = []
-    const take = new MediaRecorder(stream.current, { mimeType: type })
-    take.ondataavailable = (event) => {
-      if (event.data.size > 0) chunks.push(event.data)
-    }
-    take.onstop = () => {
-      clearTimer()
-      stopMicrophone()
-      const blob = new Blob(chunks, { type })
-      taken.current = blob
-      setUrl(URL.createObjectURL(blob))
-      setStage('done')
-    }
-    recorder.current = take
-    take.start()
-    setUntil(Date.now() + VOICE_SECONDS * 1000)
-    setStage('recording')
-    timer.current = window.setTimeout(() => {
-      if (take.state === 'recording') take.stop()
-    }, VOICE_SECONDS * 1000)
-  }
-
-  const again = () => {
-    taken.current = null
-    setUrl(null)
-    setUntil(null)
-    setStage('idle')
-  }
+  const voice = useVoiceRecorder({ maxSeconds })
+  const stage = voice.stage
+  const until = voice.until
+  const url = voice.url
+  const record = () => voice.start()
+  const again = () => voice.reset()
 
   return (
     <div className="fw-floor-stack">
       <TaskLine tone="info" icon={<ScanFace />}>
-        {t('voice.hint', { count: VOICE_SECONDS })}
+        {t('voice.hint', { count: maxSeconds })}
       </TaskLine>
       {stage === 'recording' ? (
         <p className="fw-mc-voice-now" role="status">
@@ -167,7 +110,7 @@ export function VoiceCapture({ t, onVoice, onCancel }: { t: Translate; onVoice: 
           </FloorButton>
         ) : null}
         {stage === 'recording' ? (
-          <FloorButton size="lg" variant="warning" icon={<CircleStop />} onClick={() => recorder.current?.stop()}>
+          <FloorButton size="lg" variant="warning" icon={<CircleStop />} onClick={voice.stop}>
             {t('voice.stop')}
           </FloorButton>
         ) : null}
@@ -176,7 +119,7 @@ export function VoiceCapture({ t, onVoice, onCancel }: { t: Translate; onVoice: 
             <FloorButton size="lg" variant="secondary" icon={<RotateCcw />} onClick={again}>
               {t('voice.again')}
             </FloorButton>
-            <FloorButton size="lg" variant="primary" icon={<Check />} onClick={() => taken.current && onVoice(taken.current)}>
+            <FloorButton size="lg" variant="primary" icon={<Check />} onClick={() => voice.take && onVoice(voice.take.blob)}>
               {t('voice.use')}
             </FloorButton>
           </>

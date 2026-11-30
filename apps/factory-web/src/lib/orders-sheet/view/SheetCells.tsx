@@ -8,14 +8,13 @@ import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { formatDate, formatNumber } from '../../i18n/format'
 import { StateChip } from '../../order-cells/view/StateChip'
-import { DeptChip } from '../../department/view/DeptChip'
 import type { Department } from '../../department/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { useSheetPictures } from '../pictures'
 import { DeptDots } from './DeptDots'
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
-import { askOf, departmentNoOf, detailsOf, heldWhyOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, sideActOf, targetOf, type SheetAct, type SheetRow } from '../rows'
+import { addLineOf, askOf, detailsOf, heldWhyOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, sideActOf, targetOf, type SheetAct, type SheetRow } from '../rows'
 
 /** What every cell of the sheet reads (AG's grid context, set again when it changes). */
 export interface SheetContext {
@@ -78,9 +77,8 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
     )
   }
   const shut = ctx.shut.has(order.key)
-  const deptNo = ctx.kind === 'office' ? departmentNoOf(order) : null
-  const dept = deptNo === null ? null : ctx.department(deptNo)
   const number = order.number ?? t('part.noNumber')
+  const addLine = addLineOf(order, ctx.kind)
   return (
     <span className="fw-osh-id">
       {/* owb-of-lm26: a row with no pieces has nothing to show or hide — no chevron; its place stays, so every P lines up */}
@@ -99,10 +97,16 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
         {number}
       </button>
       <span className="fw-osh-grow" />
-      {/* owb-of-lm24: the door's departments as the small dot strip (prototype sheetIdentity); none passed: the office's chip as before */}
-      {order.departments !== undefined ? <DeptDots steps={order.departments} department={ctx.department} /> : dept && <DeptChip dept={dept} />}
-      {order.may.editLines === 'DRAFT' && (
+      {/* owb-of-lm24: the door's departments as the small dot strip (prototype sheetIdentity); owb-of-wf2: both doors pass them */}
+      {order.departments && <DeptDots steps={order.departments} department={ctx.department} />}
+      {/* owb-of-wf2 (W5): "+" where the order may take a piece; the office's Sent order: held with why (after Confirm) */}
+      {addLine === 'go' && (
         <Button size="sm" variant="quiet" aria-label={t('part.addLine', { number })} title={t('part.addLine', { number })} onClick={() => ctx.onOpen(targetOf('addLine', order.key))}>
+          <Plus size={14} aria-hidden />
+        </Button>
+      )}
+      {addLine === 'held' && (
+        <Button size="sm" variant="quiet" aria-label={t('part.addLine', { number })} heldReason={t('part.addLineAfterConfirm')}>
           <Plus size={14} aria-hidden />
         </Button>
       )}
@@ -251,7 +255,8 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
         </button>
       )
     }
-    if (column === 'what') return <span className="fw-osh-placeholder">{t(ctx.kind === 'office' ? 'part.newRow.subject' : 'part.newRow.type')}</span>
+    // owb-of-wf2 (W4): the office's N row says "Pick a customer…" only (prototype sheetCell); the customer types to start.
+    if (column === 'what' && ctx.kind === 'portal') return <span className="fw-osh-placeholder">{t('part.newRow.type')}</span>
     return null
   }
   const order = row.order

@@ -79,7 +79,16 @@
     "send": "Done — tell the worker",
     "words": "An answer for the worker",
     "wordsHint": "One line, if you want. The worker reads it on the basket.",
-    "sub": "A worker asked with one tap. Take it, do it, tell the worker."
+    "sub": "A worker asked with one tap. Take it, do it, tell the worker.",
+    "clear": "It is clear now",
+    "what": {
+      "ASK_LOGO": "Logo missing",
+      "ASK_PATCH": "Patch missing",
+      "ASK_TO_PATCH": "Send it to the patch team",
+      "ASK_UNCLEAR": "Design not clear",
+      "ASK_OTHER": "Something else (voice)",
+      "other": "A question from the floor"
+    }
   },
   "tileTip": "Go to this part of the page",
   "design": {
@@ -87,5 +96,7 @@
     "change": "The customer asks a change",
     "waiting": "Waits for the customer’s approval",
     "send": "Send the design for approval"
-  }
+  },
+  "chat": "Chat",
+  "mockup": "Mockup"
 }

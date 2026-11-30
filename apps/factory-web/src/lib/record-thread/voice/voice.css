@@ -1,0 +1,154 @@
+/*
+ * owr-s1-5 step 5.2 — the chat's voice notes (prototype v2.css :564-569 the voice bubble, :575-583 the recording bar). DS tokens only; logical
+ * properties. The red of the recording dot is the DS danger; the bars the text-2 / primary tokens; "reduce motion" stills what moves.
+ */
+.fw-rt-wvoice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 190px;
+  padding-block: 2px;
+}
+
+.fw-rt-voice-play {
+  inline-size: 34px;
+  block-size: 34px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+  cursor: pointer;
+}
+
+.fw-rt-voice-play svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+.fw-rt-voice-play:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.fw-rt-voice-play:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+
+.fw-rt-bars {
+  flex: 1 1 auto;
+  position: relative;
+  block-size: 24px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: repeating-linear-gradient(90deg, var(--nds-text-2) 0 2px, transparent 2px 5px);
+  opacity: 0.55;
+}
+
+.fw-rt-bars > i {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 0;
+  background: repeating-linear-gradient(90deg, var(--nds-primary) 0 2px, transparent 2px 5px);
+}
+
+.fw-rt-wvoice.is-playing .fw-rt-bars {
+  opacity: 1;
+}
+
+.fw-rt-voice-sec {
+  font-size: 11.5px;
+  color: var(--nds-text-2);
+  font-variant-numeric: tabular-nums;
+  min-inline-size: 2.6em;
+}
+
+/* the floor door: play 50, bars 32 */
+.fw-rt-wvoice.is-floor .fw-rt-voice-play {
+  inline-size: 50px;
+  block-size: 50px;
+}
+
+.fw-rt-wvoice.is-floor .fw-rt-bars {
+  block-size: 32px;
+}
+
+/* ── the recording bar: in the writing row's place ── */
+.fw-rt-voicebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.fw-rt-voicebar-word {
+  flex: none;
+}
+
+.fw-rt-recdot {
+  inline-size: 10px;
+  block-size: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--nds-danger);
+  animation: fw-rt-recblink 1s infinite;
+}
+
+@keyframes fw-rt-recblink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.fw-rt-bars.is-rec {
+  opacity: 1;
+}
+
+.fw-rt-bars.is-rec > i {
+  inline-size: 100%;
+  background: repeating-linear-gradient(90deg, var(--nds-danger) 0 2px, transparent 2px 5px);
+  animation: fw-rt-vplay 8s linear infinite;
+}
+
+@keyframes fw-rt-vplay {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* round buttons 40 × 40, icon 18 (the writing bar's) */
+.fw-rt-roundbtn.nds-btn,
+.fw-rt-composer .fw-rt-roundbtn.nds-btn {
+  inline-size: 40px;
+  min-inline-size: 40px;
+  block-size: 40px;
+  padding: 0;
+  border-radius: var(--nds-radius-pill);
+  flex: none;
+}
+
+.fw-rt-roundbtn.nds-btn svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.fw-rt-voicebar.is-floor .fw-rt-roundbtn.nds-btn {
+  inline-size: 56px;
+  min-inline-size: 56px;
+  block-size: 56px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-rt-recdot,
+  .fw-rt-bars.is-rec > i {
+    animation: none;
+  }
+}

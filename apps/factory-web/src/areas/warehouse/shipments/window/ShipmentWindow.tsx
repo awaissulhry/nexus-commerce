@@ -1,0 +1,278 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
+import { useToast } from '@nexus/ui/components'
+import { newIdempotencyKey } from '../../../../lib/api/client'
+import { formatDate } from '../../../../lib/i18n/format'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
+import { WithMessages } from '../../../../record-panels/i18n'
+import { warehouseLegs, markArrived, type Leg } from '../../../sales/orders/record/shipments/legs/api'
+import { shipRightsOf, warningsOf } from '../../../sales/orders/record/shipments/legs/model'
+import { shipmentHref, shipmentTabHref } from '../../../sales/orders/record/shipments/view/hrefs'
+import { addLines, addParcel, cancelShipment, getShipment, markPacked, placeLine, readyToShip, removeLine, shipShipment, unpack, updateShipment, type ReadyOrder, type Shipment } from '../api'
+import { arrangeTransport, readTransport, setExpectedArrival, typeTrackingNumber, type Transport } from '../booking/api'
+import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
+import { readProblem, writeProblem } from '../model'
+import { mergeShipment, readMoveTargets, type MoveTargets } from '../queue/move/api'
+import { splitByHand } from '../queue/split/api'
+import { carrierOf, carrierWriteOf, dayOf, draftsOf, dueSeenOf, etaOf, footOf, headOf, holdOf, mayOf, moreOrdersOf, noCarrierOf, parcelsOf, phaseOf, type CarrierChip, type MoreOrder } from './model'
+import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWindowView'
+
+/** The catalogues the window speaks: its own, and the Warehouse's (states, refusal words). */
+export const SHIPMENT_WINDOW_NS = ['shipment-window', 'shipments'] as const
+
+export interface ShipmentWindowProps {
+  readonly open: boolean
+  readonly shipmentId: string
+  readonly onClose: () => void
+  /** After any act: the host reads itself again. */
+  readonly onChanged?: () => void
+  /** The row's "Ship it" (ship.js shRow): the window ships at once and shows only when the step was refused or warned. */
+  readonly shipAtOnce?: boolean
+  /** Mark delivered, by the host's own window (the order tab's delivered door); absent: the window offers no Mark delivered. */
+  readonly onMarkDelivered?: () => void
+}
+
+/**
+ * owr-s3-5 step 2 (plan.md § 1; PL-review OVR B4 "a second DOOR onto the same Warehouse parts and commands. One legal path stays."; R6 B4;
+ * prototype `ship.js:173-187`) — the shipment window as a container. It reads the shipment (`GET /shipping/shipments/:id`), how it travels
+ * (`…/own-transport`), its holds, its leg to our warehouse, and — while it is a draft the reader may plan — what may still go on it (the
+ * same customer's ready orders, its other drafts). Every act is the Warehouse's own command, on the shipment's version: pack · unpack ·
+ * ship (a draft is packed first; a payment that is due answers 409 → "Ship it anyway"; a missing DDT or paper → the Warehouse's words and
+ * the link to its Documents: the DDT stays ONE path) · it arrived (the leg) · the carrier (own transport / the customer collects) · the
+ * expected day · a parcel's tracking number · add a parcel · move a piece between parcels · take a piece off · move pieces to a new
+ * shipment (split) · add an order's ready pieces · merge another draft into this one · hold (why) · lift the hold (why) · cancel (why).
+ * After each act everything is read again and the host is told.
+ */
+export function ShipmentWindow(props: ShipmentWindowProps): ReactElement | null {
+  if (!props.open) return null
+  return (
+    <WithMessages namespaces={SHIPMENT_WINDOW_NS}>
+      <Container {...props} />
+    </WithMessages>
+  )
+}
+
+interface Reads {
+  readonly shipment: Shipment
+  readonly transport: Transport | null
+  readonly holds: Holds | null
+  readonly leg: Leg | null
+  readonly ready: readonly ReadyOrder[]
+  readonly targets: MoveTargets | null
+}
+
+function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, onMarkDelivered }: ShipmentWindowProps): ReactElement | null {
+  const api = useOfficeApi()
+  const session = useOfficeSession()
+  const t = useT('shipment-window')
+  const s = useT('shipments')
+  const locale = useLocale()
+  const { toast } = useToast()
+  const rights = useMemo(() => shipRightsOf(session.permissions), [session.permissions])
+  const prefix = session.company ? companyPrefix(session.company.code) : ''
+  const [reads, setReads] = useState<Reads | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<ShipmentWindowModel['problem']>(null)
+  const [warnings, setWarnings] = useState<OrderWarningKind[] | null>(null)
+  // The row's "Ship it": once, when the shipment is read — nothing is drawn while it waits and runs; refused or warned, the window shows.
+  const [drawn, setDrawn] = useState<'wait' | 'running' | 'shown'>(shipAtOnce ? 'wait' : 'shown')
+  const fired = useRef(false)
+  const seq = useRef(0)
+
+  const load = useCallback(async () => {
+    const mine = ++seq.current
+    setFailed(null)
+    try {
+      const shipment = await getShipment(api, shipmentId)
+      const plan = rights.plan && shipment.status === 'DRAFT'
+      const [transport, holds, legs, ready, targets] = await Promise.all([
+        readTransport(api, shipmentId).catch(() => null),
+        readHolds(api, shipmentId).catch(() => null),
+        warehouseLegs(api, shipment.salesOrderId).catch(() => [] as Leg[]),
+        plan ? readyToShip(api, { salesOrderId: shipment.salesOrderId, together: true }).catch(() => [] as ReadyOrder[]) : Promise.resolve([] as ReadyOrder[]),
+        plan ? readMoveTargets(api, shipmentId).catch(() => null) : Promise.resolve(null),
+      ])
+      if (mine !== seq.current) return
+      setReads({ shipment, transport, holds, leg: legs.find((leg) => leg.shipmentId === shipmentId) ?? null, ready, targets })
+    } catch (error) {
+      if (mine === seq.current) setFailed(readProblem(error))
+    }
+  }, [api, shipmentId, rights.plan])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  /** One act: busy, then everything is read again and the host is told; a refusal stays in the window in the Warehouse's words. */
+  const run = async (work: (shipment: Shipment) => Promise<unknown>, done?: string): Promise<boolean> => {
+    if (!reads || busy) return false
+    setBusy(true)
+    setProblem(null)
+    try {
+      await work(reads.shipment)
+      if (done) toast(done, 'success')
+      onChanged?.()
+      await load()
+      return true
+    } catch (error) {
+      const found = warningsOf(error)
+      if (found) setWarnings(found)
+      else {
+        const said = writeProblem(error)
+        setProblem({ key: said.key, detail: said.detail ?? null })
+        if (said.reload) void load()
+      }
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Ship it: `seenDue` — the window showed the payment's yellow line before the press (the row's at-once press did not). */
+  const ship = async (seenDue: boolean) => {
+    const ok = await run(async (shipment) => {
+      let version = shipment.version
+      // A draft is packed first (the Warehouse's pack, then its ship): the design's "Ship it now".
+      if (shipment.status === 'DRAFT') {
+        await markPacked(api, shipment.id, version)
+        version = (await getShipment(api, shipment.id)).version
+      }
+      // The payment's line was read before the press (the shipment read's paymentDue) or after a 409: the press goes on with it.
+      const overrides: OrderWarningKind[] = warnings && warnings.length > 0 ? warnings : seenDue && shipment.paymentDue === true ? ['PAYMENT_DUE_AT_SHIP'] : []
+      await shipShipment(api, shipment.id, version, overrides.length > 0 ? { overrides } : {})
+    }, t('done.shipped', { number: reads?.shipment.number ?? '' }))
+    if (ok) {
+      setWarnings(null)
+      onClose()
+    }
+    return ok
+  }
+
+  // The row's "Ship it": at once, when the shipment is read (React runs an effect twice in development: once).
+  useEffect(() => {
+    if (drawn !== 'wait' || !reads || fired.current) return
+    fired.current = true
+    setDrawn('running')
+    void ship(false).then((ok) => {
+      if (!ok) setDrawn('shown')
+    })
+  }, [drawn, reads]) // once, when read
+
+  if (drawn === 'running' || (drawn === 'wait' && !failed)) return null
+
+  const shipment = reads?.shipment ?? null
+  const phase = shipment ? phaseOf(shipment.status) : 'done'
+  const hold = holdOf(reads?.holds ?? null)
+  const held = hold !== null || reads?.holds?.held === true
+  const carrier = shipment ? carrierOf(shipment, reads?.transport ?? null) : { chip: null, other: null }
+  const leg = reads?.leg ?? null
+  const atOurWarehouse = leg?.state === 'AT_OUR_WAREHOUSE'
+  const toOurWarehouse = leg !== null && leg.state === 'ON_THE_WAY'
+  const may = mayOf(phase, held, rights)
+  const parcels = shipment ? parcelsOf(shipment, reads?.transport ?? null) : []
+  const day = (at: string) => formatDate(at, { locale })
+  const orders = shipment ? Math.max(1, shipment.salesOrders?.length ?? 1) : 0
+  const subtitle = shipment
+    ? [
+        shipment.party.legalName,
+        t('sub.pieces', { count: shipment.garments }),
+        t('sub.orders', { count: orders }),
+        t('sub.parcels', { count: shipment.parcels.length }),
+        ...(shipment.shippedAt ? [t('sub.left', { day: day(shipment.shippedAt) })] : []),
+        ...(reads?.transport?.shipment.expectedDeliveryAt && phase !== 'done' ? [t('sub.expected', { day: day(reads.transport.shipment.expectedDeliveryAt) })] : []),
+        ...(leg?.arrivedAt ? [t('sub.arrived', { day: day(leg.arrivedAt) })] : []),
+        ...(shipment.deliveredAt ? [t('sub.delivered', { day: day(shipment.deliveredAt) })] : []),
+      ].join(' · ')
+    : ''
+  const place = !shipment ? '' : leg ? t('travel.ourWarehouse', { name: leg.warehouse.name }) : t('travel.customer', { name: shipment.party.legalName })
+  const ref = shipment ? { id: shipment.id, number: shipment.number } : null
+  const numbers = shipment ? (shipment.salesOrders && shipment.salesOrders.length > 0 ? shipment.salesOrders.map((order) => order.number) : [shipment.salesOrder.number]) : []
+  // ship.js shipModal: the payment that is due is said on a draft or a packed shipment BEFORE the press (the read's paymentDue), or after a 409.
+  const dueSeen = dueSeenOf(phase, shipment?.paymentDue)
+  const owing = (warnings && warnings.length > 0) || dueSeen ? numbers : null
+
+  const model: ShipmentWindowModel = {
+    open,
+    state: failed ? 'failed' : shipment ? 'ready' : 'reading',
+    readProblem: failed,
+    number: shipment?.number ?? '',
+    subtitle,
+    head: shipment ? headOf(shipment.status, atOurWarehouse) : { tone: 'slate', icon: 'draft' },
+    chip: shipment ? { words: atOurWarehouse ? t('chip.atWarehouse') : s(`status.${shipment.status}`), tone: shipment.status === 'SHIPPED' || shipment.status === 'DELIVERED' ? 'success' : shipment.status === 'PACKED' ? 'info' : 'neutral' } : { words: '', tone: 'neutral' },
+    hold: hold ? { by: hold.by, why: hold.why, mayLift: hold.mayLift } : null,
+    owing,
+    noCarrier: noCarrierOf(phase, carrier, rights),
+    problem,
+    place,
+    carrier,
+    eta: dayOf(reads?.transport?.shipment.expectedDeliveryAt ?? null),
+    parcels,
+    more: shipment && may.edit ? moreOrdersOf(shipment, reads?.ready ?? []) : [],
+    drafts: may.edit ? draftsOf(reads?.targets ?? null) : [],
+    may,
+    foot: footOf(phase, { held, rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings }),
+    href: ref && session.company ? shipmentHref(prefix, session.company.id, ref) : null,
+    docsHref: ref && session.company ? shipmentTabHref(prefix, session.company.id, ref, 'documents') : null,
+    busy,
+  }
+
+  const key = () => newIdempotencyKey()
+  const carrierAct = (chip: CarrierChip) => {
+    const write = carrierWriteOf(chip)
+    void run((row) => (write.kind === 'recipient' ? updateShipment(api, row.id, { version: row.version, transportBy: 'RECIPIENT' }) : arrangeTransport(api, row.id, { version: row.version, mode: write.mode, carrierName: write.carrierName }, key())))
+  }
+  return (
+    <ShipmentWindowView
+      model={model}
+      actions={{
+        onClose: () => {
+          if (!busy) onClose()
+        },
+        onRetry: () => void load(),
+        onCarrier: carrierAct,
+        onEta: (value) => void run((row) => setExpectedArrival(api, row.id, { version: row.version, expectedDeliveryAt: etaOf(value) }, key())),
+        onTracking: (parcelId, number) => void run((row) => typeTrackingNumber(api, row.id, { version: row.version, parcels: [{ parcelId, trackingNumber: number === '' ? null : number }] }, key())),
+        onAddParcel: () => void run((row) => addParcel(api, row.id, row.version)),
+        onMoveLine: (lineId, parcelId) => void run((row) => placeLine(api, row.id, lineId, row.version, parcelId)),
+        onTakeOff: (lineId) => void run((row) => removeLine(api, row.id, lineId, row.version)),
+        onSplit: (lineIds) =>
+          void run(
+            (row) => splitByHand(api, row.id, { version: row.version, reason: 'OTHER', lines: row.lines.filter((line) => lineIds.includes(line.id)).map((line) => ({ lineId: line.id, quantity: line.quantity })) }, key()),
+            t('done.split'),
+          ),
+        onAdd: (order: MoreOrder) => void run((row) => addLines(api, row.id, row.version, [...order.cells]), t('done.added', { count: order.pieces })),
+        onMerge: (draftId) =>
+          void run(async (row) => {
+            const other = await getShipment(api, draftId)
+            await mergeShipment(api, draftId, { version: other.version, intoShipmentId: row.id, intoVersion: row.version, words: null }, key())
+          }, t('done.merged')),
+        onHold: (why) => void run((row) => placeHold(api, row.id, { reason: 'OTHER', words: why }, key()), t('done.held')),
+        onLift: (why) => void run((row) => (hold ? releaseHold(api, row.id, hold.id, why, key()) : Promise.resolve(null)), t('done.lifted')),
+        onCancel: (why) =>
+          void run((row) => cancelShipment(api, row.id, row.version, why), t('done.cancelled', { number: shipment?.number ?? '' })).then((ok) => {
+            if (ok) onClose()
+          }),
+        onPack: () => void run((row) => markPacked(api, row.id, row.version), t('done.packed')),
+        onUnpack: () => void run((row) => unpack(api, row.id, row.version), t('done.unpacked')),
+        onAct: () => {
+          const act = model.foot.act
+          if (!act) return
+          if (act.kind === 'ship') void ship(true)
+          else if (act.kind === 'arrived' && leg)
+            void run(() => markArrived(api, leg.shipmentId, leg.version), t('done.arrived')).then((ok) => {
+              if (ok) onClose()
+            })
+          else if (act.kind === 'delivered' && onMarkDelivered) {
+            onClose()
+            onMarkDelivered()
+          }
+        },
+      }}
+    />
+  )
+}

@@ -50,6 +50,8 @@ export interface LinkedApiMessage {
   /** Office reads only. */
   audience?: 'OFFICE' | 'PARTNER' | undefined
   erased?: boolean | undefined
+  /** owr-s1-5 (5.4): the quoted message was deleted for everyone (S1-contract § 1 `linkedMessageView.deleted`). */
+  deleted?: boolean | undefined
   /** Portal reads only: the reader's own post. */
   mine?: boolean | undefined
   fileCount?: number | undefined
@@ -161,6 +163,7 @@ export function cardLinkOf(linked: LinkedApiMessage, me: string | undefined): Ca
     ...(senderKey ? { senderKey } : {}),
     ...(linked.audience ? { audience: linked.audience } : {}),
     ...(linked.erased ? { erased: true } : {}),
+    ...(linked.deleted ? { deleted: true } : {}), // owr-s1-5
     ...(mine ? { mine: true } : {}),
     ...(linked.fileCount !== undefined ? { fileCount: linked.fileCount } : {}),
     ...(linked.firstFile !== undefined ? { firstFile: linked.firstFile ? { id: linked.firstFile.id, kind: linked.firstFile.kind, contentType: linked.firstFile.contentType } : null } : {}),

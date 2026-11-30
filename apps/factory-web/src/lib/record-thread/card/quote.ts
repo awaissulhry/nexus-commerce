@@ -61,6 +61,8 @@ export function quoteOf(link: CardLink): QuoteModel {
   const tone: SenderTone = removed || hidden ? 'slate' : senderTone(link.senderKey)
   const lock = !removed && link.audience === 'OFFICE'
   if (removed) return { id: link.id, at: link.at, name, tone, text: { key: 'quote.removed' }, lines: 1, media: null, lock, removed }
+  // owr-s1-5 (5.4): a deleted message's quote keeps its writer's name and says "This message was deleted" (never its words).
+  if (link.deleted) return { id: link.id, at: link.at, name, tone, text: { key: 'deleted' }, lines: 1, media: null, lock, removed: true }
   const words = link.excerpt.replace(/\s+/g, ' ').trim()
   const media = quoteMediaOf(link)
   if (media) return { id: link.id, at: link.at, name, tone, text: words !== '' ? { text: words } : { key: media.key, count: media.count }, lines: 1, media: media.media, lock, removed }

@@ -26,7 +26,11 @@ export const designDeskContract = defineContract({
       approvals: z.array(output({ approvalId: id(), orderId: id(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: instant(), state: z.string() })),
       /** "n of m placed" per confirmed order — null until S3's placement read is on main (the web says one quiet line). */
       codes: z.array(output({ orderId: id(), number: z.string(), subject: z.string().nullable(), placed: z.number().int(), pages: z.number().int() })).nullable(),
-      floor: z.array(output({ callId: id(), orderNumber: z.string().nullable(), what: z.string(), since: instant(), state: z.enum(['ASKED', 'TAKEN']) })),
+      /**
+       * owr-s2-5 (O4, O6; additive): each ask's order id (the card's Chat, Mockup and picture — an order the reader sees: the read passes
+       * only those) and its basket's number ("B-0405"; null: an ask on a work order without a basket). Never the worker who asked.
+       */
+      floor: z.array(output({ callId: id(), orderId: id().nullable(), orderNumber: z.string().nullable(), basketCode: z.string().nullable(), what: z.string(), since: instant(), state: z.enum(['ASKED', 'TAKEN']) })),
     }),
   },
 })
