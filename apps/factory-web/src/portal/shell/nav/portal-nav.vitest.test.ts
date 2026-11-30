@@ -553,8 +553,8 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
     'orders.prices': ['/prices', 'owr-s4-4'],
     'orders.agreedPrices': ['/agreed-prices', 'owr-s4-3'],
   }
-  // owr-s3-2 replaced its two stubs with the pages (portal/customer/book): the rows stay `built: false` until lead 68's flip at the land.
-  const BUILT_HIDDEN: Record<string, [string, string]> = {
+  // owr-s3-2 replaced its two stubs with the pages (portal/customer/book); lead 68 flipped the rows and the area at owr-s3-3's land.
+  const BUILT_SHOWN: Record<string, [string, string]> = {
     'customers.list': ['/customers', 'BookRoute page="customers"'],
     'customers.payments': ['/customers/payments', 'BookRoute page="payments"'],
   }
@@ -572,14 +572,13 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
       if (!(id in BUILT_HERE)) expect(file, id).toContain('<NotBuiltYet />')
       expect(file, id).toContain(owner)
     }
-    // The Customers area itself waits too (no door while every row is hidden).
-    expect(PORTAL_AREAS.find((area) => area.id === 'customers')?.built).toBe(false)
   })
 
-  it('owr-s3-2: Your customers and Payments draw the book (no stub any more); their rows wait for the land\'s flip', () => {
+  it('owr-s3-2 / s3-3: Your customers and Payments draw the book and are flipped (the area and both rows built)', () => {
     const pages = PORTAL_AREAS.flatMap((area) => area.pages ?? [])
-    for (const [id, [href, route]] of Object.entries(BUILT_HIDDEN)) {
-      expect(pages.find((entry) => entry.id === id)?.href, id).toBe(href)
+    expect(PORTAL_AREAS.find((area) => area.id === 'customers')?.built).toBe(true)
+    for (const [id, [href, route]] of Object.entries(BUILT_SHOWN)) {
+      expect(pages.find((entry) => entry.id === id), id).toMatchObject({ href, built: true })
       const file = readFileSync(stubOf(href), 'utf8')
       expect(file, id).not.toContain('NotBuiltYet')
       expect(file, id).toContain(route)
@@ -612,7 +611,9 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
 
   it('no partner sees a declared row today — the buyer with every permission and prices', () => {
     const rows = portalNavFor({ can: everything, kinds: ['CUSTOMER'], prices: true }).areas.flatMap((area) => [area.id, ...(area.sections ?? []).flatMap((section) => section.items.map((item) => item.id))])
-    for (const id of [...Object.keys(DECLARED), ...Object.keys(BUILT_HIDDEN), 'customers']) expect(rows, id).not.toContain(id)
+    for (const id of Object.keys(DECLARED)) expect(rows, id).not.toContain(id)
+    // owr-s3-3's flip: the brand's own book shows to a buyer who holds the book right (Payments: money, so with prices).
+    for (const id of [...Object.keys(BUILT_SHOWN), 'customers']) expect(rows, id).toContain(id)
   })
 })
 // ── end owr- ──
