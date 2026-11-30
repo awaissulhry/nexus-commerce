@@ -144,6 +144,12 @@ const sendBody = input({
   note: note(CALL_LIMITS.note).optional(),
   /** B-W2b-81: a material call's reason and quantity, at once; one tap sends none, "Add details" tells them after. */
   ...request,
+  /**
+   * owr-s5-15 (lead 14's yes, W-19 (2); design P help window: the five needs under BOTH Designer and Team leader): whom the worker
+   * asked — the one picked in the Ask window, kept on the call once (HelpCall.askTo). Only an ask of the window names someone (the
+   * locked basket's ask: the team leader only); none: by the code.
+   */
+  askTo: z.enum(ASK_TO_KINDS).optional(),
   /** When it was tapped on the tablet (a queued call sent later); kept when believable. */
   occurredAt: instant().optional(),
 })

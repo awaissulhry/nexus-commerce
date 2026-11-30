@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { STEP_STATES } from '@nexus/factory-domain/production/baskets/steps'
+// owr-s5-15 (W-19 (2)): who answers an ask on the basket's call flag.
+import { ASK_TO_KINDS } from '@nexus/factory-domain/production/baskets/signals'
 import { OWN_COLUMN_KINDS } from '@nexus/factory-domain/sales/own-columns/rules'
 import { MAX_BASKETS_PER_ACT, MOVE_KINDS, MOVE_NOTE_MAX, MOVE_REASONS, ROUTE_EDIT_KINDS, ROUTE_REASONS } from '@nexus/factory-domain/production/baskets/moves'
 import { fileView, presignedView } from '../../../platform/files/contract'
@@ -47,6 +49,8 @@ const callView = output({
   escalated: z.boolean(),
   /** The place on the basket's picture, 0-8 (a 3 x 3 grid), or null. */
   spot: z.number().int().nullable(),
+  /** owr-s5-15 (W-19 (2)): who answers an ask — the person the worker picked in the Ask window, else by its code; null for a problem. */
+  to: z.enum(ASK_TO_KINDS).nullable(),
 })
 
 /**

@@ -13,10 +13,13 @@ import { seed as seedProduct } from '../../../../../../packages/factory-db/seed/
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
-import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { callerFor } from '../../../core/command'
+import { testAuthenticator, type RequestContext, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+// owr-s5-15 (W-19 (2)): the Design desk's read of the floor's asks (S2's desk reads ONLY through it).
+import { answerAsk, openDesignerAsks, takeAsk } from './asks'
 
 /**
  * owr-s5-15 — "Ask the team leader" on a locked basket is ONE tap (design P/core.js:388 ASKS_F `access`, hidden from the Ask window;
@@ -38,6 +41,10 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  *                 AND gives the basket: the assignment row and its audit row exactly as Give to… writes them (action
  *                 production.assignOperator), dispatch.assignment_changed; the basket opens for the asker
  *   walls         the read's `access` names nobody; no price, no customer name, no person id in the floor's answers
+ *   whom          (lead 14's yes, W-19 (2); P help window: the five needs under BOTH Designer and Team leader) an ask goes to the person
+ *                 PICKED (HelpCall.askTo, set once): to the Team leader it reaches the Team card, not the Design desk; to the Designer it
+ *                 reaches the desk, not the Team card; an ask that names nobody (every older call: null) still goes by its code; the
+ *                 database keeps askTo once set (its own guard); a problem or the locked basket's ask names nobody else (400)
  */
 
 let h: Harness
@@ -82,6 +89,8 @@ const SESSIONS: Record<string, SessionContext> = {
   otherPerson: floorAt(A.otherPhone, A.lead, ['floor.work', 'production.scan']),
   lead: floorAt(A.leadTablet, A.lead, LEADS),
   otherSiteLead: floorAt(A.otherSiteTablet, A.lead, LEADS, A.siteB1, A.companyB),
+  // owr-s5-15 (W-19 (2)): an office person who answers the floor's asks (the Design desk's reader).
+  designer: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: ['production.calls.view', 'production.calls.answer'], companies: 'all', sites: 'all', parties: 'all' }] },
 }
 
 type Json = Record<string, any>
@@ -354,3 +363,66 @@ describe('Answered gives the basket', () => {
     expect(await givenTo(A.operator)).toHaveLength(1)
   })
 })
+
+describe('owr-s5-15 (W-19 (2)) — the ask goes to the person PICKED in the Ask window', () => {
+  const desk = () => callerFor(h.database, { ...(SESSIONS.designer as SessionContext), requestId: `access-${run}-desk-${++events}` } as RequestContext)
+  const deskAsks = async () => (await desk().withClient((db) => openDesignerAsks(db, { companyId: A.companyA }))).map((ask) => ask.callId)
+  const teamAsks = async () => ((await ok('lead', 'GET', '/production/baskets/team')).forYou as Json[]).filter((line) => line.kind === 'ASK').map((line) => line.call?.callId as string)
+  const askToOf = async (id: string) => (await admin<{ askTo: string | null }>('SELECT "askTo"::text AS "askTo" FROM "HelpCall" WHERE id = $1', [id]))[0]!.askTo
+  const typeIdOf = async (code: string) => (await admin<{ id: string }>('SELECT id::text AS id FROM "HelpCallType" WHERE "siteId" = $1 AND code = $2', [A.siteA1, code]))[0]!.id
+  const send = async (code: string, askTo?: 'DESIGNER' | 'TEAM_LEADER') => (await ok('worker', 'POST', '/production/calls/station', { typeId: await typeIdOf(code), clientEventId: eventId(), workOrderId: A.wo1, bundleId: A.bundle1, ...(askTo ? { askTo } : {}) }, 201)).call.id as string
+
+  it('"Logo missing" sent to the Team leader reaches the Team card, never the Design desk; the floor reads it as the team leader\'s', async () => {
+    const id = await send('ASK_LOGO', 'TEAM_LEADER')
+    expect(await askToOf(id)).toBe('TEAM_LEADER')
+    expect(await teamAsks()).toContain(id)
+    expect(await deskAsks()).not.toContain(id)
+    const calls = await ok('worker', 'GET', `/production/baskets/${A.bundle1}/calls`)
+    expect((calls.calls as Json[]).find((entry) => entry.id === id)).toMatchObject({ typeCode: 'ASK_LOGO', group: 'ASK', to: 'TEAM_LEADER' })
+    // The designer's commands refuse it: it is no ask for the designer.
+    const refused = await takeAsk(desk(), id, eventId()).then(() => null, (error: Error) => error.message)
+    expect(refused).toMatch(/not an ask for the designer/)
+  })
+
+  it('"Something else" sent to the Designer reaches the Design desk (to: DESIGNER), never the Team card; the desk takes and answers it', async () => {
+    const id = await send('ASK_OTHER', 'DESIGNER')
+    expect(await askToOf(id)).toBe('DESIGNER')
+    expect(await deskAsks()).toContain(id)
+    expect(await teamAsks()).not.toContain(id)
+    const listed = (await desk().withClient((db) => openDesignerAsks(db, { companyId: A.companyA }))).find((ask) => ask.callId === id)
+    expect(listed).toMatchObject({ typeCode: 'ASK_OTHER', to: 'DESIGNER', state: 'ASKED', bundleId: A.bundle1 })
+    await takeAsk(desk(), id, eventId())
+    await answerAsk(desk(), id, 'Made-up answer: the zip is the black one.', eventId())
+    expect((await callRow(id)).status).toBe('SOLVED')
+    expect(await deskAsks()).not.toContain(id)
+  })
+
+  it('an ask that names nobody (as every older call: null) still goes by its code', async () => {
+    const id = await send('ASK_PATCH')
+    expect(await askToOf(id)).toBeNull()
+    expect(await deskAsks()).toContain(id)
+    expect(await teamAsks()).not.toContain(id)
+    const calls = await ok('worker', 'GET', `/production/baskets/${A.bundle1}/calls`)
+    expect((calls.calls as Json[]).find((entry) => entry.id === id)).toMatchObject({ typeCode: 'ASK_PATCH', to: 'DESIGNER' })
+  })
+
+  it('the database keeps whom the worker asked once set (its own guard, for every login); other changes of the call go on', async () => {
+    const [row] = await admin<{ id: string }>('SELECT id::text AS id FROM "HelpCall" WHERE "askTo" = \'TEAM_LEADER\' ORDER BY "sentAt" DESC LIMIT 1')
+    expect(row, 'the Team leader ask of the first test').toBeDefined()
+    await expect(admin('UPDATE "HelpCall" SET "askTo" = \'DESIGNER\' WHERE id = $1', [row!.id])).rejects.toThrow(/keeps whom it was asked of/)
+    await expect(admin('UPDATE "HelpCall" SET "askTo" = NULL WHERE id = $1', [row!.id])).rejects.toThrow(/keeps whom it was asked of/)
+    // A null one may not be filled in later either (set when sent).
+    const [none] = await admin<{ id: string }>('SELECT id::text AS id FROM "HelpCall" WHERE "askTo" IS NULL ORDER BY "sentAt" DESC LIMIT 1')
+    await expect(admin('UPDATE "HelpCall" SET "askTo" = \'TEAM_LEADER\' WHERE id = $1', [none!.id])).rejects.toThrow(/keeps whom it was asked of/)
+    await admin('UPDATE "HelpCall" SET note = $2 WHERE id = $1', [row!.id, 'Made-up words added later.'])
+    expect(await askToOf(row!.id)).toBe('TEAM_LEADER')
+  })
+
+  it('only an ask of the window names whom it goes to: a problem, or the locked basket\'s ask to the Designer → 400', async () => {
+    const problem = await call('worker', 'POST', '/production/calls/station', { typeId: await typeIdOf('DAMAGED'), clientEventId: eventId(), workOrderId: A.wo1, bundleId: A.bundle1, askTo: 'DESIGNER' })
+    expect(problem.statusCode, problem.body).toBe(400)
+    const access = await call('worker', 'POST', '/production/calls/station', { typeId: await typeIdOf('ASK_ACCESS'), clientEventId: eventId(), workOrderId: A.wo1, bundleId: A.bundle1, askTo: 'DESIGNER' })
+    expect(access.statusCode, access.body).toBe(400)
+  })
+})
+
