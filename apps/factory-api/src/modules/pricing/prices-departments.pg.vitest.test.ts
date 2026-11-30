@@ -174,7 +174,8 @@ beforeAll(async () => {
   }
   officeApp = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
-    { database: h.database, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session']) as OfficeKey]?.() ?? null) },
+    // owr-s4-23: the harness's office sign-in, so S2's office DELETE answers (without it: 503 `not_ready`), as walk-gaps.pg (owr-s2-fx7) does.
+    { database: h.database, officeAuth: h.auth, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session']) as OfficeKey]?.() ?? null) },
   )
   for (const partyId of [P1, second.partyId]) await setLevel(partyId, 'PROGRESS') // the departments are read from PROGRESS on (owr-s2-21)
 }, 600_000)

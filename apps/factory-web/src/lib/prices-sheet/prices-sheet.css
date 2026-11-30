@@ -368,7 +368,7 @@
   margin: 0;
 }
 .fw-prs-id-line {
-  /* owr-s4-23 (lead af, step 1): the design's 30 (css/v2.css:458 `.idc.child{padding-left:30px}` = the P row's chevron 22 + its gap 8) */
+  /* owr-s4-23 (lead af, step 1): the design's 30 (css/v2.css:458 `.idc.child` padding-left 30px = the P row's chevron 22 + its gap 8) */
   padding-left: var(--nds-space-30);
 }
 .fw-prs-id-total {
