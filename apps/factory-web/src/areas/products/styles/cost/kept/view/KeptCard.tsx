@@ -13,8 +13,8 @@ import '../../now/cost.css'
  * owb-pd-lm6 (S4 look match; prototype cost.js prodCostTab › kept) — "Standard cost, kept": the answer ("The orders count with version
  * n: € x, kept <day>." / "No version is kept yet …") and ONE table of the kept versions, newest first: Version (+ "in use") · Kept · By ·
  * Materials · Work + overhead · Other · Total · Why. A version sent for approval says it waits. On a narrow room each row is a small
- * card (the cost table's container query). The versions' own work (approve, compare, a new version, a draft's lines) stays under
- * "More". Draws its model; fetches nothing.
+ * card (owr-s4-20b: the table's OWN room, as the design's `data-stackw="760"`). The versions' own work (approve, compare, a new
+ * version, a draft's lines) stays under "More". Draws its model; fetches nothing.
  * owr-s4-14c (look round 2 SP-16; prototype js/cost.js:86-87 `sec({ title:'Standard cost, kept', icon:'history', tone:'emerald', n, info,
  * answer })`): the section kit's head — the emerald history tile, the count of kept versions, the ⓘ (what a version is); the answer the
  * section's first line with its bold words ("version n", "rough standard of a <kind>: € x").
@@ -50,7 +50,9 @@ export function KeptCard({ model }: { model: KeptCardModel }) {
       {model.state === 'ready' && (
         <div className="fw-ct-body">
           {(model.rows.length > 0 || model.rough) && (
-            <div className="fw-ct-scroll">
+            // owr-s4-20b (look round 4 SP-15 g; prototype js/cost.js:88 `data-stackw="760"`, css/v2.css:1242-1245): the table's own room
+            // (`fw-ct-keptroom`, cost.css) — under 760 px each version is a small card, its labels over its figures.
+            <div className="fw-ct-scroll fw-ct-keptroom">
               <table className="fw-ct-table fw-ct-kept" aria-label={t('kept.title')}>
                 <thead>
                   <tr>
@@ -75,7 +77,7 @@ export function KeptCard({ model }: { model: KeptCardModel }) {
                 <tbody>
                   {model.rows.map((row) => (
                     <tr key={row.id} className={row.inUse ? 'fw-ct-inuse' : undefined}>
-                      <td>
+                      <td className="fw-ct-vname">
                         <span className="fw-ct-name">
                           <b>{t('kept.version', { version: row.version })}</b>
                           {row.inUse && <Tag tone="success">{t('kept.inUse')}</Tag>}
@@ -101,7 +103,7 @@ export function KeptCard({ model }: { model: KeptCardModel }) {
                   {/* owr-s4-6 (C11; prototype cost.js:85): "Rough standard" — its total only, "in use" while no version is kept. */}
                   {model.rough && (
                     <tr className={model.rough.inUse ? 'fw-ct-inuse' : undefined}>
-                      <td>
+                      <td className="fw-ct-vname">
                         <span className="fw-ct-name">
                           <b>{t('kept.rough')}</b>
                           {model.rough.inUse && <Tag tone="success">{t('kept.inUse')}</Tag>}

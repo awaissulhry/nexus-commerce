@@ -11,6 +11,8 @@ import { deptLooksOf } from '../../routing/route/model'
 import { costingSettings, type CostingSettings, type RateRow } from './api'
 import { deptRatesOf, draftOf, draftProblems, effToday, keeperHeldOf, keeperShown, keeperWrites, leatherPercentsOf, mayChangeRates, percentMore, rateInUse, RATES_RIGHT, ratesHeldOf, ratesPressOf, settingsInForce, writesOf } from './model'
 import { RatesWindow, type RatesWindowModel } from './view/RatesWindow'
+import { ApiError } from '../../../../../lib/api/errors'
+import { problemKeyOf, refusalOf } from '../now/model'
 
 /**
  * owb-pd5b step 5.4 (S4; design plan § 5zh "The factory's rates") — the rates window: a department's own rate wins over its kind's in the
@@ -185,7 +187,9 @@ describe('the leathers against the main leather', () => {
       { id: 'kan', name: 'Kangaroo', standardCost: '3.60' },
       { id: 'goat', name: 'Goat', standardCost: null },
     ]
-    expect(leatherPercentsOf(leathers, 'cow')).toEqual({ reference: 'Cowhide', rows: [{ id: 'kan', name: 'Kangaroo', pct: 50 }, { id: 'goat', name: 'Goat', pct: null }] })
+    // owr-s4-20b (look round 4 SP-13 a): moved — the reference is the ONE main-material rule's leather (its material and its name), no
+    // longer a bare material id (now/route-lines referenceLeatherOf; prototype js/cost.js:98 `ref`, :109)
+    expect(leatherPercentsOf(leathers, { itemId: 'cow', name: 'Cowhide' })).toEqual({ reference: 'Cowhide', rows: [{ id: 'kan', name: 'Kangaroo', pct: 50 }, { id: 'goat', name: 'Goat', pct: null }] })
     expect(leatherPercentsOf(leathers, null)).toEqual({ reference: null, rows: leathers.map((leather) => ({ id: leather.id, name: leather.name, pct: null })) })
   })
   it('the window reads them, never a field to type (plan.md § 2); the Cost tab passes the main leather', () => {
@@ -193,8 +197,9 @@ describe('the leathers against the main leather', () => {
     expect(view).toContain("'rates.leatherLess' : 'rates.leatherMore'")
     expect(view).not.toContain('Toggle')
     expect(view).not.toContain('oneKeeper')
-    // owr-s4-14c (SP-13): the main leather as the cost in each leather names it, else the record's main line
-    expect(readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')).toContain("reference={referenceLeatherOf(leatherRead.status === 'ready' ? leatherRead.value : null, mainLeatherOf(model))}")
+    // owr-s4-14c (SP-13): the Cost tab passes the product's main leather. owr-s4-20b (look round 4 SP-13 a): moved — by the ONE main-material
+    // rule (the leathers read's `mainMaterial`), no longer "the cost in each leather's `main`, else the record's main line"
+    expect(readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')).toContain('reference={referenceLeatherOf(leathersView, bomItems ?? [])}')
     expect(readFileSync(join(HERE, 'RatesDoor.tsx'), 'utf8')).toContain("listMaterials(api, { kind: ['LEATHER'], status: 'ACTIVE', limit: 50 })")
   })
 })
@@ -311,13 +316,15 @@ describe('owr-s4-15c — the rates window, look round 3', () => {
   const door = () => readFileSync(join(HERE, 'RatesDoor.tsx'), 'utf8')
 
   it('opened from the Cost tab of a product with no main leather: the leathers say so and where to choose it — never "open the rates from its Cost tab"', () => {
-    expect(view()).toContain("{model.reference ? t('rates.leatherHint') : model.noMainLeather ? t('rates.leatherNoMain') : t('rates.leatherNoReference')}")
+    // owr-s4-20b (SP-13 a): moved — the same three words, and none while a product's leathers are not read yet (`fromProduct`)
+    expect(view()).toContain("{(model.reference || model.noMainLeather || !model.fromProduct) && <small className=\"fw-ct-hint\">{model.reference ? t('rates.leatherHint') : model.noMainLeather ? t('rates.leatherNoMain') : t('rates.leatherNoReference')}</small>}")
     // the Cost tab says it opens the window from a product; Settings (no product) does not, so its words stay
     expect(readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')).toMatch(/<RatesDoor[\s\S]*?\n\s+fromProduct\n[\s\S]*?\/>/)
     expect(readFileSync(join(HERE, '../../../settings/view/CostingCard.tsx'), 'utf8')).not.toContain('fromProduct')
     // only when the reference itself is not known (a main leather past the window's leather list is not "no main leather")
     expect(door()).toContain('noMainLeather: fromProduct && reference === null,')
-    expect(door()).toContain('export function RatesDoor({ companyId, onSaved, reference = null, fromProduct = false }: RatesDoorProps)')
+    // owr-s4-20b (SP-13 a): moved — no default `null` any more: undefined (not read) is not "no main leather"
+    expect(door()).toContain('export function RatesDoor({ companyId, onSaved, reference, fromProduct = false }: RatesDoorProps)')
     for (const locale of LOCALES) expect(has(locale, 'rates.leatherNoMain'), locale).toBe(true)
     expect(words('en')['rates.leatherNoMain']).toBe('This product has no main leather yet: choose it on its Materials tab, then the % shows here.')
     // the leathers stay read only (plan.md § 2)
@@ -328,5 +335,47 @@ describe('owr-s4-15c — the rates window, look round 3', () => {
     expect(view().match(/fieldClassName="fw-ct-in140"/g)).toHaveLength(2)
     const css = readFileSync(join(HERE, '../now/cost.css'), 'utf8')
     expect(css).toContain('.fw-ct-in140 {\n  max-width: 140px;\n}')
+  })
+})
+
+// owr-s4-20b (look round 4 SP-13 a–b; prototype js/cost.js:98 `ref`, :109 "<leather> against <ref>"; the shots `SP-13-429-*`)
+describe('owr-s4-20b — the rates window, look round 4', () => {
+  const view = () => readFileSync(join(HERE, 'view/RatesWindow.tsx'), 'utf8')
+  const door = () => readFileSync(join(HERE, 'RatesDoor.tsx'), 'utf8')
+  const leathers = [
+    { id: 'lea-100', name: 'Seed cowhide 1.2 mm', standardCost: '4.20' },
+    { id: 'lea-110', name: 'Seed kangaroo 1.0 mm', standardCost: '6.30' },
+  ]
+
+  it('SP-13 a (bug): the ONE rule\'s leather is the reference — by its material, else by its name; a product that has one never reads "no main leather"', () => {
+    // JKT-01 / JKT-02: their leather line SEED-LEA-100 (the rule's step 3) — "<leather>, % more than Seed cowhide 1.2 mm"
+    expect(leatherPercentsOf(leathers, { itemId: 'lea-100', name: 'Seed cowhide 1.2 mm' })).toEqual({ reference: 'Seed cowhide 1.2 mm', rows: [{ id: 'lea-110', name: 'Seed kangaroo 1.0 mm', pct: 50 }] })
+    // its material not known here (another revision in view): found by its name
+    expect(leatherPercentsOf(leathers, { itemId: null, name: 'Seed cowhide 1.2 mm' })).toEqual({ reference: 'Seed cowhide 1.2 mm', rows: [{ id: 'lea-110', name: 'Seed kangaroo 1.0 mm', pct: 50 }] })
+    // a main leather past the window's list keeps its name; its % is not known ("No price yet") — never "no main leather yet"
+    expect(leatherPercentsOf(leathers, { itemId: 'gone', name: 'Demo goat 1.1 mm' })).toEqual({ reference: 'Demo goat 1.1 mm', rows: leathers.map((leather) => ({ id: leather.id, name: leather.name, pct: null })) })
+    // not read yet: no reference, no %
+    expect(leatherPercentsOf(leathers, undefined)).toEqual({ reference: null, rows: leathers.map((leather) => ({ id: leather.id, name: leather.name, pct: null })) })
+    // "no main leather yet" only when the ONE rule says none (null); while a product's leathers are not read, the hint says nothing
+    expect(door()).toContain('noMainLeather: fromProduct && reference === null,\n    fromProduct,')
+    expect(door()).toContain('readonly reference?: ReferenceLeather | null')
+    expect(door()).toContain("import type { ReferenceLeather } from '../now/route-lines'")
+    expect(view()).toContain('readonly fromProduct?: boolean')
+    // Settings (no product) keeps its words: it never says `fromProduct`
+    expect(readFileSync(join(HERE, '../../../settings/view/CostingCard.tsx'), 'utf8')).toContain('<RatesDoor companyId={model.companyId} />')
+  })
+
+  it('SP-13 b: a 429 on open says "Too many requests: wait a moment, then try again." under "The rates could not be read" — never "Something went wrong on the server"', () => {
+    const limited = new ApiError('rate_limited', 429, 'rate_limited', 'Too many requests.')
+    // the window's read and its save both word the kind through the Cost tab's ONE function (now/model problemKeyOf, refusalOf)
+    expect(problemKeyOf(limited)).toBe('problem.rateLimited')
+    expect(refusalOf(limited, [])).toEqual({ key: 'problem.rateLimited' })
+    expect(door()).toContain("if (!signal.aborted) setLoaded({ status: 'failed', problem: problemKeyOf(error) })")
+    expect(door()).toContain('setSaveProblem(refusalOf(error, []))')
+    expect(view()).toContain("{t(model.problem ?? 'problem.unavailable')}")
+    for (const locale of LOCALES) expect(has(locale, 'problem.rateLimited'), locale).toBe(true)
+    expect(words('en')['problem.rateLimited']).toBe('Too many requests: wait a moment, then try again.')
+    expect(words('it')['problem.rateLimited']).toBe('Troppe richieste: attendi un momento, poi riprova.')
+    expect(words('en')['problem.rateLimited']).not.toBe(words('en')['problem.unavailable'])
   })
 })

@@ -154,6 +154,12 @@
 .fw-ct-group td {
   font-weight: var(--nds-font-weight-semibold);
 }
+/* owr-s4-20b (look round 4 SP-15 j; prototype js/cost.js:53 `<td class="small muted">`, css/base.css:63 `.muted{color:var(--nds-text-2)}`):
+   a group row's "How it is worked out" is regular weight and muted (was bold as the row's other cells) */
+.fw-ct-group td.fw-ct-how {
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-normal);
+}
 .fw-ct-sub td {
   color: var(--nds-text-2);
 }
@@ -604,6 +610,15 @@
 }
 
 /* ---- owb-pd-lm6: Standard cost, kept (prototype `cstk`, the row in use `cbase`) ---- */
+/* owr-s4-20b (look round 4 SP-15 g, bug: at 390 the rows printed over each other — "Versio / n 2", "Work + overhead" over "Other",
+   "Total" over the why — the tab's 2-column cards inside a table box): the table's own room is a container, as the design measures the
+   table's wrap (prototype js/cost.js:88 `<div class="tblwrap"><table class="lt2 cstk" data-stackw="760">`, js/app.js:328 `stack` under
+   760 px, `narrow` under 520 px) and stacks each version as a small card (css/v2.css:1242-1245 `table.cstk.stack`): the version and its
+   tag on line 1, then Kept · By · Materials · Work + overhead · Other · Total three a row (two a row under 520 px), each under its
+   small bold label, the why on its own last line, the row in use tinted with round corners */
+.fw-ct-keptroom {
+  container: fw-ct-kept / inline-size;
+}
 .fw-ct-kept {
   min-width: 46rem;
 }
@@ -615,15 +630,57 @@
   font-size: var(--nds-font-size-xs);
   overflow-wrap: anywhere;
 }
-@container fw-ct (max-width: 560px) {
-  .fw-ct-kept {
+@container fw-ct-kept (max-width: 759px) {
+  .fw-ct-table.fw-ct-kept,
+  .fw-ct-table.fw-ct-kept tbody {
+    display: block;
+    width: 100%;
     min-width: 0;
   }
-  .fw-ct-table .fw-ct-inuse {
+  .fw-ct-table.fw-ct-kept thead {
+    display: none;
+  }
+  .fw-ct-table.fw-ct-kept tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--nds-space-8) var(--nds-space-12);
+    padding: var(--nds-space-10) var(--nds-space-4);
+    border-bottom: 1px solid var(--nds-border-subtle);
+  }
+  .fw-ct-table.fw-ct-kept tr:last-child {
+    border-bottom: 0;
+  }
+  .fw-ct-table.fw-ct-kept td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: start;
+    background: transparent;
+  }
+  .fw-ct-table.fw-ct-kept td.fw-ct-vname,
+  .fw-ct-table.fw-ct-kept td.fw-ct-why {
+    grid-column: 1 / -1;
+  }
+  .fw-ct-table.fw-ct-kept td:empty {
+    display: none;
+  }
+  .fw-ct-table.fw-ct-kept td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: var(--nds-space-2);
+    color: var(--nds-text-2);
+    font-size: var(--nds-font-size-xs);
+    font-weight: var(--nds-font-weight-bold);
+  }
+  .fw-ct-table.fw-ct-kept .fw-ct-inuse {
+    border-radius: var(--nds-radius-lg);
     background: var(--nds-primary-soft);
   }
-  .fw-ct-inuse td {
-    background: none;
+}
+@container fw-ct-kept (max-width: 519px) {
+  .fw-ct-table.fw-ct-kept tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
