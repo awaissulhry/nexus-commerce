@@ -54,6 +54,8 @@ const A = {
   lead: idOf(ns.a, 'worker:A1:lead'),
   wo1: idOf(ns.a, 'production:work-order:WO-0001'),
   bundle1: idOf(ns.a, 'production:bundle:WO-0001:1'),
+  // owr-s5-2 step 5a: a second basket of WO-0001 (seed/production.ts).
+  bundle2: idOf(ns.a, 'production:bundle:WO-0001:2'),
   sewing: seedDepartmentId(ns.a, 4),
   molding: seedDepartmentId(ns.a, 8),
   phone: newId(),
@@ -190,8 +192,9 @@ describe('a phone raises a problem at its department pick (settles 2–4)', () =
     expect(sent.call).toMatchObject({ station: { id: A.sew1 }, bundle: { id: A.bundle1 }, status: 'SENT' })
     expect((await callRow(problemCallId)).stationId).toBe(A.sew1)
     expect(await admin('SELECT id FROM "OffStandardEntry" WHERE "helpCallId" = $1', [problemCallId])).toEqual([])
-    const again = await ok('phone', 'POST', '/production/calls/station', { typeId: await typeOf('DAMAGED'), clientEventId: clientId(), workOrderId: A.wo1 }, 200)
-    expect(again).toMatchObject({ existing: true, call: { id: problemCallId } })
+    // owr-s5-2 step 5a (D5): moved to the new truth — the open call answers a second tap of the SAME basket (per station + type + basket).
+    const again = await ok('phone', 'POST', '/production/calls/station', { typeId: await typeOf('DAMAGED'), clientEventId: clientId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 200)
+    expect(again).toMatchObject({ existing: true, call: { id: problemCallId, bundle: { id: A.bundle1 } } })
   })
 
   it('a type of another site is not found', async () => {
@@ -277,3 +280,50 @@ describe('the floor’s asks to the designer (S2’s Design desk) and "An answer
 })
 
 void andon
+
+// ---- owr-s5-2 step 5a (lane owr-, S5 the floor; D5, the Owner's yes; BASE owr-b-8; P/fplus.js: every basket its own red card) -------------
+describe('owr-s5-2 — one open help call per station + type + BASKET', () => {
+  const OPEN = ['SENT', 'SEEN', 'ON_THE_WAY']
+  const openAt = async (typeId: string) =>
+    admin<{ id: string; bundleId: string | null }>('SELECT id, "bundleId" FROM "HelpCall" WHERE "stationId" = $1 AND "typeId" = $2 AND status::text = ANY($3::text[]) ORDER BY "sentAt", id', [A.sew1, typeId, OPEN])
+  const raise = (typeId: string, bundleId: string | null, status: number) =>
+    ok('phone', 'POST', '/production/calls/station', { typeId, clientEventId: clientId(), workOrderId: A.wo1, ...(bundleId ? { bundleId } : {}) }, status)
+
+  it('two baskets of one department are two open calls (two red cards); the same basket again answers its own call ("Already told")', async () => {
+    await pick(A.sewing, A.sew1)
+    const type = await typeOf('UNCLEAR')
+    const first = await raise(type, A.bundle1, 201)
+    const second = await raise(type, A.bundle2, 201)
+    expect(second).toMatchObject({ existing: false, call: { station: { id: A.sew1 }, bundle: { id: A.bundle2 } } })
+    expect(second.call.id).not.toBe(first.call.id)
+    expect((await openAt(type)).map((row) => row.bundleId).sort()).toEqual([A.bundle1, A.bundle2].sort())
+    // The same basket again: its open call, nothing new (the phone says "Already told for <its code>").
+    const again = await raise(type, A.bundle1, 200)
+    expect(again).toMatchObject({ existing: true, call: { id: first.call.id, bundle: { id: A.bundle1 } } })
+    expect(await openAt(type)).toHaveLength(2)
+  })
+
+  it('a call about no basket keeps one per station + type, beside the baskets\' calls', async () => {
+    const type = await typeOf('UNCLEAR')
+    const none = await raise(type, null, 201)
+    expect(none.call.bundle ?? null).toBeNull()
+    const noneAgain = await raise(type, null, 200)
+    expect(noneAgain).toMatchObject({ existing: true, call: { id: none.call.id } })
+    expect(await openAt(type)).toHaveLength(3)
+  })
+
+  it('each basket\'s call escalates on its own: one escalation and one event per call', async () => {
+    const type = await typeOf('UNCLEAR')
+    const calls = (await openAt(type)).filter((row) => row.bundleId !== null)
+    expect(calls).toHaveLength(2)
+    const latest = Math.max(...(await admin<{ sentAt: Date }>('SELECT "sentAt" FROM "HelpCall" WHERE id = ANY($1::uuid[])', [calls.map((row) => row.id)])).map((row) => new Date(row.sentAt).getTime()))
+    await runCallEscalation({ database: h.database, log: quiet, clock: at(new Date(latest + 11 * 60_000)) })
+    for (const row of calls) {
+      expect((await callRow(row.id)).escalatedAt, row.bundleId!).not.toBeNull()
+      const events = await admin<{ payload: Json }>('SELECT payload FROM "OutboxEvent" WHERE type = $1 AND subject = $2', ['help_call.escalated', row.id])
+      expect(events).toHaveLength(1)
+      expect(events[0]!.payload).toMatchObject({ callId: row.id, bundleId: row.bundleId })
+    }
+  })
+})
+// ---- end owr-s5-2 step 5a

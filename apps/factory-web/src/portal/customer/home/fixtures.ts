@@ -288,7 +288,7 @@ function homeModel(locale: Locale, input: CaseInput): CustomerHomeViewModel {
     prefix: PREFIX,
     tiles: seesOrders ? { state: state === 'loading' || tasks.state === 'loading' ? 'loading' : state, items: tilesOf({ counts: orderCountsOf(read), waiting: waitingState === 'ready' ? count : null, ordersHref: `${PREFIX}/orders` }) } : null,
     work: seesOrders ? { state, items: workCardsOf(read, PREFIX, locale), newOrderHref: mayOrder && !input.preview ? `${PREFIX}/orders/new` : null } : null,
-    waiting: { state: waitingState, items: rows, count, allHref: can('portal.approvals.view') ? `${PREFIX}/waiting` : null },
+    waiting: { state: waitingState, items: rows, count },
     pictures: null,
     slow: false,
     approve: input.approve ?? null,

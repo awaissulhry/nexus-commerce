@@ -43,6 +43,18 @@ export const ABOUT_THREAD_TYPE = 'SalesOrder'
 /** The kinds that stay in the office: a message shared with the customer is never about one (the database's rule too). */
 export const OFFICE_ONLY_ABOUT_KINDS: ReadonlySet<AboutKind> = new Set<AboutKind>(['WorkOrder'])
 
+// ---- owr-s5-1 (lane owr-, S5; the floor chat; …_owr_chat_rest_guards factory_message_about_check, the base lead's correction of
+// 2026-11-29): a basket's chat lives on its WORK ORDER's thread — a message there may be about one basket of that work order
+// ('Bundle'), on an office message only. Written by platform/threads/floor alone (after the floor's checks); no route takes it, and
+// the office reads (aboutOf) leave it out as a kind they do not know.
+export const BASKET_ABOUT_KIND = 'Bundle'
+export const BASKET_ABOUT_THREAD_TYPE = 'WorkOrder'
+export interface BasketAbout {
+  readonly kind: typeof BASKET_ABOUT_KIND
+  readonly id: string
+}
+// ---- end owr-s5-1
+
 /** The refusals' words, for the office (it, en): none of them says whether another customer's record exists. */
 export const ABOUT_WORDS = Object.freeze({
   NOT_PART: { it: 'Non fa parte di questo record.', en: 'Not a part of this record.' },

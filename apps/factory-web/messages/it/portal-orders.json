@@ -74,17 +74,18 @@
     "yourPo": "Vs. ordine {ref}",
     "emptyBodyView": "I vostri ordini appaiono qui appena li facciamo.",
     "clearSearch": "Togli la ricerca",
-    "bandTitle": "Ordini"
+    "bandTitle": "Ordini",
+    "pieces_one": "{count} pezzo",
+    "pieces_other": "{count} pezzi"
   },
   "col": {
-    "shipped": "Spediti",
-    "value": "Valore netto",
     "actions": "Azioni",
-    "number": "Numero",
+    "number": "Ordine",
     "picture": "Foto",
     "whereItIs": "A che punto è",
     "promised": "Promessa",
-    "orderedOn": "Data ordine"
+    "pieces": "Pezzi",
+    "lastNews": "Ultime novità"
   },
   "row": {
     "open": "Apri l’ordine",

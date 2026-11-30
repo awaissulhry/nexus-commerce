@@ -134,6 +134,12 @@ const LABELS: Readonly<Record<string, Labeller>> = Object.freeze({
   // ---- owr-s1-1 (S1 THE CHAT): a chat group by its own name ("Sizes and fit": the chip, the bell, My tasks).
   ChatGroup: async (client, id) => (await client.chatGroup.findUnique({ where: { id }, select: { name: true } }))?.name ?? null,
   // ---- end owr-s1-1
+  // ---- owr-s5-1 (the floor chat): "Floor · everybody" of a site, by the site's code.
+  FloorRoom: async (client, id) => {
+    const room = await client.floorRoom.findUnique({ where: { id }, select: { site: { select: { code: true } } } })
+    return room ? `Floor · everybody · ${room.site.code}` : null
+  },
+  // ---- end owr-s5-1
 })
 
 /** B-TH-075: the record types with a label of their own (every thread type: labels-complete.pg.vitest.test.ts holds it). */

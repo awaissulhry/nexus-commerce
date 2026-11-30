@@ -7,6 +7,7 @@ import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testi
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { REST_CARD, namedCardKey, wholeCardKey } from '@nexus/factory-domain/production/dispatch/rules'
+import { UNDO_WINDOW_MS } from '@nexus/factory-domain/production/scans/rules'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
@@ -67,6 +68,9 @@ const SESSIONS: Record<string, SessionContext> = {
   operatorTablet: { audience: 'floor', tenantId: T, actorId: operator, siteId: siteA1, deviceId: sewingTablet, grants: floorGrant(['floor.work']) },
   secondStation: { audience: 'floor', tenantId: T, actorId: lead, siteId: siteA1, deviceId: secondTablet, grants: floorGrant(['floor.work']) },
   leadTablet: { audience: 'floor', tenantId: T, actorId: lead, siteId: siteA1, deviceId: sewingTablet, grants: floorGrant(FLOOR) },
+  // owr-s5-2 step 2: the team leader's phone that may take back its own give, and the same person on another phone.
+  leadTakesBack: { audience: 'floor', tenantId: T, actorId: lead, siteId: siteA1, deviceId: sewingTablet, grants: floorGrant([...FLOOR, 'production.baskets.takeBackOwn']) },
+  leadOtherPhone: { audience: 'floor', tenantId: T, actorId: lead, siteId: siteA1, deviceId: secondTablet, grants: floorGrant([...FLOOR, 'production.baskets.takeBackOwn']) },
 }
 
 type Json = Record<string, any>
@@ -557,3 +561,79 @@ describe('the printed list (MES-032)', () => {
     expect((await call('supervisor', 'GET', `/production/dispatch/print?lineId=${lineL1}&stationId=${sew1}`)).statusCode).toBe(400)
   })
 })
+
+// ---- owr-s5-2 step 2 (lane owr-, S5 the floor; design § 5zg "3. Undo", P/fsteps.js undoLast `l.give`; D11 line 3) -----------------------
+describe('owr-s5-2 — the floor takes back the give it just made (POST /production/dispatch/assignments/:id/take-back)', () => {
+  /** Give to… on the team leader's phone: a person who held nothing gets the work (today's command, as the floor). */
+  const give = async (session = 'leadTakesBack') => (await assign({ workerId: operator, stationId: sew2 }, session)).assignment as Json
+  const takeBack = (session: string, id: string, version: number) => call(session, 'POST', `/production/dispatch/assignments/${id}/take-back`, { version })
+  const stays = async (id: string) => expect((await rowsOfDay()).some((row) => row.id === id)).toBe(true)
+
+  it('the phone that gave it, right after: the row goes, audited with the worker and the device, today\'s REMOVED change', async () => {
+    await clearDay()
+    const given = await give()
+    expect(given.version).toBe(1)
+    const changes = (await outbox('dispatch.assignment_changed')).length
+    const response = await takeBack('leadTakesBack', given.id, given.version)
+    expect(response.statusCode, response.body).toBe(200)
+    expect(response.json()).toEqual({ removed: given.id })
+    expect((await rowsOfDay()).some((row) => row.id === given.id)).toBe(false)
+    expect((await audits('production.takeBackGive')).at(-1)).toMatchObject({ recordId: given.id, after: { takenBack: true, byWorkerId: lead, deviceId: sewingTablet } })
+    const after = await outbox('dispatch.assignment_changed')
+    expect(after).toHaveLength(changes + 1)
+    expect(after.at(-1)!.payload).toMatchObject({ change: 'REMOVED', assignmentIds: [given.id], siteId: siteA1 })
+    // A second tap answers from the first one's receipt: nothing more happens.
+    const again = await takeBack('leadTakesBack', given.id, given.version)
+    expect(again.statusCode, again.body).toBe(200)
+    expect(await outbox('dispatch.assignment_changed')).toHaveLength(changes + 1)
+  })
+
+  it('WALL: another phone (even the same person\'s) is refused in words, and the give stays', async () => {
+    await clearDay()
+    const given = await give()
+    const refused = await takeBack('leadOtherPhone', given.id, given.version)
+    expect(refused.statusCode, refused.body).toBe(409)
+    expect(paths(refused.json().error)).toEqual(expect.arrayContaining(['refusal/NOT_YOURS', 'fix']))
+    await stays(given.id)
+  })
+
+  it('WALL: a give the office made is never the floor\'s to take back', async () => {
+    await clearDay()
+    const given = (await assign({ workerId: operator, stationId: sew2 }, 'supervisor')).assignment as Json
+    expect(paths((await takeBack('leadTakesBack', given.id, given.version)).json().error)).toContain('refusal/NOT_YOURS')
+    await stays(given.id)
+  })
+
+  it('WALL: after the Undo time it is too late, and the give stays', async () => {
+    await clearDay()
+    const given = await give()
+    vi.setSystemTime(new Date(NOW.getTime() + UNDO_WINDOW_MS + 1_000))
+    try {
+      const late = await takeBack('leadTakesBack', given.id, given.version)
+      expect(late.statusCode, late.body).toBe(409)
+      expect(paths(late.json().error)).toContain('refusal/TOO_LATE')
+    } finally {
+      vi.setSystemTime(NOW)
+    }
+    await stays(given.id)
+  })
+
+  it('a give somebody changed since (its version moved) stays as it is', async () => {
+    await clearDay()
+    const given = await give()
+    await admin('UPDATE "DispatchAssignment" SET version = version + 1, "updatedAt" = now() WHERE id = $1', [given.id])
+    expect(paths((await takeBack('leadTakesBack', given.id, 1)).json().error)).toContain('refusal/CHANGED')
+    expect(paths((await takeBack('leadTakesBack', given.id, 2)).json().error)).toContain('refusal/CHANGED')
+    await stays(given.id)
+  })
+
+  it('who may: the floor right only (a phone without it 403; the office 403; another site\'s row 404)', async () => {
+    await clearDay()
+    const given = await give()
+    expect((await takeBack('leadTablet', given.id, given.version)).statusCode).toBe(403)
+    expect((await takeBack('supervisor', given.id, given.version)).statusCode).toBe(403)
+    expect((await takeBack('leadTakesBack', newId(), 1)).statusCode).toBe(404)
+    await stays(given.id)
+  })
+})
+// ---- end owr-s5-2 step 2

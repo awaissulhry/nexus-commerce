@@ -50,13 +50,17 @@
     "busy": "Counting…",
     "bundle": "+{count} (a bundle)",
     "bundleWord": "+ a bundle",
-    "all": "All done"
+    "all": "All done",
+    "takeBack": "−{count}",
+    "takeBackLabel": "Take {count} back: your last count"
   },
   "count": {
     "done_one": "{count} piece counted.",
     "done_other": "{count} pieces counted.",
     "stopped_one": "{count} piece counted, then it stopped:",
-    "stopped_other": "{count} pieces counted, then it stopped:"
+    "stopped_other": "{count} pieces counted, then it stopped:",
+    "takenBack_one": "{count} piece taken back.",
+    "takenBack_other": "{count} pieces taken back."
   },
   "refusal": {
     "NOTHING_LEFT": "Every bundle of this size is done here.",
@@ -74,6 +78,11 @@
     "BEHALF_NO_NOTICE": "This person has not acknowledged the information notice yet: no record names them before that.",
     "BEHALF_STATION_UNKNOWN": "Pick a station of this chain.",
     "BEHALF_NAMES_NOBODY": "This site records the station, not the person.",
+    "NOT_YOURS": "Only the person who counted it takes it back. A worker's own count is taken back on the floor.",
+    "UNDO_TOO_LATE": "Too late to take it back: a count is taken back only right after it. Ask the team leader for a correction.",
+    "NEXT_REPORTED": "The next step took this bundle already: the count stays.",
+    "VOIDED_ALREADY": "This count was taken back already.",
+    "NOT_A_REPORT": "This is not a count to take back.",
     "OTHER_KIND": "This station does another kind of work: pick a station of this step’s kind.",
     "other": "This count was not taken. Ask the team leader to look at the bundle."
   },

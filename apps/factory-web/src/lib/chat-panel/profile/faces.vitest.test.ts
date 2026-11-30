@@ -131,7 +131,8 @@ describe('the panel side of the ask (owr-s1-6 wiring in web A’s core and conta
   it('both doors provide the people host around the panel and pass the re-read count', () => {
     const office = readFileSync(new URL('../../../areas/_shared/chat-panel/OfficeChatPanel.tsx', import.meta.url), 'utf8')
     expect(office).toContain("chatPeopleHostOf({ door: 'office', permissions: session.permissions, companyCode: company, client })")
-    expect(office).toContain('<ChatPeopleHostProvider value={peopleHost}>{children}</ChatPeopleHostProvider>')
+    // owr-s1-7b: the chat's @ (MentionPicker) sits inside it, around the whole office (cp/search/mentions.vitest pins its props).
+    expect(office).toMatch(/<ChatPeopleHostProvider value=\{peopleHost\}>\s*<MentionPicker door="office"[^>]*>\s*\{children\}\s*<\/MentionPicker>\s*<\/ChatPeopleHostProvider>/)
     expect(office).toContain('refreshSeq={core.refreshSeq}')
     const portal = readFileSync(new URL('../../../portal/shell/chat/PortalChatPanel.tsx', import.meta.url), 'utf8')
     expect(portal).toContain('<ChatPeopleHostProvider value={peopleHost ?? NO_PEOPLE_HOST}>')

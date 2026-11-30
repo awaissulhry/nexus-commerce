@@ -20,7 +20,8 @@ import { activeTenants, systemContext } from '../../../platform/outbox/system'
  * trigger refuses a second time and any change of a SOLVED or CANCELLED call), the audit row and `help_call.escalated`, whose
  * notice tells the office (./notices.ts `calls.escalated`). ON_THE_WAY, SOLVED and CANCELLED never escalate. owb-fl-lm4: a team
  * leader's ask (TEAM_PEOPLE, TEAM_OTHER_TEAM, TEAM_LESS_WORK) never escalates, whatever minutes its type names: the production manager
- * is told when it is sent.
+ * is told when it is sent. owr-s5-2 step 5a (D5; BASE owr-b-8): one open call per station + type + BASKET, and each call escalates on
+ * its own (its key, its notice anchor `call-escalated:<call>`): two baskets' problems in one department are two escalations.
  *
  * NOT REGISTERED YET: the scheduler's job list (apps/factory-api/src/background.ts) is not S5's file — the line
  * `crons.push(callEscalationCron({ database, log }))` beside `escalationCron` is asked for in LF/shared-asks.md (2026-11-28,
