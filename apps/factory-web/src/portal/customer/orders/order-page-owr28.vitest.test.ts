@@ -1,9 +1,23 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import { CUSTOMER_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-orders/status'
+import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { OrderFilesBody } from '../../../lib/record-thread/files-view/view/FilesView'
 import { orderSectionsOf, portalFilesRead } from '../../../lib/record-thread/files-view/model'
+import { scanText } from '../../../lib/testing/brand-scan'
+import { BRAND_BETA } from '../../../lib/testing/two-brands'
+import type { PortalFileAsk } from './api'
+import { orderRecord, orderWords, PREFIX, productionReadOf, withoutPrices } from './design-data'
 import { withGroupWords } from './files-tab'
+import { overviewOf } from './overview/model'
+import { waitingHrefOf } from '../production/model'
+import { AsksChangesBody } from './view/AsksChangesWindow'
+import type { OrderRecordViewModel } from './view/OrderRecordView'
+import { OverviewTab, waitRowsOf } from './view/OverviewTab'
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 /**
  * owr-s2-28 (look round 3, LF2/look/S2.md § "Real-side round 3" › Batch C + the re-check on 4b70be85c2) — the portal order page and the
@@ -64,5 +78,174 @@ describe('M-40 Files — an invoice of the order sits in "Invoices & credit note
       expect(text.indexOf('DDT-2026-0144.pdf')).toBeLessThan(invoices)
       expect(text).not.toContain(locale === 'en' ? 'Shipments & invoices' : 'Spedizioni e fatture')
     }
+  })
+})
+
+// ── S2-7 + M-7 Waiting: ONE row per thing, in the design's words (P/rec.js waitingOf ptext, waitingGroups 'portal') ───────────────────
+const ask = (over: Partial<PortalFileAsk>): PortalFileAsk => ({ id: 'ask-1', from: 'FACTORY', words: { en: 'Upload the document we asked for on #11', it: 'Carica il documento richiesto per #11' }, dueOn: null, lateDays: 0, state: 'OPEN', ...over })
+const OPEN_DEPOSIT = { id: '0190f0e2-1910-7000-8000-000000000302', kind: 'ACCONTO', status: 'OPEN', amount: 56700, currency: 'EUR', dueDate: '2026-12-03', paidAt: null, paidAmount: 0 }
+function modelOf(record = orderRecord({ status: 'IN_PRODUCTION', words: CUSTOMER_STATUS_WORDS.IN_PRODUCTION }), over: Partial<OrderRecordViewModel> = {}, asks: readonly PortalFileAsk[] = []): OrderRecordViewModel {
+  return {
+    state: 'ready',
+    record,
+    tab: 'overview',
+    prefix: PREFIX,
+    offlineSince: null,
+    notice: null,
+    revision: { state: 'ready', page: null },
+    reconfirmHeld: null,
+    progress: { state: 'hidden', read: null },
+    requests: { state: 'ready', items: [] },
+    withdrawHeld: null,
+    changeHeld: null,
+    pay: {},
+    fileHeld: null,
+    openLine: null,
+    copied: null,
+    dialog: null,
+    production: { state: 'ready', read: productionReadOf({ gates: null }) },
+    waitingHref: waitingHrefOf(PREFIX),
+    files: { read: null, problem: null, selected: [], canShare: false, face: 'customer', notFound: false, portal: { asks, may: null } },
+    ...over,
+  } as unknown as OrderRecordViewModel
+}
+const rowsOf = (model: OrderRecordViewModel, locale: 'en' | 'it' = 'en') => {
+  const words = orderWords(locale)
+  return waitRowsOf(model, overviewOf({ ...model, record: model.record!, words }).where.strips, words)
+}
+
+describe('S2-7 / M-7 — Waiting: the design’s rows per thing, never ONE generic "We are waiting for you on this order"', () => {
+  it('an open deposit (price holder): "The deposit is open · Open Money" — and the generic row goes', () => {
+    const record = orderRecord({ status: 'IN_PRODUCTION', words: CUSTOMER_STATUS_WORDS.IN_PRODUCTION }, { deposits: [OPEN_DEPOSIT] })
+    const { you } = rowsOf(modelOf(record))
+    expect(you.map((row) => row.text)).toEqual(['The deposit is open'])
+    expect(you[0]!.door).toEqual({ kind: 'link', words: 'Open Money', href: `${PREFIX}/orders/${record.order.id}?tab=money` })
+    // Part paid: its own words; the page can take the payment: its door stays "Pay the deposit".
+    const part = rowsOf(modelOf(orderRecord({ status: 'IN_PRODUCTION', words: CUSTOMER_STATUS_WORDS.IN_PRODUCTION }, { deposits: [{ ...OPEN_DEPOSIT, paidAmount: 10000 }] }), { pay: { [OPEN_DEPOSIT.id]: { held: null } } as unknown as OrderRecordViewModel['pay'] }))
+    expect(part.you[0]!.text).toBe('The deposit is part paid')
+    expect(part.you[0]!.door).toEqual({ kind: 'pay', depositId: OPEN_DEPOSIT.id, held: null })
+    // No price right: no money row at all (the design's `seesMoney() ? … : null`).
+    expect(rowsOf(modelOf(withoutPrices(record))).you.map((row) => row.id)).toEqual(['waiting'])
+  })
+
+  it('the files: the factory’s open ask (you), your own ask that arrived (you), your own open ask (the factory) — each "Open Files"', () => {
+    const asks = [ask({}), ask({ id: 'ask-2', from: 'YOU', words: { en: 'Logo as a vector file', it: 'Logo in vettoriale' }, state: 'ARRIVED' }), ask({ id: 'ask-3', from: 'YOU', words: { en: 'Photos of the finished suit', it: 'Foto della tuta finita' } })]
+    const { you, factory } = rowsOf(modelOf(undefined, {}, asks))
+    expect(you.map((row) => row.text)).toEqual(['The factory asks you for a file', 'The factory sent your file: check it (Logo as a vector file)'])
+    expect(factory.map((row) => row.text)).toContain('You asked the factory for a file: Photos of the finished suit')
+    for (const row of [...you, ...factory.filter((one) => one.id.startsWith('file-'))]) expect(row.door).toMatchObject({ kind: 'link', words: 'Open Files', href: expect.stringContaining('tab=files') })
+    const it = rowsOf(modelOf(undefined, {}, asks), 'it')
+    expect(it.you[1]!.text).toBe('La fabbrica ha inviato il vostro file: controllatelo (Logo in vettoriale)')
+  })
+
+  it('the design waits (Look at the design), the changed order to accept (Accept the new order); the designer’s help and a sent order on the factory', () => {
+    const design = rowsOf(modelOf(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, design: 'WAITING_YOU' }), { production: { state: 'hidden', read: null } }))
+    expect(design.you[0]).toMatchObject({ text: 'The design waits for your approval', door: { kind: 'link', words: 'Look at the design', href: waitingHrefOf(PREFIX) } })
+    const help = rowsOf(modelOf(orderRecord({ status: 'REQUESTED', words: CUSTOMER_STATUS_WORDS.REQUESTED, design: 'HELP' }), { production: { state: 'hidden', read: null } }))
+    expect(help.factory.map((row) => row.text)).toEqual(['The factory reads your order and confirms it', 'The factory designer works on your graphics'])
+    expect(help.you).toEqual([])
+  })
+
+  it('the production read waits on you and no read says what: its ONE row stays (never "Nothing waits"); an approval says what', () => {
+    expect(rowsOf(modelOf()).you.map((row) => row.text)).toEqual(['We are waiting for you on this order'])
+    const approval = rowsOf(modelOf(undefined, { production: { state: 'ready', read: productionReadOf() } }))
+    expect(approval.you.map((row) => row.text)).toEqual(['Black leather swatch waits for your answer'])
+  })
+
+  it('drawn on Overview › Asks & changes and in the window: Waiting on you, "your turn", the design’s words and doors; no series, no Beta', () => {
+    const record = orderRecord({ status: 'IN_PRODUCTION', words: CUSTOMER_STATUS_WORDS.IN_PRODUCTION }, { deposits: [OPEN_DEPOSIT] })
+    const model = modelOf(record, {}, [ask({})])
+    const html = render(createElement(OverviewTab, { model, record, actions: {} }))
+    const text = textOf(html)
+    for (const words of ['Asks & changes', 'Waiting on you', 'The factory asks you for a file', 'The deposit is open', 'your turn', 'Open Files', 'Open Money']) expect(text, words).toContain(words)
+    expect(text).not.toContain('We are waiting for you on this order')
+    expect(text).not.toContain('See what waits for you')
+    expect(html).not.toMatch(/\b(SO|RQ|SH)-\d/)
+    expect(scanText(html, BRAND_BETA)).toEqual([])
+    const words = orderWords('en')
+    const rows = waitRowsOf(model, overviewOf({ ...model, record, words }).where.strips, words)
+    const window = textOf(render(createElement(AsksChangesBody, { model: { open: true, title: 'Your order 11', record, ...rows, requests: null, items: [], log: null, ask: true } })))
+    expect(window).toContain('The deposit is open')
+    expect(window).not.toContain('We are waiting for you on this order')
+    expect(textOf(render(createElement(OverviewTab, { model, record, actions: {} }), 'it'))).toContain("L'acconto è aperto")
+  })
+
+  it('every new word in en AND it', () => {
+    for (const key of ['accept', 'fileAsked', 'fileSent', 'fileAskedFactory', 'deposit', 'depositPart', 'reads', 'designHelp', 'openFiles', 'openMoney']) {
+      expect(CATALOGUE.en['portal-orders']![`look.asks.${key}`], key).toBeTruthy()
+      expect(CATALOGUE.it['portal-orders']![`look.asks.${key}`], key).toBeTruthy()
+    }
+  })
+})
+
+// ── M-7 "Asks & changes": 760 wide, Close filled, the factory's confirmation by ONE name ──────────────────────────────────────────────
+describe('M-7 — the window: the design’s 760, "Close" its ONE filled act, "The factory’s confirmation · The factory · <day>"', () => {
+  it('the window names the design width and gives Close as the act with no second way out (owr-b-18 18.3)', () => {
+    const view = read('./view/AsksChangesWindow.tsx')
+    expect(view).toContain('size="xl" width={760} more={ask} act={{ words: t(\'dialog.close\'), onAct: onClose }} leave={false}>')
+  })
+
+  it('the confirmation row says the factory and the day it confirmed', () => {
+    const record = orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED })
+    const confirmedOn = record.milestones.find((step) => step.key === 'CONFIRMED')?.date ?? record.order.orderDate
+    const text = textOf(render(createElement(AsksChangesBody, { model: { open: true, title: 'Your order 11', record, you: [], factory: [], requests: null, items: [], log: null, ask: true } })))
+    expect(text).toContain(`The factory’s confirmation The factory · ${orderWords('en').day(confirmedOn.slice(0, 10))}`)
+    expect(CATALOGUE.it['portal-order-page']!['changes.agree.byFactory']).toBe('La fabbrica · {date}')
+  })
+})
+
+// ── the windows at the design's widths (P/v2.css:852 `.modal.paymodal{--mw:520px}`) and the empty date words ──────────────────────────
+describe('S2-6 · S2-8 · C-P7 · M-53 — the portal order page’s small windows at 520; an empty date says "dd/mm/yyyy"', () => {
+  it('Ask for a change, Report a complaint, I paid, Add a file, Ask the factory for a file, Ask again: width 520', () => {
+    expect(read('./view/AskChangeWindow.tsx')).toContain('size="md" width={520')
+    expect(read('./view/ClaimWindow.tsx')).toContain('width={520}')
+    expect(read('./view/MoneyTab.tsx')).toContain('width={520}')
+    expect(read('./view/DocumentsTab.tsx').match(/size="md" width=\{520\}>/g)).toHaveLength(3)
+  })
+
+  it('the due day and "Wanted for" show the design’s empty date words in both languages', () => {
+    expect(read('./view/DocumentsTab.tsx')).toContain("placeholder={page('filesTab.ask.duePh')}")
+    expect(read('../../../lib/order-draft/view/DraftWindow.tsx')).toContain("placeholder={t('window.wantedPh')")
+    expect(CATALOGUE.en['portal-order-page']!['filesTab.ask.duePh']).toBe('dd/mm/yyyy')
+    expect(CATALOGUE.it['portal-order-page']!['filesTab.ask.duePh']).toBe('gg/mm/aaaa')
+    expect(CATALOGUE.en['order-draft']!['window.wantedPh']).toBe('dd/mm/yyyy')
+    expect(CATALOGUE.it['order-draft']!['window.wantedPh']).toBe('gg/mm/aaaa')
+  })
+})
+
+// ── S2-5 the New order window: the side panel is a column on the window's edge (P/v2.css:1253-1255, :1269, :1276) ────────────────────
+describe('S2-5 — the New order side panel: a 280 px column on the window’s right edge, one line before it, not a card on the grey', () => {
+  const css = read('../../../lib/order-draft/order-draft.css')
+  it('the body fills the window edge to edge; the order scrolls on the grey ground; the side is white with one line before it', () => {
+    expect(css).toContain('.nds-modal.full.fw-wsh-full > .nds-modal-b:has(> .fw-wsh-body > .fw-odw) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }')
+    expect(css).toContain('.fw-odw-main { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; gap: 0; align-items: stretch; }')
+    expect(css).toContain('.fw-odw-main > .fw-odw-body { overflow-y: auto; padding: var(--nds-space-14) var(--nds-space-16); gap: var(--nds-space-14); background: var(--nds-surface-sunken); }')
+    expect(css).toContain('.fw-odw-main > .fw-odw-side { overflow-y: auto; padding: var(--nds-space-14); background: var(--nds-surface); border-inline-start: 1px solid var(--nds-border-subtle); }')
+    // The old grey box with its own padding and corners around both columns is gone.
+    expect(css).not.toContain('.fw-odw-main { background: var(--nds-surface-sunken); padding: var(--nds-space-12); border-radius: var(--nds-radius-md); }')
+  })
+
+  it('under 900 px of room (and on a phone) the panel goes under the order with one line above it — the twins', () => {
+    expect(css).toMatch(/@container fwroom \(max-width: 899px\) \{\s*\.fw-wsh-body > \.fw-odw > \.fw-odw-main \{ display: block; overflow-y: auto; \}/)
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.fw-wsh-body > \.fw-odw > \.fw-odw-main \{ display: block; overflow-y: auto; \}/)
+    expect(css.match(/border-inline-start: 0; border-top: 1px solid var\(--nds-border-subtle\);/g)).toHaveLength(2)
+    // No raw colour in the new rules.
+    expect(css.slice(css.indexOf('owr-s2-28 (look round 3 S2-5'))).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i)
+  })
+})
+
+// ── M-47 at the share level Status: no PROGRESS BY LINE, no steps (P/rec.js:103-104) ───────────────────────────────────────────────────
+describe('M-47 — at the share level Status the design draws neither PROGRESS BY LINE nor the steps of Next dates', () => {
+  const draw = (level: 'STATUS' | 'PROGRESS' | 'GATES') => {
+    const record = orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED }, { productionLevel: level })
+    return render(createElement(OverviewTab, { model: modelOf(record, { production: { state: 'hidden', read: null } }), record, actions: {} }))
+  }
+  it('Status: neither; Progress: the lines, no steps; Gates & dates: both', () => {
+    expect(textOf(draw('STATUS'))).not.toContain('Progress by line')
+    expect(draw('STATUS')).not.toContain('aria-label="The steps of the order"')
+    expect(textOf(draw('PROGRESS'))).toContain('Progress by line')
+    expect(draw('PROGRESS')).not.toContain('aria-label="The steps of the order"')
+    expect(textOf(draw('GATES'))).toContain('Progress by line')
+    expect(draw('GATES')).toContain('aria-label="The steps of the order"')
   })
 })
