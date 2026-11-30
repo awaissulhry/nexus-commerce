@@ -113,7 +113,8 @@ describe('F-OC-103: Waiting on {customer}', () => {
     expect(abilitiesOf(['orders.view', 'partners.approvals.ask']).askCustomer).toBe(true)
     expect(abilitiesOf(['orders.view', 'partners.approvals.view']).askCustomer).toBe(false)
     const view = readFileSync(new URL('./view/WaitingSection.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('{model.can.askCustomer && frame?.openDoor ? (')
+    // owr-s2-27 (look round 3 M-48, the pin moved): never on the real page's face (the design's group head has words and a count only).
+    expect(view).toContain('{model.can.askCustomer && frame?.openDoor && !model.flow ? (')
     expect(view).toContain("onClick={() => frame.openDoor?.('approve')}")
   })
 })

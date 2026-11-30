@@ -111,3 +111,18 @@ describe('owr-s2-27 step 2: ?tab=lines&add=1 opens "Add a line" once, only where
     expect(page).toContain('const openAddLine = linesDraft.actions.onAddStyleOpen')
   })
 })
+
+// ---- step 3: Changes (M-48; prototype rec.js waitingGroups, changesTab) ------------------------------------------------------------------
+describe('owr-s2-27 step 3: Changes as the design — no "Manage in the thread…" in a group head, no gate notice above Waiting', () => {
+  it('the Waiting group head on the real page is its words and count only (the design\'s `.fg-h`); the older face keeps the link', () => {
+    const view = read('./changes/view/WaitingSection.tsx')
+    expect(view).toContain('{model.can.askCustomer && frame?.openDoor && !model.flow ? (')
+    // ONE plain door per row stays (Answer… for a customer's ask, as the design's waitingOf `['modal', 'asks|…', 'Answer…']`).
+    expect(view).toContain('{item.mine && request && <AnswerDoor request={request} model={model} plain={!!model.flow} />}')
+  })
+  it('the compliance gate notice: on the real page only on Overview (Production lists the same gates as rows); every tab on the older face', () => {
+    const page = read('./view/OrderRecordView.tsx')
+    expect(page).toContain("{!model.flow || model.tab === 'overview' ? <GateNotices model={model.links} prefix={model.prefix} /> : null}")
+    expect(read('./view/production/ProblemsSection.tsx')).toContain('<GateRows model={model.links} prefix={model.prefix} />')
+  })
+})

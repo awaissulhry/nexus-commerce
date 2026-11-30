@@ -598,8 +598,10 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               same doors (one place per fact); on every other tab they stay. Every band tag stays. */}
           {depositOverdue && depositRequest && notOverview && notMoney && <Banner tone="danger" title={t('record.depositOpen', { date: formatDate(dayInstant(depositRequest.dueDate), { locale }) })} action={toMoney} />}
           {gate.state === 'MISSING' && !isFinal(order) && notOverview && notMoney && <Banner tone="danger" title={t('record.depositMissing')} action={toMoney} />}
-          {/* B-TH-256: a compliance gate still blocks a work order or a shipment of this order (the gate's own words). */}
-          <GateNotices model={model.links} prefix={model.prefix} />
+          {/* B-TH-256: a compliance gate still blocks a work order or a shipment of this order (the gate's own words).
+              owr-s2-27 (look round 3 M-48; the design draws no notice above a tab's sections): on the real page (the flow's face) the notice
+              stands on Overview only — Production › Problems & holds lists the same gates as rows (GateRows), one place per tab. */}
+          {!model.flow || model.tab === 'overview' ? <GateNotices model={model.links} prefix={model.prefix} /> : null}
           {/* B-W2b-323: the yes the order waits for. */}
           {/* F-OP-101: the approver decides it here (the order read's open yes). */}
           {model.depth && notOverview /* F-OO-111 */ && <WaitingBanner model={model.depth} actions={actions?.depth} prefix={model.prefix} yes={{ approvals: order.openApprovals, busy: model.busy }} onYes={actions?.yes} />}
