@@ -14,7 +14,7 @@ import { batteryOf, bindingOf, bindingProblem, DEVICE_TABS, deviceTileMatch, isO
 // ---- B-TH-269: the device on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import { inUseSinceWords } from './columns'
 import { EnrolWizard, RevokeConfirm } from './DeviceDialogs'
 
@@ -95,18 +95,10 @@ function DeviceRecord({ model, actions, thread, printThread }: { model: DeviceRe
           // chip, outlined in its tone · New code · ⋯ (the shell's Print INSIDE it, Keyboard).
           title: device.name,
           ref: [t(`devices.kind.${device.kind}`), model.site?.name].filter(Boolean).join(' · '),
-          status: (
-            <BandFlags>
-              <Pill tone={STATUS_TONE[device.status] ?? 'neutral'}>{t(`devices.status.${device.status}`)}</Pill>
-            </BandFlags>
-          ),
+          status: <Pill tone={STATUS_TONE[device.status] ?? 'neutral'} className={chipClassOf(STATUS_TONE[device.status] ?? 'neutral')}>{t(`devices.status.${device.status}`)}</Pill>,
           ...(device.inUse
             ? {
-                meta: (
-                  <BandFlags>
-                    <Tag tone="info">{inUseSinceWords(device, { t, locale, now: new Date(model.now).getTime() }) ?? t('devices.inUse')}</Tag>
-                  </BandFlags>
-                ),
+                meta: <Tag tone="info" className={chipClassOf('info')}>{inUseSinceWords(device, { t, locale, now: new Date(model.now).getTime() }) ?? t('devices.inUse')}</Tag>,
               }
             : {}),
           primary: (

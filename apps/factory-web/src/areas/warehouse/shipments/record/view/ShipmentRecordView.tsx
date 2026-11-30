@@ -17,7 +17,7 @@ import { DOOR_NS } from '../../queue/shared/door-words' // F-OS-203
 // ---- B-TH-264: the shipment on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model'
 // B-W2b-410: the record's parts in depth (holds, split, cartons, how it travels, label prints, papers, delivery, notice).
 import type { ShipmentDepthSlots } from '../../queue/record-depth'
@@ -238,16 +238,12 @@ function ReadyRecord({ shipment, model, actions, thread, printThread, trackingLi
           // Keyboard line). No Chat, no picture (the design draws them for no shipment), no Live word.
           title: <span className="fw-sh-title">{shipment.number}</span>,
           ref: [shipment.party.legalName, place].filter(Boolean).join(' · '),
-          status: (
-            <BandFlags>
-              <Pill tone={STATUS_TONE[shipment.status]}>{t(`status.${shipment.status}`)}</Pill>
-            </BandFlags>
-          ),
+          status: <Pill tone={STATUS_TONE[shipment.status]} className={chipClassOf(STATUS_TONE[shipment.status])}>{t(`status.${shipment.status}`)}</Pill>,
           meta: (
-            <BandFlags>
-              {latest && hasLeft(shipment.status) && <Tag tone={TRACKING_TONE[latest] ?? 'neutral'}>{t(`trackingStatus.${latest}`)}</Tag>}
-              {!isFinal(shipment.status) && !hasLeft(shipment.status) && open > 0 && <Tag tone="warning">{t('record.checksOpen', { count: open })}</Tag>}
-              {shipment.origin === 'ELSEWHERE' && <Tag tone="neutral">{shipment.externalDdt ? d('elsewhere.tag', { ddt: shipment.externalDdt.number }) : d('elsewhere.tagInvoice')}</Tag> /* F-OP-123 */}
+            <>
+              {latest && hasLeft(shipment.status) && <Tag tone={TRACKING_TONE[latest] ?? 'neutral'} className={chipClassOf(TRACKING_TONE[latest] ?? 'neutral')}>{t(`trackingStatus.${latest}`)}</Tag>}
+              {!isFinal(shipment.status) && !hasLeft(shipment.status) && open > 0 && <Tag tone="warning" className={chipClassOf('warning')}>{t('record.checksOpen', { count: open })}</Tag>}
+              {shipment.origin === 'ELSEWHERE' && <Tag tone="neutral" className={chipClassOf('neutral')}>{shipment.externalDdt ? d('elsewhere.tag', { ddt: shipment.externalDdt.number }) : d('elsewhere.tagInvoice')}</Tag> /* F-OP-123 */}
               {/* F-OP-130 (order page N6, R-5): one order as before; several: a chip per order (its number and PO), each a link. */}
               {orders.length === 1 ? (
                 <>
@@ -258,13 +254,13 @@ function ReadyRecord({ shipment, model, actions, thread, printThread, trackingLi
                   ) : (
                     <span className="fw-sh-hint">{t('record.order', { number: orders[0]!.number })}</span>
                   )}
-                  {orders[0]!.customerRef && <Tag tone="neutral">{t('record.customerRef', { ref: orders[0]!.customerRef })}</Tag>}
+                  {orders[0]!.customerRef && <Tag tone="neutral" className={chipClassOf('neutral')}>{t('record.customerRef', { ref: orders[0]!.customerRef })}</Tag>}
                 </>
               ) : (
                 <span className="fw-sh-inline" role="list" aria-label={d('shipOrders.of')}>
                   {orders.map((order) => (
                     <span key={order.id} role="listitem">
-                      <Tag tone="neutral">
+                      <Tag tone="neutral" className={chipClassOf('neutral')}>
                         {model.can.viewOrders ? (
                           <Link className="fw-sh-link" href={orderHref(order.id)}>
                             {t('record.order', { number: orderWords(order, (ref) => t('record.customerRef', { ref })) })}
@@ -281,7 +277,7 @@ function ReadyRecord({ shipment, model, actions, thread, printThread, trackingLi
                 {t(carrier.key, carrier.params)}
                 {shipment.serviceCode ? ` · ${shipment.serviceCode}` : ''}
               </span>
-            </BandFlags>
+            </>
           ),
           primary,
           more,

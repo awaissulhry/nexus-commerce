@@ -6,7 +6,7 @@ import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { BandSlotContext } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, bandRule, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT } from '../_shared/band-flags/band-testing'
+import { bandOf, bandRule, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing'
 import { designScreen } from './payables/record/fixtures'
 import type { SupplierInvoiceModel } from './payables/record/record-model'
 import { SupplierInvoiceView } from './payables/record/view/SupplierInvoiceView'
@@ -94,11 +94,12 @@ describe('owr-b-6a — the supplier invoice: the design band, its parts in order
     }
   })
 
-  it('the chips: the match, the source, the dates, the company — after the ONE pill, each DS chip outlined in its own tone (BandFlags)', () => {
+  it('the chips: the match, the source, the dates, the company — after the ONE pill, each DS chip the design\'s flag (chipClassOf: fw-band-chip is-<tone>)', () => {
     const { html } = page('approval-ready')
     const chips = chipsOf(bandOf(html))
     expect(chips.match(/class="nds-pill /g)).toHaveLength(1)
-    expect(chips.match(/class="fw-band-flags"/g)?.length).toBe(2) // the status and the chips
+    expect(unflaggedOf(chips)).toEqual([]) // the status and every chip: `fw-band-chip is-<tone>` (owr-b-16's band-chip.ts)
+    expect(chips).toMatch(/class="nds-pill [^"]*fw-band-chip is-(?:emerald|red|blue|yellow|slate)/)
     expect(chips.indexOf('class="nds-pill ')).toBeLessThan(chips.indexOf('class="nds-tag '))
     expect(chips).not.toContain('<button') // no button inside a chip
   })

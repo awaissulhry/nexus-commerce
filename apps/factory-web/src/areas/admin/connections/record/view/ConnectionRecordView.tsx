@@ -18,7 +18,7 @@ import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { SwitchConfirm, useStateWords } from '../../view/ConnectionsView'
 // ---- owr-b-6a (D12): the design band — the chips' outline, Test as the main, Reconnect as a ⋯ line, the answer window once ----
-import { BandFlags } from '../../../../_shared/band-flags/BandFlags'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 import { ConnectionTest, ConnectionTestAnswer, connectionTestLines, type ConnectionTestActions, type ConnectionTestModel } from '../../errors/view/ConnectionTest'
 import { ErrorQueueMessages } from '../../errors/view/ErrorQueueSection'
 import { ConnectionsMessages, ConnNotice, SecretField } from '../../view/parts'
@@ -127,16 +127,8 @@ function ConnectionRecord({ model, actions, thread, printThread, tester, testCar
           // (its state) · the mode chip, outlined in its tone · ONE main · ⋯ (Reconnect, Pause, the shell's Print INSIDE it, Keyboard).
           title: t(`conn.provider.${account.provider}.name`),
           ref: [account.label, model.companyName ?? t('conn.everyCompany')].join(' · '),
-          status: (
-            <BandFlags>
-              <Pill tone={state.tone}>{state.words}</Pill>
-            </BandFlags>
-          ),
-          meta: (
-            <BandFlags>
-              <Tag tone={MODE_TONE[account.mode]}>{t(`conn.mode.${account.mode}`)}</Tag>
-            </BandFlags>
-          ),
+          status: <Pill tone={state.tone} className={chipClassOf(state.tone)}>{state.words}</Pill>,
+          meta: <Tag tone={MODE_TONE[account.mode]} className={chipClassOf(MODE_TONE[account.mode])}>{t(`conn.mode.${account.mode}`)}</Tag>,
           primary:
             verb === 'resume' ? (
               <Button size="sm" variant="primary" onClick={() => actions?.onConfirm?.({ accountId: account.id, pause: false })} heldReason={switchHeld}>

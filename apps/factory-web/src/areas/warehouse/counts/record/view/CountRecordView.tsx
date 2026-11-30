@@ -14,7 +14,7 @@ import type { CountRecordActions, CountRecordModel } from '../../view-model'
 // ---- B-TH-264: the count on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import { ApprovalTab } from './ApprovalTab'
 import { DifferencesTab } from './DifferencesTab'
 import { LinesTab } from './LinesTab'
@@ -149,20 +149,16 @@ function CountRecordBody({ model, actions, thread, printThread }: { model: Count
     // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): "Count <number>" · its scope in plain words (`ref`) · ONE pill · the chips.
     title = <span className="fw-cn-title">{t('record.title', { number: value.number })}</span>
     ref = scopeText(t, value.scope)
-    status = (
-      <BandFlags>
-        <StatusPill status={value.status} />
-      </BandFlags>
-    )
+    status = <StatusPill status={value.status} flag />
     meta = (
-      <BandFlags>
-        <KindTag kind={value.kind} />
-        <Tag tone="neutral">{value.site.code}</Tag>
-        {value.freezeMoves && <FreezeTag />}
+      <>
+        <KindTag kind={value.kind} flag />
+        <Tag tone="neutral" className={chipClassOf('neutral')}>{value.site.code}</Tag>
+        {value.freezeMoves && <FreezeTag flag />}
         {value.inventoryDate && <span className="fw-cn-hint">{t('record.asOf', { date: formatDate(value.inventoryDate, place) })}</span>}
         {value.snapshotAt && <span className="fw-cn-hint">{t('record.snapshot', { time: formatDateTime(value.snapshotAt, place) })}</span>}
         {value.countTeam && <span className="fw-cn-hint">{t('list.team', { team: value.countTeam })}</span>}
-      </BandFlags>
+      </>
     )
   }
 

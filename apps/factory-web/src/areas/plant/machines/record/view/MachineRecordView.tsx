@@ -14,7 +14,7 @@ import { Cost, JobPill, MachinePill, NoticeBanner, PlantMessages, SymptomText, u
 // ---- B-TH-265: the machine on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 // ---- end B-TH-265
 import { changeHeld, nextCheckWords } from '../../depth/model'
 import { DepthMessages, useDepthWords } from '../../depth/parts'
@@ -140,14 +140,14 @@ function MachineRecordBody({ model, actions, thread, printThread }: { model: Mac
   }
 
   const meta = (
-    <BandFlags>
-      <Tag tone="neutral">{machine.siteCode}</Tag>
+    <>
+      <Tag tone="neutral" className={chipClassOf('neutral')}>{machine.siteCode}</Tag>
       {value.card.repeatFailure && (
-        <Tag tone="warning">
+        <Tag tone="warning" className={chipClassOf('warning')}>
           <AlertTriangle size={11} aria-hidden /> {t('detail.repeatFailure', { count: value.card.requestsIn30Days })}
         </Tag>
       )}
-    </BandFlags>
+    </>
   )
   // owr-b-6a (plan § 3 D12, R6): the band's ONE main is Report a problem; New job for it was a second button beside it — now the TOP line
   // of the ⋯ (a link to the new-job window; held in words without plant.jobs.manage).
@@ -188,11 +188,7 @@ function MachineRecordBody({ model, actions, thread, printThread }: { model: Mac
         back,
         title: machine.assetNumber,
         ref: labelOf(machine.class, locale),
-        status: (
-          <BandFlags>
-            <MachinePill status={machine.status} locked={machine.locked} />
-          </BandFlags>
-        ),
+        status: <MachinePill status={machine.status} locked={machine.locked} flag />,
         meta,
         primary,
         more,

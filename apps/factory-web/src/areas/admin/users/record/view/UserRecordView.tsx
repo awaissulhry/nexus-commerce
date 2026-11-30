@@ -18,7 +18,7 @@ import { ScopePicker } from '../../../shared/view/ScopePicker'
 // ---- B-TH-269: the person on RecordFrame (the band in the shell's row, the thread docked CLOSED — R-10 —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import { endReach, giveRoleProblems, lifecycleHeld, raises, type GiveRoleDraft, type UserDialog, type UserRecordModel, type UserTab } from '../model'
 import { assignmentColumns } from './columns'
 
@@ -123,19 +123,11 @@ function UserRecord({ model, actions, thread, printThread, partner, sessions }: 
           // chip, outlined in its tone · Give role · ⋯ (the shell's Print INSIDE it, Keyboard; R10: "More actions for <name>").
           title: user.displayName,
           ref: user.email,
-          status: (
-            <BandFlags>
-              <Pill tone={STATUS_TONE[user.status] ?? 'neutral'}>{t(`users.status.${user.status}`)}</Pill>
-            </BandFlags>
-          ),
+          status: <Pill tone={STATUS_TONE[user.status] ?? 'neutral'} className={chipClassOf(STATUS_TONE[user.status] ?? 'neutral')}>{t(`users.status.${user.status}`)}</Pill>,
           // B-W2b-180: a partner signs in with an e-mail code: no authenticator to show.
           ...(user.status !== 'INVITED' && !isPartner
             ? {
-                meta: (
-                  <BandFlags>
-                    <Tag tone={user.mfaEnabled ? 'success' : 'warning'}>{t(user.mfaEnabled ? 'user.mfaOn' : 'user.mfaOff')}</Tag>
-                  </BandFlags>
-                ),
+                meta: <Tag tone={user.mfaEnabled ? 'success' : 'warning'} className={chipClassOf(user.mfaEnabled ? 'success' : 'warning')}>{t(user.mfaEnabled ? 'user.mfaOn' : 'user.mfaOff')}</Tag>,
               }
             : {}),
           primary: (

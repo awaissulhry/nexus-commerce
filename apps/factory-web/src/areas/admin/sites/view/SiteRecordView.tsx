@@ -14,7 +14,7 @@ import { AdminMessages, FrameState, ListKeysHelp, ListState, NoticeBanner, Recor
 // ---- B-TH-269: the site on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import {
   archiveUses,
   floorDraft,
@@ -137,16 +137,8 @@ function SiteRecord({ model, actions, thread, printThread }: { model: SiteRecord
           // ONE pill · its kind · Add station · ⋯ (Add line, Archive, the shell's Print INSIDE it, Keyboard).
           title: site.name,
           ref: site.code,
-          status: (
-            <BandFlags>
-              <Pill tone={STATUS_TONE[site.status] ?? 'neutral'}>{t(`status.${site.status}`)}</Pill>
-            </BandFlags>
-          ),
-          meta: (
-            <BandFlags>
-              <span>{t(`org.kind.${site.kind}`)}</span>
-            </BandFlags>
-          ),
+          status: <Pill tone={STATUS_TONE[site.status] ?? 'neutral'} className={chipClassOf(STATUS_TONE[site.status] ?? 'neutral')}>{t(`status.${site.status}`)}</Pill>,
+          meta: <span>{t(`org.kind.${site.kind}`)}</span>,
           primary: (
             <Button size="sm" variant="primary" onClick={() => open({ kind: 'station' })} heldReason={heldManage ?? (structure.workCentres.some((centre) => centre.status === 'ACTIVE') ? null : t('site.held.noCentre'))}>
               {t('site.addStation')}

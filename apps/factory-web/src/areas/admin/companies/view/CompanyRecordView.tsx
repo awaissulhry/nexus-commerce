@@ -15,7 +15,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 // ---- B-TH-269: the company on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import {
   addressLine,
   changedFields,
@@ -119,16 +119,12 @@ function CompanyRecord({ model, actions, thread, printThread, calendars }: { mod
           // chips (trade name, invoicing ready │ missing), outlined in their tone · New site · ⋯ (the shell's Print INSIDE it, Keyboard).
           title: company.legalName,
           ref: company.code,
-          status: (
-            <BandFlags>
-              <Pill tone={STATUS_TONE[company.status] ?? 'neutral'}>{t(`status.${company.status}`)}</Pill>
-            </BandFlags>
-          ),
+          status: <Pill tone={STATUS_TONE[company.status] ?? 'neutral'} className={chipClassOf(STATUS_TONE[company.status] ?? 'neutral')}>{t(`status.${company.status}`)}</Pill>,
           meta: (
-            <BandFlags>
+            <>
               {company.tradeName && <span>{company.tradeName}</span>}
-              {company.invoicing.ready ? <Tag tone="success">{t('org.invoicing.ready')}</Tag> : <Tag tone="warning">{t('org.invoicing.missing', { count: company.invoicing.issues.length })}</Tag>}
-            </BandFlags>
+              {company.invoicing.ready ? <Tag tone="success" className={chipClassOf('success')}>{t('org.invoicing.ready')}</Tag> : <Tag tone="warning" className={chipClassOf('warning')}>{t('org.invoicing.missing', { count: company.invoicing.issues.length })}</Tag>}
+            </>
           ),
           primary: model.can.viewSites ? (
             <Button size="sm" onClick={() => actions?.onNewSite?.()} heldReason={!model.can.manageSites ? t('held.needs', { right: t('right.sites_manage') }) : archived ? t('company.held.archived') : null}>

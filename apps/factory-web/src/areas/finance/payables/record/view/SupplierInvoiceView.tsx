@@ -19,7 +19,7 @@ import '../../../_shared/finance.css'
 // ---- B-TH-268: the supplier invoice on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 
 export type { SupplierInvoiceActions, SupplierInvoiceModel } from '../record-model'
 
@@ -204,16 +204,12 @@ function Ready({ invoice, model, actions, thread, printThread, depth }: { invoic
           title: <span className="fw-fin-title">{invoice.number}</span>,
           ref: invoice.supplier.name,
           // ONE pill: its state; the match in words travels with the identity (a Tag of its tone).
-          status: (
-            <BandFlags>
-              <Pill tone={STATUS_TONE[invoice.status]}>{t(`status.${invoice.status}`)}</Pill>
-            </BandFlags>
-          ),
+          status: <Pill tone={STATUS_TONE[invoice.status]} className={chipClassOf(STATUS_TONE[invoice.status])}>{t(`status.${invoice.status}`)}</Pill>,
           meta: (
-            <BandFlags>
-              <Tag tone={MATCH_TONE[invoice.matchStatus]}>{t(`match.${invoice.matchStatus}`)}</Tag>
-              <Tag tone={invoice.source === 'SDI' ? 'info' : 'neutral'}>{t(`source.${invoice.source}`)}</Tag>
-              {invoice.kind === 'CREDIT_NOTE' && <Tag tone="neutral">{t('kind.CREDIT_NOTE')}</Tag>}
+            <>
+              <Tag tone={MATCH_TONE[invoice.matchStatus]} className={chipClassOf(MATCH_TONE[invoice.matchStatus])}>{t(`match.${invoice.matchStatus}`)}</Tag>
+              <Tag tone={invoice.source === 'SDI' ? 'info' : 'neutral'} className={chipClassOf(invoice.source === 'SDI' ? 'info' : 'neutral')}>{t(`source.${invoice.source}`)}</Tag>
+              {invoice.kind === 'CREDIT_NOTE' && <Tag tone="neutral" className={chipClassOf('neutral')}>{t('kind.CREDIT_NOTE')}</Tag>}
               {invoice.docType && <span className="fw-fpy-muted fw-fpy-code">{invoice.docType}</span>}
               <span className="fw-fpy-muted">{t('record.dates', { issued: day(invoice.issueDate), received: day(invoice.receivedOn) })}</span>
               <span className="fw-fpy-muted">{invoice.company.name}</span>
@@ -222,7 +218,7 @@ function Ready({ invoice, model, actions, thread, printThread, depth }: { invoic
                   {t('record.creditOf', { number: invoice.creditOf.number })}
                 </Link>
               )}
-            </BandFlags>
+            </>
           ),
           primary: primary ?? (
             <Button size="sm" asChild>

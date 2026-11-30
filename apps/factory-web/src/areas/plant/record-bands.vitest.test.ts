@@ -5,14 +5,14 @@ import type { MenuItemDef } from '@nexus/ui/components'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, bandRule, chipsOf, mainOf, PANEL } from '../_shared/band-flags/band-testing'
+import { bandOf, bandRule, chipsOf, mainOf, PANEL, unflaggedOf } from '../_shared/record-frame/band-testing'
 import { designScreen as jobScreen } from './jobs/record/fixtures'
 import { designScreen as machineScreen } from './machines/record/fixtures'
 
 /**
  * owr-b-6a (BASE; plan § 3 D12 "one band rule for every record", brief owr-b-6 § 1 R1–R11, § 3 rows 14–15) — the maintenance job and the
  * machine on the design band of prototype ui.js:164-168: back · the number · its type / class as plain words (`ref`) · ONE pill · the
- * chips (outlined in their own tone, BandFlags; the machine's state a chip on the job, R3) · ONE main · ONE ⋯ after it (the shell's Print
+ * chips (each the design's flag in its tone, the shared chipClassOf; the machine's state a chip on the job, R3) · ONE main · ONE ⋯ after it (the shell's Print
  * INSIDE it, the frame's Keyboard line). No Chat of its own (each names its record: with the office chat panel no Chat in the band), no
  * picture, no People, no Live word; every state before the read draws the same design band.
  */
@@ -76,7 +76,8 @@ describe('owr-b-6a — the job and the machine: the design band and its rule', (
       expect(rule.menuAfterMain, row.page).toBe(true)
       expect(rule.live, row.page).toBe(false)
       expect(chipsOf(bandOf(html)), row.page).not.toContain('<button')
-      expect(chipsOf(bandOf(html)), row.page).toContain('class="fw-band-flags"')
+      expect(unflaggedOf(chipsOf(bandOf(html))), row.page).toEqual([]) // the status and every chip: `fw-band-chip is-<tone>`
+      expect(chipsOf(bandOf(html)), row.page).toContain('fw-band-chip is-')
     })
 
     it(`${row.page}: the band object — design; the number alone as the title, its kind the plain words; no chatInBand, picture, People`, () => {
@@ -113,7 +114,7 @@ describe('owr-b-6a — each plant record: its parts and where the old band parts
     const { html, lines } = draw(jobScreen, 'problem-repeat')
     expect(bandRule(html).pills).toBe(1)
     expect(source('./jobs/record/view/JobRecordView.tsx')).toContain('<MachinePill status={job.machine.status} locked={job.machine.locked} chip />')
-    expect(source('./_shared/parts.tsx')).toMatch(/chip \? \(\s*<Tag tone=\{MACHINE_TONE\[status\]\}>/)
+    expect(source('./_shared/parts.tsx')).toMatch(/chip \? \(\s*<Tag tone=\{MACHINE_TONE\[status\]\} className=\{chipClassOf\(MACHINE_TONE\[status\]\)\}>/)
     // The other moves, the sheet, the machine, its jobs, Copy, Cancel: today's lines in today's order (the frame adds Print, Keyboard).
     const at = ['sheet', 'machine', 'machineJobs', 'copy'].map((id) => lines.indexOf(id))
     expect(at.every((index) => index >= 0), lines.join(',')).toBe(true)

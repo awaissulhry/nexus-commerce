@@ -28,7 +28,7 @@ import { ReportsCard, TraceReportDialog } from '../../depth/view/TraceReportDial
 // ---- B-TH-264: the lot on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 
 export type { LotRecordActions, LotRecordModel } from '../../model'
 
@@ -182,16 +182,12 @@ function LotRecordBody({ model, actions, thread, printThread, fields }: { model:
         // conversation) · ONE main (the release checklist) · ⋯ (today's lines, the shell's Print INSIDE it, Keyboard). No Live word.
         title: <span className="fw-wl-title">{t('lt.record.title', { code: lot.code })}</span>,
         ref: [`${lot.item.code} ${lot.item.name}`, lot.colour?.name, lot.supplier?.name].filter(Boolean).join(' · '),
-        status: (
-          <BandFlags>
-            <QualityPill status={lot.qualityStatus} />
-          </BandFlags>
-        ),
+        status: <QualityPill status={lot.qualityStatus} flag />,
         meta: (
-          <BandFlags>
+          <>
             {dv && <LifecyclePill state={dv.lifecycle.state} chip />}
             {(lot.crVi.required || lot.crVi.status !== 'NOT_REQUIRED') && <CrViPill status={lot.crVi.status} value={lot.crVi.valueMgKg} limit={lot.crVi.limitMgKg} chip />}
-            <Tag tone="neutral">{lot.siteCode}</Tag>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>{lot.siteCode}</Tag>
             <span className="fw-wl-hint">{lot.receivedAt ? t('lt.record.received', { date: formatDate(lot.receivedAt, place) }) : t('lt.opening')}</span>
             {/* B-TH-264: ONE conversation per lot — the thread docked here is Compliance › Tests & substances' (the Lot record). */}
             {model.can.lotsView ? (
@@ -201,7 +197,7 @@ function LotRecordBody({ model, actions, thread, printThread, fields }: { model:
             ) : (
               <span className="fw-wl-hint">{t('lt.record.sameThread')}</span>
             )}
-          </BandFlags>
+          </>
         ),
         primary,
         more,

@@ -14,7 +14,7 @@ import { FLOOR_LOCALES } from '../../model'
 // ---- B-TH-269: the worker on RecordFrame (the band in the shell's row, the thread docked CLOSED — R-10, art. 4 —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import { ownWorker, workerDraft, workerProfileProblems, type WorkerDialog, type WorkerProfileDraft, type WorkerRecordModel, type WorkerTab } from '../model'
 
 export type { WorkerRecordModel } from '../model'
@@ -115,18 +115,10 @@ function WorkerRecord({ model, actions, thread, printThread }: { model: WorkerRe
           // actions for <name>").
           title: worker.displayName,
           ...(identity ? { ref: identity } : {}),
-          status: (
-            <BandFlags>
-              <Pill tone={STATUS_TONE[worker.status] ?? 'neutral'}>{t(`users.workerStatus.${worker.status}`)}</Pill>
-            </BandFlags>
-          ),
+          status: <Pill tone={STATUS_TONE[worker.status] ?? 'neutral'} className={chipClassOf(STATUS_TONE[worker.status] ?? 'neutral')}>{t(`users.workerStatus.${worker.status}`)}</Pill>,
           ...(worker.locked
             ? {
-                meta: (
-                  <BandFlags>
-                    <Tag tone="warning">{t('users.locked')}</Tag>
-                  </BandFlags>
-                ),
+                meta: <Tag tone="warning" className={chipClassOf('warning')}>{t('users.locked')}</Tag>,
               }
             : {}),
           primary: (

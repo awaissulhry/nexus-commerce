@@ -3,9 +3,10 @@ import type { ChatPanel } from '../../../lib/record-frame/chat-panel'
 import type { BandSlot } from '../../../shell/office/band-slot'
 
 /**
- * owr-b-6a (BASE; plan § 3 D12) — the record-band tests' reading kit (the harness of owr-b-5a's band test,
- * areas/finance/invoices/record/band.vitest.test.ts): the design band's html, its parts, its ONE main, its ⋯ lines (with the DS Menu's
- * stand-in, `data-line`), the shell's Print slot and a chat-panel stand-in. Test-only: no page imports it.
+ * owr-b-6a (BASE; plan § 3 D12; moved here in 6a.7 from the deleted areas/_shared/band-flags) — the record-band tests' reading kit (the
+ * harness of owr-b-5a's band test, areas/finance/invoices/record/band.vitest.test.ts): the design band's html, its parts, its ONE main,
+ * its ⋯ lines (with the DS Menu's stand-in, `data-line`), the chips' flag classes (band-chip.ts), the shell's Print slot and a chat-panel
+ * stand-in. Test-only: no page imports it.
  */
 
 /** The design band's html (from the band to the frame's body). */
@@ -28,6 +29,10 @@ export const chipsOf = (band: string): string => {
   const from = band.indexOf('class="fw-rcf-dchips"')
   return from < 0 ? '' : band.slice(from, band.indexOf('class="fw-rcf-dacts"'))
 }
+/** The class lists of the DS pills and tags among the chips, in order. */
+export const chipClassesOf = (chips: string): string[] => [...chips.matchAll(/class="(nds-(?:pill|tag) [^"]*)"/g)].map((match) => match[1]!)
+/** The DS pills and tags among the chips NOT drawn as the design's flag (the shared chipClassOf, band-chip.ts: `fw-band-chip is-<tone>`). */
+export const unflaggedOf = (chips: string): string[] => chipClassesOf(chips).filter((name) => !/\bfw-band-chip is-(?:emerald|red|blue|yellow|slate)\b/.test(name))
 /** True when every part is in the text, in this order. */
 export const inOrder = (text: string, parts: readonly string[]): boolean => {
   const at = parts.map((part) => text.indexOf(part))

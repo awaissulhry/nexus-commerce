@@ -15,6 +15,7 @@ import { iconOf } from '../../../lib/plant/symptom-icons'
 import type { JobStatus, MachineStatus, Priority, RequestStatus, Symptom } from './api'
 import { JOB_TONE, labelOf, MACHINE_TONE, PRIORITY_TONE, REQUEST_TONE, TIME_ZONE, type Words } from './model'
 import './plant.css'
+import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-6a: the record band's chips (owr-b-16)
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
 
@@ -44,8 +45,9 @@ export const say = (t: Translate, words: Words | null | undefined): string | nul
 
 // ---- pills -------------------------------------------------------------------------------------------------------------------
 
-// owr-b-6a (plan § 3 D12, band rule R3): `chip` — the job band's chip (a DS Tag, the same tone and words) beside the job's ONE pill.
-export function MachinePill({ status, locked = false, chip = false }: { status: MachineStatus; locked?: boolean; chip?: boolean }) {
+// owr-b-6a (plan § 3 D12): in a record band, the design's flag look (the shared chipClassOf, owr-b-16) — `flag`: the machine band's ONE
+// status; `chip` (band rule R3): the job band's chip, a DS Tag of the same tone and words beside the job's ONE pill. Off by default.
+export function MachinePill({ status, locked = false, flag = false, chip = false }: { status: MachineStatus; locked?: boolean; flag?: boolean; chip?: boolean }) {
   const t = useWords()
   const words = locked ? (
     <>
@@ -55,9 +57,11 @@ export function MachinePill({ status, locked = false, chip = false }: { status: 
     t(`machineStatus.${status}`)
   )
   return chip ? (
-    <Tag tone={MACHINE_TONE[status]}>{words}</Tag>
+    <Tag tone={MACHINE_TONE[status]} className={chipClassOf(MACHINE_TONE[status])}>
+      {words}
+    </Tag>
   ) : (
-    <Pill tone={MACHINE_TONE[status]} dot>
+    <Pill tone={MACHINE_TONE[status]} dot className={flag ? chipClassOf(MACHINE_TONE[status]) : undefined}>
       {words}
     </Pill>
   )
@@ -68,15 +72,21 @@ export function RequestPill({ status }: { status: RequestStatus }) {
   return <Pill tone={REQUEST_TONE[status]}>{t(`requestStatus.${status}`)}</Pill>
 }
 
-export function JobPill({ status }: { status: JobStatus }) {
-  const t = useWords()
-  return <Pill tone={JOB_TONE[status]}>{t(`jobStatus.${status}`)}</Pill>
-}
-
-export function PriorityTag({ priority }: { priority: Priority }) {
+// owr-b-6a (plan § 3 D12): `flag` — in the job's record band, the design's flag look (the shared chipClassOf, owr-b-16). Off by default.
+export function JobPill({ status, flag = false }: { status: JobStatus; flag?: boolean }) {
   const t = useWords()
   return (
-    <Tag tone={PRIORITY_TONE[priority]} title={t(`priorityHint.${priority}`)}>
+    <Pill tone={JOB_TONE[status]} className={flag ? chipClassOf(JOB_TONE[status]) : undefined}>
+      {t(`jobStatus.${status}`)}
+    </Pill>
+  )
+}
+
+// owr-b-6a: `flag` — the job band's chip in the design's flag look. Off by default.
+export function PriorityTag({ priority, flag = false }: { priority: Priority; flag?: boolean }) {
+  const t = useWords()
+  return (
+    <Tag tone={PRIORITY_TONE[priority]} title={t(`priorityHint.${priority}`)} className={flag ? chipClassOf(PRIORITY_TONE[priority]) : undefined}>
       {t(`priority.${priority}`)}
     </Tag>
   )

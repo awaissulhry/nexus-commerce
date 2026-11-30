@@ -6,7 +6,7 @@ import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BandSlotContext, type BandSlot } from '../../../../shell/office/band-slot'
 import { ChatPanelContext } from '../../../../lib/record-frame/chat-panel' // owr-b-6a: the office chat panel
-import { PANEL } from '../../../_shared/band-flags/band-testing' // owr-b-6a
+import { PANEL } from '../../../_shared/record-frame/band-testing' // owr-b-6a
 import { bandChatOf, chatTargetOf } from '../../../_shared/record-frame/model'
 import type { RecordBand, RecordFrameProps } from '../../../_shared/record-frame/RecordFrame'
 import { TD04_ISSUED } from '../daily/demo/fixtures'

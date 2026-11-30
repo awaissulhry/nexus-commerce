@@ -5,7 +5,7 @@ import type { MenuItemDef } from '@nexus/ui/components'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, bandRule, chipsOf, mainOf, PANEL } from '../_shared/band-flags/band-testing'
+import { bandOf, bandRule, chipsOf, mainOf, PANEL, unflaggedOf } from '../_shared/record-frame/band-testing'
 import { designScreen as shipmentScreen } from './shipments/record/fixtures'
 import { designScreen as receiptScreen } from './receipts/list/fixtures'
 import { designScreen as lotScreen } from './lots/record/fixtures'
@@ -15,7 +15,7 @@ import { designScreen as countScreen } from './counts/record/fixtures'
 /**
  * owr-b-6a (BASE; plan § 3 D12 "one band rule for every record", brief owr-b-6 § 1 R1–R11, § 3 rows 1–5) — the warehouse records on the
  * design band of prototype ui.js:164-168 (the rule the invoice sample follows): back · title · `ref` in plain words · ONE pill · the
- * chips (outlined in their own tone, BandFlags; no button in a chip) · ONE main · ONE ⋯ after it (the shell's Print and the frame's
+ * chips (each the design's flag in its tone, the shared chipClassOf: `fw-band-chip is-<tone>`; no button in a chip) · ONE main · ONE ⋯ after it (the shell's Print and the frame's
  * Keyboard line INSIDE it, frame-tested). No Chat of its own (a page with a thread names its record: with the office chat panel there
  * is no Chat in the band), no picture, no People, no Live word. Every state before the read draws the same design band.
  */
@@ -85,14 +85,15 @@ describe('owr-b-6a — every warehouse record: the design band and its rule', ()
       expect(chipsOf(bandOf(html)), row.page).not.toContain('<button') // no button inside a chip
     })
 
-    it(`${row.page}: the band object — design; no chatInBand, no picture, no People; the chips outlined in their own tone (BandFlags)`, () => {
+    it(`${row.page}: the band object — design; no chatInBand, no picture, no People; the status and chips the design's flag (chipClassOf)`, () => {
       const { band, html } = draw(row.screen, row.ready)
       expect(band.design, row.page).toBe(true)
       expect(band.chatInBand, row.page).toBeUndefined()
       expect(band.picture, row.page).toBeUndefined()
       expect(band.people, row.page).toBeUndefined()
       expect(band.ref, row.page).toBeTruthy() // the sub-part, now the band's plain words
-      expect(chipsOf(bandOf(html)), row.page).toContain('class="fw-band-flags"')
+      expect(unflaggedOf(chipsOf(bandOf(html))), row.page).toEqual([])
+      expect(chipsOf(bandOf(html)), row.page).toContain('fw-band-chip is-')
     })
 
     it(`${row.page}: every state before the read draws the same design band`, () => {

@@ -23,7 +23,7 @@ import { NAMESPACE as DEPTH } from '../../reception/model'
 // ---- B-TH-264: the receipt on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import '../../../../_shared/buying/buying.css'
 
 export type { ReceiptRecordActions, ReceiptRecordModel } from '../../model'
@@ -165,16 +165,12 @@ function ReadyReceipt({ receipt, model, actions, thread, printThread, depth }: {
         // ⋯ (Reverse… first, the PO, claims, discrepancies, Copy, the reception report, the shell's Print INSIDE it, Keyboard). No Live.
         title: <span className="fw-by-title">{receipt.number}</span>,
         ref: [receipt.supplier.name, receipt.purchaseOrder?.number].filter(Boolean).join(' · '),
-        status: (
-          <BandFlags>
-            <Pill tone={RECEIPT_TONE[receipt.status]}>{t(`rcStatus.${receipt.status}`)}</Pill>
-          </BandFlags>
-        ),
+        status: <Pill tone={RECEIPT_TONE[receipt.status]} className={chipClassOf(RECEIPT_TONE[receipt.status])}>{t(`rcStatus.${receipt.status}`)}</Pill>,
         meta: (
-          <BandFlags>
-            {receipt.supplierDdtNumber ? <Tag tone="neutral">{t('rc.ddt', { number: receipt.supplierDdtNumber, date: receipt.supplierDdtDate ? formatDate(dayAt(receipt.supplierDdtDate), place) : '—' })}</Tag> : <Tag tone="warning">{t('rc.noDdt')}</Tag>}
+          <>
+            {receipt.supplierDdtNumber ? <Tag tone="neutral" className={chipClassOf('neutral')}>{t('rc.ddt', { number: receipt.supplierDdtNumber, date: receipt.supplierDdtDate ? formatDate(dayAt(receipt.supplierDdtDate), place) : '—' })}</Tag> : <Tag tone="warning" className={chipClassOf('warning')}>{t('rc.noDdt')}</Tag>}
             <span className="fw-by-hint">{[`${receipt.site.code} · ${receipt.site.name}`, receipt.location ? t('rc.record.at', { location: receipt.location.code }) : null, t('rc.record.receivedAt', { time: formatDateTime(receipt.receivedAt, place) })].filter(Boolean).join(' · ')}</span>
-          </BandFlags>
+          </>
         ),
         more,
         moreLabel: t('record.more'),

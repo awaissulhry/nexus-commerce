@@ -26,7 +26,6 @@ import { DefectsTab } from './DefectsTab'
 import { GradeTab } from './GradeTab'
 // ---- owr-b-6a (plan § 3 D12, pattern M): the hide on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
-import { BandFlags } from '../../../../_shared/band-flags/BandFlags'
 
 export type { HideRecordActions, HideRecordModel } from '../../model'
 
@@ -135,16 +134,12 @@ function HideRecordBody({ model, actions }: { model: HideRecordModel; actions?: 
         // when it came), outlined in their own tone · Reserve · ⋯ (the shell's Print INSIDE it, the Keyboard line). No Live word (W12).
         title: <span className="fw-wl-title">{t('hd.record.title', { code: hide.code })}</span>,
         ref: [`${hide.item.code} ${hide.item.name}`, hide.colour?.name].filter(Boolean).join(' · '),
-        status: (
-          <BandFlags>
-            <HideStatePill state={hide.state} />
-          </BandFlags>
-        ),
+        status: <HideStatePill state={hide.state} flag />,
         meta: (
-          <BandFlags>
+          <>
             <QualityPill status={hide.lot.qualityStatus} chip />
             {hide.receivedAt && <span className="fw-wl-hint">{t('hd.record.received', { date: formatDate(hide.receivedAt, place) })}</span>}
-          </BandFlags>
+          </>
         ),
         primary: (
           <Button size="sm" heldReason={reserveHeld ? t(reserveHeld) : null} onClick={() => actions?.onReserve?.()}>

@@ -6,7 +6,7 @@ import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { BandSlotContext } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, bandRule, chipsOf, linesOf, mainOf, PANEL, PRINT } from '../_shared/band-flags/band-testing'
+import { bandOf, bandRule, chipsOf, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing'
 import { designScreen as companiesScreen } from './companies/fixtures'
 import { designScreen as connectionsScreen } from './connections/fixtures'
 import type { ConnectionRecordModel } from './connections/model'
@@ -19,7 +19,7 @@ import { designScreen as personScreen } from './users/record/fixtures'
 /**
  * owr-b-6a (BASE; plan § 3 D12 "one band rule for every record", brief owr-b-6 § 1 R1–R11, § 3 rows 7–13) — the seven admin records on
  * the design band of prototype ui.js:164-168: back · the name · its code / e-mail / kind and site as plain words (`ref`) · ONE pill · the
- * chips (outlined in their own tone, BandFlags; no button in a chip) · ONE main · ONE ⋯ after it (the shell's Print INSIDE it, then the
+ * chips (each the design's flag in its tone, the shared chipClassOf: `fw-band-chip is-<tone>`; no button in a chip) · ONE main · ONE ⋯ after it (the shell's Print INSIDE it, then the
  * frame's Keyboard line). No Chat of its own (each names its record: with the office chat panel no Chat in the band), no picture, no
  * People, no Live word; every state before the read draws the same design band. Role, user and worker get the admin's "More" words.
  */
@@ -90,7 +90,9 @@ describe('owr-b-6a — every admin record: the design band and its rule', () => 
       expect(rule.menuAfterMain, row.page).toBe(true)
       expect(rule.live, row.page).toBe(false)
       expect(chipsOf(bandOf(html)), row.page).not.toContain('<button')
-      expect(chipsOf(bandOf(html)), row.page).not.toContain('fw-adm-tags') // the old chip box: BandFlags draws none of its own
+      expect(chipsOf(bandOf(html)), row.page).not.toContain('fw-adm-tags') // the old chip box is gone
+      expect(unflaggedOf(chipsOf(bandOf(html))), row.page).toEqual([]) // the status and every chip: `fw-band-chip is-<tone>`
+      expect(chipsOf(bandOf(html)), row.page).toContain('fw-band-chip is-')
     })
 
     it(`${row.page}: the band object — design, the admin's More words; no chatInBand, no picture, no People${row.ref ? '; the sub-part is the plain words' : ''}`, () => {

@@ -16,7 +16,7 @@ import { JobPill, MachinePill, NoticeBanner, PlantMessages, PriorityTag, say, St
 // ---- B-TH-265: the job on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 // ---- end B-TH-265
 import type { DeepJobRecord } from '../../../requests/depth/api'
 import { closeHeld, failureLabel, lightboxPhotos } from '../../../requests/depth/model'
@@ -172,17 +172,17 @@ function JobRecordBody({ model, actions, thread, printThread }: { model: JobReco
   ]
   // owr-b-6a (plan § 3 D12, R3): the machine's state is a chip beside the job's ONE pill; every chip outlined in its own tone.
   const meta = (
-    <BandFlags>
-      <PriorityTag priority={job.priority} />
+    <>
+      <PriorityTag priority={job.priority} flag />
       <MachinePill status={job.machine.status} locked={job.machine.locked} chip />
-      {job.overdue && <Tag tone="danger">{t('jobs.overdue')}</Tag>}
-      <Tag tone="neutral">{t(`jobSource.${job.source}`)}</Tag>
+      {job.overdue && <Tag tone="danger" className={chipClassOf('danger')}>{t('jobs.overdue')}</Tag>}
+      <Tag tone="neutral" className={chipClassOf('neutral')}>{t(`jobSource.${job.source}`)}</Tag>
       {job.leadConfirmed && (
-        <Tag tone="success">
+        <Tag tone="success" className={chipClassOf('success')}>
           <CircleCheck size={11} aria-hidden /> {t('lead.tag')}
         </Tag>
       )}
-    </BandFlags>
+    </>
   )
 
   const photos = lightboxPhotos(model.media)
@@ -199,11 +199,7 @@ function JobRecordBody({ model, actions, thread, printThread }: { model: JobReco
         back,
         title: job.number,
         ref: t(`jobType.${job.type}`),
-        status: (
-          <BandFlags>
-            <JobPill status={job.status} />
-          </BandFlags>
-        ),
+        status: <JobPill status={job.status} flag />,
         meta,
         primary,
         more,

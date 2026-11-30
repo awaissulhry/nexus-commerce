@@ -10,6 +10,7 @@ import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import type { CountLine, CountRecord } from '../../api'
 import type { BlockedPlace } from '../api'
 import { DEPTH_NAMESPACE } from '../model'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the record band's chips (owr-b-16)
 
 /**
  * B-W2b-320 — the count record's W2b parts (SCR-132-record; design rec:Count/lines "W2b: frozen lines block moves of the
@@ -20,10 +21,11 @@ import { DEPTH_NAMESPACE } from '../model'
 
 export const useCountsLinesWords = () => useT(DEPTH_NAMESPACE)
 
-export function FreezeTag() {
+// owr-b-6a (plan § 3 D12): `flag` — the count band's chip in the design's flag look (the shared chipClassOf, owr-b-16). Off by default.
+export function FreezeTag({ flag = false }: { flag?: boolean }) {
   const t = useT(DEPTH_NAMESPACE)
   return (
-    <Tag tone="info">
+    <Tag tone="info" className={flag ? chipClassOf('info') : undefined}>
       <Snowflake size={12} aria-hidden /> {t('cd.lines.freezes')}
     </Tag>
   )

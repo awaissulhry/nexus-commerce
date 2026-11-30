@@ -20,7 +20,7 @@ import { ArchiveButtons, DepthNotice, EditHeld, RoleEditor, type RoleEditorActio
 // ---- B-TH-269: the role on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices'
-import { BandFlags } from '../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
+import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 
 export type { RoleRecordModel } from '../model'
 
@@ -124,16 +124,12 @@ function RoleRecord({ model, actions, thread, printThread }: { model: RoleRecord
           // (audience, what it copies), outlined in their tone · Restore (an archived copy) · ⋯ (Archive, the shell's Print INSIDE it,
           // Keyboard; R10: the admin's "More actions for <name>").
           title: words.name(role),
-          status: (
-            <BandFlags>
-              <Pill tone={kind.tone}>{t(kind.key)}</Pill>
-            </BandFlags>
-          ),
+          status: <Pill tone={kind.tone} className={chipClassOf(kind.tone)}>{t(kind.key)}</Pill>,
           meta: (
-            <BandFlags>
-              <Tag>{t(`roles.audience.${role.audience}`)}</Tag>
+            <>
+              <Tag className={chipClassOf('neutral')}>{t(`roles.audience.${role.audience}`)}</Tag>
               <span className="fw-adm-hint">{copyOf}</span>
-            </BandFlags>
+            </>
           ),
           ...(archive && role.archivedAt ? { primary: <ArchiveButtons role={role} held={archive.held} onArchive={actions?.archive?.onArchive} onRestore={actions?.archive?.onRestore} /> } : {}),
           more,
