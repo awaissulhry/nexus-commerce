@@ -1,6 +1,6 @@
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { demoBom, demoCompliance, demoDuplicated, demoOffer, demoStyle, newStyle, PRIVATE_LABEL_BRAND, recordModel, REV, REVISIONS, SCALES, SIZES, STYLE_ID } from '../demo/fixtures'
-import { draftFor } from '../duplicate/duplicate-model'
+import { blankDraft, draftFor } from '../duplicate/duplicate-model'
 import type { StyleRecordViewModel } from './record-model'
 // B-TH-261: the studio with its docked thread (RecordFrame).
 import { StyleDesign } from '../demo/fixtures'
@@ -18,7 +18,8 @@ const owner = recordModel('owner')
 const released = [REVISIONS[1]!, REVISIONS[2]!]
 const ready = recordModel('owner', { bom: { status: 'ready', value: demoBom({ complete: true }) } })
 const offer = demoOffer()
-const duplicate = { source: { id: STYLE_ID, code: 'DEMO-JKT-01', name: 'Giacca Touring Demo' }, pick: null, offer: { status: 'ready' as const, value: offer }, draft: { ...draftFor(offer), code: 'DEMO-JKT-01-SS', name: 'Giacca Touring Demo Estiva', season: 'SS28' }, busy: false, problem: null, refused: [], done: null }
+const heldOffer = demoOffer({ held: true, dropped: ['58'] })
+const duplicate = { source: { id: STYLE_ID, code: 'DEMO-JKT-01', name: 'Giacca Touring Demo' }, offer: { status: 'ready' as const, value: offer }, draft: { ...draftFor(offer), code: 'DEMO-JKT-01-SS', name: 'Giacca Touring Demo Estiva', season: 'SS28' }, busy: false, problem: null, refused: [], done: null }
 
 export const designScreen = defineDesignScreen<StyleRecordViewModel>({
   screen: 'SCR-041',
@@ -69,7 +70,12 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'customs-refused', label: 'W2a: customs refused by the server', model: recordModel('owner', { notice: { key: 'problem.write.invalid', tone: 'danger' }, refused: ['body/hsCode'], save: { state: 'failed', at: null } }) },
     { id: 'customs-sales', label: 'W2a: customs (sales reads)', model: recordModel('sales'), note: 'Drawn as text with the rest of the identity.' },
     { id: 'customs-empty', label: 'W2a: no customs data yet', model: recordModel('owner', { style: { status: 'ready', value: newStyle() }, revisionId: REV.r1, bom: { status: 'ready', value: demoBom({ revision: { ...REVISIONS[2]!, status: 'DRAFT' }, empty: true }) }, compliance: { status: 'idle' } }) },
-    { id: 'duplicate', label: 'W2a: Duplicate style (band ⋯)', model: recordModel('owner', { duplicate }), note: 'The same dialog as the list\'s; parts from the released revision 2.' },
+    { id: 'duplicate', label: 'W2a: Duplicate style (band ⋯)', model: recordModel('owner', { duplicate }), note: 'New code and name, parts with what each holds (8 BOM lines and 9 steps of revision 2), labels from a shared label; pictures and options held (W2b); ⌘↵ duplicates.' },
+    // owb-pd-wf1 (walk O11): the dialog's states moved here from the products list (A new product has no "start from" foot any more).
+    { id: 'duplicate-held', label: 'W2a: Duplicate: parts held', model: recordModel('owner', { duplicate: { ...duplicate, offer: { status: 'ready', value: heldOffer }, draft: { ...draftFor(heldOffer), code: 'DEMO-JKT-01-SS', name: 'Giacca Touring Demo Estiva', season: '' } } }), note: 'Not made to measure; the label is the style\'s own (make one in Compliance); size 58 is archived in the scale: the copy leaves it out.' },
+    { id: 'duplicate-loading', label: 'W2a: Duplicate: reading the offer', model: recordModel('owner', { duplicate: { ...duplicate, offer: { status: 'loading' }, draft: blankDraft() } }), note: 'Duplicate held: "Reading what the copy can take".' },
+    { id: 'duplicate-refused', label: 'W2a: Duplicate: code taken', model: recordModel('owner', { duplicate: { ...duplicate, draft: { ...draftFor(offer), code: 'DEMO-JKT-02', name: 'Giacca Touring Demo Estiva', season: '' }, problem: 'problem.write.codeTaken', refused: ['code'] } }) },
+    { id: 'duplicate-sales', label: 'W2a: Duplicate held (sales)', model: recordModel('sales', { duplicate }), note: 'Duplicate held: "Not in your role".' },
     { id: 'duplicate-done', label: 'W2a: the copy is made', model: recordModel('owner', { duplicate: { ...duplicate, done: demoDuplicated() } }), note: 'Open the copy; what it left out in our words.' },
     { id: 'compliance-docs', label: 'Release with documents missing', model: recordModel('owner', { bom: { status: 'ready', value: demoBom({ complete: true }) }, compliance: { status: 'ready', value: demoCompliance({ docs: 'missing' }) }, dialog: { kind: 'release' } }), note: 'The DoC and leaflet stop shipping, the certificate gap stops production of size 58: said in the check, not refused.' },
   ],

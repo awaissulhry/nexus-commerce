@@ -43,6 +43,12 @@ export const FLOOR_CHAT_LIMITS = Object.freeze({
   filesPerMessage: 4,
   /** A voice message runs at most two minutes (the floor's call rule). */
   voiceSeconds: CALL_FILE_LIMITS.voiceSeconds,
+  /** owr-s5-7: the words of one search (longer words are cut here). */
+  searchWords: 100,
+  /** owr-s5-7: the most results one search gives (newest first). */
+  results: 50,
+  /** owr-s5-7: the most messages one search looks at (newest first) before the floor's own checks. */
+  searchLook: 400,
 })
 
 // ---- the @ ---------------------------------------------------------------------------------------------------------------------
@@ -102,6 +108,44 @@ export function chatFileKindOf(contentType: string): 'PHOTO' | 'AUDIO' | null {
 export function excerptOf(text: string, length: number = FLOOR_CHAT_LIMITS.excerpt): string {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length <= length ? flat : `${flat.slice(0, length - 1)}…`
+}
+
+// ---- search (owr-s5-7 step 3; prototype chat.js:80-104 chatSearching / chatHits / markQ, :93 chatSearchBar, :198, :204) -------------
+
+/**
+ * The kinds a floor search filters on: the prototype's "Find in" chips on the floor (KIND_F without "@ You"). "All" is no kind; the
+ * floor chat takes only photos and voice messages (chatFileKindOf), so a "Files" chip finds nothing and needs no server.
+ */
+export const FLOOR_SEARCH_KINDS = ['PHOTO', 'VOICE'] as const
+export type FloorSearchKind = (typeof FLOOR_SEARCH_KINDS)[number]
+
+/** The words of a search, trimmed and cut (the prototype's `q.trim()`); null: no words. */
+export function searchWordsOf(raw: string | null | undefined): string | null {
+  const words = (raw ?? '').trim().slice(0, FLOOR_CHAT_LIMITS.searchWords).trim()
+  return words.length > 0 ? words : null
+}
+
+/** Does a message as the floor reads it fit the search (chatHits: its kind when a kind is picked, the words in its text, any case)? */
+export function searchHit(message: { readonly text: string; readonly kind: FloorMessageKind }, search: { readonly q: string | null; readonly kind: FloorSearchKind | null }): boolean {
+  if (search.kind !== null && message.kind !== search.kind) return false
+  return search.q === null || message.text.toLowerCase().includes(search.q.toLowerCase())
+}
+
+/** How far before the words a result's text starts (the prototype's markQ: 22 characters). */
+const AROUND_LEAD = 22
+
+/**
+ * A result's words (the prototype's markQ): from a little before the words, "…" in front when the start is cut, at most `length`
+ * characters with "…" when cut; without words (a kind alone) the start of the text.
+ */
+export function excerptAround(text: string, q: string | null, length: number = FLOOR_CHAT_LIMITS.excerpt): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  const at = q ? flat.toLowerCase().indexOf(q.toLowerCase()) : -1
+  const from = at > AROUND_LEAD ? at - AROUND_LEAD : 0
+  const lead = from > 0 ? '…' : ''
+  const body = flat.slice(from)
+  const room = length - lead.length
+  return lead + (body.length > room ? `${body.slice(0, room - 1)}…` : body)
 }
 
 // ---- the list --------------------------------------------------------------------------------------------------------------------

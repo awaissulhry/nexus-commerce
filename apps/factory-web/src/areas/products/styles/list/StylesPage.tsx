@@ -2,21 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveChanges } from '../../../../record-panels/live'
 import { archiveStyle, countStyles, createStyle, listBrands, listScales, listStyles, startRevision, updateStyle } from '../api'
-import { useDuplicate } from '../duplicate/use-duplicate'
-import { commerceHeld } from '../import/commerce/commerce-model'
-import { useCommerceImport } from '../import/commerce/use-commerce-import'
-import { EVERY_COMPANY } from '../import/sheet-import'
 import { abilitiesOf, grainsOf, stylesCsv, viewOf, viewQuery } from '../model'
 import { readProblem, writeProblem } from '../problems'
-import { CHIP_VIEWS, codeFromName, isFamily, whoQuery, type NewStyleDraft, type NewStyleModel, type StyleFilters, type StylesListViewModel } from './list-model'
+import { CHIP_VIEWS, CODE_TRIES, codeFromName, codeTry, isFamily, whoQuery, type NewStyleDraft, type NewStyleModel, type StyleFilters, type StylesListViewModel } from './list-model'
 import { StylesListView } from './view/StylesListView'
-// B-W2b-236 (SCR-303): List · Gallery.
-import { galleryOn, withGallery } from '../gallery/gallery-model'
+// owb-pd4 (step 4.1): the picture column's looks.
 import { useGalleryLooks } from '../gallery/use-gallery-looks'
 // B-W2b-237 (SCR-343): the release column's completeness and Set season.
 import { readGateSummaries } from '../record/overview/api'
@@ -54,7 +49,6 @@ function searchOf(filters: StyleFilters): string {
 function emptyDraft(companyId: string | null): NewStyleDraft {
   return {
     companyId,
-    code: '',
     name: '',
     productType: 'JACKET',
     season: '',
@@ -68,8 +62,8 @@ function emptyDraft(companyId: string | null): NewStyleDraft {
 /**
  * `/w/<company>/products/styles` (SCR-040): reads the styles the person may see (product.styles.view over companies;
  * the API filters), the tiles' counts (one count per saved filter, so each number is the list's total under it), and
- * keeps live changes behind "N updates · Show". New style (`?new=1`, `c`): code, name, type, season, brand, range and
- * PPE; Create makes the style and its first revision (a draft) and opens it.
+ * keeps live changes behind "N updates · Show". A new product (`?new=1`, `c`): its name, type and who it is for; "Make the draft" makes
+ * the style (its code made from the name) and its first revision (a draft) and opens it.
  */
 export function StylesPage() {
   return (
@@ -92,7 +86,7 @@ function StylesContainer() {
   const grains = useMemo(() => grainsOf(session.permissions), [session.permissions])
   const companyId = session.company?.id ?? null
   const [rows, setRows] = useState<StylesListViewModel['rows']>({ items: null, more: false, count: null, problem: null })
-  // B-W2b-236: the Gallery view's pictures for the rows on screen. owb-pd4 (step 4.1): read for the list too (its picture column).
+  // owb-pd4 (step 4.1): the pictures of the rows on screen (the list's picture column).
   const looks = useGalleryLooks(api, true, useMemo(() => (rows.items ?? []).map((row) => row.id), [rows.items]))
   const [cursor, setCursor] = useState<string | null>(null)
   const [tiles, setTiles] = useState<StylesListViewModel['tiles']>({})
@@ -106,27 +100,6 @@ function StylesContainer() {
   const gateRef = useRef<ListGate>(NO_GATE)
   const [season, setSeason] = useState<{ result: SeasonResult | null }>({ result: null })
   const addToProject = useAddToProject('Style', false) // B-TH-251
-  const duplicate = useDuplicate(api, () => {
-    void load()
-    loadTiles()
-  })
-  // W2b (B-W2b-209): styles started from a Nexus Commerce export (New style › Nexus Commerce product, the header's Import).
-  const locale = useLocale()
-  const companies = useMemo(() => session.companies.map((company) => ({ id: company.id, name: company.name })), [session.companies])
-  const importRights = useMemo(() => ({ view: session.permissions.includes('imports.view'), run: can.imports, apply: can.importsApply, people: false }), [session.permissions, can.imports, can.importsApply])
-  const commerce = useCommerceImport(api, {
-    manage: can.manage,
-    rights: importRights,
-    // The styles are the open company's; with no company open, the person's only one, else every company.
-    companyId: companyId ?? (companies.length === 1 ? companies[0]!.id : EVERY_COMPANY),
-    companies,
-    everyCompany: t('newStyle.everyCompany'),
-    locale,
-    onApplied: () => {
-      void load()
-      loadTiles()
-    },
-  })
 
   const query = useCallback(
     (from: StyleFilters, at: string | null) => ({ ...viewQuery(from.view), q: from.q, productType: from.type || undefined, ppeCategory: from.ppe || undefined, ...whoQuery(from), cursor: at }),
@@ -225,8 +198,7 @@ function StylesContainer() {
     onReconnect: () => setUpdates((count) => count + 1),
   })
 
-  // B-W2b-236: the Gallery view's term stays with the filters (`?mode=gallery`).
-  const setFilters = (next: StyleFilters) => router.replace(`${pathname}${withGallery(searchOf(next), galleryOn(params))}`)
+  const setFilters = (next: StyleFilters) => router.replace(`${pathname}${searchOf(next)}`)
 
   const more = async () => {
     if (!cursor) return
@@ -304,23 +276,32 @@ function StylesContainer() {
     if (!model) return
     const draft = model.draft
     setNewStyle({ ...model, busy: true, problem: null, refused: [] })
+    // owb-pd-wf1 (walk O11): the window has no Code field — the code is made from the name; where another product holds it, the next
+    // try ("-2" … "-9") is made, never a refusal about a code the person cannot see (Product facts › Change gives it another).
+    const make = async (attempt: number): Promise<{ id: string }> => {
+      try {
+        return await createStyle(api, {
+          companyId: draft.companyId,
+          code: codeTry(codeFromName(draft.name), attempt),
+          name: draft.name.trim(),
+          productType: draft.productType,
+          season: draft.season.trim() || null,
+          brandPartyId: draft.brandPartyId,
+          sizeScaleId: draft.range.sizeScaleId,
+          sizes: draft.range.sizes,
+          baseSize: draft.range.baseSize,
+          ppeCategory: draft.ppe.ppeCategory,
+          ppeStandard: draft.ppe.ppeStandard,
+          ppeClass: draft.ppe.ppeClass,
+          mtmAllowed: draft.mtmAllowed,
+        })
+      } catch (error) {
+        if (attempt < CODE_TRIES && writeProblem(error).key === 'problem.write.codeTaken') return make(attempt + 1)
+        throw error
+      }
+    }
     try {
-      const style = await createStyle(api, {
-        companyId: draft.companyId,
-        // owb-pd-lm1 (A2): left empty, the code is made from the name (the window shows it as the field's hint).
-        code: (draft.code.trim() || codeFromName(draft.name)).toUpperCase(),
-        name: draft.name.trim(),
-        productType: draft.productType,
-        season: draft.season.trim() || null,
-        brandPartyId: draft.brandPartyId,
-        sizeScaleId: draft.range.sizeScaleId,
-        sizes: draft.range.sizes,
-        baseSize: draft.range.baseSize,
-        ppeCategory: draft.ppe.ppeCategory,
-        ppeStandard: draft.ppe.ppeStandard,
-        ppeClass: draft.ppe.ppeClass,
-        mtmAllowed: draft.mtmAllowed,
-      })
+      const style = await make(1)
       // Revision 1, the draft its BOM, routing and label go into (design: "Create draft style → revision 1 (draft)").
       await startRevision(api, style.id).catch(() => undefined)
       router.push(`${prefix}/products/styles/${style.id}?tab=overview`)
@@ -335,17 +316,13 @@ function StylesContainer() {
     can,
     grains,
     looks,
-    duplicate: duplicate.model,
     filters,
     rows,
     tiles,
     updates,
     newStyle,
-    commerce: commerce.state,
-    importHeld: commerceHeld({ manage: can.manage, imports: importRights }),
     busy,
     notice,
-    gallery: { on: galleryOn(params), looks },
     // B-W2b-237
     gate,
     season,
@@ -368,22 +345,9 @@ function StylesContainer() {
         onExport: exportCsv,
         onArchiveMany: archiveMany,
         onNewStyle: openNew,
-        onStartFrom: (from) => {
-          if (from === 'copy') {
-            openNew(false)
-            duplicate.open(null)
-          } else if (from === 'commerce') {
-            openNew(false)
-            commerce.open()
-          }
-        },
-        commerce: commerce.actions,
-        commerceSheet: commerce.sheetActions,
-        duplicate: duplicate.actions,
         onNewDraft: (draft) => setNewStyle((current) => (current ? { ...current, draft, refused: [] } : current)),
         onCreate: () => void create(),
         onDismissNotice: () => setNotice(null),
-        onGallery: (on) => router.replace(`${pathname}${withGallery(searchOf(filters), on)}`),
         // B-W2b-237
         onSetSeason: setSeasonMany,
         onSeasonClosed: () => setSeason({ result: null }),
