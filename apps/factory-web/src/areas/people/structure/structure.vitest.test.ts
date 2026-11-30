@@ -982,7 +982,8 @@ describe('owr-s3-16 (v2.css:35 `.b`): the windows\' small headings are 13 px sem
   it('the field labels that shared the class are as they were: 12 px medium', () => {
     for (const key of ['person.name', 'person.role', 'add.unit']) expect(windows, key).toContain(`<span className="fw-fs-label">{t('${key}')}</span>`)
     expect(windows).toContain('<span className="fw-fs-label" aria-hidden>\n                    {t(\'unit.standInUntil\')}')
-    expect(css).toMatch(/\.fw-fs-label \{\s*font-size: var\(--nds-font-size-sm\);\s*font-weight: var\(--nds-font-weight-medium\);\s*\}/)
+    // owr-s3-19 (pin moved; look re-shoot 6, R6-3): the field label is the design's 12.5 px / 600 (v2.css:1075)
+    expect(css).toMatch(/\.fw-fs-label \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*\}/)
   })
 })
 

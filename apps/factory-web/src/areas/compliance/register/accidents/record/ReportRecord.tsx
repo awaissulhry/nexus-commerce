@@ -34,7 +34,6 @@ import type { DialogState, InjuryState, RecordDialog, ReportRecordModel } from '
 import { ReportRecordView } from './view/ReportRecordView'
 // ---- B-TH-267: the docked thread on the safety report (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../../shell/print/print-model'
 
 const LIVE_TYPES = ['safety_report.', 'accident_log.revised']
 
@@ -268,7 +267,7 @@ function RecordContainer({ reportId }: { reportId: string }) {
   const party = report?.party ? { id: report.party.id, name: report.party.legalName } : null
   const thread =
     report && threadRecord && can.threads ? (
-      <OfficeRecordThread docked record={threadRecord} title={party ? `${report.number} · ${party.name}` : report.number} recordLabel={report.number} party={party} partyRole="customer" printHref={printHref(pathname, params?.toString() ?? '')} />
+      <OfficeRecordThread docked record={threadRecord} title={party ? `${report.number} · ${party.name}` : report.number} recordLabel={report.number} party={party} partyRole="customer" />
     ) : null
 
   return (

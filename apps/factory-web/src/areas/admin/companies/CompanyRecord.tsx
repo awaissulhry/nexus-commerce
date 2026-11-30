@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -12,7 +12,6 @@ import { companyPatch, companyTabOf, type CompanyDraft } from './model'
 import { CompanyRecordView } from './view/CompanyRecordView'
 // ---- B-TH-269: the docked thread on the company (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../shell/print/print-model'
 
 /**
  * `/w/<company>/admin/companies/<id>` (SCR-008 Company record): reads the company and its sites
@@ -26,7 +25,6 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()
-  const pathname = usePathname()
   const params = useSearchParams()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
@@ -76,7 +74,7 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
   // API asks nothing more of a Company thread); Activity's tools are in its "⋯" (R-ACT).
   const record = company ? { type: 'Company', id: company.id, companyId: company.id } : null
   const mayThread = held.has('threads.read')
-  const thread = company && record && mayThread ? <OfficeRecordThread docked record={record} title={`${company.code} · ${company.legalName}`} recordLabel={company.code} party={null} printHref={printHref(pathname ?? '', params?.toString() ?? '')} /> : null
+  const thread = company && record && mayThread ? <OfficeRecordThread docked record={record} title={`${company.code} · ${company.legalName}`} recordLabel={company.code} party={null} /> : null
 
   return (
     <CompanyRecordView

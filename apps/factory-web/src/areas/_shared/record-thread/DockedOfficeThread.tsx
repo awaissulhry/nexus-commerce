@@ -100,11 +100,7 @@ import { searchReady, type ThreadSearchModel } from '../../../lib/record-thread/
 export interface DockedHost extends RecordThreadHost {
   /** Whom the record's party is to us ("Waiting on customer"; "Customer" marks on files). */
   partyRole?: 'customer' | 'supplier' | 'partner'
-  /**
-   * owr-s1-14 (the Owner, BASE's print research § 5 A6): the head draws no "Print or save as PDF" any more (the design has none). Accepted
-   * and IGNORED while the record pages of every lane still pass it (their own PRs drop it); then it goes.
-   */
-  printHref?: string
+  // owr-b-27: the head's print address went (no "Print or save as PDF" since owr-s1-14; no record page passes one).
   /** TH-5 follow-up (B-TH-249): the record reopens its thread with itself (a closed project): neither the head nor the box offers Reopen. */
   reopenWithRecord?: boolean
   // ---- F-SA-279: the box holds a draft (words or files) — the host keeps "Draft kept on SO-…" when its dock moves on.

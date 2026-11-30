@@ -39,7 +39,6 @@ import type { LineDraft, Loaded, RecordDialog, SupplierInvoiceModel } from './re
 import { SupplierInvoiceView } from './view/SupplierInvoiceView'
 // ---- B-TH-268: the docked thread on the supplier invoice (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 /**
  * `/w/<company>/finance/payables/<id>` (SCR-153 record): reads the invoice (payables.view over its company AND supplier;
@@ -237,7 +236,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
             }
           : undefined
       }
-      thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={{ id: value.supplier.id, name: value.supplier.name }} partyRole="supplier" printHref={printHref(pathname, params?.toString() ?? '')} /> : null}
+      thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={{ id: value.supplier.id, name: value.supplier.name }} partyRole="supplier" /> : null}
       actions={{
         onRetry: () => void load(),
         onRetryCandidates: () => value && readCandidates(value),

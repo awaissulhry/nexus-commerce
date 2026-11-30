@@ -63,7 +63,6 @@ import { useHeldReceipt } from '../held/use-held-receipt'
 import { CancelHeldDialog, HeldBanner } from '../held/view/HeldBanner'
 // ---- B-TH-264: the receipt on RecordFrame (the docked thread beside every tab; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 const TIME_ZONE = 'Europe/Rome'
 
@@ -496,7 +495,6 @@ function RecordContainer({ receiptId }: { receiptId: string }) {
             recordLabel={value.number}
             party={{ id: value.supplier.id, name: value.supplier.name }}
             partyRole="supplier"
-            printHref={printHref(pathname, params?.toString() ?? '')}
           />
         ) : null
       }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
@@ -12,7 +12,6 @@ import { personChoices, siteChoices, useEnrolWatch } from './DevicesPage'
 import { bindingBody, deviceTabOf, mayReadDeviceThread, type EnrolModel, type PersonChoice, type SiteChoice } from './model'
 // ---- B-TH-269: the docked thread on the device (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../shell/print/print-model'
 import { fetchFloorVersion } from './version'
 import { DeviceRecordView } from './view/DeviceRecordView'
 
@@ -28,7 +27,6 @@ export function DeviceRecord({ deviceId }: { deviceId: string }) {
   const session = useOfficeSession()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
-  const pathname = usePathname()
   const params = useSearchParams()
   const tab = deviceTabOf(params?.get('tab'))
   const can = { manage: held.has('devices.manage'), revoke: held.has('devices.revoke'), viewPrinters: held.has('print.view'), managePrinters: held.has('print.manage') }
@@ -80,7 +78,7 @@ export function DeviceRecord({ deviceId }: { deviceId: string }) {
   // devices.view (B-TH-005); Activity's tools are in its "⋯" (R-ACT).
   const record = device ? { type: 'Device', id: device.id, companyId: site?.companyId ?? null, siteId: device.siteId } : null
   const mayThread = mayReadDeviceThread(held)
-  const thread = device && record && mayThread ? <OfficeRecordThread docked record={record} title={device.name} recordLabel={device.name} party={null} printHref={printHref(pathname ?? '', params?.toString() ?? '')} /> : null
+  const thread = device && record && mayThread ? <OfficeRecordThread docked record={record} title={device.name} recordLabel={device.name} party={null} /> : null
 
   return (
     <DeviceRecordView

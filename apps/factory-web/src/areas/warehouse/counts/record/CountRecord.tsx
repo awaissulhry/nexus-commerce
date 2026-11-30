@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -45,7 +45,6 @@ import type { CellSave, CountRecordModel, FoundDraft, FoundModel, LinesPart, Loa
 import { CountRecordView } from './view/CountRecordView'
 // ---- B-TH-264: the docked thread on the count (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 // B-W2b-320: the places the count blocks (conn "Locations (blocked during a count)").
 import { blockedPlaces, type BlockedPlace } from '../depth/api'
 import { placesOfCount } from '../depth/model'
@@ -90,7 +89,6 @@ function CountRecordContainer({ countId }: { countId: string }) {
   const session = useOfficeSession()
   const locale = useLocale()
   const params = useSearchParams()
-  const pathname = usePathname()
   const can = useMemo(() => countsCan(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
   const tab = recordTabOf(params?.get('tab'))
@@ -556,7 +554,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
   // B-TH-264: the count's thread docked beside every tab (notes only: a count has no party; its company and site), with threads.read;
   // Activity's tools are in its "⋯" (R-ACT).
   const threadRecord = value ? { type: 'StockCount', id: value.id, companyId: value.companyId, siteId: value.site.id } : null // not `record`: that is the count's read
-  const thread = value && threadRecord && can.threads ? <OfficeRecordThread docked record={threadRecord} title={value.number} recordLabel={value.number} party={null} printHref={printHref(pathname, params?.toString() ?? '')} /> : null
+  const thread = value && threadRecord && can.threads ? <OfficeRecordThread docked record={threadRecord} title={value.number} recordLabel={value.number} party={null} /> : null
 
   return (
     <CountRecordView

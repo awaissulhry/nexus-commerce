@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -41,7 +41,6 @@ import type { CapaRecordActions, CapaRecordModel, DrawerModel, Loaded, RecordDia
 import { CapaRecordView } from './view/CapaRecordView'
 // ---- B-TH-266: the docked thread on the CAPA (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 /**
  * `/w/<company>/quality/capa/<id>` (SCR-146-record; `?tab=problem|actions|report` — the old activity lands on Problem with the thread
@@ -61,7 +60,6 @@ export function CapaRecord({ capaId }: { capaId: string }) {
   const prefix = companyPrefix(session.company?.code ?? '')
   const me = session.user.id
   const can = useMemo(() => capaCan(session.permissions), [session.permissions])
-  const pathname = usePathname()
   const tab = tabOf(params?.get('tab'))
   const [opened] = useState(() => new Date().toISOString())
   const today = todayOf(opened)
@@ -460,7 +458,7 @@ export function CapaRecord({ capaId }: { capaId: string }) {
   const title = record ? `${record.capa.number} · ${record.capa.title}` : ''
   const thread =
     record && ref && can.threadsRead ? (
-      <OfficeRecordThread docked record={ref} title={title} recordLabel={record.capa.number} party={customer ? { id: customer.id, name: customer.name } : null} partyRole="customer" printHref={printHref(pathname, params?.toString() ?? '')} />
+      <OfficeRecordThread docked record={ref} title={title} recordLabel={record.capa.number} party={customer ? { id: customer.id, name: customer.name } : null} partyRole="customer" />
     ) : null
   return <CapaRecordView model={model} actions={actions} thread={thread} />
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
@@ -25,7 +25,6 @@ import { useLotDepth } from '../depth/use-lot-depth'
 import { useLocale } from '../../../../lib/i18n/provider'
 // ---- B-TH-264: the lot on RecordFrame (the docked thread beside every tab; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 /**
  * The lot record container (`/w/<company>/warehouse/lots/<lotId>?tab=overview|trace|moves`, SCR-201-record; B-TH-264: an old
@@ -52,7 +51,6 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const params = useSearchParams()
-  const pathname = usePathname()
   const can = useMemo(() => stockCan(session.permissions), [session.permissions])
   const daily = useMemo(() => dailyCan(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
@@ -253,7 +251,6 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
         recordLabel={value.lot.code}
         party={supplier ? { id: supplier.id, name: supplier.name } : null}
         partyRole="supplier"
-        printHref={printHref(pathname, params?.toString() ?? '')}
       />
     ) : null
 

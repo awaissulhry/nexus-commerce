@@ -167,8 +167,6 @@ export interface FeedRowsInput<M extends FeedRowMessage = CardMessage> {
   // ---- end B-TH-229
   /** tw- W1.3: the pins with who pinned them (office): their pills. */
   pins?: readonly FeedPin[]
-  /** tw- W1.4 (R18): paper — every message alone, on the left, with its name. */
-  paper?: boolean
 }
 
 /** tw- W1.1 (B15): ONE order for the feed's messages and rows — time, then id — the view's J / K and "seen" use it too. */
@@ -238,7 +236,7 @@ export function feedRows<M extends FeedRowMessage = CardMessage>(input: FeedRows
     const after = rows[index + 1]
     const previous = before?.kind === 'message' ? before.message : null
     const next = after?.kind === 'message' ? after.message : null
-    return { ...row, run: runPlace(previous, row.message, next, { timeZone, paper: input.paper === true }) }
+    return { ...row, run: runPlace(previous, row.message, next, { timeZone }) }
   })
 }
 
