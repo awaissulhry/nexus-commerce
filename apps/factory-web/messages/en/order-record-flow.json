@@ -560,6 +560,17 @@
         "CHANGE": "The customer asks a change"
       },
       "chat": "Design change: open the chat"
+    },
+    "files": {
+      "none": "No files yet, and nothing is asked",
+      "check_one": "{count} file to check",
+      "check_other": "{count} files to check",
+      "late": "{count} late",
+      "count_one": "{count} file",
+      "count_other": "{count} files",
+      "waits_one": "{count} file still waits.",
+      "waits_other": "{count} files still wait.",
+      "complete": "No file is missing."
     }
   }
 }

@@ -560,6 +560,17 @@
         "CHANGE": "Il cliente chiede una modifica"
       },
       "chat": "Modifica del design: apri la chat"
+    },
+    "files": {
+      "none": "Ancora nessun file, e niente è richiesto",
+      "check_one": "{count} file da controllare",
+      "check_other": "{count} file da controllare",
+      "late": "{count} in ritardo",
+      "count_one": "{count} file",
+      "count_other": "{count} file",
+      "waits_one": "{count} file aspetta ancora.",
+      "waits_other": "{count} file aspettano ancora.",
+      "complete": "Non manca nessun file."
     }
   }
 }

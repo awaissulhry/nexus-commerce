@@ -7,6 +7,10 @@ import { actsCanOf } from '../../../../lib/production/work-order-acts/model'
 import { WORK, workActsRead } from './overview/fixtures'
 import { holdHeadOf, holdOrderMoveOf, whereMovesOf } from './overview/where'
 import { ADD_TERM, addDoorOf, withoutAddTerm } from './lines-add-door'
+import { filesAnswerOfDesign } from './files-answer'
+import { CATALOGUE } from '../../../../lib/i18n/messages'
+import { LOCALES } from '../../../../lib/i18n/locales'
+import { flowWordsFor, ORDER_FLOW_NS } from './flow-words'
 
 /**
  * owr-s2-27 — look round 3 on the office order page (LF2/look/S2.md "Real-side round 3" Batch B + F) and S4's `?tab=lines&add=1` door.
@@ -124,5 +128,49 @@ describe('owr-s2-27 step 3: Changes as the design — no "Manage in the thread�
     const page = read('./view/OrderRecordView.tsx')
     expect(page).toContain("{!model.flow || model.tab === 'overview' ? <GateNotices model={model.links} prefix={model.prefix} /> : null}")
     expect(read('./view/production/ProblemsSection.tsx')).toContain('<GateRows model={model.links} prefix={model.prefix} />')
+  })
+})
+
+// ---- step 4: Files (M-59; prototype files.js filesTab, dl.js fileRow) ----------------------------------------------------------------------
+describe('owr-s2-27 step 4: the Files tab as the design — its answer line, its head, one low row per file', () => {
+  const ask = (status: 'OPEN' | 'ARRIVED', lateDays = 0, words: string | null = 'The logo') => ({ status, lateDays, words }) as never
+
+  it('the answer line: "<b>1 file.</b> No file is missing." emerald; waits yellow; to check blue; late red; none at all its own sentence', () => {
+    expect(filesAnswerOfDesign({ total: 1, asks: [] })).toEqual({ tone: 'emerald', bold: [{ key: 'owr.files.count', params: { count: 1 } }], tail: { key: 'owr.files.complete' } })
+    expect(filesAnswerOfDesign({ total: 7, asks: [ask('OPEN')] })).toEqual({ tone: 'yellow', bold: [{ key: 'owr.files.count', params: { count: 7 } }], tail: { key: 'owr.files.waits', params: { count: 1 } } })
+    expect(filesAnswerOfDesign({ total: 7, asks: [ask('ARRIVED'), ask('OPEN')] }).tone).toBe('blue')
+    expect(filesAnswerOfDesign({ total: 7, asks: [ask('ARRIVED'), ask('OPEN', 2)] })).toEqual({ tone: 'red', bold: [{ key: 'owr.files.check', params: { count: 1 } }, { key: 'owr.files.late', params: { count: 1 } }, { key: 'owr.files.count', params: { count: 7 } }], tail: { key: 'owr.files.waits', params: { count: 2 } } })
+    expect(filesAnswerOfDesign({ total: 0, asks: [] })).toEqual({ tone: 'emerald', bold: [{ key: 'owr.files.none' }], tail: null })
+    // A priced ask whose words this reader may not read is not counted (the same wall as the sections).
+    expect(filesAnswerOfDesign({ total: 2, asks: [ask('OPEN', 0, null)] }).tail).toEqual({ key: 'owr.files.complete' })
+  })
+
+  it('the words exist in both languages and read as the design in English', () => {
+    for (const locale of LOCALES) for (const key of ['none', 'check_one', 'check_other', 'late', 'count_one', 'count_other', 'waits_one', 'waits_other', 'complete']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[`owr.files.${key}`], `${locale} ${key}`).toBeTruthy()
+    const f = flowWordsFor('en', 'office')
+    expect(`${f('owr.files.count', { count: 7 })}.`).toBe('7 files.')
+    expect(f('owr.files.waits', { count: 1 })).toBe('1 file still waits.')
+    expect(f('owr.files.complete')).toBe('No file is missing.')
+  })
+
+  it('the head on the real page: the plain buttons (the picture, Download all, + Add a file…), no ⋯, no second answer while files exist', () => {
+    const tab = read('./view/FilesTab.tsx')
+    expect(tab).toContain("const plain = flow ? 'secondary' : 'quiet'")
+    expect(tab).toContain('more={flow ? undefined : <LineMenuButton')
+    expect(tab).toContain('answer={words.length > 0 && !(flow && answer && answer.count > 0) ?')
+    expect(tab).toContain('more={marked ? undefined')
+    expect(tab).toContain('const design = filesAnswerOfDesign(read)')
+  })
+
+  it('one low row per file: the 40 px tile, the name over ONE quiet line, then the chip, Download and the ⋯ at its end', () => {
+    const view = read('../../../../lib/record-thread/files-view/view/FilesView.tsx')
+    expect(view).toContain('<span className="fw-rtv-card-meta fw-of-card-sub">')
+    expect(view).toContain('<div className="fw-of-card-end">')
+    // "on the order" is the group head's: no chip for it; another source is said in the quiet line.
+    expect(view).toContain("!customer && source.key !== 'order.source.order' ? t(source.key, source.params) : null")
+    const css = read('../../../../lib/record-thread/files-view/view/files-tab.css')
+    expect(css).toContain('.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto;')
+    expect(css).toContain('.fw-of-card .fw-of-card-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis;')
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgba?\(/)
   })
 })
