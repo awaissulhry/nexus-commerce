@@ -174,3 +174,21 @@ describe('owr-s2-27 step 4: the Files tab as the design — its answer line, its
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgba?\(/)
   })
 })
+
+// ---- step 5: the Confirm window (S2-16 / M-2; prototype office.js:146-152) -----------------------------------------------------------------
+describe('owr-s2-27 step 5: the Confirm window as the design — the promise note and the open details', () => {
+  it('the note: its first sentence bold, then "…on the order: Production › “Change the promise…”." (no "tab"), a plain box', () => {
+    const f = flowWordsFor('en', 'office')
+    expect(f('owr.confirm.promiseNoteHead')).toBe('You promise this day. The customer sees it.')
+    expect(f('owr.confirm.promiseNote')).toBe('The field holds the factory’s usual day. Change it here now, or later on the order: Production › “Change the promise…”.')
+    for (const locale of LOCALES) for (const key of ['owr.confirm.promiseNoteHead', 'owr.confirm.promiseNote']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+    expect(String(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.confirm.promiseNote'])).not.toContain('scheda')
+    const view = read('../draft/view/ConfirmOrderWindowView.tsx')
+    expect(view).toContain('<Banner className="fw-od-promise" tone="info"')
+    expect(read('../../../../lib/order-draft/order-draft.css')).toContain('.fw-od-dialog .fw-od-promise.nds-banner {\n  border-left-width: 1px;\n}')
+  })
+  it('an open detail is one semibold line (the name and what is open)', () => {
+    const view = read('../draft/view/ConfirmOrderWindowView.tsx')
+    expect(view).toContain("<strong>\n                    {entry.label}\n                    {entry.what ? `: ${entry.what}` : ''}\n                  </strong>")
+  })
+})

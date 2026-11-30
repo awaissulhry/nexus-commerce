@@ -397,7 +397,8 @@
       }
     },
     "confirm": {
-      "promiseNote": "Prometti questo giorno. Il cliente lo vede. Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull’ordine: scheda Produzione, “Cambia la promessa…”."
+      "promiseNoteHead": "Prometti questo giorno. Il cliente lo vede.",
+      "promiseNote": "Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull’ordine: Produzione › “Cambia la promessa…”."
     },
     "band": {
       "people": "Le persone di questo ordine",
