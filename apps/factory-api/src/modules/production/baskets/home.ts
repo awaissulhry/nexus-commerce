@@ -1,7 +1,7 @@
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { floorGroupOf } from '@nexus/factory-domain/production/baskets/signals'
+import { floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { nextOfPlace, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { SCAN_KINDS, standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
@@ -10,15 +10,14 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { smallAddresses } from '../../product/images/small-pictures'
-import { myWorkMessages } from '../dispatch/mywork-messages'
 import { floorOf, systemView } from '../scans/access'
 import { deviceStationOf, SCAN_COLUMNS, workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { readBundlesRows, readMembers } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
-import type { HomeView } from './contract'
+import type { ForYouCallView, HomeView } from './contract'
 import { routeAndPlace } from './read'
-import { basketWordsFor, departmentLooks, designChangedOf, hereOfDevice, operationsOf, orderFactsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf } from './store'
+import { basketWordsFor, departmentLooks, designChangedOf, designNotesOf, designWordsOf, hereOfDevice, operationsOf, orderFactsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf, type CallRow } from './store'
 
 /**
  * GET /production/baskets/home (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; design "the basket on a phone",
@@ -27,7 +26,10 @@ import { basketWordsFor, departmentLooks, designChangedOf, hereOfDevice, operati
  *   For you         what concerns this person now, newest first: the "design changed" note of a work order in hand, the
  *                   answer to their ask and the problem they told that was solved (the last day, raised by this person or this
  *                   device), and for the team leader (floor.lead) every open problem and ask of the site. Whether it was seen
- *                   stays on the device (settle 12: no read record of a worker)
+ *                   stays on the device (settle 12: no read record of a worker). owr-s5-14: "design changed" for every basket of
+ *                   this department whose work order has the note (not only a basket given to the person), its words without
+ *                   the prefix; an answered ask with or without words; each call's line carries its call (`call`: code, state,
+ *                   minutes) — the phone says the reason's words, never the code
  *   In this department   the open baskets whose place (factory-domain baskets/place, their own route) is a step of this
  *                   department
  *   Coming next     the open baskets whose NEXT step is of this department
@@ -48,13 +50,25 @@ import { basketWordsFor, departmentLooks, designChangedOf, hereOfDevice, operati
 // cannot be worked: the basket's `hold` and `can.start`).
 const OPEN_WORK_ORDERS = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 const IN_CALLS = ['SENT', 'SEEN', 'ON_THE_WAY'] as const
-const DESIGN_CHANGED = /^The design changed:/
 const DAY_MS = 24 * 60 * 60 * 1000
 /** The most work orders, rows per list and For-you lines one home reads. */
 export const HOME_LIMITS = Object.freeze({ workOrders: 200, rows: 100, forYou: 30, pictures: 30 })
 
 type Row = HomeView['here'][number]
 type Item = HomeView['forYou'][number]
+
+/**
+ * owr-s5-14 (look/S5.md W-83, W-19, W-118): a For-you line's help call — its code (the phone says the reason's words), its state and
+ * minutes (the leader answers on the line). No person here (`by` null): the worker's home names nobody.
+ */
+export const forYouCallOf = (call: Pick<CallRow, 'id' | 'typeCode' | 'status' | 'sentAt' | 'escalatedAt'>, now: Date): ForYouCallView => ({
+  callId: call.id,
+  typeCode: call.typeCode,
+  state: call.status,
+  minutes: minutesOpen(call.sentAt, now),
+  escalated: call.escalatedAt !== null,
+  by: null,
+})
 
 export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const context: FloorContext = floorOf(caller)
@@ -155,17 +169,23 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const group = floorGroupOf(call.typeCode)
     const code = codeOf(call.bundleId)
     if (call.status === 'SOLVED' && call.solvedAt && mine(call)) {
-      if (group === 'ASK' && (call.resolutionNote ?? '').trim() !== '') items.push({ kind: 'ANSWER', bundleId: call.bundleId, code, words: call.resolutionNote!.trim(), at: toUtcIso(call.solvedAt) })
-      else if (group === 'PROBLEM') items.push({ kind: 'SOLVED', bundleId: call.bundleId, code, words: call.typeCode, at: toUtcIso(call.solvedAt) })
+      // owr-s5-14 (walk 19; P/fplus.js:245 faskDone → news 'answer'): an answered ask is news with or without words — the team
+      // leader's "Answered" writes none; the designer's "Done — tell the worker" writes them (the line then says them).
+      if (group === 'ASK') items.push({ kind: 'ANSWER', bundleId: call.bundleId, code, words: (call.resolutionNote ?? '').trim(), at: toUtcIso(call.solvedAt), call: forYouCallOf(call, now) })
+      // owr-s5-14 (W-83, W-118): the words are the phone's (the reason's in its language, from `call.typeCode`), never the code.
+      else if (group === 'PROBLEM') items.push({ kind: 'SOLVED', bundleId: call.bundleId, code, words: '', at: toUtcIso(call.solvedAt), call: forYouCallOf(call, now) })
     }
-    if (lead && (IN_CALLS as readonly string[]).includes(call.status) && group !== null) items.push({ kind: group, bundleId: call.bundleId, code, words: call.typeCode, at: toUtcIso(call.sentAt) })
+    if (lead && (IN_CALLS as readonly string[]).includes(call.status) && group !== null) items.push({ kind: group, bundleId: call.bundleId, code, words: '', at: toUtcIso(call.sentAt), call: forYouCallOf(call, now) })
   }
-  const inHand = new Map(shown.map((entry) => [entry.bundle.workOrderId, entry.bundle]))
-  if (inHand.size > 0) {
-    const notes = (await myWorkMessages(caller)).messages.filter((note) => DESIGN_CHANGED.test(note.text) && inHand.has(note.workOrder.id))
-    for (const note of notes) {
-      const bundle = inHand.get(note.workOrder.id)!
-      items.push({ kind: 'CHANGED_DESIGN', bundleId: bundle.id, code: bundle.code, words: note.text, at: note.at })
+  // owr-s5-14 (look/S5.md W-82; P/fplus.js fnewsList `chg`: `b.stage === UI.dept && chgOpen(b) && maySeeBasket(b)`): "The design
+  // changed" for EVERY basket of this department whose work order has the note (it read only the notes of the person's own work, so
+  // only a basket given to them), its words without the prefix. Through the system view (the floor role reads no thread).
+  const inDepartment = shown.filter((entry) => entry.list === 'here')
+  if (inDepartment.length > 0) {
+    const notes = await system.withClient((db: Reader) => designNotesOf(db, inDepartment.map((entry) => entry.bundle.workOrderId), now))
+    for (const entry of inDepartment) {
+      const note = notes.get(entry.bundle.workOrderId)
+      if (note) items.push({ kind: 'CHANGED_DESIGN', bundleId: entry.bundle.id, code: entry.bundle.code, words: designWordsOf(note.text), at: toUtcIso(note.at), call: null })
     }
   }
   items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))

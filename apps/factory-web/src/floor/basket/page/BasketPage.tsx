@@ -16,6 +16,8 @@ import { HELP_READY } from '../help'
 import { phoneJobsOf } from '../home/home-kit'
 import { BASKET_HOME, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, stepBarOf, stepDone, viewOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
+// owr-s5-14 (W-82): the changed design's words without the note's prefix.
+import { designWordsOf } from '../for-you'
 import { STEPS_READY } from '../steps'
 import type { DockAction } from '../dock/BasketDock'
 import { qcFirstWords, qcNeedsOf, type QcAction } from '../dock/QcCard'
@@ -358,7 +360,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         leader,
         stepsReady: STEPS_READY,
         helpReady: HELP_READY,
-        designWords: view?.changedDesign?.words ?? note?.text ?? null,
+        // owr-s5-14 (look/S5.md W-82): the note's words without its "The design changed:" prefix (the yellow note's title says it).
+        designWords: designWordsOf(view?.changedDesign?.words ?? note?.text ?? null),
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
         dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid, operation },
