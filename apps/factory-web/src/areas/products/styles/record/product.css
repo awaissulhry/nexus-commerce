@@ -19,6 +19,22 @@
 /* owr-s4-6 (W12): "Made for …" is the design band's own `ref` (record-frame.css .fw-rcf-dref); no rule of its own here. */
 .fw-pd-field { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; }
 .fw-pd-chips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
+/* owr-s4-11 (look SP-20, T4; design q-office.css:32 `.pchip[aria-pressed="true"]:disabled{opacity:1}`): a pressed chip that cannot change
+   (a released revision, a role that reads) stays clear; only the others fade */
+.fw-pd-chips .nds-fchip[aria-pressed='true']:disabled { opacity: 1; }
+/* owr-s4-11 (look SP-19; design v2.css:854 `.mfield .pchip`): the Protection class chips 34 px high, 13 px in, 12.5 px 600; a phone 44 px */
+.fw-pd-cp .fw-pd-chips .nds-fchip { height: 34px; padding: 0 13px; font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); }
+@media (max-width: 719px) {
+  .fw-pd-cp .fw-pd-chips .nds-fchip { height: 44px; border-radius: 22px; }
+}
+/* owr-s4-11 (look SP-19, SP-23; design v2.css:883 `.kv`, :893): a product tab's facts as the design — as many 170 px columns as fit,
+   18 px apart, the label 11.5 px bold UPPERCASE, the value 600; two columns on a phone */
+.fw-pd-kv.nds-kv { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--nds-space-10) var(--nds-space-18); }
+.fw-pd-kv.nds-kv dt { font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); }
+.fw-pd-kv.nds-kv dd { margin-top: var(--nds-space-2); font-weight: var(--nds-font-weight-semibold); }
+@media (max-width: 719px) {
+  .fw-pd-kv.nds-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 /* Where it is used: one row per order — picture, words, chevron (the prototype's link rows) */
 .fw-pd-rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .fw-pd-row { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text); text-decoration: none; min-width: 0; }
@@ -38,11 +54,29 @@ a.fw-pd-row:focus-visible { outline: 2px solid var(--nds-primary); outline-offse
 }
 .fw-pd-howrow { display: flex; flex-direction: column; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .fw-pd-howrow b { color: var(--nds-text-strong); }
-/* owb-pd-wf1 (walk W11; the order page's tab strip, as the design): the DS `sm` strip stretches its tabs to the strip and draws the
-   open tab's bar on their bottom edge. On the order page the count pills make the strip that tall (the pill is sm type at 1.5 lines +
-   its 1 px border band), so the blue word stands above its bar; this strip has no pills, so it takes the same height from its host —
-   the open tab a blue word with its bar under it, never a word that looks underlined. */
-.fw-st > .nds-tabs-scroller > .nds-tabs.sm { min-height: calc(var(--nds-font-size-sm) * 1.5 + 2px + 2 * var(--nds-space-4)); }
+/* owr-s4-11 (look T1; design base.css:177-178 `.tabs` `.tab`, v2.css:605 the open tab's bar): the product page's tab strip AS THE DESIGN —
+   the words 13.5 px, 600, 20 px apart from x 2; a 1 px grey base line across the whole strip; the open tab a blue word with a 3 px bar
+   (rounded on top) on the strip's bottom edge under the WHOLE tab, never a word that looks underlined. */
+.fw-st > .nds-tabs-scroller > .nds-tabs.sm {
+  gap: var(--nds-space-4) var(--nds-space-20);
+  padding: 0 var(--nds-space-2);
+  border-bottom: 1px solid var(--nds-border-subtle);
+  align-items: stretch;
+}
+.fw-st > .nds-tabs-scroller > .nds-tabs.sm .nds-tab {
+  padding: var(--nds-space-10) 0 var(--nds-space-11);
+  font-size: var(--nds-font-size-base-plus);
+  font-weight: 600;
+  text-decoration: none;
+}
+.fw-st > .nds-tabs-scroller > .nds-tabs.sm .nds-tab.on::after {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--nds-text-link);
+}
 
 /* ---- owr-s4-8 (G4; prototype prod.js: the Compliance, Patterns and Versions & changes faces) ---- */
 /* Pattern pieces: one chip per piece ("Front ×2"), the size chip's look, as a plain list */
@@ -51,6 +85,9 @@ a.fw-pd-row:focus-visible { outline: 2px solid var(--nds-primary); outline-offse
 .fw-pd-reqs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .fw-pd-req { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); min-width: 0; }
 .fw-pd-req > svg { flex: none; color: var(--nds-text-2); }
+/* owr-s4-11 (look T3, SP-23; prototype `.flag.t-slate`): a grey flag (Draft, Replaced, Rejected) is a slate chip on the row, never grey
+   words that melt into the row's own grey */
+.fw-pd-req > .nds-pill.neutral { background: var(--nds-grid-tone-slate-bg); color: var(--nds-grid-tone-slate-fg); }
 .fw-pd-req-text { flex: 1 1 12rem; min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); color: var(--nds-text); overflow-wrap: anywhere; }
 .fw-pd-req-text small { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 /* "What must change?" → "Ask for the change": the field takes the room, the button beside it (under it on a phone) */

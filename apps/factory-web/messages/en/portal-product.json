@@ -6,7 +6,10 @@
     "label": "Parts of the product"
   },
   "band": {
-    "order": "Order it again…"
+    "order": "Order it again…",
+    "own": "Your design",
+    "range": "The factory's range",
+    "active": "Active"
   },
   "state": {
     "missing": "This product is not in your catalogue.",
@@ -15,9 +18,9 @@
   "overview": {
     "answer": {
       "own": "Your own design.",
-      "range": "From the factory's range, priced for you.",
-      "orders_one": "It is in {count} of your orders.",
-      "orders_other": "It is in {count} of your orders."
+      "range": "From the factory's range.",
+      "orders_one": "It is in {count} order of yours.",
+      "orders_other": "It is in {count} orders of yours."
     },
     "facts": {
       "title": "Product facts",
@@ -158,7 +161,8 @@
       "jacket": "Jacket",
       "gloves": "Gloves",
       "hoodie": "Hoodie",
-      "tee": "T-shirt"
+      "tee": "T-shirt",
+      "molded": "Molded part"
     },
     "note": "Send the mockup in the chat or in Files. The factory designer makes the design page with you.",
     "ask": "Ask the factory",

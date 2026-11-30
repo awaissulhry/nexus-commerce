@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { GripVertical, Info, Plus, RotateCcw, Route, X } from 'lucide-react'
+import { Check, Info, MoreHorizontal, Plus, RotateCcw, Route, X } from 'lucide-react'
 import { Banner, DetailPopover, Disclosure, Field } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Select, Tag, ToolbarButton } from '@nexus/ui/primitives'
 import { OrderedList, Textarea } from '../../../../../../lib/i18n/ds-parts'
@@ -25,6 +25,10 @@ import '../builder.css'
  * Draws its model; fetches nothing (../RouteBuilderWindow.tsx). Words: `products-route`.
  * owr-s4-6b (C3; owr-b-7's OrderedList `renderTrailing`): a step row reads "⋯ · flag n · name · [min] min · ↑ ↓ ×" — the × that takes
  * the step out stands AFTER ↑ ↓, in the DS list's trailing slot (prototype prod.js rbDel). Manage's ↑ ↓ key line joins the ONE ⓘ.
+ * owr-s4-11 (look SP-10, prototype prod.js:312-330 routeBuilder): a department row starts with the design's "⋯" (its drag mark), every
+ * department not on the floor says "new", "Save the route" carries its check, and "Save as ready-made" is solid — a press that cannot
+ * save says why under it (the design's sayBad), only a running save holds it. The step row's own grip and arrows are the DS list's
+ * (packages/ui OrderedList).
  */
 
 /** A department dragged from the list carries its id under this type (a drop on the route adds it there). */
@@ -54,7 +58,6 @@ export interface BuilderViewModel {
   /** "Save as ready-made…" and the ready-made routes (not for one order line). */
   readonly template: {
     readonly name: string
-    readonly held: Words | null
     readonly open: readonly RouteTemplate[]
     readonly closed: readonly RouteTemplate[]
     readonly busy: boolean
@@ -106,7 +109,7 @@ export function RouteBuilder({ model, actions, manageSwitch, manageList }: Route
       tone="orange"
       title={t(`builder.title.${model.mode}`)}
       subtitle={model.subtitle}
-      act={{ words: t(`builder.save.${model.mode}`), onAct: actions.onSave, held: model.save.held ? say(model.save.held) : null, busy: model.save.busy }}
+      act={{ words: t(`builder.save.${model.mode}`), onAct: actions.onSave, held: model.save.held ? say(model.save.held) : null, busy: model.save.busy, icon: <Check size={14} /> }}
     >
       <RouteBuilderBody model={model} actions={actions} manageSwitch={manageSwitch} manageList={manageList} />
     </WindowShell>
@@ -186,7 +189,7 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
                       event.dataTransfer.effectAllowed = 'copy'
                     }}
                   >
-                    <GripVertical size={14} className="fw-rb-grip" aria-hidden />
+                    <MoreHorizontal size={14} className="fw-rb-grip" aria-hidden />
                     <DeptFlag dept={row.dept} />
                     <span className="fw-rb-name">{row.dept.shortName}</span>
                     {row.fresh && <Tag tone="neutral">{t('builder.new')}</Tag>}
@@ -354,7 +357,7 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
             <Field label={t('builder.template.label')} htmlFor={templateId}>
               <span className="fw-rb-copy">
                 <Input id={templateId} value={model.template.name} maxLength={TEMPLATE_NAME_MAX} placeholder={t('builder.template.placeholder')} onChange={(event) => actions.onTemplateName(event.target.value)} />
-                <Button size="sm" heldReason={model.template.held ? say(model.template.held) : null} onClick={actions.onSaveTemplate}>
+                <Button size="sm" heldReason={model.template.busy ? t('held.busy') : null} onClick={actions.onSaveTemplate}>
                   <Plus size={13} aria-hidden /> {t('builder.template.save')}
                 </Button>
               </span>

@@ -171,8 +171,9 @@ export function cardFaceOf(style: StyleCard, pictures: Readonly<Record<string, s
 
 // ---- owr-s4-6b (P8, prototype prod.js:153-158 productModal 'pnew' + :165 prodNew): "A new design" -------------------------------------
 
-/** The design's five kinds of a new design, in its order (Race suit · Jacket · Gloves · Hoodie · T-shirt). */
-export const NEW_DESIGN_KINDS = ['suit', 'jacket', 'gloves', 'hoodie', 'tee'] as const
+/** The design's six kinds of a new design, in its order (Race suit · Jacket · Gloves · Hoodie · T-shirt · Molded part; owr-s4-11, look
+ *  SP-P8: the prototype's PROD_SIZES has Molded part too). */
+export const NEW_DESIGN_KINDS = ['suit', 'jacket', 'gloves', 'hoodie', 'tee', 'molded'] as const
 export type NewDesignKind = (typeof NEW_DESIGN_KINDS)[number]
 /** The name is cut at 60 characters, as the design's field. */
 export const NEW_DESIGN_NAME_MAX = 60
@@ -184,6 +185,7 @@ const KIND_CODES: Readonly<Record<NewDesignKind, readonly string[]>> = {
   gloves: ['GLOVES', 'GLOVE'],
   hoodie: ['HOODIE'],
   tee: ['TSHIRT', 'T_SHIRT', 'T-SHIRT', 'TEE'],
+  molded: ['MOLDED', 'MOLDED_PART', 'MOULDED', 'MOULDED_PART'],
 }
 
 /**

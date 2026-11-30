@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { normalisePpe, ppeProblems } from '@nexus/factory-domain/product/styles/rules'
 import { LOCALES } from '../../../../lib/i18n/locales'
@@ -114,6 +115,20 @@ describe('step 1 — the face on the page', () => {
     const classPart = html.slice(html.indexOf('id="pd-cp-class"'), html.indexOf('id="pd-cp-label"'))
     expect(classPart).toContain('disabled=""')
     expect(text).not.toContain('is released and frozen: work orders use it exactly as it is')
+  })
+  it('owr-s4-11 (look SP-19, SP-20): Made by = the factory; the Label in the design\'s facts grid; the shield with its check; the pressed chip of a released revision stays clear', () => {
+    const html = renderView(StyleDesign, recordModel('owner', { tab: 'compliance', ...draft, factoryName: 'Demo Factory S.r.l.' }), 'en')
+    const label = html.slice(html.indexOf('id="pd-cp-label"'), html.indexOf('id="pd-cp-more"'))
+    expect(textOf(label)).toContain('Made by')
+    expect(textOf(label)).toContain('Demo Factory S.r.l.')
+    expect(label).toContain('fw-pd-kv')
+    expect(label).not.toContain('sentence')
+    expect(textOf(renderView(StyleDesign, recordModel('owner', { tab: 'compliance', ...draft }), 'en'))).toContain('Made by')
+    const view = readFileSync(new URL('./view/ComplianceTab.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('<ShieldCheck size={16} />')
+    expect(view).not.toContain('documents.maker?.makerName ??')
+    const css = readFileSync(new URL('../record/product.css', import.meta.url), 'utf8')
+    expect(css).toContain(".fw-pd-chips .nds-fchip[aria-pressed='true']:disabled { opacity: 1; }")
   })
   it('no class yet: yellow "No CE class yet. Choose one before release."; not protective: no sections, More stays', () => {
     const none = textOf(renderView(StyleDesign, recordModel('owner', { tab: 'compliance', ...draft, style: { status: 'ready', value: demoStyle({ ppe: { ppeCategory: 'CATEGORY_II', ppeStandard: null, ppeClass: null } }) } }), 'en'))
