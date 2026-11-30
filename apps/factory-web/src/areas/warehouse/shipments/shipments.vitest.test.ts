@@ -20,7 +20,7 @@ import { leftKeys } from '../../../lib/record-thread/parts/testing'
 // F-OP-131 (order page N6): the driver's pack.
 import { designScreen as packScreen } from './pack/fixtures'
 import { joinableShipmentsSchema, orderCandidatesSchema, readyOrderSchema, shipmentRowSchema, shipmentSchema } from './api'
-import { lineGroups, lineOrderIds, orderNumbers, orderWords, rowOrders, shipmentOrders } from './model'
+import { lineGroups, lineOrderIds, orderNumbers, orderWords, placeOf, rowOrders, shipmentOrders } from './model'
 import { queueRowSchema, searchRowSchema } from './queue/api'
 import { designScreen as listScreen } from './list/fixtures'
 import { ShipmentsListView } from './list/view/ShipmentsListView'
@@ -52,7 +52,6 @@ import { designScreen as recordScreen } from './record/fixtures'
 import { ShipmentRecordView } from './record/view/ShipmentRecordView'
 // B-TH-264: the shipment on RecordFrame.
 import { renderView, textOf } from '../../../lib/record-thread/parts/testing'
-import { inOrder } from '../../_shared/record-frame/band-testing' // owr-b-22b: the ONE band test kit
 // B-TH-264 follow-up: the Documents' files in the thread's viewer.
 import { travelFiles } from './record/view/DocumentsTab'
 
@@ -405,17 +404,25 @@ describe('F-OP-130 — the shipment record names every order, groups its lines b
   const drawCase = (id: string, locale: 'it' | 'en' = 'en') => textOf(renderView(recordScreen.view as ComponentType<{ model: unknown }>, recordScreen.cases.find((item) => item.id === id)!.model, locale))
   const htmlOf = (id: string, locale: 'it' | 'en' = 'en') => renderView(recordScreen.view as ComponentType<{ model: unknown }>, recordScreen.cases.find((item) => item.id === id)!.model, locale)
 
-  it('a shared DRAFT: every order in the band\'s words (each a link to it), its lines under each order and PO, Take its garments off for the second only', () => {
+  it('a shared DRAFT: the band says "customer · 2 orders · city" (owr-b-28), its lines under each order and PO, Take its garments off for the second only', () => {
     const html = htmlOf('shared-draft')
     const text = textOf(html)
-    expect(text).toContain('Order SO-2026-0088 · Customer PO PO-MD-7731')
-    expect(text).toContain('Order SO-2026-0090 · Customer PO PO-MD-7740')
-    expect(html).toContain(`/sales/orders/${SECOND_ORDER.id}?tab=shipments`)
-    // owr-b-22b (B2/B4; the work order's band): the orders are the band's words (`ref`: who · code · place), no chip of their own.
-    const ref = html.slice(html.indexOf('class="fw-rcf-dref"'), html.indexOf('class="fw-rcf-dchips"'))
-    expect(inOrder(textOf(ref), ['Order SO-2026-0088 · Customer PO PO-MD-7731', ',', 'Order SO-2026-0090 · Customer PO PO-MD-7740'])).toBe(true)
+    // owr-b-28 (28.7; look B-16 (1); the lead's yes as S3's owner; pin moved from owr-b-22b's "every order in the band's words, each a
+    // link"): two or more orders → the count in words, no links and no POs in the band — ONE row at PC. Each order with its PO is the
+    // body's (the Lines groups, each order's progress); each order's door is the ⋯'s "Open order …" line.
+    const ref = html.slice(html.indexOf('>', html.indexOf('class="fw-rcf-dref"')) + 1, html.lastIndexOf('<', html.indexOf('class="fw-rcf-dchips"')))
+    const shared = sharedShipment('DRAFT')
+    expect(textOf(ref).replace(/\s+/g, ' ').trim()).toBe([shared.party.legalName, '2 orders', placeOf(shared.shipTo)].filter(Boolean).join(' · '))
+    expect(ref).not.toContain('<a ')
+    expect(ref).not.toContain('href=')
+    expect(textOf(ref)).not.toMatch(/Customer PO|SO-2026-/)
     expect(html.slice(html.indexOf('class="fw-rcf-dchips"'), html.indexOf('class="fw-rcf-dacts"'))).not.toContain('Order SO-')
-    expect(ref).toContain(`/sales/orders/${SECOND_ORDER.id}?tab=shipments`)
+    expect(CATALOGUE.en.shipments!['record.orders_other']).toBe('{count} orders')
+    expect(CATALOGUE.it.shipments!['record.orders_other']).toBe('{count} ordini')
+    expect(CATALOGUE.en.shipments!['record.orders_one']).toBe('{count} order')
+    expect(CATALOGUE.it.shipments!['record.orders_one']).toBe('{count} ordine')
+    expect(readFileSync(new URL('./record/view/ShipmentRecordView.tsx', import.meta.url), 'utf8')).toContain("...(model.can.viewOrders ? orders.map((order, index) => ({ id: index === 0 ? 'order' : `order-${order.id}`, label: t('action.openOrder', { number: order.number }), href: orderHref(order.id) })) : []),")
+    expect(text).toContain('SO-2026-0088 · Customer PO PO-MD-7731')
     expect(text).toContain('SO-2026-0090 · Customer PO PO-MD-7740 3 garments in 1 lines')
     expect(text.match(/Take its garments off/g)?.length).toBe(1)
     expect(text).toContain("Add an order's garments…")
@@ -441,7 +448,9 @@ describe('F-OP-130 — the shipment record names every order, groups its lines b
 
   it('read-only (Sales): every order named, no door to add or take off', () => {
     const text = drawCase('shared-packed')
-    expect(text).toContain('Order SO-2026-0090 · Customer PO PO-MD-7740')
+    // owr-b-28 (28.7, pin moved): the band says "2 orders"; each order with its PO is named in the body (the Lines groups, its progress).
+    expect(text).toContain('2 orders')
+    expect(text).toContain('SO-2026-0090 · Customer PO PO-MD-7740')
     expect(text).not.toContain("Add an order's garments…")
     expect(text).not.toContain('Take its garments off')
   })

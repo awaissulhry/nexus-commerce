@@ -578,6 +578,17 @@
       "files": "Un file è richiesto, o è ancora aperto",
       "floor": "Un problema o una domanda dal reparto",
       "paid": "Il cliente dice di aver pagato"
+    },
+    "sentLines": {
+      "asWritten": "Come nel messaggio",
+      "noModel": "Ancora nessun modello",
+      "pending": "Scegli prima il modello della nuova riga.",
+      "pickInSheet": "Scegli il prodotto nel foglio",
+      "openSheet": "Apri il foglio",
+      "totalsInfo": "La somma delle righe e dei costi aggiuntivi."
+    },
+    "styleDraft": {
+      "make": "Crea bozza di modello…"
     }
   }
 }

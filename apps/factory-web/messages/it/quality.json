@@ -45,6 +45,7 @@
     "failedTitle": "Non è stato possibile leggere il record",
     "back": "Ispezioni",
     "title": "Ispezione finale {label}",
+    "kind": "Ispezione finale",
     "batch": "lotto {batch}",
     "overridden": "Esito derogato",
     "sign": "Firma l'esito…",

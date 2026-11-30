@@ -109,39 +109,48 @@ describe('the office sheet: a SENT row types as a draft’s with the right (no l
   })
 })
 
+// owr-s2-27b (pin moved, was "the office order page saves a SENT order's subject and wanted day only"): the lead's decision (a), 2026-11-30 —
+// a SENT order's page draws no head field (its Lines tab is the order page's face, its header reads on Overview), so the page saves no head
+// of a sent order; its subject and wanted day are typed in the orders sheet's cells (the design's `can`: commitRouteOf above).
 describe('the hosts', () => {
-  it('the office order page saves a SENT order’s subject and wanted day only, with the confirmed order’s right', () => {
+  it('the office order page saves the head of a DRAFT only (a SENT order’s subject and wanted day: the sheet’s cells)', () => {
     const officePage = read('../../draft/OfficeDraftPage.tsx')
-    expect(officePage).toContain("const SENT_HEAD: readonly HeaderField[] = ['subject', 'requestedDate']")
-    expect(officePage).toContain("const sentHead = current.request.status === 'SENT' && (office?.may.confirm ?? manages)")
+    expect(officePage).not.toContain('SENT_HEAD')
+    expect(officePage).not.toContain('sentHead')
+    expect(officePage).toContain("if (current.request.status !== 'DRAFT') return Promise.resolve(true)\n      const fields: HeaderField[] = field ? [field] : HEADER_FIELDS")
   })
 })
 
-// owb-of-wf5 (the S2 lead, the owner's "100% honest" rule): on a SENT order the office's server saves only the subject and the wanted day,
-// so the order page's message, their PO and delivery address READ there (the DS read face: KeyValue, no field); the portal keeps its face.
-describe('the office order page of a SENT order: the head fields its server does not save read, never a dead field', () => {
+// owr-s2-27b (pin moved, was "the head fields its server does not save read, never a dead field" — owb-of-wf5's read face on the draft
+// page): the office's SENT order never draws the draft page now. Its Lines tab is SentLines (no field at all: draft/owr-s2-27b.vitest);
+// its message and files read in "The order as it was written", their PO and the delivery address in Order facts (Overview). The draft
+// page keeps every field for a Draft (both doors) and the portal, and its read face went with its only user (nothing unused may stay).
+describe('the office order page of a SENT order: no dead head field anywhere — the draft page is a Draft’s and the portal’s', () => {
   const page = (door: 'office' | 'portal', status: 'SENT' | 'DRAFT') => {
     const record = kindsRecord({ request: { status, subject: 'Made-up race kit 2027', note: 'Made-up: two more for the mechanics' } })
     const model: DraftPageModel = { draft: draftViewOf(record), today: TODAY, header: headerDraftOf(record.request), headerErrors: {}, save: { kind: 'idle' }, writeHeld: null, addAddressHeld: null, problem: null, stale: false, notice: null, offlineSince: null, pending: false, styles: [], saving: [], uploads: [], keys: [] }
     return renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [DRAFT_NS, 'ds-words']) }, createElement(DraftPage, { kind: door, model })))
   }
 
-  it('SENT, the office: message, their PO and ship-to read (KeyValue, no textarea, no PO field, no "Add a new address"); subject and date stay fields', () => {
-    const html = page('office', 'SENT')
-    expect(html).not.toContain('<textarea')
-    expect(html).toContain('nds-kv')
-    expect(html).toContain('Made-up: two more for the mechanics')
-    expect(html).toContain('BA-PO-4521')
-    expect(html).not.toContain('value="BA-PO-4521"')
-    expect(html).toContain('Magazzino Esempio')
-    expect(textOf(html)).not.toContain('Add a new address')
-    expect(html).toContain('value="Made-up race kit 2027"')
+  it('the office’s SENT order draws SentLines on its Lines tab (and on a design case), never the draft page', () => {
+    const view = read('../../draft/view/OfficeDraftView.tsx')
+    expect(view).toContain("record && record.request.status === 'SENT' ? (\n      <SentLines")
+    expect(view).toContain("{tab === 'lines' ? (\n        linesBody\n")
+    expect(view).toContain('  ) : (\n    linesBody\n  )')
+  })
+
+  it('the draft page’s read face is gone: no sentHead, no KeyValue, no noteReadOnly', () => {
+    const draftPage = read('../../../../../lib/order-draft/view/DraftPage.tsx')
+    expect(draftPage).not.toContain('sentHead')
+    expect(draftPage).not.toContain('KeyValue')
+    expect(read('../../../../../lib/order-draft/view/OrderMail.tsx')).not.toContain('noteReadOnly')
   })
 
   it('a DRAFT (the office) and the portal keep their fields', () => {
     for (const html of [page('office', 'DRAFT'), page('portal', 'SENT'), page('portal', 'DRAFT')]) {
       expect(html).toContain('<textarea')
       expect(html).toContain('value="BA-PO-4521"')
+      expect(textOf(html)).toContain('Add a new address')
     }
   })
 })

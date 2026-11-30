@@ -62,7 +62,9 @@ describe('owb-of-lm14: the page — tabs on the real page only; every write on L
     expect(view).toContain('const body = model.picture ? (')
     // owr-s2-4 (C-O7, pin moved): the design's seven tabs (by recordTabs) — Lines is the draft form, Overview the order's parts, the later
     // tabs the design's words for an order before the yes (DraftTab); a design case keeps Overview · Lines.
-    expect(view).toContain("{tab === 'lines' ? (\n        page\n      ) : tab !== 'overview' ? (\n        <DraftTab tab={tab}")
+    // owr-s2-27b (pin moved): Lines is `linesBody` — a SENT order's the order page's face (SentLines), a Draft's the draft form.
+    expect(view).toContain("{tab === 'lines' ? (\n        linesBody\n      ) : tab !== 'overview' ? (\n        <DraftTab tab={tab}")
+    expect(view).toContain("record && record.request.status === 'SENT' ? (\n      <SentLines")
     expect(view).toContain("const shownTabs: readonly RecordTab[] = model.tabs ?? ['overview', 'lines']")
     expect(view).toContain('<Windows model={model} actions={actions} record={record} />')
     expect(view).toContain('{body}')

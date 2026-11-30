@@ -186,6 +186,8 @@ const PAGES: readonly Page[] = [
     keys: [word('library', 'keys.newColour'), word('library', 'keys.save')],
     flags: (model) => {
       const approval = ((model.material as Model).value as { approval?: string }).approval
+      // owr-b-28 (28.3, pin moved): a pending approval says what waits ("Approval pending"); Conditional / Blocked their state words.
+      if (approval === 'PENDING') return [word('products-materials-depth', 'approval.pendingFlag')]
       return approval && approval !== 'APPROVED' ? [word('products-materials-depth', `approval.state.${approval}`)] : []
     },
     on: patchValue('material', { approval: 'PENDING' }),
@@ -431,6 +433,23 @@ describe('owr-b-22a — what left each band is in the page’s body (B3), said o
     expect(chipsOf(bandOf(on.html))).toMatch(/class="nds-tag warning [^"]*fw-band-chip is-yellow/)
   })
 
+  it('owr-b-28 (28.3; look B-14c): a pending material approval is the design\'s yellow "what waits" flag, its words "Approval pending" (en + it)', () => {
+    const pending = page(byName('material'), 'overview', { edit: patchValue('material', { approval: 'PENDING' }) })
+    const chips = chipsOf(bandOf(pending.html))
+    expect(chips).toMatch(/class="nds-tag warning [^"]*fw-band-chip is-yellow/)
+    expect(chips).not.toContain('fw-band-chip is-slate')
+    expect(tagsOf(chips)).toEqual(['Approval pending'])
+    expect(chipText(pending.html)).not.toContain('Pending') // no lone "Pending" (B6)
+    expect(CATALOGUE.en['products-materials-depth']!['approval.pendingFlag']).toBe('Approval pending')
+    expect(CATALOGUE.it['products-materials-depth']!['approval.pendingFlag']).toBe('Approvazione in attesa')
+    // Conditional and Blocked keep their state words in their own tones (the list's Approval column).
+    const blocked = chipsOf(bandOf(page(byName('material'), 'overview', { edit: patchValue('material', { approval: 'BLOCKED' }) }).html))
+    expect(tagsOf(blocked)).toEqual([word('products-materials-depth', 'approval.state.BLOCKED')])
+    expect(blocked).toMatch(/class="nds-tag danger [^"]*fw-band-chip is-red/)
+    // The list keeps its own Approval pill (neutral for Pending): only the band's flag changed.
+    expect(read('./materials/view/MaterialsListView.tsx')).toContain('<Pill tone={APPROVAL_TONE[data.approval]}>{td(`approval.state.${data.approval}`)}</Pill>')
+  })
+
   it('the material: kind, tracking, Cr VI, PPE, the default supplier and the base unit left the band; the Overview says them (kind first at a glance)', () => {
     const { html, model } = page(byName('material'), 'overview')
     const material = (model.material as Model).value as { kind: string; tracking: string; defaultSupplier: { name: string } | null }
@@ -483,7 +502,25 @@ describe('owr-b-22a — what left each band is in the page’s body (B3), said o
     const styles = fill('library', 'sizes.list.styles', { count: scale.styleCount })
     expect(chipText(html)).not.toContain(sizes)
     expect(chipText(html)).not.toContain(styles)
-    expect(inBody(html, `${sizes} · ${scale.codes[0]}–${scale.codes.at(-1)} · ${styles}`)).toBe(true)
+    // owr-b-28 (28.4; look B-14f, B6; pin moved): while the lock line says "n styles use this scale …", the hint leaves its style count out.
+    expect(inBody(html, `${sizes} · ${scale.codes[0]}–${scale.codes.at(-1)}`)).toBe(true)
+    expect(inBody(html, `${sizes} · ${scale.codes[0]}–${scale.codes.at(-1)} · ${styles}`)).toBe(false)
+    expect(inBody(html, fill('library', 'scale.held.order', { count: scale.styleCount }))).toBe(true)
+    // A reader (no lock line: their held reason is the right): the hint says the style count itself.
+    const reader = page(byName('size scale'), 'sizes-quality').html
+    expect(inBody(reader, `${sizes} · ${scale.codes[0]}–${scale.codes.at(-1)} · ${styles}`)).toBe(true)
+    expect(inBody(reader, fill('library', 'scale.held.order', { count: scale.styleCount }))).toBe(false)
+  })
+
+  it('owr-b-28 (28.4; look B-14f, B6): the size scale says its style count ONCE on the Sizes tab — in the hint or in the lock line, never both', () => {
+    for (const id of ['sizes', 'sizes-quality']) {
+      const { html, model } = page(byName('size scale'), id)
+      const scale = (model.scale as Model).value as { styleCount: number }
+      const styles = fill('library', 'sizes.list.styles', { count: scale.styleCount })
+      const said = textOf(bodyOf(html)).split(styles).length - 1
+      expect(said, id).toBe(1)
+    }
+    expect(read('./sizes/record/view/ScaleRecordView.tsx')).toContain("...(lockLine ? [] : [t('sizes.list.styles', { count: scale.styleCount })])")
   })
 
   it('the measurement template: "Made-to-measure on" says what it is (never a lone "On" / "Off"); product type and company head the Points tab', () => {
