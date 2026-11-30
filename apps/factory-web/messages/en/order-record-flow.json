@@ -278,12 +278,18 @@
         "TOGETHER": "Together with other orders",
         "ALONE": "Alone, in its own box",
         "NONE": "Not chosen yet"
-      }
+      },
+      "notDecided": "Not decided yet"
     },
     "lines": {
       "sizes": "Sizes",
       "sizesOpen": "Change the sizes of {line}",
-      "total": "total"
+      "total": "total",
+      "material": "Material",
+      "notDecided": "Not decided yet",
+      "notDecidedFlag": "Material: not decided",
+      "agreed": "agreed",
+      "byHand": "by hand"
     },
     "mock": {
       "openBig": "Open the mockup big",
@@ -364,7 +370,32 @@
     "money": {
       "takingOut": "Taking out the payment…",
       "takingOutHint": "It goes out in 6 seconds. Undo, and nothing is taken out.",
-      "undo": "Undo"
+      "undo": "Undo",
+      "notSettled": "Not settled yet.",
+      "stepsLeft_one": "{count} payment step left.",
+      "stepsLeft_other": "{count} payment steps left.",
+      "settled": "Settled.",
+      "nothingLeft": "Nothing is left to pay.",
+      "addsUp": "How it adds up",
+      "plan": {
+        "all": "ONE plan: all with the order.",
+        "none": "ONE plan: all {when}. No deposit.",
+        "split": "ONE plan: {pct} % with the order, the rest {when}.",
+        "when": {
+          "BEFORE_SHIPPING": "before it ships",
+          "ON_DELIVERY": "on delivery",
+          "ON_INVOICE": "on the invoice"
+        }
+      },
+      "margin": {
+        "noPrice": "No price to compare.",
+        "pct": "{pct} margin",
+        "target": "the target is {pct}",
+        "floor": "the floor is {pct}",
+        "underTarget": "under the target",
+        "underFloor": "under the floor",
+        "counted": "How it is counted"
+      }
     },
     "confirm": {
       "promiseNote": "You promise this day. The customer sees it. The field holds the factory’s usual day. Change it here now, or later on the order: Production tab › “Change the promise…”."
@@ -456,7 +487,8 @@
       "people": "The people who work on this order. They are in its chat.",
       "dates": "The dates that count for this order.",
       "linked": "The records that belong to this order.",
-      "facts": "The fixed facts of the order."
+      "facts": "The fixed facts of the order.",
+      "custom": "Your own extra fields for an order. They come later."
     },
     "steps": {
       "list": "The steps to shipping",
@@ -495,6 +527,40 @@
       "onCustomer": "Waiting on {customer}",
       "still": "Still to do",
       "production": "Production"
+    },
+    "agree": {
+      "tag": {
+        "waiting": "Waits for the customer to accept",
+        "notConfirmed": "Not confirmed yet",
+        "design": "The design waits for approval",
+        "agreed": "Agreed"
+      },
+      "waiting": "You changed the order. The customer is asked to accept it.",
+      "notConfirmed": "You did not confirm the order yet.",
+      "agreed": "The customer and you agree on this order.",
+      "designWaits": "The design still waits for the customer’s approval.",
+      "theirs": "Their order",
+      "ours": "Our confirmation",
+      "sentBy": "Sent by {name} · {date}",
+      "sent": "{number} sent · {date}",
+      "notYet": "Not confirmed yet",
+      "sentVersion": "Version {version} sent · {date}",
+      "confirmed": "Confirmed"
+    },
+    "peopleCard": "People",
+    "custom": {
+      "title": "Custom fields",
+      "none": "No custom field yet."
+    },
+    "make": {
+      "design": "The design:",
+      "state": {
+        "NONE": "Not sent for approval",
+        "APPROVED": "Approved by the customer",
+        "WAITS": "Waits for the customer’s approval",
+        "CHANGE": "The customer asks a change"
+      },
+      "chat": "Design change: open the chat"
     }
   }
 }
