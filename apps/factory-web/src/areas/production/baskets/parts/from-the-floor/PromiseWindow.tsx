@@ -1,5 +1,6 @@
 'use client'
 
+import { Calendar } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Select } from '@nexus/ui/primitives'
 import { PROMISE_REASON_CODES, PROMISE_REASON_WORDS, type PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise'
@@ -29,6 +30,8 @@ export function PromiseWindow({ model, onDate, onReason, onSave, onClose }: { mo
     <WindowShell
       open
       onClose={onClose}
+      icon={Calendar}
+      tone="emerald"
       title={t('promise.title')}
       subtitle={model.current ? t('promise.current', { date: model.current }) : t('promise.none')}
       closeHeld={model.busy ? t('window.busy') : null}

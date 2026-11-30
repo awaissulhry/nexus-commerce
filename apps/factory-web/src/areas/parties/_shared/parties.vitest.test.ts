@@ -230,9 +230,10 @@ describe('the forms check what the API checks, before they send', () => {
 describe('money only with its grain; a bulk action says its reach before the click', () => {
   it('draws an amount only when the API sent it', () => {
     const spaced = (text: string | null) => text?.replace(/\s/g, ' ') ?? null
-    expect(spaced(money(1_845_000, 'EUR', 'it'))).toBe('18.450,00 €')
+    expect(spaced(money(1_845_000, 'EUR', 'it'))).toBe('18.450 €')
+    expect(spaced(money(1_845_050, 'EUR', 'it'))).toBe('18.450,50 €')
     expect(money(undefined, 'EUR', 'en')).toBeNull()
-    expect(money(150, 'JPY', 'en')).toBe('JP¥150')
+    expect(money(150, 'JPY', 'en')).toBe('JP¥ 150')
   })
 
   it('the key numbers count without amounts when the price grain is missing, and never sum mixed currencies', () => {

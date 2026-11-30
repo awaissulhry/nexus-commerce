@@ -1,0 +1,397 @@
+'use client'
+
+import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import Link from 'next/link'
+import { MapPin, Plus, Search, RotateCcw } from 'lucide-react'
+import { Button, FilterChip, Input, Select } from '@nexus/ui/primitives'
+import { EmptyState } from '@nexus/ui/components'
+import {
+  GridCard,
+  GridFooterSpacer,
+  GridFooterStrip,
+  GridToolbar,
+  LoadedRowsSelectionHeader,
+  NexusGrid,
+  gridGeometry,
+  groupToneClasses,
+  groupToneHeaderClasses,
+  withGroupHeaderClass,
+  type ColDef,
+  type ColGroupDef,
+  type GridApi,
+  type GridReadyEvent,
+  type ICellRendererParams,
+  type IRowNode,
+} from '@nexus/ui/grid'
+import type { Translate } from '../../../../lib/i18n/messages'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
+import type { ReadPictures } from '../../../../lib/record-picture/cache'
+import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
+import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
+import { BOOK_KINDS, type BookCustomer, type BookKind } from '../api'
+import { addressLine, customerHref, deliveryAddress, isPhoneRoom, mainContact, orderHref, type KindFilter } from '../model'
+import { BookInput } from './BookInput'
+import { CustomerBlocks } from './CustomerBlocks'
+import { CustomerPicture, TalkButtons } from './parts'
+import { WhatsAppMark } from './WhatsAppMark'
+
+/**
+ * owr-s3-2 step 1 — YOUR CUSTOMERS, the grid (design `crm.js` custPage, round 37 widths): the DS NexusGrid in a GridCard (its rows set its
+ * height: the page scrolls), a box on each row, the strip Customer · Contact · Address · Orders, the pinned first column "Name · kind ·
+ * talk" (the letters picture as the door to the customer, the name typed, the kind, the three talk links — or "Bring back" in the
+ * archive), typed cells that save themselves, the first row "Type a name to add a customer", the delivery address (or "+ Address": the
+ * customer's People & addresses), its first order (picture + #n) and "+n". Widths 43 + 366 / 115 / 149 / 160 / 147 / 106 = 1086 px:
+ * no sideways scroll at 1440 with the menu open. No fetch: the page answers every typed cell.
+ */
+
+export type CustomerCell = 'name' | 'contact' | 'phone' | 'email'
+
+export interface CustomersContext {
+  readonly t: Translate
+  readonly prefix: string
+  readonly archive: boolean
+  readonly mayManage: boolean
+  readonly pictures: ReadPictures | null
+  readonly onNew: (name: string) => Promise<boolean>
+  readonly onSet: (customer: BookCustomer, cell: CustomerCell, typed: string) => Promise<boolean>
+  readonly onKind: (customer: BookCustomer, kind: BookKind) => void
+  readonly onBack: (customer: BookCustomer) => void
+}
+
+type Row = { readonly key: string; readonly kind: 'N' } | { readonly key: string; readonly kind: 'E' } | { readonly key: string; readonly kind: 'P'; readonly customer: BookCustomer }
+type Params = ICellRendererParams<Row, unknown, CustomersContext>
+
+/** The design's widths (round 37): 366 · 115 · 149 · 160 · 147 · 106, after the box (43). */
+export const CUSTOMER_WIDTHS = Object.freeze({ identity: 366, contact: 115, phone: 149, email: 160, address: 147, orders: 106 })
+
+export interface CustomersGridProps {
+  readonly t: Translate
+  readonly customers: readonly BookCustomer[]
+  readonly shown: readonly BookCustomer[]
+  readonly counts: Readonly<Record<KindFilter, number>>
+  readonly filter: KindFilter
+  readonly onFilter: (filter: KindFilter) => void
+  readonly query: string
+  readonly onQuery: (query: string) => void
+  readonly archive: boolean
+  readonly archivedCount: number
+  readonly onArchive: () => void
+  readonly ordersLinked: number
+  readonly saveWords: ReactNode
+  readonly bulk: ReactNode
+  readonly onSelected: (ids: readonly string[]) => void
+  readonly context: Omit<CustomersContext, 't' | 'archive'>
+}
+
+const DEFAULT_COLUMN: ColDef<Row> = { sortable: false, resizable: true, suppressMovable: true, filter: false, suppressHeaderMenuButton: true, suppressHeaderContextMenu: true, editable: false }
+
+/** A key typed in a control of a cell (an input, the kind, a link) stays with that control: the grid does not move on it. */
+export const ownKeys = (params: { readonly event: KeyboardEvent }): boolean => {
+  const target = params.event.target as HTMLElement | null
+  if (!target) return false
+  const tag = target.tagName
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return true
+  return (tag === 'A' || tag === 'BUTTON') && (params.event.key === 'Enter' || params.event.key === ' ')
+}
+
+export function CustomersGrid(props: CustomersGridProps) {
+  const { t, shown, archive } = props
+  const apiRef = useRef<GridApi<Row> | null>(null)
+  const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
+  const rows = useMemo<Row[]>(() => {
+    const list: Row[] = shown.map((customer) => ({ key: customer.id, kind: 'P', customer }))
+    const head: Row[] = !archive && props.context.mayManage ? [{ key: 'N', kind: 'N' }] : []
+    return [...head, ...(list.length > 0 ? list : [{ key: 'E', kind: 'E' } as Row])]
+  }, [shown, archive, props.context.mayManage])
+
+  const context = useMemo<CustomersContext>(() => ({ ...props.context, t, archive }), [props.context, t, archive])
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api || api.isDestroyed()) return
+    api.setGridOption('context', context)
+    api.refreshCells({ force: true, suppressFlash: true })
+  }, [context])
+
+  const columnDefs = useMemo(() => {
+    const groupOf = (colId: string): { group: string; tone?: string } | undefined => {
+      if (colId === 'identity') return { group: 'customer', tone: 'slate' }
+      if (colId === 'contact' || colId === 'phone' || colId === 'email') return { group: 'contact', tone: 'blue' }
+      if (colId === 'address') return { group: 'address', tone: 'emerald' }
+      if (colId === 'orders') return { group: 'orders', tone: 'orange' }
+      return undefined
+    }
+    const cell = (id: 'contact' | 'phone' | 'email'): ColDef<Row> => ({
+      colId: id,
+      headerName: t(`grid.col.${id}`),
+      width: CUSTOMER_WIDTHS[id],
+      minWidth: 80,
+      cellRenderer: TypedCell,
+      cellRendererParams: { cell: id },
+      cellClass: 'fw-bk-cell is-typed',
+      suppressKeyboardEvent: ownKeys,
+      // the new-customer row's hint runs over the five cells (design `colspan="5"`)
+      colSpan: id === 'contact' ? (params) => (params.data?.kind === 'N' || params.data?.kind === 'E' ? 5 : 1) : undefined,
+    })
+    const bands: Array<ColGroupDef<Row>> = [
+      {
+        groupId: 'customer-band',
+        headerName: t('grid.group.customer'),
+        headerClass: groupToneClasses('slate'),
+        children: [{ colId: 'identity', headerName: t('grid.col.identity'), pinned: 'left', lockPinned: true, width: CUSTOMER_WIDTHS.identity, minWidth: 240, cellRenderer: IdentityCell, cellClass: 'fw-bk-cell is-id', suppressKeyboardEvent: ownKeys }],
+      },
+      { groupId: 'contact-band', headerName: t('grid.group.contact'), headerClass: groupToneClasses('blue'), children: [cell('contact'), cell('phone'), cell('email')] },
+      {
+        groupId: 'address-band',
+        headerName: t('grid.group.address'),
+        headerClass: groupToneClasses('emerald'),
+        children: [{ colId: 'address', headerName: t('grid.col.address'), width: CUSTOMER_WIDTHS.address, minWidth: 90, cellRenderer: AddressCell, cellClass: 'fw-bk-cell', suppressKeyboardEvent: ownKeys }],
+      },
+      {
+        groupId: 'orders-band',
+        headerName: t('grid.group.orders'),
+        headerClass: groupToneClasses('orange'),
+        children: [{ colId: 'orders', headerName: t('grid.col.orders'), width: CUSTOMER_WIDTHS.orders, minWidth: 90, cellRenderer: OrdersCell, cellClass: 'fw-bk-cell', suppressKeyboardEvent: ownKeys }],
+      },
+    ]
+    return withGroupHeaderClass<Row>(bands, (params) => groupToneHeaderClasses(params, groupOf))
+  }, [t])
+
+  const pickable = useCallback((row: Row | undefined) => row?.kind === 'P', [])
+  const rowSelection = useMemo(
+    () => ({ mode: 'multiRow', checkboxes: (params: { data?: Row }) => pickable(params.data), headerCheckbox: false, enableClickSelection: false, isRowSelectable: (node: IRowNode<Row>) => pickable(node.data) }) as const,
+    [pickable],
+  )
+  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader, pinned: 'left' as const }), [])
+  const getRowId = useCallback((params: { data: Row }) => params.data.key, [])
+  const getRowClass = useCallback((params: { data?: Row }) => (params.data ? `fw-bk-row is-${params.data.kind.toLowerCase()}` : undefined), [])
+  const onGridReady = useCallback((event: GridReadyEvent<Row>) => {
+    apiRef.current = event.api
+  }, [])
+  const onSelected = props.onSelected
+  const onSelectionChanged = useCallback(() => {
+    const api = apiRef.current
+    if (!api) return
+    onSelected(api.getSelectedRows().flatMap((row) => (row.kind === 'P' ? [row.customer.id] : [])))
+  }, [onSelected])
+  // A customer that left the rows leaves the selection.
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api || api.isDestroyed()) return
+    onSelectionChanged()
+  }, [rows, onSelectionChanged])
+
+  const keys = useMemo(() => [{ keys: ['↑', '↓', '←', '→'], does: t('keys.cells') }, { keys: ['↵'], does: t('keys.edit') }, { keys: ['⇧', 'click'], does: t('keys.pick') }], [t])
+  const archiveChip = props.archivedCount > 0 || archive
+
+  return (
+    <div ref={ref} className="fw-bk-room">
+    <GridCard
+      className="fw-bk-card"
+      toolbar={
+        <GridToolbar
+          wrap
+          count={<span className="fw-bk-count">{t('grid.count', { count: shown.length })}</span>}
+          right={<span className="fw-bk-autosave">{props.saveWords}</span>}
+        >
+          {props.bulk ?? (
+            <>
+              <Input
+                size="sm"
+                type="search"
+                leadingIcon={<Search size={14} aria-hidden />}
+                value={props.query}
+                onChange={(event) => props.onQuery(event.target.value)}
+                placeholder={t('grid.search')}
+                aria-label={t('grid.searchLabel')}
+                maxLength={60}
+                fieldClassName="fw-bk-search"
+              />
+              <span className="fw-bk-chips" role="group" aria-label={t('grid.filters')}>
+                {(['ALL', ...BOOK_KINDS] as const).map((kind) => (
+                  <FilterChip key={kind} pressed={props.filter === kind} count={props.counts[kind]} onClick={() => props.onFilter(kind)}>
+                    {t(`kinds.${kind}`)}
+                  </FilterChip>
+                ))}
+                {archiveChip ? (
+                  <FilterChip pressed={archive} count={props.archivedCount} onClick={props.onArchive} title={t('grid.archiveTip')}>
+                    {t('grid.archive')}
+                  </FilterChip>
+                ) : null}
+              </span>
+            </>
+          )}
+        </GridToolbar>
+      }
+      footer={
+        <GridFooterStrip>
+          <span>{t('grid.foot', { customers: t('grid.count', { count: props.customers.length }), orders: t('grid.orders', { count: props.ordersLinked }) })}</span>
+          <GridFooterSpacer />
+          <span className="fw-bk-footnote">
+            <WhatsAppMark size={13} />
+            {t('grid.talkNote')}
+          </span>
+          <ListKeysInfo keys={keys} />
+        </GridFooterStrip>
+      }
+    >
+      {phone ? (
+        <CustomerBlocks customers={shown} context={context} />
+      ) : (
+      <NexusGrid<Row>
+        density="cozy"
+        rowHeight={46}
+        domLayout="autoHeight"
+        className="fw-bk-grid"
+        suppressCellFocus={false}
+        rowData={rows}
+        columnDefs={columnDefs}
+        defaultColDef={DEFAULT_COLUMN}
+        getRowId={getRowId}
+        getRowClass={getRowClass}
+        rowSelection={rowSelection}
+        selectionColumnDef={selectionColumnDef}
+        context={context}
+        emptyCells="blank"
+        emptyState={<EmptyState title={t('grid.empty')} />}
+        onGridReady={onGridReady}
+        onSelectionChanged={onSelectionChanged}
+      />
+      )}
+    </GridCard>
+    </div>
+  )
+}
+
+// ---- the cells ---------------------------------------------------------------------------------------------------------------
+
+const IdentityCell = memo(function IdentityCell(params: Params) {
+  const row = params.data
+  const ctx = params.context
+  if (!row || !ctx) return null
+  const { t } = ctx
+  if (row.kind === 'E') return null
+  if (row.kind === 'N') {
+    return (
+      <span className="fw-bk-id is-new">
+        <span className="fw-bk-rb is-new" aria-hidden>
+          <Plus size={12} />
+        </span>
+        <BookInput value="" label={t('grid.newRowLabel')} placeholder={t('grid.newRow')} strong clearOnCommit maxLength={60} cellKey="new" onCommit={(typed) => (typed ? ctx.onNew(typed) : false)} />
+      </span>
+    )
+  }
+  const customer = row.customer
+  const contact = mainContact(customer)
+  return (
+    <span className="fw-bk-id">
+      <Link className="fw-bk-avb" href={customerHref(ctx.prefix, customer.id)} aria-label={t('grid.open', { name: customer.name })} title={t('grid.openTip')}>
+        <CustomerPicture customer={customer} px={30} />
+      </Link>
+      {ctx.mayManage ? (
+        <BookInput value={customer.name} label={t('field.name')} strong maxLength={120} cellKey={`${customer.id}|name`} onCommit={(typed) => ctx.onSet(customer, 'name', typed)} />
+      ) : (
+        <span className="fw-bk-name">{customer.name}</span>
+      )}
+      <Select size="xs" className="fw-bk-kind" aria-label={t('grid.kindLabel')} value={customer.kind} disabled={!ctx.mayManage} onChange={(event) => ctx.onKind(customer, event.target.value as BookKind)}>
+        {BOOK_KINDS.map((kind) => (
+          <option key={kind} value={kind}>
+            {t(`kind.${kind}`)}
+          </option>
+        ))}
+      </Select>
+      <span className="fw-bk-qtalk">
+        {ctx.archive ? (
+          ctx.mayManage ? (
+            <Button size="sm" onClick={() => ctx.onBack(customer)}>
+              <RotateCcw size={14} aria-hidden />
+              {t('grid.bringBack')}
+            </Button>
+          ) : null
+        ) : (
+          <TalkButtons customer={customer} person={contact} text="" subject="" />
+        )}
+      </span>
+    </span>
+  )
+})
+
+const TypedCell = memo(function TypedCell(params: Params & { cell: 'contact' | 'phone' | 'email' }) {
+  const row = params.data
+  const ctx = params.context
+  if (!row || !ctx) return null
+  const { t } = ctx
+  if (row.kind === 'N') return params.cell === 'contact' ? <span className="fw-bk-hint">{t('grid.newHint')}</span> : null
+  if (row.kind === 'E') return params.cell === 'contact' ? <span className="fw-bk-hint">{t('grid.empty')}</span> : null
+  const customer = row.customer
+  const contact = mainContact(customer)
+  const value = (params.cell === 'contact' ? contact?.name : params.cell === 'phone' ? contact?.phone : contact?.email) ?? ''
+  const label = t(`field.${params.cell}`)
+  if (!ctx.mayManage) return <span className={value ? 'fw-bk-text' : 'fw-bk-text is-muted'}>{value || label}</span>
+  return (
+    <BookInput
+      value={value}
+      label={label}
+      cellKey={`${customer.id}|${params.cell}`}
+      maxLength={params.cell === 'email' ? 254 : params.cell === 'phone' ? 40 : 120}
+      inputMode={params.cell === 'phone' ? 'tel' : params.cell === 'email' ? 'email' : undefined}
+      onCommit={(typed) => ctx.onSet(customer, params.cell, typed)}
+    />
+  )
+})
+
+const AddressCell = memo(function AddressCell(params: Params) {
+  const row = params.data
+  const ctx = params.context
+  if (!row || !ctx || row.kind !== 'P') return null
+  const { t } = ctx
+  const address = deliveryAddress(row.customer)
+  if (!address) {
+    return (
+      <Button asChild size="sm" variant="ghost" className="fw-bk-addbtn">
+        <Link href={customerHref(ctx.prefix, row.customer.id, 'people')}>
+          <Plus size={14} aria-hidden />
+          {t('grid.addAddress')}
+        </Link>
+      </Button>
+    )
+  }
+  const line = addressLine(address)
+  return (
+    <span className="fw-bk-addr">
+      <MapPin size={14} aria-hidden />
+      {line ? (
+        <span className="fw-bk-ell" title={line}>
+          {line}
+        </span>
+      ) : (
+        <span className="fw-bk-ell is-muted">{t('grid.addressEmpty')}</span>
+      )}
+    </span>
+  )
+})
+
+const OrdersCell = memo(function OrdersCell(params: Params) {
+  const row = params.data
+  const ctx = params.context
+  if (!row || !ctx || row.kind !== 'P') return null
+  const { t } = ctx
+  const orders = row.customer.orders
+  const first = orders[0]
+  if (!first) return <span className="fw-bk-small is-muted">{t('grid.noOrder')}</span>
+  const order = first.order
+  const number = order.yourNumber === null ? '#' : `#${order.yourNumber}`
+  return (
+    <span className="fw-bk-orders">
+      <Link className="fw-bk-ochip" href={orderHref(ctx.prefix, order)} title={order.subject ?? undefined}>
+        <RecordPicture source={order.recordType === 'SalesOrder' ? 'customerOrder' : 'customerRequest'} recordId={order.recordId} number={number} size="log" read={ctx.pictures} />
+        <span>{number}</span>
+      </Link>
+      {orders.length > 1 ? (
+        <span className="fw-bk-small is-muted" title={t('grid.moreOrders', { count: orders.length - 1 })}>
+          +{orders.length - 1}
+        </span>
+      ) : null}
+    </span>
+  )
+})
+

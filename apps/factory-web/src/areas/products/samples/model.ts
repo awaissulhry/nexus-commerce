@@ -20,6 +20,8 @@ import type { ItemKind } from '@nexus/factory-domain/product/materials/rules' //
 import type { CreateRoundBody, UpdateRoundBody } from '@nexus/factory-domain/sales/samples/contracts'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { ApprovalView, FitView, RoundRow, RoundView, ShipmentView, StyleDetail } from './api'
+import { formatMoney } from '../../../lib/i18n/format'
+import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
 
 /**
  * Products › Development › Samples & prototypes (SCR-110, B-W2b-261), pure: who may do what, the page's address (the same
@@ -328,12 +330,7 @@ const fractionDigits = (currency: string): number => {
 
 /** The charge in the page's language (`95,00 €`). */
 export function chargeText(minor: number, currency: string, locale: string): string {
-  const digits = fractionDigits(currency)
-  try {
-    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(minor / 10 ** digits)
-  } catch {
-    return `${(minor / 10 ** digits).toFixed(digits)} ${currency}`
-  }
+  return formatMoney(minor / 10 ** fractionDigits(currency), currency, localeOf(locale) ?? DEFAULT_LOCALE)
 }
 
 /** A typed charge ("95", "95,50", "1.250,00") in minor units; null for empty; 'bad' for anything else. */

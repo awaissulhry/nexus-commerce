@@ -96,8 +96,8 @@ describe('ncr: B-W2b-113 the CAPA and Cost columns and Escalate to CAPA', () => 
   })
 
   it('the cost in the reader\'s number format (minor units), — for none; the CSV a plain decimal', () => {
-    expect(costText(24_700, 'EUR', 'it')).toMatch(/247,00\s?€/)
-    expect(costText(24_700, 'EUR', 'en')).toMatch(/€247\.00/)
+    expect(costText(24_700, 'EUR', 'it')).toMatch(/^247\s€$/)
+    expect(costText(24_700, 'EUR', 'en')).toBe('€ 247')
     expect(costText(null, 'EUR', 'en')).toBe('—')
     expect(costText(undefined, 'EUR', 'en')).toBe('—')
     expect(costCsv(12_050)).toBe('120.50')

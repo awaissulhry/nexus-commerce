@@ -19,7 +19,7 @@ import { FEED_AUDIENCES } from '@nexus/factory-domain/threads/timeline'
 // ---- B-SA-061: what a message is about (a part of its order).
 import { ABOUT_KINDS } from './about'
 import { QUIET_LINE_KEYS } from '@nexus/factory-domain/threads/quiet-lines' // owb- po2.3
-import { faceView } from './chat/contract' // owr-s1-2: a quiet line's person as a face
+import { faceView } from './chat/face-view' // owr-s1-2: a quiet line's person as a face (the leaf: chat/contract.ts reads this file)
 /** Office only: a file of an inbound mail that was not kept, with why (a signature logo is never listed). */
 export const skippedAttachmentView = output({ name: z.string(), contentType: z.string(), sizeBytes: z.number().int(), reason: z.enum(SKIP_REASONS) })
 /** Office only: the mails for this conversation that wait for a person (HELD with why, TRIAGE: Mail to sort). */
@@ -218,6 +218,10 @@ export const messageView = output({
    */
   authorFaceKey: z.string().nullable().optional(),
   // ---- end owr-s1-2
+  // ---- owr-s1-3 s3.5 (S1-contract § 4 "For the floor"): office only, an order's page read `withFloor` — a note of one of the order's work
+  // orders for the floor (a floor note, or a basket's chat message: then `basketCode`, the design's "For the floor · B-<code>"). Absent:
+  // a message of the order's own thread.
+  floor: output({ workOrderId: id(), workOrderNumber: z.string(), basketCode: z.string().nullable() }).nullable().optional(),
   at: instant(),
 })
 export type MessageView = z.infer<typeof messageView>
@@ -243,7 +247,15 @@ export const setOwnerContract = defineContract({
 
 export const readThreadContract = defineContract({
   params: recordParams,
-  querystring: input({ ...page, /* B-TH-079 */ audience: feedAudience }),
+  querystring: input({
+    ...page,
+    /* B-TH-079 */ audience: feedAudience,
+    /**
+     * owr-s1-3 s3.5 (S1-contract § 4): the office's sales order page also holds the `forFloor` notes of the order's work orders (those the
+     * reader may read), on the same cursor, each with `floor`. Ignored on any other record and outside the office.
+     */
+    withFloor: z.enum(['true', 'false']).optional().transform((value) => value === 'true'),
+  }),
   response: {
     200: output({
       /** Null: the record has no message yet (or none this reader may see). */
@@ -362,6 +374,11 @@ export const postReplyContract = defineContract({
     about: aboutInput.optional(),
     /** B-CP-020 (customer page plan O5, L3): "Send it anyway" for a reply whose words look like a price (409 refusal/NAMES_A_PRICE without it). */
     pricesInWordsOk: notMoney(z.boolean().optional()),
+    /**
+     * owr-s1-3 s3.2 (S1-contract § 4 "Mentions"): the people of this chat the reply names — each one its people read offers, else 400
+     * refusal/MENTION_NOT_IN_CHAT ("Not in the list? Add the person first.") and nothing is sent. The answer's `mentions` names them.
+     */
+    mentions: z.array(id()).max(MAX_MENTIONS).optional(),
   }),
   response: { 201: output({ thread: threadView, message: messageView }) },
 })

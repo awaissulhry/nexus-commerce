@@ -7,7 +7,6 @@ import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { liveAssignment } from '../../auth/roles/access'
 import { systemCallerOf } from '../../files/files'
-import { POST_ACTION } from '../partner/service' // owr-s1-2: a portal post's writer is its post's audit row (no author id)
 
 /**
  * The faces of the chat (owr- S1 THE CHAT, owr-s1-1 step 2; THE one face rule: factory-domain threads/chat/faces). The API's half:
@@ -115,6 +114,12 @@ export interface AuthoredRow {
   readonly authorId?: string | null
 }
 
+/**
+ * A portal post's writer is its post's audit row (the post carries no author id): the action partner/service.ts writes (its POST_ACTION —
+ * the same words; not imported: partner/service reads this file, and this file is read by threads.ts, so the import would be a load loop).
+ */
+const PORTAL_POST_ACTION = 'portal.postMessage'
+
 /** A mail sender with no account of ours: the key from the name the mail gave (`c:<16 hex>`: sha256 of it in lower case — the profile route's own). */
 export const senderFaceKey = (name: string | null): string => `c:${createHash('sha256').update((name ?? '').toLowerCase(), 'utf8').digest('hex').slice(0, 16)}`
 
@@ -131,7 +136,7 @@ export async function authorFacesOf(db: Reader, reader: FaceReader, rows: readon
   const read = missing.length === 0 ? [] : await db.message.findMany({ where: { id: { in: missing } }, select: { id: true, authorId: true } })
   const authorOf = new Map<string, string | null>([...users.filter((row) => row.authorId !== undefined).map((row) => [row.id, row.authorId ?? null] as const), ...read.map((row) => [row.id, row.authorId] as const)])
   const posts = unique(rows.filter((row) => row.authorKind === 'PARTY' && row.channel === 'PORTAL').map((row) => row.id))
-  const audits = posts.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'Message', recordId: { in: posts }, action: POST_ACTION }, select: { recordId: true, actorId: true } })
+  const audits = posts.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'Message', recordId: { in: posts }, action: PORTAL_POST_ACTION }, select: { recordId: true, actorId: true } })
   const posterOf = new Map(audits.map((row) => [row.recordId, row.actorId] as const))
   const book = await facesOf(db, reader, [...authorOf.values(), ...posterOf.values(), ...extraUserIds], now)
   const keys = new Map<string, string | null>()

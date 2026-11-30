@@ -7,6 +7,8 @@ import { DOWNGRADE_REASON_WORDS, isDowngradeReason } from '@nexus/factory-domain
 import type { Downgrade, DowngradeAsk, DowngradeOptions, ReplacementAsk, ScrapKind, ScrapRow, ScrapTiles } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
+import { formatMoney } from '../../../lib/i18n/format'
+import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
 
 /**
  * Production › Floor control › Scrap & rework (SCR-140; design production.scrap): the rules without a screen. What a
@@ -233,7 +235,7 @@ const UNIT_WORDS: Readonly<Record<string, string>> = { FT2: 'ft²', M2: 'm²', D
 /** A value in minor units of its currency ("€ 14,00"); "—" when unknown. */
 export function moneyText(value: number | null | undefined, currency: string | null | undefined, locale: string): string {
   if (value === null || value === undefined || !currency) return '—'
-  return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value / 100)
+  return formatMoney(value / 100, currency, localeOf(locale) ?? DEFAULT_LOCALE)
 }
 
 // ---- approve (lower quantities) ----------------------------------------------------------------------------------------------------

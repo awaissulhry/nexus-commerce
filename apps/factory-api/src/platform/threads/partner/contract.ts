@@ -5,6 +5,8 @@ import { COMPOSER_REASONS, PARTNER_SIDES, PARTNER_THREADS_MAX, PARTNER_THREADS_P
 import { attachmentView } from '../contract'
 import { linkedMessageView } from '../contract' // B-TH-050
 import { quietEventView } from '../contract' // owb- po2.3
+import { MAX_MENTIONS } from '@nexus/factory-domain/threads/rules' // owr-s1-3 s3.2
+import { faceView } from '../chat/contract' // owr-s1-3 s3.2
 
 /**
  * A record's thread as the partner sees it (B-W2b-168; COL-059, COL-060; design portal.frame › thread, portal.customer.home
@@ -75,6 +77,9 @@ export const partnerMessageView = output({
   // ---- owr-s1-2 (R18, D1 a): deleted for everyone — `body` '', `bodyHtml` null, no files ("This message was deleted"); absent: not
   // deleted. A message the person deleted for themselves is not on the page at all.
   deleted: output({ at: instant() }).nullable().optional(),
+  // ---- owr-s1-3 s3.2 (S1-contract § 4 "Mentions"): the people of this chat the message names, through the face rule (a factory person
+  // not given to the brand is "The factory": no id). Absent: it names nobody.
+  mentions: z.array(faceView).optional(),
   at: instant(),
 })
 export type PartnerMessageView = z.infer<typeof partnerMessageView>
@@ -133,6 +138,11 @@ export const partnerFileBody = {
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   /** T6-F08: "This is a measurement sheet" — body data, opened in the office only by who holds the measurements right. */
   measurementSheet: z.boolean().optional(),
+  /**
+   * owr-s1-3 s3.3: a voice message's length in seconds, required for a sound (audio/webm, ogg, mp4, mpeg, aac, wav: filed as AUDIO, its own
+   * cap of 200 apart from the 50 files) — at most 120 (400 refusal/VOICE_TOO_LONG otherwise). Checked, never stored, never answered.
+   */
+  durationSeconds: z.number().positive().optional(),
 }
 /** The file as the portal follows it (PENDING_UPLOAD → after the virus scan AVAILABLE; QUARANTINED: held). */
 export const partnerFileView = output({ id: id(), originalName: z.string(), kind: z.string(), sizeBytes: z.number().int(), status: z.string(), measurementSheet: z.boolean() })
@@ -155,6 +165,9 @@ export const postPartnerMessageContract = defineContract({
     // refuses an unknown key).
     replyToMessageId: id().optional(),
     // ---- end pt-s S.1
+    // ---- owr-s1-3 s3.2: the people of this chat the post names (each one offered by the chat's people read; anyone else → 400
+    // refusal/MENTION_NOT_IN_CHAT "Not in the list? Add the person first.", and nothing is posted).
+    mentions: z.array(id()).max(MAX_MENTIONS).optional(),
   }),
   response: {
     201: output({

@@ -18,7 +18,15 @@ export interface AvatarProps {
   size?: 'sm' | 'md' | 'run'
   /** tw- W1.2: the sender's colour; absent: the neutral tile. */
   tone?: SenderTone
+  /**
+   * owr-s1-4 (prototype chat.js `avatar(f, n)`): an exact round size beside `size` — 24 (band faces), 26 (the @ list), 38 (a profile's
+   * people), 40 (a list row), 88 (a person's profile). Absent: `size` alone, as before.
+   */
+  px?: AvatarPx
 }
+
+export const AVATAR_PX = [24, 26, 38, 40, 88] as const
+export type AvatarPx = (typeof AVATAR_PX)[number]
 
 /** Company forms left out of an organisation's initials ("Brand Alpha S.r.l." → "BA"). */
 const LEGAL_FORMS = /^(s\.?r\.?l\.?s?|s\.?p\.?a\.?|s\.?a\.?s\.?|s\.?n\.?c\.?|gmbh|ag|ltd\.?|inc\.?|llc|sa|bv|nv)$/i
@@ -36,8 +44,8 @@ export function initialsOf(name: string | null): string {
   return `${first}${last}`.toLocaleUpperCase()
 }
 
-export function Avatar({ name, kind = 'person', size = 'md', tone }: AvatarProps) {
-  const cls = ['fw-rt-av', kind === 'organisation' ? 'is-org' : '', size === 'sm' ? 'is-sm' : size === 'run' ? 'is-run' : '', name === null ? 'is-hidden' : tone ? toneClass(tone) : ''].filter(Boolean).join(' ')
+export function Avatar({ name, kind = 'person', size = 'md', tone, px }: AvatarProps) {
+  const cls = ['fw-rt-av', kind === 'organisation' ? 'is-org' : '', size === 'sm' ? 'is-sm' : size === 'run' ? 'is-run' : '', px ? `is-px is-px-${px}` : '', name === null ? 'is-hidden' : tone ? toneClass(tone) : ''].filter(Boolean).join(' ')
   return (
     <span className={cls} aria-hidden="true">
       {initialsOf(name)}

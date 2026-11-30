@@ -1,6 +1,7 @@
 'use client'
 
 import { forwardRef, type ComponentPropsWithoutRef } from 'react'
+import type { LucideIcon } from 'lucide-react'
 import {
   ActionConfirm as DsActionConfirm,
   AsOf as DsAsOf,
@@ -36,6 +37,8 @@ import { dsLabels, type DsLabels } from './ds-labels'
 import { catalogueFor, createTranslator, type Reader } from './messages'
 import type { Locale } from './locales'
 import { useLocale, useReader } from './provider'
+import type { WindowTone } from '../window-shell/model'
+import { WindowTitle } from '../window-shell/view/WindowTitle'
 
 /**
  * The design system's speaking parts in the person's language, wired once (B-W2b-18). Each export here IS the DS part —
@@ -80,7 +83,26 @@ function own<T extends object>(words: T, given: Partial<T> | undefined | null): 
   return given ? { ...words, ...given } : words
 }
 
-export const Modal = (props: ComponentPropsWithoutRef<typeof DsModal>) => <DsModal {...props} labels={own(useDsWords().modal, props.labels)} />
+/**
+ * owr-b-10 (design `prototype/js/ui.js:285` modalShell; `prototype/css/v2.css:850` `.micon`): a window may name its `icon` (a lucide
+ * icon) and its `tone` (one of the DS group tones, default slate) — the design's tinted icon tile then stands left of its name
+ * (lib/window-shell/view/WindowTitle). Without `icon` the window draws as before. The floor's windows name none (the design's floor
+ * windows have no tile).
+ */
+export type ModalProps = ComponentPropsWithoutRef<typeof DsModal> & { readonly icon?: LucideIcon | null; readonly tone?: WindowTone }
+export const Modal = ({ icon, tone, title, ...props }: ModalProps) => (
+  <DsModal
+    {...props}
+    title={icon && title != null ? (
+      <WindowTitle icon={icon} tone={tone}>
+        {title}
+      </WindowTitle>
+    ) : (
+      title
+    )}
+    labels={own(useDsWords().modal, props.labels)}
+  />
+)
 export const DetailModal: typeof DsDetailModal = (props) => <DsDetailModal {...props} labels={own(useDsWords().detail, props.labels)} />
 export const StepUpModal: typeof DsStepUpModal = (props) => <DsStepUpModal {...props} labels={own(useDsWords().stepUp, props.labels)} />
 export const ReviewChangesModal: typeof DsReviewChangesModal = (props) => {

@@ -52,6 +52,8 @@
       "incomingWaiting_other": "Incoming, {count} waiting on us",
       "quotes": "Quotes",
       "orders": "Orders",
+      "ordersCount_one": "Orders, {count} order",
+      "ordersCount_other": "Orders, {count} orders",
       "specialOrders": "Special orders",
       "mtm": "Made-to-measure",
       "pricing": "Pricing",
@@ -161,7 +163,11 @@
       "basketsOnBoard_other": "Baskets board, {count} baskets",
       "chains": "Chains",
       "teams": "Teams",
-      "orderStructures": "Order structures"
+      "orderStructures": "Order structures",
+      "teamsNoTeam_one": "Teams, {count} order with no team yet",
+      "teamsNoTeam_other": "Teams, {count} orders with no team yet",
+      "orderStructuresNeverUsed_one": "Order structures, {count} rule never used",
+      "orderStructuresNeverUsed_other": "Order structures, {count} rules never used"
     },
     "quality": {
       "area": "Quality",
@@ -216,6 +222,8 @@
       "reportsGroup": "Reports",
       "reports": "Finance reports",
       "pricesByCustomer": "Prices by customer",
+      "pricesNotEqual_one": "Prices by customer, {count} line not equal",
+      "pricesNotEqual_other": "Prices by customer, {count} lines not equal",
       "agreedPrices": "Agreed prices"
     },
     "planning": {
@@ -264,7 +272,11 @@
       "area": "Shipping",
       "main": "Main",
       "readyToShip": "Ready to ship",
-      "ourWarehouses": "Our warehouses"
+      "ourWarehouses": "Our warehouses",
+      "readyToShipCount_one": "Ready to ship, {count} order",
+      "readyToShipCount_other": "Ready to ship, {count} orders",
+      "ourWarehousesCount_one": "Our warehouses, {count} shipment at our warehouse",
+      "ourWarehousesCount_other": "Our warehouses, {count} shipments at our warehouse"
     },
     "frame": {
       "topBar": "Top bar"
