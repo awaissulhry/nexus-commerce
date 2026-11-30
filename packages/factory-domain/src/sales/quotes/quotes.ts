@@ -534,7 +534,7 @@ export const QUOTE_ISSUE_CODES = [
   'NO_CONTACT_EMAIL',
   'NO_PROMISE_DATE',
   // B-W2b-290 (SAL-023): the customer's account is on hold for the quote's company: a WARNING (the quote goes on; new
-  // orders and shipments wait until the hold is released). Added by the quote's reader (modules/parties/holds).
+  // orders wait until the hold is released; owr-s2-21: running orders ship). Added by the quote's reader (modules/parties/holds).
   'ACCOUNT_ON_HOLD',
 ] as const
 export type QuoteIssueCode = (typeof QUOTE_ISSUE_CODES)[number]

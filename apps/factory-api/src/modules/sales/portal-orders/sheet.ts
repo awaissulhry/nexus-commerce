@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { orderDepartmentsOf } from './departments' // owb-po-lms1 (item 12)
+import { orderDepartmentsOf, type OrderDepartment } from './departments' // owb-po-lms1 (item 12); owr-s2-21: + the type
 import { requestDepartmentsOf } from './request-departments' // owr-s2-1 P8: the Draft and Sent rows' bar, every department to come
 import { lastNewsOf } from './last-news' // owr-s2-2 (web A's ask, P2): the List's "Last news"
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -12,6 +12,8 @@ import { portalRowValues, type PortalCell, type PortalColumn } from '../../../pl
 import { portalReader } from './access'
 import { listOrders, type ListQuery } from './orders'
 import { listOrdersWithRows } from './orders' // pg-s1 S1.2
+import { shares } from '@nexus/factory-domain/production-brand/levels' // owr-s2-21: the share level gates the departments
+import { shareLevelOf } from './store' // owr-s2-21
 import { requestStatesOf } from '../portal-requests/views' // pg-s1 S1.2: the party's own requests, by the partner read
 // owb- po1.1 (order workflow): the order as ONE thing — drafts as rows, each row's page, life, lines, own columns, waits and acts.
 import { draftRows, sheetFacts, type SheetItem } from './sheet-rows'
@@ -83,11 +85,15 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
   const items: SheetItem[] = [...drafts.rows, ...list.items]
   const { facts, ownColumns } = await sheetFacts(request, reader, items, drafts.facts, businessDate(now))
   // ---- end owb- po1.1
+  // owr-s2-21 (owr-s2-15's ask; prototype ui.js deptBar / lifeChip0, round 36 W2-23): a customer whose share level is "Status" reads no
+  // department — no bar, no dot, no department in "Where it is" (the web's chip falls back to the life word), as its order page; the
+  // departments from PROGRESS on (production-brand/levels shares(level, 'progress'): the share level's ONE rule, store.ts shareLevelOf).
+  const seesDepartments = shares(await reader.inTenant((client) => shareLevelOf(client, reader.session.partyId)), 'progress')
   // owb-po-lms1 (item 12): each ORDER row's department bar (numbers and states only; ./departments.ts).
-  const departments = await orderDepartmentsOf(reader, items.filter((item) => item.kind === 'ORDER').map((item) => item.id), now)
+  const departments = seesDepartments ? await orderDepartmentsOf(reader, items.filter((item) => item.kind === 'ORDER').map((item) => item.id), now) : new Map<string, OrderDepartment[] | null>()
   // owr-s2-1 P8: each DRAFT and REQUEST (Sent) row's bar — its lines' products' route, every department TO_COME (a true "not
   // started"); null: no line names a product, or none has a route (./request-departments.ts). Numbers only.
-  const requestDepartments = await requestDepartmentsOf(reader, items.filter((item) => item.kind !== 'ORDER').map((item) => item.id))
+  const requestDepartments = seesDepartments ? await requestDepartmentsOf(reader, items.filter((item) => item.kind !== 'ORDER').map((item) => item.id)) : new Map<string, OrderDepartment[] | null>()
   // owr-s2-2 (web A's ask, P2): each row's newest log line the customer may read (./last-news.ts: the ONE faces allow-list).
   const news = await lastNewsOf(reader, items)
   return {

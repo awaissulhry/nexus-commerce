@@ -167,7 +167,7 @@ export interface PlaceHoldBody {
 export async function placeHold(caller: CommandCaller, partyId: string, body: PlaceHoldBody, idempotencyKey?: string): Promise<{ holds: PartyHoldsView }> {
   const context = officeOf(caller)
   const party = await readParty(caller, partyId)
-  if (!isCustomer(party.roles as PartyRole[])) throw new InvalidStateError(`${party.code} is not a customer: an account hold stops a customer's orders and shipments.`)
+  if (!isCustomer(party.roles as PartyRole[])) throw new InvalidStateError(`${party.code} is not a customer: an account hold stops a customer's new orders.`)
   if (party.status === 'ARCHIVED') throw new InvalidStateError(`${party.code} is archived: reactivate it before putting it on hold.`)
   const companyId = body.companyId ?? null
   if (companyId !== null) {

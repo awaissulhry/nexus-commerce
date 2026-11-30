@@ -27,7 +27,6 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
-import { holdWordsAt } from '../../parties/holds/stops'
 import { holdOnPacking } from '../../quality/holds/checks'
 import { planCredit } from '../../sales/credit/check'
 import { mayOn, officeContextOf, assertMay } from '../access'
@@ -53,7 +52,8 @@ import type { ElsewhereBody } from './contract'
  *      garments out of finished goods and the cost of sales posted NOW, on the recording day (D5: the audit names both days),
  *      the freight by the site's rule, the intra-EU evidence awaited.
  *
- * Refused in words (R-9) while the customer's account is on hold or its credit is held — unless the person may release holds
+ * Refused in words (R-9) while the customer's credit is held (owr-s2-21: an account hold no longer holds a shipment — the Owner,
+ * 2026-11-30: a customer hold stops only new orders; `accountHold` is null) — unless the person may release holds
  * (shipping.holds.release) and says why: then it is recorded over them (the audit's `shipping.recordedElsewhere` and an office
  * line on each order's thread). No system hold is synced onto it (holds/system.ts skips ELSEWHERE). PPE documents not on file
  * never refuse a fact that already happened: recorded, with a warning line on the thread. The same paper DDT is recorded once
@@ -85,11 +85,13 @@ const refused = (code: ElsewhereRefusalCode, message: string): never => {
 const day = (date: string): Date => new Date(`${date}T00:00:00.000Z`)
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
-/** The customer's holds now (its account hold's words for shipping; its credit HOLD at the shipment step). */
+/**
+ * The customer's holds now: its credit HOLD at the shipment step. owr-s2-21: its account hold no longer holds a shipment (running
+ * orders ship), so `accountHold` is null; the credit check is unchanged.
+ */
 async function holdsOf(db: Reader, at: { readonly partyId: string; readonly companyId: string }, now: Date): Promise<ElsewhereHolds> {
-  const accountHold = await holdWordsAt(db, at, 'SHIPMENT')
   const credit = await planCredit(db, { step: 'SHIPMENT', partyId: at.partyId, companyId: at.companyId, now, askers: [] })
-  return { accountHold, creditHeld: credit?.result === 'HOLD' }
+  return { accountHold: null, creditHeld: credit?.result === 'HOLD' }
 }
 
 /** What the recording would be, read in the caller's scope (nothing written): the preview's answer and the command's plan. */

@@ -486,3 +486,41 @@ describe('beforeOrder: the route\'s "to answer" and "open quotes" are cq\'s sing
 })
 // ── end B-CL-009 ──
 
+
+// ── owr-s2-21 (design P/rec.js:263: the customers list's red "On hold" chip): whether a hold the reader may read is in force (R9) ──
+describe('onHold: a hold in force the reader may read — a yes/no, behind the brand wall (owr-s2-21)', () => {
+  const place = async (holdId: string, companyId: string | null, words: string) =>
+    admin(`INSERT INTO "PartyHold" (id, "tenantId", "partyId", "companyId", reason, words, "placedAt") VALUES ($1, $2, $3, $4, 'OTHER', $5, now())`, [holdId, tenant, C1, companyId, words])
+  // op-fx2: a hold is released with when, by whom and why, all three.
+  const release = async (holdId: string) => admin(`UPDATE "PartyHold" SET "releasedAt" = now(), "releasedById" = $2, "releaseWords" = 'Test over (made up).' WHERE id = $1`, [holdId, newId()])
+
+  it('SEED-C1 on hold with company A: yes for a reader of every company, no for a reader of company B; a hold of every company: yes for both; released: no; never a word of the hold', async () => {
+    expect(rowOf(await work('all', [C1, R1]), C1).onHold).toBe(false)
+    const withA = newId()
+    await place(withA, id('company:A'), 'A made-up hold with company A (secret words).')
+    try {
+      const answer = await work('all', [C1, R1])
+      expect(rowOf(answer, C1).onHold).toBe(true)
+      expect(rowOf(answer, R1).onHold).toBe(false)
+      // A yes/no only: never the hold's words, its reason or its id.
+      for (const word of ['secret words', withA]) expect(JSON.stringify(answer)).not.toContain(word)
+      // A person of company B does not read company A's hold.
+      for (const row of (await work('companyB', [C1, R1])).customers as Json[]) expect(row.onHold, row.partyId).toBe(false)
+      // The brand wall: a person limited to SEED-R1 never reads SEED-C1's row, nor its hold.
+      const limited = await work('onlyR1', [C1, R1])
+      expect((limited.customers as Json[]).map((row) => row.partyId)).toEqual([R1])
+      expect(rowOf(limited, R1).onHold).toBe(false)
+      const every = newId()
+      await place(every, null, 'A made-up hold of every company.')
+      try {
+        for (const row of (await work('companyB', [C1, R1])).customers as Json[]) expect(row.onHold, row.partyId).toBe(row.partyId === C1)
+        expect(rowOf(await work('onlyC1', [C1]), C1).onHold).toBe(true)
+      } finally {
+        await release(every)
+      }
+    } finally {
+      await release(withA)
+    }
+    expect(rowOf(await work('all', [C1, R1]), C1).onHold).toBe(false)
+  })
+})

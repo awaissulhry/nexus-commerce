@@ -34,6 +34,8 @@ const customerWorkSchema = z.object({
   newestOrder: z.object({ id: z.string(), number: z.string() }).nullable().optional(),
   /** The Quotes & incoming lane's rule (B-CL-009); a part without its right is absent, never 0. */
   beforeOrder: z.object({ toAnswer: z.number().optional(), openQuotes: z.number().optional() }).optional(),
+  /** owr-s2-21 (design P/rec.js:263): a hold in force the reader may read — the red "On hold" chip first in Needs us; absent: an older server (no chip). */
+  onHold: z.boolean().optional(),
 })
 export type CustomerWork = z.infer<typeof customerWorkSchema>
 

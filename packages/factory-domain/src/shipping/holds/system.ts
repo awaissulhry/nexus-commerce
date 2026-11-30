@@ -11,34 +11,18 @@ import { inForce } from './holds'
  *                    moment the goods leave to the customer (modules/shipping: ship, and a warehouse leg's Send on; the base's
  *                    PAYMENT_DUE_AT_SHIP), never a hold that stops packing. The reason stays (the enum value, a person's own
  *                    hold, the words below); the sync lifts the system's open BALANCE_UNPAID holds with LIFT_WORDS.
- *   CREDIT           LQ1:01: the customer's account is on hold for credit with the shipment's company, or the credit
- *                    check of a shipment leaving would hold it now (over the limit where the company's rules hold) and no
- *                    yes let this shipment through
- *   QUALITY          the customer's account is on hold for a quality dispute
- *   OTHER            the customer's account is on hold for another reason (legal, data missing, other)
+ *   CREDIT           LQ1:01: the credit check of a shipment leaving would hold it now (over the limit where the company's
+ *                    rules hold) and no yes let this shipment through
+ *   QUALITY, OTHER   owr-s2-21 (the Owner, 2026-11-30 13:02, "Follow the design": a customer hold stops only NEW orders; running
+ *                    orders go on and ship): NO LONGER PLACED. The customer's account hold (parties/holds, any reason, credit
+ *                    too) no longer holds a shipment; the sync lifts the system's open QUALITY and OTHER holds with LIFT_WORDS.
+ *                    The credit check reads a credit account hold as one of its findings (sales/credit), unchanged.
  *
- * so a shipment drafted before the hold came can no longer be packed or leave (W1 only stopped it leaving). The system
+ * so a shipment drafted before the credit hold came can no longer be packed or leave (W1 only stopped it leaving). The system
  * lifts only its own holds (placedById null) when their cause is gone; a person's hold stays until a person releases it.
  * A person who releases the system's hold while its cause still stands lets the shipment go: the system does not place
  * that reason again until a new cause comes (a cause newer than that release).
  */
-
-/** An account hold's reason (parties HOLD_REASONS) → the shipment hold it places. */
-export const ACCOUNT_HOLD_REASONS: Readonly<Record<string, ShipmentHoldReason>> = Object.freeze({
-  CREDIT: 'CREDIT',
-  QUALITY_DISPUTE: 'QUALITY',
-  LEGAL: 'OTHER',
-  DATA_MISSING: 'OTHER',
-  OTHER: 'OTHER',
-})
-
-const ACCOUNT_WORDS: Readonly<Record<string, string>> = Object.freeze({
-  CREDIT: 'credit',
-  QUALITY_DISPUTE: 'a quality dispute',
-  LEGAL: 'a legal matter',
-  DATA_MISSING: 'missing data',
-  OTHER: 'another reason',
-})
 
 export interface SystemHoldFacts {
   readonly customerCode: string
@@ -48,8 +32,6 @@ export interface SystemHoldFacts {
    * read for the words only — the system no longer holds for it (R39 (a): a warning when the goods leave).
    */
   readonly balanceOpenSince: Date | null
-  /** The customer's account holds in force for the shipment's company (or every company). */
-  readonly accountHolds: readonly { readonly reason: string; readonly placedAt: Date }[]
   /** The credit check of the shipment leaving would hold it now, since when (its newest HOLD check; null: no check yet); null: it would not. */
   readonly creditHeld: { readonly since: Date | null } | null
   /** The shipment's holds, every one (in force and released). */
@@ -64,35 +46,15 @@ export interface WantedHold {
 }
 
 const EPOCH = new Date(0)
-const latest = (dates: readonly Date[]): Date => dates.reduce((best, date) => (date.getTime() > best.getTime() ? date : best), EPOCH)
 
 /** The holds the system wants on the shipment now, one per reason. */
 export function wantedHolds(facts: SystemHoldFacts): WantedHold[] {
-  const wanted: WantedHold[] = []
-  // owb- (S3 ss1 step 1.4, R39 (a)): no BALANCE_UNPAID any more — the payment due is a warning when the goods leave to the
-  // customer (apps/factory-api modules/shipping/warehouse-leg/payment.ts), so a shipment is never held for it; CREDIT, DEPOSIT,
-  // QUALITY and OTHER stay (R0 E-34).
-  const byReason = new Map<ShipmentHoldReason, { reasons: string[]; dates: Date[] }>()
-  for (const hold of facts.accountHolds) {
-    const reason = ACCOUNT_HOLD_REASONS[hold.reason] ?? 'OTHER'
-    const entry = byReason.get(reason) ?? { reasons: [], dates: [] }
-    if (!entry.reasons.includes(hold.reason)) entry.reasons.push(hold.reason)
-    entry.dates.push(hold.placedAt)
-    byReason.set(reason, entry)
-  }
-  const credit = byReason.get('CREDIT')
-  if (credit || facts.creditHeld) {
-    const dates = [...(credit?.dates ?? []), ...(facts.creditHeld?.since ? [facts.creditHeld.since] : [])]
-    const why = [credit ? `${facts.customerCode}'s account is on hold for credit` : null, facts.creditHeld ? `${facts.customerCode} is over the credit limit` : null].filter((part): part is string => part !== null).join(' and ')
-    wanted.push({ reason: 'CREDIT', since: latest(dates), words: `${why}: the shipment waits until finance lets it go, and the hold lifts itself when the credit allows it.` })
-  }
-  for (const reason of ['QUALITY', 'OTHER'] as const) {
-    const entry = byReason.get(reason)
-    if (!entry) continue
-    const what = entry.reasons.map((code) => ACCOUNT_WORDS[code] ?? 'another reason').join(', ')
-    wanted.push({ reason, since: latest(entry.dates), words: `${facts.customerCode}'s account is on hold (${what}): the shipment waits until the account hold is released, and the hold lifts itself then.` })
-  }
-  return wanted
+  // owb- (order workflow, S3 ss1 step 1.4, R39 (a)): no BALANCE_UNPAID any more — the payment due is a warning when the goods leave to
+  // the customer (apps/factory-api modules/shipping/warehouse-leg/payment.ts), so a shipment is never held for it. owr-s2-21: no QUALITY
+  // or OTHER either — a customer's account hold stops only new orders (running orders ship). CREDIT stays (R0 E-34), from the credit
+  // check alone; DEPOSIT is a person's.
+  if (!facts.creditHeld) return []
+  return [{ reason: 'CREDIT', since: facts.creditHeld.since ?? EPOCH, words: `${facts.customerCode} is over the credit limit: the shipment waits until finance lets it go, and the hold lifts itself when the credit allows it.` }]
 }
 
 /** Why the system lifts its hold of a reason whose cause is gone. */
@@ -101,9 +63,10 @@ export const LIFT_WORDS: Readonly<Record<ShipmentHoldReason, string>> = Object.f
   DEPOSIT: 'The deposit is paid or no longer due.',
   // owb- (S3 ss1, R39 (a)): the system lifts its old balance holds because a payment due no longer holds a shipment.
   BALANCE_UNPAID: 'A payment due before shipping no longer holds the shipment: whoever sends the goods sees it as a warning.',
-  QUALITY: "The customer's account hold for a quality dispute is released.",
+  // owr-s2-21: the system lifts its old account-hold holds because a customer's hold no longer holds a shipment (running orders ship).
+  QUALITY: "A customer's account hold no longer holds a shipment: only new orders wait, running orders ship.",
   CUSTOMER_REQUEST: "The customer's request is over.",
-  OTHER: "The customer's account hold is released.",
+  OTHER: "A customer's account hold no longer holds a shipment: only new orders wait, running orders ship.",
 })
 
 export interface SystemHoldPlan {

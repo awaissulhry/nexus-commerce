@@ -226,14 +226,18 @@ describe('account on hold (SAL-023)', () => {
     expect(await outbox('party.hold_placed')).toEqual([expect.objectContaining({ partyId: A.p1, holdId, companyId: A.companyA, reason: 'CREDIT' })])
   })
 
-  it('warns on the quote; refuses a typed order and a new shipment in words; the order of an accepted quote waits', async () => {
+  it('warns on the quote; refuses a typed order in words; a running order still plans its shipment; the order of an accepted quote waits', async () => {
     const { quote } = await ok('sales', 'GET', `/sales/quotes/${q2.id}`)
     expect(quote.issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'ACCOUNT_ON_HOLD', severity: 'WARNING', message: expect.stringContaining('SEED-C1 is on hold (credit: Two invoices overdue by 60 days.)') })]))
     // B-CP-011: a typed line with its unit price is the Owner's (Sales sends no price).
     const preview = await no('owner', 'POST', '/sales/orders/manual/preview', { companyId: A.companyA, partyId: A.p1, customerRef: 'PO-290-1', lines: manualLine() }, 409)
     expect(preview.message).toContain('New orders wait until it is released')
-    const shipment = await no('warehouse', 'POST', '/shipping/shipments', { salesOrderId: so1.id, siteId: A.siteA1 }, 409)
-    expect(shipment.message).toContain('Shipments wait until it is released')
+    // owr-s2-21 (pin moved: a new shipment was refused, "Shipments wait until it is released") — the Owner, 2026-11-30 13:02: a hold stops
+    // only new orders and the office's Confirm; a running order goes on and ships.
+    const planned = await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: so1.id, siteId: A.siteA1 }, 201)
+    expect(planned.shipment).toMatchObject({ status: 'DRAFT', salesOrderId: so1.id })
+    expect(preview.message).toContain('Running orders go on.')
+    expect(preview.message).not.toMatch(/shipment/i)
     // SEED-Q-0002 accepted (test data, past its guards): its order is not made while the hold is in force.
     const accepted = await one<{ billTo: Json; shipTo: Json }>(`SELECT v."billTo", v."shipTo" FROM "QuoteVersion" v JOIN "Quote" q ON q.id = v."quoteId" WHERE q."tenantId" = $1 AND q.number = 'SEED-Q-0001'`, [A.tenant])
     await force(`UPDATE "QuoteVersion" SET status = 'ACCEPTED', "billTo" = $2, "shipTo" = $3 WHERE id = $1`, [q2.versionId, accepted.billTo, accepted.shipTo])
