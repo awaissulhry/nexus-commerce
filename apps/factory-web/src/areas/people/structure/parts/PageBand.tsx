@@ -14,7 +14,7 @@ import '../structure.css'
  * owr-s3-13: the shell's Print (`slot.actions`) is not drawn in this band (the design draws none). Where the shell has no band row (the
  * design index, a server-drawn test) a page head draws nothing and a record band draws in the page's own column (`inPage`).
  * owr-s3-14 (BASE look B-25; plan § 3 D12; prototype ui.js:164-168 bandHTML, org.js:123-126 unitBand, :163-166 personBand): the design's
- * band, not the DS DetailHeader — ONE row of 48 px with the 15 px bold title, drawn with the record frame's own design band classes
+ * band, not the DS detail header pattern — ONE row of 48 px with the 15 px bold title, drawn with the record frame's own design band classes
  * (`_shared/record-frame/record-frame.css` `.fw-rcf-d*`, the band every D12 record draws; never a copy): ‹ back · the picture (32) · the
  * title · the kind or role in plain words (hidden on a phone, as every design band) · the flags (outlined band chips,
  * `_shared/record-frame/band-chip`) or the page's line · the record's own buttons at the end, no ⋯. A phone wraps it as the design does:
