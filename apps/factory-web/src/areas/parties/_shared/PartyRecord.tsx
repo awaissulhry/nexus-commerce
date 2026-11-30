@@ -404,8 +404,6 @@ export function usePartyRecord(side: Side, partyId: string, slots: PartySlots = 
       deals,
     } satisfies PartyRecordModel,
     thread,
-    /** @deprecated owr-b-25: nothing prints the thread (owr-b-21); S2's sales CustomerRecord still reads it until owr-s2-25, then it goes. */
-    printThread: null,
     fields /* B-TH-280 */,
     terms: party && terms ? terms(party, () => void load()) : null,
     items: party && items ? items(party, () => void load()) : null,
