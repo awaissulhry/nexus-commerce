@@ -51,7 +51,7 @@ import { OfficeChatPanel, OfficeChatPanelHost } from '../chat/OfficeChatPanel'
  *  - the main sidebar: the DS `AppRail`, one row per area the person may open (areas/<area>/nav.ts);
  *  - the area's sub-sidebar, as Commerce's Settings and product studio have it: the DS `WorkspaceSubheader` (NOT
  *    `pinned`) — a band on top of the page with the toggle BUTTON at its start and the page's place beside it (a dense
- *    `DetailHeader`: the page as its title, the area › group as its meta — the crumbs). The button opens the area's
+ *    `DetailHeader`: the page as its title; owr-b-12: no area word as its meta, as the design's head). The button opens the area's
  *    pages as an overlay from the left, under the top bar and beside the rail; there is no permanent column. Enter
  *    opens it, Esc closes it and the focus goes back to the button; choosing a page closes it. The same on a phone.
  *    owb-of-lm23 — the Owner, 2026-11-28 22:14 (as on 2026-10-28): "it isn't supposed to be a vertical bar along the left side of
@@ -190,11 +190,11 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const places = useMemo(() => (model.places ? translateNav(model.places, named) : nav), [model.places, nav, named])
   const place = findAreaNavPlace(places, model.path)
   const area = place?.area
-  // The page's place (the crumbs): its name as the band's title, the area (› group) as its meta. A record under a page
-  // keeps the page's name; the record page draws its own header below.
+  // The page's place (the crumbs): its name as the band's title. A record under a page keeps the page's name; the record page draws
+  // its own header below. owr-b-12 (12.5 B-1; prototype ui.js:167 bandHTML: a list head is its `<h1>` title alone — "Today", "Orders"):
+  // the area word beside the title ("Today  Today", "Orders  Sales") went — no Owner rule or walk asked for it (#851's crumbs meta).
   const crumbs = officeCrumbs(places, model.path)
   const here = crumbs.length > 1 ? crumbs[crumbs.length - 1].name : (area?.label ?? '')
-  const above = crumbs.slice(0, -1).map((crumb) => crumb.name).join(' › ')
   const count = (key: string) => model.counts?.[key]
   const pages = useMemo(() => palettePages(model.nav).map((page) => ({ ...page, href: `${prefix}${page.href}` })), [model.nav, prefix])
   const frame = model.frame ?? 'office'
@@ -297,6 +297,10 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   if (frame === 'window') {
     return (
       <div className="fw-office fw-window">
+        {/* owr-b-12 (12.5 B-1): the skip link in the reader's language (the root layout's, in the request's, is hidden while the office shows). */}
+        <a href="#main-content" className="fw-skip">
+          {t('a11y.skipToContent')}
+        </a>
         <header ref={topBar} className="fw-topbar fw-window-bar" role="banner">
           <Link href={toHref(area?.href ?? '/home')} className="fw-window-back" aria-label={t('window.back')} onClick={(event) => follow(event, toHref(area?.href ?? '/home'))}>
             <ArrowLeft size={15} aria-hidden />
@@ -357,6 +361,11 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   return (
     <OfficeChatPanelHost prefix={prefix}>
     <div className="fw-office">
+      {/* owr-b-12 (12.5 B-1; as the portal's owb-po-lm6): the skip link in the READER's language — the root layout's is drawn by the server in
+          the request's language ("Vai al contenuto" on an English page); it is hidden while the office is shown (office-shell.css). */}
+      <a href="#main-content" className="fw-skip">
+        {t('a11y.skipToContent')}
+      </a>
       <header ref={topBar} className="fw-topbar" role="banner">
         <Link href={toHref('/home')} className="fw-topbar-brand" aria-label={t('topbar.home')}>
           <span className="logo" aria-hidden="true">
@@ -466,7 +475,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
                 labels={ds.workspaceSubheader} /* B-W2b-F41 */
                 header={
                   // B-TH-213: a record band claims the row (its DetailHeader is drawn into the slot); else the page's place.
-                  band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} meta={above || undefined} status={liveStatus} /* owr-b-3 W12: a list head = its title; no Live, no Print */ />
+                  band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} status={liveStatus} /* owr-b-3 W12: a list head = its title; no Live, no Print; owr-b-12: no area word */ />
                 }
               />
             </div>

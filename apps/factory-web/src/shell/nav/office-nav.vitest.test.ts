@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { Banknote, Briefcase, Handshake, Receipt } from 'lucide-react' // owr-b-12
 import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { bottomBarLayout } from '@nexus/ui/components/BottomBar/index'
 import { createScopedTranslator, messagesFor } from '../../lib/i18n/messages'
@@ -450,3 +451,15 @@ describe('owr-: the office menu as the design — Design, Today · Sales · Prod
   })
 })
 // ── end owr- ──
+
+// ---- owr-b-12 (12.5 B-3; BASE look B-3): the rail's icons as the design draws them (prototype ui.js:117 Sales 'brief', :120 Finance 'bank';
+// the sprite's briefcase and banknote = lucide Briefcase and Banknote) ----
+describe('owr-b-12 B-3 — the rail icons: Sales a briefcase, Finance a banknote', () => {
+  it('the areas carry the design\'s icons (was a handshake and a receipt)', () => {
+    const areas = officeNavFor(permissionCheck([...templateOf('owner')!.permissions])).areas
+    expect(areas.find((area) => area.id === 'sales')?.icon).toBe(Briefcase)
+    expect(areas.find((area) => area.id === 'finance')?.icon).toBe(Banknote)
+    expect(areas.map((area) => area.icon)).not.toContain(Handshake)
+    expect(areas.map((area) => area.icon)).not.toContain(Receipt)
+  })
+})
