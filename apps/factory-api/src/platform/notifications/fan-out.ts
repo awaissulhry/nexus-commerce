@@ -98,7 +98,9 @@ export function ruleContext(tx: CommandTx, tenantId: string, now: Date, event: E
     async reader(userId) {
       if (readers.has(userId)) return readers.get(userId)!
       const user = await tx.user.findFirst({ where: { id: userId, status: 'ACTIVE' }, select: { id: true } })
-      const reader = user ? { personId: userId, actor: { audience: 'office' as const, tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tx, userId, now), true) }, today: businessDate(now), now } : null
+      // owr-s1-2 (S1 THE CHAT, D2 a; approved by the S1 lead): the actor carries the person (`userId`) for the group wall's membership
+      // only — a group's member without the D2 roles is told of its messages; never a grant decision.
+      const reader = user ? { personId: userId, actor: { audience: 'office' as const, tenantId, userId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tx, userId, now), true) }, today: businessDate(now), now } : null
       readers.set(userId, reader)
       return reader
     },

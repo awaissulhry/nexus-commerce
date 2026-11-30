@@ -13,6 +13,8 @@ import { ApiError } from '../../core/errors'
 import { GatewayCallFailed, GatewayRefusal } from '../gateway/gateway'
 import { systemContext } from '../outbox/system'
 import { resolveRecord } from '../threads/records' // B-TH-003 (B-TH-029's record read: ./record-scope.ts)
+import { mayOnThread } from '../threads/records' // owr-s1-2: the group wall on a group's files for a portal reader too
+import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall' // owr-s1-2
 import { writeQuietLine } from '../threads/quiet-lines' // owb- (F1): a file shared with the customer speaks one quiet line
 import type { FileView } from './contract'
 import type { PresignedRequest, StoredObject } from './port'
@@ -251,6 +253,8 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   }
   // B-TH-029: and its record's own scope (the same 404: a file of a record out of reach is as unknown as a wrong id).
   if (office && !throughModule && !(await officeReachesRecord(caller, row))) throw new NotFoundError('File not found.')
+  // owr-s1-2 (D2 a): a chat group's file outside the office only for the group's people and the customer's buyer (the same 404).
+  if (!office && !(await outsideReachesGroupFile(caller, row))) throw new NotFoundError('File not found.')
   // B-TH-083: a measurement sheet opens only with sales.measurements.view (the same 404 for everyone else in the office).
   if (isMeasurementSheet(row) && !(await opensMeasurementSheets(caller, row))) throw new NotFoundError('File not found.')
   // fix-wall-1: by id (the file, its download, preview and versions) the same 404 as a wrong id for a walled file outside the office.
@@ -286,6 +290,20 @@ async function officeReachesRecord(caller: CommandCaller, record: { readonly rec
   return reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)
 }
 // ---- end B-TH-029
+
+// ---- owr-s1-2 (S1 THE CHAT, D2 a; the risk owr-s1-1 named, approved by the S1 lead): the GROUP WALL on a chat group's files for a
+// reader outside the office. The partner role reads every file shared with its party, so a portal person of the customer who is not
+// one of the group's people (and not its buyer: portal.chatGroups.manage) would list or open a group's file. Now: the threads' own
+// mayOnThread over the group's resolver scope (its open members, read in the reader's scope) with files.read — the same rule as the
+// group's thread; a link or the floor never opens a group. The office keeps officeReachesRecord (the same wall, through the record
+// scope); the system acting for the tenant (a portal upload's own steps) runs its own checks.
+async function outsideReachesGroupFile(caller: CommandCaller, record: { readonly recordType: string; readonly recordId: string }): Promise<boolean> {
+  const context = contextOf(caller)
+  if (context.audience === 'office' || context.audience === 'system' || record.recordType !== CHAT_GROUP_RECORD) return true
+  const scope = await caller.withClient((client) => resolveRecord(client, CHAT_GROUP_RECORD, record.recordId))
+  return scope !== null && mayOnThread(actorOf(context), FILES_READ, CHAT_GROUP_RECORD, scope)
+}
+// ---- end owr-s1-2
 
 // ---- B-TH-083 (threads plan TH-7, N11; walls W25 / W26, tests T25 / T26): measurement sheets are body data ----------------------
 /**
@@ -914,6 +932,8 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   if (readsThroughModule(record.recordType)) return []
   // B-TH-029: an office list asks the record's own scope first (a record out of reach lists nothing).
   if (!(await officeReachesRecord(caller, record))) return []
+  // owr-s1-2 (D2 a): a chat group's files outside the office only for the group's people and the customer's buyer (else nothing).
+  if (!(await outsideReachesGroupFile(caller, record))) return []
   const columns: ScopeColumns = {
     company: { field: 'companyId', nullable: true },
     ...(context.audience === 'floor' ? { site: 'floorSiteId' } : {}),
