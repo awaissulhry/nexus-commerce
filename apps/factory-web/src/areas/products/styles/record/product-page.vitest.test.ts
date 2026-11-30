@@ -453,7 +453,7 @@ describe('owr-s4-20c — the Overview as the design: How it is sized 34 px, Prod
       const sam = renderView(StyleDesign, recordModel('sales', { gateSummary: { status: 'ready', value: summary } }), locale)
       expect(rowsOf(otto), locale).toHaveLength(3)
       expect(rowsOf(sam), locale).toEqual(rowsOf(otto))
-      expect(textOf(card(sam)), locale).not.toMatch(/And 2 more|Altre 2|altre 2/)
+      expect(textOf(card(sam)), locale).not.toMatch(/And 2 more|E ancora 2/)
       // no "Show me" for Sam: its tabs are not his
       expect(card(sam), locale).not.toContain('?tab=bom')
     }
