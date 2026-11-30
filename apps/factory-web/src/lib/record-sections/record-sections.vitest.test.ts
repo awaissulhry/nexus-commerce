@@ -207,3 +207,39 @@ describe('owb-of-lm25: a marked head keeps its whole title and its ⓘ in the to
     expect(css).toContain('  .fw-pt-head-r { flex: 1 1 100%; justify-content: flex-start; margin-left: 0; }')
   })
 })
+
+/**
+ * owr-b-11 step 11.2 (look S3 C-11) — the marked section's answer as the design's `.s2a` (prototype `css/v2.css:882`): no size of its own,
+ * so the page's body size (`base.css:69` `.app{font-size:var(--d-body)}`: the office 13 px, the portal 16 px = the DS density token of
+ * the page), normal weight, the first text colour, line 1.45; a section with no body is `.sec2.quiet` (`js/rec.js:12`): its answer in the
+ * second colour. Only the answer: the head, its count and its ⓘ stay as they were.
+ */
+describe('owr-b-11 11.2: the section answer is the design’s size', () => {
+  const icon = createElement('svg', { 'aria-hidden': true })
+
+  it('the rule: the page’s body size (the DS density token), normal weight, the text colour, line 1.45; quiet = the second colour', () => {
+    const css = read('lib/record-sections/record-sections.css')
+    expect(css).toContain('.fw-pt-answer.is-lead { color: var(--nds-text); font-size: var(--nds-density-font-body); font-weight: var(--nds-font-weight-normal); line-height: 1.45; overflow-wrap: anywhere; }')
+    expect(css).toContain('.fw-pt-answer.is-lead.is-quiet { color: var(--nds-text-2); }')
+    // the token is the design's --d-body per door: 13 px in the office (standard), 16 px in the portal (comfortable)
+    const tokens = readFileSync(join(SRC, '../../../packages/ui/src/styles/tokens.css'), 'utf8')
+    expect(tokens).toMatch(/:root, \[data-density='standard'\] \{[^}]*--nds-density-font-body: var\(--nds-font-size-base\);/)
+    expect(tokens).toMatch(/\[data-density='comfortable'\] \{[^}]*--nds-density-font-body: 16px;/)
+    expect(tokens).toContain('--nds-font-size-base: 13px;')
+  })
+
+  it('a section with a body: the plain answer; with nothing under it: the quiet one', () => {
+    const full = render(createElement(Section, { id: 'stands', title: 'Where it stands', icon, tone: 'emerald', answer: '1 order in work.', children: createElement('div', null, 'BODY') }))
+    expect(full).toContain('<p class="fw-pt-answer is-lead">1 order in work.</p>')
+    const empty = render(createElement(Section, { id: 'orders', title: 'Orders', icon, tone: 'orange', answer: 'No order yet.', children: null }))
+    expect(empty).toContain('<p class="fw-pt-answer is-lead is-quiet">No order yet.</p>')
+  })
+
+  it('only the answer changed: the head’s title, the count chip, the ⓘ corner and the unmarked answer keep their rules', () => {
+    const css = read('lib/record-sections/record-sections.css')
+    expect(css).toContain('.fw-pt-h2 { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }')
+    expect(css).toContain('.fw-pt-answer { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); max-width: 1000px; }')
+    expect(css).toContain('.fw-pt-head-i { position: absolute; top: 15px; right: 0; translate: 0 -50%; display: inline-flex; }')
+    expect(css).toMatch(/\.fw-sec-n \{[^}]*font-size: var\(--nds-font-size-xs\);/)
+  })
+})
