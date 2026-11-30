@@ -9,7 +9,7 @@ import { CUSTOMER_ORDER_STATUSES } from '@nexus/factory-domain/sales/portal-orde
 import { LOCALES, type Locale } from '../i18n/locales'
 import { CATALOGUE, catalogueFor, createTranslator } from '../i18n/messages'
 import { I18nProvider, ReaderProvider } from '../i18n/provider'
-import { LIFE_EMERALD, LIFE_ICON, LIFE_LINE, LIFE_TONE, lifeChipClassOf, lifeChipOf, lifeNotePhrase, lifeOfStatus, NOTE_FORM, type OrderStatusCode } from './model'
+import { LIFE_EMERALD, LIFE_ICON, LIFE_LINE, LIFE_SOLID, LIFE_TONE, lifeChipClassOf, lifeChipOf, lifeNotePhrase, lifeOfStatus, NOTE_FORM, type OrderStatusCode } from './model'
 import { StateChip } from './view/StateChip'
 import { ORDER_LIFE_NS } from './words'
 
@@ -153,7 +153,8 @@ describe('owr-s2-5 step 5 — R6 D2: the design\'s emerald lives (prototype ui.j
     expect(lifeChipClassOf({ line: false, emerald: true })).toBe('fw-sheet-st is-emerald')
     expect(lifeChipClassOf({ line: true, emerald: false })).toBe('fw-sheet-st is-line')
     expect(draw(createElement(StateChip, { life: 'SENT' }))).not.toContain('is-emerald')
-    expect(draw(createElement(StateChip, { life: 'DELIVERED' }))).toContain('fw-sheet-st is-emerald"')
+    // owr-s2-18 (look round 2, pin moved): Delivered is the design's SOLID emerald chip (`chip solid t-emerald`)
+    expect(draw(createElement(StateChip, { life: 'DELIVERED' }))).toContain('fw-sheet-st is-emerald is-solid"')
   })
   it('the emerald is the grid\'s tokens (light + dark), the outlined one keeps the surface and the emerald rule; no raw colour', () => {
     const css = readFileSync(new URL('./order-cells.css', import.meta.url), 'utf8')
@@ -163,5 +164,43 @@ describe('owr-s2-5 step 5 — R6 D2: the design\'s emerald lives (prototype ui.j
     expect(rule('.nds-pill.fw-sheet-st.is-line.is-emerald')).toContain('box-shadow: inset 0 0 0 1px var(--nds-grid-tone-emerald-rule)')
     expect(rule('.nds-pill.fw-sheet-st.is-line.is-emerald')).toContain('background: var(--nds-surface)')
     expect(css.slice(css.indexOf('owr-s2-5 step 5'))).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i)
+  })
+})
+
+describe('owr-s2-18 — look round 2, the state chip: the design\'s chip kinds (prototype ui.js lifeChip0, v2.css:70-75)', () => {
+  it('Delivered is the SOLID chip (the strong emerald fill, white words); every other life is not', () => {
+    expect([...LIFE_SOLID]).toEqual(['DELIVERED'])
+    expect(ORDER_LIFE.filter((each) => lifeChipOf({ life: each }).solid)).toEqual(['DELIVERED'])
+    expect(lifeChipClassOf({ line: false, emerald: true, solid: true })).toBe('fw-sheet-st is-emerald is-solid')
+    expect(lifeChipClassOf({ line: false, emerald: true, solid: false })).toBe('fw-sheet-st is-emerald')
+    const delivered = draw(createElement(StateChip, { life: 'DELIVERED' }))
+    expect(delivered).toContain('class="nds-pill success fw-sheet-st is-emerald is-solid"')
+    expect(delivered).toContain('lucide-check-check')
+    expect(draw(createElement(StateChip, { life: 'SHIPPED' }))).not.toContain('is-solid')
+    const css = readFileSync(new URL('./order-cells.css', import.meta.url), 'utf8')
+    const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)))
+    expect(rule('.nds-pill.fw-sheet-st.is-solid.is-emerald')).toContain('color: var(--nds-white);')
+    expect(rule('.nds-pill.fw-sheet-st.is-solid.is-emerald')).toContain('background: var(--nds-grid-tone-emerald-solid);')
+  })
+
+  it('an outlined life takes ITS tone\'s rule and words, its icon the tone\'s solid step: Draft slate, Sent blue, Withdrawn red, Confirmed emerald', () => {
+    const css = readFileSync(new URL('./order-cells.css', import.meta.url), 'utf8')
+    const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)))
+    for (const [each, tone] of [['DRAFT', 'slate'], ['SENT', 'blue'], ['WITHDRAWN', 'red']] as const) {
+      expect(LIFE_LINE.has(each), each).toBe(true)
+      const box = rule(`.nds-pill.fw-sheet-st.is-line[data-life='${each}']`)
+      expect(box, each).toContain(`color: var(--nds-grid-tone-${tone}-fg);`)
+      expect(box, each).toContain('background: var(--nds-surface);')
+      expect(box, each).toContain(`box-shadow: inset 0 0 0 1px var(--nds-grid-tone-${tone}-rule);`)
+      expect(rule(`.nds-pill.fw-sheet-st.is-line[data-life='${each}'] > svg`), each).toContain(`color: var(--nds-grid-tone-${tone}-solid);`)
+      expect(draw(createElement(StateChip, { life: each })), each).toContain(`data-life="${each}"`)
+    }
+    expect(rule('.nds-pill.fw-sheet-st.is-line.is-emerald > svg')).toContain('color: var(--nds-grid-tone-emerald-solid);')
+    // the shipment and line chips (the `chip` input) carry no data-life: they keep the plain grey rule
+    const plain = draw(createElement(StateChip, { chip: { words: 'Packed', tone: 'info', mark: LIFE_ICON.READY_TO_SHIP, line: true } }))
+    expect(plain).toContain('fw-sheet-st is-line')
+    expect(plain).not.toContain('data-life')
+    expect(rule('.nds-pill.fw-sheet-st.is-line')).toContain('box-shadow: inset 0 0 0 1px var(--nds-border-strong);')
+    expect(css.slice(css.indexOf('owr-s2-18'))).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i)
   })
 })

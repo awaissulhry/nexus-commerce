@@ -172,6 +172,12 @@ export const LIFE_LINE: ReadonlySet<OrderLife> = new Set<OrderLife>(['DRAFT', 'S
 export const LIFE_EMERALD: ReadonlySet<OrderLife> = new Set<OrderLife>(['CONFIRMED', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED'])
 
 /**
+ * owr-s2-18 (look round 2, the state chip; prototype ui.js lifeChip0: delivered `chip solid t-emerald`, v2.css:75 `.chip.solid`) — the
+ * lives the design draws as a SOLID chip: the tone's strong fill with white words and icon (order-cells.css `is-solid`). Delivered only.
+ */
+export const LIFE_SOLID: ReadonlySet<OrderLife> = new Set<OrderLife>(['DELIVERED'])
+
+/**
  * How a note joins the word: `word` — the note names the state better and IS the chip's word ("Cancelled", "Refused", "Confirmed:
  * waits for the print", "Printed": the design's names); `tail` — it follows the word after a dot ("Shipped · 40 of 114", "Sent · A
  * quote", "Sent · Waits for approval").
@@ -203,16 +209,22 @@ export interface LifeChipModel {
   readonly line: boolean
   /** owr-s2-5: drawn in the design's emerald (LIFE_EMERALD). */
   readonly emerald: boolean
+  /** owr-s2-18: drawn as the design's solid chip (LIFE_SOLID). */
+  readonly solid: boolean
 }
 
-/** owr-s2-5: the life chip's classes — `fw-sheet-st`, `is-line` when outlined, `is-emerald` in the design's emerald. */
-export const lifeChipClassOf = (chip: Pick<LifeChipModel, 'line' | 'emerald'>): string => ['fw-sheet-st', chip.line ? 'is-line' : null, chip.emerald ? 'is-emerald' : null].filter(Boolean).join(' ')
+/**
+ * owr-s2-5: the life chip's classes — `fw-sheet-st`, `is-line` when outlined, `is-emerald` in the design's emerald; owr-s2-18: `is-solid`
+ * for the design's solid chip (Delivered).
+ */
+export const lifeChipClassOf = (chip: Pick<LifeChipModel, 'line' | 'emerald'> & { readonly solid?: boolean }): string =>
+  ['fw-sheet-st', chip.line ? 'is-line' : null, chip.emerald ? 'is-emerald' : null, chip.solid ? 'is-solid' : null].filter(Boolean).join(' ')
 
 /** The chip of a life and its note (the domain's `orderLifeOf` answer, or the life a server's read sends). */
 export function lifeChipOf(answer: { readonly life: OrderLife; readonly note?: LifeNote | null }): LifeChipModel {
   const { life } = answer
   const note = answer.note ?? null
-  const base = { life, tone: LIFE_TONE[life], mark: LIFE_ICON[life], line: LIFE_LINE.has(life), emerald: LIFE_EMERALD.has(life) }
+  const base = { life, tone: LIFE_TONE[life], mark: LIFE_ICON[life], line: LIFE_LINE.has(life), emerald: LIFE_EMERALD.has(life), solid: LIFE_SOLID.has(life) }
   if (!note) return { ...base, word: { key: `life.${life}` } }
   if (NOTE_FORM[note.kind] === 'word') return { ...base, word: { key: `note.${note.kind}` } }
   const tail: Phrase = note.kind === 'PARTLY_SHIPPED' ? { key: 'tail.PARTLY_SHIPPED', params: { shipped: note.shipped, total: note.total } } : { key: `note.${note.kind}` }

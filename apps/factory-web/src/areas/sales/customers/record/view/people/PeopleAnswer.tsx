@@ -7,13 +7,15 @@ import { Banner } from '@nexus/ui/components'
 import { FilterChip, Skeleton } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../../../lib/i18n/provider'
 import type { PeopleAnswer as Answer, PeopleChip } from '../../people/answer'
-import { PEOPLE_ANSWER_ID, said } from '../../people/model'
+import { PEOPLE_FACTS_ID, said } from '../../people/model'
 import { sentenceOf, usePeopleSay } from './say'
 
 /**
  * F-CA-109 (customer page › PEOPLE & ADDRESSES tab, lane ca-; 10-design §4; 18-lead-settles Z5) — the tab's answer line: ONE sentence (a
  * DS Banner, a warning when something waits on us) and the chips of what waits on us (DS FilterChips; pressed = its filter is on). A chip
  * is a door to EXACTLY its rows: its section shows only those, with "Show all" to leave. Draws its model; reads nothing.
+ * owr-s2-18 (look round 2, S2-23 / C-O12): no longer the tab's top line — the design's sentence is (PeopleLine); these facts and chips are
+ * the first thing in the People section's "More" (PEOPLE_FACTS_ID), a door still to exactly its rows.
  */
 
 const ICON: Readonly<Record<PeopleChip, ReactElement>> = {
@@ -33,12 +35,12 @@ export function PeopleAnswer({ answer, filter, reading, onChip }: { answer: Answ
   const locale = useLocale()
   if (reading || !answer)
     return (
-      <div id={PEOPLE_ANSWER_ID} className="fw-ca-ans">
+      <div id={PEOPLE_FACTS_ID} className="fw-ca-ans">
         <Banner tone="info" title={<Skeleton height={16} width="60%" />} />
       </div>
     )
   return (
-    <div id={PEOPLE_ANSWER_ID} className="fw-ca-ans">
+    <div id={PEOPLE_FACTS_ID} className="fw-ca-ans">
       {/* owb-of-lm8 (LOOK MATCH; prototype rec.js answerLine): the tab's ONE tinted answer line (blue, or yellow while something waits on
           us), its chips at its end. */}
       <AnswerLine
