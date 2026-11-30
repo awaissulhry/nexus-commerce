@@ -17,6 +17,10 @@ the web app, which this change does not edit.
   the dark block), white words on it at AA or more — and a new tone `indigo` with all four steps (`-bg`, `-fg`, `-rule`,
   `-solid`) on the ten's recipe, AAA like them. `EXTRA_TONES`, `TONE_SOLIDS`, `TONE_NAMES`, `ToneName`. The ten column-group
   tones and `GROUP_TONES` (the product sheet's ten) are untouched; nothing existing changes value.
+- **Department tones `indigo` · `brown` · `lime`** beside the ten (`NEW_DEPARTMENT_TONES`; the design's departments 7 · 8 · 9 —
+  design, molding, assembly): `brown` and `lime` join `EXTRA_TONES` with all four steps (`--nds-grid-tone-brown-*`,
+  `--nds-grid-tone-lime-*`; brown's dark ground at 55 %, as the design draws it), AAA like the ten. The factory's department
+  list and its database rule take the names; nothing in Commerce reads them.
 
 ## MetricStrip: a compact size and a tile's tip in words — `size?: 'sm'`, `Metric.title?` (cq-band) — 2026-11-23
 

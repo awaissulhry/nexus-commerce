@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { cssVars, cssVarsDark } from './css-vars'
 import { GROUP_TONES, groupToneVars, groupToneVarsDark } from './groupTones'
-import { EXTRA_TONES, TONE_NAMES, TONE_SOLIDS, toneStepVars, toneStepVarsDark } from './toneSteps'
+import { EXTRA_TONES, NEW_DEPARTMENT_TONES, TONE_NAMES, TONE_SOLIDS, toneStepVars, toneStepVarsDark } from './toneSteps'
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
 const lin = (c: number) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }
@@ -21,8 +21,17 @@ describe('the design\'s tone additions (owr-b-7, D8)', () => {
     expect(TONE_NAMES).toEqual([...Object.keys(GROUP_TONES), ...Object.keys(EXTRA_TONES)])
     expect(TONE_SOLIDS).toMatchObject({
       slate: '#475569', blue: '#1d4ed8', orange: '#c2410c', pink: '#be185d', cyan: '#0e7490', purple: '#7e22ce',
-      yellow: '#a16207', emerald: '#047857', red: '#b91c1c', violet: '#6d28d9', indigo: '#4338ca',
+      yellow: '#a16207', emerald: '#047857', red: '#b91c1c', violet: '#6d28d9', indigo: '#4338ca', brown: '#92400e', lime: '#4d7c0f',
     })
+  })
+
+  // 7.4: the design's departments 7 · 8 · 9 (design, molding, assembly; prototype prod.js DEPTS) wear indigo · brown · lime.
+  it('adds the department tones indigo · brown · lime beside the ten, names exactly so (prototype .t-brown, .t-lime)', () => {
+    expect([...NEW_DEPARTMENT_TONES]).toEqual(['indigo', 'brown', 'lime'])
+    expect(TONE_NAMES).toHaveLength(13)
+    for (const tone of NEW_DEPARTMENT_TONES) expect(Object.keys(GROUP_TONES), tone).not.toContain(tone)
+    expect(EXTRA_TONES.brown).toEqual({ bg: '#f5e6d8', fg: '#5b3413', rule: '#d6a877', darkBg: 'color-mix(in srgb, #5b3413 55%, transparent)', darkFg: '#f3d9bf', darkRule: '#92400e' })
+    expect(EXTRA_TONES.lime).toEqual({ bg: '#ecfccb', fg: '#365314', rule: '#bef264', darkBg: 'color-mix(in srgb, #365314 50%, transparent)', darkFg: '#d9f99d', darkRule: '#4d7c0f' })
   })
 
   it('adds indigo on the ten\'s recipe (prototype .t-indigo, light and dark)', () => {
