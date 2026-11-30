@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { Check, Plus, Search, Split, Users, X } from 'lucide-react'
+import { ArrowRightLeft, Check, Plus, Search, UserCheck, Users, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Input, NumberStepper, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
@@ -10,6 +10,7 @@ import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { GIVE_WHY_MAX, giveHeldOf, mayTakeAllOut, modeNoteOf, ORDER_TEAMS_NS, splitHeldOf, sumLineOf, takeAllOutHeldOf, type Candidate, type GiveDraft, type RowFacts } from '../model'
 import { TeamFactsLine } from './TeamFactsLine'
+import '../../../people/structure/structure.css'
 import '../teams.css'
 
 /**
@@ -21,6 +22,10 @@ import '../teams.css'
  * owr-s3-15 (D6, D12; prototype teams.js:85-100 teamModal): Save wears the design's check; the row of the team in charge is tinted with
  * one team too; the Why field is 40 high; and, for an order that has a team, the design's last line "This order with no team at all:
  * every worker sees its baskets." with "Take every team out" (the same PUT with no row).
+ * owr-s3-17 (teams.js:90, :92 `class="btn sm" … aria-pressed`; v2.css:802; q-office.css:61): "They work together" / "They split the
+ * baskets" and "In charge" / "Put in charge" wear the unit window's pill — the SAME class `fw-fs-pill` (people/structure/structure.css),
+ * so the same ONE pressed rule: the primary's soft ground, line and words, 30 high, 40 on a phone. Their icons are the design's (users ·
+ * swap · the person with a check). "Share them evenly" is 40 high on a phone too (`fw-fs-sbtn`, the same phone rule).
  */
 
 export interface GiveWindowModel {
@@ -113,12 +118,12 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
         <span className="fw-tm-give-count">{draft.rows.length > 0 ? t('give.count', { count: draft.rows.length }) : t('give.countNone')}</span>
         {many ? (
           <span className="fw-tm-modes" role="group" aria-label={t('give.mode.label')}>
-            <Button size="sm" active={!split} aria-pressed={!split} onClick={() => actions.onMode('TOGETHER')} heldReason={draft.printed && split ? t('give.held.sharedAtPrint') : null}>
+            <Button size="sm" className="fw-fs-pill" aria-pressed={!split} onClick={() => actions.onMode('TOGETHER')} heldReason={draft.printed && split ? t('give.held.sharedAtPrint') : null}>
               <Users size={14} aria-hidden />
               {t('give.mode.TOGETHER')}
             </Button>
-            <Button size="sm" active={split} aria-pressed={split} onClick={() => actions.onMode('SPLIT')} heldReason={split ? null : splitHeld ? t(splitHeld.key, splitHeld.params) : null}>
-              <Split size={14} aria-hidden />
+            <Button size="sm" className="fw-fs-pill" aria-pressed={split} onClick={() => actions.onMode('SPLIT')} heldReason={split ? null : splitHeld ? t(splitHeld.key, splitHeld.params) : null}>
+              <ArrowRightLeft size={14} aria-hidden />
               {t('give.mode.SPLIT')}
             </Button>
           </span>
@@ -162,7 +167,8 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
                     <Tag tone="info">{t('give.together')}</Tag>
                   ) : null}
                   {many ? (
-                    <Button size="sm" active={boss} aria-pressed={boss} title={t('give.inChargeHint')} onClick={() => actions.onInCharge(row.teamId)}>
+                    <Button size="sm" className="fw-fs-pill" aria-pressed={boss} title={t('give.inChargeHint')} onClick={() => actions.onInCharge(row.teamId)}>
+                      <UserCheck size={14} aria-hidden />
                       {boss ? t('give.inCharge') : t('give.putInCharge')}
                     </Button>
                   ) : null}
@@ -185,7 +191,7 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
       {sum ? (
         <div className={`fw-tm-sum is-${sum.state}`} role="status">
           <span className="fw-tm-grow">{t(sum.words.key, sum.words.params)}</span>
-          <Button size="sm" onClick={actions.onEven}>
+          <Button size="sm" className="fw-fs-sbtn" onClick={actions.onEven}>
             {t('give.even')}
           </Button>
         </div>
