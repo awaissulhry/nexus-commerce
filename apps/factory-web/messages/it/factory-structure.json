@@ -115,8 +115,7 @@
     "name": "Il suo nome",
     "nameTeamHint": "Per esempio: Squadra Noor",
     "nameUnitHint": "Per esempio: Reparto C",
-    "kind": "Che tipo di unità",
-    "kindHint": "Va bene una parola tua.",
+    "kind": "Che tipo di unità (va bene una parola tua)",
     "about": "Descrizione (facoltativa)",
     "aboutHint": "Cosa fa questa unità",
     "howItWorks": "Come lavora",
@@ -134,6 +133,7 @@
     "takesNew": "Prende nuovi ordini",
     "takesNoNew": "Ora non prende nuovi ordini",
     "ownFacts": "I tuoi dati",
+    "ownFactsLine": "Tutto ciò che vuoi tenere su questo profilo: una stanza, una macchina, un telefono, una nota.",
     "ownFactsNote": "I tuoi dati si leggono qui. I loro campi si creano in Sistema › Campi e liste (Squadra o unità).",
     "held": {
       "name": "Scrivi prima un nome.",

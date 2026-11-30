@@ -562,6 +562,7 @@
     "expected": "Attesa il {day}",
     "arrived": "Arrivata il {day}",
     "delivered": "Consegnata il {day}",
+    "markDelivered": "Segna come consegnata",
     "onHold": "Ferma",
     "open": "Apri la spedizione {number}",
     "pack": "Imballala…",

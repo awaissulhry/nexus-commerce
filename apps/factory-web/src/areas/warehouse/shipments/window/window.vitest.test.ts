@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { CATALOGUE } from '../../../../lib/i18n/messages'
 import type { ReadyOrder, Shipment } from '../api'
 import type { Transport } from '../booking/api'
 import type { Holds } from '../holds/api'
@@ -192,5 +193,24 @@ describe('owr-s3-10: the shipment window as the design draws it', () => {
     expect(css).toMatch(/\.fw-sw-pcl \{[^}]*border-radius: var\(--nds-radius-2xl\);[^}]*background: var\(--nds-surface\);/)
     expect(css).toMatch(/\.fw-sw \.nds-field\.fw-sw-inp \{\s*height: 40px;/)
     expect(view.match(/fieldClassName="fw-sw-inp"/g)).toHaveLength(2)
+  })
+})
+
+// ---- owr-s3-10b (the lead's decision 2026-11-30: follow the design, ship.js:109 shDelivered + app.js:192 toast "Saved.") ----
+describe('owr-s3-10b: Mark delivered is ONE press', () => {
+  const container = readFileSync(new URL('./ShipmentWindow.tsx', import.meta.url), 'utf8')
+
+  it('the Warehouse\'s own status event, DELIVERED now by the person pressing; the design\'s toast; no window', () => {
+    expect(container).toContain("await typeStatus(api, reads.shipment.id, { version: reads.shipment.version, status: 'DELIVERED' }, newIdempotencyKey())")
+    expect(container).toContain("toast(t('done.delivered'), 'success')")
+    expect(container).toContain("useState<'wait' | 'running' | 'shown'>(shipAtOnce || deliverAtOnce ? 'wait' : 'shown')")
+    expect(container).toContain("else if (act.kind === 'delivered' && onMarkDelivered) void deliver().then(delivered)")
+    for (const [locale, words] of [['en', 'Saved.'], ['it', 'Salvato.']] as const) expect(CATALOGUE[locale]['shipment-window']?.['done.delivered'], locale).toBe(words)
+  })
+
+  it('over a carrier\'s labels the server asks why (B-OS-015, body/reason): then the order tab\'s window asks it; any other refusal shows the window', () => {
+    expect(container).toContain("isApiError(error) && error.issues.some((issue) => issue.path === 'body/reason')")
+    expect(container).toContain("if (reasonAsked(error) && onMarkDelivered) return 'reason'")
+    expect(container).toContain("if (outcome === 'reason') onMarkDelivered?.()")
   })
 })
