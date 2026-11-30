@@ -1,8 +1,6 @@
 import type { Candidates, SupplierInvoice } from '../api'
 import type { PayablesCan, Phrase, RecordTab } from '../model'
 
-export type LiveState = 'connecting' | 'live' | 'offline'
-
 export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'not_found' } | { status: 'forbidden' } | { status: 'error'; problem: string }
 
 /** A typed invoice's line as typed in its dialog. */
@@ -41,7 +39,6 @@ export interface SupplierInvoiceModel {
   /** The line whose mapping is being saved (autosave per cell), and a refused one with its words. */
   readonly savingLine: string | null
   readonly lineProblem: { readonly lineId: string; readonly phrases: readonly Phrase[] } | null
-  readonly live: LiveState
   /** B-TH-268: who reads (the docked thread's width is remembered per person and record type); design cases: none. */
   readonly personId?: string | null
   /** Changed by someone else while a dialog with typed words was open. */
