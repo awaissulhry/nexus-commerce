@@ -319,6 +319,33 @@
   width: 26px;
   height: 26px;
 }
+/* owr-s4-23 (look S4 round 5 part 2, K22; P1 / P8): the P row's identity cell at the design's sizes, so the order's name starts where the
+   design's does (118 px into the cell: chevron 22 · P 20 · picture 42, 8 px apart) and the office's department bar keeps the design's
+   room (12 x 6 at 1440; the portal's 24 x 6 stays). Prototype css/v2.css:458 `.idc{gap:8px}`, :460 `.rb{width:20px;height:20px}`, the
+   order's page picture js/sheet.js:127 `orderPage(o, 30)` → :458 `.idc .pic{--s:30px}` + :765 `.pic.page{width:calc(var(--s) * 1.414)}`
+   = 42 x 30 (the picture part's `log` size keeps its 30 px height, its corner and its "+n"). The C and totals rows keep their sizes. */
+.fw-prs-id.fw-prs-id-order {
+  gap: var(--nds-space-8);
+}
+.fw-prs-id.fw-prs-id-order > .fw-prs-badge {
+  width: 20px;
+  height: 20px;
+}
+.fw-prs-id.fw-prs-id-order > .fw-rpic.fw-rpic-log {
+  width: 42px;
+}
+/* owr-s4-23 (prototype js/sheet.js:127 `ibtn('modal', 'bindraft|' + o.id, 'trash', 'Delete this draft (it was never sent)', 'ghost')`,
+   css/v2.css:458 `.idc .ibtn{width:26px;height:26px}`, :1353 `flex:none`): the draft's bin, the design's ghost icon button = the DS
+   `quiet` `sm` icon button (28 px) at 26 px, as the "+"; it never gives way */
+.fw-prs-id > .nds-btn.sm.icon.fw-prs-bin {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+/* owr-s4-23: the "Delete this draft?" window's one sentence (prototype js/ui.js:280 askModal `<p class="muted" style="margin:0">`) */
+.fw-prs-del-text {
+  margin: 0;
+}
 .fw-prs-id-line {
   padding-left: var(--nds-space-22, 22px);
 }

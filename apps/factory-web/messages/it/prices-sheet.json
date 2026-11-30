@@ -214,6 +214,18 @@
     "take": "Prendete il prezzo della fabbrica ({price})",
     "close": "Chiudi"
   },
+  "del": {
+    "bin": {
+      "office": "Elimina questa bozza (non è mai stata inviata)",
+      "portal": "Eliminate questa bozza (non è mai stata inviata)"
+    },
+    "title": "Eliminare questa bozza?",
+    "body": "La bozza non è mai stata inviata. La fabbrica non ne ha traccia. Non si può recuperare.",
+    "go": {
+      "office": "Elimina la bozza",
+      "portal": "Eliminate la bozza"
+    }
+  },
   "customise": {
     "title": "Personalizza",
     "sub": "Le colonne da vedere."
@@ -289,7 +301,8 @@
     "takeOne": "Ora i due prezzi sono uguali.",
     "takeMany_one": "{count} riga ha preso il prezzo della fabbrica.",
     "takeMany_other": "{count} righe hanno preso il prezzo della fabbrica.",
-    "takeNone": "Ogni riga selezionata è già uguale."
+    "takeNone": "Ogni riga selezionata è già uguale.",
+    "draftDeleted": "La bozza è eliminata. Non è mai stata inviata."
   },
   "refused": {
     "price": "Serve un numero, o una somma come =480+20.",
@@ -302,6 +315,10 @@
     "stale": "Qualcuno ha appena cambiato questi prezzi. Vengono letti di nuovo.",
     "gone": "Questa riga non c'è più. I prezzi vengono letti di nuovo.",
     "offline": "Nessuna connessione. Si può riprovare tra poco.",
-    "failed": "Non è riuscito. Si può riprovare."
+    "failed": "Non è riuscito. Si può riprovare.",
+    "draftHeld": {
+      "office": "Qui elimini solo una bozza iniziata in ufficio; il cliente elimina le proprie.",
+      "portal": "La elimina solo il collega che ha iniziato questa bozza o chi può inviare ordini."
+    }
   }
 }

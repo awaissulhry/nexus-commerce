@@ -386,6 +386,8 @@ export type PricesAct =
   | { readonly kind: 'ours'; readonly order: PriceOrder; readonly line: PriceLine; readonly price: string }
   | { readonly kind: 'back'; readonly order: PriceOrder; readonly line: PriceLine }
   | { readonly kind: 'take'; readonly lines: ReadonlyArray<{ readonly order: PriceOrder; readonly line: PriceLine }>; readonly scope: 'one' | 'bulk' }
+  /** owr-s4-23: delete a DRAFT (the bin, after its window asked): the door's existing delete of a draft, at the draft's own version. */
+  | { readonly kind: 'deleteDraft'; readonly order: PriceOrder }
 
 export type RefusalWhy = 'price' | 'negative' | 'big' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
 
@@ -426,6 +428,8 @@ export function refusalToastOf(why: RefusalWhy, door: PricesDoor): Toast {
 
 /** The toast of an act (prototype app.js): a typed price says nothing (the toolbar's autosave says "Saved"); the rest word for word. */
 export function toastOf(act: PricesAct, answer: PricesAnswer, door: PricesDoor): Toast | null {
+  // owr-s4-23 (prototype app.js:217 binDraft: "The draft is deleted. It was never sent."): a held delete says why (`draftRefusalOf`)
+  if (act.kind === 'deleteDraft') return answer.ok ? { key: 'toast.draftDeleted', tone: 'success' } : draftRefusalOf(answer.why, door)
   if (!answer.ok) return refusalToastOf(answer.why, door)
   if (act.kind === 'back') return { key: 'toast.back', tone: 'success' }
   if (act.kind === 'take') {
@@ -441,6 +445,7 @@ export const TOAST_KEYS: readonly string[] = Object.freeze([
   'toast.takeOne',
   'toast.takeMany',
   'toast.takeNone',
+  'toast.draftDeleted', // owr-s4-23
   'refused.price',
   'refused.negative',
   'refused.big',
@@ -450,6 +455,8 @@ export const TOAST_KEYS: readonly string[] = Object.freeze([
   'refused.gone',
   'refused.offline',
   'refused.failed',
+  'refused.draftHeld.office', // owr-s4-23: the existing held words of each door's delete
+  'refused.draftHeld.portal',
 ])
 
 // ---- the keys (ONE ⓘ in the foot) and the phone ---------------------------------------------------------------------------------
@@ -490,6 +497,12 @@ export interface ActMay {
   readonly confirm: boolean
   readonly withdraw: boolean
   readonly askCancel: boolean
+  /**
+   * owr-s4-23: the draft row's bin (`mayDeleteDraft`) — the right today's delete of a draft checks at its door: the portal's drafts bar
+   * `portal.orderDrafts.edit`, never in a preview (S2's OrdersPage `mayDraft`); the office's orders.manage (S2's office sheet
+   * `may.deleteDraft`, officeDiscard's ORDERS_MANAGE). Absent: no bin.
+   */
+  readonly deleteDraft?: boolean
 }
 
 export const NO_ACTS: ActMay = Object.freeze({ send: false, confirm: false, withdraw: false, askCancel: false })
@@ -561,6 +574,35 @@ export const ADD_PIECE_TERMS = 'tab=lines&add=1'
 
 /** Where the "+" goes: the order's own page (the sheet's `hrefOf`) with S2's door terms — `/w/<company>/sales/orders/<id>?tab=lines&add=1`. */
 export const addPieceHrefOf = (orderHref: string): string => `${orderHref}${orderHref.includes('?') ? '&' : '?'}${ADD_PIECE_TERMS}`
+
+// ---- owr-s4-23 (look S4 round 5 part 2, "K17's draft bin"): the draft row's bin --------------------------------------------------
+
+/**
+ * The design's bin on a DRAFT row (prototype js/sheet.js:127 `o.life === 'draft' && (door === 'portal' || maySell()) ? ibtn('modal',
+ * 'bindraft|' + id, 'trash', 'Delete this draft (it was never sent)', 'ghost')`): after the "+" place, on a draft only, for a person who
+ * may delete it at that door (`ActMay.deleteDraft`). It asks first (DeleteDraftWindow, the design's `bindraft` window) and then deletes
+ * through the door's EXISTING delete — the portal's `DELETE /portal/order-requests/:id` (S2's drafts bar, neworder `discardDraft`), the
+ * office's `DELETE /sales/order-requests/:id` (S2's office sheet, office-sheet `discardDraft` = officeDiscard). No new command, no new
+ * right. The office: only a draft never sent (its number empty — S2's office sheet `deleteDraft` asks `number === null`); a draft taken
+ * back keeps its number and is withdrawn, never deleted (the server's G1). The portal reads no number on a draft (the RQ- wall): every
+ * DRAFT row, as S2's drafts bar. The phone cards none (oplus.js:59).
+ */
+export function mayDeleteDraft(order: Pick<PriceOrder, 'kind' | 'number'>, door: PricesDoor, may: Pick<ActMay, 'deleteDraft'>): boolean {
+  if (order.kind !== 'DRAFT' || may.deleteDraft !== true) return false
+  return door === 'portal' || order.number.trim() === ''
+}
+
+/**
+ * A refused delete in words (prototype app.js:217 `binDraft`: a toast either way). A held one (403) says WHY in the existing words of
+ * that door's delete — the office: the domain's `OFFICE_DRAFT_WORDS.DISCARD_HELD` ("Only a draft started in the office is discarded here;
+ * the customer discards its own."); the portal: the draft page's `draftPage.discardHeld` (portal-ordering) — never the price page's
+ * "Prices are not part of your access." A 400 / 422 is no typed price here: "It did not work." The rest as every act of the sheet.
+ */
+export function draftRefusalOf(why: RefusalWhy, door: PricesDoor): Toast {
+  if (why === 'forbidden') return { key: `refused.draftHeld.${door}`, tone: 'danger' }
+  if (why === 'price' || why === 'negative' || why === 'big') return { key: 'refused.failed', tone: 'danger' }
+  return refusalToastOf(why, door)
+}
 
 // ---- Export (the shown rows as a spreadsheet file) ------------------------------------------------------------------------------
 
