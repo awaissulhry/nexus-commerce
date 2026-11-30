@@ -143,6 +143,20 @@ export interface PortalBand {
   chat?: { readonly type: string; readonly id: string; readonly label: string | null } | null
   /** owb-po5.1: People — the order's people; absent or null: no button (no read of them yet: never a door to nowhere). */
   people?: { readonly count: number; readonly onOpen: () => void } | null
+  /**
+   * owr-s3-8b (S3-W1's ask, shared-asks 02:53; S1's YES 03:04 — additive): a page's own face in the band, the brand customer page's
+   * (design rec.js ccBand: picture · name · kind · city · flags · talk links). `badge` stands before the title when the band has no
+   * `picture`; `meta` comes first in the meta row, before the refs and the status; `lead` comes first among the right side's parts.
+   * Data only; absent: none (every other page draws as before).
+   */
+  face?: PortalBandFace | null
+}
+
+/** owr-s3-8b: the parts of a page's own face in the band (each a node the page draws; the shell only places it). */
+export interface PortalBandFace {
+  readonly badge?: ReactNode
+  readonly meta?: ReactNode
+  readonly lead?: ReactNode
 }
 
 /** owb-po5.1: the band's picture button: whose picture (its record id, read by `customerOrder`), its name, and what a press does. */
