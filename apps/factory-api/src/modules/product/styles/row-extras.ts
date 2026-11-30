@@ -5,6 +5,7 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { exactCell, prepareSheet, shownCost } from '@nexus/factory-domain/costing/sheet'
+import { roughAmount, roughInUse } from '@nexus/factory-domain/costing/keep/standard'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { checkedCells, coverageCell, coverageCounts, type CoverageCell } from '@nexus/factory-domain/product/compliance/rules'
 import { STYLE_COMPLIANCE_VIEW } from '@nexus/factory-domain/product/compliance/permissions'
@@ -26,6 +27,8 @@ import { OPEN_ORDER, orderReach } from './order-reach' // owb-pd1 1.2: the open 
 import { mainPictureThumbnails } from '../images/main-picture'
 // owr-s4-1 (step 1.2): the agreed price range of the one price function.
 import { agreedRangeOf } from '../../pricing/agreed-cells'
+// owr-s4-5 step 2: the rough standard of a product's kind (its type, then its parents).
+import { roughChainOf } from '../../costing/price-against-cost/store'
 
 /**
  * What a style list row shows beside the style (B-W2b-25; design products.styles `styles.grid` columns Thumbnail,
@@ -64,6 +67,8 @@ import { agreedRangeOf } from '../../pricing/agreed-cells'
  *                type profile, else its product type — that the person may see by brand (KIND, the design's "rough standard of
  *                its kind"). Marked margin (the grain filter drops both, as the price lists' margin); computed only for a caller
  *                with the margin grain, null without costing.view over the style's company, an agreed price or a cost.
+ *                owr-s4-5 step 2: KEPT → ROUGH → KIND — none kept, the rough standard of its kind (its type's own
+ *                roughStandardCost, else its parent's; a company in EUR, as the prices and kept costs) comes before the median.
  */
 
 type Reader = FactoryClient | CommandTx
@@ -343,6 +348,30 @@ interface Margin {
   readonly from: MarginSource | null
 }
 
+/**
+ * owr-s4-5 step 2: the rough standard of each row's kind, by style id — its type profile's own roughStandardCost, else its parent's
+ * (costing/price-against-cost/store roughChainOf); in EUR only (minor units of a company in EUR; the prices and kept costs are EUR).
+ */
+async function roughCosts(client: Reader, rows: readonly { readonly row: { readonly id: string }; readonly costCompanyId: string; readonly profileId: string | null }[]): Promise<Map<string, Decimal>> {
+  const out = new Map<string, Decimal>()
+  const typed = rows.filter((entry) => entry.profileId !== null)
+  if (typed.length === 0) return out
+  const companies = await client.company.findMany({ where: { id: { in: [...new Set(typed.map((entry) => entry.costCompanyId))] } }, select: { id: true, currency: true } })
+  const euro = new Set(companies.filter((company) => costingCurrency(company.currency) === 'EUR').map((company) => company.id))
+  const byProfile = new Map<string, Decimal | null>()
+  for (const entry of typed) {
+    if (!euro.has(entry.costCompanyId)) continue
+    const profileId = entry.profileId!
+    if (!byProfile.has(profileId)) {
+      const minor = roughInUse(await roughChainOf(client, profileId))?.roughStandardCost ?? null
+      byProfile.set(profileId, minor === null ? null : new Dec(roughAmount(minor, 'EUR')))
+    }
+    const amount = byProfile.get(profileId)
+    if (amount) out.set(entry.row.id, amount)
+  }
+  return out
+}
+
 /** The margin of each style's lowest agreed price, for a caller with the margin grain (see the header). */
 async function margins(client: Reader, actor: Actor, rows: readonly StyleRowData[], prices: ReadonlyMap<string, readonly Decimal[]>, kinds: ReadonlyMap<string, { readonly kind: string }>, listCompanyId: string | null, day: Date): Promise<Map<string, Margin>> {
   const out = new Map<string, Margin>()
@@ -360,14 +389,16 @@ async function margins(client: Reader, actor: Actor, rows: readonly StyleRowData
     const kind = kinds.get(row.id)?.kind ?? `type:${row.productType}`
     return { row, costCompanyId: row.costCompanyId, productType: row.productType, profileId: kind.startsWith('profile:') ? kind.slice('profile:'.length) : null, kind }
   })
-  const rough = await kindCosts(client, actor, kindRows, day)
+  const typed = await roughCosts(client, kindRows)
+  const median = await kindCosts(client, actor, kindRows.filter((entry) => !typed.has(entry.row.id)), day)
   for (const row of priced) {
     const lowest = [...prices.get(row.id)!].sort((a, b) => a.comparedTo(b))[0]!
     const own = kept.get(row.id)
+    const rough = own ? undefined : typed.get(row.id)
     const kind = kindRows.find((entry) => entry.row.id === row.id)
-    const cost = own ?? (kind ? rough.get(`${row.costCompanyId}|${kind.kind}`) : undefined)
+    const cost = own ?? rough ?? (kind ? median.get(`${row.costCompanyId}|${kind.kind}`) : undefined)
     if (!cost) continue
-    out.set(row.id, { pct: marginPctOf(lowest.toString(), cost.toString()), from: own ? 'KEPT' : 'KIND' })
+    out.set(row.id, { pct: marginPctOf(lowest.toString(), cost.toString()), from: own ? 'KEPT' : rough ? 'ROUGH' : 'KIND' })
   }
   return out
 }

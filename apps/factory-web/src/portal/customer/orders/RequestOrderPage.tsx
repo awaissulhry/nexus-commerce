@@ -10,6 +10,8 @@ import type { DraftRecord } from '../../../lib/order-draft/schema'
 import { ReviewSendWindow } from '../../../lib/order-draft/view/ReviewSendWindow'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../lib/record-picture/api'
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
+import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture' // owr-s2-11 (walk 113)
+import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { WithMessages } from '../../../record-panels/i18n'
 // ---- owb-po6.1: the ONE lines table (web A's), mounted
 import { Button } from '@nexus/ui/primitives'
@@ -128,6 +130,17 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   }
 
   const held = preview ? t('held.preview') : offline ? t('held.offline') : null
+  // owr-s2-11 (walks 108 / 113; P/oplus.js coverModal): a picture from the computer or phone goes up as a file of the request (a reference,
+  // the New order window's own upload), then the window uses it at once.
+  const uploadPicture = async (file: File): Promise<PictureChoice> => {
+    const contentType = file.type || 'application/octet-stream'
+    const bytes = await file.arrayBuffer()
+    const { file: announced, upload } = await portalDraftPort(api).announceFile(id, { part: 'REFERENCE', originalName: file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, newIdempotencyKey())
+    await putToStore(upload, new Blob([bytes], { type: contentType }))
+    await portalDraftPort(api).completeFile(id, announced.id, newIdempotencyKey())
+    void onRead()
+    return { fileId: announced.id, name: file.name, kind: pictureKindOf({ type: contentType, name: file.name }), small: null }
+  }
   // ---- owr-s2-6 (P6; plan.md wins over R5): the customer's Designer presses "Review and send…" too (the design's band: ONE primary for
   // everyone, P/rec.js:79); the window then says who sends it (P/sheet.js sendModal: "Ask Bianca Brand."), its Send waiting.
   const noSend = shown?.primary === 'send' && !shown.may.send && !preview
@@ -228,6 +241,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           now={{ fileId: shown.picture?.fileId ?? null, version: shown.version }}
           choices={pictureChoicesOfDraft(record)}
           save={orderPictureSaver(api, orderPicturePath('portal', 'request', id))}
+          // owr-s2-11 (walks 108 / 113): "Choose an image or a PDF…" — a file of the draft (a reference), as the New order window does.
+          upload={shown.may.picture && !held ? uploadPicture : null}
           onSaved={() => void onRead()}
         />
       ) : null}

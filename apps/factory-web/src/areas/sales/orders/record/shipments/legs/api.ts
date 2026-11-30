@@ -28,6 +28,11 @@ export const legSchema = z.object({
   label: z.object({ sentAt: z.string(), byCustomer: z.boolean(), fileId: z.string() }).nullable(),
   /** arrived / sendOn: shipping.manage · label: shipping.plan OR shipping.manage (the server's own answer per row). */
   may: z.object({ arrived: z.boolean(), sendOn: z.boolean(), label: z.boolean() }),
+  /**
+   * owr-s3-5 (R6 B3; server owr-s3-4): a payment step due before shipping is still open on an order of the shipment — the yellow line
+   * BEFORE Send on (absent on an older answer: no line; the 409 still says it).
+   */
+  paymentDue: z.boolean().default(false),
 })
 export type Leg = z.infer<typeof legSchema>
 

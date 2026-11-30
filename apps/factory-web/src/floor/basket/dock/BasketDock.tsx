@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, CircleAlert, CircleCheck, Image as ImageIcon, Package, Pause, Play, Route, ShieldCheck, UserCheck } from 'lucide-react'
+import { ArrowRight, CircleAlert, CircleCheck, Image as ImageIcon, Package, Pause, Play, Route, ShieldCheck, Shirt, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
 import { useDepartmentWords } from '../../../lib/department/words'
@@ -24,9 +24,12 @@ import '../basket.css'
  * gives the main action its own row on a phone). owb-fl-lm2a (look match, P/fplus.js floorDock): Start and Take it here in the
  * department's colour, Pause a small square (icon over its word), Done green with the next department's white pill (its number disc and
  * name), Ask your team leader purple, Change the step slate. View only.
+ * owr-s5-4 (R6 D8): on a tablet at a production station the station's Operation screen (its timing, its crew) is ONE tap away — a small
+ * square "Operation" (the Operation tile's shirt) at the start of the row while the basket can be started or is worked on. Kept, why: the
+ * prototype has no Operation screen (no stations), so it draws no such button; the dock is the one place the brief names for it.
  */
 
-export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader'
+export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation'
 
 export interface BasketDockModel {
   readonly dock: Dock
@@ -43,6 +46,8 @@ export interface BasketDockModel {
   readonly problem: string | null
   /** owb-fl-lm6: a short message after a tap (Passed before the check is complete); null: none now. */
   readonly said?: string | null
+  /** owr-s5-4: the station's Operation screen is one tap away (a tablet at a production station with the Operation tile). */
+  readonly operation?: boolean
 }
 
 export function BasketDock({ model, onAction }: { readonly model: BasketDockModel; readonly onAction: (action: DockAction) => void }) {
@@ -63,9 +68,16 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
     </p>
   ) : null
 
+  // owr-s5-4: the station's Operation screen, a small square before the row's buttons (Start, or Pause and Done).
+  const operation = model.operation ? (
+    <FloorButton size="lg" variant="secondary" className="fw-bk-dock-side fw-bk-dock-op" icon={<Shirt />} heldReason={held} onClick={() => onAction('operation')}>
+      {fw('dock.operation')}
+    </FloorButton>
+  ) : null
   let note: { readonly words: string; readonly tone?: 'warning' | 'danger' } | null = null
   let row: ReactNode = null
   let two = false
+  let three = false
   switch (dock.kind) {
     case 'none':
       if (!problem) return null
@@ -102,16 +114,22 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       )
       break
     case 'start':
+      two = operation !== null
       row = (
-        <FloorButton size="lg" variant="primary" className={fill} icon={<Play />} heldReason={held} onClick={() => onAction('start')}>
-          {fw('dock.start')}
-        </FloorButton>
+        <>
+          {operation}
+          <FloorButton size="lg" variant="primary" className={fill} icon={<Play />} heldReason={held} onClick={() => onAction('start')}>
+            {fw('dock.start')}
+          </FloorButton>
+        </>
       )
       break
     case 'working': {
-      two = dock.pause
+      two = dock.pause !== (operation !== null)
+      three = dock.pause && operation !== null
       row = (
         <>
+          {operation}
           {dock.pause ? (
             <FloorButton size="lg" variant="secondary" className="fw-bk-dock-side" icon={<Pause />} heldReason={held} onClick={() => onAction('pause')}>
               {fw('dock.pause')}
@@ -141,7 +159,7 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
         </p>
       ) : null}
       {problem}
-      {row ? <div className={two ? 'fw-bk-dock-row is-two' : 'fw-bk-dock-row'}>{row}</div> : null}
+      {row ? <div className={three ? 'fw-bk-dock-row is-three' : two ? 'fw-bk-dock-row is-two' : 'fw-bk-dock-row'}>{row}</div> : null}
       {dock.kind === 'working' && dock.main === 'passed' ? (
         <p className="fw-bk-dock-say" role="status" aria-live="polite">
           {model.said ?? ''}

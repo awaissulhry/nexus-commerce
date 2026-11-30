@@ -87,7 +87,7 @@
     "noteHint": "Facoltativo; resta con l'ordine, mai in una mail.",
     "confirm": "Avvia la revisione {revision}",
     "bannerHint": "Gli ordini inviati sono in sola lettura. Modifica avvia la revisione {revision}: il fornitore la vede dopo che la invii.",
-    "bannerReceived": "È arrivata merce: l'ordine non cambia più. Annulla una riga o chiudila a saldo dal ⋯ della riga.",
+    "bannerReceived": "È arrivata merce: l'ordine non cambia più. Annulla una riga o chiudila a saldo dal menu Azioni sulla riga.",
     "fromTo": "{field}: {before} → {after}",
     "held": {
       "draft": "È una bozza: cambiala qui e inviala.",

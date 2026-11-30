@@ -218,6 +218,12 @@ describe('the costs per leather (Decimal, at most six places)', () => {
     expect(leatherCostOf({ main: false, costNow: '1', own: '0.0000004', kept: null }).costNow).toBe('1')
   })
 
+  it('owr-s4-5 step 2: none kept, the rough standard of its kind stands in (ROUGH), for another leather + its own cost', () => {
+    expect(leatherCostOf({ main: true, costNow: '185.6', own: '0', kept: '185', from: 'ROUGH' })).toEqual({ costNow: '185.6', standard: '185', from: 'ROUGH', workedOut: false })
+    expect(leatherCostOf({ main: false, costNow: '185.6', own: '12.5', kept: '185', from: 'ROUGH' })).toEqual({ costNow: '198.1', standard: '197.5', from: 'ROUGH', workedOut: true })
+    expect(leatherCostOf({ main: true, costNow: '185.6', own: '0', kept: null, from: 'ROUGH' }).from).toBeNull()
+  })
+
   it('an own cost not known: no figure (never a 0)', () => {
     expect(leatherCostOf({ main: false, costNow: '185.600000', own: null, kept: '180.000000' })).toEqual({ costNow: null, standard: null, from: null, workedOut: false })
     expect(leatherCostOf({ main: false, costNow: null, own: '10', kept: null })).toEqual({ costNow: null, standard: null, from: null, workedOut: false })

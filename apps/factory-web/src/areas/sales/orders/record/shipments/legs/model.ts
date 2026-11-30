@@ -10,6 +10,10 @@ import type { Leg } from './api'
  * tracking, both optional; "No label from the customer yet" when the customer sent none: it goes on, and the history keeps it) and the
  * 409 WARNINGS of the base helper (a payment due before shipping is still open: a yellow line in words, no amount; "Send it anyway"
  * sends the same act again with `overrides`). The words are `ship-ways` (the views say them).
+ *
+ * owr-s3-5 (R6 B2, B3): ONE press — It arrived and Send on act at once when one shipment fits (a window only when several fit, or when
+ * the act was refused or warned); Send on asks no carrier and no tracking (the design asks none) and shows the payment that is due
+ * BEFORE the press (`paymentDue` on the legs read, owr-s3-4); no sale DDT yet → its own words and a link to Warehouse.
  */
 
 /** The two rights of shipping (R38): plan a shipment · pack and send. */
@@ -69,41 +73,71 @@ export function legChipOf(leg: Pick<Leg, 'state' | 'warehouse' | 'label' | 'forw
 
 // ---- Send on to the customer ---------------------------------------------------------------------------------------------------
 
-/** The longest carrier name and tracking number the window takes. */
-export const SEND_ON_MAX = 100
-
-export interface SendOnForm {
-  readonly carrier: string
-  readonly trackingNumber: string
-}
-
-export const EMPTY_SEND_ON: SendOnForm = Object.freeze({ carrier: '', trackingNumber: '' })
-
 export interface Said {
   readonly key: string
   readonly params?: Readonly<Record<string, string | number>>
 }
 
-/** Why Send on waits (null: it may go). Both fields are optional; only their length holds it. */
-export function sendOnHeld(form: SendOnForm, busy: boolean): Said | null {
-  if (busy) return { key: 'leg.held.busy' }
-  if (form.carrier.trim().length > SEND_ON_MAX || form.trackingNumber.trim().length > SEND_ON_MAX) return { key: 'leg.held.long', params: { max: SEND_ON_MAX } }
-  return null
+/**
+ * owr-s3-5 (R6 B3; design `core.js` sendOn: ONE press, no fields) — the body of Send on: no carrier and no tracking are typed (the design
+ * asks none; the shipment window keeps the carrier of the shipment), and the warnings the person goes on with.
+ */
+export function sendOnBody(leg: Pick<Leg, 'version'>, overrides: readonly OrderWarningKind[] = []): { version: number; carrier: null; trackingNumber: null; overrides?: OrderWarningKind[] } {
+  return { version: leg.version, carrier: null, trackingNumber: null, ...(overrides.length > 0 ? { overrides: [...overrides] } : {}) }
 }
 
-const blank = (text: string): string | null => (text.trim() === '' ? null : text.trim())
-
-/** The body of Send on: what was typed (blank: null), and the warnings the person goes on with. */
-export function sendOnBody(leg: Pick<Leg, 'version'>, form: SendOnForm, overrides: readonly OrderWarningKind[] = []): { version: number; carrier: string | null; trackingNumber: string | null; overrides?: OrderWarningKind[] } {
-  return { version: leg.version, carrier: blank(form.carrier), trackingNumber: blank(form.trackingNumber), ...(overrides.length > 0 ? { overrides: [...overrides] } : {}) }
-}
-
-/** The lines Send on says before the person presses it: the label (yellow when none) and the payment (yellow, after a 409). */
-export function sendOnLines(leg: Pick<Leg, 'label'>, warnings: readonly OrderWarningKind[] | null): Said[] {
+/**
+ * The yellow lines Send on says: the label (none yet: it goes on, the history keeps it) and the payment that is due — BEFORE the press
+ * when the legs read says so (`paymentDue`, owr-s3-4), else after a 409. Each kind once.
+ */
+export function sendOnLines(leg: Pick<Leg, 'label' | 'paymentDue'>, warnings: readonly OrderWarningKind[] | null): Said[] {
   const lines: Said[] = []
   if (leg.label === null) lines.push({ key: 'leg.noLabel' })
-  for (const kind of warnings ?? []) lines.push({ key: ORDER_WARNING_WORD_KEYS[kind] })
+  const kinds = new Set<OrderWarningKind>(warnings ?? [])
+  if (leg.paymentDue) kinds.add('PAYMENT_DUE_AT_SHIP')
+  for (const kind of ORDER_WARNING_KINDS) if (kinds.has(kind)) lines.push({ key: ORDER_WARNING_WORD_KEYS[kind] })
   return lines
+}
+
+/**
+ * The warnings a press passes on at once: the payment that is due, only where the person READ its yellow line before pressing (the order's
+ * Shipments tab, the window) — elsewhere the first press answers 409 and the window says it.
+ */
+export function overridesSeen(leg: Pick<Leg, 'paymentDue'>, seen: boolean, warnings: readonly OrderWarningKind[] | null = null): OrderWarningKind[] {
+  const kinds = new Set<OrderWarningKind>(warnings ?? [])
+  if (seen && leg.paymentDue) kinds.add('PAYMENT_DUE_AT_SHIP')
+  return ORDER_WARNING_KINDS.filter((kind) => kinds.has(kind))
+}
+
+// ---- one press (owr-s3-5, R6 B2 + B3) ---------------------------------------------------------------------------------------------
+
+/**
+ * What a press of It arrived / Send on does (design `ship.js` arrive, `core.js` sendOn: the act at once, a toast): ONE shipment fits →
+ * the act at once, no window · several fit → the window, the person picks one · none fits, or the read failed → the window says why.
+ * A press that was refused or warned opens the window with the words.
+ */
+export type PressPath = 'wait' | 'now' | 'window'
+
+export function pressPathOf(state: 'reading' | 'failed' | 'none' | 'ready', fitting: number, tried: boolean): PressPath {
+  if (state === 'reading') return 'wait'
+  if (state === 'ready' && fitting === 1 && !tried) return 'now'
+  return 'window'
+}
+
+/** The toast after the act (design app.js: "It is at the warehouse." · "Sent on to the customer."). */
+export const doneKeyOf = (act: LegAct): string => (act === 'ARRIVED' ? 'leg.done.arrived' : 'leg.done.sendOn')
+
+/**
+ * The leg refusals the window has its own words for (409 `refusal/<CODE>`, factory-domain shipping/warehouse-leg LEG_REFUSALS): no sale
+ * DDT yet (law: the DDT is issued in Warehouse, one path) — the words and a link to the shipment's Documents in Warehouse.
+ */
+export const OWN_REFUSALS = ['NO_SALE_DDT'] as const
+export type OwnRefusal = (typeof OWN_REFUSALS)[number]
+
+export function legRefusalOf(error: unknown): OwnRefusal | null {
+  if (!isApiError(error) || error.kind !== 'conflict') return null
+  const paths = new Set(error.issues.map(issuePath))
+  return OWN_REFUSALS.find((code) => paths.has(`refusal/${code}`)) ?? null
 }
 
 // ---- the 409 WARNINGS (apps/factory-api platform/audit/passed-warnings.ts) ----------------------------------------------------------
@@ -119,5 +153,5 @@ export function warningsOf(error: unknown): OrderWarningKind[] | null {
   return kinds.length > 0 ? kinds : null
 }
 
-/** The act's words: the plain act, or "… anyway" once the person has read the warnings. */
-export const sendOnActKey = (warnings: readonly OrderWarningKind[] | null): string => (warnings && warnings.length > 0 ? 'leg.sendOn.anyway' : 'leg.sendOn.act')
+/** The act's words: the plain act, or "… anyway" while the window shows the payment's warning (read before, or after a 409). */
+export const sendOnActKey = (leg: Pick<Leg, 'paymentDue'> | null, warnings: readonly OrderWarningKind[] | null): string => ((warnings && warnings.length > 0) || leg?.paymentDue ? 'leg.sendOn.anyway' : 'leg.sendOn.act')

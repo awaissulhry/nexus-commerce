@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { id, input, instant, output } from '../../core/contracts'
+import { money } from '../../money/marked'
 import { localisedNames } from '../materials/contracts'
 import { MASTER_STATUSES } from '../sizes/rules'
 import { PPE_CATEGORIES, PRODUCT_TYPES } from '../styles/rules'
@@ -8,8 +9,12 @@ import { REQUIRABLE_ATTRIBUTES, TYPE_LIMITS } from './rules'
 /**
  * The product types' contracts (B-W2b-221; PRD-008; design products.settings psettings.types): what apps/factory-api's
  * modules/product/types accepts and answers. A type's own values beside what it gives after inheritance (`effective`, each
- * value with the type it comes from). No money.
+ * value with the type it comes from). No money — but owr-s4-5 step 2: the rough standard cost of one piece (`roughStandardCost`,
+ * minor units of the company's currency, the cost grain: absent without it; a body that sends it without the grain is refused).
  */
+
+/** owr-s4-5 step 2: the rough standard cost of one piece, minor units (cents), 0 or more (PostgreSQL Int). */
+export const ROUGH_STANDARD_MAX = 2147483647
 
 const text = (max: number) => z.string().trim().min(1).max(max)
 const version = () => z.number().int().min(1)
@@ -66,6 +71,11 @@ export const updateTypeBody = input({
   defaultPpeCategory: typeFields.defaultPpeCategory,
   defaultPpeStandard: typeFields.defaultPpeStandard,
   defaultPpeClass: typeFields.defaultPpeClass,
+  /**
+   * owr-s4-5 step 2 ("Rough standard cost of one piece"): minor units, 0 or more; null clears it (the parent's is then in use). Needs
+   * the cost grain and the right that writes the costing settings (costing.rates.manage) besides product.settings.manage.
+   */
+  roughStandardCost: money.cost(z.number().int().min(0).max(ROUGH_STANDARD_MAX).nullable()),
 })
 export type UpdateTypeBody = z.output<typeof updateTypeBody>
 
@@ -114,6 +124,10 @@ export const typeView = output({
   /** Its child types, and how many styles have it. */
   children: z.array(ref),
   styles: z.number().int(),
+  /** owr-s4-5 step 2: the type's own rough standard cost of one piece, minor units (null: none typed — the parent's is in use). */
+  roughStandardCost: money.cost(z.number().int().nullable()),
+  /** owr-s4-5 step 2: the rough standard in use — the type's own, else its parent's (and so on up) — with the type it comes from. */
+  roughStandardCostInUse: money.cost(output({ value: z.number().int().nullable(), fromTypeId: id().nullable() })),
 })
 export type TypeView = z.infer<typeof typeView>
 

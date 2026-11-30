@@ -1,0 +1,10 @@
+{
+  "status": {
+    "DRAFT": "پیک کرنا ہے",
+    "PACKED": "پیک ہو گیا",
+    "SHIPPED": "بھیج دیا گیا",
+    "DELIVERED": "پہنچ گیا",
+    "RETURNED": "واپس آ گیا",
+    "CANCELLED": "منسوخ"
+  }
+}

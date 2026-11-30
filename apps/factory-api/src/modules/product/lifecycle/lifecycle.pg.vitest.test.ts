@@ -54,6 +54,9 @@ const SESSIONS: Record<string, SessionContext> = {
   styles: office([grant(['product.styles.view', 'product.styles.manage'])]),
   viewer: office([grant(['product.styles.view'])]),
   companyB: office([grant(MANAGE, [companyB])]),
+  // owr-s4-5 step 2: the rough standard cost needs the right that writes the costing settings and the cost grain.
+  costed: office([grant([...MANAGE, 'costing.rates.manage', 'money.cost'] as Permission[])]),
+  grainNoRight: office([grant([...MANAGE, 'money.cost'] as Permission[])]),
   floor: { audience: 'floor', tenantId: tenant, actorId: newId(), siteId: siteA1, deviceId: newId(), grants: [grant(['floor.work', ...MANAGE], [companyA])] },
 }
 
@@ -276,6 +279,33 @@ describe('product types (PRD-008)', () => {
     await refused('companyB', 'POST', `/product/types/${made.type.id}/restore`, { version: archived.version }, 403)
     expect((await ok('manager', 'POST', `/product/types/${made.type.id}/restore`, { version: archived.version })).type.status).toBe('ACTIVE')
     expect((await events('product_type.changed')).map((event) => event.change)).toEqual(['CREATED', 'UPDATED', 'ARCHIVED', 'RESTORED'])
+  })
+
+  it('owr-s4-5 step 2: keeps a type\'s rough standard cost of one piece — cost grain + the costing settings right; empty = the parent\'s', async () => {
+    const jacketUrl = `/product/types/${seeded.profileIds.jacket}`
+    const touringUrl = `/product/types/${seeded.profileIds.touring}`
+    const jacket = (await ok('costed', 'GET', jacketUrl)).type
+    // Without the cost grain the fields are not there at all.
+    const plain = (await ok('viewer', 'GET', jacketUrl)).type
+    expect('roughStandardCost' in plain).toBe(false)
+    expect('roughStandardCostInUse' in plain).toBe(false)
+    // Sent without the grain (403), with the grain but without costing.rates.manage (403), below 0 or not whole (400).
+    expect((await call('manager', 'PATCH', jacketUrl, { version: jacket.version, roughStandardCost: 18500 })).statusCode).toBe(403)
+    expect((await call('grainNoRight', 'PATCH', jacketUrl, { version: jacket.version, roughStandardCost: 18500 })).statusCode).toBe(403)
+    expect((await call('costed', 'PATCH', jacketUrl, { version: jacket.version, roughStandardCost: -1 })).statusCode).toBe(400)
+    expect((await call('costed', 'PATCH', jacketUrl, { version: jacket.version, roughStandardCost: 185.5 })).statusCode).toBe(400)
+    const set = (await ok('costed', 'PATCH', jacketUrl, { version: jacket.version, roughStandardCost: 18500 })).type
+    expect(set).toMatchObject({ roughStandardCost: 18500, roughStandardCostInUse: { value: 18500, fromTypeId: seeded.profileIds.jacket }, version: jacket.version + 1 })
+    // Its child types none: the parent's is in use; its own wins; null clears it (the parent's again).
+    const touring = (await ok('costed', 'GET', touringUrl)).type
+    expect(touring).toMatchObject({ roughStandardCost: null, roughStandardCostInUse: { value: 18500, fromTypeId: seeded.profileIds.jacket } })
+    const own = (await ok('costed', 'PATCH', touringUrl, { version: touring.version, roughStandardCost: 20999 })).type
+    expect(own.roughStandardCostInUse).toEqual({ value: 20999, fromTypeId: seeded.profileIds.touring })
+    const cleared = (await ok('costed', 'PATCH', touringUrl, { version: own.version, roughStandardCost: null })).type
+    expect(cleared).toMatchObject({ roughStandardCost: null, roughStandardCostInUse: { value: 18500, fromTypeId: seeded.profileIds.jacket } })
+    // The audit row keeps the figure marked with the cost grain.
+    const [row] = await admin<{ before: Json; after: Json }>(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'product.types.update' ORDER BY at DESC, id DESC LIMIT 1`, [seeded.profileIds.touring])
+    expect(row).toMatchObject({ before: { roughStandardCost: { $money: 'cost', value: 20999 } }, after: { roughStandardCost: { $money: 'cost', value: null } } })
   })
 
   it('a style\'s type is its spec: set under its edit rule, of its kind', async () => {

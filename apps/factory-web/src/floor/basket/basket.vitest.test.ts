@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement, type ReactElement } from 'react'
@@ -9,7 +9,7 @@ import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id
 import { LOCALES } from '../../lib/i18n/locales'
 import { CATALOGUE, messagesFor, URDU } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
-import { homeTiles, tilePage, TILE_RULES } from '../model'
+import { homeTiles, TILE_RULES } from '../model'
 import { readScan } from '../scan/scan-model'
 import { basketPageFor, FLOOR_NAMESPACES, TASK_ROUTES } from '../tasks/routes'
 import { basketHomeSchema, basketReadSchema, FOR_YOU_KINDS, WORK_STATES } from './api'
@@ -21,7 +21,7 @@ import { memorySeenStore, SEEN_KEPT, seenKeyOf, unseenForYou, withSeen } from '.
 import { BasketHomeView, type BasketHomeViewModel } from './home/view/BasketHomeView'
 import { DepartmentTiles } from './home/view/DepartmentPick'
 import { phoneNavOf } from '../frame/phone-nav'
-import { basketHomeOf, basketPath, deptOf, dockOf, elsewhereOf, homeOf, previousStepOf, qualityOf, readyOf, stepBarOf, stepDone, peekFlash, clearFlash, putFlash, viewOf, type BasketView, type DockInput } from './model'
+import { BASKET_HOME, basketPath, deptOf, dockOf, elsewhereOf, homeOf, previousStepOf, qualityOf, readyOf, stepBarOf, stepDone, peekFlash, clearFlash, putFlash, viewOf, type BasketView, type DockInput } from './model'
 import { BasketPageView, type BasketPageViewModel } from './page/view/BasketPageView'
 import { STEPS_READY } from './steps'
 
@@ -60,9 +60,9 @@ describe('the home: ONE For you list, the baskets here, Coming next', () => {
     expect(homeOf(basketHome(), []).next.map((row) => row.code)).toEqual(['B-0433', 'B-0440'])
   })
 
-  it('a phone opens its home at /floor, a tablet at /floor/baskets; a basket at /floor/basket/<code>', () => {
-    expect(basketHomeOf('PHONE')).toBe('/floor')
-    expect(basketHomeOf('STATION')).toBe('/floor/baskets')
+  // owr-s5-4 (R6 D8): moved from "a tablet at /floor/baskets" — a production station's tablet opens the same basket home at /floor.
+  it('the basket home is /floor on every device of the basket screens (a phone, a production station\'s tablet); a basket at /floor/basket/<code>', () => {
+    expect(BASKET_HOME).toBe('/floor')
     expect(basketPath('B-0431')).toBe('/floor/basket/B-0431')
   })
 
@@ -233,28 +233,35 @@ describe('the read', () => {
   })
 })
 
-describe('the phone\'s scan router and the Baskets tile (lead settle 9)', () => {
+describe('the scan router of the basket screens; no Baskets tile (lead settle 9; owr-s5-4)', () => {
   const TAG = tenantTag('0190f0e2-4c1d-7a3b-9e55-2f1c8d7a6b10')
   const BUNDLE = formatScanId({ type: 'BUNDLE', tenantTag: TAG, ref: 431 })
 
-  it('a basket\'s card on a phone opens its page; on a tablet the Operation screen stays (taskForScan)', () => {
+  // owr-s5-4 (R6 D8): moved from "on a tablet the Operation screen stays" — a production station's tablet opens the basket page too (the
+  // Operation screen is one tap from it, the dock's Operation); a warehouse tablet and a tablet with no station keep taskForScan.
+  it('a basket\'s card on a phone and on a production station\'s tablet opens its page; any other tablet keeps today\'s router (taskForScan)', () => {
     const read = readScan(BUNDLE, TAG)
-    expect(basketPageFor('PHONE', read)).toBe(`/floor/basket/${encodeURIComponent(read.code)}`)
+    const page = `/floor/basket/${encodeURIComponent(read.code)}`
+    expect(basketPageFor('PHONE', read)).toBe(page)
+    for (const mode of ['sewing', 'cutting', 'packing', 'inspection'] as const) expect(basketPageFor('STATION', read, mode)).toBe(page)
     expect(basketPageFor('STATION', read)).toBeNull()
+    expect(basketPageFor('STATION', read, 'warehouse')).toBeNull()
+    expect(basketPageFor('LINE', read, null)).toBeNull()
     expect(basketPageFor('PHONE', readScan('WO-00001', TAG))).toBeNull()
+    expect(basketPageFor('STATION', readScan('WO-00001', TAG), 'sewing')).toBeNull()
   })
 
-  it('a tablet gets ONE new tile, Baskets (production.scan), at the production stations, on the More page; a line tablet and a phone none', () => {
-    const rule = TILE_RULES.find((entry) => entry.key === 'baskets')!
-    expect(rule.permission).toBe('production.scan')
-    expect(TASK_ROUTES.baskets).toBe('/floor/baskets')
+  // owr-s5-4 (R6 D8): moved from "a tablet gets ONE new tile, Baskets" — no tablet showed it any more (a production station's tablet
+  // opens the basket home at /floor itself), so the tile, its route and its page are gone (nothing unused stays).
+  it('no device shows a Baskets tile: its rule, its route and /floor/baskets are gone; the basket home is /floor', () => {
+    expect(TILE_RULES.map((rule) => rule.key as string)).not.toContain('baskets')
+    expect(Object.keys(TASK_ROUTES)).not.toContain('baskets')
+    expect(Object.values(TASK_ROUTES)).not.toContain('/floor/baskets')
     const all = ['floor.work', 'production.scan']
-    expect(homeTiles('sewing', all, false).map((tile) => tile.key)).toContain('baskets')
-    expect(homeTiles(null, all, false, 'LINE').map((tile) => tile.key)).not.toContain('baskets')
-    const operator = ['floor.work', 'production.scan', 'plant.report']
-    expect(tilePage(homeTiles('sewing', operator, false), 0).tiles.map((tile) => tile.key)).not.toContain('baskets')
-    expect(homeTiles(null, all, false, 'PHONE').map((tile) => tile.key)).not.toContain('baskets')
-    expect(homeTiles('warehouse', all, false).map((tile) => tile.key)).not.toContain('baskets')
+    for (const mode of ['sewing', 'cutting', 'packing', 'inspection', 'warehouse'] as const) expect(homeTiles(mode, all, false).map((tile) => tile.key as string), mode).not.toContain('baskets')
+    expect(homeTiles(null, all, false, 'PHONE').map((tile) => tile.key as string)).not.toContain('baskets')
+    expect(existsSync(fileURLToPath(new URL('../../app/(floor)/floor/baskets/page.tsx', import.meta.url)))).toBe(false)
+    expect(BASKET_HOME).toBe('/floor')
     expect(FLOOR_NAMESPACES).toContain('floor-basket')
   })
 })

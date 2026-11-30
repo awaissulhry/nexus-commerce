@@ -12,8 +12,10 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
 import { AnswerLine, Quiet, Section } from '../../../../lib/record-sections/Kit'
 import { PageBand } from '../../../people/structure/parts/PageBand'
+import type { Department } from '../../../../lib/department/model'
+import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import type { ChangesRead, RuleRow, RulesRead, StructureChange, StructureRow } from '../api'
-import { CATEGORIES, categoryKeyOf, headOf, ORDER_STRUCTURES_NS, ruleMarkOf, rulePartsOf, rulesOf, summaryOf, tryOf, type RulePart, type TryReason, type Words } from '../model'
+import { CATEGORIES, categoryKeyOf, headOf, ORDER_STRUCTURES_NS, routeWordsOf, ruleMarkOf, rulePartsOf, rulesOf, summaryOf, tryOf, type RulePart, type TryReason, type Words } from '../model'
 import '../order-structures.css'
 
 /**
@@ -44,6 +46,8 @@ export interface OrderStructuresViewModel {
   readonly changes?: ChangesRead | null
   /** The changes could not be read (a key of the catalogue). */
   readonly changesProblem?: string | null
+  /** owr-s3-5: the factory's departments (a structure's own route as chips); absent: the route says its words only. */
+  readonly departments?: readonly Department[]
 }
 
 export interface OrderStructuresViewActions {
@@ -86,9 +90,33 @@ export const whenWordsOf = (t: T, rule: Pick<RuleRow, 'party' | 'category'>): st
   `${rule.party?.name ?? t('rule.anyCustomer')} · ${rule.category ? categoryWordOf(t, rule.category) : t('rule.anyCategory')}`
 
 /** A structure's one-line summary: "route as the product says · Team Tilde + Team Lena · Sam, Dina". */
-export function summaryWordsOf(t: T, row: Pick<StructureRow, 'teams' | 'people'> | null | undefined): string {
+export function summaryWordsOf(t: T, row: (Pick<StructureRow, 'teams' | 'people'> & { readonly route?: StructureRow['route'] }) | null | undefined, nameOf?: (departmentId: string) => string | null): string {
   const sum = summaryOf(row)
-  return [t('sum.route'), sum.teams.join(' + ') || t('sum.teamByHand'), sum.people.join(', ')].filter(Boolean).join(' · ')
+  // owr-s3-5 (R6 B6): the route as the structure has it (its steps, a ready-made route, its own), not always "as the product says".
+  const route = routeWordsOf(row?.route, nameOf)
+  return [t(route.key, route.params), sum.teams.join(' + ') || t('sum.teamByHand'), sum.people.join(', ')].filter(Boolean).join(' · ')
+}
+
+/** owr-s3-5: a department's short name by its id, from the page's departments (none read: null). */
+export const deptNamesOf = (departments: readonly Department[] | undefined) => (departmentId: string): string | null => departments?.find((dept) => dept.id === departmentId)?.shortName ?? null
+
+/** owr-s3-5 (prototype planStepsHTML): a structure's steps as department chips in their order; as the product says: its words. */
+export function RouteSteps({ steps, departments, empty }: { steps: readonly { readonly departmentId: string }[]; departments: readonly Department[] | undefined; empty: ReactNode }): ReactElement {
+  const t = useT(ORDER_STRUCTURES_NS)
+  if (steps.length === 0) return <>{empty}</>
+  return (
+    <span className="fw-os-steps">
+      {steps.map((step, index) => {
+        const dept = departments?.find((each) => each.id === step.departmentId) ?? null
+        return (
+          <span key={`${step.departmentId}-${index}`} className="fw-os-step">
+            {index > 0 ? <ChevronRight size={13} aria-hidden className="fw-os-step-arr" /> : null}
+            {dept ? <DeptChip dept={dept} /> : <Tag tone="neutral">{t('route.unknownDept', { n: index + 1 })}</Tag>}
+          </span>
+        )
+      })}
+    </span>
+  )
 }
 
 /** The customer and category chips of a rule (blue for a named customer; dashed for "any"). */
@@ -239,7 +267,7 @@ function RulesSection({ model, actions }: { model: OrderStructuresViewModel; act
               {row ? (
                 <button type="button" className="fw-os-use" title={t('rules.openStructure')} onClick={() => actions?.onOpenStructure(row)}>
                   <b>{rule.structure.name}</b>
-                  <small>{summaryWordsOf(t, row)}</small>
+                  <small>{summaryWordsOf(t, row, deptNamesOf(model.departments))}</small>
                 </button>
               ) : (
                 <span className="fw-os-use is-plain">
@@ -381,7 +409,7 @@ function TrySection({ model, actions }: { model: OrderStructuresViewModel; actio
         {answer.winner ? <Check size={18} aria-hidden /> : <Info size={18} aria-hidden />}
         <span>
           <b>{answer.winner ? t('try.winsTo', { n: open.indexOf(answer.winner) + 1, name: answer.winner.structure.name }) : t('try.noRuleTo')}</b>
-          <small>{answer.winner ? summaryWordsOf(t, winnerRow) : t('rules.normalWayShort')}</small>
+          <small>{answer.winner ? summaryWordsOf(t, winnerRow, deptNamesOf(model.departments)) : t('rules.normalWayShort')}</small>
         </span>
       </div>
       {answer.rows.length ? (
@@ -462,7 +490,7 @@ function StructuresSection({ model, actions }: { model: OrderStructuresViewModel
                   <b>{row.name}</b>
                   <ChevronRight size={16} aria-hidden />
                 </span>
-                <span className="fw-os-sub">{t('structures.steps')}</span>
+                <RouteSteps steps={row.route?.kind === 'PRODUCT' ? [] : (row.route?.steps ?? [])} departments={model.departments} empty={<span className="fw-os-sub">{t('structures.steps')}</span>} />
                 <span className="fw-os-chips">
                   {row.teams.length ? row.teams.map((team) => <TeamChip key={team.id} team={sourceOfPicture(team.name, team.picture, 'team')} />) : <span className="fw-os-sub">{t('structures.noTeam')}</span>}
                 </span>

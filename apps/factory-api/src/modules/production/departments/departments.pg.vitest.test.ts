@@ -19,6 +19,9 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
  * refusals in words: a blank name, a name taken (letter case aside), a floor department's name and close, a closed one's rename,
  * a stale version. The product seed's nine departments (1 Pattern … 6 Packing on the floor; 7 Design, 8 Molding, 9 Assembly) and
  * their DEPT-1 … DEPT-9 operations. Every name is made up. Run with `node scripts/factory/run-pg-tests.mjs production/departments`.
+ * owr-s4-5 step 4 moved two pins to the new truth: a new department takes its icon and tone BY TURN (10 → layers / cyan, 11 →
+ * boxes / violet), no longer circle-dot and the first free tone; and adds the factory's order (PUT /production/departments/order).
+ * Written, not run (Owner rule: checks at the end).
  */
 
 let db: MigratedDatabase
@@ -42,15 +45,15 @@ const SESSIONS: Record<string, () => SessionContext> = {
 
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
-const call = (session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown) =>
+const call = (session: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, payload?: unknown) =>
   app.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
-async function ok(session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown, status = 200): Promise<Json> {
+async function ok(session: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, payload?: unknown, status = 200): Promise<Json> {
   const response = await call(session, method, url, payload)
   expect(response.statusCode, response.body).toBe(status)
   return response.json()
 }
 /** A refusal: its status, and the code at `refusal/<code>` with its words. */
-async function refused(session: string, method: 'POST' | 'PATCH', url: string, payload: unknown, status: number): Promise<{ code: string | null; message: string }> {
+async function refused(session: string, method: 'POST' | 'PATCH' | 'PUT', url: string, payload: unknown, status: number): Promise<{ code: string | null; message: string }> {
   const response = await call(session, method, url, payload)
   expect(response.statusCode, response.body).toBe(status)
   const error = response.json().error as Json
@@ -88,9 +91,9 @@ afterAll(async () => {
 describe('keeping the departments (owb-pd1 1.3)', () => {
   let embroidery: Json
 
-  it('adds a department with the next number, the first free tone and the defaults, and its ONE default operation', async () => {
+  it('adds a department with the next number, its icon and tone by turn (owr-s4-5 step 4) and the defaults, and its ONE default operation', async () => {
     embroidery = (await ok('manager', 'POST', '/production/departments', { name: '  Embroidery  ' }, 201)).department
-    expect(embroidery).toMatchObject({ number: 10, name: 'Embroidery', shortName: 'Embroidery', tone: 'red', icon: 'circle-dot', workCentreKind: 'ASSEMBLY', floorReady: false, status: 'ACTIVE', version: 1 })
+    expect(embroidery).toMatchObject({ number: 10, name: 'Embroidery', shortName: 'Embroidery', tone: 'cyan', icon: 'layers', workCentreKind: 'ASSEMBLY', floorReady: false, status: 'ACTIVE', version: 1 })
     expect(await defaultOperations(embroidery.id)).toEqual([{ code: 'DEPT-10', name: 'Embroidery', status: 'ACTIVE', workCentreKind: 'ASSEMBLY', standardMinutes: '0.000' }])
     const events = await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'production.department_changed' AND subject = $1`, [embroidery.id])
     expect(events.map((row) => row.payload)).toEqual([{ departmentId: embroidery.id, number: 10, change: 'CREATED' }])
@@ -111,7 +114,7 @@ describe('keeping the departments (owb-pd1 1.3)', () => {
     expect(closed).toMatchObject({ number: 10, status: 'CLOSED', version: 2 })
     expect((await defaultOperations(embroidery.id))[0]).toMatchObject({ code: 'DEPT-10', status: 'ARCHIVED' })
     const laser = (await ok('manager', 'POST', '/production/departments', { name: 'Laser cutting', shortName: 'Laser' }, 201)).department
-    expect(laser).toMatchObject({ number: 11, shortName: 'Laser' })
+    expect(laser).toMatchObject({ number: 11, shortName: 'Laser', icon: 'boxes', tone: 'violet' })
     // The closed one's name stays taken.
     expect((await refused('manager', 'POST', '/production/departments', { name: 'Embroidery' }, 409)).code).toBe('NAME_TAKEN')
     // A closed one keeps its names: open it again first.
@@ -142,6 +145,26 @@ describe('keeping the departments (owb-pd1 1.3)', () => {
     expect((await refused('manager', 'POST', `/production/departments/${department(1)}/close`, { version: pattern.version }, 409)).code).toBe('FLOOR_FIXED')
     const worded = (await ok('manager', 'PATCH', `/production/departments/${department(1)}`, { version: pattern.version, nameI18n: { en: 'Pattern', it: 'Cartamodello', ur: 'پیٹرن' } })).department
     expect(worded).toMatchObject({ name: 'Pattern', status: 'ACTIVE', nameI18n: { en: 'Pattern', it: 'Cartamodello' } })
+  })
+
+  it('sets the factory\'s order: every department once (closed ones too), seq = place × 10, audited per moved row (owr-s4-5 step 4, D4)', async () => {
+    const list = (await ok('manager', 'GET', '/production/departments')).departments as Json[]
+    const order = [...list].reverse().map((row) => ({ id: row.id, version: row.version }))
+    const answer = await ok('manager', 'PUT', '/production/departments/order', { order })
+    expect(answer.departments.map((row: Json) => row.id)).toEqual(order.map((entry) => entry.id))
+    expect(answer.departments.map((row: Json) => row.seq)).toEqual(order.map((_, index) => (index + 1) * 10))
+    const moved = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'production.departments.order' AND "recordType" = 'Department'`)
+    expect(moved[0]!.n).toBeGreaterThan(0)
+    // No "moved" event yet (it waits for S5's yes on production.department_changed): a screen reads the list again.
+    expect(await admin(`SELECT 1 FROM "OutboxEvent" WHERE type = 'production.department_changed' AND payload->>'change' NOT IN ('CREATED', 'RENAMED', 'CLOSED', 'OPENED')`)).toEqual([])
+    // Refusals in words (400): one missing, one twice, one that is no department; a stale version (409).
+    const fresh = (answer.departments as Json[]).map((row) => ({ id: row.id, version: row.version }))
+    expect((await refused('manager', 'PUT', '/production/departments/order', { order: fresh.slice(1) }, 400)).code).toBe('ORDER_MISSING')
+    expect((await refused('manager', 'PUT', '/production/departments/order', { order: [...fresh, fresh[0]] }, 400)).code).toBe('ORDER_TWICE')
+    expect((await refused('manager', 'PUT', '/production/departments/order', { order: [...fresh, { id: newId(), version: 1 }] }, 400)).code).toBe('ORDER_UNKNOWN')
+    const stale = await call('manager', 'PUT', '/production/departments/order', { order: [...fresh].reverse().map((entry, index) => (index === 0 ? { ...entry, version: entry.version + 5 } : entry)) })
+    expect(stale.statusCode, stale.body).toBe(409)
+    expect((await call('reader', 'PUT', '/production/departments/order', { order: fresh })).statusCode).toBe(403)
   })
 
   it('is kept only with the right over every company', async () => {

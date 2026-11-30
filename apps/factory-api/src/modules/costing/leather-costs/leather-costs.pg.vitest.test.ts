@@ -173,6 +173,21 @@ describe('the cost per leather (owr-s4-5a 1.3)', () => {
     const pac = await ok('owner', 'GET', pacUrl)
     expect(cow.costNow).toBe(pac.costNow)
   })
+
+  it('owr-s4-5 step 2: none kept, the rough standard of its kind stands in (ROUGH); the kangaroo = it + its own cost (worked out)', async () => {
+    const typeId = newId()
+    const [style] = await admin<{ productType: string; productTypeProfileId: string | null }>('SELECT "productType"::text AS "productType", "productTypeProfileId" FROM "Style" WHERE id = $1', [jacket])
+    await admin(`INSERT INTO "ProductTypeProfile" (id, "tenantId", code, name, "productType", "roughStandardCost") VALUES ($1, $2, 'S45-ROUGH', 'Made-up jackets', $3::"ProductType", 35000)`, [typeId, tenant, style!.productType])
+    await admin('UPDATE "Style" SET "productTypeProfileId" = $1 WHERE id = $2', [typeId, jacket])
+    const answer = await ok('costs', 'GET', costsUrl)
+    const [cow, kan] = answer.leathers
+    expect(cow).toMatchObject({ main: true, standard: '350', from: 'ROUGH', workedOut: false })
+    const own = new Dec(kan.costNow).minus(cow.costNow)
+    expect(kan).toMatchObject({ main: false, from: 'ROUGH', workedOut: true })
+    expect(new Dec(kan.standard).minus('350').minus(own).abs().lte('0.000001')).toBe(true)
+    // Back as it was: the Keep below reads the kept standard.
+    await admin('UPDATE "Style" SET "productTypeProfileId" = $1 WHERE id = $2', [style!.productTypeProfileId, jacket])
+  })
 })
 
 describe('Keep keeps ONE total; another leather is worked out on read (owr-s4-5a 1.4)', () => {

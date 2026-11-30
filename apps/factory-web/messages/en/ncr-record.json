@@ -383,7 +383,7 @@
     "noteDecision": "Carries out decision {seq}",
     "noteLine": "Line {seq} of the return",
     "capa": "Corrective action (CAPA)",
-    "capaNone": "Not escalated to a CAPA: use ⋯ Escalate to CAPA… in the band."
+    "capaNone": "Not escalated to a CAPA: use More actions › Escalate to CAPA… in the band."
   },
   "link": {
     "title": "Link a record",
@@ -439,7 +439,7 @@
   },
   "report": {
     "versions": "Report versions",
-    "none": "No version kept yet: ⋯ Keep a version of the report.",
+    "none": "No version kept yet: More actions › Keep a version of the report.",
     "col": {
       "version": "Version",
       "language": "Language",
