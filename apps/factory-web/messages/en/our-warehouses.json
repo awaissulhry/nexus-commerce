@@ -1,6 +1,5 @@
 {
   "section": {
-    "info": "A shipment that went to our own warehouse first waits here for the customer’s shipping label, then leaves for the customer: Send on to the customer. On the way: it left the factory and has not arrived yet.",
     "nothing": "Nothing here now."
   },
   "pieces_one": "{count} piece",
