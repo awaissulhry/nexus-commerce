@@ -583,11 +583,25 @@ async function lineMaterialsOf(db: Reader, lineIds: readonly string[]): Promise<
   return out
 }
 
+/**
+ * owr-s2-16b (web B's ask, shared-asks 2026-11-30 12:20; prototype rec.js:68 / :378 the "agreed" · "by hand" tag): where each line's unit
+ * price came from — the line's own `priceSource` (AGREED · HAND; absent: the list price). Only a price holder reads it: the contract marks
+ * the field money.price, so the serializer drops it for everyone else.
+ */
+async function linePriceSourcesOf(db: Reader, lineIds: readonly string[]): Promise<Map<string, 'AGREED' | 'HAND'>> {
+  const out = new Map<string, 'AGREED' | 'HAND'>()
+  if (lineIds.length === 0) return out
+  const rows = await db.salesOrderLine.findMany({ where: { id: { in: [...lineIds] } }, select: { id: true, priceSource: true } })
+  for (const row of rows) if (row.priceSource !== null) out.set(row.id, row.priceSource)
+  return out
+}
+
 export async function orderView(db: Reader, order: OrderRow, today: BusinessDate, settlement: SettlementAnswer, viewer: Actor | null = null /* B-SA-034 */, office: OfficeContext | null = null /* B-OP-020 */) {
   const facts = await readOrderFacts(db, order)
   const artwork = await artworkFilesOf(db, order, facts.lines, viewer) // B-SA-035 (B-SA-035b: the files, not only how many)
   const riders = await ridersOf(db, facts.lines, viewer) // B-SA-035b
   const materials = await lineMaterialsOf(db, facts.lines.map((line) => line.id)) // owr-s2-2
+  const priceSources = await linePriceSourcesOf(db, facts.lines.map((line) => line.id)) // owr-s2-16b
   const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true, legalName: true } })
   const styleIds = [...new Set(facts.lines.map((line) => line.styleId))]
   const styles = new Map((styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true } }) : []).map((row) => [row.id, row]))
@@ -703,6 +717,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         note: line.note,
         quantity: line.quantity,
         unitPrice: asMoney('price', text(line.unitPrice)!),
+        priceSource: asMoney('price', priceSources.get(line.id) ?? null), // owr-s2-16b: AGREED · HAND; null: the list price
         netAmount: asMoney('price', line.netAmount),
         vatRatePct: line.vatRatePct.toFixed(2),
         vatNature: line.vatNature,
