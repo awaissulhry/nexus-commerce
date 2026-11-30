@@ -153,6 +153,8 @@ const card = output({
   ppe: output({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable(), words }),
   /** The lowest of its colours' prices ("from 189.00"). */
   priceFrom: money.price(z.string().nullable()),
+  /** owr-s4-1: the customer's own agreed prices of the product, lowest and highest (agreed prices are per leather); null: none. */
+  agreed: money.price(output({ low: z.string(), high: z.string() }).nullable()),
   /**
    * owb-pd-lm18s: the style's main picture, else its first offered colourway's (./catalogue-pictures: the customer's own designs and
    * the range's pictures only, past the content wall); `small`: its ~320 px preview exists (GET /portal/catalogue/pictures serves

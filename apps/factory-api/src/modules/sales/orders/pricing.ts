@@ -16,6 +16,9 @@ import type { PriceChain } from '../pricelists/store'
 import type { OrderRow, Reader } from './store' // B-OL-033: + OrderRow
 import { unitPiece } from './amendments/mtm'
 import type { LinePick } from '@nexus/factory-domain/sales/configurator/rules'
+// owr-s4-1 (step 1.3): the ONE price function's answer prices a new line before the list.
+import type { UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
+import { agreedOnBasis } from '../../pricing/on-basis'
 
 /**
  * The money of an order's lines when the office types them (B-W2a-30): a manual order (manual.ts) and an amendment
@@ -46,6 +49,16 @@ export interface LineDraft {
   readonly costAmount: MinorUnits | null
   /** A new line, or an existing one whose sizes or prices change. */
   readonly changed: boolean
+  // ── owr-s4-1 (step 1.3): where a NEW line's price came from (written on the new order line; an existing line keeps its own) ──
+  /**
+   * AGREED: the customer's agreed (or offered) price — the one price function (A/modules/pricing) — on the order's basis; HAND: a
+   * price, or a discount, typed by the office; null: the list price (or a line priced before agreed prices).
+   */
+  readonly priceSource?: 'AGREED' | 'HAND' | null
+  /** The agreed price on the order's basis when the line was priced (null: none): what "Back to the agreed price" knew. */
+  readonly agreedUnitPrice?: string | null
+  /** The line's leather (its pick of a MATERIAL option group): the agreed price's key; an agreed price holds that option's own effect. */
+  readonly materialValueId?: string | null
 }
 
 export interface PricedDraft extends LineDraft {
@@ -138,6 +151,13 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
  * A new line from what the office typed: its style, colourway and revision checked (quotes `lineTarget`, in the
  * order's company), its size grid, its price (typed, else the list price; a discount off the list price), costed from
  * today's sheet. Returns the draft or the problems at `at`.
+ *
+ * owr-s4-1 (step 1.3; R16 a, R19 a; S4 lead answers 2 and 7): `agreed` is the ONE price function's answer for the line (the caller
+ * asks A/modules/pricing agreedOrListPrices with every line of the order: the pieces of one product + leather pick the step) and
+ * the line's leather. An AGREED or OFFER answer prices the line before the list (on the order's basis, as a list price): an offer
+ * is the factory's own price, so Confirm takes it; a discount is taken off it. The line says where its price came from
+ * (`priceSource` AGREED / HAND / null for the list) and keeps the agreed price (`agreedUnitPrice`). Without `agreed`, or with a
+ * LIST answer: today's list chain, as before.
  */
 export async function newLineDraft(
   db: Reader,
@@ -145,6 +165,7 @@ export async function newLineDraft(
   input: NewLineInput,
   seq: number,
   at: string,
+  agreed: { readonly price: UnitPrice | null; readonly materialValueId: string | null } | null = null, // owr-s4-1
 ): Promise<LineDraft | Issue[]> {
   let target: Awaited<ReturnType<typeof lineTarget>>
   try {
@@ -155,11 +176,14 @@ export async function newLineDraft(
   }
   const sizes = sizeGrid(input.sizes, target.grid, `${at}/sizes`)
   const listed = listPriceOf(ctx.chain, ctx.taxMode, ctx.party, target.style.id, target.colourway.id)
+  // owr-s4-1: the agreed (or offered) price first, on the order's basis; else the list price as before.
+  const agreedPrice = agreed?.price && agreed.price.source !== 'LIST' ? agreedOnBasis(agreed.price.unitPrice, ctx.taxMode, ctx.party) : null
+  const base = agreedPrice ?? listed?.onBasis ?? null
   const typed = input.unitPrice !== undefined && input.unitPrice !== null
   const discounted = input.discountPct !== undefined && input.discountPct !== null
   const issues: Issue[] = isIssueList(sizes) ? [...sizes] : []
-  if (!typed && listed === null) issues.push({ path: `${at}/unitPrice`, message: 'No price list prices this style in this colourway for the customer: type its unit price.' })
-  const price = listed === null && !typed ? null : resolvePrice(typed ? { unitPrice: input.unitPrice, listUnitPrice: listed?.onBasis ?? null } : discounted ? { listUnitPrice: listed!.onBasis, discountPct: input.discountPct } : { unitPrice: listed!.onBasis, listUnitPrice: listed!.onBasis }, null, at)
+  if (!typed && base === null) issues.push({ path: `${at}/unitPrice`, message: 'No price list prices this style in this colourway for the customer: type its unit price.' })
+  const price = base === null && !typed ? null : resolvePrice(typed ? { unitPrice: input.unitPrice, listUnitPrice: base } : discounted ? { listUnitPrice: base!, discountPct: input.discountPct } : { unitPrice: base!, listUnitPrice: base! }, null, at)
   if (price !== null && isIssueList(price)) issues.push(...price)
   if (issues.length > 0) return issues
   const grid = sizes as SizeRow[]
@@ -183,6 +207,10 @@ export async function newLineDraft(
     unitCost: cost.cost.unitCost,
     costAmount: cost.cost.amount,
     changed: true,
+    // owr-s4-1
+    priceSource: typed || discounted ? 'HAND' : agreedPrice !== null ? 'AGREED' : null,
+    agreedUnitPrice: agreedPrice === null ? null : priceText(agreedPrice),
+    materialValueId: agreed?.materialValueId ?? null,
   }
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BOOK_AGREEMENT,
+  agreementAcceptable,
   BOOK_AMOUNT_MAX,
   BOOK_WORDS,
   CHANGE_KEYS,
@@ -79,6 +80,15 @@ describe('brand book rules (owr-s3-1)', () => {
     expect(euroWords(125_050, 'it')).toBe('€ 1.250,50')
     expect(euroWords(125_050, 'en')).toBe('€ 1,250.50')
     expect(BOOK_AMOUNT_MAX).toBe(999_999_900)
+  })
+
+  it('owr-s3-1b: the placeholder is accepted only on a local (or test) server; the real text everywhere', () => {
+    expect(agreementAcceptable({ final: false }, 'local')).toBe(true)
+    expect(agreementAcceptable({ final: false }, 'test')).toBe(true)
+    expect(agreementAcceptable({ final: false }, 'staging')).toBe(false)
+    expect(agreementAcceptable({ final: false }, 'production')).toBe(false)
+    expect(agreementAcceptable({ final: false }, null)).toBe(false)
+    expect(agreementAcceptable({ final: true }, 'production')).toBe(true)
   })
 
   it('the agreement is a placeholder key, never legal words; every refusal has both languages', () => {
