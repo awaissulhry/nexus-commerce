@@ -7,6 +7,11 @@ import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA } from '../../../lib/testing/two-brands'
 import { AskChangeBody, type AskChangeWindowModel } from './view/AskChangeWindow'
 import { ClaimWindowBody, type ClaimWindowModel } from './view/ClaimWindow'
+import { WrittenLook } from './view/overview/LookCards'
+import { textCardOf } from '../../../lib/order-draft/written'
+import { ChangeLog } from '../../../lib/change-log/view/ChangeLog'
+import { changeKindOf, CHANGE_KINDS } from '../../../lib/change-log/model'
+import { fixedDepartments } from '../../../lib/department/model'
 
 /**
  * owr-s2-17 (look round 2 fixes, LF2/look/S2.md § "Real-side round 2" Batch D + E) — the portal order page and the New order window as
@@ -145,5 +150,39 @@ describe('M-49 / M-109 — the Lines tab’s Totals and head total as the design
 describe('S2-8 — "Ask the factory for a file…": Ask with the design’s send icon', () => {
   it('the window’s act names the Send icon', () => {
     expect(read('./view/DocumentsTab.tsx')).toContain("act={{ words: page('filesTab.ask.act'), icon: <Send size={14} aria-hidden />,")
+  })
+})
+
+// ── C-P3 (P/ui.js orderTextCard): "The order as it was written" — files alone make the card; no text says so ───────────────────────────
+describe('C-P3 — "The order as it was written": files alone make the card, "No text. Only a subject."', () => {
+  it('a Sent order with only its files and a subject has the card, saying it has no text', () => {
+    const card = textCardOf({ subject: 'Made-up: race suits', note: null, customLines: [], files: { references: [{ id: 'f-1', originalName: 'sketch.pdf' }] } } as never)
+    expect(card).toEqual({ subject: 'Made-up: race suits', text: null, lines: [], files: [{ id: 'f-1', name: 'sketch.pdf' }] })
+    const text = textOf(render(createElement(WrittenLook, { card: card! })))
+    expect(text).toContain('The order as it was written')
+    expect(text).toContain('No text. Only a subject.')
+    expect(text).toContain('sketch.pdf')
+    expect(textCardOf({ note: null, customLines: [] })).toBeNull() // nothing written, no file: no card (as before)
+    expect(CATALOGUE.it['portal-orders']!['look.written.noText']).toBe('Nessun testo. Solo un oggetto.')
+  })
+})
+
+// ── M-7 / M-119 (P/rec.js storiesTable `CHG_KINDS`): What changed — the kind chips All · Asks · Lines · Dates · Design · Status ───────────
+describe('M-7 — What changed: the design’s kind chips over the rows', () => {
+  const row = (id: string, action: string) => ({ id, at: '2026-11-20T10:00:00.000Z', action, icon: 'pencil', who: { face: 'THE_FACTORY', name: null, departmentNo: null }, subject: { kind: 'ORDER', label: null }, from: null, to: null, reason: null })
+  const rows = [row('r-1', 'LINE_CHANGED'), row('r-2', 'PROMISE_MOVED'), row('r-3', 'CONFIRMED'), row('r-4', 'FILE_ADDED')]
+  const draw = (kinds: boolean) => render(createElement(ChangeLog, { model: { rows: rows as never, status: 'ready', more: 'none', departments: fixedDepartments((key) => key), kinds } }))
+
+  it('each action has its kind (lines, dates, design and files, an ask answered, else status)', () => {
+    expect(CHANGE_KINDS).toEqual(['all', 'asks', 'lines', 'dates', 'design', 'status'])
+    expect(['LINE_CHANGED', 'PROMISE_MOVED', 'FILE_ADDED', 'FILE_ASKED', 'CHANGE_ACCEPTED', 'CONFIRMED', 'SHIPPED'].map(changeKindOf)).toEqual(['lines', 'dates', 'design', 'design', 'asks', 'status', 'status'])
+  })
+
+  it('the portal window shows the chips with their counts ("All 4" … "Asks 0" held); the office log without `kinds` shows none', () => {
+    const text = textOf(draw(true))
+    for (const words of ['All 4', 'Asks 0', 'Lines 1', 'Dates 1', 'Design 1', 'Status 1']) expect(text, words).toContain(words)
+    expect(draw(false)).not.toContain('fw-clog-kinds')
+    expect(read('./view/AsksChangesWindow.tsx')).toContain('<OrderChangeLog read={model.log} kinds')
+    for (const locale of ['en', 'it'] as const) for (const key of ['label', 'all', 'asks', 'lines', 'dates', 'design', 'status', 'none']) expect(CATALOGUE[locale]['change-log']![`kind.${key}`], `${locale} ${key}`).toBeTruthy()
   })
 })

@@ -70,5 +70,15 @@
     "none": "niente",
     "design": "Il design",
     "picture": "Immagine"
+  },
+  "kind": {
+    "label": "Tipi di modifica",
+    "all": "Tutte",
+    "asks": "Richieste",
+    "lines": "Righe",
+    "dates": "Date",
+    "design": "Grafica",
+    "status": "Stato",
+    "none": "Nessuna modifica di questo tipo."
   }
 }
