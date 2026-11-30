@@ -86,8 +86,8 @@ describe('the shell read → the counts by badge key (owr-b-4)', () => {
     const badges = rowsOf(DECLARED).flatMap((item) => [item, ...(item.children ?? [])]).filter((item) => item.badge).map((item) => item.badge!)
     expect(badges.filter((badge) => !counted.has(badge))).toEqual([])
     expect(new Set(badges)).toEqual(counted)
-    // The built menu draws them all but Finance › Prices by customer (a DECLARED row until owr-s4-4 builds its page).
-    expect(rowsOf(OFFICE_NAV).filter((item) => item.badge).map((item) => item.id).sort()).toEqual([...Object.values(ROW_OF).filter((id) => id !== 'finance-prices-by-customer'), 'production-baskets'].sort())
+    // The built menu draws them all (owr-s4-4 built and flipped Finance › Prices by customer, the red "not equal" count's row).
+    expect(rowsOf(OFFICE_NAV).filter((item) => item.badge).map((item) => item.id).sort()).toEqual([...Object.values(ROW_OF), 'production-baskets'].sort())
   })
 })
 

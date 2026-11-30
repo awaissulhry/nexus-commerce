@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { decimalOf, decimalSumOf, euroWords, plainAmount, sameAmount } from './decimal-sum'
+import { absAmount, belowZero, decimalOf, decimalSumOf, euroWords, plainAmount, sameAmount, sumAmounts } from './decimal-sum'
 
 /**
  * owr-s4-3 — the ONE grammar of a typed money cell (S4's agreed grid now, the Prices sheet in owr-s4-4): a number or a sum, worked out in
  * Decimal (never a JavaScript number on money), only the result kept.
  */
+/** Intl's no-break spaces as plain spaces (lib/i18n/format-money.vitest.test.ts does the same). */
+const plain = (text: string): string => text.replace(/[\u00a0\u202f]/g, ' ')
+
 describe('owr-s4-3 — decimalSumOf', () => {
   it('a number or a sum is its value with two decimals, exactly', () => {
     expect(decimalSumOf('=480+20')).toEqual({ kind: 'value', value: '500.00' })
@@ -38,7 +41,9 @@ describe('owr-s4-3 — money in words and in a field', () => {
     expect(euroWords('38.00', 'en')).toBe('€ 38')
     expect(euroWords('38.5', 'en')).toBe('€ 38.50')
     expect(euroWords('1250.000000', 'en')).toBe('€ 1,250')
-    expect(euroWords('1250.5', 'it')).toBe('€ 1.250,50')
+    // owr-s4-4: through the ONE money writer (lib/i18n/format formatMoney, owr-b-10): Italian as Intl it-IT (moved pin, was "€ 1.250,50").
+    expect(plain(euroWords('1250.5', 'it'))).toBe('1250,50 €')
+    expect(plain(euroWords('38', 'it'))).toBe('38 €')
     expect(euroWords('999999', 'en')).toBe('€ 999,999')
     expect(euroWords(null, 'en')).toBe('—')
     expect(euroWords('not money', 'en')).toBe('—')
@@ -54,6 +59,18 @@ describe('owr-s4-3 — money in words and in a field', () => {
     expect(plainAmount(null)).toBe('')
     expect(decimalOf('12.5')?.toFixed(2)).toBe('12.50')
     expect(decimalOf('12,5')).toBeNull()
+  })
+
+  it('owr-s4-4: sums, signs and sizes of amounts in Decimal (0.10 + 0.20 = 0.30, exactly)', () => {
+    expect(sumAmounts(['0.10', '0.20'])).toBe('0.30')
+    expect(sumAmounts(['480.00', null, '520'])).toBe('1000.00')
+    expect(sumAmounts([null, undefined])).toBeNull()
+    expect(sumAmounts(['-40.00', '10'])).toBe('-30.00')
+    expect(absAmount('-40.00')).toBe('40.00')
+    expect(absAmount(null)).toBeNull()
+    expect(belowZero('-0.01')).toBe(true)
+    expect(belowZero('0.00')).toBe(false)
+    expect(belowZero(null)).toBe(false)
   })
 
   it('money wall: no JavaScript number on money in this file (no Number(), no parseFloat)', () => {
