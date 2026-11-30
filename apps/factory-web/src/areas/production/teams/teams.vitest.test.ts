@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
+import { chipClassOf } from '../../_shared/record-frame/band-chip'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { ownLettersOf, pictureOf } from '../../../lib/people-picture/model'
 import { pictureSchema, sourceOfPicture } from '../../../lib/people-picture/schema'
@@ -15,6 +16,7 @@ import {
   candidatesOf,
   canSplitOf,
   evenShares,
+  factMarksOf,
   giveDraftOf,
   openDraftOf,
   suggestionOf,
@@ -47,8 +49,10 @@ import {
   teamsAnswerOf,
   teamsRightsOf,
   withNoTeam,
+  type RowFacts,
 } from './model'
 import { OrderTeamPartView } from './view/OrderTeamPartView'
+import { TeamFactsLine } from './view/TeamFactsLine'
 import { TeamsBoardView } from './view/TeamsBoardView'
 
 /**
@@ -275,11 +279,16 @@ describe('7.2 "Give to a team…" — the window model', () => {
     expect(removeTeam(draft, LIA.id).rows).toHaveLength(2)
   })
 
-  it('taking every team off an order that had teams: allowed, and said ("every worker sees its baskets")', () => {
+  // owr-s3-16 (prototype teams.js:139 tmSave): this pin MOVED — Save with no row saved "no team" before; it refuses now, in the design's
+  // words, and "Take every team out" is the one path to no team.
+  it('taking every row off an order that had teams: Save refuses and names the other door; no line promises "no team"', () => {
     const draft = removeTeam(removeTeam(giveDraftOf(TOGETHER), NOOR.id), KIAN.id)
-    expect(giveHeldOf(draft)).toBeNull()
-    expect(modeNoteOf(draft)).toEqual({ key: 'give.note.noTeam' })
-    expect(putBodyOf(draft).rows).toEqual([])
+    expect(draft.rows).toEqual([])
+    expect(giveHeldOf(draft)).toEqual({ key: 'give.held.addTeamOrOut' })
+    expect(modeNoteOf(draft)).toBeNull()
+    expect(mayTakeAllOut(draft)).toBe(true)
+    expect(takeAllOutHeldOf(draft)).toBeNull()
+    expect(putBodyOf(withNoTeam(draft)).rows).toEqual([])
   })
 
   it('the why goes with the save only when typed', () => {
@@ -537,10 +546,12 @@ describe('owr-s3-15 (D12): The teams of this order as the design — the check, 
     expect(giveDraftOf({ ...TOGETHER, rows: TOGETHER.rows.slice(0, 1) }).inCharge).toBe(NOOR.id)
   })
 
+  // owr-s3-16: this pin MOVED — the flag was S3's own span (a copy of the design's `.flag` in teams.css); it is the base's band chip now,
+  // the one drawing of that flag, as every other mark of the line (the block "owr-s3-16 … the marks" below).
   it('(d) teams.js:84 — "worked for this customer" is the emerald flag with its check, in small letters (en + it)', () => {
-    expect(facts).toContain('<span className="fw-tm-flag">\n              <Check size={12} aria-hidden />\n              {t(\'give.worked\')}')
+    expect(facts).toContain('<Tag tone="success" className={chipClassOf(\'success\')}>\n              <Check size={12} aria-hidden />\n              {t(\'give.worked\')}')
     expect(facts).not.toContain('<Tag tone="success">')
-    expect(css).toMatch(/\.fw-tm-flag \{[^}]*border: 1px solid var\(--nds-grid-tone-emerald-rule\);\s*border-radius: var\(--nds-radius-pill\);\s*background: var\(--nds-grid-tone-emerald-bg\);\s*color: var\(--nds-grid-tone-emerald-fg\);\s*font-size: var\(--nds-font-size-xs-plus\);\s*font-weight: var\(--nds-font-weight-bold\);/)
+    expect(chipClassOf('success')).toBe('fw-band-chip is-emerald')
     expect(CATALOGUE.en['order-teams']?.['give.worked']).toBe('worked for this customer')
     expect(CATALOGUE.it['order-teams']?.['give.worked']).toBe('ha lavorato per questo cliente')
   })
@@ -611,5 +622,112 @@ describe('owr-s3-15 (D13): Lend as the design — "Why (not needed)", the two fi
   it('(c) teams.js:105 — "…until when, and why." (en + it)', () => {
     expect(CATALOGUE.en['teams-board']?.['lend.body']).toBe('The home team stays. After the last day the person is back in it. The history keeps who lent whom, until when, and why.')
     expect(CATALOGUE.it['teams-board']?.['lend.body']).toMatch(/fino a quando, e perché\.$/)
+  })
+})
+
+// ---- owr-s3-16 (the "seen, left" list of owr-s3-15: the teams window; prototype teams.js:84, :88, :96, :139, v2.css:77-79, :856, :1115-1119) ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-16: The teams of this order — the marks are the design\'s flags (teams.js:84)', () => {
+  const facts = source('./view/TeamFactsLine.tsx')
+  const css = source('./teams.css')
+  const row = (over: Partial<RowFacts> = {}): RowFacts => ({
+    face: NOOR,
+    leaderName: 'Noor Nadir',
+    people: 4,
+    load: { kind: 'of', inWork: 13, max: 12 },
+    workedForCustomer: true,
+    takesNewOrders: false,
+    overLimit: true,
+    missingToday: 2,
+    late: 3,
+    ...over,
+  })
+
+  it('the design\'s order: worked for this customer · takes no new order · over its limit · n missing today · n late', () => {
+    expect(factMarksOf(row())).toEqual({ worked: true, marks: [{ code: 'NO_NEW_ORDERS', count: null }, { code: 'OVER_LIMIT', count: null }, { code: 'MISSING_TODAY', count: 2 }, { code: 'LATE', count: 3 }] })
+    expect(factMarksOf(row({ workedForCustomer: false, takesNewOrders: true, overLimit: false, missingToday: null, late: null }))).toEqual({ worked: false, marks: [] })
+  })
+
+  it('each mark is the base\'s band chip on a DS Tag, in the design\'s tone, with its icon — never a flag of S3\'s own', () => {
+    expect(facts).toContain("import { chipClassOf } from '../../../_shared/record-frame/band-chip'")
+    expect(facts).toContain('const MARK_ICON: Readonly<Record<MarkCode, LucideIcon>> = { NO_NEW_ORDERS: Pause, OVER_LIMIT: AlertTriangle, MISSING_TODAY: AlertTriangle, LATE: Clock }')
+    expect(facts).toContain('<Tag key={mark.code} tone={tone} className={chipClassOf(tone)}>\n                <Icon size={12} aria-hidden />')
+    // the copy of the flag's look is gone from S3's sheet and view
+    expect(facts).not.toContain('fw-tm-flag')
+    expect(css).not.toContain('fw-tm-flag')
+    // the tones: slate (takes no new order), red (over its limit, late), yellow (missing today), emerald (worked)
+    const html = render(createElement(TeamFactsLine, { facts: row() }))
+    const flags = [...html.matchAll(/<span class="nds-tag (\w+) fw-band-chip is-(\w+)">(.*?)<\/span>/g)].map((hit) => [hit[1], hit[2], textOf(hit[3]!)])
+    expect(flags).toEqual([
+      ['success', 'emerald', 'worked for this customer'],
+      ['neutral', 'slate', 'takes no new order'],
+      ['danger', 'red', 'over its limit'],
+      ['warning', 'yellow', '2 missing today'],
+      ['danger', 'red', '3 late'],
+    ])
+    // an icon in every flag (lucide draws an svg), 12 px
+    expect(html.match(/<span class="nds-tag \w+ fw-band-chip is-\w+"><svg[^>]*width="12"/g)).toHaveLength(5)
+  })
+
+  it('the flags\' words in small letters, en + it; the board keeps its own words', () => {
+    const en = CATALOGUE.en['order-teams'] ?? {}
+    expect([en['mark.NO_NEW_ORDERS'], en['mark.OVER_LIMIT'], en['mark.MISSING_TODAY_n'], en['mark.LATE_n']]).toEqual(['takes no new order', 'over its limit', '{count} missing today', '{count} late'])
+    for (const locale of ['en', 'it'] as const)
+      for (const key of ['mark.OVER_LIMIT', 'mark.NO_NEW_ORDERS', 'mark.MISSING_TODAY', 'mark.MISSING_TODAY_n', 'mark.LATE', 'mark.LATE_n']) {
+        const said = CATALOGUE[locale]['order-teams']?.[key] ?? ''
+        expect(said, `${locale} ${key}`).toBeTruthy()
+        expect(said, `${locale} ${key}`).toBe(said.toLocaleLowerCase(locale))
+      }
+    expect(CATALOGUE.en['teams-board']?.['mark.OVER_LIMIT']).toBe('Over its limit')
+  })
+})
+
+describe('owr-s3-16: The teams of this order — Save with no row refuses (teams.js:139)', () => {
+  const give = source('./view/GiveTeamsWindow.tsx')
+
+  it('no row: Save waits with the design\'s words; an order that had no team is told "Add a team first." only (it has no "Take every team out")', () => {
+    expect(giveHeldOf(giveDraftOf(NO_TEAM))).toEqual({ key: 'give.held.addTeam' })
+    const emptied = removeTeam(removeTeam(giveDraftOf(TOGETHER), NOOR.id), KIAN.id)
+    expect(giveHeldOf(emptied)).toEqual({ key: 'give.held.addTeamOrOut' })
+    expect(mayTakeAllOut(giveDraftOf(NO_TEAM))).toBe(false)
+    expect(CATALOGUE.en['order-teams']?.['give.held.addTeamOrOut']).toBe('Add a team first. Or press “Take every team out”.')
+    expect(CATALOGUE.it['order-teams']?.['give.held.addTeamOrOut']).toContain(CATALOGUE.it['order-teams']?.['give.off.act'] ?? '?')
+    // the hook asks the same gate before the PUT
+    expect(source('./use-give.ts')).toContain('if (!current.draft || !current.orderId || current.busy || giveHeldOf(current.draft)) return')
+  })
+
+  it('the empty window says the design\'s ONE line; the words that promised "no team" by Save are gone (en + it)', () => {
+    expect(give).toContain("<p className=\"fw-tm-quiet\">{t('give.empty')}</p>")
+    expect(give).not.toContain('give.note.noTeam')
+    expect(source('./model.ts')).not.toContain('give.note.noTeam')
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['order-teams']?.['give.note.noTeam'], locale).toBeUndefined()
+    expect(CATALOGUE.en['order-teams']?.['give.empty']).toBe('Add a team below. With no team, every worker sees the baskets of this order.')
+  })
+})
+
+describe('owr-s3-16: The teams of this order — the row box and the "Add a team" cards (v2.css:1115, :1119, :856)', () => {
+  const css = source('./teams.css')
+
+  it('a row: a 1.5 px line, corner 12, 8 / 10 px inside, its 38 px picture, the name in bold; the rows 6 px apart', () => {
+    expect(css).toMatch(/\.fw-tm-row \{[^}]*gap: var\(--nds-space-8\) var\(--nds-space-10\);\s*padding: var\(--nds-space-8\) var\(--nds-space-10\);\s*border: 1\.5px solid var\(--nds-border\);\s*border-radius: var\(--nds-radius-2xl\);\s*background: var\(--nds-surface\);/)
+    expect(css).toMatch(/\.fw-tm-row > \.fw-ppic \{\s*width: 38px;\s*height: 38px;/)
+    expect(css).toMatch(/\.fw-tm-row \.fw-tm-row-name,\s*\.fw-tm-cand \.fw-tm-row-name \{\s*font-weight: var\(--nds-font-weight-bold\);/)
+    expect(css).toMatch(/\.fw-tm-rows,\s*\.fw-tm-cands \{\s*display: flex;\s*flex-direction: column;\s*gap: var\(--nds-space-6\);/)
+    // the team in charge keeps its tint over the new line (owr-s3-15 D12 c): the rule stands after the row's
+    expect(css.indexOf('.fw-tm-row.is-boss {')).toBeGreaterThan(css.indexOf('.fw-tm-row {'))
+  })
+
+  it('an "Add a team" card: the design\'s choice card — a 1.5 px line, corner 12, 8 / 12 px inside, its 34 px picture; over it the line goes strong', () => {
+    expect(css).toMatch(/\.fw-tm-cand \{[^}]*gap: var\(--nds-space-12\);\s*width: 100%;\s*padding: var\(--nds-space-8\) var\(--nds-space-12\);\s*border: 1\.5px solid var\(--nds-border\);\s*border-radius: var\(--nds-radius-2xl\);/)
+    expect(css).toMatch(/\.fw-tm-cand > \.fw-ppic \{\s*width: 34px;\s*height: 34px;/)
+    expect(css).toMatch(/\.fw-tm-cand:hover \{\s*border-color: var\(--nds-border-strong\);/)
+    expect(css).toMatch(/\.fw-tm-cand:focus-visible \{\s*outline: 2px solid var\(--nds-text-link\);\s*outline-offset: -2px;/)
+  })
+
+  it('a long list scrolls in its own box on a PC (232 px), never on a phone; "Add a team" / "To which team" are 13 px semibold', () => {
+    expect(css).toMatch(/@media \(min-width: 720px\) \{\s*\.fw-tm-cands \{\s*max-height: 232px;\s*overflow: auto;/)
+    expect(css).toMatch(/\.fw-tm-h3 \{\s*margin: 0;\s*font-size: var\(--nds-font-size-base\);\s*font-weight: var\(--nds-font-weight-semibold\);/)
+    // tokens only in what this PR wrote
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
   })
 })
