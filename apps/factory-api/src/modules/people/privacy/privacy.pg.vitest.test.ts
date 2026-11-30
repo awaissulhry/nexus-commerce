@@ -173,16 +173,16 @@ describe('the lists of factory-domain', () => {
 })
 
 describe('every site starts closed: the build ships every purpose OFF (GATE-LABOUR)', () => {
-  it('lists every site with both purposes off and what switching each on needs, in words', async () => {
+  it('lists every site with every purpose off (owr-s5-1a: the floor chat too) and what switching each on needs, in words', async () => {
     const answer = await keeper.browser.get('/people/privacy')
     expect(answer.status, JSON.stringify(answer.body)).toBe(200)
     const bySite = new Map((answer.body.sites as Json[]).map((entry) => [entry.site.id, entry]))
     expect([...bySite.keys()].sort()).toEqual([A.siteA1, A.siteB1].sort())
-    for (const entry of bySite.values()) expect(entry.purposes.map((purpose: Json) => [purpose.purpose, purpose.open, purpose.gate])).toEqual([['ATTENDANCE', false, null], ['PERFORMANCE', false, null]])
+    for (const entry of bySite.values()) expect(entry.purposes.map((purpose: Json) => [purpose.purpose, purpose.open, purpose.gate])).toEqual([['ATTENDANCE', false, null], ['PERFORMANCE', false, null], ['FLOOR_CHAT', false, null]])
     const a1 = bySite.get(A.siteA1)!.purposes as Json[]
-    expect(a1.map((purpose) => purpose.readiness.canSwitchOn)).toEqual([true, true])
+    expect(a1.map((purpose) => purpose.readiness.canSwitchOn)).toEqual([true, true, true])
     const b1 = bySite.get(A.siteB1)!.purposes as Json[]
-    expect(b1.map((purpose) => purpose.readiness.missing.map((missing: Json) => missing.code))).toEqual([['WORKER_NOTICE', 'DPIA'], ['WORKER_NOTICE', 'DPIA', 'SITE_BASIS']])
+    expect(b1.map((purpose) => purpose.readiness.missing.map((missing: Json) => missing.code))).toEqual([['WORKER_NOTICE', 'DPIA'], ['WORKER_NOTICE', 'DPIA', 'SITE_BASIS'], ['WORKER_NOTICE', 'DPIA']])
     expect(answer.body.companies.map((entry: Json) => entry.settings)).toEqual([
       { minimumGroupSize: 3, figureRoleKeys: [], version: 1 },
       { minimumGroupSize: 3, figureRoleKeys: [], version: 1 },
