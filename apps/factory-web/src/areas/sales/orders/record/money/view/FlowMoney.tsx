@@ -1,6 +1,6 @@
 'use client'
 
-import { Banknote } from 'lucide-react'
+import { Banknote, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatLegalMoney } from '../../../../../../lib/i18n/format'
@@ -89,5 +89,26 @@ export function NoticesWaitingRow({ count, href }: { readonly count: number; rea
         </TabLink>
       </p>
     </div>
+  )
+}
+
+/**
+ * owr-s2-4 step 4 (O15; prototype rec.js payTakeOut + qUndoToast) — "Taking out the payment… · Undo": the line while the 6 s run. It says
+ * "Taking out…" (never "Taken out") so nobody leaves thinking it is done; Undo stops it and nothing is sent.
+ */
+export function TakingOut({ onUndo }: { readonly onUndo?: () => void }) {
+  const f = useFlowWords()
+  return (
+    <Banner
+      tone="info"
+      title={f('owr.money.takingOut')}
+      action={
+        <Button size="sm" variant="secondary" onClick={() => onUndo?.()}>
+          <Undo2 size={14} aria-hidden /> {f('owr.money.undo')}
+        </Button>
+      }
+    >
+      {f('owr.money.takingOutHint')}
+    </Banner>
   )
 }

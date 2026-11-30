@@ -130,6 +130,7 @@ export function OrderRecordView({ model, actions, thread, printThread, customFie
 
 function OrderRecord({ model, actions, thread, printThread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; printThread?: ReactNode; customFields?: ReactNode }) {
   const t = useT('orders')
+  const withSalesWords = useFlowWords() // owr-s2-4 step 5 (O16)
   const listHref = `${model.prefix}/sales/orders`
   const loaded = model.order
 
@@ -157,8 +158,9 @@ function OrderRecord({ model, actions, thread, printThread, customFields }: { mo
           <Card padded>
             <EmptyState
               icon={loaded.status === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
-              title={t(`record.state.${loaded.status}.title`)}
-              description={loaded.status === 'error' ? t(loaded.problem) : t(`record.state.${loaded.status}.body`)}
+              // owr-s2-4 step 5 (O16): "This order is with sales." — existence only, no content (a designer not on the order).
+              title={loaded.status === 'forbidden' && loaded.withSales ? withSalesWords('owr.withSales.title') : t(`record.state.${loaded.status}.title`)}
+              description={loaded.status === 'error' ? t(loaded.problem) : loaded.status === 'forbidden' && loaded.withSales ? withSalesWords('owr.withSales.body') : t(`record.state.${loaded.status}.body`)}
               action={
                 loaded.status === 'error' ? (
                   <Button size="sm" onClick={() => actions?.onRetry?.()}>

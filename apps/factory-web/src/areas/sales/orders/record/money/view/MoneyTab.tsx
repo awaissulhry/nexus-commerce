@@ -10,6 +10,7 @@ import { PriceCheckSection } from './PriceCheckSection' // F-CP-142 → F-OM-301
 import { TotalsSection } from './TotalsSection'
 import { NoticesSection, PaidTooMuch } from './FlowMoney' // owb-of6 step 3: the customer's "I paid" notices, "Paid too much"
 import { paidTooMuchOf } from '../../band/model'
+import { TakingOut } from './FlowMoney' // owr-s2-4 step 4 (O15)
 import './money.css'
 
 /**
@@ -27,6 +28,8 @@ export function MoneyTab({ order, model, actions }: { order: Order; model: Order
   return (
     <div className="fw-pt fw-om">
       <MoneyHead order={order} model={model} />
+      {/* owr-s2-4 step 4 (O15; prototype rec.js qUndoToast): "Taking out… · Undo" for 6 s — nothing is sent before; Undo sends nothing. */}
+      {model.takingOut ? <TakingOut onUndo={actions?.onTakeOutUndo} /> : null}
       <TotalsSection order={order} model={model} actions={actions} />
       {/* owb-of6 step 3 (design § 5m): the total went below what is paid — the price grain only. */}
       {over !== null ? <PaidTooMuch over={over} currency={order.currency} /> : null}
