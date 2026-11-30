@@ -60,8 +60,9 @@ describe('every dock door rides along into the panel (the thread is the same ele
     expect(frameSource).toContain('if (toPanel) openPanel() // owr-b-3 (item 3): with the panel, the panel AT the record')
     expect(docked).toContain('frame?.discussAsk')
   })
-  it('files: the Files icon in the panel head (into the ⋮ under 400 px); the frame\'s openFiles still reaches the thread', () => {
-    expect(head).toContain('{!narrow && model.files && <FilesButton count={model.files.count} onFiles={actions?.onFiles} />}')
+  // owr-s1-13 (look r8, moved): the design's chat head has no Files icon — Files is a row of the panel head's ⋮ at every width.
+  it('files: the Files row in the panel head\'s ⋮ (no icon in the head); the frame\'s openFiles still reaches the thread', () => {
+    expect(head).not.toContain('{!narrow && model.files && <FilesButton count={model.files.count} onFiles={actions?.onFiles} />}')
     expect(head).toContain("id: 'files', label: t('files.label', { count: model.files.count })")
     expect(frameSource).toContain('...(hasThread ? { openFiles, filesAsk, clearFiles } : {})')
   })

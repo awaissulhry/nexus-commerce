@@ -8,6 +8,7 @@ import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { RecordWaiting } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M part
 import type { Acknowledgements, InstructionRecord, VersionAnswer } from '../../api'
 import {
   approveHeld,
@@ -35,7 +36,7 @@ import {
   type Upload,
   type VersionDraft,
 } from '../../model'
-import { InstructionsMessages, NoticeBanner, RecordWaiting, STATUS_TONE, useSay } from '../../view/parts'
+import { INSTRUCTION_WAITING, InstructionsMessages, NoticeBanner, STATUS_TONE, useSay } from '../../view/parts'
 import { AcksTab, type AcksActions } from './AcksTab'
 import { ApproveDialog, DiscardDialog, NewVersionDialog, PaperDialog, StatusDialog, type DialogActions, type RecordDialog } from './dialogs'
 import { MediaTab, type MediaActions } from './MediaTab'
@@ -109,11 +110,11 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
   const say = useSay()
   const locale = useLocale()
   const back = { href: `${model.prefix}/production/instructions`, label: t('record.back') }
-  if (!model.can.view) return <RecordWaiting back={back} state="forbidden" />
-  if (model.record.status === 'loading') return <RecordWaiting back={back} state="loading" />
+  if (!model.can.view) return <RecordWaiting look={INSTRUCTION_WAITING} recordType="WorkInstruction" back={back} state="forbidden" />
+  if (model.record.status === 'loading') return <RecordWaiting look={INSTRUCTION_WAITING} recordType="WorkInstruction" back={back} state="loading" />
   if (model.record.status === 'error') {
     const state = model.record.problem === 'problem.notFound' ? 'notFound' : model.record.problem === 'problem.forbidden' ? 'forbidden' : 'error'
-    return <RecordWaiting back={back} state={state} problem={model.record.problem} onRetry={() => actions?.onRetry?.()} />
+    return <RecordWaiting look={INSTRUCTION_WAITING} recordType="WorkInstruction" back={back} state={state} problem={model.record.problem} onRetry={() => actions?.onRetry?.()} />
   }
   const record = model.record.value
   const instruction = record.instruction

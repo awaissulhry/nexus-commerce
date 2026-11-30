@@ -106,7 +106,7 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
       onClose={actions.onClose}
       title={t(isNew ? 'unit.newTitle' : 'unit.editTitle')}
       subtitle={isNew ? t('unit.underName', { unit: model.parentName ?? t('glance.top') }) : draft.name}
-      size="xl"
+      width={880} // owr-s3-13 (owr-b-18 18.1; prototype org.js:211/248 `.oemodal`, v2.css:1120): the design's 880
       act={{ words: t(isNew ? 'unit.make' : 'unit.save'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy }}
     >
       <Problem problem={model.problem} />
@@ -663,7 +663,7 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
   if (!draft) return null
   const speaks: readonly string[] = (SPEAKS as readonly string[]).includes(draft.locale) ? SPEAKS : [...SPEAKS, draft.locale]
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} icon={Pencil} tone="blue" title={t('person.editTitle')} subtitle={model.name} size="xl" act={{ words: t('unit.save'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}>
+    <WindowShell open={model.open} onClose={actions.onClose} icon={Pencil} tone="blue" title={t('person.editTitle')} subtitle={model.name} width={880} act={{ words: t('unit.save'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}>
       <Problem problem={model.problem} />
       <div className="fw-fs-cols">
         <section className="fw-fs-col" aria-label={t('unit.whoItIs')}>

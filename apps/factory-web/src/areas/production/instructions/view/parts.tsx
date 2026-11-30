@@ -1,16 +1,15 @@
 'use client'
 
-import type { ReactElement, ReactNode } from 'react'
-import Link from 'next/link'
-import { FileX, ImageOff, Play, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState } from '@nexus/ui/components'
-import { Button, Kbd, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import type { ReactNode } from 'react'
+import { ImageOff, Play } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
+import { Button, Kbd, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { instructionIcon } from '../../../../lib/production/instruction-icons'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
+import type { WaitingLook } from '../../../_shared/record-frame/pattern-m'
 import type { VersionStatus } from '../api'
 import { NAMESPACES, NS, languageName, type Notice, type Phrase } from '../model'
 import '../instructions.css'
@@ -18,7 +17,7 @@ import '../instructions.css'
 /**
  * The parts Work instructions draws (the list, the record, its floor preview and PDF tabs), from design-system parts only;
  * nothing here fetches. The list draws a head row; the record sits on the shared record frame (owr-b-5c, D12: the design band
- * in the shell's band row, its link tabs first in the body).
+ * in the shell's band row, its link tabs first in the body — the pattern-M parts of areas/_shared/record-frame/pattern-m.tsx, owr-b-19).
  */
 
 /** The page's catalogue plus the list frame's words. */
@@ -88,49 +87,10 @@ export function NoticeBanner({ notice, onDismiss }: { notice: Notice | null | un
 }
 
 /**
- * owr-b-5c (D12, pattern M): a work instruction before it is read — loading, missing, refused or failed — on the shared record frame:
- * the design band (‹ back, a skeleton or the state's title; `design: true`, so the band never jumps once it is read), no thread, then
- * the state in words in the body (the same words as before).
+ * owr-b-19 (19.1): how a work instruction draws before it is read — on the shared pattern-M part (`RecordWaiting`,
+ * areas/_shared/record-frame/pattern-m.tsx), in the instruction's words (`record.state.<state>.*`) and classes.
  */
-export function RecordWaiting({ back, state, problem, onRetry }: { back: { href: string; label: string }; state: 'loading' | 'error' | 'notFound' | 'forbidden'; problem?: string | null; onRetry?: () => void }): ReactElement {
-  const t = useT(NS)
-  const title = t(`record.state.${state}.title`)
-  return (
-    <RecordFrame recordType="WorkInstruction" personId={null} thread={null} threadLabel={title} band={{ back: <Link href={back.href}>{back.label}</Link>, title: state === 'loading' ? <Skeleton width={240} height={22} /> : title, moreLabel: t('record.more'), design: true }}>
-      {state === 'loading' ? (
-        <Card padded aria-busy="true">
-          <p className="fw-wi-hint fw-wi-inline" role="status">
-            <Spinner size={14} /> {t('record.loading')}
-          </p>
-          <div className="fw-wi-skeleton">
-            {Array.from({ length: 6 }, (_, index) => (
-              <Skeleton key={index} height={22} />
-            ))}
-          </div>
-        </Card>
-      ) : (
-        <Card padded>
-          <EmptyState
-            icon={state === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
-            title={title}
-            description={state === 'error' && problem ? t(problem) : t(`record.state.${state}.body`)}
-            action={
-              state === 'error' ? (
-                <Button size="sm" onClick={onRetry}>
-                  {t('common.retry')}
-                </Button>
-              ) : (
-                <Button size="sm" asChild>
-                  <Link href={back.href}>{t('record.backToList')}</Link>
-                </Button>
-              )
-            }
-          />
-        </Card>
-      )}
-    </RecordFrame>
-  )
-}
+export const INSTRUCTION_WAITING: WaitingLook = { ns: NS, hint: 'fw-wi-hint fw-wi-inline', stack: 'fw-wi-skeleton', skeletonWidth: 240 }
 
 /** The page's keys in one dialog (`?`): a `lists` key (`keys.open`) or the page's own words. */
 export function KeysDialog({ keys, onClose }: { keys: ReadonlyArray<{ keys: readonly string[]; does: string }>; onClose: () => void }) {

@@ -14,7 +14,7 @@ import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ord
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { piecesByKey, priceKeyOf, stepOf, yearFor, yearOfDay, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
-import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
+import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
@@ -28,6 +28,7 @@ import { linePicturesFor } from '../sales/portal-orders/line-pictures'
 import { systemCallerOf } from '../../platform/files/files'
 import { factsOfLine, readCatalogue } from '../sales/portal-ordering/catalogue'
 import { catalogueLines, readLines, type LineRow } from '../sales/portal-ordering/store'
+import { requestYourNumber } from '../sales/portal-ordering/your-number' // owr-s4-16: S2's ONE rule of a request's "Your order n" (owr-s2-22)
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { agreedOrListPrices, agreedSourcesOf, orderLineLeathers } from './agreed-or-list'
 import { sheetPartiesOf } from './sheet'
@@ -55,8 +56,14 @@ import { sheetPartiesOf } from './sheet'
  *                                   the KPIs count lines over every order found.
  *   the order's number              owr-s4-10 (B-TH-303, fix-portal-numbers-1): the office reads its own series (SO-…, a request's
  *                                   RQ-…); the portal reads ONLY the customer's own count — an order "Your order 14", a request none
- *                                   (the page says "Your order" / "Draft") — never the company's series, which would tell how much the
- *                                   others order. The search still finds a row by the office's number (as the portal's order list).
+ *                                   here (a SENT one: its `yourNumber`, below; a draft "Draft") — never the company's series, which
+ *                                   would tell how much the others order. The search still finds a row by the office's number (as the
+ *                                   portal's order list).
+ *   yourNumber                      owr-s4-16 (look S4 P7; S2's owr-s2-22 shape, design core.js:352 `portalNo`): at the PORTAL door the
+ *                                   customer's own number of the row, `{ seq, words }` — a SENT request's (`customerSeq`, given at its
+ *                                   first Send; S2's ONE rule `requestYourNumber`: none on a DRAFT, D7) and an order's; the page says
+ *                                   "Your order 7". `number` stays '' on a request (the RQ- wall, #2353). The office reads null (it
+ *                                   names a row by its own series, as today). A portal search for the words finds the row.
  *   notEqualCount(db, scope)        the lines whose own price is not the factory's (the red count) — the SAME build and compare as
  *                                   the reads. BASE's Finance › Prices badge (owr-b-4 `officePricesNotEqualCount`) and the portal's
  *                                   Prices count call it, through GET /pricing/prices/not-equal and /portal/pricing/prices/not-equal.
@@ -101,6 +108,8 @@ export interface BuiltOrder {
   readonly number: string
   /** owr-s4-10: the office's own number (SO-…, RQ-…) — for the search only, never sent to the portal. */
   readonly officeNumber: string
+  /** owr-s4-16: the customer's own number ("Your order 7") — the portal door only; null on a DRAFT (D7) and at the office door. */
+  readonly yourNumber: CustomerNumber | null
   readonly subject: string
   readonly life: string
   readonly version: number
@@ -128,7 +137,8 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
   }
   const requests = await db.portalOrderRequest.findMany({
     where: { AND: [where, { status: { in: ['DRAFT', 'SENT'] } }] },
-    select: { id: true, companyId: true, partyId: true, number: true, subject: true, customerRef: true, status: true, version: true, updatedAt: true },
+    // owr-s4-16: + the customer's own number (`customerSeq`, partner-readable since #2391), for the portal's "Your order n".
+    select: { id: true, companyId: true, partyId: true, number: true, customerSeq: true, subject: true, customerRef: true, status: true, version: true, updatedAt: true },
     orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
     take: 500,
   })
@@ -182,6 +192,8 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
       partyId: request.partyId,
       number: scope.door === 'portal' ? '' : (request.number ?? ''),
       officeNumber: request.number ?? '',
+      // owr-s4-16 (P7): a SENT request's own "Your order 7" at the portal (S2's ONE rule; a DRAFT none, D7); never its RQ- number.
+      yourNumber: scope.door === 'portal' ? requestYourNumber(request) : null,
       subject: request.subject?.trim() || request.customerRef?.trim() || '',
       life: request.status,
       version: request.version,
@@ -210,13 +222,15 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
     const editable = scope.door === 'portal' && !CLOSED.has(order.status) && can(scope.actor, PORTAL_SALES_ORDERS_ASK, { companyId: order.companyId, partyId: order.partyId })
     const why = editable ? null : scope.door === 'office' ? PRICES_WORDS.officeOwn.en : CLOSED.has(order.status) ? PRICES_WORDS.closed[scope.locale] : PRICES_WORDS.readsOnly[scope.locale]
     const places = minorPlacesOf(order.currency)
+    const ownNumber = customerNumberOf('ORDER', order.customerSeq)
     built.push({
       kind: 'ORDER',
       id: order.id,
       companyId: order.companyId,
       partyId: order.partyId,
-      number: scope.door === 'portal' ? (customerNumberOf('ORDER', order.customerSeq)?.words[scope.locale] ?? '') : order.number,
+      number: scope.door === 'portal' ? (ownNumber?.words[scope.locale] ?? '') : order.number,
       officeNumber: order.number,
+      yourNumber: scope.door === 'portal' ? ownNumber : null, // owr-s4-16: the same words the portal's `number` carries
       subject: order.customerRef?.trim() || '',
       life: order.status,
       version: order.version,
@@ -349,6 +363,7 @@ function orderViewOf(order: BuiltOrder): PriceOrderView {
     kind: order.kind,
     id: order.id,
     number: order.number,
+    yourNumber: order.yourNumber,
     subject: order.subject,
     life: order.life,
     version: order.version,
@@ -361,7 +376,7 @@ function orderViewOf(order: BuiltOrder): PriceOrderView {
 
 /** The sheet's answer from the built orders: searched, counted, one tab shown (see the module's head). */
 export function pricesViewOf(built: readonly BuiltOrder[], tab: PricesTab, q: string | undefined): PricesView {
-  const found = built.filter((order) => matchesSearch(q, [order.number, order.officeNumber, order.subject, order.customer?.name, order.customer?.code, ...order.lines.flatMap((line) => line.words)]))
+  const found = built.filter((order) => matchesSearch(q, [order.number, order.officeNumber, order.yourNumber?.words.en, order.yourNumber?.words.it, order.subject, order.customer?.name, order.customer?.code, ...order.lines.flatMap((line) => line.words)]))
   const totals = found.map((order) => orderTotals(order.lines.map((line) => line.compare)))
   const kpis = priceKpis(totals)
   const last = found.reduce<Date | null>((latest, order) => (latest === null || order.at > latest ? order.at : latest), null)

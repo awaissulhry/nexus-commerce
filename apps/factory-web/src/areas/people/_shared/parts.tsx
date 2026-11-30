@@ -1,12 +1,11 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
-import Link from 'next/link'
-import { FileX, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState } from '@nexus/ui/components'
+import { ShieldOff } from 'lucide-react'
+import { Banner, EmptyState } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
-import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, useDsWords } from '../../../lib/i18n/ds-parts'
 import { listKeys, type ListKey } from '../../../list-frame/model'
 import { formatTime } from '../../../lib/i18n/format'
@@ -17,8 +16,8 @@ import { KIND_TONE, LIFECYCLE_TONE, TIME_ZONE, type Words } from './model'
 import './people.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
-// owr-b-6c (plan § 3 D12): the shared record frame (its design band) and the ONE way a band draws its chips.
-import { RecordFrame as SharedRecordFrame } from '../../_shared/record-frame/RecordFrame'
+// owr-b-6c (plan § 3 D12): the ONE way a band draws its chips; owr-b-19: the pattern-M look of a People record before the read.
+import type { WaitingLook } from '../../_shared/record-frame/pattern-m'
 import { chipClassOf } from '../../_shared/record-frame/band-chip'
 
 /**
@@ -160,54 +159,10 @@ export function LiveLine({ asOf, live }: { asOf: string | null; live: 'connectin
 }
 
 // ---- owr-b-6c (plan § 3 D12, pattern M): the People record pages (the employee, a past payroll export) moved onto the shared record
-// frame; the area's own band (the DS dense header in the page body) is gone. This is what they share before the record is read.
-
-/**
- * A People record's states before it is read (loading, failed, not found, no right): the design band of the shared record frame (‹
- * back, the record's kind or a Skeleton — the band never jumps once it is read), then the record's privacy note at the top of the body
- * and today's state card, with the same words.
- */
-export function PeopleWaiting({ backHref, backLabel, loaded, noun, recordType, note, onRetry }: { backHref: string; backLabel: string; loaded: Loaded<unknown>; noun: string; recordType: string; note?: ReactNode; onRetry?: () => void }) {
-  const t = useWords()
-  return (
-    <SharedRecordFrame recordType={recordType} personId={null} thread={null} threadLabel={noun} band={{ back: <Link href={backHref}>{backLabel}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : noun, moreLabel: t('record.more'), design: true }}>
-      <div className="fw-pp">
-        {note}
-        {loaded.status === 'loading' ? (
-          <Card padded aria-busy="true">
-            <p className="fw-pp-hint" role="status">
-              <Spinner size={14} /> {t('record.loading')}
-            </p>
-            <div className="fw-pp-stack tight">
-              {Array.from({ length: 6 }, (_, index) => (
-                <Skeleton key={index} height={22} />
-              ))}
-            </div>
-          </Card>
-        ) : (
-          <Card padded>
-            <EmptyState
-              icon={loaded.status === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
-              title={t(loaded.status === 'error' ? 'record.failed' : loaded.status === 'forbidden' ? 'problem.forbidden' : 'record.notFound')}
-              description={loaded.status === 'error' ? t(loaded.problem) : loaded.status === 'forbidden' ? t('record.forbiddenBody') : t('record.notFoundBody')}
-              action={
-                loaded.status === 'error' ? (
-                  <Button size="sm" onClick={onRetry}>
-                    {t('common.retry')}
-                  </Button>
-                ) : (
-                  <Button size="sm" asChild>
-                    <Link href={backHref}>{backLabel}</Link>
-                  </Button>
-                )
-              }
-            />
-          </Card>
-        )}
-      </div>
-    </SharedRecordFrame>
-  )
-}
+// frame; the area's own band (the DS dense header in the page body) is gone. owr-b-19 (19.1): their states before the read are the ONE
+// pattern-M part (`RecordWaiting`, areas/_shared/record-frame/pattern-m.tsx) in People's words and classes: the record's kind as the
+// band's title, the privacy note at the top of the body, today's state card.
+export const PEOPLE_WAITING: WaitingLook = { ns: 'people', keys: 'loaded', wrap: 'fw-pp', hint: 'fw-pp-hint', stack: 'fw-pp-stack tight' }
 // ---- end owr-b-6c
 
 /** `?` and the footer's "All shortcuts": every key of the screen (its own first, then the list frame's). */

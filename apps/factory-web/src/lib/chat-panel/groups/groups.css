@@ -21,7 +21,10 @@
 .fw-cpg-form select { inline-size: 100%; min-block-size: 34px; }
 .fw-cpg-row { display: flex; gap: 6px; align-items: center; min-inline-size: 0; }
 .fw-cpg-row > :first-child { flex: 1 1 auto; min-inline-size: 0; }
-.fw-cpg-row input { min-block-size: 34px; }
+/* owr-s1-13 (look r15; prototype v2.css:503 `.cd-new .inp{min-height:34px}`): the FIELD is 34 high — the DS small field's box itself,
+   so the typed name sits in its middle (the inner input taller than its 28 px box sat on the bottom edge). */
+.fw-cpg-form .fw-cpg-row > .nds-field { block-size: auto; min-block-size: 34px; }
+.fw-cpg-form .fw-cpg-row > .nds-field > input { block-size: auto; }
 .fw-cpg-who { margin: 0; font-size: 12px; font-weight: var(--nds-font-weight-bold); }
 .fw-cpg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .fw-cpg-chip {

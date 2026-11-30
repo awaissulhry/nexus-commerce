@@ -41,6 +41,7 @@ export function PayOffWindow({ name, payment, money: sums, words, onCancel, onTa
       onClose={onCancel}
       size="md"
       className="fw-bk-win"
+      width={520} // owr-s3-13 (owr-b-18 18.1; prototype `.modal.paymodal` v2.css:852): the design's 520 from the frame, not book.css
       // owr-s3-8 (look C-15): the shared window tile (factory Modal icon + tone, BASE owr-b-10: the design's rounded red tile with ×)
       icon={X}
       tone="red"
