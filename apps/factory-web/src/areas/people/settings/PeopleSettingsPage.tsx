@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { DEFAULT_ATTENDANCE_SETTINGS, type AttendanceSettings } from '@nexus/factory-domain/people/attendance/rules'
+import { takesBodyBasis } from '@nexus/factory-domain/people/privacy/purposes'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
@@ -398,7 +399,7 @@ export function PeopleSettingsPage() {
         const key = keyFor(body)
         guard('stepUp.leads', () => changeLeads(api, dialog.site.id, 'PERFORMANCE', body, key)).then((answer) => finish(answer, 'done.widened')).catch(failGate)
       } else {
-        const body = dialog.purpose === 'ATTENDANCE' ? { basis: { kind: dialog.basisKind, reference: dialog.reference.trim() }, reason } : { basisCoversLeads: dialog.coversLeads, leadsSeeFigures: dialog.leads, reason }
+        const body = takesBodyBasis(dialog.purpose) ? { basis: { kind: dialog.basisKind, reference: dialog.reference.trim() }, reason } : { basisCoversLeads: dialog.coversLeads, leadsSeeFigures: dialog.leads, reason }
         const key = keyFor(body)
         guard('stepUp.switchOn', () => switchOn(api, dialog.site.id, dialog.purpose, body, key)).then((answer) => finish(answer, 'done.switchedOn')).catch(failGate)
       }

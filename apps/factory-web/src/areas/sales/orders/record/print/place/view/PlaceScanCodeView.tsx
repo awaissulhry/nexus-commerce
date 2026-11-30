@@ -3,7 +3,7 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
 import { ChevronLeft, ChevronRight, Hand, Lock, Printer, QrCode } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import { Button, InfoTip, Pill } from '@nexus/ui/primitives'
+import { Button, InfoTip, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../../lib/i18n/provider'
 import { PartReading } from '../../../../../../../lib/record-sections/Kit'
@@ -21,12 +21,16 @@ import '../../print.css'
  * the print… / Print this page again…). owb-ss-lm2e: the head's printer tile (violet) and the printer on the act, as the prototype.
  * Never under 20 mm, never off the page: the drag, the corner, the slider and the keys stop there, and a line says why. Draws its model;
  * fetches nothing (it measures the page it draws to turn pixels into millimetres).
+ *
+ * owr-s3-6 (COVERAGE O2; prototype ui.js qrModal): a piece with a measurement page gets the switch "Design page · Measurement page"; the
+ * measurement page's code is placed and saved the same way (its own row), its usual place bottom right.
  */
 
 export interface PlacePiece {
   readonly salesOrderLineId: string
   readonly label: string
-  readonly fileId: string
+  /** owr-s3-6 (COVERAGE O2): the pages this piece offers, in the switch's order (its design page, its measurement page). */
+  readonly kinds: readonly ('DESIGN' | 'MEASUREMENTS')[]
 }
 
 export interface PlaceScanCodeViewModel {
@@ -36,6 +40,8 @@ export interface PlaceScanCodeViewModel {
   readonly readProblem: string | null
   readonly pieces: readonly PlacePiece[]
   readonly pieceIndex: number
+  /** owr-s3-6: the page shown — the design page, or the piece's measurement page (prototype ui.js qrModal's switch). */
+  readonly pageKind: 'DESIGN' | 'MEASUREMENTS'
   /** The page drawn and its own size in mm; null while it draws. */
   readonly drawn: ({ readonly src: string } & PageMm) | null
   readonly drawFailed: boolean
@@ -56,6 +62,8 @@ export interface PlaceScanCodeViewModel {
 export interface PlaceScanCodeViewActions {
   readonly onClose: () => void
   readonly onPiece?: (index: number) => void
+  /** owr-s3-6: the switch Design page · Measurement page. */
+  readonly onPageKind?: (kind: 'DESIGN' | 'MEASUREMENTS') => void
   /** A move as it happens (the drag, the corner, the slider, a key, a quick place). */
   readonly onPlace?: (place: Place, why: Said | null) => void
   /** A move has ended: save it (a moment later). */
@@ -103,8 +111,15 @@ export function PlaceScanCodeView({ model, actions = NO_ACTIONS }: { model: Plac
 function Ready({ model, actions }: { model: PlaceScanCodeViewModel; actions: PlaceScanCodeViewActions }): ReactElement {
   const t = useT('print-start')
   const locale = useLocale()
+  const kinds = model.pieces[model.pieceIndex]?.kinds ?? []
   return (
     <>
+      {kinds.length > 1 ? (
+        // owr-s3-6 (COVERAGE O2; prototype ui.js qrModal `seg`): a piece with a design page and a measurement page — which page the code is placed on.
+        <div className="fw-place-kinds">
+          <SegmentedControl size="sm" ariaLabel={t('place.whichPage')} value={model.pageKind} onChange={(value) => actions.onPageKind?.(value === 'MEASUREMENTS' ? 'MEASUREMENTS' : 'DESIGN')} options={kinds.map((kind) => ({ value: kind, label: t(kind === 'MEASUREMENTS' ? 'start.page.measurements' : 'start.page.design') }))} />
+        </div>
+      ) : null}
       <div className="fw-place">
         <div className="fw-place-stage">
           {model.drawn && model.place ? <Stage drawn={model.drawn} place={model.place} actions={actions} /> : model.drawFailed ? <p className="fw-print-mu">{t('place.drawFailed')}</p> : <PartReading rows={1} height={320} />}

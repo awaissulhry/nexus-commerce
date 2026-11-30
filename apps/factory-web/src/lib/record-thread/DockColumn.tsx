@@ -1,7 +1,10 @@
 'use client'
 
-import type { KeyboardEvent, ReactNode } from 'react'
+import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { HeadPickProvider } from './head/view/HeadPick'
+// owr-s1-4 (4.2): a read-only view in the chat panel keeps the panel's ONE head row (the pick in its ⋮).
+import { PanelPlaceContext, useHostedPanelPlace } from './head/panel-place'
+import { PanelHead, PanelPickMenu } from './head/view/PanelHead'
 import './head/head.css'
 import './record-thread.css'
 
@@ -28,11 +31,16 @@ export interface DockColumnProps {
 }
 
 export function DockColumn({ label, top, head, body, foot, onKeyDown }: DockColumnProps) {
+  const column = useRef<HTMLElement>(null)
+  const place = useHostedPanelPlace(column) // owr-s1-4
   return (
-    <section className="fw-rt-column is-docked" aria-label={label} onKeyDown={onKeyDown}>
+    <section ref={column} className={place ? 'fw-rt-column is-docked is-panel' : 'fw-rt-column is-docked'} aria-label={label} onKeyDown={onKeyDown}>
+      <PanelPlaceContext.Provider value={place}>
       <HeadPickProvider pick={top ?? null}>
         {head ??
-          (top ? (
+          (place ? (
+            <PanelHead tools={<PanelPickMenu />} />
+          ) : top ? (
             <div className="fw-rth is-title-only">
               <div className="fw-rth-titleblock">
                 <div className="fw-rth-title">{top}</div>
@@ -42,6 +50,7 @@ export function DockColumn({ label, top, head, body, foot, onKeyDown }: DockColu
         <div className="fw-rt-scroll">{body /* F-OP-304: not .fw-rt-body, the message words' class (card.css) */}</div>
         {foot ? <div className="fw-rt-foot">{foot}</div> : null}
       </HeadPickProvider>
+      </PanelPlaceContext.Provider>
     </section>
   )
 }

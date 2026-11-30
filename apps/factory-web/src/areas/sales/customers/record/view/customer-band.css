@@ -1,0 +1,18 @@
+/* owr-b-5a (plan § 3 D12, sample band 1; prototype rec.js custBand `bandpic` + ui.js `avatar` 32 px, v2.css `.av`): the customer's letter
+   in a round tile of the emerald group tone (its rule as the border), before the name. DS tokens only (light and dark from the tokens). */
+.fw-cub-pic {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--nds-space-32);
+  height: var(--nds-space-32);
+  box-sizing: border-box;
+  border-radius: var(--nds-radius-round);
+  border: 1px solid var(--nds-grid-tone-emerald-rule);
+  background: var(--nds-grid-tone-emerald-bg);
+  color: var(--nds-grid-tone-emerald-fg);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1;
+}

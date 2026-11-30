@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import Link from 'next/link'
 import { FileX, PackageCheck, PauseCircle, ShieldOff, Unlock, Zap } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
@@ -35,10 +35,9 @@ import { CLOSE_NS } from '../../close/model'
 import { CloseBanners, CloseParts } from '../../close/view/CloseParts'
 import { VarianceAtClose } from '../../labour/variance/view/VarianceAtClose'
 // ---- B-TH-265: the work order on RecordFrame (the band in the shell's row, the docked thread, one notice) and "Order files (n)" ----
-import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { RecordFrame, useRecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { hasOrderFiles } from '../order-files/model'
-import { OrderFilesButton, OrderFilesDialog, OrderThreadButton } from '../order-files/view/OrderFiles'
+import { OrderFilesDialog, orderFilesLine, orderThreadLines } from '../order-files/view/OrderFiles' // owr-b-5a: Order files and Order thread as ⋯ lines
 // ---- end B-TH-265
 // ---- F-PR-05a: the band facts (customer, sales orders and POs, % done, health, waiting on), Report finished as the main step, Preview ----
 import { finishHeld } from '../../daily/model'
@@ -68,6 +67,8 @@ export type { WorkOrderRecordActions, WorkOrderRecordModel } from '../record-mod
  * list), Cutting & bundles (SCR-071: Cutting and Bundles as one tab, the Cut record merged in), Operations & WIP (SCR-072, one
  * table), Quality (the one scrap home), Labour & cost. Documents went into the band's ⋯ (R-7), Activity into the docked thread;
  * every old ?tab= keeps working (R-8; ?tab=bundles opens Cutting & bundles). Totals per work order, operation or line only; no money.
+ * owr-b-5a (plan § 3 D12, sample band 3): the record frame's design band — the number, its orders and product as its words, ONE pill, the
+ * facts as chips, ONE main (Report finished or the next step); the hold, "Order files (n)" and "Order thread" are lines of the ⋯.
  */
 // B-TH-265: `thread` is the docked thread (the container's WorkOrderThreads with the office's OfficeRecordThread, or a design case's);
 // `printThread` what the print view shows of it.
@@ -92,7 +93,8 @@ function WorkOrderRecord({ model, actions, thread, printThread, fields }: { mode
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={null}
-        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more') }}
+        // owr-b-5a (D12): the states before the read draw the same design band (no jump to another band once the work order is read).
+        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more'), design: true }}
       >
         <div className="fw-pr-main">
           {loaded.status === 'loading' ? (
@@ -235,8 +237,52 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
   const askLine: MenuItemDef[] = model.note ? [{ id: 'askSupervisor', label: tn('open.ask'), disabled: askWaitWords !== null, description: askWaitWords ?? tn('open.askHint'), onSelect: () => actions?.note?.onOpen?.() }] : []
   const ask = model.note ? { label: tn('open.askFact'), held: askWaitWords, onAsk: () => actions?.note?.onOpen?.() } : undefined
   // ---- end F-PR-22
+
+  // B-W2a-46 (wo-hold "band second action"): Put on hold, or Release the hold while it is held.
+  // A notice's key may name its catalogue (`production-work-orders:notice.held`); else it is the area's.
+  const notices = useScopedT('production')
+  const activeHolds = (daily?.holds?.value ?? []).filter((hold) => hold.status === 'ACTIVE')
+  // F-PR-05b: Release the hold opens what the work order is held under — a quality hold (Quality's release, its checks, a fresh
+  // code) or a plain hold (lifted here with why, workorders.hold); a hold of another record (an NCR) is that record's to lift.
+  const releaseTarget = releaseTargetOf(workOrder, daily?.holds?.value ?? null, daily?.productionHolds?.value ?? null)
+  const releaseWait = daily ? say(tw, releaseTargetHeld(releaseTarget, daily.can)) : null
+  // owr-b-5a (plan § 3 D12, sample band 3): Put on hold / Release the hold — the band's second action until now — is a line of the ⋯ (the
+  // design band keeps ONE main button), held with its words as the button was.
+  const holdWait = daily && ['DRAFT', 'RELEASED', 'IN_PROGRESS'].includes(workOrder.status) ? say(tw, holdHeld(workOrder, daily.can, daily.busy)) : null
+  const holdLine: MenuItemDef[] = !daily
+    ? []
+    : workOrder.status === 'ON_HOLD'
+      ? [
+          {
+            id: 'releaseHold',
+            label: tw('holds.release'),
+            icon: <Unlock size={15} aria-hidden />,
+            disabled: releaseWait !== null,
+            ...(releaseWait ? { description: releaseWait } : {}),
+            onSelect: () => {
+              if (releaseTarget.kind === 'quality') actions?.daily?.onDialog?.({ kind: 'releaseHold', holdId: releaseTarget.holdId })
+              else if (releaseTarget.kind === 'plain') actions?.daily?.onDialog?.({ kind: 'liftHold', holdId: releaseTarget.holdId })
+            },
+          },
+        ]
+      : ['DRAFT', 'RELEASED', 'IN_PROGRESS'].includes(workOrder.status)
+        ? [{ id: 'hold', label: tw('holds.put'), icon: <PauseCircle size={15} aria-hidden />, disabled: holdWait !== null, ...(holdWait ? { description: holdWait } : {}), onSelect: () => actions?.daily?.onDialog?.({ kind: 'hold', workOrderIds: [workOrder.id], numbers: [workOrder.number] }) }]
+        : []
+  // owr-b-5a: "Order files (n)" (the window) and "Order thread" (the order's thread in the dock) — buttons among the band's facts until
+  // now — are lines of the ⋯ too; the frame's showThread reaches the lines through FrameDoors (they are built outside the frame).
+  const frameDoors = useRef<RecordFrameState | null>(null)
+  const filesLine = model.orderFiles ? orderFilesLine(t, model.orderFiles, actions?.orderFiles) : null
+  const threadLines = model.orderFiles
+    ? orderThreadLines(t, model.threadChoices ?? [], (orderId) => {
+        actions?.orderFiles?.onThread?.(orderId)
+        frameDoors.current?.showThread?.()
+      })
+    : []
   const more: MenuItemDef[] = [
     ...stepLine,
+    ...holdLine, // owr-b-5a
+    ...(filesLine ? [filesLine] : []), // owr-b-5a
+    ...threadLines, // owr-b-5a
     ...askLine, // F-PR-22
     { id: 'split', label: ts('split.open'), disabled: splitWait !== null, ...(splitWait ? { description: heldWords(splitWait.key, splitWait.params) } : {}), onSelect: () => actions?.onOpenSplit?.() },
     ...documentDoors(workOrder, model.prefix).map((door) => ({ id: door.id, label: ts(door.label.key, door.label.params), description: ts(door.description.key), href: door.href, target: '_blank' as const })),
@@ -253,31 +299,6 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
     // Danger last, never beside the primary.
     ...(mayCancel(workOrder, model.can) ? [{ id: 'cancel', label: t('action.cancel'), tone: 'danger' as const, onSelect: () => actions?.onDialog?.({ kind: 'cancel' }) }] : []),
   ]
-
-  // B-W2a-46 (wo-hold "band second action"): Put on hold, or Release the hold while it is held.
-  // A notice's key may name its catalogue (`production-work-orders:notice.held`); else it is the area's.
-  const notices = useScopedT('production')
-  const activeHolds = (daily?.holds?.value ?? []).filter((hold) => hold.status === 'ACTIVE')
-  // F-PR-05b: Release the hold opens what the work order is held under — a quality hold (Quality's release, its checks, a fresh
-  // code) or a plain hold (lifted here with why, workorders.hold); a hold of another record (an NCR) is that record's to lift.
-  const releaseTarget = releaseTargetOf(workOrder, daily?.holds?.value ?? null, daily?.productionHolds?.value ?? null)
-  const releaseWait = daily ? say(tw, releaseTargetHeld(releaseTarget, daily.can)) : null
-  const holdButton = !daily ? null : workOrder.status === 'ON_HOLD' ? (
-    <Button
-      size="sm"
-      heldReason={releaseWait}
-      onClick={() => {
-        if (releaseTarget.kind === 'quality') actions?.daily?.onDialog?.({ kind: 'releaseHold', holdId: releaseTarget.holdId })
-        else if (releaseTarget.kind === 'plain') actions?.daily?.onDialog?.({ kind: 'liftHold', holdId: releaseTarget.holdId })
-      }}
-    >
-      <Unlock size={14} aria-hidden /> <span>{tw('holds.release')}</span>
-    </Button>
-  ) : ['DRAFT', 'RELEASED', 'IN_PROGRESS'].includes(workOrder.status) ? (
-    <Button size="sm" heldReason={say(tw, holdHeld(workOrder, daily.can, daily.busy))} onClick={() => actions?.daily?.onDialog?.({ kind: 'hold', workOrderIds: [workOrder.id], numbers: [workOrder.number] })}>
-      <PauseCircle size={14} aria-hidden /> <span>{tw('holds.put')}</span>
-    </Button>
-  ) : null
   // The banner's reason: the hold the work order is held under, in the person's words (else the work order's own reason).
   const heldUnder = releaseTarget.kind === 'plain' || releaseTarget.kind === 'quality' ? releaseTarget.holdId : null
   const plainRecord = releaseTarget.kind === 'plain' ? (plainHoldsOf(daily?.productionHolds?.value ?? null).standing.find((hold) => hold.id === heldUnder) ?? null) : null
@@ -294,14 +315,12 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
       <PackageCheck size={14} aria-hidden /> {tw('finished.report', { count: finished?.garments.canReport ?? 0 })}
     </Button>
   ) : null
-  // The band's primary: the step, and the hold beside it (at most two actions; the rest in the ⋯).
-  const primary =
-    reportButton || stepButton || holdButton ? (
-      <span className="fw-pr-actions">
-        {reportButton ?? stepButton}
-        {holdButton}
-      </span>
-    ) : undefined
+  // owr-b-5a (plan § 3 D12, sample band 3): the band's ONE main — Report finished while released garments wait, else the next step; the
+  // hold went into the ⋯ (holdLine).
+  const primary = reportButton ?? stepButton ?? undefined
+  // owr-b-5a: the record's plain words after its number — its orders (each a link with orders.view, its customer PO beside it), then the
+  // product (style code and name, its colourways).
+  const orders = workOrder.orders.filter((order, index) => workOrder.orders.findIndex((other) => other.id === order.id) === index)
 
   return (
     <RecordFrame
@@ -315,19 +334,36 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
       defaultWidth={DOCK_DEFAULT /* F-SA-263; F-OP-316 (order page follow-up 12): one width per viewport on every tab */}
       band={{
         back: <Link href={`${model.prefix}/production/work-orders`}>{t('record.back')}</Link>,
-        title: (
-          <span className="fw-pr-title">
-            {workOrder.number}{' '}
-            <span className="fw-pr-title-sub">
-              · {workOrder.style.code} {workOrder.style.name}
-              {colourways.length > 0 ? ` · ${colourways.join(', ')}` : ''}
-            </span>
+        // owr-b-5a (plan § 3 D12, sample band 3; R2 § 3 F3): the design band — ‹ Work orders · the number · its orders and product in
+        // plain words · ONE pill · the chips (customer, % done, health, waiting on, the supervisor, rush, split from, batch, revision, due,
+        // site) · ONE main · ⋯ (the step while Report finished leads, the hold, Order files (n), Order thread, Ask the supervisor, Split,
+        // the traveller and the style revision, Change request, Copy number, Preview, Cancel, the shell's Print INSIDE it, the Keyboard
+        // line). No Chat drawn for it (the design draws none), no Live (W12).
+        title: <span className="fw-pr-title">{workOrder.number}</span>,
+        ref: (
+          <span>
+            {orders.map((order, index) => (
+              <span key={order.id}>
+                {index > 0 ? ', ' : null}
+                {model.can.orders ? (
+                  <Link className="fw-pr-link" href={`${model.prefix}/sales/orders/${encodeURIComponent(order.id)}`}>
+                    {order.number}
+                  </Link>
+                ) : (
+                  order.number
+                )}
+                {order.customerRef ? ` ${t('list.po', { po: order.customerRef })}` : null}
+              </span>
+            ))}
+            {orders.length > 0 ? ' · ' : null}
+            {workOrder.style.code} {workOrder.style.name}
+            {colourways.length > 0 ? ` · ${colourways.join(', ')}` : ''}
           </span>
         ),
         status: <Pill tone={STATUS_TONE[workOrder.status]}>{t(`status.${workOrder.status}`)}</Pill>,
         meta: (
           <>
-            {/* F-PR-05a: customer, its sales orders and POs, % done, health and waiting on lead the band's facts. */}
+            {/* F-PR-05a: customer, % done, health and waiting on lead the band's facts (owr-b-5a: its orders are the band's words). */}
             <BandFacts workOrder={workOrder} model={model} onChangeSupervisor={actions?.supervisor?.onOpen} {...(ask ? { ask } : {}) /* F-PR-22 */} />
             {workOrder.rush && (
               <Tag tone="danger">
@@ -347,17 +383,16 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
               </Tag>
             )}
             <span className="fw-pr-hint">{workOrder.site.code}</span>
-            {/* B-TH-265 (agreement T9): the orders' own files, read through the work order's own route. */}
-            {model.orderFiles && hasOrderFiles(model.orderFiles.files) && <OrderFilesButton model={model.orderFiles} actions={actions?.orderFiles} />}
-            {/* F-PR-25: "Order thread" — the order's thread in the work order's dock (several orders: a menu, their PO first). */}
-            {model.orderFiles && <OrderThreadButton choices={model.threadChoices ?? []} actions={actions?.orderFiles} />}
           </>
         ),
         primary,
         more,
         moreLabel: t('record.more'),
+        design: true, // owr-b-5a
       }}
     >
+      {/* owr-b-5a: the frame's doors for the band's ⋯ lines (Order thread shows the thread through the frame). */}
+      <FrameDoors into={frameDoors} />
       <div className="fw-pr-main">
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
 
@@ -459,6 +494,18 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
       )}
     </RecordFrame>
   )
+}
+
+/**
+ * owr-b-5a (D12 sample band 3): the band's ⋯ lines are built outside the frame, so a child of the frame hands them the frame's doors (its
+ * showThread for the Order thread lines). Draws nothing.
+ */
+function FrameDoors({ into }: { into: RefObject<RecordFrameState | null> }): null {
+  const frame = useRecordFrame()
+  useEffect(() => {
+    into.current = frame
+  })
+  return null
 }
 
 /** A tab's part while it loads, or when its read failed (never drawn as empty): with Try again. */

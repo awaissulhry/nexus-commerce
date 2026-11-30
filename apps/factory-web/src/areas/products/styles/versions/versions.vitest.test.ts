@@ -68,7 +68,7 @@ describe('Versions & changes: who reads what, the revisions and the pair compare
     const lines = costLines(demoCompare().cost!, money)
     expect(lines[0]!.after!.fields.material).toBe(money('196.80'))
     expect(lines[0]!.after!.sizes!['52']).toBe('295.70')
-    expect(moneyOf('EUR', 'en')('7.30')).toBe('€7.30')
+    expect(moneyOf('EUR', 'en')('7.30')).toBe('€ 7.30')
   })
   it("the style's requests and orders as one table, newest first, a person as You or A colleague", () => {
     const lines = changeLines({ requests: STYLE_REQUESTS, orders: STYLE_ORDERS, complete: true }, '/w/DEMO', 'nobody')

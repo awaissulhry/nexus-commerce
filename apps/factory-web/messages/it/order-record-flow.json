@@ -257,5 +257,135 @@
       "lines": "Righe",
       "tabs": "Le schede dell’ordine"
     }
+  },
+  "owr": {
+    "people": {
+      "supervisor": "Supervisore",
+      "backup": "Sostituto",
+      "answers": "Risponde al cliente"
+    },
+    "facts": {
+      "order": "Ordine",
+      "customer": "Cliente",
+      "material": "Materiale",
+      "delivery": "Consegna",
+      "more": "Altri dati",
+      "way": {
+        "WAREHOUSE": "Dal nostro magazzino",
+        "TOGETHER": "Insieme ad altri ordini",
+        "ALONE": "Da solo, nella sua scatola",
+        "NONE": "Non ancora scelta"
+      }
+    },
+    "lines": {
+      "sizes": "Taglie",
+      "sizesOpen": "Cambia le taglie di {line}"
+    },
+    "mock": {
+      "openBig": "Apri il mockup in grande",
+      "openBigShort": "Apri in grande",
+      "page": "Pagina {size} · fronte e retro su una pagina",
+      "a4": "A4",
+      "mm": "{w} × {h} mm",
+      "of": "{i} di {n}",
+      "code": "Codice sulla stampa: {place}",
+      "placedBy": "Messo da {name}",
+      "usual": "Il posto solito. È su ogni pagina stampata.",
+      "place": "Posiziona il codice…",
+      "strip": "I mockup delle righe",
+      "thumb": "Mockup del pezzo {i}",
+      "close": "Chiudi",
+      "drawing": "La pagina si sta disegnando…",
+      "failed": "Questa pagina non si può disegnare.",
+      "region": {
+        "TOP_LEFT": "in alto a sinistra",
+        "TOP_MIDDLE": "in alto al centro",
+        "TOP_RIGHT": "in alto a destra",
+        "MIDDLE_LEFT": "al centro a sinistra",
+        "MIDDLE": "al centro",
+        "MIDDLE_RIGHT": "al centro a destra",
+        "BOTTOM_LEFT": "in basso a sinistra",
+        "BOTTOM_MIDDLE": "in basso al centro",
+        "BOTTOM_RIGHT": "in basso a destra"
+      }
+    },
+    "now": {
+      "before": "Non ancora seguito: la produzione parte quando l'ordine è confermato.",
+      "noBasket": "Ancora nessun cesto. Stampa e avvia il lavoro: le pagine e le schede dei cesti.",
+      "allReady": "Ogni pezzo è pronto.",
+      "lead": "{now} → poi {next}.",
+      "leadOnly": "Ora in {now}.",
+      "passed": "Passati:",
+      "ready": "Pronti {k} di {n}",
+      "onIt": "Ci lavora:",
+      "ask": "Chiedi un aggiornamento"
+    },
+    "baskets": {
+      "title": "Cesti",
+      "basket": "Cesto",
+      "piece": "Pezzo",
+      "where": "Dove si trova",
+      "howFar": "A che punto",
+      "worker": "Operaio",
+      "open": "Apri",
+      "stepOf": "Passo {k} di {n}",
+      "allDone_one": "{n} passo fatto",
+      "allDone_other": "Tutti i {n} passi fatti",
+      "before": "Non ancora seguito.",
+      "none_one": "Ancora nessun cesto. {count} riga aspetta un cesto: {lines}.",
+      "none_other": "Ancora nessun cesto. {count} righe aspettano un cesto: {lines}.",
+      "late_one": "{count} cesto è in ritardo.",
+      "late_other": "{count} cesti sono in ritardo."
+    },
+    "promise": {
+      "door": "Cambia la promessa…",
+      "title": "Cambia la promessa",
+      "sub": "{number} · ora {day}",
+      "notSet": "non impostata",
+      "date": "Nuova data promessa",
+      "why": "Perché (se vuoi)",
+      "whyNone": "Nessun motivo",
+      "sees": "Il cliente vede subito la nuova data. La cronologia tiene quella vecchia.",
+      "save": "Salva la promessa"
+    },
+    "money": {
+      "takingOut": "Il pagamento viene tolto…",
+      "takingOutHint": "Viene tolto tra 6 secondi. Annulla, e non viene tolto nulla.",
+      "undo": "Annulla"
+    },
+    "confirm": {
+      "promiseNote": "Prometti questo giorno. Il cliente lo vede. Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull'ordine: Produzione › \"Cambia la promessa…\"."
+    },
+    "band": {
+      "people": "Le persone di questo ordine",
+      "customer": "Persona del cliente",
+      "factory": "La fabbrica"
+    },
+    "withSales": {
+      "title": "Questo ordine è con le vendite.",
+      "body": "Non sei su questo ordine. Le vendite te lo danno quando serve la designer."
+    },
+    "draftTabs": {
+      "production": "Produzione",
+      "changes": "Modifiche",
+      "money": "Soldi",
+      "shipments": "Spedizioni",
+      "files": "File",
+      "now": "Produzione ora",
+      "waiting": "In attesa",
+      "waits_one": "{count} cosa aspetta: {count} ancora da fare.",
+      "waits_other": "{count} cose aspettano: {count} ancora da fare.",
+      "nothingWaits": "Niente aspetta.",
+      "holdsOnProduction": "Blocchi e date sono in Produzione.",
+      "whatChanged": "Cosa è cambiato",
+      "noChange": "Ancora nessuna modifica.",
+      "noPrice": "Ancora nessun prezzo della fabbrica.",
+      "planStarts": "Il piano di pagamento parte quando il prezzo è impostato.",
+      "notShipped": "Non ancora spedito.",
+      "noPieceReady": "Nessun pezzo è pronto.",
+      "noFiles": "Ancora nessun file, e niente è chiesto.",
+      "filesCount_one": "{count} file.",
+      "filesCount_other": "{count} file."
+    }
   }
 }

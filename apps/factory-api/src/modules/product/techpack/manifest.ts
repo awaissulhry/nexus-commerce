@@ -10,9 +10,15 @@ import { defineManifest } from '../../../core/manifest'
  */
 const view = { audiences: ['office'], permission: 'product.bom.view', scope: 'record' } as const
 
+/**
+ * owr-s4-7s: the make asks the BOM's read right here and product.techpacks.make in the handler, so a person without it (the
+ * designer) reads the design's words "Only the production manager or the owner makes a PDF." (403), never a bare refusal.
+ */
 export const manifest = defineManifest({
   'GET /product/styles/:styleId/revisions/:revisionId/tech-pack': view,
-  'POST /product/styles/:styleId/revisions/:revisionId/tech-pack/pdf': { audiences: ['office'], permission: 'product.techpacks.make', scope: 'record' },
+  'POST /product/styles/:styleId/revisions/:revisionId/tech-pack/pdf': view,
+  // owr-s4-7s: every PDF of the style (all revisions) and what changed since each reader's newest one.
+  'GET /product/styles/:styleId/tech-pack/pdfs': view,
   'GET /product/styles/:styleId/revisions/:revisionId/tech-pack/versions': view,
   'GET /product/styles/:styleId/revisions/:revisionId/tech-pack/versions/:documentId/pdf': view,
   'GET /product/tech-packs/scan/:code': { audiences: ['office'], permission: 'product.styles.view', scope: 'record' },

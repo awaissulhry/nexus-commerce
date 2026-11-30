@@ -98,4 +98,7 @@ export const manifest = defineManifest({
   'POST /sales/orders/:orderId/payment-notices/:noticeId/answer': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   'POST /sales/orders/:orderId/files/zip': ORDER_READ,
   'POST /sales/orders/designer': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  // owr-s2-1 O5b (Today › "Last changes"): the newest order-log lines across the orders the reader may see (orders.view, or
+  // orders.view.own while on the order: ids in SQL); the office's faces, a floor worker never by name; no price in any value.
+  'GET /sales/orders/latest-changes': ORDER_READ,
 })

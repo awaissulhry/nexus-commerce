@@ -3,7 +3,8 @@ import { defineRoutes } from '../../../core/manifest'
 import { printAgain } from './again'
 import { listPlacementsContract, printAgainContract, printSheetContract, savePlacementContract } from './contract'
 import { manifest } from './manifest'
-import { listPlacements, savePlacement } from './placements'
+import { listPlacements, saveMeasurementPlacement, savePlacement } from './placements'
+import { saveMeasurementPlacementContract } from './contract' // owr-s3-6
 import { printSheet } from './sheet'
 
 /**
@@ -20,5 +21,9 @@ export default defineRoutes('production.prints', manifest, async (app) => {
 
   app.put('/production/orders/:orderId/placements/:salesOrderLineId', { schema: savePlacementContract }, async (request) =>
     savePlacement(request, request.params.orderId, request.params.salesOrderLineId, request.body, idempotencyKeyFrom(request)),
+  )
+  // owr-s3-6 (COVERAGE O2): the scan code on a measurement page (Place the scan code's Measurement-page switch).
+  app.put('/production/orders/:orderId/measurement-placements/:salesOrderLineId', { schema: saveMeasurementPlacementContract }, async (request) =>
+    saveMeasurementPlacement(request, request.params.orderId, request.params.salesOrderLineId, request.body, idempotencyKeyFrom(request)),
   )
 })

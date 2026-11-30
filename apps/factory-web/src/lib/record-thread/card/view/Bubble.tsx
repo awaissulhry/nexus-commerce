@@ -22,14 +22,29 @@ export interface BubbleModel {
   readonly senderTone?: SenderTone
 }
 
-export function Bubble({ model, tools, children }: { model: BubbleModel; tools?: ReactNode; children?: ReactNode }) {
+/**
+ * owr-s1-4: `onName` (the chat panel) makes the coloured name a button that opens the writer's profile, named `nameLabel` ("Open the
+ * profile of <name>"); absent: the name line as before. Not in the model: the model keeps no author (the wall).
+ */
+export function Bubble({ model, tools, children, onName, nameLabel }: { model: BubbleModel; tools?: ReactNode; children?: ReactNode; onName?: () => void; nameLabel?: string }) {
   const cls = ['fw-rt-bub', `is-${model.side}`, model.run.first ? 'is-tail' : ''].filter(Boolean).join(' ')
+  const who = model.name ? (
+    <>
+      <span className="fw-rt-name-who">{model.name.text}</span>
+      {model.name.org ? <span className="fw-rt-name-org">{model.name.org}</span> : null}
+    </>
+  ) : null
   return (
     <div className={cls}>
       {model.name && (
         <p className={`fw-rt-name ${toneClass(model.senderTone ?? 'slate')}`}>
-          <span className="fw-rt-name-who">{model.name.text}</span>
-          {model.name.org ? <span className="fw-rt-name-org">{model.name.org}</span> : null}
+          {onName ? (
+            <button type="button" className="fw-rt-name-btn" aria-label={nameLabel} onClick={onName}>
+              {who}
+            </button>
+          ) : (
+            who
+          )}
         </p>
       )}
       {children}

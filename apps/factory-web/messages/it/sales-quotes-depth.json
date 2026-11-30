@@ -125,7 +125,7 @@
       "archived": "Archiviata: ripristinala per modificarla.",
       "right": "Il tuo ruolo non può gestire le curve taglie."
     },
-    "how": "Nel preventivo: ⋯ del blocco modello › Riempi con una curva, indica il totale, le taglie restano modificabili.",
+    "how": "Nel preventivo: Azioni del modello › Riempi con una curva sul blocco modello, indica il totale, le taglie restano modificabili.",
     "keys": {
       "new": "Nuova curva"
     },

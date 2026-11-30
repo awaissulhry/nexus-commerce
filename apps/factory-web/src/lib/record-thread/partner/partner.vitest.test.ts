@@ -247,3 +247,14 @@ describe('pt-fx1 F-2 — the reader’s own messages are never unread', () => {
   })
 })
 // ---- end pt-fx1 F-2
+
+// ---- owr-s1-4 step 4.2: outside the chat panel the partner head is today's ----------------------------------------------------------
+describe('owr-s1-4: outside the chat panel the partner head is unchanged', () => {
+  it('no panel place: its own title row and the ⓘ; no panel head', async () => {
+    const { PartnerHead } = await import('./view/PartnerHead')
+    const html = render(createElement(PartnerHead, { title: 'Messages', label: 'Messages of your order', help: [], quotes: true }))
+    expect(html).toContain('class="fw-rth"')
+    expect(html).toContain('<span class="fw-rth-title-words">Messages</span>')
+    expect(html).not.toContain('fw-cp-head')
+  })
+})

@@ -19,6 +19,7 @@ import { FEED_AUDIENCES } from '@nexus/factory-domain/threads/timeline'
 // ---- B-SA-061: what a message is about (a part of its order).
 import { ABOUT_KINDS } from './about'
 import { QUIET_LINE_KEYS } from '@nexus/factory-domain/threads/quiet-lines' // owb- po2.3
+import { faceView } from './chat/face-view' // owr-s1-2: a quiet line's person as a face (the leaf: chat/contract.ts reads this file)
 /** Office only: a file of an inbound mail that was not kept, with why (a signature logo is never listed). */
 export const skippedAttachmentView = output({ name: z.string(), contentType: z.string(), sizeBytes: z.number().int(), reason: z.enum(SKIP_REASONS) })
 /** Office only: the mails for this conversation that wait for a person (HELD with why, TRIAGE: Mail to sort). */
@@ -111,6 +112,12 @@ export const linkedMessageView = output({
   fileCount: z.number().int().min(0).optional(),
   /** tw-s: the first of those files (never a locked or walled one); null: none. */
   firstFile: output({ id: id(), kind: z.enum(FILE_KINDS), contentType: z.string() }).nullable().optional(),
+  /** owr-s1-1 (THE face rule), portal only: a factory writer not given to the customer — `authorName` null, the web draws "The factory". */
+  authorHidden: z.boolean().optional(),
+  /** owr-s1-2 (R18, D1 a): deleted for everyone — `excerpt` '' and no file, for every reader ("This message was deleted"). */
+  deleted: z.boolean().optional(),
+  /** owr-s1-2 (the S1 lead's change): the quoted writer's Face key for this reader (the profile route's: `u:` · `factory:<n>` · `c:`; null: system). */
+  authorFaceKey: z.string().nullable().optional(),
 })
 /** B-TH-050: what a new message answers or corrects — one at most, a message of the same conversation. */
 export const messageLinkInput = {
@@ -131,10 +138,27 @@ export const aboutView = output({ kind: z.enum(ABOUT_KINDS), id: id() })
 // owb- po2.3 (order workflow; design § 5zi F): a quiet line's event — its key (factory-domain threads/quiet-lines QUIET_LINE_KEYS), its
 // arguments (ids and short values; `by`: CUSTOMER or FACTORY, never a person) and how many lines of one side and key inside 10 minutes
 // it stands for (grouped at read time). null: an ordinary message.
-export const quietEventView = output({ key: z.enum(QUIET_LINE_KEYS), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1) })
+export const quietEventView = output({
+  key: z.enum(QUIET_LINE_KEYS),
+  args: z.record(z.string(), z.union([z.string(), z.number()])),
+  count: z.number().int().min(1),
+  /**
+   * owr-s1-2 (S1-contract § 1 "Quiet lines"): quiet.personAdded / quiet.personTakenOut — the person added or taken out, as a face (THE
+   * face rule; null: unknown). The portal never reads the person's id in `args`.
+   */
+  whom: faceView.nullable().optional(),
+})
 /** owb-po-f1b: the office's quiet line also names the person who caused it (`who`: their display name; null when none was kept). The
  * portal's feed answers `quietEventView` (partner/contract.ts): never `who`. */
-export const officeQuietEventView = quietEventView.extend({ who: z.string().nullable().optional() })
+export const officeQuietEventView = quietEventView.extend({
+  who: z.string().nullable().optional(),
+  /**
+   * owr-s1-1 (S1-contract § 1; look row r10, walk 110), the office only: the line a Lines save's quiet line names (quiet.lineAdded /
+   * lineChanged / lineTakenOut) — its words and pieces ("You added a line: <words>, <n> piece(s)"); null when the line is not this
+   * order's (or gone). Never a price; never on the portal's feed.
+   */
+  line: output({ words: z.string(), pieces: z.number().int() }).nullable().optional(),
+})
 
 export const messageView = output({
   id: id(),
@@ -149,6 +173,8 @@ export const messageView = output({
     /** Office only. */
     id: id().nullable().optional(),
     name: z.string().nullable(),
+    /** owr-s1-1 (THE face rule), a portal or link read only: a factory writer not given to the customer, a system or nameless one — no name ("The factory"). */
+    hidden: z.boolean().optional(),
   }),
   /** Office only: a floor worker wrote it and the site's PERFORMANCE gate keeps back who (no id, no name). */
   authorHidden: z.boolean().optional(),
@@ -180,6 +206,22 @@ export const messageView = output({
   // ---- end B-TH-079
   // ---- tw-s S.5: office only — on an inbound mail, its details ("Email details"; null: the mail is not found). Never on a portal or link read.
   mail: inboundMailView.nullable().optional(),
+  // ---- owr-s1-2 (R18, D1 a; S1-contract § 1 "Message reads change"): deleted for everyone — `body` '', `bodyHtml` null, no files, no
+  // mentions, no amount, for every reader; the Owner alone (threads.erased.read, office reads) also reads who (`deleted.byName`) and
+  // the old text (`deletedText`). Absent: not deleted. A message deleted for the reader alone is not in the page at all.
+  deleted: output({ at: instant(), byName: z.string().nullable().optional() }).nullable().optional(),
+  deletedText: z.string().optional(),
+  /**
+   * owr-s1-2 (the S1 lead's contract change; look rows r19, r20): the writer's Face key for this reader — the key the profile route opens:
+   * `u:<userId>` named · `factory:<n>` hidden (THE face rule: on the portal a factory person not given to the customer) · `c:<16 hex>` a
+   * mail sender with no account · null for a system or quiet line. Never a `u:` key of an office person outside the owner's pool on the portal.
+   */
+  authorFaceKey: z.string().nullable().optional(),
+  // ---- end owr-s1-2
+  // ---- owr-s1-3 s3.5 (S1-contract § 4 "For the floor"): office only, an order's page read `withFloor` — a note of one of the order's work
+  // orders for the floor (a floor note, or a basket's chat message: then `basketCode`, the design's "For the floor · B-<code>"). Absent:
+  // a message of the order's own thread.
+  floor: output({ workOrderId: id(), workOrderNumber: z.string(), basketCode: z.string().nullable() }).nullable().optional(),
   at: instant(),
 })
 export type MessageView = z.infer<typeof messageView>
@@ -205,7 +247,15 @@ export const setOwnerContract = defineContract({
 
 export const readThreadContract = defineContract({
   params: recordParams,
-  querystring: input({ ...page, /* B-TH-079 */ audience: feedAudience }),
+  querystring: input({
+    ...page,
+    /* B-TH-079 */ audience: feedAudience,
+    /**
+     * owr-s1-3 s3.5 (S1-contract § 4): the office's sales order page also holds the `forFloor` notes of the order's work orders (those the
+     * reader may read), on the same cursor, each with `floor`. Ignored on any other record and outside the office.
+     */
+    withFloor: z.enum(['true', 'false']).optional().transform((value) => value === 'true'),
+  }),
   response: {
     200: output({
       /** Null: the record has no message yet (or none this reader may see). */
@@ -324,6 +374,11 @@ export const postReplyContract = defineContract({
     about: aboutInput.optional(),
     /** B-CP-020 (customer page plan O5, L3): "Send it anyway" for a reply whose words look like a price (409 refusal/NAMES_A_PRICE without it). */
     pricesInWordsOk: notMoney(z.boolean().optional()),
+    /**
+     * owr-s1-3 s3.2 (S1-contract § 4 "Mentions"): the people of this chat the reply names — each one its people read offers, else 400
+     * refusal/MENTION_NOT_IN_CHAT ("Not in the list? Add the person first.") and nothing is sent. The answer's `mentions` names them.
+     */
+    mentions: z.array(id()).max(MAX_MENTIONS).optional(),
   }),
   response: { 201: output({ thread: threadView, message: messageView }) },
 })
@@ -378,12 +433,17 @@ export const timelineEntry = z.discriminatedUnion('kind', [
     author: output({ kind: z.enum(AUTHOR_KINDS), id: id().nullable(), name: z.string().nullable() }),
     /** A floor worker wrote it and the site's PERFORMANCE gate keeps back who (no id, no name). */
     authorHidden: z.boolean(),
+    /** owr-s1-2: the writer's Face key (the profile route's); null: a system or quiet line, a floor worker. */
+    authorFaceKey: z.string().nullable().optional(),
     /** The start of its text, one line. */
     excerpt: z.string(),
     attachmentCount: z.number().int(),
     // ---- B-TH-079: erased after a privacy request (never an attachment-only message); an inbound mail's files not kept.
     erased: z.boolean(),
     skippedAttachments: z.array(skippedAttachmentView),
+    // ---- owr-s1-2 (R18, D1 a): deleted for everyone — `excerpt` '' and no files for every reader; the Owner alone reads who and the old text.
+    deleted: output({ at: instant(), byName: z.string().nullable().optional() }).nullable().optional(),
+    deletedText: z.string().optional(),
   }),
   output({
     kind: z.literal('change'),
@@ -601,6 +661,10 @@ const pinView = output({
   message: output({
     /** Null: a floor worker the site's gate keeps back (tw-s S.2, as the note's card), or no name. */
     authorName: z.string().nullable(),
+    /** owr-s1-1 (THE face rule), portal only: a factory writer not given to the customer — no name ("The factory"). */
+    authorHidden: z.boolean().optional(),
+    /** owr-s1-2 (R18): deleted for everyone — `excerpt` '' and no file count, for every reader. */
+    deleted: z.boolean().optional(),
     /** tw-s S.2, office only: who wrote it (a WORKER with no name: "A person on the floor"). */
     authorKind: z.enum(AUTHOR_KINDS).optional(),
     /** One line of its words (empty when it carries files only). */

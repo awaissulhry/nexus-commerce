@@ -20,8 +20,11 @@ import { addOrderCostLine, removeOrderCostLine, setOrderMarginTarget } from '../
 import { PRICE_ACCEPT_REFUSALS, PRICE_ACCEPT_WORDS } from '@nexus/factory-domain/sales/brand-prices/accept' // F-OM-301: the refusals' words (S3)
 import { HAND_MARGIN_REFUSALS, HAND_MARGIN_WORDS } from '@nexus/factory-domain/costing/margins/hand-lines' // F-OM-302: the refusals' words (S3)
 
-export type MoneyActsModel = Pick<OrderRecordModel, 'sentLink' | 'recorded' | 'scheduleSteps' | 'moneyPlan'>
-export type MoneyActsActions = Pick<OrderRecordActions, 'onSendLink' | 'onRecordPayment' | 'onSendSdi' | 'scheduleSteps' | 'onPlanPreview' | 'onPlanAct' | 'onUndoPayment' | 'onPriceAccept' | 'onPriceUnaccept' | 'onCostLineAdd' | 'onCostLineRemove' | 'onMarginTarget' | 'onStopPage'>
+/** owr-s2-4 step 4 (O15): the take-out waits this long for an Undo before anything is sent (the design's 6 s). */
+export const TAKE_OUT_WAIT_MS = 6000
+
+export type MoneyActsModel = Pick<OrderRecordModel, 'sentLink' | 'recorded' | 'scheduleSteps' | 'moneyPlan' | 'takingOut'>
+export type MoneyActsActions = Pick<OrderRecordActions, 'onSendLink' | 'onRecordPayment' | 'onSendSdi' | 'scheduleSteps' | 'onPlanPreview' | 'onPlanAct' | 'onUndoPayment' | 'onTakeOutUndo' | 'onPriceAccept' | 'onPriceUnaccept' | 'onCostLineAdd' | 'onCostLineRemove' | 'onMarginTarget' | 'onStopPage'>
 
 /**
  * F-OP-134 (N-5): the Money tab's acts — the deposits and payments: the bank-details page, the payment (with the TD02: a fresh
@@ -65,6 +68,19 @@ export function useMoneyActs(
   const [lockAsked, setLockAsked] = useState(false)
   const [invoiceShipped, setInvoiceShipped] = useState<MoneyPlanState['invoiceShipped']>(null)
   const previewRead = useRef<AbortController | null>(null)
+  // ---- owr-s2-4 step 4 (O15; prototype rec.js payTakeOut + qUndoToast): "Taking out… · Undo" for 6 s — the take-out is SENT only after
+  // the 6 s; Undo sends nothing; the page left or the tab closed before: nothing is taken out (the safe side: the server has no way to
+  // put a taken-out payment back, owb-of6). One take-out at a time.
+  const [takingOut, setTakingOut] = useState<{ readonly paymentId: string } | null>(null)
+  const takeOutTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (takeOutTimer.current) clearTimeout(takeOutTimer.current)
+      takeOutTimer.current = null
+    },
+    [],
+  )
+  // ---- end owr-s2-4
   const mayInvoice = permissions.includes('invoices.manage')
 
   // "Invoice shipped goods…": only while the order's settlement says shipped goods wait for their invoice (and the reader drafts them).
@@ -117,6 +133,19 @@ export function useMoneyActs(
     }, notice)
   }
 
+  // F-OM-202 (B-OM-017): the take-out itself — sent by O15's timer only, 6 s after the press (owr-s2-4 step 4).
+  const sendTakeOut = ({ paymentId, requestId, reason, lockReason }: { readonly paymentId: string; readonly requestId: string; readonly reason: string; readonly lockReason?: string }) => {
+      const key = newIdempotencyKey()
+      void write(async () => {
+        try {
+          await undoDepositPayment(api, paymentId, { depositRequestId: requestId, reason: reason.trim(), ...(lockReason?.trim() ? { periodLockOverride: { reason: lockReason.trim() } } : {}) }, key)
+        } catch (error) {
+          if (softLockedOf(error)) setLockAsked(true)
+          throw error
+        }
+        return null
+      }, 'moneyTab.notice.undone')
+  }
   const actions: MoneyActsActions = {
     scheduleSteps: scheduleSteps.actions,
     onSendLink: (requestId, message, contactId) =>
@@ -194,16 +223,20 @@ export function useMoneyActs(
     },
     // ---- F-OM-202 (B-OM-017): Undo this payment… ----
     onUndoPayment: ({ paymentId, requestId, reason, lockReason }) => {
-      const key = newIdempotencyKey()
-      void write(async () => {
-        try {
-          await undoDepositPayment(api, paymentId, { depositRequestId: requestId, reason: reason.trim(), ...(lockReason?.trim() ? { periodLockOverride: { reason: lockReason.trim() } } : {}) }, key)
-        } catch (error) {
-          if (softLockedOf(error)) setLockAsked(true)
-          throw error
-        }
-        return null
-      }, 'moneyTab.notice.undone')
+      // owr-s2-4 step 4 (O15): nothing is sent now — the take-out goes after TAKE_OUT_WAIT_MS unless Undo is pressed first.
+      if (takeOutTimer.current) return
+      setTakingOut({ paymentId })
+      takeOutTimer.current = setTimeout(() => {
+        takeOutTimer.current = null
+        setTakingOut(null)
+        sendTakeOut({ paymentId, requestId, reason, lockReason })
+      }, TAKE_OUT_WAIT_MS)
+    },
+    // owr-s2-4 step 4 (O15): Undo within the 6 s — the timer stops; nothing was sent, nothing is sent.
+    onTakeOutUndo: () => {
+      if (takeOutTimer.current) clearTimeout(takeOutTimer.current)
+      takeOutTimer.current = null
+      setTakingOut(null)
     },
     // ---- F-OM-202 (B-OM-022): Stop the page — the request's live bank-details page stops working; the request stays open ----
     onStopPage: (requestId, reason) => {
@@ -255,7 +288,7 @@ export function useMoneyActs(
   }
 
   return {
-    model: { sentLink, recorded, scheduleSteps: scheduleSteps.model, moneyPlan: { preview, refused, terms, contacts, lockAsked, invoiceShipped, me: me ?? null /* F-OM-fx3 (W-11) */ } },
+    model: { takingOut /* owr-s2-4 (O15) */, sentLink, recorded, scheduleSteps: scheduleSteps.model, moneyPlan: { preview, refused, terms, contacts, lockAsked, invoiceShipped, me: me ?? null /* F-OM-fx3 (W-11) */ } },
     actions,
     // A dialog opens or closes: the page sent and the payment recorded by the last one are not said again.
     // F-OM-201 / 202: nor its preview, refusal or locked month; the window that needs a list reads it as it opens.

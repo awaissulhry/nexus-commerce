@@ -46,6 +46,8 @@ import type { BomDepthActions, BomDepthModel } from '../bom/depth/model'
 import type { SpecActions, SpecModel } from './spec/spec-model'
 // B-W2b-245: Versions & changes (the tab, Compare revisions) and the Release modal on the release gate.
 import type { VersionsActions, VersionsModel } from '../versions/model'
+// owr-s4-8 (G4): Versions & changes › Changes asked (read, ask, mark as done; sales too).
+import type { AsksActions, AsksModel } from '../versions/asks-model'
 import type { ReleaseActions, ReleaseModel } from '../release/use-release'
 
 /** The style itself: read, or why not. */
@@ -172,6 +174,8 @@ export interface StyleRecordViewModel {
   versions?: VersionsModel
   /** B-W2b-245: the Release modal on B-W2b-231's gate while it is open (absent: W1's release check). */
   release?: ReleaseModel
+  /** owr-s4-8: Versions & changes › Changes asked — the style's asks, the field, the last write (absent: not read). */
+  asks?: AsksModel
   /** Design cases: the identity form already being edited. */
   identityDraft?: StylePatch
   /** Design cases: the range card already being edited. */
@@ -265,6 +269,8 @@ export interface StyleRecordActions {
   /** B-W2b-245: the Versions & changes tab and the Release modal on the gate. */
   versions?: VersionsActions
   release?: ReleaseActions
+  /** owr-s4-8: Changes asked — type, ask for the change, mark as done, read again. */
+  asks?: AsksActions
   /** owb-pd4: read the open orders (Where it is used, the riders' sheets) again after a failed read. */
   onRetryOrders?: () => void
 }

@@ -15,6 +15,8 @@ import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvi
 import { liveBus } from '../live/bus'
 import { useLiveState } from '../live/use-live'
 import { isWindowPage, officeNavFor, OFFICE_PAGES } from '../nav/office-nav'
+// owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks) and where her pages sit outside her rail.
+import { officePlacesFor, personMenuPages } from '../nav/office-nav'
 import { useRecordSearch } from '../palette/use-record-search'
 import { isPrintView, printKindOf } from '../print/print-model'
 import { PrintModeProvider } from '../print/print-mode'
@@ -22,8 +24,8 @@ import { OfficeScopeProvider, type OfficeScopeValue } from '../scope/scope-conte
 import { scopeOf } from '../scope/scope-model'
 import { lastPageOf, readLastPages, writeLastPages, type LastPages } from './phone-bar'
 import { useBell } from './use-bell'
-// F-SA-210 (sales plan N1): the sub-sidebar's counts (Incoming's "N waiting on us"; owb-fl-lm9: the baskets on the Baskets board).
-import { BASKETS_ON_BOARD, INCOMING_WAITING, useNavCounts, withNavCountWords } from './use-nav-counts'
+// F-SA-210 (sales plan N1): the sub-sidebar's counts (owb-fl-lm9: the baskets on the Baskets board; owr-b-4: the menu's numbers in one read).
+import { navCountWordsOf, useNavCounts, withNavCountWords } from './use-nav-counts'
 import { useT } from '../../lib/i18n/provider'
 import { navWithMfaHint } from './mfa-hint'
 import { testModeRights } from './test-mode'
@@ -63,17 +65,29 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
     if (readCookie(LOCALE_COOKIE) !== locale) writeCookie(LOCALE_COOKIE, locale)
   }, [locale])
 
+  // B-W2b-05 (PLT-008): the company and site every page reads.
+  // owr-b-4: read before the counts — the menu's Teams number is the shell's site's board (the Teams page draws that one).
+  const scope = useMemo<OfficeScopeValue>(
+    () => ({ ...scopeOf({ company: session.company, sites: session.sites, everySite: session.allSites, chosen: site }), setSite }),
+    [session.company, session.sites, session.allSites, site],
+  )
+
   // B-W2b-F58: while the person's roles wait for two-factor, one row in words opens Me › Authenticator (mfa-hint.ts).
   // F-SA-210: the counted rows name their count in words for a screen reader (the design system draws the badge from `counts`).
-  const counts = useNavCounts(company, session.permissions, path)
+  // owr-b-4: every counted row's words from one map (use-nav-counts.ts NAV_COUNT_WORDS).
+  const counts = useNavCounts(company, session.permissions, path, scope.siteId)
   const t = useT('shell')
   const nav = useMemo(
-    () =>
-      withNavCountWords(navWithMfaHint(officeNavFor(permissionCheck(session.permissions)), session.mfa), counts, (badge, count) =>
-        badge === INCOMING_WAITING ? t('nav.sales.incomingWaiting', { count }) : badge === BASKETS_ON_BOARD ? t('nav.production.basketsOnBoard', { count }) : t('nav.sales.incoming'),
-      ),
+    () => withNavCountWords(navWithMfaHint(officeNavFor(permissionCheck(session.permissions)), session.mfa), counts, navCountWordsOf(t)),
     [session.permissions, session.mfa, counts, t],
   )
+  // owr-b-9 (O13): Today's Approvals and My tasks as person-menu rows for whoever's rail holds no row for them (the designer), and where
+  // her pages sit (their head, crumbs and pages button) although her rail is Design + Products. Null for everyone else (= `nav`).
+  const menuPages = useMemo(() => personMenuPages(permissionCheck(session.permissions), nav), [session.permissions, nav])
+  const places = useMemo(() => {
+    const own = officePlacesFor(permissionCheck(session.permissions))
+    return own ? navWithMfaHint(own, session.mfa) : undefined
+  }, [session.permissions, session.mfa])
   // B-W2a-32: the palette's Records and Exact number groups (GET /search as this company).
   const recordSearch = useRecordSearch({ company, companies: session.companies })
   // B-W2a-40: the bell — unread notifications, one light read, then live (only for a person who reaches Home).
@@ -88,12 +102,6 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
   // B-W2b-05 (COL-077): the tab's ONE live connection stays open while the Office is (the bell and every page share it).
   useEffect(() => liveBus().subscribe({}), [])
   const live = useLiveState()
-
-  // B-W2b-05 (PLT-008): the company and site every page reads.
-  const scope = useMemo<OfficeScopeValue>(
-    () => ({ ...scopeOf({ company: session.company, sites: session.sites, everySite: session.allSites, chosen: site }), setSite }),
-    [session.company, session.sites, session.allSites, site],
-  )
 
   // B-W2b-05 (PLT-162): the page of each area this person used last (owr-b-3: the phone person menu's area rows open there).
   const personKey = `${person.tenantId}:${person.userId}`
@@ -135,6 +143,8 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
         banners,
         localMailbox,
         phoneMenu, // owr-b-3
+        menuPages, // owr-b-9
+        places, // owr-b-9
         paletteRecords: recordSearch.records,
         bell,
         counts, // F-SA-210

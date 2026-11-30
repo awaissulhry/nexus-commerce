@@ -152,7 +152,7 @@ export const listLoansContract = defineContract({
 })
 
 export const createLoanContract = defineContract({
-  body: input({ employeeId: id(), toLineId: id(), toTeamId: id().nullable().optional(), startsAt: instant(), endsAt: instant(), reason: z.string().trim().min(1).max(LOAN_LIMITS.reason) }),
+  body: input({ employeeId: id(), toLineId: id(), toTeamId: id().nullable().optional(), startsAt: instant(), endsAt: instant(), /* owr-s3-4 (B5): not needed; empty → "No reason given" */ reason: z.string().trim().max(LOAN_LIMITS.reason).optional() }),
   response: { 200: output({ loan: loanOut }), 201: output({ loan: loanOut }) },
 })
 

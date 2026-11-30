@@ -1,0 +1,517 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CheckCheck, Lock, MessageSquare, Plus, X } from 'lucide-react'
+import { Button, Input, Pill } from '@nexus/ui/primitives'
+import { useToast } from '@nexus/ui/components'
+import {
+  GridCard,
+  GridDensityProvider,
+  GridFooterSpacer,
+  GridFooterStrip,
+  GridSelectionActions,
+  GridToolbar,
+  LoadedRowsSelectionHeader,
+  NexusGrid,
+  SelectionLabel,
+  gridGeometry,
+  groupToneClasses,
+  groupToneHeaderClasses,
+  rendererOwnsKeyboard,
+  withGroupHeaderClass,
+  type CellClassParams,
+  type ColDef,
+  type ColGroupDef,
+  type GridApi,
+  type GridReadyEvent,
+  type IRowNode,
+} from '@nexus/ui/grid'
+import { WithMessages } from '../../../record-panels/i18n'
+import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
+import type { ListKey } from '../../../list-frame/model'
+import { useLocale, useT } from '../../i18n/provider'
+import { useRoomWidth } from '../../order-cells/use-room-width'
+import { sameAmount } from '../../prices-sheet/decimal-sum'
+import {
+  AGREED_KEYS,
+  NS,
+  WIDTHS,
+  askableOf,
+  barChipsOf,
+  cellKey,
+  gridRowsOf,
+  hasRow,
+  isNarrowRoom,
+  mayAdd,
+  mayAddStep,
+  mayTick,
+  offersOf,
+  percentTyped,
+  pickOf,
+  priceTyped,
+  pricedRefsOf,
+  refKey,
+  refusalToastOf,
+  stepTyped,
+  stepWordsOf,
+  tickedRowsOf,
+  toastOf,
+  wishAsksOf,
+  wishTyped,
+  type AgreedAct,
+  type AgreedAnswer,
+  type AgreedDoor,
+  type AgreedMay,
+  type GridRow,
+  type Toast,
+} from '../model'
+import type { AgreedCell, AgreedRow, AgreedSheet, AgreedStep } from '../schema'
+import { AgreedChip, LinesCell, PriceCell, ProductCell, StepHead, StripHead, type AgreedContext, type StepHeadParams } from './AgreedCells'
+import '../agreed-grid.css'
+
+/**
+ * owr-s4-3 step 3.1 — THE AGREED GRID (design § 5d–5e; prototype sheet.js `priceGrid`, the look of the orders sheet): ONE part for the
+ * office (Finance › Agreed prices: one card per customer) and the customer's portal (Orders › Agreed prices: "Your agreed prices"), on the
+ * design system's NexusGrid in a GridCard (as tall as its rows; the page scrolls). A card: the top bar (the customer, the year, the
+ * chips, "Yes to all n new prices", "Quantity step"), the bulk bar on a tick, the strip (Product · Price for one piece — by the quantity
+ * in one order · Orders), the heads (one per quantity step), one row per product in a material, the last row (two pickers + "Add this
+ * product" / "Ask the factory for a price"), the foot (counts, the lock sentence, ONE ⓘ). The part has no fetch and knows no route: it
+ * checks what was typed, asks its door for each act (`onAct`) and says the answer in a toast, word for word from the design.
+ */
+export interface AgreedGridProps {
+  readonly door: AgreedDoor
+  readonly sheet: AgreedSheet
+  readonly may: AgreedMay
+  /** A re-read of the sheet on screen (a live change): the rows stay under the grid's veil. */
+  readonly reloading?: boolean
+  /** Runs one act through the door's route; the door puts the answered sheet on screen and answers how it went. */
+  readonly onAct: (act: AgreedAct) => Promise<AgreedAnswer>
+}
+
+export function AgreedGrid(props: AgreedGridProps) {
+  return (
+    <WithMessages namespaces={[NS, 'lists']}>
+      <Grid {...props} />
+    </WithMessages>
+  )
+}
+
+const DEFAULT_COLUMN: ColDef<GridRow> = {
+  sortable: false,
+  resizable: true,
+  suppressMovable: true,
+  filter: false,
+  suppressHeaderMenuButton: true,
+  suppressHeaderContextMenu: true,
+  // A field, a picker or a button in a cell keeps its own keys (Tab leaves the field, so it saves).
+  suppressKeyboardEvent: rendererOwnsKeyboard,
+  suppressHeaderKeyboardEvent: rendererOwnsKeyboard,
+}
+
+function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
+  const t = useT(NS)
+  const lists = useT('lists')
+  const locale = useLocale()
+  const { toast } = useToast()
+  const { ref, value: narrow } = useRoomWidth(isNarrowRoom, false)
+  const apiRef = useRef<GridApi<GridRow> | null>(null)
+  const sheetRef = useRef(sheet)
+  sheetRef.current = sheet
+  const onActRef = useRef(onAct)
+  onActRef.current = onAct
+
+  const [selected, setSelected] = useState<readonly string[]>([])
+  const [asking, setAsking] = useState<string | null>(null)
+  const [picked, setPicked] = useState<{ styleId: string | null; materialValueId: string | null }>({ styleId: null, materialValueId: null })
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
+  const [pct, setPct] = useState('')
+
+  const say = useCallback((words: Toast) => toast(t(words.key, words.params), words.tone), [t, toast])
+  const mark = useCallback((key: string, on: boolean) => {
+    setBusy((current) => {
+      const next = new Set(current)
+      if (on) next.add(key)
+      else next.delete(key)
+      return next
+    })
+  }, [])
+
+  /** One act through the door: the toast of its answer; true when it was done. */
+  const run = useCallback(
+    async (act: AgreedAct, busyKey: string): Promise<boolean> => {
+      mark(busyKey, true)
+      let answer: AgreedAnswer
+      try {
+        answer = await onActRef.current(act)
+      } catch {
+        answer = { ok: false, why: 'failed' }
+      } finally {
+        mark(busyKey, false)
+      }
+      say(toastOf(act, answer, door))
+      return answer.ok
+    },
+    [door, mark, say],
+  )
+
+  // A ticked row that left the sheet leaves the selection too; an ask on a cell that is gone closes.
+  useEffect(() => {
+    const keys = new Set(sheet.rows.map((row) => refKey(row)))
+    setSelected((current) => (current.every((key) => keys.has(key)) ? current : current.filter((key) => keys.has(key))))
+    setAsking((current) => (current !== null && !keys.has(current.slice(0, current.indexOf('|'))) ? null : current))
+  }, [sheet.rows])
+
+  const pick = useMemo(() => pickOf(sheet.choices, picked), [sheet.choices, picked])
+
+  // ---- the cells' handlers (stable: they read the sheet through its ref) ---------------------------------------------------------
+  const onPrice = useCallback(
+    async (row: AgreedRow, cell: AgreedCell, text: string): Promise<boolean> => {
+      const typed = priceTyped(text)
+      if (typed.kind === 'bad') {
+        say(refusalToastOf('price', door))
+        return false
+      }
+      const price = typed.kind === 'empty' ? null : typed.value
+      if (sameAmount(price, cell.price)) return true
+      return run({ kind: 'price', ref: { styleId: row.styleId, materialValueId: row.materialValueId }, stepId: cell.stepId, price, version: cell.version }, cellKey(row, cell.stepId))
+    },
+    [door, run, say],
+  )
+  const onAccept = useCallback(
+    (row: AgreedRow, cell: AgreedCell) => {
+      if (!cell.ask || cell.ask.wish === null) return
+      void run({ kind: 'accept', askIds: [cell.ask.id], bulk: false }, cellKey(row, cell.stepId))
+    },
+    [run],
+  )
+  const onYes = useCallback(
+    (row: AgreedRow, cell: AgreedCell) => {
+      const act: AgreedAct = { kind: 'yes', cells: cell.state === 'OFFER' ? [{ ref: { styleId: row.styleId, materialValueId: row.materialValueId }, stepId: cell.stepId, version: cell.version ?? 0 }] : [], scope: 'one' }
+      if (act.cells.length === 0) say(toastOf(act, { ok: true, count: 0 }, door))
+      else void run(act, cellKey(row, cell.stepId))
+    },
+    [door, run, say],
+  )
+  const onAskSend = useCallback(
+    async (row: AgreedRow, cell: AgreedCell, text: string): Promise<boolean> => {
+      const typed = wishTyped(text)
+      if (typed.kind === 'bad') {
+        say(refusalToastOf('wish', door))
+        return false
+      }
+      const ok = await run({ kind: 'ask', cells: [{ ref: { styleId: row.styleId, materialValueId: row.materialValueId }, stepId: cell.stepId }], wish: typed.kind === 'empty' ? null : typed.value, bulk: false }, cellKey(row, cell.stepId))
+      if (ok) setAsking(null)
+      return ok
+    },
+    [door, run, say],
+  )
+  const onPick = useCallback((styleId: string, materialValueId: string | null) => setPicked({ styleId, materialValueId }), [])
+  const pickRef = useRef(pick)
+  pickRef.current = pick
+  const onAdd = useCallback(() => {
+    const ref = pickRef.current
+    if (!ref) return
+    const act: AgreedAct = { kind: 'rowAdd', ref }
+    if (hasRow(sheetRef.current, ref)) say(refusalToastOf('duplicate', door))
+    else void run(act, 'add')
+  }, [door, run, say])
+  const onStepUpTo = useCallback(
+    async (step: AgreedStep, index: number, text: string): Promise<boolean> => {
+      const typed = stepTyped(text, sheetRef.current.steps, index)
+      if (typed.kind === 'bad') {
+        say(refusalToastOf('step', door))
+        return false
+      }
+      if (typed.kind === 'same') return true
+      return run({ kind: 'stepUpTo', stepId: step.id, upTo: typed.upTo, version: step.version }, `step:${step.id}`)
+    },
+    [door, run, say],
+  )
+  const onStepOut = useCallback((step: AgreedStep) => void run({ kind: 'stepOut', stepId: step.id, version: step.version }, `step:${step.id}`), [run])
+  const onStepAdd = useCallback(() => void run({ kind: 'stepAdd' }, 'step:new'), [run])
+
+  const context = useMemo<AgreedContext>(
+    () => ({ door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onYes, onAskOpen: setAsking, onAskSend, onPick, onAdd }),
+    [door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onYes, onAskSend, onPick, onAdd],
+  )
+  // The cells read the context again when it changes (AG re-reads it only when told).
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api || api.isDestroyed()) return
+    api.setGridOption('context', context)
+    api.refreshCells({ force: true, suppressFlash: true })
+  }, [context])
+
+  // ---- the columns: the strip's three bands, the pinned product, one column per quantity step, "Lines that use it" ------------------
+  const rows = useMemo(() => gridRowsOf(sheet, mayAdd(door, may)), [sheet, door, may])
+  const steps = sheet.steps
+  const stepBusy = useMemo(() => new Set([...busy].filter((key) => key.startsWith('step:'))), [busy])
+  const stepBusyKey = [...stepBusy].join(',')
+  const columnDefs = useMemo(() => {
+    const groupOf = (colId: string): { group: string; tone?: string } | undefined => {
+      if (colId === 'product') return { group: 'product', tone: 'slate' }
+      if (colId.startsWith('step:')) return { group: 'steps', tone: 'violet' }
+      if (colId === 'lines') return { group: 'orders', tone: 'slate' }
+      return undefined
+    }
+    const productWidth = narrow ? WIDTHS.productNarrow : WIDTHS.product
+    const product: ColDef<GridRow> = {
+      colId: 'product',
+      headerName: t('head.product'),
+      pinned: 'left',
+      lockPinned: true,
+      width: productWidth,
+      minWidth: productWidth,
+      cellRenderer: ProductCell,
+      cellClass: 'fw-agr-cell fw-agr-cell-id',
+    }
+    const stepColumns = steps.map((step, index): ColDef<GridRow> => {
+      const words = stepWordsOf(step)
+      const params: Omit<StepHeadParams, 'displayName'> = { step, index, steps, door, mayPrice: may.price, t, busy: stepBusy.has(`step:${step.id}`), onUpTo: onStepUpTo, onOut: onStepOut }
+      return {
+        colId: `step:${step.id}`,
+        headerName: t('head.pieces', { step: t(words.key, words.params) }),
+        headerComponent: StepHead,
+        headerComponentParams: params,
+        flex: 1, // the steps share the card's width: no empty band on the right at 1440 / 1920
+        minWidth: door === 'office' ? WIDTHS.stepOffice : WIDTHS.stepPortal,
+        cellRenderer: PriceCell,
+        cellRendererParams: { stepId: step.id, first: index === 0 },
+        colSpan: index === 0 ? (cell: { data?: GridRow }) => (cell.data?.kind === 'N' ? steps.length : 1) : undefined,
+        cellClass: (cell: CellClassParams<GridRow>) => {
+          const classes = ['fw-agr-cell', 'fw-agr-cell-price']
+          const found = cell.data?.row?.cells.find((entry) => entry.stepId === step.id)
+          if (found?.ask) classes.push('fw-agr-cell-asked')
+          return classes
+        },
+      }
+    })
+    const lines: ColDef<GridRow> = {
+      colId: 'lines',
+      headerName: t('head.lines'),
+      width: WIDTHS.lines,
+      minWidth: 96,
+      cellRenderer: LinesCell,
+      cellClass: 'fw-agr-cell fw-agr-cell-num',
+      headerClass: 'fw-agr-head-num',
+    }
+    const bands: Array<ColGroupDef<GridRow>> = [
+      { groupId: 'product-band', headerName: t('strip.product'), headerClass: groupToneClasses('slate'), children: [product] },
+      { groupId: 'steps-band', headerName: t('strip.steps'), headerClass: groupToneClasses('violet'), headerGroupComponent: StripHead, headerGroupComponentParams: { lock: door === 'portal' }, children: stepColumns },
+      { groupId: 'orders-band', headerName: t('strip.orders'), headerClass: groupToneClasses('slate'), children: [lines] },
+    ]
+    return withGroupHeaderClass<GridRow>(bands, (params) => groupToneHeaderClasses(params, groupOf))
+    // `stepBusyKey` stands for `stepBusy` (a new Set on every render): the heads are drawn again only when a step's wait changes.
+  }, [steps, door, may.price, t, narrow, stepBusyKey, onStepUpTo, onStepOut])
+
+  // ---- the ticks --------------------------------------------------------------------------------------------------------------
+  const ticks = mayTick(door, may)
+  const rowSelection = useMemo(
+    () =>
+      ({
+        mode: 'multiRow',
+        checkboxes: (params: { data?: GridRow }) => params.data?.kind === 'P',
+        headerCheckbox: false,
+        enableClickSelection: false,
+        isRowSelectable: (node: IRowNode<GridRow>) => node.data?.kind === 'P',
+      }) as const,
+    [],
+  )
+  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader, headerName: lists('selectAll'), pinned: 'left' as const }), [lists])
+  const onGridReady = useCallback((event: GridReadyEvent<GridRow>) => {
+    apiRef.current = event.api
+  }, [])
+  const onSelectionChanged = useCallback(() => {
+    const api = apiRef.current
+    if (api) setSelected(api.getSelectedRows().flatMap((row) => (row.kind === 'P' ? [row.key] : [])))
+  }, [])
+  const clear = useCallback(() => {
+    apiRef.current?.deselectAll()
+    setSelected([])
+  }, [])
+  const getRowId = useCallback((params: { data: GridRow }) => params.data.key, [])
+  const getRowClass = useCallback((params: { data?: GridRow }) => (params.data?.kind === 'N' ? 'fw-agr-row is-add' : 'fw-agr-row'), [])
+
+  // ---- the bulk acts over the ticked rows -------------------------------------------------------------------------------------
+  const ticked = () => tickedRowsOf(sheetRef.current, selected)
+  const onPercent = () => {
+    const typed = percentTyped(pct)
+    if (typed.kind === 'bad') return say(refusalToastOf('percent', door))
+    if (typed.kind === 'low') return say(refusalToastOf('percentRange', door))
+    const refs = pricedRefsOf(ticked())
+    const act: AgreedAct = { kind: 'percent', refs, pct: typed.pct }
+    if (refs.length === 0) return say(toastOf(act, { ok: true, count: 0 }, door))
+    void run(act, 'bulk').then((ok) => ok && setPct(''))
+  }
+  const onBulkAccept = () => {
+    const act: AgreedAct = { kind: 'accept', askIds: wishAsksOf(ticked()), bulk: true }
+    if (act.askIds.length === 0) say(toastOf(act, { ok: true, count: 0 }, door))
+    else void run(act, 'bulk')
+  }
+  const onBulkYes = () => {
+    const act: AgreedAct = { kind: 'yes', cells: offersOf(ticked()), scope: 'ticked' }
+    if (act.cells.length === 0) say(toastOf(act, { ok: true, count: 0 }, door))
+    else void run(act, 'bulk')
+  }
+  const onBulkAsk = () => {
+    const act: AgreedAct = { kind: 'ask', cells: askableOf(ticked()), wish: null, bulk: true }
+    if (act.cells.length === 0) say(toastOf(act, { ok: true, count: 0 }, door))
+    else void run(act, 'bulk')
+  }
+  const onYesAll = () => {
+    const act: AgreedAct = { kind: 'yes', cells: offersOf(sheetRef.current.rows), scope: 'all' }
+    if (act.cells.length === 0) say(toastOf(act, { ok: true, count: 0 }, door))
+    else void run(act, 'yesAll')
+  }
+
+  const held = busy.has('bulk') ? t('busy') : null
+  const bulkBar =
+    ticks && selected.length > 0 ? (
+      <GridToolbar wrap count={<span className="fw-agr-selcount">{t('bulk.selected', { count: selected.length })}</span>}>
+        <GridSelectionActions>
+          {door === 'office' ? (
+            <>
+              <span className="fw-agr-pct">
+                <Input
+                  size="xs"
+                  className="fw-agr-num"
+                  fieldClassName="fw-agr-pctfield"
+                  value={pct}
+                  placeholder="+5"
+                  inputMode="decimal"
+                  aria-label={t('bulk.pctLabel')}
+                  onChange={(event) => setPct(event.target.value)}
+                  onKeyDown={(event) => {
+                    // Enter in the percent field = its button (design round 36, QA W2-10).
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      onPercent()
+                    }
+                  }}
+                />
+                <span className="fw-agr-strong">%</span>
+              </span>
+              <Button size="sm" variant="primary" heldReason={held} onClick={onPercent}>
+                <CheckCheck size={14} aria-hidden />
+                <SelectionLabel>{t('bulk.percent')}</SelectionLabel>
+              </Button>
+              <Button size="sm" heldReason={held} onClick={onBulkAccept}>
+                <CheckCheck size={14} aria-hidden />
+                <SelectionLabel>{t('bulk.accept')}</SelectionLabel>
+              </Button>
+            </>
+          ) : (
+            <>
+              {may.yes && (
+                <Button size="sm" variant="primary" heldReason={held} onClick={onBulkYes}>
+                  <CheckCheck size={14} aria-hidden />
+                  <SelectionLabel>{t('bulk.yes')}</SelectionLabel>
+                </Button>
+              )}
+              {may.ask && (
+                <Button size="sm" heldReason={held} onClick={onBulkAsk}>
+                  <MessageSquare size={14} aria-hidden />
+                  <SelectionLabel>{t('bulk.ask')}</SelectionLabel>
+                </Button>
+              )}
+            </>
+          )}
+          <Button size="sm" variant="ghost" onClick={clear}>
+            <X size={14} aria-hidden />
+            {t('bulk.clear')}
+          </Button>
+        </GridSelectionActions>
+      </GridToolbar>
+    ) : null
+
+  // ---- the card's top bar: whose prices, the year, the chips; "Yes to all n new prices"; "Quantity step" -------------------------
+  const chips = barChipsOf(sheet.counts, door)
+  const topBar = (
+    <GridToolbar
+      wrap
+      count={
+        door === 'office' ? (
+          <span className="fw-agr-who">
+            <span className="fw-agr-cav" aria-hidden>
+              {sheet.party.name.trim().charAt(0).toLocaleUpperCase()}
+            </span>
+            <span className="fw-agr-strong">{sheet.party.name}</span>
+          </span>
+        ) : (
+          <span className="fw-agr-strong">{t('bar.yours')}</span>
+        )
+      }
+      right={
+        <span className="fw-agr-baracts">
+          {door === 'portal' && may.yes && sheet.counts.offers > 0 && (
+            <Button size="sm" variant="primary" heldReason={busy.has('yesAll') ? t('busy') : null} onClick={onYesAll}>
+              <CheckCheck size={14} aria-hidden />
+              {t('bar.yesAll', { count: sheet.counts.offers })}
+            </Button>
+          )}
+          {mayAddStep(door, may) && (
+            <Button size="sm" heldReason={busy.has('step:new') ? t('busy') : null} onClick={onStepAdd}>
+              <Plus size={14} aria-hidden />
+              {t('bar.step')}
+            </Button>
+          )}
+        </span>
+      }
+    >
+      <span className="fw-agr-chips">
+        <Pill tone="neutral">{sheet.year}</Pill>
+        {chips.map((chip) => (
+          <AgreedChip key={chip.id} chip={chip} t={t} locale={locale} />
+        ))}
+      </span>
+    </GridToolbar>
+  )
+
+  const keys = useMemo<ListKey[]>(() => AGREED_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(entry.id === 'enter' ? `keys.enter.${door}` : `keys.${entry.id}`) })), [t, door])
+
+  return (
+    <div className="fw-agr" ref={ref}>
+      <GridDensityProvider value="compact">
+        <GridCard
+          className="fw-agr-card"
+          toolbar={
+            <>
+              {topBar}
+              {bulkBar}
+            </>
+          }
+          footer={
+            <GridFooterStrip>
+              <span>
+                {t('foot.products', { count: sheet.rows.length })} · {t('foot.steps', { count: steps.length })}
+              </span>
+              <GridFooterSpacer />
+              <span className="fw-agr-lock">
+                <Lock size={12} aria-hidden />
+                {t(`foot.lock.${door}`)}
+              </span>
+              <ListKeysInfo keys={keys} />
+            </GridFooterStrip>
+          }
+        >
+          <NexusGrid<GridRow>
+            domLayout="autoHeight"
+            rows="media"
+            rowData={rows}
+            columnDefs={columnDefs}
+            defaultColDef={DEFAULT_COLUMN}
+            getRowId={getRowId}
+            getRowClass={getRowClass}
+            rowSelection={ticks ? rowSelection : undefined}
+            selectionColumnDef={selectionColumnDef}
+            context={context}
+            emptyCells="blank"
+            reloading={reloading}
+            onGridReady={onGridReady}
+            onSelectionChanged={onSelectionChanged}
+          />
+        </GridCard>
+      </GridDensityProvider>
+    </div>
+  )
+}

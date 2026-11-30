@@ -169,10 +169,10 @@ export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { 
  * The mockup beside the order's steps, the next box and — in production — the departments strip, else the lines and where each is (the
  * hero of "Where it is now"; one column in a narrow card). owb-of-lm2: the prototype's order (lifeLine · nextBox · deptStrip | whereTable).
  */
-export function WhereHero({ orderId, number, read, life, act, departments, stage, facts, lines, tone, printsNot = false, source = 'order' }: { readonly tone?: SectionTone; readonly printsNot?: boolean; /* owb-of-lm14 */ readonly source?: PictureSource; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; readonly act?: string | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
+export function WhereHero({ orderId, number, read, life, act, departments, stage, facts, lines, tone, printsNot = false, source = 'order', mockup }: { /** owr-s2-4 step 1 (O7): the mockup viewer (each line's design page); absent: the order's ONE picture. */ readonly mockup?: ReactNode; readonly tone?: SectionTone; readonly printsNot?: boolean; /* owb-of-lm14 */ readonly source?: PictureSource; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; readonly act?: string | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
   return (
     <div className="fw-flow-hero">
-      <MockupViewer orderId={orderId} number={number} read={read} source={source} />
+      {mockup ?? <MockupViewer orderId={orderId} number={number} read={read} source={source} />}
       <div className="fw-flow-hero-side">
         <LifeSteps life={life} stage={stage ?? null} />
         <NextBox life={life} act={act} facts={facts} tone={tone} printsNot={printsNot} />

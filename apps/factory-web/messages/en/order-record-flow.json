@@ -257,5 +257,135 @@
       "lines": "Lines",
       "tabs": "The order’s tabs"
     }
+  },
+  "owr": {
+    "people": {
+      "supervisor": "Supervisor",
+      "backup": "Backup",
+      "answers": "Answers the customer"
+    },
+    "facts": {
+      "order": "Order",
+      "customer": "Customer",
+      "material": "Material",
+      "delivery": "Delivery",
+      "more": "More facts",
+      "way": {
+        "WAREHOUSE": "By our warehouse",
+        "TOGETHER": "Together with other orders",
+        "ALONE": "Alone, in its own box",
+        "NONE": "Not chosen yet"
+      }
+    },
+    "lines": {
+      "sizes": "Sizes",
+      "sizesOpen": "Change the sizes of {line}"
+    },
+    "mock": {
+      "openBig": "Open the mockup big",
+      "openBigShort": "Open big",
+      "page": "{size} page · front and back on one page",
+      "a4": "A4",
+      "mm": "{w} × {h} mm",
+      "of": "{i} of {n}",
+      "code": "Scan code on the print: {place}",
+      "placedBy": "Placed by {name}",
+      "usual": "The usual place. It is on every printed page.",
+      "place": "Place the scan code…",
+      "strip": "The mockups of the lines",
+      "thumb": "Mockup of piece {i}",
+      "close": "Close",
+      "drawing": "The page is drawn…",
+      "failed": "This page could not be drawn.",
+      "region": {
+        "TOP_LEFT": "top left",
+        "TOP_MIDDLE": "top middle",
+        "TOP_RIGHT": "top right",
+        "MIDDLE_LEFT": "middle left",
+        "MIDDLE": "the middle",
+        "MIDDLE_RIGHT": "middle right",
+        "BOTTOM_LEFT": "bottom left",
+        "BOTTOM_MIDDLE": "bottom middle",
+        "BOTTOM_RIGHT": "bottom right"
+      }
+    },
+    "now": {
+      "before": "Not followed yet: production starts when the order is confirmed.",
+      "noBasket": "No basket yet. Print and start the work: the pages and the basket cards.",
+      "allReady": "Every piece is ready.",
+      "lead": "{now} → {next} next.",
+      "leadOnly": "{now} now.",
+      "passed": "Passed:",
+      "ready": "Ready {k} of {n}",
+      "onIt": "On it:",
+      "ask": "Ask for an update"
+    },
+    "baskets": {
+      "title": "Baskets",
+      "basket": "Basket",
+      "piece": "Piece",
+      "where": "Where it is",
+      "howFar": "How far",
+      "worker": "Worker",
+      "open": "Open",
+      "stepOf": "Step {k} of {n}",
+      "allDone_one": "All {n} step done",
+      "allDone_other": "All {n} steps done",
+      "before": "Not followed yet.",
+      "none_one": "No basket yet. {count} line waits for a basket: {lines}.",
+      "none_other": "No basket yet. {count} lines wait for a basket: {lines}.",
+      "late_one": "{count} basket is late.",
+      "late_other": "{count} baskets are late."
+    },
+    "promise": {
+      "door": "Change the promise…",
+      "title": "Change the promise",
+      "sub": "{number} · now {day}",
+      "notSet": "not set",
+      "date": "New promised date",
+      "why": "Why (if you want)",
+      "whyNone": "No reason given",
+      "sees": "The customer sees the new date at once. The history keeps the old one.",
+      "save": "Save the promise"
+    },
+    "money": {
+      "takingOut": "Taking out the payment…",
+      "takingOutHint": "It goes out in 6 seconds. Undo, and nothing is taken out.",
+      "undo": "Undo"
+    },
+    "confirm": {
+      "promiseNote": "You promise this day. The customer sees it. The field holds the factory's usual day. Change it here now, or later on the order: Production › \"Change the promise…\"."
+    },
+    "band": {
+      "people": "The people of this order",
+      "customer": "The customer's person",
+      "factory": "The factory"
+    },
+    "withSales": {
+      "title": "This order is with sales.",
+      "body": "You are not on this order. Sales gives it to you when it needs the designer."
+    },
+    "draftTabs": {
+      "production": "Production",
+      "changes": "Changes",
+      "money": "Money",
+      "shipments": "Shipments",
+      "files": "Files",
+      "now": "Production now",
+      "waiting": "Waiting",
+      "waits_one": "{count} thing waits: {count} still to do.",
+      "waits_other": "{count} things wait: {count} still to do.",
+      "nothingWaits": "Nothing waits.",
+      "holdsOnProduction": "Holds and dates are on Production.",
+      "whatChanged": "What changed",
+      "noChange": "No change yet.",
+      "noPrice": "No factory price yet.",
+      "planStarts": "The payment plan starts when the price is set.",
+      "notShipped": "Not shipped yet.",
+      "noPieceReady": "No piece is ready.",
+      "noFiles": "No files yet, and nothing is asked.",
+      "filesCount_one": "{count} file.",
+      "filesCount_other": "{count} files."
+    }
   }
 }

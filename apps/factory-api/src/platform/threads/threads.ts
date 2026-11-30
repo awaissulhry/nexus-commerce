@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ, THREADS_MANAGE, THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { newId } from '@nexus/factory-domain/core/ids'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -68,8 +68,28 @@ import { contentWalledFor, walledForOutside } from '../files/content-wall'
 import { aboutOf, aboutProblems, aboutShapeProblems, aboutsHeldBack, NONE_HELD, OFFICE_ONLY_ABOUT_KINDS, ABOUT_THREAD_TYPE, type About } from './about'
 // owb- po2.3 (order workflow): quiet lines in the feed — their event, grouped at read time.
 import { feedEventOf, groupQuietLines, quietActorOf } from '@nexus/factory-domain/threads/quiet-lines'
+import { portalQuietArgs, quietWhomOf } from '@nexus/factory-domain/threads/quiet-lines' // owr-s1-2: the person a quiet line names
+import type { Face } from '@nexus/factory-domain/threads/chat/faces' // owr-s1-2
 import { orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
+import { shownFactoryAuthorsFor } from './chat/faces' // owr-s1-1 step 4: THE face rule on a portal or link read
+import { authorFacesFor, authorFacesOf } from './chat/faces' // owr-s1-2: the writers' Face keys and the quiet lines' people (one book)
+import { deletionsOf, maskedMessage, notHiddenFor } from './chat/deleted' // owr-s1-2 (R18): deleted for everyone / for me in every read
+import { readsErasedText } from '@nexus/factory-domain/threads/chat/rules' // owr-s1-2 (D1 a): the Owner alone reads the old text
+// ---- owr-s1-3 (S1 the chat, server B): "For the floor" in the office order chat (s3.5) and the shared chat's @ (s3.2).
+import { basketCodesOf, floorLabelOf, floorThreadsOf, NO_FLOOR, type FloorThreads } from './chat/floor'
+import { chatMentionIdsOf } from './chat/mentions'
+// ---- end owr-s1-3
 const NO_QUIET: ReadonlyMap<string, number> = new Map()
+
+// ---- owr-s1-2 (the S1 lead's contract change): the writer's Face key of a message and of what it quotes, for its reader (THE face rule:
+// on the portal a factory person not given to the customer is `factory:<n>`, never `u:`).
+type LinkedView = MessageView['replyTo']
+function faceKeyed(view: MessageView, keys: ReadonlyMap<string, string | null> | null): MessageView {
+  if (!keys) return view
+  const quote = (linked: LinkedView): LinkedView => (linked ? { ...linked, authorFaceKey: keys.get(linked.id) ?? null } : linked)
+  return { ...view, authorFaceKey: keys.get(view.id) ?? null, ...(view.replyTo !== undefined ? { replyTo: quote(view.replyTo) } : {}), ...(view.corrects !== undefined ? { corrects: quote(view.corrects) } : {}) }
+}
+// ---- end owr-s1-2
 
 /**
  * Record threads (plan A1 §2.3, §3.7; features COL-001, COL-003, COL-020):
@@ -254,19 +274,26 @@ export function threadViewOf(row: SeenThread): ThreadView {
  * `workerShown`: the site's PERFORMANCE gate lets the office read who wrote a floor note; without it the note says a person did (B-W2b-F4).
  * B-SA-061 `aboutHeld`: the messages whose about this reader may not read (a work order it does not reach): null for them.
  */
-function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, workerShown = true, links: MessageLinks = NO_LINKS, aboutHeld: ReadonlySet<string> = NONE_HELD, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = NO_QUIET, /* owb-po-f1b: the office's only */ quietWho: ReadonlyMap<string, string> | null = null): MessageView {
+function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, workerShown = true, links: MessageLinks = NO_LINKS, aboutHeld: ReadonlySet<string> = NONE_HELD, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = NO_QUIET, /* owb-po-f1b: the office's only */ quietWho: ReadonlyMap<string, string> | null = null, /* owr-s1-1: the office's only */ lines: ReadonlyMap<string, QuietLineWords> | null = null, /* owr-s1-2: the office's only */ whoms: ReadonlyMap<string, Face> | null = null): MessageView {
   const authorHidden = row.authorKind === 'WORKER' && !workerShown
   const event = feedEventOf(row, quiet)
   const actor = event && quietWho ? quietActorOf(row) : null
+  // owr-s1-1 step 5 (look row r10, walk 110): the office's quiet line of a Lines save names its line — its words and pieces (no price).
+  const lineId = event && lines ? quietLineIdOf(row) : null
+  // owr-s1-2: a person added to / taken out of the chat — the office reads them as a face (`whom`); outside the office the person's id
+  // never leaves (the argument is dropped).
+  const whomId = event && whoms ? quietWhomOf(row) : null
   return {
     id: row.id,
     // owb- po2.3: a quiet line's event (its key, arguments and how many lines it stands for); null: an ordinary message.
-    event: event && quietWho ? { ...event, who: actor ? (quietWho.get(actor) ?? null) : null } : event, // owb-po-f1b: who, for the office only
+    event: event && quietWho ? { ...event, who: actor ? (quietWho.get(actor) ?? null) : null, ...(lines && LINE_QUIET_KEYS.has(event.key) ? { line: lineId ? (lines.get(lineId) ?? null) : null } : {}), ...(whoms && PERSON_QUIET_KEYS.has(event.key) ? { whom: whomId ? (whoms.get(whomId) ?? null) : null } : {}) } : event ? { ...event, args: portalQuietArgs(event.args) } : event, // owb-po-f1b: who, for the office only
     threadId: row.threadId,
     direction: row.direction,
     audience: row.audience,
     channel: row.channel,
     author: { kind: row.authorKind, ...('authorId' in row ? { id: authorHidden ? null : (row.authorId ?? null) } : {}), name: authorHidden ? null : row.authorName },
+    // owr-s1-2: the writer's Face key; here only an office writer's own (`u:<id>`, the office's read); every read sets it for its reader.
+    authorFaceKey: 'authorId' in row && row.authorKind === 'USER' && row.eventKey === null && row.authorId ? `u:${row.authorId}` : null,
     ...('authorId' in row ? { authorHidden, forFloor: row.forFloor ?? false } : {}),
     body: row.bodyText,
     bodyHtml: row.bodyHtml,
@@ -288,6 +315,34 @@ function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, Attachm
   }
 }
 
+// ---- owr-s1-1 step 5 (S1 THE CHAT; S1-contract § 1 "Office feed only"; look row r10, walk 110) -------------------------------------
+/** A line a quiet line of a Lines save names, as the office's feed says it: its words and its pieces (never a price). */
+export interface QuietLineWords {
+  readonly words: string
+  readonly pieces: number
+}
+/** The quiet lines the office's Lines save writes with the line's id (modules/sales/orders/amend.ts: `{ lineId }`). */
+const LINE_QUIET_KEYS: ReadonlySet<string> = new Set(['quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut'])
+/** owr-s1-2: the quiet lines of a chat's people (chat/people-write.ts: `{ whom }`): every feed answers `whom` as a face. */
+export const PERSON_QUIET_KEYS: ReadonlySet<string> = new Set(['quiet.personAdded', 'quiet.personTakenOut'])
+function quietLineIdOf(row: Pick<MessageRow, 'eventKey' | 'eventArgs'>): string | null {
+  if (!row.eventKey || !LINE_QUIET_KEYS.has(row.eventKey) || row.eventArgs === null || typeof row.eventArgs !== 'object' || Array.isArray(row.eventArgs)) return null
+  const lineId = (row.eventArgs as Record<string, unknown>).lineId
+  return typeof lineId === 'string' && isUuid(lineId) ? lineId : null
+}
+/**
+ * The lines a page's quiet lines name, in ONE read: only lines of THIS thread's sales order (a line of another order, or one gone: no
+ * words). The words as the office sheet reads a line (modules/sales/orders/sheet.ts): its own description, else its product's name and
+ * its colourway's; the pieces its quantity. Never a price.
+ */
+async function quietLineWordsOf(client: FactoryClient | CommandTx, thread: Pick<SeenThread, 'recordType' | 'recordId'>, rows: readonly Pick<MessageRow, 'eventKey' | 'eventArgs'>[]): Promise<Map<string, QuietLineWords>> {
+  const ids = [...new Set(rows.flatMap((row) => quietLineIdOf(row) ?? []))]
+  if (thread.recordType !== 'SalesOrder' || ids.length === 0) return new Map()
+  const lines = await client.salesOrderLine.findMany({ where: { id: { in: ids }, orderId: thread.recordId }, select: { id: true, description: true, quantity: true, style: { select: { name: true } }, colourway: { select: { name: true } } } })
+  return new Map(lines.map((line) => [line.id, { words: line.description?.trim() || [line.style.name, line.colourway.name].filter((part) => part && part.trim() !== '').join(' '), pieces: line.quantity }] as const))
+}
+// ---- end owr-s1-1 step 5
+
 // ---- B-TH-050 (threads plan TH-3, thread-G19, thread-G20; T3-F07 Reply, T3-F09 Make a task, T3-F11 Correct) -------------------
 /** A message another one points at, as a card shows it ("In reply to Anna, 14 Nov: …"). */
 export interface LinkedMessage {
@@ -308,6 +363,12 @@ export interface LinkedMessage {
   readonly fileCount?: number
   readonly firstFile?: { readonly id: string; readonly kind: AttachmentView['kind']; readonly contentType: string } | null
   // ---- end tw-s S.1
+  /** owr-s1-1 (THE face rule), portal only: a factory writer not given to the customer — no name, the web draws "The factory". */
+  readonly authorHidden?: boolean
+  /** owr-s1-2 (R18): deleted for everyone — no words, no file. */
+  readonly deleted?: boolean
+  /** owr-s1-2: the quoted writer's Face key for this reader (set by the read; null: a system line). */
+  readonly authorFaceKey?: string | null
 }
 /** The messages a page's messages point at, and the newest correction of each, as far as its reader may see them. */
 export interface MessageLinks {
@@ -340,6 +401,8 @@ export interface LinkedSource {
   readonly audience?: 'OFFICE' | 'PARTNER'
   /** Its files as the reader's own file walls show them, in order (a locked one included, never counted); null: not read. */
   readonly files: readonly AttachmentView[] | null
+  /** owr-s1-2 (R18, D1 a): deleted for everyone — the quote says "deleted": no words, no file. */
+  readonly deleted?: boolean
 }
 
 /** What every reader reads of a message pointed at (the partner role's grant included). */
@@ -348,8 +411,9 @@ const LINKED_COMMON = { id: true, authorKind: true, authorName: true, bodyText: 
 const LINKED_OFFICE = { ...LINKED_COMMON, authorId: true, audience: true } as const satisfies Prisma.MessageSelect
 type LinkedRow = Prisma.MessageGetPayload<{ select: typeof LINKED_COMMON }> & { authorId?: string | null; audience?: 'OFFICE' | 'PARTNER' }
 
-function sourceOf(row: LinkedRow, files: ReadonlyMap<string, AttachmentView> | null, workerShown: boolean): LinkedSource {
+function sourceOf(row: LinkedRow, files: ReadonlyMap<string, AttachmentView> | null, workerShown: boolean, /* owr-s1-2 */ deleted = false): LinkedSource {
   return {
+    ...(deleted ? { deleted: true } : {}), // owr-s1-2
     id: row.id,
     authorKind: row.authorKind,
     authorName: row.authorName,
@@ -366,20 +430,26 @@ function sourceOf(row: LinkedRow, files: ReadonlyMap<string, AttachmentView> | n
 }
 
 /** The quote of a message pointed at, for its reader: its files counted from those THIS reader may open (never a locked or walled one). */
-function linkedViewOf(source: LinkedSource, told: { readonly erased: boolean; readonly mine?: boolean; readonly walled?: ReadonlySet<string> }): LinkedMessage {
+// owr-s1-1 step 4: `shown` (a portal reader's): the factory messages whose writer it may read by name; any other factory writer of a
+// quote is hidden (THE face rule). Absent: the office's quote, as before.
+function linkedViewOf(source: LinkedSource, told: { readonly erased: boolean; readonly mine?: boolean; readonly walled?: ReadonlySet<string>; readonly shown?: ReadonlySet<string> }): LinkedMessage {
   const open = source.files?.filter((file) => file.locked === undefined && file.status === 'AVAILABLE' && !(told.walled?.has(file.id) ?? false)) ?? null
   const first = open?.[0]
+  const faceHidden = told.shown !== undefined && source.authorKind !== 'PARTY' && !told.shown.has(source.id) // owr-s1-1
+  const gone = source.deleted === true // owr-s1-2: deleted for everyone — no words, no file, for every reader (the owner too)
   return {
     id: source.id,
-    authorName: source.hidden ? null : source.authorName,
-    excerpt: excerptOf(source.bodyText, LINKED_EXCERPT_LENGTH),
+    authorName: source.hidden || faceHidden ? null : source.authorName,
+    ...(faceHidden ? { authorHidden: true } : {}), // owr-s1-1
+    ...(gone ? { deleted: true } : {}), // owr-s1-2
+    excerpt: gone ? '' : excerptOf(source.bodyText, LINKED_EXCERPT_LENGTH),
     at: toUtcIso(source.at),
     authorKind: source.authorKind,
     ...('authorId' in source ? { authorId: source.hidden ? null : (source.authorId ?? null) } : {}),
     ...(source.audience ? { audience: source.audience } : {}),
     ...(told.erased ? { erased: true } : {}),
     ...(told.mine !== undefined ? { mine: told.mine } : {}),
-    ...(open === null ? {} : { fileCount: open.length, firstFile: first ? { id: first.id, kind: first.kind, contentType: first.contentType } : null }),
+    ...(open === null ? {} : gone ? { fileCount: 0, firstFile: null } : { fileCount: open.length, firstFile: first ? { id: first.id, kind: first.kind, contentType: first.contentType } : null }),
   }
 }
 
@@ -387,9 +457,10 @@ function linkedViewOf(source: LinkedSource, told: { readonly erased: boolean; re
  * The links of a portal page finished with what its caller read after its own read, in the tenant's scope: which messages pointed at were
  * erased, which the reader posted (`mine`), which of their files are walled for it (fix-wall-1: never counted, never the quote's file).
  */
-export function finishedLinks(links: MessageLinks, told: { readonly erased: ReadonlySet<string>; readonly mine: ReadonlySet<string>; readonly walled: ReadonlySet<string> }): MessageLinks {
+// owr-s1-1 step 4: + `shown` — the face rule on a portal quote (a factory writer not given to the customer: "The factory").
+export function finishedLinks(links: MessageLinks, told: { readonly erased: ReadonlySet<string>; readonly mine: ReadonlySet<string>; readonly walled: ReadonlySet<string>; readonly shown?: ReadonlySet<string> }): MessageLinks {
   if (!links.sources || links.sources.size === 0) return links
-  const linked = new Map([...links.sources.values()].map((source) => [source.id, linkedViewOf(source, { erased: told.erased.has(source.id), mine: told.mine.has(source.id), walled: told.walled })] as const))
+  const linked = new Map([...links.sources.values()].map((source) => [source.id, linkedViewOf(source, { erased: told.erased.has(source.id), mine: told.mine.has(source.id), walled: told.walled, ...(told.shown ? { shown: told.shown } : {}) })] as const))
   return { ...links, linked }
 }
 // ---- end tw-s S.1
@@ -433,7 +504,9 @@ export async function messageLinksOf(
   const fileIds = linkedRows.flatMap((row) => row.attachmentFileIds)
   const files = options.visibleFiles ? (fileIds.length === 0 ? new Map<string, AttachmentView>() : await options.visibleFiles(fileIds)) : null
   const erased = options.sharedOnly ? new Set<string>() : await erasedAmong(client, linkedRows)
-  const sources = new Map(linkedRows.map((row) => [row.id, sourceOf(row, files, options.workerShown)] as const))
+  // owr-s1-2 (R18): the messages pointed at that were deleted for everyone (the reader's own scope: a portal reads its party's marks).
+  const chatDeleted = (await deletionsOf(client, { userId: null }, linkedRows.map((row) => row.id))).erased
+  const sources = new Map(linkedRows.map((row) => [row.id, sourceOf(row, files, options.workerShown, chatDeleted.has(row.id))] as const))
   const linked = new Map<string, LinkedMessage>([...sources.values()].map((source) => [source.id, linkedViewOf(source, { erased: erased.has(source.id) })]))
   // ---- end tw-s S.1
   const correctedBy = new Map<string, { id: string; at: string }>()
@@ -562,10 +635,31 @@ function withDepth(view: MessageView, erased: ReadonlySet<string>, skipped: Read
   }
 }
 
+// ---- owr-s1-3: a message of the office's order page told its floor label (s3.5) and whom it names in the shared chat (s3.2).
+function withChat(view: MessageView, floor: { workOrderId: string; workOrderNumber: string; basketCode: string | null } | null, named: readonly string[] | undefined): MessageView {
+  const labelled = floor ? { ...view, floor } : view
+  return named && named.length > 0 ? { ...labelled, mentions: [...new Set([...(labelled.mentions ?? []), ...named])] } : labelled
+}
+
+/** The links of a page that holds several threads' messages (the order's and its work orders'): each thread's own, merged. */
+async function linksByThread(client: FactoryClient, context: RequestContext, rows: readonly MessageRow[], workerShownOf: (threadId: string) => boolean): Promise<MessageLinks> {
+  const linked = new Map<string, LinkedMessage>()
+  const correctedBy = new Map<string, { readonly id: string; readonly at: string }>()
+  const sources = new Map<string, LinkedSource>() // owr-s1-2: the quotes as read (their writers' Face keys)
+  for (const threadId of new Set(rows.map((row) => row.threadId))) {
+    const part = await messageLinksOf(client, threadId, rows.filter((row) => row.threadId === threadId), { sharedOnly: false, workerShown: workerShownOf(threadId), visibleFiles: (fileIds) => visibleAttachments(client, context, fileIds) })
+    for (const [id, one] of part.linked) linked.set(id, one)
+    for (const [id, one] of part.correctedBy) correctedBy.set(id, one)
+    for (const [id, one] of part.sources ?? []) sources.set(id, one)
+  }
+  return { linked, correctedBy, sources }
+}
+// ---- end owr-s1-3
+
 const EMPTY: ThreadPage = Object.freeze({ thread: null, messages: [], nextCursor: null })
 
 /** GET /threads/<type>/<id>: the thread and one page of its messages the caller may see, newest first. */
-export async function readThread(caller: CommandCaller, record: RecordRef, page: { readonly cursor?: string | undefined; readonly limit: number; /* B-TH-079 */ readonly audience?: FeedAudience | undefined }): Promise<ThreadPage> {
+export async function readThread(caller: CommandCaller, record: RecordRef, page: { readonly cursor?: string | undefined; readonly limit: number; /* B-TH-079 */ readonly audience?: FeedAudience | undefined; /* owr-s1-3 s3.5 */ readonly withFloor?: boolean | undefined }): Promise<ThreadPage> {
   // ---- B-SA-048 (review F-6): a record whose conversation is another record's (a change request's: its order's) answers that
   // thread, naming it as the place; the wall is the place's own (the same company and customer).
   // A one-off link opens exactly its own record: it is never moved.
@@ -587,25 +681,35 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
   const viewWhere: Prisma.MessageWhereInput = office ? feedAudienceWhere(audience) : audience === 'OFFICE' ? { id: { in: [] } } : { audience: 'PARTNER' }
   // ---- end B-TH-079
 
+  // owr-s1-2 (R18): the person whose "deleted for me" marks leave messages out of this page (a link keeps none).
+  const me = context.audience === 'office' || context.audience === 'partner' ? context.actorId : null
   const read = await caller.withClient(async (client): Promise<ThreadPage> => {
     let thread: SeenThread | null
+    // owr-s1-3 s3.5: the order's work orders' threads whose floor notes this office reader may read (none unless asked).
+    let floor: FloorThreads = NO_FLOOR
     if (office) {
       const found = await officeRecord(client, record)
       if (!mayOnThread(actor, THREADS_READ, record.type, found.scope)) throw new NotFoundError('Record not found.')
       // owb- po2.4 (R20): an order's thread also needs orders.view, or orders.view.own while the reader is on the order.
       if (!(await orderWallHolds(client, context, record, found.scope))) throw new NotFoundError('Record not found.')
       thread = found.thread
+      if (page.withFloor === true && record.type === 'SalesOrder') floor = await floorThreadsOf(client, actor, record.id) // owr-s1-3 s3.5
       // ---- B-TH-028: a record without a message yet still has who answers it and what waits (a request by its state).
-      if (!thread) return { ...EMPTY, reading: null, head: await headOf(client, record, null, serverClock.now()) }
+      // owr-s1-3 s3.5: … unless its work orders' floor notes are asked and there are some: then the page holds those.
+      if (!thread && floor.threads.length === 0) return { ...EMPTY, reading: null, head: await headOf(client, record, null, serverClock.now()) }
       // ---- end B-TH-028
     } else {
       // Row-level security shows a partner only its own party's threads; "none" and "not yours" look the same.
       thread = await client.thread.findFirst({ where: recordWhere(record), select: THREAD_COMMON })
-      if (thread && !mayOnThread(actor, THREADS_READ, record.type, scopeOfThread(thread))) thread = null
+      // owr-s1-1 (D2 a): the thread's scope with its group's facts (a chat group's people: the group wall); any other type as its row.
+      if (thread && !mayOnThread(actor, THREADS_READ, record.type, await wallScopeOf(client, thread))) thread = null
     }
-    if (!thread) return EMPTY
+    if (!thread && floor.threads.length === 0) return EMPTY
+    // owr-s1-3 s3.5: ONE read on ONE cursor — the order's own messages and its work orders' notes for the floor (never their other notes).
+    const floorIds = floor.threads.map((one) => one.threadId)
+    const placeWhere: Prisma.MessageWhereInput = floorIds.length === 0 ? { threadId: thread!.id } : { OR: [...(thread ? [{ threadId: thread.id }] : []), { threadId: { in: floorIds }, forFloor: true }] }
     const rows = (await client.message.findMany({
-      where: { AND: [{ threadId: thread.id }, viewWhere /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput] },
+      where: { AND: [placeWhere, viewWhere /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(me) /* owr-s1-2 */] },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       take: page.limit + 1,
       select: office ? MESSAGE_OFFICE : MESSAGE_COMMON,
@@ -618,33 +722,66 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     const last = page0.at(-1)
     // A thread sits on one site: its gate is read once, and only for a page with a floor note (the office's: others read none).
     // tw-s S.3 (B4): or with a reply or a correction — a quoted floor note names its writer through the gate, also on a page without one.
-    const gates = await workerGatesFor(client, office && shown.some((row) => row.authorKind === 'WORKER' || Boolean(row.replyToMessageId) || Boolean(row.correctsMessageId)) ? [thread.siteId] : [])
+    // owr-s1-3 s3.5: + each work order's site whose floor notes the page holds (a worker is named only through its own site's gate).
+    const gateSites = [...(thread ? [thread.siteId] : []), ...floor.threads.map((one) => one.siteId)]
+    const gates = await workerGatesFor(client, office && shown.some((row) => row.authorKind === 'WORKER' || Boolean(row.replyToMessageId) || Boolean(row.correctsMessageId)) ? gateSites : [])
     // ---- B-TH-027: the reader's own reading (office and portal people; a link has none). B-TH-028: the office's head only (W08).
     const who = whoOf(context)
-    const reading = who ? await readingOf(client, thread.id, who) : null
+    const reading = who && thread ? await readingOf(client, thread.id, who) : null
     // ---- B-TH-093: the office also reads the work state; a conversation marked done waits on nobody (it leaves the waiting views).
-    const work = office ? await client.thread.findUnique({ where: { id: thread.id }, select: { ownerId: true, doneAt: true, doneById: true } }) : null
-    const fullHead = office ? await headOf(client, record, { ...thread, ownerId: work?.ownerId ?? null }, serverClock.now()) : undefined
+    const work = office && thread ? await client.thread.findUnique({ where: { id: thread.id }, select: { ownerId: true, doneAt: true, doneById: true } }) : null
+    const fullHead = office ? await headOf(client, record, thread ? { ...thread, ownerId: work?.ownerId ?? null } : null, serverClock.now()) : undefined
     const head = fullHead && work?.doneAt ? { ...fullHead, waiting: null } : fullHead
     const done = office && work ? await doneOf(client, work) : undefined
     // ---- end B-TH-027 / B-TH-028
     // ---- B-TH-050: the office's page points at what its messages answer or correct (a portal or link reader: GET /portal/threads).
-    const workerShown = gates.at(thread.siteId).open
+    const workerShown = thread ? gates.at(thread.siteId).open : false
+    // owr-s1-3 s3.5: a work order's note is read through its own site's gate.
+    const shownFor = (row: MessageRow): boolean => {
+      const onFloor = floor.byThread.get(row.threadId)
+      return onFloor ? gates.at(onFloor.siteId).open : workerShown
+    }
     // tw-s S.1: a quote counts the files of what it quotes through the reader's own file walls (visibleAttachments).
-    const links = office ? await messageLinksOf(client, thread.id, shown, { sharedOnly: false, workerShown, visibleFiles: (fileIds) => visibleAttachments(client, context, fileIds) }) : NO_LINKS
+    // owr-s1-3 s3.5: each thread's messages point within their own thread (the order's, each work order's).
+    const links = !office ? NO_LINKS : floorIds.length === 0 ? await messageLinksOf(client, thread!.id, shown, { sharedOnly: false, workerShown, visibleFiles: (fileIds) => visibleAttachments(client, context, fileIds) }) : await linksByThread(client, context, shown, (threadId) => (floor.byThread.has(threadId) ? gates.at(floor.byThread.get(threadId)!.siteId).open : workerShown))
     // ---- B-TH-079: the office reads which messages were erased, an inbound mail's skipped files and the mail waiting for a person.
     const erased = office ? await erasedAmong(client, shown) : new Set<string>()
     // tw-s S.5 ("Email details"): ONE read of the page's inbound mails — their skipped files and their details, the office's only.
     const inbound = office ? await inboundMailsOf(client, shown) : NO_INBOUND_MAILS
-    const waitingMail = office ? await waitingMailOf(client, actor, thread.id) : undefined
+    const waitingMail = office ? (thread ? await waitingMailOf(client, actor, thread.id) : null) : undefined
+    // owr-s1-3 s3.5: each work order's note is labelled ("For the floor", "For the floor · B-<code>"); s3.2: whom a shared message names.
+    const basketCodes = office && floorIds.length > 0 ? await basketCodesOf(client, shown) : new Map<string, string>()
+    const chatMentions = office ? await chatMentionIdsOf(client, shown.filter((row) => row.audience === 'PARTNER').map((row) => row.id)) : new Map<string, string[]>()
     // ---- B-SA-061: a message about a work order this reader does not reach is read without it (the wall).
     const aboutHeld = office ? await aboutsHeldBack(client, actor, shown) : NONE_HELD
     // owb-po-f1b: the office names who caused each quiet line (one read of their names); a portal or link reader never reads who.
     const quietActors = office ? [...new Set(shown.flatMap((row) => quietActorOf(row) ?? []))] : []
     const quietWho = office ? new Map((quietActors.length > 0 ? await client.user.findMany({ where: { id: { in: quietActors } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName] as const)) : null
+    // owr-s1-1 step 5: ONE read of the lines the page's quiet lines name (the office's only; a line of another order: none).
+    const lines = office ? await quietLineWordsOf(client, thread ?? { recordType: record.type, recordId: record.id }, shown) : null // owr-s1-3: a floor-only page has no order thread
+    // owr-s1-2: the people the page's quiet lines added or took out, as faces (ONE read; the office reads every name).
+    const whomIds = office ? [...new Set(shown.flatMap((row) => quietWhomOf(row) ?? []))] : []
+    // owr-s1-2 (the S1 lead's contract change): ONE face book of the answer — every writer's key (`authorFaceKey`, the quotes' too) and
+    // the quiet lines' people (`whom`); the office names everybody.
+    const faced = office && context.audience === 'office'
+      ? await authorFacesOf(client, { door: 'OFFICE', userId: context.actorId, partyId: null, companyName: null }, [
+          ...shown.map((row) => ({ id: row.id, authorKind: row.authorKind, authorName: row.authorName, channel: row.channel, quiet: row.eventKey !== null, authorId: row.authorId ?? null })),
+          ...[...(links.sources?.values() ?? [])].map((source) => ({ id: source.id, authorKind: source.authorKind, authorName: source.authorName, channel: source.channel, ...(source.authorId !== undefined ? { authorId: source.authorId } : {}) })),
+        ], whomIds, serverClock.now())
+      : null
+    const whoms = office ? new Map(whomIds.flatMap((userId) => { const face = faced?.book.of(userId); return face ? [[userId, face] as const] : [] })) : null
+    // owr-s1-2 (R18, D1 a): a message deleted for everyone is blanked for every reader; the Owner (threads.erased.read) alone reads its
+    // old text and who deleted it.
+    const gone = (await deletionsOf(client, { userId: null }, shown.map((row) => row.id))).erased
+    // (a floor-only page has no order thread: its notes are read blank there; the order's own page names them.)
+    const readsText = office && gone.size > 0 && thread !== null && readsErasedText(actor, scopeOfThread(thread))
+    const byIds = readsText ? [...new Set([...gone.values()].map((mark) => mark.byId))] : []
+    const goneBy = new Map((byIds.length > 0 ? await client.user.findMany({ where: { id: { in: byIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName] as const))
+    const owner = readsText ? { byName: (byId: string) => goneBy.get(byId) ?? null } : null
     return {
-      thread: threadViewOf(thread),
-      messages: shown.map((row) => withDepth(messageViewOf(row, attachments, workerShown, links, aboutHeld, grouped.counts, quietWho), erased, inbound.skipped, office ? inbound.mails : null)),
+      thread: thread ? threadViewOf(thread) : null,
+      // owr-s1-3 withChat (the floor label, the @), then owr-s1-2's blank of a deleted message (its @ too) and the writers' Face keys.
+      messages: shown.map((row) => faceKeyed(maskedMessage(withChat(withDepth(messageViewOf(row, attachments, shownFor(row), links, aboutHeld, grouped.counts, quietWho, lines, whoms), erased, inbound.skipped, office ? inbound.mails : null), office ? floorLabelOf(floor, row, basketCodes) : null, chatMentions.get(row.id)), gone.get(row.id), owner), faced?.keys ?? null)),
       nextCursor: rows.length > page.limit && last ? encodeCursor(last) : null,
       reading,
       ...(head ? { head } : {}),
@@ -660,8 +797,24 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
   const unwalled = walled.size === 0 ? read : { ...read, messages: read.messages.map((message) => ({ ...message, attachments: message.attachments.filter((file) => !walled.has(file.id)) })) }
   // ---- end fix-wall-1
   const erased = await erasedForOutside(caller, context.tenantId, unwalled.messages.map((message) => ({ id: message.id, bodyText: message.body, authorName: message.author.name })))
-  return erased.size === 0 ? unwalled : { ...unwalled, messages: unwalled.messages.map((message) => (erased.has(message.id) ? { ...message, erased: true } : message)) }
+  const told = erased.size === 0 ? unwalled : { ...unwalled, messages: unwalled.messages.map((message) => (erased.has(message.id) ? { ...message, erased: true } : message)) }
   // ---- end B-TH-079
+  // ---- owr-s1-1 step 4 (THE face rule on every portal and link read, old messages too): a message of ours names its writer only when
+  // they are given to the reader's customer (an open pool row, read in the tenant's scope after this read); a system, nameless or
+  // not-given writer is hidden ("The factory"). The party's own messages keep their names.
+  const partyId = context.audience === 'partner' || context.audience === 'link' ? context.partyId : null
+  const ours = told.messages.filter((message) => message.direction !== 'INBOUND').map((message) => message.id)
+  const shown = partyId && ours.length > 0 ? await shownFactoryAuthorsFor(caller, context.tenantId, partyId, ours) : new Set<string>()
+  // owr-s1-2: every writer as a Face key for this reader (the face rule: `factory:<n>` for a factory person not given to the customer).
+  const faced = partyId ? await authorFacesFor(caller, context.tenantId, { door: 'PORTAL', userId: me ?? '', partyId, companyName: null }, told.messages.map((message) => ({ id: message.id, authorKind: message.author.kind, authorName: message.author.name, channel: message.channel, quiet: message.event !== null && message.event !== undefined })), []) : null
+  return {
+    ...told,
+    messages: told.messages.map((message) => {
+      const keyed = { ...message, authorFaceKey: faced?.keys.get(message.id) ?? null }
+      return message.direction === 'INBOUND' || shown.has(message.id) ? keyed : { ...keyed, author: { ...keyed.author, name: null, hidden: true } }
+    }),
+  }
+  // ---- end owr-s1-1
 }
 
 /** The parts of command()'s tools the seam needs. */
@@ -933,7 +1086,8 @@ export async function mentionProblems(tx: CommandTx, context: RequestContext, th
       continue
     }
     // Their grants as a signed-in session would hold them (two-factor taken as proved: they will prove it to open it).
-    const reader: Actor = { audience: 'office', tenantId: context.tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tx, userId, now), true) }
+    // owr-s1-1: + the person (a chat group's people: the group wall; never a grant).
+    const reader: Actor = { audience: 'office', tenantId: context.tenantId, userId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tx, userId, now), true) }
     if (!mayOnThread(reader, THREADS_READ, thread.recordType, scope)) problems.push({ path, message: "This person cannot read this record's thread." })
   }
   return problems
@@ -963,7 +1117,8 @@ export async function mentionablePeople(caller: CommandCaller, record: RecordRef
     })
     const people: Array<{ id: string; name: string }> = []
     for (const user of users) {
-      const reader: Actor = { audience: 'office', tenantId: context.tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(client, user.id, now), true) }
+      // owr-s1-1: + the person (a chat group's people: the group wall; never a grant).
+      const reader: Actor = { audience: 'office', tenantId: context.tenantId, userId: user.id, grants: sessionGrants({ requireMfa: false }, await heldRoles(client, user.id, now), true) }
       if (mayOnThread(reader, THREADS_READ, record.type, scope)) people.push({ id: user.id, name: user.displayName })
     }
     // ---- T7 (production lane agreement): the tags a module registered (./people-tags: the record's production supervisor),

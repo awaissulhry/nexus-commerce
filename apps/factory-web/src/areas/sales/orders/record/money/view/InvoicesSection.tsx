@@ -10,7 +10,7 @@ import { recordAddress } from '../../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../../shell/nav/office-nav'
 import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
 import { tabHref } from '../../../../../_shared/record-frame/address' // F-OM-fx5w (N5)
-import { money } from '../../../../quotes/model'
+import { legalMoney } from '../../../../quotes/model'
 import type { ChainInvoice, Order } from '../../../api'
 import { discussAboutOf } from '../../dock/discuss'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
@@ -110,7 +110,7 @@ export function InvoicesSection({ order, model, actions }: { order: Order; model
     open: row.open,
     subs: row.subs,
     also: row.also ? { orders: row.also.orders.map((other) => ({ id: other.id, number: other.number, href: orderHref(other.id) })), hidden: row.also.hidden } : null,
-    extra: row.share === null ? null : money(row.share, order.currency, locale),
+    extra: row.share === null ? null : legalMoney(row.share, order.currency, locale), // owr-b-10: an invoice's share keeps its cents
   }))
   const menuOf = (listRow: InvoiceListRow): MenuItemDef[] => {
     const row = view.rows.find((entry) => entry.id === listRow.id)

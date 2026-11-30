@@ -61,7 +61,8 @@ export interface PrintAgainViewActions {
   readonly onAllCards?: (all: boolean) => void
   readonly onPrint?: () => void
   /** owb-ss-lm2b: Place the scan code, at this piece. */
-  readonly onPlace?: (salesOrderLineId: string) => void
+  /** Move the code: Place the scan code at this piece, on this page (owr-s3-6: its design page or its measurement page). */
+  readonly onPlace?: (salesOrderLineId: string, kind: 'DESIGN' | 'MEASUREMENTS') => void
 }
 
 const NO_ACTIONS: PrintAgainViewActions = Object.freeze({ onClose: () => undefined })
@@ -149,7 +150,7 @@ function Ready({ model, actions }: { model: PrintAgainViewModel; actions: PrintA
           </div>
           <div className="fw-print-row">
             {piece.pages.map((page) => (
-              <AgainTile key={page.key} page={page} ticked={form.pages.has(page.key)} mayPlace={model.mayPlace} onTick={() => actions.onTickPage?.(page.key)} onPlace={() => actions.onPlace?.(page.salesOrderLineId)} />
+              <AgainTile key={page.key} page={page} ticked={form.pages.has(page.key)} mayPlace={model.mayPlace} onTick={() => actions.onTickPage?.(page.key)} onPlace={() => actions.onPlace?.(page.salesOrderLineId, page.kind)} />
             ))}
           </div>
         </section>
@@ -213,8 +214,9 @@ function Ready({ model, actions }: { model: PrintAgainViewModel; actions: PrintA
 /** One page: the page drawn with its code (a tap ticks it), its name, how it prints, Print · Move the code. */
 function AgainTile({ page, ticked, mayPlace, onTick, onPlace }: { page: AgainPageView; ticked: boolean; mayPlace: boolean; onTick: () => void; onPlace: () => void }): ReactElement {
   const t = useT('print-start')
-  const code = codeWordsOf(page.saved, page.drawn ?? A4_UPRIGHT)
-  const name = page.page > 1 ? `${t('start.page.design')} · ${t('again.page', { n: page.page })}` : t('start.page.design')
+  const code = codeWordsOf(page.saved, page.drawn ?? A4_UPRIGHT, page.kind)
+  // owr-s3-6 (prototype reprint.js tile): the measurement page is a tile of its own, "Measurement page".
+  const name = page.kind === 'MEASUREMENTS' ? t('start.page.measurements') : page.page > 1 ? `${t('start.page.design')} · ${t('again.page', { n: page.page })}` : t('start.page.design')
   return (
     <div className="fw-print-pg" data-off={ticked ? undefined : true}>
       <button type="button" className="fw-print-thumb" onClick={onTick} aria-pressed={ticked} aria-label={ticked ? t('again.tile.on', { page: name }) : t('again.tile.off', { page: name })}>

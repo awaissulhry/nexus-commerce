@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { id, input, instant, output } from '../../core/contracts'
-import { money } from '../../money/marked'
+import { ARTWORK_LIMITS, ARTWORK_METHODS, ARTWORK_VIEWS } from './artwork'
 import { LEFT_OUT_KINDS, TECH_PACK_AUDIENCES, TECH_PACK_LANGUAGES, TECH_PACK_SECTIONS } from './rules'
 import { SCAN_STATES } from './scan'
 
@@ -9,9 +9,8 @@ import { SCAN_STATES } from './scan'
  * `style.techpack`): what apps/factory-api's modules/product/techpack accepts and answers.
  *
  * The view is the same for every audience; what an audience never gets is ABSENT (optional keys left out by the server,
- * factory-domain product/techpack/view.ts), never blanked. The only money is a BOM line's standard unit cost and its cost at
- * the base size, marked `money.cost`: on screen, for the INTERNAL audience and the cost grain only (the API drops them for
- * everyone else); a PDF never carries them. Quantities and measures are decimal strings.
+ * factory-domain product/techpack/view.ts), never blanked. owr-s4-7s: NO money for any reader, on the tab and in a PDF (round 38
+ * TECH_CUT). Quantities and measures are decimal strings. The design's language is English first: `language` defaults to `en`.
  */
 
 const audience = z.enum(TECH_PACK_AUDIENCES)
@@ -28,21 +27,22 @@ const sectionList = z
 /** The live tech pack (GET): which audience's copy to preview, its language, its sections, and the company of a tenant-wide style. */
 export const techPackQuery = input({
   audience: audience.default('INTERNAL'),
-  language: language.default('it'),
+  language: language.default('en'),
   sections: sectionList.optional(),
   companyId: id().optional(),
 })
 export type TechPackQuery = z.output<typeof techPackQuery>
 
 /**
- * Make tech pack PDF (design "Generate PDF"; PRD-131, PRD-133): a new version of the revision's TECH_PACK document for one
- * audience and language (or the same version again when nothing it says changed). A partner copy may name its party (printed
- * on the cover); a private-label style's brand copy must name its brand. A tenant-wide style's copy is kept by a company:
+ * Make tech pack PDF (design "Make the tech pack PDF…"; PRD-131, PRD-133): a new version of the revision's TECH_PACK document for
+ * one reader and language (or the same version again when nothing it says changed). Left out: the reader's default parts
+ * (rules.ts READER_SECTIONS). A partner copy may name its party (printed on the cover); owr-s4-7s: a private-label style's
+ * Customer copy names its brand by itself (the design has no party pick). A tenant-wide style's copy is kept by a company:
  * `companyId` (default the screen's company).
  */
 export const makePdfBody = input({
   audience,
-  language: language.default('it'),
+  language: language.default('en'),
   sections: z.array(section).max(TECH_PACK_SECTIONS.length).optional(),
   partyId: id().optional(),
   companyId: id().optional(),
@@ -56,10 +56,13 @@ export const scanParams = input({ code: z.string().trim().min(1).max(200) })
 
 const ref = output({ code: z.string(), name: z.string() })
 
+/** A pin in place (a pin taken out is not a part of any copy: the pictures route keeps it, `out: true`). */
 const callout = output({ n: z.number().int(), x: z.string(), y: z.string(), text: z.string() })
 const picture = output({
   id: id(),
   kind: z.enum(['SKETCH', 'PHOTO', 'PAGE']),
+  /** owr-s4-7s (BASE StyleImage.view): FRONT and BACK carry the pins of the design's two pictures; DETAIL, null: other pictures. */
+  view: z.enum(['FRONT', 'BACK', 'DETAIL']).nullable(),
   /** True when it shows this revision only (else the style's, whatever the revision). */
   ofRevision: z.boolean(),
   colourway: ref.nullable(),
@@ -100,9 +103,6 @@ const bomLine = output({
   note: z.string().nullable().optional(),
   supplierParty: ref.nullable().optional(),
   alternateMaterials: z.array(alternateRef).optional(),
-  /** The material's standard cost per base unit and the line's cost at the base size (INTERNAL, cost grain; never a PDF). */
-  unitCost: money.cost(z.string().nullable()),
-  lineCost: money.cost(z.string().nullable()),
 })
 const bomSection = output({ section: z.string(), lines: z.array(bomLine) })
 
@@ -133,21 +133,24 @@ const sizeSpec = output({
 
 const setting = output({ seq: z.number().int(), machineClass: z.string().nullable(), stitchType: z.string().nullable(), needle: z.string().nullable(), thread: z.string().nullable(), stitchesPerCm: z.string().nullable(), tension: z.string().nullable(), foot: z.string().nullable(), notes: z.string().nullable(), line: z.string() })
 const instructionStep = output({ code: z.string(), words: z.string(), safety: z.string().nullable(), critical: z.boolean(), required: z.boolean(), media: z.number().int() })
+/** A step of the route. owr-s4-7s: the customer's copy keeps only `seq`, `name` and `department` (the names of the steps). */
 const constructionStep = output({
   seq: z.number().int(),
-  code: z.string(),
   name: z.string(),
-  workCentre: z.string(),
+  /** The step's department in the copy's language (its own, else its kind's; a subcontracted step: "Outside"); null: unknown. */
+  department: z.string().nullable(),
+  code: z.string().optional(),
+  workCentre: z.string().optional(),
   /** The step's own typed instructions (W1). */
-  instructions: z.string().nullable(),
+  instructions: z.string().nullable().optional(),
   /** Which cells it is for, in words; null: every cell. */
-  forCells: z.string().nullable(),
-  settings: z.array(setting),
+  forCells: z.string().nullable().optional(),
+  settings: z.array(setting).optional(),
   /** Its quality checkpoint, in words; null: none. */
-  checkpoint: z.string().nullable(),
+  checkpoint: z.string().nullable().optional(),
   /** The work instruction in force for it (B-W2b-214); null: none published. */
-  instruction: output({ number: z.string(), version: z.number().int(), steps: z.array(instructionStep) }).nullable(),
-  subcontracted: z.boolean(),
+  instruction: output({ number: z.string(), version: z.number().int(), steps: z.array(instructionStep) }).nullable().optional(),
+  subcontracted: z.boolean().optional(),
   standardMinutes: z.string().optional(),
   workshopParty: ref.nullable().optional(),
 })
@@ -226,6 +229,21 @@ const revisionLog = output({
   changeNote: z.string().nullable().optional(),
   releasedBy: z.string().nullable().optional(),
 })
+/** owr-s4-7s: one logo row as every reader gets it (rows taken out are not in a copy). */
+export const artworkPlace = output({ key: z.string(), words: z.string(), view: z.enum(ARTWORK_VIEWS), x: z.number(), y: z.number() })
+const artworkRow = output({
+  /** A, B … by the order of the rows in. */
+  letter: z.string(),
+  name: z.string().nullable(),
+  place: artworkPlace.nullable(),
+  widthMm: z.number().int().nullable(),
+  heightMm: z.number().int().nullable(),
+  method: z.enum(ARTWORK_METHODS),
+  colourRef: z.string().nullable(),
+  /** What the row lacks, in words ("Logo B (Number plate) has no place and no size"); empty: complete. */
+  gaps: z.array(z.string()),
+})
+
 const techPackVersion = output({
   id: id(),
   version: z.number().int(),
@@ -246,7 +264,8 @@ export const techPackView = output({
   leftOut: z.array(output({ kind: z.enum(LEFT_OUT_KINDS), words: z.string() })),
   style: output({
     id: id(),
-    code: z.string(),
+    /** The factory's code; absent on the customer's copy (round 38: "no factory code"). */
+    code: z.string().optional(),
     name: z.string(),
     shortDescription: z.string().nullable(),
     longDescription: z.string().nullable(),
@@ -254,7 +273,8 @@ export const techPackView = output({
     season: z.string().nullable(),
     productType: z.string(),
     productTypeName: z.string().nullable(),
-    brand: ref.nullable(),
+    /** A workshop reads the brand as its code only (no name). */
+    brand: output({ code: z.string(), name: z.string().optional() }).nullable(),
     privateLabel: z.boolean(),
     sizes: z.array(output({ code: z.string(), label: z.string() })),
     baseSize: z.string().nullable(),
@@ -282,6 +302,8 @@ export const techPackView = output({
   /** Why a reader of this copy should look again (a draft revision, an obsolete one), or null. */
   banner: z.string().nullable(),
   sketches: z.array(picture).nullable(),
+  /** owr-s4-7s: "Logos and artwork" — the live rows (letters A, B …); null when the part is not in this copy. */
+  artwork: z.array(artworkRow).nullable(),
   bom: output({ sections: z.array(bomSection), lines: z.number().int() }).nullable(),
   colourways: z.array(colourway).nullable(),
   sizeSpec: sizeSpec.nullable(),
@@ -299,6 +321,10 @@ export type TechPackPicture = z.output<typeof picture>
 /** One stored version (Make tech pack PDF's answer, the list). */
 export const techPackPdfView = output({
   version: techPackVersion,
+  /** owr-s4-7s: the design's version label "N.x" (the revision, then the PDFs of that revision before it, from 0). */
+  label: z.string(),
+  /** How many pages the PDF has (the toast says it); null: not known (a PDF made before owr-s4-7s). */
+  pages: z.number().int().nullable(),
   made: z.boolean(),
   fileId: id(),
   /** What the QR on every page holds, and the code printed under it. */
@@ -327,3 +353,78 @@ export const scanView = output({
   newer: output({ revisionId: id(), revision: z.number().int(), version: z.number().int().nullable(), createdAt: instant().nullable() }).nullable(),
 })
 export type ScanView = z.output<typeof scanView>
+
+// ---- owr-s4-7s: every PDF of a style, and what changed since each reader's newest one -------------------------------------------
+
+export const stylePdfsParams = input({ styleId: id() })
+
+/** One PDF of the style (round 38 "PDFs made"): every revision, newest first. */
+export const stylePdf = output({
+  id: id(),
+  revisionId: id(),
+  revision: z.number().int(),
+  version: z.number().int(),
+  /** "1.0", "1.1" … (pdfs.ts versionLabels). */
+  label: z.string(),
+  audience: audience.nullable(),
+  language: z.string(),
+  /** How many parts it has (the make's audit row); null: not known. */
+  parts: z.number().int().nullable(),
+  createdAt: instant(),
+  /** Who made it (an office person's name); null: not known. */
+  createdBy: z.string().nullable().optional(),
+  /** Made while its revision was still a draft. */
+  draft: z.boolean(),
+  /** A newer PDF of the same reader and language of this style exists. */
+  superseded: z.boolean(),
+})
+
+/** What changed since a reader's newest PDF (round 38 "n changes since PDF 1.0"): the product's history after it, never a cost. */
+export const pdfChanges = output({
+  audience,
+  /** The label of that reader's newest PDF. */
+  since: z.string(),
+  count: z.number().int(),
+  lines: z.array(output({ text: z.string(), at: instant(), by: z.string().nullable().optional() })),
+})
+
+export const stylePdfsView = output({ pdfs: z.array(stylePdf), changes: z.array(pdfChanges) })
+export type StylePdfsView = z.output<typeof stylePdfsView>
+
+// ---- owr-s4-7s: the logo rows ("Logos and artwork") ------------------------------------------------------------------------
+
+export const artworkParams = input({ styleId: id() })
+export const artworkRowParams = input({ styleId: id(), artworkId: id() })
+
+const typed = (max: number) => z.string().max(max)
+const mm = () => z.number().int().min(ARTWORK_LIMITS.mmMin).max(ARTWORK_LIMITS.mmMax).nullable()
+
+/** A change of one row: only the fields sent change; '' or null clears a text (name, colour reference); null clears a place or a size. */
+export const artworkPatchBody = input({
+  version: z.number().int().min(1),
+  name: typed(ARTWORK_LIMITS.name).nullable().optional(),
+  place: z.string().max(20).nullable().optional(),
+  widthMm: mm().optional(),
+  heightMm: mm().optional(),
+  method: z.enum(ARTWORK_METHODS).optional(),
+  colourRef: typed(ARTWORK_LIMITS.colour).nullable().optional(),
+})
+export type ArtworkPatchBody = z.output<typeof artworkPatchBody>
+
+export const artworkVersionBody = input({ version: z.number().int().min(1) })
+export const artworkAddBody = input({})
+
+/** One live row of the style, as the logo window edits it. */
+export const artworkRowView = artworkRow.extend({ id: id(), version: z.number().int() })
+export const artworkView = output({
+  rows: z.array(artworkRowView),
+  /** Rows taken out, and kept ("Put back"). */
+  out: z.array(output({ id: id(), version: z.number().int(), name: z.string().nullable() })),
+  /** The places of the product's type (round 38 TECH_PLACES). */
+  places: z.array(output({ key: z.string(), words: z.string(), view: z.enum(ARTWORK_VIEWS) })),
+  mayEdit: z.boolean(),
+  /** Why not, in words; null when the person may change the rows. */
+  held: z.string().nullable(),
+})
+export type ArtworkView = z.output<typeof artworkView>
+export const artworkOneView = output({ row: artworkRowView })
