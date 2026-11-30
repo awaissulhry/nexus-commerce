@@ -1,7 +1,11 @@
-import { PROTECTIVE_TYPES } from '@nexus/factory-domain/product/sheet/paper'
+import { PROTECTIVE_TYPES, sheetFactsOf, sheetPicturesOf as sheetPictureRule, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
+import { PPE_CATEGORIES, PRODUCT_TYPES, type PpeCategory, type ProductType } from '@nexus/factory-domain/product/styles/rules'
 import type { Locale } from '../../../../lib/i18n/locales'
+import { SHEET_LABEL, sheetFootOf, sheetRowsOf, type SheetValue, type SheetWords } from '../../../../lib/product-sheet/sheet-words'
 import type { StyleDetail } from '../api'
 import { isPpe, pictureSrc, sizeMatrix, styleName } from '../model'
+// owr-s4-20c (look round 4 SP-5 / W67 b): an order's ONE name in the customer's sheets — its subject, else its PO (S2's rule, read only).
+import { rowTitleOf } from '../../orders/sheet/model'
 import type { PortalOrderRow, PortalProductSizes, PortalTechPackRow } from './api'
 
 /**
@@ -52,22 +56,80 @@ export interface PortalProductPage {
   picture: string | null
   /** The size table, how to measure and the protectors; null: the read failed or is not there yet (the page says so). */
   measures: PortalMeasures | null
-  // ---- owb-pd-lm18 (look match A9, prototype prodBody portal "Design"): the sheet page's pictures, front first ----
-  sheet: { pictures: Array<{ src: string; side: 'FRONT' | 'BACK' | null }> }
+  // ---- owb-pd-lm18 (look match A9, prototype prodBody portal "Design"): the sheet page ----
+  /**
+   * owr-s4-20c (look round 4 SP-5 / W67 d: the page's sheet ≠ the PDF its "Download the sheet" gives — another name, TYPE "Jacket" against
+   * "Seed touring jacket", Front only, "This sheet never shows a price."; design prod.js:142-143 ONE paper): THE customer's sheet PDF — its
+   * facts (the Sizes read's `sheet`, the PDF's own read), its rows by the ONE facts function (factory-domain sheetFactsOf, door portal) in
+   * the page's words (lib/product-sheet sheet-words, as the office's sheet), the two slots Front and Back (null: "No picture") and its foot
+   * "<company> · no price on this page". Without the Sizes read the Material row is not drawn (never a "Not chosen yet" the page does not know).
+   */
+  sheet: { facts: SheetFacts; rows: Array<{ label: string; value: SheetValue }>; pictures: Array<{ src: string | null; side: 'FRONT' | 'BACK' }>; foot: SheetWords }
+}
+
+type SheetSlots = PortalProductPage['sheet']['pictures']
+
+/**
+ * The sheet's two pictures, Front then Back (src null: an empty tile) — from the product's own read only (another customer's product answers
+ * 404 before any picture). owr-s4-20c: the files the PDF prints (`files`, the Sizes read's `sheet.front` / `.back`) at the addresses this
+ * page holds for them (the design pictures of the catalogue read, else the Sizes read's main picture); without them (an older answer) the
+ * domain's ONE picture rule (sheetPicturesOf: the FRONT view, else the first; the BACK view, else the next of no view) over the design
+ * pictures, and the main picture as the front when there is none.
+ */
+export function sheetPicturesOf(detail: StyleDetail, main: string | null, files: { front: string | null; back: string | null; mainFileId?: string | null } | null = null): SheetSlots {
+  const pictures = (detail.style.pictures ?? []).flatMap((picture) => {
+    const src = pictureSrc(picture.url)
+    return src ? [{ id: picture.fileId, view: picture.side, isMain: false, src }] : []
+  })
+  if (files) {
+    const mainFileId = files.mainFileId ?? null
+    const at = (fileId: string | null): string | null => (fileId === null ? null : (pictures.find((picture) => picture.id === fileId)?.src ?? (mainFileId === fileId ? main : null)))
+    return [
+      { src: at(files.front), side: 'FRONT' },
+      { src: at(files.back), side: 'BACK' },
+    ]
+  }
+  const { front, back } = sheetPictureRule(pictures)
+  return [
+    { src: front?.src ?? main, side: 'FRONT' },
+    { src: back?.src ?? null, side: 'BACK' },
+  ]
 }
 
 /**
- * The sheet page's pictures: the product's own design pictures as its read sends them (lm18s: with their addresses), front first; none
- * (a read without them, or no design picture) → the main picture of the Sizes read as the front, else none. Only this product's read
- * feeds it: another customer's product answers 404 before any picture.
+ * owr-s4-20c: the customer's sheet's facts — the PDF's own (the Sizes read's `sheet`), else (an older answer, or no Sizes read) the same
+ * facts from the page's own reads; never the code or a revision (the portal paper prints neither).
  */
-export function sheetPicturesOf(detail: StyleDetail, main: string | null): PortalProductPage['sheet']['pictures'] {
-  const named = (detail.style.pictures ?? []).flatMap((picture) => {
-    const src = pictureSrc(picture.url)
-    return src ? [{ src, side: picture.side }] : []
-  })
-  const ordered = [...named.filter((picture) => picture.side !== 'BACK'), ...named.filter((picture) => picture.side === 'BACK')]
-  return ordered.length > 0 ? ordered : main ? [{ src: main, side: 'FRONT' }] : []
+export function portalSheetFactsOf(detail: StyleDetail, sizes: PortalProductSizes | null, locale: Locale): SheetFacts {
+  const sheet = sizes?.sheet
+  if (sheet) return { name: sheet.name, code: '', productType: sheet.productType, typeName: sheet.typeName, customerName: sheet.yours ? 'yours' : null, sizes: [...sheet.sizes], madeToMeasure: sheet.madeToMeasure, materials: [...sheet.materials], ppeCategory: sheet.ppeCategory, ppeStandard: sheet.ppeStandard, ppeClass: sheet.ppeClass, released: null, draft: null, companyName: sheet.companyName }
+  const style = detail.style
+  const productType: ProductType = (PRODUCT_TYPES as readonly string[]).includes(style.productType) ? (style.productType as ProductType) : 'OTHER'
+  const ppeCategory: PpeCategory | null = (PPE_CATEGORIES as readonly string[]).includes(style.ppe.category) ? (style.ppe.category as PpeCategory) : null
+  return {
+    name: styleName(style, locale),
+    code: '',
+    productType,
+    typeName: null,
+    customerName: style.ownLabel ? 'yours' : null,
+    sizes: [...style.sizes],
+    madeToMeasure: sizes?.mode === 'MADE_TO_MEASURE',
+    materials: [...(sizes?.materials ?? [])],
+    ppeCategory,
+    ppeStandard: style.ppe.standard,
+    ppeClass: style.ppe.class,
+    released: null,
+    draft: null,
+    companyName: null,
+  }
+}
+
+/** owr-s4-20c: the page's sheet = the customer's PDF (see `PortalProductPage.sheet`). */
+export function portalSheetOf(detail: StyleDetail, sizes: PortalProductSizes | null, locale: Locale): PortalProductPage['sheet'] {
+  const facts = portalSheetFactsOf(detail, sizes, locale)
+  const rows = sheetRowsOf(sheetFactsOf(facts, 'portal')).filter((row) => sizes !== null || row.label !== SHEET_LABEL.material)
+  const files = sizes?.sheet ? { front: sizes.sheet.front, back: sizes.sheet.back, mainFileId: sizes.picture?.fileId ?? null } : null
+  return { facts, rows, pictures: sheetPicturesOf(detail, pictureOf(sizes), files), foot: sheetFootOf(facts.companyName) }
 }
 
 /** owr-s4-19: an order row's picture — the small preview's address (null: none yet, or walled) and the order's count of styles ("+N"). */
@@ -110,7 +172,10 @@ export function pictureOf(read: PortalProductSizes | null): string | null {
 function orderWords(row: PortalOrderRow, locale: Locale): { number: string; subject: string | null } {
   const number = row.yourNumber?.words[locale] ?? null
   const subject = row.subject?.trim() || null
-  if (number) return { number, subject }
+  // owr-s4-20c (look round 4 SP-5 / W67 b: order 10 showed no " · " although the Orders list names it "S5-LOOK restricted floor test" — its
+  // PO; the read sends it, as `customerRef`): beside the number, the order's ONE name of the customer's sheets — its subject, else its PO
+  // (S2's rowTitleOf, the Orders list's "Subject · product" column). None: no " · " part.
+  if (number) return { number, subject: rowTitleOf(row) }
   return { number: row.customerRef ?? subject ?? '—', subject: row.customerRef && subject ? subject : null }
 }
 
@@ -184,7 +249,7 @@ export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrde
     orderCount: orders === null ? null : orderCountOf(style.orders, keptOrders(orders)),
     picture: pictureOf(sizes),
     measures: sizes ? measuresOf(sizes) : null,
-    sheet: { pictures: sheetPicturesOf(detail, pictureOf(sizes)) },
+    sheet: portalSheetOf(detail, sizes, locale),
   }
 }
 
