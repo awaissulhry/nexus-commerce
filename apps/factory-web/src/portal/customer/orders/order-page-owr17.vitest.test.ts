@@ -12,6 +12,9 @@ import { textCardOf } from '../../../lib/order-draft/written'
 import { ChangeLog } from '../../../lib/change-log/view/ChangeLog'
 import { changeKindOf, CHANGE_KINDS } from '../../../lib/change-log/model'
 import { fixedDepartments } from '../../../lib/department/model'
+import { acceptFileAsk, askFileAgain, ASK_AGAIN_WHY_MAX, type PortalFileAsk } from './api'
+import { mayAnswerAsk } from './files-tab'
+import type { ApiClient } from '../../../lib/api/client'
 
 /**
  * owr-s2-17 (look round 2 fixes, LF2/look/S2.md § "Real-side round 2" Batch D + E) — the portal order page and the New order window as
@@ -184,5 +187,41 @@ describe('M-7 — What changed: the design’s kind chips over the rows', () => 
     expect(draw(false)).not.toContain('fw-clog-kinds')
     expect(read('./view/AsksChangesWindow.tsx')).toContain('<OrderChangeLog read={model.log} kinds')
     for (const locale of ['en', 'it'] as const) for (const key of ['label', 'all', 'asks', 'lines', 'dates', 'design', 'status', 'none']) expect(CATALOGUE[locale]['change-log']![`kind.${key}`], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+// ── P10 (owr-s2-9b's contract; P/files.js:28 askRow + `fask|<order>|<ask>`): your own arrived ask — Accept · Ask again… (why) ───────────
+describe('P10 — "Accept" and "Ask again…" on your own arrived file ask', () => {
+  const ask = (over: Partial<PortalFileAsk> = {}): PortalFileAsk => ({ id: 'a-1', from: 'YOU', words: { en: 'Photos of the finished suit', it: 'Foto della tuta finita' }, dueOn: null, lateDays: 0, state: 'ARRIVED', version: 3, file: { id: 'f-1', name: 'suit-photos.zip' }, mayWithdraw: false, ...over })
+
+  it('only the asker’s own ARRIVED ask with its version, for who may add files, never held', () => {
+    expect(mayAnswerAsk(ask(), { ask: true }, null)).toBe(true)
+    expect(mayAnswerAsk(ask({ state: 'OPEN' }), { ask: true }, null)).toBe(false)
+    expect(mayAnswerAsk(ask({ from: 'FACTORY' }), { ask: true }, null)).toBe(false) // the factory's ask to you: you upload, you do not accept
+    expect(mayAnswerAsk(ask({ version: undefined }), { ask: true }, null)).toBe(false)
+    expect(mayAnswerAsk(ask(), { ask: false }, null)).toBe(false)
+    expect(mayAnswerAsk(ask(), { ask: true }, 'A preview cannot change anything.')).toBe(false)
+  })
+
+  it('the calls: accept { version } and ask-again { version, why } on the ask, each with its key', async () => {
+    const posts: Array<{ path: string; body: unknown; key: unknown }> = []
+    const api = { post: async (path: string, options: { body: unknown; idempotencyKey?: string }) => (posts.push({ path, body: options.body, key: options.idempotencyKey }), { ask: { id: 'a-1', version: 4 } }) } as unknown as ApiClient
+    await acceptFileAsk(api, 'a-1', { version: 3 }, 'k-1')
+    await askFileAgain(api, 'a-1', { version: 3, why: 'The logo is cut off on the left' }, 'k-2')
+    expect(posts).toEqual([
+      { path: '/portal/file-asks/a-1/accept', body: { version: 3 }, key: 'k-1' },
+      { path: '/portal/file-asks/a-1/ask-again', body: { version: 3, why: 'The logo is cut off on the left' }, key: 'k-2' },
+    ])
+    expect(ASK_AGAIN_WHY_MAX).toBe(200)
+  })
+
+  it('the row draws Accept · Ask again… (mine); the window asks "Why? What must be different?" with the design’s words', () => {
+    const tab = read('./view/DocumentsTab.tsx')
+    expect(tab).toContain("<Check size={14} aria-hidden /> {page('filesTab.ask.accept')}")
+    expect(tab).toContain("<Undo2 size={14} aria-hidden /> {page('filesTab.ask.again')}")
+    expect(tab).toContain('icon={Undo2} tone="yellow" title={page(\'filesTab.again.title\')}')
+    const en = CATALOGUE.en['portal-order-page']!
+    expect([en['filesTab.ask.accept'], en['filesTab.ask.again'], en['filesTab.again.title'], en['filesTab.again.why'], en['filesTab.again.note']]).toEqual(['Accept', 'Ask again…', 'Ask again', 'Why? What must be different?', 'The factory reads these words. The file that came stays as a version.'])
+    for (const key of ['filesTab.ask.accept', 'filesTab.ask.again', 'filesTab.ask.accepted', 'filesTab.ask.acceptFailed', 'filesTab.ask.againDone', 'filesTab.ask.accepting', 'filesTab.again.title', 'filesTab.again.why', 'filesTab.again.whyPh', 'filesTab.again.needWhy', 'filesTab.again.note', 'filesTab.again.act', 'filesTab.again.failed']) expect(CATALOGUE.it['portal-order-page']![key], key).toBeTruthy()
   })
 })

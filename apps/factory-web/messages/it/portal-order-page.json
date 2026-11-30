@@ -473,7 +473,22 @@
       "cancel": "Annullate questa richiesta",
       "cancelling": "Stiamo annullando la richiesta…",
       "cancelled": "La richiesta è annullata.",
-      "cancelFailed": "La richiesta non è stata annullata. Riprovate tra poco."
+      "cancelFailed": "La richiesta non è stata annullata. Riprovate tra poco.",
+      "accept": "Accettate",
+      "again": "Chiedete di nuovo…",
+      "accepted": "Accettato. La richiesta è chiusa.",
+      "acceptFailed": "Non è stato accettato. Riprovate tra un momento.",
+      "againDone": "Chiesto di nuovo. Il primo file resta come versione.",
+      "accepting": "Accettazione…"
+    },
+    "again": {
+      "title": "Chiedete di nuovo",
+      "why": "Perché? Cosa deve essere diverso?",
+      "whyPh": "Per esempio: il logo è tagliato a sinistra",
+      "needWhy": "Dite perché chiedete di nuovo.",
+      "note": "La fabbrica legge queste parole. Il file arrivato resta come versione.",
+      "act": "Chiedete di nuovo",
+      "failed": "Non è partito. Riprovate tra un momento."
     }
   },
   "look": {

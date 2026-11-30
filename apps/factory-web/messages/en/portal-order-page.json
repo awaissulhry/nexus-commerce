@@ -473,7 +473,22 @@
       "cancel": "Cancel this ask",
       "cancelling": "Cancelling the ask…",
       "cancelled": "The ask is cancelled.",
-      "cancelFailed": "The ask was not cancelled. Try again in a moment."
+      "cancelFailed": "The ask was not cancelled. Try again in a moment.",
+      "accept": "Accept",
+      "again": "Ask again…",
+      "accepted": "Accepted. The ask is closed.",
+      "acceptFailed": "It was not accepted. Try again in a moment.",
+      "againDone": "Asked again. The first file stays as a version.",
+      "accepting": "Accepting…"
+    },
+    "again": {
+      "title": "Ask again",
+      "why": "Why? What must be different?",
+      "whyPh": "For example: the logo is cut off on the left",
+      "needWhy": "Say why you ask again.",
+      "note": "The factory reads these words. The file that came stays as a version.",
+      "act": "Ask again",
+      "failed": "It was not sent. Try again in a moment."
     }
   },
   "look": {

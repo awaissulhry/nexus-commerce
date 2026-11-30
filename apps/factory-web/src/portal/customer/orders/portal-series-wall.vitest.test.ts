@@ -23,7 +23,7 @@ import { ShipmentsTab } from './view/ShipmentsTab'
  * ("Your order 14") and its PO. Written, not run (the Owner's rule: checks at the end).
  *
  * Where the look round saw "SEED-SO-0101" and a raw "PARTLY_SHIPPED": the portal PRICES page (S4's read `pricing/prices.ts` and its cell
- * `lib/prices-sheet` LifeChip) — asked of S4 in LF2/shared-asks.md 2026-11-30 10:06. S2's portal surfaces are pinned here: the order
+ * `lib/prices-sheet` LifeChip) — fixed by S4 in owr-s4-10 (#2342; LF2/shared-asks.md 10:06 withdrawn). S2's portal surfaces are pinned here: the order
  * page's tabs drawn from reads that DO carry office series (the record's stray `number`, the shipment's `number`, the request's
  * `number` and `salesOrder.number`, a copied line's `source.orderNumber`) print none of them, and the views' code never reads them.
  */
