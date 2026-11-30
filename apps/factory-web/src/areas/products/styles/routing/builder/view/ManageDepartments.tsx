@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type KeyboardEvent } from 'react'
-import { ArrowDown, ArrowUp, Lock, LockOpen, Plus, SlidersHorizontal } from 'lucide-react'
+import { ChevronDown, ChevronUp, Lock, LockOpen, Plus, SlidersHorizontal } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Input, Tag, ToolbarButton } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
@@ -20,6 +20,9 @@ import '../builder.css'
  * owr-s4-6b (6.5, D4; design gap: the prototype has no reorder control — the builder's own ↑ ↓, as the route's rows): every row ends
  * with ↑ ↓ (Alt + ↑ / Alt + ↓ anywhere on the row, the key hint in the route's ONE ⓘ); a move is the factory's order for every list.
  * The focus stays on the moved row's button (on the other one when it reached the first or last place).
+ * owr-s4-11 (look SP-11, prototype prod.js routeBuilder + rbManage + deptAdd): Manage pressed stays outlined with the primary's tint
+ * (builder.css); the ↑ ↓ are the design's chevrons (its route rows' arrows); "Add" is solid — a press without a name, or with a name
+ * that is there already, says why under the list (the design's sayBad / "dup"), only a running write holds it.
  */
 
 export interface ManageViewModel {
@@ -27,7 +30,7 @@ export interface ManageViewModel {
   /** What is typed in a row's name field, by department id (absent: its name as it is). */
   readonly drafts: Readonly<Record<string, string>>
   readonly newName: string
-  /** Why Add is held (no name yet, the same name, a write running). */
+  /** Why Add is held: only a write running (owr-s4-11: a missing or taken name is said when Add is pressed). */
   readonly addHeld: Words | null
   readonly busy: boolean
   readonly problem: Words | null
@@ -50,7 +53,7 @@ export function ManageSwitch({ on, onChange }: { on: boolean; onChange: (on: boo
   const t = useT('products-route')
   return (
     // owb-pd-lm10 (LOOK MATCH, prototype `rbManage`): a button that stays pressed while the list is the departments' own.
-    <Button size="sm" active={on} aria-pressed={on} onClick={() => onChange(!on)}>
+    <Button size="sm" className="fw-rb-manage" aria-pressed={on} onClick={() => onChange(!on)}>
       <SlidersHorizontal size={14} aria-hidden /> {t('manage.switch')}
     </Button>
   )
@@ -135,8 +138,8 @@ export function ManageDepartments({ model, actions }: { model: ManageViewModel; 
               />
             )}
             {/* owr-s4-6b (D4): ↑ ↓ end every row, so they stand in one column (a floor department has no lock). */}
-            <ToolbarButton icon={<ArrowUp size={16} />} label={t('manage.upOf', { name: row.dept.shortName })} disabled={model.busy || !row.up} data-fw-move={`${row.id}:-1`} onClick={() => move(row.id, -1)} />
-            <ToolbarButton icon={<ArrowDown size={16} />} label={t('manage.downOf', { name: row.dept.shortName })} disabled={model.busy || !row.down} data-fw-move={`${row.id}:1`} onClick={() => move(row.id, 1)} />
+            <ToolbarButton icon={<ChevronUp size={16} />} label={t('manage.upOf', { name: row.dept.shortName })} disabled={model.busy || !row.up} data-fw-move={`${row.id}:-1`} onClick={() => move(row.id, -1)} />
+            <ToolbarButton icon={<ChevronDown size={16} />} label={t('manage.downOf', { name: row.dept.shortName })} disabled={model.busy || !row.down} data-fw-move={`${row.id}:1`} onClick={() => move(row.id, 1)} />
             {/* owb-pd-lm14 (prototype routeBuilder in Manage): no "+" while managing — adding to the route is the list's job, Manage off. */}
           </li>
         ))}
