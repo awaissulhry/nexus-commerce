@@ -286,7 +286,9 @@ describe('owr-s4-14c — the rates window as the design', () => {
   })
   it('the leathers say "<leather>, % more than <reference>" whenever the reference is known — read only (plan.md § 2)', () => {
     expect(view()).toContain("{model.reference ? t(leather.pct !== null && leather.pct < 0 ? 'rates.leatherLess' : 'rates.leatherMore', { leather: leather.name, reference: model.reference }) : leather.name}")
-    expect(view()).not.toMatch(/onLeather|leather\.pct\s*=|<Input[^>]*leather/)
+    // owr-s4-20 (main b52628356f red): `leather\.pct\s*=` also caught the read `leather.pct === null` (owr-s4-15c's "no price" words);
+    // read only = no assignment (`=` not followed by `=`), no handler, no field.
+    expect(view()).not.toMatch(/onLeather|leather\.pct\s*=(?!=)|<Input[^>]*leather/)
     expect(words('en')['rates.leatherMore']).toBe('{leather}, % more than {reference}')
   })
   it('"Save the rates" is solid with its check: a wrong field says why, nothing changed closes with "No rate changed. The rates stay as they are."', () => {
