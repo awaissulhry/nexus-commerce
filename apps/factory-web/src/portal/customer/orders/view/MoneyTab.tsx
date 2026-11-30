@@ -86,14 +86,14 @@ function MoneyBody({ model, record, read, actions }: { model: OrderRecordViewMod
         <MoneyHead read={read} stand={stand} money={money} day={day} />
       </AnswerLine>
       <Totals read={read} record={record} stand={stand} money={money} />
-      <Payments model={model} read={read} stand={stand} money={money} day={day} stepLabel={stepLabel} actions={actions} />
+      <Payments model={model} read={read} stand={stand} money={money} legal={legal} day={day} stepLabel={stepLabel} actions={actions} />
       {check ? (
         <Flow>
-          <Invoices read={read} money={money} day={day} wide={false} />
+          <Invoices read={read} money={legal} day={day} wide={false} />
           <PriceCheckSection model={check} actions={actions?.priceCheck} />
         </Flow>
       ) : (
-        <Invoices read={read} money={money} day={day} wide />
+        <Invoices read={read} money={legal} day={day} wide />
       )}
       {check?.dialog && check.check ? <PriceCheckDialog model={check.dialog} check={check.check} actions={actions?.priceCheck?.dialog} /> : null}
       {model.noticeWindow ? <NoticeWindow window={model.noticeWindow} money={money} stepLabel={stepLabel} actions={actions} /> : null}
@@ -213,7 +213,7 @@ function addsUpItems(read: MoneyRead, money: (minor: number) => string, page: (k
 }
 
 /** Payments: ONE plan, a row per step (the step that is due carries "I paid: tell the factory…"), then what you told the factory. */
-function Payments({ model, read, stand, money, day, stepLabel, actions }: { model: OrderRecordViewModel; read: MoneyRead; stand: MoneyStand; money: (minor: number) => string; day: (iso: string | null) => string; stepLabel: (step: PlanStep) => string; actions?: OrderRecordActions }) {
+function Payments({ model, read, stand, money, legal, day, stepLabel, actions }: { model: OrderRecordViewModel; read: MoneyRead; stand: MoneyStand; money: (minor: number) => string; legal: (minor: number) => string; day: (iso: string | null) => string; stepLabel: (step: PlanStep) => string; actions?: OrderRecordActions }) {
   const words = useOrderWords()
   const page = usePageWords()
   const due = dueStepOf(read.plan)
@@ -276,7 +276,7 @@ function Payments({ model, read, stand, money, day, stepLabel, actions }: { mode
   )
 }
 
-/** Invoices & credit notes: the customer's own documents (Document · Date · State · Payment · Amount); none: one line. */
+/** Invoices & credit notes: the customer's own documents (Document · Date · State · Payment · Amount); none: one line. `money` is the LEGAL formatter here (owr-b-10: an invoice keeps its cents). */
 function Invoices({ read, money, day, wide }: { read: MoneyRead; money: (minor: number) => string; day: (iso: string | null) => string; wide: boolean }) {
   const page = usePageWords()
   const count = read.invoices.length
@@ -307,7 +307,7 @@ function Invoices({ read, money, day, wide }: { read: MoneyRead; money: (minor: 
                 ) : (
                   '—'
                 ),
-                <b key="amount">{legal(invoice.amount)}</b>,
+                <b key="amount">{money(invoice.amount)}</b>,
               ],
             }
           })}
