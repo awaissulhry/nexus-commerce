@@ -16,7 +16,7 @@ import { CutOrderRecordView, type CutOrderRecordModel } from './cutting/orders/r
 /**
  * owr-b-6c (BASE; plan § 3 D12; brief owr-b-6 § 5 rows 38, 39; pattern M) — the bundle and the cut order on the shared record frame's
  * design band (prototype js/ui.js:164-168 bandHTML). Per page: the design band (never the old DetailHeader), parts in order, ONE pill
- * (a second pill became a chip), at most ONE main, ONE ⋯ after it (the moved paper first, the shell's Print, the Keyboard line last),
+ * (a second pill became a chip), at most ONE main, ONE ⋯ after it (the moved paper first; owr-b-21: no Print, no Keyboard line),
  * no Live word, the band object, every chip the design's flag, no Chat with the chat panel, every state before the read draws the
  * design band. No thread: no `record`. The harness is owr-b-5a's.
  */
@@ -92,11 +92,11 @@ describe('owr-b-6c — the bundle on the design band (row 38)', () => {
     expect(bandOf(html)).not.toContain('fw-pr-title-sub')
   })
 
-  it('the ⋯ keeps today\'s lines (Open the work order, the ticket PDF — another paper —, Void bundle (danger)), then Print, Keyboard last', () => {
+  it('the ⋯ keeps today\'s lines (Open the work order, the ticket PDF — another paper —, Void bundle (danger) last; owr-b-21: no Print, no Keyboard line)', () => {
     const drawn = bandOf(page(createElement(BundleRecordView, { model: bundleOf('progress') })).html)
     const lines = linesOf(drawn)
-    expect(inOrder(lines.join(' '), ['order', 'ticket', 'void', 'print', 'keys'])).toBe(true)
-    expect(lines.at(-1)).toBe('keys')
+    expect(inOrder(lines.join(' '), ['order', 'ticket', 'void'])).toBe(true)
+    expect(lines.at(-1)).toBe('void') // owr-b-21 (pin moved)
     expect(drawn).toMatch(/data-line="void"[^>]*data-danger="true"/)
   })
 
@@ -131,11 +131,12 @@ describe('owr-b-6c — the cut order on the design band (row 39)', () => {
     expect(mainOf(bandOf(page(createElement(CutOrderRecordView, { model: orderOf('planned') })).html))).toMatch(/^Release/)
   })
 
-  it('the ⋯: the lay sheet / cut ticket PDF first (today the button beside the main; a link in a new tab), Back to planning, Cancel, Copy, Print, Keyboard', () => {
+  it('the ⋯: the lay sheet / cut ticket PDF first (today the button beside the main; a link in a new tab), Back to planning, Cancel, Copy (owr-b-21: no Print, no Keyboard line)', () => {
     const drawn = bandOf(page(createElement(CutOrderRecordView, { model: orderOf('lays') })).html)
     const lines = linesOf(drawn)
     expect(lines[0]).toBe('sheet')
-    expect(inOrder(lines.join(' '), ['sheet', 'back', 'cancel', 'copy', 'print', 'keys'])).toBe(true)
+    expect(inOrder(lines.join(' '), ['sheet', 'back', 'cancel', 'copy'])).toBe(true)
+    expect(lines.filter((line) => line === 'print' || line === 'keys')).toEqual([]) // owr-b-21 (pin moved)
     expect(drawn).toMatch(/data-line="cancel"[^>]*data-danger="true"/)
   })
 

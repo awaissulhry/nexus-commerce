@@ -307,7 +307,7 @@ describe('F-SA-279: a list that drives a dock (opt-in active)', () => {
 
   it('the frame marks the docked row and reports the keys’ row only for a list that opts in (the source)', () => {
     const frame = readFileSync(new URL('./ListFrame.tsx', import.meta.url), 'utf8')
-    expect(frame).toContain('{...(active && !printing ? { rowClassRules, onCellFocused } : {}) /* F-SA-279 */}')
+    expect(frame).toContain('{...(active ? { rowClassRules, onCellFocused } : {}) /* F-SA-279 */}') // owr-b-21 (pin moved): no print view
     expect(frame).toContain("{...(active ? { onPointerDownCapture: () => (pointerAt.current = Date.now()) } : {})}")
     expect(frame).toContain('[ACTIVE_ROW_CLASS]: (params: { data?: T }) => activeId !== null')
     // The row's mark never reaches a group's line; a design case's focus and an old list keep their behaviour.
@@ -348,7 +348,7 @@ describe('B-TH-245 (cp-fx13): a cell that never edits keeps its keys in a list w
     expect(readsOnly({ cellSelection: true, columnDefs: [{ colId: 'note', editable: () => true }, { colId: 'more', pinned: 'right' }] })).toBe(false)
     expect(readsOnly({ cellSelection: undefined, columnDefs: [{ colId: 'number' }, { colId: 'more', pinned: 'right' }] })).toBe(true)
     // The fix: while the cells edit, the frame gives the cells that do not edit their keys back (on its grid, not the page's).
-    expect(frame).toContain('usePlainCellKeys<T>(gridEl, inline.active && !printing, { api: () => apiRef.current, edits: (row, colId) => isGroupMarker(row) || inlineRef.current.editableFor(row, colId) })')
+    expect(frame).toContain('usePlainCellKeys<T>(gridEl, inline.active, { api: () => apiRef.current, edits: (row, colId) => isGroupMarker(row) || inlineRef.current.editableFor(row, colId) })') // owr-b-21 (pin moved)
     expect(frame).toContain('ref={setGridEl')
   })
 

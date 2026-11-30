@@ -72,6 +72,12 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+/* owr-s4-15b (look SP-9 / W70; design prod.js:274 `kv([...])`, v2.css:883 `.kv dd{margin:2px 0 0;font-weight:600}`): each level's words are
+   the design's value weight, never the regular body text */
+.fw-rt-who .nds-kv dd {
+  margin-top: var(--nds-space-2);
+  font-weight: var(--nds-font-weight-semibold);
+}
 
 .fw-rt-doors {
   display: flex;
@@ -147,25 +153,36 @@
   overflow-x: auto;
   overscroll-behavior-inline: contain;
 }
+/* owr-s4-15b (look SP-9 / W70: rows 31 px, the Department column at x 195 where the design's is at x 385; design prod.js:273 `table.lt2`
+   Step · Department · Minutes, v2.css:888 `table.lt2{width:100%;font-size:13px} th{font-size:11.5px;font-weight:700;color:var(--nds-text-2);
+   padding:7px 10px} td{padding:8px 10px}`): 13 px words, the design's head and cell padding, every step row 38 px high, and the Step column
+   a fifth of the table (the design's auto table puts Department at 262 of 1280 px), so the departments start where the design's do. */
 .fw-rt-table {
   width: 100%;
   min-width: 18rem;
   border-collapse: collapse;
-  font-size: var(--nds-font-size-sm);
+  font-size: var(--nds-font-size-base);
 }
 .fw-rt-table th,
 .fw-rt-table td {
-  padding: var(--nds-space-6) var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-10);
   border-bottom: 1px solid var(--nds-border-subtle);
   text-align: start;
   vertical-align: middle;
 }
 .fw-rt-table th {
-  color: var(--nds-text-muted);
-  font-weight: var(--nds-font-weight-medium);
+  padding-block: var(--nds-space-7);
+  border-bottom-color: var(--nds-border);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs-plus);
+  font-weight: var(--nds-font-weight-bold);
+  white-space: nowrap;
+}
+.fw-rt-table tbody tr {
+  height: 38px;
 }
 .fw-rt-no {
-  width: 4.5rem;
+  width: 20%;
   font-variant-numeric: tabular-nums;
 }
 .fw-rt-table .fw-rt-num {

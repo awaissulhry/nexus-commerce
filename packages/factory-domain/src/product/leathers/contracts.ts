@@ -62,6 +62,12 @@ export const leathersView = output({
   mainItemId: id().nullable(),
   /** The main leather first, then the group's order. Empty while the product offers no leather group. */
   leathers: z.array(leatherRow),
+  /**
+   * owr-s4-15b (look round 3 SP-7 / W80 / C4): the newest revision's main material by name — the domain's ONE rule (product/sheet/paper
+   * mainMaterialNamesOf: the leathers, else the main line's material, else the leather lines), the one the release gate's leather check,
+   * the sheet's PDF and the Tech pack read. Names only (Sam reads it too: never a cost, never a code). Empty: none chosen.
+   */
+  mainMaterial: z.array(z.string()),
   choices: z.array(leatherChoice),
   mayChange: z.boolean(),
   /** Why not, in words; null when the person may change them. */
