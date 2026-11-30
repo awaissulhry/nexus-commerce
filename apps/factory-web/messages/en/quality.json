@@ -375,9 +375,9 @@
   "keys": {
     "title": "Keyboard shortcuts",
     "new": "New inspection",
-    "sign": "s — sign the result (when it can be signed)",
-    "save": "⌘↵ — confirm the dialog",
-    "tabs": "Tab — move through the sections"
+    "sign": "Sign the result (when it can be signed)",
+    "save": "Confirm the dialog",
+    "tabs": "Move through the sections"
   },
   "csv": {
     "inspection": "Inspection",

@@ -157,7 +157,6 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
   const [complaint, setComplaint] = useState<Complaint | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [photos, setPhotos] = useState<PhotoView[]>([])
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [changedAt, setChangedAt] = useState<string | null>(null)
   const [edit, setEdit] = useState<{ draft: FactsDraft; busy: boolean; problem: string | null } | null>(null)
@@ -185,7 +184,6 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
       const next = await getComplaint(api, complaintId)
       setComplaint(next)
       setProblem(null)
-      setAsOf(new Date().toISOString())
       setChangedAt(null)
       return next
     } catch (error) {
@@ -211,7 +209,7 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
     void loadPhotos()
   }, [load, loadPhotos])
 
-  const live = useLive(
+  useLive(
     (change) => {
       if (!liveMatches(change, ['complaint.']) || change.fields.complaintId !== complaintId) return
       if (quietRef.current) setChangedAt(new Date().toISOString())
@@ -383,7 +381,6 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
         triageKey.current = null
         setTriage(null)
         setComplaint(answer.complaint)
-        setAsOf(new Date().toISOString())
         setNotice({
           tone: answer.safetyRaised ? 'warning' : 'success',
           words: answer.safetyRaised ? { key: 'done.safetyRaised', params: { number: answer.complaint.number, reference: answer.register?.reference ?? '—' } } : { key: 'done.triaged', params: { number: answer.complaint.number } },
@@ -413,7 +410,6 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
         const done = await work()
         if (done.complaint) setComplaint(done.complaint)
         else await load()
-        setAsOf(new Date().toISOString())
         setDialog(null)
         setChangedAt(null)
         setNotice({ tone: 'success', words: done.words })
@@ -441,7 +437,6 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
         const done = await work()
         if (done.complaint) setComplaint(done.complaint)
         else await load()
-        setAsOf(new Date().toISOString())
         setDialog(null)
         setLinkOptions(null)
         setChangedAt(null)
@@ -517,7 +512,6 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
           .then((sent) => {
             sendKey.current = null
             setComplaint(sent.complaint)
-            setAsOf(new Date().toISOString())
             setDialog(null)
             setChangedAt(null)
             setAnswer((current) => ({ ...current, draft: null, check: null, checkProblem: null }))
@@ -553,7 +547,6 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
       const next = await saveInvestigation(api, complaint, investigationBody(investigation.draft))
       setComplaint(next)
       setInvestigation(null)
-      setAsOf(new Date().toISOString())
       setNotice({ tone: 'success', words: { key: 'done.investigationSaved', params: { number: next.number } } })
     } catch (error) {
       if (isStale(error)) await load()
@@ -575,7 +568,6 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
     try {
       const next = await saveAnswer(api, complaint, answerBody(answer.draft))
       setComplaint(next)
-      setAsOf(new Date().toISOString())
       setAnswer((current) => ({ ...current, busy: false, draft: null, keptWords: false }))
       setNotice({ tone: 'success', words: { key: 'done.answerSaved', params: { number: next.number } } })
     } catch (error) {
@@ -630,7 +622,6 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
       const answer = await changeComplaint(api, complaint, patch)
       setComplaint(answer.complaint)
       setEdit(null)
-      setAsOf(new Date().toISOString())
       setNotice({ tone: answer.warnings.length > 0 ? 'warning' : 'success', words: { key: 'done.saved', params: { number: answer.complaint.number } }, detail: answer.warnings.length > 0 ? { key: 'done.savedWarnings', params: { count: answer.warnings.length } } : null })
     } catch (error) {
       if (isStale(error)) {
@@ -669,7 +660,7 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
 
   return (
     <ComplaintRecordView
-      model={{ prefix, can, tab, complaint, photos, asOf, live, offline, today, notice, changedAt, edit, styles, dialog, dialogBusy, dialogProblem, sites, triage: triageModel, hrefs, linkOptions, raisedFrom, investigation, answer, personId: me /* B-TH-266 */ }}
+      model={{ prefix, can, tab, complaint, photos, offline, today, notice, changedAt, edit, styles, dialog, dialogBusy, dialogProblem, sites, triage: triageModel, hrefs, linkOptions, raisedFrom, investigation, answer, personId: me /* B-TH-266 */ }}
       thread={thread}
       printThread={printThread}
       actions={{
