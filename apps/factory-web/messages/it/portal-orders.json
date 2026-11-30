@@ -509,7 +509,6 @@
   "sheet": {
     "yes": "Sì",
     "no": "No",
-    "columnHint": "Una colonna che il fornitore tiene per voi",
     "downloadFailed": "Non è stato possibile preparare il file. Riprovate."
   },
   "status": {

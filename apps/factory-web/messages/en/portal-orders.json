@@ -509,7 +509,6 @@
   "sheet": {
     "yes": "Yes",
     "no": "No",
-    "columnHint": "A column your supplier keeps for you",
     "downloadFailed": "The file could not be prepared. Try again."
   },
   "status": {
