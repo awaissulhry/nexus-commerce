@@ -12,6 +12,9 @@ import { useRecordThread, type RecordThreadHost } from './use-record-thread'
  * form: the SAME container as the docked thread (use-record-thread: one read of the thread, its mail states, its files and its
  * changes, read again live), drawn read-only for paper. Nothing is marked read (no "seen" report) and no draft is read, written or
  * guarded from here (`readOnly`: no box); the record's party only names the Customer / Supplier audience of a file. Office only.
+ * owr-b-25: the frame draws nothing of it since owr-b-21 (no print view) and no page outside `areas/sales` mounts it any more; S2's
+ * sales record pages (order, quote, price list, return, repair, service case, made to measure) still do until owr-s2-25, then this
+ * file and `./print/` go.
  */
 export interface ThreadPrintProps {
   readonly record: RecordThreadHost['record']
