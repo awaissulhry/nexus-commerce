@@ -346,6 +346,46 @@ button.fw-rt-corrected:hover {
   }
 }
 
+/*
+ * owr-s1-11 (look r6 r7; prototype v2.css:1391-1392 `.wb{max-width:calc(100% - 64px)}`, `.wb .wacts{top:50%;margin-top:-12px;left:100%;
+ * padding-left:6px}`, mine `right:100%; padding-right:6px`, :675 60 % on touch) — in the chat panel a message's tools (Reply · the bin ·
+ * the arrow menu) sit BESIDE the bubble, centred on its height: after someone else's bubble, before mine — never over its words, on a
+ * touch screen too. The bubble leaves them that room in the row (86 px: 24 + 24 + 26 and the gaps), so nothing is cut at the edge.
+ */
+.fw-cp .fw-rt-msg.is-others .fw-rt-bub {
+  max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));
+}
+
+.fw-cp .fw-rt-msg.is-mine .fw-rt-bub {
+  max-width: min(var(--L, 100%) - 70px, max(var(--L, 100%) * 0.65, 340px));
+}
+
+.fw-cp .fw-rt-tools {
+  top: 50%;
+  bottom: auto;
+  inset-inline-start: 100%;
+  inset-inline-end: auto;
+  align-items: center;
+  gap: 3px;
+  margin-block-start: -12px;
+  padding: 0;
+  padding-inline-start: 6px;
+  background: none;
+}
+
+.fw-cp .fw-rt-bub.is-mine .fw-rt-tools {
+  inset-inline-start: auto;
+  inset-inline-end: 100%;
+  padding-inline-start: 0;
+  padding-inline-end: 6px;
+}
+
+@media (hover: none) {
+  .fw-cp .fw-rt-bub:has(> .fw-rt-tools) .fw-rt-meta {
+    margin-inline-end: 0;
+  }
+}
+
 .fw-rt-msg-more {
   display: inline-flex;
   align-items: flex-start;

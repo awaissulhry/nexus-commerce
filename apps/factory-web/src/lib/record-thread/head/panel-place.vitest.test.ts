@@ -148,3 +148,16 @@ describe('the bubble’s colours and the file card in the panel (card.css)', () 
     expect(css).toMatch(/\.fw-cp \.fw-rt-ftag\.is-info \{\s*background: var\(--nds-blue-600\);\s*color: var\(--nds-white\);\s*\}/)
   })
 })
+
+// owr-s1-11 (look r6 r7; prototype v2.css:1391-1392 `.wb .wacts` beside the bubble, centred on its height): in the panel Reply · the bin ·
+// the arrow sit BESIDE the bubble (after others', before mine), never over its words — on a touch screen too; the bubble leaves the room.
+describe('the message tools beside the bubble in the panel (card.css)', () => {
+  const css = readFileSync(new URL('../card/card.css', import.meta.url), 'utf8')
+  it('beside, centred; mine on the other side; the bubble keeps the room; no foot gap on touch', () => {
+    expect(css).toMatch(/\.fw-cp \.fw-rt-tools \{\s*top: 50%;\s*bottom: auto;\s*inset-inline-start: 100%;\s*inset-inline-end: auto;[^}]*margin-block-start: -12px;[^}]*padding-inline-start: 6px;\s*background: none;\s*\}/)
+    expect(css).toMatch(/\.fw-cp \.fw-rt-bub\.is-mine \.fw-rt-tools \{\s*inset-inline-start: auto;\s*inset-inline-end: 100%;\s*padding-inline-start: 0;\s*padding-inline-end: 6px;\s*\}/)
+    expect(css).toContain('.fw-cp .fw-rt-msg.is-others .fw-rt-bub {\n  max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));')
+    expect(css).toContain('.fw-cp .fw-rt-msg.is-mine .fw-rt-bub {\n  max-width: min(var(--L, 100%) - 70px, max(var(--L, 100%) * 0.65, 340px));')
+    expect(css).toMatch(/@media \(hover: none\) \{\s*\.fw-cp \.fw-rt-bub:has\(> \.fw-rt-tools\) \.fw-rt-meta \{\s*margin-inline-end: 0;\s*\}\s*\}/)
+  })
+})
