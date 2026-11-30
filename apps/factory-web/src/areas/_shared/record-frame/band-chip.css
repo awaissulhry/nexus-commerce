@@ -6,8 +6,8 @@
    The DS success pill is blue in this theme: Active takes the grid's emerald tone, as lib/order-cells/order-cells.css:201-210 does. The rule
    is an inset ring (no border: the DS pill keeps its size). Three classes: above the DS `.nds-pill.success` / `.nds-tag.info` whatever the
    stylesheet order. Tokens only, light and dark from the tokens. */
-.nds-pill.fw-band-chip:is(.is-emerald, .is-red, .is-blue, .is-yellow, .is-slate),
-.nds-tag.fw-band-chip:is(.is-emerald, .is-red, .is-blue, .is-yellow, .is-slate) {
+.nds-pill.fw-band-chip:is(.is-emerald, .is-red, .is-blue, .is-yellow, .is-slate, .is-violet),
+.nds-tag.fw-band-chip:is(.is-emerald, .is-red, .is-blue, .is-yellow, .is-slate, .is-violet) {
   color: var(--fw-band-chip-fg);
   background: var(--fw-band-chip-bg);
   box-shadow: inset 0 0 0 1px var(--fw-band-chip-rule);
@@ -36,4 +36,11 @@
   --fw-band-chip-fg: var(--nds-grid-tone-slate-fg);
   --fw-band-chip-bg: var(--nds-grid-tone-slate-bg);
   --fw-band-chip-rule: var(--nds-grid-tone-slate-rule);
+}
+/* owr-s3-14 (additive; the lead's yes for BASE, shared-asks 2026-11-30 17:36): the design's violet flag (prototype v2.css:15, dark :26) —
+   the unit band's "takes orders" (org.js:124). The DS grid's violet tone, light and dark from the tokens. */
+.fw-band-chip.is-violet {
+  --fw-band-chip-fg: var(--nds-grid-tone-violet-fg);
+  --fw-band-chip-bg: var(--nds-grid-tone-violet-bg);
+  --fw-band-chip-rule: var(--nds-grid-tone-violet-rule);
 }

@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
+import { chipClassesOf, chipsOf, inOrder } from '../../_shared/record-frame/band-testing'
+import type { ApiClient } from '../../../lib/api/client'
+import { getEmployeeFacts, type EmployeeFacts, type PersonRow } from './api'
 import { designScreen, LIA_RECORD, PEOPLE, UNITS } from './fixtures'
 import { designScreen as windowsScreen } from './windows/fixtures'
 import {
@@ -19,6 +22,7 @@ import {
   isAsk,
   keepMerge,
   leaderChanged,
+  leftRowOf,
   levelsOf,
   listRowsOf,
   maxBasketsOf,
@@ -35,6 +39,7 @@ import {
   openOrdersOf,
   personBodyOf,
   personDraftOf,
+  personFlagsOf,
   personHeldOf,
   pickColour,
   pickIcon,
@@ -641,8 +646,10 @@ describe('owr-s3-10b: New unit — the kind choice, the solid colours, "Group", 
 
 describe('owr-s3-10c (re-shoot of R-77, R-78a, W2-8, W2-9b, R-78b/c)', () => {
   const css = source('./structure.css')
-  it('the page head line keeps its link on the line (the DS dense head\'s 50 % cap lifted for it)', () => {
-    expect(css).toMatch(/\.nds-detailhdr\.fw-fs-pband \.nds-detailhdr-meta:has\(> \.fw-fs-pband-meta > \.fw-fs-pband-link\) \{\s*max-width: none;/)
+  // owr-s3-14 (BASE look B-25): the page head is the design band now (no DS dense head, no 50 % cap to lift) — its line keeps its link on it
+  it('the page head line keeps its link on the line (the line flows as text inside the design band\'s chips)', () => {
+    expect(css).toMatch(/\.fw-fs-pband-meta:has\(> \.fw-fs-pband-link\) \{\s*display: inline;/)
+    expect(css).not.toContain('.nds-detailhdr.fw-fs-pband')
   })
   it('a ready-made choice keeps its tile left of both lines; the day fields are 40 high; the picture beside the name is 72', () => {
     expect(css).toMatch(/\.fw-fs-choice \{\s*display: flex;\s*flex-wrap: nowrap;/)
@@ -670,7 +677,137 @@ describe('owr-s3-13: the page band draws no shell Print', () => {
     const band = source('./parts/PageBand.tsx')
     expect(band).not.toMatch(/\{slot\.actions\}|slot\.actions \?/)
     expect(band).not.toMatch(/actions \|\| slot\.actions/)
-    expect(band).toContain('actions={actions ? <span className="fw-fs-pband-acts">{actions}</span> : undefined}')
+    // owr-s3-14: the acts at the design band's end (`.fw-rcf-dacts`), the record's own only
+    expect(band).toContain('{actions ? <div className="fw-rcf-dacts">{actions}</div> : null}')
     for (const file of ['./view/UnitProfileView.tsx', './view/PersonProfileView.tsx']) expect(source(file), file).toMatch(/<PageBand[\s\S]*?\n {10}actions=\{/)
+  })
+})
+
+// ---- owr-s3-14 (BASE look B-25; plan § 3 D12; prototype ui.js:164-168 bandHTML, org.js:123-126 unitBand, :163-166 personBand) ----
+describe('owr-s3-14: the unit and person bands are the design band (BASE look B-25)', () => {
+  /** The design band's html: from the band to its first closing div (the acts' box, or the band's own when it has no act). */
+  const bandIn = (html: string): string => {
+    const at = html.indexOf('class="fw-rcf-dband')
+    return at < 0 ? '' : html.slice(at, html.indexOf('</div>', at))
+  }
+  /** The words of the band's chips (chipsOf starts inside the chips' tag and may end inside the acts' one). */
+  const wordsOf = (chips: string): string => textOf(chips.slice(chips.indexOf('>') + 1).replace(/<[^>]*$/, ''))
+  const FACTS: EmployeeFacts = { id: 'e-omar', name: 'Omar Ortis', site: { id: 'site-a1' }, jobRole: 'Worker', locale: 'en', startDate: '2024-03-01', phone: null, status: 'ACTIVE', version: 1, onLoan: false }
+  const unitPage = (over: Partial<typeof LIA_RECORD> = {}, manage = true) =>
+    render(
+      createElement(UnitProfileView, {
+        model: { path: '/w/demo/people/structure', prefix: '/w/demo', tab: 'overview', state: 'ready', problem: null, node: node('t-lia'), record: { ...LIA_RECORD, ...over }, chain: chainOf(tree, 't-lia'), history: { rows: [], problem: null }, manage, people: manage, addPerson: manage, notice: null },
+      }),
+    )
+  const personPage = (row: PersonRow, home: string | null, facts: EmployeeFacts | null, over: Record<string, unknown> = {}) =>
+    render(
+      createElement(PersonProfileView, {
+        model: { path: '/w/demo/people/structure', tab: 'overview', state: 'ready', problem: null, row, line: home ? [node(home).unit, ...chainOf(tree, home)] : [], boss: null, facts, factsProblem: null, phone: false, history: { rows: [], problem: null }, edit: true, move: true, notice: null, ...over },
+        actions: { onRetry: () => undefined, onEdit: () => undefined, onMove: () => undefined, onDismissNotice: () => undefined },
+      }),
+    )
+  const omar = PEOPLE.find((each) => each.employeeId === 'e-omar')!
+  const pavel = PEOPLE.find((each) => each.employeeId === 'e-pavel')!
+
+  it('PageBand draws the record frame\'s design band (48 px, 15 px bold title), never the DS DetailHeader, and no ⋯', () => {
+    const band = source('./parts/PageBand.tsx')
+    expect(band).not.toContain('DetailHeader')
+    expect(band).not.toContain('@nexus/ui/patterns')
+    expect(band).toContain("import '../../../_shared/record-frame/record-frame.css'")
+    for (const part of ['fw-rcf-dband', 'fw-rcf-dback', 'fw-rcf-pic', 'fw-rcf-dtitle', 'fw-rcf-dref', 'fw-rcf-dchips', 'fw-rcf-dstatus', 'fw-rcf-dacts']) expect(band, part).toContain(`className="${part}`)
+    expect(band).not.toMatch(/MoreHorizontal|<Menu\b/)
+    // the band's look is the record frame's (one band for every D12 record) — never a copy in the structure's own stylesheet
+    const frame = source('../../_shared/record-frame/record-frame.css')
+    expect(frame).toMatch(/\.fw-rcf-dband \{[^}]*min-height: 48px;/)
+    expect(frame).toMatch(/\.fw-rcf-dtitle \{[^}]*font-size: var\(--nds-font-size-md\); font-weight: var\(--nds-font-weight-bold\);/)
+    expect(source('./structure.css')).not.toMatch(/\.fw-rcf-d/)
+    for (const html of [unitPage(), personPage(omar, 't-noor', FACTS)]) {
+      expect(html).toContain('class="fw-rcf-dband fw-fs-pband"')
+      expect(html).not.toContain('nds-detailhdr')
+      expect(bandIn(html)).not.toContain('aria-haspopup="menu"')
+    }
+  })
+
+  it('the phone: the kind or role hidden and the buttons on a full-width row (the frame\'s rules), so the band is the design\'s 3 rows', () => {
+    const frame = source('../../_shared/record-frame/record-frame.css')
+    expect(frame).toMatch(/@media \(max-width: 719px\) \{[^}]*\.fw-rcf-dref \{ display: none; \}/)
+    expect(frame).toMatch(/\.fw-rcf-dacts \{ width: 100%; margin-left: 0; justify-content: flex-start; \}/)
+  })
+
+  it('a unit: ‹ the unit above · the picture · the name · the kind · "takes orders" violet · Edit the profile… Move… Merge… Close…', () => {
+    const band = bandIn(unitPage())
+    expect(inOrder(textOf(band), ['Floor A', 'Team Lia', 'takes orders', 'Edit the profile…', 'Move…', 'Merge…', 'Close…'])).toBe(true)
+    expect(band).toContain('class="fw-rcf-pic"')
+    expect(band).toMatch(/<h1 class="fw-rcf-dtitle">Team Lia<\/h1>/)
+    expect(band).toMatch(/<span class="fw-rcf-dref">Team<\/span>/)
+    expect(chipClassesOf(chipsOf(band))).toEqual(['nds-tag neutral fw-band-chip is-violet'])
+    // a closed team: takes orders violet · closed slate, and no act (the design: `run && !u.closed`)
+    const closed = bandIn(unitPage({ closed: true }))
+    expect(chipClassesOf(chipsOf(closed))).toEqual(['nds-tag neutral fw-band-chip is-violet', 'nds-tag neutral fw-band-chip is-slate'])
+    expect(wordsOf(chipsOf(closed))).toBe('takes orders closed')
+    expect(closed).not.toContain('fw-rcf-dacts')
+    // a unit that takes no order: its own kind word, no flag; a reader without the right: no act
+    const group = bandIn(unitPage({ takesOrders: false, kindWord: 'Group' }, false))
+    expect(group).toMatch(/<span class="fw-rcf-dref">Group<\/span>/)
+    expect(group).not.toContain('fw-rcf-dchips')
+    expect(group).not.toContain('fw-rcf-dacts')
+  })
+
+  it('a person: ‹ the home unit · the letters · the name · the role · flags in their tones · Edit the profile… Move… Lend… Take the person out…', () => {
+    const band = bandIn(personPage(omar, 't-noor', FACTS, { lend: true, takeOut: true }))
+    expect(inOrder(textOf(band), ['Team Noor', 'Omar Ortis', 'Worker', 'Edit the profile…', 'Move…', 'Lend…', 'Take the person out…'])).toBe(true)
+    expect(band).toMatch(/<span class="fw-rcf-dref">Worker<\/span>/)
+    expect(band).not.toContain('fw-rcf-dchips')
+    // on loan: blue, with the calendar
+    const loan = bandIn(personPage(omar, 't-noor', { ...FACTS, onLoan: true }))
+    expect(chipClassesOf(chipsOf(loan))).toEqual(['nds-tag info fw-band-chip is-blue'])
+    expect(wordsOf(chipsOf(loan))).toBe('on loan')
+    // in no unit yet: yellow; the band says "Move…" (the design's band), "Put in a unit…" stays the Where section's
+    const loose = personPage(pavel, null, FACTS)
+    expect(chipClassesOf(chipsOf(bandIn(loose)))).toEqual(['nds-tag warning fw-band-chip is-yellow'])
+    expect(wordsOf(chipsOf(bandIn(loose)))).toBe('in no unit yet')
+    expect(textOf(bandIn(loose))).toContain('Move…')
+    expect(textOf(bandIn(loose))).not.toContain('Put in a unit…')
+    expect(textOf(loose)).toContain('Put in a unit…')
+  })
+
+  it('a person who left: "left" slate, never "in no unit yet", no act (the design: `run && !gone`); Where says so in the design\'s words', () => {
+    const html = personPage(leftRowOf(FACTS), null, { ...FACTS, status: 'LEFT', onLoan: true }, { lend: true, takeOut: true })
+    const band = bandIn(html)
+    expect(chipClassesOf(chipsOf(band))).toEqual(['nds-tag neutral fw-band-chip is-slate'])
+    expect(wordsOf(chipsOf(band))).toBe('left')
+    expect(band).not.toContain('fw-rcf-dacts')
+    expect(textOf(html)).toContain('Left the factory. The history stays.')
+    expect(textOf(html)).not.toContain('In no unit yet.')
+  })
+
+  it('personFlagsOf / leftRowOf: the flags from the person\'s own read and the home unit; a person who left from that read', () => {
+    expect(personFlagsOf(null, true)).toEqual({ onLoan: false, left: false, loose: false })
+    expect(personFlagsOf(null, false)).toEqual({ onLoan: false, left: false, loose: true })
+    expect(personFlagsOf({ status: 'ACTIVE', onLoan: true }, true)).toEqual({ onLoan: true, left: false, loose: false })
+    expect(personFlagsOf({ status: 'LEFT', onLoan: true }, false)).toEqual({ onLoan: false, left: true, loose: false })
+    expect(leftRowOf(FACTS)).toEqual({ employeeId: 'e-omar', name: 'Omar Ortis', unitId: null, isLeader: false, role: 'Worker', picture: { kind: 'LETTERS', icon: null, colour: null, letters: '' } })
+  })
+
+  it('the person\'s read keeps the status and ONE loan fact (a loan runs now) — no reason, no who; the page opens a person who left from it', async () => {
+    const answer = (loans: unknown, status?: string) => ({ employee: { id: 'e-omar', name: 'Omar Ortis', site: { id: 'site-a1' }, jobRole: 'Worker', locale: 'en', startDate: '2024-03-01', version: 1, ...(status ? { status } : {}) }, loans, floorSignIns: [] })
+    const apiOf = (body: unknown) => ({ get: async (_path: string, options: { schema: { parse: (value: unknown) => unknown } }) => options.schema.parse(body) }) as unknown as ApiClient
+    expect(await getEmployeeFacts(apiOf(answer([{ state: 'ENDED', reason: 'x' }, { state: 'RUNNING', reason: 'y' }], 'ACTIVE')), 'e-omar')).toMatchObject({ status: 'ACTIVE', onLoan: true })
+    expect(await getEmployeeFacts(apiOf(answer([{ state: 'PLANNED' }], 'LEFT')), 'e-omar')).toMatchObject({ status: 'LEFT', onLoan: false })
+    expect(await getEmployeeFacts(apiOf(answer(undefined)), 'e-omar')).toMatchObject({ status: 'ACTIVE', onLoan: false })
+    expect(JSON.stringify(await getEmployeeFacts(apiOf(answer([{ state: 'RUNNING', reason: 'y' }], 'ACTIVE')), 'e-omar'))).not.toContain('reason')
+    const page = source('./StructurePage.tsx')
+    expect(page).toContain('const row = inTree ?? (left && personFacts ? leftRowOf(personFacts) : null)')
+    expect(page).toContain('edit: rights.editPerson && !left,')
+    expect(page).toContain('move: peopleRight && !left,')
+  })
+
+  it('the words: on loan, left and the Where answer in en and it', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const words = CATALOGUE[locale]['factory-structure'] ?? {}
+      for (const key of ['person.onLoanTag', 'person.leftTag', 'person.leftAnswer']) expect(words[key], `${locale} ${key}`).toBeTruthy()
+    }
+    expect(CATALOGUE.en['factory-structure']?.['person.onLoanTag']).toBe('on loan')
+    expect(CATALOGUE.en['factory-structure']?.['person.leftTag']).toBe('left')
   })
 })
