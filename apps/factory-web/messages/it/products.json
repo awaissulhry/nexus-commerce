@@ -552,17 +552,13 @@
     "new": "Nuovo prodotto…",
     "keyNew": "Nuovo prodotto",
     "tableLabel": "Prodotti",
-    "search": "Cerca codice, nome o stagione",
     "allTypes": "Tutti i tipi",
     "clearAll": "Togli i filtri",
-    "count_one": "{count} prodotto",
-    "count_other": "{count} prodotti",
-    "countMore": "{count} di {total}",
     "more": "Mostra altri",
     "failed": "Non è stato possibile caricare i prodotti",
     "noMatch": {
       "title": "Nessun prodotto corrisponde a questi filtri",
-      "body": "Togli un filtro o cerca altro."
+      "body": "Scegli un altro chip o togli i filtri."
     },
     "forbidden": {
       "title": "Non hai accesso ai prodotti",
@@ -628,7 +624,7 @@
     "chip": {
       "open": "Aperti",
       "drafts": "Bozze",
-      "waiting": "In attesa di rilascio",
+      "waiting": "Pronti per il rilascio",
       "active": "Attivi",
       "archived": "Archiviati"
     },
@@ -665,20 +661,14 @@
     "noScales": "Nessuna scala taglie: prima si crea una scala in Taglie e misure.",
     "refused": "Il server ha rifiutato questo valore.",
     "held": {
-      "code": "Scrivi un codice: da 1 a 24 lettere maiuscole o cifre, con . _ - all’interno.",
+      "code": "Dagli un nome con lettere o cifre: il suo codice nasce dal nome.",
       "name": "Scrivi prima il nome del prodotto.",
       "scale": "Scegli una scala taglie."
-    },
-    "from": {
-      "copy": "Una copia di un prodotto",
-      "commerce": "Un export di Nexus Commerce"
     },
     "name": "Il suo nome",
     "namePlaceholder": "Per esempio: Tuta da gara 2027, blu",
     "whoFor": "Per chi è",
-    "codeHint": "Se resta vuoto, nasce dal nome: da 1 a 24 lettere maiuscole o cifre.",
     "cancel": "Annulla",
-    "orStart": "Oppure parti da:",
     "type": "Tipo"
   },
   "compliance": {
@@ -1259,19 +1249,11 @@
   },
   "duplicate": {
     "title": "Duplica {code}",
-    "pickTitle": "Nuovo prodotto: copia di un prodotto",
     "doneTitle": "{code} è stato creato",
     "subtitle": "Un nuovo prodotto in bozza con codice e nome propri.",
     "openCopy": "Apri {code}",
     "go": "Duplica",
-    "pickIntro": "Scegli il prodotto da copiare: arrivano identità, gamma taglie, DPI, dati doganali e varianti, e le parti che spunti dopo.",
-    "pickSearch": "Cerca un prodotto (codice, nome o stagione)",
-    "pickSearching": "Ricerca in corso…",
-    "pickNone": "Nessun prodotto corrisponde.",
-    "pickList": "Prodotti da copiare",
-    "after": "La copia si apre in bozza (revisione 1); si rilascia con il suo controllo.",
     "source": "Copia di",
-    "repick": "Un altro prodotto",
     "partsFrom": "Parti dalla",
     "revision": "revisione {revision} ({status})",
     "noRevision": "nessuna revisione ancora",
@@ -1355,7 +1337,6 @@
       "pictures_other": "{count} immagini di altre revisioni o di varianti archiviate non sono state copiate."
     },
     "held": {
-      "source": "Prima scegli il prodotto da copiare.",
       "reading": "Lettura di cosa può prendere la copia.",
       "offer": "Non è stato possibile leggere cosa può prendere la copia: riprova.",
       "code": "Scrivi un nuovo codice: da 1 a 24 lettere maiuscole o cifre, con . _ - all’interno.",

@@ -89,7 +89,6 @@ describe('Duplicate style: the offer, the draft, the body', () => {
   it('holds Duplicate with its reason, in order', () => {
     const base: Pick<DuplicateModel, 'source' | 'offer' | 'draft' | 'busy'> = { source: { id: STYLE_ID, code: 'DEMO-JKT-01', name: 'x' }, offer: { status: 'ready', value: offer }, draft: { ...draftFor(offer), code: 'DEMO-JKT-01-SS' }, busy: false }
     expect(duplicateHeld(base, { manage: false })).toEqual({ key: 'held.noManage' })
-    expect(duplicateHeld({ ...base, source: null }, { manage: true })).toEqual({ key: 'duplicate.held.source' })
     expect(duplicateHeld({ ...base, offer: { status: 'loading' } }, { manage: true })).toEqual({ key: 'duplicate.held.reading' })
     expect(duplicateHeld({ ...base, offer: { status: 'error', problem: 'x' } }, { manage: true })).toEqual({ key: 'duplicate.held.offer' })
     expect(duplicateHeld({ ...base, draft: { ...base.draft, code: '-BAD' } }, { manage: true })).toEqual({ key: 'duplicate.held.code' })
@@ -209,8 +208,6 @@ describe('every W2a key exists in it and en', () => {
     const built = [
       ...COPY_PARTS.map((part) => `duplicate.part.${part}`),
       ...['BOM', 'ROUTING', 'LABELS', 'MEASUREMENTS'].map((part) => `duplicate.reason.noRight.${part}`),
-      // owb-pd-lm1 (A2): New product's foot starts from a copy (W2a) or a Nexus Commerce export (W2b, B-W2b-209).
-      ...['copy', 'commerce'].map((from) => `newStyle.from.${from}`),
       ...['xlsx', 'csv', 'pdf'].flatMap((format) => [`bom.export.${format}`, `bom.export.${format}Hint`]),
     ]
     expect(literal.size).toBeGreaterThan(80)

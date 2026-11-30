@@ -1,8 +1,15 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { asMoney } from '@nexus/factory-domain/money/marked'
+import { messagesFor } from '../../../../lib/i18n/messages'
+import { I18nProvider } from '../../../../lib/i18n/provider'
 import { BRANDS, GRAINS, ROWS } from '../demo/fixtures'
 import type { LooksState } from '../gallery/gallery-model'
-import { agreedText, CHIP_VIEWS, codeFromName, familyWords, marginHintKey, productCardOf, productColumns, protectionWords, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, typeChoiceOf, typeWords, whoQuery, withTypeChoice } from './list-model'
+import { designScreen } from './fixtures'
+import { StylesListView } from './view/StylesListView'
+import { agreedText, CHIP_VIEWS, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, marginHintKey, productCardOf, productColumns, protectionWords, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, typeChoiceOf, typeWords, whoQuery, withTypeChoice } from './list-model'
 import { PHONE_LIST_QUERY } from './use-phone'
 
 /**
@@ -128,5 +135,68 @@ describe('A new product: the code from the name (owb-pd-lm1, A2)', () => {
     expect(codeFromName('Giacca città')).toBe('GIACCA-CITTA')
     expect(codeFromName('A very long product name for the winter season')).toBe('A-VERY-LONG-PRODUCT-NAME')
     expect(codeFromName('  ')).toBe('')
+  })
+})
+
+// ---- owb-pd-wf1 (walk W6–W9, O11; prototype prod.js prodList and productModal) ----
+const html = (id: string, locale: 'en' | 'it' = 'en') => {
+  const model = designScreen.cases.find((item) => item.id === id)!.model
+  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(StylesListView, { model })))
+}
+
+describe('the Products list as the design (owb-pd-wf1)', () => {
+  it('W6: the chip says "Ready for release" (Italian "Pronti per il rilascio")', () => {
+    expect(html('owner')).toContain('Ready for release')
+    expect(html('owner')).not.toContain('Waiting for release')
+    expect(html('owner', 'it')).toContain('Pronti per il rilascio')
+  })
+  it('W7: no search, no List · Gallery, no count line above the table; the grid sits in the card without a frame of its own', () => {
+    for (const id of ['owner', 'phone']) {
+      const page = html(id)
+      expect(page, id).not.toContain('type="search"')
+      expect(page, id).not.toContain('Gallery')
+      expect(page, id).not.toContain('8 products')
+    }
+    expect(html('owner')).toContain('fw-list-incard')
+  })
+  it('W7: no column has the grid\'s ⋮ menu', () => {
+    const view = readFileSync(new URL('./view/StylesListView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('const NO_MENU = { suppressHeaderMenuButton: true, suppressHeaderContextMenu: true }')
+    expect(view).toContain('.map((column) => ({ ...DEFS[column], ...NO_MENU }))')
+  })
+  it('W9: the count and the sentence stand on the title\'s line, the ⓘ at its end', () => {
+    const head = /<div class="fw-stlc-head">([\s\S]*?)<\/div>\s*<div class="fw-stl-chips"/.exec(html('owner'))?.[1] ?? ''
+    expect(head).toContain('Products')
+    expect(head).toContain('A product is a design that can be ordered again.')
+    expect(head).toContain('fw-sec-n')
+  })
+  it('the ticked rows still bring their actions above the table (the frame\'s bar comes back only then)', () => {
+    expect(html('selected')).toContain('2 selected')
+  })
+})
+
+describe('A new product as the design (owb-pd-wf1, O11)', () => {
+  it('asks its name, its type and who it is for — no Code field, no "start from" foot', () => {
+    // The DS Modal draws in a portal (nothing on the server): the window's own fields, read from its source; the golden flow's 02-style
+    // presses the real window (no Code textbox, the code made from the name).
+    const view = readFileSync(new URL('./view/StylesListView.tsx', import.meta.url), 'utf8')
+    const window = view.slice(view.indexOf('function NewStyleDialog('))
+    expect(window).toContain("<Field label={t('newStyle.name')}")
+    expect(window).toContain("<Field label={t('newStyle.type')}>")
+    expect(window).toContain("<Field label={t('newStyle.whoFor')}>")
+    expect(window).toContain("{t('newStyle.create')}")
+    expect(window).not.toContain("t('identity.code')")
+    expect(window).not.toContain('onStartFrom')
+    expect(window).not.toContain('newStyle.from.')
+    expect(window).toContain('isStyleCode(codeFromName(draft.name))')
+  })
+  it('makes the code from the name, and the next try when it is taken, never past 24 characters', () => {
+    expect(codeTry('GIACCA-ADVENTURE-DEMO', 1)).toBe('GIACCA-ADVENTURE-DEMO')
+    expect(codeTry('GIACCA-ADVENTURE-DEMO', 2)).toBe('GIACCA-ADVENTURE-DEMO-2')
+    expect(codeTry('A-VERY-LONG-PRODUCT-NAME', 9)).toBe('A-VERY-LONG-PRODUCT-NA-9')
+    expect(codeTry('ABCDEFGHIJKLMNOPQRSTUV-X', 3)).toBe('ABCDEFGHIJKLMNOPQRSTUV-3')
+    for (let n = 1; n <= CODE_TRIES; n++) expect(isStyleCode(codeTry(codeFromName('A very long product name for the winter season'), n)), String(n)).toBe(true)
+    expect(isStyleCode(codeFromName('Giacca città'))).toBe(true)
+    expect(isStyleCode(codeFromName('  ¿? '))).toBe(false)
   })
 })

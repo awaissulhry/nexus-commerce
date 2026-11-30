@@ -38,3 +38,8 @@ a.fw-pd-row:focus-visible { outline: 2px solid var(--nds-primary); outline-offse
 }
 .fw-pd-howrow { display: flex; flex-direction: column; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .fw-pd-howrow b { color: var(--nds-text-strong); }
+/* owb-pd-wf1 (walk W11; the order page's tab strip, as the design): the DS `sm` strip stretches its tabs to the strip and draws the
+   open tab's bar on their bottom edge. On the order page the count pills make the strip that tall (the pill is sm type at 1.5 lines +
+   its 1 px border band), so the blue word stands above its bar; this strip has no pills, so it takes the same height from its host —
+   the open tab a blue word with its bar under it, never a word that looks underlined. */
+.fw-st > .nds-tabs-scroller > .nds-tabs.sm { min-height: calc(var(--nds-font-size-sm) * 1.5 + 2px + 2 * var(--nds-space-4)); }
