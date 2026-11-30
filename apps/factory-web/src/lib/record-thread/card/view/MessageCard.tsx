@@ -31,6 +31,8 @@ import { bodyKind, skippedLine } from '../model' // B-TH-255
 import { askChip, changeChip, type CardAsk, type CardChange } from '../model' // F-SA-244
 import { FootIcon, MessageRow, rowFlash, type TailLine } from './MessageRow' // pt-w1 W1.1: the row both doors draw
 import { officeQuietLineOf } from '../../partner/quiet' // owb-f1d
+import { History, Users } from 'lucide-react' // owr-s1-14 (look r10): the quiet pill's icon in the chat panel
+import { usePanelPlace } from '../../head/panel-place' // owr-s1-14
 import '../card.css'
 
 export interface CardActions {
@@ -142,6 +144,7 @@ export function MessageCard({
   const place: RunPlace = run ?? { side: message.mine ? 'mine' : 'others', first: true, last: true, showName: !message.mine }
   // owb-f1d: a quiet line (a known event key) is the system's line too — "Bea Esempio added a line", from its key, never its stored body.
   const quiet = officeQuietLineOf(message.event, t, message.mine === true) // owr-s1-4: "You added a line: …" (look r10)
+  const inPanel = usePanelPlace() !== null // owr-s1-14
   const system = (message.kind === 'note' && message.authorKind === 'SYSTEM') || quiet !== null
   // B-TH-255 (T3-F14): an erased message says why its words are gone; a message that only carries files draws no empty body.
   const body = bodyKind(message)
@@ -172,6 +175,9 @@ export function MessageCard({
           <p className="fw-rt-sys-line">
             {/* owb-f1d: a quiet line is shared with the customer — no lock (the lock says "office only"). */}
             {quiet === null ? <Lock size={13} className="fw-rt-lock" aria-hidden /> : null}
+            {/* owr-s1-14 (look r10; prototype chat.js:69 `ic(m.evs ? 'history' : 'users')`, v2.css:687 icon 12): in the chat panel a quiet line
+                starts with its icon — a person added or taken out: people; a change of the order: history. */}
+            {quiet !== null && inPanel ? message.event?.key === 'quiet.personAdded' || message.event?.key === 'quiet.personTakenOut' ? <Users size={12} className="fw-rt-sys-ic" aria-hidden /> : <History size={12} className="fw-rt-sys-ic" aria-hidden /> : null}
             <span className="fw-rt-sys-text">{quiet ?? message.body}</span>
             <time dateTime={message.at}>{time}</time>
           </p>

@@ -238,6 +238,29 @@
   box-shadow: 0 0 0 2px var(--nds-text);
 }
 
+/* owr-s1-14 (look r5 r6; prototype v2.css:546 `.cd-in{outline:0} .cd-in:focus{border-color:var(--nds-primary)}`): in the chat panel the
+   field in focus is a thin line in the door's primary (portal teal, office blue) — never the thick black (dark: white) ring. Outside the
+   panel the box keeps its ring. */
+.fw-cp .fw-rt-cx-box:focus-within {
+  box-shadow: none;
+  border-color: var(--nds-primary);
+}
+
+/* owr-s1-14 (look r6; prototype v2.css:541 `.cd-reply{background:var(--nds-surface-raised);border-radius:6px;padding:4px 8px;font-size:.9em}`,
+   `.cd-reply b{color:var(--t-solid)}`; the portal chat's words 15 px, v2.css:494): the reply bar in the panel — 0.9 of the chat's words
+   (portal 13.5 px; the office's 0.9 × 13.5 is the 12 px it has), the words in the text colour, the name bold in the writer's colour. */
+.fw-cp .fw-rt-cx-bar.is-link {
+  border-radius: 6px;
+  background: var(--nds-surface-raised);
+  color: var(--nds-text);
+}
+.fw-cp.is-portal .fw-rt-cx-bar.is-link {
+  font-size: 13.5px;
+}
+.fw-cp .fw-rt-cx-bar.is-link .fw-rt-cx-quote > b {
+  font-weight: var(--nds-font-weight-bold);
+}
+
 /* The text box is TH-1c's MentionInput (a DS Textarea, inside its .fw-rtm wrapper — the wrapper is the row's flex item): inside the
    round box the box itself is the field (its focus ring is the box's), so the textarea draws no border or ground of its own. */
 .fw-rt-cx-box > .fw-rtm {

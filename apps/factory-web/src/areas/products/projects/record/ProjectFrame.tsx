@@ -11,7 +11,6 @@ import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useBandSlot } from '../../../../shell/office/band-slot'
-import { usePrintMode } from '../../../../shell/print/print-mode'
 import { FRAME_NS } from '../../../../lib/record-frame/model' // pp-k1 k1.2: the frame's core
 import { FRAME_KEYS } from '../../../_shared/record-frame/model'
 import '../../../_shared/record-frame/record-frame.css'
@@ -56,8 +55,6 @@ export interface ProjectFrameProps {
   readonly sideLabel: string
   /** The keys the band's "Keyboard" line lists (default: the record frame's, less the dock's ⌘J and the band's step). */
   readonly keys?: readonly { readonly keys: readonly string[]; readonly words: string }[]
-  /** What the print view (`?print=1`) shows of the thread under the details. */
-  readonly printThread?: ReactNode
   /** The page without a thread (reading, not found, a problem). */
   readonly children?: ReactNode
   /** Design cases: the details view open as if below 1280 px. */
@@ -86,11 +83,10 @@ export function ProjectFrame(props: ProjectFrameProps) {
   )
 }
 
-function Frame({ band, thread, threadLabel, notices, side, sideLabel, keys: keyList = PROJECT_KEYS, printThread, children, detailsOpen = false }: ProjectFrameProps) {
+function Frame({ band, thread, threadLabel, notices, side, sideLabel, keys: keyList = PROJECT_KEYS, children, detailsOpen = false }: ProjectFrameProps) {
   const t = useT(FRAME_NS)
   const tr = useT(RECORD_NS)
   const slot = useBandSlot()
-  const printing = usePrintMode()
   const pathname = usePathname()
   const params = useSearchParams()
   const root = useRef<HTMLDivElement>(null)
@@ -203,22 +199,10 @@ function Frame({ band, thread, threadLabel, notices, side, sideLabel, keys: keyL
             align="right"
             triggerProps={{ 'aria-label': band.moreLabel ?? t('more') }}
           />
-          {slot.actions}
         </span>
       }
     />
   )
-
-  // The print view: the band, the details, then what the thread prints.
-  if (printing) {
-    return (
-      <div className="fw-prjr-print">
-        {header}
-        {side}
-        {printThread}
-      </div>
-    )
-  }
 
   const body =
     !hasThread ? (

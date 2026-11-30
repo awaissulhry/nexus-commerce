@@ -343,3 +343,39 @@ describe('owr-s1-7b: the partner box in the chat panel — the @ button, the cha
     }
   })
 })
+
+// ---- owr-s1-14 (look cv-C1; prototype core.js:445 `whoFace` on the portal: { name:'The factory', init:'F', tone:'slate' }) ---------------
+describe('owr-s1-14 — "The factory": our writer the reader may not name', () => {
+  const FACTORY = { ...NAMES, factory: 'The factory' }
+  const hidden = msg('h', { author: { name: null, mine: false } })
+  it('the name, the letter F, the slate tone, no company line — in the row, the quote and the pin', () => {
+    expect(partnerWho(hidden, FACTORY)).toBe('The factory')
+    const [feed] = partnerFeedOf([hidden], FACTORY, { quotes: true })
+    const row = partnerRowOf(feed!, { names: FACTORY, label: 'x' })
+    expect(row).toMatchObject({ who: 'The factory', face: 'F', org: null, tone: 'slate' })
+    const html = render(createElement(MessageRow, { message: row, context: {}, run: { side: 'others', first: true, last: true, showName: true } }))
+    expect(html).toContain('>F</span>')
+    expect(html).toContain('fw-rt-tone-slate')
+    expect(textOf(html)).not.toContain('Example Works')
+    // The quote: "The factory", no person colour (no sender key → slate); a pin the same name.
+    const quote = partnerQuoteOf({ id: 'q', authorName: null, authorKind: 'USER', excerpt: 'x', at: at(0) }, FACTORY)
+    expect(quote.author).toBe('The factory')
+    expect(quote).not.toHaveProperty('senderKey')
+    expect(partnerPinsOf([{ messageId: 'p', pinnedAt: at(1), authorName: null, excerpt: 'Ours', files: 0, removed: false }], FACTORY)[0]!.author).toBe('The factory')
+  })
+  it('a named factory person, the reader, their own team: as before (name, company line, a person colour)', () => {
+    const [named] = partnerFeedOf([msg('n')], FACTORY, { quotes: true })
+    expect(partnerRowOf(named!, { names: FACTORY, label: 'x' })).toMatchObject({ who: 'Bea Esempio', face: 'Bea Esempio', org: 'Example Works' })
+    expect(partnerWho(msg('t', { side: 'partner', author: { name: null, mine: false } }), FACTORY)).toBe('Your team')
+    expect(partnerWho(msg('m', { author: { name: null, mine: true } }), FACTORY)).toBe('You')
+    // A host without the word keeps our company's name (the other partner faces).
+    expect(partnerWho(hidden, NAMES)).toBe('Example Works')
+  })
+  it('the portal thread hands the word: PartnerColumn and the delete card, en + it', () => {
+    expect(readFileSync(new URL('./view/PartnerColumn.tsx', import.meta.url), 'utf8')).toContain("factory: words('factory')")
+    for (const [locale, word] of [['en', 'The factory'], ['it', 'La fabbrica']] as const) {
+      const catalogue = JSON.parse(readFileSync(new URL(`../../../../messages/${locale}/record-thread-partner.json`, import.meta.url), 'utf8')) as Record<string, unknown>
+      expect(catalogue.factory, locale).toBe(word)
+    }
+  })
+})

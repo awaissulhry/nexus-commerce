@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { ApiClient } from '../../../lib/api/client'
 import { chatPanelApiOf } from '../../../lib/chat-panel/api'
-import { deleteRefusalKey, deleteScopeOf, doneKeyOf, excerptOf, MessageDeleteWindow, WhatItSaidWindow, type DeleteFor } from '../../../lib/chat-panel/delete'
+import { deleteRefusalKey, deleteScopeOf, doneKeyOf, DONE_WORDS_MS, excerptOf, MessageDeleteWindow, WhatItSaidWindow, type DeleteFor } from '../../../lib/chat-panel/delete'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { useLocale } from '../../../lib/i18n/provider'
 import { officeDeleteRight, senderKeyOf } from '../../../lib/record-thread/card/model'
@@ -45,7 +45,10 @@ export function useMessageDelete(api: ApiClient, base: Pick<RecordThreadBase, 's
     try {
       const answer = await port.deleteMessage(message.id, forWhom)
       setDeleting(null)
-      base.notify({ ns: 'record-thread-card', key: answer.mailed ? 'del.mailed' : doneKeyOf(forWhom), tone: answer.mailed ? 'info' : 'success' })
+      const done = { ns: 'record-thread-card', key: answer.mailed ? 'del.mailed' : doneKeyOf(forWhom), tone: answer.mailed ? ('info' as const) : ('success' as const) }
+      base.notify(done)
+      // owr-s1-14 (look r29; prototype ui.js:304 `toast`: gone after 2600 ms): the done words leave by themselves (never a newer notice).
+      setTimeout(() => base.notify((now) => (now === done ? null : now)), DONE_WORDS_MS)
       void base.loadThread()
     } catch (error) {
       setProblem(words(deleteRefusalKey(error)))

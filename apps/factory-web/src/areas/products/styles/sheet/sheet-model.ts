@@ -6,7 +6,7 @@ import { draftOf, releasedOf } from '../model'
 
 /**
  * owb-pd4 step 4.2 + owb-pd-lm1/lm2 (look match A4 + A7, prototype prod.js prodSheetSvg) — the Product sheet: ONE landscape A4 page of a
- * product, the same page in the Overview's Design section and in the print view (the browser prints it or saves it as PDF): its name,
+ * product, the page the Overview's Design section shows (the PDF the band downloads prints the same facts, owr-s4-6): its name,
  * "CODE · product sheet", the design pictures front and back, and six facts — type, family, sizes, material, protection, revision.
  * Built only from reads that carry no money (the product, its pictures, the main material's name): the sheet has no price, cost or
  * margin key, whoever opens it.

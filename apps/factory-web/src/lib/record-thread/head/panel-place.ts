@@ -28,8 +28,13 @@ export interface PanelPlace {
   readonly onInfo: (() => void) | null
   /** A face or coloured name opens that person (a Face.key); null: faces are no buttons. */
   readonly onPerson: ((faceKey: string) => void) | null
-  /** The panel's own Search in this chat (the `find` view); null: none (the office head keeps its own search). */
+  /**
+   * The panel's own Search in this chat (the `find` view; owr-s1-14: the office's too, look r26); null: none (the floor's page gives its
+   * own). Outside the panel the office head keeps its own inline search.
+   */
   readonly onFind: (() => void) | null
+  /** owr-s1-14 (prototype chat.js:121 `aria-pressed="${!!c.find}"`, app.js:113 `chatFindOpen` toggles): the `find` view is on screen. */
+  readonly finding?: boolean
   /** An order chat's page ("Open the order", ShoppingBag); null for General, a group, a record that is no order. */
   readonly openHref: string | null
   /** A plain click on Open the order goes through the app's router (absent: the link loads the page). */

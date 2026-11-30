@@ -1,8 +1,8 @@
 /*
- * owb-pd4 step 4.2 + owb-pd-lm2 (look match A4 + A7, prodSheetSvg) — the Product sheet: one landscape A4 page, in the print view and
- * inside the Design section of the office's Overview and of the customer's product page (owb-pd-lm18: shared, src/lib/product-sheet;
- * there on a paper, `.fw-pd-paper`). Name, "CODE · product sheet", a rule, front and back, the
- * facts in a column with small-capital labels, the foot. DS tokens only (no raw colour); on paper the browser prints the light theme.
+ * owb-pd4 step 4.2 + owb-pd-lm2 (look match A4 + A7, prodSheetSvg) — the Product sheet: one landscape A4 page inside the Design section
+ * of the office's Overview and of the customer's product page (owb-pd-lm18: shared, src/lib/product-sheet; there on a paper,
+ * `.fw-pd-paper`). Name, "CODE · product sheet", a rule, front and back, the facts in a column with small-capital labels, the foot.
+ * DS tokens only (no raw colour). owr-s4-18 (A7, A12): no print view and no print rules any more — the sheet on paper is the PDF.
  */
 .fw-pd-sheet { display: flex; flex-direction: column; gap: var(--nds-space-16); max-width: 1100px; min-width: 0; }
 .fw-pd-sheet-head { display: flex; flex-direction: column; gap: var(--nds-space-4); border-bottom: 2px solid var(--nds-border); padding-bottom: var(--nds-space-12); }
@@ -11,9 +11,6 @@
 .fw-pd-sheet-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-16); align-items: start; }
 @container sec (min-width: 560px) {
   .fw-pd-sheet-top { grid-template-columns: minmax(0, 5fr) minmax(0, 2fr); }
-}
-@media (min-width: 720px) {
-  .fw-pd-print .fw-pd-sheet-top { grid-template-columns: minmax(0, 5fr) minmax(0, 2fr); }
 }
 .fw-pd-sheet-pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-12); min-width: 0; }
 .fw-pd-sheet-pic { margin: 0; display: flex; flex-direction: column; gap: var(--nds-space-8); }
@@ -32,10 +29,4 @@
 .fw-pd-paper > .fw-pd-sheet { width: 100%; max-width: 900px; padding: var(--nds-space-30) var(--nds-space-30) var(--nds-space-20); background: var(--nds-surface); border: 1px solid var(--nds-border-subtle); box-shadow: var(--nds-shadow-card); }
 @container sec (max-width: 560px) {
   .fw-pd-paper > .fw-pd-sheet { padding: var(--nds-space-14); }
-}
-@media print {
-  @page { size: A4 landscape; }
-  .fw-pd-sheet { max-width: none; gap: 10px; }
-  .fw-pd-sheet-top { grid-template-columns: 5fr 2fr; }
-  .fw-pd-sheet-pic { break-inside: avoid; }
 }

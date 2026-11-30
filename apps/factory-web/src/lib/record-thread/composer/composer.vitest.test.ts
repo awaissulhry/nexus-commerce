@@ -948,3 +948,18 @@ describe('owr-s1-7b: the office composer in the chat panel — shared messages t
     expect(drawn({ ...IN_CHAT, recordId: undefined }, draft({ mode: 'portal', body: 'Hi @' }))).not.toContain('AT-BUTTON')
   })
 })
+
+// ---- owr-s1-14 (look r5 r6; prototype v2.css:546 `.cd-in:focus{border-color:var(--nds-primary)}`, :541 `.cd-reply`) ------------------------
+describe('owr-s1-14 — the panel\'s field in focus and its reply bar, as the design', () => {
+  const css = readFileSync(new URL('./composer.css', import.meta.url), 'utf8')
+  it('in the chat panel the field in focus is a thin line in the door\'s primary, never the thick ring', () => {
+    expect(css).toMatch(/\.fw-cp \.fw-rt-cx-box:focus-within \{\s*box-shadow: none;\s*border-color: var\(--nds-primary\);\s*\}/)
+    // Outside the panel the box keeps its ring.
+    expect(css).toMatch(/\.fw-rt-cx-box:focus-within \{\s*box-shadow: 0 0 0 2px var\(--nds-text\);\s*\}/)
+  })
+  it('the reply bar: 0.9 of the chat\'s words (portal 13.5 px), the words in the text colour, the name bold, the raised ground', () => {
+    expect(css).toMatch(/\.fw-cp \.fw-rt-cx-bar\.is-link \{\s*border-radius: 6px;\s*background: var\(--nds-surface-raised\);\s*color: var\(--nds-text\);\s*\}/)
+    expect(css).toMatch(/\.fw-cp\.is-portal \.fw-rt-cx-bar\.is-link \{\s*font-size: 13\.5px;\s*\}/)
+    expect(css).toMatch(/\.fw-cp \.fw-rt-cx-bar\.is-link \.fw-rt-cx-quote > b \{\s*font-weight: var\(--nds-font-weight-bold\);\s*\}/)
+  })
+})

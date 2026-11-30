@@ -215,3 +215,14 @@ for (const locale of LOCALES) {
     }
   })
 }
+
+// ---- owr-s1-14 (look r3 r4 r14 r24 r25 cv-C5; prototype chat.js:92 `<select class="sel fkfrom">`, v2.css:693 `.fkfrom`) ----------------
+describe('owr-s1-14 — "From anybody" is the design\'s SELECT, not a chip', () => {
+  it('a native select (the DS Select) with the select\'s room, regular words and the solid arrow in the text colour', () => {
+    expect(readFileSync(new URL('./view/ChatSearch.tsx', import.meta.url), 'utf8')).toContain("<Select size=\"xs\" aria-label={t('search.fromLabel')}")
+    const css = readFileSync(new URL('./search.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-cps .fw-cps-from .nds-select select { block-size: 28px; min-block-size: 28px; border-radius: 14px; font-size: 12px; font-weight: var(--nds-font-weight-normal); color: var(--nds-text); padding-block: 0; padding-inline: 15px 40px; }')
+    expect(css).toContain('.fw-cps .fw-cps-from .nds-select .chev { right: 6px; inline-size: 18px; block-size: 18px; stroke-width: 3; color: var(--nds-text); }')
+    expect(css).toContain('.fw-cps-from { flex: none; max-inline-size: 150px; }')
+  })
+})

@@ -7,10 +7,11 @@ import { demoSpec } from './spec/fixtures'
 import { cellProblemOf, specHeld } from './spec/spec-model'
 import { abilitiesOf, bandPrimaryOf, grainsOf, mayEditDraftParts, mayEditFacts, startRevisionHeld, STYLE_TABS, tabsFor } from '../model'
 import { productSheetOf } from '../sheet/sheet-model'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import * as productModel from './product-model'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { LOCALES } from '../../../../lib/i18n/locales'
-import { beforeReleaseRows, howItIsMadeOf, howToOf, isSheet, materialWordsOf, overviewSectionsFor, ridersOf, routeSummaryOf, sheetFileName, sizesAnswerOf, whereUsedOf } from './product-model'
+import { beforeReleaseRows, howItIsMadeOf, howToOf, materialWordsOf, overviewSectionsFor, ridersOf, routeSummaryOf, sheetFileName, sizesAnswerOf, whereUsedOf } from './product-model'
 
 /**
  * owb-pd4 — the product page's rules, written per step (not run: Owner rule, checks at the end).
@@ -94,12 +95,11 @@ describe('step 4.2 — the designer edits only while the revision is a DRAFT (S4
 })
 
 describe('step 4.2 — the Product sheet', () => {
-  // owr-s4-6 (C4; prototype prod.js:180): the press downloads the API's PDF at once, named as the API names it; the print view stays
-  // for an old link. Moved from "opens the print view in a new tab" (the band's and Design's links are buttons now).
-  it('downloads the PDF at once as "<Name>-product-sheet.pdf" — the band and Overview › Design alike; the print view stays for an old link', () => {
+  // owr-s4-6 (C4; prototype prod.js:180): the press downloads the API's PDF at once, named as the API names it. Moved from "opens the
+  // print view in a new tab" (the band's and Design's links are buttons now). owr-s4-18 (A7): moved again — "the print view stays for an
+  // old link" is gone: the design has no print view, the sheet is the PDF (pinned in the next test).
+  it('downloads the PDF at once as "<Name>-product-sheet.pdf" — the band and Overview › Design alike', () => {
     expect(sheetFileName('Race suit No. 8')).toBe('Race-suit-No-8-product-sheet.pdf')
-    expect(isSheet(new URLSearchParams('sheet=1&print=1'))).toBe(true)
-    expect(isSheet(new URLSearchParams('tab=overview'))).toBe(false)
     const band = readFileSync(new URL('./view/StyleRecordView.tsx', import.meta.url), 'utf8')
     const overview = readFileSync(new URL('./view/OverviewTab.tsx', import.meta.url), 'utf8')
     for (const source of [band, overview]) {
@@ -113,6 +113,23 @@ describe('step 4.2 — the Product sheet', () => {
     expect(container).toContain("toast(t('notice.sheetFailed'), 'danger')")
     const api = readFileSync(new URL('../api.ts', import.meta.url), 'utf8')
     expect(api).toContain('`/product/styles/${enc(styleId)}/sheet.pdf`')
+  })
+  // owr-s4-18 (A7; Owner 2026-11-30 "remove every Print the design does not draw"): the Product sheet's print view (`?sheet=1&print=1`,
+  // kept "for an old link" by owr-s4-6) is gone — no address term, no page for paper; the Overview's Design draws the A4 page (SheetPage).
+  it('no print view of the sheet: no `sheet=1` term, no ProductSheetView, the Overview still draws the page', () => {
+    expect('isSheet' in productModel).toBe(false)
+    const container = readFileSync(new URL('./StyleRecord.tsx', import.meta.url), 'utf8')
+    for (const gone of ['isSheet', 'ProductSheetView', "get('sheet')", 'if (sheet)', '!sheet']) expect(container, gone).not.toContain(gone)
+    expect(existsSync(new URL('../sheet/view/ProductSheetView.tsx', import.meta.url))).toBe(false)
+    const page = readFileSync(new URL('../sheet/view/SheetPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('export function SheetPage(')
+    expect(page).not.toContain('fw-pd-print')
+    const overview = readFileSync(new URL('./view/OverviewTab.tsx', import.meta.url), 'utf8')
+    expect(overview).toContain("from '../../sheet/view/SheetPage'")
+    expect(overview).toContain('<SheetPage model={sheet} />')
+    const css = readFileSync(new URL('../../../../lib/product-sheet/product-sheet.css', import.meta.url), 'utf8')
+    expect(css).not.toContain('.fw-pd-print')
+    expect(css).not.toContain('@media print')
   })
   it('the sheet model has no price, cost or margin key, whoever opens it', () => {
     const sheet = productSheetOf({ style: demoStyle(), gallery: null, materials: ['Cowhide'], company: 'Fabbrica Demo Uno', locale: 'en' })

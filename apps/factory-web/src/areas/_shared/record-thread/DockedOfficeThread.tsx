@@ -100,7 +100,10 @@ import { searchReady, type ThreadSearchModel } from '../../../lib/record-thread/
 export interface DockedHost extends RecordThreadHost {
   /** Whom the record's party is to us ("Waiting on customer"; "Customer" marks on files). */
   partyRole?: 'customer' | 'supplier' | 'partner'
-  /** The page's print view (the Head's "Print or save as PDF"); absent: no Print line. */
+  /**
+   * owr-s1-14 (the Owner, BASE's print research § 5 A6): the head draws no "Print or save as PDF" any more (the design has none). Accepted
+   * and IGNORED while the record pages of every lane still pass it (their own PRs drop it); then it goes.
+   */
   printHref?: string
   /** TH-5 follow-up (B-TH-249): the record reopens its thread with itself (a closed project): neither the head nor the box offers Reopen. */
   reopenWithRecord?: boolean
@@ -146,7 +149,7 @@ const latestOf = (files: readonly ThreadFile[]): ThreadFile[] => fileSeries(file
  * The docked thread's office container (B-TH-300; pictures 6–11; T1, T2, T8, T9, T-POP, PL4): RecordThread v1's feed, cards and box
  * (the same container, use-record-thread) with the Head — who answers next, the View, the counts, the width menu of the frame, and
  * the "⋯" that ALWAYS holds Activity's doors (rule R-ACT): Add task, Ask a partner to approve, Share with a partner, Followers,
- * Follow / Mute, Remind me — each opening the EXISTING dialog of the record-panels modules, plus Print and "Close thread…" for
+ * Follow / Mute, Remind me — each opening the EXISTING dialog of the record-panels modules, plus "Close thread…" for (owr-s1-14: no Print)
  * threads.manage —, the Files icon (tw- W2.1: the files line went), the ONE file viewer, the Files view, and Saved replies beside the box. B-TH-280:
  * the old record panels went; their Files tab in depth (type and expiry, Versions, Mark up) lives in the Files view's slots, their
  * Approvals and Partners tabs in windows the Ask / Share doors open once something is asked or shared (Withdraw, Change, Revoke,
@@ -774,7 +777,6 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
     reopenWithRecord: host.reopenWithRecord ?? false, // TH-5 follow-up
     width: frame?.width ?? null,
     compact: frame?.phone ?? false,
-    print: Boolean(host.printHref),
     now: Date.now(),
     // ---- B-TH-288: Done (offered once the office read says it: null = open work) and the search (office, threads.read).
     // A conversation with no message yet has nothing to mark (the API's NO_THREAD): not offered then.
@@ -905,7 +907,6 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
           onDoor,
           onView: setView,
           onWidth: (choice) => frame?.choose(choice),
-          onPrint: () => host.printHref && window.open(host.printHref, '_blank', 'noopener'),
           onCloseThread: () => setClosing({ problem: null }),
           onReopen: () => actions.onReopen?.(),
           onOwner: () => setOwning({ busy: false, problem: null }),
