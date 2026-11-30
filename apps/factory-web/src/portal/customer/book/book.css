@@ -1221,3 +1221,9 @@ a.fw-bk-linkrow:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ── owr-s3-8e: the chosen card's tint (design `.choice[aria-pressed="true"]{background:var(--nds-primary-soft)}`, the portal's teal;
+   the DS card's own wash is the blue one; C-6, C-7, C-21) ── */
+.fw-bk-choices .nds-radiocard.on {
+  background: var(--nds-primary-soft);
+}
