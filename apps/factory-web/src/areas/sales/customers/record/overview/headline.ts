@@ -2,7 +2,7 @@ import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import type { OrderBoard } from '../../../orders/api'
 import type { Read } from '../use-customer-work'
 import { bandOf, workCardAnswerOf } from '../work-band' // owr-s2-32 step 7: "n orders in work" = the Work card's own number
-import { dayOf, depth, glanceOf, ov, say, text, type OverviewHeadline, type OverviewInput, type Say, type StandingLine } from './model'
+import { dayOf, depth, glanceOf, ov, readyOf, say, text, type OverviewHeadline, type OverviewInput, type Say, type StandingLine } from './model'
 
 /**
  * F-CO-101 (customer page › Overview; 10-design §2.1) — ONE sentence that says where the customer stands.
@@ -43,6 +43,12 @@ export function boardNumbersOf(board: OrderBoard): BoardNumbers {
 
 /** The board for this reader: `off` without orders.view (the read is never made, its number never said). */
 export const boardOf = (input: Pick<OverviewInput, 'can' | 'reads'>): Read<OrderBoard> => (input.can.orders ? input.reads.board : { status: 'off' })
+
+/** The next promise from today on, over every company (this customer's row of the joined read); null: none ahead, or not read (Next dates). */
+export function nextPromiseOf(input: Pick<OverviewInput, 'standing' | 'today'>): string | null {
+  const next = readyOf(input.standing)?.nextPromise ?? null
+  return next !== null && next >= input.today ? next : null
+}
 
 /** Not said yet: a skeleton line. */
 const NOT_YET: OverviewHeadline = { lead: null, why: null, sentence: null, late: null, since: null, line: null }
