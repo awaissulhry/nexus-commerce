@@ -8,6 +8,7 @@ import type { ReviewStatus } from '@nexus/factory-domain/sales/mtm/rules'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { QualityMessages } from '../../quality/_shared/parts'
+import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import { NS, REVIEW_TONE, type Notice, type Phrase } from './model'
 import './mtm.css'
 
@@ -45,9 +46,14 @@ export function useWords() {
   return { t, say, locale, day, when }
 }
 
-export function ReviewPill({ status }: { status: ReviewStatus }) {
+// owr-b-5b (plan § 3 D12): `flag` — drawn in the record band as the design's flag in its tone (owr-b-12's chipClassOf); absent: as before.
+export function ReviewPill({ status, flag = false }: { status: ReviewStatus; flag?: boolean }) {
   const { t } = useWords()
-  return <Pill tone={REVIEW_TONE[status]}>{t(`review.${status}`)}</Pill>
+  return (
+    <Pill tone={REVIEW_TONE[status]} className={flag ? chipClassOf(REVIEW_TONE[status]) : undefined}>
+      {t(`review.${status}`)}
+    </Pill>
+  )
 }
 
 /** "On" / "Off" of a template's made-to-measure rules (GATE-MTM), with the word, never colour alone. */

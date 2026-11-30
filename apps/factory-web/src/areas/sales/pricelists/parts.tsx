@@ -13,6 +13,7 @@ import type { Translate } from '../../../lib/i18n/messages'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { PriceListKind, PriceListState, PriceVersion } from './api'
 import { STATE_TONE, VERSION_TONE, type Phrase } from './model'
+import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import './pricelists.css'
 
 /**
@@ -44,14 +45,24 @@ export function useSayAny(): (phrase: Phrase | null | undefined) => string | nul
   return (phrase) => (phrase ? (phrase.key.startsWith('depth.') ? d(phrase.key.slice(6), phrase.params) : t(phrase.key, phrase.params)) : null)
 }
 
-export function StatePill({ state }: { state: PriceListState }) {
+// owr-b-5b (plan § 3 D12): `flag` — drawn in the record band as the design's flag in its tone (owr-b-12's chipClassOf); absent: as before.
+export function StatePill({ state, flag = false }: { state: PriceListState; flag?: boolean }) {
   const t = useWords()
-  return <Pill tone={STATE_TONE[state]}>{t(`state.${state}`)}</Pill>
+  return (
+    <Pill tone={STATE_TONE[state]} className={flag ? chipClassOf(STATE_TONE[state]) : undefined}>
+      {t(`state.${state}`)}
+    </Pill>
+  )
 }
 
-export function KindTag({ kind }: { kind: PriceListKind }) {
+export function KindTag({ kind, flag = false }: { kind: PriceListKind; flag?: boolean }) {
   const t = useWords()
-  return <Tag tone={kind === 'BASE' ? 'info' : 'neutral'}>{t(`kind.${kind}`)}</Tag>
+  const tone = kind === 'BASE' ? 'info' : 'neutral'
+  return (
+    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
+      {t(`kind.${kind}`)}
+    </Tag>
+  )
 }
 
 export function VersionPill({ version, today }: { version: Pick<PriceVersion, 'status' | 'validFrom' | 'validTo'>; today: string }) {

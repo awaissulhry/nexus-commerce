@@ -79,8 +79,6 @@ export interface PriceListRecordModel {
   prices: { answer: VersionAnswer | null; problem: string | null; loading: boolean }
   /** Rows that changed against the version before, per version (Versions tab); null: not known (yet). */
   changedRows: Readonly<Record<string, number | null>>
-  asOf: string | null
-  live: 'connecting' | 'live' | 'offline'
   /** Someone else changed the list while a dialog held work. */
   changedAt: string | null
   notice: { tone: Tone; words: Phrase } | null
