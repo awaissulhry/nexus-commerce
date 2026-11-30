@@ -256,9 +256,11 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
   const named = await customerNamed(context.tx, thread.recordType, thread.recordId)
   // ---- B-CP-071 (customer page plan D10): a draft order's conversation (it has one from its first save) is news only for the party's
   // people who keep its drafts — the partner view opens it to them alone; a draft has no number: its label is the customer's own PO.
-  const draftOf = thread.recordType === 'PortalOrderRequest' ? await context.tx.portalOrderRequest.findUnique({ where: { id: thread.recordId }, select: { status: true, customerRef: true } }) : null
+  const draftOf = thread.recordType === 'PortalOrderRequest' ? await context.tx.portalOrderRequest.findUnique({ where: { id: thread.recordId }, select: { status: true, customerRef: true, salesOrder: { select: { customerSeq: true } } } }) : null
   const isDraft = draftOf?.status === 'DRAFT'
-  const draftLabel = draftOf?.status === 'DRAFT' ? (draftOf.customerRef ?? '—') : null
+  // owr-s2-9c (the portal series wall; owr-s2-9b finding): EVERY catalogue order, not only a draft, is named for the customer by its own
+  // words — the order it became ("#12"), else its PO — never the office's RQ- number (recordLabelOf's, the office's label).
+  const draftLabel = draftOf ? ((draftOf.status === 'DRAFT' ? null : customerRefOf('ORDER', draftOf.salesOrder?.customerSeq ?? null)) ?? draftOf.customerRef ?? '—') : null
   // ---- end B-CP-071
   const label = named?.label ?? draftLabel ?? (await recordLabelOf(context.tx, thread.recordType, thread.recordId)) ?? thread.recordType
   // ── B-TH-045 (threads plan TH-3, thread-G04): a thread with no company — the account conversation of a customer every company

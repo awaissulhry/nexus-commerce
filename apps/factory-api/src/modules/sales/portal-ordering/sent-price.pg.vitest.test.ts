@@ -124,7 +124,9 @@ async function draftOrder(subject: string): Promise<{ id: string; version: numbe
 async function sentOrder(subject: string): Promise<{ id: string; number: string; lineId: string }> {
   const draft = await draftOrder(subject)
   const sent = (await ok(browsers.buyer, 'POST', `/portal/order-requests/${draft.id}/send`, { version: draft.version })).request
-  return { id: sent.id, number: sent.number, lineId: draft.lineId }
+  // owr-s2-9c (the portal series wall; pin moved from the portal's `number`): the portal reads no RQ- number; the office's is the row's.
+  expect(sent.number).toBeNull()
+  return { id: sent.id, number: (await one<{ number: string }>('SELECT number FROM "PortalOrderRequest" WHERE id = $1', [sent.id])).number, lineId: draft.lineId }
 }
 
 beforeAll(async () => {
