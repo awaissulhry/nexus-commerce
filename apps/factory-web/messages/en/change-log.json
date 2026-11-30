@@ -32,6 +32,7 @@
     "FILE_ADDED": "File added",
     "FILE_ASKED": "File asked",
     "FILE_ARRIVED": "File arrived",
+    "FILE_ASK_CANCELLED": "File ask cancelled",
     "FILE_ACCEPTED": "File accepted",
     "FILE_ASKED_AGAIN": "File asked again",
     "ARTWORK_SHARED": "Artwork shared",
