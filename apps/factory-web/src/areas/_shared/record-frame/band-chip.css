@@ -1,0 +1,39 @@
+/* owr-b-16 (BASE; moved from areas/sales/customers/record/view/customer-band.css, where owr-b-12 made it for the customer sample):
+   the ONE way a record band draws its chips, used by every design band (D12). */
+/* owr-b-12 (12.2; BASE look B-7 (1)(2)): the band's chips — the ONE status and the need chips — drawn as the design's `.flag` (prototype
+   v2.css:78: the tone's soft ground, its words, a 1 px rule in the tone) in the design's tone (rec.js:190 custBand: Active emerald, On hold
+   red; rec.js:171 needChips: to confirm blue, asks yellow, late red; tones v2.css:7/:12/:13/:14, dark :18/:23/:24/:25 = the DS grid tones).
+   The DS success pill is blue in this theme: Active takes the grid's emerald tone, as lib/order-cells/order-cells.css:201-210 does. The rule
+   is an inset ring (no border: the DS pill keeps its size). Three classes: above the DS `.nds-pill.success` / `.nds-tag.info` whatever the
+   stylesheet order. Tokens only, light and dark from the tokens. */
+.nds-pill.fw-band-chip:is(.is-emerald, .is-red, .is-blue, .is-yellow, .is-slate),
+.nds-tag.fw-band-chip:is(.is-emerald, .is-red, .is-blue, .is-yellow, .is-slate) {
+  color: var(--fw-band-chip-fg);
+  background: var(--fw-band-chip-bg);
+  box-shadow: inset 0 0 0 1px var(--fw-band-chip-rule);
+}
+.fw-band-chip.is-emerald {
+  --fw-band-chip-fg: var(--nds-grid-tone-emerald-fg);
+  --fw-band-chip-bg: var(--nds-grid-tone-emerald-bg);
+  --fw-band-chip-rule: var(--nds-grid-tone-emerald-rule);
+}
+.fw-band-chip.is-red {
+  --fw-band-chip-fg: var(--nds-grid-tone-red-fg);
+  --fw-band-chip-bg: var(--nds-grid-tone-red-bg);
+  --fw-band-chip-rule: var(--nds-grid-tone-red-rule);
+}
+.fw-band-chip.is-blue {
+  --fw-band-chip-fg: var(--nds-grid-tone-blue-fg);
+  --fw-band-chip-bg: var(--nds-grid-tone-blue-bg);
+  --fw-band-chip-rule: var(--nds-grid-tone-blue-rule);
+}
+.fw-band-chip.is-yellow {
+  --fw-band-chip-fg: var(--nds-grid-tone-yellow-fg);
+  --fw-band-chip-bg: var(--nds-grid-tone-yellow-bg);
+  --fw-band-chip-rule: var(--nds-grid-tone-yellow-rule);
+}
+.fw-band-chip.is-slate {
+  --fw-band-chip-fg: var(--nds-grid-tone-slate-fg);
+  --fw-band-chip-bg: var(--nds-grid-tone-slate-bg);
+  --fw-band-chip-rule: var(--nds-grid-tone-slate-rule);
+}
