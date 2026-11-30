@@ -29,7 +29,6 @@ import { DEFAULT_TIME_ZONE, formatTime } from '../lib/i18n/format'
 import { useDsLabels } from '../lib/i18n/ds-labels'
 import { useLocale, useT } from '../lib/i18n/provider'
 import { WithMessages } from '../record-panels/i18n'
-import { usePrintMode } from '../shell/print/print-mode'
 import { ListKeysInfo } from './ListKeysInfo'
 import { clickedColumn, FIT_ROWS, gridLayout, isListKey, listKeys, nextRowIndex, ownsKeys, sameIds, toggleId, type ListKey } from './model'
 import { ACTIVE_KEYS, ACTIVE_ROW_CLASS, focusReported, isNewTabKey } from './model' // F-SA-279
@@ -318,8 +317,6 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   const modeWords = useModeWords()
   const receipt = useReceipt()
   const phone = useCardList()
-  // B-W2b-05 (PLT-171): the print view draws every loaded row for paper, without the list's controls.
-  const printing = usePrintMode()
   const frameRef = useRef<HTMLDivElement>(null)
   // B-TH-241: one row id for the frame's own work (a list passes a new function each render).
   const rowIdRef = useRef(ownRowId)
@@ -386,7 +383,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   }, [edit, customEdit, customFields, rowId, locale, t, putValues])
   // ── end B-TH-245 ──
   // B-W2b-13: inline edit (the cells save through the list's bulk target), the modes, the bulk edit.
-  const inline = useInlineEdit<T>({ edit: printing ? undefined : (editWithCustom ?? undefined), transport: listTools.transport, listKey: listTools.listKey, rowId, api: () => apiRef.current, t, markLabels: ds.cellSaveMark })
+  const inline = useInlineEdit<T>({ edit: editWithCustom ?? undefined, transport: listTools.transport, listKey: listTools.listKey, rowId, api: () => apiRef.current, t, markLabels: ds.cellSaveMark })
   const gridColumns = useMemo(() => inline.columns(listTools.columns), [inline.columns, listTools.columns])
   // owr-s2-10c step 1: the column-group header row, only for a list that names its groups (none: the same columns, untouched); keyed on
   // the groups' content, so a page's new array of the same groups keeps the defs.
@@ -395,8 +392,8 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   // B-W2b-18: the phone card list is on unless the list says `cards={null}`.
   const cardsOn = cards !== null
   const offered = offeredModes(modes, cardsOn)
-  const mode = printing ? 'table' : modes && offered.includes(modes.mode) ? modes.mode : 'table'
-  const asCards = !printing && cardsOn && (mode === 'cards' || (phone && mode === 'table'))
+  const mode = modes && offered.includes(modes.mode) ? modes.mode : 'table'
+  const asCards = cardsOn && (mode === 'cards' || (phone && mode === 'table'))
   const [bulkOpen, setBulkOpen] = useState(!!design?.bulk)
   // A card's ⋯: the list's trailing column pinned at the right (its row menu) is the card's actions unless the list says.
   const cardFields = useMemo(() => {
@@ -560,7 +557,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   // ── B-TH-245 (cp-fx13, walk L1): while the cells edit (the tools are mounted) the grid is a spreadsheet, so the DS's reading keys
   // are off; a cell that does not edit (the row's ⋯, a door) gets them back: Enter / Space press its button, Esc back to the cell ──
   const [gridEl, setGridEl] = useState<HTMLDivElement | null>(null)
-  usePlainCellKeys<T>(gridEl, inline.active && !printing, { api: () => apiRef.current, edits: (row, colId) => isGroupMarker(row) || inlineRef.current.editableFor(row, colId) })
+  usePlainCellKeys<T>(gridEl, inline.active, { api: () => apiRef.current, edits: (row, colId) => isGroupMarker(row) || inlineRef.current.editableFor(row, colId) })
   // ── end B-TH-245 (cp-fx13) ──
   // B-TH-225: the rest of the row opens the record; a link, a button, a box or a field in the cell keeps its own click.
   const rowClickRef = useRef(onRowClick)
@@ -660,11 +657,11 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
     [t, isRowSelectable],
   )
 
-  const picked = selection && !printing ? selected.length : 0
+  const picked = selection ? selected.length : 0
   const exportsOn = !!listTools.answer?.exports && !!listTools.answer?.can.export
   const pickedRows = useMemo(() => (rows ?? []).filter((row) => selected.includes(rowId(row))), [rows, selected, rowId])
   const frameActions =
-    selection && !printing ? (
+    selection ? (
       <>
         {selection.actions}
         {edit?.bulk && (
@@ -682,7 +679,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
         {selection.trailing /* F-CL-103 */}
       </>
     ) : null
-  const frameTools = printing || toolsShown === false ? null : (
+  const frameTools = toolsShown === false ? null : (
     <>
       {quick && quick.filters.length > 0 && <QuickMenu quick={quick} t={t} />}
       {listTools.transport && <ListToolsBar state={listTools} withheld={withheld} about={exportAbout} builtIns={builtInViews} suggested={viewName} /* B-TH-243 */ customise={customiseAbout} /* F-CL-301 */ />}
@@ -694,7 +691,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
       <SaveStatus state={inline.status} size="sm" {...(inline.retryable ? { onRetry: inline.retry } : {})} formatTime={(iso) => formatTime(iso, { locale })} labels={ds.saveStatus} />
     ) : null
   // owb-pd-wf1: in the page's own card the bar shows only while it has something to say (ticked rows, live changes, a cell's save).
-  const bare = !!inCard && !printing
+  const bare = !!inCard
   // owr-s2-23 (S4's look row SP-2; prototype ui.js:196 `bulkBar` — "one way for every grid" — and v2.css:841 `.bulkbar` / `.bulkn`):
   // while rows are ticked the toolbar IS the design's selection strip, on every list: tinted (list-frame.css `.fw-list-strip`), "✓✓ n
   // selected" in bold primary, the acts, then "× Clear" at the right end (its name keeps the whole words "Clear selection").
@@ -702,11 +699,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   const barSays = picked > 0 || (!!updates && updates.count > 0) || saveStatus !== null || right != null
   // Straight into the card (no wrapper): the DS toolbar's wrap rules match only `.nds-grid-card > .nds-toolbar`, so a
   // phone's card takes a second line instead of pushing tools past its clipped edge.
-  const toolbar = bare && !barSays ? undefined : printing ? (
-    <GridToolbar wrap count={count}>
-      {search && <GridSearchSlot>{search}</GridSearchSlot>}
-    </GridToolbar>
-  ) : (
+  const toolbar = bare && !barSays ? undefined : (
     <GridToolbar
       wrap
       count={
@@ -747,7 +740,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
       )}
     </GridToolbar>
   )
-  const footer = printing ? undefined : bare ? (
+  const footer = bare ? (
     more || foot ? (
       <GridFooterStrip>
         {more && (
@@ -772,7 +765,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   )
 
   // ── B-TH-241: group rows (only when the list asks, in the table) ──
-  const groupedOn = !!groups && !printing && rows !== null && !state && mode === 'table'
+  const groupedOn = !!groups && rows !== null && !state && mode === 'table'
   const grouped = useMemo(() => (groupedOn && groups && rows ? groupedRows(rows, groups) : null), [groupedOn, groups, rows])
   const isGroupLine = useCallback((params: { rowNode: IRowNode<T> }) => isGroupMarker(params.rowNode.data), [])
   const GroupCell = useCallback(
@@ -829,20 +822,19 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
     const gridRows = grouped ?? rows
     // The long grid keeps its fixed height only while it has more than one page or more to read: a short, complete ledger
     // is as tall as its rows, like every list (no empty band).
-    const long = !printing && !!endless && !(endless.done && rows.length <= FIT_ROWS)
+    const long = !!endless && !(endless.done && rows.length <= FIT_ROWS)
     const layout = long ? { domLayout: 'normal' as const, fit: false } : gridLayout(gridRows.length)
     body = (
       <div
         ref={setGridEl /* B-TH-245 (cp-fx13): the grid whose cells that do not edit get their keys back */}
-        className={printing ? 'fw-list-grid printing' : long ? 'fw-list-grid endless' : layout.fit ? 'fw-list-grid fit' : 'fw-list-grid'}
+        className={long ? 'fw-list-grid endless' : layout.fit ? 'fw-list-grid fit' : 'fw-list-grid'}
         role="region"
         aria-label={label}
         // F-SA-279: a pointer press in the grid: the focus it moves is the click's, never reported as the keys'.
         {...(active ? { onPointerDownCapture: () => (pointerAt.current = Date.now()) } : {})}
       >
         <NexusGrid<T>
-          domLayout={printing ? 'print' : layout.domLayout}
-          {...(printing ? { height: 'auto' } : {})}
+          domLayout={layout.domLayout}
           {...(long ? { onBodyScroll, onModelUpdated: onBodyScroll } : {})}
           rows={rowKind}
           rowData={gridRows as T[]}
@@ -850,14 +842,14 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           {...(listTools.layout.density ? { density: listTools.layout.density } : {})}
           getRowId={getRowId}
           onGridReady={onGridReady}
-          rowSelection={printing ? undefined : rowSelection}
-          selectionColumnDef={selection && !printing ? selectionColumnDef : undefined}
+          rowSelection={rowSelection}
+          selectionColumnDef={selection ? selectionColumnDef : undefined}
           onSelectionChanged={onSelectionChanged}
           onCellKeyDown={onCellKeyDown}
           {...(onRowClick ? { onRowClicked } : {}) /* B-TH-225 */}
           {...(onSortChanged ? { onSortChanged: onGridSortChanged } : {}) /* B-TH-057 */}
           {...(grouped ? { isFullWidthRow: isGroupLine, fullWidthCellRenderer: GroupCell } : {}) /* B-TH-241 */}
-          {...(active && !printing ? { rowClassRules, onCellFocused } : {}) /* F-SA-279 */}
+          {...(active ? { rowClassRules, onCellFocused } : {}) /* F-SA-279 */}
           suppressCellFocus={false}
           {...(inline.active ? { readOnlyEdit: true, onCellEditRequest: inline.onCellEditRequest, cellSelection: true } : {})}
         />
@@ -865,7 +857,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
     )
   }
 
-  const chips = quick && !printing ? <QuickChips quick={quick} t={t} /> : null
+  const chips = quick ? <QuickChips quick={quick} t={t} /> : null
   const bulk =
     bulkOpen && editWithCustom?.bulk && listTools.transport && listTools.listKey ? (
       <BulkEditFlow<T>
@@ -962,7 +954,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
 
   return (
     <div className="fw-list" ref={frameRef}>
-      {listTools.linkNotice && !printing && (
+      {listTools.linkNotice && (
         <div className="fw-lt-notice">
           <Banner
           tone="warning"

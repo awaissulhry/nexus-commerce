@@ -14,7 +14,7 @@ import { PaymentRecordView } from './view/PaymentRecordView'
 /**
  * owr-b-6c (BASE; plan § 3 D12; brief owr-b-6 § 5 row 37; pattern M) — the payment on the shared record frame's design band (prototype
  * js/ui.js:164-168 bandHTML): ‹ Payments · the bank reference · its customer in plain words · ONE pill (placed state │ payment status) ·
- * the chip (received date · method) · Place the rest · ⋯ (Refund, Void, Copy reference, the shell's Print, the Keyboard line). No Live
+ * the chip (received date · method) · Place the rest · ⋯ (Refund, Void, Copy reference; owr-b-21: no Print, no Keyboard line). No Live
  * word, no thread (by design: its history is the ledger), so no `record` and no Chat. The harness is owr-b-5a's.
  */
 
@@ -79,11 +79,11 @@ describe('owr-b-6c — the payment on the design band (row 37)', () => {
     expect(named).toBeUndefined() // no thread of its own (by design): no record for the chat panel
   })
 
-  it('the ⋯ keeps today\'s lines in today\'s order (Refund, Void (danger), Copy reference), then the shell\'s Print, the Keyboard line last', () => {
+  it('the ⋯ keeps today\'s lines in today\'s order (Refund, Void (danger), Copy reference); owr-b-21: no Print, no Keyboard line', () => {
     const drawn = bandOf(page(modelOf()).html)
     const lines = linesOf(drawn)
-    expect(inOrder(lines.join(' '), ['refund', 'void', 'copy', 'print', 'keys'])).toBe(true)
-    expect(lines.at(-1)).toBe('keys')
+    expect(inOrder(lines.join(' '), ['refund', 'void', 'copy'])).toBe(true)
+    expect(lines.at(-1)).toBe('copy') // owr-b-21 (pin moved): Copy reference is the last line
     expect(drawn).toMatch(/data-line="void"[^>]*data-danger="true"/)
   })
 
