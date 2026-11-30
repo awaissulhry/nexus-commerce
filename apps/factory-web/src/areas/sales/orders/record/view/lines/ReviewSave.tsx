@@ -1,6 +1,6 @@
 'use client'
 
-import { Factory } from 'lucide-react'
+import { Factory, List } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Pill, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
@@ -78,6 +78,9 @@ export function ReviewSave({ order, draft, review, seesPrices, freeze, floors, p
       onClose={() => actions?.onReviewClose?.()}
       title={t('review.title', { number: order.number })}
       size="lg"
+      width={760} // owr-s2-24: P/rec.js:394 leReviewModal `.modal.wide.sendmodal` (760: `.sendmodal` after `.wide`)
+      icon={List} // owr-s2-24: the design's head tile, `micon t-orange` + `list`
+      tone="orange"
       footer={
         <>
           <span className="fw-so-hint">{t('review.nothingSent')}</span>

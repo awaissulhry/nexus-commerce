@@ -202,11 +202,14 @@ describe('owr-s2-4 step 4 (M-46): the design\'s "Change the promise" window (pro
   })
   it('520 wide, the calendar tile, "<number> · now <day>", the two fields side by side, one sentence, "Save the promise"', () => {
     const dialogs = read('../Dialogs.tsx')
-    expect(dialogs).toContain('className="fw-promise-win"')
+    // owr-s2-24 (pin moved): the 520 is owr-b-18's `width={520}` (window-width.css), not the hand-made `.fw-promise-win` width rule
+    const promiseOpen = dialogs.slice(dialogs.indexOf('if (model.flow) {'), dialogs.indexOf('footer=', dialogs.indexOf('if (model.flow) {')))
+    expect(promiseOpen).toMatch(/\n\s+width=\{520\}/)
+    expect(dialogs).not.toContain('fw-promise-win')
     expect(dialogs).toContain("subtitle={f('owr.promise.sub', { number: order.number, day: order.promiseDate ? promised : f('owr.promise.notSet') })}")
     expect(dialogs).toContain('<div className="fw-promise-two">')
     expect(dialogs).toContain("<Check size={14} aria-hidden /> {model.busy ? t('common.working') : f('owr.promise.save')}")
-    expect(read('../promise-window.css')).toContain('.nds-modal.md.fw-promise-win { width: min(520px,')
+    expect(read('../promise-window.css')).not.toMatch(/width:\s*min\(520px/)
     // owr-s2-16 (pins moved; BASE look B-10c, prototype rec.js:483): "Why (if you want)" is the design's text field — the office's own
     // note (the customer reads the server's automatic words, never it: no reason code is sent); the head is the shared window title.
     const flow = dialogs.slice(dialogs.indexOf('if (model.flow) {'), dialogs.indexOf("    <Frame title={t('promise.title'"))

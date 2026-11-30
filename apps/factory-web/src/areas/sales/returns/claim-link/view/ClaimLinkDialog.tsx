@@ -34,7 +34,7 @@ function Claim({ model, actions }: { model: ClaimLinkModel; actions?: ClaimLinkA
   if (model.sent) {
     const sent = model.sent
     return (
-      <Modal open onClose={close} icon={AlertTriangle} tone="red" title={title} size="md" footer={<Button size="sm" variant="primary" onClick={close}>{t('claim.close')}</Button>}>
+      <Modal open onClose={close} icon={AlertTriangle} tone="red" title={title} size="md" width={520 /* owr-s2-24: as before the send */} footer={<Button size="sm" variant="primary" onClick={close}>{t('claim.close')}</Button>}>
         <p role="status">{t(sent.delivery === 'FAILED' ? 'claim.sent.failed' : sent.delivery === 'QUEUED' ? 'claim.sent.queued' : 'claim.sent.sent', { email: sent.link.email ?? '—' })}</p>
         <p className="fw-os-mu">{t('claim.sent.until', { day: formatDate(sent.link.expiresAt, { locale }) })}</p>
       </Modal>
@@ -48,6 +48,7 @@ function Claim({ model, actions }: { model: ClaimLinkModel; actions?: ClaimLinkA
       tone="red"
       title={title}
       size="md"
+      width={520} // owr-s2-24 (look W-14f): the claim window's frame (P/ship.js:191 claimModal `.modal.paymodal`), whose head it wears
       footer={
         <>
           <Button size="sm" onClick={close}>

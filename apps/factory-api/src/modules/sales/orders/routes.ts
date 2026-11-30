@@ -76,7 +76,7 @@ import { requestBand } from './band'
 import { restrictOrder, restrictOrderContract } from './restrict'
 import { answerNoticeContract, answerPaymentNotice, orderPaymentNotices, paymentNoticesContract } from './notices'
 import { orderFilesZip, orderFilesZipContract } from './files-zip'
-import { giveToDesigner, giveToDesignerContract } from './designer'
+import { designerPeople, designerPeopleContract, giveToDesigner, giveToDesignerContract } from './designer'
 // owr-s2-9 (the walk gaps): G2 Ask <customer> to accept; G1 the order's floor asks and Ask the customer.
 import { addChargeContract, askAcceptanceContract, askCustomerContract, customerAnswerContract, floorAsksContract } from './walk-gaps-contract' // owr-s2-9b: + addChargeContract
 import { addCharge } from './add-charge' // owr-s2-9b G3
@@ -107,6 +107,8 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.get('/sales/orders/sheet', { schema: orderSheetContract }, async (request) => orderSheet(ordersReader(request), request.query))
   app.get('/sales/orders/requests/:requestId/band', { schema: requestBandContract }, async (request) => requestBand(ordersReader(request), request.params.requestId))
   app.post('/sales/orders/designer', { schema: giveToDesignerContract }, async (request) => giveToDesigner(request, request.body, idempotencyKeyFrom(request)))
+  // owr-s2-24 (look W-14c): who "Give to the designer" lists — the designers only.
+  app.get('/sales/orders/designer/people', { schema: designerPeopleContract }, async (request) => designerPeople(request, officeAuthOf(app).clock.now()))
   // ---- end owb-of1
   // owr-s2-1 O5b (registered before /sales/orders/:orderId): the newest order-log lines across the orders the reader sees.
   app.get('/sales/orders/latest-changes', { schema: latestChangesContract }, async (request) => latestChanges(ordersReader(request), request.query))

@@ -1,13 +1,16 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ArrowRight, ArrowRightLeft, CircleCheck, Repeat, X } from 'lucide-react'
+import { ArrowRight, ArrowRightLeft, Check, CircleCheck, X } from 'lucide-react'
 import { Button, Textarea } from '@nexus/ui/primitives'
 import { Banner } from '@nexus/ui/components'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../../../lib/session/context'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { formatDateTime } from '../../../../../../lib/i18n/format'
+import { useCellWords } from '../../../../../../lib/order-cells/words'
+import type { SheetPictures } from '../../../../../../lib/orders-sheet/pictures'
+import { RecordPicture } from '../../../../../../lib/record-picture/view/RecordPicture'
 import { acceptSales, listOrderRequests, refuseRequest, type BrandRequest } from '../../../../../home/approvals/requests/api'
 import type { SheetRowRead } from '../api'
 import { askAnswerOf, askEntriesOf, type AskEntry } from '../asks'
@@ -19,11 +22,16 @@ import { refusalWordsOf } from '../use-office-sheet'
  * No (with the words the customer reads) · Yes, change it — today's change-request answers. "Every ask is answered." when none is left.
  * owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — `prototype/js/sheet.js:277` modalShell('The customer
  * asks for a change') → `ui.js:282` M_ICON /ask|chang/ = swap, blue (lucide ArrowRightLeft).
+ * owr-s2-24 (look W-14a; `prototype/js/sheet.js:277` modalShell(…, true) → `ui.js:285` `.modal.wide`): the design's window — 860 wide
+ * (owr-b-18's `width`), "The customer asks for a change" with no line under it; the body opens with the order (its picture 64 · "<number>
+ * · <subject>" · "<customer> · <its life>. Nothing changes before your answer."), each ask with the design's swap (or ✕ for a cancel),
+ * No (✕) · Yes, change it (✓); the foot's Close is plain (`btn({ act:'closeModal', label:'Close' })`, not the primary).
  */
-export function AsksWindow({ row, onClose, onDone }: { row: SheetRowRead; onClose: () => void; onDone: (words: string | null) => void }) {
+export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRead; pictures: SheetPictures; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
   const t = useT(NS)
   const locale = useLocale()
+  const cells = useCellWords()
   const [requests, setRequests] = useState<readonly BrandRequest[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set())
@@ -66,23 +74,26 @@ export function AsksWindow({ row, onClose, onDone }: { row: SheetRowRead; onClos
     }
   }
   const close = () => (answered.size > 0 ? onDone(t('office.asks.done', { count: answered.size })) : onClose())
-  const total = askEntriesOf(row, []).length
+  const named = [row.number, row.subject ?? t('part.noSubject')].filter(Boolean).join(' · ')
 
   return (
     <Modal
       open
       onClose={close}
       size="md"
+      width={860}
       icon={ArrowRightLeft}
       tone="blue"
-      title={t('office.asks.title', { count: total })}
-      subtitle={`${row.number ?? ''} · ${row.subject ?? t('part.noSubject')} · ${row.party.name}. ${t('office.asks.nothingBefore')}`}
-      footer={
-        <Button variant="primary" onClick={close}>
-          {t('office.close')}
-        </Button>
-      }
+      title={t('office.asks.title')}
+      footer={<Button onClick={close}>{t('office.close')}</Button>}
     >
+      <div className="fw-osp-asks-order">
+        <RecordPicture source={pictures.sourceOf(row)} recordId={row.id} number={row.number ?? t('part.noNumber')} size="board" read={pictures.read} />
+        <div className="fw-osp-asks-order-txt">
+          <p className="fw-osp-strong fw-osp-big">{named}</p>
+          <p className="fw-osp-muted">{t('office.asks.orderLine', { customer: row.party.name, life: cells.life(`life.${row.life}`) })}</p>
+        </div>
+      </div>
       {problem && <Banner tone="danger" title={problem} />}
       {requests === null ? (
         <p className="fw-osp-muted">{t('office.reading')}</p>
@@ -95,7 +106,7 @@ export function AsksWindow({ row, onClose, onDone }: { row: SheetRowRead; onClos
           {entries.map((entry) => (
             <li key={entry.ask.requestId} className="fw-osp-ask">
               <span className="fw-osp-ask-icon" aria-hidden>
-                {entry.ask.column === 'cancel' ? <X size={16} /> : <Repeat size={16} />}
+                {entry.ask.column === 'cancel' ? <X size={16} /> : <ArrowRightLeft size={16} />}
               </span>
               <div className="fw-osp-ask-body">
                 <p className="fw-osp-strong">{entry.ask.column === 'cancel' ? t('office.asks.cancel') : t('office.asks.what', { column: t(`office.asks.column.${entry.ask.column}`), seq: entry.seq })}</p>
@@ -116,11 +127,11 @@ export function AsksWindow({ row, onClose, onDone }: { row: SheetRowRead; onClos
                   </Button>
                 ) : (
                   <Button size="sm" disabled={busy !== null} onClick={() => { setSaying(entry.ask.requestId); setWords('') }}>
-                    {t('office.asks.no')}
+                    <X size={14} aria-hidden /> {t('office.asks.no')}
                   </Button>
                 )}
                 <Button size="sm" variant="primary" disabled={busy !== null || !entry.request} onClick={() => void answer(entry, true)}>
-                  {t('office.asks.yes')}
+                  <Check size={14} aria-hidden /> {t('office.asks.yes')}
                 </Button>
               </span>
             </li>
