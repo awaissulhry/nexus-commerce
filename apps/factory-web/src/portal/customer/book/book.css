@@ -1143,3 +1143,17 @@ a.fw-bk-linkrow:hover {
     border-radius: 22px;
   }
 }
+
+/* ── owr-s3-8b: the customer page's face in the band (PortalBand.face; design rec.js ccBand, v2.css `.band .ref`, `.tk`) ── */
+.fw-bk-bandref {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm-plus);
+  white-space: nowrap;
+}
+.fw-pband-actions > .fw-bk-tks {
+  gap: var(--nds-space-6);
+}
+.fw-pband-actions > .fw-bk-tks .fw-bk-tk {
+  width: 30px;
+  height: 30px;
+}

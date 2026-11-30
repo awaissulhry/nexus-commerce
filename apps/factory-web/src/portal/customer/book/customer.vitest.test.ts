@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
 import type { ApiClient } from '../../../lib/api/client'
 import { createTranslator, flattenMessages } from '../../../lib/i18n/messages'
 import { addAddress, changePayment, deliverDirectly, eraseCustomer, patchContact, takeOutPayment } from './api'
 import { customerTabOf } from './CustomerPage'
+import { bandKeyOf } from '../../shell/frame'
 import { MARCO } from './fixtures'
 import { cellPatch } from './model'
 import { changeValue, changeWords } from './view/CustomerBody'
@@ -186,5 +188,35 @@ describe('owr-s3-8 — the look round (LF2/look/S3.md C-1 … C-21)', () => {
     expect(page).toContain("count: record.orders.length, href: customerHref(prefix, record.id, 'work')")
     expect(page).toContain('<Button variant="link" onClick={() => setDeleting(true)}>')
     expect(read('view/CustomerBody.tsx')).toContain('<PayFlag money={m} plain />')
+  })
+})
+
+describe('owr-s3-8b — the customer band\'s face (PortalBand.face; look C-11, C-12, C-14, C-17, C-18, C-20)', () => {
+  const read = (file: string) => readFileSync(join(HERE, file), 'utf8')
+
+  it('the shell has the additive slot: badge where no picture stands, meta and lead first in theirs', () => {
+    const frame = read('../../shell/frame.tsx')
+    expect(frame).toContain('face?: PortalBandFace | null')
+    expect(frame).toMatch(/export interface PortalBandFace \{\s+readonly badge\?: ReactNode\s+readonly meta\?: ReactNode\s+readonly lead\?: ReactNode\s+\}/)
+    const shell = read('../../shell/view/PortalShellView.tsx')
+    expect(shell).toContain('badge={bandPicture ?? face?.badge ?? undefined}')
+    expect(shell).toContain('{face?.meta ?? null}')
+    expect(shell).toContain('{face?.lead ?? null}')
+    // a face holds elements: the band's key counts them by what they draw (never a circular owner)
+    const key = bandKeyOf({ title: 'Marco Milano', face: { badge: createElement('span', { className: 'pic' }), meta: createElement('b', null, 'Rider · Milano') } })
+    expect(key).toContain('Rider · Milano')
+    expect(key).toContain('"el":"span"')
+  })
+
+  it('the page fills it as the design\'s ccBand: picture 34, "kind · city", the money flag in its own tone, Archive, the talk links', () => {
+    const page = read('CustomerPage.tsx')
+    expect(page).toContain('badge: <CustomerPicture customer={record} px={34} />')
+    expect(page).toContain("<span className=\"fw-bk-bandref\">{[t(`kind.${record.kind}`), city].filter(Boolean).join(' · ')}</span>")
+    expect(page).toContain("{m ? <PayFlag money={m} tail={open ? t('page.openTail', { amount: moneyWords(m.open) }) : null} /> : null}")
+    expect(page).toContain("{record.archivedAt ? <span className=\"fw-bk-flag fw-bk-tone-slate\">{t('page.archive')}</span> : null}")
+    expect(page).toContain('lead: <TalkButtons customer={record} person={mainContact(record)} text="" subject="" />')
+    expect(page).not.toContain('status: m ?')
+    expect(words('en')('page.openTail', { amount: '€ 950' })).toBe('€ 950 open')
+    expect(words('it')('page.openTail', { amount: '950 €' })).toBe('950 € aperti')
   })
 })
