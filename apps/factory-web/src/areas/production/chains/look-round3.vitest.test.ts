@@ -95,8 +95,13 @@ describe('the office chain\'s head says its order (look row 30)', () => {
     expect(html).toContain('24 pieces')
   })
 
-  it('an order not made yet shows its life word instead; an older answer the line as before', () => {
-    expect(view(chainSchema.parse({ ...answer, order: { ...answer.order, life: 'CONFIRMED' } }))).toContain('data-life="CONFIRMED"')
+  // owr-s5-17 (look row W-8 (1)): an order still Confirmed while its work stands on the chain is made on it too (the step it is at);
+  // an order past the chain (Ready to ship) says its life word.
+  it('Confirmed on the chain wears the step too; an order past it shows its life word; an older answer the line as before', () => {
+    const confirmed = view(chainSchema.parse({ ...answer, order: { ...answer.order, life: 'CONFIRMED' } }))
+    expect(confirmed).toMatch(/fw-ch-hero fw-dept-tone-pink/)
+    expect(confirmed).not.toContain('data-life="CONFIRMED"')
+    expect(view(chainSchema.parse({ ...answer, order: { ...answer.order, life: 'READY_TO_SHIP' } }))).toContain('data-life="READY_TO_SHIP"')
     const older = view(chainSchema.parse({ line: answer.line, steps: answer.steps, lots: answer.lots.map((lot) => ({ workOrderSizeId: lot.workOrderSizeId, model: lot.model, size: lot.size, perStep: lot.perStep })) }))
     expect(older).toContain('Line 1 (A1)')
     expect(older).not.toMatch(/fw-ch-hero fw-dept-tone/)

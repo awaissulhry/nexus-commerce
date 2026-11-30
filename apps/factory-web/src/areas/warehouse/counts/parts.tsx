@@ -14,6 +14,7 @@ import type { CountKind, CountRow, CountStatus } from './api'
 import { COUNTS_NAMESPACES, scopeParts, STATUS_TONE, type Phrase } from './model'
 import '../../_shared/stock/stock.css'
 import './counts.css'
+import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-6a: the record band's chips (owr-b-16)
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
 
@@ -39,15 +40,25 @@ export function useWords(): Words {
 
 export const say = (t: Words, phrase: Phrase | null | undefined): string | null => (phrase ? t(phrase.key, phrase.params) : null)
 
-export function StatusPill({ status }: { status: CountStatus }) {
+// owr-b-6a (plan § 3 D12): `flag` — in the count's record band, the design's flag look (the shared chipClassOf, owr-b-16). Off by default.
+export function StatusPill({ status, flag = false }: { status: CountStatus; flag?: boolean }) {
   const t = useWords()
-  return <Pill tone={STATUS_TONE[status]}>{t(`status.${status}`)}</Pill>
+  return (
+    <Pill tone={STATUS_TONE[status]} className={flag ? chipClassOf(STATUS_TONE[status]) : undefined}>
+      {t(`status.${status}`)}
+    </Pill>
+  )
 }
 
-/** The kind in words; `short` in a list's narrow column ("Cycle", "Year-end"). */
-export function KindTag({ kind, short = false }: { kind: CountKind; short?: boolean }) {
+/** The kind in words; `short` in a list's narrow column ("Cycle", "Year-end"). owr-b-6a: `flag`, the record band's chip (flag look). */
+export function KindTag({ kind, short = false, flag = false }: { kind: CountKind; short?: boolean; flag?: boolean }) {
   const t = useWords()
-  return <Tag tone={kind === 'YEAR_END' ? 'info' : 'neutral'}>{t(`${short ? 'kindShort' : 'kind'}.${kind}`)}</Tag>
+  const tone = kind === 'YEAR_END' ? 'info' : 'neutral'
+  return (
+    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
+      {t(`${short ? 'kindShort' : 'kind'}.${kind}`)}
+    </Tag>
+  )
 }
 
 /** What the count counts, in words ("N-MAG · Magazzino pelli and under it · Leather"). */

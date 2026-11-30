@@ -1,8 +1,9 @@
 'use client'
 
-import { Printer } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, Pill, Spinner, Tag } from '@nexus/ui/primitives'
+import type { ReactNode } from 'react'
+import Link from 'next/link'
+import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -12,6 +13,9 @@ import type { TimesheetRecord } from '../../api'
 import { dayShort, hoursWords, monthWords, TIMESHEET_TONE, timeOf, type AttendanceCan, type Words } from '../../model'
 import { Footer, Form, Problem } from '../../view/DayDialogs'
 import { AttendanceMessages, DayPill, GateHeld, said, useAttendanceWords, type AttendanceWords } from '../../view/parts'
+// ---- owr-b-6c (plan § 3 D12, pattern M): the timesheet on the shared record frame (the design band in the shell's band row) ----
+import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 const REASON_MIN = 3
 
@@ -30,8 +34,6 @@ export interface TimesheetModel {
   busy: boolean
   problem: Words | null
   dialog: TimesheetDialog | null
-  at: string
-  person: string
 }
 
 export interface TimesheetActions {
@@ -56,57 +58,78 @@ function Sheet({ model, actions }: { model: TimesheetModel; actions?: TimesheetA
   const t = useAttendanceWords()
   const locale = useLocale()
   const place = { locale, timeZone: TIME_ZONE }
-  if (model.gateShut) return <GateHeld gate="closed" prefix={model.prefix} can={model.can} />
+  // owr-b-6c (plan § 3 D12, pattern M; brief owr-b-6 § 5 row 41, BASE lead answer 3): the timesheet moves onto the shared record frame —
+  // its band in the shell's band row (the design band, prototype ui.js:164-168), with the way back it lacked (‹ Timesheets: the section of
+  // Attendance that lists them). The states before the read draw the same band with today's card.
+  const back = <Link href={`${model.prefix}/people/attendance#fw-at-timesheets`}>{t('timesheets.title')}</Link>
+  const waiting = (title: ReactNode, body: ReactNode) => (
+    <RecordFrame recordType="TimesheetApproval" personId={null} thread={null} threadLabel={t('timesheets.title')} band={{ back, title, moreLabel: t('band.more'), design: true }}>
+      {body}
+    </RecordFrame>
+  )
+  if (model.gateShut) return waiting(t('timesheets.title'), <GateHeld gate="closed" prefix={model.prefix} can={model.can} />)
   if (model.loaded.status === 'loading') {
-    return (
+    return waiting(
+      <Skeleton width={260} height={22} />,
       <p className="fw-pp-hint" role="status">
         <Spinner size={14} /> {t('timesheet.reading')}
-      </p>
+      </p>,
     )
   }
   if (model.loaded.status !== 'ready') {
     const { loaded } = model
-    return (
-      <EmptyState
-        title={t(loaded.status === 'error' ? 'timesheet.failed' : loaded.status === 'forbidden' ? 'problem.forbidden' : 'problem.notFound')}
-        {...(loaded.status === 'error' ? { description: t(loaded.problem), action: <Button size="sm" onClick={actions?.onRetry}>{t('common.retry')}</Button> } : {})}
-      />
-    )
+    const title = t(loaded.status === 'error' ? 'timesheet.failed' : loaded.status === 'forbidden' ? 'problem.forbidden' : 'problem.notFound')
+    return waiting(title, <EmptyState title={title} {...(loaded.status === 'error' ? { description: t(loaded.problem), action: <Button size="sm" onClick={actions?.onRetry}>{t('common.retry')}</Button> } : {})} />)
   }
   const value = model.loaded.value
   const leadHeld = value.holds.lead[0] ? t(`hold.timesheet.${value.holds.lead[0].code}`) : model.busy ? t('held.working') : null
   const hrHeld = value.holds.hr[0] ? t(`hold.timesheet.${value.holds.hr[0].code}`) : model.busy ? t('held.working') : null
+  const lead = (value.stage === 'LEAD' || value.actions.leadApprove) && model.can.timesheetLead
+  const hr = value.stage === 'HR' && model.can.timesheetHr
+  // ONE main: the approval this person gives now (as lead, else as HR); a second approval beside it is the ⋯'s TOP line. Send back is a ⋯
+  // line — the main only when it is the lone act (R7). The page's own Print (the browser's print of this page) left: the shell's Print
+  // in the ⋯ prints the same record (R10).
+  const sendBackLine: MenuItemDef[] = value.actions.sendBack ? [{ id: 'sendBack', label: t('timesheet.sendBack'), onSelect: () => actions?.onSendBack() }] : []
+  const hrLine: MenuItemDef[] = lead && hr ? [{ id: 'hr', label: t('timesheet.approveHr'), disabled: hrHeld !== null, ...(hrHeld ? { description: hrHeld } : {}), onSelect: () => actions?.onHr() }] : []
+  const primary = lead ? (
+    <Button size="sm" variant="primary" onClick={actions?.onLead} heldReason={leadHeld}>
+      {t('timesheet.approveLead')}
+    </Button>
+  ) : hr ? (
+    <Button size="sm" variant="primary" onClick={actions?.onHr} heldReason={hrHeld}>
+      {t('timesheet.approveHr')}
+    </Button>
+  ) : value.actions.sendBack ? (
+    <Button size="sm" onClick={actions?.onSendBack}>
+      {t('timesheet.sendBack')}
+    </Button>
+  ) : undefined
+  const more: MenuItemDef[] = [...hrLine, ...(lead || hr ? sendBackLine : [])]
   return (
-    <article className="fw-at-tab fw-at-sheet">
-      <header className="fw-pp-head">
-        <div>
-          <h1 className="fw-at-title">{value.person.name}</h1>
-          <p className="fw-pp-hint">{t('timesheet.meta', { month: monthWords(value.periodStart.slice(0, 7), locale), code: value.person.employeeCode ?? '—', at: formatDateTime(model.at, place), person: model.person })}</p>
-        </div>
-        <span className="fw-pp-actions fw-at-noprint">
-          <Pill tone={TIMESHEET_TONE[value.stage]} dot>
+    <RecordFrame
+      recordType="TimesheetApproval"
+      personId={null}
+      thread={null /* a timesheet has no conversation of its own */}
+      threadLabel={value.person.name}
+      band={{
+        back,
+        // ‹ Timesheets · the person's name · "<month> · code <code>" (short, one line, as the design's `.ref`; the old hint's "printed … by …"
+        // was the paper's stamp: the shell's print frame prints who printed it and when, PrintFrameView.tsx `print.printedBy`) · ONE pill
+        // (its stage), the design's flag in its own tone · the approval · ⋯ (Send back, the shell's Print INSIDE it, the Keyboard line).
+        title: value.person.name,
+        ref: t('timesheet.meta', { month: monthWords(value.periodStart.slice(0, 7), locale), code: value.person.employeeCode ?? '—' }),
+        status: (
+          <Pill tone={TIMESHEET_TONE[value.stage]} dot className={chipClassOf(TIMESHEET_TONE[value.stage])}>
             {t(`stage.${value.stage}`)}
           </Pill>
-          {value.actions.sendBack && (
-            <Button size="sm" onClick={actions?.onSendBack}>
-              {t('timesheet.sendBack')}
-            </Button>
-          )}
-          {(value.stage === 'LEAD' || value.actions.leadApprove) && model.can.timesheetLead && (
-            <Button size="sm" variant="primary" onClick={actions?.onLead} heldReason={leadHeld}>
-              {t('timesheet.approveLead')}
-            </Button>
-          )}
-          {value.stage === 'HR' && model.can.timesheetHr && (
-            <Button size="sm" variant="primary" onClick={actions?.onHr} heldReason={hrHeld}>
-              {t('timesheet.approveHr')}
-            </Button>
-          )}
-          <Button size="sm" variant="secondary" onClick={() => window.print()}>
-            <Printer size={14} aria-hidden /> {t('roll.print')}
-          </Button>
-        </span>
-      </header>
+        ),
+        primary,
+        more,
+        moreLabel: t('band.more'),
+        design: true,
+      }}
+    >
+    <article className="fw-at-tab fw-at-sheet">
       {model.problem && <Banner tone="danger" title={said(t, model.problem)} />}
       {value.changedSince && <Banner tone="warning" title={t('timesheet.changed')} />}
       {value.returned && <Banner tone="info" title={t('timesheet.returned', { who: value.returned.by ?? '—', reason: value.returned.reason })} />}
@@ -140,6 +163,7 @@ function Sheet({ model, actions }: { model: TimesheetModel; actions?: TimesheetA
       </p>
       {model.dialog && <SendBack t={t} dialog={model.dialog} actions={actions} />}
     </article>
+    </RecordFrame>
   )
 }
 

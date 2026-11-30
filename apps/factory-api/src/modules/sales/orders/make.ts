@@ -207,6 +207,9 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
   // B-W2b-358: a unit of a style no longer made to measure is refused in words (409, before the database's guard); a unit whose
   // measures the factory has not confirmed makes the order wait (PENDING_APPROVAL): the review's CONFIRM lets it go on.
   if ((await mtmOrderPlan(tx, quoteLines)).waits) status = 'PENDING_APPROVAL'
+  // owr-s2-22: the customer's sent order that the office answered with this quote keeps its own number on the order made from it ("Your
+  // order 7": one series, never two numbers for one order); the database keeps it only while no order holds it, else the next.
+  const fromRequest = await tx.portalOrderRequest.findFirst({ where: { quoteId: quote.id, status: 'ACCEPTED', salesOrderId: null, customerSeq: { not: null } }, select: { customerSeq: true }, orderBy: [{ decidedAt: 'asc' }, { id: 'asc' }] })
   await tx.salesOrder.create({
     data: {
       id,
@@ -235,6 +238,7 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
       costAmount: header.costAmount,
       // B-W2b-303 (SAL-277): the accepted version's season while it is OPEN (closed since: none; the database refuses a closed one).
       seasonId: await openSeasonOrNull(tx, version.seasonId),
+      ...(fromRequest?.customerSeq ? { customerSeq: fromRequest.customerSeq } : {}), // owr-s2-22
       ...stamp,
     },
     select: { id: true },

@@ -1,0 +1,35 @@
+/*
+ * owr-b-18 (18.1) — the design's window widths (prototype `css/base.css:219` `.modal{width:min(var(--mw,560px), …)}` with each window's
+ * `--mw`: 520 `.paymodal` v2.css:852 · 760 `.sendmodal` v2.css:869 · 780 `.tmmodal` v2.css:1115 · 860 `.wide` v2.css:408 · 880 `.oemodal`
+ * v2.css:1120 · 980 `.rbmodal` v2.css:993 · 1180 `.mkmodal` v2.css:733). The same numbers as lib/window-shell/model.ts WINDOW_WIDTHS.
+ *
+ * OPT-IN: only a window that names its `width` (the factory Modal, lib/i18n/ds-parts, adds `fw-win-w<px>`; WindowShell passes it on).
+ * Every other window keeps its size. From 720 px only: under it every window is the phone's bottom sheet, the full width
+ * (window-frame.css, owr-b-11; the DS sheet), whatever its width. The DS keeps `max-width: 100%` (the backdrop's 20 px margin).
+ * Not a media viewer, a detail or a table window (each keeps its own room).
+ * WEIGHT: `.nds-modal[role='dialog'].fw-win-w…:not(…)` (0,4,0) outruns the DS size (`.nds-modal.xl`, 0,2,0) and a window's own width
+ * rule that names its class: the window asked for the design's width. No colour here.
+ */
+@media (min-width: 720px) {
+  .nds-modal[role='dialog'].fw-win-w520:not(.full, .detail, .xxl) {
+    width: 520px;
+  }
+  .nds-modal[role='dialog'].fw-win-w760:not(.full, .detail, .xxl) {
+    width: 760px;
+  }
+  .nds-modal[role='dialog'].fw-win-w780:not(.full, .detail, .xxl) {
+    width: 780px;
+  }
+  .nds-modal[role='dialog'].fw-win-w860:not(.full, .detail, .xxl) {
+    width: 860px;
+  }
+  .nds-modal[role='dialog'].fw-win-w880:not(.full, .detail, .xxl) {
+    width: 880px;
+  }
+  .nds-modal[role='dialog'].fw-win-w980:not(.full, .detail, .xxl) {
+    width: 980px;
+  }
+  .nds-modal[role='dialog'].fw-win-w1180:not(.full, .detail, .xxl) {
+    width: 1180px;
+  }
+}

@@ -73,14 +73,15 @@ function Container({ bundleId }: { bundleId: string }) {
     void load()
     if (tab === 'scans') readScans()
   }, 700)
-  const live = useLive(
+  // owr-b-6c (W12): the band says no Live any more; the stream still reads the bundle again on its changes and on a reconnect.
+  useLive(
     (change) => {
       if (isBundleChange(change.type) && (change.fields.bundleId === bundleId || change.fields.workOrderId === workOrderId)) reread()
     },
     () => void load(),
   )
 
-  const model: BundleRecordModel = { prefix, can, tab, bundle, scans: can.workOrders ? scans : null, live, notice, voiding, reprint }
+  const model: BundleRecordModel = { prefix, can, tab, bundle, scans: can.workOrders ? scans : null, notice, voiding, reprint }
 
   return (
     <BundleRecordView

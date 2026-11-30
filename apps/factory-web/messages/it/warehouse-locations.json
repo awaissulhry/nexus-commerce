@@ -135,7 +135,6 @@
       "stock": "Giacenza"
     },
     "record": {
-      "title": "{kind} {code} · {name}",
       "where": "Dove si trova",
       "back": "Ubicazioni",
       "tabs": "Parti dell’ubicazione",

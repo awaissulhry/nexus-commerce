@@ -10,7 +10,9 @@ import { recordSchema, type DraftRecord } from '../../../lib/order-draft/schema'
  * the same band and tabs as an order (Overview · Lines · Money · Shipments · Files; Money only with the price grain). Pure, but for the
  * two calls at the end. The record is the draft record (`GET /portal/order-requests/:id`, the ONE schema of lib/order-draft: picture,
  * own columns, removed lines and `may.takeBack` sit inside `request`). Never the office's series: the request's number is not the order's
- * (settle 3) — the band says "Your order · <subject>" until the factory confirms.
+ * (settle 3) — the band says "Your order · <subject>" until the factory confirms. owr-s2-22 (design core.js:352 `portalNo`, lead 14): a
+ * SENT order says the customer's own number — "Your order 7 · <subject>" (`request.yourNumber`, given at its first Send; the order made
+ * from it says the same); a draft none (D7).
  */
 
 export const REQUEST_TABS = ['overview', 'lines', 'money', 'shipments', 'files'] as const
@@ -20,7 +22,7 @@ export type RequestTab = (typeof REQUEST_TABS)[number]
 export interface RequestFrame {
   readonly id: string
   readonly version: number
-  /** "Your order · <subject>" (no number before Confirm). */
+  /** "Your order · <subject>" on a draft (D7); owr-s2-22: "Your order 7 · <subject>" once sent (the customer's own number). */
   readonly title: string
   readonly subject: string | null
   readonly customerRef: string | null
@@ -41,11 +43,16 @@ export interface RequestFrame {
   readonly picture: { readonly fileId: string | null } | null
 }
 
-/** The frame of a request in the reader's words (`orderName`: "Your order"). */
-export function requestFrameOf(record: DraftRecord, words: { orderName: string }, rights: { mayOrder: boolean; mayDraft: boolean; preview: boolean }): RequestFrame {
+/**
+ * The frame of a request in the reader's words (`orderName`: "Your order"; `locale`: the language of the customer's own number words,
+ * English when not given).
+ */
+export function requestFrameOf(record: DraftRecord, words: { orderName: string; locale?: 'it' | 'en' }, rights: { mayOrder: boolean; mayDraft: boolean; preview: boolean }): RequestFrame {
   const request = record.request
   const life = lifeOfStatus(request.status)
   const subject = request.subject?.trim() ? request.subject.trim() : null
+  // owr-s2-22: a sent order's own number ("Your order 7"); a draft none (D7: the server sends none, and a draft never draws one).
+  const name = request.status !== 'DRAFT' && request.yourNumber ? request.yourNumber.words[words.locale ?? 'en'] : words.orderName
   const may = {
     send: !rights.preview && request.status === 'DRAFT' && (request.may?.send ?? rights.mayOrder),
     takeBack: !rights.preview && request.status === 'SENT' && (request.may?.takeBack ?? false),
@@ -55,7 +62,7 @@ export function requestFrameOf(record: DraftRecord, words: { orderName: string }
   return {
     id: request.id,
     version: request.version,
-    title: subject ? `${words.orderName} · ${subject}` : words.orderName,
+    title: subject ? `${name} · ${subject}` : name,
     subject,
     customerRef: request.customerRef,
     life: life.life,

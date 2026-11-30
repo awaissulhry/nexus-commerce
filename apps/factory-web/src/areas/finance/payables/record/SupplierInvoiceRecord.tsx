@@ -118,7 +118,8 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
   }, [load])
 
   const reread = useCoalesced(() => void load(), 700)
-  const live = useLive(
+  // owr-b-6a (D12, W12): the page reads again on its changes; its live word left the band (no model field for it any more).
+  useLive(
     (change) => {
       if (!recordTouched(change, invoiceId)) return
       const open = dialogRef.current
@@ -217,7 +218,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
     }
   }
 
-  const model: SupplierInvoiceModel = { prefix, can, today: romeToday(), tab, invoice, candidates, savingLine, lineProblem, live, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem }
+  const model: SupplierInvoiceModel = { prefix, can, today: romeToday(), tab, invoice, candidates, savingLine, lineProblem, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem }
   const value = invoice.status === 'ready' ? invoice.value : null
   // B-TH-268: the docked thread (Head with Activity's doors, files line, Files view, feed, box) — "Reply to" reaches this invoice's own
   // supplier only (the API's thread party), its files are this invoice's; only with threads.read. The print view keeps the panels'

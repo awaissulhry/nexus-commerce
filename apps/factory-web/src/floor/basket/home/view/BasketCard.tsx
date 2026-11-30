@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react'
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
 import type { BasketRow } from '../../api'
-import { deptOf } from '../../model'
+import { basketNameOf, deptOf } from '../../model'
 import { BASKET_NS, BasketPic, RowFlags, StateFlag, ToneFlag } from '../../parts'
 import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../row-words'
 import { HoldFlag, RestrictedFlag } from '../../hold-flags'
@@ -18,6 +18,7 @@ import './home.css'
  * "New design" also from the row's own flag; the person who holds it now (letters + first name, or "Mine") at the end of the chips.
  * owb-fl-lm10 (look row 1): "New design" in the yellow group tone (P `.fstate.t-yellow`); the picture 80 px (home.css).
  * owr-s5-6 (F5): "On hold" in the place of the state; "Restricted" after Late.
+ * owr-s5-17 (look row W-82 (4)): the number is the basket's NAME ("B-0001J1", model basketNameOf), never its card code.
  */
 export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { readonly row: BasketRow; readonly locale: string; readonly now: number; readonly newDesign: boolean; readonly rtl?: boolean; readonly onOpen: () => void }) {
   const tb = useT(BASKET_NS)
@@ -29,7 +30,8 @@ export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { reado
         <BasketPic id={row.bundleId} code={row.code} picture={row.picture} size="board" now={now} />
       </span>
       <span className="fw-bkc-text">
-        <bdi className="fw-bkc-id">{row.code}</bdi>
+        {/* owr-s5-17 (look row W-82 (4)): the basket's name "B-0001J1" (the paper's), never the card code */}
+        <bdi className="fw-bkc-id">{basketNameOf(row.code)}</bdi>
         {sub ? <BasketSub sub={sub} className="fw-bkc-sub" /> : null}
         <span className="fw-bkc-chips">
           {row.flags.first ? <RowFlags first /> : null}

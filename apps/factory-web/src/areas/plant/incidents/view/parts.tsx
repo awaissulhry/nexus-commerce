@@ -4,7 +4,7 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { ShieldOff } from 'lucide-react'
 import { Card, EmptyState } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
-import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Skeleton, Tag } from '@nexus/ui/primitives'
 import type { FilingState, IncidentKind, IncidentSeverity, IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import { Countdown, Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
@@ -14,6 +14,8 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { PHOTO_KIT_NAMESPACE } from '../../../../lib/ds-words/photo-capture'
 import type { Countdown as CountdownValue } from '../api'
 import { deadlineTone, FILING_TONE, KIND_TONE, SEVERITY_TONE, spanWords, STATUS_TONE } from '../model'
+// owr-b-6c (plan § 3 D12): the ONE way a record band draws its chips.
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 
 /**
  * The parts every SCR-210 view shares (B-W2b-149): the catalogues (`plant-incidents`; `lists` for the list frame; `shell` for
@@ -43,15 +45,34 @@ export function KindTag({ kind }: { kind: IncidentKind }) {
   return <Tag tone={KIND_TONE[kind]}>{t(`kind.${kind}`)}</Tag>
 }
 
-export function StatusTag({ status }: { status: IncidentStatus }) {
+// owr-b-6c (plan § 3 D12; brief owr-b-6 § 1 R3): `flag` (default off: the list and the tabs unchanged) draws it for the record band —
+// the status as the band's ONE DS Pill, the severity as a chip, each the design's flag in its own tone (chipClassOf).
+export function StatusTag({ status, flag = false }: { status: IncidentStatus; flag?: boolean }) {
   const t = useWords()
+  if (flag)
+    return (
+      <Pill tone={STATUS_TONE[status]} className={chipClassOf(STATUS_TONE[status])}>
+        {t(`status.${status}`)}
+      </Pill>
+    )
   return <Tag tone={STATUS_TONE[status]}>{t(`status.${status}`)}</Tag>
 }
 
-export function SeverityTag({ severity }: { severity: IncidentSeverity | null }) {
+export function SeverityTag({ severity, flag = false }: { severity: IncidentSeverity | null; flag?: boolean }) {
   const t = useWords()
-  if (!severity) return <span className="fw-inc-muted">{t('severity.UNKNOWN')}</span>
-  return <Tag tone={SEVERITY_TONE[severity]}>{t(`severity.${severity}`)}</Tag>
+  if (!severity)
+    return flag ? (
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {t('severity.UNKNOWN')}
+      </Tag>
+    ) : (
+      <span className="fw-inc-muted">{t('severity.UNKNOWN')}</span>
+    )
+  return (
+    <Tag tone={SEVERITY_TONE[severity]} {...(flag ? { className: chipClassOf(SEVERITY_TONE[severity]) } : {})}>
+      {t(`severity.${severity}`)}
+    </Tag>
+  )
 }
 
 export function FilingStateTag({ state }: { state: FilingState }) {
@@ -168,11 +189,10 @@ export const LIST_KEYS = (t: Translate): ListKey[] => [
   { keys: ['Esc'], does: t('keys.close') },
 ]
 
-/** The record's own keys. */
-export const RECORD_KEYS = (t: Translate): ListKey[] => [
-  { keys: ['f'], does: t('keys.filing') },
-  { keys: ['?'], does: t('keys.all') },
-  { keys: ['Esc'], does: t('keys.close') },
+/** owr-b-6c (R10): the record's own keys, listed first in the shared frame's Keyboard window (`band.keys`; Esc is the frame's own line). */
+export const RECORD_KEYS = (t: Translate): { keys: string[]; label: string }[] => [
+  { keys: ['f'], label: t('keys.filing') },
+  { keys: ['?'], label: t('keys.all') },
 ]
 
 /** `?` and the footer's "All shortcuts": every key of the page. */

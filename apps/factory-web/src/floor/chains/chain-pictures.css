@@ -105,3 +105,29 @@
   min-height: 24px;
   font-size: var(--nds-font-size-base);
 }
+/* owr-s5-17 (look row W-8 (2); P v2.css `.lotrows{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}`, `.lotrow{grid-template-
+   columns:auto minmax(0,1fr) auto}`, `.lotacts{display:grid;gap:8px}`, `.lotacts .fbtn2{min-height:60px;min-width:92px}`; under 720 px
+   the prototype puts the two side by side under the lot, as below 720 here): on a tablet or a PC a lot's +n over −n at its right, the
+   lots in columns of at least 340 px (auto-fill: three a row at 1440, two lots never stretch over the whole width) */
+@container nds-floor-frame (min-width: 720px) {
+  .fw-fc-lots {
+    grid-template-columns: repeat(auto-fill, minmax(min(21.25rem, 100%), 1fr));
+  }
+  .fw-fc-lot {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .fw-fc-lot[data-picture] {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .fw-fc-acts,
+  .fw-fc-lot[data-picture] > .fw-fc-acts {
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nds-space-8);
+  }
+  .fw-fc-acts > .nds-floor-btn {
+    min-width: 5.75rem;
+  }
+}

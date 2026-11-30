@@ -78,7 +78,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   const offline = useOffline()
   const can = (permission: string) => frame.me.permissions.includes(permission)
   const preview = frame.me.preview
-  const shown = useMemo(() => (record ? requestFrameOf(record, { orderName: t('request.name') }, { mayOrder: can('portal.orderRequests.manage'), mayDraft: can('portal.orderDrafts.edit'), preview }) : null), [record, t, preview, frame.me.permissions])
+  const locale = useLocale() // owb-f1d; owr-s2-22: also the language of the sent order's own number in the title
+  const shown = useMemo(() => (record ? requestFrameOf(record, { orderName: t('request.name'), locale }, { mayOrder: can('portal.orderRequests.manage'), mayDraft: can('portal.orderDrafts.edit'), preview }) : null), [record, t, locale, preview, frame.me.permissions])
   const tab = requestTabOf(search?.get('tab'), shown?.seesPrices ?? false)
   const href = `${frame.prefix}/orders/requests/${encodeURIComponent(id)}`
   const [notice, setNotice] = useState<RequestOrderViewModel['notice']>(null)
@@ -160,7 +161,6 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   const noSendWords = noSend ? (orderers && orderers.length > 0 ? t('send.noSend', { names: orderers.join(', ') }) : t('send.noSendNone')) : null
   // ---- end owr-s2-6
   // owb-f1d (lead F1 item 2): a Draft's lines change in place — A's ONE table through the draft's port; the New order window stays a door.
-  const locale = useLocale()
   const draftPort = useMemo(() => portalDraftPort(api), [api])
   const mayDraft = can('portal.orderDrafts.edit')
   const windowHref = `${frame.prefix}/orders/new?draft=${encodeURIComponent(id)}`

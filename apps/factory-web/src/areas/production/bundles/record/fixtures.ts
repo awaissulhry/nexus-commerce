@@ -70,7 +70,7 @@ const HIDDEN = SCANS.map((entry) => ({ ...entry, workerHidden: true }))
 
 const REPRINT: ReprintRun = { rows: [{ id: RECORD.bundle.id, code: RECORD.bundle.code }], printers: { value: { printers: [], defaultPrinterId: null }, problem: null }, running: false, done: false, results: {} }
 
-const base = (tab: BundleTab, over: Partial<BundleRecordModel> = {}): BundleRecordModel => ({ prefix: PREFIX, can: bundlesCanAs('manager'), tab, bundle: { status: 'ready', value: RECORD }, scans: { value: SCANS, problem: null }, live: 'live', notice: null, voiding: null, reprint: null, ...over })
+const base = (tab: BundleTab, over: Partial<BundleRecordModel> = {}): BundleRecordModel => ({ prefix: PREFIX, can: bundlesCanAs('manager'), tab, bundle: { status: 'ready', value: RECORD }, scans: { value: SCANS, problem: null }, notice: null, voiding: null, reprint: null, ...over })
 const quiet: BundleRecord = { ...RECORD, bundle: { ...RECORD.bundle, scans: 0, replacedCodes: [] }, stuck: { stuck: false, workingHours: 0, limitHours: 4 }, place: 'CUTTING', operation: null, next: CUT, lastScan: null, progress: RECORD.progress.map((entry, index) => ({ ...entry, state: index === 0 ? ('HERE' as const) : ('NOT_REACHED' as const), good: null, scrap: null, rework: null })), quality: { holds: [], reworks: [] }, genealogy: { hides: RECORD.genealogy.hides, shades: [], parent: null, children: [], serials: [] }, ticket: { code: RECORD.bundle.code, replacedCodes: [], reprints: [], jobs: [], coupons: [] } }
 const voided: BundleRecord = { ...quiet, bundle: { ...quiet.bundle, status: 'VOID', voidedAt: at(29, 9, 0), voidReason: 'Taglia sbagliata' }, place: 'VOID', next: null }
 

@@ -57,8 +57,6 @@ function record(role: PeopleRole, value = recordOf(PEOPLE.paolo), tab: EmployeeT
       tab,
       loaded: { status: 'ready', value },
       sight: SIGHT_OFF,
-      asOf: '2026-11-02T09:42:00.000Z',
-      live: 'live',
       edit: null,
       lines: LINES,
       agencies: null,

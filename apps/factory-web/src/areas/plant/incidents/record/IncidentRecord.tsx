@@ -60,7 +60,6 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
   const tab: RecordTab = (RECORD_TABS as readonly string[]).includes(tabParam ?? '') ? (tabParam as RecordTab) : 'report'
 
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [people, setPeople] = useState<Protected<readonly IncidentPerson[]>>({ state: 'closed' })
   const [filings, setFilings] = useState<Protected<FilingsOpen>>({ state: 'closed' })
   const [edit, setEdit] = useState<IncidentRecordModel['edit']>(null)
@@ -78,7 +77,6 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
       (value) => {
         if (mine !== turn.current) return
         setLoaded({ status: 'ready', value })
-        setAsOf(new Date().toISOString())
       },
       (error: unknown) => {
         if (mine !== turn.current) return
@@ -111,7 +109,8 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
   }, [api, incident, read])
 
   const reread = useCoalesced(() => void read(), 600)
-  const live = useLive(
+  // owr-b-6c (W12): the band says no Live any more; the stream still reads the incident again on its changes and on a reconnect.
+  useLive(
     (change) => {
       const { moves, incidentId: id } = incidentOfChange(change)
       if (moves && id === incidentId) reread()
@@ -359,8 +358,6 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
         can,
         tab,
         loaded,
-        live,
-        asOf,
         people,
         filings,
         edit,

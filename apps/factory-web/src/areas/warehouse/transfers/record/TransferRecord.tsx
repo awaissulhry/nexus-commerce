@@ -59,7 +59,6 @@ function Container({ transferId }: { transferId: string }) {
   const today = todayOf(opened)
 
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [lines, setLines] = useState<readonly Phrase[]>([])
   const [busy, setBusy] = useState(false)
@@ -75,7 +74,6 @@ function Container({ transferId }: { transferId: string }) {
 
   const show = useCallback((value: TransferView) => {
     setLoaded({ status: 'ready', transfer: value })
-    setAsOf(new Date().toISOString())
     setStale(null)
   }, [])
 
@@ -323,7 +321,7 @@ function Container({ transferId }: { transferId: string }) {
 
   return (
     <TransferRecordView
-      model={{ prefix, can, tab, today, loaded, asOf, live, notice, lines, busy, stale, cells, dialog, toPlaces }}
+      model={{ prefix, can, tab, today, loaded, live, notice, lines, busy, stale, cells, dialog, toPlaces }}
       actions={{
         onRetry: () => void load(),
         onReload: () => void load(),

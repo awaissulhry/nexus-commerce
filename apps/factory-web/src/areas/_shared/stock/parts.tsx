@@ -9,6 +9,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import type { CrViStatus, HideState, MoveReason, QualityStatus, Uom } from './api'
 import { convertArea, CR_VI_TONE, decimalValue, HIDE_TONE, isArea, otherAreaUnit, QUALITY_TONE, quantity, REASON_TONE, STOCK_NAMESPACES } from './model'
 import './stock.css'
+import { chipClassOf } from '../record-frame/band-chip' // owr-b-6a: the record band's chips (owr-b-16)
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
 
@@ -29,16 +30,33 @@ export function useUnitWord(): (uom: Uom) => string {
   return (uom) => t(`uom.${uom}`)
 }
 
-export function QualityPill({ status }: { status: QualityStatus }) {
+// owr-b-6a (plan § 3 D12): in a record band — `flag`: the band's ONE status as the design's flag (the shared chipClassOf, owr-b-16);
+// `chip` (band rule R3): a chip beside another status pill — a DS Tag of the same tone and words, in the flag look. Off by default.
+export function QualityPill({ status, flag = false, chip = false }: { status: QualityStatus; flag?: boolean; chip?: boolean }) {
   const t = useT('stock')
-  return <Pill tone={QUALITY_TONE[status]}>{t(`quality.${status}`)}</Pill>
+  const tone = QUALITY_TONE[status]
+  return chip ? (
+    <Tag tone={tone} className={chipClassOf(tone)}>
+      {t(`quality.${status}`)}
+    </Tag>
+  ) : (
+    <Pill tone={tone} className={flag ? chipClassOf(tone) : undefined}>
+      {t(`quality.${status}`)}
+    </Pill>
+  )
 }
 
-/** Cr VI in words, with the value against the limit when tested ("Cr VI pass · 1,2 < 3 mg/kg"). */
-export function CrViPill({ status, value, limit }: { status: CrViStatus; value?: string | null; limit?: string | null }) {
+/** Cr VI in words, with the value against the limit when tested ("Cr VI pass · 1,2 < 3 mg/kg"). owr-b-6a: `chip`, the band's chip (R3, the flag look). */
+export function CrViPill({ status, value, limit, chip = false }: { status: CrViStatus; value?: string | null; limit?: string | null; chip?: boolean }) {
   const t = useT('stock')
   const locale = useLocale()
   const shown = value && limit ? t(status === 'FAIL' ? 'crVi.valueFail' : 'crVi.value', { value: quantity(value, locale, 3), limit: quantity(limit, locale, 3) }) : null
+  if (chip)
+    return (
+      <Tag tone={CR_VI_TONE[status]} className={chipClassOf(CR_VI_TONE[status])}>
+        {shown ? `${t(`crVi.${status}`)} · ${shown}` : t(`crVi.${status}`)}
+      </Tag>
+    )
   return (
     <span className="fw-st-inline">
       <Pill tone={CR_VI_TONE[status]}>{t(`crVi.${status}`)}</Pill>
@@ -47,9 +65,14 @@ export function CrViPill({ status, value, limit }: { status: CrViStatus; value?:
   )
 }
 
-export function HideStatePill({ state }: { state: HideState }) {
+// owr-b-6a (plan § 3 D12): `flag` — the hide band's ONE status as the design's flag (the shared chipClassOf, owr-b-16). Off by default.
+export function HideStatePill({ state, flag = false }: { state: HideState; flag?: boolean }) {
   const t = useT('stock')
-  return <Pill tone={HIDE_TONE[state]}>{t(`hideState.${state}`)}</Pill>
+  return (
+    <Pill tone={HIDE_TONE[state]} className={flag ? chipClassOf(HIDE_TONE[state]) : undefined}>
+      {t(`hideState.${state}`)}
+    </Pill>
+  )
 }
 
 export function ReasonTag({ reason }: { reason: MoveReason }) {

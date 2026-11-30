@@ -56,13 +56,11 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
   useEffect(() => setOrigin(window.location.origin), [])
 
   const [loaded, setLoaded] = useState<Loaded<EmployeeRecordValue>>({ status: 'loading' })
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [sight, setSight] = useState<SightState>({ status: 'loading' })
   const load = useCallback(async () => {
     try {
       const value = await getEmployee(api, employeeId)
       setLoaded({ status: 'ready', value })
-      setAsOf(new Date().toISOString())
       return value
     } catch (error) {
       setLoaded(isApiError(error) && error.kind === 'not_found' ? { status: 'notFound' } : isApiError(error) && error.kind === 'forbidden' ? { status: 'forbidden' } : { status: 'error', problem: readProblem(error) })
@@ -96,7 +94,8 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
 
   const value = loaded.status === 'ready' ? loaded.value : null
   const siteId = value?.employee.site.id ?? null
-  const live = useLiveBus(
+  // owr-b-6c (W12): the band says no Live any more; the stream still reads the record again on its changes and on a reconnect.
+  useLiveBus(
     {
       onChange: (change) => {
         const fields = change.fields as Record<string, unknown>
@@ -286,8 +285,6 @@ export function EmployeeRecord({ employeeId }: { employeeId: string }) {
     loaded,
     sight,
     attendance: siteId ? <EmployeeAttendance employeeId={employeeId} siteId={siteId} /> : null,
-    asOf,
-    live,
     edit,
     lines: knownLines,
     agencies,

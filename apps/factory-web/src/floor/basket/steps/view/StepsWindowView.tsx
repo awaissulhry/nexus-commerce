@@ -12,6 +12,8 @@ import { useT } from '../../../../lib/i18n/provider'
 import { BASKET_NS, StepDot } from '../../parts'
 import { RouteEditorFoot, RouteEditorView, type RouteEditorAction, type RouteEditorModel } from '../../route/view/RouteEditorView'
 import { BACK_WHY, READY_KEY, type BackWhy, type Choice, type ManyRow, type StepRow } from '../model'
+// owr-s5-17 (look row W-82 (4)): a basket's shown name is "B-0001J1" (the paper's), never its card code.
+import { basketNameOf } from '../../model'
 import '../../basket.css'
 
 /**
@@ -169,7 +171,7 @@ function StepsHeadRow({ head }: { readonly head: StepsHead }) {
       <RecordPicture source="basket" recordId={head.id} number={head.code} picture={head.picture} held={head.held} size="lineLarge" />
       <span className="fw-bk-fs-t">
         <span className="fw-bk-fs-l">
-          <bdi>{head.label ?? head.code}</bdi>
+          <bdi>{head.label ?? basketNameOf(head.code)}</bdi>
         </span>
         <span className="fw-bk-fs-parts">
           {head.customerCode ? (
@@ -178,7 +180,7 @@ function StepsHeadRow({ head }: { readonly head: StepsHead }) {
               <span aria-hidden="true">·</span>
             </>
           ) : null}
-          {head.count !== undefined ? <span>{tb('undo.baskets', { count: head.count })}</span> : <bdi className="fw-bk-code-sm">{head.code}</bdi>}
+          {head.count !== undefined ? <span>{tb('undo.baskets', { count: head.count })}</span> : <bdi className="fw-bk-code-sm">{basketNameOf(head.code)}</bdi>}
         </span>
       </span>
     </div>
@@ -271,7 +273,7 @@ function ManyRows({ many, busy, onAction }: { readonly many: NonNullable<StepsWi
         <div className="fw-bk-card fw-bk-who" role="group" aria-label={tb('steps.choose')}>
           {many.baskets.map((basket) => (
             <button key={basket.bundleId} type="button" className="fw-bk-wrow" aria-pressed={basket.chosen} onClick={() => onAction({ type: 'tick', bundleId: basket.bundleId })}>
-              <bdi className="fw-bk-code">{basket.code}</bdi>
+              <bdi className="fw-bk-code">{basketNameOf(basket.code)}</bdi>
               <span className={`fw-bk-chip ${rowTone(basket.here, basket.here === null)}`} data-tone="dept">
                 {basket.here ? (
                   <>
