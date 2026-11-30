@@ -369,7 +369,16 @@
     "subject": "Un oggetto — basta una parola",
     "date": "La data in cui lo volete",
     "intro": "Niente qui vi blocca. Potete inviare ora e completare il resto più tardi.",
-    "introSubject": "Niente qui vi blocca, tranne l’oggetto. Potete inviare ora e completare il resto più tardi."
+    "introSubject": "Niente qui vi blocca, tranne l’oggetto. Potete inviare ora e completare il resto più tardi.",
+    "field": {
+      "model": "Il modello della riga {seq}",
+      "material": "Il materiale della riga {seq}",
+      "sizes": "Le taglie della riga {seq}",
+      "pieces": "I pezzi della riga {seq}",
+      "choice": "{topic} della riga {seq}",
+      "mockup": "Un mockup per il nuovo design"
+    },
+    "more": "e altri {n}"
   },
   "tbl": {
     "count_other": "{n} prodotti",

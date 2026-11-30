@@ -89,7 +89,7 @@ import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/
 // the order, the after-Send state. The window is the shared part's (lib/order-draft/view/DraftWindow); the commands stay here.
 import { recordSchema } from './api'
 import { DraftWindow, type DraftWindowModel } from '../../../lib/order-draft/view/DraftWindow'
-import { draftSavedWords, shipToOptions, stillOpenEntries } from '../../../lib/order-draft/model'
+import { draftSavedWords, shipToOptions, stillOpenFieldsOf } from '../../../lib/order-draft/model'
 import { lineRowsOfDraft, modelFields, nextLineFields, ownColumnsOfRecord, piecesOfRows, type LinePrices, type ModelStyle, type NewDesignKind } from '../../../lib/order-lines/model'
 import { ownColumnsPort } from '../../../lib/order-lines/api'
 import type { OwnColumn, OwnValue } from '../../../lib/order-lines/schema'
@@ -1142,8 +1142,9 @@ function NewOrderContainer() {
       }, null)
     : null
   const od = request ? productRowsOf(request, locale) : []
-  const entries = request ? stillOpenEntries(request.stillOpen, od, dw.t) : []
   const ownFiles = request ? draftFilesOf(request) : null
+  // owr-s2-12 (walk 107): the window's Still open — one row per FIELD; a new design with no mockup yet says so.
+  const windowEntries = request ? stillOpenFieldsOf(request.stillOpen, od, dw.t, { mockup: lineRows.some((row) => row.model.kind === 'NEW') && (ownFiles?.logos.length ?? 0) === 0 }) : []
   const refusals = { ...Object.fromEntries(Object.entries(ownPriceProblems).map(([lineId, key]) => [lineId, t(key)])), ...lineRefusals }
   const usedIds = ownColumnsOfRecord(request?.ownColumns).map((column) => column.id)
   const windowPhase: DraftWindowModel['phase'] =
@@ -1363,7 +1364,7 @@ function NewOrderContainer() {
       dropKey: 'mail.drop',
       accept: ACCEPT.REFERENCE,
     },
-    side: { lines: lineRows.length, pieces: words.pieces(piecesOfRows(lineRows)), pieceCount: piecesOfRows(lineRows), sum: sum !== null && request ? words.price(sum.toFixed(2), request.currency) : null, stillOpen: entries, openCount: request?.stillOpen?.openCount ?? entries.length },
+    side: { lines: lineRows.length, pieces: words.pieces(piecesOfRows(lineRows)), pieceCount: piecesOfRows(lineRows), sum: sum !== null && request ? words.price(sum.toFixed(2), request.currency) : null, stillOpen: windowEntries, openCount: windowEntries.length },
     sendHeld: request ? sendWords : dw.t('window.sendFirst'),
     busy,
     deleteHeld: request ? discardWords : dw.t('window.sendFirst'),
@@ -1448,11 +1449,13 @@ function NewOrderContainer() {
             const id = recordRef.current?.request.id
             if (id) void write(`logo:${file.id}:${on}`, (version, key) => port.markFile(id, file.id, { version, part: on ? 'LOGO' : 'REFERENCE' }, key))
           },
-          onStillOpen: ({ id, rowId }) => {
-            // owb-po-lm2d: "A subject — one word is enough" takes you to the Subject itself.
+          onStillOpen: ({ id, rowId, field }) => {
+            // owb-po-lm2d: "A subject — one word is enough" takes you to the Subject itself. owr-s2-12 (walk 107): a row's FIELD gets the
+            // cursor (the cell's control), after the press is done (a frame later: nothing takes the focus back).
             const element = document.getElementById(id === 'subject' ? 'od-subject' : rowId ? `line-${rowId}` : 'od-date')
+            const target = element instanceof HTMLInputElement ? element : (field ? element?.querySelector<HTMLElement>(`[data-field="${field}"] :is(input, select, button)`) : null) ?? element?.querySelector<HTMLElement>('input, select, button')
             element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-            ;(element instanceof HTMLInputElement ? element : element?.querySelector<HTMLElement>('input, select, button'))?.focus({ preventScroll: true })
+            window.requestAnimationFrame(() => target?.focus({ preventScroll: true }))
           },
           onBanner: (run) => {
             if (run === 'reload') return void read()

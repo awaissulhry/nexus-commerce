@@ -645,6 +645,50 @@ export interface StillOpenEntry {
   readonly what: string | null
   /** The row it moves the focus to (null: the date card). */
   readonly rowId: string | null
+  /** owr-s2-12 (walk 107): the field of that row the cursor goes to (the New order window's one-row-per-field list); absent: the row. */
+  readonly field?: StillOpenField | null
+  /** owr-s2-12: false = a row with nowhere to go ("A mockup for the new design"); absent: it takes you there. */
+  readonly go?: boolean
+}
+
+/** owr-s2-12 (walk 107): the fields of a line a Still open row takes the cursor to (the lines table marks each cell `data-field`). */
+export type StillOpenField = 'model' | 'material' | 'sizes' | 'pieces'
+const FIELD_OF_KIND: Readonly<Partial<Record<StillOpenKind, StillOpenField>>> = { PRODUCT: 'model', COLOUR: 'material', SIZING: 'sizes', PIECES: 'pieces' }
+/** The order of a line's rows (the table's own order: material, the options, sizes, pieces). */
+const FIELD_RANK: Readonly<Record<string, number>> = { COLOUR: 0, CHOICE: 1, SIZING: 2, PIECES: 3 }
+const MATERIAL_TOPIC_WORDS = /^(material|materiale|materials|materiali|leather|pelle)$/i
+
+/**
+ * owr-s2-12 (walk 107; prototype portal.js `cmpOpenHTML` — moved on purpose: one row per LINE with "Sizing · Colour · Pieces" under it):
+ * the New order window's Still open, ONE row per FIELD — "The model of line 1" (and nothing more of that line until it has one), "The
+ * material of line 1", "The sizes of line 1", "The pieces of line 1", "<option> of line 1"; "A mockup for the new design" (a line with
+ * a new design and no mockup yet: nowhere to go); "The date you want it". Each row names the field its press puts the cursor in.
+ */
+export function stillOpenFieldsOf(stillOpen: StillOpen | undefined, rows: readonly Pick<ProductRow, 'id' | 'seq'>[], t: Translate, extra: { readonly mockup?: boolean } = {}): StillOpenEntry[] {
+  const out: StillOpenEntry[] = []
+  const open = (stillOpen?.items ?? []).filter((item) => item.state !== 'DECIDED' && (STILL_OPEN_KINDS as readonly string[]).includes(item.kind))
+  for (const row of rows) {
+    const mine = open.filter((item) => item.lineId === row.id)
+    if (mine.length === 0) continue
+    if (mine.some((item) => item.kind === 'PRODUCT')) {
+      out.push({ id: `model-${row.id}`, label: t('still.field.model', { seq: row.seq }), what: null, rowId: row.id, field: 'model' })
+      continue
+    }
+    const seen = new Set<string>()
+    for (const item of [...mine].sort((a, b) => (FIELD_RANK[a.kind] ?? 9) - (FIELD_RANK[b.kind] ?? 9))) {
+      const material = item.kind === 'COLOUR' || (item.kind === 'CHOICE' && MATERIAL_TOPIC_WORDS.test((item.topic ?? '').trim()))
+      const key = material ? 'material' : item.kind === 'CHOICE' ? `choice:${item.topic ?? ''}` : item.kind
+      if (seen.has(key)) continue
+      seen.add(key)
+      const field: StillOpenField | null = material ? 'material' : (FIELD_OF_KIND[item.kind as StillOpenKind] ?? null)
+      const label = material ? t('still.field.material', { seq: row.seq }) : item.kind === 'CHOICE' ? t('still.field.choice', { topic: item.topic ?? '', seq: row.seq }) : t(`still.field.${field ?? 'model'}`, { seq: row.seq })
+      out.push({ id: `${key}-${row.id}`, label, what: null, rowId: row.id, field })
+    }
+  }
+  if (extra.mockup) out.push({ id: 'mockup', label: t('still.field.mockup'), what: null, rowId: null, go: false })
+  if (open.some((item) => item.kind === 'DATE')) out.push({ id: 'date', label: t('still.date'), what: null, rowId: null })
+  if (open.some((item) => item.kind === 'SHIP_TO')) out.push({ id: 'shipTo', label: t('row.shipTo'), what: null, rowId: null })
+  return out
 }
 
 const STILL_OPEN_COLUMN: Readonly<Partial<Record<StillOpenKind, string>>> = { PRODUCT: 'col.product', SIZING: 'col.sizing', COLOUR: 'col.colour', PIECES: 'col.pieces' }

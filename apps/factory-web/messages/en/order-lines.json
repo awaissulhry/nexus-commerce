@@ -96,7 +96,7 @@
     },
     "newTitle": "A new column",
     "name": "Its name",
-    "namePh": "For example: Team",
+    "namePh": "Its name, for example: Team",
     "kindAria": "The kind of the column",
     "kind": {
       "TEXT": "Text",

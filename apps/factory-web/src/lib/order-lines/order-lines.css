@@ -49,6 +49,12 @@
 /* the window "Columns of your own" */
 .fw-ol-ownlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-4); }
 .fw-ol-ownrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+/* owr-s2-12 (walk 107; prototype lcolModal): each own column a bordered row; switches, the often used ones and the kinds are round chips
+   (the chosen one tinted) */
+.fw-ol-ownlist .fw-ol-ownrow { padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); }
+.fw-ol-ownkind { display: inline-flex; align-items: center; gap: var(--nds-space-4); font-size: var(--nds-font-size-sm); color: var(--nds-text); }
+.nds-btn.fw-ol-chipbtn { border-radius: var(--nds-radius-full); }
+.nds-btn.fw-ol-chipbtn.is-on { border-color: var(--nds-primary); background: var(--nds-primary-soft); color: var(--nds-primary); }
 .fw-ol-ownrow .fw-ol-grow { min-width: 6rem; }
 .fw-ol-ownnew { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .fw-ol-kinds { display: flex; flex-wrap: wrap; gap: var(--nds-space-4); }

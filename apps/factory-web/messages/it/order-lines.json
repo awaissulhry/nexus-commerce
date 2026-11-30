@@ -96,7 +96,7 @@
     },
     "newTitle": "Una nuova colonna",
     "name": "Il suo nome",
-    "namePh": "Per esempio: Squadra",
+    "namePh": "Il suo nome, per esempio: Squadra",
     "kindAria": "Il tipo della colonna",
     "kind": {
       "TEXT": "Testo",

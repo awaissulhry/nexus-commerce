@@ -17,6 +17,9 @@ import { useDraftWords } from '../words'
  * word is enough" first while the order has neither a subject nor a message; "The date you want it"). The list is ONE column in the
  * side card, so nothing runs off it.
  */
+/** owr-s2-12 (walk 107): the window lists six rows, then "and n more". */
+export const STILL_SHOWN = 6
+
 export function StillOpen({ entries, openCount, noProducts, onGo, look = 'page', subjectNeeded = false }: { entries: readonly StillOpenEntry[]; openCount: number; noProducts: boolean; onGo?: (entry: StillOpenEntry) => void; look?: 'page' | 'window'; subjectNeeded?: boolean }) {
   const { t } = useDraftWords()
   if (look === 'window') {
@@ -35,19 +38,30 @@ export function StillOpen({ entries, openCount, noProducts, onGo, look = 'page',
             <>
               <p className="fw-od-quiet">{t(subjectNeeded ? 'still.introSubject' : 'still.intro')}</p>
               <ul className="fw-od-still">
-                {rows.map((entry) => (
+                {/* owr-s2-12 (walk 107; prototype cmpOpenHTML): six rows at most, then "and n more"; a row with nowhere to go is words only. */}
+                {rows.slice(0, STILL_SHOWN).map((entry) => (
                   <li key={entry.id}>
-                    <button type="button" className="fw-od-stillitem" onClick={() => onGo?.(entry)}>
-                      <span className={entry.id === 'subject' ? 'fw-od-stilldot is-need' : 'fw-od-stilldot'} aria-hidden />
-                      <span className="fw-od-stillname">
-                        <span>{entry.label}</span>
-                        {entry.what ? <span className="fw-od-quiet">{entry.what}</span> : null}
+                    {entry.go === false ? (
+                      <span className="fw-od-stillitem is-still">
+                        <span className="fw-od-stilldot" aria-hidden />
+                        <span className="fw-od-stillname">
+                          <span>{entry.label}</span>
+                        </span>
                       </span>
-                      <ChevronRight size={14} aria-hidden className="fw-od-stillgo" />
-                    </button>
+                    ) : (
+                      <button type="button" className="fw-od-stillitem" onClick={() => onGo?.(entry)}>
+                        <span className={entry.id === 'subject' ? 'fw-od-stilldot is-need' : 'fw-od-stilldot'} aria-hidden />
+                        <span className="fw-od-stillname">
+                          <span>{entry.label}</span>
+                          {entry.what ? <span className="fw-od-quiet">{entry.what}</span> : null}
+                        </span>
+                        <ChevronRight size={14} aria-hidden className="fw-od-stillgo" />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
+              {rows.length > STILL_SHOWN ? <p className="fw-od-quiet">{t('still.more', { n: rows.length - STILL_SHOWN })}</p> : null}
             </>
           ) : (
             <p className="fw-od-quiet">{t('still.none')}</p>

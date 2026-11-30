@@ -369,7 +369,16 @@
     "subject": "A subject — one word is enough",
     "date": "The date you want it",
     "intro": "Nothing here stops you. You can send now and fill the rest later.",
-    "introSubject": "Nothing here stops you, but a subject. You can send now and fill the rest later."
+    "introSubject": "Nothing here stops you, but a subject. You can send now and fill the rest later.",
+    "field": {
+      "model": "The model of line {seq}",
+      "material": "The material of line {seq}",
+      "sizes": "The sizes of line {seq}",
+      "pieces": "The pieces of line {seq}",
+      "choice": "{topic} of line {seq}",
+      "mockup": "A mockup for the new design"
+    },
+    "more": "and {n} more"
   },
   "tbl": {
     "count_other": "{n} products",

@@ -277,7 +277,7 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
       )}
       {FIXED_COLUMNS[model.layout ?? 'draft'].map((id) =>
         id === 'model' ? (
-          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>
+          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)} data-field="model">
             {label(t(model.layout === 'record' ? 'col.line' : 'col.model'))}
             <ModelCell ctx={ctx} row={row} seq={seq} />
             {refusal ? (
@@ -287,12 +287,12 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
             ) : null}
           </div>
         ) : id === 'material' ? (
-          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>
+          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)} data-field="material">
             {label(t('col.material'))}
             {row ? <MaterialCell ctx={ctx} row={row} seq={seq} /> : <span className="fw-ol-quiet">—</span>}
           </div>
         ) : id === 'sizes' ? (
-          <div key={id} role={card ? undefined : 'gridcell'} className={draft && row ? 'fw-ol-cell is-field' : 'fw-ol-cell'} data-cell={cell(col++)}>
+          <div key={id} role={card ? undefined : 'gridcell'} className={draft && row ? 'fw-ol-cell is-field' : 'fw-ol-cell'} data-cell={cell(col++)} data-field="sizes">
             {label(t('col.sizes'))}
             {row ? (
               // owb-po-lm2e (prototype `composeWin`: a field in every row): in a draft the Sizes door looks like a field ("Can come later"
@@ -305,7 +305,7 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
             )}
           </div>
         ) : (
-          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
+          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)} data-field="pieces">
             {label(t('col.pieces'))}
             {row ? <PiecesCell ctx={ctx} row={row} seq={seq} /> : <span className="fw-ol-quiet">—</span>}
           </div>
