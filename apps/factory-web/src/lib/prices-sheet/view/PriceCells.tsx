@@ -10,10 +10,11 @@ import { ORDER_LIFE, type OrderLife } from '@nexus/factory-domain/sales/order-li
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { StateChip } from '../../order-cells/view/StateChip'
+import { lifeOfStatus, type OrderStatusCode } from '../../order-cells/model'
 import { DeptChip } from '../../department/view/DeptChip'
 import type { Department } from '../../department/model'
 import { absAmount, euroWords } from '../decimal-sum'
-import { equalOf, factoryTagOf, lineDepartmentOf, mainActOf, mayBack, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
+import { equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayBack, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, pieceNoOf, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
 
 /**
@@ -58,9 +59,16 @@ export function PricePicture({ url, size, label }: { url: string | null; size: n
   )
 }
 
-/** The order's life, as the orders sheet draws it (the nine words); a word the web does not know stays as text. */
+/**
+ * The order's life, as the orders sheet draws it (the nine words). owr-s4-10 (P1 bug: a raw "PARTLY_SHIPPED"): any other status code goes
+ * through the domain's life words (PARTLY_SHIPPED → Shipped, READY → Ready to ship…); the read sends no shipped pieces, so a partly
+ * shipped order shows its life word without the "n of m" note. A code the domain does not know stays as text.
+ */
 export function LifeChip({ life }: { life: string }) {
-  return (ORDER_LIFE as readonly string[]).includes(life) ? <StateChip life={life as OrderLife} /> : <span className="fw-prs-muted">{life}</span>
+  if ((ORDER_LIFE as readonly string[]).includes(life)) return <StateChip life={life as OrderLife} />
+  const answer = lifeOfStatus(life as OrderStatusCode) as ReturnType<typeof lifeOfStatus> | undefined
+  if (!answer) return <span className="fw-prs-muted">{life}</span>
+  return <StateChip life={answer.life} note={answer.note?.kind === 'PARTLY_SHIPPED' ? null : answer.note} />
 }
 
 /** "✓ Equal" (emerald) · "≠ € 40" (red; a button when it opens the window). */
@@ -103,26 +111,28 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
   if (row.kind === 'P') {
     const key = orderKey(order)
     const shut = ctx.shut.has(key)
+    const name = orderNameOf(order, ctx.door, t)
     return (
       <span className="fw-prs-id">
         <button type="button" className="fw-prs-chev" onClick={() => ctx.onToggle(key)} aria-expanded={!shut} aria-label={t(shut ? 'id.show' : 'id.hide')}>
           {shut ? <ChevronRight size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
         </button>
         <span className="fw-prs-badge">P</span>
-        <Thumbnail src={order.picture?.url ?? null} alt={order.number} hoverPreview={false} />
+        <Thumbnail src={order.picture?.url ?? null} alt={name} hoverPreview={false} />
         <Link href={ctx.hrefOf(order)} className="fw-prs-door fw-prs-strong" title={t('id.open')}>
-          {order.number}
+          {name}
         </Link>
       </span>
     )
   }
   const line = row.line
   if (!line) return null
+  const no = pieceNoOf(order, line)
   return (
     <span className="fw-prs-id fw-prs-id-line">
       <span className="fw-prs-badge is-line">C</span>
-      <Thumbnail src={line.picture?.url ?? null} alt={t('id.picture', { seq: line.seq })} hoverPreview={false} />
-      {muted(t('id.piece', { seq: line.seq, count: order.lines.length }))}
+      <Thumbnail src={line.picture?.url ?? null} alt={t('id.picture', { seq: no })} hoverPreview={false} />
+      {muted(t('id.piece', { seq: no, count: order.lines.length }))}
     </span>
   )
 })
@@ -216,7 +226,7 @@ function LineCell({ column, order, line, ctx }: { column: PriceColumn; order: Pr
     case 'what':
       return (
         <span className="fw-prs-ell">
-          {t('cell.piece', { product: line.product, seq: line.seq })}
+          {t('cell.piece', { product: line.product, seq: pieceNoOf(order, line) })}
           {line.material ? <span className="fw-prs-muted"> · {line.material}</span> : null}
         </span>
       )
@@ -251,6 +261,7 @@ function FactoryPrice({ order, line, ctx }: { order: PriceOrder; line: PriceLine
   const { t, locale, door } = ctx
   const tag = factoryTagOf(line, door)
   const tagParams = tag?.tipParams?.price ? { price: euroWords(tag.tipParams.price, locale) } : tag?.tipParams
+  const listTip = listTipOf(line)
   return (
     <span className="fw-prs-fprice">
       {door === 'portal' && <Lock size={12} aria-hidden className="fw-prs-lockmark" />}
@@ -267,7 +278,9 @@ function FactoryPrice({ order, line, ctx }: { order: PriceOrder; line: PriceLine
       {line.factory.price === null ? (
         door === 'office' && mayTypeOurs(door, order, ctx.mayPrice) ? <span className="fw-prs-ph">{t('cell.typeOurs')}</span> : muted(t('cell.notPriced'))
       ) : (
-        <span className="fw-prs-num">{euroWords(line.factory.price, locale)}</span>
+        <span className="fw-prs-num" title={listTip ? t(listTip) : undefined}>
+          {euroWords(line.factory.price, locale)}
+        </span>
       )}
     </span>
   )

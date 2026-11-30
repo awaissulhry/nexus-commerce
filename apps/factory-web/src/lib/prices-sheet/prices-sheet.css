@@ -81,13 +81,42 @@
 .fw-prs-save.is-saving {
   color: var(--nds-text-2);
 }
+/* owr-s4-10 (P5-a): the selection's band across the card under the toolbar (prototype sheet.js sheetBulk; S2's .fw-osh-bulk) */
+.fw-prs-bulk {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: var(--nds-space-6) var(--nds-space-12);
+  border-top: 1px solid var(--nds-border-subtle);
+  background: var(--nds-primary-soft);
+}
+.fw-prs-bulk > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fw-prs-grow {
+  flex: 1 1 auto;
+}
 .fw-prs-selcount {
-  font-weight: var(--nds-font-weight-semibold);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-primary);
+  font-weight: var(--nds-font-weight-bold);
+  white-space: nowrap;
+}
+/* owr-s4-10 (P1 foot): "n rows" small and grey, "Live · last change" green (prototype .sheetfoot) */
+.fw-prs-foot {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
 }
 .fw-prs-live {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
+  color: var(--nds-success-text);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
 }
 .fw-prs-live > i {
   width: 7px;
@@ -125,6 +154,10 @@
   color: var(--nds-text-2);
   background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--nds-text) 3%, transparent) 6px 12px);
 }
+/* owr-s4-10 (P8): the office's "Their price" reads plain, as the design shows it (muted words, no stripe) */
+.fw-prs-cell-lock.fw-prs-cell-theirs {
+  background-image: none;
+}
 .fw-prs-id,
 .fw-prs-fprice,
 .fw-prs-cardline {
@@ -141,6 +174,7 @@
 .fw-prs-cardline {
   flex-wrap: wrap;
   gap: var(--nds-space-6) var(--nds-space-10);
+  font-size: var(--nds-font-size-sm);
 }
 .fw-prs-id-line {
   padding-left: var(--nds-space-22, 22px);
@@ -195,12 +229,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fw-prs-muted,
-.fw-prs-ph {
+.fw-prs-muted {
   color: var(--nds-text-2);
 }
+/* a field's hint (prototype .sheet .ph): the placeholder colour, plain weight, italic */
 .fw-prs-ph {
+  color: var(--nds-placeholder);
   font-style: italic;
+  font-weight: var(--nds-font-weight-normal);
 }
 .fw-prs-code {
   color: var(--nds-text-2);
@@ -330,6 +366,11 @@
 }
 .fw-prs-phonecard > .fw-oc-rows {
   margin: 0 var(--nds-space-12);
+}
+/* owr-s4-10 (P7, P14): the design's price cards have no coloured edge (prototype .ocard); the orders sheet's cards keep theirs */
+.fw-prs-phonecard .fw-oc-row {
+  border-left-width: 1px;
+  border-left-color: var(--nds-border-subtle);
 }
 /* the tabs scroll sideways on a phone (the DS Tabs), never the page */
 .fw-prs-phonecard .fw-prs-tabrow {
