@@ -12,7 +12,8 @@ import { overviewOf, type RequestsModel } from '../overview/model'
 import { useOrderWords, type OrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
 import { ProductionQualityCard } from './QualityCard'
-import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, type WaitRow } from './overview/LookCards'
+import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, WrittenLook, type WaitRow } from './overview/LookCards'
+import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-28 step 5 (look C-P3)
 import { BookFactValue } from './BookFact' // owr-s2-7 step 1: For your customer
 import { todayIn } from '../../../../lib/order-draft/model'
 import { WhereLook, type WhereLookModel } from './overview/LookWhere'
@@ -50,6 +51,14 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const linesHref = recordHref(model.prefix, order.id, 'lines')
   const book = model.book ?? null // owr-s2-7 step 1: the brand's own book (never read in the office's preview)
   const customerHref = (customerId: string) => `${model.prefix}/customers/${encodeURIComponent(customerId)}`
+  // owr-s2-28 step 5 (look C-P3; P/rec.js nextBox + datesRows, the design's `o.promised` set by Confirm): before the factory confirms
+  // (Sent) the order has no promise for the customer — "No promised date yet. · Set when the order is confirmed", "—" in NEXT STEP.
+  const promise = order.status === 'REQUESTED' ? null : order.promiseDate
+  // The order it remakes: Linked records' row and the written card's head (P/ui.js orderTextCard "Remake of …").
+  const remake = order.remakeOf ? { href: recordHref(model.prefix, order.remakeOf.id, 'overview'), name: order.remakeOf.yourNumber ? order.remakeOf.yourNumber.words[locale] : t('look.linked.anOrder') } : null
+  // owr-s2-28 step 5 (P/ui.js orderTextCard `if (!o.text && !(o.atts || []).length && !o.remakeOf) return ''`): the card of what the
+  // customer wrote; a remake with nothing written still draws it ("No text. Only a subject.").
+  const written: TextCard | null = model.written ?? (remake ? { subject: null, text: null, lines: [], files: [] } : null)
 
   // ── what waits, and on whom (the lead card's strips of before: now rows of Asks & changes; the re-confirm is the notice line) ──
   const strips = cards.where.strips
@@ -69,7 +78,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
     cancelled: life === 'gone' ? cards.where.headline : null,
     steps: lifeSteps({ life, stage, stageNote: statusLevel ? null : cards.where.stageNote, shipped: record.pieces.shipped, total: record.pieces.ordered, partly: partly !== null, productionNow: partly !== null && production?.inProduction === true }, words),
     next: nextStepOf(life, statusLevel, words),
-    facts: { pieces: record.pieces.ordered, promised: order.promiseDate ? day(order.promiseDate) : '—', open },
+    facts: { pieces: record.pieces.ordered, promised: promise ? day(promise) : '—', open }, // owr-s2-28 step 5: none before Confirm
     lines,
     // In production: Progress by line is its own section (share level Progress+), and at the level Status no line's place is said.
     // owb-po-lm6 (design `whereTable()`: every order with lines): PROGRESS BY LINE is here unless its own section (Progress+, being made)
@@ -145,7 +154,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
       <Flow>
         <div className="fw-plk-col">
         <AsksLook requests={cards.requests} items={model.requests.items} you={you} factory={factory} actions={actions} />
-        {order.status !== 'CANCELLED' ? <DatesLook model={{ late, promised: order.promiseDate ? day(order.promiseDate) : null, wanted: order.requestedDate ? day(order.requestedDate) : null, moved: cards.where.moves, plan, gates, none: cards.dates?.none ?? null, steps: gatesLevel ? stepsOf(order.status, words) : [] }} /> : null}
+        {order.status !== 'CANCELLED' ? <DatesLook model={{ late, promised: promise ? day(promise) : null, wanted: order.requestedDate ? day(order.requestedDate) : null, moved: cards.where.moves, plan, gates, none: cards.dates?.none ?? null, steps: gatesLevel ? stepsOf(order.status, words) : [] }} /> : null}
         </div>
         <div className="fw-plk-col">
         {/* owr-s2-7 step 2 (prototype rec.js:115): the head says "Not equal to your price" / "✓ Equal to your price" from the order's own
@@ -165,13 +174,15 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
         />
         {/* owr-s2-7 (prototype rec.js:110-113): Remake of · For your customer · Deliver directly to · Agreed prices <year> (price holders). */}
         <LinkedLook
-          remake={order.remakeOf ? { href: recordHref(model.prefix, order.remakeOf.id, 'overview'), name: order.remakeOf.yourNumber ? order.remakeOf.yourNumber.words[locale] : t('look.linked.anOrder') } : null}
+          remake={remake}
           customer={book?.customer ? { href: customerHref(book.customer.id), name: book.customer.name } : null}
           deliver={book?.deliver ?? null}
           agreed={record.seesPrices && model.agreedHref ? { href: model.agreedHref, year: todayIn().slice(0, 4) } : null}
         />
         </div>
       </Flow>
+      {/* owr-s2-28 step 5 (look C-P3; P/rec.js:120 `secFlow(…) + orderTextCard(o)`): "The order as it was written", after the two columns. */}
+      {written ? <WrittenLook card={written} remake={remake} /> : null}
       {actions?.onAsk && !order.design && (order.status === 'REQUESTED' || order.status === 'CONFIRMED') ? <GraphicsLook onAsk={actions.onAsk} held={model.offlineSince ? t('held.offline') : null} /> : null}
       {/* owr-s2-6 (P4; P/rec.js:131): the factory designer helps with the graphics (owr-s2-1 sends `design: 'HELP'`; never a name). */}
       {order.design === 'HELP' ? <DesignHelpLook {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={model.offlineSince ? t('held.offline') : null} /> : null}
