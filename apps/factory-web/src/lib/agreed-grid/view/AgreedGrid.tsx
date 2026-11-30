@@ -32,10 +32,14 @@ import type { ListKey } from '../../../list-frame/model'
 import { useLocale, useT } from '../../i18n/provider'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import { sameAmount } from '../../prices-sheet/decimal-sum'
+import { SHEET_SCROLLER } from '../../prices-sheet/model'
+import { ScrollHint } from '../../scroll-hint/ScrollHint'
 import {
   AGREED_KEYS,
+  AGREED_ROW_PX,
   NS,
   WIDTHS,
+  agreedRowHeightOf,
   askableOf,
   barChipsOf,
   cellKey,
@@ -95,6 +99,9 @@ export function AgreedGrid(props: AgreedGridProps) {
     </WithMessages>
   )
 }
+
+/** owr-s4-13 (look S4 K4): the design's row heights (46 px a product, 50 px the add row; model.ts `agreedRowHeightOf`). */
+const ROW_HEIGHT = (params: { readonly data: GridRow | undefined }): number => agreedRowHeightOf(params.data)
 
 const DEFAULT_COLUMN: ColDef<GridRow> = {
   sortable: false,
@@ -501,22 +508,27 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
             </GridFooterStrip>
           }
         >
-          <NexusGrid<GridRow>
-            domLayout="autoHeight"
-            rows="media"
-            rowData={rows}
-            columnDefs={columnDefs}
-            defaultColDef={DEFAULT_COLUMN}
-            getRowId={getRowId}
-            getRowClass={getRowClass}
-            rowSelection={ticks ? rowSelection : undefined}
-            selectionColumnDef={selectionColumnDef}
-            context={context}
-            emptyCells="blank"
-            reloading={reloading}
-            onGridReady={onGridReady}
-            onSelectionChanged={onSelectionChanged}
-          />
+          {/* owr-s4-13 (look S4 K6): the design's sideways-scroll hint (lib/scroll-hint; prototype js/sheet.js:256 `.sheetwrap`, js/app.js:323)
+              reads the grid's own viewport — no second scroll box. K4: the design's row heights, not the DS media row. */}
+          <ScrollHint scroller={SHEET_SCROLLER}>
+            <NexusGrid<GridRow>
+              domLayout="autoHeight"
+              rowHeight={AGREED_ROW_PX}
+              getRowHeight={ROW_HEIGHT}
+              rowData={rows}
+              columnDefs={columnDefs}
+              defaultColDef={DEFAULT_COLUMN}
+              getRowId={getRowId}
+              getRowClass={getRowClass}
+              rowSelection={ticks ? rowSelection : undefined}
+              selectionColumnDef={selectionColumnDef}
+              context={context}
+              emptyCells="blank"
+              reloading={reloading}
+              onGridReady={onGridReady}
+              onSelectionChanged={onSelectionChanged}
+            />
+          </ScrollHint>
         </GridCard>
       </GridDensityProvider>
     </div>

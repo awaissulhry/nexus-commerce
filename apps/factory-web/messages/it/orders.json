@@ -549,7 +549,13 @@
     "addColourGo": "Aggiungi il colore",
     "addColourNone": "Ogni colore di questo modello è già sull'ordine.",
     "addColourCopy": "Copia le taglie di",
-    "addColourEmpty": "Niente: una riga vuota"
+    "addColourEmpty": "Niente: una riga vuota",
+    "design": {
+      "pieces": "Pezzi",
+      "lines": "Righe",
+      "charges": "Costi aggiuntivi",
+      "total": "Totale"
+    }
   },
   "orderFacts": {
     "ref": {

@@ -17,17 +17,6 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
-.fw-prs-note .fw-prs-notebody {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6) var(--nds-space-10);
-}
-.fw-prs-kpil {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-4);
-}
 
 /* ---- the tabs at the top of the card, each count in a chip of its tone (the open tab's filled) ---- */
 .fw-prs-tabrow {
@@ -105,24 +94,39 @@
   font-weight: var(--nds-font-weight-bold);
   white-space: nowrap;
 }
-/* owr-s4-10 (P1 foot): "n rows" small and grey, "Live · last change" green (prototype .sheetfoot) */
+/* owr-s4-10 (P1 foot): "n rows" small and grey, "Live · last change" green (prototype .sheetfoot). owr-s4-13 (look S4 K4 foot): the
+   design's values — v2.css:468 `.sheetfoot{font-size:12.5px;color:var(--nds-text-2)}`; v2.css:469 `.live{gap:6px;font-weight:600;
+   color:var(--ok-fg)}` (--ok-fg #15803d / dark #6ee7a8, base.css:10 / :33 = the DS's --nds-success-strong, light and dark) and its dot
+   `.live i{width:8px;height:8px;…;animation:pulse 2s infinite}` (v2.css:470 the pulse, :474 none under reduced motion) */
 .fw-prs-foot {
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm-plus); /* 12.5px */
 }
 .fw-prs-live {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
-  color: var(--nds-success-text);
-  font-size: var(--nds-font-size-xs);
+  color: var(--nds-success-strong);
+  font-size: var(--nds-font-size-sm-plus); /* 12.5px */
   font-weight: var(--nds-font-weight-semibold);
 }
 .fw-prs-live > i {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--nds-success);
+  animation: fw-prs-pulse 2s infinite;
+}
+@keyframes fw-prs-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--nds-success) 50%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--nds-success) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--nds-success) 0%, transparent);
+  }
 }
 .fw-prs-lock,
 .fw-prs-strip,
@@ -134,7 +138,32 @@
 }
 .fw-prs-lock {
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm); /* owr-s4-13 (K4 foot): the design's `.small.muted` 12px (base.css:63) */
+}
+
+/* owr-s4-13 (look S4 K6): the scroll hint around the grid (lib/scroll-hint) is the sheet's flex child — it takes the sheet's remaining
+   height and hands it to the grid (`fill`); it adds no scroll box of its own (it reads the grid's viewport). */
+.fw-prs-shint {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+/* owr-s4-13 (look S4 K5): an empty tab (Not equal 0, Equal 0) shows only the totals row (prototype js/sheet.js:167-170: the table's head,
+   no body row, its foot) — the sheet ends after it: no viewport-tall host, no 360 px floor, AG's auto height with no minimum body (the
+   pattern of agreed-grid.css, owr-s4-10 A13). */
+.nds-grid-sheet.fw-prs-empty {
+  height: auto;
+  min-height: 0;
+}
+.fw-prs-empty .fw-prs-shint {
+  flex: none;
+}
+.fw-prs-empty .ag-root-wrapper {
+  --ag-auto-height-min-body-height: 0px;
+}
+.fw-prs-empty .ag-layout-auto-height .ag-grid-scrolling-rows {
+  min-height: 0;
 }
 
 /* ---- the cells ---- */
@@ -328,6 +357,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ag-row.fw-prs-flash .ag-cell {
+    animation: none;
+  }
+  .fw-prs-live > i {
     animation: none;
   }
 }

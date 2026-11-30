@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ASK_TO } from '@nexus/factory-domain/production/baskets/signals'
-import { CHAT_ASK_CODE, chatFileKindOf, EVERYBODY_KEY, excerptAround, excerptOf, FLOOR_CHAT_LIMITS, FLOOR_MENTIONS, FLOOR_SEARCH_KINDS, floorChatKeyOf, floorChatOrder, floorFaceOf, keyTextOf, messageKindOf, searchHit, searchWordsOf } from './rules'
+import { CHAT_ASK_CODE, chatFileKindOf, EVERYBODY_KEY, excerptAround, excerptOf, FLOOR_CHAT_LIMITS, FLOOR_MENTIONS, FLOOR_SEARCH_KINDS, floorChatKeyOf, floorChatOrder, floorFaceOf, keyTextOf, messageKindOf, searchHit, searchWordsOf, voiceSecondsKept } from './rules'
 
 /**
  * owr-s5-1 — the floor chat's pure rules (written, not run: Owner rule, checks at the end). The list order is the prototype's
@@ -144,3 +144,24 @@ describe('owr-s5-7 — search, pure', () => {
   })
 })
 // ---- end owr-s5-7 step 3
+
+// ---- owr-s5-9 step 2 (prototype chat.js:90 hitRow: "Voice · 0:06") --------------------------------------------------------------
+describe('owr-s5-9 — the length a voice note keeps', () => {
+  it('whole seconds, 1 to 120 (the CHECK StoredFile_durationSeconds_voice): a part of a second counts as one, the rest rounds', () => {
+    expect(voiceSecondsKept(6)).toBe(6)
+    expect(voiceSecondsKept(6.4)).toBe(6)
+    expect(voiceSecondsKept(6.5)).toBe(7)
+    expect(voiceSecondsKept(0.2)).toBe(1)
+    expect(voiceSecondsKept(1)).toBe(1)
+    expect(voiceSecondsKept(119.6)).toBe(120)
+    expect(voiceSecondsKept(120)).toBe(120)
+    expect(FLOOR_CHAT_LIMITS.voiceSeconds).toBe(120)
+  })
+
+  it('a length the device did not say keeps none (never made up); one past the limit is kept at the limit (the uploads refuse it first)', () => {
+    for (const none of [undefined, 0, -3, Number.NaN, Number.POSITIVE_INFINITY]) expect(voiceSecondsKept(none), String(none)).toBeNull()
+    expect(voiceSecondsKept(121)).toBe(120)
+    expect(voiceSecondsKept(600)).toBe(120)
+  })
+})
+// ---- end owr-s5-9 step 2

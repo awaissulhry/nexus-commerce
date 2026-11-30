@@ -130,6 +130,8 @@ describe('the handover window: the note, then its voice', () => {
     expect(done.file.id).toBe(announced.file.id)
     const [file] = await admin<{ recordType: string; recordId: string; kind: string; visibility: string[]; createdById: string | null }>('SELECT "recordType", "recordId"::text AS "recordId", kind::text AS kind, visibility::text[] AS visibility, "createdById"::text AS "createdById" FROM "StoredFile" WHERE id = $1', [announced.file.id])
     expect(file).toEqual({ recordType: HANDOVER_VOICE_RECORD, recordId: noteId, kind: 'AUDIO', visibility: ['OFFICE', 'FLOOR'], createdById: null })
+    // owr-s5-9 (design chat.js:90 "Voice · 0:06"): the voice keeps the phone's length (12 s) on its file.
+    expect((await admin<{ seconds: number | null }>('SELECT "durationSeconds" AS seconds FROM "StoredFile" WHERE id = $1', [announced.file.id]))[0]!.seconds).toBe(12)
     const read = await ok('lead', 'GET', '/production/baskets/team')
     expect(read.handover.voice).toEqual({ fileId: announced.file.id })
     const played = await ok('lead', 'GET', `/production/baskets/team/handover/${noteId}/voice/${announced.file.id}/download`)

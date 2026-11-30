@@ -17,6 +17,7 @@ import { OverviewCard } from '../../../../../../lib/record-overview/Overview' //
 // ---- F-CO-K2: its rows are the kit's ONE list (its look comes with it: no stylesheet of the card's own); the rows' words are the
 // kit's (useOverviewWords: "None yet: …", "… ›" whose arrow never stands alone on a line — F-OM-fx6, now the kit's door(), S31) ----
 import { QuietLine, Row, RowList, useOverviewWords } from '../../../../../../lib/record-overview/Overview'
+import { CardInfo } from './FlowParts' // owr-s2-16: the card's ⓘ
 import { useFlowWords } from '../../flow-words' // owb-of5 step 2: the Customer row (design: Linked records › Customer)
 // ---- end F-CO-K2
 
@@ -57,7 +58,7 @@ export function LinkedCard({ order, model, actions }: { order: Order; model: Ord
   // owr-s2-7 (prototype rec.js:113 `n:links.length`): the head's count holds the Deliver directly and Agreed prices rows too.
   const bookRows = (model.deliverTo ? 1 : 0) + (model.can.price && model.can.pricelists ? 1 : 0)
   return (
-    <OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const, count: view.rows.length + bookRows } : {}) /* owb-of-lm2 (prototype rec.js "Linked records") */}>
+    <OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const, count: view.rows.length + bookRows, aside: <CardInfo title={t('overview.linked.title')}>{f('owr.info.linked')}</CardInfo> } : {}) /* owb-of-lm2 (prototype rec.js "Linked records"); owr-s2-16: its ⓘ */}>
       <RowList label={t('overview.linked.title')}>
         {view.rows.map((row) =>
           row.held ? (
