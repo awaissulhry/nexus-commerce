@@ -327,9 +327,25 @@
 .fw-prs-id.fw-prs-id-order {
   gap: var(--nds-space-8);
 }
+/* owr-s4-25 (look S4 round 5 part 3, P8: the office "+" showed 0.5 to 10.7 of its 16 px, cut by the cell, and a click fell on the
+   cell): the order's "+" and bin never leave the cell. When the cell is too narrow, the department dots give way first (they shrink to
+   nothing), then the order's name ends in "…" (a weight of 0.001 against the dots' 1) — the act stays whole and pressable. The design's
+   name never shrinks (css/v2.css:459 `.idc .idt` nowrap) but its "+" also runs past its 256 px cell (js/sheet.js:127); a cut button is
+   no button, so the name gives way here. */
+.fw-prs-id.fw-prs-id-order > .fw-prs-door {
+  flex: 0 0.001 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .fw-prs-id.fw-prs-id-order > .fw-prs-badge {
   width: 20px;
   height: 20px;
+}
+/* owr-s4-25 (look S4 round 5 part 3): the C row's badge has no fill — prototype css/v2.css:461 `.rb.c` background transparent; its
+   line and its grey letter stay (:460 `.rb`) */
+.fw-prs-badge.is-line {
+  background: transparent;
 }
 .fw-prs-id.fw-prs-id-order > .fw-rpic.fw-rpic-log {
   width: 42px;
