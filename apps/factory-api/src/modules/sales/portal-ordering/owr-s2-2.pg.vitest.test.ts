@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
-import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
+// owr-s2-fx9: the pricing seed (it runs money, and money runs shipping): the price lists put SEED-JKT-01 / SEED-JKT-02 on P1's chain.
+import { seed as seedPricing } from '../../../../../../packages/factory-db/seed/pricing'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
@@ -15,9 +16,12 @@ import { NEW_PRODUCT_NEEDS_COLOUR } from './requests'
 
 /**
  * owr-s2-2 P4 + P13 (R5 P4, P13; prototype core.js:499 "Remake of order 13"; sheet.js:67-87 a draft's cells type) on the local stack,
- * through the real app and the real portal sign-in by code (the seeds up to shipping: the brand SEED-C1 = P1, its orders SEED-SO-0001…3,
- * its catalogue SEED-JKT-01 / SEED-JKT-02 on the lists; another customer's portal on). Every name is made up. Tests WRITTEN, run at the
- * end run (the Owner's rule): `node scripts/factory/run-pg-tests.mjs portal-ordering/owr-s2-2`.
+ * through the real app and the real portal sign-in by code (the seeds up to pricing: the brand SEED-C1 = P1, its orders SEED-SO-0001…3,
+ * SEED-JKT-02 on the base list P1's list falls back to, SEED-JKT-01 on P1's list but a DRAFT style until the office makes it active;
+ * another customer's portal on). Every name is made up. Tests WRITTEN, run at the end run (the Owner's rule):
+ * `node scripts/factory/run-pg-tests.mjs portal-ordering/owr-s2-2`.
+ * owr-s2-fx9: up to shipping only, no price list priced any style, so the catalogue was empty (P4 "SEED-JKT-02 is no longer sold.",
+ * P13 "Not a style of your catalogue."); the catalogue test portal-ordering.pg seeds up to pricing and activates SEED-JKT-01 the same way.
  *
  *   P4    POST …/remake { version, yourNumber }: the customer's own order by its own number is copied into the draft (today's past-order
  *         copy) and the draft says `remakeOf` (by the customer's number); a number it has no order for: 404
@@ -76,7 +80,7 @@ beforeAll(async () => {
   h.clock.set(new Date())
   usePortalOptions({ answerFloorMs: 0 })
   await seedCore({ db: h.database, namespace: NS })
-  await seedShipping({ db: h.database, namespace: NS })
+  await seedPricing({ db: h.database, namespace: NS })
   tenant = { id: T, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
   const actorId = newId()
   await h.database.withScope({ audience: 'office', tenantId: T, actorId }, async (client) => {
@@ -150,6 +154,12 @@ describe('owr-s2-2 P13 another product on the same line', { timeout: SLOW_TEST_T
     const noColour = await call(browsers.buyer, 'PUT', url, { version: added.request.version, styleId: S.jkt01 })
     expect(noColour.status).toBe(400)
     expect((noColour.body as Json).error.message).toBe(NEW_PRODUCT_NEEDS_COLOUR)
+    // owr-s2-fx9: a product not in its catalogue is refused — SEED-JKT-01 is still a DRAFT style (the product seed), so not sold.
+    const notSold = await call(browsers.buyer, 'PUT', url, { version: added.request.version, styleId: S.jkt01, colourwayId: S.jkt01Blk })
+    expect(notSold.status).toBe(400)
+    expect((notSold.body as Json).error.message).toBe('Not a style of your catalogue.')
+    // The office makes SEED-JKT-01 active (as portal-ordering.pg's catalogue case): it is sold at P1's own list price.
+    await h.db.admin.query(`UPDATE "Style" SET status = 'ACTIVE', version = version + 1 WHERE id = $1`, [S.jkt01])
     expect((await call(browsers.other, 'PUT', url, { version: added.request.version, styleId: S.jkt01, colourwayId: S.jkt01Blk })).status).toBe(404)
     const changed = await ok(browsers.buyer, 'PUT', url, { version: added.request.version, styleId: S.jkt01, colourwayId: S.jkt01Blk })
     expect(changed.request.lines.map((line: Json) => line.id)).toEqual([lineId])
