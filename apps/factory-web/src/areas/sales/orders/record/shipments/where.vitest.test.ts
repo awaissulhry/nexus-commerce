@@ -264,6 +264,9 @@ describe('owb-ss-lm1d: the prototype\'s tab — one bar, chips that filter, the 
     expect(nextActOf({ status: 'DRAFT', held: false }, { ...none, send: false })).toEqual({ kind: 'open', word: 'plan' })
     expect(nextActOf({ status: 'DRAFT', held: true }, none)).toBeNull()
     expect(nextActOf({ status: 'PACKED', held: false }, { ...none, step: { kind: 'step', step: 'labels', tab: 'carrier' } })).toEqual({ kind: 'step', step: 'labels', tab: 'carrier' })
+    // owr-s3-5 (ship.js shRow "Ship it"): the papers done, only the hand-over left → Ship it (at once); a planner gets nothing.
+    expect(nextActOf({ status: 'PACKED', held: false }, { ...none, step: { kind: 'step', step: 'hand', tab: 'carrier' } })).toEqual({ kind: 'ship' })
+    expect(nextActOf({ status: 'PACKED', held: false }, { ...none, send: false, step: { kind: 'step', step: 'hand', tab: 'carrier' } })).toBeNull()
     expect(nextActOf({ status: 'SHIPPED', held: false }, { ...none, legActs: ['ARRIVED'] })).toEqual({ kind: 'leg', act: 'ARRIVED' })
     const delivered = { id: 'delivered' as const, group: 'arrive' as const, label: { key: 'ships.act.delivered' }, held: null }
     expect(nextActOf({ status: 'SHIPPED', held: false }, { ...none, rowActs: [delivered] })).toEqual({ kind: 'row', act: delivered })

@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { ShipmentWindow } from '../../../../../warehouse/shipments/window/ShipmentWindow'
 import type { AtWarehouse } from '../where'
 import type { Leg } from './api'
 import { LegActWindow } from './LegActWindow'
@@ -15,6 +16,17 @@ export interface OrderLegsModel {
   readonly rights: ShipRights
   /** Does the leg's act on a shipment ("It arrived at the warehouse" · "Send on to the customer"): at once (owr-s3-5), a window only when refused or warned. */
   readonly onAct: (shipmentId: string, act: LegAct) => void
+  /**
+   * owr-s3-5 step 2 (plan.md § 1 "the design's shipment window as a second door"): opens the shipment window on a shipment — `shipAtOnce`:
+   * the row's Ship it (the window shows only when refused or warned); `onMarkDelivered`: the tab's own Mark delivered door.
+   */
+  readonly onOpenShipment: (shipmentId: string, options?: ShipmentWindowOpen) => void
+}
+
+export interface ShipmentWindowOpen {
+  readonly shipAtOnce?: boolean
+  readonly onChanged?: () => void
+  readonly onMarkDelivered?: () => void
 }
 
 const NO_RIGHTS: ShipRights = Object.freeze({ plan: false, send: false })
@@ -32,15 +44,30 @@ export function OrderLegs({ orderId, stamp, children }: { orderId: string; stamp
   const rights = useMemo(() => (permissions ? shipRightsOf(permissions) : NO_RIGHTS), [permissions])
   const read = useOrderLegs(api, orderId, stamp)
   const [open, setOpen] = useState<{ readonly shipmentId: string; readonly act: LegAct } | null>(null)
+  const [win, setWin] = useState<(ShipmentWindowOpen & { readonly shipmentId: string }) | null>(null)
   const model: OrderLegsModel = {
     legs: legByShipment(read.legs),
     atWarehouse: read.legs ? atWarehouseIds(read.legs) : null,
     rights,
     onAct: (shipmentId, act) => setOpen({ shipmentId, act }),
+    onOpenShipment: (shipmentId, options = {}) => setWin({ shipmentId, ...options }),
   }
   return (
     <>
       {children(model)}
+      {win && session ? (
+        <ShipmentWindow
+          open
+          shipmentId={win.shipmentId}
+          shipAtOnce={win.shipAtOnce === true}
+          onClose={() => setWin(null)}
+          onChanged={() => {
+            read.reload()
+            win.onChanged?.()
+          }}
+          {...(win.onMarkDelivered ? { onMarkDelivered: win.onMarkDelivered } : {})}
+        />
+      ) : null}
       {open && session ? <LegActWindow open act={open.act} salesOrderId={orderId} shipmentId={open.shipmentId} sawPayment /* owr-s3-5: the row's note said it first */ onClose={() => setOpen(null)} onDone={read.reload} /> : null}
     </>
   )

@@ -21,6 +21,9 @@ import { useShipSay } from './say'
  * 25/11 · tracking", the "On hold" flag, the state chip, its ONE next step and the button that opens it — its page in Warehouse, where
  * the parcels, the size grids, the dates, the DDT and every act of the old row ⋯ are (one click). A shipment that sits at our warehouse
  * has its note under the line: it waits for the customer's label (or the label is here) and **Send on to the customer**.
+ *
+ * owr-s3-5 (R6 B2–B4; plan.md "a second door"): Pack it… / Open the plan… and the expand button open the shipment WINDOW; Ship it ships
+ * at once; It arrived and Send on act at once; the payment that is due stands under the note before Send on.
  */
 export interface ShipmentLineProps {
   readonly line: ShipLine
@@ -32,6 +35,10 @@ export interface ShipmentLineProps {
   readonly sendOn: boolean
   readonly onLegAct?: (act: LegAct) => void
   readonly onRowAct?: (act: RowAct) => void
+  /** owr-s3-5 step 2: open the shipment window (Pack it… · Open the plan… · the expand button); absent (design index): its Warehouse page. */
+  readonly onOpen?: () => void
+  /** owr-s3-5 step 2: Ship it, at once (the window shows only when refused or warned). */
+  readonly onShip?: () => void
 }
 
 const ICON: Readonly<Record<string, ReactNode>> = Object.freeze({
@@ -43,7 +50,7 @@ const ICON: Readonly<Record<string, ReactNode>> = Object.freeze({
   CANCELLED: <XCircle size={16} aria-hidden />,
 })
 
-export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, onLegAct, onRowAct }: ShipmentLineProps): ReactElement {
+export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, onLegAct, onRowAct, onOpen, onShip }: ShipmentLineProps): ReactElement {
   const t = useT('order-shipments')
   const s = useT('shipments')
   const w = useT('ship-ways')
@@ -105,12 +112,19 @@ export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, 
           </Tag>
         ) : null}
         {chip}
-        <NextButton next={next} href={href} companyId={companyId} prefix={prefix} line={line} onLegAct={onLegAct} onRowAct={onRowAct} say={say} w={w} t={t} />
-        <Button size="sm" variant="quiet" asChild>
-          <Link href={href} aria-label={t('line.open', { number: line.number })} title={t('line.open', { number: line.number })}>
+        <NextButton next={next} href={href} companyId={companyId} prefix={prefix} line={line} onLegAct={onLegAct} onRowAct={onRowAct} onOpen={onOpen} onShip={onShip} say={say} w={w} t={t} />
+        {onOpen ? (
+          // owr-s3-5 step 2 (ship.js shRow `ibtn('modal','shp|…','expand')`): the expand button opens the shipment window.
+          <Button size="sm" variant="quiet" onClick={onOpen} aria-label={t('line.open', { number: line.number })} title={t('line.open', { number: line.number })}>
             <Maximize2 size={14} aria-hidden />
-          </Link>
-        </Button>
+          </Button>
+        ) : (
+          <Button size="sm" variant="quiet" asChild>
+            <Link href={href} aria-label={t('line.open', { number: line.number })} title={t('line.open', { number: line.number })}>
+              <Maximize2 size={14} aria-hidden />
+            </Link>
+          </Button>
+        )}
       </div>
       {note?.paymentDue ? (
         // owr-s3-5 (R6 B3; ship.js shipModal's owing note): the payment that is due, BEFORE Send on — a warning, never a stop.
@@ -144,6 +158,8 @@ function NextButton({
   line,
   onLegAct,
   onRowAct,
+  onOpen,
+  onShip,
   say,
   w,
   t,
@@ -155,17 +171,29 @@ function NextButton({
   line: ShipLine
   onLegAct?: (act: LegAct) => void
   onRowAct?: ShipmentLineProps['onRowAct']
+  onOpen?: () => void
+  onShip?: () => void
   say: ReturnType<typeof useShipSay>
   w: ReturnType<typeof useT>
   t: ReturnType<typeof useT>
 }): ReactElement | null {
   if (!next) return null
   if (next.kind === 'open')
-    return (
+    return onOpen ? (
+      <Button size="sm" onClick={onOpen}>
+        <Package size={14} aria-hidden /> {t(next.word === 'pack' ? 'line.pack' : 'line.plan')}
+      </Button>
+    ) : (
       <Button size="sm" asChild>
         <Link href={href}>
           <Package size={14} aria-hidden /> {t(next.word === 'pack' ? 'line.pack' : 'line.plan')}
         </Link>
+      </Button>
+    )
+  if (next.kind === 'ship')
+    return (
+      <Button size="sm" onClick={onShip}>
+        <Truck size={14} aria-hidden /> {t('line.ship')}
       </Button>
     )
   if (next.kind === 'step')

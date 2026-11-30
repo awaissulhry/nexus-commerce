@@ -205,12 +205,17 @@ export function shipLineOf(row: ShipmentRow, order: Pick<Order, 'id' | 'party'>,
 
 /**
  * The line's ONE next step (the prototype's: Pack it… · Ship it · It arrived at the warehouse · Mark delivered), the real app's legal
- * steps kept: a draft → **Pack it…** (pack and send) or **Open the plan…** (plan only), both into its Warehouse page; packed → Warehouse's
- * own next step there ("Next: buy the labels ›"); on its way to our warehouse → **It arrived at the warehouse** (the leg's window); on
- * its way to the customer → **Mark delivered…** (Warehouse's window, held with why). A held shipment, or none to do: nothing.
+ * steps kept: a draft → **Pack it…** (pack and send) or **Open the plan…** (plan only); packed → **Ship it** once its papers are done
+ * (owr-s3-5: the row ships at once, ship.js shRow `shShip`), else Warehouse's own next legal step there ("Next: issue the DDT ›" — law:
+ * the DDT is ONE path, in Warehouse); on its way to our warehouse → **It arrived at the warehouse** (at once, owr-s3-5); on its way to
+ * the customer → **Mark delivered…** (Warehouse's window, held with why). A held shipment, or none to do: nothing.
+ *
+ * owr-s3-5 step 2 (plan.md § 1 "a second door"): Pack it… / Open the plan… and the row's expand button open the shipment WINDOW
+ * (warehouse/shipments/window) on the same Warehouse commands; its page stays one click away from the window.
  */
 export type NextAct =
   | { readonly kind: 'open'; readonly word: 'pack' | 'plan' }
+  | { readonly kind: 'ship' }
   | { readonly kind: 'step'; readonly step: 'pack' | 'ddt' | 'labels' | 'hand'; readonly tab: 'lines' | 'documents' | 'carrier' }
   | { readonly kind: 'leg'; readonly act: LegAct }
   | { readonly kind: 'row'; readonly act: RowAct }
@@ -219,7 +224,11 @@ export type NextAct =
 export function nextActOf(line: Pick<ShipLine, 'status' | 'held'>, input: { readonly plan: boolean; readonly send: boolean; readonly legActs: readonly LegAct[]; readonly rowActs: readonly RowAct[]; readonly step: { readonly kind: 'step'; readonly step: 'pack' | 'ddt' | 'labels' | 'hand'; readonly tab: 'lines' | 'documents' | 'carrier' } | { readonly kind: 'held' } | null }): NextAct {
   if (line.held) return null
   if (line.status === 'DRAFT') return input.send ? { kind: 'open', word: 'pack' } : input.plan ? { kind: 'open', word: 'plan' } : null
-  if (line.status === 'PACKED') return input.send && input.step && input.step.kind === 'step' ? input.step : null
+  if (line.status === 'PACKED') {
+    if (!input.send || !input.step || input.step.kind !== 'step') return null
+    // owr-s3-5: the papers are done (only the hand-over is left) → Ship it, at once; else Warehouse's next legal step (one DDT path).
+    return input.step.step === 'hand' ? { kind: 'ship' } : input.step
+  }
   if (input.legActs.includes('ARRIVED')) return { kind: 'leg', act: 'ARRIVED' }
   if (line.status === 'SHIPPED') {
     const delivered = input.rowActs.find((act) => act.id === 'delivered' && act.held === null)
