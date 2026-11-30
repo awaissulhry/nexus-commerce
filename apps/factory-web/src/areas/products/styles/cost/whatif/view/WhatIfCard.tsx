@@ -1,9 +1,10 @@
 'use client'
 
-import { Info, Undo2 } from 'lucide-react'
-import { Card, Field, KeyValue } from '@nexus/ui/components'
+import { Info, SlidersHorizontal, Undo2 } from 'lucide-react'
+import { Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
+import { Section } from '../../../../../../lib/record-sections/Kit'
 import type { Words } from '../../now/model'
 import type { WhatIfAnswer, WhatIfInput } from '../model'
 import '../../now/cost.css'
@@ -12,6 +13,8 @@ import '../../now/cost.css'
  * owb-pd5b step 5.3 (S4; design plan § 5zh "What if"; prototype cost.js prodCostTab › what) — a calculator: materials %, work %, a price
  * → the new cost, the margin at that price (keeps the target · under the target · under the cost, in words), the price for the target.
  * Nothing is saved; it counts with the cost now, not with the standard cost (the card says it). Draws its model; fetches nothing.
+ * owr-s4-14c (look round 2 SP-15; prototype js/cost.js:80 `sec({ title:'What if', icon:'sliders', tone:'violet', info, acts })`): the
+ * section kit's head — the violet sliders tile, Clear (only once something is typed), the ⓘ ("A calculator …"; no subtitle any more).
  */
 
 export interface WhatIfModel {
@@ -34,16 +37,20 @@ export function WhatIfCard({ model, onInput, onClear }: { model: WhatIfModel; on
   const up = answer.change !== null && Number(answer.change) > 0
   const change = answer.change === null || Number(answer.change) === 0 ? null : up ? t('whatif.more', { amount: model.money(answer.change) }) : t('whatif.less', { amount: model.money(String(Math.abs(Number(answer.change)))) })
   return (
-    <Card
-      header={t('whatif.title')}
-      headingLevel={2}
-      description={t('whatif.intro')}
-      headerAction={
-        answer.touched ? (
-          <Button size="sm" variant="quiet" onClick={onClear}>
-            <Undo2 size={13} aria-hidden /> {t('whatif.clear')}
-          </Button>
-        ) : undefined
+    <Section
+      id="ct-whatif"
+      icon={<SlidersHorizontal />}
+      tone="violet"
+      title={t('whatif.title')}
+      info={<p>{t('whatif.intro')}</p>}
+      buttons={
+        answer.touched
+          ? [
+              <Button key="clear" size="sm" onClick={onClear}>
+                <Undo2 size={13} aria-hidden /> {t('whatif.clear')}
+              </Button>,
+            ]
+          : []
       }
     >
       <div className="fw-ct-body">
@@ -93,6 +100,6 @@ export function WhatIfCard({ model, onInput, onClear }: { model: WhatIfModel; on
           <Info size={14} aria-hidden /> {t(model.partial ? 'whatif.nothingSavedPartial' : 'whatif.nothingSaved', { target: model.targetPct })}
         </p>
       </div>
-    </Card>
+    </Section>
   )
 }

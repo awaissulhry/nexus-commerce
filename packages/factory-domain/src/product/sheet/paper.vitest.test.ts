@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { paperTexts, protectionWord, revisionWord, sheetFileName, sheetPaper, standardWord, type SheetFacts } from './paper'
+import { paperTexts, protectionWord, revisionWord, sheetFileName, sheetPaper, sheetPicturesOf, standardWord, type SheetFacts } from './paper'
 
 /** owr-s4-5 step 3: the product sheet's rows, pure. Every name is made up. Written, not run (Owner rule: checks at the end). */
 const suit: SheetFacts = {
@@ -79,5 +79,33 @@ describe('the product sheet (owr-s4-5 step 3, design prod.js prodSheetSvg)', () 
         expect(text).not.toMatch(/\d+[.,]\d{2}\b/)
       }
     }
+  })
+})
+
+// owr-s4-14b (look SP-4): the PDF drew "No picture" in both tiles while the page showed the front picture — the PDF took only pictures
+// marked FRONT / BACK. ONE rule now for the page's preview and the PDF.
+describe('the sheet\'s two pictures (sheetPicturesOf)', () => {
+  const pic = (id: string, view: 'FRONT' | 'BACK' | 'DETAIL' | null, isMain = false) => ({ id, view, isMain })
+  it('a picture of no view prints: the main one is the front, the next one of no view the back', () => {
+    expect(sheetPicturesOf([pic('a', null), pic('b', null, true), pic('c', null)])).toEqual({ front: pic('b', null, true), back: pic('a', null) })
+    expect(sheetPicturesOf([pic('a', null)])).toEqual({ front: pic('a', null), back: null })
+  })
+  it('the FRONT and BACK views win; a DETAIL picture is never on the sheet', () => {
+    expect(sheetPicturesOf([pic('m', null, true), pic('f', 'FRONT'), pic('b', 'BACK')])).toEqual({ front: pic('f', 'FRONT'), back: pic('b', 'BACK') })
+    expect(sheetPicturesOf([pic('d', 'DETAIL', true), pic('x', null)])).toEqual({ front: pic('x', null), back: null })
+    expect(sheetPicturesOf([pic('d', 'DETAIL'), pic('b', 'BACK')])).toEqual({ front: null, back: pic('b', 'BACK') })
+  })
+  it('the front is never the back too; none: both null', () => {
+    const one = pic('only', null, true)
+    expect(sheetPicturesOf([one]).back).toBeNull()
+    expect(sheetPicturesOf([])).toEqual({ front: null, back: null })
+  })
+  it('the page\'s preview and the PDF read the same rule', async () => {
+    const { readFileSync } = await import('node:fs')
+    const server = readFileSync(new URL('../../../../../apps/factory-api/src/modules/product/sheet/sheet.ts', import.meta.url), 'utf8')
+    const web = readFileSync(new URL('../../../../../apps/factory-web/src/areas/products/styles/sheet/sheet-model.ts', import.meta.url), 'utf8')
+    expect(server).toContain('sheetPicturesOf(ordered)')
+    expect(server).not.toContain("view: { in: ['FRONT', 'BACK'] }")
+    expect(web).toContain('sheetPicturesOf(')
   })
 })

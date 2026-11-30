@@ -2,7 +2,7 @@
 
 import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, FileX, Inbox, Lock, ShieldOff, Undo2 } from 'lucide-react'
+import { Check, Download, FileX, Inbox, Lock, Plus, ShieldOff, Undo2 } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
@@ -14,7 +14,7 @@ import type { StyleView } from '../../api'
 import { DuplicateDialog } from '../../duplicate/view/DuplicateDialog'
 import { bandPrimaryOf, draftOf, isWideTab, nextRevisionNumber, releaseHeld, releasedOf, revisionInView, startRevisionHeld, stepRevision, tabsFor, type StyleTab } from '../../model'
 // owb-pd-lm2 (A3): the status chip and the revision words of the list (one look for a product's state).
-import { revisionWords } from '../../list/list-model'
+import { revisionWords, thingsBeforeRelease } from '../../list/list-model'
 import { StatusPill } from '../../list/view/StatusPill'
 // ---- owb-pd4 (step 4.2): the band by right, the Product sheet, the held tabs ----
 import { bandPictureOf, madeForOf } from '../product-model'
@@ -206,37 +206,58 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
   })
 
   // owb-pd-lm2 (look match A3, prototype prodTabs): the tabs by their names — no marks (the band says "n things before release"; the
-  // release check names each one). owr-s4-6 (follow-up of owr-s4-8; prototype prodTabs): Versions & changes carries the count of the
-  // open asks, its hint "A change is asked". The DS tab count has no tone (owr-b-7 toned the sub-sidebar count only): neutral, a PR note.
+  // release check names each one). owr-s4-14b (look C3; prototype prod.js:69 `['versions', 'Versions & changes', ch || null, 'yellow',
+  // 'A change is asked']`, rec.js:22, v2.css:115 `.tab .n` in the tab's tone): Versions & changes carries the open asks as a YELLOW
+  // count with the hint "A change is asked" (never a grey count); no open ask, no mark (a mark would say a change is asked when none is).
   const asked = askedCountOf(model.asks)
   const tabItems: TabItem[] = tabs.map((item) => ({
     id: item,
     href: tabHref(item),
-    label: item === 'versions' && asked ? <span title={to('versions.asks.tabHint')}>{t(`tab.${item}`)}</span> : t(`tab.${item}`),
-    count: item === 'versions' ? asked : undefined,
+    label:
+      item === 'versions' && asked ? (
+        <span className="fw-pd-tabwith" title={to('versions.asks.tabHint')}>
+          {t(`tab.${item}`)}
+          <span className="fw-pd-tabmark" role="img" aria-label={`${asked} · ${to('versions.asks.tabHint')}`}>
+            {asked}
+          </span>
+        </span>
+      ) : (
+        t(`tab.${item}`)
+      ),
   }))
-  const things = revision?.status === 'DRAFT' && bom ? bom.issues.length : 0
+  // owr-s4-14b (look SP-1 c / C4; design prod.js:64 `gaps.length && d`): "n things before release" is the ONE count (list-model
+  // thingsBeforeRelease) of the gate summary — the list and the Overview read the same — while a draft revision exists.
+  // A draft product with nothing open wears the violet "✓ Ready for release" chip (design prod.js:15, :37, :64 PROD_ST[prodState(p)]).
+  const open = draft ? thingsBeforeRelease(model.gateSummary?.status === 'ready' ? model.gateSummary.value : null) : null
+  const things = open ?? 0
+  const ready = style.status === 'DRAFT' && open === 0
   const revisionLine = revisionWords({ releasedRevision: released?.revision ?? null, draftRevision: draft?.revision ?? null })
 
   // owb-pd4 (step 4.2; design prodBand): "Product sheet" + ONE main button by right — Release revision n (product.bom.release), Start
   // revision n (product.styles.manage, or the designer's product.drafts.edit), Take it back (an archived product; product.styles.manage).
   const primaryKind = bandPrimaryOf(style, revision, model.can)
   // owr-s4-6 (C4; design prod.js:180): the press downloads the PDF at once (no print view, no new tab).
+  // owr-s4-14b (look SP-3 / C2; design prod.js:63 `btn primary` with ic('check') / ic('plus'), :65 `btn({ … icon:'download' })`, v2.css:97
+  // `.band .acts .btn.primary{min-height:34px;padding:0 16px;font-size:13.5px}`): both band buttons are full size (never `sm`); the
+  // primary carries its icon — ✓ Release revision n, + Start revision n. Release stays SOLID while things are open: the press opens the
+  // release check, which names each thing and refuses the release in words (design prodRelease: 'gaps'). Only a reason that is not
+  // "things are open" (still checking, busy) holds it.
+  const releaseHeldReason = held && held.key !== 'held.blockers' ? t(held.key, held.params) : model.busy ? t('held.busy') : null
   const primary = (
     <>
-      <Button size="sm" onClick={() => actions?.onSheet?.()}>
+      <Button onClick={() => actions?.onSheet?.()}>
         <Download size={14} aria-hidden /> {to('band.sheet')}
       </Button>
       {primaryKind === 'release' && revision ? (
-        <Button size="sm" variant="primary" heldReason={held ? t(held.key, held.params) : model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.({ kind: 'release' })} aria-keyshortcuts="r">
-          {t('action.release', { revision: revision.revision })}
+        <Button variant="primary" heldReason={releaseHeldReason} onClick={() => actions?.onDialog?.({ kind: 'release' })} aria-keyshortcuts="r">
+          <Check size={16} aria-hidden /> {t('action.release', { revision: revision.revision })}
         </Button>
       ) : primaryKind === 'start' ? (
-        <Button size="sm" variant="primary" heldReason={startHeld ? t(startHeld, { revision: draft?.revision ?? next }) : model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.({ kind: 'startRevision' })}>
-          {t('action.startRevision', { revision: next })}
+        <Button variant="primary" heldReason={startHeld ? t(startHeld, { revision: draft?.revision ?? next }) : model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.({ kind: 'startRevision' })}>
+          <Plus size={16} aria-hidden /> {t('action.startRevision', { revision: next })}
         </Button>
       ) : primaryKind === 'takeBack' ? (
-        <Button size="sm" variant="primary" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onReactivate?.()}>
+        <Button variant="primary" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onReactivate?.()}>
           <Undo2 size={14} aria-hidden /> {to('band.takeBack')}
         </Button>
       ) : null}
@@ -327,8 +348,9 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
           // owr-s4-6 (W12; BASE owr-b-3): the design band, no `chatInBand`; its ⋯ kept with the old actions (the Owner, 2026-11-30 08:37).
           design: true,
           back: <Link href={`${model.prefix}/products/styles`}>{t('record.back')}</Link>,
-          // owb-pd4 (step 4.2; design prodBand): the main design picture before the title (none: nothing drawn).
-          picture: bandPicture ? <img className="fw-pd-bandpic" src={bandPicture} alt={to('band.picture', { code: style.code })} /> : null,
+          // owb-pd4 (step 4.2; design prodBand): the main design picture before the title. owr-s4-14b (look SP-3; design prod.js:64
+          // `<span class="bandpic">${prodPic(p, 32)}</span>` — always a tile): no picture yet = the same tile, empty.
+          picture: bandPicture ? <img className="fw-pd-bandpic" src={bandPicture} alt={to('band.picture', { code: style.code })} /> : <span className="fw-pd-bandpic is-empty" aria-hidden />,
           // owb-pd-lm2 (look match A3, prototype prodBand): "CODE · Name", who it is for in quiet words (the design band's `ref`), the
           // status chip with its icon, the revision chip ("Rev 1 released · Rev 2 draft") and, on a draft, "n things before release".
           // Another revision opens from Versions & changes ([ and ] step through them).
@@ -338,11 +360,16 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
             </span>
           ),
           ref: say(madeForOf(style)),
-          status: <StatusPill status={style.status} label={t(`status.${style.status}`)} />,
+          status: <StatusPill status={style.status} ready={ready} label={ready ? t('list.readyToRelease') : t(`status.${style.status}`)} />,
           meta: (
             <span className="fw-st-meta">
               {revisionLine.length > 0 ? <Tag tone="info">{revisionLine.map((entry) => t(entry.key, entry.params)).join(' · ')}</Tag> : <Tag tone="warning">{t('record.noRevision')}</Tag>}
-              {things > 0 && <Tag tone="warning">{t('record.thingsBefore', { count: things })}</Tag>}
+              {/* owr-s4-14b (look SP-3; design prod.js:64 `flag t-yellow`, v2.css:78 `.flag` 1 px border in its tone): bordered yellow. */}
+              {things > 0 && (
+                <Tag tone="warning" className="fw-pd-things">
+                  {t('record.thingsBefore', { count: things })}
+                </Tag>
+              )}
               {/* B-TH-261: "Made from INQ-… — Open" for a draft a request made (office only; read with sales.inquiries.view). */}
               {madeFrom && (
                 <Link className="fw-st-link" href={`${model.prefix}/sales/incoming/${encodeURIComponent(madeFrom.inquiryId)}`}>

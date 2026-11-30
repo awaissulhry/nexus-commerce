@@ -13,6 +13,8 @@ import { useOrderingWords } from '../../neworder/words'
  * for this customer) and "The factory's range" (the open range) — each a head (name · count · one line) and its products: a tall picture,
  * the name (it opens the product's page), "Race suit · sizes S–XXL", the price chip (price grain) and "Order it…" (New order with it).
  * owb-pd-lm18 (A8): the card's picture (its own file only), its edge in the product's first colour, "Order it again…" once ordered.
+ * owr-s4-14b (item 10, look SP-5 / W67; prototype prod.js:148-149): the name a blue link (base.css:143 `.linkbtn`), "Jacket · sizes 50–54 ·
+ * in 2 orders" (this customer's own orders), "Order it again…" at the portal's 44 px (base.css:49 `.d-comfortable --d-control:44px`).
  */
 export function ProductGroups({ styles, pictures, currency, seesPrices, addHeld, onOpen, onAdd }: { styles: readonly StyleCard[]; pictures: Readonly<Record<string, string>>; currency: string; seesPrices: boolean; addHeld: string | null; onOpen?: (id: string) => void; onAdd?: (ids: readonly string[]) => void }) {
   const t = useT('portal-product')
@@ -67,12 +69,12 @@ function ProductCard({ style, pictures, currency, seesPrices, addHeld, onOpen, o
           <button type="button" className="fw-pcat-name" onClick={() => onOpen?.(style.id)}>
             {name}
           </button>
-          <span className="fw-pcat-pcard-sub">{[words.t(typeKey(style.productType)), style.range ? t('list.sizes', { range: style.range }) : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-pcat-pcard-sub">{[words.t(typeKey(style.productType)), style.range ? t('list.sizes', { range: style.range }) : null, style.orders ? t('list.inOrders', { count: style.orders }) : null].filter(Boolean).join(' · ')}</span>
         </span>
       </div>
       <div className="fw-pcat-pcard-foot">
         {price ? <Pill tone="success">{t('list.from', { price })}</Pill> : <span />}
-        <Button size="sm" heldReason={addHeld} onClick={() => onAdd?.([style.id])}>
+        <Button className="fw-pcat-order" heldReason={addHeld} onClick={() => onAdd?.([style.id])}>
           <Plus size={14} aria-hidden /> {t(face.again ? 'list.orderAgain' : 'list.orderIt')}
         </Button>
       </div>

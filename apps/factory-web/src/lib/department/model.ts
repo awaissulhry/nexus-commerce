@@ -131,6 +131,17 @@ export const departmentByNo = (list: readonly Department[], no: number | null | 
 /** A department no list names (an old number, a read not answered): its number in words, slate, a plain dot. */
 export const unknownDepartment = (no: number, words: string): Department => ({ no, tone: 'slate', icon: '', name: words, shortName: words, id: null })
 
+/**
+ * owr-s4-14c — the department a server names by its NAME only (the Tech pack's copy: "the step's department in the copy's language",
+ * factory-api product/techpack/facts.ts departmentsOf): the one whose long name it is, else whose short name, whatever the letter case;
+ * null: none (an old name, "Outside"). The copy and the page speak one language, so the names meet.
+ */
+export function departmentByName(list: readonly Department[], name: string | null | undefined): Department | null {
+  const wanted = name?.trim().toLowerCase()
+  if (!wanted) return null
+  return list.find((dept) => dept.name.trim().toLowerCase() === wanted) ?? list.find((dept) => dept.shortName.trim().toLowerCase() === wanted) ?? null
+}
+
 // ---- the route bar ---------------------------------------------------------------------------------------------------------------
 
 /** Where a step of a route stands: left behind, the current one (drawn strong), still to come. */

@@ -36,6 +36,8 @@ import { readParty } from '../../parties/store'
 import { rowExtras } from './row-extras'
 // owb-pd1 1.4: the designer's right on a product draft (S4 settle 6).
 import { assertMayEditDraft, draftRefusal, mayManage, newestRevisionStatus } from '../drafts/may-edit'
+// owr-s4-14b (look SP-2): whether a draft would release now (its gate has no blocker).
+import { releasableStyles } from '../release/summary'
 import { applyMatrixPlan, emitSkus } from './skus'
 import {
   assertMayWrite,
@@ -111,6 +113,13 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
   ]
   const cursor = decodeCursor(query.cursor)
   return caller.withClient(async (client) => {
+    // owr-s4-14b (look SP-2; design prod.js:37, :48): Drafts = the drafts with things before release, Ready for release = the drafts
+    // without — disjoint, from the release gate of each draft (release/summary releasableStyles), counted under the same filters.
+    if (query.ready !== undefined) {
+      const drafts = await client.style.findMany({ where: { AND: [...filters, { status: 'DRAFT' }] }, select: { id: true } })
+      const ready = await releasableStyles(client, drafts.map((row) => row.id))
+      filters.push({ status: 'DRAFT', id: { in: drafts.map((row) => row.id).filter((id) => ready.has(id) === query.ready) } })
+    }
     const rows = await client.style.findMany({ where: { AND: [...filters, afterCursor(cursor)] }, select: STYLE_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: query.limit + 1 })
     const count = await client.style.count({ where: { AND: filters } })
     const page = await withRefs(client, rows.slice(0, query.limit))

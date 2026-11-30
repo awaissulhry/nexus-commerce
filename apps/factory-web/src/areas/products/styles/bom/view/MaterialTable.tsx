@@ -36,6 +36,9 @@ export function MaterialTable({ style, bom, model, depth, depthActions, actions,
   const supplyHeld = depthHeld(structure, depth.canManage, depth.offline, depth.busy)
   const shown = costs !== null
   // owr-s4-6 (C6): who types the wait and the cost in the row; the cost cell reads each line's material (its price per unit, its version).
+  // owr-s4-14b (look SP-8, Dina; prototype mat.js:39 `inp` — an input for who edits the draft): kept, why — the Wait writes the MATERIAL's
+  // own lead time, for every product, under product.materials.manage (lead 68 § 7.2: no new right); the designer's template holds none,
+  // so she reads the days as text (the server would refuse her write).
   const waitTyped = editable && model.can.materialsManage === true
   const costTyped = shown && model.can.materialsCost === true && style.status !== 'ARCHIVED'
   const materialIds = costTyped ? [...new Set(bom.lines.map((line) => line.item.id))].join(',') : ''

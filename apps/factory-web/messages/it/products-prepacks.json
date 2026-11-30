@@ -112,7 +112,6 @@
     "title": "Protezioni",
     "failed": "Impossibile caricare il posizionamento protezioni",
     "rule": "Ogni tasca accoglie una protezione per taglia. L'elenco è confrontato con la distinta base della revisione e con i certificati; ciò che non concorda è segnalato qui, senza mai bloccare.",
-    "add": "Aggiungi posizionamento",
     "inBom": "in distinta",
     "level": "Livello {level}",
     "offline": "Non in linea: {count} modifica/e in attesa su questa pagina, inviate al ritorno della connessione.",

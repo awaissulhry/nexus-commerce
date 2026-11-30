@@ -906,12 +906,16 @@ export function bandTermsOf(query: PartyQuery): PartyQuery {
 }
 // ---- end F-CL-201
 
-/** The identity acts of a row's ⋯ the reader may use (an act without its right is not drawn; Archive of a blocked one is held by state). */
+/**
+ * The identity acts of a row's ⋯ the reader may use (an act without its right is not drawn; Archive of a blocked one is held by state).
+ * owr-s2-20 (the Owner, 2026-11-30 "One hold"): a customer's row never offers Block (a customer goes on hold on its Terms tab); one
+ * already blocked keeps Unblock — a way out, never a way in. A supplier's row as before.
+ */
 export type RowAct = 'vies' | 'block' | 'unblock' | 'archive' | 'archive-held' | 'reactivate'
-export function rowActsOf(row: Pick<PartyRow, 'status' | 'vies'>, can: ListCan): RowAct[] {
+export function rowActsOf(row: Pick<PartyRow, 'status' | 'vies'>, can: ListCan, side: Side): RowAct[] {
   const acts: RowAct[] = []
   if (can.vies && viesApplies(row) && row.status !== 'ARCHIVED') acts.push('vies')
-  if (can.block && row.status === 'ACTIVE') acts.push('block')
+  if (can.block && row.status === 'ACTIVE' && side === 'suppliers') acts.push('block')
   if (can.block && row.status === 'BLOCKED') acts.push('unblock')
   if (can.manage && (row.status === 'ACTIVE' || row.status === 'PROSPECT')) acts.push('archive')
   if (can.manage && row.status === 'BLOCKED') acts.push('archive-held')
