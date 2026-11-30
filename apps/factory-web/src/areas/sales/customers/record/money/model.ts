@@ -6,7 +6,6 @@ import type { CompanyTerms, Glance } from '../../depth/api'
 import type { Read } from '../../depth/model'
 import type { OrderSummary } from '../../../orders/api'
 import type { CustomerReturn, OpenOrderMoney } from '../../money/api'
-import { doorCanOf, type DoorCan } from '../../../orders/record/money/door/model' // F-CM-201: a row's acts are the money door's rule
 import { stopsCanOf } from '../../../../finance/receivables/reminder-stops/model' // F-CM-201: Finance's own rule decides the stop's door
 import { readProblem } from '../../../orders/model' // cm-fx2: the orders catalogue's own key of a failed read (its rule, never a literal here)
 import type { CommercialTerms } from '../../terms/api' // M-2 (cm-fx4)
@@ -69,8 +68,6 @@ export interface MoneyTabCan {
   readonly statementsSend: boolean
   /** parties.hold — Put on hold… · Release… */
   readonly hold: boolean
-  /** F-CM-201 (W2.1): the money door's rights for a To-collect request row, by the order page's own rule (door/model.ts doorCanOf). */
-  readonly door: DoorCan
   /** F-CM-303 (W3.3): costing.view — Margin & cost's read (with the margin grain). */
   readonly costing: boolean
   /** F-CM-303: money.cost — the estimated cost figure. */
@@ -98,7 +95,6 @@ export function moneyTabCanOf(permissions: readonly string[]): MoneyTabCan {
     remindersManage: stopsCanOf(permissions).manage, // F-CM-201: Finance's stop rule (receivables.reminders.manage)
     statementsSend: held.has('receivables.statements.send'),
     hold: held.has('parties.hold'),
-    door: doorCanOf(permissions), // F-CM-201
     costing: held.has('costing.view'), // F-CM-303
     cost: held.has('money.cost'), // F-CM-303
   }

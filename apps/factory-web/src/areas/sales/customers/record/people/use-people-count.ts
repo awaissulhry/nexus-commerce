@@ -16,13 +16,15 @@ import { peopleCountOf } from './faces'
  */
 export function usePeopleCount(api: ApiClient, party: Pick<Party, 'id' | 'contacts'> | null | undefined, mayPortal: boolean, factory: readonly { readonly userId: string; readonly name: string }[] | null): number | null | undefined {
   const partyId = party?.id ?? null
-  const [portal, setPortal] = useState<{ readonly partyId: string; readonly people: readonly PartnerPerson[] | null } | null>(null)
+  // The read of THIS page's customer: emptied when the page's customer changes, then read again (its own id in the address).
+  const [portal, setPortal] = useState<{ readonly people: readonly PartnerPerson[] | null } | null>(null)
   useEffect(() => {
+    setPortal(null)
     if (!partyId || !mayPortal) return
     let live = true
     getPortalAccess(api, partyId).then(
-      (answer) => live && setPortal({ partyId, people: answer.people }),
-      () => live && setPortal({ partyId, people: null }),
+      (answer) => live && setPortal({ people: answer.people }),
+      () => live && setPortal({ people: null }),
     )
     return () => {
       live = false
@@ -30,7 +32,7 @@ export function usePeopleCount(api: ApiClient, party: Pick<Party, 'id' | 'contac
   }, [api, partyId, mayPortal])
   return useMemo(() => {
     if (!party) return undefined
-    if (mayPortal && portal?.partyId !== party.id) return undefined
+    if (mayPortal && portal === null) return undefined
     return peopleCountOf({ contacts: party.contacts, portal: mayPortal ? (portal?.people ?? null) : null, factory })
   }, [party, mayPortal, portal, factory])
 }

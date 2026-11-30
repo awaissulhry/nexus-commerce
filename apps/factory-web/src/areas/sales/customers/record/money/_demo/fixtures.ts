@@ -14,11 +14,6 @@ import { receivablesCanOf } from '../../../../../finance/receivables/model'
 import type { CustomerTrust, ReminderStop } from '../../../../../finance/receivables/reminder-stops/api'
 import { CUSTOMERS } from '../../../../../parties/_shared/fixtures'
 import type { OrderRow } from '../../../../orders/api'
-import type { Order } from '../../../../orders/api'
-import { OrderMoneyWindow } from '../../../../orders/record/money/door/OrderMoneyWindow'
-import type { OrderMoneyDoorModel } from '../../../../orders/record/money/door/model'
-import { word } from '../../../../orders/record/money/word'
-import type { MoneyDialogModel } from '../../../../orders/record/view/Dialogs'
 import { TERMS } from '../../../_demo/fixtures'
 import type { Glance, Holds } from '../../../depth/api'
 import { ALL_CAN, glanceOf, HELD_GLANCE, HOLDS, withoutPrices } from '../../../depth/_demo/fixtures'
@@ -108,7 +103,17 @@ const marginsOf = (over: { pct: string; value: number; cost: number | null; belo
 })
 const MARGIN_OK = marginsOf({ pct: '41.2000', value: 4_120_000, cost: 2_422_560, below: 0, orders: 5 })
 // owr-s2-32 (C-O10c; prototype rec.js:223): the orders' worth — 3 in work (€ 2,720.00), 2 delivered (€ 1,040.00), 1 line not equal.
-const WORTH: OrderWorth = { orders: 5, currencies: [{ currency: 'EUR', inWork: { orders: 3, amount: 272_000 }, delivered: { orders: 2, amount: 104_000 } }], linesNotEqual: 1 }
+const WORTH: OrderWorth = {
+  orders: 5,
+  currencies: [{ currency: 'EUR', inWork: { orders: 3, amount: 272_000 }, delivered: { orders: 2, amount: 104_000 } }],
+  linesNotEqual: 1,
+  // owr-s2-32 step 5c (prototype rec.js:225): To collect — each order in work and its payment steps (made up).
+  collect: [
+    { orderId: MONEY_OPEN_ITEMS[1]!.orderId!, number: MONEY_OPEN_ITEMS[1]!.orderNumber!, currency: 'EUR', steps: [{ kind: 'DEPOSIT', state: 'PAID', amount: 36_600 }, { kind: 'ON_INVOICE', state: 'PART', amount: 85_400 }] },
+    { orderId: MONEY_OPEN_ITEMS[3]!.orderId!, number: MONEY_OPEN_ITEMS[3]!.orderNumber!, currency: 'EUR', steps: [{ kind: 'DEPOSIT', state: 'OVERDUE', amount: 183_000 }, { kind: 'ON_INVOICE', state: 'NOT_DUE', amount: 427_000 }] },
+    { orderId: MONEY_OPEN_ITEMS[4]!.orderId!, number: MONEY_OPEN_ITEMS[4]!.orderNumber!, currency: 'EUR', steps: [{ kind: 'DEPOSIT', state: 'PAID', amount: 100_000 }, { kind: 'BEFORE_SHIPPING', state: 'OPEN', amount: 244_000 }] },
+  ],
+}
 const RETURNS: readonly CustomerReturn[] = [
   { id: uid('a2a2', 1), number: 'RMA-2026-0007', companyId: COMPANY.id, status: 'CLOSED', units: 2, requestedAt: '2026-10-20T09:00:00.000Z', late: false, creditTotal: 61000, currency: 'EUR' },
   { id: uid('a2a2', 2), number: 'RMA-2026-0003', companyId: COMPANY.id, status: 'CLOSED', units: 1, requestedAt: '2026-05-12T09:00:00.000Z', late: false, creditTotal: 30500, currency: 'EUR' },
@@ -125,7 +130,7 @@ export interface CmCaseModel {
   readonly room?: 343 | 865 | 1314
   readonly window?: CmWindow
 }
-export type CmWindow = 'door-reading' | 'door-held' | 'limit-change' | 'limit-set' | 'statement' | 'statement-send' | 'refund' | 'refund-move' | 'hold-place' /* owr-s2-29: the lift is one press, no window */
+export type CmWindow = 'limit-change' | 'limit-set' | 'statement' | 'statement-send' | 'refund' | 'refund-move' | 'hold-place' /* owr-s2-29: the lift is one press, no window */
 
 const noop = () => undefined
 /** The tab as the container builds it for a case (the money wall applied by the grains the role holds). */
@@ -245,26 +250,11 @@ const refundWindows = (held: readonly string[], kind: 'refund' | 'move'): Refund
   onClose: noop,
 })
 const TO_REFUND: ToRefund = { creditNoteId: uid('5252', 2), number: 'NC-2026-00011', issueDate: '2026-10-28', companyId: COMPANY.id, partyId: moda.id, party: { code: moda.code, legalName: moda.legalName }, currency: 'EUR', grossTotal: 48800, creditOfId: uid('5353', 2), creditOfNumber: 'FT-2026-00038', creditOfDocType: 'TD01', orderNumber: 'MODA-SO-0014', refundedAmount: 0, refundableAmount: 48800 }
-const doorModel = (held: boolean): OrderMoneyDoorModel => ({
-  target: { id: MONEY_OPEN_ITEMS[3]!.orderId!, number: MONEY_OPEN_ITEMS[3]!.orderNumber! },
-  ask: { act: 'MOVE_DUE', requestId: MONEY_OPEN_ITEMS[3]!.id },
-  // The order as read (held: only its number and currency are said); its plan's rule.
-  order: held ? ({ id: MONEY_OPEN_ITEMS[3]!.orderId!, number: MONEY_OPEN_ITEMS[3]!.orderNumber!, currency: 'EUR' } as unknown as Order) : null,
-  problem: null,
-  schedule: held ? null : READING,
-  settlement: null,
-  ruling: held ? { held: word('moneyTab.refusal.MOVED'), start: null } : null,
-  dialogs: {} as MoneyDialogModel,
-  stepUp: { open: false, busy: false, sentence: '', problem: null },
-})
 const HOLD_STATE: Holds = HOLDS
 const holdDialog = (): HoldDialog => ({ kind: 'place', draft: { companyId: COMPANY.id, words: 'Two invoices late (made-up).' }, busy: false, failed: null, tried: false })
 
 function windowOf(window: CmWindow, held: readonly string[], glance: Glance): ReactNode {
   switch (window) {
-    case 'door-reading':
-    case 'door-held':
-      return createElement(OrderMoneyWindow, { model: doorModel(window === 'door-held') })
     case 'limit-change':
     case 'limit-set':
       return createElement(AccountWindowsView, { limit: limitWindow(true, window === 'limit-change' ? LIMIT_ROW : null), statement: statementWindow(held, false, false), companyCode: COMPANY.code, prefix: PREFIX })
@@ -328,7 +318,7 @@ export const CM_CASES: readonly { readonly id: string; readonly label: string; r
     label: 'cm · A new customer: no order yet (no limit, nothing to state)',
     cm: {
       role: 'owner',
-      input: { ageing: partReady([]), openItems: partReady({ items: [], creditBalance: [] }), refunds: partReady({ ...MONEY_OPEN_REFUNDS, counts: { refundsDue: 0, creditNotesToRefund: 0 }, refundsDue: [] }), stops: partReady([]), reminders: partReady([]), summary: partReady({ ...MONEY_ORDER_SUMMARY, all: { ...MONEY_ORDER_SUMMARY.all, orders: { count: 0, filter: null }, invoiced: { NONE: { count: 0, filter: null }, PART: { count: 0, filter: null }, ALL: { count: 0, filter: null } } } }), glance: { status: 'ready', value: glanceOf('PILOTA-DEMO', { party: glanceOf('MODA-DEMO').party }) }, priceDiffer: null, priceMissing: null, returns: null, worth: partReady({ orders: 0, currencies: [], linesNotEqual: 0 }) /* owr-s2-32 */ },
+      input: { ageing: partReady([]), openItems: partReady({ items: [], creditBalance: [] }), refunds: partReady({ ...MONEY_OPEN_REFUNDS, counts: { refundsDue: 0, creditNotesToRefund: 0 }, refundsDue: [] }), stops: partReady([]), reminders: partReady([]), summary: partReady({ ...MONEY_ORDER_SUMMARY, all: { ...MONEY_ORDER_SUMMARY.all, orders: { count: 0, filter: null }, invoiced: { NONE: { count: 0, filter: null }, PART: { count: 0, filter: null }, ALL: { count: 0, filter: null } } } }), glance: { status: 'ready', value: glanceOf('PILOTA-DEMO', { party: glanceOf('MODA-DEMO').party }) }, priceDiffer: null, priceMissing: null, returns: null, worth: partReady({ orders: 0, currencies: [], linesNotEqual: 0, collect: [] }) /* owr-s2-32 */ },
       lazy: { documents: partReady({ rows: [], next: null }), payments: partReady({ rows: [], next: null }), credit: null, refundsMade: partReady([]), creditRow: partReady(null), margin: partReady(marginsOf({ pct: '0', value: 0, cost: null, below: 0, orders: 0 })) },
     },
   },
@@ -382,8 +372,6 @@ export const CM_CASES: readonly { readonly id: string; readonly label: string; r
   { id: 'cm-room-865', label: 'cm · 865 px (the tab beside a docked thread)', cm: { role: 'owner', room: 865 } },
   { id: 'cm-room-1314', label: 'cm · 1314 px: Credit | Terms and Reminders | Stops side by side', cm: { role: 'owner', room: 1314 } },
   // The windows opened in place, each its own case.
-  { id: 'cm-win-door-reading', label: 'cm · Window: the order\'s Move due day… while the order is read', cm: { role: 'finance', window: 'door-reading' } },
-  { id: 'cm-win-door-held', label: 'cm · Window: the order\'s act held — the plan changed meanwhile', cm: { role: 'finance', window: 'door-held' } },
   { id: 'cm-win-limit-change', label: 'cm · Window: Change limit… (Finance\'s editor) on the customer\'s row', cm: { role: 'finance', window: 'limit-change' } },
   { id: 'cm-win-limit-set', label: 'cm · Window: Set a limit… (no limit yet: this one customer chosen)', cm: { role: 'finance', window: 'limit-set' } },
   { id: 'cm-win-statement', label: 'cm · Window: Statement… (Finance\'s statement of the customer)', cm: { role: 'finance', window: 'statement' } },

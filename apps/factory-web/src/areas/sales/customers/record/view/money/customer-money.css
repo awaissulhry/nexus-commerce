@@ -58,6 +58,18 @@
 }
 .fw-cm-blk { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; }
 
+/* owr-s2-32 step 5c (C-O10c; prototype v2.css:884 .linkrow): To collect — one row per order, the design's link row (the picture, the
+   number in bold over one small line of its steps, the arrow), its More actions menu beside it. The whole row opens the order's Money. */
+.fw-cm-orders { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.fw-cm-orow { display: flex; align-items: center; gap: var(--nds-space-4); min-width: 0; scroll-margin-top: 96px; }
+.fw-cm-orow:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; border-radius: var(--nds-radius-sm); }
+.fw-cm-olink { flex: 1 1 auto; display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; min-height: 44px; padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); color: var(--nds-text); text-decoration: none; }
+.fw-cm-olink:hover { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
+.fw-cm-olink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-cm-olink > svg { flex: none; color: var(--nds-text-2); }
+.fw-cm-ogrow { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.fw-cm-ogrow small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+
 /* (3) THE customer row. Its list is a size container: S under 560 (blocks, the act full width, 44 px to tap) · M from 560: what |
    amount | act | ⋯ · L from 1000: + when as its own column · XL from 1500: + the words as their own column. The amount and act
    columns have a fixed width so they line up row to row — the order's plan row's own numbers (560 / 1000 / 1500; 150 / 216). A list

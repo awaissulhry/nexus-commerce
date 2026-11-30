@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { COLLECT_STATES, COLLECT_STEP_KINDS } from '@nexus/factory-domain/sales/orders/customer-worth' // owr-s2-32 step 5c
 import type { ApiClient } from '../../../../../lib/api/client'
 import type { ShippedNotInvoiced } from './model'
 
@@ -63,6 +64,8 @@ const orderWorthSchema = z.object({
   orders: z.number(),
   currencies: z.array(z.object({ currency: z.string(), inWork: worthFigure, delivered: worthFigure })),
   linesNotEqual: z.number().optional(),
+  // owr-s2-32 step 5c (To collect, prototype rec.js:225): each order in work, its payment steps and their state; amounts: price grain.
+  collect: z.array(z.object({ orderId: z.string(), number: z.string(), currency: z.string(), steps: z.array(z.object({ kind: z.enum(COLLECT_STEP_KINDS), state: z.enum(COLLECT_STATES), amount: z.number().optional() })) })),
 })
 export type OrderWorth = z.infer<typeof orderWorthSchema>
 

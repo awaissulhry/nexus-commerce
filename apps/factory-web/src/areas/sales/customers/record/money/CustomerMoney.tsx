@@ -10,7 +10,6 @@ import { partyName } from '../../../../parties/_shared/model'
 import type { Glance } from '../../depth/api'
 import type { Read } from '../../depth/model'
 import type { CustomerMoneyModel } from '../../money/overview'
-import { OrderMoneyWindow } from '../../../orders/record/money/door/OrderMoneyWindow' // F-CM-201: the order's own windows, in place
 import { CustomerMoneyTab } from '../view/money/CustomerMoneyTab'
 import type { DockPick } from '../view/WorkTab'
 import { pagePartsOf } from './balance'
@@ -99,7 +98,7 @@ function CustomerMoneyReads({ party, prefix, money, priceDiffer, glance, onPick,
     reloadPage?.()
     reloadTab()
   }, [reloadPage, reloadTab])
-  const windows = useMoneyWindows({ prefix, onBurst })
+  const windows = useMoneyWindows({ onBurst }) // owr-s2-32 step 5c: the stop and the refunds (the money door went: rows open their order)
   const account = useAccountWindows({ prefix, party: { id: party.id, code: party.code, legalName: party.legalName, tradeName: party.tradeName, currency: party.currency }, onBurst }) // F-CM-301/302
   const hold = useCustomerHold(party) // F-CM-301
   // F-CM-203: what Refund… may settle for THIS customer — its credit notes with money left (the refunds read) and its payments' money
@@ -122,7 +121,8 @@ function CustomerMoneyReads({ party, prefix, money, priceDiffer, glance, onPick,
         asOf={money?.readAt ?? null}
         onRetry={onRetry}
         onPick={onPick}
-        onAct={windows.onAct}
+        onStop={windows.onStop} /* owr-s2-32 step 5c: Promise to pay / dispute… kept in a To-collect row's More actions menu */
+        pictures={reads.pictures} /* owr-s2-32 step 5c: the orders' pictures */
         lazy={{
           want: reads.want,
           documents: reads.documents,
@@ -151,7 +151,6 @@ function CustomerMoneyReads({ party, prefix, money, priceDiffer, glance, onPick,
           onLift: (stop) => windows.onStop({ id: stop.invoice.id, number: stop.invoice.number, dueDate: null }) /* F-CM-301…303 */,
         }}
       />
-      {windows.door.model ? <OrderMoneyWindow model={windows.door.model} actions={windows.door.actions} /> : null}
       {windows.stop ? <StopWindow partyId={party.id} ask={windows.stop} onClose={windows.closeStop} onChanged={onBurst} /> : null}
       <RefundWindowsView windows={windows.refunds} targets={targets} today={today} />
       <AccountWindowsView limit={account.limit} statement={account.statement} companyCode={session.company?.code ?? ''} prefix={prefix} />
