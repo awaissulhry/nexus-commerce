@@ -4,7 +4,7 @@ import { Trash2 } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
-import type { CustomerRow } from '../api'
+import type { BookCustomer } from '../api'
 import { BOOK_NS, deleteOutcome } from '../model'
 
 /**
@@ -12,7 +12,7 @@ import { BOOK_NS, deleteOutcome } from '../model'
  * and no payment: deleted; with orders or payments: moved to the archive, so the money book stays right (it can come back). One
  * customer (the customer page) or the selection (the bulk bar). A centred window, 520 wide (a sheet on a phone).
  */
-export function DeleteWindow({ customers, busy, onCancel, onDelete }: { customers: readonly CustomerRow[]; busy: boolean; onCancel: () => void; onDelete: () => void }) {
+export function DeleteWindow({ customers, busy, onCancel, onDelete }: { customers: readonly BookCustomer[]; busy: boolean; onCancel: () => void; onDelete: () => void }) {
   const t = useT(BOOK_NS)
   const count = customers.length
   if (count === 0) return null

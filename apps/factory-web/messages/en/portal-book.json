@@ -28,10 +28,10 @@
     "OTHER": "Other"
   },
   "state": {
-    "NO_SALE": "No sale yet",
+    "NONE": "No sale yet",
     "NOT_PAID": "Not paid",
-    "PART_PAID": "Part paid",
-    "PAID": "Paid in full",
+    "PART": "Part paid",
+    "FULL": "Paid in full",
     "ALL": "All"
   },
   "own": {
@@ -121,6 +121,7 @@
     "remindMail": "Remind {name} by e-mail",
     "subjectPay": "Payment",
     "subjectOrder": "Your order",
+    "hello": "Hello {first},",
     "status": "Hello {first}, your order “{subject}” is now: {life}. We tell you when it ships.",
     "statusNone": "Hello {first}, we have no order for you in work now.",
     "shipped": "Hello {first}, your order “{subject}” is shipped. Please tell us when it arrives.",
@@ -244,9 +245,18 @@
     "changed": "The text changed. Read it again, then accept."
   },
   "refused": {
+    "BOOK_NOT_ACCEPTED": "Your company has not accepted the processing agreement yet.",
     "NAME_NEEDED": "A customer needs a name.",
+    "ORDER_NOT_YOURS": "This order is not one of yours.",
+    "NOTHING_OPEN": "Nothing is open for this customer.",
+    "DAY_IN_FUTURE": "A payment came in today or before. Choose that day.",
+    "DAY_TOO_EARLY": "Choose the day the payment came in.",
+    "AMOUNT_TOO_BIG": "Type an amount up to € 9,999,999.",
+    "ADDRESS_NEEDED": "Give a delivery address first.",
+    "SHIPPED": "This order is shipped: the delivery address cannot change any more.",
+    "ERASED": "This customer was erased.",
+    "TEXT_CHANGED": "The text changed. Read it again, then accept.",
     "conflict": "Someone changed this just now. It is read again.",
-    "agreement": "Your company has not accepted the processing agreement yet.",
     "forbidden": "You may not change the book.",
     "failed": "It did not go through: try again.",
     "offline": "No connection. Try again when you are back online."
@@ -261,6 +271,7 @@
   "keys": {
     "cells": "Move between the cells",
     "edit": "Type in a cell; Enter saves it",
-    "pick": "Tick a row; Shift + click ticks a range"
+    "pick": "Tick a row; Shift + click ticks a range",
+    "search": "Find a customer"
   }
 }

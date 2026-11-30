@@ -1,21 +1,17 @@
-import type { BookKind, BookOrder, CustomerRecord, CustomerRow, Money, PayRow, PayState } from './api'
-import type { OrderStatusCode } from '../../../lib/order-cells/model'
+import type { Address, BookCustomer, BookKind, Contact, Money, OrderRef } from './api'
 
 /**
- * owr-s3-2 — the book's rules without a screen (design `prototype/js/crm.js`): kinds and their tones, the paid state of a customer, the
- * filters and counts of the two grids, the totals, the talk links (WhatsApp, e-mail, phone: links only, nothing is sent), an order's
- * address, picture and status chip, the number cell's sums (`=1200+250`, exact: never a float) and the payment window's checks. Pure.
+ * owr-s3-2 — the book's rules without a screen (design `prototype/js/crm.js`): kinds and their tones, the main contact and the delivery
+ * address, the paid state of a customer, the filters and counts of the two grids, the totals, the talk links (WhatsApp, e-mail, phone:
+ * links only, nothing is sent), the number cell's sums (`=1200+250`, exact: never a float) and the payment window's checks. Pure.
  */
 
 export const BOOK_NS = 'portal-book'
 
-/** The export's file: ONE spreadsheet of the brand (the server's XLSX). */
-export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-
 /** The design's CC_TONE: the letters picture of a customer takes the tone of its kind. */
 export const KIND_TONE: Readonly<Record<BookKind, 'blue' | 'violet' | 'orange' | 'cyan'>> = Object.freeze({ RIDER: 'blue', TEAM: 'violet', SHOP: 'orange', COMPANY: 'cyan' })
 
-/** The largest amount a field of this book takes: € 9 999 999 (the design's CC_AMT_MAX; the server's BOOK_AMOUNT_MAX), minor units. */
+/** The largest amount a field of this book takes: € 9 999 999 (the design's CC_AMT_MAX), in minor units. */
 export const AMOUNT_MAX = 999_999_900
 
 /** The design's ccInit: the first letters of the first two words ("Team Alfa Racing" → "TA"). */
@@ -31,22 +27,29 @@ export function customerLetters(name: string): string {
   return letters || '?'
 }
 
-/** A main contact as the grids read it (the first of the customer's people). */
-export interface MainContact {
-  readonly name: string | null
-  readonly phone: string | null
-  readonly email: string | null
+export const mainContact = (customer: Pick<BookCustomer, 'contacts'>): Contact | null => customer.contacts[0] ?? null
+export const deliveryAddress = (customer: Pick<BookCustomer, 'addresses'>): Address | null => customer.addresses.find((address) => address.isDelivery) ?? customer.addresses[0] ?? null
+
+/** "Via Esempio 12, 20100 Milano, Italy" — empty when nothing is typed. */
+export function addressLine(address: Pick<Address, 'lines' | 'postcode' | 'city' | 'country'> | null): string {
+  if (!address) return ''
+  const place = [address.postcode, address.city].filter((part): part is string => !!part && part.trim() !== '').join(' ')
+  return [address.lines, place, address.country].filter((part): part is string => !!part && part.trim() !== '').join(', ')
 }
 
 /** The customer's first name for a message ("Hello Marco,"): the main contact's first word, else the customer's. */
-export const firstName = (customer: { readonly name: string; readonly contact: MainContact | null }): string => ((customer.contact?.name ?? '').trim() || customer.name).split(/\s+/)[0] ?? customer.name
+export const firstName = (customer: Pick<BookCustomer, 'name' | 'contacts'>): string => ((mainContact(customer)?.name ?? '').trim() || customer.name).split(/\s+/)[0] ?? customer.name
 
 // ── the paid state (design ccState) ─────────────────────────────────────────────────────────────────────────────────────────
-export const PAY_CHIPS: readonly Exclude<PayState, 'NO_SALE'>[] = ['NOT_PAID', 'PART_PAID', 'PAID']
-export const PAY_TONE: Readonly<Record<PayState, 'slate' | 'red' | 'yellow' | 'emerald'>> = Object.freeze({ NO_SALE: 'slate', NOT_PAID: 'red', PART_PAID: 'yellow', PAID: 'emerald' })
+export type PayState = 'NONE' | 'NOT_PAID' | 'PART' | 'FULL'
+export const PAY_STATES: readonly Exclude<PayState, 'NONE'>[] = ['NOT_PAID', 'PART', 'FULL']
+export const PAY_TONE: Readonly<Record<PayState, 'slate' | 'red' | 'yellow' | 'emerald'>> = Object.freeze({ NONE: 'slate', NOT_PAID: 'red', PART: 'yellow', FULL: 'emerald' })
 
-/** The server's own state; without money (no prices) a customer reads as "No sale yet" and the pages draw no flag. */
-export const payStateOf = (money: Money | undefined): PayState => money?.state ?? 'NO_SALE'
+export function payStateOf(money: Money | undefined): PayState {
+  if (!money || money.sold <= 0) return 'NONE'
+  if (money.received <= 0) return 'NOT_PAID'
+  return money.received < money.sold ? 'PART' : 'FULL'
+}
 
 /** How much of what was sold came in, 0 … 100 (the bar). */
 export function paidPercent(money: Money | undefined): number {
@@ -56,36 +59,34 @@ export function paidPercent(money: Money | undefined): number {
 
 // ── the grids' filters and counts ─────────────────────────────────────────────────────────────────────────────────────────────
 export type KindFilter = 'ALL' | BookKind
-export type PayFilter = 'ALL' | Exclude<PayState, 'NO_SALE'>
+export type PayFilter = 'ALL' | Exclude<PayState, 'NONE'>
 
-/** The words the search looks in (design custPage): name, kind word, the main contact's name, e-mail, phone, the delivery address. */
-export function searchTextOf(customer: CustomerRow, kindWord: string): string {
-  const contact = customer.contact
-  return [customer.name, kindWord, contact?.name ?? '', contact?.email ?? '', contact?.phone ?? '', customer.delivery?.line ?? '', customer.delivery?.city ?? ''].join(' ').toLowerCase()
+/** The words the search looks in (design custPage): name, kind word, every contact's name + e-mail + phone, every address's city + country. */
+export function searchTextOf(customer: BookCustomer, kindWord: string): string {
+  return [customer.name, kindWord, ...customer.contacts.map((c) => `${c.name ?? ''} ${c.email ?? ''} ${c.phone ?? ''}`), ...customer.addresses.map((a) => `${a.city ?? ''} ${a.country ?? ''}`)].join(' ').toLowerCase()
 }
 
-export function customersShown(list: readonly CustomerRow[], filter: KindFilter, query: string, kindWord: (kind: BookKind) => string): CustomerRow[] {
+export function customersShown(list: readonly BookCustomer[], filter: KindFilter, query: string, kindWord: (kind: BookKind) => string): BookCustomer[] {
   const q = query.trim().toLowerCase()
   return list.filter((customer) => (filter === 'ALL' || customer.kind === filter) && (!q || searchTextOf(customer, kindWord(customer.kind)).includes(q)))
 }
 
-/** The kind chips' counts over the customers the page holds (in use, or the archive while its chip is on: design ccLive). */
-export function kindCounts(list: readonly Pick<CustomerRow, 'kind'>[]): Readonly<Record<KindFilter, number>> {
+export function kindCounts(list: readonly BookCustomer[]): Readonly<Record<KindFilter, number>> {
   const counts: Record<KindFilter, number> = { ALL: list.length, RIDER: 0, TEAM: 0, SHOP: 0, COMPANY: 0 }
   for (const customer of list) counts[customer.kind] += 1
   return counts
 }
 
-export function payCounts(list: readonly Pick<PayRow, 'money'>[]): Readonly<Record<PayFilter, number>> {
-  const counts: Record<PayFilter, number> = { ALL: list.length, NOT_PAID: 0, PART_PAID: 0, PAID: 0 }
-  for (const row of list) {
-    const state = payStateOf(row.money)
-    if (state !== 'NO_SALE') counts[state] += 1
+export function payCounts(list: readonly BookCustomer[]): Readonly<Record<PayFilter, number>> {
+  const counts: Record<PayFilter, number> = { ALL: list.length, NOT_PAID: 0, PART: 0, FULL: 0 }
+  for (const customer of list) {
+    const state = payStateOf(customer.money)
+    if (state !== 'NONE') counts[state] += 1
   }
   return counts
 }
 
-export const paymentsShown = <T extends Pick<PayRow, 'money'>>(list: readonly T[], filter: PayFilter): T[] => list.filter((row) => filter === 'ALL' || payStateOf(row.money) === filter)
+export const paymentsShown = (list: readonly BookCustomer[], filter: PayFilter): BookCustomer[] => list.filter((customer) => filter === 'ALL' || payStateOf(customer.money) === filter)
 
 export interface PayTotals {
   readonly sold: number
@@ -96,7 +97,7 @@ export interface PayTotals {
   readonly owing: number
 }
 
-export function payTotals(list: readonly Pick<PayRow, 'money'>[]): PayTotals {
+export function payTotals(list: readonly BookCustomer[]): PayTotals {
   let sold = 0
   let received = 0
   let owed = 0
@@ -115,50 +116,26 @@ export function payTotals(list: readonly Pick<PayRow, 'money'>[]): PayTotals {
   return { sold, received, owed, over, owing }
 }
 
-export const ordersLinked = (list: readonly Pick<CustomerRow, 'orders'>[]): number => list.reduce((sum, customer) => sum + customer.orders.count, 0)
+export const ordersLinked = (list: readonly BookCustomer[]): number => list.reduce((sum, customer) => sum + customer.orders.length, 0)
 
-/**
- * The Delete window's two counts before the press (R30 a: no order and no payment = deleted; else the archive). The list row names
- * its orders, not its payments: a customer with a payment and no order is counted "deleted" here and the server archives it (the
- * answer's toast says what really happened). Ask to S: a row's `inUse`.
- */
-export function deleteOutcome(list: readonly Pick<CustomerRow, 'orders'>[]): { readonly deleted: number; readonly archived: number } {
-  const archived = list.filter((customer) => customer.orders.count > 0).length
+/** The last payment received (the newest day). */
+export function lastPayment<T extends { readonly paidOn: string }>(payments: readonly T[] | undefined): T | null {
+  if (!payments || payments.length === 0) return null
+  return [...payments].sort((a, b) => b.paidOn.localeCompare(a.paidOn))[0] ?? null
+}
+
+/** The Delete window's two counts before the press (R30 a): no order and no payment = deleted; else the archive. */
+export function deleteOutcome(list: readonly Pick<BookCustomer, 'archivesOnDelete'>[]): { readonly deleted: number; readonly archived: number } {
+  const archived = list.filter((customer) => customer.archivesOnDelete).length
   return { deleted: list.length - archived, archived }
 }
 
-// ── an order of the book ──────────────────────────────────────────────────────────────────────────────────────────────────────
-/** The portal address of an order: the order once it is one, else its Draft or Sent order. */
-export function orderHref(prefix: string, order: Pick<BookOrder, 'kind' | 'salesOrderId' | 'requestId'>): string {
-  return order.kind === 'ORDER' && order.salesOrderId ? `${prefix}/orders/${encodeURIComponent(order.salesOrderId)}` : `${prefix}/orders/requests/${encodeURIComponent(order.requestId ?? '')}`
-}
-
-/** Whose picture an order draws (the portal's batch reads: a customer's order, or its Draft or Sent order). */
-export function pictureOf(order: Pick<BookOrder, 'kind' | 'salesOrderId' | 'requestId'>): { readonly source: 'customerOrder' | 'customerRequest'; readonly id: string } {
-  return order.kind === 'ORDER' && order.salesOrderId ? { source: 'customerOrder', id: order.salesOrderId } : { source: 'customerRequest', id: order.requestId ?? '' }
-}
-
-const STATUS_CODES: ReadonlySet<string> = new Set(['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED', 'CLOSED', 'CANCELLED', 'PENDING_APPROVAL', 'DELIVERED', 'DRAFT', 'SENT', 'ACCEPTED', 'REFUSED', 'WITHDRAWN'])
-/** The status the shared chip draws (its nine life words); an unknown status draws no chip. */
-export const chipStatusOf = (order: Pick<BookOrder, 'status'>): OrderStatusCode | null => (STATUS_CODES.has(order.status) ? (order.status as OrderStatusCode) : null)
+/** The portal address of an order (an order, else a draft or sent order). */
+export const orderHref = (prefix: string, order: Pick<OrderRef, 'recordType' | 'recordId'>): string =>
+  order.recordType === 'SalesOrder' ? `${prefix}/orders/${encodeURIComponent(order.recordId)}` : `${prefix}/orders/requests/${encodeURIComponent(order.recordId)}`
 
 export const customerHref = (prefix: string, customerId: string, tab?: 'overview' | 'work' | 'money' | 'people'): string =>
   `${prefix}/customers/${encodeURIComponent(customerId)}${tab && tab !== 'overview' ? `?tab=${tab}` : ''}`
-
-// ── a write's answer (the whole customer) as a row of each grid ────────────────────────────────────────────────────────────────
-const mainOf = (record: CustomerRecord) => {
-  const first = record.contacts[0]
-  return first ? { id: first.id, name: first.name, phone: first.phone, email: first.email, version: first.version } : null
-}
-
-export function rowOfRecord(record: CustomerRecord): CustomerRow {
-  return { id: record.id, name: record.name, kind: record.kind, archived: record.archived, erased: record.erased, version: record.version, contact: mainOf(record), delivery: record.delivery, orders: { count: record.orders.length, first: record.orders[0] ?? null } }
-}
-
-export function payRowOfRecord(record: CustomerRecord): PayRow {
-  const last = record.payments && record.payments.length > 0 ? [...record.payments].sort((a, b) => b.paidOn.localeCompare(a.paidOn))[0]! : null
-  return { id: record.id, name: record.name, kind: record.kind, version: record.version, contact: mainOf(record), orders: record.orders, money: record.money, lastPayment: last ? { paidOn: last.paidOn, amount: last.amount } : null }
-}
 
 // ── talk: links that open the brand's OWN apps, the text ready (design waLink, mailLink, mailMany, telLink) ───────────────────────
 export const waLink = (phone: string | null | undefined, text: string): string => `https://wa.me/${String(phone ?? '').replace(/[^0-9]/g, '')}${text ? `?text=${encodeURIComponent(text)}` : ''}`
@@ -172,11 +149,7 @@ export const hasText = (value: string | null | undefined): value is string => !!
 export const isWebLink = (url: string | null | undefined): url is string => !!url && /^https?:\/\//i.test(url.trim())
 
 /** The e-mail addresses of the main contacts of a selection (the bulk "E-mail the selected"). */
-export const mailsOf = (list: readonly { readonly contact: MainContact | null }[]): string[] =>
-  list.flatMap((customer) => {
-    const email = customer.contact?.email
-    return hasText(email) ? [email.trim()] : []
-  })
+export const mailsOf = (list: readonly BookCustomer[]): string[] => list.flatMap((customer) => (hasText(mainContact(customer)?.email) ? [mainContact(customer)!.email!.trim()] : []))
 
 // ── money in words ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** Minor units as the cell's typed value ("1450", "1450.5"): what the cell shows when it is edited again. */

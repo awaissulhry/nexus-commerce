@@ -1,240 +1,203 @@
 import { z } from 'zod'
+import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
-import { isApiError, issuePath } from '../../../lib/api/errors'
 
 /**
  * owr-s3-2 — Your customers + Payments: the brand's own private book (design `prototype/js/crm.js`; plan § 1 group 1, D10, D11 line 5).
- * Every call of the book, in the names builder S built (owr-s3-1, `apps/factory-api/src/modules/brand-book/{routes,contract}.ts`; the
- * first web draft `LF2/plan/S3-book-contract.md` lost to it, as that file says). zod keeps only what is named here. Money is integer
- * minor units + its currency; the server leaves every money field out for a person whose role shows no prices, so the schemas mark
- * each one optional and the pages read "absent" as "no money here". Until the brand accepted the agreement every route but the
- * agreement's answers 403 with the issue path `agreement` (`isAgreementGate`).
+ * Every call of the book, in the names of `LF2/plan/S3-book-contract.md` (builder S, owr-s3-1, builds the routes). zod keeps only what
+ * is named here. Money is integer minor units + its currency; a field of money is ABSENT for a person whose role shows no prices (the
+ * server never sends it), so the schemas mark every one optional and the pages read "absent" as "no money here".
  */
 
 export const BOOK_KINDS = ['RIDER', 'TEAM', 'SHOP', 'COMPANY'] as const
 export type BookKind = (typeof BOOK_KINDS)[number]
 export const PAY_METHODS = ['BANK_TRANSFER', 'CASH', 'CARD', 'PAYPAL', 'OTHER'] as const
 export type PayMethod = (typeof PAY_METHODS)[number]
-/** A customer's paid state (the server's `money.state`): No sale yet · Not paid · Part paid · Paid in full. */
-export const PAY_STATES = ['NO_SALE', 'NOT_PAID', 'PART_PAID', 'PAID'] as const
-export type PayState = (typeof PAY_STATES)[number]
 
 const text = z.string().nullable().catch(null)
-const person = z.object({ id: z.string(), name: z.string().nullable().catch(null) })
 
 export const agreementSchema = z.object({
-  textVersion: z.string(),
-  textKey: z.string().catch(''),
-  final: z.boolean().catch(false),
   accepted: z.boolean(),
-  acceptedAt: text,
-  acceptedBy: person.nullable().catch(null),
+  textVersion: z.string(),
+  acceptedAt: z.string().nullable().catch(null),
+  acceptedByName: z.string().nullable().catch(null),
   mayAccept: z.boolean().catch(false),
 })
 export type Agreement = z.infer<typeof agreementSchema>
 
-/** One of the brand's orders as the book shows it ("Your order 12 · subject · status"). */
-export const bookOrderSchema = z.object({
-  kind: z.enum(['ORDER', 'REQUEST']),
-  salesOrderId: text,
-  requestId: text,
-  /** The customer's own number (null: a Draft or Sent order has none yet, D7). */
-  yourNumber: z.object({ seq: z.number().int() }).nullable().catch(null),
-  customerRef: text,
-  subject: text,
-  /** The order's status (CONFIRMED … DELIVERED) or the Draft or Sent order's (DRAFT, SENT …). */
-  status: z.string(),
-  promiseDate: text,
-  currency: z.string().catch('EUR'),
-  beforeShipping: z.boolean().catch(false),
-  gone: z.boolean().catch(false),
-})
-export type BookOrder = z.infer<typeof bookOrderSchema>
+const lifeNoteSchema = z
+  .union([z.object({ kind: z.literal('PARTLY_SHIPPED'), shipped: z.number(), total: z.number() }), z.object({ kind: z.enum(LIFE_NOTE_KINDS).exclude(['PARTLY_SHIPPED']) })])
+  .nullable()
+  .catch(null)
 
-/** An order linked to a customer ("Its orders"; a child row of Payments). */
-export const orderLinkSchema = z.object({
-  linkId: z.string(),
-  customerId: z.string(),
+export const orderRefSchema = z.object({
   recordType: z.enum(['SalesOrder', 'PortalOrderRequest']),
   recordId: z.string(),
+  yourNumber: z.number().int().nullable().catch(null),
+  number: text,
+  subject: text,
+  life: z.enum(ORDER_LIFE).catch('CONFIRMED'),
+  lifeNote: lifeNoteSchema,
+  promisedOn: text,
+  shipped: z.boolean().catch(false),
+})
+export type OrderRef = z.infer<typeof orderRefSchema>
+
+const contactSchema = z.object({ id: z.string(), name: text, role: text, phone: text, email: text, seq: z.number().int(), version: z.number().int() })
+const addressSchema = z.object({ id: z.string(), label: text, lines: text, postcode: text, city: text, country: text, isDelivery: z.boolean(), seq: z.number().int(), version: z.number().int() })
+const linkSchema = z.object({ id: z.string(), label: text, url: text, seq: z.number().int(), version: z.number().int() })
+const deliverToSchema = z.object({ name: z.string(), lines: z.string(), postcode: text, city: z.string(), country: text, phone: text })
+
+export const customerOrderSchema = z.object({
+  id: z.string(),
   version: z.number().int(),
-  order: bookOrderSchema.nullable().catch(null),
-  /** "You sell it for" (money: absent without prices; null: not typed yet). Not the factory price. */
+  order: orderRefSchema,
   saleAmount: z.number().int().nullable().optional(),
-  currency: z.string().catch('EUR'),
-  deliverDirectly: z.object({ on: z.boolean(), line: text, may: z.boolean() }).catch({ on: false, line: null, may: false }),
+  deliverTo: deliverToSchema.nullable().catch(null),
 })
-export type OrderLink = z.infer<typeof orderLinkSchema>
+export type CustomerOrder = z.infer<typeof customerOrderSchema>
 
-export const moneySchema = z.object({ sold: z.number().int(), received: z.number().int(), open: z.number().int(), over: z.number().int(), state: z.enum(PAY_STATES).catch('NO_SALE') })
-export type Money = z.infer<typeof moneySchema>
-
-const maySchema = z.object({ manage: z.boolean(), money: z.boolean() }).catch({ manage: false, money: false })
-const contactLine = z.object({ id: z.string().optional(), name: text, phone: text, email: text, version: z.number().int().optional() })
-const deliverySchema = z.object({ id: z.string(), line: z.string(), city: text, isDelivery: z.boolean() })
-
-/** A row of Your customers (no money on this page). */
-export const customerRowSchema = z.object({
+export const paymentSchema = z.object({
   id: z.string(),
-  name: z.string(),
-  kind: z.enum(BOOK_KINDS).catch('RIDER'),
-  archived: z.boolean().catch(false),
-  erased: z.boolean().catch(false),
   version: z.number().int(),
-  /** The main contact (the first): its name, phone (also WhatsApp), e-mail. */
-  contact: contactLine.nullable().catch(null),
-  delivery: deliverySchema.nullable().catch(null),
-  orders: z.object({ count: z.number().int(), first: orderLinkSchema.nullable().catch(null) }),
-})
-export type CustomerRow = z.infer<typeof customerRowSchema>
-
-export const customersSchema = z.object({
-  customers: z.array(customerRowSchema),
-  /** The chips' counts over the customers in use; `archived`: how many are in the archive. */
-  counts: z.object({ ALL: z.number().int(), RIDER: z.number().int(), TEAM: z.number().int(), SHOP: z.number().int(), COMPANY: z.number().int(), archived: z.number().int() }),
-  linkedOrders: z.number().int().catch(0),
-  may: maySchema,
-})
-export type Customers = z.infer<typeof customersSchema>
-
-const paymentSchema = z.object({
-  id: z.string(),
-  customerOrderId: text,
   amount: z.number().int(),
   currency: z.string(),
   paidOn: z.string(),
   method: z.enum(PAY_METHODS).catch('OTHER'),
   note: text,
-  by: person.nullable().catch(null),
-  version: z.number().int(),
-  at: z.string(),
+  byName: text,
+  customerOrderId: text,
 })
 export type Payment = z.infer<typeof paymentSchema>
 
-const changeSchema = z.object({ id: z.string(), at: z.string(), what: z.string(), before: z.union([z.string(), z.number(), z.null()]).catch(null), after: z.union([z.string(), z.number(), z.null()]).catch(null), isMoney: z.boolean().catch(false), by: person.nullable().catch(null) })
-export type BookChange = z.infer<typeof changeSchema>
+export const moneySchema = z.object({ sold: z.number().int(), received: z.number().int(), open: z.number().int(), over: z.number().int() })
+export type Money = z.infer<typeof moneySchema>
 
-/** One customer as its page reads it; every write of a customer answers it whole. */
-export const customerRecordSchema = z.object({
+export const customerSchema = z.object({
   id: z.string(),
   name: z.string(),
   kind: z.enum(BOOK_KINDS).catch('RIDER'),
   note: text,
-  archived: z.boolean().catch(false),
-  erased: z.boolean().catch(false),
+  archivedAt: text,
   version: z.number().int(),
-  contacts: z.array(z.object({ id: z.string(), name: text, role: text, phone: text, email: text, seq: z.number().int(), version: z.number().int() })).catch([]),
-  addresses: z.array(z.object({ id: z.string(), label: text, lines: text, postcode: text, city: text, country: text, isDelivery: z.boolean(), seq: z.number().int(), version: z.number().int(), line: z.string().catch('') })).catch([]),
-  links: z.array(z.object({ id: z.string(), label: text, url: text, seq: z.number().int(), version: z.number().int() })).catch([]),
-  orders: z.array(orderLinkSchema).catch([]),
-  delivery: deliverySchema.nullable().catch(null),
-  money: moneySchema.optional(),
+  archivesOnDelete: z.boolean().catch(true),
+  contacts: z.array(contactSchema).catch([]),
+  addresses: z.array(addressSchema).catch([]),
+  links: z.array(linkSchema).catch([]),
+  orders: z.array(customerOrderSchema).catch([]),
   payments: z.array(paymentSchema).optional(),
-  changes: z.array(changeSchema).catch([]),
-  may: maySchema,
-})
-export type CustomerRecord = z.infer<typeof customerRecordSchema>
-
-/** A row of Payments (only for a role that shows prices). */
-export const payRowSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  kind: z.enum(BOOK_KINDS).catch('RIDER'),
-  version: z.number().int(),
-  contact: contactLine.nullable().catch(null),
-  orders: z.array(orderLinkSchema).catch([]),
   money: moneySchema.optional(),
-  lastPayment: z.object({ paidOn: z.string(), amount: z.number().int() }).nullable().optional(),
 })
-export type PayRow = z.infer<typeof payRowSchema>
+export type BookCustomer = z.infer<typeof customerSchema>
+export type Contact = BookCustomer['contacts'][number]
+export type Address = BookCustomer['addresses'][number]
+export type Link = BookCustomer['links'][number]
 
-const sums = z.object({ sold: z.number().int(), received: z.number().int(), open: z.number().int(), over: z.number().int() })
-export const paymentsSchema = z.object({
-  kpis: z.object({ toReceive: z.number().int(), received: z.number().int(), sold: z.number().int(), owing: z.number().int(), paidTooMuch: z.number().int() }).optional(),
-  counts: z.object({ ALL: z.number().int(), NOT_PAID: z.number().int(), PART_PAID: z.number().int(), PAID: z.number().int() }),
-  rows: z.array(payRowSchema),
-  totals: sums.optional(),
-  may: maySchema,
+export const bookSchema = z.object({
+  currency: z.string(),
+  archived: z.number().int().catch(0),
+  customers: z.array(customerSchema),
+  free: z.array(orderRefSchema).catch([]),
 })
-export type Payments = z.infer<typeof paymentsSchema>
+export type Book = z.infer<typeof bookSchema>
 
-export const linkableSchema = z.object({ orders: z.array(z.object({ recordType: z.enum(['SalesOrder', 'PortalOrderRequest']), recordId: z.string(), order: bookOrderSchema })) })
-export type Linkable = z.infer<typeof linkableSchema>['orders'][number]
+export const changeSchema = z.object({
+  id: z.string(),
+  what: z.string(),
+  before: z.union([z.string(), z.number()]).nullable().catch(null),
+  after: z.union([z.string(), z.number()]).nullable().catch(null),
+  isMoney: z.boolean().catch(false),
+  byName: text,
+  at: z.string(),
+})
+export type BookChange = z.infer<typeof changeSchema>
 
-const paymentAnswer = z.object({ customer: customerRecordSchema, paidTooMuch: z.number().int().optional() })
-export type PaymentAnswer = z.infer<typeof paymentAnswer>
+export const oneCustomerSchema = z.object({ currency: z.string(), customer: customerSchema, free: z.array(orderRefSchema).catch([]), history: z.array(changeSchema).catch([]) })
+export type OneCustomer = z.infer<typeof oneCustomerSchema>
+
+const customerAnswer = z.object({ customer: customerSchema })
+const linkAnswer = z.object({ customer: customerSchema, movedFrom: z.object({ id: z.string(), name: z.string() }).nullable().catch(null) })
 const deleteAnswer = z.object({ deleted: z.number().int(), archived: z.number().int() })
 const kindAnswer = z.object({ changed: z.number().int() })
 
-const ROOT = '/portal/brand-customers'
+const ROOT = '/portal/brand-book'
 const id = (value: string) => encodeURIComponent(value)
 
-// ---- the agreement (art. 28; read before the gate) -----------------------------------------------------------------------------
-export const fetchAgreement = (api: ApiClient, signal?: AbortSignal): Promise<Agreement> => api.get('/portal/brand-book/agreement', { schema: agreementSchema, signal })
+// ---- § 1 the agreement (read before the gate) -----------------------------------------------------------------------------------
+export const fetchAgreement = (api: ApiClient, signal?: AbortSignal): Promise<Agreement> => api.get(`${ROOT}/agreement`, { schema: agreementSchema, signal })
 export const acceptAgreement = (api: ApiClient, textVersion: string): Promise<Agreement> =>
-  api.post('/portal/brand-book/agreement', { body: { textVersion }, schema: agreementSchema, idempotencyKey: newIdempotencyKey() })
+  api.post(`${ROOT}/agreement`, { body: { textVersion }, schema: agreementSchema, idempotencyKey: newIdempotencyKey() })
 
-/** The book is closed until the brand accepts: 403 with the issue path `agreement` (its message: the text version in force). */
-export const isAgreementGate = (error: unknown): boolean => isApiError(error) && error.status === 403 && error.issues.some((issue) => issuePath(issue) === 'agreement')
+// ---- § 2, § 3 reads ---------------------------------------------------------------------------------------------------------------
+export const fetchBook = (api: ApiClient, archive: boolean, signal?: AbortSignal): Promise<Book> => api.get(ROOT, { query: { archive: archive ? 1 : 0 }, schema: bookSchema, signal })
+export const fetchCustomer = (api: ApiClient, customerId: string, signal?: AbortSignal): Promise<OneCustomer> => api.get(`${ROOT}/customers/${id(customerId)}`, { schema: oneCustomerSchema, signal })
 
-// ---- Your customers ---------------------------------------------------------------------------------------------------------------
-/** Every customer in use (or the archive); the page filters by kind and search itself, the counts come with it. */
-export const fetchCustomers = (api: ApiClient, archived: boolean, signal?: AbortSignal): Promise<Customers> =>
-  api.get(ROOT, { query: { kind: 'ALL', archived: archived ? 'true' : 'false' }, schema: customersSchema, signal })
-export const fetchCustomer = (api: ApiClient, customerId: string, signal?: AbortSignal): Promise<CustomerRecord> => api.get(`${ROOT}/${id(customerId)}`, { schema: customerRecordSchema, signal })
+// ---- § 4 typed cells --------------------------------------------------------------------------------------------------------------
+export type CustomerPatch = { readonly name?: string; readonly kind?: BookKind; readonly note?: string }
+export type ContactPatch = { readonly name?: string; readonly role?: string; readonly phone?: string; readonly email?: string }
+export type AddressPatch = { readonly label?: string; readonly lines?: string; readonly postcode?: string; readonly city?: string; readonly country?: string; readonly isDelivery?: true }
+export type LinkPatch = { readonly label?: string; readonly url?: string }
 
-export const newCustomer = (api: ApiClient, name: string): Promise<CustomerRecord> => api.post(ROOT, { body: { name }, schema: customerRecordSchema, idempotencyKey: newIdempotencyKey() })
+const one = async (work: Promise<{ customer: BookCustomer }>): Promise<BookCustomer> => (await work).customer
 
-export interface CustomerPatch {
-  readonly name?: string
-  readonly kind?: BookKind
-  readonly note?: string | null
-  /** The grid's contact cells: the main contact (the server makes it when there is none). */
-  readonly mainContact?: { readonly name?: string | null; readonly phone?: string | null; readonly email?: string | null }
-}
-export const patchCustomer = (api: ApiClient, customerId: string, version: number, patch: CustomerPatch): Promise<CustomerRecord> =>
-  api.request('PATCH', `${ROOT}/${id(customerId)}`, { body: { version, ...patch }, schema: customerRecordSchema })
+export const newCustomer = (api: ApiClient, name: string): Promise<BookCustomer> => one(api.post(`${ROOT}/customers`, { body: { name }, schema: customerAnswer, idempotencyKey: newIdempotencyKey() }))
+export const patchCustomer = (api: ApiClient, customerId: string, version: number, patch: CustomerPatch): Promise<BookCustomer> =>
+  one(api.request('PATCH', `${ROOT}/customers/${id(customerId)}`, { body: { version, ...patch }, schema: customerAnswer }))
+export const addContact = (api: ApiClient, customerId: string): Promise<BookCustomer> => one(api.post(`${ROOT}/customers/${id(customerId)}/contacts`, { body: {}, schema: customerAnswer, idempotencyKey: newIdempotencyKey() }))
+export const patchContact = (api: ApiClient, contactId: string, version: number, patch: ContactPatch): Promise<BookCustomer> =>
+  one(api.request('PATCH', `${ROOT}/contacts/${id(contactId)}`, { body: { version, ...patch }, schema: customerAnswer }))
+export const addAddress = (api: ApiClient, customerId: string): Promise<BookCustomer> => one(api.post(`${ROOT}/customers/${id(customerId)}/addresses`, { body: {}, schema: customerAnswer, idempotencyKey: newIdempotencyKey() }))
+export const patchAddress = (api: ApiClient, addressId: string, version: number, patch: AddressPatch): Promise<BookCustomer> =>
+  one(api.request('PATCH', `${ROOT}/addresses/${id(addressId)}`, { body: { version, ...patch }, schema: customerAnswer }))
+export const addLink = (api: ApiClient, customerId: string): Promise<BookCustomer> => one(api.post(`${ROOT}/customers/${id(customerId)}/links`, { body: {}, schema: customerAnswer, idempotencyKey: newIdempotencyKey() }))
+export const patchLink = (api: ApiClient, linkId: string, version: number, patch: LinkPatch): Promise<BookCustomer> =>
+  one(api.request('PATCH', `${ROOT}/links/${id(linkId)}`, { body: { version, ...patch }, schema: customerAnswer }))
 export const setKind = async (api: ApiClient, ids: readonly string[], kind: BookKind): Promise<number> =>
-  (await api.post(`${ROOT}/kind`, { body: { ids: [...ids], kind }, schema: kindAnswer, idempotencyKey: newIdempotencyKey() })).changed
-export const deleteCustomers = (api: ApiClient, ids: readonly string[]) => api.post(`${ROOT}/delete`, { body: { ids: [...ids] }, schema: deleteAnswer, idempotencyKey: newIdempotencyKey() })
-export const bringBack = (api: ApiClient, customerId: string, version: number): Promise<CustomerRecord> =>
-  api.post(`${ROOT}/${id(customerId)}/back`, { body: { version }, schema: customerRecordSchema, idempotencyKey: newIdempotencyKey() })
-/** The book as ONE spreadsheet file of the brand (the picked customers; none: every one in use); money columns only with prices. */
-export const exportBook = (api: ApiClient, ids: readonly string[], locale: 'it' | 'en'): Promise<Uint8Array> =>
-  api.bytes(`${ROOT}/export`, { query: { format: 'XLSX', locale, ids: ids.length > 0 ? ids.join(',') : undefined } })
+  (await api.post(`${ROOT}/customers/kind`, { body: { ids: [...ids], kind }, schema: kindAnswer, idempotencyKey: newIdempotencyKey() })).changed
 
-// ---- orders and money ------------------------------------------------------------------------------------------------------------
-export const fetchLinkable = async (api: ApiClient, signal?: AbortSignal): Promise<Linkable[]> => (await api.get(`${ROOT}/orders/linkable`, { schema: linkableSchema, signal })).orders
-/** Links one of the brand's own orders to this customer; an order of another customer MOVES here. */
-export const linkOrder = (api: ApiClient, customerId: string, order: Pick<Linkable, 'recordType' | 'recordId'>): Promise<CustomerRecord> =>
-  api.post(`${ROOT}/${id(customerId)}/orders`, { body: { recordType: order.recordType, recordId: order.recordId }, schema: customerRecordSchema, idempotencyKey: newIdempotencyKey() })
-export const setSaleAmount = (api: ApiClient, customerId: string, linkId: string, version: number, saleAmount: number | null): Promise<CustomerRecord> =>
-  api.request('PATCH', `${ROOT}/${id(customerId)}/orders/${id(linkId)}`, { body: { version, saleAmount }, schema: customerRecordSchema })
-
-export const fetchPayments = (api: ApiClient, signal?: AbortSignal): Promise<Payments> => api.get(`${ROOT}/payments`, { query: { state: 'ALL' }, schema: paymentsSchema, signal })
+// ---- § 5 orders and money ---------------------------------------------------------------------------------------------------------
+export const linkOrder = (api: ApiClient, customerId: string, order: Pick<OrderRef, 'recordType' | 'recordId'>) =>
+  api.post(`${ROOT}/customers/${id(customerId)}/orders`, { body: { recordType: order.recordType, recordId: order.recordId }, schema: linkAnswer, idempotencyKey: newIdempotencyKey() })
+export const setSaleAmount = (api: ApiClient, linkId: string, version: number, saleAmount: number | null): Promise<BookCustomer> =>
+  one(api.request('PATCH', `${ROOT}/customer-orders/${id(linkId)}`, { body: { version, saleAmount }, schema: customerAnswer }))
 
 export interface PaymentInput {
-  /** Full: what is open now (`open` sent beside it); else the amount typed. Minor units. */
-  readonly amount: { readonly full: true; readonly open: number } | { readonly minor: number }
+  /** Full: what is open now (the server counts it). Else the amount typed, minor units. */
+  readonly amount: { readonly full: true } | { readonly minor: number }
   readonly paidOn: string
   readonly method: PayMethod
   readonly note: string
 }
-export const addPayment = (api: ApiClient, customerId: string, input: PaymentInput): Promise<PaymentAnswer> =>
-  api.post(`${ROOT}/${id(customerId)}/payments`, {
-    body: { full: 'full' in input.amount, amount: 'full' in input.amount ? input.amount.open : input.amount.minor, paidOn: input.paidOn, method: input.method, note: input.note },
-    schema: paymentAnswer,
-    idempotencyKey: newIdempotencyKey(),
-  })
+export const addPayment = (api: ApiClient, customerId: string, input: PaymentInput): Promise<BookCustomer> =>
+  one(
+    api.post(`${ROOT}/customers/${id(customerId)}/payments`, {
+      body: { ...('full' in input.amount ? { full: true } : { amount: input.amount.minor }), paidOn: input.paidOn, method: input.method, note: input.note },
+      schema: customerAnswer,
+      idempotencyKey: newIdempotencyKey(),
+    }),
+  )
+export const changePayment = (api: ApiClient, paymentId: string, version: number, input: { readonly amount: number; readonly paidOn: string; readonly method: PayMethod; readonly note: string }): Promise<BookCustomer> =>
+  one(api.request('PATCH', `${ROOT}/payments/${id(paymentId)}`, { body: { version, ...input }, schema: customerAnswer }))
+export const takeOutPayment = (api: ApiClient, paymentId: string, version: number): Promise<BookCustomer> =>
+  one(api.post(`${ROOT}/payments/${id(paymentId)}/take-out`, { body: { version }, schema: customerAnswer, idempotencyKey: newIdempotencyKey() }))
+export const deliverDirectly = (api: ApiClient, linkId: string, on: boolean): Promise<BookCustomer> =>
+  one(api.post(`${ROOT}/customer-orders/${id(linkId)}/deliver-to`, { body: { on }, schema: customerAnswer, idempotencyKey: newIdempotencyKey() }))
 
-/**
- * The refusal's own words when the server gave them in the person's language: a 400's issue message, or a 400 / 409 domain refusal's
- * message ("This customer is in the archive."). A stale version (409 without words of ours) answers null: the page says it itself.
- */
-export function refusalWordsOf(error: unknown): string | null {
-  if (!isApiError(error)) return null
-  const issue = error.issues.find((each) => typeof each.message === 'string' && each.message.trim() !== '' && issuePath(each) !== 'agreement')
-  if (issue?.message && error.kind === 'invalid') return issue.message
-  if (error.kind === 'invalid' || (error.kind === 'conflict' && error.code !== 'stale_version' && error.code !== 'conflict')) return error.message.trim() || null
+// ---- § 6 archive, delete, export ----------------------------------------------------------------------------------------------------
+export const deleteCustomers = (api: ApiClient, ids: readonly string[]) => api.post(`${ROOT}/customers/delete`, { body: { ids: [...ids] }, schema: deleteAnswer, idempotencyKey: newIdempotencyKey() })
+export const bringBack = (api: ApiClient, customerId: string, version: number): Promise<BookCustomer> =>
+  one(api.post(`${ROOT}/customers/${id(customerId)}/back`, { body: { version }, schema: customerAnswer, idempotencyKey: newIdempotencyKey() }))
+/** The book as ONE spreadsheet file (CSV) of the brand: the picked customers (none: the whole book in use), with payments on the Payments page. */
+export const exportBook = (api: ApiClient, ids: readonly string[], payments: boolean): Promise<Uint8Array> =>
+  api.bytes(`${ROOT}/export`, { query: { ids: ids.length > 0 ? ids.join(',') : undefined, payments: payments ? 1 : 0 } })
+
+/** The refusal code of a book answer (`refusal/<CODE>`), else null. */
+export function refusalOf(error: unknown): string | null {
+  const issues = (error as { issues?: readonly { path?: unknown }[] } | null)?.issues
+  if (!Array.isArray(issues)) return null
+  for (const issue of issues) {
+    const path = typeof issue.path === 'string' ? issue.path : Array.isArray(issue.path) ? issue.path.join('.') : ''
+    if (path.startsWith('refusal/')) return path.slice('refusal/'.length)
+  }
   return null
 }

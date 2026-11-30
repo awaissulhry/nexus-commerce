@@ -7,7 +7,7 @@ import { Field } from '@nexus/ui/components'
 import { DateField, Modal } from '../../../../lib/i18n/ds-parts'
 import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import { useT } from '../../../../lib/i18n/provider'
-import { PAY_METHODS, type BookKind, type Money, type PayMethod, type Payment, type PaymentInput } from '../api'
+import { PAY_METHODS, type BookCustomer, type PayMethod, type Payment, type PaymentInput } from '../api'
 import { AMOUNT_MAX, BOOK_NS, aboveOpen, dayIn, minorToTyped, parseAmount, payDayProblem, roomWithout } from '../model'
 import { CustomerPicture } from './parts'
 
@@ -19,8 +19,7 @@ import { CustomerPicture } from './parts'
  * Money in minor units; the typed amount may be a sum (`=200+50`), worked out exactly.
  */
 export interface PaymentWindowProps {
-  /** Whose payment: its name, kind (the picture) and money (absent: none shown, nothing open). */
-  readonly customer: { readonly name: string; readonly kind: BookKind; readonly money?: Money | undefined }
+  readonly customer: BookCustomer
   /** The payment to change; absent: a new one. */
   readonly payment?: Payment | null
   readonly money: (minor: number) => string
@@ -31,7 +30,7 @@ export interface PaymentWindowProps {
 
 export function PaymentWindow({ customer, payment, money, onCancel, onSave }: PaymentWindowProps) {
   const t = useT(BOOK_NS)
-  const sums = customer.money ?? { sold: 0, received: 0, open: 0, over: 0, state: 'NO_SALE' as const }
+  const sums = customer.money ?? { sold: 0, received: 0, open: 0, over: 0 }
   const open = sums.open
   const edit = !!payment
   // what is open without the payment being changed (its room)
@@ -53,7 +52,7 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
     let input: PaymentInput['amount']
     if (mode === 'full') {
       if (open <= 0) return setProblem(t('win.nothingOpen'))
-      input = { full: true, open }
+      input = { full: true }
     } else {
       if (amount === undefined) return setProblem(t('pay.badAmount'))
       if (amount === null || amount <= 0) return setProblem(t('win.typeAmount'))

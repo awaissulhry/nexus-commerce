@@ -28,10 +28,10 @@
     "OTHER": "Altro"
   },
   "state": {
-    "NO_SALE": "Nessuna vendita",
+    "NONE": "Nessuna vendita",
     "NOT_PAID": "Non pagato",
-    "PART_PAID": "Pagato in parte",
-    "PAID": "Pagato tutto",
+    "PART": "Pagato in parte",
+    "FULL": "Pagato tutto",
     "ALL": "Tutti"
   },
   "own": {
@@ -121,6 +121,7 @@
     "remindMail": "Ricordate a {name} per e-mail",
     "subjectPay": "Pagamento",
     "subjectOrder": "Il vostro ordine",
+    "hello": "Ciao {first},",
     "status": "Ciao {first}, il tuo ordine “{subject}” ora è: {life}. Ti diciamo quando parte.",
     "statusNone": "Ciao {first}, ora non abbiamo un tuo ordine in lavorazione.",
     "shipped": "Ciao {first}, il tuo ordine “{subject}” è spedito. Facci sapere quando arriva.",
@@ -244,9 +245,18 @@
     "changed": "Il testo è cambiato. Rileggetelo, poi accettate."
   },
   "refused": {
+    "BOOK_NOT_ACCEPTED": "La vostra azienda non ha ancora accettato l'accordo sul trattamento dei dati.",
     "NAME_NEEDED": "Un cliente ha bisogno di un nome.",
+    "ORDER_NOT_YOURS": "Questo ordine non è uno dei vostri.",
+    "NOTHING_OPEN": "Niente è aperto per questo cliente.",
+    "DAY_IN_FUTURE": "Un pagamento arriva oggi o prima. Scegliete quel giorno.",
+    "DAY_TOO_EARLY": "Scegliete il giorno in cui è arrivato il pagamento.",
+    "AMOUNT_TOO_BIG": "Scrivete un importo fino a € 9.999.999.",
+    "ADDRESS_NEEDED": "Date prima un indirizzo di consegna.",
+    "SHIPPED": "Questo ordine è spedito: l'indirizzo di consegna non può più cambiare.",
+    "ERASED": "Questo cliente è stato cancellato.",
+    "TEXT_CHANGED": "Il testo è cambiato. Rileggetelo, poi accettate.",
     "conflict": "Qualcuno l'ha appena cambiato. Lo rileggiamo.",
-    "agreement": "La vostra azienda non ha ancora accettato l'accordo sul trattamento dei dati.",
     "forbidden": "Non potete cambiare la rubrica.",
     "failed": "Non è andato a buon fine: riprovate.",
     "offline": "Nessuna connessione. Riprovate quando siete di nuovo online."
@@ -261,6 +271,7 @@
   "keys": {
     "cells": "Spostatevi tra le celle",
     "edit": "Scrivete in una cella; Invio la salva",
-    "pick": "Spuntate una riga; Maiusc + clic spunta un intervallo"
+    "pick": "Spuntate una riga; Maiusc + clic spunta un intervallo",
+    "search": "Cercate un cliente"
   }
 }
