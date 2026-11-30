@@ -1,10 +1,11 @@
 'use client'
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../lib/api/client'
+import type { Department } from '../../../lib/department/model'
 import { getProductionCustomers } from '../_shared/customer/use-customers'
-import { closeRule, createRule, getRules, getStructures, patchRule, type RuleRow, type StructureRow } from './api'
-import { newRuleDraftOf, placeOf, problemKeyOf, ruleBodyOf, ruleDraftOf, ruleHeldOf, ruleNoOf, rulesOf, type RuleDraft } from './model'
+import { closeRule, createRule, getRules, getStructures, patchRule, previewRule, type RulePreview, type RuleRow, type StructureRow } from './api'
+import { newRuleDraftOf, placeOf, problemKeyOf, ruleBodyOf, ruleDraftOf, ruleHeldOf, ruleNoOf, rulesOf, sameRuleOf, type RuleDraft } from './model'
 import type { RuleWindowActions, RuleWindowModel } from './view/Windows'
 
 /**
@@ -12,7 +13,12 @@ import type { RuleWindowActions, RuleWindowModel } from './view/Windows'
  * structure's "New rule with it…"): it uses what the page holds (structures, rules, customers) or reads them, keeps the draft, and
  * saves with ONE call (POST a new rule — the API places it above the first rule that would take all its orders — or PATCH at the read
  * version); "Close this rule" closes it (kept, can open again). Done → `onSaved()`.
+ *
+ * owr-s3-5 step 3 (walk 122, PL-walks G5): while the draft names a structure and is not a second rule for the same orders, the window reads
+ * what the rule as drafted does NOW (`GET /production/structure-rules/preview`, owr-s3-4) — the open orders it would take and the lines
+ * that would change their structure — again after each change of the sentence (a short wait first; a later read wins).
  */
+const PREVIEW_WAIT_MS = 250
 
 interface Held {
   readonly structures?: readonly StructureRow[] | null
@@ -22,6 +28,8 @@ interface Held {
   readonly onSaved?: (done: 'saved' | 'added' | 'closed') => void
   /** "Open the structure ›" in the window (the page's door; absent: the window offers no such button). */
   readonly onOpenStructure?: (structureId: string) => void
+  /** owr-s3-5: the factory's departments (the chosen structure's route said by its steps' names); absent: its words. */
+  readonly departments?: readonly Department[]
 }
 
 interface RuleState {
@@ -36,6 +44,12 @@ interface RuleState {
 }
 
 const CLOSED: RuleState = { draft: null, rule: null, busy: false, problem: null, structures: null, rules: null, customers: null, manage: false }
+
+/** What the rule as drafted would do now: the terms it was read for, and the answer (undefined: being read; null: could not be read). */
+interface PreviewState {
+  readonly terms: string
+  readonly value: RulePreview | null | undefined
+}
 
 export function useRuleWindow(api: ApiClient | null, held: Held = {}): { readonly openNew: (preset?: Parameters<typeof newRuleDraftOf>[0]) => void; readonly openRule: (rule: RuleRow) => void; readonly model: RuleWindowModel; readonly actions: RuleWindowActions } {
   const [state, setState] = useState<RuleState>(CLOSED)
@@ -78,6 +92,29 @@ export function useRuleWindow(api: ApiClient | null, held: Held = {}): { readonl
   const structures = held.structures ?? state.structures ?? []
   const open = rulesOf(held.rules ?? state.rules ?? []).open
   const heldWords = state.draft ? ruleHeldOf(state.draft, open, structures) : null
+
+  // ---- G5: what the rule as drafted does now ----
+  const [preview, setPreview] = useState<PreviewState>({ terms: '', value: undefined })
+  const draft = state.draft
+  const askable = !!api && !!draft && !!draft.structureId && !sameRuleOf(open, draft)
+  const terms = askable && draft ? JSON.stringify([draft.id, draft.partyId, draft.category, draft.structureId]) : ''
+  useEffect(() => {
+    if (!api || !terms) return
+    const [ruleId, partyId, category, structureId] = JSON.parse(terms) as [string | null, string | null, string | null, string]
+    const controller = new AbortController()
+    const wait = setTimeout(() => {
+      previewRule(api, { ruleId, partyId, category, structureId }, controller.signal)
+        .then((value) => setPreview({ terms, value }))
+        .catch(() => {
+          if (!controller.signal.aborted) setPreview({ terms, value: null })
+        })
+    }, PREVIEW_WAIT_MS)
+    return () => {
+      clearTimeout(wait)
+      controller.abort()
+    }
+  }, [api, terms])
+  const previewNow = preview.terms === terms ? preview.value : undefined
   const set = (patch: Partial<RuleDraft>) => setState((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, ...patch }, problem: null } : current))
 
   const save = async () => {
@@ -122,8 +159,10 @@ export function useRuleWindow(api: ApiClient | null, held: Held = {}): { readonl
       held: heldWords,
       busy: state.busy,
       problem: state.problem,
+      preview: previewNow,
+      departments: held.departments,
     }),
-    [state, open, structures, held.customers, held.manageStructures, held.onOpenStructure, heldWords],
+    [state, open, structures, held.customers, held.manageStructures, held.onOpenStructure, heldWords, previewNow, held.departments],
   )
 
   const actions: RuleWindowActions = {

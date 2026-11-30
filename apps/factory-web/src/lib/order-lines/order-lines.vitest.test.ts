@@ -105,6 +105,7 @@ describe('the room and the money wall', () => {
     expect(html).not.toContain('Your price')
     expect(html).not.toContain('agreed')
     expect(html).not.toContain('the factory answers')
+    expect(html).not.toContain('no agreed price yet')
     expect(keysOf(ROWS).filter((key) => MONEY.test(key))).toEqual([])
     expect(keysOf(lineRowsOfDraft(draftRecord().request)).filter((key) => MONEY.test(key))).toEqual([])
     expect(keysOf(model({ prices: null })).filter((key) => MONEY.test(key))).toEqual(['prices'])
@@ -124,11 +125,13 @@ describe('the room and the money wall', () => {
     expect(textOf(table({ prices: null, layout: 'record' }))).not.toMatch(/Factory price|Line total|€/)
   })
 
-  it('with money: "agreed € 45" from today’s list price · "choose the material" · "the factory answers"', () => {
+  // owr-s2-12 (walks 106 + 112; prototype composeWin hint — moved on purpose: "the factory answers" in grey): "no agreed price yet" in a pill.
+  it('with money: "agreed € 45" from today’s list price · "choose the material" · "no agreed price yet"', () => {
     const html = textOf(table())
     expect(html).toContain('Your price')
     expect(html).toContain('agreed € 45')
-    expect(html).toContain('the factory answers')
+    expect(html).toContain('no agreed price yet')
+    expect(html).not.toContain('the factory answers')
     expect(priceHintOf({ ...ROWS[0]!, material: { ...ROWS[0]!.material, value: '' } }, { list: null })).toEqual({ kind: 'MATERIAL' })
     expect(priceHintOf(ROWS[1]!, undefined)).toEqual({ kind: 'FACTORY' })
   })

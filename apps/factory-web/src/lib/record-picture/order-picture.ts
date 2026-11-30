@@ -4,7 +4,7 @@
  * each choice says, why Save waits, and a refusal in words. The window's choices: "Use the design" (back to the default: the design of
  * the first line) and the order's files that may be its picture — an image or a PDF (its first page) the customer can open, never a
  * file for the office only, a priced file or a size sheet (the host's walled read lists only those; the server refuses any other with
- * a 400 `validation_failed` — the API has no 422; owb-po3.4: `saveRefusalOf` says it as NOT_ALLOWED). Choose, then Save; the save sends the record's version back (a 409 when someone changed it meanwhile).
+ * a 400 `validation_failed` — the API has no 422; owb-po3.4: `saveRefusalOf` says it as NOT_ALLOWED). owr-s2-11: each act saves at once; the save sends the record’s version back (a 409 when someone changed it meanwhile).
  *
  * Who may open it is the host's: the customer decides, sales or the owner set it for the customer; the designer and the floor never
  * (design § 5zj A). Owner after the base: S1 (PL-split § 3); S2 mounts it. Pure: no React, no API.
@@ -31,18 +31,19 @@ export interface PictureChoice {
 /** Why a save or an upload was refused. */
 export type PictureRefusal = 'STALE' | 'GONE' | 'NOT_ALLOWED' | 'UPLOAD_FAILED' | 'FAILED'
 
-/** The window's state. `picked` null = "Use the design". */
+/**
+ * The window's state. owr-s2-11 (M-115, walks 108 / 109 / 113 / 114; prototype oplus.js `coverModal` — moved on purpose: it was radios +
+ * Cancel · Save): "Use as the picture" on a file, "Back to the design of the first line" and a picture from the computer each ACT AT
+ * ONCE; the foot says Close. `using` is the file being saved (null: the design), while `busy` is 'saving'.
+ */
 export interface OrderPictureState {
-  /** The saved picture (null: the design) and the record's version the window opened with. */
+  /** The saved picture (null: the design) and the record's version the window opened with (the newest after a save). */
   readonly now: { readonly fileId: string | null; readonly version: number }
   readonly choices: readonly PictureChoice[]
-  readonly picked: string | null
   readonly busy: 'idle' | 'saving' | 'uploading'
+  readonly using: string | null
   readonly refused: PictureRefusal | null
 }
-
-/** The value of the "Use the design" choice (a file id is never this word). */
-export const DESIGN_CHOICE = 'design'
 
 /** The files a picture may be (the upload field's `accept`): PNG, JPG, WebP, PDF. */
 export const PICTURE_ACCEPT = 'image/png,image/jpeg,image/webp,application/pdf'
@@ -56,31 +57,29 @@ export function isPictureFile(file: { readonly type: string; readonly name: stri
 /** What a picked file is, by its type or name. */
 export const pictureKindOf = (file: { readonly type: string; readonly name: string }): PictureFileKind => (file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? 'pdf' : 'image')
 
-/** The window as it opens: the saved picture picked, nothing busy, nothing refused. */
+/** The window as it opens: the saved picture, nothing busy, nothing refused. */
 export function openPictureState(now: OrderPictureState['now'], choices: readonly PictureChoice[]): OrderPictureState {
-  return { now, choices, picked: now.fileId, busy: 'idle', refused: null }
+  return { now, choices, busy: 'idle', using: null, refused: null }
 }
 
 // ---- moves (each a pure step; the container holds the state) ---------------------------------------------------------------------
 
-/** A choice picked (a file id, or DESIGN_CHOICE). An old refusal goes, but a stale version stays: the save cannot go on. */
-export function pickPicture(state: OrderPictureState, value: string): OrderPictureState {
-  return { ...state, picked: value === DESIGN_CHOICE ? null : value, refused: state.refused === 'STALE' ? 'STALE' : null }
-}
-
-/** An upload starts. */
+/** An upload starts. A stale version stays: nothing can be saved. */
 export const uploadStarted = (state: OrderPictureState): OrderPictureState => ({ ...state, busy: 'uploading', refused: state.refused === 'STALE' ? 'STALE' : null })
 
-/** An upload answered: the file joins the choices (first) and is picked. */
+/** An upload answered: the file joins the choices (first); the container then uses it as the picture at once. */
 export function uploadDone(state: OrderPictureState, choice: PictureChoice): OrderPictureState {
-  return { ...state, choices: [choice, ...state.choices.filter((each) => each.fileId !== choice.fileId)], picked: choice.fileId, busy: 'idle' }
+  return { ...state, choices: [choice, ...state.choices.filter((each) => each.fileId !== choice.fileId)], busy: 'idle' }
 }
 
-/** A save starts. */
-export const saveStarted = (state: OrderPictureState): OrderPictureState => ({ ...state, busy: 'saving', refused: null })
+/** "Use as the picture" (a file id) or "Back to the design of the first line" (null): the save starts at once. */
+export const useStarted = (state: OrderPictureState, fileId: string | null): OrderPictureState => ({ ...state, busy: 'saving', using: fileId, refused: null })
+
+/** The save answered: the saved picture and its version are the new "now" (the window stays; the host refreshes its rows). */
+export const usedAs = (state: OrderPictureState, saved: { readonly fileId: string | null; readonly version: number }): OrderPictureState => ({ ...state, busy: 'idle', using: null, now: saved })
 
 /** A save or an upload was refused. */
-export const refusedWith = (state: OrderPictureState, refusal: PictureRefusal): OrderPictureState => ({ ...state, busy: 'idle', refused: refusal })
+export const refusedWith = (state: OrderPictureState, refusal: PictureRefusal): OrderPictureState => ({ ...state, busy: 'idle', using: null, refused: refusal })
 
 /**
  * The refusal of a failed save, by the API error's kind (lib/api/errors `ApiErrorKind`; anything else: it failed). owb-po3.4 checked: the
@@ -95,25 +94,24 @@ export function saveRefusalOf(kind: string | null | undefined): PictureRefusal {
 
 // ---- the view model ---------------------------------------------------------------------------------------------------------------
 
-/** One choice of the window, as the view draws it (a radio). */
-export interface PictureOption {
-  /** The radio's value: DESIGN_CHOICE or the file id. */
-  readonly value: string
-  readonly choice: PictureChoice | null
-  /** Its words: "Use the design"; null for a file (its own name says it). */
-  readonly words: Phrase | null
+/** One file of the order the window offers (the design's row: its picture, its name, its kind, "Use as the picture" or "The picture now"). */
+export interface PictureRow {
+  readonly choice: PictureChoice
   readonly hint: Phrase
-  readonly checked: boolean
-  /** The saved picture: it says "The picture now". */
+  /** The saved picture: it says "The picture now" (no button). */
   readonly isNow: boolean
+  /** This row's save is running. */
+  readonly saving: boolean
 }
 
 export interface OrderPictureView {
-  readonly options: readonly PictureOption[]
-  /** What the saved picture is, in words. */
+  readonly rows: readonly PictureRow[]
+  /** What the saved picture is, in words: "The design of the first line", its file's name, or "Your picture". */
   readonly now: Phrase
-  /** Why Save waits (the DS Button's held reason); null: it saves. */
-  readonly saveHeld: Phrase | null
+  /** A file is the picture now: "Back to the design of the first line" is offered. */
+  readonly back: boolean
+  /** Why "Use as the picture", "Back to the design…" and the computer's file wait (the DS held reason); null: they act. */
+  readonly useHeld: Phrase | null
   /** Why the window cannot close now (a save is out); null: it closes. */
   readonly closeHeld: Phrase | null
   /** A refusal in words; null: none. */
@@ -126,25 +124,24 @@ export interface OrderPictureView {
 const KIND_WORDS: Readonly<Record<PictureFileKind, string>> = Object.freeze({ image: 'window.kind.image', pdf: 'window.kind.pdf', mockup: 'window.kind.mockup' })
 const REFUSAL_WORDS: Readonly<Record<PictureRefusal, string>> = Object.freeze({ STALE: 'window.refused.stale', GONE: 'window.refused.gone', NOT_ALLOWED: 'window.refused.notAllowed', UPLOAD_FAILED: 'window.refused.upload', FAILED: 'window.refused.failed' })
 
-/** Why Save waits, in order: a stale version (close and open again), a save out, an upload out, the picked one is the saved one. */
-export function saveHeldOf(state: OrderPictureState): Phrase | null {
+/** Why the acts wait, in order: a stale version (close and open again), out of reach, a save out, an upload out. */
+export function useHeldOf(state: OrderPictureState): Phrase | null {
   if (state.refused === 'STALE') return { key: 'window.held.stale' }
   if (state.refused === 'GONE') return { key: 'window.held.gone' }
   if (state.busy === 'saving') return { key: 'window.held.saving' }
   if (state.busy === 'uploading') return { key: 'window.held.uploading' }
-  if (state.picked === state.now.fileId) return { key: 'window.held.same' }
   return null
 }
 
 export function orderPictureViewOf(state: OrderPictureState): OrderPictureView {
-  const design: PictureOption = { value: DESIGN_CHOICE, choice: null, words: { key: 'window.design' }, hint: { key: 'window.designHint' }, checked: state.picked === null, isNow: state.now.fileId === null }
-  const files = state.choices.map((choice): PictureOption => ({ value: choice.fileId, choice, words: null, hint: { key: KIND_WORDS[choice.kind] }, checked: state.picked === choice.fileId, isNow: state.now.fileId === choice.fileId }))
+  const rows = state.choices.map((choice): PictureRow => ({ choice, hint: { key: KIND_WORDS[choice.kind] }, isNow: state.now.fileId === choice.fileId, saving: state.busy === 'saving' && state.using === choice.fileId }))
   const saved = state.now.fileId === null ? null : state.choices.find((choice) => choice.fileId === state.now.fileId)
   const now: Phrase = state.now.fileId === null ? { key: 'window.now.design' } : saved ? { key: 'window.now.file', params: { name: saved.name } } : { key: 'window.now.other' }
   return {
-    options: [design, ...files],
+    rows,
     now,
-    saveHeld: saveHeldOf(state),
+    back: state.now.fileId !== null,
+    useHeld: useHeldOf(state),
     closeHeld: state.busy === 'saving' ? { key: 'window.held.closeSaving' } : null,
     refusal: state.refused ? { key: REFUSAL_WORDS[state.refused] } : null,
     busy: state.busy,

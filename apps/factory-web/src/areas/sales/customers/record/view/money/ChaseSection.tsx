@@ -13,6 +13,7 @@ import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/r
 import type { ChaseModel, ReminderRow, StopRow } from '../../money/chase'
 import { kitId } from '../../money/sections'
 import type { CustomerSay } from '../../money/say'
+import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's section marks
 
 /**
  * F-CM-302 (customer page › MONEY tab, cm-w3 W3.2; 10-design §5.6) — section 6, Statement & reminders (#statement): reminders OFF said
@@ -43,7 +44,7 @@ export function ChaseSection({ model, sayIn, unit, menu, onRetry, onStatement, o
     </>
   )
   const buttons = model.statement && onStatement ? [<Button key="statement" size="sm" onClick={onStatement}>{say(word('cm.chase.statement'))}</Button>] : []
-  const head = { id: kitId('statement'), title, info, buttons, more: <LineMenuButton label={say(word('cm.chase.more'))} items={items} /> }
+  const head = { id: kitId('statement'), ...markOf('statement'), title, info, buttons, more: <LineMenuButton label={say(word('cm.chase.more'))} items={items} /> }
   if (model.reading)
     return (
       <Section {...head} answer={say(word('cm.chase.reading'))}>

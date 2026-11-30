@@ -332,7 +332,7 @@ describe('a person’s profile, drawn', () => {
 })
 
 describe('the containers (server render: the first state; the doors through the panel’s nav)', () => {
-  const nav: ChatNav = { view: { kind: 'info', chat: { type: 'ChatGroup', id: 'g1', label: 'x' } }, door: 'portal', openChat: () => {}, openInfo: () => {}, openPerson: () => {}, openFind: () => {}, back: () => {}, close: () => {}, refresh: () => {}, newGroup: false, setNewGroup: () => {} }
+  const nav: ChatNav = { view: { kind: 'info', chat: { type: 'ChatGroup', id: 'g1', label: 'x' } }, door: 'portal', openChat: () => {}, openInfo: () => {}, openPerson: () => {}, openFind: () => {}, openList: () => {}, back: () => {}, close: () => {}, refresh: () => {}, newGroup: false, setNewGroup: () => {} }
   const api = {} as ChatPanelApi
   const inPanel = (node: ReturnType<typeof createElement>) => render(createElement(ChatNavContext.Provider, { value: nav }, node))
   it('the info reads first ("Reading the chat info…"); with no chat it draws nothing', () => {
@@ -355,7 +355,13 @@ describe('the containers (server render: the first state; the doors through the 
     expect(source).toContain('nav?.openPerson(faceKey)')
     expect(source).toContain('nav?.openFind()')
     expect(source).toMatch(/search: SEARCH_BUILT && !!nav/)
-    expect(source).toMatch(/deleteGroup: host\.renderDeleteGroup !== null/)
+    // owr-s1-7b (mount line 4b): owr-s1-5's GroupDeleteWindow, only with the info's `may.delete`; deleted → the list reads again and shows.
+    expect(source).toContain("import { GroupDeleteWindow } from '../delete'")
+    expect(source).toContain('open={deleting && answer?.may.delete === true}')
+    // owr-s1-9: the window says "{n} messages · {people}" from the info's messageCount (null: the people alone).
+    expect(source).toMatch(/\{ id: groupId, version: version \?\? 0, name: answer\.title\.groupName \?\? '', picture: <HeroPicture picture=\{answer\.picture\} photoUrl=\{photoUrl\} px=\{40\} \/>, messages: answer\.messageCount \?\? null, people: people0 \}/)
+    expect(source).toMatch(/onDeleted=\{\(\) => \{\s*setDeleting\(false\)\s*toast\(panelT\('group\.deleted'\), 'success'\)\s*nav\?\.refresh\(\)[\s\S]{0,120}nav\?\.openList\(\)/)
+    expect(source).not.toContain('renderDeleteGroup')
     // never a role name in the web: every door follows the answer's `may` or the host's rights
     expect(source).not.toMatch(/'(owner|sales|buyer|designer)'/i)
   })

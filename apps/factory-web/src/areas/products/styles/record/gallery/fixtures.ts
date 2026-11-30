@@ -1,11 +1,21 @@
 import { defineDesignScreen } from '../../../../../lib/design/design-screen'
 import { COLOURWAY_IDS, demoStyle, recordModel, REV, STYLE_ID } from '../../demo/fixtures'
-import { demoPicture } from '../../gallery/fixtures'
 import type { StyleRecordViewModel } from '../record-model'
 // B-TH-261: the studio with its docked thread (RecordFrame).
 import { StyleDesign } from '../../demo/fixtures'
 import type { PictureView, StylePicturesView } from './api'
 import { NO_GALLERY, type GalleryModel } from './gallery-model'
+
+// owb-pd-wf1: moved here from the products list's Gallery view (gone), its only other user.
+/** A made-up garment picture: a plain shape in one colour, as an inline SVG (design cases only). */
+function demoPicture(fill: string, kind: 'jacket' | 'page' = 'jacket', label = ''): string {
+  const shapes: Record<string, string> = {
+    jacket: `<path d="M120 40 L160 30 L200 40 L250 70 L280 160 L250 170 L235 120 L235 260 L85 260 L85 120 L70 170 L40 160 L70 70 Z" fill="${fill}" stroke="#2b2b2b" stroke-width="3"/><path d="M160 30 L160 260" stroke="#d9d9d9" stroke-width="3"/>`,
+    page: `<rect x="40" y="30" width="240" height="240" rx="8" fill="#ffffff" stroke="#2b2b2b" stroke-width="3"/><path d="M110 70 L160 60 L210 70 L230 120 L215 125 L205 100 L205 230 L115 230 L115 100 L105 125 L90 120 Z" fill="${fill}" stroke="#2b2b2b" stroke-width="2"/>`,
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 300"><rect width="320" height="300" fill="#f4f4f4"/>${shapes[kind]}${label ? `<text x="160" y="292" font-family="sans-serif" font-size="14" text-anchor="middle" fill="#555">${label}</text>` : ''}</svg>`
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+}
 
 /**
  * SCR-304 (new id, B-W2b-236) — Style › Overview & variants › Sketches and pictures of DEMO-JKT-01 (design products.styles

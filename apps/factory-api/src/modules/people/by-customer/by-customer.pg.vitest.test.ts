@@ -127,3 +127,19 @@ describe('PB-5 the names a customer reads', () => {
     expect(asOtherCustomer).toEqual([])
   })
 })
+
+// owr-s2-10 (M-20; prototype core.js OFFICE_STAFF, chat.js peoplePage): the page lists the people whose work serves customers.
+describe('PB-7 only the people whose work serves customers, each with its work', () => {
+  it('a designer is listed as DESIGNER; another office role is not listed until given, then with no work (kind null)', async () => {
+    const people = (await ok(P.admin, 'GET', '/people/by-customer')).people as { userId: string; kind: string | null }[]
+    expect(people.find((row) => row.userId === P.designer.id)?.kind).toBe('DESIGNER')
+    expect(people.find((row) => row.userId === P.admin.id)).toBeUndefined()
+    expect(people.every((row) => row.kind === 'SALES' || row.kind === 'DESIGNER' || row.kind === null)).toBe(true)
+    await ok(P.admin, 'PUT', `/people/by-customer/${P1()}/${P.admin.id}`, { given: true })
+    const after = (await ok(P.admin, 'GET', '/people/by-customer')).people as { userId: string; kind: string | null }[]
+    const admin = after.find((row) => row.userId === P.admin.id)
+    expect(admin).toBeDefined()
+    expect(admin!.kind).toBeNull()
+    await ok(P.admin, 'PUT', `/people/by-customer/${P1()}/${P.admin.id}`, { given: false })
+  })
+})

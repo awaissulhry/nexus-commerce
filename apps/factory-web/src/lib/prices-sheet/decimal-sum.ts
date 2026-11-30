@@ -1,5 +1,6 @@
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { Locale } from '../i18n/locales'
+import { formatMoney } from '../i18n/format'
 
 /**
  * owr-s4-3 (S4 lead answer 2026-11-29: "The Decimal sum lives in S4's W/lib/prices-sheet/") — the ONE grammar of a typed money cell for
@@ -104,17 +105,34 @@ export function plainAmount(value: string | null | undefined): string {
 }
 
 /**
- * A price in words, as the design writes it (`eur`, prototype sheet.js): "€ 38", "€ 1,250", "€ 38.50" in English, "€ 38,50" and
- * "€ 1.250" in Italian — cents only when there are some. From the decimal string, never through a JavaScript number.
+ * A price in words, as the design writes it (`eur`, prototype sheet.js): "€ 38", "€ 1,250", "€ 38.50" — cents only when there are some.
+ * owr-s4-4: through the ONE money writer, lib/i18n/format `formatMoney` (owr-b-10: "no screen writes money another way"; Italian as
+ * Intl it-IT, "38,50 €"). The amount is rounded in Decimal first and turned into a number for the WRITING only (never for a sum).
  */
 export function euroWords(value: string | null | undefined, locale: Locale): string {
   const amount = decimalOf(value)
   if (amount === null) return '—'
-  const rounded = amount.toDecimalPlaces(2, Dec.ROUND_HALF_UP)
-  const fixed = rounded.abs().toFixed(rounded.isInteger() ? 0 : 2)
-  const [whole = '0', cents] = fixed.split('.')
-  const group = locale === 'it' ? '.' : ','
-  const point = locale === 'it' ? ',' : '.'
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, group)
-  return `€ ${rounded.isNegative() && !rounded.isZero() ? '-' : ''}${grouped}${cents ? `${point}${cents}` : ''}`
+  return formatMoney(amount.toDecimalPlaces(2, Dec.ROUND_HALF_UP).toNumber(), 'EUR', locale)
+}
+
+/** owr-s4-4: the Decimal sum of decimal strings (nulls skipped); null when none holds an amount. Never a JavaScript number. */
+export function sumAmounts(values: ReadonlyArray<string | null | undefined>): string | null {
+  const amounts = values.flatMap((value) => {
+    const amount = decimalOf(value)
+    return amount === null ? [] : [amount]
+  })
+  if (amounts.length === 0) return null
+  return amounts.reduce<Decimal>((total, amount) => total.plus(amount), new Dec(0)).toFixed(2)
+}
+
+/** owr-s4-4: an amount without its sign (`"-40.00"` → `"40.00"`); null stays null. */
+export function absAmount(value: string | null | undefined): string | null {
+  const amount = decimalOf(value)
+  return amount === null ? null : amount.abs().toFixed(2)
+}
+
+/** owr-s4-4: the amount is under 0 (`"-0.01"`); null or 0 is not. */
+export function belowZero(value: string | null | undefined): boolean {
+  const amount = decimalOf(value)
+  return amount !== null && amount.isNegative() && !amount.isZero()
 }

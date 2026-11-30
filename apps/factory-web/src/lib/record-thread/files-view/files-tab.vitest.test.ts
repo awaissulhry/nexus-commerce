@@ -202,7 +202,7 @@ describe('F-OF-101: the body drawn — groups that flow, blocks with doors, fold
     expect(orderFileHrefOf({ type: 'SalesOrderLine', id: 'l1', label: 'line 1' }, { prefix: '/w/SEED', id: ORDER.id, companyId: null })).toBeNull()
   })
 
-  it('one anchor per group on the tab (#files-SHIPMENTS …), none in the thread\'s window; the groups flow (their widest block sets their basis)', () => {
+  it('one anchor per group on the tab (#files-SHIPMENTS …), none in the thread\'s window; the groups one under the other (owr-s2-11)', () => {
     const tab = draw('en')
     for (const key of ['ORDER', 'LINES', 'TECH_PACK', 'REQUESTS', 'PRODUCTION', 'SHIPMENTS', 'INVOICES']) expect(tab, key).toContain(`id="files-${key}"`)
     expect(draw('en', 'window')).not.toContain('id="files-')
@@ -215,7 +215,11 @@ describe('F-OF-101: the body drawn — groups that flow, blocks with doors, fold
     expect(html).toContain('class="fw-rtv-card-open" data-row="carton"')
     const css = readFileSync(new URL('./view/files-tab.css', import.meta.url), 'utf8')
     expect(css).toContain('.fw-of-body .fw-rtv-card-name { color: var(--nds-text); }')
-    expect(css).toContain('@container fc (min-width: 300px)')
+    // owr-s2-11 (M-59, walk 58; prototype dl.js fileRow — moved on purpose: a big card turning sideways at 300 px): a compact row, two per line.
+    expect(css).toContain('.fw-of-body .fw-rtv-cards.fw-of-cards { grid-template-columns: repeat(2, minmax(0, 1fr));')
+    expect(css).toContain('.fw-of-card-in { display: grid; grid-template-columns: 48px minmax(0, 1fr);')
+    expect(css).toContain('.fw-of-groups { container: fb / inline-size; display: flex; flex-direction: column;')
+    expect(css).toContain('text-transform: uppercase;')
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)
   })
 })

@@ -50,13 +50,17 @@
     "busy": "Conteggio in corso…",
     "bundle": "+{count} (un fascio)",
     "bundleWord": "+ un fascio",
-    "all": "Tutto fatto"
+    "all": "Tutto fatto",
+    "takeBack": "−{count}",
+    "takeBackLabel": "Riprendi {count}: il tuo ultimo conteggio"
   },
   "count": {
     "done_one": "{count} pezzo contato.",
     "done_other": "{count} pezzi contati.",
     "stopped_one": "{count} pezzo contato, poi si è fermato:",
-    "stopped_other": "{count} pezzi contati, poi si è fermato:"
+    "stopped_other": "{count} pezzi contati, poi si è fermato:",
+    "takenBack_one": "{count} pezzo ripreso.",
+    "takenBack_other": "{count} pezzi ripresi."
   },
   "refusal": {
     "NOTHING_LEFT": "Ogni fascio di questa taglia è fatto qui.",
@@ -74,6 +78,11 @@
     "BEHALF_NO_NOTICE": "Questa persona non ha ancora confermato l’informativa: nessun registro la nomina prima di allora.",
     "BEHALF_STATION_UNKNOWN": "Scegli una postazione di questa catena.",
     "BEHALF_NAMES_NOBODY": "Questo stabilimento registra la postazione, non la persona.",
+    "NOT_YOURS": "Solo chi l’ha contato lo riprende. Il conteggio di un addetto si riprende in reparto.",
+    "UNDO_TOO_LATE": "Troppo tardi per riprenderlo: un conteggio si riprende solo subito dopo. Chiedi una correzione al capo squadra.",
+    "NEXT_REPORTED": "Il passo successivo ha già preso questo fascio: il conteggio resta.",
+    "VOIDED_ALREADY": "Questo conteggio è già stato ripreso.",
+    "NOT_A_REPORT": "Questo non è un conteggio da riprendere.",
     "OTHER_KIND": "Questa postazione fa un altro tipo di lavoro: scegli una postazione del tipo di questo passo.",
     "other": "Questo conteggio non è stato preso. Chiedi al capo squadra di guardare il fascio."
   },

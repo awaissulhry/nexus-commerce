@@ -245,3 +245,11 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
 .fw-place-quick-t { font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); }
 .fw-place-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-6); }
 .fw-place-quick > * { min-height: 40px; white-space: nowrap; padding-inline: var(--nds-space-2); }
+
+/* owr-s3-6 (prototype ui.js qrModal `.seg`): the switch Design page · Measurement page above the page, left. */
+.fw-place-kinds {
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: var(--nds-space-10);
+  min-width: 0;
+}

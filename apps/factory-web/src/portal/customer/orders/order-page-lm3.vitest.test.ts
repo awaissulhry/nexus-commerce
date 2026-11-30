@@ -105,10 +105,14 @@ describe('Overview in the design’s order (orderBody portal › overview)', () 
     for (const fact of ['Pieces', 'Promised', 'Open points']) expect(text).toContain(fact)
   })
 
-  it('a revised order: ONE notice line above everything with "Review and confirm"; a reader without prices reads what you pay in words', () => {
+  // owr-s2-6 (G2, walks 44 + 50; moved on purpose — was "Review and confirm"): the design's notice (P/rec.js:89) — "Please accept the new
+  // order." · See the lines · Accept the new order; its window keeps the typed name (D14).
+  it('a revised order: ONE notice line above everything — "Please accept the new order.", See the lines, Accept the new order; a reader without prices reads what you pay in words', () => {
     const html = draw('overview-reconfirm')
     expect(html.indexOf('The factory changed your order.')).toBeLessThan(html.indexOf('Where your order is'))
-    expect(textOf(html)).toContain('Review and confirm')
+    for (const words of ['Please accept the new order.', 'See the lines', 'Accept the new order']) expect(textOf(html)).toContain(words)
+    expect(textOf(html)).not.toContain('Review and confirm')
+    expect(textOf(draw('overview-reconfirm', 'it'))).toContain('Accettate il nuovo ordine')
     expect(textOf(draw('overview-no-prices'))).toContain('Prices are not part of your access.')
     expect(textOf(draw('overview-no-prices', 'it'))).toContain('I prezzi non fanno parte del vostro accesso.')
   })
@@ -151,6 +155,8 @@ describe('the reads asked of the S1 lead, drawn behind .optional() the day they 
     expect(text).toContain('The design waits for your approval')
     expect(html).toContain('class="fw-ptab-dot t-pink"')
     expect(text).toContain('Race-suits-mockup-1.pdf')
+    // owr-s2-6 (P11 a; P/ui.js mockViewer — moved on purpose, the sub-line was the line's name): the file's name, then the page it is.
+    expect(text).toContain('Race-suits-mockup-1.pdf A4 page · front and back on one page')
     expect(html).toContain('https://files.example.com/line-1.png')
     expect(text).toContain('Remake of Your order 9')
     expect(text).toContain('Alone, in its own box')

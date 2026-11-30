@@ -111,7 +111,7 @@ function Open() {
       const year = read.status === 'ready' ? read.value.year : null
       if (year === null) return { ok: false, why: 'failed' }
       try {
-        const answer = await runPortalAct(api, year, act)
+        const answer = await runPortalAct(api, year, act, read.status === 'ready' ? read.value.sheet : undefined)
         setRead((current) => (current.status === 'ready' ? { status: 'ready', value: { ...current.value, sheet: answer.sheet } } : current))
         return { ok: true, count: answer.count }
       } catch (error) {

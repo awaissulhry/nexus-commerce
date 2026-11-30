@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Hourglass, Lock, TriangleAlert } from 'lucide-react'
+import { Check, CheckCheck, Hourglass, Lock, TriangleAlert, X } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Banner, EmptyState, MetricStrip, Tabs } from '@nexus/ui/components'
 import {
@@ -41,6 +41,7 @@ import {
   COLUMN_WIDTH,
   GROUP_TONE,
   IDENTITY_WIDTH,
+  NEW_ROW_TYPEABLE,
   NUMBER_COLUMNS,
   SHEET_KEYS,
   SHEET_NS,
@@ -308,49 +309,49 @@ function Sheet(props: OrdersSheetProps) {
   const lineCount = orders.reduce((sum, order) => sum + order.lines.length, 0)
   const lastChange = props.live?.lastChange ?? null
 
+  // owr-s2-3 (walk 33; prototype sheet.js sheetBulk + bulkBar): the selection's acts as ONE band across the card under the toolbar —
+  // "✓ n selected", each act with how many of the selected it takes ("Send the drafts · 2…"; none: held, it says why), Clear at the end.
   const bulkBar =
     selected.length > 0 ? (
-      <GridSelectionActions>
-        <span className="fw-osh-selcount">{t('part.selected', { count: selected.length })}</span>
-        {props.bulk.map((act) => {
-          const Icon = sheetIconOf(act.icon)
-          return (
-            <Button key={act.id} size="sm" variant={act.primary ? 'primary' : 'secondary'} onClick={() => act.run(selected)}>
-              {Icon && <Icon size={14} aria-hidden />}
-              <SelectionLabel>{act.words}</SelectionLabel>
-            </Button>
-          )
-        })}
-        <Button size="sm" variant="link" onClick={clear}>
-          {t('part.clear')}
-        </Button>
-      </GridSelectionActions>
+      <div className="fw-osh-bulk" role="region" aria-label={t('part.selected', { count: selected.length })}>
+        <GridSelectionActions>
+          <span className="fw-osh-selcount">
+            <CheckCheck size={16} aria-hidden />
+            {t('part.selected', { count: selected.length })}
+          </span>
+          {props.bulk.map((act) => {
+            const Icon = sheetIconOf(act.icon)
+            const count = act.countOf ? act.countOf(selected) : null
+            const words = count ? t('part.bulkCount', { words: act.words, count }) : act.words
+            return (
+              <Button key={act.id} size="sm" variant={act.primary ? 'primary' : 'secondary'} heldReason={count === 0 ? t('part.bulkNone') : null} onClick={() => act.run(selected)}>
+                {Icon && <Icon size={14} aria-hidden />}
+                <SelectionLabel>{act.ellipsis ? `${words}…` : words}</SelectionLabel>
+              </Button>
+            )
+          })}
+          <span className="fw-osh-grow" />
+          <Button size="sm" variant="quiet" onClick={clear}>
+            <X size={14} aria-hidden /> {t('part.clear')}
+          </Button>
+        </GridSelectionActions>
+      </div>
     ) : null
 
-  // owb-of-lm1 (LOOK MATCH, prototype filterTabs + viewSwitch): the filters are the card's underline tabs, each count in a chip tinted
-  // with its tone (the open tab's chip filled); the door's view switch (`filtersEnd`) stands at their right.
-  const tabRow = (
-    <div className="fw-osh-tabrow">
-      <Tabs
-        ariaLabel={t('part.filters')}
-        active={props.filters.active}
-        onChange={(id) => props.filters.onPick(id)}
-        tabs={props.filters.items.map((item) => ({
-          id: item.id,
-          label:
-            item.count === undefined ? (
-              item.words
-            ) : (
-              <span className="fw-osh-tab">
-                {item.words}
-                <span className={`fw-osh-tabn${item.tone ? ` ${departmentToneClass(item.tone)}` : ''}`}>{formatNumber(item.count, locale)}</span>
-              </span>
-            ),
-        }))}
-      />
-      {props.filtersEnd ? <span className="fw-osh-switch">{props.filtersEnd}</span> : null}
-    </div>
-  )
+  // owr-s2-3 (P12): "+ New row" puts the cursor in the "New order" row's first typed cell and opens it (prototype sheetNewFocus).
+  const newRowFocus = props.newRowFocus ?? 0
+  useEffect(() => {
+    const api = apiRef.current
+    if (!newRowFocus || !api || api.isDestroyed() || !withNew) return
+    const first = (NEW_ROW_TYPEABLE[kind] ?? []).find((column) => columns.includes(column))
+    if (!first) return
+    api.ensureIndexVisible(0, 'top')
+    api.setFocusedCell(0, first)
+    api.startEditingCell({ rowIndex: 0, colKey: first })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newRowFocus])
+
+  const tabRow = <SheetFilterTabs filters={props.filters} filtersEnd={props.filtersEnd} />
 
   return (
     <div className="fw-osh" ref={ref}>
@@ -378,13 +379,15 @@ function Sheet(props: OrdersSheetProps) {
                 count={`${t('part.countOrders', { count: orders.length })} · ${t('part.countLines', { count: lineCount })}`}
                 right={
                   <>
+                    {props.toolbarAside /* owb-of-wf2: the office's Withdrawn chip */}
                     <SaveWords save={save} t={t} />
                     {props.toolbarEnd}
                   </>
                 }
               >
-                {bulkBar ?? props.toolbar}
+                {props.toolbar}
               </GridToolbar>
+              {bulkBar}
             </>
           }
           footer={
@@ -433,6 +436,38 @@ function Sheet(props: OrdersSheetProps) {
           />
         </GridSheet>
       )}
+    </div>
+  )
+}
+
+/**
+ * owb-of-lm1 (LOOK MATCH, prototype filterTabs + viewSwitch): the filters are the card's underline tabs, each count in a chip tinted
+ * with its tone (the open tab's chip filled); the door's view switch (`filtersEnd`) stands at their right. owb-of-wf2: exported, so the
+ * office's List view (the design's second view) draws the SAME tab row above its table.
+ */
+export function SheetFilterTabs({ filters, filtersEnd }: Pick<OrdersSheetProps, 'filters' | 'filtersEnd'>) {
+  const t = useT(SHEET_NS)
+  const locale = useLocale()
+  return (
+    <div className="fw-osh-tabrow">
+      <Tabs
+        ariaLabel={t('part.filters')}
+        active={filters.active}
+        onChange={(id) => filters.onPick(id)}
+        tabs={filters.items.map((item) => ({
+          id: item.id,
+          label:
+            item.count === undefined ? (
+              item.words
+            ) : (
+              <span className="fw-osh-tab">
+                {item.words}
+                <span className={`fw-osh-tabn${item.tone ? ` ${departmentToneClass(item.tone)}` : ''}`}>{formatNumber(item.count, locale)}</span>
+              </span>
+            ),
+        }))}
+      />
+      {filtersEnd ? <span className="fw-osh-switch">{filtersEnd}</span> : null}
     </div>
   )
 }

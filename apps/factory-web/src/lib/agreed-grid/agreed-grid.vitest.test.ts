@@ -242,6 +242,15 @@ describe('owr-s4-3 3.1 — every toast, word for word (prototype app.js 99, 201-
 
   it('an API error becomes its reason: DUPLICATE, stale, the act’s own words for a refused value', () => {
     expect(refusalWhyOf(new ApiError('conflict', 409, 'DUPLICATE', 'dup'), 'rowAdd')).toBe('duplicate')
+    // owr-s4-2's final Shape: a duplicate row is a plain 409 conflict. owr-s4-9 (walk 17): the customer's Quantity step works; its 409 (a
+    // second press, or a step added just now) is "stale" at both doors — the prices are read again — and the old refusal words are gone.
+    expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'dup'), 'rowAdd')).toBe('duplicate')
+    expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'This quantity step is there already. The prices are read again.'), 'stepAdd')).toBe('stale')
+    expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'stale'), 'stepAdd')).toBe('stale')
+    expect(en('refused.stale')).toBe('Somebody changed these prices just now. They are read again.')
+    expect(TOAST_KEYS).not.toContain('refused.stepFactoryOnly')
+    expect(Object.keys(CATALOGUE.en[NS] ?? {})).not.toContain('refused.stepFactoryOnly')
+    expect(Object.keys(CATALOGUE.it[NS] ?? {})).not.toContain('refused.stepFactoryOnly')
     expect(refusalWhyOf(new ApiError('conflict', 409, 'STALE', 'stale'), 'price')).toBe('stale')
     expect(refusalWhyOf(new ApiError('invalid', 422, 'BAD_PRICE', 'bad'), 'price')).toBe('price')
     expect(refusalWhyOf(new ApiError('invalid', 422, 'BAD_STEP', 'bad'), 'stepUpTo')).toBe('step')
@@ -350,6 +359,9 @@ describe('owr-s4-3 3.1 — a refused value stays typed; the shut page; the chips
     expect(source).toMatch(/if \(typed\.kind === 'bad'\) \{\n\s+say\(refusalToastOf\('wish', door\)\)/)
     expect(source).toMatch(/if \(typed\.kind === 'bad'\) \{\n\s+say\(refusalToastOf\('step', door\)\)/)
     expect(source).toContain("if (typed.kind === 'bad') return say(refusalToastOf('percent', door))")
+    // A stored price is never emptied (owr-s4-2: "A price stays once it is typed: type another price instead.").
+    expect(source).toMatch(/if \(typed\.kind === 'empty' && cell\.priceId !== null\) \{\n\s+say\(refusalToastOf\('priceStays', door\)\)/)
+    expect(en('refused.priceStays')).toBe('A price stays once it is typed: type another price instead.')
   })
 
   it('the shut page says the lock words, per door (tu / voi in Italian)', () => {

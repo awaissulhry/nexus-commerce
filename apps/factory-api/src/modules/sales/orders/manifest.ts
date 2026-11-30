@@ -98,4 +98,14 @@ export const manifest = defineManifest({
   'POST /sales/orders/:orderId/payment-notices/:noticeId/answer': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   'POST /sales/orders/:orderId/files/zip': ORDER_READ,
   'POST /sales/orders/designer': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  // owr-s2-9 G2 (walks 44, 50): "Ask <customer> to accept" — orders.manage over the order (the request through approvals-out's own ask).
+  'POST /sales/orders/:orderId/ask-acceptance': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  // owr-s2-9 G1 (walk 88): the order's floor asks and the two steps — orders.view, or orders.view.own while on the order (the designer
+  // on it); the handler asks sales (orders.manage) or the designer on the order for the two steps, and S5's own right for the answer.
+  'GET /sales/orders/:orderId/floor-asks': ORDER_READ,
+  'POST /sales/orders/:orderId/floor-asks/:callId/ask-customer': ORDER_READ,
+  'POST /sales/orders/:orderId/floor-asks/:callId/customer-answer': ORDER_READ,
+  // owr-s2-1 O5b (Today › "Last changes"): the newest order-log lines across the orders the reader may see (orders.view, or
+  // orders.view.own while on the order: ids in SQL); the office's faces, a floor worker never by name; no price in any value.
+  'GET /sales/orders/latest-changes': ORDER_READ,
 })

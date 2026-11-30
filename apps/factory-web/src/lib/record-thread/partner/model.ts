@@ -47,6 +47,8 @@ export interface PortalQuote {
   readonly excerpt: string
   readonly at: string
   readonly erased?: boolean | undefined
+  /** owr-s1-5 (5.4): the quoted message was deleted for everyone. */
+  readonly deleted?: boolean | undefined
   /** The reader wrote it. */
   readonly mine?: boolean | undefined
   readonly fileCount?: number | undefined
@@ -75,6 +77,15 @@ export interface PortalThreadMessage {
   readonly erased?: boolean | undefined
   /** owb-po6.4: a quiet line (its key, args and grouped count): drawn as a small line in the middle, never a bubble; null: a message. */
   readonly event?: QuietEvent | null | undefined
+  /** owr-s1-5 (5.4; D1 a): deleted for everyone — "This message was deleted" (never its old text on the portal). */
+  readonly deleted?: boolean | undefined
+  /** owr-s1-5 (r19, r20; owr-s1-2): the writer's profile key (a Face.key); null: no profile button ("The factory" opens its lock note). */
+  readonly authorFaceKey?: string | null | undefined
+  /**
+   * owr-s1-7b (S1-contract § 4 "Mentions"): the people of the chat the message names, by the face rule (a hidden face: no name), `you` the
+   * reader. Absent: it names nobody.
+   */
+  readonly mentions?: readonly { readonly name: string | null; readonly you: boolean }[] | undefined
 }
 
 /** A pin of a message shared with the reader, as the portal reads it (never who pinned). */
@@ -126,6 +137,7 @@ export function partnerQuoteOf(quote: PortalQuote, names: PartnerNames): CardLin
     authorKind: side === 'partner' ? 'PARTY' : 'USER',
     ...(quote.erased ? {} : { senderKey: partnerSenderKey(mine ? 'mine' : side, who) }),
     ...(quote.erased ? { erased: true } : {}),
+    ...(quote.deleted ? { deleted: true } : {}), // owr-s1-5
     ...(mine ? { mine: true } : {}),
     ...(quote.fileCount !== undefined ? { fileCount: quote.fileCount } : {}),
     ...(quote.firstFile !== undefined ? { firstFile: quote.firstFile } : {}),
@@ -172,10 +184,13 @@ export function partnerFilesOf(attachments: readonly PortalThreadFile[] | undefi
 }
 
 /** The message's menu: Reply (when the person may write and the kind answers: not a link's guest) · Copy text (words to copy). */
-export function partnerMenuOf(message: Pick<PortalThreadMessage, 'body' | 'erased'>, may: { readonly reply: boolean }): CardAction[] {
+export function partnerMenuOf(message: Pick<PortalThreadMessage, 'body' | 'erased'> & Partial<Pick<PortalThreadMessage, 'deleted'>>, may: { readonly reply: boolean; readonly delete?: boolean | undefined }): CardAction[] {
+  // owr-s1-5 (5.4): a deleted message has no menu on the portal (its old text is the owner's alone).
+  if (message.deleted) return []
   const rows: CardAction[] = []
   if (may.reply) rows.push('reply')
   if (!message.erased && message.body.trim() !== '') rows.push('copyText')
+  if (may.delete) rows.push('delete') // owr-s1-5: the buyer's bin (own messages for everyone, any for me)
   return rows
 }
 
@@ -231,7 +246,17 @@ export function partnerRowOf(message: PartnerFeedMessage, input: { readonly name
     correctedBy: source.correctedBy ?? null,
     files: cardFiles(message.files, true, true, { priced: counted.locked }),
     ...(input.pinned ? { pinned: true } : {}),
+    ...(source.deleted ? { deleted: true } : {}), // owr-s1-5 (5.4)
+    ...partnerMentionsOf(source), // owr-s1-7b
   }
+}
+
+/** owr-s1-7b: the @names a portal message colours (the named faces' names) and the reader's own (highlighted, the bubble's bar). */
+export function partnerMentionsOf(source: Pick<PortalThreadMessage, 'mentions'>): { names?: readonly string[]; atMe?: string } {
+  const named = (source.mentions ?? []).filter((face): face is { readonly name: string; readonly you: boolean } => face.name !== null && face.name.trim() !== '')
+  if (named.length === 0) return {}
+  const me = named.find((face) => face.you)
+  return { names: named.map((face) => face.name), ...(me ? { atMe: me.name } : {}) }
 }
 
 /**

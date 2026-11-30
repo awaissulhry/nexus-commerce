@@ -353,11 +353,12 @@ export type RowCost = z.infer<typeof rowCost>
 export const STYLE_FAMILIES = ['OUR_RANGE', 'FOR_CUSTOMER'] as const
 export type StyleFamily = (typeof STYLE_FAMILIES)[number]
 /**
- * Where the list's margin comes from: KEPT — the style's own kept standard cost (its FROZEN StandardCost in force today); KIND —
- * none kept yet, so the middle (median) of the kept standard costs of the other products of its kind (its product type profile,
- * else its product type) — the design's "rough standard of its kind".
+ * Where the list's margin comes from: KEPT — the style's own kept standard cost (its FROZEN StandardCost in force today); ROUGH
+ * (owr-s4-5 step 2) — none kept, the rough standard cost of one piece typed on its product type (its own, else its parent's);
+ * KIND — none of those, so the middle (median) of the kept standard costs of the other products of its kind (its product type
+ * profile, else its product type).
  */
-export const MARGIN_SOURCES = ['KEPT', 'KIND'] as const
+export const MARGIN_SOURCES = ['KEPT', 'ROUGH', 'KIND'] as const
 export type MarginSource = (typeof MARGIN_SOURCES)[number]
 /** One step of "How it is made" (design § 5q): the department, never the minutes. */
 export const routeSummaryStep = output({ departmentId: id(), number: z.number().int(), shortName: z.string(), tone: z.string(), icon: z.string() })

@@ -65,7 +65,7 @@ export type NoticeWords = Phrase & { readonly ns?: 'order-shipments' }
 
 /** SCR-039 — the order studio's view model (OrderRecordView draws it and fetches nothing). */
 
-export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string } | { status: 'not_found' } | { status: 'forbidden' }
+export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string } | { status: 'not_found' } | { status: 'forbidden'; /** owr-s2-4 step 5 (O16): a designer not on the order — "This order is with sales." */ withSales?: boolean }
 
 /** One part a tab reads (null value while it loads; a problem when the read failed: never drawn as empty). */
 export interface Part<T> {
@@ -321,6 +321,8 @@ export interface OrderRecordModel {
    * Absent: none here (a design case).
    */
   moneyPlan?: MoneyPlanState
+  /** owr-s2-4 step 4 (O15): a payment being taken out — sent only after 6 s; Undo before sends nothing. Null / absent: none. */
+  takingOut?: { readonly paymentId: string } | null
 
   stepUp: StepUpState
   // ---- B-W2a-50 ----------------------------------------------------------------------------------------------------------
@@ -523,6 +525,8 @@ export interface OrderRecordActions {
   onPlanAct?: (body: MoneyPlanBody) => void
   /** F-OM-202 (B-OM-017): undo one payment on a deposit request, with its reason (and a SOFT-locked month's). */
   onUndoPayment?: (input: { readonly paymentId: string; readonly requestId: string; readonly reason: string; readonly lockReason?: string }) => void
+  /** owr-s2-4 step 4 (O15): Undo the take-out within its 6 s (nothing was sent). */
+  onTakeOutUndo?: () => void
   /** F-OM-301 (B-OM-020): accept the price difference by hand (the nets as read, a reason); undo the acceptance (a reason). */
   onPriceAccept?: (body: { readonly ourNet: number; readonly brandNet: number; readonly reason: string }) => void
   onPriceUnaccept?: (reason: string) => void

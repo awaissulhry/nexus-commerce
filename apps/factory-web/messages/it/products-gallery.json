@@ -133,20 +133,7 @@
     }
   },
   "styles": {
-    "view": {
-      "label": "Mostra gli stili come",
-      "list": "Elenco",
-      "gallery": "Galleria"
-    },
     "gallery": {
-      "label": "Stili come immagini",
-      "selected_one": "{count} selezionato",
-      "selected_other": "{count} selezionati",
-      "open": "Apri {style}",
-      "noPicture": "Ancora nessuna immagine principale",
-      "colourways_one": "{count} variante",
-      "colourways_other": "{count} varianti",
-      "pick": "Seleziona {style}",
       "looksFailed": "Le immagini non si sono potute leggere: gli stili si vedono senza. Riprova più tardi.",
       "looksForbidden": "Il tuo ruolo non legge le immagini degli stili."
     }

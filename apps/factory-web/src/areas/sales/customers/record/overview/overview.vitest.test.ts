@@ -110,8 +110,8 @@ describe('the standing: ONE sentence, the first true line of the ladder, in Engl
       given: { party: party({ status: 'ARCHIVED' }), reads: reads({ board: board({ COMPLETED: 5 }), ...QUIET }), counts: { counts: counts(), failed: false }, standing: { status: 'ready', value: standing({ nextPromise: null }) } },
       en: 'Archived',
       it: 'Archiviato',
-      quietEn: 'Read only until it is reactivated (⋯ › Reactivate).',
-      quietIt: 'Solo lettura finché non viene riattivato (⋯ › Riattiva).',
+      quietEn: 'Read only until it is reactivated (More actions › Reactivate).',
+      quietIt: 'Solo lettura finché non viene riattivato (Altre azioni › Riattiva).',
     },
     {
       line: 'BLOCKED',
@@ -263,11 +263,11 @@ describe('the strips: what stops the customer, most blocking first', () => {
     expect(bare.lines).toEqual([])
   })
 
-  it('S23: the Blocked strip has NO button; the line that names the ⋯ menu only with parties.block', () => {
+  it('S23: the Blocked strip has NO button; the line that names the More actions menu only with parties.block', () => {
     const blocked = stripOf(stripsOf(everything).rows, 'blocked')
     expect(blocked.doors).toEqual([])
-    expect(blocked.lines.map((line) => said(line))).toEqual(['Reason: Made-up reason.', 'Unblock it from the ⋯ menu above.'])
-    expect(blocked.lines.map((line) => said(line, 'it')).at(-1)).toBe('Sbloccalo dal menu ⋯ qui sopra.')
+    expect(blocked.lines.map((line) => said(line))).toEqual(['Reason: Made-up reason.', 'Unblock it from the More actions menu above.'])
+    expect(blocked.lines.map((line) => said(line, 'it')).at(-1)).toBe('Sbloccalo dal menu Altre azioni qui sopra.')
     expect(stripOf(stripsOf({ ...everything, can: { ...CAN, block: false } }).rows, 'blocked').lines.map((line) => said(line))).toEqual(['Reason: Made-up reason.'])
   })
 
@@ -683,7 +683,8 @@ describe('source pins (15-steps T.2)', () => {
   const VIEW = readFileSync(new URL('../view/overview/CustomerOverviewView.tsx', import.meta.url), 'utf8')
 
   it('S6: the band is the Work tab\'s own band INSIDE a kit card — never a direct child of the kit\'s root (its size container and phone fold stay)', () => {
-    const start = VIEW.indexOf('<OverviewCard title={bandTitle}>')
+    // owr-s2-10b step 3 (O10) — MOVED: the card carries the design's mark (the bag tile in orange); the band stays inside it.
+    const start = VIEW.indexOf('<OverviewCard icon={<ShoppingBag aria-hidden />} tone="orange" title={bandTitle}>')
     expect(start).toBeGreaterThan(-1)
     const card = VIEW.slice(start, VIEW.indexOf('</OverviewCard>', start))
     expect(card).toContain('<WorkBand model={band.model} actions={band.actions} />')

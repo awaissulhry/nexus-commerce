@@ -189,6 +189,7 @@
     "ruleTitle": "Each piece keeps the code on one printed page at least.",
     "saving": "Saving…",
     "usual": "{where} — the usual place",
-    "close": "Close"
+    "close": "Close",
+    "whichPage": "Which page the code is on"
   }
 }

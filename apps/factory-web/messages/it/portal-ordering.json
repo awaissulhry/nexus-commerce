@@ -9,7 +9,7 @@
     "sentTitle": "Richiesta d'ordine inviata"
   },
   "keys": {
-    "search": "Cerca tra i modelli",
+    "search": "Cercate tra i prodotti",
     "cells": "Spostati tra le celle delle taglie",
     "down": "Riga successiva della griglia",
     "restore": "Rimetti la quantità della cella",
@@ -35,7 +35,7 @@
   "lines": {
     "title_one": "Righe ({count})",
     "title_other": "Righe ({count})",
-    "addStyles": "Aggiungi modelli",
+    "addStyles": "Aggiungete prodotti",
     "amount": "Importo riga"
   },
   "reorder": {
@@ -69,7 +69,7 @@
       "date": "Ordinato il",
       "lines": "Righe",
       "pieces": "Pezzi",
-      "style": "Modello",
+      "style": "Prodotto",
       "colour": "Colore",
       "sizes": "Taglie copiate",
       "priceNow": "Prezzo di oggi",
@@ -82,7 +82,7 @@
   },
   "upload": {
     "title": "Carica un foglio",
-    "intro": "Una riga per modello, colore e taglia. Controlliamo prima ogni riga; nulla viene aggiunto finché non lo dite voi.",
+    "intro": "Una riga per prodotto, colore e taglia. Controlliamo prima ogni riga; nulla viene aggiunto finché non lo dite voi.",
     "template": "Modello d'ordine (XLSX)",
     "templateHint": "Colonne: modello, colore, taglia, quantità, il vostro codice.",
     "dropHint": "CSV o Excel, al massimo 700 KB.",
@@ -116,7 +116,7 @@
     "col": {
       "row": "Riga",
       "verdict": "Esito",
-      "style": "Modello",
+      "style": "Prodotto",
       "colour": "Colore",
       "size": "Taglia",
       "quantity": "Quantità",
@@ -180,27 +180,27 @@
     }
   },
   "picker": {
-    "title": "Aggiungi modelli",
-    "subtitleStyles": "Scegliete i modelli: Spazio sceglie una scheda, / cerca.",
+    "title": "Aggiungete prodotti",
+    "subtitleStyles": "Scegliete i prodotti: Spazio sceglie una scheda, / cerca.",
     "subtitleSizes": "Scrivete i pezzi per colore e taglia: una riga per colore.",
-    "search": "Cerca tra i modelli",
+    "search": "Cercate tra i prodotti",
     "searchHint": "Codice o nome",
-    "cardsLabel": "Modelli che potete acquistare",
+    "cardsLabel": "Prodotti che potete acquistare",
     "cardLabel": "{code}, {name}",
     "choose": "Scegli {code}",
-    "chosen_one": "{count} modello scelto",
-    "chosen_other": "{count} modelli scelti",
-    "next_one": "Avanti: taglie per {count} modello",
-    "next_other": "Avanti: taglie per {count} modelli",
-    "back": "Torna ai modelli",
+    "chosen_one": "{count} prodotto scelto",
+    "chosen_other": "{count} prodotti scelti",
+    "next_one": "Avanti: taglie per {count} prodotto",
+    "next_other": "Avanti: taglie per {count} prodotti",
+    "back": "Tornate ai prodotti",
     "add_one": "Aggiungi {count} riga",
     "add_other": "Aggiungi {count} righe",
     "onDraft": "{colour} è già nella riga {seq}: cambiate lì le sue taglie.",
     "gridCaption": "Pezzi per colore e taglia di {style}",
     "styleFailed": "Non è stato possibile leggere {style}.",
-    "refused": "Queste righe non sono state aggiunte così come sono: un modello o una taglia può essere cambiato. Rileggete i modelli e controllate le taglie.",
+    "refused": "Queste righe non sono state aggiunte così come sono: un prodotto o una taglia può essere cambiato. Rileggete i prodotti e controllate le taglie.",
     "held": {
-      "none": "Scegliete almeno un modello.",
+      "none": "Scegliete almeno un prodotto.",
       "noPieces": "Scrivete i pezzi di almeno un colore."
     }
   },
@@ -237,7 +237,7 @@
     "addN_other": "Aggiungi {count} all'ordine"
   },
   "filters": {
-    "title": "Trova un modello",
+    "title": "Trovate un prodotto",
     "search": "Cerca nel catalogo",
     "searchHint": "Codice o nome",
     "toggle": "Filtri",
@@ -261,7 +261,7 @@
     "sheet": "Scheda prodotto"
   },
   "col": {
-    "style": "Modello",
+    "style": "Prodotto",
     "type": "Tipo",
     "colours": "Colori",
     "sizes": "Taglie",
@@ -329,7 +329,7 @@
     "problems_one": "{count} problema da risolvere — Mostrami",
     "problems_other": "{count} problemi da risolvere — Mostrami",
     "mayNotOrder": "Solo i colleghi che possono ordinare iniziano un ordine: chiedete al vostro amministratore.",
-    "mayNotAsk": "Solo i colleghi che possono inviare richieste chiedono di un modello da qui: usate “Fate una domanda” nel menu ⋯."
+    "mayNotAsk": "Solo i colleghi che possono inviare richieste chiedono di un prodotto da qui: usate “Fate una domanda” nel menu Altre azioni."
   },
   "refusal": {
     "conflict": "Qualcuno ha cambiato questa bozza nello stesso momento: rileggetela e riprovate.",
@@ -388,11 +388,11 @@
       "rate_limited": "Non inviata: troppi tentativi. Aspettate un momento e inviate di nuovo.",
       "other": "Non inviata. Il testo è ancora qui; inviatelo di nuovo."
     },
-    "styleNotice_one": "{count} modello dal catalogo è nel messaggio: cambiatelo o toglietelo come volete.",
-    "styleNotice_other": "{count} modelli dal catalogo sono nel messaggio: cambiateli o toglieteli come volete.",
+    "styleNotice_one": "{count} prodotto dal catalogo è nel messaggio: cambiatelo o toglietelo come volete.",
+    "styleNotice_other": "{count} prodotti dal catalogo sono nel messaggio: cambiateli o toglieteli come volete.",
     "styleSubject": "{code} {name}",
-    "stylesSubject_one": "{code} e {count} altro modello",
-    "stylesSubject_other": "{code} e altri {count} modelli",
+    "stylesSubject_one": "{code} e {count} altro prodotto",
+    "stylesSubject_other": "{code} e altri {count} prodotti",
     "styleLine": "- {code} · {name}: ",
     "reorderNotice": "Il vostro ordine {yours} è nel messaggio: cambiate ciò che serve.",
     "reorderSubject": "Riordino · {yours}",
@@ -410,7 +410,7 @@
     "unsaved": "La richiesta non è ancora inviata e questo dispositivo non può tenerla.",
     "keySend": "Invia la richiesta (dal riquadro del messaggio)",
     "catalogueTitle": "Ordina dal catalogo",
-    "catalogueBody": "Scegliete i vostri modelli con tutte le taglie in una griglia, riordinate un ordine passato o caricate un foglio. Arriva alle Vendite come una richiesta: la seguite in Ordini e richieste."
+    "catalogueBody": "Scegliete i vostri prodotti con tutte le taglie in una griglia, riordinate un ordine passato o caricate un foglio. Arriva alle Vendite come una richiesta: la seguite in Ordini e richieste."
   },
   "receipt": {
     "title": "Ricevuta — la vostra richiesta {seq}.",
@@ -435,11 +435,10 @@
     "title": "Bozza d'ordine",
     "titleOf": "Bozza d'ordine · {title}",
     "back": "Nuovo ordine",
-    "sendHeld": "Solo chi può ordinare la invia: {names}.",
-    "sendHeldNone": "Solo chi può ordinare la invia: chiedete al vostro amministratore.",
+    "sendHeld": "La invia solo un collega che può ordinare: {names}.",
+    "sendHeldNone": "La invia solo un collega che può ordinare: chiedete al vostro amministratore.",
     "discard": "Elimina…",
     "discardHeld": "La elimina solo il collega che ha iniziato questa bozza o chi può inviare ordini.",
-    "reorderHeld": "Copiare un ordine passato spetta ai colleghi che possono ordinare: chiedete al vostro amministratore.",
     "price": {
       "cell": "Il vostro prezzo per la riga {seq}",
       "total": "Totale",
@@ -477,11 +476,10 @@
     "notSent": "Non inviate. La fabbrica non vede una bozza.",
     "deleteDrafts": "Eliminate le bozze",
     "busy": "Ci stiamo lavorando…",
-    "send": "Inviate…",
     "sentOne": "Inviato: il vostro ordine · {title}.",
     "sentMany_one": "Inviato: {count} ordine.",
     "sentMany_other": "Inviati: {count} ordini.",
-    "sentBody": "La fabbrica lo ha. Potete ritirarlo finché la fabbrica non lo conferma.",
+    "sentBody": "La fabbrica lo ha.",
     "takeBack": "Ritiratelo",
     "takeBackAll": "Ritirateli",
     "ok": "OK",
@@ -527,6 +525,19 @@
     "typeInWindow": "Cambiatelo nella finestra della bozza: apritela dal suo oggetto.",
     "typePieces": "Pezzi: scrivete un numero intero da 1, oppure lasciate vuoto.",
     "find": "Cercate un ordine…",
-    "request": "Richiesta"
+    "request": "Richiesta",
+    "open": "Aprite l'ordine",
+    "sentBodyMany": "La fabbrica li ha.",
+    "remakeOf": "Rifacimento di {number}",
+    "remakeOfTip": "Aprite l’ordine di cui questo è un rifacimento",
+    "designerHelps": "Il designer aiuta",
+    "designerHelpsTip": "Il designer della fabbrica vi aiuta: aprite la chat",
+    "withdraw": "Ritirate",
+    "withdrawOne": "Ritirare “{title}”? La fabbrica non lo avrà più. Resta sotto “Ritirati”.",
+    "withdrawnOne": "L’ordine è ritirato. Resta sotto “Ritirati”.",
+    "askInWindow": "Chiedete questa modifica sull’ordine: Chiedete una modifica…",
+    "typeSizes": "Taglie: scrivete ogni taglia con i suoi pezzi, come 50 × 2 · 52 × 3.",
+    "askSizesInstead": "Questa riga ha più taglie: scrivetele in Taglie.",
+    "sendDrafts": "Inviate le bozze"
   }
 }

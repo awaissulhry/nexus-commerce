@@ -113,7 +113,7 @@
     "more": "More actions",
     "changed": "Someone else changed this product at {time}.",
     "reload": "Reload",
-    "archivedBanner": "Archived: read only. Reactivate it (⋯) to change it.",
+    "archivedBanner": "Archived: read only. Press “Take it back” at the top to change it.",
     "goToDraft": "Go to revision {revision} (draft)",
     "madeFrom": "Made from {number} — Open",
     "variantsLabel": "Colourways & sizes"
@@ -550,17 +550,13 @@
     "new": "New product…",
     "keyNew": "New product",
     "tableLabel": "Products",
-    "search": "Search code, name or season",
     "allTypes": "All types",
     "clearAll": "Clear filters",
-    "count_one": "{count} product",
-    "count_other": "{count} products",
-    "countMore": "{count} of {total}",
     "more": "Show more",
     "failed": "Could not load the products",
     "noMatch": {
       "title": "No product matches these filters",
-      "body": "Clear a filter or search for something else."
+      "body": "Pick another chip or clear the filters."
     },
     "forbidden": {
       "title": "You do not have access to products",
@@ -626,7 +622,7 @@
     "chip": {
       "open": "Open",
       "drafts": "Drafts",
-      "waiting": "Waiting for release",
+      "waiting": "Ready for release",
       "active": "Active",
       "archived": "Archived"
     },
@@ -663,20 +659,14 @@
     "noScales": "No size scale yet: a scale is created in Sizes & measurements first.",
     "refused": "The server refused this value.",
     "held": {
-      "code": "Type a code: 1 to 24 capital letters or digits, with . _ - inside.",
+      "code": "Give it a name with letters or digits: its code is made from the name.",
       "name": "Type the name of the product first.",
       "scale": "Choose a size scale."
-    },
-    "from": {
-      "copy": "A copy of a product",
-      "commerce": "A Nexus Commerce export"
     },
     "name": "Its name",
     "namePlaceholder": "For example: Race suit 2027, blue",
     "whoFor": "Who it is for",
-    "codeHint": "Left empty, it is made from the name: 1 to 24 capital letters or digits.",
     "cancel": "Cancel",
-    "orStart": "Or start from:",
     "type": "Type"
   },
   "compliance": {
@@ -917,7 +907,7 @@
   "bom": {
     "noRevision": {
       "title": "No revision yet",
-      "body": "Start revision 1 (⋯ or Overview): its BOM, routing, cost and label go into it."
+      "body": "Start revision 1 (the button at the top, or Versions & changes): its BOM, routing, cost and label go into it."
     },
     "loading": "Reading the BOM…",
     "failed": "Could not load the BOM",
@@ -1257,19 +1247,11 @@
   },
   "duplicate": {
     "title": "Duplicate {code}",
-    "pickTitle": "New product: copy of a product",
     "doneTitle": "{code} is made",
     "subtitle": "A new draft product with its own code and name.",
     "openCopy": "Open {code}",
     "go": "Duplicate",
-    "pickIntro": "Pick the product to copy: its identity, range, PPE, customs data and colourways come with it, and the parts you tick next.",
-    "pickSearch": "Search a product (code, name or season)",
-    "pickSearching": "Searching…",
-    "pickNone": "No product matches.",
-    "pickList": "Products to copy",
-    "after": "The copy opens as a draft (revision 1); it is released by its own check.",
     "source": "Copy of",
-    "repick": "Another product",
     "partsFrom": "Parts from",
     "revision": "revision {revision} ({status})",
     "noRevision": "no revision yet",
@@ -1353,7 +1335,6 @@
       "pictures_other": "{count} pictures of another revision or of archived colourways were not copied."
     },
     "held": {
-      "source": "Pick the product to copy first.",
       "reading": "Reading what the copy can take.",
       "offer": "What the copy can take could not be read: try again.",
       "code": "Type a new code: 1 to 24 capital letters or digits, with . _ - inside.",

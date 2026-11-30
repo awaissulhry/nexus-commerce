@@ -705,3 +705,37 @@ button.fw-os-use:focus-visible {
    reaches its marked heads: on a phone "New structure…" comes under the title and the ⓘ stays at the title line's right. Only the
    container: the page keeps its own gap. */
 .fw-os-page { container: pt / inline-size; }
+
+/*
+ * owr-s3-5 step 3 (R6 B6, G5; prototype rules.js `.plsteps`, `.rdiff`) — a structure's route as department chips in their order (on the
+ * cards and under "1 · The route"), and the lines a new rule would change in "What this rule does now". DS tokens only.
+ */
+.fw-os-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-os-step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+.fw-os-step-arr { color: var(--nds-text-muted); }
+.fw-os-diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  margin: var(--nds-space-6) 0;
+}
+.fw-os-diff-r {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-6);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text);
+  overflow-wrap: anywhere;
+}
+.fw-os-diff-r > svg { flex: 0 0 auto; margin-top: 2px; color: var(--nds-text-muted); }
+.fw-os-nochange { margin: var(--nds-space-4) 0; }

@@ -24,6 +24,19 @@ export interface ReviewDraft {
   readonly open: number
   /** Money only (a reader with the price grain); null: no price block, no amount. */
   readonly price: ReviewPrice | null
+  /** owr-s2-3 (walk 33): the draft's own note now (a note to the factory typed in the window joins it at Send); null: none. */
+  readonly note?: string | null
+}
+
+/**
+ * owr-s2-3 (walk 33; prototype sheet.js sendModal "A note to the factory (if you want)"): the draft's note once the window's note joins
+ * it — after a blank line under the note it had; nothing typed: null (the note stays as it is, nothing is saved).
+ */
+export function joinedNoteOf(before: string | null | undefined, typed: string, max = 1000): string | null {
+  const add = typed.trim()
+  if (add === '') return null
+  const now = (before ?? '').trim()
+  return (now === '' ? add : `${now}\n\n${add}`).slice(0, max)
 }
 
 /** A draft of the record as the review reads it (the record's list prices only when it came with the price grain). */
@@ -36,7 +49,7 @@ export function reviewDraftOf(record: DraftRecord, title: string): ReviewDraft {
     const all = lineCountOf(request)
     price = listed.length === 0 ? { kind: 'FACTORY' } : { kind: listed.length === all && customLinesOf(request).length === 0 ? 'AGREED' : 'PART', amount: amount.toFixed(2) }
   }
-  return { id: request.id, version: request.version, title, lines: lineCountOf(request), pieces: request.summary.pieces, wanted: request.requestedDate, open: request.stillOpen?.openCount ?? 0, price }
+  return { id: request.id, version: request.version, title, lines: lineCountOf(request), pieces: request.summary.pieces, wanted: request.requestedDate, open: request.stillOpen?.openCount ?? 0, price, note: request.note }
 }
 
 /** A card's list: what is there (ok) and what is open (a warning, never a stop), as word keys with their figures. */

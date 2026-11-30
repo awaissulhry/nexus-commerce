@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import { paperTexts, protectionWord, revisionWord, sheetFileName, sheetPaper, standardWord, type SheetFacts } from './paper'
+
+/** owr-s4-5 step 3: the product sheet's rows, pure. Every name is made up. Written, not run (Owner rule: checks at the end). */
+const suit: SheetFacts = {
+  name: 'Race suit 2027, blue',
+  code: 'RS-27-BLU',
+  productType: 'SUIT',
+  typeName: null,
+  customerName: 'Rossi Moto',
+  sizes: ['48', '50', '52'],
+  madeToMeasure: false,
+  materials: ['Kangaroo', 'Cowhide'],
+  ppeCategory: 'CATEGORY_II',
+  ppeStandard: 'EN 17092-2:2020',
+  ppeClass: 'AA',
+  released: 2,
+  draft: 3,
+  companyName: 'Seed Factory A',
+}
+
+describe('the product sheet (owr-s4-5 step 3, design prod.js prodSheetSvg)', () => {
+  it('office: the code, every row in the design\'s order, the revision, the company in the foot', () => {
+    const paper = sheetPaper(suit, 'office')
+    expect(paper).toMatchObject({ title: 'Race suit 2027, blue', subtitle: 'RS-27-BLU · product sheet', front: 'Front', back: 'Back', noPicture: 'No picture', foot: 'Seed Factory A · no price on this page', fileName: 'Race-suit-2027-blue-product-sheet.pdf' })
+    expect(paper.rows).toEqual([
+      { label: 'Type', value: 'Race suit' },
+      { label: 'Family', value: 'Made for Rossi Moto' },
+      { label: 'Sizes', value: '48 · 50 · 52' },
+      { label: 'Material', value: 'Kangaroo · Cowhide' },
+      { label: 'Protection', value: 'CE class AA · EN 17092' },
+      { label: 'Revision', value: 'Rev 2 released · Rev 3 draft' },
+    ])
+  })
+
+  it('portal: no code, no revision; "Your design" or "The factory’s range"', () => {
+    const paper = sheetPaper(suit, 'portal')
+    expect(paper.subtitle).toBe('Product sheet')
+    expect(paper.rows.map((row) => row.label)).toEqual(['Type', 'Family', 'Sizes', 'Material', 'Protection'])
+    expect(paper.rows[1]).toEqual({ label: 'Family', value: 'Your design' })
+    expect(JSON.stringify(paper)).not.toContain('RS-27-BLU')
+    expect(sheetPaper({ ...suit, customerName: null }, 'portal').rows[1]!.value).toBe('The factory’s range')
+    expect(sheetPaper({ ...suit, customerName: null }, 'office').rows[1]!.value).toBe('Our range')
+  })
+
+  it('a non-protective kind has no Protection row; its material is "Fabric" when none is named', () => {
+    const hoodie = sheetPaper({ ...suit, productType: 'OTHER', typeName: 'Hoodie', ppeCategory: 'NOT_PPE', materials: [] }, 'office')
+    expect(hoodie.rows.map((row) => row.label)).toEqual(['Type', 'Family', 'Sizes', 'Material', 'Revision'])
+    expect(hoodie.rows[0]!.value).toBe('Hoodie')
+    expect(hoodie.rows[3]!.value).toBe('Fabric')
+    // A protective kind with no leather yet: "Not chosen yet".
+    expect(sheetPaper({ ...suit, materials: [] }, 'office').rows[3]!.value).toBe('Not chosen yet')
+    // Trousers made as PPE are protective too.
+    expect(sheetPaper({ ...suit, productType: 'TROUSERS', ppeCategory: 'CATEGORY_II' }, 'office').rows.some((row) => row.label === 'Protection')).toBe(true)
+  })
+
+  it('sizes: made to measure, the range, or not chosen yet', () => {
+    expect(sheetPaper({ ...suit, madeToMeasure: true, sizes: [] }, 'office').rows[2]!.value).toBe('Made to measure')
+    expect(sheetPaper({ ...suit, sizes: [] }, 'office').rows[2]!.value).toBe('Not chosen yet')
+  })
+
+  it('the words of protection, revision and the file name', () => {
+    expect(standardWord('EN 13594:2015')).toBe('EN 13594')
+    expect(standardWord(null)).toBeNull()
+    expect(protectionWord({ ppeClass: null, ppeStandard: 'EN 17092-2:2020' })).toBe('Not chosen yet')
+    expect(protectionWord({ ppeClass: 'A', ppeStandard: null })).toBe('CE class A')
+    expect(revisionWord({ released: null, draft: 1 })).toBe('Rev 1 draft')
+    expect(revisionWord({ released: null, draft: null })).toBe('No revision yet')
+    expect(sheetFileName('  Giacca «Touring» 2027 ')).toBe('Giacca-Touring-2027-product-sheet.pdf')
+    expect(sheetFileName('***')).toBe('product-sheet.pdf')
+    expect(sheetPaper({ ...suit, companyName: null }, 'office').foot).toBe('No price on this page')
+  })
+
+  it('never a price: no "€" and no figure with decimals on the page (the wall)', () => {
+    for (const door of ['office', 'portal'] as const) {
+      const texts = paperTexts(sheetPaper(suit, door))
+      for (const text of texts) {
+        expect(text).not.toContain('€')
+        expect(text).not.toMatch(/\d+[.,]\d{2}\b/)
+      }
+    }
+  })
+})

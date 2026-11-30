@@ -3,10 +3,11 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { askTo, DESIGNER_ASK_CODES, SIGNAL_REFUSALS, type AskTo, type FloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
-import { CALL_LIMITS, OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
+import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
+import { CALL_LIMITS, OPEN_CALL_STATUSES, type CallRefusal } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandCaller } from '../../../core/command'
 import { answerCall } from './answer'
-import { refuse } from './access'
+import { assertMayCall, contextOf, refuse } from './access'
 import { readCall, type Reader } from './store'
 
 /**
@@ -19,6 +20,15 @@ import { readCall, type Reader } from './store'
  *   takeAsk(caller, callId)                                  "I take it" = today's ON_THE_WAY step (./answer.ts)
  *   answerAsk(caller, callId, words)                         "Done — tell the worker" = today's SOLVED with resolutionNote = the
  *                                                           words the worker reads (resolution code ANSWERED)
+ *
+ * owr-s5-7 step 2 (LF2 shared-asks 2026-11-30 06:18; prototype office.js:79 + :91, the red card "Design not clear"):
+ *
+ *   openDesignerProblems(db, { companyId, orderIds?, wall? })   the OPEN problem calls of code UNCLEAR ("Design not clear", the floor's
+ *                                                               problem tile) of the company's sites — the same walls and row shape
+ *                                                               as the asks, plus `kind: 'PROBLEM'`, oldest first
+ *   clearDesignProblem(caller, callId, body)                    "It is clear now" (POST /production/calls/:callId/clear-now): today's
+ *                                                               SOLVED with resolution code CLEAR_NOW and no words (the design draws
+ *                                                               one press: the worker's basket reads "Solved"); only an UNCLEAR problem
  *
  * Who answers is fixed by the code, never stored (factory-domain production/baskets/signals `askTo`). The read takes the reader's
  * client: S2 passes its reader's db and, for a person limited to some customers, `wall` (./access.ts `callWall`: a call on
@@ -41,8 +51,15 @@ export interface DesignerAsk {
 
 const ASKS_MAX = 200
 
-/** The designer's open asks of a company (optionally of some sales orders), oldest first. */
-export async function openDesignerAsks(db: Reader, input: { readonly companyId: string; readonly orderIds?: readonly string[] | undefined; readonly wall?: Prisma.HelpCallWhereInput | undefined }): Promise<DesignerAsk[]> {
+/** The input of the designer's reads: the company, optionally only some sales orders (the ones the reader sees), the brand wall. */
+export interface DesignerCallsInput {
+  readonly companyId: string
+  readonly orderIds?: readonly string[] | undefined
+  readonly wall?: Prisma.HelpCallWhereInput | undefined
+}
+
+/** The open help calls of these type codes of the company's sites (and of those orders, behind the wall), oldest first. */
+async function openCallsOf(db: Reader, input: DesignerCallsInput, codes: readonly string[]) {
   const orders = input.orderIds ? [...new Set(input.orderIds)] : null
   if (orders !== null && orders.length === 0) return []
   const ofOrders: Prisma.HelpCallWhereInput = orders
@@ -53,8 +70,8 @@ export async function openDesignerAsks(db: Reader, input: { readonly companyId: 
         ],
       }
     : {}
-  const rows = await db.helpCall.findMany({
-    where: { AND: [{ status: { in: [...OPEN_CALL_STATUSES] }, station: { companyId: input.companyId }, type: { code: { in: [...DESIGNER_ASK_CODES] } } }, ofOrders, input.wall ?? {}] },
+  return db.helpCall.findMany({
+    where: { AND: [{ status: { in: [...OPEN_CALL_STATUSES] }, station: { companyId: input.companyId }, type: { code: { in: [...codes] } } }, ofOrders, input.wall ?? {}] },
     orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     take: ASKS_MAX,
     select: {
@@ -68,24 +85,79 @@ export async function openDesignerAsks(db: Reader, input: { readonly companyId: 
       workOrder: { select: { sizes: { where: { salesOrderLineId: { not: null } }, take: 1, select: { salesOrderLine: { select: { orderId: true } } } } } },
     },
   })
+}
+
+type OpenCallRow = Awaited<ReturnType<typeof openCallsOf>>[number]
+
+/** The row both reads give (no worker named: the one who asked stays out). */
+const designerRowOf = (row: OpenCallRow) => ({
+  callId: row.id,
+  salesOrderId: row.bundle?.workOrderSize.salesOrderLine?.orderId ?? row.workOrder?.sizes[0]?.salesOrderLine?.orderId ?? null,
+  workOrderId: row.workOrderId,
+  bundleId: row.bundleId,
+  basketCode: row.bundle?.code ?? null,
+  since: toUtcIso(row.sentAt),
+  state: row.status === 'ON_THE_WAY' ? ('TAKEN' as const) : ('ASKED' as const),
+})
+
+/** The designer's open asks of a company (optionally of some sales orders), oldest first. */
+export async function openDesignerAsks(db: Reader, input: DesignerCallsInput): Promise<DesignerAsk[]> {
+  const rows = await openCallsOf(db, input, DESIGNER_ASK_CODES)
   return rows.flatMap((row) => {
     const to = askTo(row.type.code)
     if (to !== 'DESIGNER') return []
-    const salesOrderId = row.bundle?.workOrderSize.salesOrderLine?.orderId ?? row.workOrder?.sizes[0]?.salesOrderLine?.orderId ?? null
-    return [
-      {
-        callId: row.id,
-        salesOrderId,
-        workOrderId: row.workOrderId,
-        bundleId: row.bundleId,
-        basketCode: row.bundle?.code ?? null,
-        typeCode: row.type.code as FloorAskCode,
-        to,
-        since: toUtcIso(row.sentAt),
-        state: row.status === 'ON_THE_WAY' ? ('TAKEN' as const) : ('ASKED' as const),
-      },
-    ]
+    const { callId, salesOrderId, workOrderId, bundleId, basketCode, since, state } = designerRowOf(row)
+    return [{ callId, salesOrderId, workOrderId, bundleId, basketCode, typeCode: row.type.code as FloorAskCode, to, since, state }]
   })
+}
+
+// ---- owr-s5-7 step 2: the floor's "Design not clear" PROBLEM on the Design desk (prototype office.js:79, :91) ----------------------
+
+/** The problem code the designer answers ("Design not clear"; prototype core.js PROBLEMS 'unclear'). */
+export const DESIGN_PROBLEM_CODE = 'UNCLEAR' as const
+
+/** A "Design not clear" problem as the desk reads it: the ask's row shape, `kind: 'PROBLEM'`. */
+export interface DesignerProblem {
+  readonly kind: 'PROBLEM'
+  readonly callId: string
+  readonly salesOrderId: string | null
+  readonly workOrderId: string | null
+  readonly bundleId: string | null
+  readonly basketCode: string | null
+  readonly typeCode: typeof DESIGN_PROBLEM_CODE
+  readonly to: AskTo
+  /** When the worker told it (UTC ISO). */
+  readonly since: string
+  readonly state: 'ASKED' | 'TAKEN'
+}
+
+/** The open "Design not clear" problems of a company (optionally of some sales orders, behind the wall), oldest first. */
+export async function openDesignerProblems(db: Reader, input: DesignerCallsInput): Promise<DesignerProblem[]> {
+  const rows = await openCallsOf(db, input, [DESIGN_PROBLEM_CODE])
+  return rows.flatMap((row) => {
+    if (row.type.code !== DESIGN_PROBLEM_CODE) return []
+    return [{ kind: 'PROBLEM' as const, ...designerRowOf(row), typeCode: DESIGN_PROBLEM_CODE, to: 'DESIGNER' as const }]
+  })
+}
+
+/** The refusal of "It is clear now" on any other call (the floor's call refusal shape: 409 refusal/<CODE> + fix). */
+export const NOT_UNCLEAR: CallRefusal = Object.freeze({ code: 'NOT_UNCLEAR', message: 'This call is not a "Design not clear" problem.', fix: 'Answer it from Help calls.' })
+
+/** The resolution code "It is clear now" solves with. */
+export const CLEAR_NOW = 'CLEAR_NOW'
+
+/**
+ * "It is clear now" (POST /production/calls/:callId/clear-now): today's SOLVED of an open "Design not clear" problem, resolution code
+ * CLEAR_NOW, no words (the design draws one press; the worker's basket reads "Solved"). production.calls.answer and the brand wall, as
+ * every responder's step (answer.ts); a call of another code is refused (NOT_UNCLEAR), an unknown one is not found.
+ */
+export async function clearDesignProblem(caller: CommandCaller, callId: string, body: { readonly version?: number | undefined } = {}, idempotencyKey?: string) {
+  const call = isUuid(callId) ? await caller.withClient((db) => readCall(db, callId)) : null
+  if (!call) throw new NotFoundError('Call not found.')
+  // The brand wall before any word about the call (another customer's call is not found, whatever its code).
+  assertMayCall(contextOf(caller), PRODUCTION_CALLS_ANSWER, call)
+  if (call.type.code !== DESIGN_PROBLEM_CODE) refuse(NOT_UNCLEAR)
+  return answerCall(caller, callId, 'SOLVED', { version: body.version, resolutionCode: CLEAR_NOW }, idempotencyKey)
 }
 
 /** The call must be an ask for the designer (else a refusal in words; an unknown call is not found). */

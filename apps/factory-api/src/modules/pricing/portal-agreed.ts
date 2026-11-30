@@ -1,0 +1,252 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { markMoney } from '@nexus/factory-domain/money/marked'
+import { AGREED_WORDS, isAgreedYear, nextStepFrom, priceText, wishProblem, yearOf, type AgreedWordKey } from '@nexus/factory-domain/pricing/agreed'
+import type { AgreedRef, AgreedSheetView, AskBody, AskRowBody, AskStepBody, PortalAgreedQuery, PortalAgreedView, YesBody } from '@nexus/factory-domain/pricing/contracts'
+import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
+import type { CommandTools } from '../../core/command'
+import { appClock, commandOn } from '../../platform/portal/tasks/clock'
+import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
+import { portalReader, type PortalReader } from '../sales/portal-orders/access'
+import { ensureSteps, isChoiceOf, readSheet, refKey, rowRefsOf, sheetPartiesOf, sheetYearsOf, stepsOf, type SheetParty } from './sheet'
+
+/**
+ * owr-s4-2 step 2.2 — ORDERS › AGREED PRICES, the customer's portal (§ Shape; design § 5e "Customer: asks for a price, says Yes to a new
+ * price (one, or all at once), adds a product, adds a step. A customer cannot change a price: it asks."; prototype core.js plYes,
+ * plYesAll, plAsk, plBulkAsk, plAddRow, plAddTier).
+ *
+ *   GET  /portal/pricing/agreed?year=   portal.salesOrders.view (the manifest, the session's party) AND the price grain of the person's
+ *                                       role (else 403 "Prices are not part of your access."): the customer's OWN sheet (./sheet.ts;
+ *                                       the session's party only — customer B never reads A's) and what this person may do: Yes and
+ *                                       Ask need portal.salesOrders.ask + the price grain (lead 68 answer 1: the Buyer, the Admin;
+ *                                       Finance and the other roles read only).
+ *   POST /portal/pricing/agreed/yes     Yes to offers (one, the ticked rows', or all): OFFER → AGREED with the person and the time,
+ *                                       nothing else (the guard). A cell that is no offer is refused (409 in words), a changed one too.
+ *   POST /portal/pricing/agreed/asks    an Ask on cells, with a wish or none; a cell with an open ask already is skipped. No price
+ *                                       changes before the factory answers.
+ *   POST /portal/pricing/agreed/rows    "Ask the factory for a price": an ask on each step of a product + leather not in the list
+ *                                       yet (409 when it is); a year the factory has not started: ONE ask for every quantity.
+ *   POST /portal/pricing/agreed/steps   "Quantity step" (owr-s4-9, walk 17; core.js plAddTier): a new step after the last one (+50,
+ *                                       +100 from 101 pieces on; a year never started stores its three first steps first) AND an
+ *                                       OPEN ask with no wish on every row of the year at it, in ONE command: each new cell reads
+ *                                       "asked" on both doors. The step names no person (the portal writes no createdById; the audit
+ *                                       row names who). The step the screen drew (`fromQty`) that is not the next one any more (a
+ *                                       second press), or the same quantity stored just now, is refused 409 in words.
+ *
+ * The customer never sets a price: there is no portal write of a price (the money wall test says so). Every Yes is audited (a price
+ * agreement: who, when, the cell, the price), every ask and every step; ONE event `agreed_price.changed` per act (ids only; the office
+ * re-reads).
+ * The writes run in the partner scope (row-level security by party: another customer's row is as unknown as a wrong id); the sheet
+ * and the product checks are read in the tenant's scope as the person, for the session's party only.
+ */
+
+/** Nothing changed (every command writes at least one audit row): the sheet as it is. */
+class NothingChanged extends Error {}
+
+interface PortalScope {
+  readonly reader: PortalReader
+  readonly party: SheetParty
+  readonly companyId: string
+  readonly locale: 'it' | 'en'
+}
+
+const words = (key: AgreedWordKey, locale: 'it' | 'en'): string => AGREED_WORDS[key][locale]
+
+/** The session's customer with the price grain (else 403 in words). */
+async function portalScope(app: FastifyInstance, request: FastifyRequest): Promise<PortalScope> {
+  const reader = portalReader(app, request)
+  const locale: 'it' | 'en' = partnerLocaleOf(reader.session.person.locale)
+  if (!reader.seesPrices) throw new ForbiddenError(words('forbiddenPortal', locale))
+  const partyId = reader.session.partyId
+  const [party] = await reader.inTenant((client) => sheetPartiesOf(client, [partyId]))
+  if (!party) throw new NotFoundError('Not found.')
+  return { reader, party, companyId: reader.session.company.id, locale }
+}
+
+/** May this person say Yes and ask (portal.salesOrders.ask over its company and party, with the price grain checked above). */
+const mayAct = (scope: PortalScope): boolean => can(scope.reader.actor, PORTAL_SALES_ORDERS_ASK, { companyId: scope.companyId, partyId: scope.party.id })
+
+function assertMayAct(scope: PortalScope): void {
+  if (!mayAct(scope)) throw new ForbiddenError(words('readsOnlyPortal', scope.locale))
+}
+
+const todayYear = (app: FastifyInstance): number => yearOf(businessDate(appClock(app).now()))
+
+function assertYear(year: number): void {
+  if (!isAgreedYear(year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', message: 'A year from 2000 to 2999.' }])
+}
+
+const sheetOf = (scope: PortalScope, year: number): Promise<AgreedSheetView> => scope.reader.inTenant((client) => readSheet(client, { party: scope.party, year, companyId: scope.companyId }))
+
+/** GET /portal/pricing/agreed (see the module's head). */
+export async function readPortalAgreed(app: FastifyInstance, request: FastifyRequest, query: PortalAgreedQuery): Promise<PortalAgreedView> {
+  const scope = await portalScope(app, request)
+  if (query.year !== undefined && !isAgreedYear(query.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'querystring/year', message: 'A year from 2000 to 2999.' }])
+  const today = todayYear(app)
+  const { yearOf: years, years: all } = await scope.reader.inTenant((client) => sheetYearsOf(client, [scope.party.id], query.year, today))
+  const year = years.get(scope.party.id) ?? today
+  const may = mayAct(scope)
+  return { year, years: all, sheet: await sheetOf(scope, year), may: { yes: may, ask: may } }
+}
+
+/** One portal act on the customer's year: ONE command in the partner scope, the event, the sheet after. */
+async function onPortalSheet<Result>(app: FastifyInstance, request: FastifyRequest, spec: { readonly name: `portalPricing.${string}`; readonly year: number; readonly input: unknown; readonly idempotencyKey: string | undefined }, work: (tools: CommandTools, scope: PortalScope) => Promise<Result>): Promise<{ result: Result | null; sheet: AgreedSheetView }> {
+  const scope = await portalScope(app, request)
+  assertMayAct(scope)
+  assertYear(spec.year)
+  let result: Result | null = null
+  try {
+    const outcome = await commandOn(app, request, { name: spec.name, idempotencyKey: spec.idempotencyKey, input: spec.input }, async (tools) => {
+      const done = await work(tools, scope)
+      tools.emit({ type: 'agreed_price.changed', subject: scope.party.id, companyId: scope.companyId, payload: { partyId: scope.party.id, year: spec.year } })
+      return done
+    })
+    result = outcome.result
+  } catch (error) {
+    if (!(error instanceof NothingChanged)) throw error
+  }
+  return { result, sheet: await sheetOf(scope, spec.year) }
+}
+
+/** POST /portal/pricing/agreed/yes (see the module's head). */
+export async function sayYes(app: FastifyInstance, request: FastifyRequest, body: YesBody, idempotencyKey?: string): Promise<{ agreed: number; sheet: AgreedSheetView }> {
+  const { result, sheet } = await onPortalSheet(app, request, { name: 'portalPricing.yes', year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
+    const { tx, now } = tools
+    const userId = scope.reader.session.userId
+    let agreed = 0
+    const seen = new Set<string>()
+    for (const [index, cell] of body.cells.entries()) {
+      const at = `${refKey(cell.ref)}|${cell.stepId}`
+      if (seen.has(at) || cell.ref.materialValueId === null) continue
+      seen.add(at)
+      // The partner scope: only the customer's own prices are found (another customer's is as unknown as a wrong id).
+      const price = await tx.agreedPrice.findFirst({
+        where: { partyId: scope.party.id, year: body.year, styleId: cell.ref.styleId, materialValueId: cell.ref.materialValueId, stepId: cell.stepId },
+        select: { id: true, companyId: true, unitPrice: true, state: true, version: true },
+      })
+      if (!price) throw new NotFoundError(words('gone', scope.locale))
+      if (price.version !== cell.version) throw new ConflictError(words('stale', scope.locale))
+      if (price.state !== 'OFFER') throw new ConflictError(words('notAnOffer', scope.locale))
+      const { count } = await tx.agreedPrice.updateMany({ where: { id: price.id, version: price.version, state: 'OFFER' }, data: { state: 'AGREED', agreedAt: now, agreedById: userId, version: { increment: 1 } } })
+      if (count !== 1) throw new ConflictError(words('stale', scope.locale))
+      // The customer's Yes is a price agreement: who (the command's caller), when, the cell, the price.
+      tools.audit({ action: 'portalPricing.yes', recordType: 'AgreedPrice', recordId: price.id, companyId: price.companyId, before: { state: 'OFFER', unitPrice: markMoney('price', priceText(price.unitPrice.toString())) }, after: { state: 'AGREED', unitPrice: markMoney('price', priceText(price.unitPrice.toString())), styleId: cell.ref.styleId, materialValueId: cell.ref.materialValueId, stepId: cell.stepId, year: body.year, agreedAt: now.toISOString(), cell: index } })
+      agreed++
+    }
+    if (agreed === 0) throw new NothingChanged()
+    return agreed
+  })
+  return { agreed: result ?? 0, sheet }
+}
+
+/** The ref checked for an ask: a leather named, and a product + leather this customer may ask a price for (tenant scope read). */
+async function assertAskable(scope: PortalScope, ref: AgreedRef, path: string): Promise<string> {
+  if (ref.materialValueId === null) throw new ValidationError(words('material', scope.locale), [{ path: `${path}/materialValueId`, message: words('material', scope.locale) }])
+  const ok = await scope.reader.inTenant((client) => isChoiceOf(client, scope.party, scope.companyId, ref))
+  if (!ok) throw new ValidationError(words('notAChoicePortal', scope.locale), [{ path, message: words('notAChoicePortal', scope.locale) }])
+  return ref.materialValueId
+}
+
+/** POST /portal/pricing/agreed/asks (see the module's head). */
+export async function askPrices(app: FastifyInstance, request: FastifyRequest, body: AskBody, idempotencyKey?: string): Promise<{ asked: number; sheet: AgreedSheetView }> {
+  const wish = body.wish === undefined ? null : body.wish
+  const scope0 = await portalScope(app, request)
+  const problem = wishProblem(wish)
+  if (problem) throw new ValidationError(words(problem, scope0.locale), [{ path: 'body/wish', message: words(problem, scope0.locale) }])
+  for (const [index, cell] of body.cells.entries()) await assertAskable(scope0, cell.ref, `body/cells/${index}/ref`)
+  const { result, sheet } = await onPortalSheet(app, request, { name: 'portalPricing.ask', year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
+    const { tx, now } = tools
+    const steps = await stepsOf(tx, scope.party.id, body.year)
+    let asked = 0
+    const seen = new Set<string>()
+    for (const cell of body.cells) {
+      const at = `${refKey(cell.ref)}|${cell.stepId}`
+      if (seen.has(at)) continue
+      seen.add(at)
+      const step = steps.find((entry) => entry.id === cell.stepId)
+      if (!step) throw new NotFoundError(words('gone', scope.locale))
+      // A step not saved yet (a year never started) is not named by an ask: ask for the product, or add a step first (owr-s4-9).
+      if (!step.saved) throw new ConflictError(words('portalNoSteps', scope.locale))
+      const open = await tx.agreedPriceAsk.findFirst({ where: { partyId: scope.party.id, year: body.year, styleId: cell.ref.styleId, materialValueId: cell.ref.materialValueId, stepId: cell.stepId, state: 'OPEN' }, select: { id: true } })
+      if (open) continue
+      const id = newId()
+      const wishText = wish === null ? null : priceText(wish)
+      await tx.agreedPriceAsk.create({ data: { id, partyId: scope.party.id, year: body.year, styleId: cell.ref.styleId, materialValueId: cell.ref.materialValueId, stepId: cell.stepId, wish: wishText, askedById: scope.reader.session.userId, askedAt: now, createdAt: now, updatedAt: now }, select: { id: true } })
+      tools.audit({ action: 'portalPricing.ask', recordType: 'AgreedPriceAsk', recordId: id, companyId: scope.companyId, before: null, after: { year: body.year, styleId: cell.ref.styleId, materialValueId: cell.ref.materialValueId, stepId: cell.stepId, wish: markMoney('price', wishText) } })
+      asked++
+    }
+    if (asked === 0) throw new NothingChanged()
+    return asked
+  })
+  return { asked: result ?? 0, sheet }
+}
+
+/** POST /portal/pricing/agreed/rows (see the module's head). */
+export async function askRow(app: FastifyInstance, request: FastifyRequest, body: AskRowBody, idempotencyKey?: string): Promise<{ sheet: AgreedSheetView }> {
+  const scope0 = await portalScope(app, request)
+  await assertAskable(scope0, body.ref, 'body/ref')
+  assertYear(body.year)
+  const before = await sheetOf(scope0, body.year)
+  if (before.rows.some((row) => refKey(row) === refKey(body.ref))) throw new ConflictError(words('duplicate', scope0.locale))
+  const { sheet } = await onPortalSheet(app, request, { name: 'portalPricing.askRow', year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
+    const { tx, now } = tools
+    const steps = await stepsOf(tx, scope.party.id, body.year)
+    // A year the factory started: an ask on each step (prototype plAddRow); else ONE ask for every quantity (no step).
+    const named: (string | null)[] = steps.every((step) => step.saved) ? steps.map((step) => step.id) : [null]
+    for (const stepId of named) {
+      const id = newId()
+      await tx.agreedPriceAsk.create({ data: { id, partyId: scope.party.id, year: body.year, styleId: body.ref.styleId, materialValueId: body.ref.materialValueId, stepId, wish: null, askedById: scope.reader.session.userId, askedAt: now, createdAt: now, updatedAt: now }, select: { id: true } })
+      tools.audit({ action: 'portalPricing.askRow', recordType: 'AgreedPriceAsk', recordId: id, companyId: scope.companyId, before: null, after: { year: body.year, styleId: body.ref.styleId, materialValueId: body.ref.materialValueId, stepId, wish: markMoney('price', null) } })
+    }
+    return named.length
+  })
+  return { sheet }
+}
+
+/** A unique key taken (P2002) or the step guard's refusal (check_violation 'agreed prices: …'): another step got there first. */
+function isStepRace(error: unknown): boolean {
+  const known = error as { code?: unknown; meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null
+  if (known?.code === 'P2002') return true
+  const cause = known?.meta?.driverAdapterError?.cause
+  return cause?.originalCode === '23505' || (cause?.originalCode === '23514' && typeof cause.originalMessage === 'string' && cause.originalMessage.startsWith('agreed prices: '))
+}
+
+/** POST /portal/pricing/agreed/steps (see the module's head). */
+export async function askStep(app: FastifyInstance, request: FastifyRequest, body: AskStepBody, idempotencyKey?: string): Promise<{ sheet: AgreedSheetView }> {
+  const scope0 = await portalScope(app, request)
+  assertMayAct(scope0)
+  assertYear(body.year)
+  // The product + leathers this customer may still ask a price for (the tenant's scope, its own party only): a row whose leather is no
+  // longer offered gets no ask (the ask guard would refuse it), and a row with no leather neither (an ask names one: assertAskable).
+  const askable = new Set((await sheetOf(scope0, body.year)).choices.map((choice) => refKey(choice)))
+  const { sheet } = await onPortalSheet(app, request, { name: 'portalPricing.stepAdd', year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
+    const { tx, now } = tools
+    const partyId = scope.party.id
+    const stepId = newId()
+    let fromQty: number
+    try {
+      // A year never started stores its three first steps first (no person); then the step after the last one.
+      const steps = await ensureSteps(tx, { partyId, year: body.year, actorId: null, now })
+      fromQty = nextStepFrom(steps.map((step) => step.fromQty))
+      if (body.fromQty !== undefined && body.fromQty !== fromQty) throw new ConflictError(words('stepTaken', scope.locale))
+      await tx.agreedPriceStep.create({ data: { id: stepId, partyId, year: body.year, fromQty, seq: Math.max(0, ...steps.map((step) => step.seq)) + 1, createdAt: now, updatedAt: now }, select: { id: true } })
+    } catch (error) {
+      if (isStepRace(error)) throw new ConflictError(words('stepTaken', scope.locale))
+      throw error
+    }
+    tools.audit({ action: 'portalPricing.stepAdd', recordType: 'AgreedPriceStep', recordId: stepId, companyId: scope.companyId, before: null, after: { partyId, year: body.year, fromQty } })
+    // Every row of the year asks a price at the new step, with no wish (core.js plAddTier: "ask: { want: null }"); no price is written.
+    const userId = scope.reader.session.userId
+    for (const ref of await rowRefsOf(tx, partyId, body.year)) {
+      if (ref.materialValueId === null || !askable.has(refKey(ref))) continue
+      const id = newId()
+      await tx.agreedPriceAsk.create({ data: { id, partyId, year: body.year, styleId: ref.styleId, materialValueId: ref.materialValueId, stepId, wish: null, askedById: userId, askedAt: now, createdAt: now, updatedAt: now }, select: { id: true } })
+      tools.audit({ action: 'portalPricing.ask', recordType: 'AgreedPriceAsk', recordId: id, companyId: scope.companyId, before: null, after: { year: body.year, styleId: ref.styleId, materialValueId: ref.materialValueId, stepId, wish: markMoney('price', null) } })
+    }
+    return fromQty
+  })
+  return { sheet }
+}

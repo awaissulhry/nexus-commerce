@@ -171,9 +171,9 @@
       "kept": "Resta ciò che la legge conserva (i documenti, le mail ricevute). La cancellazione rapida non vale per le controversie aperte e lascia i nomi nelle mail e nella cronologia: per questo, apri una richiesta."
     },
     "allGood": "Ogni contatto ha una base giuridica; nessuna opposizione, nessuna cancellazione.",
-    "foot": "I dati dei contatti (nomi, e-mail, telefoni) li vede ogni ruolo che apre i clienti: Titolare, Commerciale, Amministrazione contabile, Acquisti, Responsabile di produzione, Magazzino, Designer della fabbrica e Sola lettura. Le azioni sono nel ⋯ di ogni persona in Persone.",
+    "foot": "I dati dei contatti (nomi, e-mail, telefoni) li vede ogni ruolo che apre i clienti: Titolare, Commerciale, Amministrazione contabile, Acquisti, Responsabile di produzione, Magazzino, Designer della fabbrica e Sola lettura. Le azioni sono nel menu Azioni sulla riga di ogni persona in Persone.",
     "request": "Apri una richiesta in Sistema › Privacy e informative ›",
-    "info": "Dati personali (GDPR): perché possiamo conservare i dati di ogni persona (art. 6), un'opposizione (art. 21), una copia di ciò che conserviamo (art. 15), una cancellazione (art. 17). Ogni azione è nel ⋯ della persona in Persone; qui solo ciò che va guardato.",
+    "info": "Dati personali (GDPR): perché possiamo conservare i dati di ogni persona (art. 6), un'opposizione (art. 21), una copia di ciò che conserviamo (art. 15), una cancellazione (art. 17). Ogni azione è nel menu Azioni sulla riga della persona in Persone; qui solo ciò che va guardato.",
     "objectionDay": "Quando la persona si è opposta",
     "objectionDayHint": "Oggi o prima: viene registrata con quel giorno."
   },
@@ -428,5 +428,24 @@
       "shipments_one": "{count} spedizione preparata va qui: mantiene questo indirizzo.",
       "shipments_other": "{count} spedizioni preparate vanno qui: mantengono questo indirizzo."
     }
+  },
+  "faces": {
+    "title": "Persone",
+    "line": "{customer} persone del cliente, {factory} della fabbrica lavorano per questo cliente.",
+    "info": "Le persone del cliente e le persone della fabbrica assegnate a questo cliente. Un volto apre la sua scheda; ogni dettaglio è in Altro qui sotto.",
+    "none": "Ancora nessuno.",
+    "factory": "Ufficio della fabbrica",
+    "contact": "Contatto",
+    "open": "{name}: apri la scheda",
+    "noMail": "Nessuna e-mail.",
+    "noLogin": "Nessun accesso al portale.",
+    "portal": {
+      "ACTIVE": "Ha un accesso.",
+      "INVITED": "Invitato al portale.",
+      "SUSPENDED": "Accesso al portale sospeso.",
+      "DEACTIVATED": "Ha lasciato il portale."
+    },
+    "details": "Tutti i dettagli",
+    "more": "Altro: ogni persona con e-mail, portale e dati personali"
   }
 }

@@ -10,3 +10,9 @@
 .fw-od-cfcard-pic { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: var(--nds-radius-xl); background: var(--nds-surface-sunken); border: 1px solid var(--nds-border-subtle); color: var(--nds-text-2); }
 .fw-od-cfcard-said { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; }
 .fw-od-cfwanted { display: flex; align-items: center; min-height: var(--nds-control-h-md, 36px); padding: 0 var(--nds-space-12); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-weight: var(--nds-font-weight-semibold); }
+
+/* owr-s2-4 step 5 (M-2; prototype office.js officeModal confirm): the promised day and the day the customer wants side by side. */
+.fw-od-fields.fw-od-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 719px) {
+  .fw-od-fields.fw-od-two { grid-template-columns: minmax(0, 1fr); }
+}

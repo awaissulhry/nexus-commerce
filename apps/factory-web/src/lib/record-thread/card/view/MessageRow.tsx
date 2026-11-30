@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useId, useState, type AnimationEvent, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import { CornerDownRight, EyeOff, FileText, ImageIcon, Lock, Pin, Trash2 } from 'lucide-react'
+import { Ban, CheckCheck, CornerDownRight, EyeOff, FileText, ImageIcon, Lock, Pin, Reply, Trash2 } from 'lucide-react'
 import { INTL_LOCALE } from '../../../i18n/locales'
 import { useLocale, useT } from '../../../i18n/provider'
 import { FLASH_MS } from '../../feed/model'
@@ -13,6 +13,10 @@ import { fileKindKey, longFold, sizeWords, type CardAction, type CardFiles, type
 import { Bubble, BubbleFoot } from './Bubble'
 import { MessageMenu, opensOnRightClick } from './MessageMenu' // tw- W2.2
 import { QuoteBlock } from './QuoteBlock'
+// owr-s1-5 (5.2, 5.3, 5.4, C3): real photos (the thread's media port), voice notes, file tags, the deleted line, Reply + bin, grey ticks.
+import { fileTagOf, type FileTag } from '../model'
+import { useThumbnail } from '../use-thumbnails'
+import { VoiceBubble } from '../../voice/view/VoiceBubble'
 import '../card.css'
 
 /**
@@ -42,6 +46,11 @@ export interface RowModel {
   readonly words: RowWords
   /** The @names coloured in the words. */
   readonly names?: readonly string[]
+  /**
+   * owr-s1-7b (prototype chat.js:15): the reader's own name when the words name them — that "@name" is highlighted and the bubble gets its
+   * start bar; absent: the words do not name the reader.
+   */
+  readonly atMe?: string | null
   /** On its way, or not sent: the row's look (the host says it in the foot or a line). */
   readonly pending?: boolean
   readonly failed?: boolean
@@ -53,6 +62,13 @@ export interface RowModel {
   /** Its files as this reader sees them (`cardFiles`): pictures, rows, held ones; what the reader may not open counted, never named. */
   readonly files: CardFiles
   readonly pinned?: boolean
+  /**
+   * owr-s1-5 (5.4; D1 a): deleted for everyone — the bubble says "This message was deleted" (Ban, italic), no words, no files, no quote, no
+   * Reply, no bin; the host's menu keeps only "What it said" for the owner.
+   */
+  readonly deleted?: boolean
+  /** owr-s1-5 (C3): a quiet / system line — never the grey ticks. */
+  readonly system?: boolean
 }
 
 /** A row's words: the text and the repeated part of a mail (behind "…"); `erased`: removed after a privacy request; null: none. */
@@ -169,13 +185,13 @@ export function MessageRow({
   const time = timeOf(message.at, locale)
   const place = run
   // B-TH-255 (T3-F14): an erased message says why its words are gone; a message that only carries files draws no empty body.
-  const body = message.words === 'erased' ? 'erased' : message.words ? 'text' : 'none'
+  const body = message.deleted ? 'deleted' : message.words === 'erased' ? 'erased' : message.words ? 'text' : 'none'
   const { text, quoted } = message.words && message.words !== 'erased' ? message.words : { text: '', quoted: null }
   const fold = longFold(text)
   const folded = fold.folds && !allShown
-  const files = message.files
+  const files = message.deleted ? EMPTY_FILES : message.files
   const tone = message.tone
-  const cls = ['fw-rt-msg', message.kindClass, body === 'erased' ? 'is-erased' : '', message.pending ? 'is-pending' : '', message.failed ? 'is-failed' : '', `is-${place.side}`, place.first ? 'is-start' : ''].filter(Boolean).join(' ')
+  const cls = ['fw-rt-msg', message.kindClass, body === 'erased' ? 'is-erased' : '', body === 'deleted' ? 'is-deleted' : '', message.pending ? 'is-pending' : '', message.failed ? 'is-failed' : '', `is-${place.side}`, place.first ? 'is-start' : ''].filter(Boolean).join(' ')
   const lit = rowFlash(flash)
 
   // ── the name line: the person, and their company when it is not the reader's own (P3) ────────────────────────────────
@@ -191,7 +207,19 @@ export function MessageRow({
 
   // ── the lines under the words ──────────────────────────────────────────────────────────────────────────────────────
   const tail: TailLine[] = []
-  if (body === 'erased') {
+  if (body === 'deleted') {
+    // owr-s1-5 (5.4; prototype chat.js :50): the line every reader but the owner reads; the time and the ticks stay.
+    tail.push({
+      key: 'deleted',
+      draw: (foot) => (
+        <p className="fw-rt-deleted">
+          <Ban size={13} aria-hidden />
+          <span>{t('deleted')}</span>
+          {foot}
+        </p>
+      ),
+    })
+  } else if (body === 'erased') {
     tail.push({
       key: 'erased',
       draw: (foot) => (
@@ -208,7 +236,7 @@ export function MessageRow({
       draw: (foot) => (
         <>
           <p className={`fw-rt-body${folded ? ' is-folded' : ''}`}>
-            {wordsOf(text, names)}
+            {wordsOf(text, names, message.atMe ?? null)}
             {quoted !== null && (
               <button type="button" className="fw-rt-quoted" aria-expanded={quotedOpen} aria-controls={quotedId} aria-label={t(quotedOpen ? 'body.hideQuoted' : 'body.showQuoted')} onClick={() => setQuotedOpen((open) => !open)}>
                 …
@@ -239,7 +267,7 @@ export function MessageRow({
     }
   }
   // The host's lines after the words (the office: the amount, the customer's ask, a change's line).
-  tail.push(...(lines?.words ?? []))
+  if (body !== 'deleted') tail.push(...(lines?.words ?? []))
   // B-TH-231 / B-CP-014: what the reader may not open is counted in its own words, never named.
   const quiet = (key: string, words: string, icon: ReactNode = <Lock size={13} aria-hidden />) =>
     tail.push({
@@ -256,7 +284,7 @@ export function MessageRow({
   if ((files.priced ?? 0) > 0) quiet('priced', pricedWords('priced.lockedCount', { count: files.priced ?? 0 }))
   if (files.hidden > 0) quiet('hidden', t('files.cannotOpen', { count: files.hidden }))
   // The host's lines at the end (the office: files a mail did not keep, a bounce, Not sent · Retry, who reads it on paper).
-  tail.push(...(lines?.end ?? []))
+  if (body !== 'deleted') tail.push(...(lines?.end ?? []))
   if (tail.length === 0) tail.push({ key: 'foot', draw: (foot) => <p className="fw-rt-bline is-foot">{foot}</p> })
 
   // ── the foot: the pin, the host's start, "Corrected", who reads it (the host's marks), the time (or the host's), the host's end ──
@@ -278,13 +306,35 @@ export function MessageRow({
       {footSlots?.marks}
       {footSlots?.time ?? timeWords}
       {footSlots?.end}
+      {/* owr-s1-5 (C3; prototype chat.js :63): grey ticks on my own message — it only says "sent": never blue, no read state. */}
+      {place.side === 'mine' && !message.system && !message.pending && !message.failed ? <FootIcon className="fw-rt-tk" word={t('foot.sent')} icon={<CheckCheck size={14} aria-hidden />} /> : null}
     </BubbleFoot>
   )
 
   const rows = menu?.rows ?? []
+  // owr-s1-5 (5.4; prototype chat.js :64, css v2.css :675-677): Reply and the bin as two round 24 buttons at the bubble's top corner (on
+  // hover and keyboard focus; 60 % on touch) beside the arrow menu, which keeps the other actions (S1 lead: both).
+  const quick =
+    menu && !message.deleted ? (
+      <>
+        {rows.includes('reply') ? (
+          <button type="button" className="fw-rt-quick" aria-label={t('act.reply')} title={t('act.reply')} onClick={() => menu.onPick('reply')}>
+            <Reply size={13} aria-hidden />
+          </button>
+        ) : null}
+        {rows.includes('delete') ? (
+          <button type="button" className="fw-rt-quick is-bin" aria-label={t('act.delete')} title={t('act.delete')} onClick={() => menu.onPick('delete')}>
+            <Trash2 size={13} aria-hidden />
+          </button>
+        ) : null}
+      </>
+    ) : null
   const tools =
     menu && rows.length > 0 ? (
-      <MessageMenu rows={rows} label={t('menu.label', { author: message.who, time })} open={menuOpen} onOpenChange={setMenuOpen} onPick={menu.onPick} answerHref={menu.answerHref ?? null} />
+      <>
+        {quick}
+        <MessageMenu rows={rows} label={t('menu.label', { author: message.who, time })} open={menuOpen} onOpenChange={setMenuOpen} onPick={menu.onPick} answerHref={menu.answerHref ?? null} />
+      </>
     ) : null
   // tw- W2.2 (W-060): a right-click on the message opens the same menu (a link or selected text keeps the browser's own).
   const onContextMenu =
@@ -303,21 +353,18 @@ export function MessageRow({
           <Avatar name={message.face} size="run" tone={tone} />
         </button>
       ) : <Avatar name={message.face} size="run" tone={tone} />) /* owr-s1-4: in the chat panel the face opens the profile */}
-      <Bubble model={{ side: place.side, run: { first: place.first, last: place.last }, name, senderTone: tone }} tools={tools} {...(onFace && name ? { onName: () => onFace(message.id), nameLabel: t('face.open', { name: message.who }) } : {})}>
+      <Bubble model={{ side: place.side, run: { first: place.first, last: place.last }, name, senderTone: tone, ...(message.atMe && body === 'text' ? { atMe: true } : {}) }} tools={tools} {...(onFace && name ? { onName: () => onFace(message.id), nameLabel: t('face.open', { name: message.who }) } : {})}>
         {/* TOP: the correction, the quote — both from this message's OWN links (R1) — and the host's top slot. */}
-        {message.corrects && <CorrectionLink link={message.corrects} onJump={onJump} />}
-        {message.replyTo && <QuoteBlock link={message.replyTo} onJump={onJump} tones={context.tones} />}
-        {top}
+        {!message.deleted && message.corrects && <CorrectionLink link={message.corrects} onJump={onJump} />}
+        {!message.deleted && message.replyTo && <QuoteBlock link={message.replyTo} onJump={onJump} tones={context.tones} />}
+        {!message.deleted && top}
         {(album.length > 0 || files.others.length > 0 || files.held.length > 0) && (
           <div className="fw-rt-attach">
             {album.length > 0 && (
               <ul className={`fw-rt-album${album.length + (moreCount > 0 ? 1 : 0) === 1 ? ' is-one' : ''}`} aria-label={t('files.label')}>
                 {album.map((file) => (
                   <li key={file.id}>
-                    <button type="button" className="fw-rt-tile" aria-label={t('files.open', { name: file.name })} onClick={() => openFile(file.id)}>
-                      <ImageIcon size={18} aria-hidden />
-                      <span>{file.name}</span>
-                    </button>
+                    <PhotoTile file={file} label={t('files.open', { name: file.name })} onOpen={() => openFile(file.id)} />
                   </li>
                 ))}
                 {moreCount > 0 && (
@@ -329,15 +376,20 @@ export function MessageRow({
                 )}
               </ul>
             )}
-            {files.others.map((file) => (
+            {files.others.map((file) =>
+              file.contentType.startsWith('audio/') ? (
+                // owr-s1-5 (5.2): a voice note plays in its bubble (its length from the file's metadata).
+                <VoiceBubble key={file.id} fileId={file.id} />
+              ) : (
               <button key={file.id} type="button" className="fw-rt-file" aria-label={t('files.open', { name: file.name })} onClick={() => openFile(file.id)}>
-                <FileText size={18} aria-hidden />
+                <FileTagIcon tag={fileTagOf(file)} />
                 <span className="fw-rt-file-name">
                   <b>{file.name}</b>
                   <small>{`${t(fileKindKey(file))} · ${sizeWords(file.sizeBytes, intl)}`}</small>
                 </span>
               </button>
-            ))}
+              ),
+            )}
             {files.held.map((file) => (
               <p key={file.id} className="fw-rt-held-file">
                 {file.status === 'DELETED' ? <Trash2 size={13} aria-hidden /> : <Lock size={13} aria-hidden />}
@@ -392,11 +444,13 @@ const escapePattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$
 
 /**
  * The words with their links (W-026: they open in a new tab; nothing is fetched to preview them, R16) and their @names coloured
- * (W-025: the people a note mentioned, by the names the read gave; the "Mentioned:" line went).
+ * (W-025: the people a note mentioned, by the names the read gave; the "Mentioned:" line went). owr-s1-7b: the reader's own "@name"
+ * (`me`) highlighted on warning-soft.
  */
-function wordsOf(text: string, mentioned: readonly string[]): ReactNode[] {
+function wordsOf(text: string, mentioned: readonly string[], me: string | null): ReactNode[] {
   const parts: ReactNode[] = []
-  const names = [...new Set(mentioned)].sort((a, b) => b.length - a.length)
+  const names = [...new Set(me ? [...mentioned, me] : mentioned)].sort((a, b) => b.length - a.length)
+  const mine = me ? `@${me}`.toLocaleLowerCase() : null
   const mention = names.length > 0 ? new RegExp(`@(?:${names.map(escapePattern).join('|')})(?![\\p{L}\\p{N}])`, 'gu') : null
   const plain = (segment: string, at: number) => {
     if (!mention) {
@@ -408,7 +462,7 @@ function wordsOf(text: string, mentioned: readonly string[]): ReactNode[] {
       const index = found.index ?? 0
       if (index > last) parts.push(segment.slice(last, index))
       parts.push(
-        <span key={`m${at + index}`} className="fw-rt-mention">
+        <span key={`m${at + index}`} className={found[0].toLocaleLowerCase() === mine ? 'fw-rt-mention is-me' : 'fw-rt-mention'}>
           {found[0]}
         </span>,
       )
@@ -430,4 +484,37 @@ function wordsOf(text: string, mentioned: readonly string[]): ReactNode[] {
   }
   if (last < text.length) plain(text.slice(last), last)
   return parts
+}
+
+/** owr-s1-5: a deleted message carries no files (none shown, none counted). */
+const EMPTY_FILES: CardFiles = { photos: [], others: [], held: [], more: 0, hidden: 0, sheets: 0 }
+
+/**
+ * owr-s1-5 (5.3; prototype chat.js :55, css v2.css `.wphoto`): a photo inline — its small preview (150 px, radius 8) from the thread's media
+ * port; until it is read, locked or not a picture: today's tile. A tap opens the ONE viewer.
+ */
+function PhotoTile({ file, label, onOpen }: { file: { readonly id: string; readonly name: string }; label: string; onOpen: () => void }) {
+  const url = useThumbnail(file.id)
+  return (
+    <button type="button" className={url ? 'fw-rt-tile is-photo' : 'fw-rt-tile'} aria-label={label} onClick={onOpen}>
+      {url ? (
+        <img src={url} alt="" loading="lazy" />
+      ) : (
+        <>
+          <ImageIcon size={18} aria-hidden />
+          <span>{file.name}</span>
+        </>
+      )}
+    </button>
+  )
+}
+
+/** owr-s1-5 (5.3; prototype chat.js :57, css v2.css :689-690): a file's tag — its kind in letters, in a DS tone (never raw colour). */
+function FileTagIcon({ tag }: { tag: FileTag | null }) {
+  if (!tag) return <FileText size={18} aria-hidden />
+  return (
+    <span className={`fw-rt-ftag is-${tag.tone}`} aria-hidden="true">
+      {tag.letters}
+    </span>
+  )
 }

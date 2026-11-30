@@ -133,20 +133,7 @@
     }
   },
   "styles": {
-    "view": {
-      "label": "Show the products as",
-      "list": "List",
-      "gallery": "Gallery"
-    },
     "gallery": {
-      "label": "Products as pictures",
-      "selected_one": "{count} selected",
-      "selected_other": "{count} selected",
-      "open": "Open {style}",
-      "noPicture": "No main picture yet",
-      "colourways_one": "{count} colourway",
-      "colourways_other": "{count} colourways",
-      "pick": "Select {style}",
       "looksFailed": "The pictures could not be read: the products show without them. Try again later.",
       "looksForbidden": "Your role does not read the products’ pictures."
     }

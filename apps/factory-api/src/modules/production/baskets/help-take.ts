@@ -1,0 +1,160 @@
+import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { holds } from '@nexus/factory-domain/core/permissions'
+import { businessDate, parseInstant } from '@nexus/factory-domain/core/time'
+import type { CallRefusal } from '@nexus/factory-domain/production/calls/rules'
+import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
+import { standingScans } from '@nexus/factory-domain/production/scans/rules'
+import { command, type CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { assertPersonDecides } from '../../people/privacy/decide'
+import { refuse } from '../calls/access'
+import { assertNameable, checkPerson, emitChange } from '../dispatch/assignments'
+import { assignmentsOf, dayColumn, lockDay, workerOf } from '../dispatch/store'
+import { floorOf, scanWorkOrder, systemView } from '../scans/access'
+import { readBundleScans, readOperations, siteTimeZone, type Reader } from '../scans/store'
+import { scanSubjectFor } from '../settings/subject'
+import { HELP_TAKE_ACTION, HELP_TAKE_NOTE, type HelpTakeAnswer, type HelpTakeBody } from './help-take-contract'
+import { auditUnchanged } from './moves'
+import { routeAndPlace } from './read'
+import { asUnknownBasket, departmentLooks, hereOfDevice, NOT_A_BASKET_WORDS, orderFactsOf, readEdits, readMoves, stepDepartments, teamOfWorker, type OrderFacts } from './store'
+
+/**
+ * POST /production/baskets/:bundleId/help-take (owr-s5-6 step 1, F2; design R44 (a), 11-26: "the baskets of the own team (and those
+ * with no team); another team's basket opens with one button and a logged line"; P/floor.js floorBasket `other` → `bring`).
+ *
+ *   who      a floor device with floor.work at its own site (the worker on it), who may scan the basket's work order (the brand wall:
+ *            another site's or customer's basket answers as an unknown one)
+ *   what     the basket stands at a step of the device's department, its order has an open team that is NOT the worker's team (the
+ *            basket read's OTHER_TEAM), and its order is not restricted on the floor (a RESTRICTED basket keeps "Ask the team
+ *            leader": need to know). The worker is given the basket at its step — a DispatchAssignment naming the worker and the
+ *            basket, as "Give to…" and "given by name" do (the read's `given` fact), so the basket opens for them — with the note
+ *            HELP_TAKE_NOTE: the basket's history reads it as "Helped another team"
+ *   logged   ONE line: the assignment's audit row and the order's log line (action production.baskets.helpTake; no price, no
+ *            customer name); the dispatch boards hear `dispatch.assignment_changed`
+ *   once     keyed `<device>.<clientEventId>`; a basket given to this worker already (by the team leader or an earlier take) writes
+ *            nothing new (`already`); one given to someone else at its step is refused in words
+ *
+ * The site must name workers (a site whose floor records name the station names no worker: refused as Give to… is). The person
+ * check of the step runs as for a give (people/skills/check): a hold or a warning refuses in its words (no reason field here: one
+ * path per change). Refusals are 409 `refusal/<CODE>` with the fix.
+ */
+
+const FLOOR_WORK = 'floor.work'
+const DISPATCHED: readonly string[] = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD']
+
+const refusal = (code: string, message: string, fix: string): CallRefusal => Object.freeze({ code, message, fix })
+
+/** The take's refusals, in the floor's words (never another worker's name). */
+export const HELP_TAKE_REFUSALS = Object.freeze({
+  RESTRICTED: refusal('RESTRICTED', 'Only a named worker opens this basket.', 'Ask the team leader.'),
+  READY: refusal('READY', 'This basket is ready to ship: nothing is left to take.', 'Leave it for the warehouse.'),
+  NO_DEPARTMENT: refusal('NO_DEPARTMENT', 'Pick your department first.', 'Tap your department at the top of the screen.'),
+  OTHER_DEPARTMENT: refusal('OTHER_DEPARTMENT', 'This basket is in another department.', 'Take it in its own department.'),
+  NOT_OTHER_TEAM: refusal('NOT_OTHER_TEAM', 'This basket is not with another team.', 'Open the basket and start it.'),
+  NAMES_NO_WORKERS: refusal('NAMES_NO_WORKERS', "This site's floor records name the station, not the worker: no basket is given to a person here.", 'Work it at its station.'),
+  NOT_RELEASED: refusal('NOT_RELEASED', 'This basket is not in production now.', 'Ask the team leader.'),
+  TAKEN: refusal('TAKEN', 'Someone of the team has this basket now.', 'Ask the team leader.'),
+})
+
+/** The team a basket is with (the basket read's rule): the open team row that names it, else the order's team in charge. */
+export function basketTeamOf(teams: OrderFacts['teams'], bundleId: string): string | null {
+  return teams.find((team) => team.bundleIds.includes(bundleId))?.teamId ?? teams.find((team) => team.inCharge)?.teamId ?? null
+}
+
+/** POST /production/baskets/:bundleId/help-take (see the file's head). */
+export async function helpTake(caller: CommandCaller, bundleId: string, body: HelpTakeBody, key?: string): Promise<HelpTakeAnswer & { readonly replayed: boolean }> {
+  const context = floorOf(caller)
+  if (!holds(actorOf(context), FLOOR_WORK)) throw new ForbiddenError('Taking a basket is done on a floor device signed in to work.')
+  const bundle = await caller.withClient((db: Reader) => db.bundle.findUnique({ where: { id: bundleId }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, siteId: true, status: true } }))
+  if (!bundle || bundle.siteId !== context.siteId || bundle.status !== 'ACTIVE') throw new NotFoundError(NOT_A_BASKET_WORDS)
+  // Another customer's or site's basket: the same words as an unknown one (the brand wall).
+  const workOrder = await asUnknownBasket(NOT_A_BASKET_WORDS, () => scanWorkOrder(caller, bundle.workOrderId, PRODUCTION_SCAN))
+  const now = serverClock.now()
+
+  const facts = await caller.withClient(async (db: Reader) => {
+    const departments = await departmentLooks(db)
+    const here = await hereOfDevice(db, context.deviceId, departments)
+    const operations = await readOperations(db, workOrder.id)
+    const moves = (await readMoves(db, [bundle.id])).get(bundle.id) ?? []
+    const edits = (await readEdits(db, [bundle.id])).get(bundle.id) ?? []
+    const { place } = routeAndPlace(operations, standingScans(await readBundleScans(db, bundle.id)), bundle.id, moves, edits)
+    const stepDepartment = await stepDepartments(db, workOrder.id, operations, departments)
+    const day = businessDate(now, await siteTimeZone(db, workOrder.siteId))
+    return {
+      hereDepartmentId: here.departmentId,
+      operationId: place.operationId,
+      departmentId: place.operationId ? (stepDepartment.get(place.operationId)?.id ?? null) : null,
+      day,
+      workerTeam: await teamOfWorker(db, context.actorId, new Date(`${day}T00:00:00.000Z`)),
+      scanSubject: await scanSubjectFor(db, workOrder.siteId),
+    }
+  })
+  // What the floor role may not read (the order: restricted? its teams), through the tenant's system view after the checks above.
+  const order = await systemView(caller).withClient((db: Reader) => orderFactsOf(db, { workOrderId: workOrder.id, workOrderSizeId: bundle.workOrderSizeId, siteId: workOrder.siteId }))
+  const basketTeam = basketTeamOf(order.teams, bundle.id)
+
+  if (order.floorRestricted) refuse(HELP_TAKE_REFUSALS.RESTRICTED)
+  if (!DISPATCHED.includes(workOrder.status)) refuse(HELP_TAKE_REFUSALS.NOT_RELEASED)
+  if (facts.operationId === null) refuse(HELP_TAKE_REFUSALS.READY)
+  if (facts.hereDepartmentId === null) refuse(HELP_TAKE_REFUSALS.NO_DEPARTMENT)
+  if (facts.departmentId !== facts.hereDepartmentId) refuse(HELP_TAKE_REFUSALS.OTHER_DEPARTMENT)
+  if (!facts.workerTeam || !basketTeam || facts.workerTeam === basketTeam) refuse(HELP_TAKE_REFUSALS.NOT_OTHER_TEAM)
+  if (facts.scanSubject !== 'WORKER') refuse(HELP_TAKE_REFUSALS.NAMES_NO_WORKERS)
+  const operationId = facts.operationId!
+
+  const deviceTime = body.occurredAt ? parseInstant(body.occurredAt) : null
+  const place = { id: bundle.id, companyId: workOrder.companyId, siteId: workOrder.siteId }
+  const { result, replayed } = await command(
+    caller,
+    { name: HELP_TAKE_ACTION, idempotencyKey: key ?? `${context.deviceId}.${body.clientEventId}`, input: { bundleId: bundle.id, ...body }, ...(deviceTime ? { deviceTime } : {}) },
+    async (tools): Promise<HelpTakeAnswer> => {
+      const { tx } = tools
+      assertPersonDecides(tools.context, 'DISPATCH_ASSIGNMENT')
+      await lockDay(tx, context.tenantId, workOrder.siteId, facts.day)
+      // Given to this worker already (the read's `given` fact): nothing new, the act still records that it ran.
+      const given = await tx.dispatchAssignment.findFirst({ where: { workerId: context.actorId, bundleIds: { has: bundle.id } }, select: { id: true } })
+      if (given) {
+        auditUnchanged(tools, HELP_TAKE_ACTION, [place], { bundleId: bundle.id, already: true })
+        return { bundleId: bundle.id, code: bundle.code, already: true }
+      }
+      const worker = await workerOf(tx, context.actorId)
+      assertNameable(worker, workOrder.siteId)
+      const rows = await assignmentsOf(tx, workOrder.siteId, facts.day)
+      if (rows.some((row) => row.workOrderOperationId === operationId && row.bundleIds.includes(bundle.id) && row.workerId !== null && row.workerId !== worker.id)) refuse(HELP_TAKE_REFUSALS.TAKEN)
+      // The person check of the step, as a give runs it: a hold or a warning refuses in its words (no reason is asked here).
+      await checkPerson(tx, worker.id, { workOrderOperationId: operationId }, null, tools.now)
+      const id = newId()
+      const created = await tx.dispatchAssignment.create({
+        data: {
+          id,
+          siteId: workOrder.siteId,
+          workDate: dayColumn(facts.day),
+          lineId: null,
+          stationId: null,
+          workOrderId: workOrder.id,
+          workOrderOperationId: operationId,
+          bundleIds: [bundle.id],
+          workerId: worker.id,
+          employeeId: worker.employeeId,
+          overrideReason: null,
+          overrideById: null,
+          note: HELP_TAKE_NOTE,
+          createdAt: tools.now,
+          updatedAt: tools.now,
+          createdById: context.actorId,
+        },
+        select: { id: true, lineId: true, stationId: true },
+      })
+      // ONE logged line: the assignment's own row, and the order's log line the office reads (never the customer: not in the log's
+      // customer ALLOW-list). No price, no customer name.
+      const after = { bundleId: bundle.id, code: bundle.code, workOrderOperationId: operationId, workerId: worker.id, teamId: basketTeam, helperTeamId: facts.workerTeam, help: true }
+      tools.audit({ action: HELP_TAKE_ACTION, recordType: 'DispatchAssignment', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
+      if (order.salesOrderId) tools.audit({ action: HELP_TAKE_ACTION, recordType: 'SalesOrder', recordId: order.salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
+      emitChange(tools, { id: workOrder.siteId, companyId: workOrder.companyId }, facts.day, 'ASSIGNED', [created], { workOrderId: workOrder.id, workOrderOperationId: operationId })
+      return { bundleId: bundle.id, code: bundle.code, already: false }
+    },
+  )
+  return { ...result, replayed }
+}

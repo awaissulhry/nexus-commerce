@@ -36,6 +36,7 @@ import type { StyleDepthSlots } from '../overview/slots'
 // ---- B-TH-261: the style on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { TabLink } from '../../../../../lib/tab-link/TabLink' // owb-pd-wf1 (walk W11): the order page's link tabs
 import '../../styles.css'
 import '../product.css' // owb-pd4
 
@@ -345,7 +346,9 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
         }}
       >
         <div className="fw-st">
-          <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabItems} active={tab} size="sm" overflow="scroll" />
+          {/* owb-pd-wf1 (walk W11): the order page's tab strip — the DS Tabs `sm` with the factory TabLink; the open tab a blue word with
+              its bar under it (product.css gives the strip the height the order page's count pills give its own). */}
+          <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabItems} active={tab} size="sm" overflow="scroll" linkAs={TabLink} />
           {/* B-TH-261: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
           <RecordNotices>
             {model.notice && (

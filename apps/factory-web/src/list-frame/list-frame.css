@@ -226,3 +226,11 @@
 .fw-rcf .fw-list-cards > .nds-cardlist-bulk {
   top: calc(var(--fw-rcf-top, 16px) - 16px + 28px + var(--nds-space-8));
 }
+
+/* owb-pd-wf1 (`inCard`, Products walk W7; prototype prodList: the table straight under the card's chip rows): the grid in the page's
+ * own card has no frame of its own — the card around it is the frame. */
+.fw-list .nds-grid-card.fw-list-incard {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}

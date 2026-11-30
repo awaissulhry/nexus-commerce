@@ -20,6 +20,9 @@ import {
   startPiecesOf,
   startStateOf,
   toggledIn,
+  againFormOnlyOf,
+  againPagesWith,
+  measurementKey,
 } from './model'
 import { regionOf } from './place/model'
 
@@ -122,11 +125,12 @@ describe('Print again: ticks, one-tap reason, the words of a small change, the b
   const pages = againPagesOf(PREVIEW.pages)
   const cards = againCardsOf([card('1'), card('2', { shipped: true }), card('3', { printNo: 2 })])
 
-  it('every page of each piece with a mockup; a shipped basket\'s card is not offered; from the order all are ticked', () => {
-    expect(pages.map((page) => page.key)).toEqual([pageKey('line-1', 1), pageKey('line-1', 2), pageKey('line-2', 1)])
+  it('every page of each piece with a mockup, then its measurement page (owr-s3-6, COVERAGE O3); a shipped basket\'s card is not offered; from the order all are ticked', () => {
+    expect(pages.map((page) => page.key)).toEqual([pageKey('line-1', 1), pageKey('line-1', 2), measurementKey('line-1'), pageKey('line-2', 1)])
+    expect(pages[2]).toEqual({ key: 'line-1:MEASUREMENTS', salesOrderLineId: 'line-1', label: 'Race suit', page: 1, kind: 'MEASUREMENTS', fileId: 'file-1m', contentType: 'image/png' })
     expect(cards.map((entry) => entry.bundleId)).toEqual(['1', '3'])
     const form = againFormOf(pages, cards)
-    expect([...form.pages]).toEqual(['line-1:1', 'line-1:2', 'line-2:1'])
+    expect([...form.pages]).toEqual(['line-1:1', 'line-1:2', 'line-1:MEASUREMENTS', 'line-2:1'])
     expect([...form.cards]).toEqual(['1', '3'])
     expect(form.reason).toBeNull()
     expect([...toggledIn(form.cards, '1')]).toEqual(['3'])
@@ -148,7 +152,7 @@ describe('Print again: ticks, one-tap reason, the words of a small change, the b
     expect(againFormOf(pages, lost).reason).toBe('LOST')
     expect(againFormOf(pages, cards).reason).toBeNull()
     expect(againPiecesOf(pages, lost).map((piece) => [piece.salesOrderLineId, piece.pages.map((page) => page.key), piece.baskets])).toEqual([
-      ['line-1', ['line-1:1', 'line-1:2'], 2],
+      ['line-1', ['line-1:1', 'line-1:2', 'line-1:MEASUREMENTS'], 2],
       ['line-2', ['line-2:1'], 1],
     ])
     expect(pages[0]).toMatchObject({ fileId: 'file-1', contentType: 'application/pdf' })
@@ -159,5 +163,18 @@ describe('Print again: ticks, one-tap reason, the words of a small change, the b
     expect(againBodyOf({ ...form, reason: 'DAMAGED', note: 'not sent' }, pages, cards)).toEqual({ reason: 'DAMAGED', pages: [{ salesOrderLineId: 'line-1', page: 2 }], cards: [{ bundleId: '3' }] })
     expect(againBodyOf({ ...form, reason: 'SMALL_CHANGE', note: ' The chest logo is 2 cm bigger ' }, pages, cards)).toEqual({ reason: 'SMALL_CHANGE', note: 'The chest logo is 2 cm bigger', pages: [{ salesOrderLineId: 'line-1', page: 2 }], cards: [{ bundleId: '3' }] })
     expect(againBodyOf({ ...form, reason: null }, pages, cards)).toBeNull()
+    // owr-s3-6: the measurement page prints with its kind (page 1); a design page names none
+    expect(againBodyOf({ ...form, pages: new Set(['line-1:1', 'line-1:MEASUREMENTS']), reason: 'LOST' }, pages, cards)?.pages).toEqual([
+      { salesOrderLineId: 'line-1', page: 1 },
+      { salesOrderLineId: 'line-1', page: 1, kind: 'MEASUREMENTS' },
+    ])
+  })
+
+  it('owr-s3-6: "Print this page again…" from the measurement page ticks only it; a code on a measurement page sits bottom right when nobody placed it', () => {
+    const form = againFormOnlyOf(pages, { salesOrderLineId: 'line-1', page: 1, kind: 'MEASUREMENTS' })
+    expect([...form.pages]).toEqual(['line-1:MEASUREMENTS'])
+    expect(againPagesWith(pages, PREVIEW.pages, { salesOrderLineId: 'line-1', page: 1, kind: 'MEASUREMENTS' })).toEqual(pages)
+    expect(codeWordsOf(null, A4_UPRIGHT, 'MEASUREMENTS')).toMatchObject({ region: 'BOTTOM_RIGHT', mm: 20, by: null })
+    expect(codeWordsOf(null, A4_UPRIGHT)).toMatchObject({ region: 'TOP_RIGHT' })
   })
 })

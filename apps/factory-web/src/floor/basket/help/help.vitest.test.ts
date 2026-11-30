@@ -80,17 +80,23 @@ describe('owb-fl8 — the red card of a problem (Told → The team leader comes 
 })
 
 describe('owb-fl8 — one tap tells it', () => {
-  it('answers "Already told for B-0412" when the station\'s open call of the type is for another basket (settle 4)', () => {
-    const outcome = raiseOutcome(raised({ id: 'another-bundle', code: 'B-0412' }, true), BASKET_ID)
-    expect(outcome).toEqual({ kind: 'already', callId: 'call-9', basketCode: 'B-0412' })
-    expect(word(en, 'window.already').replace('{code}', 'B-0412')).toBe('Already told for B-0412: the team leader comes.')
-    // This basket's own open call, or a new one: told.
-    expect(raiseOutcome(raised({ id: BASKET_ID, code: 'B-0431' }, true), BASKET_ID)).toEqual({ kind: 'told', callId: 'call-9' })
-    expect(raiseOutcome(raised({ id: 'another-bundle', code: 'B-0412' }, false), BASKET_ID)).toEqual({ kind: 'told', callId: 'call-9' })
+  // owr-s5-2 step 5a (D5; BASE owr-b-8): moved to the new truth — one open call per station + type + BASKET. The same basket twice
+  // says "Already told for <its code>"; another basket's problem is its own call (a new call: told; two red cards, P/fplus.js).
+  it('the same basket twice: "Already told for B-0431" (per basket); another basket\'s first tap is its own call: told', () => {
+    const outcome = raiseOutcome(raised({ id: BASKET_ID, code: 'B-0431' }, true))
+    expect(outcome).toEqual({ kind: 'already', callId: 'call-9', basketCode: 'B-0431' })
+    expect(word(en, 'window.already').replace('{code}', 'B-0431')).toBe('Already told for B-0431: the team leader comes.')
+    // A new call (another basket, or this one's first): told.
+    expect(raiseOutcome(raised({ id: BASKET_ID, code: 'B-0431' }, false))).toEqual({ kind: 'told', callId: 'call-9' })
+    expect(raiseOutcome(raised({ id: 'another-bundle', code: 'B-0412' }, false))).toEqual({ kind: 'told', callId: 'call-9' })
+    // An older server's per-station answer naming another basket still names that basket.
+    expect(raiseOutcome(raised({ id: 'another-bundle', code: 'B-0412' }, true))).toEqual({ kind: 'already', callId: 'call-9', basketCode: 'B-0412' })
+    // An open call about no basket (the tablet's Help screen): told.
+    expect(raiseOutcome(raised(null, true))).toEqual({ kind: 'told', callId: 'call-9' })
   })
 
   it('keeps it on the phone with no network, under the client id of the try', () => {
-    expect(raiseOutcome({ kept: { clientEventId: 'ev-1' }, answer: null }, BASKET_ID)).toEqual({ kind: 'saved', clientEventId: 'ev-1' })
+    expect(raiseOutcome({ kept: { clientEventId: 'ev-1' }, answer: null })).toEqual({ kind: 'saved', clientEventId: 'ev-1' })
   })
 
   it('sends the type, the basket and its work order (the station and the person are the phone\'s session)', () => {
@@ -107,10 +113,10 @@ describe('owb-fl8 — a problem without a department pick asks for it first (set
 
   it('turns a NO_STATION refusal into the pick, in words: "Pick your department first."', () => {
     const refused = { kept: null, answer: { ok: false as const, problem: { kind: 'refused' as const, code: 'NO_STATION', message: 'No station', fix: null } } }
-    expect(raiseOutcome(refused, BASKET_ID)).toEqual({ kind: 'department' })
+    expect(raiseOutcome(refused)).toEqual({ kind: 'department' })
     expect(word(en, 'window.noStation')).toBe('Pick your department first.')
     const other = { kept: null, answer: { ok: false as const, problem: { kind: 'refused' as const, code: 'TYPE_INACTIVE', message: 'Not active', fix: null } } }
-    expect(raiseOutcome(other, BASKET_ID).kind).toBe('problem')
+    expect(raiseOutcome(other).kind).toBe('problem')
   })
 
   it('takes one station, lists several once, and says it in words when the department has none', () => {

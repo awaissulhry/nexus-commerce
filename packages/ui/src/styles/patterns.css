@@ -1934,6 +1934,14 @@
 .nds-secondary-nav-link[aria-current='page']:hover { background: var(--nds-primary-soft); text-decoration: underline; }
 .nds-secondary-nav-link:focus-visible, .nds-secondary-nav-group-label.disclosure:focus-visible { outline: 2px solid var(--nds-text); outline-offset: -2px; }
 .nds-secondary-nav-icon, .nds-secondary-nav-link > .nds-tag { flex: none; }
+/* owr-b-7 (D8): a row's count in a design tone (`WorkspaceNavItem.badgeTone`, patterns/navBadgeTone.ts): the tone's ground and
+   text, light and dark (`--nds-grid-tone-<tone>-bg|fg`; AAA on every tone, tokens/groupTones.vitest). Only the colours change; a
+   count without a tone is today's neutral Tag. */
+.nds-secondary-nav-link > .nds-tag.nds-nav-count-blue { color: var(--nds-grid-tone-blue-fg); background: var(--nds-grid-tone-blue-bg); }
+.nds-secondary-nav-link > .nds-tag.nds-nav-count-yellow { color: var(--nds-grid-tone-yellow-fg); background: var(--nds-grid-tone-yellow-bg); }
+.nds-secondary-nav-link > .nds-tag.nds-nav-count-emerald { color: var(--nds-grid-tone-emerald-fg); background: var(--nds-grid-tone-emerald-bg); }
+.nds-secondary-nav-link > .nds-tag.nds-nav-count-slate { color: var(--nds-grid-tone-slate-fg); background: var(--nds-grid-tone-slate-bg); }
+.nds-secondary-nav-link > .nds-tag.nds-nav-count-red { color: var(--nds-grid-tone-red-fg); background: var(--nds-grid-tone-red-bg); }
 .nds-secondary-nav-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* A row with rows under it (`WorkspaceNavItem.children`, 2026-10-27 board "Sidebar · channel rows with markets"): the row's
    own link, then a chevron button at its end that shows or hides the rows (it turns 90° when open). The rows are

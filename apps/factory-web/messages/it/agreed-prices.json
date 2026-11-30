@@ -156,6 +156,7 @@
   },
   "refused": {
     "price": "Serve un numero, o una somma come =500+20.",
+    "priceStays": "Un prezzo resta, una volta scritto: scrivi un altro prezzo.",
     "step": "Uno scaglione deve essere più grande di quello prima e più piccolo di quello dopo.",
     "wish": "Serve un numero, oppure il campo vuoto.",
     "percent": "Serve una percentuale, per esempio 5 o -3.",

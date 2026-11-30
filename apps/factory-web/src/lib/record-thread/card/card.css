@@ -166,6 +166,23 @@
   font-weight: 500;
 }
 
+/* owr-s1-7b (prototype chat.js:15 `.wb.atme`, `.at.me`): an @name is the link colour, bold; the reader's own on warning-soft, and the
+   bubble that names the reader carries a 3 px warning bar at its start (never told by colour alone: the words say the name). */
+.fw-rt-bub .fw-rt-mention {
+  font-weight: 700;
+}
+
+.fw-rt-mention.is-me {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--nds-warning-soft);
+  color: var(--nds-text-strong);
+}
+
+.fw-rt-bub.is-atme {
+  border-inline-start: 3px solid var(--nds-warning);
+}
+
 .fw-rt-link {
   color: var(--nds-text-link);
 }
@@ -730,4 +747,120 @@ button.fw-rt-corr {
   min-width: 0;
   padding: 8px 0 16px;
   background: var(--nds-surface-sunken);
+}
+
+/*
+ * owr-s1-5 — the bubble's new parts (prototype chat.js :50-64, css v2.css :560-571, :675-677, :689-690): Reply and the bin as round 24
+ * buttons at the top corner (hover and keyboard focus; 60 % on touch), the deleted line, the floor note's orange bubble and its tag, a
+ * photo inline (150 px, radius 8), a file's tag in DS tones, the grey ticks. DS tokens only.
+ */
+.fw-rt-quick {
+  inline-size: 24px;
+  block-size: 24px;
+  border: 0;
+  border-radius: 50%;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: var(--nds-surface);
+  color: var(--nds-text-2);
+  box-shadow: 0 1px 3px rgb(var(--nds-shadow-rgb) / 0.2);
+  cursor: pointer;
+}
+
+.fw-rt-msg:hover .fw-rt-quick,
+.fw-rt-msg:focus-within .fw-rt-quick,
+.fw-rt-quick:focus-visible {
+  display: inline-flex;
+}
+
+@media (hover: none) {
+  .fw-rt-quick {
+    display: inline-flex;
+    opacity: 0.6;
+  }
+}
+
+.fw-rt-quick:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 1px;
+}
+
+.fw-rt-deleted {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  font-style: italic;
+  color: var(--nds-text-2);
+}
+
+.fw-rt-msg.is-floor .fw-rt-bub {
+  background: var(--nds-grid-tone-orange-bg);
+}
+
+.fw-rt-msg.is-floor .fw-rt-bub.is-tail::before {
+  display: none;
+}
+
+.fw-rt-waud {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  margin-block-end: 1px;
+}
+
+.fw-rt-waud.is-orange {
+  color: var(--nds-grid-tone-orange-fg);
+}
+
+.fw-rt-tile.is-photo {
+  padding: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  inline-size: 150px;
+  block-size: 150px;
+}
+
+.fw-rt-tile.is-photo > img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fw-rt-ftag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 34px;
+  block-size: 34px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.fw-rt-ftag.is-danger {
+  background: var(--nds-pill-danger-bg);
+  color: var(--nds-pill-danger-fg);
+}
+
+.fw-rt-ftag.is-success {
+  background: var(--nds-pill-success-bg);
+  color: var(--nds-pill-success-fg);
+}
+
+.fw-rt-ftag.is-info {
+  background: var(--nds-grid-tone-blue-bg);
+  color: var(--nds-grid-tone-blue-fg);
+}
+
+.fw-rt-tk {
+  color: var(--nds-text-2);
 }

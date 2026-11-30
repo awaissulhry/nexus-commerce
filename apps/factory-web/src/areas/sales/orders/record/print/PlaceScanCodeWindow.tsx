@@ -5,10 +5,10 @@ import { isApiError } from '../../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
-import { fileBytes, readPlacements, savePlacement, type Placement, type Placements } from './api'
+import { fileBytes, readPlacements, saveMeasurementPlacement, savePlacement, type Placement, type Placements } from './api'
 import { mayPrintOf, PRINT_NS } from './model'
 import { imageDrawn, pdfPageDrawn, type DrawnPage } from './page-image'
-import { isPdfBytes, placeBodyOf, savedOf, samePlace, startPlaceOf, withSaved, type Place, type Said } from './place/model'
+import { fileOfKind, isPdfBytes, kindFor, kindsOf, placeBodyOf, placePiecesOf, savedOf, samePlace, startPlaceOf, withSaved, type Place, type PlacePageKind, type Said } from './place/model'
 import { PlaceScanCodeView, type PlaceScanCodeViewModel } from './place/view/PlaceScanCodeView'
 import { PrintAgainWindow } from './PrintAgainWindow'
 import { PrintStartWindow } from './PrintStartWindow'
@@ -26,8 +26,10 @@ import { isPdf } from './sheet/model'
  * place). "Print this page again…" opens Print again with only that page ticked. Mounted only while open.
  *
  * owb-ss-lm2c (look match; prototype ui.js `qrModal`): the place is saved by itself when a move ends (a drag let go, a key, a quick
- * place, the slider at rest — once, a moment later), as the prototype does: no "Save" press. The design page only: the database keeps a
- * scan code off body data, so a measurement page keeps its code at the usual place (the print sheet). At the foot: ‹ 1 of 3 › and ONE act —
+ * place, the slider at rest — once, a moment later), as the prototype does: no "Save" press. owr-s3-6 (COVERAGE O2; prototype ui.js qrModal):
+ * a piece with a measurement page gets the switch "Design page · Measurement page"; the measurement page's place is its own row
+ * (MeasurementPagePlacement, `PUT …/measurement-placements/:line`; the design table keeps a code off body data), its usual place bottom
+ * right; only for a reader of measurements (the read sends the measurement pages to them only). At the foot: ‹ 1 of 3 › and ONE act —
  * opened from a print window, "Go to the print…" back to it (Print and start) or Close (Print again); else "Print this page again…"
  * once the order is printed, "Go to the print…" before (it opens Print and start), for the people who print.
  */
@@ -42,6 +44,8 @@ export interface PlaceScanCodeWindowProps {
   readonly atPiece?: string
   /** owb-ss-lm2c: opened from a print window, which stays open under it ("Go to the print…" goes back to Print and start). */
   readonly back?: 'print' | 'again'
+  /** owr-s3-6 (COVERAGE O2): open on this page of the piece (its measurement page: a tap on it in a print window); absent: its design page. */
+  readonly atPage?: PlacePageKind
 }
 
 export function PlaceScanCodeWindow(props: PlaceScanCodeWindowProps): ReactElement | null {
@@ -56,12 +60,15 @@ export function PlaceScanCodeWindow(props: PlaceScanCodeWindowProps): ReactEleme
 /** A moment after a move ends, the place is saved (a key held or the slider dragged saves once, at rest). */
 const SAVE_AFTER_MS = 350
 
-function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceScanCodeWindowProps): ReactElement {
+function Container({ open, onClose, companyId, orderId, atPiece, back, atPage = 'DESIGN' }: PlaceScanCodeWindowProps): ReactElement {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const mayPrint = useMemo(() => mayPrintOf(session.permissions), [session.permissions])
-  const [read, setRead] = useState<Pick<Placements, 'pages' | 'printed'> | null>(null)
+  const [read, setRead] = useState<Pick<Placements, 'pages' | 'printed' | 'measurementPages'> | null>(null)
   const [placements, setPlacements] = useState<Placement[] | null>(null)
+  // owr-s3-6: the measurement pages' places (their own rows) and the page asked (Design page · Measurement page).
+  const [measurePlacements, setMeasurePlacements] = useState<Placement[]>([])
+  const [askedKind, setAskedKind] = useState<PlacePageKind>(atPage)
   const [readFailed, setReadFailed] = useState<string | null>(null)
   const [pieceIndex, setPieceIndex] = useState(0)
   const [drawn, setDrawn] = useState<DrawnPage | null>(null)
@@ -80,18 +87,25 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
     rows.current = next
     setPlacements(next)
   }
+  const measureRows = useRef<Placement[]>([])
+  const keepMeasure = (next: Placement[]) => {
+    measureRows.current = next
+    setMeasurePlacements(next)
+  }
   const load = useCallback(() => {
     readPlacements(api, orderId)
       .then((answer) => {
-        setRead({ pages: answer.pages, printed: answer.printed })
+        setRead({ pages: answer.pages, printed: answer.printed, measurementPages: answer.measurementPages })
         keep(answer.placements)
+        keepMeasure(answer.measurementPlacements)
       })
       // Not one who prints, nor the designer on the order: told so in words.
       .catch((error: unknown) => setReadFailed(isApiError(error) && (error.kind === 'forbidden' || error.kind === 'not_found') ? 'place.notForYou' : readProblem(error)))
   }, [api, orderId])
   useEffect(() => load(), [load])
 
-  const pieces = useMemo(() => (read?.pages ?? []).map((entry) => ({ salesOrderLineId: entry.salesOrderLineId, label: entry.label, fileId: entry.fileId, contentType: entry.contentType })), [read])
+  // owr-s3-6: each piece with its design page and / or its measurement page (a made-to-measure line may have only the latter).
+  const pieces = useMemo(() => placePiecesOf(read?.pages ?? [], read?.measurementPages ?? []), [read])
   // Opened from a page of a print window: that piece first (once, when the pages are read).
   const started = useRef(false)
   useEffect(() => {
@@ -101,9 +115,10 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
     if (index > 0) setPieceIndex(index)
   }, [pieces, atPiece])
   const piece = pieces[pieceIndex] ?? null
-  // The page shown: the design page (page 1 of its file: what the print sheet prints).
-  const file = piece ? { fileId: piece.fileId, contentType: piece.contentType } : null
-  const saved = piece && file && placements ? savedOf(placements, piece.salesOrderLineId, file.fileId, 1) : null
+  // The page shown: the design page or the measurement page asked (page 1 of its file: what the print sheet prints).
+  const kind: PlacePageKind = piece ? kindFor(piece, askedKind) : 'DESIGN'
+  const file = piece ? fileOfKind(piece, kind) : null
+  const saved = piece && file && placements ? savedOf(kind === 'MEASUREMENTS' ? measurePlacements : placements, piece.salesOrderLineId, file.fileId, 1) : null
 
   // The page drawn with its own size in mm; the square starts at its saved place, else at the usual place.
   const savedRef = useRef(saved)
@@ -127,7 +142,7 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
       .then((value) => {
         if (!live) return
         setDrawn(value)
-        setPlace(startPlaceOf(savedRef.current, value))
+        setPlace(startPlaceOf(savedRef.current, value, kind))
       })
       .catch(() => {
         if (live) setDrawFailed(true)
@@ -136,18 +151,19 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
       live = false
     }
     // A new piece or page draws again; the saved place is read through its ref (a save does not redraw the page).
-  }, [api, file?.fileId, piece?.salesOrderLineId])
+  }, [api, file?.fileId, piece?.salesOrderLineId, kind])
 
   // The save by itself: the latest place, once a move has ended; one at a time (a move during a save saves after it).
-  const latest = useRef({ piece, file, drawn, place })
-  latest.current = { piece, file, drawn, place }
+  const latest = useRef({ piece, file, drawn, place, kind })
+  latest.current = { piece, file, drawn, place, kind }
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const running = useRef(false)
   const pending = useRef(false)
   const saveNow = async (): Promise<void> => {
     const now = latest.current
     if (!now.piece || !now.file || !now.drawn || !now.place) return
-    const was = savedOf(rows.current, now.piece.salesOrderLineId, now.file.fileId, 1)
+    const measuring = now.kind === 'MEASUREMENTS'
+    const was = savedOf(measuring ? measureRows.current : rows.current, now.piece.salesOrderLineId, now.file.fileId, 1)
     if (was && samePlace(now.place, was)) return
     if (running.current) {
       pending.current = true
@@ -157,8 +173,11 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
     setBusy(true)
     setProblem(null)
     try {
-      const row = await savePlacement(api, orderId, now.piece.salesOrderLineId, placeBodyOf({ fileId: now.file.fileId, page: 1, place: now.place, pageMm: now.drawn, saved: was }))
-      keep(withSaved(rows.current, row))
+      // owr-s3-6: a measurement page's place is its own row (PUT …/measurement-placements/:line); a design page's as before.
+      const body = placeBodyOf({ fileId: now.file.fileId, page: 1, place: now.place, pageMm: now.drawn, saved: was })
+      const row = measuring ? await saveMeasurementPlacement(api, orderId, now.piece.salesOrderLineId, body) : await savePlacement(api, orderId, now.piece.salesOrderLineId, body)
+      if (measuring) keepMeasure(withSaved(measureRows.current, row))
+      else keep(withSaved(rows.current, row))
       setSavedNow(true)
     } catch (error) {
       const said = writeProblem(error)
@@ -166,7 +185,10 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
       // A place someone moved meanwhile: read the places again (the version moved).
       if (said.reload)
         readPlacements(api, orderId)
-          .then((answer) => keep(answer.placements))
+          .then((answer) => {
+            keep(answer.placements)
+            keepMeasure(answer.measurementPlacements)
+          })
           .catch(() => undefined)
     } finally {
       running.current = false
@@ -205,8 +227,9 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
     open,
     state: readFailed ? 'failed' : read === null || placements === null ? 'reading' : pieces.length === 0 ? 'none' : 'ready',
     readProblem: readFailed,
-    pieces,
+    pieces: pieces.map((entry) => ({ salesOrderLineId: entry.salesOrderLineId, label: entry.label, kinds: kindsOf(entry) })),
     pieceIndex,
+    pageKind: kind,
     drawn,
     drawFailed,
     place,
@@ -228,6 +251,11 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
             setPieceIndex(index)
             setProblem(null)
           },
+          onPageKind: (next) => {
+            flush()
+            setAskedKind(next)
+            setProblem(null)
+          },
           onPlace: (next, stopped) => {
             setPlace(next)
             setWhy(stopped)
@@ -243,7 +271,7 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
           },
         }}
       />
-      {again && piece && file ? <PrintAgainWindow open onClose={() => setAgain(false)} companyId={companyId} orderId={orderId} pageOnly={{ salesOrderLineId: piece.salesOrderLineId, page: 1 }} /> : null}
+      {again && piece && file ? <PrintAgainWindow open onClose={() => setAgain(false)} companyId={companyId} orderId={orderId} pageOnly={{ salesOrderLineId: piece.salesOrderLineId, page: 1, kind }} /> : null}
       {printing ? <PrintStartWindow open onClose={() => setPrinting(false)} companyId={companyId} orderId={orderId} /> : null}
     </>
   )

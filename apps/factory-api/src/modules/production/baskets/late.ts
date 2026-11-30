@@ -19,6 +19,10 @@ import type { LateBody } from './signals-contract'
  *
  * Baskets of the device's own site only. The team leader is named only where the site names workers (and they acknowledged the
  * notice); the device always.
+ *
+ * owr-s5-2 step 1 (plan.md § 1 "Floor": live Will be late): each warning emits `production.basket_late_told` (ids only: the work
+ * order, the warning, its basket or none, the baskets; the work order's customer's id for the office's live wall), so the phones of
+ * the site read their basket home again at once. Never the reason, the days, the person or the device.
  */
 
 const keyOf = (context: FloorContext, clientEventId: string) => `${context.deviceId}.${clientEventId}`
@@ -39,6 +43,8 @@ export async function sayLate(caller: CommandCaller, body: LateBody, key?: strin
   const baskets = await leaderBaskets(caller, context, body.bundleIds)
   const codeOf = new Map(baskets.map((basket) => [basket.id, basket.code]))
   const companyOf = new Map(baskets.map((basket) => [basket.workOrderId, basket.companyId]))
+  // owr-s5-2 step 1: the work order's customer, for the live event's wall (B-PR-09).
+  const partyOf = new Map(baskets.map((basket) => [basket.workOrderId, basket.partyId]))
   const groups = lateWarningsOf(baskets)
   const eventIds = rowEventIds(body.clientEventId, groups.length)
   const deviceTime = body.occurredAt ? parseInstant(body.occurredAt) : null
@@ -78,6 +84,13 @@ export async function sayLate(caller: CommandCaller, body: LateBody, key?: strin
           companyId: companyOf.get(group.workOrderId) ?? null,
           siteId: context.siteId,
           after: { warningId, bundleId: group.bundleId, bundleIds: group.bundleIds, days: body.days, reason: body.reason, workerId: named?.workerId ?? null, deviceId: context.deviceId, at: toUtcIso(now) },
+        })
+        tools.emit({
+          type: 'production.basket_late_told',
+          subject: group.workOrderId,
+          companyId: companyOf.get(group.workOrderId) ?? null,
+          siteId: context.siteId,
+          payload: { workOrderId: group.workOrderId, partyId: partyOf.get(group.workOrderId) ?? null, warningId, bundleId: group.bundleId, bundleIds: [...group.bundleIds] },
         })
         warnings.push({ id: warningId, workOrderId: group.workOrderId, bundleId: group.bundleId, basketCodes, days: body.days, reason: body.reason, state: 'OPEN' })
       }

@@ -123,7 +123,7 @@ export async function workOrdersOf(db: Reader, lineIds: readonly string[]): Prom
       companyId: true,
       partyId: true,
       styleId: true,
-      style: { select: { code: true, productType: true } },
+      style: { select: { code: true, productType: true, productTypeProfile: { select: { smallParts: true } } } },
       sizes: { select: { id: true, salesOrderLineId: true, size: true, quantity: true, colourway: { select: { code: true } } }, orderBy: [{ size: 'asc' }, { id: 'asc' }] },
     },
     orderBy: [{ number: 'asc' }, { id: 'asc' }],
@@ -138,7 +138,7 @@ export async function workOrdersOf(db: Reader, lineIds: readonly string[]): Prom
     partyId: row.partyId,
     styleId: row.styleId,
     styleCode: row.style.code,
-    smallParts: isSmallPartsType(row.style.productType),
+    smallParts: isSmallPartsType(row.style.productType, row.style.productTypeProfile?.smallParts),
     cells: row.sizes.filter((cell) => cell.salesOrderLineId !== null && lineIds.includes(cell.salesOrderLineId)).map((cell) => ({ id: cell.id, salesOrderLineId: cell.salesOrderLineId, size: cell.size, colourwayCode: cell.colourway.code, quantity: cell.quantity })),
   }))
 }
@@ -185,7 +185,8 @@ export async function printsOf(db: Reader, orderId: string) {
   return rows.map((row) => ({
     ...row,
     kind: row.kind as 'FIRST' | 'AGAIN',
-    pages: (Array.isArray(row.pages) ? row.pages : []) as { salesOrderLineId: string; page: number }[],
+    // owr-s3-6: a page may name its kind (MEASUREMENTS); none: a design page.
+    pages: (Array.isArray(row.pages) ? row.pages : []) as { salesOrderLineId: string; page: number; kind?: 'DESIGN' | 'MEASUREMENTS' }[],
     cards: (Array.isArray(row.cards) ? row.cards : []) as { bundleId: string }[],
   }))
 }

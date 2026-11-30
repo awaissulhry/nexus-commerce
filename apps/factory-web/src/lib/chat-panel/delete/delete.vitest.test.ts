@@ -1,0 +1,114 @@
+import { createElement } from 'react'
+import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../api/errors'
+import { CATALOGUE } from '../../i18n/messages'
+import { officeDeleteRight, portalDeleteRight } from '../../record-thread/card/model'
+import { render, textOf } from '../../record-thread/parts/testing'
+import { DESIGN_CHAT_API } from '../design-api'
+import { deleteRefusalKey, deleteScopeOf, doneKeyOf, excerptOf, groupRefusalKey, lineKeyOf } from './model'
+import { GroupDeleteWindow } from './GroupDeleteWindow'
+import { infoSchema } from '../schemas' // owr-s1-9
+import { MessageDeleteWindow } from './MessageDeleteWindow'
+import { WhatItSaidWindow } from './WhatItSaidWindow'
+
+/**
+ * owr-s1-5 step 5.4 — the delete windows: the may-rule per door and right (office owner: any message, for me or for everyone; portal
+ * buyer: for everyone its own, for me any; nobody else), the words per scope (en + it; office "tu", portal "voi"), the `mailed` words, the
+ * owner's "What it said", the group window and its 409 / 403 words.
+ */
+const refused = (code: string, status = 409) => new ApiError('conflict', status, 'refused', 'refused', undefined, [{ path: `refusal/${code}`, message: code }])
+
+describe('who gets which button', () => {
+  it('office: only the owner (threads.erased.read), any message, both buttons; sales: none', () => {
+    expect(deleteScopeOf(officeDeleteRight(['threads.erased.read']), false)).toEqual({ forAll: true, forMe: true })
+    expect(deleteScopeOf(officeDeleteRight(['threads.read', 'threads.post']), true)).toEqual({ forAll: false, forMe: false })
+  })
+  it('portal: the buyer (portal.chatGroups.manage) — for everyone on its own messages, for me on any; others: none', () => {
+    const buyer = portalDeleteRight(['portal.chatGroups.manage'])
+    expect(deleteScopeOf(buyer, true)).toEqual({ forAll: true, forMe: true })
+    expect(deleteScopeOf(buyer, false)).toEqual({ forAll: false, forMe: true })
+    expect(deleteScopeOf(portalDeleteRight(['portal.comment']), true)).toEqual({ forAll: false, forMe: false })
+  })
+  it('the muted line, the done words, the excerpt', () => {
+    expect(lineKeyOf({ forAll: true, forMe: true })).toBe('del.all')
+    expect(lineKeyOf({ forAll: false, forMe: true })).toBe('del.me')
+    expect(doneKeyOf('EVERYONE')).toBe('del.doneAll')
+    expect(doneKeyOf('ME')).toBe('del.doneMe')
+    expect(excerptOf({ body: 'Perfect.', files: [] })).toEqual({ text: 'Perfect.' })
+    expect(excerptOf({ body: '', files: [{ contentType: 'audio/webm' }] })).toEqual({ key: 'del.voice' })
+    expect(excerptOf({ body: '', files: [{ contentType: 'image/jpeg' }] })).toEqual({ key: 'del.photo' })
+  })
+  it('refusals in words', () => {
+    expect(deleteRefusalKey(refused('DELETE_OWN_ONLY', 403))).toBe('del.refusal.DELETE_OWN_ONLY')
+    expect(deleteRefusalKey(new Error('x'))).toBe('del.refusal.other')
+    expect(groupRefusalKey(refused('GROUP_FACTORY_WROTE'))).toBe('group.refusal.GROUP_FACTORY_WROTE')
+    expect(groupRefusalKey(refused('NOT_YOUR_GROUP', 403))).toBe('group.refusal.NOT_YOUR_GROUP')
+    expect(groupRefusalKey(refused('STALE'))).toBe('group.refusal.other')
+  })
+})
+
+describe('the windows (en + it)', () => {
+  const card = { who: 'Bianca Brand', you: false, time: '13:30', words: { text: 'Perfect. I send the measurements.' } } as const
+  it('"Delete this message?" — the card, the line, Cancel · Delete for me · Delete for everyone (only the buttons the reader may use)', () => {
+    const both = render(createElement(MessageDeleteWindow, { open: true, door: 'office', card, scope: { forAll: true, forMe: true }, onCancel: () => undefined, onDelete: () => undefined }))
+    const text = textOf(both)
+    expect(text).toContain('Delete this message?')
+    expect(text).toContain('Bianca Brand · 13:30')
+    expect(text).toContain('“For everyone” leaves the line “This message was deleted” in the chat.')
+    expect(text).toMatch(/Cancel.*Delete for me.*Delete for everyone/)
+    const me = textOf(render(createElement(MessageDeleteWindow, { open: true, door: 'portal', card: { ...card, you: false }, scope: { forAll: false, forMe: true }, onCancel: () => undefined, onDelete: () => undefined })))
+    expect(me).toContain('You can take it out of your own view. The others still see it.')
+    expect(me).not.toContain('Delete for everyone')
+    const it = textOf(render(createElement(MessageDeleteWindow, { open: true, door: 'portal', card, scope: { forAll: true, forMe: true }, onCancel: () => undefined, onDelete: () => undefined }), 'it'))
+    expect(it).toContain('Eliminare questo messaggio?')
+    expect(it).toContain('Eliminate per voi')
+    expect(it).toContain('Eliminate per tutti')
+    expect(render(createElement(MessageDeleteWindow, { open: false, door: 'office', card, scope: { forAll: true, forMe: true }, onCancel: () => undefined, onDelete: () => undefined }))).toBe('')
+  })
+  it('"What it said" — Deleted by {name} · {time}, the old text, Close', () => {
+    const html = textOf(render(createElement(WhatItSaidWindow, { open: true, byName: 'Otto Owner', time: '10:41', text: 'The old words.', onClose: () => undefined })))
+    expect(html).toContain('What it said')
+    expect(html).toContain('Deleted by Otto Owner · 10:41')
+    expect(html).toContain('The old words.')
+    expect(html).toContain('Close')
+  })
+  it('"Delete this group?" — picture + name · "5 messages · 4 people" · the line · Cancel · Delete the group', () => {
+    const html = textOf(render(createElement(GroupDeleteWindow, { open: true, door: 'office', api: DESIGN_CHAT_API, group: { id: 'g', version: 1, name: 'Leather samples for 2027', picture: null, messages: 5, people: 4 }, onClose: () => undefined, onDeleted: () => undefined })))
+    expect(html).toContain('Delete this group?')
+    expect(html).toContain('Leather samples for 2027')
+    expect(html).toContain('5 messages · 4 people')
+    expect(html).toContain('The group and its messages go away for everyone. The history keeps who deleted it and when.')
+    expect(html).toMatch(/Cancel.*Delete the group/)
+  })
+  it('owr-s1-9: the info read keeps messageCount (the window\'s "{n} messages"); a bad value or none reads null / absent, never a made-up count', () => {
+    const base = {
+      kind: 'GROUP',
+      title: { ref: null, customerSeq: null, subject: null, groupName: 'Leather samples for 2027', customerName: null, companyName: null },
+      picture: { kind: 'GROUP', tone: 'orange', icon: 'layers', photoFileId: null },
+      life: null,
+      memberCount: 4,
+      counts: { photos: 0, files: 0, voice: 0 },
+      madeBy: null,
+      problem: null,
+      may: { rename: false, picture: false, delete: true, addPeople: false, openOrder: false },
+    }
+    expect(infoSchema.parse({ ...base, messageCount: 7 }).messageCount).toBe(7)
+    expect(infoSchema.parse({ ...base, messageCount: null }).messageCount).toBeNull()
+    expect(infoSchema.parse({ ...base, messageCount: 'seven' }).messageCount).toBeNull()
+    expect(infoSchema.parse(base).messageCount ?? null).toBeNull()
+  })
+  it('owr-s1-7b: no read counts the messages (messages null) — the line says the people alone, never a made-up count', () => {
+    const html = textOf(render(createElement(GroupDeleteWindow, { open: true, door: 'portal', api: DESIGN_CHAT_API, group: { id: 'g', version: 3, name: 'Leather samples for 2027', picture: null, messages: null, people: 4 }, onClose: () => undefined, onDeleted: () => undefined })))
+    expect(html).toContain('Leather samples for 2027')
+    expect(html).toContain('4 people')
+    expect(html).not.toMatch(/\d+ messages?/)
+    expect(html).not.toContain(' · 4 people')
+  })
+  it('every word in both languages', () => {
+    for (const locale of ['en', 'it'] as const) {
+      for (const key of ['del.title', 'del.all', 'del.me', 'office.forMe', 'portal.forMe', 'office.forAll', 'portal.forAll', 'del.doneAll', 'del.doneMe', 'del.mailed', 'group.delTitle', 'group.delLine', 'office.deleteGroup', 'group.deleted', 'group.count']) {
+        expect(CATALOGUE[locale]['chat-panel']![key], `${locale} ${key}`).toBeTruthy()
+      }
+    }
+  })
+})

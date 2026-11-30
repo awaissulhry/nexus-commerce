@@ -27,7 +27,7 @@ export interface LookLabModel {
 
 export function LookLab({ model }: { model: LookLabModel }): ReactElement {
   const atWarehouse = new Set(model.legs.filter((leg) => leg.state === 'AT_OUR_WAREHOUSE').map((leg) => leg.shipmentId))
-  const legs: OrderLegsModel = { legs: new Map(model.legs.map((leg) => [leg.shipmentId, leg])), atWarehouse, rights: { plan: true, send: true }, onAct: () => undefined }
+  const legs: OrderLegsModel = { legs: new Map(model.legs.map((leg) => [leg.shipmentId, leg])), atWarehouse, rights: { plan: true, send: true }, onAct: () => undefined, onOpenShipment: () => undefined }
   const received = receivedOf(model.record.shipmentDeliveries?.value ?? null)
   const where = whereOf(model.order, received, atWarehouse)
   return (

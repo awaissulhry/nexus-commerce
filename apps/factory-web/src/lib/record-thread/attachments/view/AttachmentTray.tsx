@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import { Camera, FileText, ImageIcon, Layers, Lock, Plus, RotateCw, Ruler, Upload, X } from 'lucide-react'
+import { Camera, FileText, ImageIcon, Layers, Lock, Paperclip, RotateCw, Ruler, Upload, X } from 'lucide-react'
 import { Menu, ProgressBar, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
 import { Modal } from '../../../i18n/ds-parts'
@@ -86,6 +86,41 @@ export function AttachmentTray({ files, partyName, onRemove, onRetry }: { files:
  * The "+" of the box (B-TH-206; tw- W2.3, 10-design §10): Document · Photos · (Measurement sheet…) · From this record, then the
  * composer's own rows (`more`: Saved replies · Amount · For the floor). A row without its right says why; no other hint line.
  */
+/**
+ * owr-s1-5 step 5.3 (prototype chat.js :141): the camera of the writing row — "Send a photo", round 40: an image picker (the phone's camera
+ * with `capture="environment"`); only photos go through it. Absent where the reader may not add files.
+ */
+export function CameraButton({ canUpload, onFiles, label }: { canUpload: boolean; onFiles: (files: File[]) => void; label: string }) {
+  const input = useRef<HTMLInputElement>(null)
+  if (!canUpload) return null
+  return (
+    <>
+      <Button size="sm" variant="secondary" className="fw-rt-roundbtn fw-rt-camera" aria-label={label} title={label} onClick={() => input.current?.click()}>
+        <Camera size={18} aria-hidden />
+      </Button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        multiple
+        hidden
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const files = photosOnly([...(event.currentTarget.files ?? [])])
+          event.currentTarget.value = ''
+          if (files.length > 0) onFiles(files)
+        }}
+      />
+    </>
+  )
+}
+
+/** owr-s1-5: the camera takes photos only (a picker may still hand another kind: it is left out). */
+export const photosOnly = (files: readonly File[]): File[] => files.filter((file) => file.type.startsWith('image/'))
+
+/** owr-s1-5 (5.3): the paperclip "Send a file (PDF, Excel)" — the "+" it replaced keeps every row under it (nothing lost). */
 export function ClipMenu({ canUpload, canPick, onFiles, onPick, onSheets, more = [] }: { canUpload: boolean; canPick: boolean; onFiles: (files: File[]) => void; onPick: () => void; onSheets?: (files: File[]) => void; more?: readonly MenuItemDef[] }) {
   const t = useT('record-thread-attach')
   const device = useRef<HTMLInputElement>(null)
@@ -94,8 +129,8 @@ export function ClipMenu({ canUpload, canPick, onFiles, onPick, onSheets, more =
   const sheets = useRef<HTMLInputElement>(null)
   if (!canUpload && !canPick && more.length === 0) {
     return (
-      <Button size="sm" variant="quiet" className="icon" heldReason={t('clip.noRight')} aria-label={t('clip.label')}>
-        <Plus size={16} aria-hidden />
+      <Button size="sm" variant="secondary" className="fw-rt-roundbtn" heldReason={t('clip.noRight')} aria-label={t('clip.file')}>
+        <Paperclip size={18} aria-hidden />
       </Button>
     )
   }
@@ -108,8 +143,8 @@ export function ClipMenu({ canUpload, canPick, onFiles, onPick, onSheets, more =
     <span className="fw-rt-clip">
       <Menu
         className="fw-rt-clip-menu"
-        label={<Plus size={16} aria-hidden />}
-        triggerProps={{ 'aria-label': t('clip.label'), className: 'nds-btn quiet sm icon' }}
+        label={<Paperclip size={18} aria-hidden />}
+        triggerProps={{ 'aria-label': t('clip.file'), title: t('clip.file'), className: 'nds-btn secondary sm fw-rt-roundbtn' }}
         items={[
           { id: 'device', label: t('clip.device'), icon: <Upload size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: t('clip.noUpload') }), onSelect: () => device.current?.click() },
           { id: 'photo', label: t('clip.photo'), icon: <Camera size={14} aria-hidden />, disabled: !canUpload, ...(canUpload ? {} : { description: t('clip.noUpload') }), onSelect: () => camera.current?.click() },

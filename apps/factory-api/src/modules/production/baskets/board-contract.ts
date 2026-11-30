@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { notMoney } from '@nexus/factory-domain/money/marked'
 import { LATE_REASONS, LATE_STATES } from '@nexus/factory-domain/production/baskets/signals'
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
+import { HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
 
 /**
  * The Baskets board, the leader's team home and From the floor (owb- order workflow, S5 fl4; `_owb-fl-common.md` § 3 "fl2 / fl4").
@@ -50,6 +51,10 @@ export const basketRow = output({
    * owb-fl-lm8 (G6): on the row too (it was the card's), `mine` for the reader's own (the office: always false).
    */
   worker: output({ name: z.string(), mine: z.boolean() }).nullable(),
+  /** owr-s5-6 (F5; P/fsteps.js lbRow `restrictedW`): its order is restricted on the floor (need to know): the row's chip. */
+  restricted: z.boolean(),
+  /** owr-s5-6 (F5; P/fsteps.js lbRow fHold): its work is on hold: ONE "On hold" chip in the place of the state (still not worked). */
+  onHold: z.boolean(),
 })
 
 /** One basket as a board card: the row and its customer, team, progress and late warning (the worker is the row's). */
@@ -144,7 +149,8 @@ export const teamContract = defineContract({
       ask: output({ kind: z.enum(TEAM_ASK_KINDS), at: instant() }).nullable(),
       /** Baskets of the team reported at their last step today. */
       doneToday: z.number().int(),
-      handover: output({ id: id(), shiftDate: z.string(), shiftLabel: z.string(), text: z.string().nullable(), writtenAt: instant() }).nullable(),
+      /** owr-s5-6 (F3): + the note's topics and its newest voice (an AUDIO file of the note; played through …/voice/:fileId/download). */
+      handover: output({ id: id(), shiftDate: z.string(), shiftLabel: z.string(), topics: z.array(z.enum(HANDOVER_TOPICS)), text: z.string().nullable(), writtenAt: instant(), voice: output({ fileId: id() }).nullable() }).nullable(),
       more: z.boolean(),
     }),
   },

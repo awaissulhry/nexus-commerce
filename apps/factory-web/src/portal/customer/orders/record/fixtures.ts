@@ -236,7 +236,7 @@ const OVERVIEW_CASES = [
   { id: 'ov-prod-viewer', label: 'Overview · in production (Viewer: production, no prices)', model: recordCase({ record: withoutPrices(IN_PRODUCTION), model: (locale) => ({ production: PRODUCTION(), withdrawHeld: words(locale)('held.mayAsk') }), facts: (locale) => ({ ask: { held: words(locale)('held.mayAsk') } }) }), note: 'Production as today; no What you pay; Withdraw and Ask held with the words.' },
   { id: 'ov-prod-finance', label: 'Overview · in production (Finance: prices, no production)', model: recordCase({ record: IN_PRODUCTION, model: () => ({ production: NO_PRODUCTION, progress: { state: 'ready', read: progressRead() } }) }), note: 'L7: no stage, strips, gates or Quality; Progress by line from its old progress read, the same grid; What you pay.' },
   { id: 'ov-prod-designer', label: 'Overview · in production (Designer: no prices, no production)', model: recordCase({ record: withoutPrices(IN_PRODUCTION), model: () => ({ production: NO_PRODUCTION, progress: { state: 'ready', read: progressRead() } }) }), note: 'L7: as Finance without What you pay.' },
-  { id: 'ov-reconfirm', label: 'Overview · waiting for you to re-confirm (Buyer)', model: recordCase({ record: orderRecord({ status: 'IN_PRODUCTION', words: say2('In production', 'In produzione'), reconfirmNeeded: true }), model: () => ({ production: PRODUCTION({ waiting: { code: 'YOU', words: say2('Waiting on you', 'Tocca a voi'), since: dayAt(-1) } }), revision: { state: 'ready', page: approvalPage() } }) }), note: 'One strip says it (never a second “we wait for you”); Review and confirm.' },
+  { id: 'ov-reconfirm', label: 'Overview · waiting for you to re-confirm (Buyer)', model: recordCase({ record: orderRecord({ status: 'IN_PRODUCTION', words: say2('In production', 'In produzione'), reconfirmNeeded: true }), model: () => ({ production: PRODUCTION({ waiting: { code: 'YOU', words: say2('Waiting on you', 'Tocca a voi'), since: dayAt(-1) } }), revision: { state: 'ready', page: approvalPage() } }) }), note: 'One strip says it (never a second “we wait for you”); Accept the new order (owr-s2-6 G2).' },
   { id: 'ov-hold', label: 'Overview · on hold (Buyer)', model: recordCase({ record: IN_PRODUCTION, model: () => ({ production: PRODUCTION({ waiting: { code: 'US', words: say2('Waiting on us', 'Tocca a noi'), since: null }, problem: null, holds: [{ kind: 'PRODUCTION', since: dayAt(-4), words: say2('Material on its way', 'Materiale in arrivo') }, { kind: 'BRAND', since: dayAt(-1), words: say2('Paused at your request', 'In pausa su vostra richiesta') }] }) }) }), note: 'The hold strip in our curated words, the rest counted, Ask a question.' },
   { id: 'ov-shipped', label: 'Overview · shipped in part (Buyer)', model: recordCase({ record: orderRecord({ status: 'PARTLY_SHIPPED', words: say2('Partly shipped', 'Spedito in parte') }), model: () => ({ production: PRODUCTION({ waiting: { code: 'US', words: say2('Waiting on us', 'Tocca a noi'), since: null }, problem: null, progress: PIECES_DONE(1) }) }) }) },
   { id: 'ov-delivered', label: 'Overview · delivered (Buyer)', model: recordCase({ record: orderRecord({ status: 'DELIVERED', words: say2('Delivered', 'Consegnato') }), model: () => ({ production: PRODUCTION({ inProduction: false, waiting: { code: 'US', words: say2('Waiting on us', 'Tocca a noi'), since: null }, problem: null, progress: PIECES_DONE(2), gates: null }) }) }), note: 'No Ask; all steps done; no strips.' },
@@ -257,7 +257,7 @@ const CONFIRMED = orderRecord(
     milestones: RECORD.milestones.map((milestone) => (milestone.key === 'REQUESTED' || milestone.key === 'CONFIRMED' ? milestone : { ...milestone, state: 'TODO' as const, date: null, current: false })),
   },
 )
-const REPORT = { reportHref: `${PREFIX}/returns?start=CHOOSE&order=${encodeURIComponent(RECORD.order.id)}` }
+const REPORT = { claimDoor: true } // owr-s2-6 (P7): the door opens the order's window
 const DELIVERED = orderRecord({ status: 'DELIVERED', words: CUSTOMER_STATUS_WORDS.DELIVERED })
 const CLAIMS = [
   { id: '0190f0e2-1910-7000-8000-000000000961', kind: 'COMPLAINT' as const, words: 'La manica sinistra della giacca 2 è corta', at: at(-20), by: 'YOU' as const, state: 'OPEN' as const },
@@ -308,7 +308,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
   cases: [
     // ── Overview (pp-w2) ──
     { id: 'overview', label: 'Overview', model: recordCase(), note: 'pp-w2: Where your order is (the six steps, the promise once with “Date moved 2 times”), Progress by line (the shared grid), Next dates | Requests & changes, What you pay (a price holder), Order facts — on the shared overview kit.' },
-    { id: 'overview-reconfirm', label: 'Overview: a revised version waits (“Review and confirm” on the lead card)', model: recordCase({ record: REVISED, model: () => ({ revision: { state: 'ready', page: approvalPage() } }) }), note: 'The strip names the version and the day; What changed, line by line; the Overview tab says “to confirm”; the band’s ⋯ opens it too.' },
+    { id: 'overview-reconfirm', label: 'Overview: a revised version waits (“Accept the new order” on the notice line)', model: recordCase({ record: REVISED, model: () => ({ revision: { state: 'ready', page: approvalPage() } }) }), note: 'The strip names the version and the day; What changed, line by line; the Overview tab says “to confirm”; the band’s ⋯ opens it too.' },
     { id: 'overview-reconfirm-no-access', label: 'Overview: re-confirm, a colleague who cannot read approvals', model: recordCase({ record: REVISED, model: () => ({ revision: { state: 'noAccess', page: null } }) }) },
     { id: 'overview-deposit', label: 'Overview: a made-to-measure order waiting for its deposit (the ONE Pay door)', model: recordCase({ record: MTM, model: () => ({ progress: { state: 'hidden', read: null }, requests: { state: 'ready', items: [] }, pay: PAY_OPEN }) }), note: '“Deposit to pay by …” with Pay the deposit; What you pay says the facts only. No right of withdrawal (made to measure).' },
     { id: 'overview-no-prices', label: 'Overview: a colleague without prices', model: recordCase({ record: withoutPrices(RECORD), model: () => ({ requests: { state: 'noAccess', items: [] } }) }), note: 'No What you pay, no amounts.' },
@@ -355,8 +355,22 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'lm4-shipments-phone', label: 'Shipments: phone width (the table stacks, the filters grow to 44 px)', model: recordCase({ tab: 'shipments', model: () => ({ frame: { mode: 'stacked' } }) }) },
     { id: 'shipments-error', label: 'Shipments could not be read', model: recordCase({ tab: 'shipments', model: () => ({ shipments: { state: 'error', read: null } }) }) },
     // ── Files (owb-po-lm4: answer line, Waiting for files, Files with its doors; the ONE files body in its customer face) ──
-    { id: 'files', label: 'Files: 3 files, 2 asks (one late), the doors', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS() }), actions: FILES_DOORS }), note: '“1 late · 3 files. 2 files still wait.”; Waiting for files (the factory’s asks; no “Ask the factory…”: not built); Files with “The picture of the order…”, “Download all”, “Add a file…”; groups Your order · Lines & mockups · Shipments.' },
+    { id: 'files', label: 'Files: 3 files, 2 asks (one late), the doors', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS() }), actions: FILES_DOORS }), note: '“1 late · 3 files. 2 files still wait.”; Waiting for files (the factory’s asks; “Ask the factory…” waits for the read’s may.ask: owr12-files-ask); Files with “The picture of the order…”, “Download all”, “Add a file…”; groups Your order · Lines & mockups · Shipments.' },
     { id: 'files-empty', label: 'Files: no files yet, nothing asked', model: recordCase({ tab: 'files', model: () => ({ files: FILES({ groups: [], total: 0, asks: [] }), filesActs: FILES_ACTS() }), actions: FILES_DOORS }), note: '“No files yet, and nothing is asked.”; Waiting “Nothing is asked.”; Files “No files yet: ask someone for one, or add it.” (no Download all).' },
+    // owr-s2-12 P10: your own ask to the factory (Cancel this ask) and "Ask the factory for a file…" (the read's may.ask).
+    {
+      id: 'owr12-files-ask',
+      label: 'Files: you asked the factory for a file (P10)',
+      model: recordCase({
+        tab: 'files',
+        model: () => ({
+          files: FILES({ asks: [{ id: 'ask-you', from: 'YOU', words: { en: 'Photos of the finished suit', it: 'Foto della tuta finita' }, dueOn: '2026-12-10', lateDays: 0, state: 'OPEN', version: 1, askedBy: { who: 'YOU', name: null }, file: null, mayWithdraw: true }] }),
+          filesActs: FILES_ACTS({ may: { add: true, zip: true, ask: true } }),
+        }),
+        actions: { ...FILES_DOORS, onAskFile: () => undefined, onWithdrawAsk: () => undefined },
+      }),
+      note: 'Waiting for files: “+ Ask the factory for a file…”; the row “Uploads it: the factory · due … · asked by you”, Not here yet, Cancel this ask.',
+    },
     { id: 'lm4-files-add', label: 'Files: Add a file (the window)', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { fileName: null, group: 'ORDER', lineId: null, busy: false, problem: null, failed: false } }) }), actions: FILES_DOORS }) },
     { id: 'lm4-files-add-line', label: 'Files: Add a file on a line (the window: Lines & mockups, no line chosen yet)', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { fileName: 'Giacca-city-retro.pdf', group: 'LINES', lineId: null, busy: false, problem: 'needLine', failed: false } }) }), actions: FILES_DOORS }) },
     { id: 'lm4-files-no-prices', label: 'Files: a colleague without prices (no door they may not use; the prices line once)', model: recordCase({ record: withoutPrices(RECORD), tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ may: { add: false, zip: true } }) }), actions: { onDownloadAll: () => undefined } }) },

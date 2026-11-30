@@ -40,12 +40,15 @@ const LIST_MAX = 200
 export async function pastOrders(app: FastifyInstance, request: FastifyRequest, query: { readonly q?: string | undefined }) {
   const reader = portalReader(app, request)
   const q = query.q?.trim()
+  // owr-s2-9 (the portal series wall): the search finds the customer's OWN number ("12", "#12", exactly) or its PO — never the
+  // office's series (a search by SO- would tell the office's count).
+  const own = q ? /^#?(\d{1,9})$/.exec(q) : null
   const rows = await request.withClient((client) =>
     client.salesOrder.findMany({
       where: {
         companyId: reader.session.company.id,
         status: { not: 'CANCELLED' },
-        ...(q ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { customerRef: { contains: q, mode: 'insensitive' } }] } : {}),
+        ...(q ? { OR: [...(own ? [{ customerSeq: Number(own[1]) }] : []), { customerRef: { contains: q, mode: 'insensitive' as const } }] } : {}),
       },
       select: { id: true, number: true, customerRef: true, orderDate: true, status: true, customerSeq: true /* B-TH-304 */, lines: { select: { kind: true, quantity: true } } },
       orderBy: [{ orderDate: 'desc' }, { id: 'asc' }],
@@ -55,7 +58,8 @@ export async function pastOrders(app: FastifyInstance, request: FastifyRequest, 
   return {
     orders: rows.map((row) => ({
       id: row.id,
-      number: row.number,
+      // owr-s2-9 (the portal series wall): never the office's SO- series — the customer's own number words ("Your order 12"), else its PO.
+      number: ownNumberWords(row.customerSeq, row.customerRef),
       // B-TH-304 (pick A, plan §0.5): the customer's own number ("Your order 12"): the portal draws it, never the office's series.
       yourNumber: customerNumberOf('ORDER', row.customerSeq),
       customerRef: row.customerRef,
@@ -65,6 +69,12 @@ export async function pastOrders(app: FastifyInstance, request: FastifyRequest, 
     })),
   }
 }
+
+/**
+ * owr-s2-9 (the portal series wall; owr-s2-2 finding): the past order's `number` as the portal may read it — the customer's own number
+ * words ("Your order 12"; English: the web draws `yourNumber` in the reader's language), else its PO, else '' — never the office's series.
+ */
+export const ownNumberWords = (customerSeq: number | null, customerRef: string | null): string => customerNumberOf('ORDER', customerSeq)?.words.en ?? customerRef ?? ''
 
 async function orderLinesOf(request: FastifyRequest, reader: PortalReader, orderId: string) {
   if (!isUuid(orderId)) throw new NotFoundError('Order not found.')
@@ -107,7 +117,8 @@ export async function pastOrder(app: FastifyInstance, request: FastifyRequest, o
   const { order, revisions } = await orderLinesOf(request, reader, orderId)
   const catalogue = await reader.inTenant((db) => readCatalogue(db, { companyId: order.companyId, partyId: reader.session.partyId, day: businessDate(appClock(app).now()), styleIds: order.lines.map((line) => line.styleId) }))
   return {
-    order: { id: order.id, number: order.number, yourNumber: customerNumberOf('ORDER', order.customerSeq) /* B-TH-304 */, customerRef: order.customerRef, orderDate: dayText(order.orderDate) },
+    // owr-s2-9 (the portal series wall): `number` is the customer's own number words, never the office's series.
+    order: { id: order.id, number: ownNumberWords(order.customerSeq, order.customerRef), yourNumber: customerNumberOf('ORDER', order.customerSeq) /* B-TH-304 */, customerRef: order.customerRef, orderDate: dayText(order.orderDate) },
     lines: order.lines.map((line) => {
       const plan = planOf(line, revisions, catalogue, reader.seesPrices)
       const facts = factsOf(catalogue, line.styleId, line.colourwayId)
@@ -137,6 +148,20 @@ export interface ReorderBody {
   readonly orderId: string
   /** The lines to copy (another colour for a discontinued one); none: every addable line. */
   readonly lines?: readonly { readonly orderLineId: string; readonly colourwayId?: string | undefined }[] | undefined
+}
+
+/**
+ * owr-s2-2 P4 ("Remake of order N" in the draft's subject; ../../../../../../packages/factory-domain sales/portal-ordering/remake.ts):
+ * POST /portal/order-requests/:requestId/remake { version, yourNumber } — the customer's OWN order with that number (the partner read:
+ * row-level security by party, the portal's company; a cancelled order is not one) copied into the draft with today's past-order copy
+ * (`reorderInto`, every line), which links it (the copied lines name their order lines: the request's `remakeOf`). Another customer's
+ * order, or a number the customer has no order for: "Order not found." (the words of an unknown id).
+ */
+export async function remakeInto(app: FastifyInstance, request: FastifyRequest, requestId: string, body: { readonly version: number; readonly yourNumber: number }, idempotencyKey?: string) {
+  const reader = portalReader(app, request)
+  const order = await request.withClient((client) => client.salesOrder.findFirst({ where: { companyId: reader.session.company.id, customerSeq: body.yourNumber, status: { not: 'CANCELLED' } }, select: { id: true } }))
+  if (!order) throw new NotFoundError('Order not found.')
+  return reorderInto(app, request, requestId, { version: body.version, orderId: order.id }, idempotencyKey)
 }
 
 export async function reorderInto(app: FastifyInstance, request: FastifyRequest, requestId: string, body: ReorderBody, idempotencyKey?: string) {

@@ -37,20 +37,34 @@ const CHIP_OF: Readonly<Partial<Record<OrderLogAction, Exclude<LogChip, 'all'>>>
   DELIVERED: 'status',
 })
 
-/** The chip of one log row (an audit action or the log's own key); null: All only. */
-export const logChipOf = (action: string): Exclude<LogChip, 'all'> | null => CHIP_OF[actionKeyOf(action)] ?? null
+/** A row's before / after value: only its kind matters here (a life, a department, a day …). */
+type LogValueKind = { readonly kind: string } | null | undefined
+
+/**
+ * The chip of one log row (an audit action or the log's own key); null: All only. owr-s2-4 (M-48): a row whose action names no chip ("A
+ * change", OTHER) but whose before → after is the order's life (Confirmed → In production) is a status move — it counts under Status, as
+ * the prototype counts it; a moved day under Dates.
+ */
+export const logChipOf = (action: string, row?: { readonly from?: LogValueKind; readonly to?: LogValueKind }): Exclude<LogChip, 'all'> | null => {
+  const named = CHIP_OF[actionKeyOf(action)]
+  if (named) return named
+  const kinds = [row?.from?.kind, row?.to?.kind]
+  if (kinds.includes('LIFE')) return 'status'
+  if (kinds.includes('DATE')) return 'dates'
+  return null
+}
 
 /** The rows a chip shows (All: every row). */
-export function rowsOfChip<T extends { readonly action: string }>(rows: readonly T[], chip: LogChip): readonly T[] {
-  return chip === 'all' ? rows : rows.filter((row) => logChipOf(row.action) === chip)
+export function rowsOfChip<T extends { readonly action: string; readonly from?: LogValueKind; readonly to?: LogValueKind }>(rows: readonly T[], chip: LogChip): readonly T[] {
+  return chip === 'all' ? rows : rows.filter((row) => logChipOf(row.action, row) === chip)
 }
 
 /** Each chip's count over the rows read so far. */
-export function logChipCounts(rows: readonly { readonly action: string }[]): Record<LogChip, number> {
+export function logChipCounts(rows: readonly { readonly action: string; readonly from?: LogValueKind; readonly to?: LogValueKind }[]): Record<LogChip, number> {
   const counts = Object.fromEntries(LOG_CHIPS.map((chip) => [chip, 0])) as Record<LogChip, number>
   counts.all = rows.length
   for (const row of rows) {
-    const chip = logChipOf(row.action)
+    const chip = logChipOf(row.action, row)
     if (chip) counts[chip] += 1
   }
   return counts

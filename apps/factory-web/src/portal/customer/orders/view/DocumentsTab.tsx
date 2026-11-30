@@ -1,11 +1,12 @@
 'use client'
 
-import { Download, FileText, Hourglass, ImageIcon, Paperclip, Plus } from 'lucide-react'
+import { Download, FileText, Hourglass, ImageIcon, Paperclip, Plus, X } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Input, Pill, SegmentedControl, Select } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { OrderRecord, PortalFileAsk } from '../api'
-import { filesAnswerOf, withGroupWords, type AddWindow } from '../files-tab'
+import { ASK_WHAT_MAX, filesAnswerOf, withGroupWords, type AddWindow, type AskWindow, type FilesActsModel } from '../files-tab'
+import { DateField } from '../../../../lib/i18n/ds-parts'
 import { orderNameOf, shownLinesOf } from '../model'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
@@ -20,7 +21,7 @@ import './order-tabs.css'
 /**
  * Order › Files (owb-po6.4 / owb-po-lm4: LOOK MATCH; prototype files.js `filesTab('portal', …)`) — in the design's order: ONE answer line
  * ("**7 files.** 1 file still waits.") · **Waiting for files** (a row for each ask the factory made of you — who uploads it, the
- * due day, Not here yet / n days late / Arrived; "Ask the factory for a file…" is not built on the server: not drawn) · **Files** (every file of the order the
+ * due day, Not here yet / n days late / Arrived; owr-s2-12 P10: "Ask the factory for a file…" and yours to the factory) · **Files** (every file of the order the
  * customer may open, in groups — Your order · Lines & mockups · Asks · the rest as the read says — through the ONE files body, its
  * customer face; "The picture of the order…" · "Download all" · "Add a file…"). Each door is drawn only when it can act (its right, its
  * server read, the page's action): a door you may not use is not drawn. Another customer's order: the portal's neutral "not found".
@@ -81,7 +82,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
           {sentence}
         </AnswerLine>
       ) : null}
-      <Waiting asks={asks} />
+      <Waiting asks={asks} acts={acts} actions={actions} />
       <Section id="files" title={page('filesTab.files.title')} icon={<FileText aria-hidden />} tone="blue" count={total || null} answer={read && total === 0 ? page('filesTab.files.empty') : undefined} buttons={doors} info={page('filesTab.files.info')}>
         {total > 0 || files.problem ? (
           <OrderFilesBody
@@ -105,17 +106,28 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
         ) : null}
       </Section>
       {acts?.window ? <AddFileWindow window={acts.window} order={order} lines={model.record ? shownLinesOf(model.record.lines) : []} actions={actions} /> : null}
+      {acts?.askWindow ? <AskFileWindow window={acts.askWindow} order={order} actions={actions} /> : null}
     </div>
   )
 }
 
-/** Waiting for files: a row for each ask (the factory's to you; yours to the factory once the server keeps them). */
-function Waiting({ asks }: { asks: readonly PortalFileAsk[] }) {
+/**
+ * Waiting for files: a row for each ask — the factory's to you, and (owr-s2-12 P10, the server's owr-s2-2) yours to the factory: "+ Ask
+ * the factory for a file…" (the read's `may.ask`), "Uploads it: the factory · due … · asked by you", and "Cancel this ask" on your own
+ * open one.
+ */
+function Waiting({ asks, acts, actions }: { asks: readonly PortalFileAsk[]; acts: FilesActsModel | null; actions?: OrderRecordActions | undefined }) {
   const words = useOrderWords()
   const page = usePageWords()
   const late = asks.some((ask) => ask.state === 'OPEN' && ask.lateDays > 0)
+  const askDoor =
+    acts?.may.ask && actions?.onAskFile ? (
+      <Button key="ask" size="sm" variant="secondary" heldReason={acts.held} onClick={() => actions.onAskFile?.()}>
+        <Plus size={14} aria-hidden /> {page('filesTab.ask.door')}
+      </Button>
+    ) : null
   return (
-    <Section id="waiting" title={page('filesTab.waiting.title')} icon={<Hourglass aria-hidden />} tone={late ? 'red' : asks.length > 0 ? 'yellow' : 'slate'} count={asks.length || null} answer={asks.length > 0 ? undefined : page('filesTab.waiting.none')} info={page('filesTab.waiting.info')}>
+    <Section id="waiting" title={page('filesTab.waiting.title')} icon={<Hourglass aria-hidden />} tone={late ? 'red' : asks.length > 0 ? 'yellow' : 'slate'} count={asks.length || null} answer={asks.length > 0 ? undefined : page('filesTab.waiting.none')} buttons={askDoor ? [askDoor] : []} info={page('filesTab.waiting.info')}>
       {asks.length > 0 ? (
         <RowGroup>
           {asks.map((one) => {
@@ -127,9 +139,29 @@ function Waiting({ asks }: { asks: readonly PortalFileAsk[] }) {
               ) : (
                 <Pill tone="warning">{page('filesTab.waiting.state.OPEN')}</Pill>
               )
-            const facts = [one.from === 'FACTORY' ? page('filesTab.waiting.uploadsYou') : page('filesTab.waiting.uploadsFactory'), one.dueOn ? page('filesTab.waiting.due', { date: words.day(one.dueOn) }) : '', one.from === 'FACTORY' ? page('filesTab.waiting.byFactory') : page('filesTab.waiting.byYou')].filter(Boolean)
+            const by = one.from === 'FACTORY' ? page('filesTab.waiting.byFactory') : one.askedBy?.who === 'COLLEAGUE' && one.askedBy.name ? page('filesTab.waiting.byName', { name: one.askedBy.name }) : page('filesTab.waiting.byYou')
+            const facts = [one.from === 'FACTORY' ? page('filesTab.waiting.uploadsYou') : page('filesTab.waiting.uploadsFactory'), one.dueOn ? page('filesTab.waiting.due', { date: words.day(one.dueOn) }) : '', by, one.file ? one.file.name : ''].filter(Boolean)
+            const cancel =
+              one.from === 'YOU' && one.state === 'OPEN' && one.mayWithdraw && actions?.onWithdrawAsk ? (
+                <Button size="sm" variant="quiet" aria-label={page('filesTab.ask.cancel')} title={page('filesTab.ask.cancel')} heldReason={acts?.held ?? (acts?.withdrawing?.includes(one.id) ? page('filesTab.ask.cancelling') : null)} onClick={() => actions.onWithdrawAsk?.(one)}>
+                  <X size={14} aria-hidden />
+                </Button>
+              ) : null
             return (
-              <Row key={one.id} icon={one.state === 'ARRIVED' ? <FileText aria-hidden /> : <Hourglass aria-hidden />} end={state}>
+              <Row
+                key={one.id}
+                icon={one.state === 'ARRIVED' ? <FileText aria-hidden /> : <Hourglass aria-hidden />}
+                end={
+                  cancel ? (
+                    <>
+                      {state}
+                      {cancel}
+                    </>
+                  ) : (
+                    state
+                  )
+                }
+              >
                 <b>{one.words[words.locale]}</b>
                 <small>{facts.join(' · ')}</small>
               </Row>
@@ -179,6 +211,23 @@ function AddFileWindow({ window, order, lines, actions }: { window: AddWindow; o
         </Field>
       ) : null}
       <p className="fw-pord-quiet">{page('filesTab.add.note')}</p>
+    </WindowShell>
+  )
+}
+
+/** owr-s2-12 P10 (prototype files.js `fask`): "Ask the factory for a file" — Which file?, Due day (if you want), Cancel · Ask. */
+function AskFileWindow({ window, order, actions }: { window: AskWindow; order: string; actions?: OrderRecordActions | undefined }) {
+  const page = usePageWords()
+  return (
+    <WindowShell open onClose={() => actions?.onAskClose?.()} icon={Plus} tone="yellow" title={page('filesTab.ask.title')} subtitle={order || undefined} act={{ words: page('filesTab.ask.act'), onAct: () => actions?.onAskSend?.(), busy: window.busy, held: null }} size="md">
+      {window.failed ? <Banner tone="danger" title={page('filesTab.ask.failed')} /> : null}
+      <Field label={page('filesTab.ask.what')} error={window.problem === 'needWhat' ? page('filesTab.ask.needWhat') : undefined}>
+        <Input value={window.what} maxLength={ASK_WHAT_MAX} placeholder={page('filesTab.ask.whatPh')} disabled={window.busy} onChange={(event) => actions?.onAskWhat?.(event.target.value)} />
+      </Field>
+      <Field label={page('filesTab.ask.due')}>
+        <DateField value={window.dueOn} clearable disabled={window.busy} onChange={(value) => actions?.onAskDue?.(value)} />
+      </Field>
+      <p className="fw-pord-hint">{page('filesTab.ask.note')}</p>
     </WindowShell>
   )
 }

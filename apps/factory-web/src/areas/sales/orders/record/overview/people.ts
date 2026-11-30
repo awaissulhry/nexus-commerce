@@ -105,3 +105,34 @@ export function answerHeldOf(input: { readonly thread: boolean; readonly mayWrit
   return null
 }
 // ---- end F-OO-133
+
+// ---- owr-s2-4 step 2 (O8; prototype rec.js orderBody "People", peopleRow) — ONE People section of face chips ----------------------
+/** What a face chip says under the name: the order's supervisor, the customer's backup, who answers the customer. */
+export type PersonRole = 'supervisor' | 'backup' | 'answers'
+
+export interface PersonChip {
+  readonly id: string
+  readonly name: string
+  readonly roles: readonly PersonRole[]
+}
+
+/**
+ * The faces of the order: the people on it (the read's `people`), and the supervisor, the backup and who answers the customer when the
+ * production read names them (each said under the name; one chip a person, the roles of one person together). The supervisor first,
+ * then the backup, who answers, then the others in the read's order. Places stay off the chips (Statuto art. 4: never a worker).
+ */
+export function personChipsOf(people: readonly { readonly id: string; readonly name: string }[], read: People | null): PersonChip[] {
+  const chips = new Map<string, { id: string; name: string; roles: PersonRole[] }>()
+  const add = (person: { readonly id: string; readonly name: string } | null | undefined, role: PersonRole | null) => {
+    if (!person) return
+    const chip = chips.get(person.id) ?? { id: person.id, name: person.name, roles: [] }
+    if (role && !chip.roles.includes(role)) chip.roles.push(role)
+    chips.set(person.id, chip)
+  }
+  add(read?.supervisor ?? null, 'supervisor')
+  add(read?.backup ?? null, 'backup')
+  add(read?.answersCustomer ?? null, 'answers')
+  for (const person of people) add(person, null)
+  return [...chips.values()]
+}
+// ---- end owr-s2-4 step 2

@@ -22,9 +22,13 @@
   letter-spacing: 0.01em;
   user-select: none;
 }
+.fw-cpp-face.is-18 { --fw-cpp-face: 18px; }
 .fw-cpp-face.is-22 { --fw-cpp-face: 22px; }
 .fw-cpp-face.is-24 { --fw-cpp-face: 24px; }
+.fw-cpp-face.is-26 { --fw-cpp-face: 26px; }
 .fw-cpp-face.is-38 { --fw-cpp-face: 38px; }
+.fw-cpp-face.is-40 { --fw-cpp-face: 40px; }
+.fw-cpp-face.is-44 { --fw-cpp-face: 44px; }
 .fw-cpp-face.is-88 { --fw-cpp-face: 88px; }
 
 /* ── a view of the panel: head + scrolling body (the head stays) ─────────────────────────────────────────────────────── */

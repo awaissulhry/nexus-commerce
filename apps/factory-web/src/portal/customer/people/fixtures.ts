@@ -1,3 +1,5 @@
+import { createElement } from 'react'
+import { Plus } from 'lucide-react'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
@@ -63,7 +65,8 @@ function shell(locale: Locale, band: PortalBand, over: Partial<PortalShellViewMo
 
 function band(locale: Locale, inviteHeld: string | null = null): PortalBand {
   const t = words(locale)
-  return { title: t('people.title'), actions: [{ id: 'invite', label: t('users.invite'), variant: 'primary', heldReason: inviteHeld }] }
+  // owr-s1-7: the design's "Invite a person" with its plus (portal.js:162).
+  return { title: t('people.title'), actions: [{ id: 'invite', label: t('people.invite'), variant: 'primary', icon: createElement(Plus, { size: 16, 'aria-hidden': true }), heldReason: inviteHeld }] }
 }
 
 const ROLE_KEYS = ['customer-buyer', 'customer-finance', 'customer-quality', 'customer-designer', 'customer-viewer', 'customer-admin'] as const
@@ -149,7 +152,11 @@ export const designScreen = defineDesignScreen<PeopleCaseBuilder>({
   title: 'Your people (customer portal)',
   view: PeopleCase,
   cases: [
-    { id: 'admin', label: 'The organisation’s admin', model: people((locale) => page(locale)), note: 'People of your company: name, e-mail, role, what the role does, sees prices, last sign-in, status, projects, ⋯; the factory’s people for the brand under it; the wall in one line. The band’s primary: Invite a colleague.' },
+    { id: 'admin', label: 'The organisation’s admin', model: people((locale) => page(locale)), note: 'owr-s1-7 (design portalTeam, look row r34): People of your company + count — avatar · Person · Role chip · What this person does · Change; the factory’s people as cards + count and the lock line; the tinted wall note. The band’s primary: Invite a person.' },
+    { id: 'phone', label: 'A phone (375): the table becomes cards', model: people((locale) => page(locale)), note: 'Under 720 px the table hides and each person is a card (avatar 44 · name · "role · what" · Change); open it at 375 in the frame.' },
+    { id: 'change', label: 'The Change window of a colleague (every act, each held with why)', model: people((locale) => page(locale, { change: id(2) })), note: 'What the old wide table showed (e-mail, sees prices, last sign-in, status, projects) and the old ⋯ acts in their order; an act closes the window and opens its pop-up.' },
+    { id: 'change-invited', label: 'The Change window of an invited person: send again, withdraw', model: people((locale) => page(locale, { change: id(5) })) },
+    { id: 'change-yourself', label: 'Your own Change window: every act held ("not for yourself")', model: people((locale) => page(locale, { change: ME })) },
     { id: 'colleague', label: 'A colleague (not the admin)', model: people((locale) => page(locale, { colleagues: colleaguesOf(locale, PEOPLE, false), inviteHeld: words(locale)('held.adminInvites', { names: 'Anna Esempio' }) }), (locale) => words(locale)('held.adminInvites', { names: 'Anna Esempio' })), note: 'Names, roles and what each does only; "Your admin is Anna Esempio"; Invite held with who can.' },
     { id: 'loading', label: 'Loading', model: people((locale) => page(locale, { colleagues: { ...colleaguesOf(locale, PEOPLE, true), state: 'loading', rows: [] }, inviteHeld: words(locale)('held.loading'), factory: null }), (locale) => words(locale)('held.loading')) },
     { id: 'error', label: 'The list failed', model: people((locale) => page(locale, { colleagues: { ...colleaguesOf(locale, PEOPLE, true), state: 'error', rows: [] } })), note: 'The problem in our words + Try again; a failed read is never drawn as empty.' },

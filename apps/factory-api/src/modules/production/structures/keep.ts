@@ -3,6 +3,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { structureOf } from '@nexus/factory-domain/production/structures/rules'
 import type { CommandTx } from '../../../core/command'
 import { madeLinesOf, openOverridesOf, rulesOfCompany, structuresByIds } from './facts'
+import { routeSnapshotOf, structureRoutes } from './route' // owr-s3-4 (B6): the structure's own route, kept at the first print
 
 /**
  * The first print keeps each line's structure (owb-ss6 step 6.4 (b); _owb-ss-common L10; design § 5zj C planKeep). Called INSIDE the
@@ -11,6 +12,8 @@ import { madeLinesOf, openOverridesOf, rulesOfCompany, structuresByIds } from '.
  * else the first rule that fits, else the normal way), the rule that gave it, where it came from, and a snapshot of what it was:
  * the structure's name and the rule's when (owb-ss-lm4c), its steps (the line's work order's operations, in order), the structure's
  * team names and its office people's names. A rule or a structure that changes later changes nothing on the order. A line that kept already (a replay) is left as it is.
+ * owr-s3-4 (R6 B6): the snapshot also keeps the structure's ROUTE (`route`: its kind, its ready-made route, its steps — department and
+ * minutes), so the line's route stays as it was printed.
  */
 export async function keepStructuresInCommand(tx: CommandTx, order: { readonly id: string; readonly companyId: string; readonly partyId: string }, keptById: string | null, now: Date): Promise<number> {
   const lines = await madeLinesOf(tx, [order.id])
@@ -22,6 +25,7 @@ export async function keepStructuresInCommand(tx: CommandTx, order: { readonly i
   const override = (await openOverridesOf(tx, [order.id])).get(order.id) ?? null
   const taken = fresh.map((line) => ({ line, at: structureOf({ partyId: order.partyId, category: line.category }, rules, override) }))
   const structures = await structuresByIds(tx, taken.map((entry) => entry.at.structureId))
+  const routeById = await structureRoutes(tx, taken.map((entry) => entry.at.structureId))
   const teamIds = [...new Set([...structures.values()].flatMap((structure) => structure.teamIds))]
   const teamNames = new Map((teamIds.length === 0 ? [] : await tx.team.findMany({ where: { id: { in: teamIds } }, select: { id: true, name: true } })).map((team) => [team.id, team.name]))
   const userIds = [...new Set([...structures.values()].flatMap((structure) => structure.peopleUserIds))]
@@ -40,6 +44,9 @@ export async function keepStructuresInCommand(tx: CommandTx, order: { readonly i
       name: structure?.name ?? null,
       when: rule ? { partyId: rule.partyId, category: rule.category } : null,
       steps: operations.filter((operation) => operation.workOrderId === workOrderId).map((operation) => ({ seq: operation.seq, code: operation.code, name: operation.name })),
+      // owr-s3-4 (R6 B6): the structure's route as it is at this print (a ready-made one or its own steps; null: as the product
+      // says) — routeOfLine reads it for this line from now on (./route.ts structureRouteFactsOf), never the structure's later route.
+      route: at.structureId === null ? null : routeSnapshotOf(routeById.get(at.structureId)),
       teams: (structure?.teamIds ?? []).map((teamId) => ({ id: teamId, name: teamNames.get(teamId) ?? '' })),
       people: (structure?.peopleUserIds ?? []).map((userId) => ({ id: userId, name: userNames.get(userId) ?? '' })),
     }

@@ -1,4 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { DomainError } from '@nexus/factory-domain/core/errors' // owr-s2-1 O16
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
@@ -107,3 +108,27 @@ export async function ownOrdersOf(client: Client, context: OfficeContext): Promi
   if (!seesOwnOrdersOnly(context.grants)) return null
   return ordersUserIsOn(client, { tenantId: context.tenantId, userId: context.actorId })
 }
+
+// ── owr-s2-1 O16 (plan.md § 3 D11 "designer told 'This order is with sales'"; R5 O16, Decision D4 a) ───────────────────────────────
+/**
+ * The ONE distinct answer of the order PAGE reads (GET /sales/orders/:orderId, GET /sales/orders/requests/:requestId/band) for a
+ * caller who holds orders.view.own over the order's company and customer, NOT orders.view, and is not on it: 403 `forbidden` with
+ * ONE issue at `NOT_ON_ORDER_ISSUE` — it tells only that the order exists (she is factory staff): no number, no customer, no field
+ * of it. The web maps it to "This order is with sales.". Every other caller and every other read keep their answer (404 for an order
+ * out of reach).
+ */
+export const NOT_ON_ORDER_ISSUE = 'order/notOnIt'
+export const ORDER_WITH_SALES = Object.freeze({ en: 'This order is with sales.', it: 'Questo ordine è seguito dalle vendite.' })
+
+export class NotOnOrderError extends DomainError {
+  override name = 'NotOnOrderError'
+  constructor() {
+    super('forbidden', ORDER_WITH_SALES.en, [{ path: NOT_ON_ORDER_ISSUE, message: ORDER_WITH_SALES.en }])
+  }
+}
+
+/** The caller reads orders of this scope only while on them (orders.view.own over it, no orders.view): who gets NotOnOrderError. */
+export function seesOnlyWhileOn(context: OfficeContext, scope: OrderScope): boolean {
+  return !mayOn(context, ORDERS_VIEW, scope) && mayOn(context, ORDERS_VIEW_OWN, scope)
+}
+// ── end owr-s2-1 O16

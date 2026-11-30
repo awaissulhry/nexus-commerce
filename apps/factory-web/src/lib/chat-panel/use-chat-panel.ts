@@ -196,6 +196,7 @@ export function useChatPanelCore({ api, door, personId, panelId, enabled }: { re
       openInfo: () => dispatch({ type: 'info' }),
       openPerson: (faceKey) => dispatch({ type: 'person', person: faceKey }),
       openFind: () => dispatch({ type: 'find' }),
+      openList: () => dispatch({ type: 'open' }),
       back: () => dispatch({ type: 'back' }),
       close,
       refresh,

@@ -72,7 +72,9 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     const { order } = row
     const latest = await latestRevision(client, order.id)
     // B-OL-005 (order lines plan D3): a change asks the customer only when the office ticked it (else when the total went up).
-    const held = !row.reacceptanceNeeded
+    // owr-s2-9 G2: a change saved without the tick is asked too once the office pressed "Ask <customer> to accept" (./ask-acceptance.ts
+    // set the order's reapprovalNeededAt: the order waits) — the amendment row is append-only, the order's mark says it.
+    const held = !row.reacceptanceNeeded && order.reapprovalNeededAt === null
       ? `Revision ${row.revision} was saved without asking the customer to accept it again.`
       : row.revision !== latest
         ? `Revision ${row.revision} is not the order's latest (${latest}): ask on the latest.`

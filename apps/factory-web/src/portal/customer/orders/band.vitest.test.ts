@@ -51,15 +51,16 @@ describe('w1.2 — ONE "Ask for a change…" in the band (O1-B1, O1-B2, O1-B7)',
   })
 
   // owb-po-lm6d (look S1 row 4: the design's order band has no ⋯): Confirm again (Overview's notice), Cancel (the Ask's first step), Pay
-  // (Overview, Money) and the confirmation (Files) are where the design shows them; only "Report a problem" has no place there.
-  it('the ⋯ holds only "Report a problem" (F-PR-24) — never a second Ask, Cancel, Pay, Confirm again, the confirmation or "Promise date history"', () => {
-    const band = bandOf({ problem: { held: null } })
-    expect(band.more?.map((item) => item.id)).toEqual(['problem'])
+  // (Overview, Money) and the confirmation (Files) are where the design shows them. owr-s2-6 (P2, moved on purpose — was "the ⋯ holds
+  // only Report a problem"): "Report a problem" is the Ask's last first-step choice too, so the band holds no ⋯ at all.
+  it('no ⋯ at all — never "Report a problem", a second Ask, Cancel, Pay, Confirm again, the confirmation or "Promise date history"', () => {
+    const band = bandOf()
+    expect(band.more).toEqual([])
     const words = textOf(plain(band))
     expect(words).not.toContain('Promise date history')
-    expect(band.more?.some((item) => ['change', 'history', 'ask', 'cancel', 'pay', 'reconfirm', 'confirmation'].includes(item.id))).toBe(false)
-    expect(bandOf().more).toEqual([])
+    expect(words).not.toContain('Report a problem')
     expect(bandOf({}, 'DELIVERED').more).toEqual([])
+    expect(readFileSync(new URL('./band.ts', import.meta.url), 'utf8')).not.toContain('onProblem')
     for (const locale of ['en', 'it'] as const) {
       expect(CATALOGUE[locale]['portal-orders']!['band.history'], locale).toBeUndefined()
       expect(CATALOGUE[locale]['portal-orders']!['band.ask'], locale).toBeUndefined()
@@ -285,7 +286,8 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
   // annullare…", "Fai una domanda", "Segnala un problema" beside voi words. Every portal page that says them now says them with voi.
   it('W-19: the customer reads voi — the Ask, cancel, question and problem words on every portal page that uses them', () => {
     const voi: Record<string, Record<string, string>> = {
-      'portal-orders': { 'band.change': 'Chiedete una modifica…', 'lines.askChange': 'Chiedete una modifica su questa riga', 'production.ask': 'Fate una domanda', 'reported.report': 'Segnalate un problema' },
+      // owr-s2-6 (P2): "Report a problem" moved from the band's ⋯ into the Ask's first step (its key moved with it).
+      'portal-orders': { 'band.change': 'Chiedete una modifica…', 'lines.askChange': 'Chiedete una modifica su questa riga', 'production.ask': 'Fate una domanda', 'ask.kind.PROBLEM.title': 'Segnalate un problema' },
       portal: { 'band.ask': 'Fate una domanda' },
       'portal-customer-home': { 'start.ask': 'Fate una domanda' },
       'portal-documents': { 'pay.ask': 'Fate una domanda' },

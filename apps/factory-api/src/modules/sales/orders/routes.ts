@@ -77,6 +77,13 @@ import { restrictOrder, restrictOrderContract } from './restrict'
 import { answerNoticeContract, answerPaymentNotice, orderPaymentNotices, paymentNoticesContract } from './notices'
 import { orderFilesZip, orderFilesZipContract } from './files-zip'
 import { giveToDesigner, giveToDesignerContract } from './designer'
+// owr-s2-9 (the walk gaps): G2 Ask <customer> to accept; G1 the order's floor asks and Ask the customer.
+import { askAcceptanceContract, askCustomerContract, customerAnswerContract, floorAsksContract } from './walk-gaps-contract'
+import { askAcceptance } from './ask-acceptance'
+import { askCustomer, customerAnswer, orderFloorAsks } from './floor-asks'
+// owr-s2-1 O5b: Today's "Last changes" — the newest order-log lines across the orders the reader sees.
+import { latestChangesContract } from './log-contract'
+import { latestChanges } from './latest-log'
 
 /**
  * Sales orders from the accepted quote (B-W1-25; SAL-200, SAL-203, SAL-204, SAL-206, SAL-214; A2 SCR-038, SCR-039): the
@@ -97,6 +104,8 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.get('/sales/orders/requests/:requestId/band', { schema: requestBandContract }, async (request) => requestBand(ordersReader(request), request.params.requestId))
   app.post('/sales/orders/designer', { schema: giveToDesignerContract }, async (request) => giveToDesigner(request, request.body, idempotencyKeyFrom(request)))
   // ---- end owb-of1
+  // owr-s2-1 O5b (registered before /sales/orders/:orderId): the newest order-log lines across the orders the reader sees.
+  app.get('/sales/orders/latest-changes', { schema: latestChangesContract }, async (request) => latestChanges(ordersReader(request), request.query))
 
   app.get('/sales/orders', { schema: listOrdersContract }, async (request) => listOrders(ordersReader(request), request.query))
 
@@ -115,6 +124,13 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.post('/sales/orders/pictures', { schema: orderPicturesReadContract }, async (request) => recordPictures(ordersReader(request), 'order', request.body.orderIds))
 
   app.get('/sales/orders/:orderId', { schema: getOrderContract }, async (request) => getOrder(ordersReader(request), request.params.orderId))
+
+  // owr-s2-9 G2 (walks 44, 50): "Ask <customer> to accept" a change saved without the tick.
+  app.post('/sales/orders/:orderId/ask-acceptance', { schema: askAcceptanceContract }, async (request) => askAcceptance(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
+  // owr-s2-9 G1 (walk 88): the order's floor asks, "Ask the customer", "Give the answer to the floor".
+  app.get('/sales/orders/:orderId/floor-asks', { schema: floorAsksContract }, async (request) => orderFloorAsks(ordersReader(request), request.params.orderId))
+  app.post('/sales/orders/:orderId/floor-asks/:callId/ask-customer', { schema: askCustomerContract }, async (request) => askCustomer(ordersReader(request), request.params.orderId, request.params.callId, idempotencyKeyFrom(request)))
+  app.post('/sales/orders/:orderId/floor-asks/:callId/customer-answer', { schema: customerAnswerContract }, async (request) => customerAnswer(ordersReader(request), request.params.orderId, request.params.callId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/sales/orders', { schema: makeOrderContract }, async (request, reply) => {
     const answer = await makeOrder(request, request.body, idempotencyKeyFrom(request))

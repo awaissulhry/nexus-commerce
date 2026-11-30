@@ -156,7 +156,7 @@
       "archiveTitle": "Archive",
       "isArchived": "Archived: it takes no more stock.",
       "archiveHeld": "It cannot be archived yet. {reason}",
-      "archiveFree": "Empty, with nothing active inside: it may be archived (⋯ Archive)."
+      "archiveFree": "Empty, with nothing active inside: it may be archived (More actions › Archive)."
     },
     "conflict": {
       "title": "Changed by someone else meanwhile",

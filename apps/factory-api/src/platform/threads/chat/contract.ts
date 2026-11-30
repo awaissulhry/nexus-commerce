@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { CHAT_KINDS, CHAT_PAGE_MAX, CHAT_RECORD_TYPES, CHAT_TABS, GROUP_ICONS, GROUP_TONES, LAST_LINE_KINDS } from '@nexus/factory-domain/threads/chat/conversations'
-import { FACE_SIDES, FACE_TONES } from '@nexus/factory-domain/threads/chat/faces'
 import { RECORD_TYPE } from '@nexus/factory-domain/threads/rules'
+import { DELETE_FOR } from '@nexus/factory-domain/threads/chat/rules' // owr-s1-2
 // ---- owr-s1-3 (server B): the routes of search, voice, small previews, profiles and "For the floor" (the block at the end).
 import { FILE_KIND_WORDS } from '@nexus/factory-domain/threads/chat/conversations'
 import { MAX_ATTACHMENTS, MAX_BODY_LENGTH } from '@nexus/factory-domain/threads/rules'
@@ -18,30 +18,13 @@ import { attachmentView, messageView } from '../contract'
  * person, never another customer's id; an office row alone names its company and customer.
  */
 
-const words = output({ en: z.string(), it: z.string() })
-
 /** A chat: an order (SalesOrder, or a PortalOrderRequest with no order yet), the customer's General (Party) or a group (ChatGroup). */
 export const chatKeyView = output({ recordType: z.enum(CHAT_RECORD_TYPES), recordId: id() })
 
-/** THE one face (factory-domain threads/chat/faces): office names · portal "The factory" (`hidden`) · never the floor. */
-export const faceView = output({
-  /** Stable in one answer: `u:<userId>` named · `factory:<n>` a hidden factory person. */
-  key: z.string(),
-  /** Null: a hidden factory person (the portal only). */
-  userId: id().nullable(),
-  /** Null: draw "The factory". */
-  name: z.string().nullable(),
-  side: z.enum(FACE_SIDES),
-  role: words.nullable(),
-  /** The portal: the factory's name for a factory face · the office: the customer's name for a customer face. */
-  company: z.string().nullable(),
-  /** 1–2 letters ('F' when hidden); no photos (D13). */
-  letters: z.string(),
-  tone: z.enum([...FACE_TONES, 'slate']),
-  hidden: z.boolean(),
-  /** The reader. */
-  you: z.boolean(),
-})
+// owr-s1-2: THE one face lives in ./face-view (a leaf: threads/contract.ts reads it too, and this file reads threads/contract.ts — one
+// module each way would be a loop at load time); exported here under its old name for every reader.
+export { faceView } from './face-view'
+import { faceView } from './face-view'
 
 /** Facts only: the web draws the words (EN/IT). */
 export const chatTitleView = output({
@@ -136,6 +119,59 @@ export const chatPeopleContract = defineContract({
   },
 })
 
+// ---- owr-s1-2 (S1-contract § 3): groups, the pick list ---------------------------------------------------------------------------
+const groupAnswer = output({ group: output({ key: chatKeyView, version: z.number().int() }), row: conversationRowView.nullable() })
+const groupFields = {
+  /** 1–60 characters once trimmed (400 refusal/GROUP_NAME). */
+  name: z.string().max(200),
+  tone: z.enum(GROUP_TONES).optional(),
+  icon: z.enum(GROUP_ICONS).optional(),
+  /** From the pick list only (400 refusal/NOT_IN_PICK_LIST); the maker is in the group anyway. */
+  people: z.array(id()).max(50).optional(),
+}
+const groupParams = input({ groupId: id() })
+
+/** GET /chat/pick-list?partyId= (office) · GET /portal/chat/pick-list (portal): the customer's active portal people + the owner's pool. */
+export const officePickListContract = defineContract({ querystring: input({ partyId: id() }), response: { 200: output({ people: z.array(faceView) }) } })
+export const portalPickListContract = defineContract({ response: { 200: output({ people: z.array(faceView) }) } })
+/** POST /chat/groups (office). */
+export const createOfficeGroupContract = defineContract({ body: input({ partyId: id(), ...groupFields }), response: { 201: groupAnswer } })
+/** POST /portal/chat/groups (portal: its own party). */
+export const createPortalGroupContract = defineContract({ body: input(groupFields), response: { 201: groupAnswer } })
+/** PATCH /chat/groups/:groupId · PATCH /portal/chat/groups/:groupId: at least one field; a photo = a PHOTO of this group, available. */
+export const changeGroupContract = defineContract({
+  params: groupParams,
+  body: input({ version: z.number().int().min(1), name: z.string().max(200).optional(), tone: z.enum(GROUP_TONES).optional(), icon: z.enum(GROUP_ICONS).optional(), photoFileId: id().nullable().optional() }),
+  response: { 200: groupAnswer },
+})
+/** DELETE /chat/groups/:groupId?version= · DELETE /portal/chat/groups/:groupId?version= → 204 (a mark: the thread and messages stay). */
+export const deleteGroupContract = defineContract({ params: groupParams, querystring: input({ version: z.coerce.number().int().min(1) }), response: { 204: z.null() } })
+// ---- end owr-s1-2
+
+// ---- owr-s1-2 (S1-contract § 3): the people of a chat, written ---------------------------------------------------------------------
+const peopleAnswer = chatPeopleContract.response[200]
+/** POST /chat/threads/:recordType/:recordId/people · portal twin: { userId } — the answer is the chat's ONE people read. */
+export const addPersonContract = defineContract({ params: chatParams, body: input({ userId: id() }), response: { 200: peopleAnswer } })
+/** DELETE /chat/threads/:recordType/:recordId/people/:userId · portal twin. */
+export const takeOutPersonContract = defineContract({ params: input({ recordType: z.string().regex(RECORD_TYPE), recordId: id(), userId: id() }), response: { 200: peopleAnswer } })
+// ---- end owr-s1-2
+
+// ---- owr-s1-2 (S1-contract § 3): Delete for everyone / for me (R18, D1 a) -------------------------------------------------------------
+/** POST /chat/messages/:messageId/delete (office: the Owner) · POST /portal/chat/messages/:messageId/delete (portal: the buyer). */
+export const deleteMessageContract = defineContract({
+  params: input({ messageId: id() }),
+  body: input({ for: z.enum(DELETE_FOR) }),
+  response: {
+    200: output({
+      messageId: id(),
+      for: z.enum(DELETE_FOR),
+      /** An OUTBOUND e-mail went out before (words: "The e-mail was sent already."); it is deleted here anyway. */
+      mailed: z.boolean(),
+      words: output({ en: z.string(), it: z.string() }).nullable(),
+    }),
+  },
+})
+// ---- end owr-s1-2
 // ---- owr-s1-3 (S1 THE CHAT, server B; LF2 plan/S1-contract.md § 4): search across chats, voice messages, small previews, the chat's and a
 // person's profile, "For the floor". The shapes above are the ONE shapes (faces, titles, pictures, rows); no amount anywhere.
 
@@ -246,6 +282,12 @@ export const chatInfoContract = defineContract({
       /** The office only: the chat's customer; null on the portal. */
       party: output({ id: id(), name: z.string() }).nullable(),
       counts: output({ photos: z.number().int(), files: z.number().int(), voice: z.number().int() }),
+      /**
+       * owr-s1-9 (S1-contract § info, added 2026-11-30): the messages of this chat the READER may read — never a quiet line or a SYSTEM line,
+       * never one the reader deleted for themselves, the portal's shared ones only (a message deleted for everyone still counts: the chat
+       * shows it as "This message was deleted") — for the group delete window's "{n} messages · {people}" (chat.js:227-229).
+       */
+      messageCount: z.number().int().nullable(),
       madeBy: faceView.nullable(),
       /** Office, an order only: some basket of it has its problem flag on; null for every other case. */
       problem: z.boolean().nullable(),

@@ -87,7 +87,7 @@
     "noteHint": "Optional; kept with the order, never in a mail.",
     "confirm": "Start revision {revision}",
     "bannerHint": "Sent orders are read-only. Change starts revision {revision}: the supplier sees it after you send it.",
-    "bannerReceived": "Goods came: the order no longer changes. Cancel a line or close it short from ⋯ on the line.",
+    "bannerReceived": "Goods came: the order no longer changes. Cancel a line or close it short from the Actions menu on its row.",
     "fromTo": "{field}: {before} → {after}",
     "held": {
       "draft": "It is a draft: change it here and send it.",

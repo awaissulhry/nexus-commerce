@@ -17,6 +17,7 @@ import {
   fetchNotifications,
   fetchTasks,
   fetchUnread,
+  fetchOrderCount,
   markRead,
   markTaskDone,
   refreshSession,
@@ -141,6 +142,19 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
   const api = useMemo(() => portalBrowserApi(onCall), [onCall])
   // owb-po5.1: the band's order picture reads through the frame's batch reader (POST /portal/sales-orders/pictures).
   const pictures = useMemo(() => pictureReader(api), [api])
+  // owr-s1-7 step 7.4 (P1): the menu's Orders count — the orders the reader may see (a customer with the orders right); a failed read:
+  // no count, never 0. Prices' red count waits for S4's read (owr-s4-2): none until then.
+  const [orderCount, setOrderCount] = useState<number | null>(null)
+  const readsOrders = kinds.includes('CUSTOMER') && can.has('portal.salesOrders.view')
+  useEffect(() => {
+    if (!readsOrders) {
+      setOrderCount(null)
+      return
+    }
+    const control = new AbortController()
+    fetchOrderCount(api, control.signal).then(setOrderCount, () => setOrderCount(null))
+    return () => control.abort()
+  }, [api, readsOrders])
 
   // ── branding and density reach every pop-up (they render into <body>) ──
   useEffect(() => brandPortals(brand), [brand])
@@ -663,6 +677,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
                 path,
                 prefix,
                 badges: badgesOf(tasks?.badges ?? null, locale),
+                menuCounts: { orders: orderCount, prices: null },
                 bell: unread,
                 notice,
                 band,

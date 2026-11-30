@@ -1,10 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { Archive, CalendarRange, CheckCheck, Copy, Download, ImageOff, Plus, Search, Shirt, Upload } from 'lucide-react'
-import { Banner, EmptyState, Field } from '@nexus/ui/components'
+import { Archive, CalendarRange, CheckCheck, Download, ImageOff, Plus, Shirt } from 'lucide-react'
+import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
@@ -15,19 +15,15 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { ProductRow, StyleRow } from '../../api'
 import { settlePpe } from '../../forms'
-import { DuplicateDialog } from '../../duplicate/view/DuplicateDialog'
-import { CommerceImport } from '../../import/commerce/view/CommerceImport'
 import { decimalText } from '../../model'
-import { agreedText, CHIP_TYPES, CHIP_VIEWS, codeFromName, extraFilterCount, familyWords, marginHintKey, NO_FILTERS, pictureSrcOf, productColumns, protectionWords, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, withTypeChoice, type ListWords, type NewStyleModel, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
+import { agreedText, CHIP_TYPES, CHIP_VIEWS, codeFromName, extraFilterCount, isStyleCode, familyWords, marginHintKey, NO_FILTERS, pictureSrcOf, productColumns, protectionWords, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, withTypeChoice, type ListWords, type NewStyleModel, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
 import { usePhoneList } from '../use-phone'
-// owb-pd-lm1 (look match A1): the page's head in the shell's band row, and the card drawn with the section kit (its head, its one ⓘ).
+// owb-pd-lm1 (look match A1): the page's head in the shell's band row. owb-pd-wf1 (walk W9): the card's head with the section kit's
+// marks (its tile, its count, its one ⓘ) and the sentence on the title's line, as the prototype's.
 import { useBandSlot } from '../../../../../shell/office/band-slot'
-import { Section } from '../../../../../lib/record-sections/Kit'
+import { InfoTip, SectionCount, SectionMark } from '../../../../../lib/record-sections/Kit'
 import { StyleCards } from './StyleCards'
 import { StatusPill } from './StatusPill'
-// B-W2b-236 (SCR-303): List · Gallery.
-import { StylesGallery, ViewSwitch } from '../../gallery/view/StylesGallery'
-import { cardsOf } from '../../gallery/gallery-model'
 // B-W2b-237 (SCR-343): the release column's completeness and Set season.
 import { ReleaseCell, SetSeasonDialog } from '../depth/view/ListDepth'
 // B-TH-251: "Add to project" on the selected styles.
@@ -37,17 +33,20 @@ import '../../styles.css'
 
 export type { StylesListViewModel, StylesListActions } from '../list-model'
 
+/** owb-pd-wf1 (walk W7): no column has the grid's ⋮ menu or its right-click menu (the prototype's table has none). */
+const NO_MENU = { suppressHeaderMenuButton: true, suppressHeaderContextMenu: true } as const satisfies ColDef<ProductRow>
 
 /**
- * SCR-040 — Styles (Products; design products.styles, 00 §2.1 list frame): the saved-filter tiles (each sets the saved
- * view: one filter model you can see), the toolbar (search over code, name and season; product type; PPE; the time it
- * was read; live changes wait behind "N updates · Show" so rows never move under the cursor), the list on the shared
- * list frame (select-all with mixed state, shift range, x; bulk Export N (CSV) and Archive N…; keys only in the footer's
- * information icon) with each code a real link, and the New style dialog (`c`). It fetches nothing.
+ * SCR-040 — Products (prototype prod.js prodList): ONE card — its head (the tile, "Products", the count, the sentence and the ⓘ
+ * with what the list means and its keys), the chip rows (each saved view with its count │ one type choice), then the table
+ * straight under them on the shared list frame in the card (owb-pd-wf1, walk W7: no search, no List · Gallery, no column menus;
+ * select-all with mixed state, shift range, x; ticked rows bring Export N (CSV), Archive N… and the rest; live changes wait behind
+ * "N updates · Show" so rows never move under the cursor), each name a real link, and the New product dialog (`c`). It fetches
+ * nothing.
  */
 export function StylesListView({ model, actions }: { model: StylesListViewModel; actions?: StylesListActions }) {
   return (
-    <WithMessages namespaces={['products', 'lists', /* B-W2b-237 */ 'products-styles-depth', /* owb-pd-lm1: the kit's ⓘ, the import's held words */ 'orders', 'products-commerce-import']}>
+    <WithMessages namespaces={['products', 'lists', /* B-W2b-237 */ 'products-styles-depth', /* owb-pd-lm1: the kit's ⓘ */ 'orders', /* owb-pd-wf1: the pictures' read refused or failed */ 'products-gallery']}>
       <StylesList model={model} actions={actions} />
     </WithMessages>
   )
@@ -55,20 +54,10 @@ export function StylesListView({ model, actions }: { model: StylesListViewModel;
 
 function StylesList({ model, actions }: { model: StylesListViewModel; actions?: StylesListActions }) {
   const t = useT('products')
-  const lists = useT('lists')
   // B-W2b-237: the release column and Set season speak the depth's catalogue.
   const td = useT('products-styles-depth')
+  const tg = useT('products-gallery')
   const locale = useLocale()
-  const [query, setQuery] = useState(model.filters.q)
-  useEffect(() => setQuery(model.filters.q), [model.filters.q])
-  const typed = useRef(false)
-  const latest = useRef({ model, actions })
-  latest.current = { model, actions }
-  useEffect(() => {
-    if (!typed.current) return
-    const timer = setTimeout(() => latest.current.actions?.onFilters?.({ ...latest.current.model.filters, q: query }), 300)
-    return () => clearTimeout(timer)
-  }, [query])
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const [dialog, setDialog] = useState<'archive' | 'help' | 'season' | null>(model.season?.open ? 'season' : null)
   const phoneWidth = usePhoneList()
@@ -81,7 +70,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      if (event.metaKey || event.ctrlKey || event.altKey || model.newStyle || model.duplicate || dialog) return
+      if (event.metaKey || event.ctrlKey || event.altKey || model.newStyle || dialog) return
       if (target && (target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]') || target.isContentEditable)) return
       if (event.key === 'c' && (model.can.manage || model.can.draftsEdit)) {
         event.preventDefault()
@@ -115,9 +104,10 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       return src ? (
         <img className="fw-st-pic" src={src} alt={t('list.pictureOf', { code: data.code })} loading="lazy" decoding="async" />
       ) : (
-        <span className="fw-st-pic is-none" title={looks?.status === 'loading' ? undefined : t('list.noPicture')}>
+        // owb-pd-wf1: a read the API refused or that failed says so (never "No picture yet" for a picture it could not read).
+        <span className="fw-st-pic is-none" title={looks?.status === 'loading' ? undefined : looks?.status === 'error' ? tg(looks.problem) : t('list.noPicture')}>
           <ImageOff size={14} aria-hidden />
-          <span className="nds-vh">{t('list.noPicture')}</span>
+          <span className="nds-vh">{looks?.status === 'error' ? tg(looks.problem) : t('list.noPicture')}</span>
         </span>
       )
     }
@@ -179,21 +169,23 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       )
     }
     // owb-pd-lm13 (look match A1, real shot with the docked sub-sidebar): narrower minimum widths, so every prototype column shows at
-    // 1440 px beside the area's sub-sidebar without a sideways scroll.
+    // 1440 px beside the area's sub-sidebar without a sideways scroll. owb-pd-wf1 (walk W7, W8): no ⋮ menu on any column (the
+    // prototype's table has none), Protection and Orders wide enough for their whole titles, Status for "Ready for release" under its
+    // chip.
     const DEFS: Record<ProductColumn, ColDef<ProductRow>> = {
-      picture: { colId: 'picture', headerName: '', headerTooltip: t('list.col.picture'), minWidth: 64, maxWidth: 64, sortable: false, suppressHeaderMenuButton: true, cellRenderer: PictureCell },
+      picture: { colId: 'picture', headerName: '', headerTooltip: t('list.col.picture'), minWidth: 64, maxWidth: 64, sortable: false, cellRenderer: PictureCell },
       product: { colId: 'product', headerName: t('list.col.product'), field: 'name', minWidth: 170, flex: 2, cellRenderer: ProductCell },
       type: { colId: 'type', headerName: t('list.col.type'), field: 'productType', minWidth: 130, flex: 1.2, cellRenderer: TypeCell },
-      status: { colId: 'status', headerName: t('list.col.status'), field: 'status', minWidth: 120, flex: 1, cellRenderer: StatusCell },
+      status: { colId: 'status', headerName: t('list.col.status'), field: 'status', minWidth: 140, flex: 1, cellRenderer: StatusCell },
       revision: { colId: 'revision', headerName: t('list.col.revision'), field: 'revisionState', minWidth: 120, flex: 1, cellRenderer: RevisionCell },
       sizes: { colId: 'sizes', headerName: t('list.col.sizes'), field: 'baseSize', cellDataType: false, minWidth: 120, flex: 0.9, cellRenderer: SizesCell },
-      protection: { colId: 'protection', headerName: t('list.col.protection'), field: 'ppeClass', cellDataType: false, minWidth: 90, flex: 0.6, cellRenderer: ProtectionCell },
-      orders: { colId: 'orders', headerName: t('list.col.orders'), field: 'openOrders', cellDataType: false, minWidth: 70, flex: 0.5, type: 'rightAligned', cellRenderer: OrdersCell },
+      protection: { colId: 'protection', headerName: t('list.col.protection'), field: 'ppeClass', cellDataType: false, minWidth: 104, flex: 0.6, cellRenderer: ProtectionCell },
+      orders: { colId: 'orders', headerName: t('list.col.orders'), field: 'openOrders', cellDataType: false, minWidth: 84, flex: 0.5, type: 'rightAligned', cellRenderer: OrdersCell },
       price: { colId: 'price', headerName: t('list.col.agreed'), field: 'id', cellDataType: false, minWidth: 120, flex: 1, type: 'rightAligned', sortable: false, cellRenderer: PriceCell },
       margin: { colId: 'margin', headerName: t('list.col.margin'), field: 'id', cellDataType: false, minWidth: 80, flex: 0.6, type: 'rightAligned', sortable: false, cellRenderer: MarginCell },
     }
-    return productColumns(model.grains).map((column) => DEFS[column])
-  }, [t, locale, recordHref, gate, looks, model.grains])
+    return productColumns(model.grains).map((column) => ({ ...DEFS[column], ...NO_MENU }))
+  }, [t, tg, locale, recordHref, gate, looks, model.grains])
 
   const filtered = model.filters.view !== 'open' || extraFilterCount(model.filters) > 0
   const state = model.rows.problem === 'problem.read.forbidden' ? (
@@ -247,21 +239,6 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
         />
       )}
     </>
-  )
-  const countWords = items ? t(model.rows.more ? 'list.countMore' : 'list.count', { count: items.length, total: model.rows.count ?? items.length }) : '—'
-  const searchField = (
-    <Input
-      size="sm"
-      type="search"
-      leadingIcon={<Search size={13} aria-hidden />}
-      aria-label={t('list.search')}
-      placeholder={t('list.search')}
-      value={query}
-      onChange={(event) => {
-        typed.current = true
-        setQuery(event.target.value)
-      }}
-    />
   )
   // owb-pd-lm1 (look match A1, prototype prodList): the card's chip rows — each saved view with its count, then ONE type choice.
   const choice = typeChoiceOf(model.filters)
@@ -317,44 +294,25 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
         />
       )}
 
-      <Section
-        id="products"
-        icon={<Shirt />}
-        tone="pink"
-        count={model.rows.count ?? items?.length ?? null}
+      <ListCard
         title={t('list.cardTitle')}
-        answer={t('list.cardSub')}
+        count={model.rows.count ?? items?.length ?? null}
+        sub={t('list.cardSub')}
         info={
           <>
             <p>{t('list.cardInfo')}</p>
             {model.grains.margin ? <p>{t('list.cardInfoMargin')}</p> : null}
+            {/* owb-pd-wf1 (walk W7): the list's keys in the card's ONE ⓘ (the kit's rule; the prototype's head), no frame footer. */}
+            <p className="fw-pt-label">{t('keys.title')}</p>
+            <KeyList keys={ownKeys} />
           </>
         }
       >
         {chipRows}
-      {model.gallery?.on ? (
-        // B-W2b-236: the Gallery view of the same rows, filters and selection.
-        <StylesGallery
-          cards={state ? [] : items ? cardsOf(items, model.gallery.looks) : null}
-          state={state}
-          count={countWords}
-          search={searchField}
-          tools={<ViewSwitch gallery onChange={(on) => actions?.onGallery?.(on)} />}
-          selected={selected}
-          onSelected={setSelected}
-          bulk={bulkActions}
-          hrefOf={recordHref}
-          looksProblem={model.gallery.looks.status === 'error' ? model.gallery.looks.problem : null}
-          more={model.rows.more && items && items.length > 0 ? { label: t('list.more'), onMore: () => actions?.onMore?.() } : null}
-          keys={listKeys(ownKeys, true)}
-          onHelp={() => setDialog('help')}
-        />
-      ) : phone ? (
+      {phone ? (
         <StyleCards
           rows={state ? [] : items}
           state={state}
-          count={countWords}
-          search={searchField}
           selected={selected}
           onSelected={setSelected}
           bulk={bulkActions}
@@ -371,10 +329,10 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
         rows={state ? [] : items}
         rowId={(row) => row.id}
         columns={columns}
-        count={countWords}
-        search={searchField}
-        // B-W2b-236: List · Gallery (absent where the page offers no gallery).
-        tools={model.gallery ? <ViewSwitch gallery={false} onChange={(on) => actions?.onGallery?.(on)} /> : undefined}
+        // owb-pd-wf1 (walk W7, prototype prodList): the table straight under the chip rows — no frame, no count, search or List │
+        // Gallery above it (the head has the count); ticked rows bring their actions, live changes their "N updates · Show".
+        inCard
+        count={null}
         // owb-pd-lm1 (A1): no Columns ▾ / Export ▾ — the prototype's card has none; ticked rows have "Export the list".
         listKey={null}
         // Every row may be selected: Export applies to any style; Archive N is held with its reason when an archived one
@@ -393,11 +351,9 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
         focusRow={model.focusRow}
       />
       )}
-      </Section>
+      </ListCard>
 
-      {model.newStyle && <NewStyleDialog model={model.newStyle} actions={actions} copyHeld={model.can.manage ? null : t('held.noManage') /* owb-pd4 (S4 settle 6): a copy is the manager's */} importHeld={model.importHeld ?? null} />}
-      {model.duplicate && <DuplicateDialog model={model.duplicate} can={model.can} prefix={model.prefix} actions={actions?.duplicate} />}
-      {model.commerce && <CommerceImport model={model.commerce.model} sheet={model.commerce.sheet} prefix={model.prefix} actions={actions?.commerce} sheetActions={actions?.commerceSheet} />}
+      {model.newStyle && <NewStyleDialog model={model.newStyle} actions={actions} />}
       {dialog === 'archive' && <ArchiveManyDialog rows={picked} busy={model.busy} actions={actions} onDone={() => setSelected([])} onClose={() => setDialog(null)} />}
       {/* B-W2b-237 */}
       {dialog === 'season' && (
@@ -429,16 +385,52 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       )}
       {dialog === 'help' && (
         <Modal open onClose={() => setDialog(null)} title={t('keys.title')} size="sm">
-          <ul className="fw-st-list">
-            {listKeys(ownKeys, true).map((entry) => (
-              <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
-              </li>
-            ))}
-          </ul>
+          <KeyList keys={ownKeys} />
         </Modal>
       )}
     </div>
+  )
+}
+
+/**
+ * owb-pd-wf1 (walk W7, W9; prototype prodList's card head): the list's ONE card — the pink shirt tile, the title, the count and the
+ * sentence on the title's line, the ⓘ (what the list means and its keys) at its right end; under it the chip rows and the table.
+ * On a phone the sentence takes the next line with the ⓘ, as the prototype's.
+ */
+function ListCard({ title, count, sub, info, children }: { title: string; count: number | null; sub: string; info: ReactNode; children: ReactNode }) {
+  return (
+    <section id="products" className="fw-stlc" aria-labelledby="fw-stlc-title">
+      <Card padded>
+        <div className="fw-stlc-body">
+          <div className="fw-stlc-head">
+            <SectionMark icon={<Shirt />} tone="pink" />
+            <h2 className="fw-stlc-title" id="fw-stlc-title">
+              {title}
+            </h2>
+            <SectionCount count={count} />
+            <span className="fw-stlc-sub">
+              <span className="fw-stlc-sub-text">{sub}</span>
+              <InfoTip section={title}>{info}</InfoTip>
+            </span>
+          </div>
+          {children}
+        </div>
+      </Card>
+    </section>
+  )
+}
+
+/** The list's keys in words (the card's ⓘ and the `?` window): its own, then the list frame's. */
+function KeyList({ keys }: { keys: readonly ListKey[] }) {
+  const lists = useT('lists')
+  return (
+    <ul className="fw-st-list">
+      {listKeys(keys, true).map((entry) => (
+        <li key={entry.does}>
+          <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -492,8 +484,6 @@ function ArchiveManyDialog({ rows, busy, actions, onDone, onClose }: { rows: rea
   )
 }
 
-const STYLE_CODE = /^[A-Z0-9](?:[A-Z0-9._-]{0,22}[A-Z0-9])?$/
-
 /**
  * owb-pd-lm1 (look match A1): the page's head as the prototype's — "Products" and New product… — drawn in the shell's band row (the
  * crumbs give way, as a record band does), or on the page where the shell has no band row (a design case, a test).
@@ -519,21 +509,19 @@ function ListHead({ title, actions }: { title: string; actions: ReactNode }) {
 
 /**
  * owb-pd-lm1 (look match A2, prototype productModal "pnew"): A new product — its name, its type and who it is for, then "Make the draft".
- * The code is the server's must: left empty it is made from the name (shown as the field's hint). The sizes, the protection and the
- * season are set later on the product's own tabs (one path each); the size scale is the first of the company's until the Sizes tab
- * changes it. A copy of a product and a Nexus Commerce export start from the window's foot.
+ * owb-pd-wf1 (walk O11): nothing else, as the prototype's window — no Code field (the code is made from the name, the server's must;
+ * Product facts › Change gives it another while it has no SKU) and no "start from" foot (a copy starts from a product's own ⋯ ›
+ * Duplicate; a Nexus Commerce export from Admin › Import). The sizes, the protection and the season are set later on the product's own
+ * tabs (one path each); the size scale is the first of the company's until the Sizes tab changes it.
  */
-function NewStyleDialog({ model, actions, copyHeld, importHeld }: { model: NewStyleModel; actions?: StylesListActions; copyHeld: string | null; importHeld: string | null }) {
+function NewStyleDialog({ model, actions }: { model: NewStyleModel; actions?: StylesListActions }) {
   const t = useT('products')
-  const ti = useT('products-commerce-import')
   const draft = model.draft
   const set = (patch: Partial<typeof draft>) => actions?.onNewDraft?.({ ...draft, ...patch })
-  const fromName = codeFromName(draft.name)
-  const code = (draft.code.trim() || fromName).toUpperCase()
   const held =
     draft.name.trim() === ''
       ? t('newStyle.held.name')
-      : !STYLE_CODE.test(code)
+      : !isStyleCode(codeFromName(draft.name))
         ? t('newStyle.held.code')
         : !draft.range.sizeScaleId
           ? t(model.scales && model.scales.length === 0 ? 'newStyle.noScales' : 'newStyle.held.scale')
@@ -590,19 +578,7 @@ function NewStyleDialog({ model, actions, copyHeld, importHeld }: { model: NewSt
             </span>
           </Field>
         )}
-        <Field label={t('identity.code')} hint={t('newStyle.codeHint')} error={refused('code')}>
-          <Input value={draft.code} maxLength={24} placeholder={fromName} onChange={(event) => set({ code: event.target.value.toUpperCase() })} />
-        </Field>
         {model.problem && <Banner tone="danger" title={t(model.problem)} />}
-        <p className="fw-st-hint fw-stl-from">
-          {t('newStyle.orStart')}
-          <Button size="sm" variant="quiet" heldReason={copyHeld} onClick={() => actions?.onStartFrom?.('copy')}>
-            <Copy size={13} aria-hidden /> {t('newStyle.from.copy')}
-          </Button>
-          <Button size="sm" variant="quiet" heldReason={importHeld ? ti(importHeld) : null} onClick={() => actions?.onStartFrom?.('commerce')}>
-            <Upload size={13} aria-hidden /> {t('newStyle.from.commerce')}
-          </Button>
-        </p>
       </div>
     </Modal>
   )

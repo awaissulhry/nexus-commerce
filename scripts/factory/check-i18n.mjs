@@ -20,6 +20,10 @@
  * (a site adds `ur` only with an Urdu worker notice in force: factory-domain privacy/floor-languages.ts). The drafts:
  *   messages/ur/floor-basket.json · floor-help2.json · floor-board.json · floor.json (the keys the new floor screens show).
  *
+ * owr-s3-7c — 9. no text holds "⋯" (U+22EF, every language): Inter, the design-system font, has no glyph for it, so the browser
+ *   draws it in another system font (PingFang). A sentence names a menu in words ("the Actions menu on its row"); a button that shows
+ *   the glyph is code, not a message.
+ *
  * Run: node scripts/factory/check-i18n.mjs — exit 1 on any violation. `CHECK_I18N_ROOT` points it at another tree (its tests).
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -56,6 +60,7 @@ function flatten(tree, file, prefix = '') {
     const key = prefix ? `${prefix}.${name}` : name
     if (typeof value === 'string') {
       if (value.trim() === '') violations.push(`${file}: "${key}" is empty`)
+      if (value.includes('\u22EF')) violations.push(`${file}: "${key}" holds "⋯" (U+22EF), a glyph Inter lacks: name the menu in words`)
       out[key] = value
     } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
       Object.assign(out, flatten(value, file, key))

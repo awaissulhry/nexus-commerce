@@ -28,8 +28,8 @@ export const officeArea: OfficeAreaNav = {
         items: [
           // owr-b-4 (prototype pageCount 'ship', 'warehouse'; shell/office/use-nav-counts.ts): Ready to ship = the orders its page lists;
           // Our warehouses = the shipments at our warehouse (arrived, not sent on).
-          { id: 'shipping-ready-to-ship', label: 'shell:nav.shipping.readyToShip', href: '/warehouse/ready-to-ship', icon: Package, permission: 'shipping.view', badge: 'shipping.readyToShip.ready' },
-          { id: 'shipping-our-warehouses', label: 'shell:nav.shipping.ourWarehouses', href: '/warehouse/our-warehouses', icon: Warehouse, permission: 'shipping.view', badge: 'shipping.ourWarehouses.atWarehouse' },
+          { id: 'shipping-ready-to-ship', label: 'shell:nav.shipping.readyToShip', href: '/warehouse/ready-to-ship', icon: Package, permission: 'shipping.view', badge: 'shipping.readyToShip.ready', badgeTone: 'emerald' },
+          { id: 'shipping-our-warehouses', label: 'shell:nav.shipping.ourWarehouses', href: '/warehouse/our-warehouses', icon: Warehouse, permission: 'shipping.view', badge: 'shipping.ourWarehouses.atWarehouse', badgeTone: 'slate' },
         ],
       },
     ],

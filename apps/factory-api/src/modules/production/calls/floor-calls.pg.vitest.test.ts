@@ -14,11 +14,14 @@ import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
-import { testAuthenticator, type RequestContext, type SessionContext } from '../../../core/context'
+import { testAuthenticator, type OfficeContext, type RequestContext, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
-import { answerAsk, openDesignerAsks, takeAsk } from './asks'
+import { answerAsk, openDesignerAsks, openDesignerProblems, takeAsk } from './asks'
+// owr-s5-7 step 2: the Design desk's "Design not clear" problem.
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { callWall } from './access'
 import { runCallEscalation } from './escalation'
 
 /**
@@ -54,6 +57,8 @@ const A = {
   lead: idOf(ns.a, 'worker:A1:lead'),
   wo1: idOf(ns.a, 'production:work-order:WO-0001'),
   bundle1: idOf(ns.a, 'production:bundle:WO-0001:1'),
+  // owr-s5-2 step 5a: a second basket of WO-0001 (seed/production.ts).
+  bundle2: idOf(ns.a, 'production:bundle:WO-0001:2'),
   sewing: seedDepartmentId(ns.a, 4),
   molding: seedDepartmentId(ns.a, 8),
   phone: newId(),
@@ -190,8 +195,9 @@ describe('a phone raises a problem at its department pick (settles 2–4)', () =
     expect(sent.call).toMatchObject({ station: { id: A.sew1 }, bundle: { id: A.bundle1 }, status: 'SENT' })
     expect((await callRow(problemCallId)).stationId).toBe(A.sew1)
     expect(await admin('SELECT id FROM "OffStandardEntry" WHERE "helpCallId" = $1', [problemCallId])).toEqual([])
-    const again = await ok('phone', 'POST', '/production/calls/station', { typeId: await typeOf('DAMAGED'), clientEventId: clientId(), workOrderId: A.wo1 }, 200)
-    expect(again).toMatchObject({ existing: true, call: { id: problemCallId } })
+    // owr-s5-2 step 5a (D5): moved to the new truth — the open call answers a second tap of the SAME basket (per station + type + basket).
+    const again = await ok('phone', 'POST', '/production/calls/station', { typeId: await typeOf('DAMAGED'), clientEventId: clientId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 200)
+    expect(again).toMatchObject({ existing: true, call: { id: problemCallId, bundle: { id: A.bundle1 } } })
   })
 
   it('a type of another site is not found', async () => {
@@ -277,3 +283,122 @@ describe('the floor’s asks to the designer (S2’s Design desk) and "An answer
 })
 
 void andon
+
+// ---- owr-s5-2 step 5a (lane owr-, S5 the floor; D5, the Owner's yes; BASE owr-b-8; P/fplus.js: every basket its own red card) -------------
+describe('owr-s5-2 — one open help call per station + type + BASKET', () => {
+  const OPEN = ['SENT', 'SEEN', 'ON_THE_WAY']
+  const openAt = async (typeId: string) =>
+    admin<{ id: string; bundleId: string | null }>('SELECT id, "bundleId" FROM "HelpCall" WHERE "stationId" = $1 AND "typeId" = $2 AND status::text = ANY($3::text[]) ORDER BY "sentAt", id', [A.sew1, typeId, OPEN])
+  const raise = (typeId: string, bundleId: string | null, status: number) =>
+    ok('phone', 'POST', '/production/calls/station', { typeId, clientEventId: clientId(), workOrderId: A.wo1, ...(bundleId ? { bundleId } : {}) }, status)
+
+  it('two baskets of one department are two open calls (two red cards); the same basket again answers its own call ("Already told")', async () => {
+    await pick(A.sewing, A.sew1)
+    const type = await typeOf('UNCLEAR')
+    const first = await raise(type, A.bundle1, 201)
+    const second = await raise(type, A.bundle2, 201)
+    expect(second).toMatchObject({ existing: false, call: { station: { id: A.sew1 }, bundle: { id: A.bundle2 } } })
+    expect(second.call.id).not.toBe(first.call.id)
+    expect((await openAt(type)).map((row) => row.bundleId).sort()).toEqual([A.bundle1, A.bundle2].sort())
+    // The same basket again: its open call, nothing new (the phone says "Already told for <its code>").
+    const again = await raise(type, A.bundle1, 200)
+    expect(again).toMatchObject({ existing: true, call: { id: first.call.id, bundle: { id: A.bundle1 } } })
+    expect(await openAt(type)).toHaveLength(2)
+  })
+
+  it('a call about no basket keeps one per station + type, beside the baskets\' calls', async () => {
+    const type = await typeOf('UNCLEAR')
+    const none = await raise(type, null, 201)
+    expect(none.call.bundle ?? null).toBeNull()
+    const noneAgain = await raise(type, null, 200)
+    expect(noneAgain).toMatchObject({ existing: true, call: { id: none.call.id } })
+    expect(await openAt(type)).toHaveLength(3)
+  })
+
+  it('each basket\'s call escalates on its own: one escalation and one event per call', async () => {
+    const type = await typeOf('UNCLEAR')
+    const calls = (await openAt(type)).filter((row) => row.bundleId !== null)
+    expect(calls).toHaveLength(2)
+    const latest = Math.max(...(await admin<{ sentAt: Date }>('SELECT "sentAt" FROM "HelpCall" WHERE id = ANY($1::uuid[])', [calls.map((row) => row.id)])).map((row) => new Date(row.sentAt).getTime()))
+    await runCallEscalation({ database: h.database, log: quiet, clock: at(new Date(latest + 11 * 60_000)) })
+    for (const row of calls) {
+      expect((await callRow(row.id)).escalatedAt, row.bundleId!).not.toBeNull()
+      const events = await admin<{ payload: Json }>('SELECT payload FROM "OutboxEvent" WHERE type = $1 AND subject = $2', ['help_call.escalated', row.id])
+      expect(events).toHaveLength(1)
+      expect(events[0]!.payload).toMatchObject({ callId: row.id, bundleId: row.bundleId })
+    }
+  })
+})
+// ---- end owr-s5-2 step 5a
+
+// ---- owr-s5-7 step 2 (lane owr-, S5; LF2 shared-asks 2026-11-30 06:18; prototype office.js:79 + :91, the red card "Design not clear") ----
+describe('owr-s5-7 — the Design desk reads the floor\'s "Design not clear" problem; "It is clear now" closes it', () => {
+  const OPEN = ['SENT', 'SEEN', 'ON_THE_WAY']
+  let unclearCallId: string
+  const managerCaller = () => callerFor(h.database, { ...(SESSIONS.manager as SessionContext), requestId: `s5-7-${run}-${++keys}` } as RequestContext)
+  const problemsOf = (input: Parameters<typeof openDesignerProblems>[1]) => managerCaller().withClient((db) => openDesignerProblems(db, input))
+  const openUnclear = async () =>
+    (await admin<{ id: string }>(`SELECT c.id FROM "HelpCall" c JOIN "HelpCallType" t ON t.id = c."typeId" WHERE c."tenantId" = $1 AND t.code = 'UNCLEAR' AND c.status::text = ANY($2::text[]) ORDER BY c.id`, [A.tenant, OPEN])).map((row) => row.id)
+  const orderOfBundle = async (bundleId: string) =>
+    (await admin<{ id: string }>('SELECT l."orderId"::text AS id FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE b.id = $1', [bundleId]))[0]!.id
+  /** A person of the office limited to some customers (the brand wall), with the answer right. */
+  const limitedTo = (parties: string[]): OfficeContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), requestId: `s5-7-${run}-limited`, grants: [{ permissions: ['production.calls.answer'], companies: 'all', sites: 'all', parties }] }) as unknown as OfficeContext
+
+  beforeAll(() => {
+    // The real Factory designer template (it holds production.calls.answer for the floor's asks); one limited to another customer.
+    SESSIONS.designer = office([grant(templateOf('designer')!.permissions as Permission[])])
+    SESSIONS.designerOther = office([{ permissions: ['production.calls.answer'], companies: 'all', sites: 'all', parties: [newId()] }])
+  })
+
+  it('lists the open UNCLEAR problems of the company as kind PROBLEM, oldest first; never another problem, never an ask; nobody named', async () => {
+    await pick(A.sewing, A.sew1)
+    const sent = await call('phone', 'POST', '/production/calls/station', { typeId: await typeOf('UNCLEAR'), clientEventId: clientId(), workOrderId: A.wo1, bundleId: A.bundle1 })
+    expect([200, 201], sent.body).toContain(sent.statusCode)
+    unclearCallId = sent.json().call.id
+    const listed = await problemsOf({ companyId: A.companyA })
+    expect(listed.map((problem) => problem.callId).sort()).toEqual((await openUnclear()).sort())
+    expect(listed.every((problem) => problem.kind === 'PROBLEM' && problem.typeCode === 'UNCLEAR' && problem.to === 'DESIGNER')).toBe(true)
+    expect(listed.find((problem) => problem.callId === unclearCallId)).toMatchObject({ bundleId: A.bundle1, workOrderId: A.wo1, basketCode: expect.any(String), salesOrderId: await orderOfBundle(A.bundle1), state: 'ASKED' })
+    const sinces = listed.map((problem) => problem.since)
+    expect(sinces).toEqual([...sinces].sort())
+    // The DAMAGED problem is the team leader's, an ask is the ask card's (openDesignerAsks), never here — and the asks never list a problem.
+    expect(listed.map((problem) => problem.callId)).not.toContain(problemCallId)
+    expect(listed.map((problem) => problem.callId)).not.toContain(askCallId)
+    expect((await managerCaller().withClient((db) => openDesignerAsks(db, { companyId: A.companyA }))).map((ask) => ask.callId)).not.toContain(unclearCallId)
+    expect(keysOf(listed).filter((key) => PERSON_KEYS.test(key))).toEqual([])
+  })
+
+  it('the walls: only the orders given (none given: none), only the company, the brand wall (another customer\'s calls are left out)', async () => {
+    const order = await orderOfBundle(A.bundle1)
+    expect(await problemsOf({ companyId: A.companyA, orderIds: [] })).toEqual([])
+    expect(await problemsOf({ companyId: A.companyA, orderIds: [newId()] })).toEqual([])
+    expect((await problemsOf({ companyId: A.companyA, orderIds: [order] })).map((problem) => problem.callId)).toContain(unclearCallId)
+    expect(await problemsOf({ companyId: A.companyB })).toEqual([])
+    expect(await problemsOf({ companyId: A.companyA, wall: callWall(limitedTo([newId()]), 'production.calls.answer') })).toEqual([])
+    const party = (await admin<{ partyId: string }>('SELECT "partyId"::text AS "partyId" FROM "WorkOrder" WHERE id = $1', [A.wo1]))[0]!.partyId
+    expect((await problemsOf({ companyId: A.companyA, wall: callWall(limitedTo([party]), 'production.calls.answer') })).map((problem) => problem.callId)).toContain(unclearCallId)
+  })
+
+  it('REFUSED: "It is clear now" on another code (409 refusal/NOT_UNCLEAR, the call stays as it was); another customer\'s or an unknown call → 404; the floor has no such door', async () => {
+    expect(refusalOf(await no('designer', 'POST', `/production/calls/${problemCallId}/clear-now`, {}, 409))).toBe('refusal/NOT_UNCLEAR')
+    expect((await callRow(problemCallId)).status).not.toBe('SOLVED')
+    expect(refusalOf(await no('designer', 'POST', `/production/calls/${askCallId}/clear-now`, {}, 409))).toBe('refusal/NOT_UNCLEAR')
+    expect((await no('designerOther', 'POST', `/production/calls/${unclearCallId}/clear-now`, {}, 404)).message).toBe('Call not found.')
+    expect((await no('companyB', 'POST', `/production/calls/${unclearCallId}/clear-now`, {}, 404)).message).toBe('Call not found.')
+    await no('designer', 'POST', `/production/calls/${newId()}/clear-now`, {}, 404)
+    expect([401, 403]).toContain((await call('phone', 'POST', `/production/calls/${unclearCallId}/clear-now`, {})).statusCode)
+    expect(OPEN).toContain((await callRow(unclearCallId)).status)
+  })
+
+  it('"It is clear now" (the designer): SOLVED with CLEAR_NOW and no words; it leaves the desk; the worker\'s basket reads it Solved; again → refused', async () => {
+    await ok('designer', 'POST', `/production/calls/${unclearCallId}/clear-now`, {})
+    const [row] = await admin('SELECT status::text AS status, "resolutionCode", "resolutionNote" FROM "HelpCall" WHERE id = $1', [unclearCallId])
+    expect(row).toEqual({ status: 'SOLVED', resolutionCode: 'CLEAR_NOW', resolutionNote: null })
+    expect((await problemsOf({ companyId: A.companyA })).map((problem) => problem.callId)).not.toContain(unclearCallId)
+    const read = await ok('phone', 'GET', `/production/baskets/${A.bundle1}/calls`)
+    expect(read.calls.find((entry: Json) => entry.id === unclearCallId)).toMatchObject({ typeCode: 'UNCLEAR', group: 'PROBLEM', state: 'SOLVED', open: false, answer: null })
+    expect(keysOf(read).filter((key) => PERSON_KEYS.test(key))).toEqual([])
+    await no('designer', 'POST', `/production/calls/${unclearCallId}/clear-now`, {}, 409)
+  })
+})
+// ---- end owr-s5-7 step 2

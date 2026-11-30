@@ -171,9 +171,9 @@
       "kept": "What the law keeps stays (documents, the mails received). The quick erase does not hold for open disputes and leaves names in mails and history: for that, open a data request."
     },
     "allGood": "Every contact has a lawful basis; no objection, nothing erased.",
-    "foot": "Contact details (names, e-mails, phones) are seen by every role that opens customers: Owner, Sales, Finance, Buyer, Production manager, Warehouse, Factory designer and Read-only. The acts are on each person's ⋯ in People.",
+    "foot": "Contact details (names, e-mails, phones) are seen by every role that opens customers: Owner, Sales, Finance, Buyer, Production manager, Warehouse, Factory designer and Read-only. The acts are in the Actions menu on each person's row in People.",
     "request": "Open a data request in Admin › Privacy & notices ›",
-    "info": "Personal data (GDPR): why we may keep each person's details (art. 6), an objection (art. 21), a copy of what we hold (art. 15), an erasure (art. 17). Each act is on the person's ⋯ in People; here only what needs a look.",
+    "info": "Personal data (GDPR): why we may keep each person's details (art. 6), an objection (art. 21), a copy of what we hold (art. 15), an erasure (art. 17). Each act is in the Actions menu on the person's row in People; here only what needs a look.",
     "objectionDay": "When the person objected",
     "objectionDayHint": "Today or before: it is recorded as that day."
   },
@@ -428,5 +428,24 @@
       "shipments_one": "{count} prepared shipment goes here: it keeps this address.",
       "shipments_other": "{count} prepared shipments go here: they keep this address."
     }
+  },
+  "faces": {
+    "title": "People",
+    "line": "{customer} people of the customer, {factory} of the factory work for this customer.",
+    "info": "The customer’s people and the factory’s people given to this customer. A face opens its card; every detail is in More below.",
+    "none": "Nobody yet.",
+    "factory": "Factory office",
+    "contact": "Contact",
+    "open": "{name}: open the card",
+    "noMail": "No e-mail.",
+    "noLogin": "No portal login.",
+    "portal": {
+      "ACTIVE": "Has a login.",
+      "INVITED": "Invited to the portal.",
+      "SUSPENDED": "Portal login paused.",
+      "DEACTIVATED": "Left the portal."
+    },
+    "details": "All the details",
+    "more": "More: every person with e-mail, portal and personal data"
   }
 }

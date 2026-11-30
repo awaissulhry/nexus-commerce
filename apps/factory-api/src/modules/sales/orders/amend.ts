@@ -14,7 +14,8 @@ import { serverClock } from '../../../core/time'
 import { lockOrderLines } from '../../production/work-orders/store'
 import type { SheetCache } from '../quotes/pricing'
 import { storedVat, treatmentOfStored } from '../quotes/store'
-import { officeContextOf } from './access'
+import { mayOn, officeContextOf } from './access' // owr-s2-9: + mayOn (G2's button state)
+import { askAcceptanceStateOf } from './acceptance-state' // owr-s2-9 G2 (the leaf: never the command)
 import { officeOrder, recordAfter } from './moves'
 import { newLineDraft, orderPriceChain, priceLines, scaledCost, snapshotLine, type LineDraft, type PricedLines } from './pricing' // B-OL-033: + orderPriceChain
 import { lockStepRequests, remakeScheduleInCommand } from './schedule'
@@ -85,6 +86,12 @@ export interface AmendBody {
   readonly extraOutcome?: ExtraOutcome | null | undefined
   /** B-OP-015: a new delivery address (an ACTIVE one of the order's customer); none: the order's own stays. */
   readonly shipToAddressId?: string | null | undefined
+  /**
+   * owr-s4-2 (S4, lead 68's yes: price parts of orders/**): where a kept line's new price came from — the office's price typed on the
+   * Prices sheet (HAND, with the agreed price it knew) or "Back to the agreed price" (AGREED). Only the pricing module passes it (never
+   * an HTTP body: the amendment routes' contracts refuse unknown keys); a line it names is written with these two columns.
+   */
+  readonly linePrices?: Readonly<Record<string, { readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null }>> | undefined
 }
 
 /** The plan's words when nothing changes. */
@@ -607,9 +614,11 @@ export async function amendInCommand(
     if (line.id !== null) {
       finalIds[index] = line.id
       if (!line.changed && plan.before.lines.find((entry) => entry.id === line.id)!.netAmount === line.netAmount) continue
+      // owr-s4-2: a price typed on the Prices sheet (HAND) or taken back to the agreed price (AGREED) says so on the line.
+      const priceFrom = body.linePrices?.[line.id]
       await tx.salesOrderLine.update({
         where: { id: line.id },
-        data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, updatedAt: now, version: { increment: 1 } },
+        data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, ...(priceFrom ? { priceSource: priceFrom.priceSource, agreedUnitPrice: priceFrom.agreedUnitPrice } : {}), updatedAt: now, version: { increment: 1 } },
         select: { id: true },
       })
       await tx.salesOrderLineSize.deleteMany({ where: { lineId: line.id } })
@@ -815,9 +824,12 @@ export type AmendmentView = ReturnType<typeof amendmentViewOf>
 /** orders.view: the order's amendments, newest first (the design's Changes tab; the snapshots and money by grain). */
 export async function listAmendments(caller: CommandCaller, orderId: string) {
   const order = await officeOrder(caller, orderId)
+  const context = officeContextOf(caller)
   return caller.withClient(async (client) => {
     const rows = await client.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: AMENDMENT_COLUMNS, orderBy: { revision: 'desc' } })
     const names = await namesOf(client, rows.map((row) => row.createdById))
-    return { orderId: order.id, number: order.number, reapprovalNeededAt: order.reapprovalNeededAt === null ? null : toUtcIso(order.reapprovalNeededAt), amendments: rows.map((row) => amendmentViewOf(row, names)) }
+    // owr-s2-9 G2: whether "Ask <customer> to accept" applies now (orders.manage over the order), else why not (./ask-acceptance.ts).
+    const askAcceptance = await askAcceptanceStateOf(client, mayOn(context, ORDERS_MANAGE, order), order)
+    return { orderId: order.id, number: order.number, reapprovalNeededAt: order.reapprovalNeededAt === null ? null : toUtcIso(order.reapprovalNeededAt), amendments: rows.map((row) => amendmentViewOf(row, names)), askAcceptance }
   })
 }

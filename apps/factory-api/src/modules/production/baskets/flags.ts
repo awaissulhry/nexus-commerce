@@ -3,7 +3,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { BASKET_SIGNAL_LIMITS, SIGNAL_REFUSALS } from '@nexus/factory-domain/production/baskets/signals'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { floorOf, refuse } from '../calls/access'
 import { namedWorker } from '../calls/station'
@@ -20,6 +20,10 @@ import type { FlagsBody } from './signals-contract'
  *
  * Baskets of the device's own site only (another site's: not found). Who set or cleared it is named only where the site names
  * workers (and the worker acknowledged the notice); the device always. The basket read (fl1) and the lists show the flag.
+ *
+ * owr-s5-2 step 1 (plan.md § 1 "Floor": live Do this first): the act emits `production.basket_flag_changed`, one per work order of
+ * the baskets whose flag changed (ids only; the work order's customer's id for the office's live wall), so the phones of the site
+ * read their basket home again at once. A flag set (or cleared) already changes nothing and emits nothing.
  */
 
 export const FLOOR_LEAD = 'floor.lead' as Permission
@@ -32,6 +36,8 @@ export interface SignalBasket {
   readonly siteId: string
   readonly workOrderId: string
   readonly companyId: string
+  /** owr-s5-2: the work order's customer (null: none), for the live events' wall (B-PR-09). */
+  readonly partyId: string | null
 }
 
 /**
@@ -41,13 +47,40 @@ export interface SignalBasket {
 export async function leaderBaskets(caller: CommandCaller, context: FloorContext, ids: readonly string[]): Promise<SignalBasket[]> {
   const wanted = [...new Set(ids)]
   if (wanted.length > BASKET_SIGNAL_LIMITS.bundles) refuse(SIGNAL_REFUSALS.TOO_MANY)
-  const rows = await caller.withClient((db) => db.bundle.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, siteId: true, workOrderId: true, workOrder: { select: { companyId: true } } } }))
+  const rows = await caller.withClient((db) => db.bundle.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, siteId: true, workOrderId: true, workOrder: { select: { companyId: true, partyId: true } } } }))
   const found = new Map(rows.map((row) => [row.id, row]))
   return wanted.map((id) => {
     const row = found.get(id)
     if (!row || row.siteId !== context.siteId || !can(actorOf(context), FLOOR_LEAD, { companyId: row.workOrder.companyId, siteId: row.siteId })) throw new NotFoundError('Basket not found.')
-    return { id: row.id, code: row.code, siteId: row.siteId, workOrderId: row.workOrderId, companyId: row.workOrder.companyId }
+    return { id: row.id, code: row.code, siteId: row.siteId, workOrderId: row.workOrderId, companyId: row.workOrder.companyId, partyId: row.workOrder.partyId }
   })
+}
+
+/**
+ * owr-s5-2 step 1: `production.basket_flag_changed` for the baskets whose flag changed, one event per work order (its company, its
+ * site, its customer's id). Ids only: never the person, the device or a customer's code.
+ */
+export function emitFlagChanges(tools: Pick<CommandTools, 'emit'>, baskets: readonly SignalBasket[], kind: FlagsBody['kind'], on: boolean): void {
+  for (const group of byWorkOrder(baskets)) {
+    tools.emit({
+      type: 'production.basket_flag_changed',
+      subject: group.workOrderId,
+      companyId: group.companyId,
+      siteId: group.siteId,
+      payload: { workOrderId: group.workOrderId, partyId: group.partyId, bundleIds: group.bundleIds, kind, on },
+    })
+  }
+}
+
+/** The baskets grouped by their work order, in the order they came (each basket once). */
+export function byWorkOrder(baskets: readonly SignalBasket[]): { readonly workOrderId: string; readonly companyId: string; readonly siteId: string; readonly partyId: string | null; readonly bundleIds: string[] }[] {
+  const groups = new Map<string, { workOrderId: string; companyId: string; siteId: string; partyId: string | null; bundleIds: string[] }>()
+  for (const basket of baskets) {
+    const group = groups.get(basket.workOrderId) ?? { workOrderId: basket.workOrderId, companyId: basket.companyId, siteId: basket.siteId, partyId: basket.partyId, bundleIds: [] }
+    if (!group.bundleIds.includes(basket.id)) group.bundleIds.push(basket.id)
+    groups.set(basket.workOrderId, group)
+  }
+  return [...groups.values()]
 }
 
 /** POST /production/baskets/flags, or the offline queue (production.baskets.flag). */
@@ -66,6 +99,7 @@ export async function setFlags(caller: CommandCaller, body: FlagsBody, key?: str
       const open = await tx.basketFlag.findMany({ where: { bundleId: { in: ids }, kind: body.kind, clearedAt: null }, select: { id: true, bundleId: true, version: true } })
       const openOf = new Map(open.map((flag) => [flag.bundleId, flag]))
       const named = await namedWorker(tx, context.siteId, context.actorId)
+      const touched: SignalBasket[] = []
       let changed = 0
       if (body.on) {
         // One act marks many baskets under one client event id (the unique key is device + event + basket).
@@ -89,6 +123,7 @@ export async function setFlags(caller: CommandCaller, body: FlagsBody, key?: str
             select: { id: true },
           })
           tools.audit({ action: 'production.flagBaskets', recordType: 'Bundle', recordId: basket.id, companyId: basket.companyId, siteId: basket.siteId, after: { flagId, kind: body.kind, on: true, workerId: named?.workerId ?? null, deviceId: context.deviceId, setAt: toUtcIso(now) } })
+          touched.push(basket)
           changed++
         }
       } else {
@@ -97,9 +132,12 @@ export async function setFlags(caller: CommandCaller, body: FlagsBody, key?: str
           if (!flag) continue
           await tx.basketFlag.update({ where: { id: flag.id }, data: { clearedAt: now, clearedByWorkerId: named?.workerId ?? null, version: { increment: 1 } }, select: { id: true } })
           tools.audit({ action: 'production.flagBaskets', recordType: 'Bundle', recordId: basket.id, companyId: basket.companyId, siteId: basket.siteId, before: { flagId: flag.id, on: true }, after: { flagId: flag.id, kind: body.kind, on: false, workerId: named?.workerId ?? null, deviceId: context.deviceId, clearedAt: toUtcIso(now) } })
+          touched.push(basket)
           changed++
         }
       }
+      // owr-s5-2 step 1: the phones and the office's lists read again (one event per work order of the baskets that changed).
+      emitFlagChanges(tools, touched, body.kind, body.on)
       // Marked (or cleared) already, every one: the act still records that it ran.
       if (changed === 0) auditUnchanged(tools, 'production.flagBaskets', baskets, { kind: body.kind, on: body.on, deviceId: context.deviceId })
       return { changed, stay: baskets.length - changed, flags: baskets.map((basket) => ({ bundleId: basket.id, code: basket.code, first: body.on })) }

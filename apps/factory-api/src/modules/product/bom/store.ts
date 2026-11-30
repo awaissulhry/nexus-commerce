@@ -96,6 +96,8 @@ const MATERIAL_COLUMNS = {
   purchaseFactor: true,
   consumptionUom: true,
   consumptionFactor: true,
+  // owr-s4-5 C6: the Materials row writes the material (its days, its price) at its version.
+  version: true,
 } as const satisfies Prisma.ItemSelect
 type MaterialRow = Prisma.ItemGetPayload<{ select: typeof MATERIAL_COLUMNS }>
 const ITEM_COLOUR_COLUMNS = { id: true, itemId: true, code: true, name: true, status: true } as const satisfies Prisma.ItemColourSelect
@@ -119,6 +121,8 @@ export interface LineRecord extends BomLineData {
 export interface MaterialFacts extends BomMaterial {
   readonly name: string
   readonly companyId: string | null
+  /** owr-s4-5 C6: the material's version (the row's Wait and Cost write the material at it). */
+  readonly version: number
 }
 
 function materialOf(row: MaterialRow, colours: readonly ItemColourRow[]): MaterialFacts {
@@ -130,6 +134,7 @@ function materialOf(row: MaterialRow, colours: readonly ItemColourRow[]): Materi
     kind: row.kind as BomMaterial['kind'],
     status: row.status,
     companyId: row.companyId,
+    version: row.version,
     units: { baseUom: row.baseUom, purchaseUom: row.purchaseUom, purchaseFactor: text(row.purchaseFactor), consumptionUom: row.consumptionUom, consumptionFactor: text(row.consumptionFactor) },
     colours: colours.filter((colour) => colour.itemId === row.id).map((colour) => ({ id: colour.id, code: colour.code, status: colour.status })),
   }
@@ -423,7 +428,7 @@ export function bomViewOf(loaded: LoadedBom): BomView {
     return {
       id: line.id,
       seq: line.seq,
-      item: { id: item.id, code: item.code, name: item.name, kind: item.kind, status: item.status, baseUom: item.units.baseUom },
+      item: { id: item.id, code: item.code, name: item.name, kind: item.kind, status: item.status, baseUom: item.units.baseUom, version: item.version },
       placement: line.placement,
       qty: line.qty,
       uom: line.uom,

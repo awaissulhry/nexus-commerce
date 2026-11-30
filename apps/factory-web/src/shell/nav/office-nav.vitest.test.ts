@@ -325,12 +325,10 @@ describe('owr-: the rest\'s three office rows are declared, not shown — Prices
   const PRICE_ROWS = ['finance-prices-by-customer', 'finance-agreed-prices']
 
   it('every declared address has exactly one row, in its area and section, with a declared permission', () => {
-    expect([...DECLARED_PAGES].sort()).toEqual(['/finance/agreed-prices', '/finance/prices-by-customer'])
+    // owr-s4-2's land flipped Agreed prices (owr-s4-3 built it); owr-s4-4 built and flipped Prices by customer: no price page is declared.
+    expect([...DECLARED_PAGES].sort()).toEqual([])
     expect(declaredRows.map((row) => row.item.href).sort()).toEqual([...DECLARED_PAGES].sort())
-    expect(Object.fromEntries(declaredRows.map((row) => [row.item.id, [row.area, row.section, row.item.permission]]))).toEqual({
-      'finance-prices-by-customer': ['finance', 'finance-main', 'pricelists.view'],
-      'finance-agreed-prices': ['finance', 'finance-main', 'pricelists.view'],
-    })
+    expect(Object.fromEntries(declaredRows.map((row) => [row.item.id, [row.area, row.section, row.item.permission]]))).toEqual({})
     const declared = new Set<string>(FACTORY_PERMISSIONS.assignable.map((definition) => definition.name))
     expect(declaredRows.filter((row) => !row.item.permission || !declared.has(row.item.permission)).map((row) => row.item.id)).toEqual([])
     // The two price rows also need the price grain (D11 line 7: no new right; the nav says AND).
@@ -361,6 +359,20 @@ describe('owr-: the rest\'s three office rows are declared, not shown — Prices
     expect(finance.sections![0]!.items.map((item) => item.label)).toEqual(['Prices by customer', 'Agreed prices', 'Invoices'])
     const control = flipped.areas.find((area) => area.id === 'production')!.sections!.find((section) => section.id === 'production-floor-control')!
     expect(control.items.map((item) => item.id)).toEqual(['production-labour', 'production-scrap', 'production-calls', 'production-instructions'])
+  })
+
+  it('Agreed prices (owr-s4-3, flipped at owr-s4-2\'s land) and Prices by customer (owr-s4-4, flipped in it) are built: their rows show in the real menu with pricelists.view AND the price grain only', () => {
+    for (const address of ['/finance/agreed-prices', '/finance/prices-by-customer']) {
+      expect(OFFICE_PAGES.has(address), address).toBe(true)
+      expect(DECLARED_PAGES.has(address), address).toBe(false)
+    }
+    const real = (permissions: readonly string[]) => officeNavFor(permissionCheck([...permissions])).areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items.map((item) => item.id)))
+    expect(real([...templateOf('owner')!.permissions, 'money.price'])).toEqual(expect.arrayContaining(PRICE_ROWS))
+    expect(real([...templateOf('finance')!.permissions, 'money.price'])).toEqual(expect.arrayContaining(PRICE_ROWS))
+    expect(real(['pricelists.view', 'money.price']).filter((id) => PRICE_ROWS.includes(id))).toEqual(PRICE_ROWS)
+    for (const role of ['sales', 'read_only'] as const) for (const id of PRICE_ROWS) expect(real(templateOf(role)!.permissions), `${role} ${id}`).not.toContain(id)
+    expect(real(['pricelists.view']).filter((id) => PRICE_ROWS.includes(id))).toEqual([])
+    expect(real(['money.price'])).toEqual([])
   })
 
   it('their words exist in en and it', () => {

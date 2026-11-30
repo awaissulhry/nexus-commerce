@@ -1,13 +1,15 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, CircleCheck, FileText, Image as ImageIcon, Info, Mail, Maximize2, Paperclip, Send, Trash2, X } from 'lucide-react'
+import { Check, ChevronRight, CircleCheck, FileText, Image as ImageIcon, Info, Mail, Maximize2, Paperclip, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../i18n/ds-parts'
 import { useHeldModel } from '../../order-lines/redraw'
 import { OrderLinesColumnsDoor, OrderLinesTable, type OrderLinesActions, type OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
 import { WindowShell } from '../../window-shell/view/WindowShell'
+import type { ReadPictures } from '../../record-picture/cache'
+import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { SUBJECT_MAX, type HeaderDraft, type HeaderField, type ShipToOption, type StillOpenEntry } from '../model'
 import type { DraftFile, DraftFilePart } from '../schema'
 import { DraftDoorProvider, useDraftWords } from '../words'
@@ -45,6 +47,12 @@ export interface DraftWindowModel {
   readonly drafts: readonly { readonly id: string; readonly title: string; readonly line: string }[] | null
   /** The picture of the order: chosen (a file) or the design of the first line; null: no draft yet (nothing to choose on). */
   readonly picture: { readonly chosen: boolean; readonly held: string | null } | null
+  /** owr-s2-12 (walks 105 + 106): the draft as the picture batch reads it — the window's tile, its summary and the Sent card draw the
+   * order's picture (the chosen file, else the design of the first line); absent or null: the image mark. */
+  readonly pictureRecord?: { readonly recordId: string; readonly read: ReadPictures | null } | null
+  /** owr-s2-12 P4 (prototype composeWin `cmp-remake`): the order this draft remakes ("Your order 13") and whether its lines are here yet;
+   * absent or null: not a remake. */
+  readonly remake?: { readonly order: string; readonly linked: boolean } | null
   readonly header: HeaderDraft
   readonly headerErrors: Partial<Record<HeaderField, string>>
   readonly shipTo: readonly ShipToOption[]
@@ -52,7 +60,7 @@ export interface DraftWindowModel {
   readonly lines: OrderLinesModel
   /** The order's files (its own: mockups, size files, other files) and the ones going up. */
   readonly files: FilesBoxModel & { readonly sheets: readonly DraftFile[]; readonly logos: readonly string[] }
-  readonly side: { readonly lines: number; readonly pieces: string; readonly sum: string | null; readonly stillOpen: readonly StillOpenEntry[]; readonly openCount: number }
+  readonly side: { readonly lines: number; readonly pieces: string; /** owr-s2-12: the pieces as a number ("1 piece" / "4 pieces"). */ readonly pieceCount?: number; readonly sum: string | null; readonly stillOpen: readonly StillOpenEntry[]; readonly openCount: number }
   /** Why Send waits (words), or null. */
   readonly sendHeld: string | null
   readonly busy: boolean
@@ -63,8 +71,9 @@ export interface DraftWindowModel {
   readonly writeHeld: string | null
   /** ONE banner, by weight (offline, changed elsewhere, a refusal, a done line). */
   readonly banner: { readonly tone: 'warning' | 'danger' | 'success' | 'info'; readonly title: string; readonly action?: { readonly words: string; readonly run: 'reload' | 'undo' | 'dismiss' } } | null
-  /** After Send: what went (its subject, lines, pieces, wanted), and where "Open the order" leads. */
-  readonly sent: { readonly subject: string; readonly lines: number; readonly pieces: string; readonly wanted: string | null; readonly openHref: string | null } | null
+  /** After Send: what went (its subject, lines, pieces, files, wanted), and where "Open the order" leads. owr-s2-12 (walk 105): no line =
+   * "Sent as a message". */
+  readonly sent: { readonly subject: string; readonly lines: number; readonly pieces: string; readonly pieceCount?: number; readonly files?: number; readonly wanted: string | null; readonly openHref: string | null } | null
   /** A draft no longer a draft, or gone: its words and where it leads. */
   readonly end: { readonly title: string; readonly body: string; readonly openHref: string | null } | null
 }
@@ -85,6 +94,8 @@ export interface DraftWindowActions {
   readonly onFiles?: (part: DraftFilePart, files: File[]) => void
   readonly onRemoveFile?: (file: DraftFile) => void
   readonly onLogo?: (file: DraftFile, on: boolean) => void
+  /** owr-s2-11 (walk 108): "Use <name> as the picture of the order" on a file of the mail (saved at once). */
+  readonly onUsePicture?: (file: DraftFile) => void
   readonly lines?: OrderLinesActions
   readonly onStillOpen?: (entry: StillOpenEntry) => void
   readonly onBanner?: (run: 'reload' | 'undo' | 'dismiss') => void
@@ -93,9 +104,7 @@ export interface DraftWindowActions {
 }
 
 export interface DraftWindowSlots {
-  /** The host's doors beside "Add a line" (the portal's "Add from: catalogue · a past order · a sheet"). */
-  readonly addFrom?: ReactNode
-  /** The host's panels under the lines (a past order, a sheet). */
+  /** The host's panels under the lines (a past order, a sheet). owr-s2-12 P4: the "Add from" doors beside "Add a line" went. */
   readonly panels?: ReactNode
 }
 
@@ -136,14 +145,24 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
     if (!given.open || given.phase !== 'draft') setSmall(false)
   }, [given.open, given.phase])
   const openHref = sent ? model.sent?.openHref : model.end?.openHref
-  const act = editing
-    ? { words: t('window.send'), icon: <Send size={14} aria-hidden />, onAct: leaveFieldThen(() => actions.onSend?.()), held: model.sendHeld, busy: model.busy }
-    : openHref
-      ? { words: t('window.openOrder'), onAct: () => actions.onOpenOrder?.() }
-      : null
-  const more = sent ? (
-    <Button size="sm" variant="quiet" onClick={() => actions.onNewOrder?.()}>
-      {t('window.another')}
+  // owr-s2-12 (walk 35; prototype composeWin `cmp-foot ask` — moved on purpose: the question was a banner at the window's top): the bin's
+  // question REPLACES the foot — its words in bold, Cancel, the red Delete. Esc, the X and Cancel take the question back (nothing goes).
+  const asking = editing && model.deleteAsk
+  const act = asking
+    ? { words: t('window.deleteGo'), icon: <Trash2 size={14} aria-hidden />, danger: true, onAct: () => actions.onDelete?.(), held: model.deleteHeld }
+    : editing
+      ? { words: t('window.send'), icon: <Send size={14} aria-hidden />, onAct: leaveFieldThen(() => actions.onSend?.()), held: model.sendHeld, busy: model.busy }
+      : openHref
+        ? { words: t('window.openOrder'), icon: <ChevronRight size={14} aria-hidden />, onAct: () => actions.onOpenOrder?.() }
+        : null
+  const more = asking ? (
+    <span className="fw-odw-askfoot" role="alert">
+      <strong>{t('window.deleteAsk')}</strong>
+    </span>
+  ) : sent ? (
+    // owr-s2-12 (walk 105; prototype composeSent foot): Close · + Write another order · › Open the order, all at the right.
+    <Button size="sm" className="fw-odw-another" onClick={() => actions.onNewOrder?.()}>
+      <Plus size={14} aria-hidden /> {t('window.another')}
     </Button>
   ) : editing ? (
     // owb-po-lm2 (prototype foot): "Only a subject is needed." at the left; owb-po-lm2e: the bin at the right, just before "Save and close".
@@ -176,7 +195,21 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   )
   return (
     <>
-      <WindowShell open={model.open && !small} onClose={actions.onClose} title={sent ? t('window.sentTitle') : model.title} subtitle={editing ? headLine : undefined} icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t('window.saveClose'), onMinimise: () => setSmall(true) } : {})} act={act} more={more} size="full" closeHeld={model.busy ? t('window.busy') : null}>
+      {/* owr-s2-12 (walk 105; prototype composeSent — moved on purpose: the 1320 × 780 window stayed): once sent, the window shrinks to
+          "Sent · Your order" (620 px: order-draft.css), its foot Close · Write another order · Open the order. */}
+      <WindowShell
+        open={model.open && !small}
+        onClose={asking ? () => actions.onAskCancel?.() : actions.onClose}
+        title={sent ? t('window.sentTitle') : model.title}
+        subtitle={editing ? headLine : sent ? t('window.yourOrder') : undefined}
+        icon={sent ? Check : Mail}
+        tone="emerald"
+        {...(asking ? { leave: t('dialog.cancel') } : editing ? { leave: t('window.saveClose'), onMinimise: () => setSmall(true) } : sent ? { leave: t('window.close') } : {})}
+        act={act}
+        more={more}
+        size={sent ? 'lg' : 'full'}
+        closeHeld={model.busy ? t('window.busy') : null}
+      >
         <DraftWindowBody model={model} actions={actions} slots={slots} draftsShown={draftsShown} />
       </WindowShell>
       {model.open && small ? (
@@ -216,7 +249,7 @@ function SavedLine({ words, done }: { words: string; done: boolean }) {
 export function DraftWindowBody({ model, actions, slots, draftsShown = false }: { model: DraftWindowModel; actions: DraftWindowActions; slots?: DraftWindowSlots; /** owb-po-lm2e: the head's "Drafts n" opened the list. */ draftsShown?: boolean }) {
   const { t } = useDraftWords()
   if (model.phase === 'loading') return <p className="fw-od-quiet">{t('window.loading')}</p>
-  if (model.phase === 'sent' && model.sent) return <SentBody sent={model.sent} />
+  if (model.phase === 'sent' && model.sent) return <SentBody sent={model.sent} picture={model.pictureRecord ?? null} />
   if (model.phase !== 'draft') {
     return (
       <div className="fw-odw-end">
@@ -229,22 +262,8 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
   const error = (field: HeaderField) => (model.headerErrors[field] ? t(model.headerErrors[field]!) : undefined)
   return (
     <div className="fw-odw">
-      {model.deleteAsk ? (
-        <Banner
-          tone="warning"
-          title={t('window.deleteAsk')}
-          action={
-            <span className="fw-od-buttons">
-              <Button size="sm" onClick={() => actions.onAskCancel?.()}>
-                {t('dialog.cancel')}
-              </Button>
-              <Button size="sm" variant="danger" heldReason={model.deleteHeld} onClick={() => actions.onDelete?.()}>
-                <Trash2 size={14} aria-hidden /> {t('window.deleteGo')}
-              </Button>
-            </span>
-          }
-        />
-      ) : model.banner ? (
+      {/* owr-s2-12 (walk 35): the bin's question lives in the foot (DraftWindowFrame), never a banner here. */}
+      {model.banner ? (
         <Banner
           tone={model.banner.tone}
           title={model.banner.title}
@@ -264,8 +283,9 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
           <section className="fw-odw-top" aria-label={t('mail.subject')}>
             {/* owb-po-lm2e (prototype `composeWin`): a dashed box — the picture's tile (92 px) and "Picture" under it. */}
             <Button className="fw-odw-pic" variant="quiet" aria-label={t('window.picture')} heldReason={model.picture ? model.picture.held : t('window.pictureLater')} onClick={() => actions.onPicture?.()}>
+              {/* owr-s2-12 (walk 106): the order's picture in its tile (the design of the first line until a file is chosen). */}
               <span className="fw-odw-pictile" aria-hidden>
-                <ImageIcon size={20} />
+                <OrderPic picture={model.pictureRecord ?? null} words={model.title} />
               </span>
               <span className="fw-odw-picword">
                 <ImageIcon size={12} aria-hidden /> {model.picture?.chosen ? t('window.pictureChosen') : t('window.pictureWord')}
@@ -339,6 +359,16 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
             </div>
           </section>
           </Card>
+          {model.remake ? (
+            // owr-s2-12 P4 (prototype composeWin `cmp-remake`): "↶ Remake of Your order 13" — linked; where its lines come from.
+            <div className="fw-odw-remake" role="note">
+              <Undo2 size={16} aria-hidden />
+              <span className="fw-odw-remake-words">
+                <strong>{t('remake.card', { order: model.remake.order })}</strong>
+                <small>{t(model.remake.linked ? 'remake.linked' : 'remake.from')}</small>
+              </span>
+            </div>
+          ) : null}
           <Card padded>
           <section className="fw-odw-sec" id="od-products" tabIndex={-1} aria-labelledby="odw-lines">
             {/* owb-po-lm2d (prototype `composeWin`): "Lines [n] Only if you want…" and the own columns' door ("Columns · 3…" / "Add a column…") at the head's right. */}
@@ -351,7 +381,7 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
               <span className="fw-odw-grow" />
               <OrderLinesColumnsDoor model={model.lines} actions={actions.lines} />
             </div>
-            <OrderLinesTable model={model.lines} actions={actions.lines} foot={slots?.addFrom} columnsDoor="host" />
+            <OrderLinesTable model={model.lines} actions={actions.lines} columnsDoor="host" />
             {slots?.panels}
           </section>
           </Card>
@@ -370,11 +400,17 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
           <Card padded>
             <section className="fw-odw-sum" aria-label={t('window.oneLook')}>
               <span className="fw-odw-sumpic" aria-hidden>
-                <ImageIcon size={22} />
+                <OrderPic picture={model.pictureRecord ?? null} words={model.title} />
               </span>
               <span className="fw-odw-sumtext">
               <strong className="fw-odw-sumtitle">{model.title}</strong>
-              <p className="fw-od-quiet">{model.side.lines > 0 ? t('window.summary', { lines: model.side.lines, pieces: model.side.pieces }) : t('window.summaryNone')}</p>
+              <p className="fw-od-quiet">
+                {model.side.lines === 0
+                  ? t('window.summaryNone')
+                  : model.side.pieceCount !== undefined
+                    ? `${t('window.lineCount', { count: model.side.lines })} · ${t('window.pieceCount', { count: model.side.pieceCount, n: model.side.pieces })}`
+                    : t('window.summary', { lines: model.side.lines, pieces: model.side.pieces })}
+              </p>
               {model.side.sum ? <p className="fw-od-total">{t('window.sum', { sum: model.side.sum })}</p> : null}
               </span>
             </section>
@@ -497,29 +533,64 @@ function FilesSection({ model, actions }: { model: DraftWindowModel; actions: Dr
           ))}
         </ul>
       ) : null}
-      <FilesBox model={model.files} actions={{ onFiles: (files) => actions.onFiles?.('REFERENCE', files), onRemove: actions.onRemoveFile, onLogo: actions.onLogo }} logo />
+      <FilesBox model={model.files} actions={{ onFiles: (files) => actions.onFiles?.('REFERENCE', files), onRemove: actions.onRemoveFile, onLogo: actions.onLogo, ...(actions.onUsePicture ? { onUsePicture: actions.onUsePicture } : {}) }} logo />
     </section>
   )
 }
 
-/** After Send: the window stays and says so — what went, what happens next, and Open the order. No number (settle 3). */
-function SentBody({ sent }: { sent: NonNullable<DraftWindowModel['sent']> }) {
+/**
+ * owr-s2-12 (walk 105; prototype `composeSent` — moved on purpose: the big window stayed with "0 lines · 0 pieces" under the line): "Your
+ * order is with the factory." · the order's card (its picture, its subject, "Sent as a message" or its lines · pieces · files · wanted
+ * for) · Now: / Next: / Until then (bold). No number (D7: "Your order" until Confirm).
+ */
+function SentBody({ sent, picture }: { sent: NonNullable<DraftWindowModel['sent']>; picture: DraftWindowModel['pictureRecord'] | null }) {
   const { t } = useDraftWords()
+  const facts = [
+    sent.lines === 0 ? t('window.sentText') : `${t('window.lineCount', { count: sent.lines })} · ${t('window.pieceCount', { count: sent.pieceCount ?? 0, n: sent.pieces })}`,
+    sent.files ? t('window.fileCount', { count: sent.files }) : null,
+    sent.wanted ? t('window.sentWanted', { day: sent.wanted }) : null,
+  ].filter((part): part is string => part !== null)
   return (
     <div className="fw-odw-sent" role="status">
-      <CircleCheck size={40} aria-hidden className="fw-odw-ok" />
-      <h3 className="fw-od-h2">{t('window.sentLine', { subject: sent.subject })}</h3>
-      <p className="fw-od-quiet">
-        {t('window.summary', { lines: sent.lines, pieces: sent.pieces })}
-        {sent.wanted ? ` · ${t('window.sentWanted', { day: sent.wanted })}` : ''}
-      </p>
-      <ol className="fw-odw-steps">
+      <span className="fw-odw-ok" aria-hidden>
+        <CircleCheck size={22} />
+      </span>
+      <h3 className="fw-odw-senth">{t('window.sentLine')}</h3>
+      <div className="fw-odw-sentcard">
+        <OrderPic picture={picture} words={t('window.yourOrder')} />
+        <span className="fw-odw-sentcard-words">
+          <strong>{sent.subject}</strong>
+          <small>{facts.join(' · ')}</small>
+        </span>
+      </div>
+      <ol className="fw-odw-steps is-sent">
         <li>
-          <Send size={14} aria-hidden /> {t('window.sent1')}
+          <b>{t('window.sent1Lead')}</b> {t('window.sent1')}
         </li>
-        <li>{t('window.sent2')}</li>
-        <li>{t('window.sent3')}</li>
+        <li>
+          <b>{t('window.sent2Lead')}</b> {t('window.sent2')}
+        </li>
+        <li>
+          <b>{t('window.sent3Lead')}</b> {t('window.sent3')}
+        </li>
       </ol>
     </div>
+  )
+}
+
+/** owr-s2-12 (walks 105 + 106): the order's picture as every list draws it (the chosen file, else the design of the first line); none read
+ * yet: the image mark. */
+function OrderPic({ picture, words }: { picture: DraftWindowModel['pictureRecord'] | null; words: string }) {
+  if (!picture) {
+    return (
+      <span className="fw-odw-orderpic is-none" aria-hidden>
+        <ImageIcon size={20} />
+      </span>
+    )
+  }
+  return (
+    <span className="fw-odw-orderpic">
+      <RecordPicture source="customerRequest" recordId={picture.recordId} number={words} size="board" read={picture.read} />
+    </span>
   )
 }
