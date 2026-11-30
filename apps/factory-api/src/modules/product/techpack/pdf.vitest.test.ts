@@ -4,7 +4,12 @@ import type { TechPackPaper } from '@nexus/factory-domain/product/techpack/paper
 import { pdfFlatText, pdfPageCount } from '../../../platform/documents/testing/pdf-text'
 import { renderTechPack } from './pdf'
 
-/** The tech pack painter (B-W2b-230; PRD-131, PRD-138) on a made-up paper: no database, no file store. */
+/**
+ * The tech pack painter (B-W2b-230; PRD-131, PRD-138) on a made-up paper: no database, no file store. owr-s4-7s (round 38
+ * techPdfPages): the design's head on every page ("TECH PACK", the name and code, "Revision N (draft) · Version N.x", "For: …",
+ * "Scan for the / newest version"), the foot "No price and no cost on any page." with "Page n of m", logos as letters on the
+ * pictures; the answer carries the number of pages. Wall: no "€", no price figure, no cost amount on any page.
+ */
 
 /** A small grey PNG (8-bit RGB), made here. */
 function png(width: number, height: number): Buffer {
@@ -29,24 +34,25 @@ const MISSING = '01900000-0000-7000-8000-0000000000e2'
 
 const paper: TechPackPaper = {
   language: 'en',
-  title: 'Tech pack',
-  styleLine: 'SEED-JKT-01 · Made-up jacket',
-  versionLine: 'Revision 2 · draft · version 3',
-  audienceLine: 'Copy for the workshop',
+  title: 'TECH PACK',
+  styleLine: 'Made-up jacket · SEED-JKT-01',
+  versionLine: 'Revision 2 (draft) · Version 2.1',
+  audienceLine: 'For: Workshop',
   qr: 'https://factory.example/tech-pack/01ABCDEFGH',
   code: 'TP 01ABC-DEFGH',
+  qrWords: ['Scan for the', 'newest version'],
   banner: 'Revision 2 is a draft: it can change before it is released.',
   sections: [
-    { section: 'COVER', title: 'Cover', blocks: [{ kind: 'facts', facts: [{ label: 'Style', value: 'SEED-JKT-01' }] }, { kind: 'notes', title: 'Description', notes: ['word '.repeat(2400)] }] },
+    { section: 'COVER', title: '1 · Cover', blocks: [{ kind: 'facts', facts: [{ label: 'Style', value: 'SEED-JKT-01' }] }, { kind: 'notes', title: 'Description', notes: ['word '.repeat(2400)] }] },
     {
       section: 'SKETCHES',
-      title: 'Sketches',
+      title: '2 · Pictures with pins',
       blocks: [
         {
           kind: 'pictures',
           pictures: [
-            { fileId: PICTURE, caption: 'Front flat', callouts: [{ n: 1, x: '0.5', y: '0.5', text: 'Double stitch, 4 mm' }] },
-            { fileId: MISSING, caption: 'Back flat', callouts: [] },
+            { fileId: PICTURE, caption: 'Front · Front flat', callouts: [{ n: 1, x: '0.5', y: '0.5', text: 'Double stitch, 4 mm' }], marks: [{ letter: 'A', x: 0.62, y: 0.35 }] },
+            { fileId: MISSING, caption: 'Back · Back flat', callouts: [], marks: [] },
           ],
           missing: 'Picture not in the PDF: open the current tech pack.',
         },
@@ -54,7 +60,7 @@ const paper: TechPackPaper = {
     },
     {
       section: 'BOM',
-      title: 'Bill of materials',
+      title: '4 · Materials',
       blocks: [
         {
           kind: 'table',
@@ -71,16 +77,18 @@ const paper: TechPackPaper = {
       ],
     },
   ],
-  footer: { printed: 'Printed on 10 Nov 2026, 10:00', page: 'Page {page} of {pages}', continued: 'continued', scan: 'Scan the QR to check that this is the current version.' },
-  meta: { title: 'Tech pack SEED-JKT-01 r2 v3', subject: 'SEED-JKT-01', createdAt: '2026-11-10T09:00:00.000Z' },
+  footer: { printed: 'Printed on 10 Nov 2026, 10:00', page: 'Page {page} of {pages}', continued: 'continued', scan: 'Scan for the newest version', promise: 'No price and no cost on any page.' },
+  meta: { title: 'TECH PACK SEED-JKT-01 2.1', subject: 'Made-up jacket · SEED-JKT-01', createdAt: '2026-11-10T09:00:00.000Z' },
 }
 
 describe('the tech pack PDF painter', () => {
   it('prints the header with the QR code on every page, pictures with their callouts or why not, long notes and tables across pages', async () => {
-    const pdf = await renderTechPack(paper, new Map([[PICTURE, PNG]]))
+    const { body: pdf, pages: counted } = await renderTechPack(paper, new Map([[PICTURE, PNG]]))
     expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-')
     const pages = pdfPageCount(pdf)
     expect(pages).toBeGreaterThan(2)
+    // owr-s4-7s: the answer says how many pages the PDF has.
+    expect(counted).toBe(pages)
     const text = pdfFlatText(pdf)
     // The code under the QR: once per page, also on a page pdfkit added by itself for the long note.
     expect(text.split('TP 01ABC-DEFGH').length - 1).toBe(pages)
@@ -88,6 +96,14 @@ describe('the tech pack PDF painter', () => {
     expect(text).toContain('Picture not in the PDF: open the current tech pack.')
     expect(text).toContain('SEED-MAT-79')
     expect(text).toContain(`Page ${pages} of ${pages}`)
+    // owr-s4-7s: the design's head and foot on EVERY page; the logo's letter on the picture.
+    expect(text.split('Scan for the').length - 1).toBeGreaterThanOrEqual(pages)
+    expect(text.split('newest version').length - 1).toBeGreaterThanOrEqual(pages)
+    expect(text.split('No price and no cost on any page.').length - 1).toBe(pages)
+    expect(text.split('For: Workshop').length - 1).toBe(pages)
+    expect(text.split('Version 2.1').length - 1).toBe(pages)
+    // The wall: no currency sign and no amount on any page.
+    expect(text).not.toMatch(/€|EUR \d|\d+[.,]\d{2} ?€/)
     // The picture is an image object in the file.
     expect(pdf.toString('latin1')).toMatch(/\/Subtype\s*\/Image/)
   })

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { techPackPaper } from './paper'
-import { copyPartyProblem, keysOf, orderedSections, partnerForbiddenKey, sectionProblems, TECH_PACK_SECTIONS, type TechPackAudience } from './rules'
+import { copyPartyProblem, defaultSections, keysOf, orderedSections, partnerForbiddenKey, READER_SECTIONS, sectionProblems, SECTION_WORDS, TECH_PACK_SECTIONS, type TechPackAudience } from './rules'
 import { formatTechPackCode, readTechPackCode, scanVerdict, techPackAddress, techPackCodeHex, techPackCodeOf, type ScannedVersion, type ScanRevision } from './scan'
 import { fingerprintTextOf, techPackViewOf, type BomLineFacts, type TechPackFacts } from './view'
 
-/** A made-up revision: one leather line with a supplier, a note, an alternate and costs; a protector; a sewing step with minutes. */
+/**
+ * A made-up revision: one leather line with a supplier, a note and an alternate; a protector; a sewing step with minutes; a front
+ * picture with a pin and a logo row on it. owr-s4-7s (round 38): no cost is ever a fact of a tech pack; eleven parts; the cuts.
+ */
 const LINE: BomLineFacts = {
   id: '01900000-0000-7000-8000-000000000001',
   seq: 10,
@@ -34,8 +37,6 @@ const LINE: BomLineFacts = {
   note: 'Cut from the back of the hide',
   supplierParty: { code: 'SEED-SUP-1', name: 'Tannery Uno Srl' },
   alternateMaterials: [{ priority: 1, material: { code: 'SEED-LTH-110', name: 'Goat 1.1 mm' }, allowedWhen: 'WITH_APPROVAL' }],
-  unitCost: '0.42',
-  lineCost: '6.0375',
 }
 
 const PROTECTOR: BomLineFacts = {
@@ -84,8 +85,12 @@ const FACTS: TechPackFacts = {
   revision: { id: '01900000-0000-7000-8000-0000000000bb', revision: 2, status: 'DRAFT', releasedAt: null, effectiveFrom: null, scope: 'every colourway and size', scopeColourways: [], scopeSizes: [], completenessPct: '70', output: '1 PCS', changeNote: 'New shoulder pocket' },
   inForce: { id: '01900000-0000-7000-8000-0000000000cc', revision: 1 },
   pictures: [
-    { id: '01900000-0000-7000-8000-0000000000d1', kind: 'SKETCH', ofRevision: false, colourway: null, caption: 'Front flat', isMain: false, fileId: '01900000-0000-7000-8000-0000000000e1', callouts: [] },
-    { id: '01900000-0000-7000-8000-0000000000d2', kind: 'PAGE', ofRevision: true, colourway: null, caption: 'Shoulder', isMain: false, fileId: '01900000-0000-7000-8000-0000000000e2', callouts: [{ n: 1, x: '0.4', y: '0.2', text: 'Double stitch, 4 mm' }] },
+    { id: '01900000-0000-7000-8000-0000000000d1', kind: 'SKETCH', view: 'FRONT', ofRevision: false, colourway: null, caption: 'Front flat', isMain: false, fileId: '01900000-0000-7000-8000-0000000000e1', callouts: [{ n: 1, x: '0.5', y: '0.3', text: 'Zip garage' }] },
+    { id: '01900000-0000-7000-8000-0000000000d2', kind: 'PAGE', view: null, ofRevision: true, colourway: null, caption: 'Shoulder', isMain: false, fileId: '01900000-0000-7000-8000-0000000000e2', callouts: [{ n: 1, x: '0.4', y: '0.2', text: 'Double stitch, 4 mm' }] },
+  ],
+  artwork: [
+    { letter: 'A', name: 'Club logo', place: { key: 'chestL', words: 'Left chest', view: 'FRONT', x: 61.7, y: 35 }, widthMm: 80, heightMm: 40, method: 'PRINT', colourRef: 'Pantone 186 C', gaps: [] },
+    { letter: 'B', name: 'Number plate', place: null, widthMm: null, heightMm: null, method: 'PATCH', colourRef: null, gaps: ['Logo B (Number plate) has no place and no size'] },
   ],
   patterns: [{ id: '01900000-0000-7000-8000-0000000000f1', kind: 'PATTERN', format: 'DXF_AAMA', sizes: [], note: null, fileId: '01900000-0000-7000-8000-0000000000f2', fileName: 'jacket.dxf' }],
   lines: [LINE, PROTECTOR],
@@ -107,6 +112,7 @@ const FACTS: TechPackFacts = {
         seq: 10,
         code: 'SEW',
         name: 'Sew the body',
+        department: 'Sewing',
         workCentre: 'SEWING',
         instructions: null,
         forCells: null,
@@ -133,35 +139,75 @@ const FACTS: TechPackFacts = {
 }
 
 const viewFor = (audience: TechPackAudience, notAllowed = {}) => techPackViewOf(FACTS, { audience, language: 'en', sections: [...TECH_PACK_SECTIONS], notAllowed })
-const META = { version: 3, printedAt: new Date('2026-11-10T09:30:00.000Z'), timeZone: 'Europe/Rome', qr: 'https://factory.example/tech-pack/01ABCDEFGH', code: 'TP 01ABC-DEFGH', party: null }
+const META = { version: 3, label: '2.2', printedAt: new Date('2026-11-10T09:30:00.000Z'), timeZone: 'Europe/Rome', qr: 'https://factory.example/tech-pack/01ABCDEFGH', code: 'TP 01ABC-DEFGH', party: null }
 
-describe('the audiences (PRD-133; Owner W2b-4: no partner sees a cost, a margin or a pay figure)', () => {
-  it('gives the office everything, with the costs it read for the cost grain', () => {
+describe('the parts and the readers (owr-s4-7s, round 38 TECH_PARTS, TECH_DEF)', () => {
+  it('has the design\'s eleven parts in its order, PROTECTION before LABELS, ARTWORK third', () => {
+    expect([...TECH_PACK_SECTIONS]).toEqual(['COVER', 'SKETCHES', 'ARTWORK', 'BOM', 'COLOURWAYS', 'SIZE_SPEC', 'CONSTRUCTION', 'PROTECTION', 'LABELS', 'COMPLIANCE', 'REVISION_LOG'])
+    expect(TECH_PACK_SECTIONS.map((section) => SECTION_WORDS[section])).toEqual(['Cover', 'Pictures with pins', 'Logos and artwork', 'Materials', 'Colours', 'Sizes', 'How it is made', 'Panels and protection', 'Labels and packing', 'Compliance', 'What changed'])
+  })
+
+  it('takes each reader\'s default parts: factory all, workshop no Compliance and no What changed, customer no How it is made and no What changed', () => {
+    expect(defaultSections('INTERNAL')).toEqual([...TECH_PACK_SECTIONS])
+    expect(defaultSections('SUBCONTRACTOR')).toEqual(['COVER', 'SKETCHES', 'ARTWORK', 'BOM', 'COLOURWAYS', 'SIZE_SPEC', 'CONSTRUCTION', 'PROTECTION', 'LABELS'])
+    expect(READER_SECTIONS.BRAND).toEqual(['COVER', 'SKETCHES', 'ARTWORK', 'BOM', 'COLOURWAYS', 'SIZE_SPEC', 'PROTECTION', 'LABELS', 'COMPLIANCE'])
+  })
+
+  it('cuts the customer\'s copy: no factory code, of the route the names of the steps and their department only; a workshop reads the brand as its code', () => {
+    const brand = techPackViewOf({ ...FACTS, style: { ...FACTS.style, brand: { code: 'SEED-C1', name: 'Seed Brand One' } } }, { audience: 'BRAND', language: 'en', sections: [...TECH_PACK_SECTIONS], notAllowed: {} })
+    expect(brand.style).not.toHaveProperty('code')
+    expect(brand.style.brand).toEqual({ code: 'SEED-C1', name: 'Seed Brand One' })
+    for (const step of brand.construction!.steps) expect(Object.keys(step).sort()).toEqual(['department', 'name', 'seq'])
+    expect(brand.construction).toMatchObject({ pages: [], patterns: [] })
+    const workshop = techPackViewOf({ ...FACTS, style: { ...FACTS.style, brand: { code: 'SEED-C1', name: 'Seed Brand One' } } }, { audience: 'SUBCONTRACTOR', language: 'en', sections: [...TECH_PACK_SECTIONS], notAllowed: {} })
+    expect(workshop.style).toMatchObject({ code: 'SEED-JKT-01', brand: { code: 'SEED-C1' } })
+    expect(workshop.style.brand).not.toHaveProperty('name')
+    expect(workshop.construction!.steps[0]).toMatchObject({ code: 'SEW', department: 'Sewing' })
+    expect(workshop.construction!.steps[0]).not.toHaveProperty('standardMinutes')
+  })
+
+  it('gives every reader the logo rows (letters, places, gaps) and the pictures their view', () => {
+    for (const audience of ['INTERNAL', 'SUBCONTRACTOR', 'BRAND'] as const) {
+      const view = viewFor(audience)
+      expect(view.artwork!.map((row) => [row.letter, row.place?.key ?? null, row.gaps])).toEqual([
+        ['A', 'chestL', []],
+        ['B', null, ['Logo B (Number plate) has no place and no size']],
+      ])
+      expect(view.sketches!.map((picture) => picture.view)).toEqual(['FRONT'])
+    }
+  })
+})
+
+describe('the audiences (PRD-133; owr-s4-7s: NO reader gets a price or a cost)', () => {
+  it('gives the office everything but money: no cost key, MONEY left out', () => {
     const view = viewFor('INTERNAL')
     const line = view.bom!.sections[0]!.lines[0]!
-    expect(line).toMatchObject({ unitCost: '0.42', lineCost: '6.0375', note: 'Cut from the back of the hide', kit: true, supplierParty: { code: 'SEED-SUP-1' }, material: { approval: 'APPROVED' } })
+    expect(line).toMatchObject({ note: 'Cut from the back of the hide', kit: true, supplierParty: { code: 'SEED-SUP-1' }, material: { approval: 'APPROVED' } })
+    expect([...keysOf(view)].filter((key) => key === 'unitCost' || key === 'lineCost')).toEqual([])
     expect(line.alternateMaterials).toHaveLength(1)
-    expect(view.construction!.steps[0]).toMatchObject({ standardMinutes: '13.75', workshopParty: { code: 'SC-W1' } })
+    expect(view.construction!.steps[0]).toMatchObject({ standardMinutes: '13.75', workshopParty: { code: 'SC-W1' }, department: 'Sewing' })
     expect(view.revision.changeNote).toBe('New shoulder pocket')
     expect(view.versions).toHaveLength(1)
-    expect(view.leftOut).toEqual([])
+    expect(view.leftOut.map((entry) => entry.kind)).toEqual(['MONEY'])
   })
 
   it.each(['SUBCONTRACTOR', 'BRAND'] as const)('leaves every money, minutes, supplier, alternate, approval and person key out of a %s copy', (audience) => {
     const view = viewFor(audience)
     const forbidden = [...keysOf(view)].filter(partnerForbiddenKey)
     expect(forbidden).toEqual([])
-    expect(JSON.stringify(view)).not.toMatch(/Tannery Uno|Workshop Srl|Office person|Lab person|0\.42|6\.0375|13\.75/)
-    expect(view.leftOut.map((entry) => entry.kind)).toEqual(expect.arrayContaining(['MONEY', 'MINUTES', 'SUPPLIERS', 'PEOPLE']))
+    expect(JSON.stringify(view)).not.toMatch(/Tannery Uno|Workshop Srl|Office person|Lab person|13\.75|Cut from the back|New shoulder pocket/)
+    expect(view.leftOut.map((entry) => entry.kind)).toEqual(expect.arrayContaining(['MONEY', 'MINUTES', 'SUPPLIERS', 'PEOPLE', 'INTERNAL_NOTES']))
     // The paper of a partner copy says none of it either.
     const paper = techPackPaper(view, META)
     expect([...keysOf(paper)].filter(partnerForbiddenKey)).toEqual([])
     expect(JSON.stringify(paper)).not.toMatch(/Tannery Uno|Workshop Srl|Office person|Lab person/)
   })
 
-  it('keeps the workshop its notes and the kit mark; the brand gets neither, and no change note', () => {
-    const workshop = viewFor('SUBCONTRACTOR').bom!.sections[0]!.lines[0]!
-    expect(workshop).toMatchObject({ note: 'Cut from the back of the hide', kit: true })
+  it('keeps the workshop the kit mark but no office note (owr-s4-7s: "a workshop gets no office note"); the brand gets neither, and no change note', () => {
+    const workshop = viewFor('SUBCONTRACTOR')
+    expect(workshop.bom!.sections[0]!.lines[0]).toMatchObject({ kit: true })
+    expect(workshop.bom!.sections[0]!.lines[0]).not.toHaveProperty('note')
+    expect(workshop.revision).not.toHaveProperty('changeNote')
     const brand = viewFor('BRAND')
     expect(brand.bom!.sections[0]!.lines[0]).not.toHaveProperty('note')
     expect(brand.bom!.sections[0]!.lines[0]).not.toHaveProperty('kit')
@@ -182,7 +228,7 @@ describe('the audiences (PRD-133; Owner W2b-4: no partner sees a cost, a margin 
   it('fingerprints what a copy says: the same view the same text, money and stored versions left out, another audience another text', () => {
     const internal = viewFor('INTERNAL')
     expect(fingerprintTextOf(internal, null)).toBe(fingerprintTextOf(viewFor('INTERNAL'), null))
-    expect(fingerprintTextOf(internal, null)).not.toMatch(/unitCost|lineCost|versions/)
+    expect(fingerprintTextOf(internal, null)).not.toMatch(/unitCost|lineCost|"versions"/)
     expect(fingerprintTextOf(internal, null)).not.toBe(fingerprintTextOf(viewFor('SUBCONTRACTOR'), null))
     expect(fingerprintTextOf(viewFor('SUBCONTRACTOR'), null)).not.toBe(fingerprintTextOf(viewFor('SUBCONTRACTOR'), { code: 'SC-W1', name: 'Workshop Srl' }))
   })
@@ -249,15 +295,47 @@ describe('the QR to the current version (PRD-138)', () => {
   })
 })
 
-describe('the paper', () => {
-  it('prints the header words, the QR and every section asked, in its language, with no money', () => {
+describe('the paper (owr-s4-7s, round 38 techPdfPages)', () => {
+  it('prints the design\'s head, the QR words, the eleven parts numbered with the Italian headings, and the no-price foot', () => {
     const paper = techPackPaper(techPackViewOf(FACTS, { audience: 'INTERNAL', language: 'it', sections: [...TECH_PACK_SECTIONS], notAllowed: {} }), META)
-    expect(paper).toMatchObject({ title: 'Scheda tecnica', styleLine: 'SEED-JKT-01 · Touring jacket', versionLine: 'Revisione 2 · bozza · versione 3', audienceLine: 'Copia interna', qr: META.qr, code: META.code })
+    expect(paper).toMatchObject({ title: 'SCHEDA TECNICA', styleLine: 'Touring jacket · SEED-JKT-01', versionLine: 'Revisione 2 (bozza) · Versione 2.2', audienceLine: 'Per: Fabbrica', qr: META.qr, code: META.code, qrWords: ['Scansiona per la', 'versione più recente'] })
+    expect(paper.footer.promise).toBe('Nessun prezzo e nessun costo in nessuna pagina.')
     expect(paper.sections.map((section) => section.section)).toEqual([...TECH_PACK_SECTIONS])
+    expect(paper.sections.map((section) => section.title)).toEqual([
+      '1 · Copertina', '2 · Immagini con note', '3 · Loghi e grafiche', '4 · Materiali', '5 · Colori', '6 · Taglie', '7 · Come si produce', '8 · Pannelli e protezioni', '9 · Etichette e imballaggio', '10 · Conformità', '11 · Modifiche',
+    ])
     expect(paper.banner).toBe('La revisione 2 è una bozza: può cambiare prima del rilascio.')
-    expect(JSON.stringify(paper)).not.toMatch(/0\.42|6\.0375/)
-    // The office copy prints minutes and the workshop's name.
+    // The office copy prints minutes and the workshop's name; the words a person typed stay as typed.
     expect(JSON.stringify(paper)).toMatch(/13\.75/)
     expect(JSON.stringify(paper)).toMatch(/Workshop Srl/)
+    expect(JSON.stringify(paper)).toMatch(/Club logo/)
+  })
+
+  it('draws the logos on the FRONT picture, lists them (Logo · Where · Size · How · Colour reference) and says what a row lacks', () => {
+    const paper = techPackPaper(viewFor('INTERNAL'), META)
+    const pictures = paper.sections.find((section) => section.section === 'SKETCHES')!.blocks[0]!
+    expect(pictures.kind === 'pictures' && pictures.pictures[0]!.marks).toEqual([{ letter: 'A', x: 0.617, y: 0.35 }])
+    const art = paper.sections.find((section) => section.section === 'ARTWORK')!
+    const table = art.blocks[0]!
+    expect(table.kind === 'table' && table.table.columns.map((column) => column.label)).toEqual(['Logo', 'Where', 'Size', 'How', 'Colour reference'])
+    expect(table.kind === 'table' && table.table.rows).toEqual([
+      ['A · Club logo', 'Left chest', '80 × 40 mm', 'Print', 'Pantone 186 C'],
+      ['B · Number plate', 'No place yet', 'No size yet', 'Patch', '—'],
+    ])
+    expect(art.blocks[1]).toEqual({ kind: 'notes', title: null, notes: ['Missing: Logo B (Number plate) has no place and no size'] })
+    // A jacket says what each zone needs, and that it is a proposal.
+    expect(JSON.stringify(paper.sections.find((section) => section.section === 'PROTECTION'))).toMatch(/What each zone needs.*A proposal: there is no known standard page for a leather suit\./)
+  })
+
+  it('never prints the factory\'s code on the customer\'s copy, nor a price on any copy', () => {
+    for (const audience of ['INTERNAL', 'SUBCONTRACTOR', 'BRAND'] as const) {
+      const paper = techPackPaper(viewFor(audience), META)
+      expect(paper.footer.promise).toBe('No price and no cost on any page.')
+      expect(paper.audienceLine).toBe(`For: ${{ INTERNAL: 'Factory', SUBCONTRACTOR: 'Workshop', BRAND: 'Customer' }[audience]}`)
+      expect(JSON.stringify(paper)).not.toMatch(/€|unitCost|lineCost/)
+    }
+    const customer = techPackPaper(viewFor('BRAND'), META)
+    expect(customer.styleLine).toBe('Touring jacket')
+    expect(JSON.stringify(customer)).not.toContain('SEED-JKT-01')
   })
 })
