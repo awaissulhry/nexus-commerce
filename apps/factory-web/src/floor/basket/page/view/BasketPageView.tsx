@@ -20,7 +20,7 @@ import { useFloorChatOn } from '../../../chat/store' // owr-s5-3
 import { ChatTile } from '../../../chat/view/parts' // owr-s5-3
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
-import { readyOf, type BasketView, type StepBarModel, type StepBarStep } from '../../model'
+import { basketNameOf, readyOf, type BasketView, type StepBarModel, type StepBarStep } from '../../model'
 import { BASKET_NS, BasketPic, RowFlags, StateFlag, StepName } from '../../parts'
 import { WorkerMark } from '../../row-words'
 import { LeaderRow, StepsWindow } from '../../steps'
@@ -143,7 +143,9 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   const bar = model.bar
   const stateWord = tb(`state.${ready ? 'READY' : view.work.state}`)
   const stepWords = bar && bar.at !== null && bar.now ? `${tb('page.readStep', { at: bar.at, total: bar.total, now: stepWord(bar.now) })}${bar.next ? ` ${tb('page.readNext', { next: stepWord(bar.next) })}` : ''}` : ''
-  const readText = () => tb('page.readAloud', { code: view.basket.code, state: stateWord, step: stepWords })
+  // owr-s5-17 (look row W-82 (4)): the basket's NAME ("B-0001J1", the paper's) in the head and in what Listen says, never the card code.
+  const name = basketNameOf(view.basket.code)
+  const readText = () => tb('page.readAloud', { code: name, state: stateWord, step: stepWords })
   const designWord = tb('page.designPage')
 
   return (
@@ -154,8 +156,8 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         </span>
         <div className="fw-bk-head-text">
           <div className="fw-bk-head-top">
-            <h1 className="fw-bk-id" data-long={view.basket.code.length > 8 || undefined}>
-              <bdi>{view.basket.code}</bdi>
+            <h1 className="fw-bk-id" data-long={name.length > 8 || undefined}>
+              <bdi>{name}</bdi>
             </h1>
             {/* Listen: the round speaker of P (its words stay for the screen reader). */}
             <span className="fw-bk-listen">
@@ -266,7 +268,7 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
       {restricted === 'OTHER_TEAM' ? <Route className="fw-bk-lock-icon" aria-hidden="true" /> : <Lock className="fw-bk-lock-icon" aria-hidden="true" />}
       {read.basket ? (
         <p className="fw-bk-lock-id">
-          <bdi>{read.basket.code}</bdi>
+          <bdi>{basketNameOf(read.basket.code)}</bdi>
         </p>
       ) : null}
       <h1 className="fw-bk-lock-title">{tb(`lock.${restricted}`)}</h1>
@@ -317,7 +319,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
     <section className="fw-bk-card fw-bk-lock" data-tone="warning" role="status">
       <Route className="fw-bk-lock-icon" aria-hidden="true" />
       <p className="fw-bk-lock-id">
-        <bdi>{view.basket.code}</bdi>
+        <bdi>{basketNameOf(view.basket.code)}</bdi>
       </p>
       <h1 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : tb('elsewhere.offRouteNoNext')) : tb('elsewhere.title')}</h1>
       {!offRoute && bar?.now ? <StepName dept={bar.now.dept} name={bar.now.name} /> : null}

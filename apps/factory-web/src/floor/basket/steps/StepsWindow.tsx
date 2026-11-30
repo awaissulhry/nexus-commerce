@@ -9,7 +9,7 @@ import { useFloor } from '../../FloorApp'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import { changeRoute, fetchBasket, fetchTeam, moveBaskets, normalRoute, type RouteTarget } from '../api'
 import { orderScopes, teamOrderCountOf } from '../../leader/model'
-import { deptOf, heldOf, rowPictureOf, viewOf, type BasketView } from '../model'
+import { basketNameOf, deptOf, heldOf, rowPictureOf, viewOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
 import { undoStore } from '../undo/store'
 import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft } from './model'
@@ -161,7 +161,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       feedback('success')
       // Kept: nothing changed at the office yet (nothing to read again); the window says it is saved on this phone.
       if (sent.kept) {
-        setMode({ kind: 'done', lines: [tb('homePage.flash.saved', { code: one.basket.code })] })
+        setMode({ kind: 'done', lines: [tb('homePage.flash.saved', { code: basketNameOf(one.basket.code) })] })
         return null
       }
       onChanged()

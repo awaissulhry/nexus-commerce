@@ -5,6 +5,7 @@ import { FloorButton } from '@nexus/ui/floor'
 import { useT } from '../../../../lib/i18n/provider'
 import { BASKET_NS, BasketPic } from '../../parts'
 import { DockChip } from '../../dock/BasketDock'
+import { basketNameOf } from '../../model'
 import type { UndoEntry, UndoSaid } from '../store'
 import '../../basket.css'
 
@@ -41,7 +42,8 @@ export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarMod
       ) : null}
       {entry ? (
         <span className="fw-bk-undo-what">
-          <bdi className="fw-bk-code">{entry.kind === 'move' ? (entry.code ?? tb('undo.baskets', { count: entry.count })) : entry.code}</bdi>
+          {/* owr-s5-17 (look row W-82 (4)): the basket's name "B-0001J1" (the paper's), never its card code */}
+          <bdi className="fw-bk-code">{entry.kind === 'move' ? (entry.code ? basketNameOf(entry.code) : tb('undo.baskets', { count: entry.count })) : basketNameOf(entry.code)}</bdi>
           <span className="fw-bk-undo-way">
             {entry.kind !== 'give' ? (
               <>

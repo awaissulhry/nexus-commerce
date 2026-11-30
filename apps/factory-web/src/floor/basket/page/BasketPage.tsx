@@ -14,7 +14,7 @@ import type { TaskProblem } from '../../tasks/shared/task-api'
 import { fetchBasket, moveBaskets, reportDone, tickQuality, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
 import { HELP_READY } from '../help'
 import { phoneJobsOf } from '../home/home-kit'
-import { BASKET_HOME, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, stepBarOf, stepDone, viewOf, type BasketView } from '../model'
+import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, stepBarOf, stepDone, viewOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
 // owr-s5-14 (W-82): the changed design's words without the note's prefix.
 import { designWordsOf } from '../for-you'
@@ -354,7 +354,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   return (
     <BasketPageView
       model={{
-        frame: { ...frame, title: tb('page.title', { code: view?.basket.code ?? code }) },
+        // owr-s5-17 (look row W-82 (4)): the frame's title names the basket by its name ("B-0001J1"), as its head.
+        frame: { ...frame, title: tb('page.title', { code: basketNameOf(view?.basket.code ?? code) }) },
         state: ready && !view && !load.read.restricted ? 'unavailable' : load.state,
         refusal: load.state === 'refused' ? load.words : null,
         read: ready ? load.read : null,

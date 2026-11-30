@@ -7,7 +7,7 @@ import { departmentIconOf } from '../../../../lib/department/icons'
 import type { HomeChain } from '../../../chains/model'
 import { useT } from '../../../../lib/i18n/provider'
 import type { BasketRow, ForYouItem } from '../../api'
-import { deptOf, type DoneFlash, type HomeLists } from '../../model'
+import { basketNameOf, deptOf, type DoneFlash, type HomeLists } from '../../model'
 import { BASKET_NS, BasketPic, StepName } from '../../parts'
 import { BasketSub, subLineOf, usePiecesWord } from '../../row-words'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
@@ -133,7 +133,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
                 <li key={row.bundleId} className="fw-next-row">
                   <BasketPic id={row.bundleId} code={row.code} picture={row.picture} size="line" now={model.readAt} />
                   <span className="fw-next-text">
-                    <bdi className="fw-bk-code">{row.code}</bdi>
+                    <bdi className="fw-bk-code">{basketNameOf(row.code)}</bdi>
                     {sub ? <BasketSub sub={sub} className="fw-next-sub" /> : null}
                   </span>
                   <StepName dept={deptOf(row.step.department, model.locale)} name="" />

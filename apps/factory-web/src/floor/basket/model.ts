@@ -20,6 +20,19 @@ export const basketPath = (code: string): string => `/floor/basket/${encodeURICo
  */
 export const BASKET_HOME = '/floor'
 
+// ---- the basket's name (owr-s5-17) ----------------------------------------------------------------------------------------------
+
+/**
+ * owr-s5-17 (look row W-82 (4); design walk 82: the prototype names a basket "B-0405", the printed card and page "B-0001J1"): the name
+ * the floor SHOWS for a basket — "B-" and the running part of its card code (`BN-<tag>-<ref>-<check>` → `B-<ref>`, the print's own
+ * rule: production/prints/sheet.ts basketNoOf), so the head, the cards, the Undo bar and For you say what the paper says and a phone's
+ * head is not cut. The card CODE stays what a scan reads, what opens the page and what is sent; a code of another shape stays as it is.
+ */
+export function basketNameOf(code: string): string {
+  const parts = code.split('-')
+  return parts.length >= 3 && parts[2] ? `B-${parts[2]}` : code
+}
+
 // ---- departments and pictures ---------------------------------------------------------------------------------------------------
 
 /** A department of a read, in the page's language (null: the step names none). */

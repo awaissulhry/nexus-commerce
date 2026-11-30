@@ -13,6 +13,8 @@ import { DeptDisc, DeptIconDisc, FloorEmpty, LeadRow, rowToneOf, ToneChip, WorkC
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { BoardScope, FloorBoard, FloorBoardCard } from '../api'
 import { cardSubOf, chipsOf, columnsOf, listOf, lookOf, READY_CHIP, boardDeptOf } from '../model'
+// owr-s5-17 (look row W-82 (4)): a basket's shown name is "B-0001J1" (the paper's), never its card code.
+import { basketNameOf } from '../../basket/model'
 import '../../leader/leader.css'
 import '../board.css'
 
@@ -64,7 +66,7 @@ function BoardCard({ card, ready, now, locale, onOpen }: { readonly card: FloorB
     <FloorButton className={`fw-fb-bcard ${departmentToneClass(rowToneOf(look))}`} data-problem={look.problem || undefined} onClick={onOpen}>
       <BasketPic id={card.bundleId} code={card.code} picture={look.picture} size="line" now={now} />
       <span className="fw-fb-bcard-text">
-        <bdi className="fw-fb-bcard-id">{card.code}</bdi>
+        <bdi className="fw-fb-bcard-id">{basketNameOf(card.code)}</bdi>
         {what ? <BasketSub sub={what} className="fw-fb-bcard-what" /> : null}
         <bdi className="fw-fb-bcard-sub">{cardSubOf(card, t('row.leatherNone'))}</bdi>
         <span className="fw-ld-chips fw-fb-bcard-meta">
