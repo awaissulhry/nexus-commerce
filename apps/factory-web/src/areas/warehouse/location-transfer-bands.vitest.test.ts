@@ -6,7 +6,7 @@ import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { BandSlotContext } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
+import { bandOf, chipClassesOf, chipsOf, fromBand, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { designScreen as locationScreen } from './locations/record/fixtures'
 import { LocationRecordView, type LocationRecordModel } from './locations/record/view/LocationRecordView'
 import { designScreen as transferScreen } from './transfers/record/fixtures'
@@ -73,13 +73,17 @@ function expectBandRule(html: string, band: RecordBand, label: string): void {
   expect(band.chatInBand, label).toBeUndefined()
   expect(band.picture, label).toBeUndefined()
   expect(band.people, label).toBeUndefined()
+  // owr-b-22b (B2; brief owr-b-22): ONE status + at most 2 state flags.
+  expect(chipClassesOf(chipsOf(drawn)).length, label).toBeLessThanOrEqual(3)
 }
+/** owr-b-22b: the page's body — what the frame draws after the design band (where the parts that left the band went). */
+const bodyOf = (html: string): string => fromBand(html).slice(bandOf(html).length)
 const source = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const locationOf = (id: string): LocationRecordModel => (locationScreen.cases.find((item) => item.id === id)!.model as unknown as { model: LocationRecordModel }).model
 const transferOf = (id: string): TransferRecordModel => (transferScreen.cases.find((item) => item.id === id)!.model as unknown as { model: TransferRecordModel }).model
 
 describe('owr-b-6c — the location on the design band (row 34)', () => {
-  it('‹ Locations · "Bin N-MAG-A-01" · its name in plain words · ONE pill (its state) · the path as ONE chip · no main · ONE ⋯', () => {
+  it('‹ Locations · "Bin N-MAG-A-01" · its name in plain words · ONE pill (its state) and no other chip · no main · ONE ⋯', () => {
     const { html, band, record } = page(createElement(LocationRecordView, { model: locationOf('bin') }))
     expectBandRule(html, band, 'location')
     expect(record).toBeUndefined()
@@ -89,7 +93,11 @@ describe('owr-b-6c — the location on the design band (row 34)', () => {
     const text = textOf(bandOf(html))
     expect(inOrder(text, ['Locations', 'Bin N-MAG-A-01', 'Ripiano A1', 'Active'])).toBe(true)
     expect(text).not.toContain('N-MAG-A-01 · Ripiano A1') // the name left the title for the ref
-    expect(chipsOf(bandOf(html))).toContain('nds-entitypath') // the same breadcrumb, inside its chip
+    // owr-b-22b (B2/B3): the path is no state — it left the band for the Overview's place card ("Where it is"), the same breadcrumb.
+    expect(chipsOf(bandOf(html))).not.toContain('nds-entitypath')
+    expect(chipClassesOf(chipsOf(bandOf(html)))).toHaveLength(1)
+    expect(bodyOf(html)).toContain('nds-entitypath')
+    expect(textOf(bodyOf(html))).toContain('Where it is')
   })
 
   it('the ⋯ keeps today\'s lines in today\'s order, then the shell\'s Print and the Keyboard line', () => {
@@ -122,7 +130,7 @@ describe('owr-b-6c — the location on the design band (row 34)', () => {
 })
 
 describe('owr-b-6c — the transfer on the design band (row 35)', () => {
-  it('‹ Transfers · "Transfer TRF-…" · "A → B" in plain words · ONE pill (its lifecycle) · companies · Ship │ Receive · ONE ⋯', () => {
+  it('‹ Transfers · "Transfer TRF-…" · "A → B" in plain words · ONE pill (its lifecycle) and no other chip · Ship │ Receive · ONE ⋯', () => {
     const model = transferOf('draft')
     const { html, band, record } = page(createElement(TransferRecordView, { model }))
     expectBandRule(html, band, 'transfer')
@@ -131,6 +139,16 @@ describe('owr-b-6c — the transfer on the design band (row 35)', () => {
     expect(inOrder(text, ['Transfers', 'Transfer TRF-DEMO-0007', '→'])).toBe(true)
     expect(mainOf(bandOf(html))).toMatch(/^Ship/)
     expect(bandOf(html)).not.toContain('fw-trf-title-name')
+    // owr-b-22b (B2/B3): the companies and the DDT are no state — they left the band: the companies head the Lines tab (From site /
+    // To site, each with its company), the DDT number stays on the In transit tab's DDT card.
+    expect(chipClassesOf(chipsOf(bandOf(html)))).toHaveLength(1)
+    expect(textOf(chipsOf(bandOf(html)))).not.toMatch(/→|DDT/)
+    const transfer = (model.loaded as { status: 'ready'; transfer: { from: { companyName: string }; to: { companyName: string } } }).transfer
+    const body = textOf(bodyOf(html))
+    expect(inOrder(body, ['From site', transfer.from.companyName])).toBe(true)
+    expect(inOrder(body, ['To site'])).toBe(true)
+    expect(body.slice(body.indexOf('To site'))).toContain(transfer.to.companyName)
+    expect(source('./transfers/record/view/TransitTab.tsx')).toContain("{ label: t('transit.number'), value: <span className=\"fw-trf-code\">{ddt.number}</span> }")
   })
 
   it('the ⋯: Print DDT first (today the button beside the main; held with its reason), Copy number, All transfers, Cancel (danger), Print, Keyboard', () => {
@@ -161,9 +179,13 @@ describe('owr-b-6c — pattern M: both on the shared frame, their own band CSS g
   it('both views import the shared RecordFrame and the ONE chip class; no DetailHeader; the band CSS is gone', () => {
     for (const path of ['./locations/record/view/LocationRecordView.tsx', './transfers/record/view/TransferRecordView.tsx']) {
       expect(source(path), path).toContain("_shared/record-frame/RecordFrame'")
-      expect(source(path), path).toContain("_shared/record-frame/band-chip'")
       expect(source(path), path).not.toContain('DetailHeader')
     }
+    // The ONE chip class: the location's pill takes it in the view; the transfer's ONE status takes it through its LifecyclePill's
+    // `flag` (owr-b-22b: its other chips left the band, so the view no longer draws a chip itself).
+    expect(source('./locations/record/view/LocationRecordView.tsx')).toContain("_shared/record-frame/band-chip'")
+    expect(source('./transfers/record/view/TransferRecordView.tsx')).toContain('<LifecyclePill lifecycle={lifecycle} flag />')
+    expect(source('./transfers/parts.tsx')).toContain("_shared/record-frame/band-chip'")
     expect(source('./locations/locations.css')).not.toContain('.fw-lc-band')
     expect(source('./transfers/transfers.css')).not.toContain('.fw-trf-band')
     expect(source('./transfers/transfers.css')).not.toContain('.fw-trf-title-name')

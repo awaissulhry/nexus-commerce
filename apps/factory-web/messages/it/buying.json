@@ -1367,7 +1367,6 @@
       "tabsLabel": "Parti del ricevimento",
       "copyNumber": "Copia il numero",
       "at": "in {location}",
-      "receivedAt": "ricevuto il {time}",
       "posted": "Registrato il {time}: le righe sono di sola lettura; un ricevimento errato si storna, non si modifica.",
       "reversed": "Stornato il {time}",
       "linesLabel": "Righe del ricevimento",

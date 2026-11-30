@@ -5,7 +5,7 @@ import type { MenuItemDef } from '@nexus/ui/components'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, bandRule, chipsOf, mainOf, PANEL, unflaggedOf } from '../_shared/record-frame/band-testing'
+import { bandOf, bandRule, chipClassesOf, chipsOf, fromBand, inOrder, mainOf, PANEL, unflaggedOf } from '../_shared/record-frame/band-testing'
 import { designScreen as shipmentScreen } from './shipments/record/fixtures'
 import { designScreen as receiptScreen } from './receipts/list/fixtures'
 import { designScreen as lotScreen } from './lots/record/fixtures'
@@ -60,6 +60,10 @@ function draw(screen: Screen, id: string, options: { panel?: boolean } = {}): { 
   return { html, frame, band: frame.band, lines: (frame.band.more ?? []).filter((line) => !line.separator).map((line) => line.id) }
 }
 const source = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+/** owr-b-22b: the page's body — what the frame draws after the design band (where the parts that left the band went). */
+const bodyOf = (html: string): string => fromBand(html).slice(bandOf(html).length)
+/** owr-b-22b: the words of the band's chips (the ONE status, its flags). */
+const chipWords = (html: string): string => textOf(chipsOf(bandOf(html)))
 
 /** The page table: its screen, a ready case with its conversation, one without, the states before the read, the thread's type. */
 const PAGES = [
@@ -83,6 +87,9 @@ describe('owr-b-6a — every warehouse record: the design band and its rule', ()
       expect(rule.menuAfterMain, row.page).toBe(true)
       expect(rule.live, row.page).toBe(false)
       expect(chipsOf(bandOf(html)), row.page).not.toContain('<button') // no button inside a chip
+      // owr-b-22b (B2; brief owr-b-22): ONE status + at most 2 state flags; no plain words or links among them (B3).
+      expect(chipClassesOf(chipsOf(bandOf(html))).length, row.page).toBeLessThanOrEqual(3)
+      expect(chipsOf(bandOf(html)), row.page).not.toMatch(/<a\b|fw-(?:sh|by|wl|cn)-hint/)
     })
 
     it(`${row.page}: the band object — design; no chatInBand, no picture, no People; the status and chips the design's flag (chipClassOf)`, () => {
@@ -117,13 +124,27 @@ describe('owr-b-6a — every warehouse record: the design band and its rule', ()
 })
 
 describe('owr-b-6a — each warehouse record: its parts and where the old band parts went', () => {
-  it('shipment: the number alone as the title, "customer · city" the plain words; the order chip stays; Keep the defaultWidth rule', () => {
-    const { band, html } = draw(shipmentScreen, 'draft')
-    expect(textOf(bandOf(html))).toContain('Order SO-2026-0088')
-    expect(typeof band.ref).toBe('string')
+  it('shipment: the number alone as the title; "customer · its order(s) and PO · city" the plain words; ONE status + its state flag; Keep the defaultWidth rule', () => {
+    const { html } = draw(shipmentScreen, 'draft')
+    // owr-b-22b (B2/B4; the work order's band, owr-b-14): the order(s) and PO left the chips for the ref (who · code · place).
+    const band = bandOf(html)
+    const ref = band.slice(band.indexOf('class="fw-rcf-dref"'), band.indexOf('class="fw-rcf-dchips"'))
+    expect(textOf(ref)).toContain('Order SO-2026-0088')
+    expect(chipWords(html)).not.toContain('Order ')
+    // The chips: the status and, before it leaves, the open checks (a problem) — no carrier, no "made elsewhere", no link.
+    expect(chipClassesOf(chipsOf(band)).length).toBeLessThanOrEqual(2)
+    expect(chipsOf(band)).not.toContain('fw-sh-hint')
+    expect(chipWords(html)).not.toMatch(/Made elsewhere|Own van|Customer collects|No carrier chosen/)
+    // Once it left: the carrier's tracking while it says more than the status (B6: a delivered shipment says "Delivered" once).
+    expect(chipWords(draw(shipmentScreen, 'shipped').html)).toContain('In transit')
+    expect(chipWords(draw(shipmentScreen, 'delivered').html).match(/Delivered/g) ?? []).toHaveLength(1)
+    expect(chipClassesOf(chipsOf(bandOf(draw(shipmentScreen, 'delivered').html)))).toHaveLength(1)
     expect(bandOf(html)).not.toContain('fw-sh-title-sub')
     expect(source('./shipments/record/view/ShipmentRecordView.tsx')).toMatch(/defaultWidth=\{.+ \? 'grid' : undefined \/\* F-SA-263 \*\/\}/)
     expect(source('./shipments/shipments.css')).not.toContain('.fw-sh-title-sub')
+    // Where the parts that left went (S3's body, already there): the carrier and its service (Carrier & tracking), "made elsewhere" (the notice).
+    expect(source('./shipments/record/view/CarrierTab.tsx')).toContain("{ label: t('carrier.carrier'), value: t(carrier.key, carrier.params) }, { label: t('carrier.service')")
+    expect(source('./shipments/record/view/ShipmentRecordView.tsx')).toContain("shipment.origin === 'ELSEWHERE' ? (\n              <Banner tone=\"info\"")
   })
 
   it('receipt: no main — the Reverse button went (the ⋯\'s own Reverse line, first, held with its reason)', () => {
@@ -134,6 +155,17 @@ describe('owr-b-6a — each warehouse record: its parts and where the old band p
     expect(source('./receipts/record/view/ReceiptRecordView.tsx')).not.toContain("t('rc.reverse.button')")
   })
 
+  it('receipt: ONE status + "No supplier DDT" only while the paper is missing; the DDT, the site · place and the time left for the Lines facts', () => {
+    // owr-b-22b (B2/B3)
+    const lines = draw(receiptScreen, 'record-thread-lines').html
+    expect(chipClassesOf(chipsOf(bandOf(lines)))).toHaveLength(1)
+    expect(chipWords(lines)).not.toMatch(/\bDDT\b|received/)
+    expect(inOrder(textOf(bodyOf(lines)), ['Supplier DDT', 'Site', 'Received at'])).toBe(true)
+    const noDdt = draw(receiptScreen, 'w2a-docs-no-ddt').html
+    expect(chipWords(noDdt)).toContain('No supplier DDT')
+    expect(chipClassesOf(chipsOf(bandOf(noDdt)))).toHaveLength(2)
+  })
+
   it('lot: "Lot <code>" the title; its quality the ONE pill; lifecycle and Cr VI are chips (Tags), never a second pill', () => {
     const overview = draw(lotScreen, 'w2b-overview')
     expect(bandRule(overview.html).pills).toBe(1)
@@ -141,9 +173,27 @@ describe('owr-b-6a — each warehouse record: its parts and where the old band p
     expect(bandRule(draw(lotScreen, 'cr-vi-failed').html).pills).toBe(1)
     expect(source('./lots/record/view/LotRecordView.tsx')).toContain('<LifecyclePill state={dv.lifecycle.state} chip />')
     expect(source('./lots/record/view/LotRecordView.tsx')).toMatch(/<CrViPill [^>]*chip \/>/)
-    // The pins that hold: the same conversation as Compliance › Tests & substances, the release checklist's ?tab=release.
-    expect(textOf(bandOf(draw(lotScreen, 'thread-docked').html))).toContain('Same conversation as Compliance › Tests & substances')
+    // The pin that holds: the release checklist's ?tab=release.
     expect(source('./lots/record/view/LotRecordView.tsx')).toContain('?tab=release')
+    // owr-b-22b (B3): "Same conversation as Compliance › Tests & substances" is no state — it left the band for the Overview's quality card.
+    const docked = draw(lotScreen, 'thread-docked').html
+    expect(textOf(bandOf(docked))).not.toContain('Same conversation as Compliance › Tests & substances')
+    expect(textOf(bodyOf(docked))).toContain('Same conversation as Compliance › Tests & substances')
+  })
+
+  it('lot: ONE status + at most 2 state flags (Cr VI while it waits or failed, the lifecycle when it says more); "Released" once (B6); the site, when it came, a passed Cr VI in the Overview', () => {
+    // owr-b-22b (B2/B3/B6)
+    const released = draw(lotScreen, 'thread-docked').html
+    expect(chipWords(released).match(/Released/g) ?? []).toHaveLength(1)
+    expect(chipWords(released)).not.toMatch(/Cr VI pass|Received|\bA1\b/)
+    expect(textOf(bodyOf(released))).toContain('Chromium VI') // Overview › Quality: its Cr VI, passed or not
+    const facts = textOf(bodyOf(released)).slice(textOf(bodyOf(released)).indexOf('What the lot is'))
+    expect(inOrder(facts, ['What the lot is', 'Received at', 'Site'])).toBe(true)
+    expect(chipWords(draw(lotScreen, 'quarantine').html)).toContain('Cr VI pending')
+    expect(chipWords(draw(lotScreen, 'cr-vi-failed').html)).toContain('Cr VI fail')
+    const inUse = draw(lotScreen, 'w2b-overview').html // released, in use: the lifecycle says more than the pill
+    expect(chipClassesOf(chipsOf(bandOf(inUse)))).toHaveLength(2)
+    expect(chipWords(inUse).match(/Released/g) ?? []).toHaveLength(1)
   })
 
   it('hide (pattern M): on the shared frame; Reserve the ONE main (R7); Print tag and Scrap (danger) the TOP lines, then the lot, moves, Copy', () => {
@@ -157,6 +207,17 @@ describe('owr-b-6a — each warehouse record: its parts and where the old band p
     // The local frame is gone with its last user (pattern: counts.vitest.test.ts's parts pin).
     expect(source('./lots/shared/parts.tsx')).not.toContain('export function RecordFrame')
     expect(source('./lots/shared/warehouse-lots.css')).not.toContain('.fw-wl-title-sub')
+  })
+
+  it('hide: ONE status + its lot\'s quality only while the lot is held; when it came stays in the Overview\'s Facts', () => {
+    // owr-b-22b (B2/B3)
+    const partly = draw(hideScreen, 'partly-cut').html // its lot is released
+    expect(chipClassesOf(chipsOf(bandOf(partly)))).toHaveLength(1)
+    expect(chipWords(partly)).not.toMatch(/Released|Received/)
+    expect(textOf(bodyOf(partly))).toContain('Released')
+    expect(chipWords(draw(hideScreen, 'quarantine').html)).toContain('Quarantine')
+    expect(chipWords(draw(hideScreen, 'cr-vi-failed').html)).toMatch(/Blocked|Rejected/)
+    expect(source('./hides/record/view/HideRecordView.tsx')).toContain("label: t('hd.facts.received')")
   })
 
   it('hide: its Live / "Updated hh:mm" words left the band, and the model no longer carries them', () => {
@@ -177,5 +238,22 @@ describe('owr-b-6a — each warehouse record: its parts and where the old band p
     expect(mainOf(bandOf(applied.html))).toBeTruthy()
     expect(applied.lines).not.toContain('signOff')
     expect(draw(countScreen, 'thread-no-right').frame.record).toBeUndefined()
+  })
+
+  it('count: ONE status + "Freezes moves" (a lock) only while it freezes; the kind, site, dates and team head the Lines tab', () => {
+    // owr-b-22b (B2/B3)
+    const counting = draw(countScreen, 'lines-counting').html
+    expect(chipWords(counting)).not.toMatch(/Cycle count|Year-end inventory|Expected as of|Team:/)
+    expect(inOrder(textOf(bodyOf(counting)), ['Kind of count', 'Site', 'Inventory date'])).toBe(true)
+    const frozen = draw(countScreen, 'w2b-frozen').html
+    expect(chipWords(frozen)).toContain('Freezes moves')
+    expect(chipClassesOf(chipsOf(bandOf(frozen)))).toHaveLength(2)
+    // A draft that will freeze holds nothing yet: no flag; its Lines tab says it will.
+    const later = draw(countScreen, 'w2b-frozen-draft').html
+    expect(chipWords(later)).not.toContain('Freezes moves')
+    expect(chipClassesOf(chipsOf(bandOf(later)))).toHaveLength(1)
+    expect(textOf(bodyOf(later))).toContain('This count freezes its lines’ moves once counting starts')
+    expect(textOf(bodyOf(draw(countScreen, 'draft-cycle').html))).toContain('Kind of count') // a draft's Lines tab too
+    expect(source('./counts/parts.tsx')).not.toMatch(/export function KindTag\([^)]*flag/) // its band-only `flag` went
   })
 })
