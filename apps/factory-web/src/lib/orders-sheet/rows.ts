@@ -52,13 +52,18 @@ export type TypingMode = NonNullable<OrdersSheetOrder['may']['editLines']>
  */
 export const TYPEABLE: Readonly<Record<TypingMode, { readonly P: readonly SheetColumnId[]; readonly C: readonly SheetColumnId[] }>> = Object.freeze({
   DRAFT: { P: ['what', 'wanted'], C: ['what', 'material', 'sizes', 'pieces'] },
-  ASK: { P: [], C: ['what', 'material', 'sizes', 'pieces'] },
+  // owr-s2-3 (P14): after Confirm the customer's typed cell is a CHANGE ask, and a change ask takes the pieces per size only (the
+  // server's ask body: cells of line · size · pieces). Another product or material is asked in the order's own Ask window.
+  ASK: { P: [], C: ['sizes', 'pieces'] },
   AMEND: { P: [], C: ['sizes'] },
 })
 
-/** The "New order" row: the office types a subject (it asks the customer first); the customer starts a draft from any of these cells. */
+/**
+ * The "New order" row: the customer starts a draft from any of these cells. owb-of-wf2 (walk fix W4, prototype sheet.js sheetCell: the
+ * office's N row is "Pick a customer…" only): the office types nothing there — its customer cell opens the pick (a door, not typing).
+ */
 export const NEW_ROW_TYPEABLE: Readonly<Record<SheetKind, readonly SheetColumnId[]>> = Object.freeze({
-  office: ['what'],
+  office: [],
   portal: ['what', 'wanted', 'material', 'sizes', 'pieces'],
 })
 
@@ -323,7 +328,25 @@ export function mainActOf(order: OrdersSheetOrder, kind: SheetKind): { readonly 
   return { act: 'open', primary: false }
 }
 
-/** The customer's second button: Withdraw a draft or a sent order; ask to cancel after Confirm (once). The office has none. */
+/**
+ * owb-of-wf2 (walk fix W5; prototype sheet.js sheetIdentity + core.js canEditOrder): the P row's "+" (Add a piece). The customer: on
+ * its draft (as before). The office: on a draft and on a confirmed order it may change (`editLines` DRAFT / AMEND: the draft page, the
+ * order's Lines tab); on a Sent order it may confirm the "+" stands HELD with its reason — the office adds a piece after Confirm
+ * (the server takes no office line on a Sent request: od-s s.2). Else none.
+ */
+export function addLineOf(order: Pick<OrdersSheetOrder, 'life' | 'may'>, kind: SheetKind): 'go' | 'held' | null {
+  if (order.life === 'WITHDRAWN') return null
+  if (kind === 'portal') return order.may.editLines === 'DRAFT' ? 'go' : null
+  if (order.may.editLines === 'DRAFT' || order.may.editLines === 'AMEND') return 'go'
+  return order.life === 'SENT' && order.may.confirm ? 'held' : null
+}
+
+/**
+ * The customer's second button, the act cell's "x" (prototype sheet.js:91-92): a draft or a sent order — Withdraw (kept under
+ * "Withdrawn") where the door may; after Confirm — ask the factory to cancel (once). The office has none. owr-s2-3 (P5, the S2 lead's
+ * fix): the portal withdraws only a SENT request (the server has no Withdraw for a draft), so a draft's "x" stays away — its bin in the
+ * order cell deletes it.
+ */
 export function sideActOf(order: OrdersSheetOrder, kind: SheetKind): SheetAct | null {
   if (kind !== 'portal') return null
   if ((order.life === 'DRAFT' || order.life === 'SENT') && order.may.withdraw) return 'withdraw'
@@ -332,7 +355,16 @@ export function sideActOf(order: OrdersSheetOrder, kind: SheetKind): SheetAct | 
   return null
 }
 
-// ---- the office's department of an order (its production stage) ---------------------------------------------------------------
+/**
+ * owr-s2-3 (step 4; prototype ui.js lifeChip): the department an order in production works in now — its route's `now` step (the door's
+ * departments); null: not in production, or no step is now (the life word says it).
+ */
+export function workNowOf(order: Pick<OrdersSheetOrder, 'life' | 'departments'>): number | null {
+  if (order.life !== 'IN_PRODUCTION') return null
+  return order.departments?.find((step) => step.state === 'now')?.no ?? null
+}
+
+// ---- the department of an order in production (its stage): Today's pieces by department (areas/home/today/orders-now) -------------
 
 /** Today's production stages (the order read's `where.stage`) and the fixed department each one is in. */
 const STAGE_DEPARTMENT: Readonly<Record<string, number>> = Object.freeze({ PREPARING: 1, CUTTING: 2, SEWING: 4, QUALITY: 5, READY: 6 })
@@ -368,3 +400,49 @@ export const SHEET_KEYS: ReadonlyArray<{ readonly keys: readonly string[]; reado
 /** The part's phone form below this width (its own room, never the window): cards, never the grid. */
 export const PHONE_BELOW_PX = 640
 export const isPhoneRoom = (width: number): boolean => width > 0 && width < PHONE_BELOW_PX
+
+// ---- owr-s2-3 (P13, P14): the Sizes cell as typed ------------------------------------------------------------------------------
+
+/** One size and its pieces ("50 × 2"). */
+export interface SizeCell {
+  readonly size: string
+  readonly quantity: number
+}
+
+/**
+ * Sizes as typed ("48:2 50:3", "48 × 2 · 50 × 3", "XL x 1") → pieces by size; null: it does not read as sizes. owr-s2-3: moved here
+ * from the office's door (areas/sales/orders/list/office-sheet/map.ts, which re-exports it): ONE reading of the Sizes cell, both doors.
+ */
+export function sizesFromText(text: string): SizeCell[] | null {
+  const source = text.trim()
+  if (source === '') return []
+  const parts = source
+    .replace(/\s*[×:]\s*/g, ':')
+    .replace(/\s+x\s+/gi, ':')
+    .split(/[\s·,;]+/)
+    .filter(Boolean)
+  const out = new Map<string, number>()
+  for (const part of parts) {
+    const found = /^(.+):(\d+)$/.exec(part)
+    if (!found) return null
+    const quantity = Number(found[2])
+    if (quantity > 0) out.set(found[1]!, (out.get(found[1]!) ?? 0) + quantity)
+  }
+  return out.size > 0 ? [...out].map(([size, quantity]) => ({ size, quantity })) : null
+}
+
+/**
+ * A change ask's cells (the server's body: the pieces wanted per size; 0 drops a size): the sizes typed, and every size the line had
+ * that the typing left out at 0. null: the line's sizes now are not readable as sizes (the ask goes through the order's Ask window).
+ */
+export function askCellsOf(now: string | null, typed: readonly SizeCell[]): SizeCell[] | null {
+  const before = sizesFromText(now ?? '')
+  if (before === null) return null
+  return [...typed, ...before.filter((cell) => !typed.some((entry) => entry.size === cell.size)).map((cell) => ({ size: cell.size, quantity: 0 }))]
+}
+
+/** Pieces typed on a line of ONE size → that size's new pieces; several sizes (or none readable): null (type the sizes instead). */
+export function onePieceCellOf(now: string | null, pieces: number): SizeCell | null {
+  const before = sizesFromText(now ?? '')
+  return before !== null && before.length === 1 ? { size: before[0]!.size, quantity: pieces } : null
+}

@@ -147,10 +147,29 @@ export async function readBasketRow(db: Reader, bundleId: string) {
   return db.bundle.findUnique({ where: { id: bundleId }, select: { id: true, code: true, madeAtPrint: true, part: true, workOrderSizeId: true } })
 }
 
-/** Whether the work order's style makes small parts (one basket a cell; at-print isSmallPartsType). */
-export async function smallPartsOf(db: Reader, styleId: string): Promise<boolean> {
+/**
+ * owr-s5-2 step 5b (R6 C13; BASE owr-b-1): the styles whose product type PROFILE is marked small parts (ProductTypeProfile.smallParts:
+ * a molded part). The profile is the office's table — the floor role reads none: call it with the system view or an office reader.
+ */
+export async function smallPartStyles(db: Reader, styleIds: readonly string[]): Promise<Set<string>> {
+  const ids = [...new Set(styleIds)]
+  if (ids.length === 0) return new Set()
+  const rows = await db.style.findMany({ where: { id: { in: ids }, productTypeProfile: { is: { smallParts: true } } }, select: { id: true } })
+  return new Set(rows.map((row) => row.id))
+}
+
+/** What may read the product type profile's mark (owr-s5-2): `profiles` only with the system view or an office reader. */
+export interface SmallPartsReads {
+  readonly profiles?: boolean
+}
+
+/**
+ * Whether the work order's style makes small parts (one basket a cell; at-print isSmallPartsType). owr-s5-2 step 5b: with
+ * `profiles`, its product type profile's mark counts too (a molded part).
+ */
+export async function smallPartsOf(db: Reader, styleId: string, reads: SmallPartsReads = {}): Promise<boolean> {
   const style = await db.style.findUnique({ where: { id: styleId }, select: { productType: true } })
-  return isSmallPartsType(style?.productType ?? null)
+  return isSmallPartsType(style?.productType ?? null, reads.profiles ? (await smallPartStyles(db, [styleId])).has(styleId) : null)
 }
 
 /** The department the phone picked in its open session (and the station it took), else the device's station's kind's. */
@@ -213,15 +232,18 @@ export async function teamLook(db: Reader, teamId: string) {
  * Each basket's label and pieces (factory-domain baskets/label basketWordsOf): its work order's style's name, the part it carries,
  * and its pieces when that is not one garment. Read as the caller (the floor reads its site's work orders and the styles).
  */
-export async function basketWordsFor(db: Reader, bundles: readonly { readonly id: string; readonly workOrderId: string; readonly quantity: number; readonly part: string | null }[]): Promise<Map<string, BasketWords>> {
+export async function basketWordsFor(db: Reader, bundles: readonly { readonly id: string; readonly workOrderId: string; readonly quantity: number; readonly part: string | null }[], reads: SmallPartsReads = {}): Promise<Map<string, BasketWords>> {
   if (bundles.length === 0) return new Map()
   const workOrders = await db.workOrder.findMany({ where: { id: { in: [...new Set(bundles.map((bundle) => bundle.workOrderId))] } }, select: { id: true, styleId: true } })
   const styleOf = new Map(workOrders.map((row) => [row.id, row.styleId]))
-  const styles = new Map((await db.style.findMany({ where: { id: { in: [...new Set(workOrders.map((row) => row.styleId))] } }, select: { id: true, name: true, productType: true } })).map((row) => [row.id, row]))
+  const styleIds = [...new Set(workOrders.map((row) => row.styleId))]
+  const styles = new Map((await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, name: true, productType: true } })).map((row) => [row.id, row]))
+  // owr-s5-2 step 5b: a molded part's profile marks it small parts (read only where the profile may be read).
+  const marked = reads.profiles ? await smallPartStyles(db, styleIds) : new Set<string>()
   return new Map(
     bundles.map((bundle) => {
       const style = styles.get(styleOf.get(bundle.workOrderId) ?? '') ?? null
-      return [bundle.id, basketWordsOf({ styleName: style?.name ?? null, part: bundle.part, quantity: bundle.quantity, smallParts: isSmallPartsType(style?.productType ?? null) })]
+      return [bundle.id, basketWordsOf({ styleName: style?.name ?? null, part: bundle.part, quantity: bundle.quantity, smallParts: isSmallPartsType(style?.productType ?? null, style ? marked.has(style.id) : null) })]
     }),
   )
 }

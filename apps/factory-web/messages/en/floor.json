@@ -392,7 +392,6 @@
       "myworkWarehouse": "Your warehouse tasks: next first",
       "scan": "Any label of the factory",
       "operation": "Report a bundle at your operation",
-      "baskets": "The baskets of your department, For you, Coming next",
       "cut": "Check a hide and log what you cut",
       "fabriccut": "Cut ticket, lay, count, cut, stickers, recuts, to sewing",
       "bundles": "Make bundles and print their tickets",
@@ -889,6 +888,8 @@
     "chat": "Chat",
     "me": "Me",
     "back": "Back",
-    "language": "Language: {name}"
+    "language": "Language: {name}",
+    "problems_one": "{count} open problem",
+    "problems_other": "{count} open problems"
   }
 }

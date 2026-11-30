@@ -37,7 +37,7 @@
       "GENERAL_MANAGER": "Con un direttore generale: i livelli sono impostati di nuovo."
     },
     "lent": "{name} lavora con {team} fino al {date}.",
-    "takenOut": "{name} ora non è in nessuna unità. La storia lo tiene."
+    "takenOut": "I passi di uscita per {name} sono avviati. La storia resta."
   },
   "tools": {
     "view": "Vista",
@@ -276,7 +276,9 @@
     "canWorkInInfo": "Le competenze che questa persona ha ora. Mostra chi può sostituire una persona assente. Non è un voto di velocità o di qualità.",
     "newRole": "Un nuovo ruolo…",
     "name": "Il nome",
-    "roleExample": "Per esempio: tecnico delle macchine"
+    "roleExample": "Per esempio: tecnico delle macchine",
+    "ownFacts": "I tuoi dati",
+    "ownFactsNote": "Tutto ciò che vuoi tenere su questo profilo. Non è un voto di velocità o qualità: non si tiene nessun numero sul lavoro di una persona."
   },
   "move": {
     "refused": {
@@ -410,9 +412,12 @@
   },
   "takeOut": {
     "title": "Togliere {name}?",
-    "body": "{name} lascia {unit} e poi non è in nessuna unità. La persona resta nella fabbrica; la storia tiene il cambio.",
-    "why": "Perché (non serve)",
-    "whyHint": "Per esempio: ora lavora in magazzino",
-    "act": "Togli"
+    "body": "La persona lascia la fabbrica. La storia resta: chi ha fatto cosa non si cancella mai. Un’unità guidata da questa persona resta senza capo.",
+    "act": "Togli",
+    "lastDay": "Ultimo giorno di lavoro",
+    "steps": "Togli avvia i passi di uscita: seguili in Uscite in corso (documenti, l’ultima paga, ciò che si restituisce).",
+    "held": {
+      "day": "Scegli l’ultimo giorno di lavoro."
+    }
   }
 }

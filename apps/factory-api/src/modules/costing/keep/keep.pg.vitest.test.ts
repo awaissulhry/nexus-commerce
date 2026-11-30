@@ -133,6 +133,26 @@ describe('price against cost (3.1)', () => {
   })
 })
 
+describe('the standard the orders count with (owr-s4-5 step 2)', () => {
+  it('says it: kept, else the rough standard of its kind (the type\'s own, else its parent\'s), else none', async () => {
+    const parent = newId()
+    const child = newId()
+    const [style] = await admin<{ productType: string }>('SELECT "productType"::text AS "productType" FROM "Style" WHERE id = $1', [jacket])
+    await admin(`INSERT INTO "ProductTypeProfile" (id, "tenantId", code, name, "productType", "roughStandardCost") VALUES ($1, $2, 'PD3-ROUGH-P', 'Made-up jackets', $3::"ProductType", 35000)`, [parent, tenant, style!.productType])
+    await admin(`INSERT INTO "ProductTypeProfile" (id, "tenantId", code, name, "productType", "parentId") VALUES ($1, $2, 'PD3-ROUGH-C', 'Made-up touring jackets', $3::"ProductType", $4)`, [child, tenant, style!.productType, parent])
+    await admin('UPDATE "Style" SET "productTypeProfileId" = $1 WHERE id = $2', [child, jacket])
+    const answer = await ok('owner', 'GET', pacUrl)
+    if (answer.kept === null) {
+      // None kept yet: the child types none, its parent's 350.00 is in use.
+      expect(answer.standard).toEqual({ from: 'ROUGH', amount: '350', kind: 'Made-up jackets', fromTypeId: parent })
+    } else {
+      expect(answer.standard).toMatchObject({ from: 'KEPT', amount: answer.kept.amount, fromTypeId: null })
+    }
+    // The rows' cost is unchanged: kept, else the cost now (never the rough standard).
+    for (const row of answer.rows) expect(Number(row.cost)).toBe(Number(answer.kept?.amount ?? answer.costNow))
+  })
+})
+
 describe('Keep (3.2)', () => {
   let costNow: string
 
@@ -182,6 +202,8 @@ describe('Keep (3.2)', () => {
     const after = await ok('owner', 'GET', pacUrl)
     expect(Number(after.kept.amount)).toBeGreaterThanOrEqual(Number(costNow) - 0.005)
     expect(after.kept.version).toBe(sheet.sheetVersion)
+    // owr-s4-5 step 2: kept now, so the standard is KEPT (no longer the rough standard of its kind).
+    expect(after.standard).toMatchObject({ from: 'KEPT', amount: after.kept.amount, fromTypeId: null })
   })
 
   it('the same cost again is refused (SAME_AS_KEPT); a moved cost the same day too (KEPT_TODAY)', async () => {

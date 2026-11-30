@@ -22,6 +22,7 @@ import { rowAnchor } from '../../dock/discuss'
 import { artworkOfGroup } from '../../production'
 import { autoReasonOf, badPriceText, clashKey, type Clash, type LinesDraft, type NoteField } from '../../lines-draft'
 import {
+  cardChangedOf,
   cellId,
   cellOfRow,
   closedFiguresOf,
@@ -34,6 +35,7 @@ import {
   patternOf,
   priceCellId,
   priceLockOf,
+  sizesLineOf,
   sizesPricedApart,
   unitPriceOf,
   type CardRow,
@@ -45,6 +47,7 @@ import {
   type TaxBasis,
 } from '../../lines-table'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
+import { useFlowWords } from '../../flow-words' // owr-s2-4 step 3 (O10)
 import { LineMenuButton, type LineMenu } from '../LineMenu'
 
 /**
@@ -146,8 +149,17 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
   const d = useT(DEPTH)
   const { model, actions, reader } = ctx
   const style = ctx.styles[card.styleId]
-  const columns = columnsOf(reader, card.sizes, ctx.readyBy)
+  // owr-s2-4 step 3 (O10; prototype rec.js linesTable): on the real page each line has ONE Sizes cell ("S 2 · M 3 · L 1"); a press opens
+  // today's per-size editor for the card (its first box focused). A card the draft changed opens on the per-size editor by itself.
+  const [perSize, setPerSize] = useState<string | null>(null)
+  const oneSizes = !!model.flow && perSize === null && !cardChangedOf(card, ctx.draft)
+  const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes)
   const locks = locksOfCard(card, ctx.freeze)
+  useEffect(() => {
+    if (perSize === null) return
+    const first = card.sizes.map((size) => document.getElementById(cellId(perSize, size))).find((box) => box !== null)
+    first?.focus()
+  }, [perSize]) // eslint-disable-line react-hooks/exhaustive-deps -- once per press
   // OL fix 3: who changes lines reads the style's sizes with the tab (not on the first focus), so "Add a size" is there at once.
   const onReadStyle = actions?.linesTab?.onReadStyle
   useEffect(() => {
@@ -190,7 +202,7 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
             </tr>
           </thead>
           {card.rows.map((row, index) => (
-            <Row key={row.key} row={row} card={card} columns={columns} ctx={ctx} style={style} below={(size) => boxBelow(index, size, 1)} above={(size) => boxBelow(index, size, -1)} />
+            <Row key={row.key} row={row} card={card} columns={columns} ctx={ctx} style={style} below={(size) => boxBelow(index, size, 1)} above={(size) => boxBelow(index, size, -1)} onPerSize={() => setPerSize(row.key)} />
           ))}
           <Foot card={card} columns={columns} ctx={ctx} first={first} />
         </table>
@@ -205,7 +217,7 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
  * out of its cell. The colour column takes the rest and never goes under COLOUR_MIN: on a narrow screen the table scrolls inside its
  * card (the colour column and the row's ⋯ stay in view), instead of crushing the colour names.
  */
-const COL_WIDTH: Readonly<Record<Exclude<Column['key'], 'colour'>, number>> = Object.freeze({ size: 64, pieces: 64, unitPrice: 100, lineTotal: 108, readyBy: 92, more: 44 })
+const COL_WIDTH: Readonly<Record<Exclude<Column['key'], 'colour'>, number>> = Object.freeze({ size: 64, sizes: 200, pieces: 64, unitPrice: 100, lineTotal: 108, readyBy: 92, more: 44 })
 const COLOUR_MIN = 160
 const tableMinWidth = (columns: readonly Column[]): number => columns.reduce((sum, column) => sum + (column.key === 'colour' ? COLOUR_MIN : COL_WIDTH[column.key]), 0)
 
@@ -297,6 +309,8 @@ function HeadCell({ column, ctx }: { column: Column; ctx: LinesCtx }) {
           {column.size}
         </th>
       )
+    case 'sizes':
+      return <SizesHead />
     case 'pieces':
       return (
         <th scope="col" className="fw-lt-num">
@@ -333,7 +347,7 @@ function HeadCell({ column, ctx }: { column: Column; ctx: LinesCtx }) {
 }
 
 /** One colour row: its main row (every column) and, when open, its notes fold. */
-function Row({ row, card, columns, ctx, style, below, above }: { row: CardRow; card: StyleCardModel; columns: readonly Column[]; ctx: LinesCtx; style: StyleDetail | null | undefined; below: (size: string) => string | null; above: (size: string) => string | null }) {
+function Row({ row, card, columns, ctx, style, below, above, onPerSize }: { row: CardRow; card: StyleCardModel; columns: readonly Column[]; ctx: LinesCtx; style: StyleDetail | null | undefined; below: (size: string) => string | null; above: (size: string) => string | null; /** owr-s2-4 step 3: the Sizes cell opens the per-size editor. */ onPerSize?: () => void }) {
   const t = useT('orders')
   const [open, setOpen] = useState(false)
   const { draft } = ctx
@@ -352,6 +366,7 @@ function Row({ row, card, columns, ctx, style, below, above }: { row: CardRow; c
     <tbody className={classes} id={line ? rowAnchor('SalesOrderLine', line.id) : undefined} tabIndex={line ? -1 : undefined}>
       <tr className="fw-lt-main">
         {columns.map((column, index) => {
+          if (column.key === 'sizes') return <SizesCell key="sizes" row={row} card={card} ctx={ctx} mtm={mtm} onOpen={onPerSize} />
           if (column.key === 'size') {
             if (mtm) {
               // A made-to-measure unit: ONE cell over every size column (its size and price stay; only its notes change here).
@@ -702,6 +717,15 @@ function Foot({ card, columns, ctx, first }: { card: StyleCardModel; columns: re
                   {sizeTotal(column.size!) || '–'}
                 </td>
               )
+            case 'sizes': {
+              // owr-s2-4 step 3: the card's sizes in one cell, as each line says them.
+              const words = card.sizes.filter((size) => sizeTotal(size) > 0).map((size) => `${size} ${sizeTotal(size)}`)
+              return (
+                <td key="sizes" className="fw-lt-sizes">
+                  {words.length > 0 ? words.join(' · ') : '–'}
+                </td>
+              )
+            }
             case 'pieces':
               return (
                 <td key="p" className="fw-lt-fact fw-lt-num" data-label={t('lines.col.pieces')}>
@@ -729,3 +753,37 @@ export const lineNameOf = (order: Pick<Order, 'lines'>, draft: LinesDraft, key: 
   if (line) return line.colourway ? `${line.colourway.code} · ${line.colourway.name}` : String(line.seq)
   return draft.added.find((entry) => entry.key === key)?.colour ?? key
 }
+
+// ---- owr-s2-4 step 3 (O10; prototype rec.js linesTable "Sizes"): ONE Sizes cell per line ----------------------------------------
+function SizesHead() {
+  const f = useFlowWords()
+  return (
+    <th scope="col" className="fw-lt-sizes">
+      {f('owr.lines.sizes')}
+    </th>
+  )
+}
+
+/**
+ * "S 2 · M 3 · L 1" — the line's sizes in one cell (a made-to-measure unit keeps its words). A press opens today's per-size editor for the
+ * card (the data stays per size: baskets, the print and the prices read it).
+ */
+function SizesCell({ row, card, ctx, mtm, onOpen }: { row: CardRow; card: StyleCardModel; ctx: LinesCtx; mtm: ReturnType<typeof mtmOf>; onOpen?: () => void }) {
+  const t = useT('orders')
+  const f = useFlowWords()
+  const words = mtm ? (mtm.baseSize ? t('lines.mtm.unit', { count: mtm.units, size: mtm.baseSize }) : t('lines.mtm.units', { count: mtm.units })) : sizesLineOf(row, card.sizes, ctx.draft)
+  if (mtm || !onOpen)
+    return (
+      <td className="fw-lt-sizes" data-label={f('owr.lines.sizes')}>
+        {mtm ? <Ruler size={14} aria-hidden /> : null} {words ?? '–'}
+      </td>
+    )
+  return (
+    <td className="fw-lt-sizes" data-label={f('owr.lines.sizes')}>
+      <button type="button" className="fw-lt-sizesbtn" aria-label={f('owr.lines.sizesOpen', { line: rowName(row) })} title={f('owr.lines.sizesOpen', { line: rowName(row) })} onClick={onOpen}>
+        {words ?? '–'}
+      </button>
+    </td>
+  )
+}
+// ---- end owr-s2-4 step 3

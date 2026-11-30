@@ -53,6 +53,8 @@ const legView = output({
   forwardedAt: instant().nullable(),
   forwardedWithoutLabel: z.boolean(),
   label: output({ sentAt: instant(), byCustomer: z.boolean(), fileId: id() }).nullable(),
+  /** owr-s3-4 (R6 B3): a payment due before shipping is still open on an order of it — Send on warns (the row says it before the press). */
+  paymentDue: z.boolean(),
   /** arrived and sendOn: shipping.manage; label: shipping.plan or shipping.manage (and only while it may happen). */
   may: output({ arrived: z.boolean(), sendOn: z.boolean(), label: z.boolean() }),
 })

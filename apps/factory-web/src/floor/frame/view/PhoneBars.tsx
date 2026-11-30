@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Columns3, Languages, MapPin, MessageSquare, Package, Route, ScanLine, UserRound } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
-import type { Department } from '../../../lib/department/model'
+import { departmentToneClass, type Department } from '../../../lib/department/model'
 import { FLOOR_LOCALE_NAMES, type FloorLocale } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
@@ -23,7 +23,9 @@ import '../phone.css'
  *   PhoneBar      a phone-wide frame: the bottom bar (Baskets · Board · Scan · Me), Scan in the department's colour, the page open
  *                 tinted
  * No Help and no title in the head (the prototype has neither; the page's name stays the content's name). owr-s5-3: Chat (with the
- * device's unread, P/floor.js:120 `.nb`) only while the site's floor chat is ON (phone-nav.ts).
+ * device's unread, P/floor.js:120 `.nb`, the same red number as the Board's) only while the site's floor chat is ON (phone-nav.ts).
+ * owr-s5-4 F1 (P/floor.js floorApp `.nb` on the Board tab, in the tab row AND the bottom bar): the open problems of the floor's baskets
+ * as a red number on Board (none: no number); its words for a screen reader ("3 open problems").
  */
 
 const PAGE_ICON: Readonly<Record<PhonePage, ReactNode>> = { home: <Package />, board: <Columns3 />, scan: <ScanLine />, chains: <Route />, chat: <MessageSquare />, me: <UserRound /> }
@@ -101,14 +103,29 @@ export function PhoneHead({ nav, department, person, team, locale, locales, onBa
   )
 }
 
+/** owr-s5-4 F1: the red count of open problems on the Board tab (a number above zero), its words for a screen reader. */
+function ProblemsCount({ page, problems }: { readonly page: PhonePage; readonly problems: number | null | undefined }) {
+  const t = useT('floor')
+  if (page !== 'board' || !problems || problems <= 0) return null
+  return (
+    <>
+      <span className={`fw-fnb ${departmentToneClass('red')}`} aria-hidden="true">
+        {problems}
+      </span>
+      <span className="nds-vh">{t('nav.problems', { count: problems })}</span>
+    </>
+  )
+}
+
 /** The PC tab row: every page of this person, the open one marked. */
-export function PhoneTabs({ nav, onPage }: { readonly nav: PhoneNav; readonly onPage: (page: PhonePage) => void }) {
+export function PhoneTabs({ nav, onPage, problems }: { readonly nav: PhoneNav; readonly onPage: (page: PhonePage) => void; readonly problems?: number | null }) {
   const t = useT('floor')
   return (
     <nav className="fw-ftabs" aria-label={t('nav.label')}>
       {nav.tabs.map((page) => (
         <FloorButton key={page} size="md" variant="secondary" className="fw-ftab" icon={PAGE_ICON[page]} aria-current={nav.current === page ? 'page' : undefined} onClick={() => onPage(page)}>
           {t(page === 'board' ? 'nav.boardLong' : PAGE_WORD[page])}
+          <ProblemsCount page={page} problems={problems} />
           {page === 'chat' ? <ChatCount count={nav.chatUnread} /> : null}
         </FloorButton>
       ))}
@@ -117,13 +134,14 @@ export function PhoneTabs({ nav, onPage }: { readonly nav: PhoneNav; readonly on
 }
 
 /** The phone's bottom bar: icon over word, Scan in the department's colour. */
-export function PhoneBar({ nav, onPage }: { readonly nav: PhoneNav; readonly onPage: (page: PhonePage) => void }) {
+export function PhoneBar({ nav, onPage, problems }: { readonly nav: PhoneNav; readonly onPage: (page: PhonePage) => void; readonly problems?: number | null }) {
   const t = useT('floor')
   return (
     <nav className="fw-fbar" aria-label={t('nav.label')}>
       {nav.bar.map((page) => (
         <FloorButton key={page} size="sm" variant="quiet" className="fw-fbar-item" data-scan={page === 'scan' ? 'true' : undefined} icon={PAGE_ICON[page]} aria-current={nav.current === page ? 'page' : undefined} onClick={() => onPage(page)}>
           {t(PAGE_WORD[page])}
+          <ProblemsCount page={page} problems={problems} />
           {page === 'chat' ? <ChatCount count={nav.chatUnread} /> : null}
         </FloorButton>
       ))}

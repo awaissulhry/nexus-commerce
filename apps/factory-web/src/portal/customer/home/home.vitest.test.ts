@@ -354,7 +354,8 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
   // owb-po-lm1c: the look checker's second round (look/S1/home2-*).
   it('the cards’ chips say the life word alone at the DS md size, in production the department now; New order is lg; the quote row has no dangling dash', () => {
     const html = caseHtml('lm-home', 'en')
-    expect(html.match(/<span[^>]*data-life="CONFIRMED"[^>]*>/)?.[0]).toContain('class="nds-pill success md fw-sheet-st is-line"')
+    // owr-s2-5 (R6 D2, pin moved): the shared chip draws Confirmed in the design's emerald (`is-emerald`)
+    expect(html.match(/<span[^>]*data-life="CONFIRMED"[^>]*>/)?.[0]).toContain('class="nds-pill success md fw-sheet-st is-line is-emerald"')
     // owb-po-lm7 (S2's StateChip size md, #2229): the ONE shared chip draws it — the Home's own copy went.
     const view = readFileSync(new URL('./view/CustomerHomeView.tsx', import.meta.url), 'utf8')
     expect(view).toContain('return <StateChip life={card.life} size="md" />')
@@ -384,20 +385,21 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
   })
 
   // owb-po-lm1b: the department bar on each card, the "All waiting" door in Waiting for you's head.
-  it('each order card draws its department bar (names and tones by number); Waiting for you’s head has "All waiting" — it and en', () => {
+  it('each order card draws its department bar (names and tones by number); Waiting for you’s head has no "All waiting" (owr-s2-3) — it and en', () => {
     const html = caseHtml('lm-home', 'en')
     expect(html).toContain('aria-label="The route: 6 steps: Pattern done · Cutting done · Patch &amp; print here now · Stitching to come · Quality to come · Packing to come"')
     expect(html).toContain('aria-label="The route: 6 steps: Pattern to come · Cutting to come · Patch &amp; print to come · Stitching to come · Quality to come · Packing to come"')
     expect(html).toContain('aria-label="The route: 5 steps: Design done · Molding here now · Assembly to come · Quality to come · Packing to come"')
     expect(html.match(/class="fw-pch-deptbar"/g)).toHaveLength(3)
     expect(html).toContain('class="fw-dept-tone-pink" data-state="NOW"')
-    expect(html).toMatch(new RegExp(`<a[^>]*href="${PREFIX}/waiting"[^>]*>All waiting</a>`))
-    expect(caseHtml('lm-home', 'it')).toMatch(new RegExp(`<a[^>]*href="${PREFIX}/waiting"[^>]*>Tutto ciò che vi aspetta</a>`))
+    // owr-s2-3 (P5, pin moved; prototype portal.js:40): Waiting for you's head has no "All waiting" door any more (the page is in the menu)
+    expect(html).not.toContain(`href="${PREFIX}/waiting"`)
+    expect(caseHtml('lm-home', 'it')).not.toContain(`href="${PREFIX}/waiting"`)
     // A draft or a sent order has no bar; who may not open the Waiting for you page has no door.
     expect(caseHtml('lm-before-confirm', 'en').match(/class="fw-pch-deptbar"/g)).toHaveLength(3)
     const entry = designScreen.cases.find((item) => item.id === 'lm-home')!
     const model = entry.model('en')
-    const noDoor = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['portal-customer-home', 'ds-words']) }, createElement(CustomerHomeView, { model: { ...model.home, waiting: { ...model.home.waiting, allHref: null } } })))
+    const noDoor = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['portal-customer-home', 'ds-words']) }, createElement(CustomerHomeView, { model: model.home })))
     expect(noDoor).not.toContain('/waiting"')
     expect(noDoor).toContain('fw-pch-deptbar')
   })

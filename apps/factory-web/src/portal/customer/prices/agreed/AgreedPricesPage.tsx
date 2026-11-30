@@ -115,7 +115,7 @@ function Open() {
         setRead((current) => (current.status === 'ready' ? { status: 'ready', value: { ...current.value, sheet: answer.sheet } } : current))
         return { ok: true, count: answer.count }
       } catch (error) {
-        const why = refusalWhyOf(error, act.kind)
+        const why = refusalWhyOf(error, act.kind, 'portal')
         if (why === 'stale' || why === 'gone') load()
         return { ok: false, why }
       }

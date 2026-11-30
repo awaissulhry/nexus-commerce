@@ -72,6 +72,9 @@ export type PortalCell = z.infer<typeof portalCellSchema>
 // own columns it uses, what waits for the customer, what the reader may do. Every field optional: an older answer says less.
 export const SHEET_WAITS = ['NEW_MESSAGES', 'DESIGN_APPROVAL', 'SEND_LABEL', 'ASKED', 'OPEN_DETAILS', 'LATE'] as const
 export type SheetWaitKind = (typeof SHEET_WAITS)[number]
+/** owr-s2-3 (P14): the columns an ask names (factory-domain orders-sheet SHEET_ASK_COLUMNS, as the server sends them). */
+export const SHEET_ASK_COLUMNS = ['product', 'material', 'sizes', 'pieces', 'cancel'] as const
+export type SheetAskColumn = (typeof SHEET_ASK_COLUMNS)[number]
 const sheetLineSchema = z.object({
   id: z.string(),
   seq: z.number(),
@@ -82,6 +85,16 @@ const sheetLineSchema = z.object({
   ownValues: z.record(z.string(), ownValueSchema).default({}),
   /** owb-po-lm7 (S2's C-row picture, #2229): the line's small picture, the draft read's shape; absent: the server does not send it yet. */
   picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
+  /**
+   * owr-s2-3 (P14; owr-s2-1's contract `lineAsk`): an ORDER line's open asks — the column, the value now and the one asked ("⌛ to"),
+   * COUNTERED while it waits for the customer's yes, and who asked (YOU · a COLLEAGUE by name · the FACTORY, never a name). A Draft or
+   * Sent row's lines: none (they type, they do not ask). A column this page does not know is left out.
+   */
+  asks: z
+    .array(z.object({ askId: z.string(), column: z.string(), from: z.string(), to: z.string(), countered: z.boolean().optional().catch(false), by: z.object({ who: z.string(), name: z.string().nullable() }).optional().catch(undefined) }))
+    .transform((rows) => rows.filter((row): row is typeof row & { column: SheetAskColumn } => (SHEET_ASK_COLUMNS as readonly string[]).includes(row.column)))
+    .optional()
+    .catch(undefined),
 })
 export type SheetLine = z.infer<typeof sheetLineSchema>
 const sheetFacts = {
@@ -106,6 +119,15 @@ const sheetFacts = {
   may: z.object({ edit: z.boolean(), send: z.boolean(), delete: z.boolean(), takeBack: z.boolean(), picture: z.boolean() }).optional().catch(undefined),
   /** The row's version (a draft's or a request's: Send, Delete, Take it back send it back). */
   version: z.number().optional().catch(undefined),
+  /** owr-s2-3 (P15; owr-s2-1's contract): the past order the row remakes, by the customer's own number ("Remake of order 13"); null: none. */
+  remakeOf: z.object({ id: z.string(), yourNumber: z.object({ seq: z.number(), words: z.object({ it: z.string(), en: z.string() }) }) }).nullable().optional().catch(undefined),
+  /** owr-s2-3 (P15): the customer's Factory designer helps with the graphics ("Designer helps"): a yes / no, never a name. */
+  designerHelps: z.boolean().optional().catch(undefined),
+  /**
+   * owr-s2-3 (P2, asked of the S2 server — LF2/shared-asks.md 2026-11-30): the row's last news for the List's "Last news" — the newest
+   * line of the ONE order log in the customer's face (an ORDER_LOG_ACTIONS key, its time); null: none. Absent (today): "—".
+   */
+  lastNews: z.object({ action: z.string(), at: z.string() }).nullable().optional().catch(undefined),
 }
 // ---- end owb-po7
 export const orderRowSchema = z.object({
@@ -229,6 +251,9 @@ const trackingLink = z.object({ url: z.string(), words })
 // ── one order ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const sizeRow = z.object({ size: z.string().nullable(), ordered: z.number(), shipped: z.number(), open: z.number(), closedShort: z.number(), unitPrice: z.string().nullable().optional() })
 
+/** owr-s2-6 (P11): one small picture of a line as the portal reads it (the small preview's address only; null until it exists). */
+const linePicture = z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() })
+
 export const orderLineSchema = z.object({
   id: z.string(),
   seq: z.number(),
@@ -255,6 +280,10 @@ export const orderLineSchema = z.object({
   // owb-po-lm3 (server lms1, item 9): the line's newest mockup (artwork) the customer may open — its name for the viewer's caption;
   // `pages` is always 1 (no page count is stored): never drawn. Absent or null: the line's own words.
   mockup: z.object({ name: z.string(), pages: z.number().int().min(1) }).nullable().optional().catch(undefined),
+  // owr-s2-6 (P11 c, D3 a; owr-s2-1's contract `linePair`): the line's FRONT and BACK pictures in its colour (BASE's StyleImage.view:
+  // the colourway's own first, else the product's), small previews only, each null when none is marked so; null or absent: neither
+  // (the viewer keeps the one `picture`).
+  pictures: z.object({ front: linePicture.nullable(), back: linePicture.nullable() }).nullable().optional().catch(undefined),
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 

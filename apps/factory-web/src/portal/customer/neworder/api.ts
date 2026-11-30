@@ -45,7 +45,7 @@ export const draftsSchema = z.object({ requests: z.array(draftRowSchema), seesPr
 export const fetchDrafts = async (api: ApiClient, signal?: AbortSignal): Promise<DraftRow[]> =>
   (await api.get('/portal/order-requests', { query: { status: 'DRAFT' }, schema: draftsSchema, signal })).requests
 
-// ---- F-CP-150 (D11): who may send a draft, for the held Send's words (a Designer reads "Only colleagues who may order send it:
+// ---- F-CP-150 (D11): who may send a draft, for the held Send's words (a Designer reads "Only a colleague who may order sends it:
 // Marta Bianchi, …"): the organisation's people (portal.colleagues.view), each row's role and status. Nothing else is used.
 export { fetchColleagues } from '../../shared/account/api'
 // ---- end F-CP-150
@@ -157,6 +157,9 @@ export const putBackLine = (api: ApiClient, id: string, lineId: string, version:
   api.post(`${path(id)}/lines/${encodeURIComponent(lineId)}/put-back`, { body: { version }, schema: recordSchema, idempotencyKey })
 export const takeBack = (api: ApiClient, id: string, version: number, idempotencyKey: string = newIdempotencyKey()): Promise<DraftRecord> =>
   api.post(`${path(id)}/take-back`, { body: { version }, schema: recordSchema, idempotencyKey })
+/** owr-s2-3 (P5; prototype sheet.js:91-92): Withdraw a SENT request before the office decided — today's POST …/withdraw (who may order); kept as WITHDRAWN. */
+export const withdrawSent = (api: ApiClient, id: string, version: number, idempotencyKey: string = newIdempotencyKey()): Promise<DraftRecord> =>
+  api.post(`${path(id)}/withdraw`, { body: { version }, schema: recordSchema, idempotencyKey })
 export const bulkAnswerSchema = z.object({ results: z.array(z.object({ id: z.string(), ok: z.boolean(), words: pair.nullable().default(null) })) })
 export type BulkAnswer = z.infer<typeof bulkAnswerSchema>
 export const bulkDelete = (api: ApiClient, items: readonly { id: string; version: number }[], idempotencyKey: string = newIdempotencyKey()): Promise<BulkAnswer> =>

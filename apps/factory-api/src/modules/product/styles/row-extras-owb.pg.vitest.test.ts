@@ -20,6 +20,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
  * CUSTOMER list in EUR, version 1 ACTIVE: SEED-JKT-01 420.00, its RED colourway 430.00), the sales seed's SEED-SO-0001 (the
  * jacket, CONFIRMED) and the production seed's SEED-JKT-02 (the same kind: a jacket without a type profile). Every figure is
  * made up. Run with `node scripts/factory/run-pg-tests.mjs product/styles/row-extras-owb`.
+ * owr-s4-5 step 2 adds the ROUGH source (KEPT → ROUGH → KIND); written, not run (checks at the end).
  */
 
 let db: MigratedDatabase
@@ -117,6 +118,22 @@ describe('what the Products list adds (owb-pd1 1.2)', () => {
       expect('marginFrom' in row, session).toBe(false)
     }
     expect(await rowOf('everything')).toMatchObject({ marginPct: null, marginFrom: null })
+  })
+
+  it('owr-s4-5 step 2: none kept, the rough standard typed on its type (else its parent\'s) comes first (ROUGH)', async () => {
+    const parent = newId()
+    const child = newId()
+    const style = await database.withScope({ audience: 'office', tenantId: tenant, actorId: owner }, (client) => client.style.findUniqueOrThrow({ where: { id: jacket }, select: { productType: true } }))
+    await database.withScope({ audience: 'office', tenantId: tenant, actorId: owner }, async (client) => {
+      await client.productTypeProfile.create({ data: { id: parent, code: 'OWB-ROUGH-PARENT', name: 'Made-up jackets', productType: style.productType, roughStandardCost: 35000 }, select: { id: true } })
+      await client.productTypeProfile.create({ data: { id: child, code: 'OWB-ROUGH-CHILD', name: 'Made-up touring jackets', productType: style.productType, parentId: parent }, select: { id: true } })
+      await client.style.updateMany({ where: { id: jacket }, data: { productTypeProfileId: child } })
+    })
+    // The child types none: its parent's 350.00 is in use; margin = (420 - 350) / 420.
+    expect(await rowOf('everything')).toMatchObject({ marginPct: '16.6667', marginFrom: 'ROUGH' })
+    expect('marginFrom' in (await rowOf('costOnly'))).toBe(false)
+    // Back to no type profile: the next test's "of its kind" reads the jackets without one.
+    await database.withScope({ audience: 'office', tenantId: tenant, actorId: owner }, (client) => client.style.updateMany({ where: { id: jacket }, data: { productTypeProfileId: null } }))
   })
 
   it('takes the rough standard of its kind while none is kept, then its own kept standard cost (lowest agreed price)', async () => {

@@ -8,6 +8,16 @@ import { useLocale, useT } from '../../../i18n/provider'
 import { ComposerHeld, ComposerRow, composerKeys, LinkBar, ReplyLine, useBoxGrow } from '../../composer/view/ComposerRow'
 import { dayOf, shortDateOf } from '../../parts/time'
 import type { SenderTone } from '../../parts/tones'
+// owr-s1-5 (5.2, 5.3): the writing row of the design — camera · paperclip · @ · the box · mic (Send while typing); the voice bar.
+import { Button } from '@nexus/ui/primitives'
+import { CameraButton, photosOnly } from '../../attachments/view/AttachmentTray'
+import { showsMic } from '../../voice/model'
+import { useComposerVoice } from '../../voice/view/VoiceBar'
+import type { VoiceTake } from '../../../voice'
+// owr-s1-7b (7.2): in the chat panel the box names the people of the chat (the host's ChatMentions): the @ button, the list, the chips.
+import { chatMentionsIn, MentionInput, useChatMentions, type MentionInputHandle } from '../../helpers/view/MentionInput'
+import { withoutMention } from '../../helpers/model'
+import { usePanelPlace } from '../../head/panel-place'
 import '../../helpers/helpers.css'
 
 /** What a reply answers, as its bar says it: who (the author rule), one line, their colour, when. */
@@ -60,7 +70,16 @@ export interface PartnerComposerActions {
   readonly onAttach?: ((ids: string[]) => void) | undefined
   /** Esc with no reply bar: the focus goes back to the list. */
   readonly onEscape?: (() => void) | undefined
+  /** owr-s1-5 (5.2): a voice note recorded here (120 s) — the host uploads it (`durationSeconds`) and sends it. Absent: no mic. */
+  readonly onVoice?: ((take: VoiceTake) => void) | undefined
+  /** owr-s1-5 (5.3): photos (the camera) and files (the paperclip: PDF, Excel) the host uploads and sends. Absent: no camera, no paperclip. */
+  readonly onFiles?: ((files: File[]) => void) | undefined
+  /** owr-s1-5: the @ slot. owr-s1-7b: absent, the chat panel's own @ button stands there (the host's ChatMentions). */
+  readonly mention?: ReactNode
 }
+
+/** owr-s1-5 (5.3): the paperclip's kinds — a PDF, an Excel sheet, a CSV, a picture (prototype "Send a file (PDF, Excel)"). */
+export const PARTNER_FILE_ACCEPT = 'application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,image/*'
 
 /**
  * pt-w2 W2.2 (lane pt-, S7, S8; 10-design §1 row 5, §5): the partner's composer on the office's ONE row (ComposerRow): the ONE bar
@@ -76,7 +95,15 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
   const boxRef = useRef<HTMLDivElement>(null)
   const [announce, setAnnounce] = useState('')
   const hintId = useId()
+  const fileInput = useRef<HTMLInputElement>(null)
   useBoxGrow(boxRef, { body: model.value })
+  const voice = useComposerVoice(actions?.onVoice, 'portal') // owr-s1-5 (5.2): the ONE recorder, 120 s
+  // owr-s1-7b (7.2): the panel draws the thread of the chat it shows, so its box names that chat's people.
+  const inPanel = usePanelPlace() !== null
+  const hostChat = useChatMentions()
+  const chat = inPanel ? hostChat : null
+  const mentionBox = useRef<MentionInputHandle>(null)
+  const [listOpen, setListOpen] = useState(false)
 
   if (model.held !== null) {
     return (
@@ -154,13 +181,62 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
       />
     ) : null
 
+  // owr-s1-5 (5.3): outside the link kind the paperclip sends a file (PDF, Excel), the camera a photo.
+  const onFiles = actions?.onFiles
+  const clip =
+    !plus && onFiles ? (
+      <>
+        <Button size="sm" variant="secondary" className="fw-rt-roundbtn" aria-label={box('file.portal')} title={box('file.portal')} onClick={() => fileInput.current?.click()}>
+          <Paperclip size={18} aria-hidden />
+        </Button>
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          accept={PARTNER_FILE_ACCEPT}
+          hidden
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(event) => {
+            const files = [...(event.currentTarget.files ?? [])]
+            event.currentTarget.value = ''
+            if (files.length > 0) onFiles(files)
+          }}
+        />
+      </>
+    ) : null
+  const mic = actions?.onVoice && showsMic({ body: model.value, hasFiles: attached > 0, voice: true }) ? { label: box('voice.portal.record'), onRecord: voice.start } : null
+  const named = chat ? chatMentionsIn(model.value, chat) : []
+
   return (
     <ComposerRow
       bar={bar}
       chips={chips}
-      plus={plus}
+      plus={plus ?? clip}
+      camera={onFiles ? <CameraButton canUpload onFiles={(files) => onFiles(photosOnly(files))} label={box('photo.portal')} /> : null}
+      mention={
+        actions?.mention ??
+        (chat ? chat.button({ pressed: listOpen || named.length > 0, onPress: () => (listOpen ? mentionBox.current?.closeMention() : mentionBox.current?.startMention()) }) : null)
+      }
+      mic={mic}
+      recording={voice.bar}
       box={{
-        input: (
+        input: chat ? (
+          <MentionInput
+            ref={mentionBox}
+            className="fw-rt-cx-text"
+            rows={1}
+            value={model.value}
+            onChange={(value) => actions?.onChange?.(value)}
+            people={[]}
+            mode="chat"
+            chat={chat}
+            onListOpen={setListOpen}
+            label={words('box')}
+            placeholder={box('placeholder')}
+            onKeyDown={onKeyDown}
+          />
+        ) : (
           <div className="fw-rtm">
             <Textarea
               className="fw-rt-cx-text"
@@ -178,11 +254,16 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
       send={{ label: words('send'), held: sendHeld, onSend: send }}
       length={[...model.value].length}
       lines={
-        attached > 0 ? (
-          <p className="fw-rt-cx-line" role="status">
-            {words('attach.attached', { count: attached })}
-          </p>
-        ) : null
+        <>
+          {attached > 0 ? (
+            <p className="fw-rt-cx-line" role="status">
+              {words('attach.attached', { count: attached })}
+            </p>
+          ) : null}
+          {voice.failed ? <p className="fw-rt-cx-line">{box('voice.portal.failed')}</p> : null}
+          {/* owr-s1-7b: "You mention:" — a chip per person the text names, × takes the @name out of the text. */}
+          {chat && named.length > 0 ? chat.chips({ people: named, onDrop: (person) => actions?.onChange?.(withoutMention(model.value, person.name)) }) : null}
+        </>
       }
       announce={announce}
     />

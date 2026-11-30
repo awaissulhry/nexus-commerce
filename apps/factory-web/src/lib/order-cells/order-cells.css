@@ -198,3 +198,14 @@
   color: var(--nds-warning-text);
   font-weight: var(--nds-font-weight-semibold);
 }
+/* owr-s2-5 step 5 (R6 D2; prototype ui.js lifeChip, v2.css .chip.line): the design's emerald lives — Confirmed, Ready to ship, Shipped,
+   Delivered. The DS success pill is blue in this theme, so the chip takes the grid's emerald tone (light and dark from the tokens);
+   outlined (Confirmed) it keeps the surface and the emerald rule, as the prototype's `chip line t-emerald`. */
+.nds-pill.fw-sheet-st.is-emerald {
+  color: var(--nds-grid-tone-emerald-fg);
+  background: var(--nds-grid-tone-emerald-bg);
+}
+.nds-pill.fw-sheet-st.is-line.is-emerald {
+  background: var(--nds-surface);
+  box-shadow: inset 0 0 0 1px var(--nds-grid-tone-emerald-rule);
+}

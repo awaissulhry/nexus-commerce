@@ -15,6 +15,8 @@ export const manifest = defineManifest({
   'POST /product/materials/:materialId/archive': { audiences: ['office'], permission: 'product.materials.manage', scope: 'record' },
   'POST /product/materials/:materialId/reactivate': { audiences: ['office'], permission: 'product.materials.manage', scope: 'record' },
   'PUT /product/materials/:materialId/standard-cost': { audiences: ['office'], permission: 'product.materials.cost', scope: 'record' },
+  // owr-s4-5 C6: the material's own days to come (the Materials row's "Wait, days"), under today's manage right.
+  'PUT /product/materials/:materialId/lead-time': { audiences: ['office'], permission: 'product.materials.manage', scope: 'record' },
   'POST /product/materials/:materialId/colours': { audiences: ['office'], permission: 'product.materials.manage', scope: 'record' },
   'PATCH /product/materials/:materialId/colours/:colourId': { audiences: ['office'], permission: 'product.materials.manage', scope: 'record' },
   // B-W2b-328 (SCM-186): a material's colour and size variants, as its colours; the BOM size lines also need product.styles.view

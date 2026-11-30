@@ -33,6 +33,8 @@ import { holdsFigureRole } from './access'
 import type { ChangeResult, SiteDetail } from './contract'
 import { gateRowInForce, GATE_SELECT, legalGateFor, legalGatesOf, recordedBasisOf, type GateRecord } from './gate'
 import { privacySettingsFor } from './groups'
+// owr-s5-1: the floor chat's room, made when its gate is switched on.
+import { ensureFloorRoom } from '../../../platform/threads/floor/access'
 
 /**
  * The legal gate per site and purpose and the privacy settings of people data (B-W2b-27; W2b plan §2 GATE-LABOUR;
@@ -305,6 +307,9 @@ export async function switchOn(caller: CommandCaller, siteId: string, purpose: G
     if (count !== 1) throw new ConflictError('This purpose was just switched on at this site by someone else; reload it.')
     const after = (await tools.tx.peopleLegalGate.findUnique({ where: { id }, select: GATE_SELECT }))!
     tools.audit({ action: 'people.switchOnPurpose', recordType: 'PeopleLegalGate', recordId: id, companyId: site.companyId, siteId: site.id, before: null, after: gateAudit(after), reason: body.reason.trim() })
+    // owr-s5-1 (lane owr-, D13): switching the floor chat on makes the site's room "Floor · everybody" (one per site; the floor role
+    // may not make it), by the person who switches it on. Switching off keeps it: its messages stay, every floor chat route is shut.
+    if (purpose === 'FLOOR_CHAT') await ensureFloorRoom(tools, { companyId: site.companyId, siteId: site.id }, context.actorId)
     tools.emit({
       type: 'legal_gate.changed',
       subject: id,

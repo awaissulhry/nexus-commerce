@@ -113,9 +113,7 @@
     "more": "More actions",
     "changed": "Someone else changed this product at {time}.",
     "reload": "Reload",
-    "archivedBanner": "Archived: read only. Reactivate it (⋯) to change it.",
-    "frozenReleased": "Revision {revision} is released and frozen: work orders use it exactly as it is.",
-    "frozenObsolete": "Revision {revision} is obsolete: kept for the record, no longer used.",
+    "archivedBanner": "Archived: read only. Press “Take it back” at the top to change it.",
     "goToDraft": "Go to revision {revision} (draft)",
     "madeFrom": "Made from {number} — Open",
     "variantsLabel": "Colourways & sizes"
@@ -919,7 +917,7 @@
   "bom": {
     "noRevision": {
       "title": "No revision yet",
-      "body": "Start revision 1 (⋯ or Overview): its BOM, routing, cost and label go into it."
+      "body": "Start revision 1 (the button at the top, or Versions & changes): its BOM, routing, cost and label go into it."
     },
     "loading": "Reading the BOM…",
     "failed": "Could not load the BOM",

@@ -21,6 +21,8 @@ import { otherCustomers } from '../email-out/mis-send/check'
 import { aboutProblems, aboutShapeProblems, type About } from './about'
 // B-CP-020: a reply whose words look like a price is held once with a warning (Send it anyway: pricesInWordsOk).
 import { pricesInWordsHeld } from './threads'
+// owr-s1-3 s3.2: @ mentions in the shared chat (ChatMention rows; the bell for the office people who may read it).
+import { chatMentionProblems, mentionPlanIn, writeChatMentions } from './chat/mentions'
 
 /**
  * B-TH-044 (threads plan TH-3, G15; T5-F07 "Reply in the portal only"; wall W08): POST /threads/<type>/<id>/replies — a reply to
@@ -61,6 +63,8 @@ export interface ReplyInput {
   readonly about?: About | undefined
   // ---- B-CP-020: the writer's "Send it anyway" for words that look like a price.
   readonly pricesInWordsOk?: boolean | undefined
+  // ---- owr-s1-3 s3.2: the people of the chat the reply names (each `mentionable` in its people read, else 400 MENTION_NOT_IN_CHAT).
+  readonly mentions?: readonly string[] | undefined
 }
 
 // ---- B-SA-073 ----------------------------------------------------------------------------------------------------------------
@@ -134,10 +138,13 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
   const priced = pricesInWordsHeld(draft.bodyText, 'reply', record.type, input.pricesInWordsOk)
   if (priced) throw priced
   // ---- end B-CP-020
+  // ---- owr-s1-3 s3.2: whom it names — checked before anything is written (a mention never opens the chat to a person outside it).
+  const mentions = await chatMentionProblems(caller, record, input.mentions)
+  // ---- end owr-s1-3
 
   const { result } = await command(
     caller,
-    { name: 'threads.postReply', idempotencyKey, input: { recordType: record.type, recordId: record.id, bodyText: draft.bodyText, attachments: draft.attachments, batchId: input.batchId ?? null, replyToMessageId: input.replyToMessageId ?? null, correctsMessageId: input.correctsMessageId ?? null, /* B-SA-073 */ namesNoOtherCustomer: input.namesNoOtherCustomer === true, /* B-SA-061 */ about: input.about ?? null, /* B-CP-020 */ pricesInWordsOk: input.pricesInWordsOk === true } },
+    { name: 'threads.postReply', idempotencyKey, input: { recordType: record.type, recordId: record.id, bodyText: draft.bodyText, attachments: draft.attachments, batchId: input.batchId ?? null, replyToMessageId: input.replyToMessageId ?? null, correctsMessageId: input.correctsMessageId ?? null, /* B-SA-073 */ namesNoOtherCustomer: input.namesNoOtherCustomer === true, /* B-SA-061 */ about: input.about ?? null, /* B-CP-020 */ pricesInWordsOk: input.pricesInWordsOk === true, /* owr-s1-3 */ ...(mentions.length === 0 ? {} : { mentions }) } },
     async (tools) => {
       const { thread } = await ensureThread(tools, record, context.actorId)
       // The thread as it is now (made by this command or a racing one): its scope decides — with its wall party, as the note route
@@ -170,12 +177,17 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
         ...links, // B-TH-050
         ...(input.about ? { about: input.about } : {}), // B-SA-061
       })
+      // ---- owr-s1-3 s3.2: the ChatMention rows and the bell, as each named office person's own walls allow (an order's: the order wall).
+      const plan = await mentionPlanIn(tools.tx, context.tenantId, mentions, record, wall, tools.now)
+      await writeChatMentions(tools, { id: message.id, threadId: thread.id, partyId: thread.partyId, recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, siteId: thread.siteId, authorId: context.actorId }, plan)
+      // ---- end owr-s1-3
       await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
       const current = await tools.tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: THREAD_OFFICE })
       const attachments = await visibleAttachments(tools.tx, context, message.attachmentFileIds)
       // tw-s S.1: the quote counts the files of what it answers through the writer's own file walls.
       const linked = await messageLinksOf(tools.tx, thread.id, [message], { sharedOnly: false, workerShown: true, visibleFiles: (fileIds) => visibleAttachments(tools.tx, context, fileIds) })
-      return { thread: threadViewOf(current), message: messageViewOf(message, attachments, true, linked) }
+      const view = messageViewOf(message, attachments, true, linked)
+      return { thread: threadViewOf(current), message: plan.written.length === 0 ? view : { ...view, mentions: plan.written } } // owr-s1-3: whom it named
     },
   )
   return result

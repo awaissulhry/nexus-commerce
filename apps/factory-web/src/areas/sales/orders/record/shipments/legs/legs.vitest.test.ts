@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../../../lib/api/errors'
 import type { Leg } from './api'
-import { atWarehouseIds, legActsOf, legByShipment, legChipOf, legsForAct, sendOnActKey, sendOnBody, sendOnHeld, sendOnLines, SEND_ON_MAX, warningsOf } from './model'
+import { atWarehouseIds, doneKeyOf, legActsOf, legByShipment, legChipOf, legRefusalOf, legsForAct, overridesSeen, pressPathOf, sendOnActKey, sendOnBody, sendOnLines, warningsOf } from './model'
 
 /**
  * owb-ss3 step 3.2 (design plan § 7; settles L2, L5) — the warehouse leg, pure: the act a leg offers (once each, by the server's `may`
- * and the pack-and-send right), the shipments at our warehouse, the chip, the Send on form and the 409 WARNINGS of the base helper
- * (a payment due before shipping is open: a yellow line in words; "Send it anyway" sends `overrides`). Made-up data only.
+ * and the pack-and-send right), the shipments at our warehouse, the chip, Send on (owr-s3-5: one press, no fields, the payment's line
+ * before the press) and the 409 WARNINGS of the base helper ("Send it anyway" sends `overrides`). Made-up data only.
  */
 
 const leg = (shipmentId: string, state: Leg['state'], over: Partial<Leg> = {}): Leg => ({
@@ -19,6 +19,7 @@ const leg = (shipmentId: string, state: Leg['state'], over: Partial<Leg> = {}): 
   forwardedWithoutLabel: false,
   label: null,
   may: { arrived: state === 'ON_THE_WAY', sendOn: state === 'AT_OUR_WAREHOUSE', label: true },
+  paymentDue: false,
   ...over,
 })
 const SEND = { send: true }
@@ -48,28 +49,56 @@ describe('the act a leg offers now', () => {
   })
 })
 
-describe('Send on to the customer', () => {
-  it('carrier and tracking are optional (blank: null); only their length holds it', () => {
-    expect(sendOnHeld({ carrier: '', trackingNumber: '' }, false)).toBeNull()
-    expect(sendOnHeld({ carrier: 'x'.repeat(SEND_ON_MAX + 1), trackingNumber: '' }, false)).toEqual({ key: 'leg.held.long', params: { max: SEND_ON_MAX } })
-    expect(sendOnHeld({ carrier: '', trackingNumber: '' }, true)).toEqual({ key: 'leg.held.busy' })
-    expect(sendOnBody(leg('b', 'AT_OUR_WAREHOUSE'), { carrier: '  ', trackingNumber: ' 1Z999 ' })).toEqual({ version: 3, carrier: null, trackingNumber: '1Z999' })
+describe('Send on to the customer (owr-s3-5: one press, no fields)', () => {
+  it('the body asks no carrier and no tracking (the design asks none); the warnings the person goes on with ride along', () => {
+    expect(sendOnBody(leg('b', 'AT_OUR_WAREHOUSE'))).toEqual({ version: 3, carrier: null, trackingNumber: null })
+    expect(sendOnBody(leg('b', 'AT_OUR_WAREHOUSE'), ['PAYMENT_DUE_AT_SHIP'])).toEqual({ version: 3, carrier: null, trackingNumber: null, overrides: ['PAYMENT_DUE_AT_SHIP'] })
   })
 
-  it('no label from the customer yet: a yellow line, never a stop; the payment warning joins it after a 409', () => {
+  it('no label from the customer yet: a yellow line, never a stop; the payment that is due is said BEFORE the press when the read says so', () => {
     expect(sendOnLines(leg('b', 'AT_OUR_WAREHOUSE'), null)).toEqual([{ key: 'leg.noLabel' }])
-    expect(sendOnLines(leg('b', 'AT_OUR_WAREHOUSE', { label: { sentAt: '2026-11-21T09:00:00.000Z', byCustomer: true, fileId: 'file-1' } }), ['PAYMENT_DUE_AT_SHIP'])).toEqual([{ key: 'warning.paymentDueAtShip' }])
+    expect(sendOnLines(leg('b', 'AT_OUR_WAREHOUSE', { paymentDue: true }), null)).toEqual([{ key: 'leg.noLabel' }, { key: 'warning.paymentDueAtShip' }])
+    // read before AND answered by a 409: said once
+    expect(sendOnLines(leg('b', 'AT_OUR_WAREHOUSE', { paymentDue: true, label: { sentAt: '2026-11-21T09:00:00.000Z', byCustomer: true, fileId: 'file-1' } }), ['PAYMENT_DUE_AT_SHIP'])).toEqual([{ key: 'warning.paymentDueAtShip' }])
   })
 
-  it('the 409 WARNINGS path: the kinds read from the issues; "Send it anyway" sends them as overrides', () => {
+  it('a press passes the payment on only where its line was read first; "Send it anyway" while the line stands', () => {
+    expect(overridesSeen(leg('b', 'AT_OUR_WAREHOUSE', { paymentDue: true }), true)).toEqual(['PAYMENT_DUE_AT_SHIP'])
+    expect(overridesSeen(leg('b', 'AT_OUR_WAREHOUSE', { paymentDue: true }), false)).toEqual([])
+    expect(overridesSeen(leg('b', 'AT_OUR_WAREHOUSE'), true)).toEqual([])
+    expect(overridesSeen(leg('b', 'AT_OUR_WAREHOUSE'), false, ['PAYMENT_DUE_AT_SHIP'])).toEqual(['PAYMENT_DUE_AT_SHIP'])
+    expect(sendOnActKey(leg('b', 'AT_OUR_WAREHOUSE', { paymentDue: true }), null)).toBe('leg.sendOn.anyway')
+    expect(sendOnActKey(leg('b', 'AT_OUR_WAREHOUSE'), null)).toBe('leg.sendOn.act')
+    expect(sendOnActKey(null, ['PAYMENT_DUE_AT_SHIP'])).toBe('leg.sendOn.anyway')
+  })
+
+  it('the 409 WARNINGS path: the kinds read from the issues; another refusal is not a warning', () => {
     const answer = new ApiError('conflict', 409, 'conflict', 'Check before you go on: A payment due before shipping is still open. Go on only if you mean it.', null, [{ path: 'warning/PAYMENT_DUE_AT_SHIP', message: 'A payment due before shipping is still open.' }])
     expect(warningsOf(answer)).toEqual(['PAYMENT_DUE_AT_SHIP'])
-    expect(sendOnActKey(warningsOf(answer))).toBe('leg.sendOn.anyway')
-    expect(sendOnActKey(null)).toBe('leg.sendOn.act')
-    expect(sendOnBody(leg('b', 'AT_OUR_WAREHOUSE'), { carrier: 'GLS', trackingNumber: '' }, ['PAYMENT_DUE_AT_SHIP'])).toEqual({ version: 3, carrier: 'GLS', trackingNumber: null, overrides: ['PAYMENT_DUE_AT_SHIP'] })
-    // Another refusal is not a warning: it is said by its own words.
     expect(warningsOf(new ApiError('conflict', 409, 'conflict', 'No live sale DDT.', null, [{ path: 'shipment/ddt', message: 'No live sale DDT.' }]))).toBeNull()
     expect(warningsOf(new ApiError('forbidden', 403, 'forbidden', 'No.'))).toBeNull()
     expect(warningsOf(new Error('network'))).toBeNull()
+  })
+
+  it('no sale DDT yet: the window has its own words (and the link to Warehouse); other refusals keep the Warehouse words', () => {
+    expect(legRefusalOf(new ApiError('conflict', 409, 'conflict', 'Issue the sale DDT first.', null, [{ path: 'refusal/NO_SALE_DDT', message: 'Issue the sale DDT first.' }]))).toBe('NO_SALE_DDT')
+    expect(legRefusalOf(new ApiError('conflict', 409, 'conflict', 'Sent on already.', null, [{ path: 'refusal/SENT_ON_ALREADY', message: 'Sent on already.' }]))).toBeNull()
+    expect(legRefusalOf(new Error('network'))).toBeNull()
+  })
+})
+
+describe('one press (owr-s3-5, R6 B2 + B3)', () => {
+  it('one shipment fits: the act at once; several, none or a failed read: the window; after a try: the window', () => {
+    expect(pressPathOf('reading', 0, false)).toBe('wait')
+    expect(pressPathOf('ready', 1, false)).toBe('now')
+    expect(pressPathOf('ready', 2, false)).toBe('window')
+    expect(pressPathOf('none', 0, false)).toBe('window')
+    expect(pressPathOf('failed', 0, false)).toBe('window')
+    expect(pressPathOf('ready', 1, true)).toBe('window')
+  })
+
+  it('the toast says it as the design does', () => {
+    expect(doneKeyOf('ARRIVED')).toBe('leg.done.arrived')
+    expect(doneKeyOf('SEND_ON')).toBe('leg.done.sendOn')
   })
 })

@@ -5,10 +5,11 @@ import { Image as ImageIcon, StickyNote, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, useDsWords } from '../../../lib/i18n/ds-parts'
-import { formatDateTime } from '../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
+import { floorDateTime } from '../../format'
+import { useFloorFormatLocale } from '../../use-floor-locale'
 import type { HelpRead } from '../help/api'
 import { newestFirst } from './model'
 import '../help/help2.css'
@@ -58,6 +59,8 @@ export function NotesWindow({ open, onClose, read }: NotesWindowProps) {
   const locale = useLocale()
   const { me } = useFloor()
   const speech = me?.speech?.lang ?? INTL_LOCALE[locale]
+  // owr-s5-4 step 1: the note's time in the floor's language (Urdu: ur-PK, Latin digits).
+  const formatLocale = useFloorFormatLocale()
   const notes = newestFirst(read.notes)
   return (
     <Modal
@@ -82,7 +85,7 @@ export function NotesWindow({ open, onClose, read }: NotesWindowProps) {
             <ul className="fw-h2-notes">
               {notes.map((note, index) => (
                 <li key={`${note.at}-${index}`} className="fw-h2-note">
-                  <p className="fw-floor-muted">{formatDateTime(note.at, { locale })}</p>
+                  <p className="fw-floor-muted">{floorDateTime(note.at, { locale: formatLocale })}</p>
                   {/* The office's words as written: never translated, never changed. */}
                   <p className="fw-h2-note-text">{note.words}</p>
                   {note.fileIds.length > 0 ? (

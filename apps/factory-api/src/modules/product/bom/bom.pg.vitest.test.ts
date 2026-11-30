@@ -150,6 +150,9 @@ describe("the seed jacket's BOM (PRD-076, PRD-079, PRD-082, PRD-043)", () => {
     ])
     const leatherLine = lineOf(bom, leather)
     expect(leatherLine).toMatchObject({ sizeDependent: true, colourDependent: true, placement: 'Outer shell', item: { kind: 'LEATHER', baseUom: 'FT2', status: 'ACTIVE' } })
+    // owr-s4-5 C6: the line's material carries its version (the row's Wait and Cost write the material at it).
+    const [stored] = await admin<{ version: number }>('SELECT version FROM "Item" WHERE id = $1', [leatherLine.item.id])
+    expect(leatherLine.item.version).toBe(stored!.version)
     expect(leatherLine.sizes).toEqual([
       { size: '50', qty: '43' },
       { size: '52', qty: '45' },

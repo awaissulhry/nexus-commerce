@@ -180,3 +180,23 @@ describe('B-TH-237 / B-TH-283: files of a portal message, and files that go up a
   })
 })
 // ---- end B-TH-237 / B-TH-283
+
+// ---- owr-s1-5 (5.3): the camera takes photos only; the paperclip keeps every row the "+" had ----------------------------------------------
+describe('owr-s1-5: camera · paperclip', () => {
+  it('the camera: an image picker (capture on a phone), photos only; the paperclip "Send a file (PDF, Excel)" keeps every row', async () => {
+    const { CameraButton, ClipMenu, photosOnly } = await import('./view/AttachmentTray')
+    const { createElement: h } = await import('react')
+    const { render: draw } = await import('../parts/testing')
+    const photo = new File(['x'], 'front.jpg', { type: 'image/jpeg' })
+    const pdf = new File(['x'], 'sheet.pdf', { type: 'application/pdf' })
+    expect(photosOnly([photo, pdf])).toEqual([photo])
+    const camera = draw(h(CameraButton, { canUpload: true, onFiles: () => undefined, label: 'Send a photo' }))
+    expect(camera).toContain('accept="image/*"')
+    expect(camera).toContain('capture="environment"')
+    expect(draw(h(CameraButton, { canUpload: false, onFiles: () => undefined, label: 'Send a photo' }))).toBe('')
+    const clip = draw(h(ClipMenu, { canUpload: true, canPick: true, onFiles: () => undefined, onPick: () => undefined, onSheets: () => undefined }))
+    expect(clip).toContain('aria-label="Send a file (PDF, Excel)"')
+    const tray = (await import('node:fs')).readFileSync(new URL('./view/AttachmentTray.tsx', import.meta.url), 'utf8')
+    for (const row of ["id: 'device'", "id: 'photo'", "id: 'sheet'", "id: 'record'", "{ id: 'more-sep', separator: true }"]) expect(tray, row).toContain(row)
+  })
+})

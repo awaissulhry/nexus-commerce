@@ -188,6 +188,16 @@
     "jump": {
       "tooFar": "Troppo indietro per aprirlo qui.",
       "outOfReach": "Quel messaggio è fuori dalla vostra portata."
+    },
+    "voice": {
+      "tooMany": "Questa chat contiene già tutti i messaggi vocali possibili.",
+      "tooLong": "Un messaggio vocale dura al massimo 2 minuti."
+    },
+    "files": {
+      "failed": "Non è stato possibile inviarlo. Riprovate."
+    },
+    "mention": {
+      "notInChat": "Non è nella lista? Aggiungete prima la persona. Il messaggio non è stato inviato; il testo è ancora qui."
     }
   },
   "record": {

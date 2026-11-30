@@ -2,13 +2,13 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { orderLifeOf, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { daysLate, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
-import { asksOfLines, decodeSheetCursor, encodeSheetCursor, materialWords, SHEET_LIFE_KEEPS, sheetLineKindOf, sheetOrder, sizesWords, type OpenChange, type SheetLifeKeeps } from '@nexus/factory-domain/sales/orders-sheet/rules'
+import { asksOfLines, decodeSheetCursor, encodeSheetCursor, materialWords, SHEET_LIFE_KEEPS, SHEET_LIVES, sheetLineKindOf, sheetOrder, sizesWords, type OpenChange, type SheetLife, type SheetLifeKeeps } from '@nexus/factory-domain/sales/orders-sheet/rules'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import type { RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -20,9 +20,11 @@ import { holdsInForce } from '../../parties/holds/holds'
 import { mainPictureThumbnails } from '../../product/images/main-picture'
 import { piecesByOrderOf } from '../../shipping/shipments/orders-of'
 import { draftStillOpen, piecesOfLine, sheetLinesOf, shipToInUseOf } from '../portal-ordering/people'
+import { orderDepartmentsIn } from '../portal-orders/departments' // owb-of-wf2 (W5): the portal's ONE department rule
 import { readDraftFiles, readLines, readPeople, type LineRow, type PersonRow } from '../portal-ordering/store'
 import { mayOn, officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
 import { ownOrdersOf } from './on-the-order'
+import { designerFollowed } from './designer-helps' // owr-s2-2: "With the designer" through the ONE rule
 // owb-of2: the customer's own columns only through S1's ONE reader.
 import { ownColumnsOf, type RecordOwnColumns } from '../own-columns/read'
 import { lateWhere } from './orders'
@@ -48,6 +50,12 @@ import { dayOrNull, LEFT } from './store'
  * The filters (`life`, factory-domain orders-sheet SHEET_LIFE_KEEPS): all (no drafts, no withdrawn) · drafts · incoming (Sent) ·
  * confirmed · production · ready · shipped · delivered · withdrawn (only on ask). `q`: number, subject, customer reference, the
  * customer (name or code), a line's style code. The tiles count the reader's whole scope under `partyId` and `q` (not `life`).
+ *
+ * owb-of-wf2 (walk fix W1–W5, the design's Sales › Orders): `withdrawn=true` under `all` adds the withdrawn rows (the toolbar's
+ * Withdrawn chip; the design has no Withdrawn tab). `counts`: what each filter keeps, under the rows' own walls, `partyId` and `q`
+ * (every tab says its count, also 0 and All). Each ORDER row says its `departments` (the portal's ONE rule) behind the order's
+ * production wall (production-read.ts orderProduction: orders.view or workorders.view over the order — orders.view.own alone needs
+ * "Allow production"), and every row its `lastChange` (the order page's naming rule, views.ts lastChangeOf).
  */
 
 type Reader = FactoryClient
@@ -134,7 +142,7 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
   const today = businessDate(serverClock.now())
   const cursor = query.cursor !== undefined ? decodeSheetCursor(query.cursor) : null
   if (query.cursor !== undefined && cursor === null) throw new ValidationError('This page belongs to another list: read the sheet from its start again.', [{ path: 'querystring/cursor', message: 'A cursor of this sheet.' }])
-  const keeps = SHEET_LIFE_KEEPS[query.life]
+  const keeps = keepsOf(query)
   const read = await caller.withClient(async (client) => {
     const own = await ownOrdersOf(client, context)
     const orders = orderTerms(context, own, query)
@@ -154,14 +162,39 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
     const last = page.at(-1)
     const nextCursor = merged.length > query.limit && last ? encodeSheetCursor({ at: last.row.updatedAt.getTime(), id: last.row.id }) : null
     const tiles = await tilesOf(client, actor, orders, requests, today)
+    const counts = await countsOf(client, orders, requests)
     const built = await rowsOf(client, context, actor, own, page, today)
-    return { built, tiles, nextCursor }
+    return { built, tiles, counts, nextCursor }
   })
   // The new messages per row (each thread checked as the thread page checks it), read after the page.
   const unread = read.built.length > 0 ? (await unreadCounts(caller, read.built.map((row) => ({ type: row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest', id: row.id })))).counts : []
   const unreadOf = new Map(unread.map((count) => [`${count.recordType}:${count.recordId}`, count.newCount]))
   const rows: SheetRowView[] = read.built.map((row) => ({ ...row, news: { ...row.news, unread: unreadOf.get(`${row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest'}:${row.id}`) ?? 0 } }))
-  return { rows, tiles: read.tiles, nextCursor: read.nextCursor }
+  return { rows, tiles: read.tiles, counts: read.counts, nextCursor: read.nextCursor }
+}
+
+/** What the asked filter keeps; under `all` with `withdrawn=true` the withdrawn rows too (owb-of-wf2 W1, the toolbar's chip). */
+export function keepsOf(query: Pick<OrderSheetQuery, 'life' | 'withdrawn'>): SheetLifeKeeps {
+  const keeps = SHEET_LIFE_KEEPS[query.life]
+  if (query.life !== 'all' || query.withdrawn !== 'true') return keeps
+  const gone = SHEET_LIFE_KEEPS.withdrawn
+  return { requests: [...keeps.requests, ...gone.requests], orders: [...keeps.orders, ...gone.orders], split: keeps.split }
+}
+
+// ---- owb-of-wf2 (W2): each filter's count — the rows' own where, status and split, by ONE count of each record per filter ------
+
+async function countsOf(client: Reader, orders: Prisma.SalesOrderWhereInput, requests: Prisma.PortalOrderRequestWhereInput): Promise<Record<SheetLife, number>> {
+  const byRequest = new Map((await client.portalOrderRequest.groupBy({ by: ['status'], where: requests, _count: { _all: true } })).map((row) => [row.status as string, row._count._all]))
+  const byOrder = new Map((await client.salesOrder.groupBy({ by: ['status'], where: orders, _count: { _all: true } })).map((row) => [row.status as string, row._count._all]))
+  const sum = (counted: ReadonlyMap<string, number>, statuses: readonly string[]) => statuses.reduce((total, status) => total + (counted.get(status) ?? 0), 0)
+  const out = {} as Record<SheetLife, number>
+  for (const life of SHEET_LIVES) {
+    const keeps = SHEET_LIFE_KEEPS[life]
+    // A split filter (shipped, delivered) keeps by the shipments too: counted in SQL as the rows are read.
+    const ordersKept = keeps.split === null ? sum(byOrder, keeps.orders) : keeps.orders.length > 0 ? await client.salesOrder.count({ where: { AND: [orders, { status: { in: [...keeps.orders] } }, splitWhere(keeps.split)] } }) : 0
+    out[life] = sum(byRequest, keeps.requests) + ordersKept
+  }
+  return out
 }
 
 // ---- the tiles (the design's officeKpis): the reader's scope under partyId and q ------------------------------------------------
@@ -205,6 +238,10 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   }
   const designers = await withDesignerOf(client, page)
   const pictures = await picturesOf(client, actor, page, orderFacts.firstStyle, requestFacts.firstStyle)
+  // owb-of-wf2 (W5): the department bar of the ORDER rows whose production the reader may read (the order page's wall).
+  const seesProduction = (row: OrderRowRead) => mayOn(context, ORDERS_VIEW, row) || mayOn(context, WORKORDERS_VIEW, row)
+  const departments = await orderDepartmentsIn(client, orderRows.filter(seesProduction).map((row) => ({ id: row.id, partyId: row.partyId, status: row.status })), serverClock.now())
+  const lastChanges = await lastChangesOf(client, page)
   return page.map((entry): BuiltRow => {
     const scope = { companyId: entry.row.companyId, partyId: entry.row.partyId }
     const party = { id: entry.row.partyId, code: entry.row.party.code, name: entry.row.party.legalName }
@@ -249,6 +286,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         pieces: facts.pieces,
         may: { confirm: false, deleteDraft: false, editLines: row.status === 'CONFIRMED' && mayManage ? 'AMEND' : null },
         lines: orderFacts.lines.get(row.id) ?? [],
+        departments: departments.get(row.id) ?? null,
+        lastChange: lastChanges.get(row.id) ?? null,
       }
     }
     const row = entry.row
@@ -287,6 +326,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       pieces: facts.pieces,
       may: { confirm: open && mayManage, deleteDraft: row.status === 'DRAFT' && row.number === null && mayManage, editLines: row.status === 'DRAFT' && mayManage ? 'DRAFT' : null },
       lines: facts.lines,
+      departments: null,
+      lastChange: lastChanges.get(row.id) ?? null,
     }
   })
 }
@@ -495,29 +536,54 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
   return { of, firstStyle }
 }
 
+// ---- owb-of-wf2 (W3): the List's "Last change" — each record's newest audit row that may be named (views.ts lastChangeOf's rule) --
+
+type LastChange = NonNullable<SheetRowView['lastChange']>
+
+async function lastChangesOf(client: Reader, page: readonly Picked[]): Promise<Map<string, LastChange>> {
+  const out = new Map<string, LastChange>()
+  if (page.length === 0) return out
+  // Only who may be named: the office, the floor, a job, or a partner of the record's own customer.
+  const records = page.map((entry) => ({
+    recordType: entry.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest',
+    recordId: entry.row.id,
+    OR: [{ audience: { in: ['OFFICE' as const, 'FLOOR' as const, 'SYSTEM' as const] } }, { audience: { in: ['PARTNER' as const, 'LINK' as const] }, partyId: entry.row.partyId }],
+  }))
+  const newest = await client.auditLog.groupBy({ by: ['recordType', 'recordId'], where: { OR: records }, _max: { at: true } })
+  const at = newest.flatMap((row) => (row._max.at ? [{ recordType: row.recordType, recordId: row.recordId, at: row._max.at }] : []))
+  if (at.length === 0) return out
+  const rows = await client.auditLog.findMany({ where: { AND: [{ OR: records }, { OR: at }] }, select: { recordId: true, audience: true, actorId: true, at: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }] })
+  const first = new Map<string, (typeof rows)[number]>()
+  for (const row of rows) if (!first.has(row.recordId)) first.set(row.recordId, row)
+  const officeIds = unique([...first.values()].flatMap((row) => (row.audience === 'OFFICE' ? [row.actorId] : [])))
+  const people = new Map((officeIds.length > 0 ? await client.user.findMany({ where: { id: { in: officeIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName]))
+  for (const entry of page) {
+    const row = first.get(entry.row.id)
+    if (!row) continue
+    const by: LastChange['by'] =
+      row.audience === 'OFFICE' ? { kind: 'OFFICE', name: people.get(row.actorId) ?? null }
+      : row.audience === 'PARTNER' || row.audience === 'LINK' ? { kind: 'CUSTOMER', name: entry.row.party.legalName }
+      : row.audience === 'FLOOR' ? { kind: 'FLOOR', name: null }
+      : { kind: 'SYSTEM', name: null }
+    out.set(entry.row.id, { at: toUtcIso(row.at), by })
+  }
+  return out
+}
+
 // ---- With the designer: the customer's Factory designer (or backup) follows the order or the request it came from -------------
 
 async function withDesignerOf(client: Reader, page: readonly Picked[]): Promise<Set<string>> {
-  const parties = unique(page.map((entry) => entry.row.partyId))
-  const slots = await client.portalSettings.findMany({ where: { partyId: { in: parties } }, select: { partyId: true, factoryDesignerId: true, factoryDesignerBackupId: true } })
-  const designersOf = new Map(slots.map((slot) => [slot.partyId, [slot.factoryDesignerId, slot.factoryDesignerBackupId].filter((value): value is string => value !== null)]))
-  const designers = unique([...designersOf.values()].flat())
-  if (designers.length === 0) return new Set()
-  // A confirmed order is followed through itself or the request it came from.
-  const records = page.flatMap((entry) => (entry.kind === 'ORDER' ? [{ type: 'SalesOrder', id: entry.row.id, of: entry.row.id }, ...entry.row.portalOrderRequests.map((request) => ({ type: 'PortalOrderRequest', id: request.id, of: entry.row.id }))] : [{ type: 'PortalOrderRequest', id: entry.row.id, of: entry.row.id }]))
-  const follows = await client.recordFollower.findMany({
-    where: { userId: { in: designers }, OR: [{ recordType: 'SalesOrder', recordId: { in: records.filter((record) => record.type === 'SalesOrder').map((record) => record.id) } }, { recordType: 'PortalOrderRequest', recordId: { in: records.filter((record) => record.type === 'PortalOrderRequest').map((record) => record.id) } }] },
-    select: { recordType: true, recordId: true, userId: true },
-  })
-  const partyOf = new Map(page.map((entry) => [entry.row.id, entry.row.partyId]))
-  const out = new Set<string>()
-  for (const follow of follows) {
-    for (const record of records) {
-      if (record.type !== follow.recordType || record.id !== follow.recordId) continue
-      if ((designersOf.get(partyOf.get(record.of) ?? '') ?? []).includes(follow.userId)) out.add(record.of)
-    }
-  }
-  return out
+  // owr-s2-2: the ONE rule (./designer-helps.ts designerFollowed — the portal's "Designer helps" and the order's design HELP read it
+  // too): the customer's Factory designer (or backup) follows the order, the request it came from, or the Draft/Sent order itself. The
+  // office's own "not once the design is approved" stays where the row is built.
+  return designerFollowed(
+    client,
+    page.map((entry) =>
+      entry.kind === 'ORDER'
+        ? { id: entry.row.id, partyId: entry.row.partyId, orderId: entry.row.id, requestIds: entry.row.portalOrderRequests.map((request) => request.id) }
+        : { id: entry.row.id, partyId: entry.row.partyId, orderId: null, requestIds: [entry.row.id] },
+    ),
+  )
 }
 
 // ---- The picture: the record's own (one the reader may open), else the first line's design picture ------------------------------

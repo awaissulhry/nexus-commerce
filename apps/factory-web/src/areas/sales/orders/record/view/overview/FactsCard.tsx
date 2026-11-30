@@ -16,6 +16,9 @@ import { isFinal } from '../../../model' // owb-of5: a closed or cancelled order
 import { FloorFact } from './FlowParts' // owb-of5 step 2: On the floor · Restrict on the floor / Open it to the department
 import { NAMESPACE as DEPTH } from '../../../depth/model'
 import { factsDoorsOf, incotermOf, languageOf, madeOf, shipToOf } from '../../overview/facts'
+import { deliveryWayOf, orderPiecesOf } from '../../overview/facts' // owr-s2-4 step 2 (O9)
+import { useFlowWords } from '../../flow-words' // owr-s2-4 step 2
+import { Disclosure } from '@nexus/ui/components' // owr-s2-4 step 2: More facts
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's
 // F-CO-K2: the facts' list, each fact and its door are the kit's parts (their look comes with them); "Could not be read" is its word
@@ -48,6 +51,7 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
   const d = useT(DEPTH)
   const q = useT(QUOTE_TERMS)
   const kit = useOverviewWords() // F-CO-K2: the kit's words
+  const f = useFlowWords() // owr-s2-4 step 2
   const locale = useLocale()
   const readOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })
   const doors = factsDoorsOf(order, { can: model.can, readOnly, busy: model.busy, depthCan: model.depth?.can })
@@ -69,8 +73,7 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
   }
   const fixed = <span className="fw-so-hint fw-so-fact-fixed" title={t('facts.fixedTitle')}>{t('facts.fixed')}</span>
   const search = useSearchParams()?.toString() ?? '' // F-OM-204: the terms row's door keeps the dock's scope
-  return (
-    <OverviewCard title={t('overview.facts.title')} {...(model.flow ? { icon: <FileText aria-hidden />, tone: 'slate' as const } : {}) /* owb-of-lm2 (prototype rec.js "Order facts") */} {...(model.flow ? { aside: <BandDoorsRow /> } : {}) /* owb-of-lm20: the band's Print and More ▾ live here */}>
+  const today = (
       <FactCols>
         <Fact
           label={t('overview.facts.customerRef')}
@@ -130,9 +133,30 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
           />
         )}
       </FactCols>
-      {/* owb-of5 step 2 (design § 5g R23; of1 step 4; L6 orders.manage): who sees the order on the floor, and the door to change it —
-          drawn for sales and the owner, never for the designer (the floor lock that reads it is S3/S5's). */}
-      {model.flow ? <FloorFact restricted={model.flow.restrict.now} may={model.flow.restrict.may && !readOnly && !isFinal(order)} busy={model.flow.restrict.busy} problem={model.flow.restrict.problem} onRestrict={actions?.flow?.onRestrict} /> : null}
-    </OverviewCard>
   )
+  // owr-s2-4 step 2 (O9; prototype rec.js orderBody "Order facts"): with the flow's reads the card is the design's — Order · Customer ·
+  // Pieces · Material · Delivery · On the floor (+ Restrict), then today's rows under ONE "More facts" fold in the same card (the
+  // Incoterm and the payment terms print on legal documents: they stay readable, with their doors).
+  if (model.flow) {
+    const way = deliveryWayOf(order, model.flow.legs)
+    return (
+      <OverviewCard title={t('overview.facts.title')} {...(model.flow ? { icon: <FileText aria-hidden />, tone: 'slate' as const } : {}) /* owb-of-lm2 (prototype rec.js "Order facts") */} {...(model.flow ? { aside: <BandDoorsRow /> } : {}) /* owb-of-lm20: the band's Print and More ▾ live here */}>
+        <FactCols>
+          <Fact label={f('owr.facts.order')} value={order.number} door={null} />
+          <Fact label={f('owr.facts.customer')} value={order.party ? <>{order.party.legalName} <span className="fw-so-hint fw-flow-code">{order.party.code}</span></> : '—'} door={null} />
+          <Fact label={f('lm.facts.pieces')} value={String(orderPiecesOf(order))} door={null} />
+          {/* The line's material is a line option the order read does not carry yet (owr-s2-9 asks the server for it): "—", never a guess. */}
+          <Fact label={f('owr.facts.material')} value="—" door={null} />
+          <Fact label={f('owr.facts.delivery')} value={f(`owr.facts.way.${way ?? 'NONE'}`)} door={null} />
+        </FactCols>
+        {/* owb-of5 step 2 (design § 5g R23; of1 step 4; L6 orders.manage): who sees the order on the floor, and the door to change it —
+            drawn for sales and the owner, never for the designer (the floor lock that reads it is S3/S5's). */}
+        {model.flow ? <FloorFact restricted={model.flow.restrict.now} may={model.flow.restrict.may && !readOnly && !isFinal(order)} busy={model.flow.restrict.busy} problem={model.flow.restrict.problem} onRestrict={actions?.flow?.onRestrict} /> : null}
+        <Disclosure className="fw-flow-morefacts" summary={f('owr.facts.more')}>
+          {today}
+        </Disclosure>
+      </OverviewCard>
+    )
+  }
+  return <OverviewCard title={t('overview.facts.title')}>{today}</OverviewCard>
 }

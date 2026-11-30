@@ -1,0 +1,439 @@
+import { isApiError } from '../api/errors'
+import { departmentNoOf } from '../orders-sheet/rows'
+import { absAmount, belowZero, decimalOf, decimalSumOf, sumAmounts } from './decimal-sum'
+import type { PriceLine, PriceOrder, PricesRead } from './schema'
+
+/**
+ * owr-s4-4 step 4.1 — THE PRICES SHEET's rules, pure (no React, no fetch): the rows (P = an order, C = one of its lines), the columns and
+ * the coloured strip per door (prototype sheet.js `sheetCols` / `sheetGroups` :42-55), what a typed price is (`sheetSetLine` yprice /
+ * fprice: refused "Type a number, or a sum like =480+20." · "A price cannot be under 0." · "A price has 6 digits at most: up to €
+ * 999,999."), who may type where, the factory price's tag, the equal states, the totals of the shown or selected orders (Decimal sums
+ * of the server's order totals), the KPI words, the rows that changed (they flash), and every toast. Each door maps its read in, answers
+ * its acts and opens its orders.
+ */
+
+/** The part's own words (`messages/<locale>/prices-sheet.json`). */
+export const NS = 'prices-sheet'
+
+export type PricesDoor = 'office' | 'portal'
+
+// ---- the tabs and the KPI tiles -----------------------------------------------------------------------------------------------
+
+export const PRICE_TABS = ['all', 'neq', 'open', 'eq'] as const
+export type PriceTab = (typeof PRICE_TABS)[number]
+export const isPriceTab = (value: string | null | undefined): value is PriceTab => (PRICE_TABS as readonly string[]).includes(value ?? '')
+/** A tab's tone (prototype `PRICE_FILTERS`): Not equal red · Not priced yet yellow · Equal emerald. */
+export const TAB_TONE: Readonly<Record<PriceTab, 'red' | 'yellow' | 'emerald' | null>> = Object.freeze({ all: null, neq: 'red', open: 'yellow', eq: 'emerald' })
+
+export type KpiTone = 'danger' | 'warning' | 'success' | 'violet'
+
+export interface KpiTile {
+  readonly id: 'neq' | 'open' | 'eq' | 'own' | 'official'
+  /** The words; a count tile's words follow its count ("Line not equal" / "Lines not equal"). */
+  readonly key: string
+  readonly count?: number
+  readonly amount?: string
+  readonly tone: KpiTone
+  /** The tab a count tile filters (the same rows as the tab); null for the two totals. */
+  readonly tab: PriceTab | null
+}
+
+/** The five tiles (prototype `pricesPage`): three counts that filter, then the customer's own total and the official total (lock). */
+export function kpiTilesOf(kpis: PricesRead['kpis'], door: PricesDoor): KpiTile[] {
+  return [
+    { id: 'neq', key: 'kpi.notEqual', count: kpis.notEqual, tone: 'danger', tab: 'neq' },
+    { id: 'open', key: 'kpi.notPriced', count: kpis.notPriced, tone: 'warning', tab: 'open' },
+    { id: 'eq', key: 'kpi.equal', count: kpis.equal, tone: 'success', tab: 'eq' },
+    { id: 'own', key: `kpi.own.${door}`, amount: kpis.ownTotal, tone: 'success', tab: null },
+    { id: 'official', key: 'kpi.official', amount: kpis.officialTotal, tone: 'violet', tab: null },
+  ]
+}
+
+// ---- the rows -----------------------------------------------------------------------------------------------------------------
+
+export type RowKind = 'P' | 'C'
+
+export interface SheetRow {
+  readonly key: string
+  readonly kind: RowKind
+  readonly order: PriceOrder
+  readonly line: PriceLine | null
+}
+
+export const orderKey = (order: Pick<PriceOrder, 'kind' | 'id'>): string => `o:${order.kind}:${order.id}`
+export const lineKey = (order: Pick<PriceOrder, 'kind' | 'id'>, line: Pick<PriceLine, 'lineId'>): string => `l:${order.kind}:${order.id}:${line.lineId}`
+export const TOTALS_KEY = 'totals'
+
+/** Each order (P) and, unless the person shut it, its lines (C) right under it; the read's order. No "New row" (prices). */
+export function sheetRowsOf(orders: readonly PriceOrder[], shut: ReadonlySet<string>): SheetRow[] {
+  const rows: SheetRow[] = []
+  for (const order of orders) {
+    const key = orderKey(order)
+    rows.push({ key, kind: 'P', order, line: null })
+    if (shut.has(key)) continue
+    for (const line of order.lines) rows.push({ key: lineKey(order, line), kind: 'C', order, line })
+  }
+  return rows
+}
+
+// ---- the columns and the strip --------------------------------------------------------------------------------------------------
+
+export type PriceColumn = 'what' | 'customer' | 'pieces' | 'where' | 'ownPrice' | 'ownTotal' | 'equal' | 'factoryPrice' | 'factoryTotal' | 'act'
+export type PriceGroup = 'order' | 'production' | 'yours' | 'eq' | 'ours' | 'act'
+
+/** The columns (prototype `sheetCols`, prices): the office adds "Customer" after "Subject · product". */
+export function columnsOf(door: PricesDoor): PriceColumn[] {
+  return ['what', ...(door === 'office' ? (['customer'] as const) : []), 'pieces', 'where', 'ownPrice', 'ownTotal', 'equal', 'factoryPrice', 'factoryTotal', 'act']
+}
+
+export const COLUMN_GROUP: Readonly<Record<PriceColumn, PriceGroup>> = Object.freeze({
+  what: 'order',
+  customer: 'order',
+  pieces: 'order',
+  where: 'production',
+  ownPrice: 'yours',
+  ownTotal: 'yours',
+  equal: 'eq',
+  factoryPrice: 'ours',
+  factoryTotal: 'ours',
+  act: 'act',
+})
+
+/** The strip's tones (prototype `sheetGroups`): Order slate · Production orange · the customer's prices emerald · "=" slate · the factory's violet. */
+export const GROUP_TONE: Readonly<Record<PriceGroup, string>> = Object.freeze({ order: 'slate', production: 'orange', yours: 'emerald', eq: 'slate', ours: 'violet', act: 'slate' })
+
+/** The lock in the strip stands over the side this person cannot change: the factory's on the portal, the customer's in the office. */
+export const lockedGroupOf = (door: PricesDoor): PriceGroup => (door === 'portal' ? 'ours' : 'yours')
+
+/** Each column's first width (px, prototype `sheetCols` prices); the identity column is 256. */
+export const COLUMN_WIDTH: Readonly<Record<PriceColumn, number>> = Object.freeze({ what: 190, customer: 150, pieces: 70, where: 200, ownPrice: 136, ownTotal: 104, equal: 104, factoryPrice: 150, factoryTotal: 104, act: 84 })
+export const IDENTITY_WIDTH = 256
+export const NUMBER_COLUMNS: ReadonlySet<PriceColumn> = new Set<PriceColumn>(['pieces', 'ownPrice', 'ownTotal', 'factoryPrice', 'factoryTotal'])
+/** The columns a person may hide in Customise (the order's subject, the prices and "Equal?" always stay). */
+export const OPTIONAL_COLUMNS: readonly PriceColumn[] = ['customer', 'pieces', 'where', 'ownTotal', 'factoryTotal']
+
+/** The strip's bands: each run of neighbouring columns of one group is one band. */
+export function groupsOf(columns: readonly PriceColumn[]): Array<{ readonly group: PriceGroup; readonly columns: PriceColumn[] }> {
+  const out: Array<{ group: PriceGroup; columns: PriceColumn[] }> = []
+  for (const column of columns) {
+    const group = COLUMN_GROUP[column]
+    const last = out[out.length - 1]
+    if (last && last.group === group) last.columns.push(column)
+    else out.push({ group, columns: [column] })
+  }
+  return out
+}
+
+// ---- typing a price -----------------------------------------------------------------------------------------------------------
+
+export type PriceTyped = { readonly kind: 'empty' } | { readonly kind: 'bad' } | { readonly kind: 'negative' } | { readonly kind: 'big' } | { readonly kind: 'value'; readonly value: string }
+
+/** A price is 0 to 999,999 (design round 36, QA W1-28 / W2-06). */
+export const PRICE_MAX = '999999'
+
+/**
+ * A typed price (the customer's own, or the office's on an ORDER line): empty takes it away; a number or a sum like `=480+20` is worked out
+ * in Decimal; under 0 → "negative"; more than 999,999 → "big"; anything else → "bad". The typed text stays on a refusal.
+ */
+export function priceTyped(text: string): PriceTyped {
+  const source = text.replace(/−/g, '-')
+  if (/^\s*-\s*[\d.,]+\s*$/.test(source)) return { kind: 'negative' }
+  const sum = decimalSumOf(source)
+  if (sum.kind === 'empty') return { kind: 'empty' }
+  if (sum.kind === 'bad') return { kind: 'bad' }
+  if (belowZero(sum.value)) return { kind: 'negative' }
+  if (decimalOf(sum.value)?.greaterThan(PRICE_MAX)) return { kind: 'big' }
+  return { kind: 'value', value: sum.value }
+}
+
+/** The customer types its own price where the read allows it (DRAFT; SENT with D6; an open ORDER) — only on the portal. */
+export const mayTypeOwn = (door: PricesDoor, line: PriceLine): boolean => door === 'portal' && line.own.editable
+
+/** The office types its own price on an ORDER line, with the price right; a DRAFT / SENT line waits for Confirm (lead answer 4). */
+export const mayTypeOurs = (door: PricesDoor, order: Pick<PriceOrder, 'kind'>, mayPrice: boolean): boolean => door === 'office' && mayPrice && order.kind === 'ORDER'
+
+/** Why the office cannot type its price here: "Confirm the order first; then type our price." (a DRAFT or SENT line). */
+export const oursHeldOf = (door: PricesDoor, order: Pick<PriceOrder, 'kind'>, mayPrice: boolean): 'confirmFirst' | null => (door === 'office' && mayPrice && order.kind !== 'ORDER' ? 'confirmFirst' : null)
+
+/** The undo arrow "Back to the agreed price (€ n)": a price typed by hand on a line that has an agreed price (office, price right). */
+export const mayBack = (door: PricesDoor, order: Pick<PriceOrder, 'kind'>, line: PriceLine, mayPrice: boolean): boolean =>
+  door === 'office' && mayPrice && order.kind === 'ORDER' && line.factory.source === 'HAND' && line.factory.agreed !== null
+
+// ---- the factory price's tag and the equal states ------------------------------------------------------------------------------
+
+export interface Tag {
+  readonly key: string
+  readonly tip: string
+  readonly tipParams?: Readonly<Record<string, string>>
+  /** "offered" and "by hand" / "special" read as a price someone set apart (prototype `.ptag.hand`). */
+  readonly apart: boolean
+}
+
+/**
+ * The tag before the factory price (prototype sheet.js:108): "agreed" (from the agreed prices) · "offered" (an OFFER: waits for the
+ * customer's yes; lead answer: shown "offered") · "by hand" (office) / "special" (portal) for a price typed on the line. owr-s4-4 (S4
+ * lead: "the list-price tag as drawn"): a price from today's list carries the design's "agreed" too (the design knows no other kind); its
+ * words on hover say where it comes from ("From the price list: no agreed price yet.").
+ */
+export function factoryTagOf(line: PriceLine, door: PricesDoor): Tag | null {
+  const factory = line.factory
+  if (factory.price === null || factory.source === null) return null
+  if (factory.source === 'LIST') return { key: 'tag.agreed', tip: 'tag.tip.list', apart: false }
+  if (factory.source === 'HAND') return { key: door === 'office' ? 'tag.byHand' : 'tag.special', tip: factory.agreed === null ? 'tag.tip.hand' : 'tag.tip.handAgreed', tipParams: factory.agreed === null ? undefined : { price: factory.agreed }, apart: true }
+  if (factory.source === 'OFFER') return { key: 'tag.offered', tip: 'tag.tip.offered', apart: true }
+  return { key: 'tag.agreed', tip: factory.step === null ? 'tag.tip.agreed' : 'tag.tip.agreedStep', tipParams: factory.step === null ? undefined : { step: factory.step }, apart: false }
+}
+
+export type EqualState = { readonly kind: 'none' } | { readonly kind: 'equal' } | { readonly kind: 'notEqual'; readonly diff: string; readonly lower: boolean }
+
+/** A line: "✓ Equal", or "≠ € 40" (the difference for one piece; `lower` = the customer's price is the lower one), or nothing to compare. */
+export function equalOf(line: PriceLine): EqualState {
+  if (line.equal === null) return { kind: 'none' }
+  if (line.equal === 'EQUAL') return { kind: 'equal' }
+  return { kind: 'notEqual', diff: absAmount(line.diff) ?? '0.00', lower: belowZero(line.diff) }
+}
+
+export type OrderEqual = { readonly kind: 'none' } | { readonly kind: 'equal' } | { readonly kind: 'notEqual'; readonly unequal: number; readonly compared: number }
+
+/** An order: "≠ n of m" while a line differs, "✓ Equal" once every compared line agrees, nothing before any line is compared. */
+export function orderEqualOf(order: PriceOrder): OrderEqual {
+  const { compared, unequal } = order.totals
+  if (compared === 0) return { kind: 'none' }
+  return unequal > 0 ? { kind: 'notEqual', unequal, compared } : { kind: 'equal' }
+}
+
+// ---- the totals row -----------------------------------------------------------------------------------------------------------
+
+export interface Totals {
+  readonly orders: number
+  /** The totals are those of the selected orders ("Totals of n selected orders"). */
+  readonly selected: boolean
+  readonly pieces: number
+  readonly own: string | null
+  readonly factory: string | null
+  readonly unequal: number
+  readonly compared: number
+  /** Own − factory over the orders (signed). */
+  readonly diff: string | null
+}
+
+/** The totals of the selected orders, else of every order shown: the server's order totals summed in Decimal (never a JavaScript number). */
+export function totalsOf(orders: readonly PriceOrder[], selected: ReadonlySet<string>): Totals {
+  const picked = orders.filter((order) => selected.has(orderKey(order)))
+  const base = picked.length > 0 ? picked : orders
+  return {
+    orders: base.length,
+    selected: picked.length > 0,
+    pieces: base.reduce((sum, order) => sum + order.totals.pieces, 0),
+    own: sumAmounts(base.map((order) => order.totals.own)),
+    factory: sumAmounts(base.map((order) => order.totals.factory)),
+    unequal: base.reduce((sum, order) => sum + order.totals.unequal, 0),
+    compared: base.reduce((sum, order) => sum + order.totals.compared, 0),
+    diff: sumAmounts(base.map((order) => order.totals.diff)),
+  }
+}
+
+// ---- what "Take the factory price" reaches -------------------------------------------------------------------------------------
+
+/** Every line of these orders whose own price differs from (or misses) a factory price, and that the customer may change. */
+export function takeableOf(orders: readonly PriceOrder[]): Array<{ readonly order: PriceOrder; readonly line: PriceLine }> {
+  return orders.flatMap((order) => order.lines.filter((line) => line.factory.price !== null && line.equal !== 'EQUAL' && line.own.editable).map((line) => ({ order, line })))
+}
+
+/** How many lines of an order "Take the factory price" would change (the bulk button's count). */
+export const takeableCount = (orders: readonly PriceOrder[]): number => takeableOf(orders).length
+
+// ---- the rows that changed (they flash once) ---------------------------------------------------------------------------------
+
+const lineSignature = (line: PriceLine): string => [line.own.price, line.factory.price, line.factory.source, line.equal, line.pieces].join('|')
+
+/**
+ * The rows a new read changed (walk 10: Otto types 500, Bianca's row flashes): each line whose own price, factory price, source, equal
+ * state or pieces moved, and its order. A row new to the read flashes too; nothing flashes on the first read.
+ */
+export function changedKeysOf(before: PricesRead | null, after: PricesRead): string[] {
+  if (!before) return []
+  const old = new Map<string, string>()
+  for (const order of before.orders) for (const line of order.lines) old.set(lineKey(order, line), lineSignature(line))
+  const keys = new Set<string>()
+  for (const order of after.orders) {
+    for (const line of order.lines) {
+      const key = lineKey(order, line)
+      if (old.get(key) !== lineSignature(line)) {
+        keys.add(key)
+        keys.add(orderKey(order))
+      }
+    }
+  }
+  return [...keys]
+}
+
+/** How long a changed row flashes (the orders sheet's flash look); with reduced motion it does not flash at all. */
+export const FLASH_MS = 1600
+
+/** The live events after which the sheet reads again: an agreed price, a customer's price on an order, an order or a request line. */
+export function touchesPrices(type: string): boolean {
+  return type === 'agreed_price.changed' || type === 'sales_order.brand_price_changed' || type.startsWith('sales_order.') || type.startsWith('portal_order_request.')
+}
+
+// ---- the acts and their answers -----------------------------------------------------------------------------------------------
+
+/** Every change the sheet asks its door for. */
+export type PricesAct =
+  | { readonly kind: 'own'; readonly order: PriceOrder; readonly line: PriceLine; readonly price: string | null }
+  | { readonly kind: 'ours'; readonly order: PriceOrder; readonly line: PriceLine; readonly price: string }
+  | { readonly kind: 'back'; readonly order: PriceOrder; readonly line: PriceLine }
+  | { readonly kind: 'take'; readonly lines: ReadonlyArray<{ readonly order: PriceOrder; readonly line: PriceLine }>; readonly scope: 'one' | 'bulk' }
+
+export type RefusalWhy = 'price' | 'negative' | 'big' | 'confirmFirst' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
+
+export type PricesAnswer = { readonly ok: true; readonly count: number } | { readonly ok: false; readonly why: RefusalWhy }
+
+/** A typed price's refusal (the typed text stays). */
+export function typedRefusalOf(typed: PriceTyped): RefusalWhy | null {
+  if (typed.kind === 'bad') return 'price'
+  if (typed.kind === 'negative') return 'negative'
+  if (typed.kind === 'big') return 'big'
+  return null
+}
+
+/** An error of the door's call, as the reason the person reads (never a 500 page). */
+export function refusalWhyOf(error: unknown): RefusalWhy {
+  if (!isApiError(error)) return 'failed'
+  if (error.kind === 'forbidden' || error.kind === 'signed_out') return 'forbidden'
+  if (error.kind === 'conflict') return 'stale'
+  if (error.kind === 'not_found') return 'gone'
+  if (error.kind === 'invalid') return 'price'
+  if (error.kind === 'unavailable' || error.kind === 'rate_limited') return 'offline'
+  return 'failed'
+}
+
+export type ToastTone = 'success' | 'info' | 'warning' | 'danger'
+
+export interface Toast {
+  readonly key: string
+  readonly params?: Readonly<Record<string, string | number>>
+  readonly tone: ToastTone
+}
+
+/** A refusal in words: the typed ones are warnings, a 403 says the door's words ("Prices are not part of your access."). */
+export function refusalToastOf(why: RefusalWhy, door: PricesDoor): Toast {
+  const typed = why === 'price' || why === 'negative' || why === 'big' || why === 'confirmFirst'
+  return { key: why === 'forbidden' ? `refused.forbidden.${door}` : `refused.${why}`, tone: typed ? 'warning' : 'danger' }
+}
+
+/** The toast of an act (prototype app.js): a typed price says nothing (the toolbar's autosave says "Saved"); the rest word for word. */
+export function toastOf(act: PricesAct, answer: PricesAnswer, door: PricesDoor): Toast | null {
+  if (!answer.ok) return refusalToastOf(answer.why, door)
+  if (act.kind === 'back') return { key: 'toast.back', tone: 'success' }
+  if (act.kind === 'take') {
+    if (act.scope === 'one') return { key: 'toast.takeOne', tone: 'success' }
+    return answer.count > 0 ? { key: 'toast.takeMany', params: { count: answer.count }, tone: 'success' } : { key: 'toast.takeNone', tone: 'info' }
+  }
+  return null
+}
+
+/** Every toast and refusal key the part may show (a test holds each in English AND Italian). */
+export const TOAST_KEYS: readonly string[] = Object.freeze([
+  'toast.back',
+  'toast.takeOne',
+  'toast.takeMany',
+  'toast.takeNone',
+  'refused.price',
+  'refused.negative',
+  'refused.big',
+  'refused.confirmFirst',
+  'refused.forbidden.office',
+  'refused.forbidden.portal',
+  'refused.stale',
+  'refused.gone',
+  'refused.offline',
+  'refused.failed',
+])
+
+// ---- the keys (ONE ⓘ in the foot) and the phone ---------------------------------------------------------------------------------
+
+export const PRICE_KEYS: ReadonlyArray<{ readonly keys: readonly string[]; readonly id: string }> = Object.freeze([
+  { keys: ['↑', '↓', '←', '→'], id: 'arrows' },
+  { keys: ['↵'], id: 'enter' },
+  { keys: ['Tab'], id: 'tab' },
+  { keys: ['Esc'], id: 'esc' },
+  { keys: ['Space'], id: 'select' },
+  { keys: ['⇧', 'click'], id: 'range' },
+])
+
+/** Under this width of its own room the sheet gives way to cards (the design's 719 px: `.only-wide` / `.ocards`). */
+export const CARDS_BELOW_PX = 720
+export const isCardsRoom = (width: number): boolean => width > 0 && width < CARDS_BELOW_PX
+
+/** A card's line (prototype `pricesPage` .ocards): its equal state in words, the own total, the official total. */
+export type CardEqual = { readonly kind: 'notEqual'; readonly diff: string } | { readonly kind: 'equal' } | { readonly kind: 'open' }
+
+export function cardEqualOf(order: PriceOrder): CardEqual {
+  if (order.totals.unequal > 0) return { kind: 'notEqual', diff: absAmount(order.totals.diff) ?? '0.00' }
+  if (order.totals.compared > 0) return { kind: 'equal' }
+  return { kind: 'open' }
+}
+
+// ---- the act column (prototype sheetCell 'act': the design's acts per state) ----------------------------------------------------
+
+/** The order's main act: "Send…" (the customer's draft), "Confirm" (the office's draft or sent order), else "Open ›". */
+export type MainAct = 'open' | 'send' | 'confirm'
+/** The customer's second act, an icon: Withdraw a draft or a sent order; ask the factory to cancel after Confirm. */
+export type SideAct = 'withdraw' | 'askCancel'
+export type RowAct = MainAct | SideAct
+
+/** Who may do which act (the door reads it from the person's rights; the act itself lives on today's order page, through its door). */
+export interface ActMay {
+  readonly send: boolean
+  readonly confirm: boolean
+  readonly withdraw: boolean
+  readonly askCancel: boolean
+}
+
+export const NO_ACTS: ActMay = Object.freeze({ send: false, confirm: false, withdraw: false, askCancel: false })
+
+const isLife = (order: Pick<PriceOrder, 'life'>, ...lives: string[]): boolean => lives.includes(order.life)
+
+/** The main act per state (S2's orders sheet `mainActOf`, the same rule): office Confirm on a draft / sent order; portal Send… on a draft. */
+export function mainActOf(order: Pick<PriceOrder, 'kind' | 'life'>, door: PricesDoor, may: ActMay): MainAct {
+  if (door === 'office' && order.kind !== 'ORDER' && isLife(order, 'DRAFT', 'SENT') && may.confirm) return 'confirm'
+  if (door === 'portal' && order.kind === 'DRAFT' && isLife(order, 'DRAFT') && may.send) return 'send'
+  return 'open'
+}
+
+/** The customer's icon act (S2's `sideActOf`): Withdraw before Confirm; ask to cancel while confirmed, in production or ready. */
+export function sideActOf(order: Pick<PriceOrder, 'life'>, door: PricesDoor, may: ActMay): SideAct | null {
+  if (door !== 'portal') return null
+  if (isLife(order, 'DRAFT', 'SENT') && may.withdraw) return 'withdraw'
+  if (isLife(order, 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP') && may.askCancel) return 'askCancel'
+  return null
+}
+
+// ---- a line's "Where it is" (prototype sheetCell 'where' on a piece: the stage of its slowest basket) ----------------------------
+
+/** The fixed department a line's work is in now (its stage, through the orders sheet's ONE stage map), or null: not started or unknown. */
+export function lineDepartmentOf(line: Pick<PriceLine, 'where'>): number | null {
+  const stage = line.where?.stage ?? null
+  return stage === null ? null : departmentNoOf({ life: 'IN_PRODUCTION', where: { stage, health: null, held: false } })
+}
+
+// ---- Export (the shown rows as a spreadsheet file) ------------------------------------------------------------------------------
+
+const csvCell = (value: string | number | null | undefined): string => {
+  const text = value === null || value === undefined ? '' : String(value)
+  return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+/** The shown (or selected) orders as CSV: one line per order line; money as the server's decimal strings (never rounded here). */
+export function csvOf(orders: readonly PriceOrder[], door: PricesDoor, head: Readonly<Record<string, string>>): string {
+  const columns = ['order', ...(door === 'office' ? ['customer'] : []), 'subject', 'product', 'material', 'pieces', 'own', 'ownTotal', 'equal', 'factory', 'factoryTotal']
+  const lines = [columns.map((column) => csvCell(head[column] ?? column)).join(',')]
+  for (const order of orders) {
+    for (const line of order.lines) {
+      const cells: Array<string | number | null> = [order.number, ...(door === 'office' ? [order.customer?.name ?? ''] : []), order.subject, `${line.product} ${line.seq}`, line.material, line.pieces, line.own.price, line.own.total, line.equal, line.factory.price, line.factory.total]
+      lines.push(cells.map(csvCell).join(','))
+    }
+  }
+  return `${lines.join('\n')}\n`
+}

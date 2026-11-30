@@ -15,7 +15,7 @@ import { I18nProvider, useT } from '../lib/i18n/provider'
 import { endCrew, fetchFloorState, leaveCrew, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
 import { FloorFrameView, type FrameAction, type FrameModel } from './frame/view/FloorFrameView'
 import { FloorState } from './frame/view/FloorState'
-import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs } from './model'
+import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, modeOf } from './model'
 import { FLOOR_PAGES, FloorMoves, PREFETCH_EVERY_MS, serverAnswers } from './moves'
 import { numberKindsOf } from './queue/actions'
 import { FloorQueue, type QueueSnapshot } from './queue/queue'
@@ -32,8 +32,8 @@ import type { SignedOutWhy } from './sign-in/view/SignInView'
 import { DEFAULT_TIME_ZONE } from '../lib/i18n/format'
 import { leaveSignIn } from './gate' // W1-BGF
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
-import { giveBack, undoMove } from './basket/api'
-import { undoGroupsOf, undoStore } from './basket/undo/store'
+import { giveBack, takeBack, undoMove } from './basket/api'
+import { takeBackSaid, undoGroupsOf, undoStore } from './basket/undo/store'
 // owb-fl-lm1: the phone's floor frame (look match): its bar, its Back, and the head's host (department + team, the department window).
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
@@ -245,7 +245,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   // owb-fl6: another person on the device sees nothing of the one before.
   useEffect(() => undoStore.forget(undoPerson), [undoPerson])
   // owb-fl-lm1: the phone's frame on this page, and the bar page last opened (a basket page marks it; Back goes there).
-  const phoneOn = phoneFrameOn({ mode: me?.device.mode, signedIn: me !== null, pinMustChange: Boolean(me?.pinMustChange), permissions: me?.permissions ?? [], path: pathname })
+  // owr-s5-4 (R6 D8): a tablet at a production station takes it on the basket pages too (its station's mode says which station).
+  const phoneOn = phoneFrameOn({ mode: me?.device.mode, stationMode: me ? modeOf(me.device.station, me.device.mode) : null, signedIn: me !== null, pinMustChange: Boolean(me?.pinMustChange), permissions: me?.permissions ?? [], path: pathname })
   const lastPage = useRef<PhonePage | null>(null)
   const chatTab = useFloorChatTab() // owr-s5-3: null while the site's floor chat is not ON (no tab)
   useEffect(() => {
@@ -674,7 +675,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       <FloorWordsProvider locale={spoken}>
         <FloorContext.Provider value={store}>
           {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
-          <PhoneHeadHost api={api} person={me?.worker.id ?? null} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} />
+          <PhoneHeadHost api={api} person={me?.worker.id ?? null} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} />
           <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
         </FloorContext.Provider>
       </FloorWordsProvider>
@@ -684,7 +685,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
 /**
  * owb-fl6: Undo of this person's last change. A move: each of its groups (`POST /production/baskets/moves/:groupId/undo`; the server
- * takes back only what nobody moved since). A give: today's reassign back to who held it. The bar then goes, or says why it stays.
+ * takes back only what nobody moved since). A give: today's reassign back to who held it; owr-s5-2 step 2: a give nobody held, this
+ * phone's take-back of it (`POST /production/dispatch/assignments/:id/take-back`). The bar then goes, or says why it stays.
  * owb-fl-f1c: the Undo of a move is online first, kept on the phone with no network (floor-sync `production.baskets.moveUndo`); a move
  * kept on the phone is taken back once the sync recorded it (its group comes with the answer); before that the bar says it waits.
  */
@@ -711,7 +713,12 @@ async function runUndo(api: ApiClient, queue: FloorQueue, online: boolean): Prom
     }
     return undoStore.finish(undone > 0 ? 'undone' : kept > 0 ? 'kept' : failed ? 'failed' : 'moved')
   }
-  if (!entry.backTo) return undoStore.finish('failed')
+  if (!entry.backTo) {
+    // owr-s5-2 step 2: nobody held it before — this phone takes its give back (the server's own rule: its give, the Undo time, unchanged).
+    if (entry.expired) return undoStore.finish('late')
+    const taken = await takeBack(api, entry.assignment)
+    return undoStore.finish(taken.ok ? 'undone' : takeBackSaid(taken.problem))
+  }
   const answer = await giveBack(api, entry.assignment, entry.backTo)
   undoStore.finish(answer.ok ? 'undone' : answer.problem.kind === 'conflict' || answer.problem.kind === 'refused' ? 'moved' : 'failed')
 }

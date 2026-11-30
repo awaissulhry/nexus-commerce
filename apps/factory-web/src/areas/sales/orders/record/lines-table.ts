@@ -34,7 +34,7 @@ export const linesReaderOf = (can: OrderAbilities): LinesReader => ({ writes: ca
 /** Ready by is a column only when some goods line has its own date (adaptive: no "As the order" noise). */
 export const ownDatesOf = (order: Pick<Order, 'lines' | 'promiseDate'>): boolean => goodsLines(order).some((line) => line.promiseDate !== null && line.promiseDate !== order.promiseDate)
 
-export type ColumnKey = 'colour' | 'size' | 'pieces' | 'unitPrice' | 'lineTotal' | 'readyBy' | 'more'
+export type ColumnKey = 'colour' | 'size' | 'sizes' | 'pieces' | 'unitPrice' | 'lineTotal' | 'readyBy' | 'more'
 export interface Column {
   readonly key: ColumnKey
   /** A size column's size. */
@@ -42,10 +42,10 @@ export interface Column {
 }
 
 /** The columns of a style's table, in order (Colour | sizes | Pieces | Unit price | Line total | Ready by | ⋯). "Add a size" sits under the table (OL fix 3). */
-export function columnsOf(reader: LinesReader, sizes: readonly string[], readyBy: boolean): Column[] {
+export function columnsOf(reader: LinesReader, sizes: readonly string[], readyBy: boolean, /** owr-s2-4 step 3 (O10): ONE Sizes cell instead of a column per size. */ oneSizes = false): Column[] {
   return [
     { key: 'colour' },
-    ...sizes.map((size) => ({ key: 'size' as const, size })),
+    ...(oneSizes ? [{ key: 'sizes' as const }] : sizes.map((size) => ({ key: 'size' as const, size }))),
     { key: 'pieces' },
     ...(reader.prices ? [{ key: 'unitPrice' as const }, { key: 'lineTotal' as const }] : []),
     ...(readyBy ? [{ key: 'readyBy' as const }] : []),
@@ -428,3 +428,22 @@ export const orderTotalOf = (rows: readonly TotalRow[]): TotalRow | null => rows
 export const cellId = (key: string, size: string): string => `lines-cell-${key}-${size}`
 /** A row's Unit price box (Money › "Change our price ›" focuses it). */
 export const priceCellId = (key: string): string => `lines-price-${key}`
+
+// ---- owr-s2-4 step 3 (O10; prototype rec.js linesTable "Sizes"): ONE Sizes cell per line — the data stays per size ----------------
+/**
+ * The line's sizes in one cell, "S 2 · M 3 · L 1": each size of the card that has pieces on this row (as typed in the draft), in the
+ * card's size order; null when no size has a piece (the cell says "–"). A press opens today's per-size editor (StyleTable).
+ */
+export function sizesLineOf(row: CardRow, sizes: readonly string[], draft: LinesDraft): string | null {
+  const parts = sizes.flatMap((size) => {
+    const value = cellOfRow(row, size, { draft, offered: null }).value
+    return value > 0 ? [`${size} ${value}`] : []
+  })
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
+/** The card opens on its per-size editor by itself while the draft holds a change of it (a typed size, a new row, a row taken out). */
+export function cardChangedOf(card: Pick<StyleCardModel, 'rows' | 'sizes'>, draft: LinesDraft): boolean {
+  return card.rows.some((row) => row.kind === 'new' || (row.kind === 'line' && row.removed) || card.sizes.some((size) => cellOfRow(row, size, { draft, offered: null }).was !== null))
+}
+// ---- end owr-s2-4 step 3

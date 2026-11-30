@@ -1,5 +1,6 @@
 'use client'
 
+import { Pill } from '@nexus/ui/primitives'
 import { StateChip } from '../../order-cells/view/StateChip'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
@@ -35,11 +36,14 @@ export function SheetCards({ orders, kind, t, locale, onOpen, department }: { or
             <button type="button" className="fw-osh-card-door" onClick={() => onOpen(targetOf('open', order.key))}>
               <span className="fw-osh-strong">{title}</span>
               <span className="fw-osh-muted">{sub}</span>
+              {/* owr-s2-3 (walk 114; prototype portal.js card, oplus.js ocardHTML): the state and Late, then the department bar, then
+                  "Promised …" on its own line */}
               <span className="fw-osh-card-facts">
                 <StateChip life={order.life} />
-                {order.promised && order.life !== 'DRAFT' && order.life !== 'SENT' && <span className="fw-osh-muted">{t('part.cards.promised', { day: dayWords(order.promised, locale) })}</span>}
+                {order.daysLate !== null && order.daysLate > 0 && <Pill tone="danger">{t('part.late', { count: order.daysLate })}</Pill>}
               </span>
               {order.departments && <DeptDots steps={order.departments} department={department} />}
+              {order.promised && order.life !== 'DRAFT' && order.life !== 'SENT' && <span className="fw-osh-muted">{t('part.cards.promised', { day: dayWords(order.promised, locale) })}</span>}
             </button>
           </li>
         )

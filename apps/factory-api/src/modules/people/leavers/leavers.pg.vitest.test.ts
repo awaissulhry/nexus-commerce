@@ -188,4 +188,12 @@ describe('leaver steps (MES-214)', () => {
     }
     expect(leaver).toMatchObject({ status: 'OPEN', openSteps: 0 })
   })
+
+  it('owr-s3-4 (R6 B7): "Take the person out" starts these steps; with no day given the last working day is today', async () => {
+    const started = (await ok('hr', 'POST', `/people/employees/${people.employeeIds.e2}/leaving`, {}, 201)).leaver
+    expect(started).toMatchObject({ status: 'OPEN', lastWorkingDay: day(0) })
+    expect((await ok('viewer', 'GET', `/people/employees/${people.employeeIds.e2}`)).employee.lifecycle).toBe('LEAVING')
+    // Only a role that keeps the leaver steps (people.leavers.manage) takes a person out.
+    expect((await call('viewer', 'POST', `/people/employees/${people.employeeIds.e2}/leaving`, {})).statusCode).toBe(403)
+  })
 })

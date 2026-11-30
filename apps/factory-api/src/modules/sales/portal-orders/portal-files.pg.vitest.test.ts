@@ -275,7 +275,8 @@ describe('owb-po-lms1: the Files tab — asks, may, Add a file, Download all (th
     expect(ask).toMatchObject({ from: 'FACTORY', state: 'OPEN', words: { en: expect.any(String), it: expect.any(String) } })
     expect(ask!.lateDays).toBeGreaterThanOrEqual(1)
     expect(JSON.stringify(answer.asks)).not.toContain(order!.number)
-    expect(answer.may).toEqual({ add: true, ask: false, zip: true })
+    // owr-s2-2 P10 (pin moved): "Ask the factory for a file" is built — the same capability as Add a file (portal.upload, an order still going).
+    expect(answer.may).toEqual({ add: true, ask: true, zip: true })
     // Beta's own order holds none of Alpha's asks.
     expect(JSON.stringify((await get('beta', filesOf(w.b.salesOrderId))).asks ?? [])).not.toContain(taskId)
   })

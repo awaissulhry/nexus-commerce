@@ -421,7 +421,7 @@
     "archive": {
       "title": "Archivia {code}"
     },
-    "archivedBanner": "Archiviato: sola lettura, nessuna nuova riga di distinta può usarlo. ⋯ Riattiva lo riporta indietro.",
+    "archivedBanner": "Archiviato: sola lettura, nessuna nuova riga di distinta può usarlo. Altre azioni › Riattiva lo riporta indietro.",
     "held": {
       "archived": "Archiviato: riattivalo prima."
     },
@@ -810,7 +810,7 @@
     "archive": {
       "title": "Archivia {code}"
     },
-    "archivedBanner": "Archiviata: sola lettura, nessun nuovo passo di ciclo può usarla. ⋯ Riattiva la riporta indietro.",
+    "archivedBanner": "Archiviata: sola lettura, nessun nuovo passo di ciclo può usarla. Altre azioni › Riattiva la riporta indietro.",
     "code": "Codice",
     "codeFrozen_one": "{count} ciclo ha copiato questo codice: non cambia più.",
     "codeFrozen_other": "{count} cicli hanno copiato questo codice: non cambia più.",
@@ -961,7 +961,7 @@
     "archive": {
       "title": "Archivia {code}"
     },
-    "archivedBanner": "Archiviata: sola lettura, nessun nuovo modello può sceglierla. ⋯ Riattiva la riporta indietro.",
+    "archivedBanner": "Archiviata: sola lettura, nessun nuovo modello può sceglierla. Altre azioni › Riattiva la riporta indietro.",
     "orderFixedTag": "Ordine fissato dai modelli",
     "held": {
       "archived": "Archiviata: riattivala prima.",

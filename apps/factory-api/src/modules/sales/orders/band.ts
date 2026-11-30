@@ -3,7 +3,7 @@ import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
-import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import type { StillOpenKind } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import type { RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -13,7 +13,8 @@ import { hasSmallPreview } from '../../../platform/files/thumbs/small'
 import { mainPictureThumbnails } from '../../product/images/main-picture'
 import { draftStillOpen, sheetLinesOf, shipToInUseOf } from '../portal-ordering/people'
 import { readDraftFiles, readLines, readPeople, readRequest } from '../portal-ordering/store'
-import { assertSees, mayOn, officeContextOf } from './access'
+import { assertSeesPage, mayOn, officeContextOf } from './access' // owr-s2-1 O16: the page's "not on this order"
+import { REQUEST_RECORD } from './on-the-order' // owr-s2-1 O14: the request's follow rows
 
 /**
  * owb-of1 step 2 (order workflow, plan.md § 5i "the band", settle L3: Draft and Sent orders keep today's office page
@@ -32,6 +33,14 @@ import { assertSees, mayOn, officeContextOf } from './access'
  *   may      confirm: the request is a Draft or Sent and the reader holds orders.manage over it (the confirm route's own right);
  *            picture: the same right (the picture route's, POST /sales/order-requests/:id/picture) while Draft or Sent
  * No price field.
+ *
+ * owr-s2-1 (owr- "orders, both doors", step 4):
+ *   O16      a caller who reads this customer's orders only while on them (orders.view.own, no orders.view) and is not on this
+ *            request gets the distinct "not on this order" (access.ts assertSeesPage: 403, issue order/notOnIt) — no field of it
+ *   people   O14 (prototype rec.js:81 "Chat · faces · Confirm the order…"): the request's followers (RecordFollower on it, muted
+ *            too — the rows on-the-order.ts reads), oldest follow first, each once: an office person, or a person of THIS
+ *            customer (`customer` true); a person of another customer, or one no longer active, is left out. A floor worker
+ *            follows nothing (no User), so the band never names one.
  */
 
 const WHAT_OF: Readonly<Partial<Record<StillOpenKind, 'PRODUCT' | 'MATERIAL' | 'SIZES' | 'PIECES'>>> = Object.freeze({ PRODUCT: 'PRODUCT', COLOUR: 'MATERIAL', CHOICE: 'MATERIAL', SIZING: 'SIZES', PIECES: 'PIECES' })
@@ -43,7 +52,7 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
   const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
     const row = await readRequest(client, requestId)
-    await assertSees(client, context, ORDERS_VIEW, row, { requestId }, 'Order request')
+    await assertSeesPage(client, context, row, { requestId }, 'Order request') // owr-s2-1 O16 (orders.view, or on it)
     const request = row!
     const scope = { companyId: request.companyId, partyId: request.partyId }
     const own = await client.portalOrderRequest.findUnique({ where: { id: request.id }, select: { pictureFileId: true, party: { select: { code: true, legalName: true } } } })
@@ -72,6 +81,18 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
     }
     const live = request.status === 'DRAFT' || request.status === 'SENT'
     const mayManage = mayOn(context, ORDERS_MANAGE, scope)
+    // owr-s2-1 O14: the people on it (its followers), by name; letters on the web.
+    const follows = await client.recordFollower.findMany({ where: { recordType: REQUEST_RECORD, recordId: request.id }, select: { userId: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    const followerIds = [...new Set(follows.map((follow) => follow.userId))]
+    const users = followerIds.length > 0 ? await client.user.findMany({ where: { id: { in: followerIds }, status: 'ACTIVE' }, select: { id: true, displayName: true, audience: true, partyId: true } }) : []
+    const userOf = new Map(users.map((user) => [user.id, user]))
+    const faces = followerIds.flatMap((userId) => {
+      const user = userOf.get(userId)
+      if (!user) return []
+      if (user.audience === 'OFFICE') return [{ id: user.id, name: user.displayName, customer: false }]
+      if (user.audience === 'PARTNER' && user.partyId === request.partyId) return [{ id: user.id, name: user.displayName, customer: true }]
+      return []
+    })
     return {
       id: request.id,
       version: request.version,
@@ -82,6 +103,7 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
       picture,
       open: { count: open.openCount, confirmHeld: lines.length === 0 || lines.some((line) => line.styleId === null), lines: openLines },
       may: { confirm: live && mayManage, picture: live && mayManage },
+      people: faces, // owr-s2-1 O14
     }
   })
 }

@@ -1,12 +1,12 @@
 'use client'
 
-import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ForwardedRef, type KeyboardEvent, type TextareaHTMLAttributes } from 'react'
+import { createContext, forwardRef, useContext, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ForwardedRef, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { AlertTriangle, AtSign, EyeOff } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { Textarea } from '../../../i18n/ds-parts'
 import { useT } from '../../../i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { completeMention, mentionAt, mentionCandidates, mentionsIn, mentionSuggestions, mentionWarnings, type MentionPerson } from '../model'
+import { completeMention, MAX_MENTIONS, mentionAt, mentionCandidates, mentionsIn, mentionSuggestions, mentionWarnings, SUGGESTIONS_MAX, type MentionPerson } from '../model'
 import '../helpers.css'
 
 export const HELPERS_NS = 'record-thread-helpers'
@@ -16,20 +16,70 @@ export interface MentionInputProps extends Omit<TextareaHTMLAttributes<HTMLTextA
   onChange: (text: string) => void
   /** Who a note may mention (GET /threads/<type>/<id>/people, through `withMentionTags`). */
   people: readonly MentionPerson[]
-  /** Mentions belong to office notes: in a reply to the customer the box offers none. */
-  mode: 'note' | 'reply'
+  /**
+   * Mentions belong to office notes: in a reply to the customer the box offers none. owr-s1-7b: `chat` — a message the customer reads,
+   * written in the chat panel, names the people of THAT chat (`chat`, the host's ChatMentions; never anybody outside it).
+   */
+  mode: 'note' | 'reply' | 'chat'
   /** The box's name for screen readers ("Office note"). */
   label: string
   /** The DS counter's limit (factory-domain MAX_BODY_LENGTH). */
   limit?: number
   /** The DS Textarea sizes from `rows` (no 168 px floor): the composer at rest is two rows. */
   honourRows?: boolean
+  /** owr-s1-7b: the chat's @ (mode `chat` only): its people and the panel's parts that draw them. */
+  chat?: ChatMentions | null
+  /** owr-s1-7b: the @ list opened or closed (the writing row's @ button is pressed while it is open). */
+  onListOpen?: (open: boolean) => void
 }
 
 /** What the composer may ask of the box: the "@" button starts a mention at the caret. */
 export interface MentionInputHandle {
   focus: () => void
   startMention: () => void
+  /** owr-s1-7b: closes the @ list (the @ button pressed again); the text stays. */
+  closeMention: () => void
+}
+
+/**
+ * owr-s1-7b (S1-contract § 4 "Mentions"; prototype chat.js:132-138) — the @ of a SHARED message in the chat panel: the people of the chat a
+ * message may name and the panel's parts that draw them (web B's MentionPicker, cp/search — rt/ never imports the panel). The host
+ * provides it around the panel; a box uses it only inside the panel (`usePanelPlace`) and only for THIS chat (`chatMentionsFor`).
+ */
+export interface ChatMentions {
+  /** The chat it is for: a box of another record never uses it. */
+  readonly chat: { readonly recordType: string; readonly recordId: string }
+  /** The people of the chat a message may name (`mentionable`: never the writer, never a hidden face); empty: nobody else yet. */
+  readonly people: readonly MentionPerson[]
+  /** The writing row's round @ button. */
+  readonly button: (props: { readonly pressed: boolean; readonly onPress: () => void }) => ReactNode
+  /** One person in the list: face, name, what they do. */
+  readonly option: (person: MentionPerson) => ReactNode
+  /** The list's name for a screen reader. */
+  readonly listLabel: string
+  /** The list when the chat has nobody else ("Nobody else is in this chat yet."). */
+  readonly empty: ReactNode
+  /** The list's end: the lock note ("Not in the list? Add the person first."). */
+  readonly foot: ReactNode
+  /** Under the box: "You mention:" and one chip per person named, each with its ×. */
+  readonly chips: (props: { readonly people: readonly MentionPerson[]; readonly onDrop: (person: MentionPerson) => void }) => ReactNode
+}
+
+export const ChatMentionContext = createContext<ChatMentions | null>(null)
+
+/** The chat's @ the host provides around this box (null: none). */
+export function useChatMentions(): ChatMentions | null {
+  return useContext(ChatMentionContext)
+}
+
+/** The chat's @ for one record's box: only when the host's chat IS that record (a record page's other pick keeps today's box). */
+export function chatMentionsFor(chat: ChatMentions | null, record: { readonly type: string; readonly id: string | null | undefined }): ChatMentions | null {
+  return chat && record.id && chat.chat.recordType === record.type && chat.chat.recordId === record.id ? chat : null
+}
+
+/** The people of the chat a text names, in the order written (`mentionsIn`: whole names, at most 20). */
+export function chatMentionsIn(text: string, chat: ChatMentions): MentionPerson[] {
+  return mentionsIn(text, chat.people).flatMap((id) => chat.people.filter((person) => person.id === id))
 }
 
 /**
@@ -38,6 +88,8 @@ export interface MentionInputHandle {
  * the record only, tagged people first with their tag beside the name; a person who cannot read the record is shown with
  * that warning and cannot be picked, and a typed @Name nobody of them carries is said under the box. Never a checkbox list,
  * never @everyone, at most 20 mentions. A DS Textarea (the counter's words in the page's language) as an ARIA combobox.
+ * owr-s1-7b: a third mode, `chat` — a message the customer reads, written in the chat panel: the same keys over the chat's people (the
+ * host's ChatMentions draw each row, the empty line and the lock note), no warnings (the people read is the server's own list).
  */
 export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(function MentionInput(props, ref) {
   return (
@@ -47,7 +99,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
   )
 })
 
-function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, ...rest }: MentionInputProps & { handle: ForwardedRef<MentionInputHandle> }) {
+function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, chat = null, onListOpen, ...rest }: MentionInputProps & { handle: ForwardedRef<MentionInputHandle> }) {
   const t = useT(HELPERS_NS)
   const listId = useId()
   const warnId = useId()
@@ -57,15 +109,22 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, .
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
   const pendingCaret = useRef<number | null>(null)
 
-  const candidates = useMemo(() => mentionCandidates(people), [people])
+  // owr-s1-7b: a shared message in the chat panel offers the chat's people (all of them, the list scrolls); its list opens on "@" even
+  // when nobody matches (the lock note says how a person gets in); 20 named: nobody more is offered.
+  const inChat = mode === 'chat' && chat ? chat : null
+  const candidates = useMemo(() => (inChat ? inChat.people.filter((person) => person.name.trim() !== '') : mentionCandidates(people)), [inChat, people])
   const chosen = useMemo(() => mentionsIn(value, candidates), [value, candidates])
-  const at = mode === 'note' ? mentionAt(value, caret) : null
-  const suggestions = at && dismissedAt !== at.start ? mentionSuggestions(at.query, candidates, chosen) : []
-  const open = suggestions.length > 0
-  const current = open ? Math.min(active, suggestions.length - 1) : -1
+  const at = mode === 'note' || inChat ? mentionAt(value, caret) : null
+  const listed = at !== null && dismissedAt !== at.start && (!inChat || chosen.length < MAX_MENTIONS)
+  const suggestions = at && listed ? mentionSuggestions(at.query, candidates, chosen, inChat ? Number.POSITIVE_INFINITY : SUGGESTIONS_MAX) : []
+  const open = inChat ? listed : suggestions.length > 0
+  const current = open && suggestions.length > 0 ? Math.min(active, suggestions.length - 1) : -1
   const warnings = mode === 'note' ? mentionWarnings(value, candidates) : []
 
   useEffect(() => setActive(0), [at?.query])
+  const toldOpen = useRef(onListOpen)
+  toldOpen.current = onListOpen
+  useEffect(() => toldOpen.current?.(open), [open])
   useEffect(() => {
     if (pendingCaret.current === null || !box.current) return
     box.current.setSelectionRange(pendingCaret.current, pendingCaret.current)
@@ -93,11 +152,16 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, .
       onChange(`${before}${glue}@${value.slice(at)}`)
       element?.focus()
     },
+    closeMention: () => {
+      const now = mentionAt(value, box.current?.selectionStart ?? caret)
+      if (now) setDismissedAt(now.start)
+      box.current?.focus()
+    },
   }))
 
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (open) {
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (suggestions.length > 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         event.preventDefault()
         setActive((index) => (index + (event.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length)
         return
@@ -142,7 +206,22 @@ function Box({ value, onChange, people, mode, label, limit, handle, onKeyDown, .
         onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? value.length)}
         onKeyDown={keys}
       />
-      {open && (
+      {open && inChat && (
+        // owr-s1-7b: the chat's list over the box (prototype chat.js:132-138): its people (the panel draws each), "Nobody else is in
+        // this chat yet.", then the lock note. A press inside keeps the caret in the box (the note's link still answers its click).
+        <div className="fw-rtm-list is-chat" onMouseDown={(event) => event.preventDefault()}>
+          <ul id={listId} className="fw-rtm-options" role="listbox" aria-label={inChat.listLabel}>
+            {suggestions.map((person, index) => (
+              <li key={person.id} id={`${listId}-${index}`} role="option" aria-selected={index === current} className={`fw-rtm-option is-chat${index === current ? ' is-active' : ''}`} onClick={() => insert(person)}>
+                {inChat.option(person)}
+              </li>
+            ))}
+          </ul>
+          {inChat.people.length === 0 ? inChat.empty : null}
+          {inChat.foot}
+        </div>
+      )}
+      {open && !inChat && (
         <ul id={listId} className="fw-rtm-list" role="listbox" aria-label={t('mention.list')}>
           {suggestions.map((person, index) => (
             <li

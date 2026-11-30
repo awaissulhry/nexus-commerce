@@ -242,6 +242,11 @@ describe('owr-s4-3 3.1 — every toast, word for word (prototype app.js 99, 201-
 
   it('an API error becomes its reason: DUPLICATE, stale, the act’s own words for a refused value', () => {
     expect(refusalWhyOf(new ApiError('conflict', 409, 'DUPLICATE', 'dup'), 'rowAdd')).toBe('duplicate')
+    // owr-s4-2's final Shape: a duplicate row is a plain 409 conflict; the customer's Quantity step is a 409 in words for now.
+    expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'dup'), 'rowAdd')).toBe('duplicate')
+    expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'no'), 'stepAdd', 'portal')).toBe('stepFactoryOnly')
+    expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'stale'), 'stepAdd')).toBe('stale')
+    expect(en('refused.stepFactoryOnly')).toBe('Only the factory adds a quantity step for now. Ask the factory for it in the chat.')
     expect(refusalWhyOf(new ApiError('conflict', 409, 'STALE', 'stale'), 'price')).toBe('stale')
     expect(refusalWhyOf(new ApiError('invalid', 422, 'BAD_PRICE', 'bad'), 'price')).toBe('price')
     expect(refusalWhyOf(new ApiError('invalid', 422, 'BAD_STEP', 'bad'), 'stepUpTo')).toBe('step')
@@ -350,6 +355,9 @@ describe('owr-s4-3 3.1 — a refused value stays typed; the shut page; the chips
     expect(source).toMatch(/if \(typed\.kind === 'bad'\) \{\n\s+say\(refusalToastOf\('wish', door\)\)/)
     expect(source).toMatch(/if \(typed\.kind === 'bad'\) \{\n\s+say\(refusalToastOf\('step', door\)\)/)
     expect(source).toContain("if (typed.kind === 'bad') return say(refusalToastOf('percent', door))")
+    // A stored price is never emptied (owr-s4-2: "A price stays once it is typed: type another price instead.").
+    expect(source).toMatch(/if \(typed\.kind === 'empty' && cell\.priceId !== null\) \{\n\s+say\(refusalToastOf\('priceStays', door\)\)/)
+    expect(en('refused.priceStays')).toBe('A price stays once it is typed: type another price instead.')
   })
 
   it('the shut page says the lock words, per door (tu / voi in Italian)', () => {

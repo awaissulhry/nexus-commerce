@@ -7,4 +7,7 @@ import { defineManifest, SIGNED_IN } from '../../core/manifest'
  */
 export const manifest = defineManifest({
   'GET /shell/notices': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
+  // owr-b-4: the office menu's numbers (./nav-counts.ts) — any signed-in office person; each key only with that page's own right,
+  // counted under the page's own walls (each record checked with can() / scopeWhere, `record`). Floor, partner, link: 403.
+  'GET /shell/nav-counts': { audiences: ['office'], permission: SIGNED_IN, scope: 'record' },
 })

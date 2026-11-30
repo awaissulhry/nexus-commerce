@@ -12,10 +12,14 @@ import { inOrder } from './rules'
  *
  *   EXCEPTION   the line's own route, made by the production manager with a reason (until the basket cards are printed)
  *   MODEL       the model route sales picked on the line (a MODEL StyleRoute of the line's style revision)
- *   (STRUCTURE) S3: an order structure's route — none in v1 (its steps are "as the product says"); S3 adds the level here
+ *   STRUCTURE   owr-s3-4 (R6 B6; design rules.js "1 · The route"): the route of the order structure chosen BY HAND for the order
+ *               (OrderStructureOverride) — a ready-made route (TEMPLATE) or its own steps (OWN); "As the product says" is no level
  *   CUSTOMER    the customer route of the order's customer on the line's revision (a CUSTOMER StyleRoute), used by itself
- *   (RULE)      S3: a structure rule's route — none in v1; S3 adds the level here
+ *   RULE        owr-s3-4: the route of the order structure a structure RULE gives the line (the first rule that fits)
  *   REVISION    the product's route: the line's style revision's routing steps (RoutingOperation), in `seq` order
+ *
+ * owr-s3-4: a structure's route is KEPT at the first print (OrderLineStructureKept.snapshot.route): from then on the API passes
+ * the kept steps, so a later change of the structure, its rule or its ready-made route never moves a printed line.
  *
  * A level with no step is no level (the next one answers). A step's department: on the product's route its own
  * `RoutingOperation.departmentId` wins (copied when the step was made, frozen with the revision), a step without one (an old
@@ -70,6 +74,20 @@ export interface StyleRouteFacts {
   readonly steps: readonly RouteLevelStep[]
 }
 
+/**
+ * owr-s3-4 (R6 B6): the route of the order structure a line takes (production/structures structureOf), as the API reads it — the
+ * structure's ready-made route's steps or its own steps (each with its department and that department's default operation), or,
+ * once the order is printed, the steps the line kept. `from`: chosen by hand for the order (ORDER → the STRUCTURE level) or given
+ * by a rule (RULE → the RULE level).
+ */
+export interface StructureRouteFacts {
+  /** The OrderStructure's id. */
+  readonly id: string
+  readonly name: string
+  readonly from: 'ORDER' | 'RULE'
+  readonly steps: readonly RouteLevelStep[]
+}
+
 /** owb-pd2: a line's own route (its exception), with why. */
 export interface LineExceptionFacts {
   readonly reason: string
@@ -87,6 +105,8 @@ export interface RouteOfLineFacts {
   readonly picked?: StyleRouteFacts | null
   /** owb-pd2: the CUSTOMER route of the order's customer on the line's revision (null or left out: none). */
   readonly customer?: StyleRouteFacts | null
+  /** owr-s3-4: the route of the line's order structure (null or left out: none, or "As the product says"). */
+  readonly structure?: StructureRouteFacts | null
 }
 
 export interface LineRouteStep {
@@ -111,13 +131,14 @@ export interface LineRouteStep {
 }
 
 /** owb-pd2: where a line's steps come from (the HTTP answer of GET /sales/orders/:orderId/line-routes uses the same words). */
-export const LINE_ROUTE_SOURCES = ['REVISION', 'MODEL', 'CUSTOMER', 'EXCEPTION'] as const
+// owr-s3-4: STRUCTURE (an order structure chosen by hand) and RULE (one a structure rule gives) — the web words both "Order structure".
+export const LINE_ROUTE_SOURCES = ['REVISION', 'MODEL', 'CUSTOMER', 'EXCEPTION', 'STRUCTURE', 'RULE'] as const
 export type LineRouteSource = (typeof LINE_ROUTE_SOURCES)[number]
 
 export interface LineRoute {
-  /** Where the steps came from: the product's route (REVISION), the picked model, the customer route, the line's exception. */
+  /** Where the steps came from: the product's route (REVISION), the picked model, the customer route, the line's exception, its order structure (STRUCTURE by hand, RULE by a rule). */
   readonly source: LineRouteSource
-  /** owb-pd2: the StyleRoute the steps come from (MODEL, CUSTOMER), its name; null on REVISION and EXCEPTION. */
+  /** owb-pd2: the StyleRoute the steps come from (MODEL, CUSTOMER), its name; owr-s3-4: the OrderStructure (STRUCTURE, RULE); null on REVISION and EXCEPTION. */
   readonly routeId: string | null
   readonly routeName: string | null
   readonly steps: readonly LineRouteStep[]
@@ -147,11 +168,15 @@ function levelSteps(steps: readonly RouteLevelStep[], departments: readonly Rout
 
 /** The line's steps with their departments, in route order: the most exact level that has steps (see the header). */
 export function routeOfLine(facts: RouteOfLineFacts): LineRoute {
-  // ── S4 (owb-pd2 2.4): the line's exception, then the picked model, then (S3: the order structure) the customer route, then
-  //    (S3: the structure rule) the product's route. ──
+  // ── S4 (owb-pd2 2.4): the line's exception, then the picked model, then (owr-s3-4) the order structure by hand, the customer
+  //    route, (owr-s3-4) the structure a rule gives, then the product's route. ──
   if (facts.exception && facts.exception.steps.length > 0) return { source: 'EXCEPTION', routeId: null, routeName: null, steps: levelSteps(facts.exception.steps, facts.departments) }
   if (facts.picked && facts.picked.steps.length > 0) return { source: 'MODEL', routeId: facts.picked.id, routeName: facts.picked.name, steps: levelSteps(facts.picked.steps, facts.departments) }
+  // owr-s3-4: the structure chosen by hand for the order is more exact than the customer's route; one a rule gives is less exact.
+  const structure = facts.structure && facts.structure.steps.length > 0 ? facts.structure : null
+  if (structure && structure.from === 'ORDER') return { source: 'STRUCTURE', routeId: structure.id, routeName: structure.name, steps: levelSteps(structure.steps, facts.departments) }
   if (facts.customer && facts.customer.steps.length > 0) return { source: 'CUSTOMER', routeId: facts.customer.id, routeName: facts.customer.name, steps: levelSteps(facts.customer.steps, facts.departments) }
+  if (structure && structure.from === 'RULE') return { source: 'RULE', routeId: structure.id, routeName: structure.name, steps: levelSteps(structure.steps, facts.departments) }
   return { source: 'REVISION', routeId: null, routeName: null, steps: revisionSteps(facts) }
 }
 

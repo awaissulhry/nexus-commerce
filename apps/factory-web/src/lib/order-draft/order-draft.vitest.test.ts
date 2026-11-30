@@ -18,7 +18,7 @@ import { lineRowsOfDraft } from '../order-lines/model'
 import { DraftWindowBody, drawnWindowModel, type DraftWindowModel } from './view/DraftWindow'
 import { heldHold, heldModel, heldRelease, heldStart } from '../order-lines/redraw'
 import { ReviewSendBody, type ReviewSendModel } from './view/ReviewSendWindow'
-import { reviewDraftOf, reviewPointsOf, sendResultsOf } from './review-send'
+import { joinedNoteOf, reviewDraftOf, reviewPointsOf, sendResultsOf } from './review-send'
 
 /**
  * THE SIMPLE ORDER START (od-tw t.2) — the ONE draft order's pins, for both doors:
@@ -118,8 +118,8 @@ describe('Send is never held by a missing cell', () => {
     const missing = PROBLEM_CODES.filter((code) => !holdsSend(code))
     expect(missing).toEqual(expect.arrayContaining(['NO_LINES', 'NO_SIZES', 'NO_TOTAL', 'NO_PEOPLE']))
     const nothing = draftRecord({ lines: [], request: { problems: missing.map((code) => ({ code, lineId: null, size: null })) } })
-    expect(draftSendHeld(nothing.request, facts, [])).toBeNull()
-    expect(draftSendHeld(draftRecord({ request: { problems: [{ code: 'DATE_PAST', lineId: null, size: null }] } }).request, facts, [])).toEqual({ key: 'held.problems', count: 1 })
+    expect(draftSendHeld(nothing.request, facts)).toBeNull()
+    expect(draftSendHeld(draftRecord({ request: { problems: [{ code: 'DATE_PAST', lineId: null, size: null }] } }).request, facts)).toEqual({ key: 'held.problems', count: 1 })
   })
 })
 
@@ -527,5 +527,17 @@ describe('owb-po3.4: Review and send', () => {
   it('a colleague who may not order reads why (the button waits); still open never blocks one who may', () => {
     expect(review({ held: 'Ask Bianca Brand: she may order.' })).toContain('Ask Bianca Brand: she may order.')
     expect(review()).not.toContain('Ask Bianca Brand')
+  })
+
+  // owr-s2-3 (walk 33; prototype sheet.js sendModal): the note to the factory joins the draft's own note; each card shows its picture.
+  it('owr-s2-3: the note to the factory joins the draft\u2019s note after a blank line (nothing typed: nothing saved); each card its picture', () => {
+    expect(joinedNoteOf(null, '  Please start with rider 44.  ')).toBe('Please start with rider 44.')
+    expect(joinedNoteOf('Sizes come on Monday.', 'Please start with rider 44.')).toBe('Sizes come on Monday.\n\nPlease start with rider 44.')
+    expect(joinedNoteOf('Kept', '   ')).toBeNull()
+    expect(joinedNoteOf('a', 'b'.repeat(2000))!.length).toBe(1000)
+    expect(one.note).toBe(record.request.note)
+    const html = render(createElement(ReviewSendBody, { model: { open: true, drafts: [one], currency: 'EUR', note: '', noteDoor: true, held: null, busy: false, results: null, pictures: { read: null, source: 'customerRequest' } }, actions: { onClose: () => undefined } }))
+    expect(html).toContain('fw-rpic fw-rpic-phone')
+    expect(render(createElement(ReviewSendBody, { model: { open: true, drafts: [one], currency: 'EUR', note: '', noteDoor: true, held: null, busy: false, results: null }, actions: { onClose: () => undefined } }))).not.toContain('fw-rpic')
   })
 })

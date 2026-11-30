@@ -242,7 +242,7 @@ export type AgreedAct =
 export type AgreedActKind = AgreedAct['kind']
 
 /** Why an act was refused, in words the person reads (`refused.*`). */
-export type RefusalWhy = 'price' | 'step' | 'wish' | 'percent' | 'percentRange' | 'duplicate' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
+export type RefusalWhy = 'price' | 'priceStays' | 'step' | 'stepFactoryOnly' | 'wish' | 'percent' | 'percentRange' | 'duplicate' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
 
 /** The door's answer: done (how many it changed, agreed or asked) or refused (why). */
 export type AgreedAnswer = { readonly ok: true; readonly count: number } | { readonly ok: false; readonly why: RefusalWhy }
@@ -250,11 +250,19 @@ export type AgreedAnswer = { readonly ok: true; readonly count: number } | { rea
 /** What the person typed was refused by the server: the act's own words (the typed value stays). */
 const INVALID_WHY: Partial<Record<AgreedActKind, RefusalWhy>> = { price: 'price', stepUpTo: 'step', ask: 'wish', percent: 'percent' }
 
-/** An error of the door's call, as the reason the person reads. Never a 500 page: every refusal is words. */
-export function refusalWhyOf(error: unknown, act: AgreedActKind): RefusalWhy {
+/**
+ * An error of the door's call, as the reason the person reads. Never a 500 page: every refusal is words. owr-s4-2's final Shape: a row
+ * already in the list is a 409 `conflict` (no DUPLICATE code; the web's own check runs first), and the customer's "Quantity step" is a 409
+ * in words for now ("Only the factory adds a quantity step for now…", lead 68 decides a wave or the kept refusal).
+ */
+export function refusalWhyOf(error: unknown, act: AgreedActKind, door: AgreedDoor = 'office'): RefusalWhy {
   if (!isApiError(error)) return 'failed'
   if (error.kind === 'forbidden' || error.kind === 'signed_out') return 'forbidden'
-  if (error.kind === 'conflict') return error.code === 'DUPLICATE' ? 'duplicate' : 'stale'
+  if (error.kind === 'conflict') {
+    if (act === 'rowAdd' || error.code === 'DUPLICATE') return 'duplicate'
+    if (act === 'stepAdd' && door === 'portal') return 'stepFactoryOnly'
+    return 'stale'
+  }
   if (error.kind === 'not_found') return 'gone'
   if (error.kind === 'invalid') return INVALID_WHY[act] ?? 'failed'
   if (error.kind === 'unavailable' || error.kind === 'rate_limited') return 'offline'
@@ -269,7 +277,7 @@ export interface Toast extends Words {
 
 /** The words of a refusal; "Shown to people who see prices." (office) / "Prices are not part of your access." (portal) for a 403. */
 export function refusalToastOf(why: RefusalWhy, door: AgreedDoor): Toast {
-  const typed = why === 'price' || why === 'step' || why === 'wish' || why === 'percent' || why === 'percentRange' || why === 'duplicate'
+  const typed = why === 'price' || why === 'priceStays' || why === 'step' || why === 'stepFactoryOnly' || why === 'wish' || why === 'percent' || why === 'percentRange' || why === 'duplicate'
   return { key: why === 'forbidden' ? `refused.forbidden.${door}` : `refused.${why}`, tone: typed ? 'warning' : 'danger' }
 }
 
@@ -323,7 +331,9 @@ export const TOAST_KEYS: readonly string[] = Object.freeze([
   'toast.askedMany',
   'toast.nothingToAsk',
   'refused.price',
+  'refused.priceStays',
   'refused.step',
+  'refused.stepFactoryOnly',
   'refused.wish',
   'refused.percent',
   'refused.percentRange',

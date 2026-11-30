@@ -82,7 +82,8 @@ describe('the built pages are the page files (a page added without its address, 
 
   // owr-s4-3: Finance › Agreed prices is BUILT — its route draws the page, never the stub. Its address leaves DECLARED_PAGES at lead 68's
   // one-line flip in the same land; until then it is the one declared address whose file is the real page.
-  const BUILT_HERE: Readonly<Record<string, string>> = { '/finance/agreed-prices': '<AgreedPricesPage />' }
+  // owr-s4-4: Finance › Prices by customer is BUILT too; its address leaves DECLARED_PAGES in the S4 lead's later flip PR.
+  const BUILT_HERE: Readonly<Record<string, string>> = { '/finance/agreed-prices': '<AgreedPricesPage />', '/finance/prices-by-customer': '<PricesByCustomerPage />' }
 
   it('owb-: every declared page is a stub file showing NotBuiltYet, never built, never an entry; a built page is never declared', () => {
     expect(declared.map(addressOf).sort()).toEqual([...DECLARED_PAGES].sort())
@@ -92,7 +93,7 @@ describe('the built pages are the page files (a page added without its address, 
     for (const area of OFFICE_NAV.areas) expect(DECLARED_PAGES.has(firstOfficePage(owner, { areaId: area.id })), area.id).toBe(false)
   })
 
-  it('owr-s4-3: the pages built here draw their page, never the NotBuiltYet stub (declared or flipped)', () => {
+  it('owr-s4-3 / owr-s4-4: the pages built here draw their page, never the NotBuiltYet stub (declared or flipped)', () => {
     for (const [address, page] of Object.entries(BUILT_HERE)) {
       const file = readFileSync(join(OFFICE_DIR, ...address.split('/').filter(Boolean), 'page.tsx'), 'utf8')
       expect(file, address).toContain(page)

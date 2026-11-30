@@ -3,6 +3,8 @@ import { startWithLastColumns } from '../own-columns/carry' // owb-po-lms3: a ne
 // owb-po-lms2: the lines' small pictures — the portal order record's read and rule (lms1, B-SA-046d's shape).
 import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../product/images/small-pictures'
 import { systemCallerOf as linePictureCaller } from '../../../platform/files/files'
+import { linePairsFor } from '../portal-orders/line-pictures' // owr-s2-1 P11 c: the front + back pair (the portal's walled read)
+import { remakesOf } from '../portal-orders/remakes' // owr-s2-2 P4: the past order a draft remakes (the ONE rule)
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -333,6 +335,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const linePrices = await writer.inTenant((db) => requestLinePricesOf(db, row, day, catalogue.chain.levels, listed))
   const views = listed.map((line) => lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices, linePrices.get(line.id)))
   const linePictures = await linePicturesOf(writer, row.partyId, [...listed, ...custom]) // owb-po-lms2
+  // owr-s2-1 P11 c (D3 a): each line's front + back pair in its colour, by the same walls (both doors read the same).
+  const linePairs = await linePairsFor((work) => writer.inTenant(work), linePictureCaller(writer.request)(writer.tenantId), row.partyId, [...listed, ...custom])
   // end B-CP-005
   // B-CP-072: its files (the party's own, partner scope) by part; on live, files wait for the virus scanner (the e-mail way).
   const stored = await writer.scoped((client) => readDraftFiles(client, [row.id], lines.map((line) => line.id)))
@@ -348,6 +352,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const fileView = (file: Parameters<typeof draftFileView>[0]) => draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS')
   // owb- po1.3: a draft's lines taken out, to put back (a sent or decided request lists none: its lines are frozen).
   const removedLines = draft ? await removedLinesOf(writer, row) : []
+  // owr-s2-2 P4: the customer's own past order this draft remakes (its copied lines; portal-orders/remakes.ts), this party's only.
+  const remakeOf = (await writer.inTenant((db) => remakesOf(db, row.partyId, { orderIds: [], requestIds: [row.id] }))).get(row.id) ?? null
   // owb- po1.4: the customer's own columns on it and their values on its live lines (the writer's scope: its party's rows).
   const ownColumns = (await writer.scoped((client) => ownColumnsOf(client, { requestIds: [row.id] }))).get(row.id) ?? NO_OWN_COLUMNS
   // owb- po1.5: its chosen picture (the base added the columns, not the read): the file, when, and its type when the reader opens it.
@@ -387,7 +393,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       salesOrder: outcome.salesOrder,
       quote: outcome.quote,
       version: row.version,
-      lines: views.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null })), // owb-po-lms2: + picture
+      lines: views.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
       summary: { lines: totals.lines, pieces: totals.pieces, net: asMoney('price', totals.net) },
       problems,
       // od-s s.4 (addendum R1): only an invalid value holds the Send; a missing one is information (Still open, the Confirm asks it).
@@ -401,10 +407,11 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       files: { logos: files.logos.map(fileView), references: files.references.map(fileView), sheets: files.sheets.map(fileView) },
       uploads: { open: closed === null, words: closed },
       removedLines, // owb- po1.3
+      remakeOf, // owr-s2-2 P4
       ownColumns, // owb- po1.4
       picture, // owb- po1.5
       // ---- B-CP-075
-      customLines: customViews.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null })), // owb-po-lms2: + picture
+      customLines: customViews.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
       laterParts: [...row.laterParts],
       // od-s s.2 (W2): the portal names only its own people (never an office name); the office names whoever saved it.
       lastEditedBy: writer.door === 'portal' ? editedBy : savedBy.name,
@@ -808,6 +815,8 @@ export async function changeLine(
   lineId: string,
   body: {
     readonly version: number
+    /** owr-s2-2 P13: another product of the customer's catalogue on the same line (with its colour in the same call). */
+    readonly styleId?: string | undefined
     readonly colourwayId?: string | undefined
     readonly sizes?: readonly SizeAsk[] | undefined
     readonly note?: string | null | undefined
@@ -822,22 +831,26 @@ export async function changeLine(
   const line = await writer.scoped((client) => ownCatalogueLine(client, row, lineId)) // B-CP-005: a catalogue line
   checkChoices(body.choices, 'body/choices') // od-s s.4
   if (body.sizing === 'MADE_TO_MEASURE') return catalogueToCustomSize(writer, row, line, body, idempotencyKey) // od-s s.4
-  const next: NewLine = { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, sizes: (body.sizes ?? sizesOf(line)).map((ask) => ({ size: ask.size.trim(), quantity: ask.quantity })), note: body.note === undefined ? line.note : body.note }
-  const catalogue = await writer.inTenant((db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: today(writer.app), styleIds: [line.styleId] }))
-  // Only a change of sizes or colour is checked against today's catalogue: a note alone keeps the line as it was.
-  const touchesCatalogue = body.sizes !== undefined || body.colourwayId !== undefined
+  // owr-s2-2 P13: another product on the same line needs its colour in the same call (a colour belongs to one product).
+  const productChanged = body.styleId !== undefined && body.styleId !== line.styleId
+  if (productChanged && body.colourwayId === undefined) throw new ValidationError(NEW_PRODUCT_NEEDS_COLOUR, [{ path: 'body/colourwayId', message: NEW_PRODUCT_NEEDS_COLOUR }])
+  const next: NewLine = { styleId: productChanged ? body.styleId! : line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, sizes: (body.sizes ?? sizesOf(line)).map((ask) => ({ size: ask.size.trim(), quantity: ask.quantity })), note: body.note === undefined ? line.note : body.note }
+  // owr-s2-2 P13: today's catalogue of the line's product (the new one when it changes: the customer's own label or our collection only).
+  const catalogue = await writer.inTenant((db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: today(writer.app), styleIds: [next.styleId] }))
+  // Only a change of product, sizes or colour is checked against today's catalogue: a note alone keeps the line as it was.
+  const touchesCatalogue = productChanged || body.sizes !== undefined || body.colourwayId !== undefined
   const issues = touchesCatalogue ? checkNewLines([next], catalogue, 'body/line') : lineShapeProblems(next).filter((message) => message.includes('note')).map((message) => ({ path: 'body/note', message }))
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
-  const colourChanged = next.colourwayId !== line.colourwayId
+  const colourChanged = next.colourwayId !== line.colourwayId || productChanged // owr-s2-2 P13: a new product is a new colour line
   if (colourChanged) {
     // B-CP-005: a duplicate is another catalogue line of the same style and colour.
-    const duplicate = catalogueLines(await writer.scoped((client) => readLines(client, [row.id]))).find((entry) => entry.id !== line.id && entry.styleId === line.styleId && entry.colourwayId === next.colourwayId)
+    const duplicate = catalogueLines(await writer.scoped((client) => readLines(client, [row.id]))).find((entry) => entry.id !== line.id && entry.styleId === next.styleId && entry.colourwayId === next.colourwayId)
     if (duplicate) throw new ValidationError('This colour is already on the request.', [{ path: 'body/colourwayId', message: `Already on line ${duplicate.seq}.` }])
   }
   // owr-s4-1: a new colour takes the ONE price of the line (its leather, the pieces of its key over the request).
   let price = priceOrNull(line.unitPriceShown) // od-s s.2 (W4)
   if (colourChanged) {
-    const all = catalogueLines(await writer.scoped((client) => readLines(client, [row.id]))).map((entry) => (entry.id === line.id ? { ...entry, colourwayId: next.colourwayId, sizes: next.sizes } : entry))
+    const all = catalogueLines(await writer.scoped((client) => readLines(client, [row.id]))).map((entry) => (entry.id === line.id ? { ...entry, styleId: next.styleId, colourwayId: next.colourwayId, sizes: next.sizes } : entry))
     const ofLine = writer.stampsPrices ? (await writer.inTenant((db) => requestLinePricesOf(db, row, today(writer.app), catalogue.chain.levels, all))).get(line.id) : undefined
     price = writer.stampsPrices ? (factsOfLine(catalogue, next.styleId, next.colourwayId, ofLine)?.priceNow ?? null) : null
   }
@@ -851,19 +864,24 @@ export async function changeLine(
     // B-CP-076: "Your price" with the line (absent keeps it, null clears it).
     const own = body.brandUnitPrice !== undefined ? { brandUnitPrice: body.brandUnitPrice } : {}
     const sizing = body.sizing !== undefined ? { sizing: body.sizing } : {} // od-s s.4: STANDARD, or null (not decided yet)
-    await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { colourwayId: next.colourwayId, note: blankToNull(next.note), unitPriceShown: price, ...own, ...sizing, version: { increment: 1 } }, select: { id: true } })
+    // owr-s2-2 P13: a new product — the line names it, and it is no longer a copy of a past order line.
+    const product = productChanged ? { styleId: next.styleId, sourceOrderLineId: null } : {}
+    await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { colourwayId: next.colourwayId, note: blankToNull(next.note), unitPriceShown: price, ...product, ...own, ...sizing, version: { increment: 1 } }, select: { id: true } })
     await writeChoices(tx, lineId, body.choices) // od-s s.4
     tools.audit({
       recordType: 'PortalOrderRequest',
       recordId: row.id,
       companyId: row.companyId,
-      before: { lineId, colourwayId: current.colourwayId, sizes: sizesOf(current), note: current.note, unitPriceShown: markMoney('price', priceOrNull(current.unitPriceShown)), brandUnitPrice: markMoney('price', priceOrNull(current.brandUnitPrice)) /* B-CP-076 */, sizing: current.sizing, choices: current.choices },
-      after: { lineId, colourwayId: next.colourwayId, sizes: next.sizes, note: blankToNull(next.note), unitPriceShown: markMoney('price', price), brandUnitPrice: markMoney('price', body.brandUnitPrice === undefined ? priceOrNull(current.brandUnitPrice) : body.brandUnitPrice) /* B-CP-076 */, ...sizing, ...(body.choices !== undefined ? { choices: body.choices } : {}) },
+      before: { lineId, ...(productChanged ? { styleId: current.styleId } : {}), colourwayId: current.colourwayId, sizes: sizesOf(current), note: current.note, unitPriceShown: markMoney('price', priceOrNull(current.unitPriceShown)), brandUnitPrice: markMoney('price', priceOrNull(current.brandUnitPrice)) /* B-CP-076 */, sizing: current.sizing, choices: current.choices },
+      after: { lineId, ...(productChanged ? { styleId: next.styleId } : {}), colourwayId: next.colourwayId, sizes: next.sizes, note: blankToNull(next.note), unitPriceShown: markMoney('price', price), brandUnitPrice: markMoney('price', body.brandUnitPrice === undefined ? priceOrNull(current.brandUnitPrice) : body.brandUnitPrice) /* B-CP-076 */, ...sizing, ...(body.choices !== undefined ? { choices: body.choices } : {}) },
     })
     return null
   })
   return requestView(writer, (await ownRequest(writer, requestId))!)
 }
+
+/** owr-s2-2 P13: the words when a line gets another product without its colour. */
+export const NEW_PRODUCT_NEEDS_COLOUR = 'Pick the colour of the new product: a colour belongs to one product.'
 
 /**
  * od-s s.4 (addendum R3): a catalogue row whose Sizing cell turns to custom size — in ONE update it becomes made to measure (by

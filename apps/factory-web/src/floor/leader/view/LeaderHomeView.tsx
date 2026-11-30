@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, Hand, History, Hourglass, Minus, Package, Plus, RotateCcw, Route, ShoppingBag, UserCheck, Users, X } from 'lucide-react'
+import { Check, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, Ellipsis, Hand, History, Hourglass, Layers, Mic, Minus, Package, Plus, RotateCcw, Route, Shield, ShoppingBag, SlidersVertical, TriangleAlert, UserCheck, Users, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
@@ -17,6 +17,9 @@ import { Ticks } from '../../tasks/shared/view/TaskParts'
 import type { TeamCardModel } from '../team-card'
 import { groupTitleOf, orderDayOf, TEAM_FILTERS, type OrderGroup, type TeamFilter } from '../model'
 import { FloorEmpty, LeadRow, SectionHead, ToneChip, type RowLook } from './parts'
+// owr-s5-6 (F3; P/fplus.js handCard): the note's topic chips (each its icon and the window's word) and its Voice chip.
+import { HAND_ICON, HAND_NS, handTopicsOf, type HandIcon } from '../handover'
+import '../handover.css'
 import '../leader.css'
 import '../../basket/basket.css'
 import '../../chains/chain-pictures.css'
@@ -82,6 +85,10 @@ export interface LeaderHomeViewModel {
   readonly locale: string
   /** owb-fl-lm4: the team card's writes (people missing today, ask the office); null: nothing to write (no team). */
   readonly teamCard?: TeamCardModel | null
+  /** owr-s5-6 (F3): the short line after the handover window saved (or a voice that did not play); null: none. */
+  readonly handoverSaid?: { readonly words: string; readonly tone: 'success' | 'danger' } | null
+  /** owr-s5-6 (F3): why the note's Voice cannot play now (no network); null: it can. */
+  readonly voiceHeld?: string | null
 }
 
 export type LeaderHomeAction =
@@ -93,6 +100,8 @@ export type LeaderHomeAction =
   | { readonly type: 'person'; readonly key: string }
   | { readonly type: 'chain' }
   | { readonly type: 'handover' }
+  // owr-s5-6 (F3): the note's Voice chip plays its voice.
+  | { readonly type: 'playVoice' }
   // owb-fl-lm7: "✓ Seen" on a handover note (For you's line, or the Team part's note): hidden on this device only.
   | { readonly type: 'seen'; readonly item: ForYouItem }
   | { readonly type: 'handoverSeen' }
@@ -101,6 +110,9 @@ export type LeaderHomeAction =
   | { readonly type: 'missing'; readonly step: -1 | 1 }
   | { readonly type: 'askOpen' }
   | DepartmentPickAction
+
+/** owr-s5-6 (F3; P/fplus.js HAND_T): each handover topic's icon. */
+const HAND_ICONS: Readonly<Record<HandIcon, typeof TriangleAlert>> = { alert: TriangleAlert, hourglass: Hourglass, sliders: SlidersVertical, layers: Layers, shield: Shield, more: Ellipsis }
 
 /** The tone of a number with something in it (P/fplus.js leaderToday K); a zero is slate. */
 const NUMBER_TONE: Readonly<Record<TeamFilter, DepartmentTone>> = { working: 'cyan', waiting: 'slate', late: 'red', problem: 'red' }
@@ -164,6 +176,8 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
         locale={model.locale}
         onOpen={(item) => onAction({ type: 'open', code: item.code!, item })}
         onSeen={(item) => onAction({ type: 'seen', item })}
+        // owr-s5-6 (F3; P/fplus.js handCard 'new'): the new note's topic chips and Voice, as on the Team part.
+        chipsOf={(item) => (item.kind === 'HANDOVER' && model.team?.handover ? <HandChips note={model.team.handover} voiceHeld={model.voiceHeld ?? null} onPlay={() => onAction({ type: 'playVoice' })} /> : null)}
         // owb-fl-lm8 (look rows 1, 17): the line's basket picture (the team read sends it).
         pictureOf={(item) => (item.bundleId && item.picture ? <BasketPic id={item.bundleId} code={item.code ?? ''} picture={item.picture} size="lineLarge" now={model.readAt} /> : null)}
       />
@@ -224,7 +238,6 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
 function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewModel; readonly team: BasketTeam; readonly onAction: (action: LeaderHomeAction) => void }) {
   const tb = useT(BASKET_NS)
   const tl = useT('floor-board')
-  const topics = useT('floor-lineview')
   return (
     <>
       {team.team ? (
@@ -332,15 +345,8 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
               {tb('leader.handover')}
               {team.handover.writtenAt ? <> · <bdi>{handoverTimeOf(team.handover.writtenAt, model.locale)}</bdi></> : null}
             </span>
-            {team.handover.topics.length > 0 ? (
-              <span className="fw-ld-chips">
-                {team.handover.topics.map((topic) => (
-                  <ToneChip key={topic} tone="purple" icon={<Check />}>
-                    {topics(`topic.${topic}`)}
-                  </ToneChip>
-                ))}
-              </span>
-            ) : null}
+            {/* owr-s5-6 (F3; P/fplus.js handCard `fp-st`): each topic its icon and the window's word; the Voice chip plays the voice. */}
+            <HandChips note={team.handover} voiceHeld={model.voiceHeld ?? null} onPlay={() => onAction({ type: 'playVoice' })} />
             {team.handover.text ? <bdi className="fw-ld-note-words">{team.handover.text}</bdi> : null}
           </div>
           {team.handover.writtenAt ? (
@@ -358,12 +364,45 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
           ) : null}
         </div>
       ) : null}
+      {model.handoverSaid ? (
+        <p role="status" className="fw-floor-notice" data-tone={model.handoverSaid.tone}>
+          {model.handoverSaid.words}
+        </p>
+      ) : null}
       {model.canHandover ? (
         <FloorButton size="md" variant="secondary" block icon={<History />} onClick={() => onAction({ type: 'handover' })}>
           {tb('leader.handover')}
         </FloorButton>
       ) : null}
     </>
+  )
+}
+
+/**
+ * owr-s5-6 (F3; P/fplus.js handCard `fp-st`): the handover note's chips — each topic in purple with its own icon and the window's word,
+ * then the Voice chip (slate, the mic): it plays the note's voice, so it is a 48 px button in the chip's look. Nothing when the note has
+ * neither.
+ */
+function HandChips({ note, voiceHeld, onPlay }: { readonly note: NonNullable<BasketTeam['handover']>; readonly voiceHeld: string | null; readonly onPlay: () => void }) {
+  const th = useT(HAND_NS)
+  const topics = handTopicsOf(note.topics)
+  if (topics.length === 0 && !note.voice) return null
+  return (
+    <span className="fw-ld-chips">
+      {topics.map((topic) => {
+        const Icon = HAND_ICONS[HAND_ICON[topic]]
+        return (
+          <ToneChip key={topic} tone="purple" icon={<Icon />}>
+            {th(`topic.${topic}`)}
+          </ToneChip>
+        )
+      })}
+      {note.voice ? (
+        <FloorButton size="md" variant="secondary" className={`fw-hand-play ${departmentToneClass('slate')}`} icon={<Mic />} aria-label={th('play')} heldReason={voiceHeld} onClick={onPlay}>
+          {th('voice')}
+        </FloorButton>
+      ) : null}
+    </span>
   )
 }
 

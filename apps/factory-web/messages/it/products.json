@@ -113,9 +113,7 @@
     "more": "Altre azioni",
     "changed": "Qualcun altro ha modificato questo prodotto alle {time}.",
     "reload": "Ricarica",
-    "archivedBanner": "Archiviato: sola lettura. Riattivalo (⋯) per modificarlo.",
-    "frozenReleased": "La revisione {revision} è rilasciata e bloccata: gli ordini di lavoro la usano così com’è.",
-    "frozenObsolete": "La revisione {revision} è obsoleta: conservata per lo storico, non più usata.",
+    "archivedBanner": "Archiviato: sola lettura. Premi «Riprendilo» in alto per modificarlo.",
     "goToDraft": "Vai alla revisione {revision} (bozza)",
     "madeFrom": "Creato da {number} — Apri",
     "variantsLabel": "Varianti e taglie"
@@ -919,7 +917,7 @@
   "bom": {
     "noRevision": {
       "title": "Ancora nessuna revisione",
-      "body": "Avvia la revisione 1 (⋯ o Panoramica): distinta, ciclo, costo ed etichetta vanno lì."
+      "body": "Avvia la revisione 1 (il pulsante in alto, o Versioni e modifiche): distinta, ciclo, costo ed etichetta vanno lì."
     },
     "loading": "Lettura della distinta…",
     "failed": "Non è stato possibile caricare la distinta",
