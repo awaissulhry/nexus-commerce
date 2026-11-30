@@ -10,8 +10,9 @@ import '../../basket.css'
 
 /**
  * owb-fl6 (design § 5zg "3. Undo"; round 36: also a give) — ONE bar at the foot of every floor page, above the dock: the basket (or
- * "3 baskets"), from → to (a department, Ready to ship, or who had it → who has it now), **Undo**, and a cross that closes it. A give that
- * nobody held before has no Undo (today's API takes a give back only to a person): the bar says what was done and closes. After an Undo
+ * "3 baskets"), from → to (a department, Ready to ship, or who had it → who has it now), **Undo**, and a cross that closes it. owr-s5-2
+ * step 2 (P/fsteps.js fundoBar `l.give`, undoLast: taken back to nobody): a give that nobody held before has Undo too (this phone takes
+ * its give back), until its Undo time is over; then the bar says what was done, with only the cross. After an Undo
  * that came too late: "Somebody moved this basket after you. Your step stays as it is." owb-fl-f1c: an Undo with no network is saved on
  * the phone and says so; a move still waiting on the phone says Undo works once it has gone. owb-fl-lm2b (look match, P/fsteps.js
  * fundoBar `.fundo`): ONE low bar — the number in bold over "from → to" (the departments' pills), Undo and a square cross at the end.
@@ -28,7 +29,8 @@ export interface UndoBarModel {
 export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarModel; readonly onUndo: () => void; readonly onClose: () => void }) {
   const tb = useT(BASKET_NS)
   const { entry } = model
-  const canUndo = entry !== null && (entry.kind === 'move' || entry.backTo !== null)
+  // owr-s5-2: a give nobody held has Undo too, while its Undo time lasts (the store marks it `expired` after).
+  const canUndo = entry !== null && (entry.kind === 'move' || entry.backTo !== null || entry.expired !== true)
   return (
     <div className="fw-bk-undo" role="status" aria-label={tb('undo.label')}>
       {entry?.pic && entry.code ? (

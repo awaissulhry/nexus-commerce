@@ -66,7 +66,7 @@ const SESSIONS: Record<string, () => SessionContext> = {
 }
 
 type Json = Record<string, any>
-type Method = 'GET' | 'POST' | 'PUT' | 'PATCH'
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
 const call = (session: string, method: Method, url: string, payload?: unknown) =>
   app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': key() }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
@@ -225,6 +225,40 @@ describe("a product's leathers (owr-s4-5a step 1, C9)", () => {
     expect(view.leathers.map((row: Json) => row.itemId)).toEqual([cowhide, kangaroo, goat])
     expect(view.mayChange).toBe(true)
     version = view.version
+  })
+
+  it('owr-s4-5 the main-line hook: the BOM main material moved → the leathers follow (main leather, default, effects)', async () => {
+    const goatValue = (await ok('maker', 'GET', leathersUrl(jacket))).leathers.find((row: Json) => row.itemId === goat).valueId
+    const bomUrl = `/product/styles/${jacket}/revisions/${revision1}/bom`
+    const effects = () => admin<Json>(`SELECT "valueId", "itemId", "targetItemId" FROM "OptionEffect" WHERE "valueId" = ANY($1::uuid[]) AND kind = 'BOM_REPLACE' ORDER BY "itemId"`, [[cowValue, kangarooValue, goatValue]])
+    // A kangaroo panel added as the main material (the mark moves to it).
+    const before = (await ok('maker', 'GET', bomUrl)).bom
+    const added = (await ok('maker', 'POST', `${bomUrl}/lines`, { version: before.revision.version, itemId: kangaroo, placement: 'Hook test panel (made up)', uom: 'FT2', qty: '40', isMain: true }, 201)).bom
+    const panel = added.lines.find((entry: Json) => entry.item.id === kangaroo)
+    const moved = await ok('maker', 'GET', leathersUrl(jacket))
+    expect(moved.mainItemId).toBe(kangaroo)
+    expect(moved.leathers.map((row: Json) => [row.itemId, row.main])).toEqual([
+      [kangaroo, true],
+      [cowhide, false],
+      [goat, false],
+    ])
+    expect(await admin(`SELECT "defaultValueId" FROM "StyleOptionGroup" WHERE "styleId" = $1 AND "groupId" = $2`, [jacket, groupId])).toEqual([{ defaultValueId: kangarooValue }])
+    // Every other leather replaces the NEW main material; the new main leather has none.
+    expect(await effects()).toEqual(
+      expect.arrayContaining([
+        { valueId: cowValue, itemId: cowhide, targetItemId: kangaroo },
+        { valueId: goatValue, itemId: goat, targetItemId: kangaroo },
+      ]),
+    )
+    expect((await effects()).some((row) => row.valueId === kangarooValue)).toBe(false)
+    // The cowhide line marked main again: the leathers follow back; the panel then leaves the BOM.
+    const cowLine = added.lines.find((entry: Json) => entry.item.id === cowhide)
+    const back = (await ok('maker', 'PATCH', `${bomUrl}/lines/${cowLine.id}`, { version: added.revision.version, isMain: true })).bom
+    const again = await ok('maker', 'GET', leathersUrl(jacket))
+    expect(again.mainItemId).toBe(cowhide)
+    expect((await effects()).every((row) => row.targetItemId === cowhide && row.valueId !== cowValue)).toBe(true)
+    await ok('maker', 'DELETE', `${bomUrl}/lines/${panel.id}?version=${back.revision.version}`)
+    version = (await ok('maker', 'GET', leathersUrl(jacket))).version
   })
 
   it('a product of brand B (RELEASED): the designer is refused (DRAFT_ONLY), the manager too (NOT_DRAFT), in words', async () => {

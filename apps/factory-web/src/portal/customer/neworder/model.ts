@@ -175,24 +175,32 @@ export function whoMayOrder(people: readonly { readonly id: string; readonly dis
 }
 
 /**
- * Why "Send to the factory" cannot go now (key, count, names), or null — held, never hidden: a preview, offline, saving; not a
- * draft any more; a colleague who fills drafts but may not order (the names of who can); a line with no piece; problems.
+ * Why "Send to the factory" cannot go now (key, count), or null — held, never hidden: a preview, offline, saving; not a draft any
+ * more; a line with no piece; problems. owr-s2-6 (P6; plan.md wins over R5): a colleague who fills drafts but may not order is NOT
+ * held here — Send stays pressable and the press says who sends it (`noSendOf`), never the greyed held button.
  */
-export function draftSendHeld(request: Pick<DraftRequest, 'problems' | 'status' | 'may'>, facts: WriteFacts, names: readonly string[]): { key: string; count?: number; names?: string } | null {
+export function draftSendHeld(request: Pick<DraftRequest, 'problems' | 'status' | 'may'>, facts: WriteFacts): { key: string; count?: number } | null {
   const held = writeHeld(facts)
   if (held) return { key: held }
   if (request.status !== 'DRAFT') return { key: 'held.notDraft' }
-  if (!mayOf(request).send) return names.length > 0 ? { key: 'draftPage.sendHeld', names: names.join(', ') } : { key: 'draftPage.sendHeldNone' }
+  if (!mayOf(request).send) return null
   return sendHeld(request, facts)
+}
+
+/**
+ * owr-s2-6 (P6; prototype app.js:244 "Only a colleague who may order sends it: Bianca Brand."): what a press of Send says to a colleague
+ * who fills drafts but may not order — the names of who sends it (ACTIVE buyers and admins, `whoMayOrder`), else "ask your admin";
+ * null: the reader may send. Nothing is sent.
+ */
+export function noSendOf(request: Pick<DraftRequest, 'may'>, names: readonly string[]): { key: string; names?: string } | null {
+  if (mayOf(request).send) return null
+  return names.length > 0 ? { key: 'draftPage.sendHeld', names: names.join(', ') } : { key: 'draftPage.sendHeldNone' }
 }
 
 /** Why Discard… cannot go (a key), or null: a preview or offline, or neither one who may order nor the one who started it. */
 export function draftDiscardHeld(request: Pick<DraftRequest, 'may'>, facts: WriteFacts): string | null {
   return writeHeld(facts) ?? (mayOf(request).discard ? null : 'draftPage.discardHeld')
 }
-
-/** Reorder copies a past order: a colleague whose access shows no orders sees it held with why (D11). */
-export const reorderHeldKey = (mayOrder: boolean): string | null => (mayOrder ? null : 'draftPage.reorderHeld')
 
 /** The draft as one of the page's states (the view draws one banner and the right cards for each). */
 export type DraftState = 'empty' | 'partly' | 'held' | 'sent' | 'refused' | 'withdrawn' | 'accepted'

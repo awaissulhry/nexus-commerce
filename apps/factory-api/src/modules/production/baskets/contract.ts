@@ -65,7 +65,8 @@ export const basketOwnFactView = output({ columnId: id(), name: z.string(), kind
 export const WORK_STATES = ['WAITING', 'WORKING', 'PAUSED'] as const
 export const HOLD_KINDS = ['HOLD', 'QUALITY_HOLD', 'FIRST_PIECE'] as const
 export const RESTRICTIONS = ['RESTRICTED', 'OTHER_TEAM'] as const
-export const HISTORY_KINDS = ['DONE', 'MOVED_FORWARD', 'MOVED_BACK', 'TAKEN_HERE', 'MOVE_UNDONE', 'STEP_SKIPPED', 'STEP_PUT_BACK', 'STEP_ADDED', 'ROUTE_NORMAL'] as const
+// owr-s5-6 (F2): + HELPED_OTHER_TEAM — a worker of another team took the basket ("Help: take it", ./help-take.ts).
+export const HISTORY_KINDS = ['DONE', 'MOVED_FORWARD', 'MOVED_BACK', 'TAKEN_HERE', 'MOVE_UNDONE', 'STEP_SKIPPED', 'STEP_PUT_BACK', 'STEP_ADDED', 'ROUTE_NORMAL', 'HELPED_OTHER_TEAM'] as const
 export const WHO_ON_FLOOR = ['YOU', 'OFFICE', 'DEPARTMENT', 'SYSTEM'] as const
 
 export const basketView = output({
@@ -98,6 +99,10 @@ export const basketView = output({
     worker: basketWorkerView.nullable(),
     /** owb-fl-lm13 (look row 4): the line's own columns, in the order's column order (basketOwnFactView); [] on a restricted basket. */
     ownColumns: z.array(basketOwnFactView),
+    /** owr-s5-6 (F5; P/floor.js floorBasket head `restrictedW`): its order is restricted on the floor (need to know) — the head's chip. */
+    restricted: z.boolean(),
+    /** owr-s5-6 (F4; P/floor.js `nPh`): how many photos the floor sent about it (problems' photos, the Photo button's), a number only. */
+    photos: z.number().int(),
   }),
   picture: pictureView.nullable(),
   route: output({
@@ -170,6 +175,10 @@ export const homeRowView = output({
   pieces: z.number().int().nullable(),
   /** owb-fl-lm8 (G6): who holds it now (see basketWorkerView). */
   worker: basketWorkerView.nullable(),
+  /** owr-s5-6 (F5; P/floor.js fbRow `restrictedW`): its order is restricted on the floor (shown only to who may see it): the chip. */
+  restricted: z.boolean(),
+  /** owr-s5-6 (F5; P/floor.js fState → fHold): its work is on hold — ONE "On hold" chip in the place of the state (it still cannot be worked). */
+  onHold: z.boolean(),
 })
 
 export const homeView = output({

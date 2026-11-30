@@ -226,7 +226,7 @@
     "ownCompany": "questa azienda",
     "outside_one": "{count} opzione fuori certificato",
     "outside_other": "{count} opzioni fuori certificato",
-    "archivedBanner": "Sola lettura: il gruppo è archiviato. Ripristinalo (⋯) per cambiarlo."
+    "archivedBanner": "Sola lettura: il gruppo è archiviato. Ripristinalo (Altre azioni › Ripristina…) per cambiarlo."
   },
   "tab": {
     "options": "Opzioni",

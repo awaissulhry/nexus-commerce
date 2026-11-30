@@ -26,6 +26,11 @@ export interface SheetChip {
   words: string
   door: { kind: 'page' | 'window'; target: string } | null
   hint?: string
+  /**
+   * owr-s2-3 (P15, additive; prototype sheet.js newsChips "Remake of …" violet, "Designer helps" pink): a colour of the DS group tones the
+   * five pill tones do not have — the chip is then drawn in it (the prototype's `flag t-<tone>`). Absent: the pill in its `tone`.
+   */
+  hue?: SheetTabTone
 }
 
 /** The customer's open ask on a line: drawn amber beside the official value. */
@@ -107,8 +112,8 @@ export interface OrdersSheetOrder {
   lines: OrdersSheetLine[]
   /**
    * owb-of-lm24 (S1's ask, additive): the departments of the order's route in order, each done, here now or to come — drawn as the small
-   * dot strip after the order's number in its P row and on its phone card (prototype ui.js deptBar, sheet.js sheetIdentity). Absent: as
-   * before (the office's department chip while in production); an empty list: no strip.
+   * dot strip after the order's number in its P row and on its phone card (prototype ui.js deptBar, sheet.js sheetIdentity). Absent or an
+   * empty list: no strip (owb-of-wf2: both doors pass it now; the office's old department chip went).
    */
   departments?: SheetDepartmentStep[]
 }
@@ -129,7 +134,11 @@ export interface OrdersSheetProps {
   onCommit(commit: SheetCommit): Promise<SheetCommitAnswer>
   onOpen(target: string): void
   onNewOrder?(seed: { column: SheetColumnId; value: string; customerId?: string }): Promise<void>
-  bulk: ReadonlyArray<{ id: string; words: string; icon: string; primary?: boolean; run(keys: readonly string[]): void }>
+  /**
+   * The bulk acts on the selected orders. owr-s2-3 (walk 33; prototype sheet.js sheetBulk, additive): `countOf` — how many of the
+   * selected ones the act takes: its words then say it ("Send the drafts · 2…") and with none it holds, saying why.
+   */
+  bulk: ReadonlyArray<{ id: string; words: string; icon: string; primary?: boolean; run(keys: readonly string[]): void; countOf?(keys: readonly string[]): number; ellipsis?: boolean }>
   live?: { lastChange: string | null; flashKeys: readonly string[] }
   loading: boolean
   error: string | null
@@ -138,10 +147,17 @@ export interface OrdersSheetProps {
   toolbar?: ReactNode
   /** In the toolbar row, after the autosave words (the office: New row, Export). */
   toolbarEnd?: ReactNode
+  /** owb-of-wf2 (additive): in the toolbar row's right side, before the autosave words (the office: the Withdrawn chip, prototype sheetbar). */
+  toolbarAside?: ReactNode
   /** At the right end of the filter tabs (the prototype's "Sheet · List" switch). */
   filtersEnd?: ReactNode
   /** Columns of the door's own after Details: each P row's cell is its value, a door to the order (`open:<orderKey>`). */
   extraColumns?: ReadonlyArray<SheetExtraColumn>
+  /**
+   * owr-s2-3 (P12; prototype sheet.js `sheetNewFocus`, additive): each time this number grows, the "New order" row's first cell a
+   * person types in takes the cursor and opens for typing (the toolbar's "+ New row"). Absent or 0: nothing.
+   */
+  newRowFocus?: number
 }
 
 /** owb-of-lm1: a tab count chip's tone (the DS group tones, lib/department's tone classes). */

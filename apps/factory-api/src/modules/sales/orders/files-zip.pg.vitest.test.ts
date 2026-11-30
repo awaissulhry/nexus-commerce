@@ -17,7 +17,7 @@ import { seed as seedFiles } from '../../../../../../packages/factory-db/seed/fi
 import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
 import { seed as seedProduction } from '../../../../../../packages/factory-db/seed/production'
 import { seed as seedRoles } from '../../../../../../packages/factory-db/seed/roles'
-import { seedFile, seedFileBytes, seedFileKey } from '../../../../../../packages/factory-db/src/seed-files'
+import { SEED_PDF_BYTES, seedFile, seedFileBytes, seedFileKey } from '../../../../../../packages/factory-db/src/seed-files'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { buildApp } from '../../../core/app'
@@ -66,8 +66,11 @@ const NAMES = { plain: 'Made-up order sheet.pdf', priced: 'Made-up priced offer.
 const fileIds = { plain: '', priced: '', measure: '' }
 let minute = 0
 
-/** The size of each made-up file: a valid PDF of seedFileBytes needs a few hundred bytes (the seeds' own maker, its SHA-256 on the row). */
-const FILE_BYTES = 2048
+/**
+ * The size of each made-up file: the least a seeded PDF holds (the seeds' own maker, its SHA-256 on the row). owr-s3-7b: its page
+ * embeds Inter, about 9 KB, so seedFile raises a smaller PDF row to SEED_PDF_BYTES (12 288) and the bytes put here must match.
+ */
+const FILE_BYTES = SEED_PDF_BYTES
 
 /** A made-up file of the order (the database's file rules apply), its bytes in the fake store (seedFileBytes: the row's SHA-256 matches). */
 async function fileOn(name: string, extra: { readonly priced?: boolean; readonly category?: 'MEASUREMENTS' } = {}): Promise<string> {

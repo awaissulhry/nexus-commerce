@@ -6,6 +6,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 // pt-w2 W2.3 (lane pt-, S5): the jump both doors run — pages of 200 over the SAME portal page read, at most 1,000, the row lit.
 import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../../../lib/record-thread/jump'
+import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
 import type { PortalThreadMessage } from '../../../lib/record-thread/partner/model'
 import { fetchThread, postMessage, type PartnerMessageRead, type PartnerRecord, type PartnerThreadRead } from '../api'
 // B-TH-229: reading marks the conversation read for this portal person.
@@ -18,12 +19,24 @@ import { usePortalFrame, usePortalLive, usePortalUnsaved } from '../frame'
 import { usePortalRecordFrame } from '../record/PortalRecordFrame'
 // ---- end B-TH-273
 import { frameNewCount, jumpWordsKey, portalMessageOf, replyRefusalKey, THREAD_BODY_LIMIT, threadHeldKey } from '../thread-model'
+import { mentionRefusalKey } from '../thread-model' // owr-s1-7b
 import { ThreadView } from '../view/ThreadView'
 // ---- F-CP-156 (customer page plan C7, D12; B-CP-078, B-CP-079): "Ask <name>, factory designer" — the one name, the chip, the "@".
 import { issuePath } from '../../../lib/api/errors'
 import { fetchFactoryDesigner } from '../api'
 import { designerAskedOf, designerBoxShows, designerChipShows, designerRefusalKey, withDesignerMention } from '../thread-model'
 // ---- end F-CP-156
+// owr-s1-5 (5.2 – 5.4): photos, files and voice notes through the thread's files route; the buyer's bin; the media port.
+import { chatPanelApiOf } from '../../../lib/chat-panel/api'
+import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { deleteRefusalKey, deleteScopeOf, doneKeyOf, excerptOf, MessageDeleteWindow, type DeleteFor } from '../../../lib/chat-panel/delete'
+import { mayDelete, portalDeleteRight } from '../../../lib/record-thread/card/model'
+import { ThreadMediaContext } from '../../../lib/record-thread/card/use-thumbnails'
+import { timeOf } from '../../../lib/record-thread/parts/time'
+import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
+import { portalMediaPort, sendPortalFiles, type PortalUpload } from './chat-media'
+// owr-s1-7b (7.2): in the chat panel a post names the people of the chat the text names (the host's ChatMentions).
+import { chatMentionsFor, chatMentionsIn, useChatMentions } from '../../../lib/record-thread/helpers/view/MentionInput'
 import './thread.css'
 
 /**
@@ -67,6 +80,13 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
+  // ---- owr-s1-5: the bin's window (the buyer: its own messages for everyone, any for me) and its answer; the media port.
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteProblem, setDeleteProblem] = useState<string | null>(null)
+  const mediaPort = useMemo(() => portalMediaPort(frame.api), [frame.api])
+  const deleteRight = useMemo(() => portalDeleteRight(frame.me.permissions), [frame.me.permissions])
+  const deleteWords = useMemo(() => createTranslator(locale, messagesFor(locale, ['chat-panel'])['chat-panel'] ?? {}), [locale])
   // pt-w2 W2.3: the message the box answers, what the last post said, the row a jump lights, the person's reading on arrival.
   const [replyTo, setReplyTo] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
@@ -180,6 +200,8 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
 
   // F-CP-156: the box shows for a name to ask, on a record the customer may ask on, while it may write here.
   const boxShows = designerBoxShows({ name: designerName, type, canPost: read?.composer.canPost ?? false })
+  // owr-s1-7b: the chat panel's @ for THIS chat (none on a record page, a link, or another chat).
+  const chatMentions = chatMentionsFor(useChatMentions(), { type, id })
   const send = useCallback(async (): Promise<boolean> => {
     const body = draft.trim()
     if (!body || sending) return false
@@ -187,8 +209,9 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     setSending(true)
     setFailed(null)
     const asking = boxShows && askDesigner // F-CP-156
+    const mentions = chatMentions ? chatMentionsIn(body, chatMentions).map((person) => person.id) : [] // owr-s1-7b: ids still in the text, ≤ 20
     try {
-      const answer = await postMessage(frame.api, type, id, body, key.current, { askFactoryDesigner: asking, replyToMessageId: replyTo })
+      const answer = await postMessage(frame.api, type, id, body, key.current, { askFactoryDesigner: asking, replyToMessageId: replyTo, mentions })
       key.current = null
       setDraft('')
       setReplyTo(null)
@@ -202,6 +225,13 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     } catch (error) {
       const kind = isApiError(error) ? error.kind : 'internal'
       const paths = isApiError(error) ? error.issues.map(issuePath) : []
+      // ---- owr-s1-7b: a person named who is not in the chat (400 MENTION_NOT_IN_CHAT): nothing was posted, the text stays, the words say how.
+      const notInChat = mentionRefusalKey(paths)
+      if (notInChat) {
+        key.current = null
+        setFailed(t(notInChat))
+        return false
+      }
       // ---- pt-w2 W2.3 (S.6): a reply the server refused wrote nothing — the text and the reply bar stay, the words say why.
       const refused = replyTo && kind === 'conflict' ? replyRefusalKey(paths) : null
       if (refused) {
@@ -224,7 +254,7 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     } finally {
       setSending(false)
     }
-  }, [draft, sending, frame.api, type, id, load, t, boxShows, askDesigner, replyTo])
+  }, [draft, sending, frame.api, type, id, load, t, boxShows, askDesigner, replyTo, chatMentions])
 
   usePortalUnsaved(`thread:${type}:${id}`, { dirty: draft.trim() !== '', what: t('unsaved.message'), save: send })
 
@@ -290,6 +320,8 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     },
     [frame.api, type, id, t],
   )
+  // owr-s1-7: a search hit of the chat panel opens this chat AT its message (the same jump, once the thread is read).
+  useJumpAsk({ type, id }, state === 'ready', jumpTo)
   // ---- end pt-w2 W2.3
 
   const composer = read?.composer ?? null
@@ -298,8 +330,54 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const accessLine = composer?.reason === 'NO_COMMENT' ? (admins.length > 0 ? t('thread.whoCan', { names: admins.join(', ') }) : t('thread.whoCanNoAdmin')) : null
   const isAccount = type === 'Party'
 
+  // ---- owr-s1-5 (5.2, 5.3): photos and files (the camera, the paperclip) and a voice note go up, then ONE message carries them.
+  const sendUploads = async (uploads: readonly PortalUpload[]) => {
+    if (uploads.length === 0) return
+    setSending(true)
+    setFailed(null)
+    try {
+      await sendPortalFiles(frame.api, type, id, uploads)
+      void load()
+    } catch (error) {
+      setFailed(t(isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'refusal/TOO_MANY_VOICE') ? 'thread.voice.tooMany' : isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'refusal/VOICE_TOO_LONG') ? 'thread.voice.tooLong' : 'thread.files.failed'))
+    } finally {
+      setSending(false)
+    }
+  }
+  // ---- owr-s1-5 (5.4): Delete for me / for everyone (S1-contract § 3) — the thread reads again; the done words in the ONE bar.
+  const toDelete = deleting ? (messages.find((message) => message.id === deleting) ?? null) : null
+  const runDelete = async (forWhom: DeleteFor) => {
+    if (!toDelete) return
+    setDeleteBusy(true)
+    setDeleteProblem(null)
+    try {
+      const answer = await chatPanelApiOf(frame.api, 'portal').deleteMessage(toDelete.id, forWhom)
+      setDeleting(null)
+      setSaid(deleteWords(answer.mailed ? 'del.mailed' : doneKeyOf(forWhom)))
+      void load()
+    } catch (error) {
+      setDeleteProblem(deleteRefusalKey(error))
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
   return (
+    <ThreadMediaContext.Provider value={mediaPort}>
     <div ref={box} className={dockFrame ? 'fw-pthr' : 'fw-pthr is-bounded'}>
+      <MessageDeleteWindow
+        open={toDelete !== null}
+        door="portal"
+        card={toDelete ? { who: toDelete.author.name, you: toDelete.author.mine, time: timeOf(toDelete.at, locale), words: excerptOf({ body: toDelete.body, files: (toDelete.attachments ?? []).map((file) => ({ contentType: file.contentType ?? '' })) }) } : null}
+        scope={deleteScopeOf(deleteRight, toDelete?.author.mine ?? false)}
+        busy={deleteBusy}
+        problem={deleteProblem ? deleteWords(deleteProblem) : null}
+        onCancel={() => {
+          setDeleting(null)
+          setDeleteProblem(null)
+        }}
+        onDelete={(forWhom) => void runDelete(forWhom)}
+      />
       <ThreadView
         model={{
           kind: isAccount ? 'account' : 'record',
@@ -373,7 +451,13 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
           setState('loading')
           void load()
         }}
+        // ---- owr-s1-5 (5.2 – 5.4)
+        onVoice={(take) => void sendUploads([{ blob: take.blob, name: voiceName(take.type, new Date()), contentType: voiceContentType(take.type), durationSeconds: take.seconds }])}
+        onFiles={(files) => void sendUploads(files.map((file) => ({ blob: file, name: file.name || 'photo.jpg', contentType: file.type || 'application/octet-stream' })))}
+        onDelete={(messageId) => setDeleting(messageId)}
+        mayDelete={(message) => mayDelete(deleteRight, message.author.mine)}
       />
     </div>
+    </ThreadMediaContext.Provider>
   )
 }

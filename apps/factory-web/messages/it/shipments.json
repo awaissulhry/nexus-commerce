@@ -835,7 +835,7 @@
       "internal": "Qualcosa non è andato da parte nostra."
     },
     "write": {
-      "ddtNotNeeded": "Questa spedizione viaggia senza DDT: prima rimetti il DDT (⋯ Rimetti il DDT).",
+      "ddtNotNeeded": "Questa spedizione viaggia senza DDT: prima rimetti il DDT (Altre azioni › Rimetti il DDT…).",
       "moved": "Qualcuno ha cambiato questa spedizione nel frattempo: è stata riletta, controlla e riprova.",
       "state": "Lo stato della spedizione ora non lo permette.",
       "invalid": "Qualcosa di ciò che è stato inviato non è valido.",

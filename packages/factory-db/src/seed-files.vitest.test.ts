@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { seedFile, seedFileBytes, seedFileKey, seedFileKeyProblem, seedFileSha256, type SeedFileFacts } from './seed-files'
+import { SEED_FONT } from './seed-font'
+import { SEED_PDF_BYTES, seedFile, seedFileBytes, seedFileKey, seedFileKeyProblem, seedFileSha256, type SeedFileFacts } from './seed-files'
 import { SEED_PICTURES } from './seed-pictures'
 
 /**
@@ -86,7 +87,7 @@ describe('seedFileBytes: a valid file of the row’s type, exactly its size', ()
   })
 
   it('makes a PDF whose cross-reference table points at each object, padded in comments, with the name on its page', () => {
-    for (const size of [1024, 2048, 4096, 20480, 20 * 1_048_576]) {
+    for (const size of [SEED_PDF_BYTES, 20480, 20 * 1_048_576]) {
       const body = seedFileBytes(facts('application/pdf', size, 'Seed SDS A1:glue:v3.1:it.pdf'))
       expect(body.length).toBe(size)
       const text = body.toString('latin1')
@@ -95,10 +96,66 @@ describe('seedFileBytes: a valid file of the row’s type, exactly its size', ()
       const startxref = Number(/startxref\n(\d+)\n%%EOF\n$/.exec(text)![1])
       expect(text.slice(startxref, startxref + 4)).toBe('xref')
       const offsets = [...text.slice(startxref).matchAll(/^(\d{10}) 00000 n $/gm)].map((match) => Number(match[1]))
-      expect(offsets).toHaveLength(6)
+      expect(offsets).toHaveLength(8)
       offsets.forEach((offset, index) => expect(text.slice(offset, offset + 8)).toBe(`${index + 1} 0 obj\n`))
       expect(text).toContain('(Seed SDS A1:glue:v3.1:it.pdf) Tj')
     }
+  })
+
+  // owr-s3-7b: the page prints in Inter, the design-system font, embedded: a viewer never stands in its own Helvetica or Arial.
+  it('embeds Inter: a TrueType subset with a glyph for every printable ASCII character, its widths those of the font, no other font', () => {
+    const text = seedFileBytes(facts('application/pdf', SEED_PDF_BYTES, 'Seed SDS A1.pdf')).toString('latin1')
+    expect(text).not.toMatch(/Helvetica|Arial|\/Type1/)
+    expect(text).toContain('/Font << /F1 4 0 R >>')
+    expect(text).toContain('4 0 obj\n<< /Type /Font /Subtype /TrueType /BaseFont /SEEDIN+Inter-Regular /FirstChar 32 /LastChar 126 /Widths [')
+    expect(text).toContain('/FontDescriptor 7 0 R /Encoding /WinAnsiEncoding >>')
+    expect(text).toMatch(/7 0 obj\n<< \/Type \/FontDescriptor \/FontName \/SEEDIN\+Inter-Regular \/FontFamily \(Inter\) \/Flags 32 .* \/FontFile2 8 0 R >>/)
+    // The font file: a FlateDecode stream that inflates to seed-font.ts's TrueType file, exactly (its length and SHA-256).
+    const stream = /8 0 obj\n<< \/Length (\d+) \/Length1 (\d+) \/Filter \/FlateDecode >>\nstream\n/.exec(text)!
+    const start = stream.index + stream[0].length
+    expect(text.slice(start + Number(stream[1]), start + Number(stream[1]) + 10)).toBe('\nendstream')
+    const ttf = inflateSync(Buffer.from(text.slice(start, start + Number(stream[1])), 'latin1'))
+    expect([ttf.length, Number(stream[2])]).toEqual([SEED_FONT.length1, SEED_FONT.length1])
+    expect(createHash('sha256').update(ttf).digest('hex')).toBe(SEED_FONT.sha256)
+    const tables = new Map<string, Buffer>()
+    for (let index = 0; index < ttf.readUInt16BE(4); index += 1) {
+      const at = 12 + 16 * index
+      tables.set(ttf.subarray(at, at + 4).toString('latin1'), ttf.subarray(ttf.readUInt32BE(at + 8), ttf.readUInt32BE(at + 8) + ttf.readUInt32BE(at + 12)))
+    }
+    expect(ttf.readUInt32BE(0)).toBe(0x00010000)
+    expect([...tables.keys()]).toEqual(['OS/2', 'cmap', 'glyf', 'head', 'hhea', 'hmtx', 'loca', 'maxp', 'name', 'post'])
+    expect(tables.get('maxp')!.readUInt16BE(4)).toBe(SEED_FONT.glyphCount)
+    // Each character 32 … 126: a glyph of its own in the (3,1) format 4 cmap, and the page's width = its advance in 1/1000 em.
+    const cmap = tables.get('cmap')!
+    expect([cmap.readUInt16BE(2), cmap.readUInt16BE(4), cmap.readUInt16BE(6), cmap.readUInt16BE(12)]).toEqual([1, 3, 1, 4])
+    const sub = cmap.subarray(cmap.readUInt32BE(8))
+    const segX2 = sub.readUInt16BE(6)
+    const glyphOf = (code: number): number => {
+      for (let seg = 0; seg < segX2 / 2; seg += 1) {
+        if (code > sub.readUInt16BE(14 + 2 * seg) || code < sub.readUInt16BE(16 + segX2 + 2 * seg)) continue
+        expect(sub.readUInt16BE(16 + 3 * segX2 + 2 * seg)).toBe(0)
+        return (code + sub.readUInt16BE(16 + 2 * segX2 + 2 * seg)) & 0xffff
+      }
+      return 0
+    }
+    const unitsPerEm = tables.get('head')!.readUInt16BE(18)
+    const widths = /\/Widths \[([\d ]+)\]/.exec(text)![1]!.split(' ').map(Number)
+    expect(widths).toEqual([...SEED_FONT.widths])
+    const glyphs = new Set<number>()
+    for (let code = 32; code <= 126; code += 1) {
+      const glyph = glyphOf(code)
+      expect(glyph, String.fromCharCode(code)).toBeGreaterThan(0)
+      expect(glyph).toBeLessThan(SEED_FONT.glyphCount)
+      glyphs.add(glyph)
+      expect(widths[code - 32], String.fromCharCode(code)).toBe(Math.round((tables.get('hmtx')!.readUInt16BE(4 * glyph) * 1000) / unitsPerEm))
+    }
+    expect(glyphs.size).toBe(95)
+    expect(glyphOf(0xe9)).toBe(0)
+    // The name table keeps Inter's copyright and its licence line (OFL 1.1).
+    const name = tables.get('name')!
+    const utf16 = (words: string): Buffer => Buffer.from(words, 'utf16le').swap16()
+    expect(name.includes(utf16('The Inter Project Authors'))).toBe(true)
+    expect(name.includes(utf16('SIL Open Font License, Version 1.1'))).toBe(true)
   })
 
   it('makes an MP4 of whole boxes and a WebM whose Segment holds everything after its size', () => {
@@ -134,11 +191,13 @@ describe('seedFileBytes: a valid file of the row’s type, exactly its size', ()
   })
 
   it('gives the same bytes for the same row and other bytes for another row; refuses a size too small for the type', () => {
-    const one = facts('application/pdf', 2048)
+    const one = facts('application/pdf', SEED_PDF_BYTES)
     expect(seedFileBytes(one).equals(seedFileBytes({ ...one }))).toBe(true)
     expect(seedFileSha256(one)).toBe(createHash('sha256').update(seedFileBytes(one)).digest('hex'))
     expect(seedFileSha256({ ...one, id: randomUUID() })).not.toBe(seedFileSha256(one))
     expect(() => seedFileBytes(facts('application/pdf', 300))).toThrow(/300 bytes cannot hold a valid application\/pdf file; it needs at least \d+/)
+    // owr-s3-7b: the embedded Inter does not fit the 1–5 KB the seeds name for their PDFs (seedFile raises those rows).
+    expect(() => seedFileBytes(facts('application/pdf', 4096))).toThrow(/4096 bytes cannot hold a valid application\/pdf file; it needs at least \d+/)
   })
 })
 
@@ -161,7 +220,7 @@ describe('the seeded files’ keys follow the files platform’s rule', () => {
     expect(seedFileKeyProblem(TENANT, row(`t/${TENANT}/c/${COMPANY}/2026/${random}`, 'FISCAL_ARCHIVE'))).toMatch(/is not the key an upload makes for it/)
   })
   it('seedFile adds the hash of the bytes, takes the key year from createdAt, and refuses a row whose key breaks the rule otherwise', () => {
-    const base = { id: random, companyId: COMPANY, recordType: 'Company', recordId: COMPANY, kind: 'DOCUMENT' as const, originalName: 'Seed cost sheet.pdf', contentType: 'application/pdf', sizeBytes: 2048, storeAccountId: random, createdAt: at }
+    const base = { id: random, companyId: COMPANY, recordType: 'Company', recordId: COMPANY, kind: 'DOCUMENT' as const, originalName: 'Seed cost sheet.pdf', contentType: 'application/pdf', sizeBytes: SEED_PDF_BYTES, storeAccountId: random, createdAt: at }
     expect(seedFile(TENANT, { ...base, storageKey: `t/${TENANT}/c/${COMPANY}/2026/${random}` }).sha256).toBe(seedFileSha256(base))
     expect(() => seedFile(TENANT, { ...base, storageKey: `t/${TENANT}/c/${COMPANY}/safety/${random}` })).toThrow(/is not a key the files platform makes/)
     // A row dated in the seeds' moving future (seedAt) may fall in the next year: the key takes the year of its createdAt.
@@ -170,5 +229,22 @@ describe('the seeded files’ keys follow the files platform’s rule', () => {
     expect(() => seedFile(TENANT, { ...base, storageKey: `t/${TENANT}/tenant/2026/${random}` })).toThrow(/is not the key an upload makes for it/)
     const source = { ...base, id: randomUUID(), originalName: 'Seed certificate.pdf' }
     expect(seedFile(TENANT, { ...base, storageKey: `t/${TENANT}/c/${COMPANY}/2026/${random}` }, { bytesOf: source }).sha256).toBe(seedFileSha256(source))
+  })
+  // owr-s3-7b: a seed names 1–5 KB for its PDFs; the embedded Inter needs about 9 KB, so seedFile raises such a row.
+  it('seedFile raises a PDF row under SEED_PDF_BYTES to it (and the row a copy names); a bigger PDF and every other type keep their size', () => {
+    const storageKey = `t/${TENANT}/c/${COMPANY}/2026/${random}`
+    const base = { id: random, companyId: COMPANY, recordType: 'Company', recordId: COMPANY, kind: 'DOCUMENT' as const, originalName: 'Seed cost sheet.pdf', contentType: 'application/pdf', storeAccountId: random, storageKey, createdAt: at }
+    const small = seedFile(TENANT, { ...base, sizeBytes: 2048 })
+    expect(small.sizeBytes).toBe(SEED_PDF_BYTES)
+    expect(small.sha256).toBe(seedFileSha256({ ...base, sizeBytes: SEED_PDF_BYTES }))
+    expect(seedFileBytes({ ...base, sizeBytes: small.sizeBytes }).length).toBe(SEED_PDF_BYTES)
+    expect(seedFile(TENANT, { ...base, contentType: 'application/pdf; charset=binary', sizeBytes: 1024 }).sizeBytes).toBe(SEED_PDF_BYTES)
+    expect(seedFile(TENANT, { ...base, sizeBytes: 20480 }).sizeBytes).toBe(20480)
+    expect(seedFile(TENANT, { ...base, kind: 'PHOTO', originalName: 'Seed JKT-01 black.jpg', contentType: 'image/jpeg', sizeBytes: 4096 }).sizeBytes).toBe(4096)
+    expect(seedFile(TENANT, { ...base, originalName: 'Seed widgets.csv', contentType: 'text/csv', sizeBytes: 256 }).sizeBytes).toBe(256)
+    // A copy holds its source's bytes: the source row as a seed wrote it (2 KB) is raised the same way.
+    const source = { ...base, id: randomUUID(), originalName: 'Seed certificate.pdf', sizeBytes: 2048 }
+    const copy = seedFile(TENANT, { ...base, sizeBytes: 2048 }, { bytesOf: source })
+    expect([copy.sizeBytes, copy.sha256]).toEqual([SEED_PDF_BYTES, seedFileSha256({ ...source, sizeBytes: SEED_PDF_BYTES })])
   })
 })

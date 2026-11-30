@@ -22,13 +22,14 @@ import {
   PHONE_MAX,
   ROLE_MAX,
   SPEAKS,
+  OWN_FACT_LIMIT,
   STRUCTURE_NS,
-  TAKE_OUT_REASON_MAX,
   type AddDraft,
   type Drag,
   type MergeDraft,
   type MoveAsk,
   type MoveChoice,
+  type OwnFact,
   type PersonDraft,
   type Tree,
   type UnitDraft,
@@ -606,6 +607,12 @@ export function ReadyMadeWindow({ model, onClose, onPick, onApply }: { model: Re
 
 export interface PersonWindowModel {
   readonly open: boolean
+  /** owr-s3-5 step 4 (R6 B8; prototype org.js pedit "Your own facts"): the person's own text facts, typed here; absent: none read. */
+  readonly ownFacts?: readonly OwnFact[]
+  /** What is typed for each own fact (by field code). */
+  readonly ownTyped?: Readonly<Record<string, string>>
+  /** The own facts may be written (people.employees.manage and the read's canEdit). */
+  readonly ownEdit?: boolean
   /** owb-ss-lm3h: the office's role names to pick from (GET /auth/roles, roles.view); absent / empty: the role is typed. */
   readonly roles?: readonly string[] | null
   /** owb-ss-lm3h: "A new role…" — Admin › Roles (its New role window). */
@@ -626,6 +633,8 @@ export interface PersonWindowActions {
   readonly onSpeaks: (locale: string) => void
   readonly onSince: (day: string) => void
   readonly onSave: () => void
+  /** owr-s3-5: an own fact typed (field code, words). */
+  readonly onOwnFact?: (code: string, text: string) => void
 }
 
 export function PersonWindow({ model, actions }: { model: PersonWindowModel; actions: PersonWindowActions }): ReactElement | null {
@@ -705,6 +714,26 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
           </div>
         </section>
       </div>
+      {model.ownFacts && model.ownFacts.length > 0 ? (
+        // owr-s3-5 step 4 (prototype org.js pedit "Your own facts" + the line under it): the text fields Admin › Fields keeps for a
+        // person, typed here (never a number: no figure about one person's work).
+        <section className="fw-fs-own" aria-label={t('person.ownFacts')}>
+          <h3 className="fw-fs-h3">{t('person.ownFacts')}</h3>
+          <p className="fw-fs-quiet">{t('person.ownFactsNote')}</p>
+          {model.ownFacts.map((fact) =>
+            model.ownEdit ? (
+              <Field key={fact.code} label={fact.label || '—'}>
+                <Input size="sm" value={model.ownTyped?.[fact.code] ?? fact.value} maxLength={OWN_FACT_LIMIT} onChange={(event) => actions.onOwnFact?.(fact.code, event.target.value)} />
+              </Field>
+            ) : (
+              <div key={fact.code} className="fw-fs-field">
+                <span className="fw-fs-label">{fact.label || '—'}</span>
+                <span>{fact.value || '—'}</span>
+              </div>
+            ),
+          )}
+        </section>
+      ) : null}
       <p className="fw-fs-quiet">{t('person.privacy')}</p>
     </WindowShell>
   )
@@ -790,37 +819,42 @@ export function AddPersonWindow({ model, actions }: { model: AddPersonWindowMode
   )
 }
 
-// ── owb-ss-lm3e: Take the person out (prototype personBand "Take the person out…" / premove) ─────────────────────────────────────
+// ── owb-ss-lm3e → owr-s3-5 step 4: Take the person out (prototype org.js personBand "Take the person out…" / premove) ─────────────
 
 export interface TakeOutWindowModel {
   readonly open: boolean
   readonly name: string
-  /** The home unit the person leaves. */
-  readonly unitName: string
-  readonly reason: string
+  /** The last working day (YYYY-MM-DD; today by default): the leaver steps need it (a design gap: the design's window has no day). */
+  readonly lastDay: string
+  readonly held: Words | null
   readonly busy: boolean
   readonly problem: string | null
 }
 
 export interface TakeOutWindowActions {
   readonly onClose: () => void
-  readonly onReason: (text: string) => void
+  readonly onLastDay: (day: string) => void
   readonly onTakeOut: () => void
 }
 
 /**
- * Today's team moves (`POST /people/teams/moves`, the person to no team): the membership in the home unit ends; the person stays in the
- * factory (in no unit yet) and the history keeps the change. Why is not needed. Nothing about the person's work is read or shown.
+ * owr-s3-5 step 4 (R6 B7; prototype org.js `premove`): "Take <name> out?" — "The person leaves the factory. The history stays: who did what
+ * is never erased. A unit that this person leads has no leader then." Take out starts TODAY's leaver steps (`POST /people/employees/:id/
+ * leaving`, people.leavers.manage; law: ending employment has its own steps — the membership ends with them). Cancel · Take out (danger).
  */
 export function TakeOutWindow({ model, actions }: { model: TakeOutWindowModel; actions: TakeOutWindowActions }): ReactElement {
   const t = useT(STRUCTURE_NS)
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} icon={X} tone="red" title={t('takeOut.title', { name: model.name })} act={{ words: t('takeOut.act'), onAct: actions.onTakeOut, danger: true, busy: model.busy }}>
+    <WindowShell open={model.open} onClose={actions.onClose} icon={X} tone="red" title={t('takeOut.title', { name: model.name })} act={{ words: t('takeOut.act'), onAct: actions.onTakeOut, held: said(t, model.held), danger: true, busy: model.busy, icon: <X size={14} aria-hidden /> }}>
       <Problem problem={model.problem} />
-      <p className="fw-fs-quiet">{t('takeOut.body', { name: model.name, unit: model.unitName })}</p>
-      <Field label={t('takeOut.why')}>
-        <Input size="sm" value={model.reason} maxLength={TAKE_OUT_REASON_MAX} placeholder={t('takeOut.whyHint')} onChange={(event) => actions.onReason(event.target.value)} />
-      </Field>
+      <p className="fw-fs-quiet">{t('takeOut.body')}</p>
+      <div className="fw-fs-field">
+        <span className="fw-fs-label" aria-hidden>
+          {t('takeOut.lastDay')}
+        </span>
+        <DateField value={model.lastDay} onChange={actions.onLastDay} ariaLabel={t('takeOut.lastDay')} />
+      </div>
+      <p className="fw-fs-quiet">{t('takeOut.steps')}</p>
     </WindowShell>
   )
 }

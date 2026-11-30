@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { UNDO_WINDOW_MS } from '@nexus/factory-domain/production/scans/rules'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedLabour } from '../../../../../../packages/factory-db/seed/labour'
@@ -53,6 +54,8 @@ const SESSIONS: Record<string, SessionContext> = {
   counter: office(counterUser, ['workorders.view', 'production.scan.behalf']),
   viewer: office(newId(), ['workorders.view']),
   otherBrand: office(newId(), ['workorders.view', 'production.scan.behalf'], [p2]),
+  // owr-s5-2 step 4: another office person who may count on the chain too.
+  counter2: office(newId(), ['workorders.view', 'production.scan.behalf']),
 }
 
 type Json = Record<string, any>
@@ -239,3 +242,98 @@ describe('owb-fl-lm16 — "All done" on someone\'s behalf', () => {
     expect(await scansOf([bundles[1]!])).toBe(0)
   })
 })
+
+// ---- owr-s5-2 step 4 (lane owr-, S5 the floor; R6 D1; look S5 row 30; P/lines.js chainSelBar "−12") -------------------------------------
+describe('owr-s5-2 — "−12": the office takes back its OWN count, right after it', () => {
+  const TAKE_BACK = '/production/chains/take-back-on-behalf'
+  const NOTE = 'Taken back in the office right after the count.'
+  const back = (scanId: string, extra: Json = {}) => ({ lineId: lineL1, scanId, clientEventId: sendId('back'), ...extra })
+  const undoOf = async (scanId: string) => admin('SELECT id, kind::text AS kind, "workerId", "stationId", "deviceId", "createdById", reason, "goodQuantity" FROM "OperationScan" WHERE "correctsId" = $1', [scanId])
+  /** "+12 (a bundle)" for the operator at the step: the count's scan id. */
+  const count = async (cell: string, operationId: string) => (await ok('counter', 'POST', COUNT, body(cell, operationId), 201)).reports[0].scan.id as string
+
+  it('voids the count with an UNDO row (the count stays): the count\'s worker, no device, the office person, the office\'s words; the event is the office\'s; a resend does nothing again', async () => {
+    const { cell, bundles } = await freshCell(2)
+    const scanId = await count(cell, ops.cut)
+    const send = back(scanId)
+    const answer = await ok('counter', 'POST', TAKE_BACK, send, 201)
+    expect(answer).toMatchObject({ undoes: scanId, replayed: false })
+    const [undo, ...more] = await undoOf(scanId)
+    expect(more).toEqual([])
+    expect(undo).toMatchObject({ id: answer.scan.id, kind: 'UNDO', workerId: operator, stationId: null, deviceId: null, createdById: counterUser, reason: NOTE, goodQuantity: 0 })
+    expect((await scanRow(scanId)).kind).toBe('REPORT')
+    const [event] = await admin<{ payload: Json }>('SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = $2 AND payload->>\'scanId\' = $3', [T, 'production.scan_recorded', answer.scan.id])
+    expect(event!.payload).toMatchObject({ kind: 'UNDO', postedBy: 'OFFICE', correctsId: scanId, bundleId: bundles[0] })
+    const [audit] = await admin('SELECT "actorId", reason FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2 AND action = $3', ['OperationScan', answer.scan.id, 'production.takeBackChainCount'])
+    expect(audit).toMatchObject({ actorId: counterUser, reason: NOTE })
+    // A resend: the first answer, nothing written again.
+    expect(await ok('counter', 'POST', TAKE_BACK, send, 200)).toMatchObject({ scan: { id: answer.scan.id }, undoes: scanId, replayed: true })
+    expect(await scansOf(bundles)).toBe(2)
+    // The bundle counts again: "+12" picks it once more.
+    expect((await ok('counter', 'POST', COUNT, body(cell, ops.cut), 201)).reports[0].bundle.id).toBe(bundles[0])
+  })
+
+  it('WALL: another office person\'s count is never theirs to take back; a taken-back count is not taken back twice', async () => {
+    const { cell, bundles } = await freshCell(1)
+    const scanId = await count(cell, ops.cut)
+    expect(refusalOf(await no('counter2', TAKE_BACK, back(scanId), 409))).toBe('refusal/NOT_YOURS')
+    expect(await undoOf(scanId)).toEqual([])
+    await ok('counter', 'POST', TAKE_BACK, back(scanId), 201)
+    expect(refusalOf(await no('counter', TAKE_BACK, back(scanId), 409))).toBe('refusal/VOIDED_ALREADY')
+    expect(await scansOf(bundles)).toBe(2)
+  })
+
+  it('WALL (KEEP: piece pay): a worker\'s own count on the floor is never the office\'s to take back', async () => {
+    const { bundles } = await freshCell(1)
+    const device = newId()
+    await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'Made-up tablet', 'TABLET', 'ACTIVE', now())`, [device, T, companyA, siteA1])
+    const scanId = newId()
+    // The worker's own REPORT on their tablet (the floor's command writes it; here by hand, the triggers off for the one statement).
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(
+        `INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "goodQuantity", "workerId", "deviceId", "clientScanId", "serverTime") VALUES ($1, $2, $3, $4, $5, $6, 'REPORT', 5, $7, $8, $9, now())`,
+        [scanId, T, siteA1, wo, ops.cut, bundles[0], operator, device, sendId('floor')],
+      )
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+    expect(refusalOf(await no('counter', TAKE_BACK, back(scanId), 409))).toBe('refusal/NOT_YOURS')
+    expect(await undoOf(scanId)).toEqual([])
+  })
+
+  it('WALL: after the Undo time it is too late, and the count stays', async () => {
+    const { cell } = await freshCell(1)
+    const scanId = await count(cell, ops.cut)
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + UNDO_WINDOW_MS + 5_000 })
+    try {
+      expect(refusalOf(await no('counter', TAKE_BACK, back(scanId), 409))).toBe('refusal/UNDO_TOO_LATE')
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(await undoOf(scanId)).toEqual([])
+  })
+
+  it('a later step took the bundle: refused while it stands; once that count is taken back, this one may go too', async () => {
+    const { cell } = await freshCell(1)
+    const cut = await count(cell, ops.cut)
+    const sew = await count(cell, ops.sew)
+    expect(refusalOf(await no('counter', TAKE_BACK, back(cut), 409))).toBe('refusal/NEXT_REPORTED')
+    await ok('counter', 'POST', TAKE_BACK, back(sew), 201)
+    await ok('counter', 'POST', TAKE_BACK, back(cut), 201)
+  })
+
+  it('who may: without production.scan.behalf 403; another brand\'s count, another line, or no count 404', async () => {
+    const { cell } = await freshCell(1)
+    const scanId = await count(cell, ops.cut)
+    expect((await call('viewer', 'POST', TAKE_BACK, back(scanId))).statusCode).toBe(403)
+    expect((await call('otherBrand', 'POST', TAKE_BACK, back(scanId))).statusCode).toBe(404)
+    expect((await call('counter', 'POST', TAKE_BACK, back(scanId, { lineId: newId() }))).statusCode).toBe(404)
+    expect((await call('counter', 'POST', TAKE_BACK, back(newId()))).statusCode).toBe(404)
+    expect(await undoOf(scanId)).toEqual([])
+  })
+})
+// ---- end owr-s5-2 step 4

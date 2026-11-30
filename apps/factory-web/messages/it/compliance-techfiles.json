@@ -439,7 +439,7 @@
     "changed": "Cambiato alle {time} da qualcun altro.",
     "reload": "Rileggi",
     "completeSince": "Completo dal {date} ({name})",
-    "completeBody": "Ogni punto è verificato o non applicabile. Per cambiarlo riaprilo da ⋯; una nuova valutazione dei rischi firmata lo riapre da sola.",
+    "completeBody": "Ogni punto è verificato o non applicabile. Per cambiarlo riaprilo da Altro › Riapri…; una nuova valutazione dei rischi firmata lo riapre da sola.",
     "archivedSince": "Archiviato il {date}, conservato fino al {until}",
     "archivedReason": "Motivo: {reason}",
     "archivedBody": "Resta com'era, leggibile da chi lo tiene.",

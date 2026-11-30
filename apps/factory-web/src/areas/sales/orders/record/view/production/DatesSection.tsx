@@ -2,7 +2,8 @@
 
 import type { ReactNode } from 'react'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
-import { Layers } from 'lucide-react'
+import { CalendarDays, Layers } from 'lucide-react'
+import { useFlowWords } from '../../flow-words' // owr-s2-4 step 4 (M-46)
 import { type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -79,8 +80,9 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
       label: t('productionTab.dates.promised'),
       value: keys.promised ? day(keys.promised.date) : '—',
       sub: keys.promised ? (keys.promised.moves > 0 ? [t('productionTab.dates.moved', { count: keys.promised.moves }), keys.promised.first ? t('productionTab.dates.first', { date: day(keys.promised.first) }) : null].filter(Boolean).join(' · ') : t('productionTab.dates.neverMoved')) : undefined,
-      // The ONE promise dialog (the whole order or chosen lines; its hint says the portal tells the customer, B14).
-      door: model.can.manage ? (
+      // The ONE promise dialog (the whole order or chosen lines; its hint says the portal tells the customer, B14). owr-s2-4 step 4
+      // (M-46): on the real page its door is "Change the promise…" in the section's head (the design's way in), not in the tile.
+      door: model.can.manage && !model.flow ? (
         <Button size="sm" variant="quiet" heldReason={busy ?? (promiseWait ? t(promiseWait.key, promiseWait.params) : null)} onClick={() => actions?.onDialog?.({ kind: 'promise' })}>
           {t('doors.change')}
         </Button>
@@ -121,7 +123,7 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
   const customer = order.party?.legalName ?? ''
 
   return (
-    <Section id="dates" {...sectionMarkOf(model.flow, 'dates')} title={t('productionTab.dates.title')} answer={answer} info={<p>{t('productionTab.dates.infoBody')}</p>}>
+    <Section id="dates" {...sectionMarkOf(model.flow, 'dates')} title={t('productionTab.dates.title')} answer={answer} info={<p>{t('productionTab.dates.infoBody')}</p>} buttons={model.flow && model.can.manage ? [<PromiseDoor key="promise" held={busy ?? (promiseWait ? t(promiseWait.key, promiseWait.params) : null)} onOpen={() => actions?.onDialog?.({ kind: 'promise' })} />] : []}>
       <div className="fw-pt-tiles">
         {tiles.map((tile) => (
           <div key={tile.id} className="fw-pt-tile">
@@ -227,5 +229,15 @@ function ByLine({ order, model, actions }: { order: Order; model: OrderRecordMod
       {view.withheld && read ? <Quiet>{t('productionTab.dates.readyWithheld')}</Quiet> : null}
       {view.charges > 0 ? <p className="fw-pt-hint">{t('productionTab.byLine.charges', { count: view.charges })}</p> : null}
     </div>
+  )
+}
+
+/** owr-s2-4 step 4 (M-46; prototype rec.js productionTab "Dates & plan"): "Change the promise…" in the head of Dates & plan. */
+function PromiseDoor({ held, onOpen }: { readonly held: string | null; readonly onOpen: () => void }) {
+  const f = useFlowWords()
+  return (
+    <Button size="sm" variant="secondary" heldReason={held} onClick={onOpen}>
+      <CalendarDays size={14} aria-hidden /> {f('owr.promise.door')}
+    </Button>
   )
 }

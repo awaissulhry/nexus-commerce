@@ -17,7 +17,8 @@
     "hide": "Hide",
     "changeSent": "Your change request was sent. We answer here and by e-mail.",
     "cancelSent": "Your cancel request was sent. We answer here and by e-mail.",
-    "withdrawn": "Your request was withdrawn."
+    "withdrawn": "Your request was withdrawn.",
+    "claimSent": "Sent: the factory has it. It answers here and in the order's chat."
   },
   "noAccess": {
     "title": "This page is not part of your access",
@@ -73,17 +74,18 @@
     "yourPo": "Your PO {ref}",
     "emptyBodyView": "Your orders show here as soon as we make them.",
     "clearSearch": "Clear the search",
-    "bandTitle": "Orders"
+    "bandTitle": "Orders",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces"
   },
   "col": {
-    "shipped": "Shipped",
-    "value": "Net value",
     "actions": "Actions",
-    "number": "Number",
+    "number": "Order",
     "picture": "Picture",
     "whereItIs": "Where it is",
     "promised": "Promised",
-    "orderedOn": "Ordered"
+    "pieces": "Pieces",
+    "lastNews": "Last news"
   },
   "row": {
     "open": "Open the order",
@@ -242,7 +244,7 @@
     "bannerNoAccess": "We revised this order and wait for your confirmation.",
     "askColleague": "A colleague who may approve confirms it: ask your admin.",
     "failed": "The revised order could not be read",
-    "review": "Review and confirm",
+    "review": "Accept the new order",
     "whatChanged_one": "What changed (1 change)",
     "whatChanged_other": "What changed ({count} changes)",
     "title": "Re-confirm order version {version}",
@@ -292,7 +294,7 @@
     "count_other": "{count} lines · {pieces} pieces",
     "col": {
       "line": "Line",
-      "style": "Style",
+      "style": "Product",
       "colour": "Colourway",
       "pieces": "Pieces",
       "open": "Open",
@@ -406,7 +408,7 @@
       "colourSizes": "The colourway you picked is not made in every size you keep: set those sizes to 0 or pick another colourway."
     },
     "colourway": "Colourway",
-    "colourwayHint": "Another colourway of this style: we make the sizes you set in it.",
+    "colourwayHint": "Another colourway of this product: we make the sizes you set in it.",
     "colourwayKeep": "Keep {colour}",
     "colourwayChanged": "Colourway changed"
   },
@@ -556,7 +558,6 @@
       "title": "Quality and photos",
       "label": "Quality of this order",
       "failed": "Could not load the quality of this order",
-      "none": "Nothing on this order has been checked by quality yet.",
       "released": {
         "title": "Released by quality",
         "label": "Pieces released by quality, per line",
@@ -610,8 +611,6 @@
       },
       "photos": {
         "title": "Photos",
-        "sharedOn": "Shared on {date}",
-        "view": "View",
         "count": "{n} of {count}",
         "previous": "Previous photo",
         "next": "Next photo",
@@ -641,7 +640,7 @@
     "waitingNoDay": "Your request waits for our answer.",
     "counter": "We suggest something else: answer it in Waiting for you",
     "colourNote": "A colour change: write to us in the order's conversation.",
-    "colourPick": "A colour: pick another colourway of the style, line by line, in the change.",
+    "colourPick": "A colour: pick another colourway of the product, line by line, in the change.",
     "sent": "Your request was sent. We answer here and by e-mail.",
     "kind": {
       "CHANGE": {
@@ -675,6 +674,10 @@
       "DESIGN": {
         "title": "Design change",
         "hint": "Tell us what to change in the design of some lines, with files if they help. We decide and answer you."
+      },
+      "PROBLEM": {
+        "title": "Report a problem",
+        "hint": "Something is wrong with this order. We answer in its chat."
       }
     },
     "verdict": {
@@ -842,8 +845,7 @@
     }
   },
   "reported": {
-    "label": "Problems you reported on this order",
-    "report": "Report a problem"
+    "label": "Problems you reported on this order"
   },
   "priceCheck": {
     "title": "Price check",
@@ -944,7 +946,9 @@
       "steps": "The steps of your order",
       "info": "The departments of your order, one colour each. You see where each piece is.",
       "infoStatus": "The status of your order, step by step.",
-      "partly": "Shipped · {shipped} of {total}"
+      "partly": "Shipped · {shipped} of {total}",
+      "inWork_one": "{count} piece in work, {ready} ready.",
+      "inWork_other": "{count} pieces in work, {ready} ready."
     },
     "next": {
       "title": "Next step",
@@ -998,7 +1002,12 @@
       "none": "No picture yet",
       "noneHint": "A picture of the design: an image or a PDF. It can come later.",
       "attach": "Attach a picture",
-      "strip": "The pictures of the lines"
+      "strip": "The pictures of the lines",
+      "a4": "A4 page · front and back on one page",
+      "front": "Front",
+      "back": "Back",
+      "frontOf": "{line}: the front",
+      "backOf": "{line}: the back"
     },
     "progress": {
       "title": "Progress by line",
@@ -1021,7 +1030,13 @@
       "onFactory": "Waiting on the factory",
       "answered": "Answered",
       "approval": "{what} waits for your answer",
-      "design": "The design waits for your approval"
+      "design": "The design waits for your approval",
+      "waiting": "Waiting",
+      "waitingInfo": "What waits for you, and what waits for the factory.",
+      "waitYou_one": "{count} thing waits for you.",
+      "waitYou_other": "{count} things wait for you.",
+      "waitNoneYou": "Nothing waits for you.",
+      "waitFactory": "The factory works on the rest."
     },
     "dates": {
       "title": "Next dates",
@@ -1047,18 +1062,26 @@
       "noPrices": "Prices are not part of your access."
     },
     "quality": {
-      "info": "Photos and checks that the factory shares with you for this order."
+      "info": "Photos and checks that the factory shares with you for this order.",
+      "noPhoto": "No photo yet. The factory sends photos here.",
+      "more": "More about quality",
+      "open": "Open the photo {name} of {date}"
     },
     "help": {
       "title": "Need help with the graphics?",
       "line": "Our designer makes the rendering with you, in the chat.",
-      "ask": "Ask the factory designer"
+      "ask": "Ask the factory designer",
+      "helps": "The factory designer helps you with the graphics.",
+      "helpsLine": "Write in the chat of this order.",
+      "chat": "Chat"
     },
     "notice": {
       "changed": "The factory changed your order.",
       "design": "The designer waits for your approval of the design.",
       "designLine": "The work goes on. Your approval makes it sure.",
-      "lookDesign": "Look at the design"
+      "lookDesign": "Look at the design",
+      "accept": "Please accept the new order.",
+      "seeLines": "See the lines"
     },
     "charges": {
       "title": "Charges",
@@ -1089,6 +1112,14 @@
       "quality": "Quality check",
       "packed": "Packed",
       "shipped": "Shipped"
+    },
+    "written": {
+      "title": "The order as it was written",
+      "info": "What you wrote when you sent the order: the text, the lines in your words and the files.",
+      "lines": "The lines in your words",
+      "line": "Line {seq}",
+      "files": "The files you sent",
+      "remakeTip": "Open the order it is a remake of"
     }
   }
 }

@@ -25,7 +25,7 @@ import '../../../chains/chain-pictures.css'
  * order, and nothing more —
  *   For you        ONE list, a line = one tap → its basket (what this device opened before is hidden: settle 12)
  *   Scan           a phone: the big "Scan a basket" button in the department's colour (→ the phone's Scan page); a tablet keeps the
- *                  scan field (its scanner reads anywhere)
+ *                  scan field (its scanner reads anywhere; owr-s5-4: in the phone's frame too, `scanField`)
  *   In this department   the basket cards here ("Do this first" on top), or "No basket here now"
  *   Coming next    the baskets whose next step is here, read only
  *   Chains         the device's chain, when it stands on one (one tap → Chains)
@@ -52,6 +52,11 @@ export interface BasketHomeViewModel {
   readonly badgeRefused?: boolean
   /** The worker notice holds the scans (the scan field says so, as Home's does). */
   readonly scanHeld?: boolean
+  /**
+   * owr-s5-4 (R6 D8; design § 3 "a hand scanner on a PC or tablet … 'types' the number"): a tablet keeps its scan field in the phone's
+   * frame (its hand scanner types into it); a PHONE has the big "Scan a basket" button.
+   */
+  readonly scanField?: boolean
 }
 
 export type BasketHomeAction =
@@ -91,7 +96,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             }}
           />
         ) : null}
-        {phone ? (
+        {phone && !model.scanField ? (
           <FloorButton size="lg" variant="primary" className={`fw-scanbtn ${department ? departmentToneClass(department.tone) : ''}`} icon={<ScanLine />} heldReason={model.scanHeld ? t('tile.held.notice') : null} onClick={() => onAction({ type: 'scanPage' })}>
             {tb('homePage.scan')}
           </FloorButton>
@@ -106,7 +111,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             onScan={(code) => onAction({ type: 'scan', code })}
           />
         )}
-        {phone && model.scanHeld ? <p className="fw-floor-muted">{t('tile.held.notice')}</p> : null}
+        {phone && !model.scanField && model.scanHeld ? <p className="fw-floor-muted">{t('tile.held.notice')}</p> : null}
         {model.badgeRefused ? (
           <p role="alert" className="fw-floor-notice" data-tone="danger">
             <span className="fw-floor-inline-icon" aria-hidden="true">

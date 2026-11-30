@@ -924,3 +924,58 @@ describe('tw- fx2 — no request the reader has no right to', () => {
   })
 })
 // ---- end tw- fx2
+
+// ---- owr-s1-5 (5.5; S1-contract § 4): the order's floor notes in its thread read, the floor note's work-order pick, the send refusals ------
+describe('owr-s1-5: withFloor on an order only; Which work order?; refusals in words', () => {
+  it('withFloor=true only for a SalesOrder', async () => {
+    const { threadQueryOf } = await import('./api')
+    expect(threadQueryOf({ type: 'SalesOrder', id: 'o1' }, null, 50)).toEqual({ cursor: undefined, limit: 50, withFloor: true })
+    expect(threadQueryOf({ type: 'Quote', id: 'q1' }, 'c', 50)).toEqual({ cursor: 'c', limit: 50 })
+    expect(threadQueryOf({ type: 'WorkOrder', id: 'w1' }, null, 50)).not.toHaveProperty('withFloor')
+  })
+  it('PICK_WORK_ORDER lists the work orders to pick from; the other refusals are words, never the API’s English', async () => {
+    const { floorPickOf, sendRefusalKey } = await import('./chat-sends')
+    const pick = new ApiError('invalid', 400, 'invalid', 'pick', null, [{ path: 'refusal/PICK_WORK_ORDER', message: 'Pick' }, { path: 'workOrders.wo-1', message: 'WO-2026-0311' }, { path: 'workOrders.wo-2', message: 'WO-2026-0312' }])
+    expect(floorPickOf(pick)).toEqual([{ id: 'wo-1', label: 'WO-2026-0311' }, { id: 'wo-2', label: 'WO-2026-0312' }])
+    expect(floorPickOf(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/NO_WORK_ORDER' }]))).toBeNull()
+    expect(sendRefusalKey(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/NO_WORK_ORDER' }]))).toBe('refusal.NO_WORK_ORDER')
+    expect(sendRefusalKey(new ApiError('invalid', 400, 'x', 'x', null, [{ path: 'refusal/VOICE_TOO_LONG' }]))).toBe('refusal.VOICE_TOO_LONG')
+    expect(sendRefusalKey(new Error('x'))).toBe('refusal.other')
+  })
+  it('the read keeps a floor note’s tag and the deleted fields (optional: an older API never breaks it)', () => {
+    const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
+    expect(api).toContain('floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable() }).nullable().optional().catch(undefined)')
+    expect(api).toContain('deletedText: z.string().nullable().optional().catch(undefined)')
+    const thread = readFileSync(new URL('./OfficeRecordThread.tsx', import.meta.url), 'utf8')
+    expect(thread).toContain('<ThreadMediaContext.Provider value={port}>')
+    expect(thread).toContain('const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid }')
+  })
+})
+
+// ---- owr-s1-5 (5.4): owr-s1-2's live delete reaches the open thread (liveParts routes no delete) -----------------------------------------
+describe('owr-s1-5: thread.message_deleted re-reads the thread on screen', () => {
+  it('only this record’s delete; any other event or record: no', async () => {
+    const { deletedHere } = await import('./chat-sends')
+    const key = { type: 'SalesOrder', id: 'o1' }
+    expect(deletedHere({ type: 'thread.message_deleted', fields: { threadId: 't', messageId: 'm', recordType: 'SalesOrder', recordId: 'o1' } }, key)).toBe(true)
+    expect(deletedHere({ type: 'thread.message_deleted', fields: { recordType: 'SalesOrder', recordId: 'o2' } }, key)).toBe(false)
+    expect(deletedHere({ type: 'thread.message_posted', fields: { recordType: 'SalesOrder', recordId: 'o1' } }, key)).toBe(false)
+    const container = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
+    expect(container).toMatch(/if \(deletedHere\(change, key\)\) \{\s*void loadThread\(\)\s*void loadPins\(\)/)
+  })
+})
+
+// ---- owr-s1-7b (7.2): the people of the chat a reply the customer reads names ride on POST …/replies (none: no key) ------------------
+describe('owr-s1-7b — mentions on a reply the customer reads', () => {
+  it('the ids go as `mentions` only when there are some; a person outside the chat is refused in words, the text back in the box', async () => {
+    const calls: Array<{ path: string; body?: unknown }> = []
+    const api = { post: async (path: string, options: { body?: unknown; schema: { parse: (v: unknown) => unknown } }) => (calls.push({ path, body: options.body }), options.schema.parse({ message: { id: 'm1' } })) } as unknown as ApiClient
+    await postPortalReplyKeyed(api, { type: 'ChatGroup', id: 'g1' }, { body: 'Hi @Lia Modello', attachments: [], mentions: ['c1'] }, 'key-1')
+    await postPortalReplyKeyed(api, { type: 'ChatGroup', id: 'g1' }, { body: 'Hi', attachments: [], mentions: [] }, 'key-2')
+    expect(calls).toEqual([
+      { path: '/threads/ChatGroup/g1/replies', body: { body: 'Hi @Lia Modello', attachments: [], mentions: ['c1'] } },
+      { path: '/threads/ChatGroup/g1/replies', body: { body: 'Hi', attachments: [] } },
+    ])
+    expect(portalRefusal(new ApiError('invalid', 400, 'invalid', 'x', null, [{ path: 'refusal/MENTION_NOT_IN_CHAT', message: 'x' }]))).toBe('notice.portal.MENTION_NOT_IN_CHAT')
+  })
+})

@@ -33,6 +33,8 @@ import { ShowInThreadDoor } from '../Discuss'
 import { LineMenuButton } from '../LineMenu'
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { RushButton } from './FlowProduction' // owb-of6 step 1: Rush (L4)
+import { FlowNow } from './FlowNow' // owr-s2-4 step 4 (O11, M-3)
+import { useFlowWords } from '../../flow-words' // owr-s2-4 step 4
 
 /**
  * F-PT-102 / F-PT-103 (order PRODUCTION tab, 10-design §3; S5 §3; 18-lead-settles L3, L5, L7) — "Production now", the tab's top
@@ -43,6 +45,7 @@ import { RushButton } from './FlowProduction' // owb-of6 step 1: Rush (L4)
  */
 export function NowSection({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
+  const f = useFlowWords() // owr-s2-4 step 4
   const d = useT(DEPTH)
   const locale = useLocale()
   const search = useSearchParams()?.toString() ?? ''
@@ -75,9 +78,17 @@ export function NowSection({ order, model, actions }: { order: Order; model: Ord
   const priorityItem = depthMenuItems(order, model.depth, actions?.depth, d).find((item) => item.id === 'depth-priority')
   const rush = priorityItem && !priorityItem.disabled && stateNow !== 'after' ? <RushButton key="rush" onRush={() => actions?.depth?.onDialog?.({ kind: 'priority', level: 'URGENT', reason: '' })} /> : null
 
+  // owr-s2-4 step 4 (O11, M-3; prototype rec.js productionTab "Production now"): on the real page the design's body — ONE sentence + the
+  // health word, the department tiles, "Passed:", "On it:" — and "Ask for an update" as a plain button in the head (one ask at a time).
+  const askButton = model.flow && mayAsk ? (
+    <Button key="ask" size="sm" variant="secondary" onClick={ask}>
+      <MessageSquare size={14} aria-hidden /> {f('owr.now.ask')}
+    </Button>
+  ) : null
   let body
   if (!state || state.status === 'loading') body = <PartReading rows={3} height={28} />
   else if (state.status === 'failed') body = <PartFailed part={t('productionTab.now.title')} problem={state.problem} onRetry={() => actions?.onRetryProduction?.()} />
+  else if (model.flow) body = <FlowNow order={order} model={model} />
   else {
     body = (
       <div className="fw-pt-now">
@@ -88,7 +99,7 @@ export function NowSection({ order, model, actions }: { order: Order; model: Ord
     )
   }
   return (
-    <Section id="now" {...sectionMarkOf(model.flow, 'now')} title={t('productionTab.now.title')} asOf={read?.asOf ?? null} buttons={rush ? [rush] : []} more={more} info={<p>{t('productionTab.now.infoBody')}</p>}>
+    <Section id="now" {...sectionMarkOf(model.flow, 'now')} title={t('productionTab.now.title')} asOf={read?.asOf ?? null} buttons={[...(askButton ? [askButton] : []), ...(rush ? [rush] : [])]} more={more} info={<p>{t('productionTab.now.infoBody')}</p>}>
       {body}
       {health?.dialog ? <RaiseDialog model={health} actions={actions?.health} /> : null}
     </Section>

@@ -100,4 +100,15 @@ export const events = [
     payload: z.strictObject({ threadId: z.uuid(), messageId: z.uuid(), noteId: z.uuid(), recordType: z.string(), recordId: z.uuid() }),
   }),
   // ---- end B-CP-079
+  // ---- owr-s1-2 (S1 THE CHAT, R18, D1 a): a message deleted FOR EVERYONE (a MessageErasure: its text stays in the database for the
+  // owner; every read blanks it). Ids only — never its words; the live channel tells the open screens to read the thread again. A
+  // message deleted for one person only ("for me") raises no event (nobody else's screen changes).
+  defineEvent({
+    type: 'thread.message_deleted',
+    context: 'threads',
+    description: 'A message of a thread was deleted for everyone: every read blanks it (the owner alone still reads its old text).',
+    payload: z.strictObject({ threadId: z.uuid(), messageId: z.uuid(), recordType: z.string(), recordId: z.uuid(), partyId: livePartyId() }),
+    live: { permission: 'threads.read', fields: ['threadId', 'messageId', 'recordType', 'recordId'] },
+  }),
+  // ---- end owr-s1-2
 ] as const

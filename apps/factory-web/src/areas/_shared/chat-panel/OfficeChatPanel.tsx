@@ -4,7 +4,9 @@ import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, t
 import { useRouter } from 'next/navigation'
 import { browserApi } from '../../../lib/api/browser'
 import type { ChatTarget } from '../../../lib/chat-panel'
-import { keyOf, sameTarget, titleOf } from '../../../lib/chat-panel/model'
+import { ChatPeopleHostProvider, chatPeopleHostOf } from '../../../lib/chat-panel/profile'
+import { chatKeyOf, keyOf, sameTarget, titleOf } from '../../../lib/chat-panel/model'
+import { MentionPicker } from '../../../lib/chat-panel/search'
 import { useChatPanelCore } from '../../../lib/chat-panel/use-chat-panel'
 import { ChatPanel } from '../../../lib/chat-panel/view/ChatPanel'
 import { useT } from '../../../lib/i18n/provider'
@@ -63,6 +65,9 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
   const client = useMemo(() => browserApi({ company }), [company])
   const api = useMemo(() => officeChatApi(client), [client])
   const pictures = useMemo(() => pictureReader(client), [client])
+  // owr-s1-6: the people's host extras of the office (New group: threads.groups.manageOwn / .manage; People by customer for roles.assign;
+  // the group photo upload), around the whole office: the panel's New group and chat info, and the band's People faces.
+  const peopleHost = useMemo(() => chatPeopleHostOf({ door: 'office', permissions: session.permissions, companyCode: company, client }), [session.permissions, company, client])
   const enabled = true // the host is drawn only for a person with threads.read (OfficeChatPanelHost)
   const panelId = `fw-chat-panel-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const core = useChatPanelCore({ api, door: 'office', personId: session.user.id, panelId, enabled })
@@ -126,11 +131,19 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
     [showing, host, core.isOpen, panelId],
   )
   const hosted = useMemo(() => ({ host: showing ? host : null, place }), [showing, host, place])
+  // owr-s1-7b (7.2): the @ of the chat the open panel shows, around the whole office (the frame portals the page's own thread into the panel).
+  const mentionChat = core.isOpen && core.shown ? chatKeyOf(core.shown) : null
   const state = useMemo<OfficeChatState>(() => ({ core, api, prefix, panelId, offered, setHost, setPlace, pictures }), [core, api, prefix, panelId, offered, pictures])
   return (
     <OfficeChatStateContext.Provider value={state}>
       <ChatPanelContext.Provider value={value}>
-        <PanelHostContext.Provider value={hosted}>{children}</PanelHostContext.Provider>
+        <PanelHostContext.Provider value={hosted}>
+          <ChatPeopleHostProvider value={peopleHost}>
+            <MentionPicker door="office" api={api} {...(mentionChat ? { chat: mentionChat } : {})} refresh={core.refreshSeq}>
+              {children}
+            </MentionPicker>
+          </ChatPeopleHostProvider>
+        </PanelHostContext.Provider>
       </ChatPanelContext.Provider>
     </OfficeChatStateContext.Provider>
   )
@@ -187,6 +200,7 @@ function Panel({ state }: { state: OfficeChatState }) {
       onRetry={core.refresh}
       onMore={core.readMore}
       onWidth={core.onWidth}
+      refreshSeq={core.refreshSeq}
     />
   )
 }

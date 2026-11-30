@@ -14,7 +14,7 @@ import { LIMITS, NOTICE_CODES, PROBLEM_CODES, SOURCES, STATUSES } from './api'
 import { ADDRESSES, catalogueRead, draftRecord, lineOf, pastOrder, styleDetail, STYLES } from './design-data'
 // F-CP-150: the draft order page.
 import { LINE_TROUSERS } from './design-data'
-import { closedOf, draftBannerOf, draftDiscardHeld, draftSendHeld, draftStateOf, draftTitleOf, linesInOrder, mayOf, reorderHeldKey, whoMayOrder } from './model'
+import { closedOf, draftBannerOf, draftDiscardHeld, draftSendHeld, draftStateOf, draftTitleOf, linesInOrder, mayOf, noSendOf, whoMayOrder } from './model'
 // F-CP-151: the draft's files.
 import { announceDraftFile, completeDraftFile, removeDraftFile } from './api'
 import { DRAFT_FILES_MAX, draftFileCount, draftMailName, fileHeldKey, fileKindOf, filesAddHeld, uploadsOpenOf } from './model'
@@ -389,7 +389,7 @@ describe('B-TH-220 — New order as an e-mail', () => {
   it('a catalogue style or a past order is carried into the message (the door closed), never ordered until Send', () => {
     const style = { code: 'BX-200', name: 'Regenjacke', nameI18n: { en: 'Rain jacket Beta' } }
     expect(stylesText([style], 'en', t('en'))).toEqual({ subject: 'BX-200 Rain jacket Beta', lines: ['- BX-200 · Rain jacket Beta: '] })
-    expect(stylesText([style, { ...style, code: 'BX-201' }], 'en', t('en'))?.subject).toBe('BX-200 and 1 more style')
+    expect(stylesText([style, { ...style, code: 'BX-201' }], 'en', t('en'))?.subject).toBe('BX-200 and 1 more product') // owr-s2-6 (R6 C12): "product" in the customer's words
     expect(stylesText([], 'en', t('en'))).toBeNull()
     const kept = withCarried({ ...EMPTY_COMPOSE, subject: 'Mine', message: 'Hello' }, { subject: 'Other', lines: ['- a', '- b'] })
     expect(kept).toMatchObject({ subject: 'Mine', message: 'Hello\n\n- a\n- b' })
@@ -665,24 +665,33 @@ describe('F-CP-150 — the draft order page: checklist, held Send, one banner, r
     for (const [status, state] of [['SENT', 'sent'], ['REFUSED', 'refused'], ['WITHDRAWN', 'withdrawn'], ['ACCEPTED', 'accepted']] as const) expect(draftStateOf(draftRecord({ request: { status } }).request)).toBe(state)
   })
 
-  it('Send is held, never hidden: a Designer reads who may order; then an invalid value (never a missing one); a preview, offline or saving first', () => {
+  // owr-s2-6 (P6; plan.md wins over R5 — moved on purpose, was "a Designer reads who may order on a held Send"): the Designer's Send is
+  // PRESSABLE; the press says who sends it (`noSendOf`, P/app.js:244), never the greyed DS held button.
+  it('Send is held only by an invalid value (never a missing one), a preview, offline or saving — a Designer presses it and reads who may order', () => {
     const designer = draftRecord({ request: { may: { send: false, withdraw: false, discard: true } } }).request
-    expect(draftSendHeld(designer, FACTS, ['Dora Esempio', 'Marta Esempio'])).toEqual({ key: 'draftPage.sendHeld', names: 'Dora Esempio, Marta Esempio' })
-    expect(draftSendHeld(designer, FACTS, [])).toEqual({ key: 'draftPage.sendHeldNone' })
-    expect(draftSendHeld(designer, { ...FACTS, preview: true }, ['Marta Esempio'])).toEqual({ key: 'held.preview' })
-    expect(draftSendHeld(designer, { ...FACTS, offline: true }, [])).toEqual({ key: 'held.offline' })
+    expect(draftSendHeld(designer, FACTS)).toBeNull()
+    expect(noSendOf(designer, ['Dora Esempio', 'Marta Esempio'])).toEqual({ key: 'draftPage.sendHeld', names: 'Dora Esempio, Marta Esempio' })
+    expect(noSendOf(designer, [])).toEqual({ key: 'draftPage.sendHeldNone' })
+    expect(noSendOf(draftRecord().request, ['Marta Esempio'])).toBeNull() // the Buyer sends
+    expect(draftSendHeld(designer, { ...FACTS, preview: true })).toEqual({ key: 'held.preview' })
+    expect(draftSendHeld(designer, { ...FACTS, offline: true })).toEqual({ key: 'held.offline' })
     const problems = draftRecord({ request: { problems: [{ code: 'DATE_PAST', lineId: null, size: null }, { code: 'NO_SIZES', lineId: null, size: null }] } }).request
-    expect(draftSendHeld(problems, FACTS, [])).toEqual({ key: 'held.problems', count: 1 })
+    expect(draftSendHeld(problems, FACTS)).toEqual({ key: 'held.problems', count: 1 })
     // od-w1.2 (R1): a draft with nothing in it may go — no line, no pieces.
-    expect(draftSendHeld(draftRecord({ lines: [], request: { problems: [{ code: 'NO_LINES', lineId: null, size: null }] } }).request, FACTS, [])).toBeNull()
-    expect(draftSendHeld(draftRecord({ request: { status: 'SENT' } }).request, FACTS, [])).toEqual({ key: 'held.notDraft' })
+    expect(draftSendHeld(draftRecord({ lines: [], request: { problems: [{ code: 'NO_LINES', lineId: null, size: null }] } }).request, FACTS)).toBeNull()
+    expect(draftSendHeld(draftRecord({ request: { status: 'SENT' } }).request, FACTS)).toEqual({ key: 'held.notDraft' })
     // An answer from before B-CP-070 (no `may`): the Buyer's page as before.
-    expect(draftSendHeld(draftRecord().request, FACTS, [])).toBeNull()
+    expect(draftSendHeld(draftRecord().request, FACTS)).toBeNull()
+    // The press, as the window shows it: a line of the window (never a held button), the design's words.
+    expect(t('en')('draftPage.sendHeld', { names: 'Bianca Esempio' })).toBe('Only a colleague who may order sends it: Bianca Esempio.')
+    const page = readFileSync(new URL('./NewOrderPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('const noSend = noSendOf(now.request, orderers ?? [])')
+    expect(page).toContain("? { tone: 'info', title: noSendSaid,")
     expect(mayOf({})).toEqual({ send: true, withdraw: false, discard: true })
     for (const locale of ['it', 'en'] as const) {
       expect(t(locale)('draftPage.sendHeld', { names: 'Marta Esempio' })).toContain('Marta Esempio')
       expect(td(locale)('head.shared'), `head.shared ${locale}`).not.toMatch(/^head\.|\{/)
-      for (const key of ['draftPage.sendHeldNone', 'draftPage.discardHeld', 'draftPage.reorderHeld']) expect(t(locale)(key), `${key} ${locale}`).not.toMatch(/^draftPage\.|\{/)
+      for (const key of ['draftPage.sendHeldNone', 'draftPage.discardHeld']) expect(t(locale)(key), `${key} ${locale}`).not.toMatch(/^draftPage\.|\{/)
     }
     // od-w1.2 (S1-B3): the factory reads it from the first save — never "work starts only when you send it".
     expect(td('en')('head.shared')).toBe('The factory reads this draft from the first save.')
@@ -706,8 +715,6 @@ describe('F-CP-150 — the draft order page: checklist, held Send, one banner, r
     expect(draftDiscardHeld(draftRecord({ request: { may: { send: false, withdraw: false, discard: false } } }).request, FACTS)).toBe('draftPage.discardHeld')
     expect(draftDiscardHeld(draftRecord({ request: { may: { send: false, withdraw: false, discard: true } } }).request, FACTS)).toBeNull()
     expect(draftDiscardHeld(draftRecord().request, { ...FACTS, preview: true })).toBe('held.preview')
-    expect(reorderHeldKey(false)).toBe('draftPage.reorderHeld')
-    expect(reorderHeldKey(true)).toBeNull()
   })
 
   it('a 409 keeps what was typed: ONE banner says the draft changed and who changed it (once the API names them)', () => {
@@ -930,7 +937,7 @@ describe('F-CP-154 — lines of every kind, the People and sizes roster, Your pr
     // No one named and no sheet (od-w1.2, R1): never a hold on Send — a missing piece is not an invalid one; od-fx8 W-14: and no red
     // line on the row either (nothing is required: Still open tells what is not decided yet).
     const empty = kindsRecord({ custom: [describedLine(), mtmLine({ people: [], pieces: 0, problems: [{ code: 'NO_PEOPLE', lineId: mtmLine().id, size: null, personId: null }] })], request: { files: { logos: [], references: [], sheets: [] }, problems: [{ code: 'NO_PEOPLE', lineId: mtmLine().id, size: null, personId: null }] } })
-    expect(draftSendHeld(empty.request, FACTS, [])).toBeNull()
+    expect(draftSendHeld(empty.request, FACTS)).toBeNull()
     // A described line with no total yet: its pieces are "Not decided yet".
     expect(productRowsOf(kindsRecord({ custom: [describedLine({ quantity: null, pieces: 0 })] }).request).find((entry) => entry.id === describedLine().id)!.pieces).toEqual({ mode: 'NONE' })
   })
@@ -1026,10 +1033,18 @@ describe('F-CP-154 — lines of every kind, the People and sizes roster, Your pr
 // ---- follow-up 22 (cp-fx12; design 12 §2 Doors): the start's four ways are actions — the design system's Card that is a button,
 // never a radio (an arrow key moved AND picked there: ArrowDown from "Describe it" started a "Pick styles" draft by mistake) -------
 
-describe('od-fx10 (re-walk 1): one name for one product in the price card and the table; "Add from" kept together', () => {
-  it('W-19: the three ways of "Add from" sit in one group that never wraps', () => {
-    expect(readFileSync(new URL('./NewOrderPage.tsx', import.meta.url), 'utf8')).toContain('<span className="fw-pno-addways">') // owb-po-f1c: the window's host draws "Add from"
-    expect(readFileSync(new URL('./neworder.css', import.meta.url), 'utf8')).toMatch(/\.fw-pno-addways \{\n  display: inline-flex;\n  flex-wrap: nowrap;/)
+// owr-s2-12 P4 (R5 P4; moved on purpose — was od-fx10 W-19 "the three ways of Add from sit in one group"): the row is gone; "Remake of
+// order N" in the Subject links that order (the server's owr-s2-2 contract); the catalogue's "Add to order" and Products' "Order it
+// again…" still open the window with their own door (?styles=, ?way=reorder&reorder=).
+describe('owr-s2-12 P4: no "Add from" row; "Remake of order N" in the Subject', () => {
+  it('the window\'s host draws no "Add from" row, and asks the remake once the Subject is left', () => {
+    const page = readFileSync(new URL('./NewOrderPage.tsx', import.meta.url), 'utf8')
+    expect(page).not.toContain('fw-pno-addways')
+    expect(page).not.toContain("dw.t('add.from')")
+    expect(page).toContain('slots={{ panels }}')
+    expect(page).toContain("onHeaderLeave: (field) => void saveHeader(field).then((ok) => (ok && field === 'subject' ? remakeIfNamed() : undefined))")
+    expect(page).toContain('remakeInto(api, current.request.id, { version, yourNumber: number }, key)')
+    expect(readFileSync(new URL('./neworder.css', import.meta.url), 'utf8')).not.toContain('.fw-pno-addways')
   })
 })
 

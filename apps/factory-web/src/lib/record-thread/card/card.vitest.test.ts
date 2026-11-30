@@ -671,7 +671,8 @@ import type { BubbleModel } from './view/Bubble'
 
 describe('tw- W1.2 — the bubble', () => {
   it('BubbleModel has no audience, note, author id or office field (the narrow shell a portal may reuse)', () => {
-    expectTypeOf<keyof BubbleModel>().toEqualTypeOf<'side' | 'run' | 'name' | 'senderTone'>()
+    // owr-s1-7b: `atMe` (the words name the reader: the start bar) — a flag of the words, no audience or author.
+    expectTypeOf<keyof BubbleModel>().toEqualTypeOf<'side' | 'run' | 'name' | 'senderTone' | 'atMe'>()
     const source = readFileSync(new URL('./view/Bubble.tsx', import.meta.url), 'utf8')
     const model = source.slice(source.indexOf('export interface BubbleModel {'), source.indexOf('\n}\n', source.indexOf('export interface BubbleModel {')))
     expect(model).not.toMatch(/\b(audience|note|office|authorId|author|kind|channel|amount)\??:/)
@@ -756,7 +757,8 @@ describe('pt-w1 W1.1 — the shared message row', () => {
   const row = readFileSync(new URL('./view/MessageRow.tsx', import.meta.url), 'utf8')
 
   it('RowModel has no audience, note, author id or office field (the narrow row both doors fill)', () => {
-    expectTypeOf<keyof RowModel>().toEqualTypeOf<'id' | 'at' | 'kindClass' | 'ariaLabel' | 'who' | 'face' | 'org' | 'tone' | 'words' | 'names' | 'pending' | 'failed' | 'corrects' | 'replyTo' | 'correctedBy' | 'files' | 'pinned'>()
+    // owr-s1-7b: `atMe` (the reader's own @name, highlighted) beside `names`.
+    expectTypeOf<keyof RowModel>().toEqualTypeOf<'id' | 'at' | 'kindClass' | 'ariaLabel' | 'who' | 'face' | 'org' | 'tone' | 'words' | 'names' | 'atMe' | 'pending' | 'failed' | 'corrects' | 'replyTo' | 'correctedBy' | 'files' | 'pinned' | 'deleted' | 'system'>()
     const start = row.indexOf('export interface RowModel {')
     const model = row.slice(start, row.indexOf('\n}\n', start)).replace(/\/\*\*[\s\S]*?\*\//g, '')
     expect(model).toContain('readonly kindClass: string')
@@ -1015,3 +1017,133 @@ describe('tw- fx2 — colours, audience icons and the touch arrow after the walk
   })
 })
 // ---- end tw- fx2
+
+import { fileTagOf } from './model' // owr-s1-5
+
+// ---- owr-s1-5 (5.3, 5.4, 5.5, C3) --------------------------------------------------------------------------------------------------------
+describe('owr-s1-5: deleted messages, the bin, photos, file tags, the floor tag, grey ticks', () => {
+  const base: CardMessage = { id: 'm-del', kind: 'theirs', channel: 'PORTAL', author: 'Bianca Brand', authorKind: 'PARTY', at: '2026-11-30T09:41:00.000Z', body: 'Perfect, I send the measurements.', mentions: [], files: [] }
+  const OWNER: CardContext = { ...CONTEXT, canDelete: { all: 'any', me: true } }
+  const withDoors = (message: CardMessage, context: CardContext = OWNER, actions: CardActions = { onDelete: () => undefined, onWhatItSaid: () => undefined, onReply: () => undefined }) => render(createElement(MessageCard, { message, context, actions }))
+
+  it('a deleted bubble: "This message was deleted", no words, no quote, no Reply, no bin; no arrow for anyone but the owner', () => {
+    const deleted: CardMessage = { ...base, deleted: { at: '2026-11-30T10:00:00.000Z' }, replyTo: { id: 'q', author: 'Sam Sales', excerpt: 'Old words', at: '2026-11-30T09:00:00.000Z' } }
+    const html = withDoors(deleted, CONTEXT)
+    expect(textOf(html)).toContain('This message was deleted')
+    expect(textOf(html)).not.toContain('Perfect, I send the measurements.')
+    expect(html).not.toContain('fw-rt-quote')
+    expect(html).not.toContain('fw-rt-quick')
+    expect(html).not.toContain('fw-rt-msg-more')
+    expect(textOf(withDoors(deleted, CONTEXT, {}))).toContain('This message was deleted')
+  })
+  it('the owner: the deleted bubble keeps its arrow with ONLY "What it said" (the office read sends deletedText to the owner alone)', () => {
+    expect(cardActions({ ...base, deleted: { at: 'x' }, deletedText: 'Perfect, I send the measurements.' }, OWNER)).toEqual(['whatItSaid'])
+    expect(cardActions({ ...base, deleted: { at: 'x' } }, OWNER)).toEqual([])
+    expect(withDoors({ ...base, deleted: { at: 'x', byName: 'Otto Owner' }, deletedText: 'Perfect' })).toContain('fw-rt-msg-more')
+    for (const locale of ['en', 'it'] as const) for (const key of ['menu.whatItSaid', 'whatItSaid.title', 'whatItSaid.close', 'deletedBy', 'deleted', 'menu.delete', 'act.reply', 'act.delete']) expect(CATALOGUE[locale]['record-thread-card']![key], `${locale} ${key}`).toBeTruthy()
+  })
+  it('the bin: the owner on any message; the buyer only its own for everyone (any for me); nobody else; never a quiet line', () => {
+    expect(cardActions(base, OWNER)).toContain('delete')
+    expect(cardActions(base, CONTEXT)).not.toContain('delete')
+    expect(cardActions({ ...base, event: { key: 'quiet.lineAdded', args: {}, count: 1 } }, OWNER)).not.toContain('delete')
+    const html = withDoors(base)
+    expect(html).toContain('aria-label="Delete this message"')
+    expect(html).toContain('aria-label="Reply"')
+    expect(html.indexOf('fw-rt-quick')).toBeLessThan(html.indexOf('fw-rt-msg-more'))
+  })
+  it('a quote of a deleted message says "This message was deleted", never its words', () => {
+    expect(quoteOf({ id: 'q', author: 'Bianca Brand', excerpt: '', at: 'x', deleted: true }).text).toEqual({ key: 'deleted' })
+  })
+  it('file tags in DS tones: PDF danger · XLSX / CSV success · JPG / PNG info; none: the kind icon', () => {
+    expect(fileTagOf({ name: 'Leather-samples-2027.pdf', contentType: 'application/pdf' })).toEqual({ letters: 'PDF', tone: 'danger' })
+    expect(fileTagOf({ name: 'size-chart.xlsx', contentType: 'application/octet-stream' })).toEqual({ letters: 'XLSX', tone: 'success' })
+    expect(fileTagOf({ name: 'list.csv', contentType: 'text/csv' })).toEqual({ letters: 'CSV', tone: 'success' })
+    expect(fileTagOf({ name: 'front.jpeg', contentType: 'image/jpeg' })).toEqual({ letters: 'JPG', tone: 'info' })
+    expect(fileTagOf({ name: 'notes', contentType: 'text/plain' })).toBeNull()
+    const css = readFileSync(new URL('./card.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-rt-ftag.is-danger {\n  background: var(--nds-pill-danger-bg);')
+  })
+  it('a photo without a media port is today’s tile (no url); a voice note draws the player', () => {
+    const photo: CardMessage = { ...base, body: '', files: [{ id: 'f1', name: 'front.jpg', sizeBytes: 1000, contentType: 'image/jpeg', status: 'AVAILABLE' }] }
+    expect(card(photo)).toContain('class="fw-rt-tile"')
+    const voice: CardMessage = { ...base, body: '', files: [{ id: 'f2', name: 'voice.webm', sizeBytes: 1000, contentType: 'audio/webm', status: 'AVAILABLE' }] }
+    expect(card(voice)).toContain('fw-rt-wvoice')
+    expect(card(voice)).toContain('aria-label="Play the voice message"')
+  })
+  it('a floor note: the orange bubble with "For the floor · B-0405"', () => {
+    const floor: CardMessage = { ...base, kind: 'note', channel: 'APP', authorKind: 'USER', floor: { workOrderId: 'w', workOrderNumber: 'WO-1', basketCode: '0405' } }
+    const html = card(floor)
+    expect(html).toContain('is-floor')
+    expect(textOf(html)).toContain('For the floor · B-0405')
+  })
+  it('C3: grey ticks on my own message ("Sent"), never on a quiet line, never blue, no read state', () => {
+    const mine: CardMessage = { ...base, kind: 'ours', mine: true }
+    expect(card(mine)).toContain('fw-rt-tk')
+    expect(card(base)).not.toContain('fw-rt-tk')
+    const css = readFileSync(new URL('./card.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-rt-tk {\n  color: var(--nds-text-2);')
+  })
+})
+
+// ---- owr-s1-7b (7.2; prototype chat.js:15 `.wb.atme`): the @ marks — "@Name" link colour, bold; the reader's own highlighted and the
+// bubble's 3 px warning start bar; from the office's messageView.mentions (ids → names) and the portal's partnerMessageView.mentions (faces).
+import { cardOf } from '../model'
+import { partnerFeedOf, partnerMentionsOf, partnerRowOf, type PortalThreadMessage } from '../partner/model'
+
+describe('owr-s1-7b — the @ marks in the bubbles (a note, and a message the customer reads)', () => {
+  const base: RowModel = {
+    id: 'm1',
+    at: '2026-11-30T09:41:00.000Z',
+    kindClass: 'is-theirs',
+    ariaLabel: 'Lia Modello, 09:41',
+    who: 'Lia Modello',
+    face: 'Lia Modello',
+    org: null,
+    tone: 'blue',
+    words: { text: 'Hi @Bea Esempio and @Sam Sales, the sizes are fine.', quoted: null },
+    names: ['Bea Esempio', 'Sam Sales'],
+    files: cardFiles([], true, true),
+  }
+  const run = { side: 'others' as const, first: true, last: true, showName: true }
+  it('every @name the message names is a span of its own (link colour, bold in a bubble); no reader named: no highlight, no bar', () => {
+    const html = render(createElement(MessageRow, { message: base, context: {}, run }))
+    expect(html).toContain('<span class="fw-rt-mention">@Bea Esempio</span>')
+    expect(html).toContain('<span class="fw-rt-mention">@Sam Sales</span>')
+    expect(html).not.toContain('is-atme')
+    expect(html).not.toContain('is-me')
+    expect(readFileSync(new URL('./card.css', import.meta.url), 'utf8')).toContain('.fw-rt-bub .fw-rt-mention {\n  font-weight: 700;')
+  })
+  it('the reader named: their "@name" on warning-soft, the bubble with its 3 px start bar (a deleted message: none)', () => {
+    const html = render(createElement(MessageRow, { message: { ...base, atMe: 'Bea Esempio' }, context: {}, run }))
+    expect(html).toContain('<span class="fw-rt-mention is-me">@Bea Esempio</span>')
+    expect(html).toContain('<span class="fw-rt-mention">@Sam Sales</span>')
+    expect(html).toContain('class="fw-rt-bub is-others is-tail is-atme"')
+    expect(render(createElement(MessageRow, { message: { ...base, atMe: 'Bea Esempio', deleted: true }, context: {}, run }))).not.toContain('is-atme')
+    const css = readFileSync(new URL('./card.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-rt-bub.is-atme {\n  border-inline-start: 3px solid var(--nds-warning);')
+    expect(css).toMatch(/\.fw-rt-mention\.is-me \{[^}]*background: var\(--nds-warning-soft\);/)
+  })
+  it('the office: the ids of messageView.mentions become names (a note or a reply in the portal); the reader among them → atMe', () => {
+    const sources = { emails: new Map(), names: new Map([['u-bea', 'Bea Esempio'], ['u-lia', 'Lia Modello']]), me: 'u-bea' }
+    const message = { id: 'm1', direction: 'OUTBOUND' as const, channel: 'PORTAL' as const, author: { kind: 'USER' as const, id: 'u-sam', name: 'Sam Sales' }, authorHidden: false, forFloor: false, body: 'Hi @Lia Modello and @Bea Esempio', mentions: ['u-lia', 'u-bea'], attachments: [], at: '2026-11-30T09:41:00.000Z' }
+    const named = cardOf(message, sources)
+    expect(named.mentions).toEqual(['Lia Modello', 'Bea Esempio'])
+    expect(named.atMe).toBe('Bea Esempio')
+    expect(cardOf({ ...message, mentions: ['u-lia'] }, sources).atMe).toBeUndefined()
+    expect(readFileSync(new URL('./view/MessageCard.tsx', import.meta.url), 'utf8')).toContain('atMe: message.atMe ?? null, // owr-s1-7b')
+  })
+  it('the portal: the named faces’ names (a hidden face never by name); the reader’s own → atMe', () => {
+    expect(partnerMentionsOf({ mentions: [{ name: 'Sam Sales', you: false }, { name: null, you: false }, { name: 'Bianca Brand', you: true }] })).toEqual({ names: ['Sam Sales', 'Bianca Brand'], atMe: 'Bianca Brand' })
+    expect(partnerMentionsOf({ mentions: [{ name: null, you: false }] })).toEqual({})
+    expect(partnerMentionsOf({})).toEqual({})
+    const message: PortalThreadMessage = { id: 'p1', side: 'company', channel: 'portal', author: { name: 'Sam Sales', mine: false }, body: 'Hi @Bianca Brand', at: '2026-11-30T09:41:00.000Z', mentions: [{ name: 'Bianca Brand', you: true }] }
+    const names = { you: 'You', yourTeam: 'Your team', company: 'Officina Demo' }
+    const feed = partnerFeedOf([message], names, { quotes: true })
+    const first = feed[0]
+    expect(first).toBeDefined()
+    if (!first) return
+    const shared = partnerRowOf(first, { names, label: 'Sam Sales, 09:41' })
+    expect(shared.names).toEqual(['Bianca Brand'])
+    expect(shared.atMe).toBe('Bianca Brand')
+  })
+})

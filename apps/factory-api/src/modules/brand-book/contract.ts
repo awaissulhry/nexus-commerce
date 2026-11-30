@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { money } from '@nexus/factory-domain/money/marked'
+import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { BOOK_AMOUNT_MAX, BOOK_LIMITS, BRAND_CUSTOMER_KINDS, BRAND_PAYMENT_METHODS } from '@nexus/factory-domain/brand-book/rules'
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 
@@ -37,7 +37,7 @@ export const orderRef = output({
   subject: z.string().nullable(),
   /** The portal's nine life words (sales/order-life) and the note beside the word. */
   life: z.enum(ORDER_LIFE),
-  lifeNote: output({ kind: z.enum(LIFE_NOTE_KINDS), shipped: z.number().int().optional(), total: z.number().int().optional() }).nullable(),
+  lifeNote: output({ kind: z.enum(LIFE_NOTE_KINDS), shipped: z.number().int().optional(), total: notMoney(z.number().int().optional()) }).nullable(),
   promisedOn: z.string().nullable(),
   /** It left (or is gone): "Deliver directly" no longer changes. */
   shipped: z.boolean(),

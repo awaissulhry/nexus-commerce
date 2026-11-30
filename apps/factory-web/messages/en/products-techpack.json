@@ -312,15 +312,13 @@
       "supplier": "Supplier {party}",
       "alternates": "Alternates {list}",
       "approval": "Material {state}",
-      "unitCost": "{cost} per unit",
       "col": {
         "seq": "#",
         "material": "Material",
         "placement": "Where",
         "quantity": "Quantity",
         "colour": "Colour",
-        "details": "Details",
-        "cost": "Cost at base size"
+        "details": "Details"
       }
     },
     "colourways": {

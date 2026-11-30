@@ -9,8 +9,8 @@ import { companyPrefix } from '../../../../lib/session/session'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { DeptStrip } from '../../../../lib/department/view/DeptStrip'
 import { departmentOfAnswer, fixedDepartments } from '../../../../lib/department/model'
-import { OrderChangeLog } from '../../../../lib/change-log/OrderChangeLog'
-import { orderLogPath, readOrderLog, type ReadOrderLog } from '../../../../lib/change-log/api'
+import { useDepartments } from '../../../../lib/department/use-departments'
+import { readLatestChanges } from '../../../../lib/change-log/api'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { pictureReader } from '../../../../lib/record-picture/api'
 import { OfficeCard, OfficeEmpty, OfficeTiles, RowCard, RowCards } from '../../../../lib/orders-sheet/view/OfficeCards'
@@ -22,7 +22,8 @@ import { TODAY_INCLUDE, type TodayItem } from '../model'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
-import { NEED_TONE, TODAY_NS, basketsByDepartmentOf, lastChangedOf, mergedChangesOf, needsOf, piecesByDepartmentOf, rowHrefOf, rowToneOf, todayTilesOf } from './model'
+import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, needHrefOf, needKeyOf, needsOf, needSubOf, piecesByDepartmentOf, problemKindOf, rowToneOf, todayTilesOf, type Need } from './model'
+import { LastChanges, type LastChangesRead } from './LastChanges'
 import './orders-now.css'
 
 type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; readonly value: T } | { readonly status: 'failed' }
@@ -34,6 +35,12 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  * pieces of the orders in production, from the sheet) → "Needs you" (the orders' next acts: Confirm the order · Print and start the
  * work · a problem · Choose how to ship · the label) beside "Last changes" (the logs of the orders changed last, merged, newest first).
  * Nothing else: the prototype's Today. Reads: the sheet (first 100, newest change first), the board, five order logs.
+ *
+ * owr-s2-5 step 1 (O5; prototype office.js:46, :51): a problem in "Needs you" is ONE basket's — "Problem on B-0405: Material missing"
+ * (the board read's `code` and `flags.problem.typeCode`), its order's picture, number and customer; a reader without the board keeps
+ * the order's "n problems on the floor". "Last changes" = the 7 newest log lines across the orders the reader sees (ONE read, `GET
+ * /sales/orders/latest-changes`, owr-s2-1): letters face · what · basket · from → to · "who · order no · time" (LastChanges). The
+ * five order logs are no longer read.
  */
 export function OrdersNow() {
   return (
@@ -56,6 +63,8 @@ function Now() {
   const [board, setBoard] = useState<Read<Board>>({ status: 'loading' })
   // owb-of-lm11: every row that needs the person (approvals, alerts, tasks, mentions: today's queue), page by page ("Show more").
   const [queue, setQueue] = useState<Read<{ items: readonly TodayItem[]; cursor: string | null; more: boolean }>>({ status: 'loading' })
+  // owr-s2-5 (O5 b): the 7 newest log lines across the orders the reader sees.
+  const [changes, setChanges] = useState<LastChangesRead>({ status: 'loading' })
   const home = useT('home')
   const orders = session.permissions.includes('orders.view')
 
@@ -81,6 +90,9 @@ function Now() {
     readSheet(api, { life: 'all', q: '', partyId: null, cursor: null, limit: 100 }, control.signal)
       .then((answer) => !control.signal.aborted && setFirst({ status: 'ready', value: { tiles: answer.tiles, rows: answer.rows } }))
       .catch(() => !control.signal.aborted && setFirst({ status: 'failed' }))
+    readLatestChanges(api, LAST_CHANGES, control.signal)
+      .then((rows) => !control.signal.aborted && setChanges({ status: 'ready', rows }))
+      .catch(() => !control.signal.aborted && setChanges({ status: 'failed' }))
     readBoard(api, {}, control.signal)
       .then((answer) => !control.signal.aborted && setBoard({ status: 'ready', value: answer }))
       .catch(() => {
@@ -95,27 +107,29 @@ function Now() {
   }, [api, orders])
 
   const departments = useMemo(() => fixedDepartments(say), [say])
+  // owr-s2-5: the departments as the server names them (a DEPT value, a department's face in "Last changes").
+  const { departments: named } = useDepartments(orders ? api : null)
   const pictures = useMemo(() => pictureReader(api), [api])
   const rows = first.status === 'ready' ? first.value.rows : null
-  // "Last changes": one port over the logs of the five orders changed last (merged, newest first, seven rows).
-  const changed = useMemo(() => (rows ? lastChangedOf(rows) : null), [rows])
-  const changes = useMemo<ReadOrderLog | null>(
-    () =>
-      changed
-        ? async (_cursor, signal) => {
-            const pages = await Promise.all(changed.map((row) => readOrderLog(api, orderLogPath('office', row.kind === 'ORDER' ? 'order' : 'request', row.id), null, signal, 7).then((page) => page.rows).catch(() => [])))
-            return { rows: mergedChangesOf(pages), nextCursor: null }
-          }
-        : null,
-    [api, changed],
-  )
-  const needs = rows ? needsOf(rows) : []
+  // owr-s2-5 (O5 a): with the board, every basket with an open problem (the board's columns and Ready to ship).
+  const baskets = useMemo(() => (board.status === 'ready' ? basketProblemsOf([...board.value.columns, { baskets: board.value.readyToShip }]) : null), [board])
+  const needs = rows ? needsOf(rows, baskets) : []
   const rowsNeeding = queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []
-  // Ready when the queue answered (or failed) and, for a reader of every order, the sheet too.
-  const ready = queue.status !== 'loading' && (!orders || first.status !== 'loading')
+  // Ready when the queue answered (or failed) and, for a reader of every order, the sheet and the board too (a problem is a basket's).
+  const ready = queue.status !== 'loading' && (!orders || (first.status !== 'loading' && board.status !== 'loading'))
   const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'phone' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
   )
+  // A need's picture: its order's row; a basket whose order is not among the first rows, its order's picture by id.
+  const needPicture = (need: Need) =>
+    need.row ? picture(need.row, 'phone') : need.basket?.salesOrderId ? <RecordPicture source="order" recordId={need.basket.salesOrderId} number="" size="phone" read={pictures} /> : undefined
+  // "Problem on B-0405: Material missing" (the prototype's words); a code Today does not word: "Problem on B-0405".
+  const needTitle = (need: Need): string => {
+    if (need.kind !== 'problem') return t(`orders.need.${need.kind}`)
+    if (!need.basket) return t('orders.need.problem', { count: need.problems ?? 1 })
+    const kind = problemKindOf(need.basket.typeCode)
+    return kind ? t('orders.need.problemOn', { code: need.basket.code, kind: t(`orders.problemKind.${kind}`) }) : t('orders.need.problemOnOnly', { code: need.basket.code })
+  }
 
   const factory = (() => {
     if (board.status === 'loading' || (board.status === 'failed' && production.status === 'loading')) return <p className="fw-onow-quiet">{t('orders.reading')}</p>
@@ -191,15 +205,7 @@ function Now() {
           ) : (
             <RowCards>
               {needs.map((need) => (
-                <RowCard
-                  key={`${need.kind}:${need.row.kind}:${need.row.id}`}
-                  tone={NEED_TONE[need.kind]}
-                  picture={picture(need.row, 'phone')}
-                  href={rowHrefOf(prefix, need.row)}
-                  plain
-                  title={need.kind === 'problem' ? t('orders.need.problem', { count: need.problems ?? 1 }) : t(`orders.need.${need.kind}`)}
-                  sub={`${need.row.number ?? sheet('part.noNumber')} · ${need.row.party.name}`}
-                />
+                <RowCard key={needKeyOf(need)} tone={NEED_TONE[need.kind]} picture={needPicture(need)} href={needHrefOf(prefix, need)} plain title={needTitle(need)} sub={needSubOf(need, sheet('part.noNumber')) || undefined} />
               ))}
               {rowsNeeding.map((item) => (
                 <RowCard key={item.key} tone={rowToneOf(item.severity)} href={item.href} plain title={sentenceText(item, home, locale)} sub={`${item.record.label} · ${home(`today.severity.${item.severity}`)}`} />
@@ -218,13 +224,7 @@ function Now() {
 
         {orders && (
           <OfficeCard icon={History} tone="blue" title={t('orders.lastChanges')}>
-            {first.status === 'failed' ? (
-              <p className="fw-onow-quiet">{t('orders.changesFailed')}</p>
-            ) : changes ? (
-              <OrderChangeLog read={changes} departmentsApi={api} />
-            ) : (
-              <p className="fw-onow-quiet">{t('orders.reading')}</p>
-            )}
+            <LastChanges read={changes} departments={named} noNumber={sheet('part.noNumber')} />
           </OfficeCard>
         )}
       </div>

@@ -21,6 +21,8 @@ const ROW_KEY: Readonly<Record<CardAction, string>> = {
   correct: 'menu.correct',
   emailDetails: 'menu.emailDetails',
   useOn: 'menu.useOn',
+  delete: 'menu.delete', // owr-s1-5 (5.4): "Delete…" (the keyboard path to the bin)
+  whatItSaid: 'menu.whatItSaid', // owr-s1-5 (5.4; D1 a): the owner reads a deleted message's old text
 }
 
 /**

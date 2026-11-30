@@ -40,7 +40,56 @@
     "all": "All changes"
   },
   "changes": {
-    "title": "All changes"
+    "title": "Asks & changes",
+    "ask": "Ask for a change…",
+    "can": {
+      "title": "Can it still change?",
+      "info": "What you can still change, part by part.",
+      "sentence": {
+        "ask": "**Yes, by an ask.** You ask; the factory says yes or no.",
+        "left": "**No.** It left the factory. A change now is a return."
+      },
+      "next": {
+        "printed": "when the design is on the pieces",
+        "shipped": "after shipping"
+      },
+      "part": "Each part",
+      "now": "Now",
+      "nextHead": "Next: {when}",
+      "parts": {
+        "lines": "Lines: pieces, sizes, material",
+        "design": "Design",
+        "promise": "Promised date",
+        "price": "Price",
+        "delivery": "Delivery address and way"
+      },
+      "mark": {
+        "can": "Can change",
+        "yes": "Needs the factory’s yes",
+        "no": "Can’t change any more"
+      }
+    },
+    "agree": {
+      "title": "Your agreement",
+      "info": "Your yes and the factory’s confirmation.",
+      "tag": {
+        "waiting": "Please accept the change",
+        "notConfirmed": "Not confirmed yet",
+        "design": "The design waits for approval",
+        "agreed": "Agreed"
+      },
+      "sentence": {
+        "waiting": "The factory changed your order and asks you to accept it.",
+        "notConfirmed": "The factory did not confirm the order yet.",
+        "design": "You and the factory agree on this order. The design still waits for your approval.",
+        "agreed": "You and the factory agree on this order."
+      },
+      "confirmed": "The factory’s confirmation"
+    },
+    "log": {
+      "title": "What changed",
+      "info": "Every change of your order. The factory is one name here."
+    }
   },
   "facts": {
     "title": "Order facts",
@@ -77,13 +126,14 @@
   },
   "send": {
     "done": "Your order is with the factory.",
-    "failed": "The order was not sent. Try again in a moment."
+    "failed": "The order was not sent. Try again in a moment.",
+    "noSend": "You prepare orders; a colleague who may order sends them. Ask {names}. The draft stays as it is.",
+    "noSendNone": "You prepare orders; a colleague who may order sends them. Ask your admin. The draft stays as it is."
   },
   "held": {
     "preview": "An office preview cannot send anything.",
     "offline": "No connection",
     "busy": "Working on it…",
-    "mayOrder": "A Buyer or your admin sends orders: ask them.",
     "takeBack": "This order can no longer be taken back: ask the factory."
   },
   "lines": {
@@ -130,13 +180,13 @@
     "failed": "The money of this order could not be read.",
     "retry": "Try again",
     "window": "I paid: tell the factory",
-    "windowLine": "The factory records the payment when it arrives. Telling them changes nothing that is owed.",
     "field": {
-      "amount": "Amount paid",
-      "paidOn": "Paid on",
-      "method": "How (bank transfer, card…)",
-      "note": "Note for the factory",
-      "file": "Proof of payment (optional)"
+      "amount": "Amount you paid",
+      "paidOn": "Date",
+      "method": "How was it paid?",
+      "note": "Your reference (if you want)",
+      "file": "Proof of payment (optional)",
+      "notePh": "Bank reference…"
     },
     "send": "Tell the factory",
     "sendFailed": "The factory was not told. Try again in a moment.",
@@ -254,7 +304,21 @@
       "busy": "Sending…",
       "checking": "The file is still being checked. Try again in a moment, or remove it and send the notice without it.",
       "mayUpload": "Attaching a file needs the right to upload files."
-    }
+    },
+    "mode": {
+      "label": "What you paid",
+      "step": "You paid this step.",
+      "partTitle": "Another amount",
+      "part": "You paid a part."
+    },
+    "how": {
+      "BANK": "Bank transfer",
+      "CASH": "Cash",
+      "CARD": "Card",
+      "PAYPAL": "PayPal",
+      "OTHER": "Other"
+    },
+    "windowNote": "This is a notice. The factory checks its bank and records the payment. The amount stays open until then."
   },
   "shipments": {
     "report": "Report a complaint or a return…"
@@ -371,7 +435,8 @@
         "ARRIVED": "Arrived — check it"
       },
       "late_one": "{count} day late",
-      "late_other": "{count} days late"
+      "late_other": "{count} days late",
+      "byName": "asked by {name}"
     },
     "files": {
       "title": "Files",
@@ -400,9 +465,84 @@
       "pickLine": "Choose a line…"
     },
     "zipFailed": "The files could not be downloaded. Try again in a moment.",
-    "zipping": "Making the zip file…"
+    "zipping": "Making the zip file…",
+    "ask": {
+      "door": "Ask the factory for a file…",
+      "title": "Ask the factory for a file",
+      "what": "Which file?",
+      "whatPh": "For example: photos of the finished suit",
+      "needWhat": "Say which file you want.",
+      "due": "Due day (if you want)",
+      "note": "The factory sees this ask on the order. The work can go on without the file.",
+      "act": "Ask",
+      "failed": "The ask did not go. Try again in a moment.",
+      "done": "Asked. The factory sees it on the order.",
+      "cancel": "Cancel this ask",
+      "cancelling": "Cancelling the ask…",
+      "cancelled": "The ask is cancelled.",
+      "cancelFailed": "The ask was not cancelled. Try again in a moment."
+    }
   },
   "look": {
     "columnsFailed": "The columns could not be saved. Try again in a moment."
+  },
+  "claim": {
+    "title": "Report a complaint or a return",
+    "what": "What you report",
+    "kind": {
+      "COMPLAINT": {
+        "title": "A complaint",
+        "hint": "Something is wrong with a piece or a parcel."
+      },
+      "RETURN": {
+        "title": "A return",
+        "hint": "You send a piece back to the factory."
+      }
+    },
+    "piece": "Which piece?",
+    "piecePick": "Choose the piece…",
+    "size": "size {size}",
+    "reason": "Why does it go back?",
+    "reasonPick": "Choose the reason…",
+    "text": "What is wrong? Say which piece.",
+    "textPh": "For example: the left sleeve of suit 2 is too short",
+    "textAria": "What is wrong",
+    "send": "Tell the factory",
+    "piecesFailed": "The pieces of this order could not be read.",
+    "held": {
+      "mayRequest": "Only colleagues who may ask for returns report one: ask your admin.",
+      "reading": "Reading the pieces of this order…",
+      "nothing": "No piece of this order can be reported yet.",
+      "piece": "Choose the piece first.",
+      "reason": "Choose why it goes back first.",
+      "text": "Write a few words first."
+    },
+    "refused": "The factory could not take it like this: check the piece and try again.",
+    "failed": "It was not sent. Try again in a moment."
+  },
+  "review": {
+    "title": "Review and ask the factory",
+    "changes_one": "{count} change",
+    "changes_other": "{count} changes",
+    "colWhat": "Line · what",
+    "colBefore": "Before",
+    "colAfter": "After",
+    "colKind": "What it is",
+    "what": "{name} {seq} · Pieces",
+    "line": "Line {seq}",
+    "anAsk": "an ask",
+    "why": "Why (if you want)",
+    "whyPh": "For example: the customer added a rider",
+    "noteLead": "The factory confirmed this order.",
+    "note": "Pieces, sizes and material change when the factory says yes. Your own price, your notes and your own columns are saved now.",
+    "send": "Ask the factory",
+    "discard": "Discard",
+    "undo": "Undo last edit",
+    "busy": "Asking the factory…",
+    "reading": "Still reading what this order allows…",
+    "rulesFailed": "What this order allows could not be read. Close and try again.",
+    "barLabel": "Changes not asked yet",
+    "notSaved_one": "{count} change not saved",
+    "notSaved_other": "{count} changes not saved"
   }
 }

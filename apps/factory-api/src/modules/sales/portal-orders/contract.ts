@@ -18,6 +18,10 @@ import { ADDS_UP_KEYS, MONEY_DOCUMENT_KINDS, NOTICE_STATES, PLAN_STATES, PLAN_ST
 import { SHEET_ROW_KINDS, SHEET_WAITS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { LINE_MODEL_KINDS } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
+// owr-s2-1 (owr- "orders, both doors"): the open asks' columns (the office sheet's ONE list).
+import { SHEET_ASK_COLUMNS } from '@nexus/factory-domain/sales/orders-sheet/rules'
+// owr-s2-2 (web A's ask, P2 the List's "Last news"): the ONE log's word keys.
+import { ORDER_LOG_ACTIONS } from '@nexus/factory-domain/sales/order-log/faces'
 
 /**
  * Customer orders in the portal (B-W2b-175; SAL-075, SAL-076, SAL-080, SAL-081; design portal.customer.orders). Every
@@ -35,6 +39,26 @@ const orderParams = input({ orderId: id() })
 const live = output({ events: z.array(z.string()) })
 /** B-TH-105: the customer's own number of a record with its words (null: none). */
 const yourNumber = output({ seq: z.number().int(), words }).nullable()
+
+// ---- owr-s2-1 (owr- "orders, both doors", step 1 + 4; R5 P11 c, P14, P15; plan.md § 3 D3 a) ---------------------------------------
+/** A small picture as every portal line answers it: only the small preview's address (60 seconds; null until it exists). */
+const smallPicture = output({ small: output({ url: z.string(), expiresAt: instant() }).nullable() })
+/**
+ * owr-s2-1 P11 c (D3 a): the line's FRONT and BACK pictures in its colour (StyleImage.view: the colourway's own first, else the
+ * style's), through the same walls as `picture` (the customer's own label or our collection, the content wall, the small preview
+ * only); each null when no picture is marked so. The whole value null: neither is marked (the web keeps the one `picture`).
+ */
+const linePair = output({ front: smallPicture.nullable(), back: smallPicture.nullable() })
+/** owr-s2-1 P14: who asked, said from the reader's side — YOU, a COLLEAGUE of the customer (by name), or FACTORY (never a name). */
+const askedBy = output({ who: z.enum(['YOU', 'COLLEAGUE', 'FACTORY']), name: z.string().nullable() })
+/**
+ * owr-s2-1 P14: one OPEN (or COUNTERED: still waiting for the customer's yes) change or cancel ask on the line, per column — the
+ * office sheet's ONE rule (factory-domain orders-sheet asksOfLines): `from` the value now, `to` the asked one ("⌛ to").
+ */
+const lineAsk = output({ askId: id(), column: z.enum(SHEET_ASK_COLUMNS), from: z.string(), to: z.string(), countered: z.boolean(), by: askedBy })
+/** owr-s2-1 P15: the past order a row remakes, by the customer's own number (the order record's `remakeOf` shape). */
+const remakeOfShape = output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) })
+// ---- end owr-s2-1
 
 const nextShipment = output({
   id: id(),
@@ -144,6 +168,8 @@ const line = output({
   picture: output({ small: output({ url: z.string(), expiresAt: instant() }).nullable() }).nullable().optional(),
   /** owb-po-lms1: the line's newest artwork file the customer may open — its name and pages (no page count is stored: 1); null: none. */
   mockup: output({ name: z.string(), pages: z.number().int() }).nullable().optional(),
+  /** owr-s2-1 P11 c (D3 a): the line's front + back pair in its colour (`linePair`); null: none marked. */
+  pictures: linePair.nullable().optional(),
 })
 
 export const recordContract = defineContract({
@@ -157,10 +183,26 @@ export const recordContract = defineContract({
         customerRef: z.string().nullable(),
         /** owb- po2 (S1 lead add): the subject of the Draft/Sent order it was confirmed from (its title); null: none. */
         subject: z.string().nullable(),
-        /** owb-po-lms1: WAITING_YOU while a design approval (ARTWORK / PROOF) waits for the person (portal.approvals.view); null: none. HELP never comes (no such state is kept). */
+        /**
+         * owb-po-lms1: WAITING_YOU while a design approval (ARTWORK / PROOF) waits for the person (portal.approvals.view); null: none.
+         * owr-s2-1 P4: HELP while the customer's Factory designer (or backup) follows the order or the request it came from ("Give to the
+         * designer", of1) and no design waits for the person (WAITING_YOU wins) and the newest design approval is not approved — the
+         * office sheet's "With the designer" rule. Never the designer's name.
+         */
         design: z.enum(['WAITING_YOU', 'HELP']).nullable().optional(),
         /** owb-po-lms1: the past order this one remakes (a reorder's), by the customer's own number; null: none. */
         remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
+        /**
+         * owr-s2-2 (web C's ask, P3 on a confirmed order): the customer's own Draft/Sent order this order was confirmed from (its
+         * PortalOrderRequest id, the party's own; the newest decided one); null: none (a quote's order, one the office typed).
+         */
+        requestId: id().nullable().optional(),
+        /**
+         * owr-s2-2 (web C's ask, P5 the design approval window): the design approval (ARTWORK or PROOF on the order or one of its
+         * lines, OPEN, of this customer) that waits for this person's yes — its id, the oldest first; null: none, or the person does
+         * not read approvals (portal.approvals.view). Never an office series.
+         */
+        designApproval: output({ requestId: id() }).nullable().optional(),
         /** owb-po-lms1: the ship way of its shipments (design § 7): ALONE · TOGETHER (with another order of yours) · WAREHOUSE (our warehouse first); null: no shipment yet. */
         delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional(),
         // pp-s s.1 (O3-W1): the office's series (a count across every customer) is never in the customer's order: its own
@@ -340,6 +382,10 @@ const sheetLine = output({
   ownValues: z.record(z.string(), ownValue),
   /** owb-po-lms4: the line's small picture (the order record's and the draft record's shape and rule): only the small preview's address (60 seconds; null until it exists); null: none. */
   picture: output({ small: output({ url: z.string(), expiresAt: instant() }).nullable() }).nullable().optional(),
+  /** owr-s2-1 P11 c (D3 a): the line's front + back pair in its colour (`linePair`); null: none marked. */
+  pictures: linePair.nullable().optional(),
+  /** owr-s2-1 P14: an ORDER line's open asks, oldest first (`lineAsk`); a Draft or Sent row's lines: empty (they type, they do not ask). */
+  asks: z.array(lineAsk).optional(),
 })
 const sheetFacts = {
   /** The order page the row opens: a confirmed order, or a Draft or Sent order (its request). */
@@ -352,6 +398,17 @@ const sheetFacts = {
   /** "Waits · news": only what waits; SEND_LABEL (owb- po2.6): a shipment arrived at the factory's warehouse waits for the customer's label. */
   waits: z.array(output({ kind: z.enum(SHEET_WAITS), count: z.number().int().nullable() })),
   may: output({ edit: z.boolean(), send: z.boolean(), delete: z.boolean(), takeBack: z.boolean(), picture: z.boolean() }),
+  /**
+   * owr-s2-1 P15 ("Remake of order 13", violet): the past order the row remakes, by the customer's own number — a reorder's (its
+   * Draft/Sent order of source REORDER: its lines' copied order lines → their order, the party's own, the most named), else for an
+   * ORDER the order a return's remake replaces; the order record's own rule. null: none.
+   */
+  remakeOf: remakeOfShape.nullable().optional(),
+  /**
+   * owr-s2-1 P15 ("Designer helps", pink): the customer's Factory designer (or backup) follows the order or the request it came from
+   * ("Give to the designer", of1) — and, on an ORDER, its newest design approval is not approved yet. A yes/no only: never a name.
+   */
+  designerHelps: z.boolean().optional(),
 }
 // ---- end owb- po1.1
 
@@ -380,7 +437,14 @@ export const sheetContract = defineContract({
       // owb- po1.1: + kind DRAFT (status null: no customer status yet) and every row's facts.
       // owb-po-lms1 (item 12): an ORDER row's department bar — each department of its route by NUMBER (the web names it) and where the
       // work is: DONE · NOW · TO_COME; null: cancelled, waiting for our yes, or no route yet. Never a worker, team or basket number.
-      items: z.array(row.extend({ kind: z.enum(SHEET_ROW_KINDS), status: status.nullable(), values: z.record(z.string(), portalCell), ...sheetFacts, departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional() })),
+      // owr-s2-1 P8: a DRAFT and a REQUEST (Sent) row too — the route of its lines' products (each product's RELEASED version: the
+      // customer's own route on it first, else the product's), every department TO_COME (a true "not started"); null: no line names a
+      // product, or no product has a route yet. Never an invented route.
+      // owr-s2-2 (web A's ask, P2; prototype portal.js:16 lastNews, :27-29 the List's "Last news"): the newest line of the row's ONE order
+      // log the customer may read (the faces ALLOW-list: its own people by name, every factory person "The factory"; never a worker, an
+      // office note or an office series) — its word key and when; null: none yet. Read over the row's own records (the order or Draft/
+      // Sent order, its lines, the request an order came from, its shipments); the order's files' rows are not read here.
+      items: z.array(row.extend({ kind: z.enum(SHEET_ROW_KINDS), status: status.nullable(), values: z.record(z.string(), portalCell), ...sheetFacts, departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional(), lastNews: output({ action: z.enum(ORDER_LOG_ACTIONS), at: instant() }).nullable().optional() })),
       /** owb- po1.1: the customer's own columns any row on the page uses, each once. */
       ownColumns: z.array(ownColumn),
       live,

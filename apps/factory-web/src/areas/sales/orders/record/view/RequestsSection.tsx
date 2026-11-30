@@ -40,7 +40,7 @@ const APPROVALS_NS = 'approvals'
 // ---- F-SA-243 (sales page plan P5, R1; 14-change-flow §3.1, §3.4; review R-5): Answer… on this page, the band notices, Still to do ----
 
 /** Answer…: a real link that opens the review window on this page; held in words when this reader's team does not answer the kind. */
-export function AnswerDoor(props: { request: BrandRequest; model: OrderRecordModel; size?: 'sm' }) {
+export function AnswerDoor(props: { request: BrandRequest; model: OrderRecordModel; size?: 'sm'; /** owr-s2-4 (M-48): a plain button (a list row's ONE door), never the page's filled one. */ plain?: boolean }) {
   return (
     <WithMessages namespaces={[APPROVALS_NS]}>
       <Answer {...props} />
@@ -48,7 +48,7 @@ export function AnswerDoor(props: { request: BrandRequest; model: OrderRecordMod
   )
 }
 
-function Answer({ request, model, size = 'sm' }: { request: BrandRequest; model: OrderRecordModel; size?: 'sm' }) {
+function Answer({ request, model, size = 'sm', plain = false }: { request: BrandRequest; model: OrderRecordModel; size?: 'sm'; plain?: boolean }) {
   const t = useT('orders')
   const a = useT(APPROVALS_NS)
   // F-CP-160: the reader's price grain (answerHeld holds a priced counter-offer's accept for a reader without it).
@@ -62,7 +62,7 @@ function Answer({ request, model, size = 'sm' }: { request: BrandRequest; model:
     )
   }
   return (
-    <Button size={size} variant="primary" asChild>
+    <Button size={size} variant={plain ? 'secondary' : 'primary'} asChild>
       <Link href={href} scroll={false}>
         {t('band.answer')}
       </Link>

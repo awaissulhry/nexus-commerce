@@ -148,7 +148,31 @@
     "onlyYou": "Lo vedi solo tu.",
     "settings": "Impostazioni",
     "recordNone": "Ancora niente. Qui si vedono le tue scansioni.",
-    "recordOpen": "Apri le mie registrazioni"
+    "rec": {
+      "what": {
+        "basket": "Cesto",
+        "problem": "Problema",
+        "photo": "Foto",
+        "quality": "Controllo qualità",
+        "moved": "Spostato",
+        "undone": "Annullato",
+        "first": "Prima questo",
+        "late": "Sarà in ritardo",
+        "teamAsk": "Il team chiede aiuto",
+        "teamMissing": "Persone assenti",
+        "tell": "Di' all'ufficio",
+        "other": "Azione"
+      },
+      "to": {
+        "working": "In lavorazione",
+        "paused": "In pausa",
+        "done": "Fatto",
+        "told": "Segnalato",
+        "solved": "Risolto"
+      },
+      "onPhone": "Su questo telefono",
+      "atOffice": "In ufficio"
+    }
   },
   "tell": {
     "title": "Di' all'ufficio",

@@ -3,7 +3,7 @@ import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { colourListProblems, normaliseColour } from '@nexus/factory-domain/product/materials/colours'
-import type { CreateMaterialBody, MaterialRow, MaterialView, StandardCostBody, UpdateMaterialBody } from '@nexus/factory-domain/product/materials/contracts'
+import type { CreateMaterialBody, LeadTimeBody, MaterialRow, MaterialView, StandardCostBody, UpdateMaterialBody } from '@nexus/factory-domain/product/materials/contracts'
 import { PRODUCT_MATERIALS_COST, PRODUCT_MATERIALS_MANAGE, PRODUCT_MATERIALS_VIEW } from '@nexus/factory-domain/product/materials/permissions'
 import { changeMaterial, materialMachine, newMaterial, standardCostProblems, type MaterialFields, type MaterialInput, type MaterialPatch, type MaterialStatus } from '@nexus/factory-domain/product/materials/rules'
 import { carriedCost, decimalText, unconvertibleUnits, type Uom } from '@nexus/factory-domain/product/units/units'
@@ -277,6 +277,34 @@ export async function moveMaterial(caller: CommandCaller, materialId: string, to
 }
 
 // ---- the standard purchase price (GAP-006) -----------------------------------------------------------------------------
+
+/**
+ * owr-s4-5 C6 (the Materials row's "Wait, days"; S4 common brief § 7 answer 2): PUT /product/materials/:materialId/lead-time
+ * { version, leadTimeDays } — the material's OWN days to come (Item.leadTimeDays; no schema), under today's material manage right
+ * (product.materials.manage over its company), at the material's version; audited (before / after) with material.updated
+ * (field leadTimeDays). It changes for every product that uses the material (the web's tip says so). Answer: the material and its
+ * days now.
+ */
+export async function setLeadTime(caller: CommandCaller, materialId: string, body: LeadTimeBody, idempotencyKey?: string): Promise<{ material: MaterialView; leadTimeDays: number | null }> {
+  const context = contextOf(caller)
+  const seen = await readMaterial(caller, materialId)
+  assertMayWrite(context, PRODUCT_MATERIALS_MANAGE, seen.companyId)
+  activeOnly(seen.status)
+  const { result } = await command(
+    caller,
+    { name: 'product.materials.setLeadTime', idempotencyKey, input: { materialId, ...body }, record: { type: 'Item', id: materialId, expectedVersion: body.version } },
+    async (tools) => {
+      const { tx } = tools
+      const row = await tx.item.findUniqueOrThrow({ where: { id: materialId }, select: { status: true, leadTimeDays: true, companyId: true, code: true } })
+      activeOnly(row.status)
+      if (row.leadTimeDays !== body.leadTimeDays) await tx.item.update({ where: { id: materialId }, data: { leadTimeDays: body.leadTimeDays }, select: { id: true } })
+      tools.audit({ recordType: 'Item', recordId: materialId, companyId: row.companyId, before: { leadTimeDays: row.leadTimeDays }, after: { leadTimeDays: body.leadTimeDays } })
+      if (row.leadTimeDays !== body.leadTimeDays) tools.emit({ type: 'material.updated', subject: materialId, companyId: row.companyId, payload: { itemId: materialId, code: row.code, fields: ['leadTimeDays'] } })
+      return { material: await viewInTx(tx, context, materialId), leadTimeDays: body.leadTimeDays }
+    },
+  )
+  return result
+}
 
 /**
  * product.materials.setStandardCost: the standard purchase price per base unit, and its currency, by a person who may

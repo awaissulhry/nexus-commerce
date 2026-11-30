@@ -1,5 +1,7 @@
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { actionFaceOf, ORDER_LOG_ACTIONS, type OrderLogAction } from '@nexus/factory-domain/sales/order-log/faces'
+import { DEFAULT_TIME_ZONE, formatTime } from '../i18n/format'
+import { INTL_LOCALE, type Locale } from '../i18n/locales'
 
 /**
  * owb-b4 w4.4 (design § 8 "Who changed what: one history, three faces", § 5zk C, § 5zl "one icon for each kind of change"; owb-b23
@@ -40,6 +42,11 @@ export interface LogRow {
   readonly to: LogValue | null
   /** Office only; always null in a portal answer (the server's wall). */
   readonly reason: string | null
+}
+
+/** owr-s2-5 (O5 b): a row of the read across orders (Today › Last changes): the log's row and the order it belongs to. */
+export interface LatestChange extends LogRow {
+  readonly order: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string; readonly number: string | null }
 }
 
 export interface LogPage {
@@ -117,4 +124,15 @@ export function withPage(state: ChangeLogState, page: LogPage, first: boolean): 
   const here = first ? [] : state.rows
   const seen = new Set(here.map((row) => row.id))
   return { rows: [...here, ...page.rows.filter((row) => !seen.has(row.id))], status: 'ready', more: page.nextCursor ? 'idle' : 'none', cursor: page.nextCursor }
+}
+
+// ---- owr-s2-5 → owr-s2-3: the prototype's short time of a change ------------------------------------------------------------------
+
+/**
+ * The prototype's short time of a change ("26/11 07:40", fmtT): day/month and the 24-hour time, in the site's zone — Today's "Last
+ * changes" (the office) and the portal List's "Last news". Pure (lib/i18n's formatters).
+ */
+export function shortWhenOf(at: string, locale: Locale, timeZone: string = DEFAULT_TIME_ZONE): string {
+  const day = new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone, day: '2-digit', month: '2-digit' }).format(new Date(at))
+  return `${day} ${formatTime(at, { locale, timeZone })}`
 }

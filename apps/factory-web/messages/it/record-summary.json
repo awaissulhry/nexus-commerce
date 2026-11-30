@@ -13,7 +13,7 @@
     "state": "Stato",
     "partOf": "Fa parte di",
     "theirRef": "Loro riferimento",
-    "hint": "La conversazione, i suoi file e la sua storia sono nella conversazione a fianco: File apre tutti i file, Vista › Modifiche mostra cosa è cambiato e il suo ⋯ contiene attività, approvazioni e condivisione."
+    "hint": "La conversazione, i suoi file e la sua storia sono nella conversazione a fianco: File apre tutti i file, Strumenti del thread › Mostra › Modifiche mostra cosa è cambiato e Strumenti del thread contiene anche attività, approvazioni e condivisione."
   },
   "thread": {
     "label": "Conversazione di {record}"

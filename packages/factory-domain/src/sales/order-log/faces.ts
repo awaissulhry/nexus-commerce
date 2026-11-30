@@ -100,6 +100,14 @@ export const TAKE_BACK_ACTION = 'portalOrdering.takeBack'
 export const LEG_ARRIVED_ACTION = 'shipping.warehouseLeg.arrived'
 export const LEG_FORWARDED_ACTION = 'shipping.warehouseLeg.forwarded'
 export const LEG_LABEL_ACTION = 'shipping.warehouseLeg.label'
+/**
+ * owr-s2-2 P10 (prototype files.js:79-90 flog "File asked" / "File arrived" / "File ask cancelled"): the customer's ask to the factory
+ * for a file (CustomerFileAsk), written on the ask's ORDER record (SalesOrder or PortalOrderRequest) so the ONE log shows it to both
+ * doors: asked (after { askId, what }), answered with a file (after { askId, what, fileId, fileName }), withdrawn (after { askId, what }).
+ */
+export const FILE_ASK_ACTION = 'orders.customerFileAsk.ask'
+export const FILE_ASK_ANSWER_ACTION = 'orders.customerFileAsk.answer'
+export const FILE_ASK_WITHDRAW_ACTION = 'orders.customerFileAsk.withdraw'
 
 /** The words of the log (factory-web lib/change-log: `action.<KEY>` in its catalogue, EN + IT). */
 export const ORDER_LOG_ACTIONS = [
@@ -129,6 +137,10 @@ export const ORDER_LOG_ACTIONS = [
   'LABEL_RECEIVED',
   'SENT_ON',
   'DELIVERED',
+  // owr-s2-2 P10: the customer's ask to the factory for a file — on the customer's ALLOW-list (both doors read it).
+  'FILE_ASKED',
+  'FILE_ARRIVED',
+  'FILE_ASK_CANCELLED',
   // owb-b7 (S2 ask 09:18, S5 ask 09:28; the base's allow-list): OFFICE words only — none of their actions is on the customer's
   // ALLOW-list below (the customer never reads the floor restriction, who answered a notice, a download, who was given the order,
   // a basket's move or a route change).
@@ -175,6 +187,10 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   LABEL_RECEIVED: 'file-text',
   SENT_ON: 'forward',
   DELIVERED: 'check-check',
+  // owr-s2-2 P10: icons the log already draws (factory-web lib/change-log LOG_ICONS): no new icon.
+  FILE_ASKED: 'file-plus',
+  FILE_ARRIVED: 'paperclip',
+  FILE_ASK_CANCELLED: 'undo-2',
   RESTRICTION_CHANGED: 'lock',
   NOTICE_ANSWERED: 'hand-coins',
   FILES_DOWNLOADED: 'download',
@@ -224,6 +240,10 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'shipping.recordPod': 'DELIVERED',
   'shipping.carrierPod': 'DELIVERED',
   'shipping.collectionDelivered': 'DELIVERED',
+  // owr-s2-2 P10
+  [FILE_ASK_ACTION]: 'FILE_ASKED',
+  [FILE_ASK_ANSWER_ACTION]: 'FILE_ARRIVED',
+  [FILE_ASK_WITHDRAW_ACTION]: 'FILE_ASK_CANCELLED',
   // ---- owb-b7: office rows only (never CUSTOMER_ALLOWED_ACTIONS) ----
   // S2 owb-of1 (ask 09:18): Restrict on the floor or open it again (before/after floorRestricted); a customer's "I paid" notice
   // answered (after { noticeId, state }); Download all (after { files, leftOut }); the order given to the designer (after { userId, added }).
@@ -293,6 +313,10 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   'shipping.recordPod',
   'shipping.carrierPod',
   'shipping.collectionDelivered',
+  // owr-s2-2 P10: the customer's own asks for a file, the factory's answer with a file shared with it, its withdrawal.
+  FILE_ASK_ACTION,
+  FILE_ASK_ANSWER_ACTION,
+  FILE_ASK_WITHDRAW_ACTION,
 ])
 
 /**

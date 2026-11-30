@@ -439,7 +439,7 @@
     "changed": "Changed at {time} by someone else.",
     "reload": "Read it again",
     "completeSince": "Complete since {date} ({name})",
-    "completeBody": "Every point is reviewed or not applicable. To change it, reopen it from ⋯; a new signed risk assessment reopens it by itself.",
+    "completeBody": "Every point is reviewed or not applicable. To change it, reopen it from More › Reopen…; a new signed risk assessment reopens it by itself.",
     "archivedSince": "Archived on {date}, kept until {until}",
     "archivedReason": "Why: {reason}",
     "archivedBody": "It stays as it was, readable by the people who keep it.",

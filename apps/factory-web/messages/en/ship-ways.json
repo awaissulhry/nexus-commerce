@@ -40,7 +40,6 @@
     "held": {
       "nothing": "Nothing to do here now",
       "busy": "Working on it…",
-      "long": "At most {max} characters",
       "deliveredFirst": "It goes to our warehouse first: Send on to the customer before it can be delivered"
     },
     "arrived": {
@@ -53,9 +52,6 @@
       "act": "Send on",
       "anyway": "Send it anyway",
       "line": "The garments leave {place} for the customer’s address.",
-      "carrier": "Carrier",
-      "tracking": "Tracking number",
-      "optional": "You can leave it empty.",
       "ddt": "A sale transport document (DDT) to the customer’s address travels with it: issue it in Warehouse first, unless this shipment travels without one."
     },
     "readFailed": "The shipment could not be read",
@@ -87,7 +83,22 @@
       "title": "This shipment goes to our warehouse first: {place}",
       "transfer": "Goods to our own warehouse travel as a transfer."
     },
-    "transferWhy": "Goods to our own warehouse travel as a transfer."
+    "transferWhy": "Goods to our own warehouse travel as a transfer.",
+    "done": {
+      "arrived": "It is at the warehouse.",
+      "sendOn": "Sent on to the customer."
+    },
+    "paymentDue": {
+      "title": "A payment that is due is still open",
+      "body": "You can send it on. The history keeps that it left with a payment open."
+    },
+    "refused": {
+      "NO_SALE_DDT": {
+        "title": "No sale DDT yet",
+        "body": "Goods to the customer travel with a sale transport document (DDT). Issue it in Warehouse, then send it on.",
+        "link": "Open its documents in Warehouse"
+      }
+    }
   },
   "warning": {
     "paymentDueAtShip": "A payment due before shipping is still open"

@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { MapPin, Plus, Search, Undo2 } from 'lucide-react'
+import { MapPin, Plus, Search, RotateCcw } from 'lucide-react'
 import { Button, FilterChip, Input, Select } from '@nexus/ui/primitives'
 import { EmptyState } from '@nexus/ui/components'
 import {
@@ -288,7 +288,7 @@ const IdentityCell = memo(function IdentityCell(params: Params) {
         <CustomerPicture customer={customer} px={30} />
       </Link>
       {ctx.mayManage ? (
-        <BookInput value={customer.name} label={t('field.name')} strong cellKey={`${customer.id}|name`} onCommit={(typed) => ctx.onSet(customer, 'name', typed)} />
+        <BookInput value={customer.name} label={t('field.name')} strong maxLength={120} cellKey={`${customer.id}|name`} onCommit={(typed) => ctx.onSet(customer, 'name', typed)} />
       ) : (
         <span className="fw-bk-name">{customer.name}</span>
       )}
@@ -303,7 +303,7 @@ const IdentityCell = memo(function IdentityCell(params: Params) {
         {ctx.archive ? (
           ctx.mayManage ? (
             <Button size="sm" onClick={() => ctx.onBack(customer)}>
-              <Undo2 size={14} aria-hidden />
+              <RotateCcw size={14} aria-hidden />
               {t('grid.bringBack')}
             </Button>
           ) : null
@@ -332,6 +332,7 @@ const TypedCell = memo(function TypedCell(params: Params & { cell: 'contact' | '
       value={value}
       label={label}
       cellKey={`${customer.id}|${params.cell}`}
+      maxLength={params.cell === 'email' ? 254 : params.cell === 'phone' ? 40 : 120}
       inputMode={params.cell === 'phone' ? 'tel' : params.cell === 'email' ? 'email' : undefined}
       onCommit={(typed) => ctx.onSet(customer, params.cell, typed)}
     />

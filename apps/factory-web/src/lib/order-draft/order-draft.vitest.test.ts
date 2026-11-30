@@ -18,7 +18,7 @@ import { lineRowsOfDraft } from '../order-lines/model'
 import { DraftWindowBody, drawnWindowModel, type DraftWindowModel } from './view/DraftWindow'
 import { heldHold, heldModel, heldRelease, heldStart } from '../order-lines/redraw'
 import { ReviewSendBody, type ReviewSendModel } from './view/ReviewSendWindow'
-import { reviewDraftOf, reviewPointsOf, sendResultsOf } from './review-send'
+import { joinedNoteOf, reviewDraftOf, reviewPointsOf, sendResultsOf } from './review-send'
 
 /**
  * THE SIMPLE ORDER START (od-tw t.2) — the ONE draft order's pins, for both doors:
@@ -118,8 +118,8 @@ describe('Send is never held by a missing cell', () => {
     const missing = PROBLEM_CODES.filter((code) => !holdsSend(code))
     expect(missing).toEqual(expect.arrayContaining(['NO_LINES', 'NO_SIZES', 'NO_TOTAL', 'NO_PEOPLE']))
     const nothing = draftRecord({ lines: [], request: { problems: missing.map((code) => ({ code, lineId: null, size: null })) } })
-    expect(draftSendHeld(nothing.request, facts, [])).toBeNull()
-    expect(draftSendHeld(draftRecord({ request: { problems: [{ code: 'DATE_PAST', lineId: null, size: null }] } }).request, facts, [])).toEqual({ key: 'held.problems', count: 1 })
+    expect(draftSendHeld(nothing.request, facts)).toBeNull()
+    expect(draftSendHeld(draftRecord({ request: { problems: [{ code: 'DATE_PAST', lineId: null, size: null }] } }).request, facts)).toEqual({ key: 'held.problems', count: 1 })
   })
 })
 
@@ -145,8 +145,12 @@ describe('od-fx8 — the walk of the shared part (W-01, W-09, W-10, W-15, W-21, 
     expect(savedByWords({ ...at, lastEditedBy: null }, td('en'), { time, day, today: '2026-11-12' })).toBe('Draft saved 10:40')
   })
 
-  it('W-01: "Add from" says its three ways in words (it, en)', () => {
-    for (const locale of ['it', 'en'] as const) for (const key of ['add.from', 'add.catalogue', 'add.pastOrder', 'add.sheet']) expect(td(locale)(key), `${key} ${locale}`).not.toBe(key)
+  // owr-s2-12 P4 (moved on purpose — was W-01 "Add from says its three ways"): the row went; "Remake of order N" says what it did.
+  it('P4: the remake says what it did, in words (it, en); the "Add from" words are gone', () => {
+    for (const locale of ['it', 'en'] as const) {
+      for (const key of ['remake.card', 'remake.linked', 'remake.from', 'remake.done', 'remake.none', 'remake.failed']) expect(td(locale)(key), `${key} ${locale}`).not.toBe(key)
+      for (const key of ['add.from', 'add.catalogue', 'add.pastOrder', 'add.sheet']) expect(td(locale)(key), `${key} ${locale}`).toBe(key)
+    }
   })
 
   it('W-25: ONE name for a product — the customer’s words, else the style’s name (its code beside it in the table)', () => {
@@ -280,6 +284,8 @@ describe('owb-po3: the New order window', () => {
     ...over,
   })
   const body = (over: Partial<DraftWindowModel> = {}, locale: 'it' | 'en' = 'en') => textOf(render(createElement(DraftWindowBody, { model: windowModel(over), actions: { onClose: () => undefined } }), locale))
+  // owr-s2-12: the body's markup (the tests that read a class or a bold word).
+  const markup = (over: Partial<DraftWindowModel> = {}, locale: 'it' | 'en' = 'en') => render(createElement(DraftWindowBody, { model: windowModel(over), actions: { onClose: () => undefined } }), locale)
 
   // ---- owb-po-f4b (S1's golden stop cp-portal-draft: the Subject typed at speed landed as "aeu:18ihlowpiigtear") ----------------------
   const TYPED = 'Made-up: team jackets with the yellow piping on the collar'
@@ -344,21 +350,56 @@ describe('owb-po3: the New order window', () => {
     expect(windowKeyOf({ key: 'Enter', metaKey: false, ctrlKey: true, altKey: false }, { acts: true, held: 'Ask Bianca Brand' })).toBeNull()
     const win = source('./view/DraftWindow.tsx')
     // owb-po-lm2d: made small, the shell closes and the bar stands for it (moved on purpose: the prototype's minimise).
-    expect(win).toMatch(/<WindowShell open=\{model\.open && !small\} onClose=\{actions\.onClose\}/)
+    expect(win).toContain('open={model.open && !small}')
+    // owr-s2-12 (walk 35): while the bin asks, Esc / the X / Cancel take the question back.
+    expect(win).toContain('onClose={asking ? () => actions.onAskCancel?.() : actions.onClose}')
     // owb-po-lm2 (S2's props #2132): near the whole screen, the mail tile, the way out "Save and close", the send icon on the act.
-    expect(win).toContain('icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t(\'window.saveClose\'), onMinimise: () => setSmall(true) } : {})}')
-    expect(win).toContain('size="full"')
+    // owr-s2-12 (walks 35 + 105; moved on purpose): the question's Cancel, "Save and close" while written, Close once sent; the Sent window lg (620 px).
+    expect(win).toContain("{...(asking ? { leave: t('dialog.cancel') } : editing ? { leave: t('window.saveClose'), onMinimise: () => setSmall(true) } : sent ? { leave: t('window.close') } : {})}")
+    expect(win).toContain("size={sent ? 'lg' : 'full'}")
+    expect(win).toContain('icon={sent ? Check : Mail}')
     expect(win).toContain("icon: <Send size={14} aria-hidden />")
     expect(win).toMatch(/words: t\('window\.send'\), icon: <Send size=\{14\} aria-hidden \/>, onAct: leaveFieldThen\(\(\) => actions\.onSend\?\.\(\)\)/)
     // the portal host: closing = everything typed goes to the server, then the orders page
     expect(readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).toMatch(/void flush\(\)\.finally\(\(\) => router\.push\(`\$\{frame\.prefix\}\/orders`\)\)/)
   })
 
-  it('after Send the window stays: "Your order · <subject> is with the factory", what happens next, Open the order — never a number', () => {
-    const html = body({ phase: 'sent', sent: { subject: 'Race team kit for 2027', lines: 3, pieces: '42', wanted: '12/12/2026', openHref: '/p/BRAND-ALPHA/orders/requests/r-1' } })
-    expect(html).toContain('Your order · Race team kit for 2027 is with the factory.')
-    expect(html).toContain('Until then you can change everything')
+  // owr-s2-12 (walk 105; prototype composeSent — moved on purpose: "Your order · <subject> is with the factory" over "3 lines · 42 pieces").
+  it('after Send: "Your order is with the factory.", the order card (subject + its facts, or "Sent as a message"), bold Now / Next / Until then — never a number', () => {
+    const html = markup({ phase: 'sent', sent: { subject: 'Race team kit for 2027', lines: 3, pieces: '42', pieceCount: 42, files: 2, wanted: '12/12/2026', openHref: '/p/BRAND-ALPHA/orders/requests/r-1' } })
+    const text = textOf(html)
+    expect(text).toContain('Your order is with the factory.')
+    expect(html).toContain('class="fw-odw-sentcard"')
+    expect(text).toContain('Race team kit for 2027')
+    expect(text).toContain('3 lines · 42 pieces · 2 files · wanted for 12/12/2026')
+    expect(html).toContain('<b>Now:</b> the factory reads your order.')
+    expect(html).toContain('<b>Until then</b> you can change everything: the lines, the files, the picture. After that a change is an ask.')
+    expect(text).not.toContain('take it back')
     expect(html).not.toMatch(/RQ-|SO-|order \d/)
+    const message = textOf(body({ phase: 'sent', sent: { subject: 'Team jackets', lines: 0, pieces: '0', pieceCount: 0, wanted: null, openHref: null } }))
+    expect(message).toContain('Sent as a message')
+    expect(message).not.toContain('0 lines')
+    const one = textOf(body({ phase: 'sent', sent: { subject: 'One suit', lines: 1, pieces: '1', pieceCount: 1, wanted: null, openHref: null } }))
+    expect(one).toContain('1 line · 1 piece')
+  })
+
+  it('the Sent window: 620 px, its foot Close · + Write another order · › Open the order at the right (walk 105)', () => {
+    const win = source('./view/DraftWindow.tsx')
+    expect(win).toContain("<Plus size={14} aria-hidden /> {t('window.another')}")
+    expect(win).toContain("words: t('window.openOrder'), icon: <ChevronRight size={14} aria-hidden />")
+    expect(win).toContain("subtitle={editing ? headLine : sent ? t('window.yourOrder') : undefined}")
+    const css = source('./order-draft.css')
+    expect(css).toContain('.nds-modal.lg.fw-wsh:has(.fw-odw-sent) { width: min(620px, calc(100vw - 2 * var(--nds-space-24))); }')
+    expect(css).toContain('.nds-modal.fw-wsh:has(.fw-odw-sent) > .nds-modal-f > .grow { order: -1; }')
+  })
+
+  it('the bin\'s question REPLACES the foot: bold words, Cancel, the red Delete — never a banner at the top (walk 35)', () => {
+    expect(body({ deleteAsk: true })).not.toContain('Delete this draft? It was not sent.')
+    const win = source('./view/DraftWindow.tsx')
+    expect(win).toContain("? { words: t('window.deleteGo'), icon: <Trash2 size={14} aria-hidden />, danger: true, onAct: () => actions.onDelete?.(), held: model.deleteHeld }")
+    expect(win).toContain('<span className="fw-odw-askfoot" role="alert">')
+    expect(win).not.toContain('title={t(\'window.deleteAsk\')}')
+    expect(source('./order-draft.css')).toContain('.nds-modal.fw-wsh:has(.fw-odw-askfoot) > .nds-modal-f { background: var(--nds-warning-soft); }')
   })
 
   it('the office host still draws its draft PAGE, now on the ONE lines table (Model · Material · Sizes · Pieces), never a price', () => {
@@ -527,5 +568,17 @@ describe('owb-po3.4: Review and send', () => {
   it('a colleague who may not order reads why (the button waits); still open never blocks one who may', () => {
     expect(review({ held: 'Ask Bianca Brand: she may order.' })).toContain('Ask Bianca Brand: she may order.')
     expect(review()).not.toContain('Ask Bianca Brand')
+  })
+
+  // owr-s2-3 (walk 33; prototype sheet.js sendModal): the note to the factory joins the draft's own note; each card shows its picture.
+  it('owr-s2-3: the note to the factory joins the draft\u2019s note after a blank line (nothing typed: nothing saved); each card its picture', () => {
+    expect(joinedNoteOf(null, '  Please start with rider 44.  ')).toBe('Please start with rider 44.')
+    expect(joinedNoteOf('Sizes come on Monday.', 'Please start with rider 44.')).toBe('Sizes come on Monday.\n\nPlease start with rider 44.')
+    expect(joinedNoteOf('Kept', '   ')).toBeNull()
+    expect(joinedNoteOf('a', 'b'.repeat(2000))!.length).toBe(1000)
+    expect(one.note).toBe(record.request.note)
+    const html = render(createElement(ReviewSendBody, { model: { open: true, drafts: [one], currency: 'EUR', note: '', noteDoor: true, held: null, busy: false, results: null, pictures: { read: null, source: 'customerRequest' } }, actions: { onClose: () => undefined } }))
+    expect(html).toContain('fw-rpic fw-rpic-phone')
+    expect(render(createElement(ReviewSendBody, { model: { open: true, drafts: [one], currency: 'EUR', note: '', noteDoor: true, held: null, busy: false, results: null }, actions: { onClose: () => undefined } }))).not.toContain('fw-rpic')
   })
 })

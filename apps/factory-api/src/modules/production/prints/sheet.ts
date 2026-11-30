@@ -3,7 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
-import { cardPrintNo, cardShipped, pagePrintNo } from '@nexus/factory-domain/production/print-start/prints'
+import { cardPrintNo, cardShipped, pageKindOf, pagePrintNo } from '@nexus/factory-domain/production/print-start/prints'
 import { routeOfLine } from '@nexus/factory-domain/product/routing/route-of-line'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -11,7 +11,7 @@ import { actorOf } from '../../../core/context'
 import { floorOrderPicture } from '../../sales/orders/floor-picture'
 import { designFilesOf, goodsLinesOf, measurementFilesOf, printOrder, printsOf, workOrdersOf } from '../print-start/store'
 import { printBasketsOf } from './again'
-import { placeKey, placementsOf } from './placements' // owb-ss2b
+import { measurementPlacementsOf, placeKey, placementsOf } from './placements' // owb-ss2b; owr-s3-6: a measurement page's place
 
 /**
  * GET /production/orders/:orderId/print-sheet?printId= (production.print.start; owb- order workflow, S3 ss2 step 2.3; settles L7,
@@ -25,7 +25,8 @@ import { placeKey, placementsOf } from './placements' // owb-ss2b
  *                     (owb-ss2b; null: the usual place, top right, 20 mm), the print number ("Print N · date" from 2) — and
  *                     (owb-ss-f1d, fix list 1) right after it the line's MEASUREMENT page (`kind` MEASUREMENTS: its newest measurement
  *                     sheet, page 1, the same QR) on a FIRST print and the current sheet, only for a reader of measurements over the
- *                     order (body data); "Print again" names design pages only
+ *                     order (body data); owr-s3-6: "Print again" may name it too (its kind kept), and its code sits where Place the
+ *                     scan code put it (MeasurementPagePlacement), else at the usual place
  *   cards             a basket: its BN code, its number for the eye, its pieces, the picture (the order's, as the floor of its site
  *                     sees it, else the line's design) with its content type (owb-ss-f1d, fix list 2: a PDF picture is drawn from
  *                     its first page), the customer's CODE (never the name, never a price), the due date, the
@@ -64,10 +65,13 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     // Pages: FIRST / the current sheet — every design page (page 1 of each line with a design file), each followed by the line's
     // measurement page when there is one (owb-ss-f1d); AGAIN — its own (design pages).
     const places = await placementsOf(db, order.id) // owb-ss2b
+    // owr-s3-6 (COVERAGE O2): a measurement page's place, saved by Place the scan code's Measurement-page switch (its own table: the
+    // design pages' table keeps a scan code off body data). Read only for a reader of measurements.
+    const measurePlaces = seesSheets ? await measurementPlacementsOf(db, order.id) : new Map<string, { xMm: number; yMm: number; sizeMm: number }>()
     type PageAsk = { readonly salesOrderLineId: string; readonly page: number; readonly kind: 'DESIGN' | 'MEASUREMENTS' }
     const pageAsks: PageAsk[] =
       shown.kind === 'AGAIN'
-        ? shown.pages.map((page) => ({ ...page, kind: 'DESIGN' as const }))
+        ? shown.pages.map((page) => ({ salesOrderLineId: page.salesOrderLineId, page: page.page, kind: pageKindOf(page) })) // owr-s3-6: its kind kept
         : lines.flatMap((line) => [
             ...(files.has(line.id) ? [{ salesOrderLineId: line.id, page: 1, kind: 'DESIGN' as const }] : []),
             ...(measures.has(line.id) ? [{ salesOrderLineId: line.id, page: 1, kind: 'MEASUREMENTS' as const }] : []),
@@ -88,10 +92,11 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
           contentType: file.contentType,
           qr: workOrder.number,
           workOrderNumber: workOrder.number,
-          // owb-ss2b: the place saved for this line, file and page (ScanCodePlacement); none: the usual place, top right, 20 mm.
-          placement: places.get(placeKey(line.id, file.fileId, page.page)) ?? null,
-          // Print again names design pages only: a measurement page prints with the first print.
-          printNo: page.kind === 'MEASUREMENTS' ? 1 : pagePrintNo(upTo, page),
+          // owb-ss2b: the place saved for this line, file and page (ScanCodePlacement; owr-s3-6: a measurement page's own table); none:
+          // the usual place, top right, 20 mm.
+          placement: (page.kind === 'MEASUREMENTS' ? measurePlaces : places).get(placeKey(line.id, file.fileId, page.page)) ?? null,
+          // owr-s3-6: Print again prints a measurement page too; each kind counts its own prints.
+          printNo: pagePrintNo(upTo, page),
         },
       ]
     })

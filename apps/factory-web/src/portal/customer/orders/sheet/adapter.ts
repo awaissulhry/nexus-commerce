@@ -2,7 +2,7 @@ import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { OrderRow, OrdersRead, PortalCell, SheetLine, SheetWaitKind } from '../api'
 import { lifeOf, pageOf, rowTitleOf, waitChipsOf, type RowPage, type WaitChip } from './model'
 // owb-po7b: S2's ONE sheet part's fixed types (no index.ts: imported from its files), the base's status → life map, the own columns.
-import type { OrdersSheetOrder, SheetChip, SheetColumnId, SheetDepartmentStep } from '../../../../lib/orders-sheet/model'
+import type { OrdersSheetOrder, SheetAsk, SheetChip, SheetColumnId, SheetDepartmentStep } from '../../../../lib/orders-sheet/model'
 import { lifeOfStatus, type OrderStatusCode } from '../../../../lib/order-cells/model'
 import type { OwnColumn } from '../../../../lib/order-lines/schema'
 import type { RequestRow, RequestStateCode } from '../../requests/api' // owb-po-f4b: a request written like an e-mail, a row of the Sheet
@@ -106,6 +106,8 @@ export const sheetRowsOf = (read: Pick<OrdersRead, 'items'>, locale: 'it' | 'en'
 
 /** The portal sheet's columns, in the design's order (§ 5b): no Customer, no price column for anybody. */
 export const PORTAL_SHEET_COLUMNS: readonly SheetColumnId[] = Object.freeze(['what', 'wanted', 'promised', 'where', 'news', 'material', 'sizes', 'pieces', 'details', 'act'])
+/** owr-s2-3 (P12): where Customise keeps the columns a person picked (this browser only). */
+export const PORTAL_COLUMNS_KEY = 'fw.portal-sheet.columns'
 
 /** The filter tabs and the server's chip each one reads (today's chips): All · In work · Shipped · Delivered. */
 export const PORTAL_SHEET_FILTERS = ['ALL', 'OPEN', 'SHIPPED', 'DELIVERED'] as const
@@ -128,7 +130,38 @@ export interface SheetOrdersContext {
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string
   /** The own columns the page's rows use (the read's `ownColumns`). */
   readonly ownColumns: readonly OwnColumn[]
+  /** owr-s2-3 (P14): the person may ask a change after Confirm (portal.salesOrders.ask, not an office preview). Absent: no. */
+  readonly mayAsk?: boolean
+  /** owr-s2-3 (P5): the person may order (portal.orderRequests.manage, not a preview): a sent order's "x" withdraws it. Absent: no. */
+  readonly mayOrder?: boolean
 }
+
+/** owr-s2-3 (P14): the lives an order is asked a change in (after Confirm, before it leaves): the ask cells and "Ask the factory to cancel". */
+export const ASKABLE_LIVES: readonly OrderLife[] = Object.freeze(['CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP'])
+
+/**
+ * owr-s2-3 (P15; prototype sheet.js newsChips): the row's "Waits · news" chips in the design's order — the new messages, "Remake of
+ * order 13" (violet, a door to that order), "Designer helps" (pink, a door to the chat), then what waits (the design's yes, the label,
+ * the asks, the open details, late).
+ */
+export function sheetChipsOf(order: Pick<OrderRow, 'waits' | 'remakeOf' | 'designerHelps'>, key: string, open: boolean, ctx: Pick<SheetOrdersContext, 'locale' | 't'>): SheetChip[] {
+  const chipOf = (chip: WaitChip): SheetChip => ({
+    tone: chip.tone,
+    icon: WAIT_ICON[chip.kind],
+    words: ctx.t(`ordersSheet.${chip.key}`, { count: chip.count ?? 1 }),
+    door: open ? { kind: chip.door === 'design' ? 'window' : 'page', target: waitTargetOf(chip.door, key) } : null,
+  })
+  const waits = waitChipsOf(order.waits)
+  const messages = waits.filter((chip) => chip.kind === 'NEW_MESSAGES').map(chipOf)
+  const own: SheetChip[] = [
+    ...(order.remakeOf ? [{ tone: 'neutral' as const, hue: 'violet' as const, icon: 'undo-2', words: ctx.t('ordersSheet.remakeOf', { number: order.remakeOf.yourNumber.words[ctx.locale] }), hint: ctx.t('ordersSheet.remakeOfTip'), door: { kind: 'page' as const, target: `remake:${key}` } }] : []),
+    ...(order.designerHelps ? [{ tone: 'neutral' as const, hue: 'pink' as const, icon: 'image', words: ctx.t('ordersSheet.designerHelps'), hint: ctx.t('ordersSheet.designerHelpsTip'), door: open ? { kind: 'page' as const, target: `chat:${key}` } : null }] : []),
+  ]
+  return [...messages, ...own, ...waits.filter((chip) => chip.kind !== 'NEW_MESSAGES').map(chipOf)]
+}
+
+/** owr-s2-3 (P14): a line's open asks as the part draws them ("⌛ to" beside the value now). */
+export const sheetAsksOf = (line: Pick<SheetLine, 'asks'>): SheetAsk[] => (line.asks ?? []).map((ask) => ({ requestId: ask.askId, column: ask.column, from: ask.from, to: ask.to }))
 
 /** One row of the read as the part's order (an older answer without a life word: from its customer status). */
 export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSheetOrder {
@@ -136,12 +169,10 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
   const key = order.id
   const draft = order.kind === 'DRAFT'
   const columns = new Map(ctx.ownColumns.map((column) => [column.id, column]))
-  const chips: SheetChip[] = waitChipsOf(order.waits).map((chip) => ({
-    tone: chip.tone,
-    icon: WAIT_ICON[chip.kind],
-    words: ctx.t(`ordersSheet.${chip.key}`, { count: chip.count ?? 1 }),
-    door: page ? { kind: chip.door === 'design' ? 'window' : 'page', target: waitTargetOf(chip.door, key) } : null,
-  }))
+  const chips = sheetChipsOf(order, key, page !== null, ctx)
+  const life = lifeOf(order) ?? lifeOfStatus(order.status as OrderStatusCode).life
+  // owr-s2-3 (P14): after Confirm and before it leaves, a person who may ask types an ask in a cell and asks to cancel from the "x".
+  const askable = order.kind === 'ORDER' && ASKABLE_LIVES.includes(life) && (ctx.mayAsk ?? false)
   return {
     key,
     record: { kind: order.kind === 'ORDER' ? 'ORDER' : 'REQUEST', id: page?.id ?? order.id, version: order.version ?? 0 },
@@ -149,23 +180,26 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
     number: order.yourNumber ? order.yourNumber.words[ctx.locale] : order.kind === 'REQUEST' ? ctx.t('ordersSheet.yourOrder') : null,
     subject: rowTitleOf(order),
     customer: null,
-    life: lifeOf(order) ?? lifeOfStatus(order.status as OrderStatusCode).life,
+    life,
     wantedFor: order.requestedDate,
     promised: order.promiseDate,
     daysLate: null,
     where: null,
     picture: null,
-    // owb-po-lm7 (S2's dot strip, #2229): an order's departments (a draft or a sent order has none yet).
-    departments: order.kind === 'ORDER' ? (order.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })) : [],
+    // owb-po-lm7 (S2's dot strip, #2229): an order's departments; owr-s2-3 (P8, owr-s2-1): a draft's and a sent order's too (every
+    // department still to come: the route of its lines' products).
+    departments: (order.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })),
     chips,
     pieces: order.pieces.ordered,
     may: {
       open: page !== null,
       send: draft && (order.may?.send ?? false),
       deleteDraft: draft && (order.may?.delete ?? false),
-      withdraw: false,
-      askCancel: false,
-      editLines: draft && (order.may?.edit ?? false) ? 'DRAFT' : null,
+      // owr-s2-3 (P5): a sent order the factory has not decided is withdrawn from its "x" (POST …/withdraw: kept under "Withdrawn"); a
+      // draft has no Withdraw on the server — its bin deletes it.
+      withdraw: order.kind === 'REQUEST' && (ctx.mayOrder ?? false),
+      askCancel: askable,
+      editLines: draft && (order.may?.edit ?? false) ? 'DRAFT' : askable ? 'ASK' : null,
     },
     lines: (order.lines ?? []).map((line) => ({
       key: sheetLineKeyOf(order.id, line.id),
@@ -182,7 +216,7 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
         const column = columns.get(value.columnId)
         return column ? [{ columnId: column.id, name: column.name, kind: column.kind, value: value.value }] : []
       }),
-      asks: [],
+      asks: sheetAsksOf(line),
       picture: line.picture?.small ? { url: line.picture.small.url } : null, // owb-po-lm7: the C row's picture (null: the kind mark)
     })),
   }

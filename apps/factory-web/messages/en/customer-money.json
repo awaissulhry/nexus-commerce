@@ -246,7 +246,7 @@
       "part": "the documents",
       "more": "More for Invoices & credit notes",
       "reading": "Reading the documents…",
-      "info": "Invoices & credit notes: every document of this customer, where it stands and what is still to pay. Each ⋯ opens Finance’s own window. An issued invoice never changes: a credit note corrects it.",
+      "info": "Invoices & credit notes: every document of this customer, where it stands and what is still to pay. The More menu on each row opens Finance’s own window. An issued invoice never changes: a credit note corrects it.",
       "count_one": "{count} document",
       "count_other": "{count} documents",
       "countMore_one": "{count}+ documents",

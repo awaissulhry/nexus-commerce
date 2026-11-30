@@ -4,7 +4,7 @@ import type { ApiClient } from '../../../lib/api/client'
 import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { NS } from '../../../lib/agreed-grid/model'
 import { EMPTY_SHEET, OFFICE_READ, SEED_SHEET } from '../../../lib/agreed-grid/fixtures'
-import { ALSO_NEEDS, DECLARED_PAGES } from '../../../shell/nav/office-nav'
+import { ALSO_NEEDS, DECLARED_PAGES, OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { runOfficeAct, type OfficeAgreedRead } from './api'
 import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, chosenIn, officeDoorOf, shownSheets, withSheet } from './model'
 
@@ -59,9 +59,11 @@ describe('owr-s4-3 3.2 — who opens Finance › Agreed prices', () => {
     expect(source.slice(source.indexOf('function Open('))).toContain('readAgreed(api')
   })
 
-  it('the nav row’s money gate (BASE owr-b-2): pricelists.view AND the price grain; the address is declared until this PR lands', () => {
+  it('the nav row’s money gate (BASE owr-b-2): pricelists.view AND the price grain; the address is built (flipped at owr-s4-2’s land)', () => {
     expect(ALSO_NEEDS['finance-agreed-prices']).toContain('money.price')
-    expect(DECLARED_PAGES.has('/finance/agreed-prices')).toBe(true)
+    // owr-s4-2's land flipped it (moved pin: it was declared until then).
+    expect(OFFICE_PAGES.has('/finance/agreed-prices')).toBe(true)
+    expect(DECLARED_PAGES.has('/finance/agreed-prices')).toBe(false)
   })
 })
 

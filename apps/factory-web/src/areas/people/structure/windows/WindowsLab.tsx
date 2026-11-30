@@ -69,6 +69,6 @@ function Lab({ model }: { model: WindowsLabModel }): ReactElement | null {
     case 'add':
       return <AddPersonWindow model={model.model} actions={{ onClose: none, onFirst: none, onLast: none, onRole: none, onUnit: none, onStart: none, onAdd: none }} />
     case 'takeOut':
-      return <TakeOutWindow model={model.model} actions={{ onClose: none, onReason: none, onTakeOut: none }} />
+      return <TakeOutWindow model={model.model} actions={{ onClose: none, onLastDay: none, onTakeOut: none }} />
   }
 }

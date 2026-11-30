@@ -24,7 +24,8 @@
       "kind": {
         "vector": "vettoriale",
         "picture": "foto",
-        "document": "documento"
+        "document": "documento",
+        "mockup": "mockup"
       }
     },
     "line": {
@@ -192,13 +193,6 @@
     "DECIDED": "Deciso",
     "MISSING": "Manca"
   },
-  "add": {
-    "from": "Aggiungi da:",
-    "product": "Aggiungi un prodotto",
-    "catalogue": "catalogo",
-    "pastOrder": "un ordine passato",
-    "sheet": "un foglio"
-  },
   "cell": {
     "catalogue": "Catalogo",
     "files_other": "{count} file",
@@ -284,7 +278,10 @@
     "message": "Messaggio",
     "messageHint": "Il cliente lo legge. Le note d’ufficio vanno nella conversazione.",
     "nothing": "Niente è obbligatorio. Scrivete quello che sapete: la bozza si salva mentre scrivete.",
-    "subject": "Oggetto"
+    "subject": "Oggetto",
+    "isPicture": "l'immagine dell'ordine",
+    "usePicture": "Usate {name} come immagine dell'ordine",
+    "pictureNow": "Ora questa è l'immagine dell'ordine. La vedono tutti."
   },
   "opt": {
     "add": "Aggiungi un’opzione",
@@ -369,7 +366,16 @@
     "subject": "Un oggetto — basta una parola",
     "date": "La data in cui lo volete",
     "intro": "Niente qui vi blocca. Potete inviare ora e completare il resto più tardi.",
-    "introSubject": "Niente qui vi blocca, tranne l’oggetto. Potete inviare ora e completare il resto più tardi."
+    "introSubject": "Niente qui vi blocca, tranne l’oggetto. Potete inviare ora e completare il resto più tardi.",
+    "field": {
+      "model": "Il modello della riga {seq}",
+      "material": "Il materiale della riga {seq}",
+      "sizes": "Le taglie della riga {seq}",
+      "pieces": "I pezzi della riga {seq}",
+      "choice": "{topic} della riga {seq}",
+      "mockup": "Un mockup per il nuovo design"
+    },
+    "more": "e altri {n}"
   },
   "tbl": {
     "count_other": "{n} prodotti",
@@ -484,11 +490,11 @@
     "next2": "Conferma l’ordine e la data.",
     "next3": "Fino ad allora potete cambiare tutto.",
     "sentTitle": "Inviato",
-    "sentLine": "Il vostro ordine · {subject} è alla fabbrica.",
+    "sentLine": "Il vostro ordine è dalla fabbrica.",
     "sentWanted": "vi serve per {day}",
-    "sent1": "Ora: la fabbrica legge il vostro ordine.",
-    "sent2": "Poi: conferma l’ordine e la data. Lo vedete in Ordini e nella chat.",
-    "sent3": "Fino ad allora potete cambiare tutto: le righe, i file, l’immagine — oppure ritirarlo. Dopo, una modifica è una richiesta.",
+    "sent1": "la fabbrica legge il vostro ordine.",
+    "sent2": "conferma l'ordine e la data. Lo vedete in Ordini e nella chat.",
+    "sent3": "potete cambiare tutto: le righe, i file, l'immagine. Dopo, una modifica è una richiesta.",
     "only": "Serve solo un oggetto.",
     "to": "A: {company} · Vendite",
     "filesHint": "Trascinate un file su questa finestra, oppure allegatelo.",
@@ -496,7 +502,18 @@
     "smallLabel": "Nuovo ordine (ridotto)",
     "openSmall": "Aprite il nuovo ordine",
     "closeSmall": "Chiudete. Resta tra le vostre bozze.",
-    "draftsTip": "Le vostre altre bozze"
+    "draftsTip": "Le vostre altre bozze",
+    "sentText": "Inviato come messaggio",
+    "sent1Lead": "Ora:",
+    "sent2Lead": "Poi:",
+    "sent3Lead": "Fino ad allora",
+    "close": "Chiudi",
+    "lineCount_one": "{count} riga",
+    "lineCount_other": "{count} righe",
+    "pieceCount_one": "{n} pezzo",
+    "pieceCount_other": "{n} pezzi",
+    "fileCount_one": "{count} file",
+    "fileCount_other": "{count} file"
   },
   "review": {
     "title": "Controllate e inviate alla fabbrica",
@@ -520,5 +537,13 @@
     "sentMany_other": "{count} ordini sono alla fabbrica.",
     "refusedMany_one": "{count} ordine non è stato inviato:",
     "refusedMany_other": "{count} ordini non sono stati inviati:"
+  },
+  "remake": {
+    "card": "Rifacimento di {order}",
+    "linked": "È collegato. Si usano le vostre righe qui sotto.",
+    "from": "I prodotti, le taglie e il mockup vengono da quell'ordine.",
+    "done": "Rifacimento del vostro ordine {n}: ora le sue righe sono su questo ordine.",
+    "none": "Non troviamo un vostro ordine {n}. Controllate il numero nell'oggetto.",
+    "failed": "Ora non si è potuto copiare l'ordine {n}. Riprovate tra poco."
   }
 }

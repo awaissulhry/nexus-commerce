@@ -173,6 +173,12 @@ export const unitHistoryContract = defineContract({
   response: { 200: historyOut },
 })
 
+// owr-s3-4 step 3 (R6 B8): a person's own facts (the profile's Facts rows; never a figure about the person's work).
+export const personFactsContract = defineContract({
+  params: input({ employeeId: id() }),
+  response: { 200: output({ facts: z.array(output({ label: z.string(), value: z.string() })), mayEdit: z.boolean() }) },
+})
+
 export const employeeHistoryContract = defineContract({
   params: input({ employeeId: id() }),
   response: { 200: historyOut },

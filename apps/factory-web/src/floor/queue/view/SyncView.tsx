@@ -5,10 +5,11 @@ import { FloorActionBar, FloorButton, FloorList, FloorListRow, type FloorAction,
 import { Modal } from '../../../lib/i18n/ds-parts'
 import type { EventSummary } from '@nexus/factory-domain/floor-sync/rules'
 import type { ScanIdKind } from '@nexus/factory-domain/numbering/kinds'
-import { formatTime } from '../../../lib/i18n/format'
-import { useLocale, useT } from '../../../lib/i18n/provider'
+import { useT } from '../../../lib/i18n/provider'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
+import { floorTime } from '../../format'
+import { useFloorFormatLocale } from '../../use-floor-locale'
 import { whatKeyOf } from '../actions'
 import './sync.css'
 
@@ -124,10 +125,11 @@ export function useWhat(): (row: Pick<SyncRow, 'kind' | 'summary'>) => string {
 
 export function SyncView({ model, onAction, onFrame }: SyncViewProps) {
   const t = useT('floor')
-  const locale = useLocale()
   const what = useWhat()
   const send = (action: SyncAction) => onAction?.(action)
-  const time = (value: string) => formatTime(value, { locale })
+  // owr-s5-4 step 1: in the floor's language (Urdu: ur-PK, Latin digits).
+  const formatLocale = useFloorFormatLocale()
+  const time = (value: string) => floorTime(value, { locale: formatLocale })
   const refusalWords = (row: RefusedRowModel) =>
     KNOWN_REFUSALS.has(row.code) ? { message: t(`sync.refusal.${row.code}.message`), fix: t(`sync.refusal.${row.code}.fix`) } : { message: row.message, fix: row.fix }
   const opened = model.open ? model.refused.find((row) => row.key === model.open) : undefined

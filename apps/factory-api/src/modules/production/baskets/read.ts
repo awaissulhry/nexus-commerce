@@ -32,6 +32,9 @@ import { readMembers, readOperationRows } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
 import type { BasketView, HISTORY_KINDS } from './contract'
 import { lineOwnFactsOf } from './own-facts'
+// owr-s5-6 (F2, F4): the help-take's history line; the basket's floor photos.
+import { HELP_TAKE_NOTE } from './help-take-contract'
+import { basketPhotoCount } from './photo-count'
 import { asUnknownBasket, basketWordsFor, departmentLooks, hereOfDevice, NOT_A_BASKET_WORDS, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker, type CallRow, type EditRow, type MoveRow, type OrderFacts } from './store'
 
 /**
@@ -107,7 +110,7 @@ function callOf(calls: readonly CallRow[], group: 'PROBLEM' | 'ASK', now: Date) 
 }
 
 /** The basket's history (reports that stand, moves, route edits), oldest first, in the floor's words. */
-function historyOf(input: { readonly reports: readonly { readonly serverTime: Date; readonly workOrderOperationId: string; readonly workerId: string | null; readonly deviceId: string | null }[]; readonly moves: readonly MoveRow[]; readonly edits: readonly EditRow[]; readonly departmentNo: (operationId: string | null) => number | null; readonly viewerWorkerId: string | null }): History[] {
+function historyOf(input: { readonly reports: readonly { readonly serverTime: Date; readonly workOrderOperationId: string; readonly workerId: string | null; readonly deviceId: string | null }[]; readonly moves: readonly MoveRow[]; readonly edits: readonly EditRow[]; readonly helps?: readonly { readonly createdAt: Date; readonly workerId: string | null; readonly workOrderOperationId: string | null }[]; readonly departmentNo: (operationId: string | null) => number | null; readonly viewerWorkerId: string | null }): History[] {
   const MOVE_WHAT: Record<MoveRow['kind'], HistoryKind> = { FORWARD: 'MOVED_FORWARD', BACK: 'MOVED_BACK', TAKEN_HERE: 'TAKEN_HERE', UNDO: 'MOVE_UNDONE' }
   const EDIT_WHAT: Record<EditRow['kind'], HistoryKind> = { SKIP: 'STEP_SKIPPED', PUT_BACK: 'STEP_PUT_BACK', ADD: 'STEP_ADDED', NORMAL: 'ROUTE_NORMAL' }
   const actor = (row: { readonly workerId: string | null; readonly deviceId: string | null; readonly userId?: string | null }, operationId: string | null): LogActorRow => ({
@@ -120,6 +123,8 @@ function historyOf(input: { readonly reports: readonly { readonly serverTime: Da
     ...input.reports.map((row) => ({ at: row.serverTime, what: 'DONE' as HistoryKind, operationId: row.workOrderOperationId as string | null, toOperationId: null as string | null, actor: actor(row, row.workOrderOperationId) })),
     ...input.moves.map((row) => ({ at: row.serverTime, what: MOVE_WHAT[row.kind], operationId: row.fromOperationId, toOperationId: row.toOperationId, actor: actor(row, row.toOperationId ?? row.fromOperationId) })),
     ...input.edits.map((row) => ({ at: row.serverTime, what: EDIT_WHAT[row.kind], operationId: row.kind === 'NORMAL' ? null : row.operationId, toOperationId: null, actor: actor(row, row.kind === 'NORMAL' ? null : row.operationId) })),
+    // owr-s5-6 (F2): "Helped another team" — a worker of another team took the basket (./help-take.ts).
+    ...(input.helps ?? []).map((row) => ({ at: row.createdAt, what: 'HELPED_OTHER_TEAM' as HistoryKind, operationId: row.workOrderOperationId, toOperationId: null as string | null, actor: actor({ workerId: row.workerId, deviceId: null }, row.workOrderOperationId) })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime())
   const faces = floorFaceOf(
     lines.map((line) => line.actor),
@@ -168,7 +173,6 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const departments = await departmentLooks(db)
     const stepDepartment = await stepDepartments(db, workOrderId, operations, departments)
     const header = await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleId: true, dueDate: true, siteId: true } })
-    const smallParts = header ? await smallPartsOf(db, header.styleId) : false
     const here = floor ? await hereOfDevice(db, floor.deviceId, departments) : { departmentId: null, stationId: null, picked: false }
     const calls = await readCalls(db, { bundleId }, 50)
     const late = (await readLate(db, [workOrderId])).find((row) => row.bundleId === bundleId || row.bundleId === null) ?? null
@@ -184,11 +188,17 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const ticks = place.operationId && steps.length > 0 ? await readTicks(db, bundleId, place.operationId) : []
     const workerTeam = floor && scanSubject === 'WORKER' ? await teamOfWorker(db, floor.actorId, new Date(`${businessDate(now, await siteTimeZone(db, card.workOrder.siteId))}T00:00:00.000Z`)) : null
     const given = floor ? (await db.dispatchAssignment.findFirst({ where: { workerId: floor.actorId, bundleIds: { has: bundleId } }, select: { id: true } })) !== null : false
+    // owr-s5-6 (F2): the help-takes of the basket (their note says so), for its history.
+    const helps = await db.dispatchAssignment.findMany({ where: { bundleIds: { has: bundleId }, note: HELP_TAKE_NOTE }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 20, select: { createdAt: true, workerId: true, workOrderOperationId: true } })
     // owb-fl-lm8: what the basket is (the product's name, the part it carries) and who holds it now (the open stretch at its step).
     const label = (await basketWordsFor(db, [{ id: bundleId, workOrderId, quantity: card.bundle.quantity, part: own.part }])).get(bundleId)?.label ?? null
     const holderId = timing && timing.state !== 'NOT_STARTED' && timing.state !== 'REPORTED' ? (openStretchOf(stretchesOf(timingRows))?.workerId ?? null) : null
-    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, smallParts, here, calls, late, first, timing, steps, ticks, workerTeam, given, scanSubject, label, holderId }
+    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, steps, ticks, workerTeam, given, helps, scanSubject, label, holderId }
   })
+  // owr-s5-2 step 5b: small parts by its product type or its profile's mark (a molded part) — the profile through the system view
+  // (the floor role reads none); a yes or no of the basket the card already reached.
+  const header = facts.header
+  const smallParts = header ? await systemView(caller).withClient((db: Reader) => smallPartsOf(db, header.styleId, { profiles: true })) : false
 
   // What the floor role may not read: through the tenant's system view after the checks above (the office: its own client).
   // owb-fl-lm13 (look row 4): the line's own columns too, through S1's reader only (./own-facts).
@@ -217,12 +227,15 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       : null
 
   const lead = holds(actor, FLOOR_LEAD)
-  const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead ? 'OTHER_TEAM' : null
+  // owr-s5-6 (F2): another team's basket opens for the worker it was given to (by name, or taken with "Help: take it").
+  const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead && !facts.given ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
 
   const notes = floor && !hidden ? (await myWorkMessages(caller, { workOrderId })).messages : []
   const designNote = notes.find((note) => DESIGN_CHANGED.test(note.text)) ?? null
   const picture = hidden ? null : await pictureOf(caller, order.picture)
+  // owr-s5-6 (F4): the floor's photos of this basket, a number only (./photo-count.ts); none on a restricted basket.
+  const photos = hidden ? 0 : await systemView(caller).withClient((db: Reader) => basketPhotoCount(db, { bundleId, workOrderId, code: card.bundle.code }))
 
   const departmentOf = new Map([...facts.stepDepartment].map(([operationId, department]) => [operationId, department?.id ?? null]))
   const look = (operationId: string | null): DepartmentLook | null => (operationId ? (facts.stepDepartment.get(operationId) ?? null) : null)
@@ -262,7 +275,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       id: bundleId,
       code: card.bundle.code,
       quantity: card.bundle.quantity,
-      smallParts: facts.smallParts,
+      smallParts,
       workOrderId,
       workOrderNumber: card.workOrder.number,
       salesOrderId: order.salesOrderId,
@@ -278,6 +291,10 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       worker: facts.holderId && holderName && !hidden ? { name: holderName, mine: floor !== null && facts.holderId === floor.actorId } : null,
       // owb-fl-lm13 (look row 4): the line's own columns (the customer's facts and words); none on a restricted basket.
       ownColumns: hidden ? [] : ownFacts,
+      // owr-s5-6 (F5): the order is restricted on the floor — the head's "Restricted" chip for a reader who may see it.
+      restricted: order.floorRestricted,
+      // owr-s5-6 (F4): the "Photos n" chip (shown when above 0).
+      photos,
     },
     picture,
     route: {
@@ -307,6 +324,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       reports: facts.scans.filter((scan) => scan.kind !== 'UNDO' && !voidedIds(facts.scans).has(scan.id)),
       moves: facts.moves,
       edits: facts.edits,
+      helps: facts.helps,
       departmentNo: (operationId) => look(operationId)?.number ?? null,
       viewerWorkerId: floor && facts.scanSubject === 'WORKER' ? floor.actorId : null,
     }),
