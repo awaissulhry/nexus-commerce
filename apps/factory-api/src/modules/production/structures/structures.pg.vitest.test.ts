@@ -553,3 +553,94 @@ describe('at the first print (6.4 b): the order keeps each line’s structure', 
     expect(await admin(`SELECT count(*)::int AS n FROM "OrderLineStructureKept" WHERE "salesOrderId" = $1 AND "ruleId" = $2`, [orderId, rule.id])).toEqual([{ n: first }])
   })
 })
+
+// ---- owr-s3-4 step 4 (R6 B6; design rules.js "1 · The route") and step 5 (G5, walk 122) ------------------------------------------
+describe('owr-s3-4: a structure’s own route — the STRUCTURE / RULE levels of a line, kept at the first print; what a new rule does now', () => {
+  /** Two open departments of company A (or the whole factory) that have a default operation (a step is worked with it). */
+  const departmentsWithWork = async (): Promise<string[]> =>
+    (
+      await admin<{ id: string }>(
+        `SELECT d.id FROM "Department" d WHERE d."tenantId" = $1 AND d.status = 'ACTIVE' AND (d."companyId" IS NULL OR d."companyId" = $2)
+           AND EXISTS (SELECT 1 FROM "Operation" o WHERE o."tenantId" = d."tenantId" AND o."departmentId" = d.id AND o."departmentDefault") ORDER BY d.number LIMIT 2`,
+        [T.tenant, T.companyA],
+      )
+    ).map((row) => row.id)
+  const routeOf = async (orderId: string) => {
+    const { lineRouteFacts } = await import('../../product/line-routes/facts')
+    return database.withScope({ audience: 'office', tenantId: T.tenant, actorId: newId() }, (client) => lineRouteFacts(client, orderId))
+  }
+
+  it('the route is kept with the structure: As the product says by default, its own steps, refused in words', async () => {
+    const plain = await newStructure('Made-up plain way')
+    expect(plain.route).toEqual({ kind: 'PRODUCT', templateId: null, templateName: null, templateClosed: false, steps: [] })
+    const departments = await departmentsWithWork()
+    if (departments.length === 0) return
+    const own = await ok('manager', 'POST', '/production/order-structures', { name: `Own route ${run}`, teamIds: [], peopleUserIds: [], route: { kind: 'OWN', steps: departments.map((departmentId, index) => ({ departmentId, minutes: index === 0 ? '12.5' : null })) } }, 201)
+    expect(own.route).toMatchObject({ kind: 'OWN', templateId: null, steps: departments.map((departmentId, index) => ({ seq: index + 1, departmentId })) })
+    expect(own.route.steps[0].minutes).toMatch(/^12\.5/)
+    const audit = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'OrderStructure' AND "recordId" = $1`, [own.id])
+    expect(audit[0]!.after.route).toMatchObject({ kind: 'OWN', steps: departments.map((departmentId) => ({ departmentId })) })
+    // Back to the product's route: its steps go with it.
+    const back = await ok('manager', 'PATCH', `/production/order-structures/${own.id}`, { version: own.version, route: { kind: 'PRODUCT' } })
+    expect(back.route).toMatchObject({ kind: 'PRODUCT', steps: [] })
+    expect(await admin(`SELECT count(*)::int AS n FROM "OrderStructureStep" WHERE "structureId" = $1`, [own.id])).toEqual([{ n: 0 }])
+    // A ready-made route that is not there, an unknown department: refused in words.
+    expect(pathsOf(await no('manager', 'PATCH', `/production/order-structures/${own.id}`, { version: back.version, route: { kind: 'TEMPLATE', templateId: newId() } }, 409))).toContain('refusal/ROUTE_TEMPLATE')
+    expect(pathsOf(await no('manager', 'PATCH', `/production/order-structures/${own.id}`, { version: back.version, route: { kind: 'OWN', steps: [{ departmentId: newId() }] } }, 409))).toContain('refusal/ROUTE_DEPARTMENT')
+    // Sales reads the structures, never writes their route.
+    expect((await call('sales', 'PATCH', `/production/order-structures/${own.id}`, { version: back.version, route: { kind: 'PRODUCT' } })).statusCode).toBe(403)
+  })
+
+  it('a line takes its structure’s route: RULE by a rule, STRUCTURE by hand; after the first print the kept steps, whatever the structure does', async () => {
+    const departments = await departmentsWithWork()
+    if (departments.length === 0) return
+    await closeAllRules()
+    const own = await ok('manager', 'POST', '/production/order-structures', { name: `Route lines ${run}`, teamIds: [], peopleUserIds: [], route: { kind: 'OWN', steps: departments.map((departmentId) => ({ departmentId })) } }, 201)
+    await newRule({ partyId: T.party, category: 'JACKET', structureId: own.id })
+    const orderId = await anotherOrder()
+    const ruled = await routeOf(orderId)
+    expect(ruled.length).toBeGreaterThan(0)
+    for (const line of ruled) {
+      if (line.facts.picked || line.facts.exception || (line.facts.customer && line.facts.customer.steps.length > 0)) continue
+      expect(line.route).toMatchObject({ source: 'RULE', routeId: own.id })
+      expect(line.route.steps.map((step) => step.departmentId)).toEqual(departments)
+    }
+    // Chosen by hand: the STRUCTURE level (above a customer's route).
+    await ok('sales', 'PUT', `/production/orders/${orderId}/structure`, { structureId: own.id, why: 'A made-up route case.' })
+    for (const line of await routeOf(orderId)) if (!line.facts.picked && !line.facts.exception) expect(line.route.source).toBe('STRUCTURE')
+    // The first print keeps the route; a later change of the structure's route moves nothing printed.
+    await command(systemCaller(), { name: 'test.keepStructures', input: { orderId } }, async (tools) => {
+      const kept = await keepStructuresInCommand(tools.tx, { id: orderId, companyId: T.companyA, partyId: T.party }, null, tools.now)
+      tools.audit({ action: 'test.keepStructures', recordType: 'SalesOrder', recordId: orderId, companyId: T.companyA, after: { kept } })
+      return kept
+    })
+    const [snapshot] = await admin<{ snapshot: Json }>(`SELECT snapshot FROM "OrderLineStructureKept" WHERE "salesOrderId" = $1 LIMIT 1`, [orderId])
+    expect(snapshot!.snapshot.route).toMatchObject({ kind: 'OWN', steps: departments.map((departmentId, index) => ({ seq: index + 1, departmentId })) })
+    const now = (await ok('manager', 'GET', '/production/order-structures')).structures.find((row: Json) => row.id === own.id)
+    await ok('manager', 'PATCH', `/production/order-structures/${own.id}`, { version: now.version, route: { kind: 'OWN', steps: [{ departmentId: departments[0]! }] } })
+    for (const line of await routeOf(orderId)) if (!line.facts.picked && !line.facts.exception) expect(line.route.steps.map((step) => step.departmentId)).toEqual(departments)
+  })
+
+  it('G5: the new-rule window says what the rule does now — the open orders it takes, the ones whose structure changes; reads only', async () => {
+    await closeAllRules()
+    const before = await newStructure('Made-up before way')
+    const next = await newStructure('Made-up next way')
+    await newRule({ partyId: T.party, category: 'JACKET', structureId: before.id })
+    const orderId = await anotherOrder()
+    const rulesBefore = await admin(`SELECT count(*)::int AS n FROM "OrderStructureRule" WHERE "closedAt" IS NULL`)
+    // The same orders, another structure: a NEW rule would be refused (same orders), so try CHANGING the rule.
+    const listed = await ok('sales', 'GET', '/production/structure-rules')
+    const rule = (listed.rules as Json[]).find((row) => row.structure?.id === before.id || row.structureId === before.id)
+    const changed = await ok('sales', 'POST', '/production/structure-rules/preview', { ruleId: rule?.id, partyId: T.party, category: 'JACKET', structureId: next.id })
+    expect(changed.takes.orders.map((order: Json) => order.id)).toContain(orderId)
+    expect(changed.changes.orders.find((order: Json) => order.id === orderId)).toMatchObject({ from: { id: before.id }, to: { id: next.id } })
+    // A new rule for any customer's gloves takes no jacket order.
+    const gloves = await ok('sales', 'POST', '/production/structure-rules/preview', { partyId: null, category: 'GLOVES', structureId: next.id })
+    expect(gloves.takes.orders.map((order: Json) => order.id)).not.toContain(orderId)
+    expect(gloves.place).toBeGreaterThanOrEqual(1)
+    // Reads only: no rule written; the production manager (no rules right) and the floor have no answer.
+    expect(await admin(`SELECT count(*)::int AS n FROM "OrderStructureRule" WHERE "closedAt" IS NULL`)).toEqual(rulesBefore)
+    expect((await call('manager', 'POST', '/production/structure-rules/preview', { partyId: null, category: null, structureId: next.id })).statusCode).toBe(403)
+    expect((await call('floor', 'POST', '/production/structure-rules/preview', { partyId: null, category: null, structureId: next.id })).statusCode).toBeGreaterThanOrEqual(401)
+  })
+})
