@@ -718,7 +718,7 @@ describe('the floor tiles and the scan router (floor/model.ts, floor/tasks/route
   })
 
   it('a floor page with no tile has its page, and is opened by its device, never by a tile', () => {
-    expect(FLOOR_NO_TILE.map((page) => page.href)).toEqual(['/floor/display', /* owb-fl8 */ '/floor/me', /* owb-fl9 */ '/floor/board', '/floor/chains'])
+    expect(FLOOR_NO_TILE.map((page) => page.href)).toEqual(['/floor/display', /* owb-fl8 */ '/floor/me', /* owb-fl9 */ '/floor/board', '/floor/chains', /* owr-s5-3 */ '/floor/chat'])
     for (const page of FLOOR_NO_TILE) {
       expect(existsSync(join(dirname(fileURLToPath(import.meta.url)), '../../app/(floor)', page.href, 'page.tsx')), page.id).toBe(true)
       expect(TILE_RULES.map((rule) => `/floor/${rule.key}`)).not.toContain(page.href)
