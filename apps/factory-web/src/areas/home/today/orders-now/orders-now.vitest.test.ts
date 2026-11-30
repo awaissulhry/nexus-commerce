@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CONFIRMED_ROW, PRODUCTION_ROW, TILES, readRow } from '../../../sales/orders/list/office-sheet/fixtures'
-import { LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, lastChangeFaceOf, lastChangeOrderOf, needHrefOf, needKeyOf, needsOf, needSubOf, piecesByDepartmentOf, problemKindOf, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
+import { LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, lastChangeFaceOf, lastChangeOrderOf, needHrefOf, needKeyOf, needsOf, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { fixedDepartments } from '../../../../lib/department/model'
 import { departmentWordsFor } from '../../../../lib/department/words'
@@ -158,5 +158,49 @@ describe('owr-s2-5 step 1 — Today as the prototype (office.js:46, :51): a prob
   it('the time as the prototype writes it: "26/11 07:40" (day/month, 24 hours, the site’s zone)', () => {
     expect(shortWhenOf('2026-11-26T06:40:00Z', 'en')).toBe('26/11 07:40')
     expect(shortWhenOf('2026-11-26T06:40:00Z', 'it')).toBe('26/11 07:40')
+  })
+})
+
+describe('owr-s2-18 — look round 2 (S2-21): Needs you as the prototype, the department tiles numbered, an empty tile "—"', () => {
+  it('a reader of every order: Needs you = the orders’ next acts only — the queue is read and drawn only for a reader of no order', () => {
+    expect([readsTodayQueue(true), readsTodayQueue(false)]).toEqual([false, true])
+    const part = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
+    expect(part).toContain('const queued = readsTodayQueue(orders)')
+    // the queue's read waits for a reader of no order; its rows and its "Show more" follow it
+    expect(part).toMatch(/useEffect\(\(\) => \{\s*if \(!queued\) return\s*const control = new AbortController\(\)\s*fetchToday\(/)
+    expect(part).toContain("const rowsNeeding = queued && queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []")
+    expect(part).toContain("{queued && queue.status === 'ready' && queue.value.cursor ? (")
+    // ready and failed by what the reader reads: the sheet + the board, or the queue
+    expect(part).toContain("const ready = orders ? first.status !== 'loading' && board.status !== 'loading' : queue.status !== 'loading'")
+    expect(part).toContain("const needsFailed = orders ? first.status === 'failed' : queue.status === 'failed'")
+    // pin moved: under Needs you no "The last changes could not be read now." line (Last changes says its own failure)
+    expect(part).not.toContain("orders && first.status === 'failed' ? <p className=\"fw-onow-quiet\">{t('orders.changesFailed')}</p>")
+  })
+
+  it('"The factory now": a tile says "7 · Design" (office.js:49) — the number, then the short name; the long name stays the hint', () => {
+    const departments = fixedDepartments(departmentWordsFor('en'))
+    const design = departments.find((dept) => dept.no === 7)!
+    const tile = numberedDeptOf(design, (no, name) => `${no} · ${name}`)
+    expect(tile).toMatchObject({ no: 7, shortName: '7 · Design', name: design.name, tone: design.tone, icon: design.icon })
+    expect(numberedDeptOf(departments[0]!, (no, name) => `${no} · ${name}`).shortName).toBe('1 · Pattern')
+    for (const locale of ['en', 'it']) {
+      const words = JSON.parse(readFileSync(new URL(`../../../../../messages/${locale}/today.json`, import.meta.url), 'utf8')).orders
+      expect(words.deptTile, locale).toBe('{no} · {name}')
+    }
+    const part = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
+    expect(part).toContain("numberedDeptOf(dept, (no, name) => t('orders.deptTile', { no, name }))")
+    expect(part).toContain('dept: numbered(departmentOfAnswer(column.department, locale)),')
+    expect(part).toContain('({ dept: numbered(dept), count: strip.get(dept.no) ?? 0 })')
+  })
+
+  it('an empty tile says "—" (office.js:49), never "None here"; the tiles are the board’s columns (Design, Molding when a basket goes there)', () => {
+    const part = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
+    expect(part).toMatch(/<span className="fw-onow-dash" aria-hidden>\s*—\s*<\/span>/)
+    expect(part).toContain('const tiles = board.value.columns.map((column) => {')
+    const css = readFileSync(new URL('./orders-now.css', import.meta.url), 'utf8')
+    const rule = css.slice(css.indexOf('.fw-onow-dash {'), css.indexOf('}', css.indexOf('.fw-onow-dash {')))
+    expect(rule).toContain('color: var(--nds-text-2);')
+    expect(rule).toContain('font-size: var(--nds-font-size-sm);')
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i)
   })
 })

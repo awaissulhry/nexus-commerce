@@ -17,7 +17,8 @@ export default defineStage({
         const desk = await flow.desk(key)
         const { page } = desk
         await desk.go('/home/today')
-        // owb-of-lm11 (lead 88 YES 2026-11-28): Today is the prototype's — every row that needs the person is in "Needs you".
+        // owb-of-lm11 (lead 88 YES 2026-11-28): Today is the prototype's. owr-s2-18: a reader of every order finds the orders' next acts in
+        // "Needs you" (the queue rows only for a reader of no order); the API read of Today below covers every person's queue.
         const region = page.getByRole('region', { name: 'Needs you' })
         await expect(region).toBeVisible()
         await expect(region.getByText('Reading…')).toHaveCount(0, { timeout: 30_000 })

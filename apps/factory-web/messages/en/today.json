@@ -37,6 +37,7 @@
       "PAPER": "Page lost or damaged"
     },
     "changesNone": "No change yet.",
-    "whoDepartment": "{name} department"
+    "whoDepartment": "{name} department",
+    "deptTile": "{no} · {name}"
   }
 }
