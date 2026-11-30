@@ -174,7 +174,8 @@ describe('the Lines tab of a SENT order (the order page’s face)', () => {
     const view = read('./view/SentLines.tsx')
     expect(view).toContain("import { lineRowsOfDraft, ownColumnsOfRecord, OrderLinesTable, useLinesWords")
     expect(view).toContain("layout: 'record', // the order page's columns: Line · Sizes · Pieces · Material")
-    expect(view).toContain('groups,\n        }}\n        actions={actions}\n        card={card}')
+    // owr-s2-30 (pin moved): + the opt-in countedOpensSizes (counted Pieces as the design's field) after the groups.
+    expect(view).toContain("groups,\n          countedOpensSizes: true, // owr-s2-30 (prototype rec.js linesTab: Pieces is a field): the counted pieces in the field face; a press opens Sizes\n        }}\n        actions={actions}\n        card={card}")
     expect(view).toContain('const actions = linesFromTable(table, rows, kinds)')
   })
 })
