@@ -357,7 +357,7 @@
       "undo": "Undo"
     },
     "confirm": {
-      "promiseNote": "You promise this day. The customer sees it. The field holds the factory's usual day. Change it here now, or later on the order: Production › \"Change the promise…\"."
+      "promiseNote": "You promise this day. The customer sees it. The field holds the factory's usual day. Change it here now, or later on the order: Production tab › “Change the promise…”."
     },
     "band": {
       "people": "The people of this order",
