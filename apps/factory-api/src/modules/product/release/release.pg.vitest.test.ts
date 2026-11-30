@@ -223,6 +223,29 @@ describe('the leather check (owr-s4-15b)', () => {
   })
 })
 
+// owr-s4-20c (look round 4 SP-3 c: Sam — no product.bom.view — read ONE bare row "Materials (BOM)" and "And 2 more things." in Before release
+// while Otto read three worded rows; design prod.js:84 one warning row per thing for every reader): the summary (product.styles.view) sends
+// each blocker — the ONE count's things — at the item level, in the gate's item order; never a message, a line, a step or a colourway.
+describe('the summary\'s things (owr-s4-20c)', () => {
+  it('a draft\'s things = the gate\'s blockers in its item order, as many as the count; item level only — Sam reads them', async () => {
+    const seedRow = await one<{ companyId: string | null; sizeScaleId: string }>('SELECT "companyId", "sizeScaleId" FROM "Style" WHERE id = $1', [jacket])
+    const created = (
+      await ok('manager', 'POST', '/product/styles', { companyId: seedRow.companyId, code: `TH-JKT-${run}`.slice(0, 24).toUpperCase(), name: 'Things jacket (made up)', productType: 'JACKET', sizeScaleId: seedRow.sizeScaleId, sizes: ['52'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] }, 201)
+    ).style
+    const draft = (await ok('manager', 'POST', `/product/styles/${created.id}/revisions`, { changeNote: 'Things (made up).' }, 201)).revision
+    const { gate } = await ok('viewer', 'GET', `/product/styles/${created.id}/revisions/${draft.id}/release-gate`)
+    const summary = await ok('sales', 'GET', `/product/release-gate?styleIds=${created.id}`)
+    const row = summary.styles[0]
+    const expected = gate.items.flatMap((item: Json) => item.findings.filter((finding: Json) => finding.severity === 'BLOCKER').map((finding: Json) => ({ item: item.code, code: finding.code, size: finding.cell.size, field: finding.cell.field, named: finding.cell.lineId !== null || finding.cell.stepId !== null || finding.cell.colourwayId !== null })))
+    expect(row.things).toEqual(expected)
+    expect(row.things).toHaveLength(row.blockers)
+    expect(row.blockers).toBe(gate.blockers.length)
+    expect(row.things.map((thing: Json) => thing.code)).toContain('NO_LEATHER')
+    for (const thing of row.things as Json[]) expect(Object.keys(thing).sort()).toEqual(['code', 'field', 'item', 'named', 'size'])
+    expect(JSON.stringify(row.things)).not.toMatch(/€|lineId|stepId|colourwayId|message/)
+  })
+})
+
 describe('release only some colourways or sizes (PRD-191), the release event (PRD-197)', () => {
   it('plans the scope on the draft; the release keeps it, stores the score and says both in style.revision_released', async () => {
     let rev1 = await revisionRow(jacket, 1)
