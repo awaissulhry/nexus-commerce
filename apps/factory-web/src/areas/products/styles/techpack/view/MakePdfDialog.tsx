@@ -1,29 +1,27 @@
 'use client'
 
-import { ExternalLink, WifiOff } from 'lucide-react'
-import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
+import { Check, Download, FileText, ScanLine } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
+import { Button, FilterChip } from '@nexus/ui/primitives'
+import { TECH_PACK_SECTIONS } from '@nexus/factory-domain/product/techpack/rules'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
-import type { CopyPartyRow } from '../api'
-import { AUDIENCES, LANGUAGES, makeHeld, NS, partyChoices, partyName, SECTIONS, withSection, type MakeDraft, type PrivateLabel, type Read, type TechPackCan, type TechPackSection } from '../model'
+import { READER_LOSES, READERS } from '../facts'
+import { LANGUAGES, makeHeld, NS, withSection, type MakeDraft, type TechPackCan } from '../model'
 
-/** pop:styles.techpackPdf — Make tech pack PDF (the Tech pack tab, the band's ⋯, the PDF window). */
 export interface MakeDialogModel {
-  /** "DEMO-JKT-01 · revision 3 (draft)": what the PDF is of. */
   styleCode: string
+  styleName: string
   revision: { revision: number; status: 'DRAFT' | 'RELEASED' | 'OBSOLETE' } | null
+  /** "it will be version 1.1" (null: not known here). */
+  nextLabel: string | null
+  /** "Complete: 7 of 11" and how many things are missing (null: not known here). */
+  complete: { done: number; total: number; gaps: number } | null
+  archived: boolean
   draft: MakeDraft
-  /** The sections this person may see (the others are held with why). */
-  allowed: readonly TechPackSection[]
-  /** The parties a partner copy may name (parties.view); null: not read (no right), the copy names nobody. */
-  parties: Read<CopyPartyRow[]> | null
-  privateLabel: PrivateLabel | null
   busy: boolean
-  /** A refused Make PDF in our words (a key). */
+  /** Why it was not made (a key of the catalogue), or null. */
   problem: string | null
-  /** Opens in a new tab (the tab, the band) or here (the window). */
-  opensHere: boolean
 }
 
 export interface MakeDialogActions {
@@ -33,111 +31,119 @@ export interface MakeDialogActions {
 }
 
 /**
- * Make tech pack PDF (design pop:styles.techpackPdf "Audience, sections, language · Make PDF (opens in a new tab)"): who it is for
- * (the server leaves out what that audience never gets: a partner copy has no cost, margin, pay figure, minutes or supplier
- * name), its language, the party a partner copy is for (printed on its cover; a private-label style's brand copy is for that
- * brand only), the sections. Make PDF is held with its reason; ⌘↵ makes it. Fetches nothing.
+ * "Make the tech pack PDF" — EXACTLY round 38 (owr-s4-7; prototype techpack.js techPdfWin, q-tech.css .qt-pdfwin): the sub "{code} · {name} ·
+ * revision n (draft) · it will be version N.x"; Reader Factory · Workshop · Customer with what that reader gets; Language English · Italian ·
+ * Urdu (drawn, disabled: a right-to-left page is new work; the office has no `ur`); "Parts for this reader n of 11" — eleven ticks, two a
+ * row (one in a narrow window), each with what this reader loses; the gaps ("Complete: 7 of 11. … You can make the PDF now: it says what
+ * is missing."); the scan code line; foot Cancel · Make the PDF. No party pick, no Contents (the design draws none).
  */
-export function MakePdfDialog({ model, can, online, actions }: { model: MakeDialogModel; can: TechPackCan; online: boolean; actions?: MakeDialogActions }) {
+export function MakePdfDialog({ model, can, online, actions }: { model: MakeDialogModel; can: Pick<TechPackCan, 'make'>; online: boolean; actions?: MakeDialogActions }) {
   const t = useT(NS)
-  const { draft } = model
-  const held = makeHeld(draft, { can, online, busy: model.busy, revision: model.revision !== null, privateLabel: model.privateLabel, allowed: model.allowed })
-  const parties = partyChoices(draft.audience, model.parties?.status === 'ready' ? model.parties.value : null, model.privateLabel)
-  const go = () => {
-    if (!held) actions?.onSubmit?.()
-  }
-  const close = () => actions?.onClose?.()
+  const held = makeHeld({ can, online, busy: model.busy, revision: model.revision !== null, archived: model.archived })
+  const revision = model.revision
+  const sub = [
+    model.styleCode,
+    model.styleName,
+    revision ? `${t('techpack.face.pdf.revision', { revision: revision.revision })}${revision.status === 'DRAFT' ? t('techpack.tab.answerDraft') : ''}` : null,
+    model.nextLabel ? t('techpack.face.pdf.next', { label: model.nextLabel }) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <Modal
       open
-      onClose={close}
+      onClose={() => actions?.onClose?.()}
       size="md"
-      title={t('techpack.make.title')}
-      subtitle={model.revision ? t('techpack.make.subtitle', { code: model.styleCode, revision: model.revision.revision, status: t(`techpack.revisionStatus.${model.revision.status}`) }) : model.styleCode}
+      title={
+        <span className="fw-tf-wtitle">
+          <span className="fw-sec-tile fw-sec-tone-blue" aria-hidden="true">
+            <FileText />
+          </span>
+          {t('techpack.face.pdf.title')}
+        </span>
+      }
+      subtitle={sub}
       footer={
         <>
-          <Button onClick={close}>{t('techpack.common.back')}</Button>
-          <Button variant="primary" heldReason={held ? t(held) : null} onClick={go} aria-keyshortcuts="Meta+Enter Control+Enter">
-            {model.busy ? <Spinner size={12} /> : model.opensHere ? null : <ExternalLink size={13} aria-hidden />} {t(model.opensHere ? 'techpack.make.goHere' : 'techpack.make.go')}
+          <Button onClick={() => actions?.onClose?.()}>{t('techpack.face.pdf.cancel')}</Button>
+          <Button variant="primary" heldReason={held ? t(held) : null} onClick={() => actions?.onSubmit?.()}>
+            <Download size={15} aria-hidden /> {t('techpack.face.pdf.go')}
           </Button>
         </>
       }
     >
-      <div
-        className="fw-tp-dialog"
-        onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-            event.preventDefault()
-            go()
-          }
-        }}
-      >
-        {!online && <Banner tone="warning" title={<span className="fw-tp-inline"><WifiOff size={14} aria-hidden /> {t('techpack.held.offline')}</span>} />}
-        {model.problem && <Banner tone="danger" title={t(model.problem)} />}
-        <Field label={t('techpack.make.audience')} hint={t(`techpack.audienceHint.${draft.audience}`)}>
-          <SegmentedControl
-            ariaLabel={t('techpack.make.audience')}
-            size="sm"
-            wrap
-            value={draft.audience}
-            onChange={(value) => actions?.onDraft?.({ audience: AUDIENCES.find((entry) => entry === value) ?? 'INTERNAL' })}
-            options={AUDIENCES.map((audience) => ({ value: audience, label: t(`techpack.audience.${audience}`) }))}
-          />
-        </Field>
-        <div className="fw-tp-form-grid">
-          <Field label={t('techpack.make.language')} hint={t('techpack.make.languageHint')}>
-            <Select value={draft.language} onChange={(event) => actions?.onDraft?.({ language: LANGUAGES.find((entry) => entry === event.target.value) ?? 'it' })}>
-              {LANGUAGES.map((language) => (
-                <option key={language} value={language}>
-                  {t(`techpack.language.${language}`)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          {draft.audience !== 'INTERNAL' && (
-            <Field label={t(draft.audience === 'BRAND' ? 'techpack.make.forBrand' : 'techpack.make.forWorkshop')} hint={model.privateLabel && draft.audience === 'BRAND' ? t('techpack.make.privateLabelHint', { brand: model.privateLabel.name }) : model.parties === null ? t('techpack.make.noPartiesRight') : t('techpack.make.partyHint')}>
-              {model.parties?.status === 'loading' && !(model.privateLabel && draft.audience === 'BRAND') ? (
-                <span className="fw-tp-hint" role="status">
-                  <Spinner size={12} /> {t('techpack.make.partiesLoading')}
-                </span>
-              ) : (
-                <Select value={draft.partyId ?? ''} disabled={parties.length === 0} onChange={(event) => actions?.onDraft?.({ partyId: event.target.value || null })}>
-                  {!(model.privateLabel && draft.audience === 'BRAND') && <option value="">{t('techpack.make.nobody')}</option>}
-                  {parties.map((party) => (
-                    <option key={party.id} value={party.id}>
-                      {partyName(party)}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-          )}
+      <MakePdfBody model={model} actions={actions} />
+    </Modal>
+  )
+}
+
+/** The window's body (its own part so it can be read without the window frame: the DS Modal draws on the client only). */
+export function MakePdfBody({ model, actions }: { model: MakeDialogModel; actions?: MakeDialogActions }) {
+  const t = useT(NS)
+  const { draft } = model
+  return (
+      <div className="fw-tf-win fw-tf-pdfwin">
+        <div className="fw-tf-field">
+          <span className="fw-tf-lab" id="fw-tf-pdf-reader">
+            {t('techpack.reader.label')}
+          </span>
+          <span className="fw-tf-pills" role="group" aria-labelledby="fw-tf-pdf-reader">
+            {READERS.map((reader) => (
+              <FilterChip key={reader} pressed={draft.audience === reader} onClick={() => actions?.onDraft?.({ audience: reader })}>
+                {t(`techpack.reader.${reader}`)}
+              </FilterChip>
+            ))}
+          </span>
+          <small className="fw-tf-small">{t(`techpack.cut.${draft.audience}`)}</small>
         </div>
-        <fieldset className="fw-tp-fieldset">
-          <legend className="fw-tp-legend">{t('techpack.make.sections', { count: draft.sections.length })}</legend>
-          <div className="fw-tp-checks">
-            {SECTIONS.map((section) => {
-              const mine = model.allowed.includes(section)
+        <div className="fw-tf-field">
+          <span className="fw-tf-lab" id="fw-tf-pdf-lang">
+            {t('techpack.face.pdf.language')}
+          </span>
+          <span className="fw-tf-pills" role="group" aria-labelledby="fw-tf-pdf-lang">
+            {LANGUAGES.map((language) => (
+              <FilterChip key={language} pressed={draft.language === language} onClick={() => actions?.onDraft?.({ language })}>
+                {t(`techpack.language.${language}`)}
+              </FilterChip>
+            ))}
+            <FilterChip disabled aria-disabled="true" pressed={false}>
+              {t('techpack.face.pdf.urdu')}
+            </FilterChip>
+          </span>
+          <small className="fw-tf-small">
+            {t('techpack.face.pdf.urduNote')}
+            {draft.language === 'it' ? t('techpack.face.pdf.italianNote') : ''}
+          </small>
+        </div>
+        <div className="fw-tf-field">
+          <span className="fw-tf-lab">
+            {t('techpack.face.pdf.parts')} <span className="fw-sec-n">{t('techpack.face.pdf.partsCount', { count: draft.sections.length, total: TECH_PACK_SECTIONS.length })}</span>
+          </span>
+          <div className="fw-tf-ticks">
+            {TECH_PACK_SECTIONS.map((section, index) => {
+              const on = draft.sections.includes(section)
+              const loses = draft.audience === 'INTERNAL' ? null : (READER_LOSES[section]?.[draft.audience] ?? null)
               return (
-                <Checkbox
-                  key={section}
-                  label={
-                    <span className="fw-tp-check-label">
-                      {t(`techpack.section.${section}`)}
-                      {!mine && <span className="fw-tp-hint"> · {t(`techpack.why.${section}`)}</span>}
-                    </span>
-                  }
-                  checked={draft.sections.includes(section)}
-                  disabled={!mine}
-                  onChange={(event) => actions?.onDraft?.({ sections: withSection(draft.sections, section, event.target.checked) })}
-                />
+                <button key={section} type="button" className="fw-tf-tick" aria-pressed={on} onClick={() => actions?.onDraft?.({ sections: withSection(draft.sections, section, !on) })}>
+                  <span className="fw-tf-box" aria-hidden="true">
+                    {on ? <Check size={12} /> : null}
+                  </span>
+                  <span className="fw-tf-tick-t">
+                    <b>{t('techpack.face.part.title', { n: index + 1, title: t(`techpack.face.part.${section}`) })}</b>
+                    {loses ? <small>{t(loses)}</small> : null}
+                  </span>
+                </button>
               )
             })}
           </div>
-        </fieldset>
-        <p className="fw-tp-hint">{t(draft.audience === 'INTERNAL' ? 'techpack.make.noMoneyInternal' : 'techpack.make.noMoneyPartner')}</p>
-        <p className="fw-tp-hint">{t('techpack.make.versionRule')}</p>
+        </div>
+        {model.complete && model.complete.gaps > 0 ? (
+          <Banner tone="warning" title={t('techpack.face.pdf.complete', { done: model.complete.done, total: model.complete.total })}>
+            {t('techpack.face.pdf.missing', { count: model.complete.gaps })}
+          </Banner>
+        ) : null}
+        <Banner tone="info" icon={<ScanLine size={16} aria-hidden />} title={t('techpack.face.pdf.scan')} />
+        {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
       </div>
-    </Modal>
   )
 }

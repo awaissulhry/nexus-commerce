@@ -193,5 +193,32 @@
   "customise": {
     "truth": "These are the list’s own columns — what is on screen is ticked. The identity columns are hidden at first and stay here (they are always in the exported file).",
     "noOverdue": "Overdue is not offered: it needs the right to see prices."
+  },
+  "lean": {
+    "info": "Every customer, with what waits for you and where its orders are. A tile shows the customers with an order in that group.",
+    "needs_one": "{count} customer needs you now.",
+    "needs_other": "{count} customers need you now.",
+    "inWork_one": "{count} order in work.",
+    "inWork_other": "{count} orders in work.",
+    "reading": "Reading…",
+    "tiles": "The customers’ orders, by group",
+    "tile": "Show the customers with an order “{group}”",
+    "tileOn": "Show every customer again",
+    "showAll": "Show all",
+    "group": {
+      "NOT_SENT": "Waiting for the print",
+      "NOT_STARTED": "Printed, not started",
+      "IN_PRODUCTION": "In production",
+      "READY": "Ready to ship",
+      "SHIPPED": "Shipped",
+      "DONE": "Delivered"
+    },
+    "count_one": "{count} customer",
+    "count_other": "{count} customers",
+    "rows_one": "{count} row",
+    "rows_other": "{count} rows",
+    "more": "More",
+    "moreHeld": "A filter or a search is on: clear it to close More.",
+    "task": "Add a task…"
   }
 }

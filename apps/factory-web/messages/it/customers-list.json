@@ -193,5 +193,32 @@
   "customise": {
     "truth": "Queste sono le colonne dell’elenco — è spuntato ciò che è sullo schermo. Le colonne d’identità sono nascoste all’inizio e restano qui (sono sempre nel file esportato).",
     "noOverdue": "Scaduto non è offerto: serve il permesso di vedere i prezzi."
+  },
+  "lean": {
+    "info": "Ogni cliente, con ciò che aspetta te e dove sono i suoi ordini. Un riquadro mostra i clienti con un ordine in quel gruppo.",
+    "needs_one": "{count} cliente ti cerca ora.",
+    "needs_other": "{count} clienti ti cercano ora.",
+    "inWork_one": "{count} ordine in lavoro.",
+    "inWork_other": "{count} ordini in lavoro.",
+    "reading": "Lettura…",
+    "tiles": "Gli ordini dei clienti, per gruppo",
+    "tile": "Mostra i clienti con un ordine «{group}»",
+    "tileOn": "Mostra di nuovo tutti i clienti",
+    "showAll": "Mostra tutti",
+    "group": {
+      "NOT_SENT": "In attesa della stampa",
+      "NOT_STARTED": "Stampati, non iniziati",
+      "IN_PRODUCTION": "In produzione",
+      "READY": "Pronti da spedire",
+      "SHIPPED": "Spediti",
+      "DONE": "Consegnati"
+    },
+    "count_one": "{count} cliente",
+    "count_other": "{count} clienti",
+    "rows_one": "{count} riga",
+    "rows_other": "{count} righe",
+    "more": "Altro",
+    "moreHeld": "Un filtro o una ricerca è attivo: toglilo per chiudere Altro.",
+    "task": "Aggiungi un’attività…"
   }
 }

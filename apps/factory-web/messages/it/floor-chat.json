@@ -1,0 +1,125 @@
+{
+  "tab": {
+    "new_one": "{count} messaggio nuovo",
+    "new_other": "{count} messaggi nuovi"
+  },
+  "tile": {
+    "chat": "Chat"
+  },
+  "list": {
+    "title": "Chat",
+    "reading": "Leggo le chat…",
+    "failed": "Non riesco a leggere le chat.",
+    "retry": "Riprova",
+    "none": "Nessuna chat qui.",
+    "found": "Chat · {count}",
+    "messages": "Messaggi · {count}"
+  },
+  "row": {
+    "yesterday": "Ieri",
+    "new_one": "{count} messaggio nuovo",
+    "new_other": "{count} messaggi nuovi",
+    "you": "Tu",
+    "office": "Ufficio",
+    "floor": "Il reparto",
+    "voice": "Messaggio vocale",
+    "photo": "Foto",
+    "deleted": "Questo messaggio è stato eliminato"
+  },
+  "everybody": {
+    "title": "Reparto · tutti",
+    "sub": "Caposquadra e operai"
+  },
+  "pick": "Scegli una chat",
+  "off": {
+    "title": "La chat del reparto qui non è attiva",
+    "text": "L'ufficio la attiva per questo stabilimento."
+  },
+  "head": {
+    "back": "Indietro",
+    "search": "Cerca",
+    "openBasket": "Apri il cesto",
+    "chat": "Chat"
+  },
+  "find": {
+    "box": "Cerca",
+    "clear": "Cancella la ricerca",
+    "in": "Cerca in",
+    "kind": {
+      "ALL": "Tutto",
+      "PHOTO": "Foto",
+      "VOICE": "Vocali"
+    },
+    "from": "Da chiunque",
+    "fromLabel": "Da quale persona",
+    "none": "Non trovato",
+    "found": "Trovati · {count}"
+  },
+  "search": {
+    "reading": "Cerco…",
+    "failed": "La ricerca non è riuscita.",
+    "offline": "Per cercare nei messaggi serve la rete."
+  },
+  "feed": {
+    "label": "I messaggi",
+    "reading": "Leggo i messaggi…",
+    "failed": "Non riesco a leggere i messaggi.",
+    "retry": "Riprova",
+    "gone": "Questa chat non c'è più.",
+    "empty": "Ancora nessun messaggio. Scrivi il primo.",
+    "today": "Oggi",
+    "yesterday": "Ieri",
+    "unread_one": "{count} messaggio non letto",
+    "unread_other": "{count} messaggi non letti",
+    "older": "I messaggi più vecchi restano in ufficio.",
+    "cut": "Il resto resta in ufficio.",
+    "waiting": "In attesa",
+    "voice": "Messaggio vocale",
+    "voiceHeld": "Il messaggio vocale non è ancora pronto.",
+    "photo": "Foto",
+    "photoHeld": "La foto non è ancora pronta.",
+    "row": "{who}, {time}",
+    "play": "Ascolta il messaggio vocale",
+    "stop": "Ferma il messaggio vocale"
+  },
+  "composer": {
+    "box": "Scrivi un messaggio",
+    "send": "Invia",
+    "photo": "Invia una foto",
+    "voice": "Registra un messaggio vocale",
+    "mention": "Menziona il designer o il caposquadra",
+    "noMention": "Nessuna menzione",
+    "photoTitle": "Una foto per {chat}",
+    "needsNetwork": "Serve la rete",
+    "empty": "Scrivi prima qualcosa",
+    "waiting": "Niente rete: il messaggio aspetta su questo telefono e parte quando torna la rete.",
+    "sent": "Inviato.",
+    "asked": {
+      "DESIGNER": "Inviato. Il designer è chiamato.",
+      "TEAM_LEADER": "Inviato. Il caposquadra è chiamato."
+    },
+    "askedAlready": "Inviato. La richiesta era già aperta.",
+    "failed": "Non è partito. Riprova.",
+    "busy": "Invio… attendi un momento.",
+    "recording": "Registrazione…",
+    "voiceDelete": "Ferma ed elimina la registrazione",
+    "voiceSend": "Invia il messaggio vocale",
+    "micFailed": "Non riesco a usare il microfono. Consentilo nel browser e riprova.",
+    "voiceOffline": "Niente rete: un messaggio vocale ha bisogno della rete."
+  },
+  "role": {
+    "DESIGNER": "Designer",
+    "TEAM_LEADER": "Caposquadra"
+  },
+  "refusal": {
+    "FLOOR_PRICE": "Sembra un prezzo. Il reparto non vede mai importi: toglilo.",
+    "EMPTY": "Scrivi qualcosa, o invia una foto o un messaggio vocale.",
+    "NO_ASK_TILE": "L'ufficio non ha una richiesta per questo. Invialo senza la @.",
+    "CHAT_CLOSED": "La chat di questo cesto è chiusa in ufficio. Chiedi dal cesto.",
+    "NOT_THIS_CHAT": "Quel messaggio non è in questa chat.",
+    "FILE_NOT_HERE": "Rifai la foto o registra di nuovo il vocale in questa chat.",
+    "NOT_A_CHAT_FILE": "La chat prende una foto o un messaggio vocale.",
+    "VOICE_TOO_LONG": "Un messaggio vocale dura al massimo 2 minuti.",
+    "NO_STATION": "Scegli prima il tuo reparto."
+  }
+}
