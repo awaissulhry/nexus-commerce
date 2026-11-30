@@ -233,6 +233,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
     named && record.party && tab === 'people' ? (
       <PeopleTab
         factory={factoryPeople ? <FactoryPeopleCard card={factoryPeople} prefix={prefix} /> : null}
+        factoryPeople={factoryPeople ? factoryPeople.people : null}
         model={people.model}
         actions={people.actions}
         portal={people.portal}
