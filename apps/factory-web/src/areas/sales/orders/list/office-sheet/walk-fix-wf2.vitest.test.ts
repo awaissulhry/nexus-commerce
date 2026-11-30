@@ -123,8 +123,9 @@ describe('W5 — the department dots after the number, and the "+"', () => {
     expect(sheetOrderOf(SENT_ROW, PREFIX, t).departments).toEqual([])
   })
 
-  it('the "+" leads a draft to its own page and a confirmed order to its Lines tab', () => {
-    expect(addLinePageOf(PREFIX, DRAFT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-draft')
+  // owb-of-wf3 (moved pin): was "a draft to its own page" (its Overview, which only reads) — its Lines tab, where "Add a line" is.
+  it('the "+" leads a draft to its Lines tab and a confirmed order to its Lines tab', () => {
+    expect(addLinePageOf(PREFIX, DRAFT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-draft&tab=lines')
     expect(addLinePageOf(PREFIX, CONFIRMED_ROW)).toBe('/w/demo/sales/orders/order-1?tab=lines')
     expect(hook).toContain('router.push(addLinePageOf(prefix, row))')
   })
