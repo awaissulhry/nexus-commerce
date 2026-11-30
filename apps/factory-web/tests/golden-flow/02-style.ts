@@ -3,8 +3,11 @@ import { seen } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { answerOf, byApi, dialog, press } from './_harness/ui'
 
-/** The style of the first order (made up): a leather touring jacket, PPE category II, one colourway, three sizes. */
-export const STYLE = { code: 'GF-JKT-01', name: 'Golden touring jacket', sizes: ['50', '52', '54'] as const }
+/**
+ * The style of the first order (made up): a leather touring jacket, PPE category II, one colourway, three sizes. owb-pd-wf1: `autoCode`
+ * is the code "A new product" makes from the name; Product facts › Change then gives it `code`.
+ */
+export const STYLE = { code: 'GF-JKT-01', autoCode: 'GOLDEN-TOURING-JACKET', name: 'Golden touring jacket', sizes: ['50', '52', '54'] as const }
 
 const box = (scope: { getByRole: import('@playwright/test').Page['getByRole'] }, name: string) => scope.getByRole('textbox', { name, exact: true })
 const select = (scope: { getByRole: import('@playwright/test').Page['getByRole'] }, name: string) => scope.getByRole('combobox', { name, exact: true })
@@ -15,17 +18,21 @@ export default defineStage({
     const manager = await flow.desk('manager')
     const { page } = manager
 
-    // owb-pd-f3 (the new truth, owb-pd-lm1 / pd4 / lm2 / lm3): "A new product" asks only its name, its type, who it is for and an
-    // optional code ("Make the draft"); the season and the protection are set in Product facts, the size scale, the sizes and the base
-    // size on Sizes & measurements — one path each. The stage still makes the same draft: jacket, EU 50/52/54 base 52, FW27, PPE II AA.
-    const style = await flow.step('the production manager makes the draft product: a jacket named and coded, from "New product…"', async () => {
+    // owb-pd-f3 (the new truth, owb-pd-lm1 / pd4 / lm2 / lm3): "A new product" asks only its name, its type and who it is for ("Make
+    // the draft"); the season and the protection are set in Product facts, the size scale, the sizes and the base size on Sizes &
+    // measurements — one path each. owb-pd-wf1 (walk O11, prototype productModal): the window has no Code field — the code is made from
+    // the name; the stage proves that automatic code, then gives the product its own code in Product facts › Change (the facts step
+    // below, through the screens, before any SKU exists). The stage still makes the same draft: GF-JKT-01, jacket, EU 50/52/54 base
+    // 52, FW27, PPE II AA.
+    const style = await flow.step('the production manager makes the draft product: a jacket named, its code made from the name, from "New product…"', async () => {
       await manager.go('/products/styles')
       await press(page.getByRole('button', { name: 'New product…' }).first())
       const form = dialog(page)
+      await expect(form.getByRole('textbox', { name: 'Code', exact: true })).toHaveCount(0)
       await form.getByRole('textbox', { name: /^Its name/ }).fill(STYLE.name)
       await form.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Jacket', exact: true }).click()
-      await box(form, 'Code').fill(STYLE.code)
       const made = await answerOf(page, 'POST', /^\/product\/styles$/, () => press(form.getByRole('button', { name: 'Make the draft' })))
+      expect(made.style).toMatchObject({ code: STYLE.autoCode, name: STYLE.name, productType: 'JACKET' })
       await page.waitForURL(/\/products\/styles\/[0-9a-f-]{36}/)
       await expect(page.getByText('Rev 1 draft').first()).toBeVisible()
       return made.style as Record<string, any>
@@ -43,15 +50,18 @@ export default defineStage({
       expect(saved.style).toMatchObject({ sizes: [...STYLE.sizes], baseSize: '52' })
     })
 
-    await flow.step('its facts: season FW27, PPE category II, EN 17092-3 class AA (Product facts › Change)', async () => {
+    await flow.step('its facts: its code GF-JKT-01, season FW27, PPE category II, EN 17092-3 class AA (Product facts › Change)', async () => {
       await manager.go(`/products/styles/${style.id}?tab=overview`)
       const facts = page.locator('#pd-facts')
       await press(facts.getByRole('button', { name: 'Change' }).first())
+      // owb-pd-wf1 (O11): the product's own code, typed where a draft's code changes (before its SKUs exist: they start with it).
+      await box(facts, 'Code').fill(STYLE.code)
       await box(facts, 'Season').fill('FW27')
       await facts.getByRole('radio', { name: /Category II PPE/ }).check()
       await select(facts, 'Standard and edition').selectOption({ label: 'EN 17092-3:2020 — class AA' })
       const saved = await answerOf(page, 'PATCH', new RegExp(`^/product/styles/${style.id}$`), () => press(facts.getByRole('button', { name: 'Save' }).first()))
-      expect(saved.style).toMatchObject({ season: 'FW27', ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' })
+      expect(saved.style).toMatchObject({ code: STYLE.code, season: 'FW27', ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' })
+      flow.state.style.code = saved.style.code
     })
 
     await flow.step('the brand is the customer (by the API: the production manager may not read customers, so the screen offers no brand)', async () => {

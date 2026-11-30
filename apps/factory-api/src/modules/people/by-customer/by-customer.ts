@@ -5,7 +5,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, holds, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { EXTRA_RIGHT_ROLE, extraRightsOf, PEOPLE_BY_CUSTOMER_RIGHT, roleWordsOf, type ExtraRight } from '@nexus/factory-domain/people/by-customer/rules'
+import { customerWorkOf, EXTRA_RIGHT_ROLE, extraRightsOf, PEOPLE_BY_CUSTOMER_RIGHT, roleWordsOf, type ExtraRight } from '@nexus/factory-domain/people/by-customer/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { liveAssignment } from '../../../platform/auth/roles/access'
@@ -76,13 +76,18 @@ export async function peopleByCustomer(caller: CommandCaller, now: Date) {
     const users = await client.user.findMany({ where: { audience: 'OFFICE', status: 'ACTIVE' }, select: { id: true, displayName: true }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }] })
     const roles = await liveAssignmentsOf(client, users.map((user) => user.id), now)
     const customers = await client.party.findMany({ where: CUSTOMER_WHERE, select: { id: true, code: true, legalName: true, tradeName: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+    const given = await givenRows(client, {})
+    // owr-s2-10 (M-20; the design's OFFICE_STAFF): the people whose work serves customers (sales, the factory designers) — and anyone
+    // already given to a customer, so a live row never hides. Each says its work (`kind`): the page offers that work's ONE extra right.
+    const givenIds = new Set(given.map((row) => row.userId))
     return {
-      people: users.map((user) => {
+      people: users.flatMap((user) => {
         const held = roles.get(user.id) ?? []
-        return { userId: user.id, name: user.displayName, roleWords: roleWordsOf(held), extra: extraRightsOf(held) }
+        const kind = customerWorkOf(held)
+        return kind !== null || givenIds.has(user.id) ? [{ userId: user.id, name: user.displayName, roleWords: roleWordsOf(held), extra: extraRightsOf(held), kind }] : []
       }),
       customers: customers.map((party) => ({ partyId: party.id, code: party.code, name: party.tradeName ?? party.legalName })),
-      given: await givenRows(client, {}),
+      given,
       may: { write: holds(actorOf(context), PEOPLE_BY_CUSTOMER_RIGHT) },
     }
   })

@@ -500,14 +500,25 @@ describe('T.1: the gallery draws the list’s states, both languages, the walls 
     expect(ids).not.toContain('shortcuts')
   })
 
-  it('the busy list: the band in the head row and Most urgent first, in both languages', () => {
+  // owr-s2-10b step 1 (O8; prototype rec.js custList) — MOVED to the design's face: the "All customers" card with its sentence and six tiles
+  // in place of the band in the head row; "Needs us now" is a door inside the closed "More" (not drawn until it opens); Most urgent first
+  // in words at the toolbar's right; Import and New customer in More.
+  it('the busy list: the "All customers" card, its sentence and six tiles, Most urgent first, ONE closed More, in both languages', () => {
     const en = draw('busy')
     expect(en).toContain('All customers')
-    expect(en).toContain('Needs us now')
+    expect(en).toMatch(/needs? you now\./)
+    expect(en).toMatch(/orders? in work\./)
+    for (const tile of ['Waiting for the print', 'Printed, not started', 'In production', 'Ready to ship', 'Shipped', 'Delivered']) expect(en).toContain(tile)
     expect(en).toContain('Most urgent first')
+    expect(en).toContain('aria-expanded="false"')
+    expect(en).not.toContain('Needs us now')
+    expect(en).not.toContain('New customer')
+    expect(en).toMatch(/\d+ customers/)
+    expect(en).toMatch(/\d+ rows/)
     const it = draw('busy', 'it')
     expect(it).toContain('Tutti i clienti')
-    expect(it).toContain('Da seguire ora')
+    expect(it).toMatch(/ti cerca(no)? ora\./)
+    expect(it).toContain('In attesa della stampa')
     expect(it).toContain('Prima i più urgenti')
   })
 
@@ -519,11 +530,13 @@ describe('T.1: the gallery draws the list’s states, both languages, the walls 
   })
 
   it('each role’s bar holds only its own acts; Read-only says so in words; Sales sees no amount', () => {
+    // owr-s2-10b step 1 (O8) — MOVED: the design's bar "Add a task · Export N"; Set production supervisor sits in its More ▾ (a closed
+    // menu draws no item: barOf's own test below pins where it went).
     const owner = draw('bar-owner')
-    expect(owner).toContain('Add task to 6 customers…')
-    expect(owner).toContain('Set production supervisor for 6…')
+    expect(owner).toContain('Add a task…')
+    expect(owner).not.toContain('Set production supervisor for 6…')
     const sales = draw('bar-sales')
-    expect(sales).toContain('Add task to 6 customers…')
+    expect(sales).toContain('Add a task…')
     expect(sales).not.toContain('Set production supervisor for 6…')
     expect(sales).not.toMatch(/€/)
     expect(draw('bar-warehouse')).not.toContain('Check VIES')

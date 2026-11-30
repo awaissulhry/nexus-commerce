@@ -31,6 +31,7 @@ import { useLimits } from './limits/use-limits' // F-PR-07
 import type { PortalAccessActions, PortalAccessModel, PortalDialog, PortalNotice, PortalSide, RequestRow } from './model'
 import { queryWithoutInvite } from './model' // F-CA-fx5 (walk W-11)
 import { PORTAL_PARTS, PortalAccessView, type PortalPart } from './view/PortalAccessView' // F-SA-274: + the parts
+import type { PortalFace } from './design' // owr-s2-10b step 2 (O9)
 
 const SENTENCE: Readonly<Record<RowAction, string>> = {
   resend: 'stepUp.sentence.invite',
@@ -57,11 +58,11 @@ const SENTENCE: Readonly<Record<RowAction, string>> = {
  * F-CA-229 (customer People & addresses ca-w2 W2.5): the e-mail tags between contacts and portal people went — People draws ONE row
  * per person (cu/record/people).
  */
-export function PortalAccess({ side, party, parts }: { side: PortalSide; party: { id: string; name: string; companyId: string | null }; parts?: readonly PortalPart[] }) {
+export function PortalAccess({ side, party, parts, face }: { side: PortalSide; party: { id: string; name: string; companyId: string | null }; parts?: readonly PortalPart[]; face?: PortalFace /* owr-s2-10b step 2 (O9) */ }) {
   // F-CA-102 (customer People & addresses, lane ca-; 13-backend §3; Z13): the container's state and acts live in usePortalAccess (below,
   // moved as is) so People & addresses opens the same windows in place; this mount draws them with the tab's view, as before.
   const { model, actions } = usePortalAccess({ side, party, parts })
-  return <PortalAccessView parts={parts} model={model} actions={actions} />
+  return <PortalAccessView parts={parts} model={model} actions={actions} face={face} />
 }
 
 /** F-CA-102: what a mount of the portal container asks — its side, the party, the parts it draws; `enabled` false reads nothing (absent: on). */

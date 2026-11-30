@@ -8,6 +8,7 @@ import { I18nProvider } from '../lib/i18n/provider'
 import { designScreen, LAB_ROWS } from './fixtures'
 import { labRowReason } from './lab/ListFrameLab'
 import { ListKeysInfo } from './ListKeysInfo'
+import { ListFrame } from './ListFrame' // owb-pd-wf1
 import { FIT_ROWS, FRAME_KEYS, gridLayout, isListKey, listKeys, nextRowIndex, ownsKeys, rangeIds, sameIds, selectAllState, toggleAll, toggleId } from './model'
 import { clickedColumn, type ClickTarget } from './model' // end check (B-TH-245)
 import { ACTIVE_KEYS, ACTIVE_ROW_CLASS, focusReported, isNewTabKey, POINTER_FOCUS_MS } from './model' // F-SA-279
@@ -445,3 +446,36 @@ describe('B-TH-245 (cp-fx13): a cell that never edits keeps its keys in a list w
   })
 })
 // ---- end B-TH-245 (cp-fx13)
+
+// ---- owb-pd-wf1 (Products walk W7): the grid straight in the page's own card (opt-in inCard) ----
+describe('owb-pd-wf1: a list in the page\'s own card (opt-in inCard)', () => {
+  const draw = (props: Record<string, unknown>) =>
+    renderToString(
+      createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(ListFrame as unknown as ComponentType<Record<string, unknown>>, {
+        label: 'Made-up rows',
+        rows: LAB_ROWS.slice(0, 3),
+        rowId: (row: { id: string }) => row.id,
+        columns: [{ colId: 'name', field: 'name', headerName: 'Name' }],
+        count: '3 rows',
+        search: createElement('input', { type: 'search', 'aria-label': 'Search' }),
+        listKey: null,
+        keys: [],
+        ...props,
+      })),
+    )
+  it('draws no frame, no count, no search while nothing is ticked; every other list keeps its bar', () => {
+    const inCard = draw({ inCard: true, selection: { selected: [], onChange: () => undefined, actions: null } })
+    expect(inCard).toContain('fw-list-incard')
+    expect(inCard).not.toContain('3 rows')
+    expect(inCard).not.toContain('type="search"')
+    const plain = draw({ selection: { selected: [], onChange: () => undefined, actions: null } })
+    expect(plain).not.toContain('fw-list-incard')
+    expect(plain).toContain('3 rows')
+    expect(plain).toContain('type="search"')
+  })
+  it('ticked rows bring the bar back with their count; live changes too', () => {
+    expect(draw({ inCard: true, selection: { selected: [LAB_ROWS[0]!.id], onChange: () => undefined, actions: createElement('button', null, 'Export 1') } })).toContain('Export 1')
+    expect(draw({ inCard: true, updates: { count: 2, onShow: () => undefined } })).toContain('2 updates')
+  })
+})
+// ---- end owb-pd-wf1

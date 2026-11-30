@@ -12,6 +12,7 @@ import { said, termsKitId, text, type Said, type Say } from '../../terms/model'
 import type { TermsTabActions, TermsTabModel } from '../../terms/tab'
 import { actItem, menuOf, useTermsSay } from './say'
 import { SectionAnswer } from './TermsAnswer' // ct-fx3 G-W09: a chip with no rows marks its section's answer line
+import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's section marks
 
 /**
  * F-CT-303 (customer page › TERMS & REQUIREMENTS tab, lane ct-; 10-design §5.1; 18-lead-settles Z10, Z22, Z27, Z31) — section 1, Hold
@@ -43,6 +44,7 @@ export function HoldSection({ model, actions }: { model: TermsTabModel; actions?
   ])
   const head = {
     id: termsKitId('party-hold'),
+    ...markOf('party-hold', hold.inForce.length > 0 ? 'red' : undefined),
     title,
     buttons,
     more: <LineMenuButton label={say(said('ct.more', { params: { section: title } }))} items={more} />,

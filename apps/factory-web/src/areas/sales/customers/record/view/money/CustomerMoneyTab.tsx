@@ -263,6 +263,8 @@ function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onAct, lazy }
   return (
     <div className="fw-pt fw-om fw-cm">
       <MoneyAnswer tone={answer.tone} reading={answer.reading} title={title} below={answer.wall.map(say)} />
+      {/* owr-s2-10b step 3 (O10; prototype rec.js money secFlow): the sections two-up, each from the top (one column under 860 px of the tab). */}
+      <div className="fw-sec-flow">
       <BalanceSection model={balance} present={present} sayIn={sayIn} unit={unit} asOf={asOf} menu={balanceMenu} failed={pageFailed} onRetry={() => onRetry('page')} onRetryTerms={() => onRetry('terms') /* ct-fx3 G-W11 */} recordPaymentHref={can.paymentsRecord && can.price ? recordPaymentForCustomerHref(prefix, partyId) : null /* F-CM-204 */} {...(chase?.statement && onStatement ? { onStatement: () => onStatement(false) } : {}) /* F-CM-302 */} />
       {collect && present.has('collect') ? (
         <CollectSection model={collect} sayIn={sayIn} unit={unit} companyId={input.company?.id ?? null} menu={receivables} onRetry={() => onRetry('page')} onPick={onPick} onAct={onAct} allOrdersHref={workAllOrdersHref(prefix, partyId)} />
@@ -309,6 +311,7 @@ function CustomerMoneyBody({ input, prefix, asOf, onRetry, onPick, onAct, lazy }
           </ul>
         </Section>
       ) : null}
+      </div>
     </div>
   )
 }

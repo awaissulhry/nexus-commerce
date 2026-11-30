@@ -1,6 +1,10 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { Disclosure } from '@nexus/ui/components'
+import { useT } from '../../../../../../lib/i18n/provider'
+import { facesOf } from '../../people/faces'
+import { PEOPLE_MORE_ID, PeopleFaces } from './PeopleFaces'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { PortalAccessMessages, PortalStepUp } from '../../../portal/view/parts'
 import { PortalDialogs } from '../../../portal/view/PortalDialogs'
@@ -46,6 +50,8 @@ export interface PeopleTabProps {
   readonly mtm?: PeopleMtm | null | undefined
   /** owb-of7 step 3: the card "Factory people" (the container's; null: not read, or the read refused this reader). */
   readonly factory?: ReactNode
+  /** owr-s2-10 (O12): the factory's people given to this customer, as faces beside the customer's (null: not read / refused). */
+  readonly factoryPeople?: readonly { readonly userId: string; readonly name: string }[] | null
 }
 
 /** The section a chip opens. */
@@ -59,7 +65,8 @@ export function PeopleTab(props: PeopleTabProps) {
   )
 }
 
-function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, factory }: PeopleTabProps) {
+function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, factory, factoryPeople }: PeopleTabProps) {
+  const t = useT('customer-people')
   if (!model)
     return (
       <div className="fw-pt fw-ca">
@@ -70,14 +77,21 @@ function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, facto
   // A chip opens its section at once, filtered to exactly its rows (pressed again: the filter leaves).
   const onChip = (chip: PeopleChip | null) => {
     actions?.onChip?.(chip)
+    // owr-s2-10: the People table lives in the closed "More" now — a chip of the people opens it first
+    if (chip && typeof document !== 'undefined' && SECTION_OF[chip] === 'people') document.getElementById(PEOPLE_MORE_ID)?.setAttribute('open', '')
     if (chip && typeof document !== 'undefined') requestAnimationFrame(() => document.getElementById(SECTION_OF[chip])?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   }
   return (
     <div className="fw-pt fw-ca">
       <PeopleAnswer answer={model.answer} filter={model.filter} onChip={onChip} />
-      <PeopleSection model={model} actions={actions} recordHref={recordHref} />
-      {/* owb-of7 step 3: who of the factory is given to this customer (People by customer). */}
-      {factory}
+      {/* owr-s2-10 (O12; prototype rec.js custBody people): ONE People section of faces — the customer's and the factory's together;
+          the full table (e-mail, portal, personal data, each person's acts) and the Factory people card in ONE closed "More". */}
+      <PeopleFaces faces={facesOf(model.people.all, factoryPeople)} customer={model.name} />
+      <Disclosure id={PEOPLE_MORE_ID} summary={t('faces.more')}>
+        <PeopleSection model={model} actions={actions} recordHref={recordHref} />
+        {/* owb-of7 step 3: who of the factory is given to this customer (People by customer). */}
+        {factory}
+      </Disclosure>
       {/* owb-of-lm8 (LOOK MATCH; prototype rec.js custBody people): Addresses | Riders & measurements side by side, each from the top. */}
       <div className="fw-pt-pairs fw-pt-cols">
         <AddressesSection model={model} actions={actions} />

@@ -29,8 +29,8 @@ import type { Translate } from '../../../lib/i18n/messages'
 import { isApiError } from '../../../lib/api/errors'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
-import { EXTRA_RIGHTS, readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
-import { NS, bulkStepOf, customersOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, withEvery, withExtra, withTick } from './model'
+import { readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
+import { NS, bulkStepOf, customerLetterOf, customersOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, withEvery, withExtra, withTick, workRightOf } from './model'
 import './people-by-customer.css'
 
 /**
@@ -178,7 +178,9 @@ function Page() {
   const customersKey = customers.map((customer) => customer.partyId).join(',')
   const columnDefs = useMemo(() => {
     const customers = customersRef.current
-    const person: ColDef<PoolPerson> = { colId: 'person', headerName: t('col.person'), pinned: 'left', lockPinned: true, width: 260, minWidth: 200, valueGetter: (params) => params.data?.name ?? '', cellRenderer: PersonCell }
+    // owr-s2-10b step 4 (M-20 leftover; prototype chat.js peoplePage): the role as the design's black chip — the work (Sales · Designer)
+    // for a person given to customers, else the role's own words.
+    const person: ColDef<PoolPerson> = { colId: 'person', headerName: t('col.person'), pinned: 'left', lockPinned: true, width: 260, minWidth: 200, valueGetter: (params) => params.data?.name ?? '', cellRenderer: PersonCell, cellRendererParams: { roleOf: (entry: PoolPerson) => roleChipOf(entry, t) } }
     const ticks: Array<ColDef<PoolPerson>> = customers.map((customer) => ({
       colId: `party:${customer.partyId}`,
       headerName: customer.name,
@@ -188,6 +190,8 @@ function Page() {
       valueGetter: (params) => (params.data && readRef.current ? (givenSetOf(readRef.current.given).has(givenKey(customer.partyId, params.data.userId)) ? 'yes' : '') : ''),
       cellRenderer: TickCell,
       cellRendererParams: { customer },
+      // owr-s2-10b step 4 (M-20 leftover): the customer's round letter before its name, as the design's column heads.
+      headerComponentParams: { innerHeaderComponent: CustomerHead },
     }))
     const bands: Array<ColGroupDef<PoolPerson>> = [
       { groupId: 'who', headerName: t('group.person'), headerClass: groupToneClasses('slate'), children: [person] },
@@ -311,14 +315,27 @@ function Page() {
   )
 }
 
-function PersonCell(params: CellParams) {
+function PersonCell(params: CellParams & { readonly roleOf?: (person: PoolPerson) => string }) {
   const person = params.data
   if (!person) return null
   return (
     <span className="fw-pbc-person">
       <PeoplePicture source={{ name: person.name }} size="sm" nameBeside />
       <span className="fw-pbc-strong fw-pbc-ell">{person.name}</span>
-      <Tag>{person.roleWords}</Tag>
+      <Tag className="fw-pbc-role">{params.roleOf ? params.roleOf(person) : person.roleWords}</Tag>
+    </span>
+  )
+}
+
+/** owr-s2-10b step 4 (M-20 leftover): a customer column's head — its round letter (decorative: the name says it), then the name. */
+function CustomerHead({ displayName }: { displayName?: string }) {
+  const name = displayName ?? ''
+  return (
+    <span className="fw-pbc-head" title={name}>
+      <span className="fw-pbc-head-l" aria-hidden="true">
+        {customerLetterOf(name)}
+      </span>
+      <span className="fw-pbc-ell">{name}</span>
     </span>
   )
 }
@@ -335,26 +352,38 @@ function ExtraRights({ read, write, busy, t, onExtra }: { read: ByCustomer; writ
         <h2 className="fw-pbc-rights-title">{t('rights.title')}</h2>
         <span className="fw-pbc-muted">{t('rights.sub')}</span>
       </header>
+      {/* owr-s2-10 (M-20; prototype chat.js peoplePage): a row per person whose work serves customers, ONE button each — a designer
+          "Allow production" (production AND the print), sales "May pack and send shipments"; pressed, it says what the person may. */}
       <ul className="fw-pbc-rights-list">
-        {read.people.map((person) => (
-          <li key={person.userId} className="fw-pbc-right">
-            <PeoplePicture source={{ name: person.name }} size="md" nameBeside />
-            <span className="fw-pbc-who">
-              <span className="fw-pbc-strong">{person.name}</span>
-              <span className="fw-pbc-muted">{rightsLineOf(person, t)}</span>
-            </span>
-            <span className="fw-pbc-right-acts">
-              {EXTRA_RIGHTS.map((right) => {
-                const on = hasExtra(person, right)
-                return (
-                  <Button key={right} size="sm" active={on} tone="success" aria-pressed={on} title={t(`extraHint.${right}`)} heldReason={!write ? t('readOnly') : busy.has(`extra:${person.userId}:${right}`) ? t('reading') : null} onClick={() => onExtra(person.userId, right, !on)}>
-                    {on ? <Check size={14} aria-hidden /> : <Plus size={14} aria-hidden />} {t(`extra.${right}`)}
-                  </Button>
-                )
-              })}
-            </span>
-          </li>
-        ))}
+        {read.people.flatMap((person) => {
+          const work = workRightOf(person)
+          if (!work) return []
+          const held = work.rights.some((right) => busy.has(`extra:${person.userId}:${right}`))
+          return [
+            <li key={person.userId} className="fw-pbc-right">
+              <PeoplePicture source={{ name: person.name }} size="md" nameBeside />
+              <span className="fw-pbc-who">
+                <span className="fw-pbc-strong">{person.name}</span>
+                <span className="fw-pbc-muted">{rightsLineOf(person, t)}</span>
+              </span>
+              <span className="fw-pbc-right-acts">
+                <Button
+                  size="sm"
+                  active={work.on}
+                  tone="success"
+                  aria-pressed={work.on}
+                  title={t(`work.${work.kind}.hint`)}
+                  heldReason={!write ? t('readOnly') : held ? t('reading') : null}
+                  onClick={() => {
+                    for (const right of work.rights) if (hasExtra(person, right) === work.on) onExtra(person.userId, right, !work.on)
+                  }}
+                >
+                  {work.on ? <Check size={14} aria-hidden /> : <Plus size={14} aria-hidden />} {t(work.on ? `work.${work.kind}.on` : `work.${work.kind}.off`)}
+                </Button>
+              </span>
+            </li>,
+          ]
+        })}
       </ul>
     </section>
   )

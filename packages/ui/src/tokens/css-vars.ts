@@ -18,6 +18,7 @@ import { fontSize, fontWeight } from './typography'
 import { radius } from './radius'
 import { gridVars, gridVarsDark } from './grid'
 import { groupToneVars, groupToneVarsDark } from './groupTones'
+import { toneStepVars, toneStepVarsDark } from './toneSteps'
 import { workspaceVars } from './workspace'
 import { chromeVars } from './chrome'
 import { topbarVars } from './topbar'
@@ -559,6 +560,8 @@ export const cssVars: ReadonlyArray<CssVar> = [
   ...gridVars,
   // The product sheet's column-group colours (the old flat file's), light here and dark below.
   ...groupToneVars,
+  // owr-b-7 (D8): the design's extra tones and every tone's solid step — new names only, light here and dark below.
+  ...toneStepVars,
   ...workspaceVars,
 
   // TB — the app-wide top bar's own tokens (tokens/topbar.ts). Colours alias the RAIL rather
@@ -796,6 +799,7 @@ export const cssVarsDark: ReadonlyArray<CssVar> = [
   // ── grid aliases, re-declared so they resolve against the dark tier (tokens/grid.ts) ──
   ...gridVarsDark,
   ...groupToneVarsDark,
+  ...toneStepVarsDark,
 
   // No top-bar or chrome entries here: chrome is theme-independent literals (tokens/chrome.ts)
   // and the bar aliases only those, so there is nothing to re-resolve in the dark scope.

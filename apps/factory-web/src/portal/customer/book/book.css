@@ -82,9 +82,6 @@
 .fw-bk-save.is-refused {
   color: var(--nds-danger-text);
 }
-.fw-bk-selcount {
-  font-weight: var(--nds-font-weight-semibold);
-}
 
 /* the cells */
 .fw-bk-grid .fw-bk-cell {
@@ -257,7 +254,11 @@ a.fw-bk-tk:focus-visible {
   color: var(--nds-grid-tone-blue-fg);
 }
 .fw-bk-tk.is-off {
+  /* owr-s3-8 (look C-14): "not given yet" is the plain dashed mark (design `.tk.off`: no WhatsApp green, no e-mail blue) */
+  border-color: var(--nds-border);
   border-style: dashed;
+  background: var(--nds-surface);
+  color: var(--nds-text);
   opacity: 0.35;
 }
 
@@ -958,5 +959,187 @@ a.fw-bk-linkrow:hover {
   .fw-bk-recfoot .nds-btn,
   .fw-bk-ord .nds-btn {
     min-height: 44px;
+  }
+}
+
+/* ── owr-s3-8: the look round (LF2/look/S3.md C-1 … C-21; the prototype's own rules named per line) ── */
+
+/* the strip row: the group's tint over a 2px rule in the group's solid step (design `.sheet thead tr.strip th`); the column names under
+   it stay plain (the grids no longer give them the group classes) */
+.fw-bk-card .fw-bk-grid .ag-header-group-cell.nds-ag-head-tone {
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--nds-ag-tone-fg) 55%, var(--nds-ag-tone-rule));
+  font-size: var(--nds-font-size-xs);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* money at the right of its cell (design `td.num`); the AG cell holds a wrapper and a value box */
+.fw-bk-grid .fw-bk-cell.is-num .ag-cell-wrapper,
+.fw-bk-grid .fw-bk-cell.is-num .ag-cell-value {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  min-width: 0;
+}
+/* "You sell it for": a framed field at the start of the Sold cell (design `.pin2 .cin`, 66 wide in Payments) */
+.fw-bk-grid .fw-bk-cell.is-num .fw-bk-pin2 {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+}
+.fw-bk-grid .fw-bk-pin2 .fw-bk-infield {
+  width: auto;
+  border-color: var(--nds-border);
+  background: var(--nds-surface);
+}
+
+/* the kind in the first column reads as words until it is pointed at (design `.sheet.cc select.cin`: no frame, 12px, the second text) */
+.fw-bk-grid .fw-bk-id .nds-select select {
+  max-width: 92px;
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-bk-grid .fw-bk-id .nds-select select:hover {
+  border-color: var(--nds-border);
+}
+
+/* the first row's words are the field's hint (design `.cin` placeholder, 600) */
+.fw-bk-id.is-new .fw-bk-in::placeholder {
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* the foot's count: small, the second text (design `.sheetfoot`, 12.5px) */
+.fw-bk-footcount {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm-plus);
+}
+
+/* the selection's band under the bar (design `.bulkbar`, `.bulkn`, `.bulksel`) */
+.fw-bk-bulkbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-block: 1px solid var(--nds-primary);
+  background: var(--nds-primary-soft);
+}
+.fw-bk-bulkn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  margin-right: var(--nds-space-4);
+  color: var(--nds-primary);
+  font-weight: 800;
+}
+.fw-bk-grow {
+  flex: 1 1 auto;
+}
+.fw-bk-bulksel {
+  max-width: 210px;
+}
+
+/* the windows' choices: the icon tile at the left, the round mark at the right (design `.choice`, `.ch-i`, `.ch-t`, `.ch-r`) */
+.fw-bk-choices .nds-radiocard {
+  position: relative;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-height: 62px;
+  padding: var(--nds-space-12) var(--nds-space-14) var(--nds-space-12) 62px;
+  border-width: 1.5px;
+  border-radius: var(--nds-radius-xl);
+}
+.fw-bk-choices .nds-radiocard input {
+  order: 2;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0 0 0 auto;
+}
+.fw-bk-choices .nds-radiocard .rc-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fw-bk-choices .nds-radiocard .rc-title {
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-bk-choices .nds-radiocard .rc-desc {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm-plus);
+}
+.fw-bk-chi {
+  position: absolute;
+  top: 50%;
+  left: var(--nds-space-14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  transform: translateY(-50%);
+  border-radius: 10px;
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text);
+}
+.fw-bk-choices .nds-radiocard.on .fw-bk-chi {
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+}
+
+/* the amount: typed big and bold from the left, 190 wide, 46 high (design `.amt`, `.amt .inp`) */
+.fw-bk-amtwrap .af {
+  color: var(--nds-text);
+  font-size: 20px;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-bk-amt {
+  width: 190px;
+  max-width: 100%;
+  min-height: 46px;
+}
+.fw-bk-amt .fw-bk-amt-in {
+  font-size: 20px;
+  font-weight: var(--nds-font-weight-bold);
+  text-align: left;
+}
+
+/* the date 170 wide, the note the rest (design `.mgrid2`); "How was it paid?" chips 34 high (design `.mfield .pchip`) */
+.fw-bk-grid2.is-date {
+  grid-template-columns: 170px minmax(0, 1fr);
+}
+.fw-bk-win .fw-bk-chips .nds-fchip {
+  height: 34px;
+  padding: 0 13px;
+  font-size: var(--nds-font-size-sm-plus);
+}
+
+/* People & addresses: the typed fields 34 high, in the section's own size (design `.cc-row .cin`: font inherit) */
+.fw-bk-cc-row .nds-field {
+  min-height: 34px;
+}
+.fw-bk-cc-row .nds-field input {
+  font-size: var(--nds-font-size-md-minus);
+}
+
+/* What changed: the day and time 96 wide, the line in the body's size (design `.cc-log`) */
+.fw-bk-log {
+  grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  font-size: var(--nds-font-size-base);
+}
+
+@media (max-width: 719px) {
+  .fw-bk-grid2.is-date {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-bk-log {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-bk-win .fw-bk-chips .nds-fchip {
+    height: 44px;
+    border-radius: 22px;
   }
 }

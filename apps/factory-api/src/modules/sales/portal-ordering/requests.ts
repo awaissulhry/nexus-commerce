@@ -4,6 +4,7 @@ import { startWithLastColumns } from '../own-columns/carry' // owb-po-lms3: a ne
 import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../product/images/small-pictures'
 import { systemCallerOf as linePictureCaller } from '../../../platform/files/files'
 import { linePairsFor } from '../portal-orders/line-pictures' // owr-s2-1 P11 c: the front + back pair (the portal's walled read)
+import { materialsOf } from './materials' // owr-s2-9 (web C's ask, walk 106): the leathers a New line may pick
 import { remakesOf } from '../portal-orders/remakes' // owr-s2-2 P4: the past order a draft remakes (the ONE rule)
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -352,6 +353,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const fileView = (file: Parameters<typeof draftFileView>[0]) => draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS')
   // owb- po1.3: a draft's lines taken out, to put back (a sent or decided request lists none: its lines are frozen).
   const removedLines = draft ? await removedLinesOf(writer, row) : []
+  // owr-s2-9 (web C's ask, walk 106): the leathers the customer may pick on a draft (names only; ./materials.ts); none once sent.
+  const materials = draft ? await writer.inTenant((db) => materialsOf(db, row.partyId, writer.locale)) : []
   // owr-s2-2 P4: the customer's own past order this draft remakes (its copied lines; portal-orders/remakes.ts), this party's only.
   const remakeOf = (await writer.inTenant((db) => remakesOf(db, row.partyId, { orderIds: [], requestIds: [row.id] }))).get(row.id) ?? null
   // owb- po1.4: the customer's own columns on it and their values on its live lines (the writer's scope: its party's rows).
@@ -407,6 +410,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       files: { logos: files.logos.map(fileView), references: files.references.map(fileView), sheets: files.sheets.map(fileView) },
       uploads: { open: closed === null, words: closed },
       removedLines, // owb- po1.3
+      materials, // owr-s2-9
       remakeOf, // owr-s2-2 P4
       ownColumns, // owb- po1.4
       picture, // owb- po1.5

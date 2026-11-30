@@ -45,9 +45,13 @@ function Head({ place, tools, line, lock }: { place: PanelPlace; tools?: ReactNo
     </>
   )
   const openHref = place.openHref
+  // owr-s5-3 (lead 68, A): the host's words and open icon when it gives them (the floor), else the panel's (office and portal as before).
+  const backWords = place.words?.back ?? t(`${form}.back`)
+  const searchWords = place.words?.search ?? t(`${form}.search`)
+  const openWords = place.words?.open ?? t(`${form}.openOrder`)
   return (
     <div className="fw-cp-head is-chat" role="group" aria-label={place.title}>
-      <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={t(`${form}.back`)} title={t(`${form}.back`)} onClick={place.onBack}>
+      <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={backWords} title={backWords} onClick={place.onBack}>
         <ChevronLeft size={18} aria-hidden />
       </Button>
       {place.onInfo ? (
@@ -58,7 +62,7 @@ function Head({ place, tools, line, lock }: { place: PanelPlace; tools?: ReactNo
         <div className="fw-cp-headb is-plain">{block}</div>
       )}
       {place.onFind ? (
-        <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={t(`${form}.search`)} title={t(`${form}.search`)} onClick={place.onFind}>
+        <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={searchWords} title={searchWords} onClick={place.onFind}>
           <Search size={18} aria-hidden />
         </Button>
       ) : null}
@@ -67,15 +71,15 @@ function Head({ place, tools, line, lock }: { place: PanelPlace; tools?: ReactNo
         <Button asChild size="sm" variant="quiet" className="icon fw-cp-hbtn">
           <a
             href={openHref}
-            aria-label={t(`${form}.openOrder`)}
-            title={t(`${form}.openOrder`)}
+            aria-label={openWords}
+            title={openWords}
             onClick={(event) => {
               if (!place.onNavigate || !isPlainClick(event)) return
               event.preventDefault()
               place.onNavigate(openHref)
             }}
           >
-            <ShoppingBag size={18} aria-hidden />
+            {place.openIcon ?? <ShoppingBag size={18} aria-hidden />}
           </a>
         </Button>
       ) : null}

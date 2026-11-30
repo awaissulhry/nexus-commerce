@@ -98,3 +98,19 @@ export function chipsOf(can: WorkCan, reads: WorkReads): BandChip[] {
   }
   return out
 }
+
+/**
+ * owr-s2-10b step 3 (O10; prototype rec.js work: "<b>n orders in work</b>, m delivered.") — the Work card's sentence from the band's own
+ * read: the orders in work are every group but Delivered (DONE) and Cancelled; delivered is DONE. null while the groups read (or failed).
+ */
+export function workCardAnswerOf(picture: Pick<BandPicture, 'groups' | 'state'>): { readonly inWork: number; readonly delivered: number } | null {
+  if (picture.state !== 'ready') return null
+  let inWork = 0
+  let delivered = 0
+  for (const group of picture.groups) {
+    if (group.count === null) continue
+    if (group.phase === 'DONE') delivered += group.count
+    else if (group.phase !== 'CANCELLED') inWork += group.count
+  }
+  return { inWork, delivered }
+}

@@ -322,3 +322,67 @@ describe('2.3 print again (the same codes) and the sheet', () => {
     expect((await refused('sales', 'GET', `/production/orders/${ids.deposit}/print-sheet`, undefined, 404)).message).toBe('Nothing was printed yet: Print and start the work first.')
   })
 })
+
+// ---- owr-s5-7 step 1 (lane owr-, S5; R6 C13; lead 68's yes 2026-11-30 for S5 to edit S3's print-start/store.ts + order-teams/read.ts) ---------
+describe('owr-s5-7 — a molded part (its product type profile marked small parts): ONE basket per size cell at print, and counted so', () => {
+  /** The cells (WorkOrderSize) of the order's lines that hold pieces, in id order. */
+  const cellsOf = (id: string) => admin<{ id: string; quantity: number }>(`SELECT c.id, c.quantity FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 AND c.quantity > 0 ORDER BY c.id`, [id])
+  /** The order's ACTIVE baskets, by their cell. */
+  const basketsByCell = (id: string) =>
+    admin<{ workOrderSizeId: string; quantity: number; madeAtPrint: boolean }>(`SELECT b."workOrderSizeId", b.quantity, b."madeAtPrint" FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 AND b.status = 'ACTIVE' ORDER BY b."workOrderSizeId"`, [id])
+
+  /** The styles of the order's lines become a molded part (a made-up profile marked small parts, of their product type); gives back the undo. */
+  async function markMolded(id: string, tag: string): Promise<() => Promise<void>> {
+    const styles = await admin<{ id: string; productType: string; productTypeProfileId: string | null }>(`SELECT DISTINCT s.id, s."productType"::text AS "productType", s."productTypeProfileId" FROM "Style" s JOIN "SalesOrderLine" l ON l."styleId" = s.id WHERE l."orderId" = $1`, [id])
+    const profiles: string[] = []
+    for (const style of styles) {
+      const profile = newId()
+      profiles.push(profile)
+      await force(`INSERT INTO "ProductTypeProfile" (id, "tenantId", "companyId", code, name, "productType", "smallParts", "updatedAt") VALUES ($1, $2, $3, $4, 'Molded part (made up)', $5::"ProductType", true, now())`, [profile, A.tenant, A.companyA, `OWR-MOLDED-${tag}-${profiles.length}`, style.productType])
+      await force(`UPDATE "Style" SET "productTypeProfileId" = $2 WHERE id = $1`, [style.id, profile])
+    }
+    return async () => {
+      for (const style of styles) await force(`UPDATE "Style" SET "productTypeProfileId" = $2 WHERE id = $1`, [style.id, style.productTypeProfileId])
+      for (const profile of profiles) await force(`DELETE FROM "ProductTypeProfile" WHERE id = $1`, [profile])
+    }
+  }
+
+  it('switch on: the print makes ONE basket per size cell holding all of its pieces (never one across two cells); the teams read counts them', async () => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-PRINT-MOLDED'))
+    const molded = await orderId('SO-PRINT-MOLDED')
+    const undo = await markMolded(molded, 'ON')
+    try {
+      const printed = await ok('sales', 'POST', start(molded), { version: await versionOf(molded), materialReason: 'Test: leather on its way' })
+      const cells = await cellsOf(molded)
+      expect(cells.length).toBeGreaterThan(1)
+      expect(printed.baskets).toBe(cells.length)
+      const baskets = await basketsByCell(molded)
+      // One basket a cell with the cell's every piece: no cell has two, none spans two (Bundle.workOrderSizeId, KEEP).
+      expect(baskets.map((basket) => [basket.workOrderSizeId, basket.quantity])).toEqual(cells.map((cell) => [cell.id, cell.quantity]))
+      expect(baskets.every((basket) => basket.madeAtPrint)).toBe(true)
+      expect(baskets.reduce((sum, basket) => sum + basket.quantity, 0)).toBe(await piecesOf(molded))
+      expect((await ok('planner', 'GET', `/production/orders/${molded}/teams`)).plannedBaskets).toBe(cells.length)
+    } finally {
+      await undo()
+    }
+  })
+
+  it('switch off (its cutting makes the baskets): before any basket the teams read counts ONE a molded cell; a style not marked counts one a piece again', async () => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-PRINT-MOLDED-OFF'))
+    const molded = await orderId('SO-PRINT-MOLDED-OFF')
+    await force(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE "orderId" = $1`, [molded, PLANT2])
+    const undo = await markMolded(molded, 'OFF')
+    try {
+      const printed = await ok('sales', 'POST', start(molded), { version: await versionOf(molded), materialReason: 'Test: leather on its way' })
+      expect(printed.baskets).toBe(0)
+      const cells = await cellsOf(molded)
+      expect(cells.length).toBeGreaterThan(1)
+      expect((await ok('planner', 'GET', `/production/orders/${molded}/teams`)).plannedBaskets).toBe(cells.length)
+    } finally {
+      await undo()
+    }
+    // The profile's mark gone (and the style not GLOVES): one basket a piece, today's count.
+    expect((await ok('planner', 'GET', `/production/orders/${molded}/teams`)).plannedBaskets).toBe(await piecesOf(molded))
+  })
+})
+// ---- end owr-s5-7 step 1

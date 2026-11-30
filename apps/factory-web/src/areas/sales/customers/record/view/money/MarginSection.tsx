@@ -13,6 +13,7 @@ import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/r
 import type { MarginModel } from '../../money/worth'
 import { kitId } from '../../money/sections'
 import type { CustomerSay } from '../../money/say'
+import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's section marks
 
 /**
  * F-CM-303 (customer page › MONEY tab, cm-w3 W3.3; 10-design §5.8; D1) — section 8, Margin & cost (#margin; costing.view + the margin
@@ -34,7 +35,7 @@ export function MarginSection({ model, sayIn, unit, onRetry }: { model: MarginMo
       <p>{say(word('cm.keys'))}</p>
     </>
   )
-  const head = { id: kitId('margin'), title, info, more: <LineMenuButton label={say(word('cm.margin.more'))} items={items} /> }
+  const head = { id: kitId('margin'), ...markOf('margin'), title, info, more: <LineMenuButton label={say(word('cm.margin.more'))} items={items} /> }
   if (model.reading)
     return (
       <Section {...head} answer={say(word('cm.margin.reading'))}>

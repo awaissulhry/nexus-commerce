@@ -133,7 +133,7 @@ export async function structureRouteFactsOf(db: Client, salesOrderId: string): P
   const rules = live.length > 0 ? await rulesOfCompany(db, order.companyId) : []
   const override = live.length > 0 ? ((await openOverridesOf(db, [order.id])).get(order.id) ?? null) : null
   const taken = new Map(live.map((line) => [line.id, structureOf({ partyId: order.partyId, category: line.category }, rules, override)]))
-  const routes = await structureRoutes(db, [...taken.values()].map((entry) => entry.structureId))
+  const routeById = await structureRoutes(db, [...taken.values()].map((entry) => entry.structureId))
 
   // Each line's structure, where it came from and its stored steps.
   const raw = new Map<string, { id: string; name: string; from: 'ORDER' | 'RULE'; steps: readonly StoredRouteStep[] }>()
@@ -145,7 +145,7 @@ export async function structureRouteFactsOf(db: Client, salesOrderId: string): P
       continue
     }
     const at = taken.get(line.id)
-    const route = at?.structureId ? routes.get(at.structureId) : undefined
+    const route = at?.structureId ? routeById.get(at.structureId) : undefined
     if (at && route && (at.from === 'ORDER' || at.from === 'RULE') && route.steps.length > 0) raw.set(line.id, { id: at.structureId!, name: route.name, from: at.from, steps: route.steps })
   }
   const steps = await levelStepsOf(db, new Map([...raw].map(([lineId, entry]) => [lineId, entry.steps])))

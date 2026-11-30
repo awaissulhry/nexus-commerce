@@ -37,6 +37,9 @@ import { takeBackSaid, undoGroupsOf, undoStore } from './basket/undo/store'
 // owb-fl-lm1: the phone's floor frame (look match): its bar, its Back, and the head's host (department + team, the department window).
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
+// owr-s5-3: the floor chat's host (the site's gate, the list, the device's unread) and the Chat tab's number.
+import { FloorChatHost } from './chat/FloorChatHost'
+import { useFloorChatTab } from './chat/store'
 
 /**
  * The floor app (SCR-020 … 025): one client root under `/floor` that knows the device and the signed-in operator,
@@ -245,6 +248,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   // owr-s5-4 (R6 D8): a tablet at a production station takes it on the basket pages too (its station's mode says which station).
   const phoneOn = phoneFrameOn({ mode: me?.device.mode, stationMode: me ? modeOf(me.device.station, me.device.mode) : null, signedIn: me !== null, pinMustChange: Boolean(me?.pinMustChange), permissions: me?.permissions ?? [], path: pathname })
   const lastPage = useRef<PhonePage | null>(null)
+  const chatTab = useFloorChatTab() // owr-s5-3: null while the site's floor chat is not ON (no tab)
   useEffect(() => {
     const page = phonePageOf(pathname)
     if (page) lastPage.current = page
@@ -538,7 +542,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         idle: me ? { warning: idle.warning, secondsLeft: idle.secondsLeft } : undefined,
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said } : null,
-        phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current }), person: me.worker.id } : null,
+        phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
         switch (action.type) {
@@ -589,7 +593,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, online, queue, moveHeld, ui, idle, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname],
+    [device, me, online, queue, moveHeld, ui, idle, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab],
   )
 
   const store: FloorStore = {
@@ -672,6 +676,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         <FloorContext.Provider value={store}>
           {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
           <PhoneHeadHost api={api} person={me?.worker.id ?? null} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} />
+          <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
         </FloorContext.Provider>
       </FloorWordsProvider>
     </I18nProvider>

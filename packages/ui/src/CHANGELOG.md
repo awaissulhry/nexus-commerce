@@ -1,3 +1,27 @@
+## The order workflow's colours and the × slot — `badgeTone`, `renderTrailing`, tone solids, indigo · brown · lime (owr-b-7) — 2026-11-30
+
+Additive only (D8, the Owner's yes on the factory's plan, 2026-11-29: "ADD only …; change nothing that exists"): every new prop
+is optional and every new token is a new name; a page that passes nothing new renders exactly what it rendered before, and no
+existing token changes its value. Asked by the factory; Commerce passes nothing new. No catalog entry here: the catalog lives in
+the web app, which this change does not edit.
+- **`WorkspaceNavItem.badgeTone`** (and `AreaNavItem.badgeTone`, carried by `areaSubNavGroups` when the count is drawn): a
+  sub-sidebar count in one of the design's five colours, `NAV_BADGE_TONES` = blue · yellow · emerald · slate · red
+  (`patterns/navBadgeTone.ts`). The same Tag with one more class, `nds-nav-count-<tone>`: the tone's ground and text
+  (`--nds-grid-tone-<tone>-bg|fg`, light and dark; `patterns.css`). No tone: today's neutral Tag, the same markup (a test holds
+  it). The main sidebar's count is not touched.
+- **`OrderedList.renderTrailing(item, index)`**: a slot at the end of each row, after ↑ ↓ — the design's × that takes a route
+  step out (the caller passes its own `ToolbarButton`). Drawn on every row, a list of one item and the keyboard grip included;
+  a button in it never starts a live drag (`useSortableDrag` skips the row's own buttons). Absent: the same markup as before.
+- **Tone solids + indigo** (`tokens/toneSteps.ts`, generated into `tokens.css` / `tokens-global.css`): every tone's SOLID step
+  `--nds-grid-tone-<tone>-solid` — the design's `--t-solid` (colour-700, slate 600), the same in light and dark (restated in
+  the dark block), white words on it at AA or more — and a new tone `indigo` with all four steps (`-bg`, `-fg`, `-rule`,
+  `-solid`) on the ten's recipe, AAA like them. `EXTRA_TONES`, `TONE_SOLIDS`, `TONE_NAMES`, `ToneName`. The ten column-group
+  tones and `GROUP_TONES` (the product sheet's ten) are untouched; nothing existing changes value.
+- **Department tones `indigo` · `brown` · `lime`** beside the ten (`NEW_DEPARTMENT_TONES`; the design's departments 7 · 8 · 9 —
+  design, molding, assembly): `brown` and `lime` join `EXTRA_TONES` with all four steps (`--nds-grid-tone-brown-*`,
+  `--nds-grid-tone-lime-*`; brown's dark ground at 55 %, as the design draws it), AAA like the ten. The factory's department
+  list and its database rule take the names; nothing in Commerce reads them.
+
 ## MetricStrip: a compact size and a tile's tip in words — `size?: 'sm'`, `Metric.title?` (cq-band) — 2026-11-23
 
 Additive only: both are optional; a strip that passes neither renders exactly what it rendered before (the same root class

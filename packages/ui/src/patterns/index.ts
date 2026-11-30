@@ -47,6 +47,8 @@ export type { SectionLayoutProps, SectionLayoutValue, SectionSpec, SectionWidth 
 export { emitPrefsChanged, onPrefsChanged } from './prefs-bus'
 
 export { WorkspaceSubheader, type WorkspaceSubheaderProps, type WorkspaceNavItem, type WorkspaceNavGroup } from './WorkspaceSubheader'
+// owr-b-7 (D8): the colours a sub-sidebar count may take (`WorkspaceNavItem.badgeTone`).
+export { NAV_BADGE_TONES, type NavBadgeTone } from './navBadgeTone'
 // Ads autonomy W1-4 (2026-10-06) — the fresh authenticator code before a raise; promoted from Settings › AI › Claude.
 export { StepUpModal, type StepUpModalProps } from './StepUpModal'
 // Bid page DS lane (2026-10-10) — the ONE review of a draft: one summary line, one table old → new, a counted Save, Done with Undo.

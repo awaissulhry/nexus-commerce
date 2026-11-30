@@ -54,7 +54,7 @@ export default defineRoutes('pricing', manifest, async (app) => {
   app.post('/portal/pricing/agreed/yes', { schema: yesContract }, async (request) => sayYes(app, request, request.body, idempotencyKeyFrom(request)))
   app.post('/portal/pricing/agreed/asks', { schema: askContract }, async (request) => askPrices(app, request, request.body, idempotencyKeyFrom(request)))
   app.post('/portal/pricing/agreed/rows', { schema: askRowContract }, async (request) => askRow(app, request, request.body, idempotencyKeyFrom(request)))
-  app.post('/portal/pricing/agreed/steps', { schema: askStepContract }, async (request) => askStep(app, request, request.body))
+  app.post('/portal/pricing/agreed/steps', { schema: askStepContract }, async (request) => askStep(app, request, request.body, idempotencyKeyFrom(request)))
 
   // ---- owr-s4-2 steps 2.3–2.4: Prices ----------------------------------------------------------------------------------------
   app.get('/pricing/prices', { schema: officePricesContract }, async (request) => readOfficePrices(request, request.query))

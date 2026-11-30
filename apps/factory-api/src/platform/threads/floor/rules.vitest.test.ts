@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ASK_TO } from '@nexus/factory-domain/production/baskets/signals'
-import { CHAT_ASK_CODE, chatFileKindOf, EVERYBODY_KEY, excerptOf, FLOOR_CHAT_LIMITS, FLOOR_MENTIONS, floorChatKeyOf, floorChatOrder, floorFaceOf, keyTextOf, messageKindOf } from './rules'
+import { CHAT_ASK_CODE, chatFileKindOf, EVERYBODY_KEY, excerptAround, excerptOf, FLOOR_CHAT_LIMITS, FLOOR_MENTIONS, FLOOR_SEARCH_KINDS, floorChatKeyOf, floorChatOrder, floorFaceOf, keyTextOf, messageKindOf, searchHit, searchWordsOf } from './rules'
 
 /**
  * owr-s5-1 — the floor chat's pure rules (written, not run: Owner rule, checks at the end). The list order is the prototype's
@@ -101,3 +101,46 @@ describe('the @ — two roles, each sends an ask its role answers', () => {
     expect(FLOOR_CHAT_LIMITS.voiceSeconds).toBe(120)
   })
 })
+
+// ---- owr-s5-7 step 3 (prototype chat.js:80-104: chatSearching, chatHits, markQ; :93 the floor's "Find in" chips) ------------------
+describe('owr-s5-7 — search, pure', () => {
+  it('the words: trimmed, cut at the search length; spaces alone are no words', () => {
+    expect(searchWordsOf('  patch  ')).toBe('patch')
+    expect(searchWordsOf('   ')).toBeNull()
+    expect(searchWordsOf(undefined)).toBeNull()
+    expect(searchWordsOf(null)).toBeNull()
+    expect(searchWordsOf('x'.repeat(300))).toHaveLength(FLOOR_CHAT_LIMITS.searchWords)
+  })
+
+  it('the floor filters on PHOTO and VOICE only (KIND_F without "@ You"; the floor chat carries no other file)', () => {
+    expect([...FLOOR_SEARCH_KINDS]).toEqual(['PHOTO', 'VOICE'])
+  })
+
+  it('a hit: the words in the text in any case, and the kind when one is picked (chatHits)', () => {
+    const photo = { text: 'Made-up: the LEFT sleeve patch', kind: 'PHOTO' as const }
+    expect(searchHit(photo, { q: 'left sleeve', kind: null })).toBe(true)
+    expect(searchHit(photo, { q: 'right', kind: null })).toBe(false)
+    expect(searchHit(photo, { q: null, kind: 'PHOTO' })).toBe(true)
+    expect(searchHit(photo, { q: null, kind: 'VOICE' })).toBe(false)
+    expect(searchHit(photo, { q: 'patch', kind: 'PHOTO' })).toBe(true)
+    expect(searchHit({ text: '', kind: 'VOICE' }, { q: null, kind: 'VOICE' })).toBe(true)
+    // % and _ are plain letters here (the database's ILIKE may take them loosely: this is the exact check).
+    expect(searchHit({ text: 'Made-up: 50% done', kind: 'TEXT' }, { q: '50%', kind: null })).toBe(true)
+    expect(searchHit({ text: 'Made-up: 50 done', kind: 'TEXT' }, { q: '50%', kind: null })).toBe(false)
+    expect(searchHit({ text: 'Made-up: axb', kind: 'TEXT' }, { q: 'a_b', kind: null })).toBe(false)
+  })
+
+  it('the words around the hit (markQ): from 22 characters before it with "…", cut at the excerpt length; no words: the start', () => {
+    expect(excerptAround('Made-up: the patch is late', 'patch')).toBe('Made-up: the patch is late')
+    const long = `${'a'.repeat(60)} the patch ${'b'.repeat(200)}`
+    const around = excerptAround(long, 'patch')
+    expect(around.startsWith('…')).toBe(true)
+    expect(around.length).toBe(FLOOR_CHAT_LIMITS.excerpt)
+    expect(around.endsWith('…')).toBe(true)
+    expect(around).toContain('the patch')
+    expect(around.indexOf('patch')).toBe(23)
+    expect(excerptAround('Made-up:   two\n lines', null)).toBe('Made-up: two lines')
+    expect(excerptAround('x'.repeat(200), null)).toHaveLength(FLOOR_CHAT_LIMITS.excerpt)
+  })
+})
+// ---- end owr-s5-7 step 3
