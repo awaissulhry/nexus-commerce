@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { designScreen } from '../../../../../lib/order-lines/fixtures'
@@ -8,6 +9,12 @@ import { heldWhyOf, mayType, sheetRowsOf } from '../../../../../lib/orders-sheet
 import { SENT_TEXT } from '../../../../../lib/orders-sheet/fixtures'
 import { HELD_ROW, SENT_ROW } from './fixtures'
 import { commitRouteOf } from './map'
+import { messagesFor } from '../../../../../lib/i18n/messages'
+import { I18nProvider } from '../../../../../lib/i18n/provider'
+import { draftViewOf, headerDraftOf } from '../../../../../lib/order-draft/model'
+import { DRAFT_NS } from '../../../../../lib/order-draft/words'
+import { DraftPage, type DraftPageModel } from '../../../../../lib/order-draft/view/DraftPage'
+import { kindsRecord, TODAY } from '../../../../../portal/customer/neworder/design-data'
 
 /**
  * owb-of-wf5 — WALK FIX: cell edits + take-out on a SENT office order, as the design (the Owner 2026-11-30, "Follow the design";
@@ -107,5 +114,34 @@ describe('the hosts', () => {
     const officePage = read('../../draft/OfficeDraftPage.tsx')
     expect(officePage).toContain("const SENT_HEAD: readonly HeaderField[] = ['subject', 'requestedDate']")
     expect(officePage).toContain("const sentHead = current.request.status === 'SENT' && (office?.may.confirm ?? manages)")
+  })
+})
+
+// owb-of-wf5 (the S2 lead, the owner's "100% honest" rule): on a SENT order the office's server saves only the subject and the wanted day,
+// so the order page's message, their PO and delivery address READ there (the DS read face: KeyValue, no field); the portal keeps its face.
+describe('the office order page of a SENT order: the head fields its server does not save read, never a dead field', () => {
+  const page = (door: 'office' | 'portal', status: 'SENT' | 'DRAFT') => {
+    const record = kindsRecord({ request: { status, subject: 'Made-up race kit 2027', note: 'Made-up: two more for the mechanics' } })
+    const model: DraftPageModel = { draft: draftViewOf(record), today: TODAY, header: headerDraftOf(record.request), headerErrors: {}, save: { kind: 'idle' }, writeHeld: null, addAddressHeld: null, problem: null, stale: false, notice: null, offlineSince: null, pending: false, styles: [], saving: [], uploads: [], keys: [] }
+    return renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [DRAFT_NS, 'ds-words']) }, createElement(DraftPage, { kind: door, model })))
+  }
+
+  it('SENT, the office: message, their PO and ship-to read (KeyValue, no textarea, no PO field, no "Add a new address"); subject and date stay fields', () => {
+    const html = page('office', 'SENT')
+    expect(html).not.toContain('<textarea')
+    expect(html).toContain('nds-kv')
+    expect(html).toContain('Made-up: two more for the mechanics')
+    expect(html).toContain('BA-PO-4521')
+    expect(html).not.toContain('value="BA-PO-4521"')
+    expect(html).toContain('Magazzino Esempio')
+    expect(textOf(html)).not.toContain('Add a new address')
+    expect(html).toContain('value="Made-up race kit 2027"')
+  })
+
+  it('a DRAFT (the office) and the portal keep their fields', () => {
+    for (const html of [page('office', 'DRAFT'), page('portal', 'SENT'), page('portal', 'DRAFT')]) {
+      expect(html).toContain('<textarea')
+      expect(html).toContain('value="BA-PO-4521"')
+    }
   })
 })
