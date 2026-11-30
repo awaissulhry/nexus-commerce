@@ -536,7 +536,8 @@ describe('owr-s5-16 (look W-6; design fplus.js:134 floorDock, core.js:574 pause)
   beforeAll(async () => {
     // The team leader's phone: the floor's rights and floor.lead (made up; the plain 'lead' session has no floor.lead).
     SESSIONS.leader = { ...floor(tablets.sew2, lead), grants: [{ permissions: ['production.scan', 'floor.work', 'floor.lead'], companies: [companyA], sites: [siteA1], parties: 'all' }] }
-    held = await bundle(`W2B40-BN-W6-${run}`)
+    // Upper case: the basket page sends the code as scanned, and a code is read in capitals (as the owr-s5-10 cases above).
+    held = await bundle(`W2B40-BN-W6-${run.toUpperCase()}`)
   })
 
   it('the basket page\'s Pause (code + step, no reason) on Omar\'s running work: 201, the row names Omar and his station, the leader only entered it', async () => {
