@@ -987,6 +987,9 @@ describe('model ownership', () => {
   // owr-b-1 (D10, the Owner's yes of 2026-11-29): the brand's own customer book. The brand is the controller (GDPR art.
   // 28), the factory the processor: only the partner role reaches these models, scoped by party; the factory reads nothing.
   describe('the party is the controller (D10, the brand\'s own customer book)', () => {
+    // owr-b-f1: a BrandCustomer entry the checker refuses drops out of the valid entries, so its children's `personal.via
+    // BrandCustomer` also says "lists no personal data of its own" — a follow-on line of the same refusal, never a rule of its own.
+    const ownLines = (lines: readonly string[]): string[] => lines.filter((line) => !/: personal\.via names BrandCustomer, which lists no personal data of its own/.test(line))
     const book = (files: ReturnType<typeof copy>) => files.find((file) => file.file === 'brand-book.json')!.data.models
     const people = (files: ReturnType<typeof copy>) => files.find((file) => file.file === 'people.json')!.data.models
 
@@ -1059,12 +1062,16 @@ describe('model ownership', () => {
     it('(c) refuses every role but the partner: the office (factory_runtime), the floor, the platform', () => {
       for (const [role, grant, extra] of [
         ['factory_runtime', { privileges: ['select'] }, []],
-        ['factory_floor_runtime', { privileges: ['select'] }, []],
+        // The floor's own rule also speaks: the book's columns carry no floor purpose (both refusals stand).
+        ['factory_floor_runtime', { privileges: ['select'] }, [
+          "ownership/brand-book.json: BrandCustomer: personal: the floor reads name, whose purposes (BRAND_CUSTOMERS) are none of the floor's (PRODUCTION, ATTENDANCE, SAFETY); hide it from the floor or name the purpose",
+          "ownership/brand-book.json: BrandCustomer: personal: the floor reads note, whose purposes (BRAND_CUSTOMERS) are none of the floor's (PRODUCTION, ATTENDANCE, SAFETY); hide it from the floor or name the purpose",
+        ]],
         ['factory_platform', { privileges: ['select'] }, ['ownership/brand-book.json: BrandCustomer: factory_platform: factory_platform reaches only platform models']],
       ] as const) {
         const files = copy()
         book(files).BrandCustomer!.access[role] = grant
-        expect(problems(files).sort()).toEqual(
+        expect(ownLines(problems(files)).sort()).toEqual(
           [...extra, `ownership/brand-book.json: BrandCustomer: ${role}: the party is the controller, so only factory_partner_runtime may reach this model (the factory reads nothing of the brand's book)`].sort(),
         )
       }
@@ -1097,7 +1104,7 @@ describe('model ownership', () => {
       // A worker purpose on a book column is refused: the factory has no purpose of its own here.
       const files = copy()
       book(files).BrandCustomer!.personal.columns.name = ['EMPLOYMENT']
-      expect(problems(files)).toEqual(['ownership/brand-book.json: BrandCustomer: personal: name must list one or more purposes of BRAND_CUSTOMERS (the party is the controller)'])
+      expect(ownLines(problems(files))).toEqual(['ownership/brand-book.json: BrandCustomer: personal: name must list one or more purposes of BRAND_CUSTOMERS (the party is the controller)'])
     })
 
     it('keeps a worker table\'s personal rule unchanged: worker purposes only, never read by the partner', () => {
