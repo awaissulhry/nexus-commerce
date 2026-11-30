@@ -199,5 +199,8 @@
       "count_one": " · {count} change",
       "count_other": " · {count} changes"
     }
+  },
+  "face": {
+    "open": "Open the profile of {name}"
   }
 }
