@@ -133,7 +133,8 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
           <strong>{t('look.notice.design')}</strong> {t('look.notice.designLine')}
         </AnswerLine>
       ) : null}
-      <WhereLook model={where} {...(actions?.onPicture ? { onPicture: actions.onPicture } : {})} {...(actions?.onRetryProduction ? { onRetry: actions.onRetryProduction } : {})} />
+      {/* owr-s2-19 step 2: the stage opens the line's design file big (the ONE file viewer) where the page wires it. */}
+      <WhereLook model={where} {...(actions?.onPicture ? { onPicture: actions.onPicture } : {})} {...(actions?.onRetryProduction ? { onRetry: actions.onRetryProduction } : {})} {...(actions?.onMockupBig ? { onOpenBig: actions.onMockupBig } : {})} />
       {making && !statusLevel && cards.progress ? <ProgressLook model={cards.progress} lines={lines.length} pieces={record.pieces.ordered} linesHref={linesHref} fresh={cards.where.fresh} onRetry={cards.progress.from === 'progress' ? actions?.onRetryProgress : actions?.onRetryProduction} /> : null}
       {/* owb-po-lm6 (design `secFlow()`: two columns, each from the top): LEFT Asks & changes → Next dates; RIGHT What you pay → Quality
           and photos → Order facts → Linked records. On a phone one column in the same order. */}
