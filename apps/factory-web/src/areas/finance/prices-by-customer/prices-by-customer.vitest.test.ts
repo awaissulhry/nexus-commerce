@@ -96,9 +96,11 @@ describe('owr-s4-4 4.3 — chips, doors, words', () => {
     expect(AGREED_PATH).toBe('/finance/agreed-prices')
   })
 
+  // owr-s4-23 (moved pins, prototype js/sheet.js:127 the draft's bin `maySell()`): the rights now say `deleteDraft` too — orders.manage, as
+  // Confirm (S2's office sheet `may.deleteDraft`; today's office delete officeDiscard asks the same right)
   it('the act column’s right in the office: Confirm with orders.manage (S2’s office sheet); never the customer’s acts', () => {
-    expect(officeActsOf(['orders.manage', 'pricelists.view'])).toEqual({ send: false, confirm: true, withdraw: false, askCancel: false })
-    expect(officeActsOf(['pricelists.view'])).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false })
+    expect(officeActsOf(['orders.manage', 'pricelists.view'])).toEqual({ send: false, confirm: true, withdraw: false, askCancel: false, deleteDraft: true })
+    expect(officeActsOf(['pricelists.view'])).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false, deleteDraft: false })
   })
 
   it('the office words: the note, "The customer’s own total", the window’s words, the lock sentence (P8, P12)', () => {
@@ -129,5 +131,41 @@ describe('owr-s4-10 — the page head (P13)', () => {
     expect(door.split("<FinancePageHead title={t('page.title.office')} />").length - 1).toBe(2)
     expect(door.indexOf('<FinancePageHead')).toBeLessThan(door.indexOf('<PricesShut'))
     expect(en('page.title.office')).toBe('Prices by customer')
+  })
+})
+
+// owr-s4-23 — the draft row's bin in the office (prototype js/sheet.js:127 `o.life === 'draft' && (… || maySell()) ? ibtn('modal',
+// 'bindraft|' + o.id, 'trash', 'Delete this draft (it was never sent)', 'ghost')`): today's office delete of a draft — S2's office sheet
+// `discardDraft` (`DELETE /sales/order-requests/:id`, officeDiscard: orders.manage over the draft's customer; a draft the customer started
+// is held with the server's words) — reused; no new command, no new right.
+describe('owr-s4-23 — the draft’s bin in the office: S2’s office delete, reused', () => {
+  const source = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
+  const s2 = readFileSync(new URL('../../sales/orders/list/office-sheet/api.ts', import.meta.url), 'utf8')
+  const draft = DRAFT_21('', SEED) // never sent: no number
+
+  it('Delete the draft: DELETE /sales/order-requests/:id at the draft’s own version (S2’s office call), one draft', async () => {
+    const { api, calls } = recording({ discarded: true })
+    expect(await runOfficePricesAct(api, { kind: 'deleteDraft', order: draft })).toBe(1)
+    expect(calls).toEqual([{ method: 'DELETE', path: '/sales/order-requests/req-21', body: undefined, query: { version: 4 } }])
+  })
+
+  it('never a sent request nor an order (no call made)', async () => {
+    const { api, calls } = recording({ discarded: true })
+    await expect(runOfficePricesAct(api, { kind: 'deleteDraft', order: { ...draft, kind: 'SENT', life: 'SENT' } })).rejects.toThrow()
+    await expect(runOfficePricesAct(api, { kind: 'deleteDraft', order: ORDER_15('SEED-SO-0110', SEED) })).rejects.toThrow()
+    expect(calls).toEqual([])
+  })
+
+  it('S2’s call imported, never copied: the office sheet’s own "Delete this draft" call; no DELETE written here', () => {
+    expect(source).toContain("import { discardDraft } from '../../sales/orders/list/office-sheet/api'")
+    expect(source).toContain('await discardDraft(api, act.order.id, act.order.version)')
+    expect(source).not.toContain("'DELETE'")
+    expect(s2).toContain('export function discardDraft(api: ApiClient, requestId: string, version: number')
+    expect(s2).toContain("api.request('DELETE', `/sales/order-requests/${encodeURIComponent(requestId)}`")
+  })
+
+  it('after the delete the sheet reads again (the row goes, the counts follow)', () => {
+    const page = readFileSync(new URL('./PricesByCustomerPage.tsx', import.meta.url), 'utf8')
+    expect(page).toMatch(/const count = await runOfficePricesAct\(api, act\)\n\s+load\(false\)\n\s+return \{ ok: true, count \}/)
   })
 })

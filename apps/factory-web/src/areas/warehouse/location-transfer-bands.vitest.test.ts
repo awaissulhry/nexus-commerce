@@ -130,13 +130,15 @@ describe('owr-b-6c — the location on the design band (row 34)', () => {
 })
 
 describe('owr-b-6c — the transfer on the design band (row 35)', () => {
-  it('‹ Transfers · "Transfer TRF-…" · "A → B" in plain words · ONE pill (its lifecycle) and no other chip · Ship │ Receive · ONE ⋯', () => {
+  it('‹ Transfers · the number "TRF-…" (owr-b-31) · "A → B" in plain words · ONE pill (its lifecycle) and no other chip · Ship │ Receive · ONE ⋯', () => {
     const model = transferOf('draft')
     const { html, band, record } = page(createElement(TransferRecordView, { model }))
     expectBandRule(html, band, 'transfer')
     expect(record).toBeUndefined()
     const text = textOf(bandOf(html))
-    expect(inOrder(text, ['Transfers', 'Transfer TRF-DEMO-0007', '→'])).toBe(true)
+    expect(inOrder(text, ['Transfers', 'TRF-DEMO-0007', '→'])).toBe(true)
+    // owr-b-31 (look B-24): the number alone is the title ("Trasferimento …" broke the Italian phone band to 4 rows)
+    expect(band.title).toBe('TRF-DEMO-0007')
     expect(mainOf(bandOf(html))).toMatch(/^Ship/)
     expect(bandOf(html)).not.toContain('fw-trf-title-name')
     // owr-b-22b (B2/B3): the companies and the DDT are no state — they left the band: the companies head the Lines tab (From site /

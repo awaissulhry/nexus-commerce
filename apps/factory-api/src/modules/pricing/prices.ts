@@ -8,7 +8,7 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { shares } from '@nexus/factory-domain/production-brand/levels' // owr-s4-20d: the share level gates the departments (as S2's portal list)
-import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions' // owr-s4-23: + ORDERS_MANAGE (the office discard's right)
 import { AGREED_WORDS, priceText, stepFigures } from '@nexus/factory-domain/pricing/agreed'
 import type { OfficePricesQuery, PortalPricesQuery, PriceLineView, PriceOrderView, PricesView } from '@nexus/factory-domain/pricing/contracts'
 import { compareLine, inTab, matchesSearch, orderTotals, priceKpis, tabCounts, type CompareLine, type PricesTab } from '@nexus/factory-domain/pricing/prices'
@@ -35,6 +35,7 @@ import { systemCallerOf } from '../../platform/files/files'
 import { factsOfLine, readCatalogue } from '../sales/portal-ordering/catalogue'
 import { catalogueLines, readLines, type LineRow } from '../sales/portal-ordering/store'
 import { requestYourNumber } from '../sales/portal-ordering/your-number' // owr-s4-16: S2's ONE rule of a request's "Your order n" (owr-s2-22)
+import { officeStartedIds } from '../sales/portal-ordering/requests' // owr-s4-23: S2's ONE office-started rule, its batch twin (S2's yes 2026-12-01)
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { agreedOrListPrices, agreedSourcesOf, orderLineLeathers } from './agreed-or-list'
 import { sheetPartiesOf } from './sheet'
@@ -433,6 +434,37 @@ async function portalDepartments(reader: PortalReader, orders: readonly BuiltOrd
   return orderDepartmentsOf(reader, orders.map((order) => order.id), now)
 }
 
+// ---- owr-s4-23 (S2's yes 2026-12-01): who may delete each office DRAFT row ------------------------------------------------------
+
+/**
+ * owr-s4-23 (prototype js/sheet.js:127 the draft's bin `maySell()`; lead af: honest UI): at the OFFICE door each shown DRAFT row says whether
+ * this person may delete it — S2's office discard rule (sales/portal-ordering requests.ts `mayOn`, Owner yes 1a): orders.manage on its
+ * customer (the same `can(…, ORDERS_MANAGE, { companyId, partyId })`) AND an office person started it (`officeStartedIds`, S2's batch twin
+ * of `startedByOffice`, imported and called, never copied). ONE read of the shown drafts' creators and ONE of the people per answer, only
+ * for the DRAFT rows the answer shows; none when it shows none. Never at the portal, never on a SENT or ORDER row, never in the count, the
+ * writes' answers or the KPIs.
+ */
+async function officeDiscards(caller: CommandCaller, actor: Actor, view: PricesView, built: readonly BuiltOrder[]): Promise<Map<string, boolean>> {
+  const shown = new Set(view.orders.flatMap((order) => (order.kind === 'DRAFT' ? [order.id] : [])))
+  const drafts = built.filter((order) => order.kind === 'DRAFT' && shown.has(order.id))
+  if (drafts.length === 0) return new Map()
+  return caller.withClient(async (client) => {
+    const creators = new Map((await client.portalOrderRequest.findMany({ where: { id: { in: drafts.map((draft) => draft.id) } }, select: { id: true, createdById: true } })).map((row) => [row.id, row.createdById]))
+    const office = await officeStartedIds(client, [...creators.values()])
+    return new Map(
+      drafts.map((draft) => {
+        const by = creators.get(draft.id) ?? null
+        return [draft.id, can(actor, ORDERS_MANAGE, { companyId: draft.companyId, partyId: draft.partyId }) && by !== null && office.has(by)] as const
+      }),
+    )
+  })
+}
+
+/** Each shown DRAFT row with its `mayDiscard` (the office door); every other row as it was. */
+export function withDiscards(view: PricesView, discards: ReadonlyMap<string, boolean>): PricesView {
+  return { ...view, orders: view.orders.map((order) => (order.kind === 'DRAFT' && discards.has(order.id) ? { ...order, mayDiscard: discards.get(order.id)! } : order)) }
+}
+
 /** THE ONE "not equal" count: the lines of the scope whose own price is not the factory's (the same build and compare as the reads). */
 export async function notEqualCount(db: Reader, scope: PricesScope, day: BusinessDate): Promise<number> {
   const built = await buildPriceOrders(db, scope, day)
@@ -474,7 +506,9 @@ export async function readOfficePrices(request: FastifyRequest, query: OfficePri
   const scope = await officeScope(request, query.partyId)
   const context = officeOf(request)
   const built = await request.withClient((client) => buildPriceOrders(client, scope, officeDay()))
-  const view = pricesViewOf(await withPictures(built, <T>(work: (client: FactoryClient) => Promise<T>) => request.withClient(work), systemCallerOf(request)(context.tenantId)), query.tab ?? 'all', query.q)
+  const shown = pricesViewOf(await withPictures(built, <T>(work: (client: FactoryClient) => Promise<T>) => request.withClient(work), systemCallerOf(request)(context.tenantId)), query.tab ?? 'all', query.q)
+  // owr-s4-23 (S2's yes 2026-12-01): each shown DRAFT row says whether this person may delete it (S2's office discard rule).
+  const view = withDiscards(shown, await officeDiscards(request, scope.actor, shown, built))
   // owr-s4-20d (K17): each shown ORDER row's department bar, behind the order's production wall.
   return withDepartments(view, await officeDepartments(request, context, shownOrders(view, built), serverClock.now()))
 }
