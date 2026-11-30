@@ -1,5 +1,5 @@
 -- Written by hand (Prisma does not model triggers). No Prisma model or index changes, so no generated schema folder comes before
--- it; the regenerated policy migration (202611300631_owb_wf3_policies) comes after it (check-policy-parity: the newest migration
+-- it; the regenerated policy migration (202611300701_owb_wf3_policies) comes after it (check-policy-parity: the newest migration
 -- is a policy migration). When the migrations are renumbered, keep this file as it is under its new timestamp.
 
 -- Walk fix owb-of-wf3 (S2, "+" on a SENT order as the design): the Owner, 2026-11-30 06:11Z, "Follow the design" (prototype
