@@ -32,10 +32,12 @@ const inPanel = (node: ReactNode, at: PanelPlace = place(), pick: PickRows | nul
 
 describe('the office head in the panel: ONE row', () => {
   it('back · the picture + title + sub · Search · Files · ⓘ · ⋮ · Open the order · close — in that order', () => {
-    const html = inPanel(createElement(RecordThreadHead, { model: demoHead({ width: null }) }))
+    // owr-s1-10b: the head is given its Search and Files (demoHead has neither, so Files was never drawn), and the title is read where
+    // it is drawn (`fw-cp-htitle`), not in the row's own aria-label at the start.
+    const html = inPanel(createElement(RecordThreadHead, { model: demoHead({ width: null, files: { count: 4 }, search: { open: false, query: '', state: 'idle', hits: [], total: 0, words: [] } }) }))
     expect(html.match(/class="fw-cp-head is-chat"/g)).toHaveLength(1)
     expect(html).not.toContain('class="fw-rth-titleblock"')
-    const order = ['Back to the chats', 'SEED-SO-0107 · Race suits 2027', 'Seed Racing · Confirmed', 'fw-rth-files', 'fw-rth-keys', 'fw-rth-menu', 'Open the order', 'Close the chat']
+    const order = ['Back to the chats', 'class="fw-cp-htitle">SEED-SO-0107 · Race suits 2027', 'Seed Racing · Confirmed', 'Search in the thread', 'fw-rth-files', 'fw-rth-keys', 'fw-rth-menu', 'Open the order', 'Close the chat']
     const at = order.map((bit) => html.indexOf(bit))
     expect(at.every((value) => value > -1), JSON.stringify(at)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
@@ -55,7 +57,8 @@ describe('the office head in the panel: ONE row', () => {
     expect(textOf(closed)).not.toContain('Seed Racing · Confirmed')
   })
   it('under 400 px Files and ⓘ move into the ⋮', () => {
-    const html = inPanel(createElement(RecordThreadHead, { model: demoHead({ width: null }) }), place({ narrow: true }))
+    // owr-s1-10b: with Files given (demoHead has none), so "no Files button" says it moved, not that it was never there.
+    const html = inPanel(createElement(RecordThreadHead, { model: demoHead({ width: null, files: { count: 4 } }) }), place({ narrow: true }))
     expect(html).not.toContain('fw-rth-files')
     expect(html).not.toContain('fw-rth-keys')
     expect(html).toContain('fw-rth-menu')
@@ -72,7 +75,7 @@ describe('the office head in the panel: ONE row', () => {
   })
   it('the panel keys live in the ONE ⓘ (source: the head adds PanelKeyRows to its key list)', () => {
     const source = readFileSync(new URL('./view/RecordThreadHead.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('<PanelKeyRows door={place.door} />')
+    expect(source).toContain('<PanelKeyRows door={panelPlace.door} />') // owr-s1-10b: the head's panel place is `panelPlace` (owr-s1-4)
   })
 })
 

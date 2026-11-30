@@ -331,3 +331,73 @@ describe('owr-s2-17 — the order page’s table follows its room: one card a li
     expect(request).toContain("stack: 'least'")
   })
 })
+
+// ── owr-s2-19 (steps 2 + 3): the ONE table's two opt-in parts for the portal order page — the line's picture opens its design file big
+// (`opensBig` + `onOpenBig`) and the line's notes (`note`: the icon, the row under the line). A host that gives neither draws as before.
+describe('owr-s2-19 — "Open big" on a line’s picture and the line’s notes (prototype rec.js:370, 375-376)', () => {
+  const rows = (over: Partial<LineRow>[]): LineRow[] => ROWS.slice(0, over.length).map((row, index) => ({ ...row, ...over[index] }))
+
+  it('opensBig + the host’s onOpenBig: the picture is a button "Open the mockup of line N"; without either: the picture as before', () => {
+    const big = table({ layout: 'record', room: 'wide', rows: rows([{ opensBig: true }, {}]) }, 'en', { onOpenBig: () => undefined })
+    expect(big).toContain('<button type="button" class="fw-ol-pic is-big" aria-label="Open the mockup of line 1" title="Open the mockup of line 1">')
+    expect(big).not.toContain('Open the mockup of line 2')
+    expect(table({ layout: 'record', room: 'wide', rows: rows([{ opensBig: true }]) }, 'en', {})).not.toContain('fw-ol-pic is-big')
+    expect(table({ layout: 'record', room: 'wide', rows: rows([{}]) }, 'en', { onOpenBig: () => undefined })).not.toContain('fw-ol-pic is-big')
+    // a phone card too
+    expect(table({ layout: 'record', room: 'narrow', rows: rows([{ opensBig: true }]) }, 'en', { onOpenBig: () => undefined })).toContain('class="fw-ol-pic is-big"')
+  })
+
+  it('a line with a note: the notes icon first of its buttons ("Hide the notes of this line", open), the row under it with the eye and the note', () => {
+    const html = table({ layout: 'record', mode: 'confirmed', room: 'wide', rows: rows([{ note: 'Logo on the left sleeve, as the sample.' }]) }, 'en', {})
+    expect(html).toContain('aria-label="Hide the notes of this line"')
+    expect(html).toContain('aria-expanded="true"')
+    expect(html).toContain(`aria-controls="line-notes-l-1"`)
+    expect(html).toContain('id="line-notes-l-1" class="fw-ol-notes"')
+    expect(textOf(html)).toContain('On the order — the factory sees it Logo on the left sleeve, as the sample.')
+    expect(html).toMatch(/class="fw-ol-notes-h"><svg[^>]*lucide-eye/)
+    expect(html).toMatch(/class="fw-ol-acts"[^>]*><button[^>]*aria-label="Hide the notes of this line"/) // first of the row's buttons
+  })
+
+  it('a line with no note yet: the icon "Notes of this line" (closed); no row until pressed; absent `note`: no icon at all', () => {
+    const none = table({ layout: 'record', mode: 'confirmed', room: 'wide', rows: rows([{ note: null }]) }, 'en', {})
+    expect(none).toContain('aria-label="Notes of this line"')
+    expect(none).toContain('aria-expanded="false"')
+    expect(none).not.toContain('class="fw-ol-notes"')
+    const absent = table({ layout: 'record', mode: 'confirmed', room: 'wide', rows: rows([{}]) }, 'en', {})
+    expect(absent).not.toContain('Notes of this line')
+    expect(absent).not.toContain('fw-ol-notes')
+    // the New order window and the office pass no note: as before
+    expect(table()).not.toContain('Notes of this line')
+  })
+
+  it('the toggle keeps a state per line (open at first when it holds a note); the empty row says "—"; the card spans its row', () => {
+    const view = readFileSync(new URL('./view/OrderLinesTable.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('open: (row) => notesShown[row.id] ?? Boolean(row.note),')
+    expect(view).toContain('toggle: (rowId, open) => setNotesShown((current) => ({ ...current, [rowId]: !open })),')
+    expect(view).toContain('{row.note ? <p className="fw-ol-note">{row.note}</p> : <p className="fw-ol-note fw-ol-quiet">—</p>}')
+    const css = readFileSync(new URL('./order-lines.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-ol-notes { grid-column: 2 / -1;')
+    expect(css).toContain('.fw-ol-card .fw-ol-notes { grid-column: 1 / -1; padding: 0; }')
+    const block = css.slice(css.indexOf('/* owr-s2-19'))
+    expect(block).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgb\(/)
+  })
+
+  it('the notes in a phone card: the icon and the row inside the card', () => {
+    const html = table({ layout: 'record', mode: 'confirmed', room: 'narrow', rows: rows([{ note: 'Two more in 50.' }]) }, 'en', {})
+    expect(html).toContain('aria-label="Hide the notes of this line"')
+    expect(html).toMatch(/<li class="fw-ol-card"[^>]*>(?:(?!<\/li>).)*class="fw-ol-notes"(?:(?!<\/li>).)*Two more in 50\./s)
+  })
+
+  it('every word in en AND it (the portal’s register), no "⋯"', () => {
+    for (const key of ['openBig', 'notes.show', 'notes.hide', 'notes.onOrder']) {
+      for (const locale of ['en', 'it'] as const) {
+        const words = CATALOGUE[locale][ORDER_LINES_NS]?.[key]
+        expect(words, `${locale} ${key}`).toBeTruthy()
+        expect(words).not.toContain('⋯')
+      }
+    }
+    expect(t('en')('notes.onOrder')).toBe('On the order — the factory sees it')
+    expect(t('it')('notes.hide')).toBe('Nascondete le note di questa riga')
+    expect(t('it')('openBig', { seq: 2 })).toBe('Aprite il mockup della riga 2')
+  })
+})

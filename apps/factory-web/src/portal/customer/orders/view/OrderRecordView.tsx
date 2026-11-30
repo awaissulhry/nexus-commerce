@@ -189,6 +189,11 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onDownload?: (file: { fileId: string; name: string }) => void
   /** F-SA-238: open a file of the grouped list (a library document as today; any other shared file through the files route). */
   onOpenOrderFile?: (file: { fileId: string; name: string; contentType: string; library: boolean }) => void
+  /**
+   * owr-s2-19 step 2 ("Open big"; P/ui.js:231, rec.js:370): open a line's design file — its own `mockup.fileId` (owr-s2-9c) — in the ONE
+   * file viewer; `returnTo` gets the focus back on close. Absent: no door (the stage and the line's picture stay pictures).
+   */
+  onMockupBig?: (file: { readonly fileId: string; readonly name: string }, returnTo: HTMLElement | null) => void
   onRetryFiles?: () => void
   onDismissNotice?: () => void
   /** owb-po5.3: Asks & changes › All changes (the ONE log's window). */

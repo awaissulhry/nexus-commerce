@@ -33,6 +33,12 @@
   "copy": "Copy line {seq}",
   "takeOut": "Take line {seq} out",
   "dropPending": "Take the new line out",
+  "openBig": "Open the mockup of line {seq}",
+  "notes": {
+    "show": "Notes of this line",
+    "hide": "Hide the notes of this line",
+    "onOrder": "On the order — the factory sees it"
+  },
   "sizes": {
     "mtm": "Made to measure",
     "mtmPeople_one": "Made to measure · {count} person",
