@@ -167,4 +167,13 @@ describe('owr-s4-10 — the page head (A7)', () => {
     expect(html).toContain('fw-agr-band')
     expect(textOf(html)).toContain('Agreed prices 2026')
   })
+
+  it('owr-s4-13 (look S4 K7, lead 14): the title stands alone in the band row — no area word "Finance" beside it (A1, A7, P8), as the design', () => {
+    const source = readFileSync(new URL('./FinancePageHead.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('createPortal(<DetailHeader dense title={title} status={slot.status} />, slot.element)')
+    expect(source).not.toContain('meta=')
+    expect(source).not.toContain('nav.finance.area')
+    expect(source).not.toContain("useT('shell')")
+    expect(textOf(render(createElement(FinancePageHead, { title: 'Agreed prices 2026' })))).toBe('Agreed prices 2026')
+  })
 })
