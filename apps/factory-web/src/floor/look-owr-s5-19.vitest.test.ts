@@ -122,3 +122,12 @@ describe('step 3 — the Undo bar after a give: the letters and the first name o
     expect(css).not.toContain('.fw-bk-undo-p')
   })
 })
+
+describe('step 4 — "Another team for an order" wears the prototype\'s swap icon, arrow-right-left (W-76 (1))', () => {
+  it('TeamAskWindowView draws ArrowRightLeft for the swap need (P index.html i-swap), not ArrowLeftRight', () => {
+    const view = src('./leader/view/TeamAskWindowView.tsx')
+    expect(view).toContain('swap: <ArrowRightLeft />')
+    expect(view).not.toContain('ArrowLeftRight')
+    expect(src('./leader/team-card.ts')).toContain("{ kind: 'TEAM', key: 'needTeam', icon: 'swap' }")
+  })
+})
