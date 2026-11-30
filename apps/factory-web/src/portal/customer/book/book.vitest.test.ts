@@ -102,7 +102,7 @@ function recording(answer: unknown) {
 }
 
 describe('owr-s3-2 — the routes', () => {
-  it('Your customers and Payments draw the book (no stub); the customer page stays owr-s3-3\'s stub in this PR', () => {
+  it('Your customers and Payments draw the book (no stub); the customer page has its address (owr-s3-3)', () => {
     expect(readFileSync(join(PARTY, 'customers/page.tsx'), 'utf8')).toContain('<BookRoute page="customers" />')
     expect(readFileSync(join(PARTY, 'customers/payments/page.tsx'), 'utf8')).toContain('<BookRoute page="payments" />')
     expect(existsSync(join(PARTY, 'customers/[customerId]/page.tsx'))).toBe(true)

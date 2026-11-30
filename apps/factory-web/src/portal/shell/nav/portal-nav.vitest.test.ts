@@ -583,9 +583,10 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
     }
   })
 
-  it('the brand customer page (a record page, owr-s3-3) has its stub; no RECORD_PAGES line (the factory never links to the book)', () => {
+  it('the brand customer page (a record page, owr-s3-3) draws the book; no RECORD_PAGES line (the factory never links to the book)', () => {
     const file = readFileSync(stubOf('/customers/[customerId]'), 'utf8')
-    expect(file).toContain('<NotBuiltYet />')
+    expect(file).not.toContain('NotBuiltYet')
+    expect(file).toContain('<BookRoute page="customer" customerId={customerId} />')
     expect(file).toContain('owr-s3-3')
     expect(RECORD_PAGES.some((page) => /brand/i.test(page.type))).toBe(false)
   })
