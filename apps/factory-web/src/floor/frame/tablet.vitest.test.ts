@@ -169,7 +169,8 @@ describe('the station\'s Operation screen, ONE tap from the basket page (the doc
     expect(draw(createElement(BasketDock, { model: base, onAction: () => undefined }))).not.toContain('fw-bk-dock-op')
     expect(draw(createElement(BasketDock, { model: { ...base, operation: true, dock: { kind: 'takeHere', operationId: 'op-4' } }, onAction: () => undefined }))).not.toContain('fw-bk-dock-op')
     expect(draw(createElement(BasketDock, { model: { ...base, operation: true, dock: { kind: 'sawDesign' } }, onAction: () => undefined }))).not.toContain('fw-bk-dock-op')
-    expect(dockDraws({ ...base, operation: true })).toBe(true)
+    const withOperation = { ...base, operation: true }
+    expect(dockDraws(withOperation)).toBe(true)
   })
 
   it('the tap says "operation", and the basket page opens /floor/operation with the basket\'s code (the Operation screen takes it as a scan)', () => {
