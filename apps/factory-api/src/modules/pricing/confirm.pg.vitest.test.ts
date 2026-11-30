@@ -20,6 +20,7 @@ import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../platform/auth/roles/system-roles'
 import { planManualOrder, type ManualOrderBody } from '../sales/orders/manual'
+import { readCatalogue } from '../sales/portal-ordering/catalogue'
 
 /**
  * owr-s4-1 step 1.3 on the local stack (the runtime login: row-level security and every guard real), with every seed: the office's
@@ -32,7 +33,9 @@ import { planManualOrder, type ManualOrderBody } from '../sales/orders/manual'
  *   8 + 4 pieces of the jacket in Cowhide take the 11+ price on BOTH lines · Kangaroo (no agreed price) and no leather keep the
  *   list · Confirm writes priceSource AGREED + agreedUnitPrice; a typed price writes HAND (with the agreed price it knew); a list
  *   price keeps priceSource null · the leather option adds nothing on an agreed line · a new amendment line takes the agreed price ·
- *   the line search calls an agreed-only product priced.
+ *   the line search calls an agreed-only product priced · S2's readers (S2's yes 2026-11-30): the office's view of a SENT request
+ *   reads each line's one price for its leather, the accept of that request writes AGREED on the order line (its leather as the
+ *   option), the customer's catalogue carries its own agreed range while a colour's price stays the list.
  *
  * Every name and price is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/pricing/confirm`. Written, not run (Owner
  * rule: checks at the end).
@@ -181,6 +184,46 @@ describe('Confirm and New order take the one price function (owr-s4-1 step 1.3)'
       [405, 'AGREED'],
       [395, 'AGREED'],
     ])
+  })
+
+  it('S2\'s readers: the office view of a SENT request and its accept take the line\'s agreed price for its leather', async () => {
+    const request = (await admin<{ id: string; version: number }>(`SELECT id, version FROM "PortalOrderRequest" WHERE "tenantId" = $1 AND number = 'SEED-RQ-0001' AND status = 'SENT'`, [T]))[0]
+    expect(request, 'the seeds hold P1\'s SENT request SEED-RQ-0001').toBeTruthy()
+    const requestLines = await admin<{ id: string; styleId: string; pieces: number }>(`SELECT l.id, l."styleId", COALESCE((SELECT sum(s.quantity) FROM "PortalOrderRequestSize" s WHERE s."lineId" = l.id), 0)::int AS pieces FROM "PortalOrderRequestLine" l WHERE l."requestId" = $1 AND l."removedAt" IS NULL AND l.kind::text = 'CATALOGUE' ORDER BY l.seq`, [request!.id])
+    const jacketLines = requestLines.filter((line) => line.styleId === JKT01)
+    expect(jacketLines.length).toBeGreaterThan(0)
+    // The leather on its jacket lines (a SENT line is frozen: put in place with the guards off — the portal's leather picker is S2's).
+    await db.admin.query('BEGIN')
+    try {
+      await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await db.admin.query(`UPDATE "PortalOrderRequestLine" SET "materialValueId" = $1 WHERE id = ANY($2::uuid[])`, [seeded.leather.cow, jacketLines.map((line) => line.id)])
+      await db.admin.query('COMMIT')
+    } catch (error) {
+      await db.admin.query('ROLLBACK')
+      throw error
+    }
+    const pieces = jacketLines.reduce((total, line) => total + line.pieces, 0)
+    const expected = pieces >= 11 ? 395 : 405
+    const view = (await ok('GET', `/sales/order-requests/${request!.id}`)).request
+    const viewLines = (view.lines as Json[]).filter((line) => line.style?.id === JKT01)
+    for (const line of viewLines) expect(Number(line.listPriceNow), JSON.stringify(line)).toBe(expected)
+    // Accept as an order: each jacket line takes the agreed price, AGREED, and its leather is the order line's option.
+    await ok('POST', `/sales/order-requests/${request!.id}/accept`, { version: request!.version, as: 'ORDER' })
+    const orderId = (await admin<{ salesOrderId: string }>(`SELECT "salesOrderId" FROM "PortalOrderRequest" WHERE id = $1`, [request!.id]))[0]!.salesOrderId
+    const orderLines = await admin<{ id: string; styleId: string; unitPrice: string; priceSource: string | null; agreedUnitPrice: string | null }>(`SELECT id, "styleId", "unitPrice"::text AS "unitPrice", "priceSource"::text AS "priceSource", "agreedUnitPrice"::text AS "agreedUnitPrice" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [orderId])
+    const jackets = orderLines.filter((line) => line.styleId === JKT01)
+    expect(jackets.length).toBe(jacketLines.length)
+    for (const line of jackets) expect([Number(line.unitPrice), line.priceSource, Number(line.agreedUnitPrice)]).toEqual([expected, 'AGREED', expected])
+    const leathers = await admin<{ lineId: string }>(`SELECT "lineId" FROM "SalesOrderLineOption" WHERE "lineId" = ANY($1::uuid[]) AND "valueId" = $2`, [jackets.map((line) => line.id), seeded.leather.cow])
+    expect(leathers.length).toBe(jackets.length)
+  })
+
+  it('S2\'s readers: the customer\'s catalogue carries its own agreed range; a colour\'s price stays the list', async () => {
+    const catalogue = await database.withScope({ audience: 'office', tenantId: T, actorId: PEOPLE.owner }, (client) => readCatalogue(client, { companyId: companyA, partyId: P1, day: businessDate(new Date()), styleIds: [JKT01] }))
+    const jacket = catalogue.styles.get(JKT01)
+    expect(jacket?.agreed).toEqual({ low: '395', high: '405' })
+    expect(jacket?.colourways.find((colourway) => colourway.id === JKT01_RED)?.price).toBe('430')
+    expect(jacket?.colourways.find((colourway) => colourway.id === JKT01_BLK)?.price).toBe('420')
   })
 
   it('the line search for an order calls a product with an agreed price priced', async () => {

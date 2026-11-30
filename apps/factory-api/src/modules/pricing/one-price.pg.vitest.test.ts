@@ -18,19 +18,20 @@ import { planManualOrder } from '../sales/orders/manual'
 import { orderPriceChain } from '../sales/orders/pricing'
 import { agreedRangeOf } from './agreed-cells'
 import { agreedOrListPrices } from './agreed-or-list'
+import { ownAgreedOf, portalChainOf, requestLinePricesOf } from './portal'
 
 /**
  * owr-s4-1 step 1.5 — the money wall "ONE price function" on the local stack (every seed; the runtime login: row-level security and
  * every guard real). P1 (SEED-C1) gets this year's agreed prices for SEED-JKT-01 in Cowhide: 1-10 405.00 (AGREED), 11+ 395.00 (an
  * OFFER).
  *
- *   ONE price: one customer + product + leather + number of pieces gives the same price in the function, the office's Confirm (the
- *   manual order's plan), the Products list range and Price against cost.
+ *   ONE price: one customer + product + leather + number of pieces gives the same price in the function, the portal's order hint (a
+ *   request line's price, portal chain), the portal catalogue's agreed range, the office's Confirm (the manual order's plan; the
+ *   accept of a SENT request: confirm.pg), the Products list range and Price against cost.
  *   R16 a: a new agreed price is read live by a draft (the function over the draft's lines), while every confirmed SalesOrderLine
  *   price and every InvoiceLine stay as they were (rows compared before and after the reprice and every read).
  *
- * The portal's order hint and catalogue (S2's readers: swapped after S2's yes) and the Prices reads (owr-s4-2) join this wall when
- * they are built (the todos below). Every name and price is made up. Run with `node scripts/factory/run-pg-tests.mjs
+ * The Prices reads (owr-s4-2) join this wall when they are built (the todo below). Every name and price is made up. Run with `node scripts/factory/run-pg-tests.mjs
  * modules/pricing/one-price`. Written, not run (Owner rule: checks at the end).
  */
 
@@ -70,9 +71,14 @@ async function everyReader(pieces: number) {
     const range = (await agreedRangeOf(client, ownerActor(), { styleIds: [JKT01], partyIds: [P1], day: today })).get(JKT01) ?? []
     const cost = (await agreedPricesOf(client, ownerActor(), JKT01, today)).filter((row) => row.customer.id === P1 && row.material === 'Cowhide')
     const stepRow = cost.filter((row) => row.minQty <= pieces).sort((a, b) => b.minQty - a.minQty)[0]
+    const portalChain = await portalChainOf(client, { companyId: companyA, partyId: P1, currency: 'EUR', day: today, styleIds: [JKT01] })
+    const hint = (await requestLinePricesOf(client, { companyId: companyA, partyId: P1 }, today, portalChain.levels, [{ id: 'h', styleId: JKT01, colourwayId: JKT01_RED, materialValueId: seeded.leather.cow, sizes: [{ quantity: pieces }] }])).get('h')
+    const catalogueRange = (await ownAgreedOf(client, { companyId: companyA, partyId: P1, day: today, styleIds: [JKT01] })).get(JKT01)
     return {
       fn: fn ? Number(fn.unitPrice) : null,
       source: fn?.source ?? null,
+      hint: hint === null || hint === undefined ? null : Number(hint),
+      catalogueRange: catalogueRange ? [Number(catalogueRange.low), Number(catalogueRange.high)] : null,
       confirm: isIssueList(plan) ? null : Number(plan.priced.lines[0]!.unitPrice),
       inRange: range.map((price) => Number(price.toString())),
       priceAgainstCost: stepRow ? Number(stepRow.price) : null,
@@ -114,10 +120,11 @@ afterAll(async () => {
 describe('ONE price function (owr-s4-1 step 1.5)', () => {
   it('one customer + product + leather + pieces gives ONE price in the function, Confirm, the Products list range and Price against cost', async () => {
     const four = await everyReader(4)
-    expect(four).toMatchObject({ fn: 405, source: 'AGREED', confirm: 405, priceAgainstCost: 405 })
+    expect(four).toMatchObject({ fn: 405, source: 'AGREED', hint: 405, confirm: 405, priceAgainstCost: 405 })
     expect(four.inRange).toContain(405)
+    expect(four.catalogueRange).toEqual([395, 405])
     const twelve = await everyReader(12)
-    expect(twelve).toMatchObject({ fn: 395, source: 'OFFER', confirm: 395, priceAgainstCost: 395 })
+    expect(twelve).toMatchObject({ fn: 395, source: 'OFFER', hint: 395, confirm: 395, priceAgainstCost: 395 })
     expect(twelve.inRange).toContain(395)
   })
 
@@ -128,13 +135,10 @@ describe('ONE price function (owr-s4-1 step 1.5)', () => {
     await admin(`UPDATE "AgreedPrice" SET "unitPrice" = 410.00, "offeredAt" = now() + interval '1 second', state = 'OFFER', "agreedAt" = NULL, "agreedById" = NULL, version = version + 1 WHERE id = $1`, [step1Price])
     // A draft's line (the function over the draft's lines, as the hint reads it) takes the new price at once.
     const draft = await everyReader(4)
-    expect(draft).toMatchObject({ fn: 410, source: 'OFFER', confirm: 410, priceAgainstCost: 410 })
+    expect(draft).toMatchObject({ fn: 410, source: 'OFFER', hint: 410, confirm: 410, priceAgainstCost: 410 })
     // Nothing that was confirmed or invoiced moved: the reprice writes nothing on them, and no reader writes.
     expect(await frozenRows()).toEqual(before)
   })
 
-  it.todo('the portal order hint (requests lineView / pricesFor) shows the same price — S2\'s reader swap, after S2\'s yes')
-  it.todo('the portal catalogue range shows the same price and offers an agreed-only product — S2\'s reader swap, after S2\'s yes')
-  it.todo('the office accept of a SENT request takes the same price (office.ts passes the request line\'s leather) — S2\'s reader swap')
   it.todo('the Prices reads show the same factory price for DRAFT and SENT lines — owr-s4-2 step 2.3')
 })

@@ -16,8 +16,8 @@ import { describe, expect, it } from 'vitest'
  *                   one function)
  *
  * Source files only (tests and testing/ folders aside); comments are ignored. A reader found elsewhere is swapped to the one
- * function, never added here. NOTE (owr-s4-1): S2's portal catalogue (modules/sales/portal-ordering/catalogue.ts) still calls both
- * until its reader swap (step 1.3, S2's yes in LF2/shared-asks.md) lands; this wall is red until then, by design.
+ * function, never added here. (owr-s4-1: S2's portal catalogue, which built and read the chain itself, now asks the one price
+ * function's module — A/modules/pricing/portal.ts portalChainOf — after S2's yes of 2026-11-30.)
  */
 
 const ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
