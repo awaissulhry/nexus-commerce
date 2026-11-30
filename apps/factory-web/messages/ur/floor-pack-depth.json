@@ -1,0 +1,59 @@
+{
+  "gate": {
+    "reason": {
+      "CREDIT": "کریڈٹ",
+      "DEPOSIT": "پیشگی رقم ادا نہیں ہوئی",
+      "BALANCE_UNPAID": "باقی رقم ادا نہیں ہوئی",
+      "QUALITY": "کوالٹی",
+      "CUSTOMER_REQUEST": "گاہک نے انتظار کو کہا",
+      "OTHER": "کوئی اور وجہ"
+    }
+  },
+  "scan": {
+    "label": "پیس اسکین کر کے کارٹن میں ڈالیں"
+  },
+  "carton": {
+    "numbered": "کارٹن {n} از {of}",
+    "state": {
+      "open": "کھلا",
+      "closed": "بند",
+      "labelled": "کیریئر کا لیبل لگا ہے",
+      "marksDue": "نشان دوبارہ چھاپنے ہیں"
+    },
+    "line": "{cell} × {count}",
+    "lineBatch": "{cell} × {count} · بیچ {batch}",
+    "serials_one": "{count} سیریل",
+    "serials_other": "{count} سیریل",
+    "empty": "خالی",
+    "packaging": "کس میں پیک",
+    "noPackaging": "ابھی نہیں چنا",
+    "weight": "وزن",
+    "kg": "{weight} kg",
+    "grossNet": "کل {gross} kg · خالص {net} kg",
+    "notWeighed": "وزن نہیں ہوا"
+  },
+  "kind": {
+    "CARTON": "کارٹن",
+    "BOX": "ڈبہ",
+    "PALLET": "پیلیٹ",
+    "POLYBAG": "پولی بیگ",
+    "HANGER": "ہینگر"
+  },
+  "scanCard": {
+    "hold": "ہولڈ پر ({reason}): جب تک دفتر شپمنٹ نہ چھوڑے، اس کے کارٹنوں میں کچھ نہیں جاتا۔",
+    "shipment": "شپمنٹ",
+    "carton": "کارٹن",
+    "open": "کارٹن {seq} · کھلا (ابھی {count} کارٹن)",
+    "garments": "پیس",
+    "contents": "اس میں",
+    "marks": "نشان",
+    "marksState": {
+      "open": "ابھی نہیں: کارٹن بند ہونے پر چھپیں گے",
+      "closed": "چھپ گئے، تازہ",
+      "marksDue": "دوبارہ چھاپنے ہیں: کارٹنوں کی گنتی بدل گئی",
+      "labelled": "چھپ گئے؛ کیریئر کا لیبل لگا ہے"
+    },
+    "openInPack": "اس کی شپمنٹ «پیکنگ» میں کھولیں",
+    "shipped": "یہ شپمنٹ میز سے جا چکی ہے۔"
+  }
+}

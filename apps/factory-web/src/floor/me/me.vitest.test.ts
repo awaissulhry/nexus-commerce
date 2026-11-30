@@ -6,7 +6,8 @@ import { I18nProvider } from '../../lib/i18n/provider'
 import en from '../../../messages/en/floor-help2.json'
 import { PROFILE_PATH, SUGGESTION_KIND, profileSchema } from './api'
 import { readFileSync } from 'node:fs'
-import { mayQueueSuggestion, meJobsOf, NEW_SUGGESTION, netStripShown, onRecord, roleOf, savedHere, suggestionHeld, suggestionPayload } from './model'
+import { mayQueueSuggestion, meJobsOf, NEW_SUGGESTION, netStripShown, roleOf, savedHere, suggestionHeld, suggestionPayload } from './model'
+import { myRecordOf } from './record'
 import { DEFAULT_SETTINGS, floorSettings, readSettings, resetFloorSettings, setFloorSetting, SETTINGS_KEY } from './settings'
 import { MeView, type MeModel } from './view/MeView'
 
@@ -54,10 +55,12 @@ describe('owb-fl8 — the Me page', () => {
     expect(roleOf(['floor.work'])).toBe('WORKER')
   })
 
-  it('owb-fl-lm1: My record counts this person\'s actions on this phone (waiting, refused, recorded), never a discarded one or another\'s', () => {
-    const item = (workerId: string, state: string) => ({ workerId, state }) as never
-    expect(onRecord([item('w1', 'waiting'), item('w1', 'recorded'), item('w1', 'refused'), item('w1', 'discarded'), item('w2', 'recorded')], 'w1')).toBe(3)
-    expect(onRecord([item('w1', 'waiting')], null)).toBe(0)
+  // owr-s5-4 F6: moved from the count (onRecord) to the rows — the same rule: this person's, never a discarded one (me/record.vitest).
+  it('My record holds this person\'s actions on this phone (waiting, refused, recorded), never a discarded one or another\'s', () => {
+    const item = (workerId: string, state: string, at: string) => ({ clientEventId: `${workerId}-${state}`, kind: 'production.scan.report', payload: { code: 'B-0405' }, occurredAt: at, workerId, state, refusal: null }) as never
+    const rows = myRecordOf([item('w1', 'waiting', '2026-11-30T08:00:00Z'), item('w1', 'recorded', '2026-11-30T09:00:00Z'), item('w1', 'refused', '2026-11-30T10:00:00Z'), item('w1', 'discarded', '2026-11-30T11:00:00Z'), item('w2', 'recorded', '2026-11-30T12:00:00Z')], 'w1')
+    expect(rows.map((row) => row.id)).toEqual(['w1-refused', 'w1-recorded', 'w1-waiting'])
+    expect(myRecordOf([item('w1', 'waiting', '2026-11-30T08:00:00Z')], null)).toEqual([])
   })
 
   it('counts this person\'s actions saved on this phone, and shows the strip only offline or while something waits', () => {
@@ -103,7 +106,7 @@ describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
     settings: { large: false, sound: true },
     online: true,
     waiting: 0,
-    recorded: 0,
+    record: [],
     jobs: ['lineview'],
   }
   const draw = (element: ReturnType<typeof createElement>) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-help2']) }, element))
