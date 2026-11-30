@@ -258,6 +258,8 @@ function LinesCard({ invoice, model, actions }: { invoice: Invoice; model: Invoi
           { label: t('lines.due'), value: dueDateOf(invoice) ? formatDate(dayInstant(dueDateOf(invoice)!), { locale }) : '—', hint: termsSource ? d(termsSource.key, termsSource.params) : t('lines.method') },
           { label: t('lines.basis'), value: t(`basis.${invoice.priceBasis}`) },
           { label: t('lines.refs'), value: (invoice.documentRefs ?? []).map((ref) => (ref as { number?: string }).number ?? '').filter(Boolean).join(', ') || '—' },
+          // owr-b-12 (12.3; BASE look B-8 (3)): the invoice's orders left the band's chips (ONE row at 1440) — here, with its other facts.
+          { label: t('lines.orders'), value: <InvoiceOrders orders={related?.orders ?? []} prefix={model.prefix} canOpen={model.can.viewOrders} /> },
         ]}
       />
       {!model.related.value && model.related.problem === null && (
@@ -355,5 +357,30 @@ function RefundDue({ invoice, model, actions }: { invoice: Invoice; model: Invoi
     >
       {d('carry.explain')}
     </Banner>
+  )
+}
+
+/**
+ * owr-b-12 (12.3): the invoice's orders, one after the other — each a link to its order where the reader may open it (orders.view and an
+ * order page in the office), else its number in plain words; none (or the related read not in yet): "—".
+ */
+function InvoiceOrders({ orders, prefix, canOpen }: { orders: readonly { id: string; number: string }[]; prefix: string; canOpen: boolean }) {
+  if (orders.length === 0) return <>—</>
+  const linked = canOpen && hasRecordPage('SalesOrder', OFFICE_PAGES)
+  return (
+    <>
+      {orders.map((order, index) => (
+        <span key={order.id}>
+          {index > 0 ? ', ' : null}
+          {linked ? (
+            <Link className="fw-fin-link" href={`${prefix}${recordAddress({ type: 'SalesOrder', id: order.id }, OFFICE_PAGES)}`}>
+              {order.number}
+            </Link>
+          ) : (
+            order.number
+          )}
+        </span>
+      ))}
+    </>
   )
 }

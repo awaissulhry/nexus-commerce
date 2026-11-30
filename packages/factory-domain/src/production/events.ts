@@ -106,6 +106,15 @@ import { BASKET_FLAG_KINDS } from './baskets/signals'
  */
 export const MONITORING_CHANGES = ['WIDENED', 'NARROWED', 'BASIS_RECORDED', 'BASIS_REPLACED'] as const
 
+/**
+ * owr-s5-10 (lead 14's decision C, the B5 Lend pattern: "no reason: the server writes 'No reason given'") — the PAUSE code the server
+ * writes when a Pause comes with no reason: the basket page's one-tap Pause (design order-workflow prototype core.js:574, fplus.js:134).
+ * Like CLOCK_OUT (production/terminal/rules), it is the system's own code, never a row of the reasons table (the timing guard of
+ * …_floor_work_w2b_guards asks only a code with no space); a reader shows "No reason given" for it. production.operation_timed carries
+ * it as its pauseReasonCode. The floor's copy (apps/factory-web floor/tasks/scans/timing.ts) is pinned to this one by a test.
+ */
+export const NO_REASON_PAUSE = 'NO_REASON_GIVEN'
+
 const subject = z.enum(SCAN_SUBJECTS)
 
 const live = { permission: 'workorders.view', fields: ['workOrderId', 'number'] } as const
@@ -811,7 +820,7 @@ export const events = [
       operationId: z.uuid(),
       operationSeq: z.number().int(),
       kind: z.enum(TIMING_KINDS),
-      /** PAUSE: the code of the PAUSE reason list (CLOCK_OUT: the system's, at clock-out). */
+      /** PAUSE: the code of the PAUSE reason list (CLOCK_OUT: the system's, at clock-out; NO_REASON_PAUSE: a Pause with no reason). */
       pauseReasonCode: z.string().nullable(),
       /** PARTIAL: the pieces done so far; else 0. */
       pieces: z.number().int().min(0),

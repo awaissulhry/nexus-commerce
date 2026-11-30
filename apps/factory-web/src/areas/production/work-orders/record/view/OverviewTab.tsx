@@ -185,6 +185,8 @@ function FactsCard({ workOrder, model, actions }: { workOrder: WorkOrder; model:
             { label: t('overview.style'), value: `${workOrder.style.code} · ${workOrder.style.name}`, hint: workOrder.revision ? t('overview.revisionValue', { revision: workOrder.revision.revision }) : t('overview.noRevision') },
             { label: t('overview.kind'), value: t(`kindOf.${workOrder.kind}`) },
             { label: t('overview.site'), value: `${workOrder.site.code} · ${workOrder.site.name}` },
+            // owr-b-12 (12.4): the batch left the band's chips; after the release the Frozen spec card says it, before it here.
+            ...(beforeRelease(workOrder) && workOrder.batchNumber ? [{ label: t('overview.batch'), value: workOrder.batchNumber, hint: t('overview.batchHint') }] : []),
             // F-PR-05a: the customer, its sales orders and the due date are the band's facts now (06-tree A.4 O-WO-facts).
             { label: t('overview.priority'), value: workOrder.rush ? ts('rush.priority', { priority: workOrder.priority }) : String(workOrder.priority) },
             ...(workOrder.splitFrom ? [{ label: ts('split.fromLabel'), value: <Link className="fw-pr-link" href={`${model.prefix}/production/work-orders/${workOrder.splitFrom.id}`}>{workOrder.splitFrom.number}</Link> }] : []),

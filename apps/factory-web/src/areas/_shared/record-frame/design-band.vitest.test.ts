@@ -49,6 +49,16 @@ describe('owb-of-lm20: the design band', () => {
     expect(css).toMatch(/\.fw-rcf-dacts \{ margin-left: auto;/)
     expect(css).toMatch(/\.fw-rcf-dtitle \{[^}]*max-width: 100%;/)
   })
+  it('owr-b-12 (12.1): the office band is 48 px high and its title 15 px, bold, near-black (prototype base.css:115, :118, :58)', () => {
+    const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
+    const rule = (name: string): string => css.match(new RegExp(`\\.${name} \\{([^}]*)\\}`))?.[1] ?? ''
+    expect(rule('fw-rcf-dband')).toContain('min-height: 48px;')
+    expect(rule('fw-rcf-dband')).not.toContain('60px')
+    expect(rule('fw-rcf-dtitle')).toContain('font-size: var(--nds-font-size-md);') // 15 px
+    expect(rule('fw-rcf-dtitle')).toContain('font-weight: var(--nds-font-weight-bold);') // 700
+    expect(rule('fw-rcf-dtitle')).toContain('color: var(--nds-text);') // near-black, not grey-700 (--nds-text-strong)
+    expect(rule('fw-rcf-dtitle')).not.toContain('--nds-font-size-lg')
+  })
 })
 
 describe('owb-of-lm20: the band\'s former doors stay on the page', () => {

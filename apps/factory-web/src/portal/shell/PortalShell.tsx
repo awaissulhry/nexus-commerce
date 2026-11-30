@@ -68,7 +68,7 @@ import { emailTopicNoteKey } from './model'
 // ---- end B-TH-273
 import { EmailSettingsView } from './view/EmailSettingsView'
 // ---- owb-po5.4: Chat in the top bar
-// owr-s1-4 (4.4): the ONE chat panel — a column beside the page (no Drawer), the contract's reads (pc/use-portal-chats.ts).
+// owr-s1-4 (4.4): the ONE chat panel — a column beside the page (never a drawer over it), the contract's reads (pc/use-portal-chats.ts).
 import { chatOpensAt, followOf, type ChatPanelState } from './chat/model'
 import { usePortalChats } from './chat/use-portal-chats'
 import { PortalChatPanel } from './chat/PortalChatPanel'

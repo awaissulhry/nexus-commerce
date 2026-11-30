@@ -75,6 +75,39 @@
   padding: 0 var(--nds-space-12);
 }
 
+/* owr-b-12 (12.5 B-1; prototype v2.css:827-829, :839, :1032): the office bar centres its search — the left (F + the company chip) and the
+   right (Chat · bell · the person) grow alike, the search keeps the design's 520 px field (`.osearch{flex:0 1 520px}`, here + its 12 px
+   gutters); neither side shrinks below its content. Under 900 px the design stops centring: the left takes its content, the right the
+   rest. The left starts with the brand's fixed width, so the right's basis is that width: the two halves stay equal. (A window's bar,
+   its title first, keeps its own layout.) */
+.fw-topbar:not(.fw-window-bar) .fw-topbar-scope {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+.fw-topbar:not(.fw-window-bar) .fw-topbar-search {
+  flex: 0 1 calc(520px + 2 * var(--nds-space-12));
+}
+.fw-topbar:not(.fw-window-bar) .fw-topbar-utility {
+  flex: 1 1 var(--nds-topbar-brand-w);
+  min-width: max-content;
+  justify-content: flex-end;
+  margin-left: 0;
+}
+@media (max-width: 899px) {
+  .fw-topbar:not(.fw-window-bar) .fw-topbar-scope {
+    flex: 0 1 auto;
+  }
+  .fw-topbar:not(.fw-window-bar) .fw-topbar-utility {
+    flex: 1 1 auto;
+  }
+}
+
+/* owr-b-12 (12.5 B-1): the office draws its own skip link in the reader's language (OfficeShellView); the root layout's, in the request's
+   language, is hidden while the office is shown (as the portal's, portal-shell.css). */
+body:has(.fw-office) > .fw-skip {
+  display: none;
+}
+
 .fw-topbar-field {
   width: 100%;
   height: var(--nds-topbar-slot-h);

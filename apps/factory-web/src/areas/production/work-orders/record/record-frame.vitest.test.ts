@@ -99,7 +99,7 @@ describe('B-TH-265 — the work order on RecordFrame', () => {
     expect((band.match(/class="nds-pill /g) ?? []).length).toBe(1)
     expect(band).not.toContain('fw-pr-actions')
     const source = readFileSync(new URL('./view/WorkOrderRecordView.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('const primary = reportButton ?? stepButton ?? undefined')
+    expect(source).toContain('const mainButton = reportButton ?? stepButton') // owr-b-12: the held main says why beside it
     expect(source).toContain('...holdLine, // owr-b-5a')
     expect(source).not.toContain("event.key.toLowerCase() === 'j'")
     expect(source).toContain("from '../../../../_shared/record-frame/RecordFrame'")

@@ -300,6 +300,23 @@ export function undoMove(api: ApiClient, queue: KeepsActions, online: boolean, g
   })
 }
 
+/** `POST /production/scans/:scanId/undo`'s answer as the bar reads it: the UNDO the office wrote. */
+const doneUndoAnswerSchema = z.object({ scan: z.object({ id: z.string() }), replayed: z.boolean().optional() })
+
+/**
+ * owr-s5-10 step 2 — Undo a Done: the server's own take-back of a report (the scans' UNDO: the own last report on this phone, inside
+ * its Undo time, while the next step has not taken the basket). Online first, kept on the phone when the network fails (floor-sync
+ * `production.scan.undo` with the report's id, as the Operation screen sends it; the same client id, so one action either way).
+ */
+export function undoDone(api: ApiClient, queue: KeepsActions, online: boolean, scanId: string) {
+  return onlineFirst(queue, {
+    online,
+    kind: 'production.scan.undo',
+    payload: { scanId },
+    attempt: (clientScanId) => floorWrite(api, 'POST', `/production/scans/${seg(scanId)}/undo`, { body: { clientScanId }, schema: doneUndoAnswerSchema, idempotencyKey: clientScanId }),
+  })
+}
+
 const routeAnswerSchema = z.object({ groupId: z.string(), changed: z.number().int(), stay: z.number().int(), warnings: z.array(z.string()).optional().default([]) })
 export type RouteAnswer = z.infer<typeof routeAnswerSchema>
 

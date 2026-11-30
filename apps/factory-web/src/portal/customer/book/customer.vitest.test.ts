@@ -246,3 +246,13 @@ describe('owr-s3-8c — the re-shoot on main f82b458742 (LF2/look/S3.md)', () =>
     expect(css).toMatch(/\.fw-bk-grid \.ag-cell \{[^}]*font-size: var\(--nds-font-size-base\);/)
   })
 })
+
+describe('owr-s3-8d — the re-shoot on main d5a05efe90 (owr-b-11 in)', () => {
+  const css = readFileSync(join(HERE, 'book.css'), 'utf8')
+  it('the windows\' choices and money strip in the design\'s measure; the kind\'s room; People two fields a line on a phone (C-1, C-6, C-14)', () => {
+    expect(css).toMatch(/\.fw-bk-choices \.nds-radiocard \.rc-title \{\s*font-size: 16px;\s*line-height: 1\.45;/)
+    expect(css).toMatch(/\.fw-bk-money-k,\s*\.fw-bk-money-v \{\s*line-height: 1\.45;/)
+    expect(css).toContain('padding-inline: 4px 20px;')
+    expect(css).toMatch(/@media \(max-width: 820px\) \{\s*\.fw-bk-cc-row\.is-c4,\s*\.fw-bk-cc-row\.is-a5,\s*\.fw-bk-cc-row\.is-l3 \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/)
+  })
+})
