@@ -99,8 +99,7 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
   // A settlement read that failed (invoices.view): one line with its own Try again, where the tiles would be.
   const failed = settlementPart?.problem ? <PartFailed part={t('moneyTab.totals.part')} problem={settlementPart.problem} onRetry={() => actions?.onRetryPart?.('settlement')} /> : null
   return (
-    <Section
-      id="totals"
+    <Section id="totals"
       {...sectionMarkOf(model.flow, 'totals')}
       title={title}
       answer={answer}
