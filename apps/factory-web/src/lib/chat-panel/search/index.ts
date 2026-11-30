@@ -10,7 +10,7 @@ import type { ConversationRow } from '../model'
  * `useChatSearchOpen()` says the list search holds a query (its results then replace the Show tabs and rows); `MentionBadge` sits after a
  * row's preview; `MentionPicker` is the composer's @ list. While `SEARCH_BUILT` is false the heads draw no Search door.
  */
-export const SEARCH_BUILT = false
+export const SEARCH_BUILT: boolean = false
 
 export function ChatSearch(_props: ChatSlotProps & { readonly inChat: boolean }): ReactElement | null {
   return null

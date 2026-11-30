@@ -10,7 +10,7 @@ import type { ConversationRow } from '../model'
  * while `GROUPS_BUILT` is true (a button that opens nothing would be a dead button), and `NewGroupForm` under the head while the button
  * is pressed (`useChatNav().newGroup`). Never on the floor door.
  */
-export const GROUPS_BUILT = false
+export const GROUPS_BUILT: boolean = false
 
 export function NewGroupButton(_props: ChatSlotProps): ReactElement | null {
   return null

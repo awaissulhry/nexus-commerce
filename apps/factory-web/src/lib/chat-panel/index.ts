@@ -2,7 +2,6 @@ import type { z } from 'zod'
 import type { ChatDoor } from './door'
 import type { ChatCount, ChatKey, ChatTab, ChatTarget, ConversationRow, Conversations, Face } from './model'
 import type { deleteAnswerSchema, groupAnswerSchema, GROUP_ICONS, GROUP_TONES, infoSchema, mediaSchema, peopleSchema, personSchema, searchSchema, thumbnailsSchema } from './schemas'
-import type { ChatView } from './state'
 
 /**
  * owr-s1-4 — the chat panel's PUBLIC parts (web B owr-s1-6 / -7 and S5 owr-s5-3 build on these; names final, notes

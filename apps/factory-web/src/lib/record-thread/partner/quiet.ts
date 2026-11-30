@@ -26,18 +26,28 @@ export function quietLineOf(event: QuietEvent | null | undefined, t: Words): str
 /** owb-f1d: the office's event carries `who` (server f1b, office feed only): the person who made the change, or null (the side then). */
 export interface OfficeQuietEvent extends QuietEvent {
   readonly who?: string | null | undefined
+  /** owr-s1-4 (S1-contract § 1, office feed only): a line's quiet line names the line — its words and pieces (no price); null: not this order's. */
+  readonly line?: { readonly words: string; readonly pieces: number } | null | undefined
 }
 
 /**
  * owb-f1d (DONE-S1 "not done"): the same line in the OFFICE feed names the person — "Bea Esempio added a line" — when the office read
  * sends `who`; without it, the side: "The customer" / "The factory". The portal never shows a person (quietLineOf). Pure.
  */
-export function officeQuietLineOf(event: OfficeQuietEvent | null | undefined, t: Words): string | null {
+export function officeQuietLineOf(event: OfficeQuietEvent | null | undefined, t: Words, mine = false): string | null {
   if (!event || !isQuietLineKey(event.key)) return null
   const key: QuietLineKey = event.key
+  // owr-s1-4 (look r10; prototype chat.js sysLine: "You added a line: Race suit No. 8, 1 piece"): the reader's own line change says "You"
+  // (its own sentence: Italian "Hai aggiunto una riga"); every other line names the person, else the side.
+  const suffix = key.slice('quiet.'.length)
   const who = event.who?.trim() || t(`quiet.side.${sideOf(event)}`)
-  return [t(`quiet.office.${key.slice('quiet.'.length)}`, { who }), ...detailsOf(event, t)].join('')
+  const named = event.line ? { ...event, args: { ...event.args, words: event.line.words, pieces: event.line.pieces } } : event
+  const head = mine && MINE_KEYS.has(suffix) ? t(`quiet.mine.${suffix}`) : t(`quiet.office.${suffix}`, { who })
+  return [head, ...detailsOf(named, t)].join('')
 }
+
+/** owr-s1-4: the line changes that have a "You …" sentence of their own (`quiet.mine.<key>`). */
+const MINE_KEYS: ReadonlySet<string> = new Set(['lineAdded', 'lineChanged', 'lineTakenOut'])
 
 const sideOf = (event: QuietEvent): string => (typeof event.args.by === 'string' && (QUIET_SIDES as readonly string[]).includes(event.args.by) ? event.args.by : 'FACTORY')
 

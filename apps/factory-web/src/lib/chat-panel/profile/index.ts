@@ -9,7 +9,7 @@ import type { ChatSlotProps } from '../index'
  * coloured name: "Open the profile of <name>"); `PeopleFaces` = the band's People place (office `BandPeopleFaces`, the portal's order
  * band). While `PROFILE_BUILT` is false the head's title block is plain words (no button) and faces are no buttons: no door to nothing.
  */
-export const PROFILE_BUILT = false
+export const PROFILE_BUILT: boolean = false
 
 export function ChatInfo(_props: ChatSlotProps): ReactElement | null {
   return null

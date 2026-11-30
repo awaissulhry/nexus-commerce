@@ -198,6 +198,11 @@
       "pieces_other": ", {count} pieces",
       "count_one": " · {count} change",
       "count_other": " · {count} changes"
+    },
+    "mine": {
+      "lineAdded": "You added a line",
+      "lineChanged": "You changed a line",
+      "lineTakenOut": "You took out a line"
     }
   },
   "face": {

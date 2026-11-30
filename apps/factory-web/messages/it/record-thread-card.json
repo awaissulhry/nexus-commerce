@@ -198,6 +198,11 @@
       "pieces_other": ", {count} pezzi",
       "count_one": " · {count} modifica",
       "count_other": " · {count} modifiche"
+    },
+    "mine": {
+      "lineAdded": "Hai aggiunto una riga",
+      "lineChanged": "Hai modificato una riga",
+      "lineTakenOut": "Hai tolto una riga"
     }
   },
   "face": {

@@ -49,6 +49,8 @@ const THREAD_CHANGE = /^(thread|message|chat)/
 export function OfficeChatPanelHost({ prefix, children }: { readonly prefix: string; readonly children: ReactNode }): ReactElement {
   const session = useSessionOrNull()
   if (!session) return <>{children}</>
+  // A person who may read no thread gets no panel and no top-bar Chat (a door to nothing); every frame keeps today's dock.
+  if (!session.permissions.includes('threads.read')) return <>{children}</>
   return (
     <Host session={session} prefix={prefix}>
       {children}
@@ -61,7 +63,7 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
   const client = useMemo(() => browserApi({ company }), [company])
   const api = useMemo(() => officeChatApi(client), [client])
   const pictures = useMemo(() => pictureReader(client), [client])
-  const enabled = session.permissions.includes('threads.read')
+  const enabled = true // the host is drawn only for a person with threads.read (OfficeChatPanelHost)
   const panelId = `fw-chat-panel-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const core = useChatPanelCore({ api, door: 'office', personId: session.user.id, panelId, enabled })
   const coreRef = useRef(core)
