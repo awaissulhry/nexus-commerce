@@ -30,9 +30,19 @@ describe('owb-of3 step 3 — L2: where a typed cell goes, per row kind', () => {
     expect(commitRouteOf(DRAFT_ROW, line, 'sizes', 'M:2 L:4')).toMatchObject({ kind: 'customLine', body: { sizes: [{ size: 'M', quantity: 2 }, { size: 'L', quantity: 4 }] } })
   })
 
-  it('a Sent order reads only: "Confirm it first", whatever the cell', () => {
-    expect(commitRouteOf(SENT_ROW, null, 'what', 'x')).toEqual({ kind: 'refused', why: 'confirmFirst' })
-    expect(commitRouteOf(SENT_ROW, lineOf(SENT_ROW, 1), 'sizes', '48:1')).toEqual({ kind: 'refused', why: 'confirmFirst' })
+  // owb-of-wf5 (moved: was 'a Sent order reads only: "Confirm it first", whatever the cell'): the Owner 2026-11-30 "Follow the design"
+  // (prototype core.js:496 canEditOrder, sheet.js `can`) — the office with orders.manage (the server's editLines DRAFT on a SENT row)
+  // types a Sent order's cells as a draft's; without the right every cell reads only (no "Confirm it first" any more).
+  it('a Sent order saves in place as a Draft for the office with the right; without it every cell reads only', () => {
+    const managed = { ...SENT_ROW, may: { ...SENT_ROW.may, editLines: 'DRAFT' as const } }
+    expect(commitRouteOf(managed, null, 'what', ' Renamed sent order ')).toEqual({ kind: 'header', requestId: 'req-sent', body: { subject: 'Renamed sent order' } })
+    expect(commitRouteOf(managed, null, 'wanted', '2027-02-28')).toEqual({ kind: 'header', requestId: 'req-sent', body: { requestedDate: '2027-02-28' } })
+    expect(commitRouteOf(managed, lineOf(managed, 1), 'sizes', '48:1')).toEqual({ kind: 'line', requestId: 'req-sent', lineId: 'line-1', body: { sizes: [{ size: '48', quantity: 1 }] } })
+    const custom = { ...HELD_ROW, may: { ...HELD_ROW.may, editLines: 'DRAFT' as const } }
+    expect(commitRouteOf(custom, lineOf(custom, 2), 'pieces', '6')).toEqual({ kind: 'customLine', requestId: 'req-held', lineId: 'line-2', body: { quantity: 6 } })
+    const reader = { ...SENT_ROW, may: { confirm: false, deleteDraft: false, editLines: null } }
+    expect(commitRouteOf(reader, null, 'what', 'x')).toEqual({ kind: 'refused', why: 'readOnly' })
+    expect(commitRouteOf(reader, lineOf(reader, 1), 'sizes', '48:1')).toEqual({ kind: 'refused', why: 'readOnly' })
   })
 
   it('a Confirmed order stages ONE change of a line’s sizes for Review and save — never a silent write', () => {

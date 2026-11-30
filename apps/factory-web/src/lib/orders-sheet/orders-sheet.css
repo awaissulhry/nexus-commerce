@@ -252,10 +252,6 @@
 .fw-osh-num {
   justify-content: flex-end;
 }
-.fw-osh-heldmark {
-  flex: none;
-  color: var(--nds-text-3);
-}
 
 /* The customer's ask: the asked value in amber beside the official one (hourglass + "Asked: …"). */
 .fw-osh-ask {

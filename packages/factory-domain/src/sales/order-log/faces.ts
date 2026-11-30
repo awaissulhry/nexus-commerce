@@ -121,6 +121,22 @@ export const FILE_ASK_AGAIN_ACTION = 'orders.customerFileAsk.askAgain'
  * sent, the factory's added line is the customer's news ("Lines added" by "The factory"); the factory's lines on a draft stay inside.
  */
 export const SENT_LINE_ADDED_ACTION = 'portalOrdering.addSentLine'
+/**
+ * owb-of-wf5 (walk fix; the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder — the office edits a SENT order's
+ * cells and takes a line out as on a confirmed one; P_WHAT shows "Sizes · piece n", "Pieces · piece n", "Material · piece n", "Product ·
+ * piece n", "Note on the order · piece n" and "Line taken out" to the customer): a line the OFFICE changed or took out of a SENT request
+ * (apps/factory-api portal-ordering requests.ts, the SENT branch of changeLine / changeCustomLine / removeLine). On the customer's
+ * ALLOW-list but NOT own-rows-only, as SENT_LINE_ADDED_ACTION: once the order is sent, the factory's change is the customer's news ("Line
+ * changed" / "Line taken out" by "The factory"); the factory's changes on a draft stay inside.
+ */
+export const SENT_LINE_CHANGED_ACTION = 'portalOrdering.changeSentLine'
+export const SENT_LINE_REMOVED_ACTION = 'portalOrdering.removeSentLine'
+/**
+ * owb-of-wf5: the office changed the subject or the wanted day of a SENT request (requests.ts changeHeader, its SENT branch). OFFICE only:
+ * the design's log rows "Subject" and "Wanted date" are not on P_WHAT (the customer reads the new subject and day on its order itself),
+ * so it is on no customer list and reads "A change" (OTHER) in the office's log.
+ */
+export const SENT_HEADER_CHANGED_ACTION = 'portalOrdering.changeSentHeader'
 
 /** The words of the log (factory-web lib/change-log: `action.<KEY>` in its catalogue, EN + IT). */
 export const ORDER_LOG_ACTIONS = [
@@ -228,7 +244,9 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'portalOrdering.reorder': 'LINES_ADDED',
   'portalOrdering.changeLine': 'LINE_CHANGED',
   'portalOrdering.changeCustomLine': 'LINE_CHANGED',
+  [SENT_LINE_CHANGED_ACTION]: 'LINE_CHANGED', // owb-of-wf5
   'portalOrdering.removeLine': 'LINE_TAKEN_OUT',
+  [SENT_LINE_REMOVED_ACTION]: 'LINE_TAKEN_OUT', // owb-of-wf5
   'portalOrdering.addPeople': 'PEOPLE_CHANGED',
   'portalOrdering.changePerson': 'PEOPLE_CHANGED',
   'portalOrdering.removePerson': 'PEOPLE_CHANGED',
@@ -311,7 +329,9 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   'portalOrdering.reorder',
   'portalOrdering.changeLine',
   'portalOrdering.changeCustomLine',
+  SENT_LINE_CHANGED_ACTION, // owb-of-wf5: the office's change of a SENT order's line (never own-rows-only: the factory wrote it)
   'portalOrdering.removeLine',
+  SENT_LINE_REMOVED_ACTION, // owb-of-wf5: the office took a line out of a SENT order (never own-rows-only)
   'portalOrdering.upload',
   'portalOrdering.send',
   TAKE_BACK_ACTION,
