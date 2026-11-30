@@ -7,6 +7,8 @@ import { brandPortals } from '@nexus/ui/tokens/branding'
 import { brandingTokensOf } from '../../lib/api/branding'
 import { pictureReader } from '../../lib/record-picture/api' // owb-po5.1
 import { isApiError } from '../../lib/api/errors'
+import { readCookie, writeCookie } from '../../lib/cookies' // owr-s1-10 (item 9)
+import { LOCALE_COOKIE } from '../../lib/i18n/locales'
 import { formatDate, formatTime } from '../../lib/i18n/format'
 import { useLocale, useT } from '../../lib/i18n/provider'
 import { useTheme } from '../../lib/theme/use-theme'
@@ -167,8 +169,13 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
       else body.setAttribute('data-density', before)
     }
   }, [])
+  // owr-s1-10 (item 9, lead 14's ask): the reader's language is kept on this device too (as the office shell keeps its person's), so a
+  // portal page that cannot read the session (the gate: "The portal does not open right now", rate_limited) speaks the reader's last
+  // known language — not Italian to an English reader. Order there (app/(portal)/p/[party]/layout.tsx → requestLocale): this cookie,
+  // else the browser's language, else the portal's default.
   useEffect(() => {
     document.documentElement.lang = locale
+    if (readCookie(LOCALE_COOKIE) !== locale) writeCookie(LOCALE_COOKIE, locale)
   }, [locale])
 
   // ── the band and the unsaved-work guards the pages register ──

@@ -36,14 +36,19 @@
   min-inline-size: 0;
 }
 
+/* owr-s1-10 (look r28, r32): one step UNDER the windows' layer (the DS backdrop is `--nds-z-overlay`), over everything of the page — so
+   a window the chat opens (Delete this message?, Delete this group?) draws over the panel, its backdrop dims the panel too, and on a
+   phone its bottom sheet lies over everything (it lay under the drawer layer: only its Cancel peeked out). Its own menus are inside it.
+   owr-s1-10 (item 2, look r3–r33 phone): from under the top bar to the BOTTOM EDGE — on a phone the panel and its composer reach the
+   bottom of the screen and cover the bottom bar while the chat is open (prototype v2.css:496-497: the dock from the top bar down). */
 .fw-cp.is-over,
 .fw-cp.is-phone {
   position: fixed;
   inset-block-start: var(--fw-cp-top, var(--nds-topbar-h, 56px));
-  inset-block-end: var(--fw-cp-bottom, 0px);
+  inset-block-end: 0;
   inset-inline-end: 0;
   block-size: auto;
-  z-index: var(--nds-z-drawer);
+  z-index: calc(var(--nds-z-overlay) - 1);
   box-shadow: var(--nds-shadow-pop);
 }
 
@@ -51,6 +56,7 @@
   inset-inline-start: 0;
   inline-size: 100%;
   border-inline-start: 0;
+  padding-block-end: env(safe-area-inset-bottom);
 }
 
 /* ── the edge: 9 px on the start side, a 3 × 44 grip; primary on hover, focus and while dragging ─────────────────────────────── */
@@ -84,6 +90,17 @@
 body.fw-cp-resizing .fw-cp-edge::after {
   opacity: 1;
   background: var(--nds-primary);
+}
+
+/* owr-s1-10 (item 3, look r12): the focused edge shows the design's focus line, the edge's full height — the prototype's one focus rule
+   (base.css:64-65 `:focus-visible{outline:2px solid var(--nds-info);outline-offset:2px}`, dark #9cc2f3 = the DS dark `--nds-text-link`). */
+.fw-cp-edge:focus-visible {
+  outline: 2px solid var(--nds-info);
+  outline-offset: 2px;
+}
+
+.dark .fw-cp-edge:focus-visible {
+  outline-color: var(--nds-text-link);
 }
 
 body.fw-cp-resizing {
@@ -150,11 +167,14 @@ button.fw-cp-headb:hover {
   background: var(--nds-surface-hover);
 }
 
+/* owr-s1-10 (the S1 lead): a REAL keyboard ring — `--nds-focus-ring` is a box-shadow value, so as an outline colour it drew nothing. The DS
+   ring for parts that do not ring themselves (packages/ui a11y.css): the primary outline + the soft focus shadow; inset in the lists. */
 button.fw-cp-headb:focus-visible,
 .fw-cp-row:focus-visible,
 .fw-cp-tab:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: -2px;
+  box-shadow: var(--nds-focus-ring);
 }
 
 .fw-cp-hpic {
@@ -488,10 +508,12 @@ button.fw-cp-headb:focus-visible,
   text-align: start;
 }
 
+/* owr-s1-10: the DS ring (as above; prototype v2.css:682 `.avb:focus-visible{outline:2px solid var(--nds-primary)}`). */
 .fw-rt-avb:focus-visible,
 .fw-rt-name-btn:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 1px;
+  box-shadow: var(--nds-focus-ring);
 }
 
 /* ── the floor door: bigger targets (rows 84, pictures 52, head buttons 48, round buttons 56) ──────────────────────────────────── */
