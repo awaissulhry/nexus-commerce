@@ -14,12 +14,13 @@ import { CustomerPicture, TalkButtons } from './parts'
  * owr-s3-2 step 3 — YOUR CUSTOMERS on a phone (design round 36: ONE stacked block per customer; the name of each field stands before it,
  * `data-l`): the new-customer row, then per customer the picture + name + kind, "Open a talk" with the three links, Contact person,
  * Phone (WhatsApp), E-mail, Delivery address, Its orders. The same commits as the grid (the page's context).
+ * owr-s3-8 (look C-19): the new-customer row stands in the archive too (design custPage: the N row always).
  */
 export function CustomerBlocks({ customers, context }: { customers: readonly BookCustomer[]; context: CustomersContext }) {
   const { t } = context
   return (
     <div className="fw-bk-blocks">
-      {!context.archive && context.mayManage ? (
+      {context.mayManage ? (
         <div className="fw-bk-block is-new">
           <span className="fw-bk-rb is-new" aria-hidden>
             <Plus size={12} />

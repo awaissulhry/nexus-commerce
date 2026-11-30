@@ -8,7 +8,7 @@ import { addAddress, changePayment, deliverDirectly, eraseCustomer, patchContact
 import { customerTabOf } from './CustomerPage'
 import { MARCO } from './fixtures'
 import { cellPatch } from './model'
-import { changeWords } from './view/CustomerBody'
+import { changeValue, changeWords } from './view/CustomerBody'
 
 /**
  * owr-s3-3 — the brand customer page (design rec.js ccBand + ccBody, R33 a; walks 30, 31, 32, 41): its address and doors, the calls of its
@@ -130,5 +130,61 @@ describe('owr-s3-3 — the words', () => {
     expect(t('page.delete')).toBe('Delete the customer…')
     expect(t('page.bringBack')).toBe('Bring back from the archive')
     expect(t('page.foot')).toBe('Your own book. The factory does not see this page.')
+  })
+})
+
+describe('owr-s3-8 — the look round (LF2/look/S3.md C-1 … C-21)', () => {
+  const read = (file: string) => readFileSync(join(HERE, file), 'utf8')
+  const euro = (minor: number) => `€ ${minor / 100}`
+
+  it('"What changed" says the server\'s codes and an order\'s number in words (C-11, C-18): never NOT_PAID, IN_USE or a bare 2', () => {
+    const t = words('en')
+    expect(changeValue(t, { what: 'payment.part', isMoney: true }, 'NOT_PAID', euro)).toBe('Not paid')
+    expect(changeValue(t, { what: 'payment.full', isMoney: true }, 'NO_SALE', euro)).toBe('No sale yet')
+    expect(changeValue(t, { what: 'payment.full', isMoney: true }, 'PART_PAID', euro)).toBe('Part paid')
+    expect(changeValue(t, { what: 'payment.part', isMoney: true }, 50000, euro)).toBe('€ 500')
+    expect(changeValue(t, { what: 'customer.archived', isMoney: false }, 'IN_USE', euro)).toBe('In use')
+    expect(changeValue(t, { what: 'customer.archived', isMoney: false }, 'ARCHIVE', euro)).toBe('Archive')
+    expect(changeValue(t, { what: 'order.linked', isMoney: false }, 2, euro)).toBe('Your order 2')
+    expect(changeValue(t, { what: 'customer.kind', isMoney: false }, 'TEAM', euro)).toBe('Team')
+    expect(changeValue(t, { what: 'customer.new', isMoney: false }, null, euro)).toBe('—')
+    expect(changeValue(words('it'), { what: 'customer.archived', isMoney: false }, 'IN_USE', euro)).toBe('In uso')
+    expect(read('CustomerPage.tsx')).toContain('formatDayTime(iso, { locale })')
+  })
+
+  it('a talk text names an order without a subject by its number, never by empty quotes (C-11)', () => {
+    const t = words('en')
+    expect(t('talk.statusNum', { first: 'Marco', number: '2', life: 'shipped' })).toBe('Hello Marco, your order 2 is now: shipped. We tell you when it ships.')
+    expect(t('talk.shippedNum', { first: 'Marco', number: '2' })).toBe('Hello Marco, your order 2 is shipped. Please tell us when it arrives.')
+    expect(words('it')('talk.statusNum', { first: 'Marco', number: '2', life: 'spedito' })).toContain('il tuo ordine 2')
+    const texts = read('words.ts')
+    expect(texts).toContain("subject ? t('talk.status', { first, subject, life }) : tidy(t('talk.statusNum', { first, number, life }))")
+  })
+
+  it('the grid: columns grow with the room, plain column names, the first row in the archive too, the selection band with Clear (C-1, C-3, C-19)', () => {
+    const grid = read('view/CustomersGrid.tsx')
+    expect(grid).toContain('flex: CUSTOMER_WIDTHS[id],')
+    expect(grid).toContain('minWidth: CUSTOMER_WIDTHS[id],')
+    expect(grid).not.toContain('withGroupHeaderClass')
+    expect(grid).toContain("const head: Row[] = props.context.mayManage ? [{ key: 'N', kind: 'N' }] : []")
+    expect(grid).toContain("{t('grid.clear')}")
+    expect(grid).toContain('api.deselectAll()')
+    expect(grid).toContain('<Eye size={12} aria-hidden />')
+    expect(read('view/PaymentsGrid.tsx')).toContain('<BulkBand t={t} count={props.selectedCount} onClear={onClear}>')
+    expect(read('view/PaymentsGrid.tsx')).not.toContain('withGroupHeaderClass')
+    expect(read('CustomersPage.tsx')).not.toContain('GridSelectionActions')
+    expect(words('en')('grid.bulkLabel')).toBe('Actions for the selected rows')
+  })
+
+  it('the parts as the design draws them: the mobile-phone mark, the shared window tile, Work 0, the frameless Delete (C-1, C-4, C-15, C-20)', () => {
+    expect(read('view/parts.tsx')).toContain('<Smartphone size={15} aria-hidden />')
+    const bin = read('view/DeleteWindow.tsx')
+    expect(bin).toContain('icon={Trash2}')
+    expect(bin).toContain('tone="red"')
+    expect(read('view/PayOffWindow.tsx')).toContain('icon={X}')
+    const page = read('CustomerPage.tsx')
+    expect(page).toContain("count: record.orders.length, href: customerHref(prefix, record.id, 'work')")
+    expect(page).toContain('<Button variant="link" onClick={() => setDeleting(true)}>')
+    expect(read('view/CustomerBody.tsx')).toContain('<PayFlag money={m} plain />')
   })
 })
