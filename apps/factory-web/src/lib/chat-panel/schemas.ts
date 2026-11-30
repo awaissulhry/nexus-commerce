@@ -111,6 +111,10 @@ export const infoSchema = z.object({
   counts: z.object({ photos: z.number(), files: z.number(), voice: z.number() }),
   madeBy: faceSchema.nullable(),
   problem: z.boolean().nullable().catch(null),
+  /** S1-contract § info (added 2026-11-30): a group's version for rename / picture / delete; null for any other chat. */
+  version: z.number().nullable().optional().catch(null),
+  /** Office only: the chat's party (the pick list's `?partyId=`); null on the portal. */
+  party: z.object({ id: z.string(), name: z.string() }).nullable().optional().catch(null),
   may: z.object({ rename: z.boolean(), picture: z.boolean(), delete: z.boolean(), addPeople: z.boolean(), openOrder: z.boolean() }),
 })
 export const mediaSchema = z.object({ items: z.array(z.object({ messageId: z.string(), at: z.string(), author: faceSchema, file: attachmentSchema })), nextCursor: z.string().nullable() })
