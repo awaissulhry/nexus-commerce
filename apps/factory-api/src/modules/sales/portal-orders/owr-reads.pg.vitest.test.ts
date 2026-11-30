@@ -99,7 +99,7 @@ const A = { routed: '', routedLine: '', plain: '', sent: '', so: '', soLine: '',
 const B = { draft: '', line: '' }
 
 beforeAll(async () => {
-  h = await startHarness('owr_s2_1_portal_reads')
+  h = await startHarness('owr_s2_portal_reads') // a test database label holds at most 20 characters (factory-db testing/database.ts)
   h.clock.set(new Date())
   usePortalOptions({ answerFloorMs: 0 })
   await seedCore({ db: h.database, namespace: NS })
