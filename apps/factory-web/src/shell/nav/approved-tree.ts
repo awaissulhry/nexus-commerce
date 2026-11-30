@@ -287,7 +287,8 @@ export const OFFICE: readonly TreeArea[] = [
         pages: [
           // owr-: Prices by customer (/finance/prices-by-customer) and Agreed prices (/finance/agreed-prices), the design's Finance
           // pages, first and in its order; both behind pricelists.view AND the price grain (D11 line 7).
-          { id: 'finance.pricesByCustomer', title: 'Prices by customer', titleIt: 'Prezzi per cliente', wave: 'owr', href: null, deferred: 'owr-s4-4 (S4) builds it (order workflow, the rest; base settle 7)' },
+          // owr-s4-4 built it and set its href in the same PR (lead 68's nav flip rule).
+          { id: 'finance.pricesByCustomer', title: 'Prices by customer', titleIt: 'Prezzi per cliente', wave: 'owr', href: '/finance/prices-by-customer' },
           // owr-s4-3 built it; its href set at owr-s4-2's land (lead 68's nav flip).
           { id: 'finance.agreedPrices', title: 'Agreed prices', titleIt: 'Prezzi concordati', wave: 'owr', href: '/finance/agreed-prices' },
           { id: 'finance.invoices', title: 'Invoices', titleIt: 'Fatture', wave: 'W1', href: '/finance/invoices' },

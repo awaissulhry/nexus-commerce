@@ -59,12 +59,12 @@ const DECLARED_BY_ID: Readonly<Record<string, string>> = {
 }
 // owr-b-2 (order workflow, the rest; base settle 7): the address of each tree page the rest declared (deferred, wave `owr`) before
 // its session builds it. Each land sets the tree page's `href` and moves its address from DECLARED_PAGES to OFFICE_PAGES.
-const OWR_DECLARED_BY_ID: Readonly<Record<string, string>> = {
-  'finance.pricesByCustomer': '/finance/prices-by-customer',
-}
+// owr-s4-4 flipped the last one (Finance › Prices by customer): none is declared now.
+const OWR_DECLARED_BY_ID: Readonly<Record<string, string>> = {}
 // owr- lands that flipped their page (lead 68's nav flip): the tree page has its address and the address is built.
-// owr-s4-3 built Finance › Agreed prices; owr-s4-2's land flipped it (2026-11-30).
+// owr-s4-3 built Finance › Agreed prices; owr-s4-2's land flipped it (2026-11-30). owr-s4-4 built and flipped Finance › Prices by customer.
 const OWR_BUILT_BY_ID: Readonly<Record<string, string>> = {
+  'finance.pricesByCustomer': '/finance/prices-by-customer',
   'finance.agreedPrices': '/finance/agreed-prices',
 }
 
@@ -266,6 +266,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/compliance/settings': 'compliance.certificates.view', // GET /compliance/requirements/gates and /compliance/rules/* (B-W2b-265)
       '/compliance/declarations': 'compliance.certificates.view', // GET /compliance/declarations (B-W2b-268)
       '/compliance/techfiles': 'compliance.certificates.view', // GET /compliance/techfiles (B-W2b-269)
+      '/finance/prices-by-customer': 'pricelists.view', // GET /pricing/prices (owr-s4-4; the row also needs the price grain: ALSO_NEEDS)
       '/finance/agreed-prices': 'pricelists.view', // GET /pricing/agreed (owr-s4-3; the row also needs the price grain: ALSO_NEEDS)
       '/finance/invoices': 'invoices.view', // GET /invoicing/invoices
       '/finance/payments': 'payments.view', // GET /payments
@@ -331,8 +332,8 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     // owr-s4-2 (the Agreed prices flip): a price row also needs the price grain (ALSO_NEEDS); the Owner's role holds its grains.
     const ownerWithGrains = officeNavFor(permissionCheck([...templateOf('owner')!.permissions, 'money.price', 'money.cost', 'money.margin']))
     expect(rows(ownerWithGrains).map((row) => row.id)).toEqual(rows(OFFICE_NAV).map((row) => row.id))
-    // Without the grain the Owner's role misses only the price rows (Finance › Agreed prices).
-    expect(rows(OFFICE_NAV).map((row) => row.id).filter((id) => !rows(owner).some((row) => row.id === id))).toEqual(['finance-agreed-prices'])
+    // Without the grain the Owner's role misses only the price rows (Finance › Prices by customer and Agreed prices, owr-s4-4's flip).
+    expect(rows(OFFICE_NAV).map((row) => row.id).filter((id) => !rows(owner).some((row) => row.id === id))).toEqual(['finance-prices-by-customer', 'finance-agreed-prices'])
     // The warehouse role: all of Warehouse, what it receives and ships against; of Finance only Finance reports (the stock
     // valuation's quantities, B-W2a-51); of Admin only Import & export (the opening stock import); of Quality only Holds
     // (B-W2a-67: warehouse reads what is on hold).
