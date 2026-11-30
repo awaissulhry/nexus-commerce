@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { Children, type ReactNode } from 'react'
 import { Info } from 'lucide-react'
 import { Banner, Card, DetailPopover } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
@@ -37,6 +37,9 @@ export function Section({ id, title, answer, asOf, buttons, info, more, icon, to
   // button, ⋯ or "Counts as of" draws no empty buttons' side. Same order for the keyboard: title, buttons, ⋯, ⓘ.
   if (icon) {
     const right = Boolean(asOf) || shown.length > 0 || (more != null && more !== false)
+    // owr-b-11 (11.2; prototype rec.js:12 `sec2 … quiet` when the section has no body, v2.css:882 `.sec2.quiet .s2a`): the answer of a
+    // section with nothing under it reads in the second colour.
+    const quiet = Children.toArray(children).length === 0
     return (
       <section id={id} className="fw-pt-sec fw-so-anchor" aria-labelledby={headId}>
         <Card padded>
@@ -62,7 +65,7 @@ export function Section({ id, title, answer, asOf, buttons, info, more, icon, to
                 </span>
               ) : null}
             </div>
-            {answer ? <p className="fw-pt-answer is-lead">{answer}</p> : null}
+            {answer ? <p className={quiet ? 'fw-pt-answer is-lead is-quiet' : 'fw-pt-answer is-lead'}>{answer}</p> : null}
             {children}
           </div>
         </Card>
