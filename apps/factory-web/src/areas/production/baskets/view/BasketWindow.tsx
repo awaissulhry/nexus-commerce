@@ -100,6 +100,7 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
       icon={Package}
       tone="cyan"
       size="xl"
+      width={860}
       closeHeld={model.busy ? t('window.busy') : null}
     >
       <div className="fw-bb-window">
