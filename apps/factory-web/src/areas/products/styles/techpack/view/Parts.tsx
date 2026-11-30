@@ -2,13 +2,13 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowRight, Droplet, FileText, History, Image as ImageIcon, Info, Layers, ListChecks, Package, Pencil, Route, Ruler, Shield, Tag as TagIcon } from 'lucide-react'
+import { AlertTriangle, ArrowRight, ChevronRight, Droplet, FileText, History, Image as ImageIcon, Info, Layers, ListChecks, Package, Pencil, Route, Ruler, Shield, Tag as TagIcon } from 'lucide-react'
 import { Banner, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button, FilterChip, Tag } from '@nexus/ui/primitives'
 import type { TechPackSection } from '@nexus/factory-domain/product/techpack/rules'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { Quiet, Section, SectionCount, useUnitWords, type SectionTone } from '../../../../../lib/record-sections/Kit'
+import { Quiet, Section, useUnitWords, type SectionTone } from '../../../../../lib/record-sections/Kit'
 import { pictureSrc } from '../../record/gallery/gallery-model'
 import { PinStage } from '../../record/gallery/view/PinStage'
 import type { TechPackView } from '../api'
@@ -106,7 +106,8 @@ function Part({ index, part, copy, model, actions }: { index: number; part: Part
   )
 }
 
-/** A part's door: "Edit on {tab}" (a link to the tab), Pins… / Logos… (its window), only for who may go there; else nothing. */
+/** A part's door: "Edit on {tab}" (a link to the tab; owr-s4-11 TP-1: its chevron AFTER the word, the design's sbtnEnd), Pins… /
+ *  Logos… (its window), only for who may go there; else nothing. */
 function PartButton({ go, label, model, actions, quiet }: { go: Go; label: string; model: TechPackTabModel; actions?: TechPackTabActions; quiet?: boolean }) {
   if (!mayGo(go, model)) return null
   const href = goHref(go, model)
@@ -114,7 +115,7 @@ function PartButton({ go, label, model, actions, quiet }: { go: Go; label: strin
     return (
       <Button size="sm" variant={quiet ? 'quiet' : 'secondary'} asChild>
         <Link href={href}>
-          {label} <ArrowRight size={13} aria-hidden />
+          {label} <ChevronRight size={13} aria-hidden />
         </Link>
       </Button>
     )
@@ -179,7 +180,7 @@ function Cover({ copy, model }: { copy: TechPackView; model: TechPackTabModel })
   return (
     <div className="fw-tf-cover">
       <span className="fw-tf-cpic">{src ? <img src={src} alt={t('techpack.face.cover.picture', { name: copy.style.name })} /> : null}</span>
-      <KeyValue labelCase="sentence" items={items} />
+      <KeyValue className="fw-tf-kv" items={items} />
     </div>
   )
 }
@@ -202,7 +203,8 @@ function Pictures({ copy, model }: { copy: TechPackView; model: TechPackTabModel
             <div className="fw-tf-figt">
               <div className="fw-tf-figh">
                 <b>{word}</b>
-                <SectionCount count={pins.length} />
+                {/* owr-s4-11 (TP-1): the count stands also at 0, as the design's "Front 0" (the kit's SectionCount hides a 0). */}
+                <span className="fw-sec-n">{pins.length}</span>
               </div>
               {!picture ? (
                 <Quiet>{t(`techpack.face.pics.noPicture.${side}`)}</Quiet>
@@ -491,7 +493,7 @@ function Labels({ copy, model }: { copy: TechPackView; model: TechPackTabModel }
     { label: t('techpack.face.labels.packing'), value: packing.length ? packing.map((line) => `${line.material.name} · ${line.qty} ${unit(line.uom)}`.trim()).join('; ') : t('techpack.face.labels.noPacking') },
     ...(last ? [{ label: t('techpack.face.labels.lastStep'), value: last.department ?? last.name }] : []),
   ]
-  return <KeyValue labelCase="sentence" items={items} />
+  return <KeyValue className="fw-tf-kv" items={items} />
 }
 
 // ---- 10 Compliance ------------------------------------------------------------------------------------------------------------

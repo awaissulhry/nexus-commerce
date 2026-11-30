@@ -157,8 +157,16 @@ describe('owr-s4-6b P6 — the customer\'s Products: TWO cards only', () => {
   })
 
   it('the page\'s keys no longer name "/" (the frame\'s search answers it)', () => {
-    const band = catalogueBandOf({ words: orderingWords('en'), asOf: null, start: `${PREFIX}/orders/new`, startHeld: null })
+    const band = catalogueBandOf({ words: orderingWords('en'), start: `${PREFIX}/orders/new`, startHeld: null })
     expect(band.keys?.map((entry) => entry.keys.join(' '))).toEqual(['↵', 'J K', 'Esc'])
+  })
+
+  it('owr-s4-11 (look SP-5 / W67): the head is "Products" and its big primary — no "Updated hh:mm" pill', () => {
+    const band = catalogueBandOf({ words: orderingWords('en'), start: `${PREFIX}/orders/new`, startHeld: null, onStart: () => undefined, startIcon: 'plus', startSize: 'lg' })
+    expect(band.status).toBeNull()
+    expect(band.actions?.[0]).toMatchObject({ id: 'start', variant: 'primary', size: 'lg', icon: 'plus' })
+    expect(catalogueBandOf({ words: orderingWords('en'), start: `${PREFIX}/orders/new`, startHeld: null }).actions?.[0]).not.toHaveProperty('size')
+    expect(read('./CataloguePage.tsx')).toContain("startSize: 'lg',")
   })
 })
 
@@ -168,10 +176,10 @@ describe('owr-s4-6b P8 — "A new design…" opens the design\'s window and send
 
   it('the band\'s primary opens the window (no address); held, it does nothing and says why', () => {
     const onStart = () => undefined
-    const open = catalogueBandOf({ words: orderingWords('en'), asOf: null, start: `${PREFIX}/orders/new`, startHeld: null, onStart, startIcon: 'plus' })
+    const open = catalogueBandOf({ words: orderingWords('en'), start: `${PREFIX}/orders/new`, startHeld: null, onStart, startIcon: 'plus' })
     expect(open.actions?.[0]).toMatchObject({ id: 'start', variant: 'primary', onClick: onStart, icon: 'plus' })
     expect(open.actions?.[0]).not.toHaveProperty('href')
-    const held = catalogueBandOf({ words: orderingWords('en'), asOf: null, start: `${PREFIX}/orders/new`, startHeld: 'You may not order', onStart })
+    const held = catalogueBandOf({ words: orderingWords('en'), start: `${PREFIX}/orders/new`, startHeld: 'You may not order', onStart })
     expect(held.actions?.[0]).not.toHaveProperty('onClick')
     expect(held.actions?.[0]).not.toHaveProperty('href')
     const page = read('./CataloguePage.tsx')
@@ -179,7 +187,7 @@ describe('owr-s4-6b P8 — "A new design…" opens the design\'s window and send
     expect(page).toContain('startIcon: <Plus size={14} aria-hidden />,')
   })
 
-  it('the window as drawn: its name (60), Type as five chips (one pressed), the note; held without a name', () => {
+  it('the window as drawn: its name (60), Type as six chips (one pressed), the note; a press without a name says why at the field', () => {
     for (const locale of ['it', 'en'] as const) {
       const html = body(locale)
       const w = words(locale)
@@ -195,6 +203,13 @@ describe('owr-s4-6b P8 — "A new design…" opens the design\'s window and send
     }
     expect(body('en')).toContain('Race suit')
     expect(body('en', { problem: 'newDesign.failed' })).toContain('The factory could not be asked. Try again.')
+    // owr-s4-11 (look SP-P8, prototype prodNew sayBad at 'pname'): the refusal stands at the name field, not in a banner.
+    const refusal = body('en', { name: '', problem: 'newDesign.nameFirst' })
+    expect(refusal).toContain('Type the name of the product first.')
+    expect(refusal).not.toContain('nds-banner')
+    expect(NEW_DESIGN_KINDS).toEqual(['suit', 'jacket', 'gloves', 'hoodie', 'tee', 'molded'])
+    expect(words('en')('newDesign.kind.molded')).toBe('Molded part')
+    expect(words('it')('newDesign.kind.molded')).toBe('Parte stampata')
     expect(newDesignHeld({ name: '   ' })).toBe('newDesign.nameFirst')
     expect(newDesignHeld({ name: 'Race suit 2027' })).toBeNull()
     const window = read('./view/NewDesignWindow.tsx')
@@ -204,7 +219,15 @@ describe('owr-s4-6b P8 — "A new design…" opens the design\'s window and send
     expect(shell).not.toMatch(/^\s+size=/m)
     expect(window).toContain('icon={Shirt}')
     expect(window).toContain('tone="pink"')
-    expect(window).toContain("act={{ words: t('newDesign.ask'), onAct: () => actions?.onAsk?.(), held: held ? t(held) : null, busy: model.busy, icon: <Check size={14} /> }}")
+    // owr-s4-11: "Ask the factory" is solid from the start (only a running ask holds it); the page refuses a press without a name.
+    expect(window).toContain("act={{ words: t('newDesign.ask'), onAct: () => actions?.onAsk?.(), busy: model.busy, icon: <Check size={14} /> }}")
+    expect(window).not.toContain('held: held')
+    expect(read('./CataloguePage.tsx')).toContain('const refused = newDesignHeld(current)')
+    // the chips are the design's 34 px pills (44 on a phone), by the catalogue's own rule on the DS chip
+    expect(window).not.toContain('size="md"')
+    const css = read('./catalogue.css')
+    expect(css).toMatch(/\.fw-pcat-new-chips \.nds-fchip \{\s*height: 34px;\s*padding: 0 13px;/)
+    expect(css).toMatch(/\.fw-pcat-new-chips \.nds-fchip \{\s*height: 44px;/)
   })
 
   it('the line it sends: the name, one piece, the factory\'s garment type when one fits — else the kind\'s words before the name', () => {
@@ -242,5 +265,26 @@ describe('owr-s4-6b P9 — the product page\'s words as the design', () => {
     const keys = (locale: 'it' | 'en') => Object.keys(CATALOGUE[locale]['portal-product'] ?? {}).sort()
     expect(keys('it')).toEqual(keys('en'))
     for (const locale of ['it', 'en'] as const) expect(Object.values(CATALOGUE[locale]['portal-product'] ?? {}).filter((value) => value.includes('⋯')), locale).toEqual([])
+  })
+
+  it('owr-s4-11 (look SP-P9, prodBand portal): ‹ Products · picture · name · "Your design" · Active · the big "+ Order it again…"', () => {
+    const page = read('./product/ProductPage.tsx')
+    expect(page).toContain("back: { href: `${frame.prefix}/catalogue`, label: tp('list.title') },")
+    expect(page).toContain('<span className="fw-pprod-bandpic" aria-hidden>')
+    expect(page).toContain("tp(page.family === 'OWN' ? 'band.own' : 'band.range')")
+    expect(page).toContain('<Pill tone="success" className="fw-pprod-active" icon={<CheckCheck size={12} aria-hidden />}>')
+    expect(page).toContain("variant: 'primary', size: 'lg', icon: <Plus size={14} aria-hidden />,")
+    expect(page).not.toContain("label: words.t('catalogue.title')")
+    expect(words('en')('list.title')).toBe('Products')
+    expect([words('en')('band.own'), words('en')('band.range'), words('en')('band.active')]).toEqual(['Your design', "The factory's range", 'Active'])
+    expect([words('it')('band.own'), words('it')('band.range'), words('it')('band.active')]).toEqual(['Il vostro design', 'La gamma della fabbrica', 'Attivo'])
+    // the answer line in the design's words (prod.js:85): "It is in 2 orders of yours." / "From the factory's range."
+    expect(words('en')('overview.answer.orders', { count: 2 })).toBe('It is in 2 orders of yours.')
+    expect(words('en')('overview.answer.orders', { count: 1 })).toBe('It is in 1 order of yours.')
+    expect(words('en')('overview.answer.range')).toBe("From the factory's range.")
+    // the Active chip in the design's emerald (DS tokens), the picture 36 px
+    const css = read('./catalogue.css')
+    expect(css).toMatch(/\.nds-pill\.fw-pprod-active \{\s*color: var\(--nds-grid-tone-emerald-fg\);\s*background: var\(--nds-grid-tone-emerald-bg\);/)
+    expect(css).toMatch(/\.fw-pprod-bandpic \{\s*width: 36px;\s*height: 36px;/)
   })
 })

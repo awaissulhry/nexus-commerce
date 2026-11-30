@@ -103,7 +103,10 @@ describe('walk 106 — a New line\'s Material select, "choose the material", 1 p
     const text = textOf(table({ sum: { words: '€ 225.00', noPrice: 1 } }))
     expect(text).toContain('9 pieces · about € 225.00 (1 line with no price yet)') // 3 + 6 + none
     expect(textOf(table({ sum: null }))).not.toContain('about')
-    expect(textOf(table({ layout: 'record' }))).toContain('pieces in all')
+    // owr-s2-17 (look M-49 / M-109, moved on purpose; P/rec.js linesTab): the order page's table has no foot total — its card head says the pieces
+    const record = textOf(table({ layout: 'record' }))
+    expect(record).not.toContain('pieces in all')
+    expect(record).not.toContain('about')
   })
 
   it('a new line in the customer\'s words starts at 1 piece; the window draws the order\'s picture', () => {

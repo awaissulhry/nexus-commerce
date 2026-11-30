@@ -720,12 +720,16 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       .catch((error: unknown) => setLeathers({ status: 'error', problem: readProblem(error) }))
   }, [api, styleId, leathersWanted])
 
+  // owr-s4-11 (look SP-19; prototype prod.js Label "Made by"): the factory that makes the product — the product's company, else the
+  // company the page works in, by the name the person's session carries.
+  const factoryName = session.companies.find((company) => company.id === (value?.companyId ?? companyId))?.name ?? session.company?.name ?? null
   const model: StyleRecordViewModel = {
     prefix,
     tab,
     can,
     grains,
     companyId,
+    factoryName,
     style,
     revisionId,
     bom,

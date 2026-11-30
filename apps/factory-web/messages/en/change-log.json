@@ -74,5 +74,15 @@
     "none": "nothing",
     "design": "The design",
     "picture": "Picture"
+  },
+  "kind": {
+    "label": "Kinds of change",
+    "all": "All",
+    "asks": "Asks",
+    "lines": "Lines",
+    "dates": "Dates",
+    "design": "Design",
+    "status": "Status",
+    "none": "No change of this kind."
   }
 }

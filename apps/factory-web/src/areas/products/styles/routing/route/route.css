@@ -16,34 +16,8 @@
 }
 /* owb-pd-lm4 (LOOK MATCH): one column, as the prototype — the answer line, Routes, Who decides the route, the note. */
 
-/* the answer line on top (prototype answerLine 'route' blue): a tinted box with an icon tile, the bold lead and the departments */
-.fw-rt-line {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-10);
-  padding: var(--nds-space-10) var(--nds-space-14);
-  border: 1px solid var(--nds-info-soft);
-  border-radius: var(--nds-radius-lg);
-  background: var(--nds-info-soft);
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-}
-.fw-rt-line b {
-  color: var(--nds-text-strong);
-}
-.fw-rt-line-tile {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface);
-  color: var(--nds-info);
-}
-/* a released revision: ONE small lock line */
-.fw-rt-lock {
+/* a released revision: ONE small lock line (owr-s4-11: `fw-rtv-lock` — `.fw-rt-lock` is the record thread's warning mark) */
+.fw-rtv-lock {
   margin: 0;
   display: flex;
   align-items: center;
@@ -59,8 +33,8 @@
 }
 .fw-rt-label {
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-medium);
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: var(--nds-font-weight-semibold);
 }
 /* the step's flag: the department's icon and the step's number, in its DS group tone */
 .fw-rt-flag {
@@ -79,7 +53,7 @@
 }
 .fw-rt-dept {
   color: var(--nds-text-strong);
-  font-weight: var(--nds-font-weight-medium);
+  font-weight: var(--nds-font-weight-semibold);
 }
 /* Who decides the route: four columns where the section is wide, two, then one */
 .fw-rt-who {
@@ -109,7 +83,7 @@
   height: var(--nds-control-h-sm);
 }
 
-.fw-rt-body,
+.fw-rtv-body,
 .fw-rt-skel {
   display: grid;
   gap: var(--nds-space-12);
@@ -119,10 +93,16 @@
 .fw-rt-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--nds-space-8);
+  gap: var(--nds-space-6);
   min-width: 0;
 }
-.fw-rt-chip {
+/* owr-s4-11 (look SP-9; design v2.css:854 `.mfield .pchip`): "Which route" chips are 34 px pills, padding 0 13 px, 12.5 px words */
+.fw-rt-chips .nds-fchip {
+  height: 34px;
+  padding: 0 13px;
+  font-size: var(--nds-font-size-sm-plus);
+}
+.fw-rtv-chip {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
@@ -159,7 +139,9 @@
   color: var(--nds-text-2);
 }
 
-.fw-rt-scroll {
+/* owr-s4-11: `fw-rtv-scroll` / `fw-rtv-body` — the record thread's `.fw-rt-scroll` (padding, its own scroller) and `.fw-rt-body`
+   (72ch: the steps table stopped at half the card) no longer reach this tab */
+.fw-rtv-scroll {
   max-width: 100%;
   min-width: 0;
   overflow-x: auto;

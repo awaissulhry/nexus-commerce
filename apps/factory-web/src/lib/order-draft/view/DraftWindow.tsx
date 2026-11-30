@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Check, ChevronRight, CircleCheck, FileText, Image as ImageIcon, Info, Mail, Maximize2, Paperclip, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
@@ -255,6 +255,26 @@ function SavedLine({ words, done }: { words: string; done: boolean }) {
 /** The window's body (exported for the tests and the design index: a server render draws no dialog). */
 export function DraftWindowBody({ model, actions, slots, draftsShown = false }: { model: DraftWindowModel; actions: DraftWindowActions; slots?: DraftWindowSlots; /** owb-po-lm2e: the head's "Drafts n" opened the list. */ draftsShown?: boolean }) {
   const { t } = useDraftWords()
+  // owr-s2-17 (look S2-5; P/portal.js composeWin + v2.css:832 `.cmp.drop`): a file dropped anywhere on the window joins the order's files
+  // (no drop box): the window shows a dashed edge while a file is over it.
+  const [dragging, setDragging] = useState(false)
+  const takesDrop = model.files.open && !model.files.addHeld && model.writeHeld === null && actions.onFiles !== undefined
+  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!takesDrop || !Array.from(event.dataTransfer.types).includes('Files')) return
+    event.preventDefault()
+    if (!dragging) setDragging(true)
+  }
+  const onDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
+    setDragging(false)
+  }
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (!takesDrop) return
+    event.preventDefault()
+    setDragging(false)
+    const list = Array.from(event.dataTransfer.files)
+    if (list.length > 0) actions.onFiles?.('REFERENCE', list)
+  }
   if (model.phase === 'loading') return <p className="fw-od-quiet">{t('window.loading')}</p>
   if (model.phase === 'sent' && model.sent) return <SentBody sent={model.sent} picture={model.pictureRecord ?? null} />
   if (model.phase !== 'draft') {
@@ -268,7 +288,7 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
   const held = model.writeHeld !== null
   const error = (field: HeaderField) => (model.headerErrors[field] ? t(model.headerErrors[field]!) : undefined)
   return (
-    <div className="fw-odw">
+    <div className={dragging ? 'fw-odw is-drop' : 'fw-odw'} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {/* owr-s2-12 (walk 35): the bin's question lives in the foot (DraftWindowFrame), never a banner here. */}
       {model.banner ? (
         <Banner
@@ -424,8 +444,10 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
           </section>
           </Card>
         </div>
+        {/* owr-s2-17 (look S2-5; P/portal.js `aside.cmp-side` + v2.css:1269-1273): ONE side panel — the order at one look, Still open,
+            What happens next — a line between its parts, the heads small capital labels (it was three cards). */}
         <aside className="fw-odw-side" aria-label={t('window.oneLook')}>
-          <Card padded>
+          <Card padded className="fw-odw-panel">
             <section className="fw-odw-sum" aria-label={t('window.oneLook')}>
               <span className="fw-odw-sumpic" aria-hidden>
                 <OrderPic picture={model.pictureRecord ?? null} words={model.title} />
@@ -442,11 +464,9 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
               {model.side.sum ? <p className="fw-od-total">{t('window.sum', { sum: model.side.sum })}</p> : null}
               </span>
             </section>
-          </Card>
-          <StillOpen entries={model.side.stillOpen} openCount={model.side.openCount} noProducts={model.side.lines === 0} onGo={actions.onStillOpen} look="window" subjectNeeded={!model.header.subject.trim() && !model.header.note.trim()} />
-          <Card padded>
+            <StillOpen entries={model.side.stillOpen} openCount={model.side.openCount} noProducts={model.side.lines === 0} onGo={actions.onStillOpen} look="window" subjectNeeded={!model.header.subject.trim() && !model.header.note.trim()} bare />
             <section className="fw-od-section" aria-labelledby="odw-next">
-              <h3 id="odw-next" className="fw-od-h2">
+              <h3 id="odw-next" className="fw-odw-cap">
                 {t('window.nextTitle')}
               </h3>
               <ol className="fw-odw-steps">
@@ -530,7 +550,8 @@ function FilesSection({ model, actions }: { model: DraftWindowModel; actions: Dr
         {model.files.open
           ? kinds.map((kind) => (
               <span key={kind.part}>
-                <Button size="sm" variant="quiet" heldReason={model.files.addHeld} onClick={() => inputs.current[kind.part]?.click()}>
+                {/* owr-s2-17 (look S2-5; P/portal.js composeWin `sbtn`): the three kinds as outlined buttons */}
+                <Button size="sm" variant="secondary" heldReason={model.files.addHeld} onClick={() => inputs.current[kind.part]?.click()}>
                   {kind.icon} {t(kind.key)}
                 </Button>
                 <input
@@ -561,7 +582,7 @@ function FilesSection({ model, actions }: { model: DraftWindowModel; actions: Dr
           ))}
         </ul>
       ) : null}
-      <FilesBox model={model.files} actions={{ onFiles: (files) => actions.onFiles?.('REFERENCE', files), onRemove: actions.onRemoveFile, onLogo: actions.onLogo, ...(actions.onUsePicture ? { onUsePicture: actions.onUsePicture } : {}) }} logo />
+      <FilesBox model={model.files} actions={{ onFiles: (files) => actions.onFiles?.('REFERENCE', files), onRemove: actions.onRemoveFile, onLogo: actions.onLogo, ...(actions.onUsePicture ? { onUsePicture: actions.onUsePicture } : {}) }} logo drop={false} />
     </section>
   )
 }

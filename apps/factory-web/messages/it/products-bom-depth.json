@@ -344,8 +344,8 @@
     },
     "before": {
       "title": "Prima che parta il lavoro",
-      "answer_one": "{code} ci mette di più: {count} giorno. Decide quando ordinare.",
-      "answer_other": "{code} ci mette di più: {count} giorni. Decide quando ordinare.",
+      "answer_one": "Ordina prima: {name}. Ci mette {count} giorno.",
+      "answer_other": "Ordina prima: {name}. Ci mette {count} giorni.",
       "noWaits": "Non si conosce ancora nessuna attesa per i materiali che la fabbrica compra.",
       "info": "I tre materiali che arrivano più tardi (l'attesa del materiale, se no quella del fornitore) e quello che manda il cliente.",
       "days_one": "{count} giorno",
@@ -415,7 +415,6 @@
     },
     "need": {
       "title": "Cosa serve a un ordine",
-      "answer": "Scrivi i pezzi e la taglia: il fabbisogno di ogni materiale, scarto compreso. Non si salva niente.",
       "info": "Per un pezzo × (1 + scarto) × pezzi. Una taglia senza quantità lo dice; le righe del cliente le manda lui.",
       "pieces": "Pezzi",
       "piecesHeld": "Scrivi un numero intero da 1 a 100.000.",
@@ -428,8 +427,8 @@
     },
     "open": {
       "title": "Cosa serve agli ordini aperti",
-      "answer": "{pieces} pezzi aperti in {orders} ordini, contati alla taglia base {size}.",
-      "none": "Ora nessun ordine aperto ne ha bisogno.",
+      "answer": "{pieces} pezzi in {orders} ordini aperti.",
+      "none": "Nessun ordine aperto ha questo prodotto.",
       "info": "I pezzi aperti degli ordini aperti con questo prodotto, tutti contati alla taglia base: qui le taglie di ogni ordine non si dividono."
     },
     "refusal": {

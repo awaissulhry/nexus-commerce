@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import type { OrderFilesRead } from '../../../lib/record-thread/files-view/model'
-import { announcePortalOrderFile, askFactoryForFile, completePortalOrderFile, downloadOrderFilesZip, withdrawFileAsk, type PortalFileAsk, type PortalOrderFiles } from './api'
+import { acceptFileAsk, announcePortalOrderFile, askFactoryForFile, askFileAgain, ASK_AGAIN_WHY_MAX, completePortalOrderFile, downloadOrderFilesZip, withdrawFileAsk, type PortalFileAsk, type PortalOrderFiles } from './api'
 import { saveBytes } from './hooks'
 
 /**
@@ -85,6 +85,17 @@ export interface AskWindow {
   readonly problem: 'needWhat' | null
   readonly failed: boolean
 }
+/** owr-s2-17 (P/files.js `fask|<order>|<ask>`, round 37 W2-43): "Ask again" — the arrived ask, why (1–200), its state. */
+export interface AgainWindow {
+  readonly ask: PortalFileAsk
+  readonly why: string
+  readonly busy: boolean
+  readonly problem: 'needWhy' | null
+  readonly failed: boolean
+}
+/** owr-s2-17: "Accept" and "Ask again…" are the asker's: the customer's OWN ask (from YOU) that ARRIVED, with its version, for who may add files. */
+export const mayAnswerAsk = (ask: PortalFileAsk, may: { readonly ask?: boolean }, held: string | null): boolean => ask.from === 'YOU' && ask.state === 'ARRIVED' && ask.version !== undefined && may.ask === true && held === null
+
 /** The ask's words: 1–200 (the server's limit). */
 export const ASK_WHAT_MAX = 200
 export const askProblemOf = (window: Pick<AskWindow, 'what'>): 'needWhat' | null => (window.what.trim() === '' ? 'needWhat' : null)
@@ -105,6 +116,9 @@ export interface FilesActsModel {
   readonly askWindow?: AskWindow | null
   /** owr-s2-12 P10: the asks being cancelled now. */
   readonly withdrawing?: readonly string[]
+  /** owr-s2-17: the "Ask again" window, or null; the asks being accepted now. */
+  readonly againWindow?: AgainWindow | null
+  readonly accepting?: readonly string[]
   readonly zipping: boolean
   /** The last act's outcome (a key of `filesTab.*`: add.done, zipFailed), or null. */
   readonly said: string | null
@@ -129,6 +143,12 @@ export interface FilesActs {
   readonly onAskSend?: () => void
   readonly onAskClose?: () => void
   readonly onWithdrawAsk?: (ask: PortalFileAsk) => void
+  /** owr-s2-17 (owr-s2-9b): "Accept" and "Ask again…" on your own arrived ask; the window's why, send and close. */
+  readonly onAcceptAsk?: (ask: PortalFileAsk) => void
+  readonly onAskAgain?: (ask: PortalFileAsk) => void
+  readonly onAgainWhy?: (why: string) => void
+  readonly onAgainSend?: () => void
+  readonly onAgainClose?: () => void
 }
 
 /**
@@ -146,6 +166,27 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
   const [askWin, setAskWin] = useState<AskWindow | null>(null)
   const [withdrawing, setWithdrawing] = useState<readonly string[]>([])
   const askKey = useRef<string | null>(null)
+  const [againWin, setAgainWin] = useState<AgainWindow | null>(null)
+  const [accepting, setAccepting] = useState<readonly string[]>([])
+  const againKey = useRef<string | null>(null)
+
+  // owr-s2-17 (owr-s2-9b): "Ask again" goes once (one key per window); the earlier file stays as a version, the next round is OPEN.
+  const sendAgain = useCallback(async () => {
+    if (!againWin || againWin.busy || againWin.ask.version === undefined) return
+    const why = againWin.why.trim().slice(0, ASK_AGAIN_WHY_MAX)
+    if (!why) return setAgainWin({ ...againWin, problem: 'needWhy' })
+    setAgainWin({ ...againWin, busy: true, problem: null, failed: false })
+    againKey.current ??= newIdempotencyKey()
+    try {
+      await askFileAgain(api, againWin.ask.id, { version: againWin.ask.version, why }, againKey.current)
+      againKey.current = null
+      setAgainWin(null)
+      setSaid('ask.againDone')
+      reload()
+    } catch {
+      setAgainWin((current) => (current ? { ...current, busy: false, failed: true } : current))
+    }
+  }, [api, againWin, reload])
 
   // owr-s2-12 P10: the ask goes once (one key per window), then the files read lists it in Waiting for files.
   const sendAsk = useCallback(async () => {
@@ -232,6 +273,27 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
         .catch(() => setSaid('ask.cancelFailed'))
         .finally(() => setWithdrawing((ids) => ids.filter((id) => id !== ask.id)))
     },
+    onAcceptAsk: (ask) => {
+      if (!mayAnswerAsk(ask, may, held) || accepting.includes(ask.id)) return
+      setAccepting((ids) => [...ids, ask.id])
+      setSaid(null)
+      acceptFileAsk(api, ask.id, { version: ask.version! })
+        .then(() => {
+          setSaid('ask.accepted')
+          reload()
+        })
+        .catch(() => setSaid('ask.acceptFailed'))
+        .finally(() => setAccepting((ids) => ids.filter((id) => id !== ask.id)))
+    },
+    onAskAgain: (ask) => {
+      if (!mayAnswerAsk(ask, may, held)) return
+      againKey.current = null
+      setSaid(null)
+      setAgainWin({ ask, why: '', busy: false, problem: null, failed: false })
+    },
+    onAgainWhy: (why) => setAgainWin((current) => (current && !current.busy ? { ...current, why, problem: null } : current)),
+    onAgainSend: () => void sendAgain(),
+    onAgainClose: () => setAgainWin((current) => (current?.busy ? current : null)),
   }
-  return { model: { window: win, askWindow: askWin, withdrawing, zipping, said, held, may }, actions }
+  return { model: { window: win, askWindow: askWin, withdrawing, againWindow: againWin, accepting, zipping, said, held, may }, actions }
 }

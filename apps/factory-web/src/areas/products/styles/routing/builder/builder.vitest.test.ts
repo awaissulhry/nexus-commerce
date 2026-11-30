@@ -139,6 +139,9 @@ describe('add, move, take out', () => {
     expect(palette.map((row) => row.dept.shortName)).toEqual(['Design', 'Pattern', 'Cutting', 'Molding', 'Patch & print', 'Stitching', 'Assembly', 'Quality', 'Packing'])
     expect(palette.find((row) => row.id === 'dept-5')!.count).toBe(2)
     expect(palette.find((row) => row.id === 'dept-9')!.fresh).toBe(true)
+    // owr-s4-11 (look SP-10, prototype DEPTS `fresh`): every department that is not on the floor says "new", as the Route tab does
+    expect(palette.filter((row) => row.fresh).map((row) => row.dept.shortName)).toEqual(['Design', 'Molding', 'Assembly'])
+    expect(paletteOf(leather(), looks, new Set(['dept-1'])).find((row) => row.id === 'dept-1')!.fresh).toBe(true)
     const closed = deptLooksOf(DEPT_ROWS.map((row) => (row.id === 'dept-8' ? { ...row, status: 'CLOSED' as const } : row)), 'en')
     expect(paletteOf(leather(), closed, new Set()).some((row) => row.id === 'dept-8')).toBe(false)
   })
@@ -329,7 +332,30 @@ describe('the window draws its model', () => {
     const en = textOf(render(createElement(RouteBuilderBody, { model: view(leather()), actions })))
     for (const part of ['Departments', 'The route', 'Start from a copy, then change it', '193.5 minutes for one piece']) expect(en, part).toContain(part)
     // The window's name and its foot (Save the route) are the shell's: the DS dialog draws only in a browser.
-    expect(readFileSync(join(HERE, 'view/RouteBuilder.tsx'), 'utf8')).toContain("act={{ words: t(`builder.save.${model.mode}`), onAct: actions.onSave, held: model.save.held ? say(model.save.held) : null, busy: model.save.busy }}")
+    // owr-s4-11 (look SP-10): "Save the route" carries the design's check.
+    expect(readFileSync(join(HERE, 'view/RouteBuilder.tsx'), 'utf8')).toContain("act={{ words: t(`builder.save.${model.mode}`), onAct: actions.onSave, held: model.save.held ? say(model.save.held) : null, busy: model.save.busy, icon: <Check size={14} /> }}")
+  })
+
+  it('owr-s4-11 (look SP-10, prototype routeBuilder): a department row starts with the "⋯" mark and says "new" off the floor; "Save as ready-made" is solid', () => {
+    const source = readFileSync(join(HERE, 'view/RouteBuilder.tsx'), 'utf8')
+    expect(source).toContain('<MoreHorizontal size={14} className="fw-rb-grip" aria-hidden />')
+    expect(source).not.toContain('GripVertical')
+    const html = render(createElement(RouteBuilderBody, { model: view(leather()), actions }))
+    expect(html.match(/<li class="fw-rb-dept"/g)?.length).toBe(9)
+    const deptRows = html.split('<li class="fw-rb-dept"').slice(1).map((row) => textOf(row.slice(0, row.indexOf('</li>'))))
+    const newTags = deptRows.filter((text) => text.includes('new'))
+    expect(newTags.map((text) => text.split('new')[0]!.trim())).toEqual(['Design', 'Molding', 'Assembly'])
+    // the ready-made save: only a running save holds it; a press that cannot save says why under it (the design's sayBad)
+    const tpl = { name: '', open: [], closed: [], busy: false, problem: null, done: null }
+    const solid = render(createElement(RouteBuilderBody, { model: view(leather(), { template: tpl }), actions }))
+    const button = solid.match(/<button[^>]*>(?:(?!<\/button>).)*Save as ready-made/s)?.[0] ?? ''
+    expect(button).not.toContain('aria-disabled')
+    const said = textOf(render(createElement(RouteBuilderBody, { model: view(leather(), { template: { ...tpl, problem: { key: 'builder.template.nameNeeded' } } }), actions })))
+    expect(said).toContain('Type a name for the ready-made route first.')
+    const window = readFileSync(join(HERE, 'RouteBuilderWindow.tsx'), 'utf8')
+    expect(window).toContain('const refused = templateHeldOf(state, templateName, templates.list, looks, templateBusy)')
+    expect(window).toContain('setTemplateProblem(refused)')
+    expect(source).toContain("heldReason={model.template.busy ? t('held.busy') : null} onClick={actions.onSaveTemplate}")
   })
 
   // owr-s4-6b (C3; owr-b-7's OrderedList renderTrailing; prototype prod.js rbDel): was "× inside the step, before ↑ ↓".

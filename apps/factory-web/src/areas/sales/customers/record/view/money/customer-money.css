@@ -161,3 +161,11 @@
 .fw-cm-none > li:last-child { border-bottom: 0; }
 .fw-cm-none > li > b { flex: 0 0 230px; max-width: 100%; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
 .fw-cm-none > li > span { flex: 1 1 260px; min-width: 0; }
+
+/* owr-s2-10c step 4 (O10c): the money wall under the tab's green line, quiet, on one line with its lock. */
+.fw-cm-wall {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  margin: 0;
+}

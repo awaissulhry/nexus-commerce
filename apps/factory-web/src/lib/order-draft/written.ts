@@ -29,7 +29,9 @@ export function textCardOf(request: WrittenRequest | null | undefined): TextCard
   if (!request) return null
   const text = request.note?.trim() || null
   const lines = (request.customLines ?? []).filter((line) => line.kind === 'DESCRIBED' && !!line.description?.trim()).map((line) => ({ seq: line.seq, words: line.description!.trim() }))
-  if (!text && lines.length === 0) return null
   const files = (request.files?.references ?? []).filter((file) => file.originalName !== null).map((file) => ({ id: file.id, name: file.originalName! }))
+  // owr-s2-17 (look C-P3; P/ui.js orderTextCard `if (!o.text && !(o.atts || []).length && !o.remakeOf) return ''`): files alone make the
+  // card too (its body then says "No text. Only a subject.").
+  if (!text && lines.length === 0 && files.length === 0) return null
   return { subject: request.subject?.trim() || null, text, lines, files }
 }

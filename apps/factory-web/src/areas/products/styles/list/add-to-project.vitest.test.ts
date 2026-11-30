@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -31,6 +32,15 @@ describe('the bulk bar’s Add to project', () => {
 
   it('is absent where the page gives no Add to project (every other caller unchanged)', () => {
     expect(render(selectedCase)).not.toContain('Add 2 to project')
+  })
+
+  it('owr-s4-11 (look SP-2): the design\'s two acts come first — Export the list, then Archive (lock, not red, no count); Add to project after them', () => {
+    const html = render({ ...selectedCase, addToProject: { manage: true, offline: false, dialog: null } })
+    expect(html.indexOf('Export the list')).toBeGreaterThan(-1)
+    expect(html.indexOf('>Archive<')).toBeGreaterThan(html.indexOf('Export the list'))
+    expect(html.indexOf('Add 2 to project')).toBeGreaterThan(html.indexOf('>Archive<'))
+    expect(html).not.toContain('Archive 2')
+    expect(readFileSync(new URL('./view/StylesListView.tsx', import.meta.url), 'utf8')).not.toContain('danger-outline')
   })
 
   it('is held with the right in words without projects.manage; past 200 rows; offline', () => {

@@ -12,7 +12,6 @@
     "some": "Colonne · {n}…",
     "none": "Aggiungete una colonna…"
   },
-  "total": "{pieces} pezzi in tutto",
   "removed": {
     "title": "Righe tolte",
     "line": "La riga {seq} è stata tolta: {words}.",

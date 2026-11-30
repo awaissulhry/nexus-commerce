@@ -939,7 +939,14 @@ function NewOrderContainer() {
 
   const send = async () => {
     const current = recordRef.current
-    if (!current || busy) return
+    if (busy) return
+    if (!current) {
+      // owr-s2-17 (look S2-5; P/app.js:245): Send is pressable before anything is typed — a press says "Type a subject first. One word is
+      // enough." and puts the cursor in the Subject; nothing is made or sent.
+      setNoSendSaid(dw.t('window.sendFirst'))
+      window.requestAnimationFrame(() => document.getElementById('od-subject')?.focus())
+      return
+    }
     if (!(await flush())) return
     const now = recordRef.current!
     if (draftSendHeld(now.request, { preview, offline, busy: false })) return // F-CP-150; od-w1.2: only an invalid value holds it
@@ -1170,7 +1177,13 @@ function NewOrderContainer() {
   const od = request ? productRowsOf(request, locale) : []
   const ownFiles = request ? draftFilesOf(request) : null
   // owr-s2-12 (walk 107): the window's Still open — one row per FIELD; a new design with no mockup yet says so.
-  const windowEntries = request ? stillOpenFieldsOf(request.stillOpen, od, dw.t, { mockup: lineRows.some((row) => row.model.kind === 'NEW') && (ownFiles?.logos.length ?? 0) === 0 }) : []
+  // owr-s2-17 (look S2-5; P/portal.js cmpOpenHTML `if (!d.wanted) open.push(['later', 'The date you want it' …])`): before the draft
+  // exists (nothing typed yet) the window still lists "The date you want it" while no date is typed — as the design.
+  const windowEntries = request
+    ? stillOpenFieldsOf(request.stillOpen, od, dw.t, { mockup: lineRows.some((row) => row.model.kind === 'NEW') && (ownFiles?.logos.length ?? 0) === 0 })
+    : header.requestedDate
+      ? []
+      : [{ id: 'date', label: dw.t('still.date'), what: null, rowId: null }]
   const refusals = { ...Object.fromEntries(Object.entries(ownPriceProblems).map(([lineId, key]) => [lineId, t(key)])), ...lineRefusals }
   const usedIds = ownColumnsOfRecord(request?.ownColumns).map((column) => column.id)
   const windowPhase: DraftWindowModel['phase'] =
@@ -1396,7 +1409,7 @@ function NewOrderContainer() {
       pictureId: request?.picture?.fileId ?? null, // owr-s2-11 (walk 108): "· the picture of the order" on its row
     },
     side: { lines: lineRows.length, pieces: words.pieces(piecesOfRows(lineRows)), pieceCount: piecesOfRows(lineRows), sum: sum !== null && request ? words.price(sum.toFixed(2), request.currency) : null, stillOpen: windowEntries, openCount: windowEntries.length },
-    sendHeld: request ? sendWords : dw.t('window.sendFirst'),
+    sendHeld: request ? sendWords : null, // owr-s2-17 (look S2-5): pressable before the first word (a press says what is needed)
     busy,
     deleteHeld: request ? discardWords : dw.t('window.sendFirst'),
     deleteAsk: discard !== null,

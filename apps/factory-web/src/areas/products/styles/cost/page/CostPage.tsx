@@ -326,7 +326,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     sheets: sheets.model,
     kept: {
       state: !versionList || versionList.status === 'idle' || versionList.status === 'loading' ? 'reading' : versionList.status === 'error' ? 'failed' : 'ready',
-      answer: keptAnswerOf(keptNow, money, day, rough),
+      answer: keptAnswerOf(keptNow, money, day, rough, versionRows ? keptVersionsOf(versionRows).length : 0), // owr-s4-11 (bug)
       rough: roughRowOf(rough, keptNow), // owr-s4-6 (C11)
       rows: versionRows ? keptRowsOf(versionRows, keptRecords, keptNow) : [],
       waiting: versionRows ? waitingOf(versionRows) : [],

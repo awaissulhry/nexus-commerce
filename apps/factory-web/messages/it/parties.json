@@ -284,7 +284,17 @@
       "card": {
         "inWork_one": "{count} ordine in lavoro",
         "inWork_other": "{count} ordini in lavoro",
-        "delivered": ", {count} consegnati. Ogni ordine è in un solo gruppo."
+        "delivered": ", {count} consegnati. Ogni ordine è in un solo gruppo.",
+        "tiles": "Gli ordini di {customer}, per gruppo",
+        "waits": "Cosa aspetta:",
+        "info": "Ogni ordine di questo cliente, in sei gruppi secondo dove si trova. Un riquadro filtra l’elenco.",
+        "showAll": "Mostra tutti"
+      },
+      "cols": {
+        "order": "Ordine",
+        "what": "Cosa",
+        "work": "Lavori",
+        "talk": "Messaggi"
       }
     },
     "quotesTab": {
