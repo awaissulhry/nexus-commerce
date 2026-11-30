@@ -22,6 +22,8 @@ export interface SentGroup extends LinesGroup {
   readonly materialOpen: boolean
   /** The card's pieces (a line with none adds nothing). */
   readonly pieces: number
+  /** Its place, 1 first (the card's address `line-group-n`). */
+  readonly n: number
 }
 
 /** The card's model key: its style, its new design's kind, the customer's words, or none. */
@@ -48,7 +50,7 @@ export function sentGroupsOf(rows: readonly LineRow[], garmentWords?: (code: str
     group.pieces += row.pieces.count ?? 0
     groups.set(key, group)
   }
-  return [...groups.entries()].map(([key, group]) => ({ key, ...group }))
+  return [...groups.entries()].map(([key, group], index) => ({ key, ...group, n: index + 1 }))
 }
 
 /**

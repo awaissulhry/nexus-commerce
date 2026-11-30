@@ -23,7 +23,7 @@ import type { OfficeDraftModel } from './view/OfficeDraftView'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const sent = (seesPrices = true) => kindsRecord({ seesPrices, request: { status: 'SENT', number: 'SEED-RQ-0001', subject: 'Made-up race kit 2027', note: 'Made-up: two more for the mechanics' } })
-const model = (over: Partial<SentLinesModel> = {}): SentLinesModel => ({ record: sent(), styles: [], writeHeld: null, sentAdds: true, pending: false, saving: [], sheetHref: '/w/SCA/sales/orders?q=SEED-RQ-0001', ...over })
+const model = (over: Partial<SentLinesModel> = {}): SentLinesModel => ({ record: sent(), styles: [], writeHeld: null, sentAdds: true, pending: false, saving: [], sheetHref: '/w/SCA/sales/orders?q=SEED-RQ-0001', problem: null, stale: false, ...over })
 const html = (over: Partial<SentLinesModel> = {}, locale: 'en' | 'it' = 'en') => render(createElement(SentLines, { model: model(over), table: { onAdd: () => undefined, onRemove: () => undefined } }), locale)
 
 describe('the cards: ONE per kind + material, in the order of their first line (pure)', () => {
@@ -37,6 +37,7 @@ describe('the cards: ONE per kind + material, in the order of their first line (
       ['MODEL', 'Tuta intera da corsa', null, true, 4],
     ])
     expect(groups.map((group) => group.rowIds.length)).toEqual([1, 1, 1])
+    expect(groups.map((group) => group.n)).toEqual([1, 2, 3]) // each card's own address (line-group-n), never a lookup
   })
   it('two lines of the same model and material share ONE card; another material makes another card', () => {
     const one = rows[0]!
@@ -75,9 +76,9 @@ describe('the money (pure): the line’s price now, no customer price, no "agree
 })
 
 describe('the Lines tab of a SENT order (the order page’s face)', () => {
-  it('the answer line: "52 pieces · 3 lines · 0 charges · total €7,380.00." and Add a line', () => {
+  it('the answer line: "52 pieces · 3 lines · 0 charges · total € 7,380." and Add a line', () => {
     const text = textOf(html())
-    expect(text).toContain('52 pieces · 3 lines · 0 charges · total €7,380.00 .')
+    expect(text).toContain('52 pieces · 3 lines · 0 charges · total € 7,380 .')
     expect(text).toContain('Add a line')
   })
   it('ONE card per kind + material: its shirt mark, its title, the material tag or "Material: not decided", its pieces', () => {
@@ -110,7 +111,7 @@ describe('the Lines tab of a SENT order (the order page’s face)', () => {
     const text = textOf(out)
     expect(text).toContain('Charges No extra charge.')
     expect(out).toContain('class="fw-flow-kv fw-lt-tot2"')
-    expect(text).toContain('Pieces 52 Lines €7,380.00 Charges €0.00 Total €7,380.00')
+    expect(text).toContain('Pieces 52 Lines € 7,380 Charges € 0 Total € 7,380')
     expect(out).toContain('fw-pt-pairs fw-lt-cards')
   })
   it('no draft form on it: no Subject, no message, no Attachments, no Date and delivery, no Still open, no Confirm / Design work / Price card', () => {
@@ -141,6 +142,20 @@ describe('the Lines tab of a SENT order (the order page’s face)', () => {
     expect(out.slice(out.indexOf('id="line-group-3"'))).toContain('id="line-new"')
     expect(out.slice(0, out.indexOf('id="line-group-3"'))).not.toContain('id="line-new"')
     expect(out).toContain('Choose the model of the new line first.')
+  })
+  it('a refused write (a cell, a take-out) is said in ONE banner on top; a change made elsewhere says "Read it again" first', () => {
+    const refused = html({ problem: 'Made-up: the factory refused this change.' })
+    expect(refused).toContain('Made-up: the factory refused this change.')
+    const stale = textOf(html({ problem: 'Made-up: refused.', stale: true, staleBy: { who: 'COLLEAGUE', name: 'Bea Esempio' } }))
+    expect(stale).toContain('This draft changed elsewhere')
+    expect(stale).toContain('Read it again')
+    expect(stale).toContain('Changed by Bea Esempio a moment ago.')
+    expect(stale).not.toContain('Made-up: refused.')
+    expect(textOf(html())).not.toContain('Read it again')
+  })
+  it('⌘↵ opens the band’s Confirm the order… from the Lines tab, as the draft form did', () => {
+    expect(read('./view/SentLines.tsx')).toContain("if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && onSendKey) {")
+    expect(read('./view/OfficeDraftView.tsx')).toContain('onSendKey={() => (model.mayConfirm ? actions?.confirm?.onOpen?.() : undefined)}')
   })
   it('Italian: the words of the face', () => {
     const text = textOf(html({}, 'it'))

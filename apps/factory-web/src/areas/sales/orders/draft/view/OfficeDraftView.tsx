@@ -280,9 +280,14 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
           pending: model.pending,
           saving: model.saving,
           sheetHref: number ? `${model.prefix}/sales/orders?q=${encodeURIComponent(number)}` : null,
+          problem: model.problem,
+          stale: model.stale,
+          staleBy: model.staleBy,
         }}
         table={actions?.table}
         dialogs={<Windows model={model} actions={actions} record={record} />}
+        onReload={actions?.onReload}
+        onSendKey={() => (model.mayConfirm ? actions?.confirm?.onOpen?.() : undefined)}
       />
     ) : (
       page

@@ -2,17 +2,20 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { ChartColumn, Kanban, List, Plus, Shirt, Tag as TagIcon } from 'lucide-react'
+import { ChartColumn, Kanban, List, Plus, RefreshCw, Shirt, Tag as TagIcon } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatNumber } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, Section } from '../../../../../lib/record-sections/Kit'
-import type { DraftRecord } from '../../../../../lib/order-draft/schema'
+import { draftBannerOf } from '../../../../../lib/order-draft/model'
+import type { DraftRecord, SavedBy } from '../../../../../lib/order-draft/schema'
+import { useDraftWords } from '../../../../../lib/order-draft/words'
 import type { ProductsTableActions } from '../../../../../lib/order-draft/view/ProductsTable'
 import { linesFromTable } from '../../../../../lib/order-draft/view/DraftPage'
 import { lineRowsOfDraft, ownColumnsOfRecord, OrderLinesTable, useLinesWords, type LinesGroup, type ModelStyle, type NewDesignKind } from '../../../../../lib/order-lines'
 import { useFlowWords } from '../../record/flow-words'
-import { sentGroupsOf, sentPricesOf, sentTotalsOf } from '../sent-lines'
+import { sentGroupsOf, sentPricesOf, sentTotalsOf, type SentGroup } from '../sent-lines'
 import '../../record/view/lines/lines.css' // the Lines tab's room, its material tag and its two cards (Charges | Totals)
 import '../../record/view/overview/flow-parts.css' // the Totals' facts two by two
 
@@ -38,10 +41,16 @@ export interface SentLinesModel {
   readonly saving: readonly string[]
   /** The orders sheet at this order ("Open the sheet" on a card of lines in the customer's words); null: no number to find it by. */
   readonly sheetHref: string | null
+  /** A refused write in the page's words (a cell, a take-out), or null — said in ONE banner on top, as the draft form said it. */
+  readonly problem: string | null
+  /** The order changed elsewhere while a window was typed in: "Read it again". */
+  readonly stale: boolean
+  readonly staleBy?: SavedBy | null
 }
 
-export function SentLines({ model, table, dialogs = null }: { model: SentLinesModel; /** the office's products-table actions (OfficeDraftPage), mapped onto the ONE table */ table?: ProductsTableActions; /** the page's windows (Sizes, options, the Confirm window …) */ dialogs?: ReactNode }) {
+export function SentLines({ model, table, dialogs = null, onReload, onSendKey }: { model: SentLinesModel; /** the office's products-table actions (OfficeDraftPage), mapped onto the ONE table */ table?: ProductsTableActions; /** the page's windows (Sizes, options, the Confirm window …) */ dialogs?: ReactNode; /** "Read it again" (the order changed elsewhere) */ onReload?: () => void; /** ⌘↵: the band's Confirm the order… (its aria-keyshortcuts), as on the draft form */ onSendKey?: () => void }) {
   const t = useT('orders')
+  const dw = useDraftWords()
   const f = useFlowWords()
   const lw = useLinesWords()
   const locale = useLocale()
@@ -58,12 +67,12 @@ export function SentLines({ model, table, dialogs = null }: { model: SentLinesMo
   const totals = sentTotalsOf(rows, prices)
   const money = (amount: number | null) => (amount === null ? '—' : (lw.money(amount.toFixed(2), request.currency) ?? '—'))
   const actions = linesFromTable(table, rows, kinds)
+  // The table hands back the groups it was given (SentGroup, held while a pointer is down): each card reads its own group, never a lookup.
   const card = (group: LinesGroup, lines: ReactNode) => {
-    const index = groups.findIndex((entry) => entry.key === group.key)
-    const one = groups[index]!
+    const one = group as SentGroup
     return (
       <Section
-        id={`line-group-${index + 1}`}
+        id={`line-group-${one.n}`}
         title={one.kind === 'TEXT' ? f('owr.sentLines.asWritten') : one.kind === 'NONE' ? f('owr.sentLines.noModel') : (one.title ?? f('owr.sentLines.noModel'))}
         icon={<Shirt aria-hidden />}
         tone="orange"
@@ -94,8 +103,33 @@ export function SentLines({ model, table, dialogs = null }: { model: SentLinesMo
       </Section>
     )
   }
+  // ONE banner, by weight (the draft form's rule, draftBannerOf): the order changed elsewhere, else a refused write.
+  const banner = draftBannerOf({ offline: false, stale: model.stale, refused: model.problem !== null, notice: false, problems: 0 })
   return (
-    <div className="fw-lt">
+    <div
+      className="fw-lt"
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && onSendKey) {
+          event.preventDefault()
+          onSendKey()
+        }
+      }}
+    >
+      {banner === 'stale' ? (
+        <Banner
+          tone="warning"
+          title={dw.t('draft.stale')}
+          action={
+            <Button size="sm" onClick={() => onReload?.()}>
+              <RefreshCw size={14} aria-hidden /> {dw.t('draft.reload')}
+            </Button>
+          }
+        >
+          {model.staleBy ? <p>{dw.t('draftPage.changedBy', { name: model.staleBy.name ?? '' })}</p> : null}
+        </Banner>
+      ) : banner === 'refused' && model.problem ? (
+        <Banner tone="danger" title={model.problem} />
+      ) : null}
       <AnswerLine
         icon={<List aria-hidden />}
         tone="orange"
