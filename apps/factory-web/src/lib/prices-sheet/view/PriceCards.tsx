@@ -1,0 +1,46 @@
+'use client'
+
+import { Lock } from 'lucide-react'
+import { RowCard, RowCards } from '../../orders-sheet'
+import type { Translate } from '../../i18n/messages'
+import type { Locale } from '../../i18n/locales'
+import { euroWords } from '../decimal-sum'
+import { cardEqualOf, type PricesDoor } from '../model'
+import type { PriceOrder } from '../schema'
+import { EqualMark, PricePicture } from './PriceCells'
+
+/**
+ * owr-s4-4 step 4.4 — the phone (its own room under 720 px: no sheet): one card per order in the orders sheet's card look (S2's
+ * `RowCards`, imported): the picture (64), the number, the subject; "≠ € n" / "✓ Equal" / "Not priced yet"; the own total (bold); the lock
+ * and the official total (muted). A tap opens the order. No order: no card (the design's empty phone).
+ */
+export function PriceCards({ orders, door, t, locale, hrefOf }: { orders: readonly PriceOrder[]; door: PricesDoor; t: Translate; locale: Locale; hrefOf: (order: PriceOrder) => string }) {
+  if (orders.length === 0) return null
+  return (
+    <RowCards>
+      {orders.map((order) => {
+        const equal = cardEqualOf(order)
+        return (
+          <RowCard
+            key={`${order.kind}:${order.id}`}
+            tone={equal.kind === 'notEqual' ? 'red' : equal.kind === 'equal' ? 'emerald' : 'yellow'}
+            picture={<PricePicture url={order.picture?.url ?? null} size={64} label={order.number} />}
+            title={order.number}
+            sub={door === 'office' && order.customer ? `${order.subject} · ${order.customer.name}` : order.subject}
+            href={hrefOf(order)}
+            plain
+          >
+            <span className="fw-prs-cardline">
+              {equal.kind === 'open' ? <span className="fw-prs-muted">{t('cell.notPriced')}</span> : <EqualMark state={equal} t={t} locale={locale} />}
+              <b className="fw-prs-num">{order.totals.own === null ? '—' : euroWords(order.totals.own, locale)}</b>
+              <span className="fw-prs-muted fw-prs-locked">
+                <Lock size={12} aria-hidden />
+                {order.totals.factory === null ? '—' : euroWords(order.totals.factory, locale)}
+              </span>
+            </span>
+          </RowCard>
+        )
+      })}
+    </RowCards>
+  )
+}
