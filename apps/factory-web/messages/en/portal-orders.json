@@ -1103,7 +1103,6 @@
       "pieces": "Pieces",
       "lines": "Lines",
       "charges": "Charges",
-      "vat": "VAT",
       "total": "Total"
     },
     "linked": {
@@ -1130,7 +1129,8 @@
       "lines": "The lines in your words",
       "line": "Line {seq}",
       "files": "The files you sent",
-      "remakeTip": "Open the order it is a remake of"
+      "remakeTip": "Open the order it is a remake of",
+      "noText": "No text. Only a subject."
     }
   },
   "book": {

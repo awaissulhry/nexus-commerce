@@ -1103,7 +1103,6 @@
       "pieces": "Pezzi",
       "lines": "Righe",
       "charges": "Costi extra",
-      "vat": "IVA",
       "total": "Totale"
     },
     "linked": {
@@ -1130,7 +1129,8 @@
       "lines": "Le righe con le vostre parole",
       "line": "Riga {seq}",
       "files": "I file che avete inviato",
-      "remakeTip": "Aprite l'ordine di cui è un rifacimento"
+      "remakeTip": "Aprite l'ordine di cui è un rifacimento",
+      "noText": "Nessun testo. Solo un oggetto."
     }
   },
   "book": {

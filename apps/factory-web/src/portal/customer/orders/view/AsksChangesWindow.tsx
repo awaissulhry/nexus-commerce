@@ -146,7 +146,7 @@ export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; a
         {confirmed ? <KeyValues rows={[[page('changes.agree.confirmed'), day(order.orderDate.slice(0, 10))]]} /> : null}
       </Section>
       <Section id="changes-log" title={page('changes.log.title')} icon={<Clock size={16} aria-hidden />} tone="blue" info={page('changes.log.info')}>
-        <OrderChangeLog read={model.log} />
+        <OrderChangeLog read={model.log} kinds /* owr-s2-17 (look M-7): All · Asks · Lines · Dates · Design · Status */ />
       </Section>
     </div>
   )

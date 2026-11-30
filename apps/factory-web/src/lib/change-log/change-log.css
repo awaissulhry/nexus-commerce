@@ -177,3 +177,7 @@
 .fw-clog-more .nds-btn {
   min-height: var(--nds-density-target-min, auto);
 }
+
+/* owr-s2-17 (look M-7; prototype rec.js storiesTable `.cd-fk`): the kind chips above the rows, each with its count. DS tokens only. */
+.fw-clog-kinds { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); margin-bottom: var(--nds-space-8); min-width: 0; }
+.fw-clog-kind-n { margin-left: var(--nds-space-4); color: var(--nds-text-muted); font-variant-numeric: tabular-nums; }
