@@ -133,6 +133,12 @@ export const basketView = output({
     answer: output({ words: z.string(), at: instant() }).nullable(),
   }),
   restricted: z.enum(RESTRICTIONS).nullable(),
+  /**
+   * owr-s5-15 (design P/floor.js:53, P/core.js:388): on a RESTRICTED basket, the one-tap "Ask the team leader" — the site's ACTIVE
+   * ASK_ACCESS help-call type (`typeId` null: the site has none or switched it off; the lock then opens the Ask window as before) and
+   * `asked`: this person's (or this device's) ask for the basket waits (the yellow "Asked" chip). null on every other basket.
+   */
+  access: output({ typeId: id().nullable(), asked: z.boolean() }).nullable(),
   quality: output({
     operationId: id(),
     ticks: output({ required: z.number().int(), done: z.number().int() }),

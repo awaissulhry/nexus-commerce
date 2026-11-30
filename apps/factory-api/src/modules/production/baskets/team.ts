@@ -2,7 +2,8 @@ import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { NO_TEAM, NO_TEAM_ORDERS, teamNumbers } from '@nexus/factory-domain/production/baskets/board'
-import { FLOOR_ASK_CODES, FLOOR_PROBLEM_CODES } from '@nexus/factory-domain/production/baskets/signals'
+// owr-s5-15: the asks of a basket are the Ask window's five AND the locked basket's one-tap ask (FLOOR_ALL_ASK_CODES).
+import { FLOOR_ALL_ASK_CODES, FLOOR_PROBLEM_CODES } from '@nexus/factory-domain/production/baskets/signals'
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
@@ -146,7 +147,7 @@ export async function teamHome(caller: CommandCaller) {
     const calls = facts.length === 0
       ? []
       : await db.helpCall.findMany({
-          where: { bundleId: { in: facts.map((fact) => fact.bundleId) }, status: { in: [...OPEN_CALL_STATUSES] }, type: { code: { in: [...FLOOR_PROBLEM_CODES, ...FLOOR_ASK_CODES] } } },
+          where: { bundleId: { in: facts.map((fact) => fact.bundleId) }, status: { in: [...OPEN_CALL_STATUSES] }, type: { code: { in: [...FLOOR_PROBLEM_CODES, ...FLOOR_ALL_ASK_CODES] } } },
           orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
           take: 50,
           select: { id: true, bundleId: true, sentAt: true, type: { select: { code: true } } },
@@ -154,7 +155,7 @@ export async function teamHome(caller: CommandCaller) {
     const words = await codeWordsOf(db, calls.map((call) => call.type.code))
     const forYou = [
       ...calls.map((call) => ({
-        kind: ((FLOOR_ASK_CODES as readonly string[]).includes(call.type.code) ? 'ASK' : 'PROBLEM') as 'ASK' | 'PROBLEM',
+        kind: ((FLOOR_ALL_ASK_CODES as readonly string[]).includes(call.type.code) ? 'ASK' : 'PROBLEM') as 'ASK' | 'PROBLEM',
         bundleId: call.bundleId,
         code: call.bundleId ? (codeOf.get(call.bundleId) ?? null) : null,
         words: words.get(call.type.code)?.labelEn ?? call.type.code,

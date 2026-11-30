@@ -6,7 +6,7 @@ import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factor
 import { basketPlace, effectiveMoves, type BasketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, ownRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label'
-import { floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
+import { ACCESS_ASK_CODE, floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { hereOf, nextOfPlace, stepStates, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
 import { standingTicks, stepMet } from '@nexus/factory-domain/production/checklists/rules'
@@ -107,6 +107,17 @@ async function codeOf(caller: CommandCaller, value: string): Promise<string> {
 function callOf(calls: readonly CallRow[], group: 'PROBLEM' | 'ASK', now: Date) {
   const call = calls.find((row) => (IN_CALLS as readonly string[]).includes(row.status) && floorGroupOf(row.typeCode) === group)
   return call ? { callId: call.id, typeCode: call.typeCode, state: call.status, minutes: minutesOpen(call.sentAt, now), escalated: call.escalatedAt !== null, spot: call.spot } : null
+}
+
+/**
+ * owr-s5-15: the one-tap "Ask the team leader" of a locked basket — the site's ACTIVE ASK_ACCESS type (null: none, or switched off),
+ * and whether an ask of this person (the call names them) or of this device waits on the basket. Read in the floor's own scope: its
+ * site's types and the basket's calls only; nothing of another person goes back (a yes or no of the reader's own).
+ */
+async function accessOf(db: Reader, floor: { readonly actorId: string; readonly deviceId: string }, siteId: string, calls: readonly CallRow[]): Promise<NonNullable<BasketView['access']>> {
+  const type = await db.helpCallType.findFirst({ where: { siteId, code: ACCESS_ASK_CODE, active: true }, select: { id: true } })
+  const asked = calls.some((row) => row.typeCode === ACCESS_ASK_CODE && (IN_CALLS as readonly string[]).includes(row.status) && (row.workerId === floor.actorId || row.deviceId === floor.deviceId))
+  return { typeId: type?.id ?? null, asked }
 }
 
 /** The basket's history (reports that stand, moves, route edits), oldest first, in the floor's words. */
@@ -230,6 +241,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   // owr-s5-6 (F2): another team's basket opens for the worker it was given to (by name, or taken with "Help: take it").
   const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead && !facts.given ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
+  // owr-s5-15 (P/floor.js:53): the locked basket's one-tap ask — the site's active ASK_ACCESS type, and this person's ask that waits.
+  const access: BasketView['access'] = !floor || !hidden ? null : await caller.withClient(async (db: Reader) => accessOf(db, floor, card.workOrder.siteId, facts.calls))
 
   const notes = floor && !hidden ? (await myWorkMessages(caller, { workOrderId })).messages : []
   const designNote = notes.find((note) => DESIGN_CHANGED.test(note.text)) ?? null
@@ -317,6 +330,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       answer: answer ? { words: answer.resolutionNote!.trim(), at: toUtcIso(answer.solvedAt!) } : null,
     },
     restricted,
+    access,
     quality,
     next: { operationId: nextId, department: look(nextId) },
     notes: notes.map((note) => ({ at: note.at, words: note.text, fileIds: [] })),
