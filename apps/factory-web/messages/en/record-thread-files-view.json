@@ -241,7 +241,8 @@
     "keys": "Keys: ← → ↑ ↓ move between the files · x chooses one · Enter opens it."
   },
   "files": {
-    "add": "Add a file…"
+    "add": "Add a file…",
+    "picture": "The picture of the order…"
   },
   "acts": {
     "happens": "What happens",

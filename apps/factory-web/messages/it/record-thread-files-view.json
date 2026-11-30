@@ -241,7 +241,8 @@
     "keys": "Tasti: ← → ↑ ↓ si spostano tra i file · x ne sceglie uno · Invio lo apre."
   },
   "files": {
-    "add": "Aggiungi un file…"
+    "add": "Aggiungi un file…",
+    "picture": "L'immagine dell'ordine…"
   },
   "acts": {
     "happens": "Cosa succede",

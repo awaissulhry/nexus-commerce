@@ -467,6 +467,7 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
                     read={model.flow.picture.read}
                     save={model.flow.picture.save}
                     choices={model.flow.picture.choices}
+                    upload={model.flow.picture.upload ?? null /* owr-s2-13 (step 3) */}
                     onSaved={actions?.flow?.onPictureSaved}
                   />
                 ),
