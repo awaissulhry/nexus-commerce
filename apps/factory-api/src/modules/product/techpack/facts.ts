@@ -17,6 +17,7 @@ import { bomViewOf, STYLE_COLUMNS, type BomStyleRow, type RevisionRow } from '..
 import { loadStructure } from '../bom-structure/check'
 import { loadSpec, specViewOf } from '../measures/store'
 import { valueNames } from '../options/store'
+import { mainMaterialOf } from '../leathers/leathers'
 import { readScope } from '../release/scope'
 import { readDepthSteps, readMachineClasses, readPlans, readSettings, settingViewOf, variantsOfRow, checkpointViewOf } from '../routing-depth/store'
 import { readSubcontracts, readWorkshops } from '../routing/read'
@@ -487,6 +488,8 @@ export async function loadTechPack(db: Reader, style: TechPackStyleRow, revision
       season: style.season,
       productType: style.productType,
       productTypeName: typeName ? named(typeName.nameI18n, typeName.name, options.language) : null,
+      // owr-s4-15b (look TP-5 b / C4): the ONE main-material rule of this revision (leathers/leathers mainMaterialOf).
+      mainMaterial: await mainMaterialOf(db, style.id, revision.id),
       brand,
       privateLabel: style.brandPartyId !== null,
       sizes: style.sizes.map((code) => ({ code, label: sizeLabel.get(code) ?? code })),

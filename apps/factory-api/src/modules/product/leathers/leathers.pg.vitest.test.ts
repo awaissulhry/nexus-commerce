@@ -141,6 +141,9 @@ describe("a product's leathers (owr-s4-5a step 1, C9)", () => {
     expect(view.held).toEqual(LEATHER_REFUSAL_WORDS.NO_MAIN_LINE)
     expect(view.choices.map((choice: Json) => choice.code)).toEqual(expect.arrayContaining(['SEED-LEA-100', 'T-GOAT-09', 'T-KAN-10']))
     expect(view.choices.map((choice: Json) => choice.code)).not.toContain('SEED-LIN-200')
+    // owr-s4-15b (look SP-7 / C4, ONE rule): no leathers, no main line — the leather line of the material list is the main material.
+    const cowName = (await admin<{ name: string }>('SELECT name FROM "Item" WHERE id = $1', [cowhide]))[0]!.name
+    expect(view.mainMaterial).toEqual([cowName])
     // Names only: the read carries no cost.
     expect(JSON.stringify(view)).not.toMatch(/standardCost|materialDelta|"cost"/)
     await refusal('maker', leathersUrl(jacket), { version: view.version, itemIds: [cowhide] }, 'NO_MAIN_LINE')
@@ -180,6 +183,8 @@ describe("a product's leathers (owr-s4-5a step 1, C9)", () => {
       [cowhide, 'SEED-LEA-100', true],
       [kangaroo, 'T-KAN-10', false],
     ])
+    // owr-s4-15b: the product's leathers ARE its main material (the ONE rule's first step), the main one first.
+    expect(view.mainMaterial).toEqual(view.leathers.map((row: Json) => row.name))
     version = view.version
     groupId = view.groupId
     cowValue = view.leathers[0].valueId

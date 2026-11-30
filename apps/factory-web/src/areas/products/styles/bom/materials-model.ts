@@ -74,9 +74,9 @@ export function lineFactsOf(bom: Pick<BomView, 'lines'>, structure: Pick<BomStru
 /**
  * The top line: how many lines, the product's leathers, how many the customer sends, the longest wait, and (cost grain) one piece's
  * material cost. owr-s4-14b (look SP-7, ONE truth; prototype mat.js:47 the head reads `p.leathers`, the same list Main material presses):
- * `leathers` = the names of the leathers the Main material card presses (chosenLeatherNamesOf) — [] none chosen (the head then says
- * "the leather is not chosen yet", as the card says "No leather is chosen yet"); null: the leathers are not read (only the main line's
- * leather, which the card always presses, is named). Never the first leather line of the list when the card says none is chosen.
+ * `leathers` = the product's main material by the ONE rule (owr-s4-15b: chosenLeatherNamesOf = the leathers read's `mainMaterial`, the
+ * rule the release gate counts) — [] none chosen (the head then says "the leather is not chosen yet", as the card says "No leather is
+ * chosen yet"); null: not read, or a product that is not protective (the design's head names a leather only for one, mat.js:47).
  */
 export interface MaterialsTop {
   lines: number
@@ -300,11 +300,17 @@ export function leatherPick(lines: readonly Pick<BomLine, 'id' | 'isMain' | 'ite
 
 // ---- owr-s4-6 (C9; prototype mat.js:40, 49 "Main material"): the product's leathers --------------------------------------------
 
-/** The leathers the product is made in (the read's materials) — the main line's leather always among them. */
+/**
+ * The leathers the product is made in (the read's materials) — the main line's leather always among them. owr-s4-15b (look round 3 SP-7 d /
+ * W80, the ONE rule of factory-domain product/sheet/paper mainMaterialNamesOf, step 3): with no leathers and no main line, the leather lines
+ * of the list ARE its leather (pressed, as the head and the gate name them; a press marks that line as the main material).
+ */
 export function productLeathersOf(view: Pick<LeathersView, 'leathers'>, lines: readonly Pick<BomLine, 'isMain' | 'item'>[]): string[] {
   const main = lines.find((line) => line.isMain === true)
   const ids = view.leathers.flatMap((leather) => (leather.itemId ? [leather.itemId] : []))
-  return main && main.item.kind === 'LEATHER' && !ids.includes(main.item.id) ? [main.item.id, ...ids] : ids
+  if (main) return main.item.kind === 'LEATHER' && !ids.includes(main.item.id) ? [main.item.id, ...ids] : ids
+  if (view.leathers.length > 0) return ids
+  return [...new Set(lines.filter((line) => line.item.kind === 'LEATHER').map((line) => line.item.id))]
 }
 
 /** The chips: the library's leathers (the read's choices), then any leather of the product the library no longer offers. */
@@ -329,14 +335,12 @@ export function leatherPress(view: Pick<LeathersView, 'leathers'>, lines: readon
 }
 
 /**
- * owr-s4-14b (look SP-7, ONE truth): the names of the product's leathers — exactly the chips Main material presses (productLeathersOf),
- * each by its chip's name, else its line's material name. null: the leathers are not read (yet).
+ * owr-s4-14b (look SP-7, ONE truth) → owr-s4-15b (look round 3 SP-7 / W80 / C4, ONE rule for the gate, Materials, the Overview, the sheet
+ * and the Tech pack): the product's main material by name — the leathers read's `mainMaterial`, the server's ONE rule (factory-domain
+ * product/sheet/paper mainMaterialNamesOf: its leathers, else the main line's material, else the leather lines). null: not read (yet).
  */
-export function chosenLeatherNamesOf(view: Pick<LeathersView, 'leathers' | 'choices'> | null, lines: readonly Pick<BomLine, 'isMain' | 'item'>[]): string[] | null {
-  if (!view) return null
-  const names = new Map<string, string>(leatherChipsOf(view).map((chip) => [chip.itemId, chip.name] as const))
-  for (const line of lines) if (!names.has(line.item.id)) names.set(line.item.id, line.item.name)
-  return productLeathersOf(view, lines).map((itemId) => names.get(itemId) ?? itemId)
+export function chosenLeatherNamesOf(view: Pick<LeathersView, 'mainMaterial'> | null): string[] | null {
+  return view ? [...view.mainMaterial] : null
 }
 
 /** "Kangaroo or Cowhide" — leathers said as the design's head says them (prototype mat.js:47 `p.leathers.join(' or ')`), in the page's language. */

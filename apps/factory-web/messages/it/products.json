@@ -926,7 +926,6 @@
     },
     "title_one": "Materiali ({count})",
     "title_other": "Materiali ({count})",
-    "intro": "Ogni materiale di un capo nella revisione {revision}.",
     "viewLabel": "Vista della distinta",
     "view": {
       "lines": "Righe",
