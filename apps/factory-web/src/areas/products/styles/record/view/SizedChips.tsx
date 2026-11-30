@@ -24,7 +24,8 @@ export function SizedChips({ style, model, actions }: { style: StyleView; model:
       <span className="fw-pt-label" id="fw-pd-sized">
         {t('sizes.sized.label')}
       </span>
-      <span className="fw-pd-chips" role="group" aria-labelledby="fw-pd-sized">
+      {/* owr-s4-20c (look round 4 SP-3 a; design prod.js:76 `mfield` + v2.css:854 `.mfield .pchip{height:34px}`): 34 px chips (44 a phone) */}
+      <span className="fw-pd-chips fw-pd-mchips" role="group" aria-labelledby="fw-pd-sized">
         <FilterChip pressed={style.mtmAllowed} disabled={!may} title={may ? undefined : held} onClick={() => set(true)}>
           {t('sizes.sized.mtm')}
         </FilterChip>
