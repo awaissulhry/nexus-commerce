@@ -8,10 +8,11 @@ import { CATALOGUE } from '../i18n/messages'
 import { everyCase, render, textOf } from '../record-thread/parts/testing'
 import { designScreen } from './fixtures'
 import { DEPARTMENT_ICONS, departmentIconOf } from './icons'
-import { DEPARTMENT_TONES, departmentByNo, departmentOfAnswer, departmentToneClass, departmentToneOf, FIXED_DEPARTMENTS, fixedDepartments, fixedShortOf, routeStepsOf, stripColumnsOf, unknownDepartment, type Department } from './model'
+import { DEPARTMENT_TONES, departmentByName, departmentByNo, departmentOfAnswer, departmentToneClass, departmentToneOf, FIXED_DEPARTMENTS, fixedDepartments, fixedShortOf, routeStepsOf, stripColumnsOf, unknownDepartment, type Department } from './model'
 import { readDepartments, resetDepartments, wantDepartments } from './use-departments'
 import { DeptBar } from './view/DeptBar'
 import { DeptChip } from './view/DeptChip'
+import { DeptFlag } from './view/DeptFlag'
 import { DeptStrip } from './view/DeptStrip'
 import { departmentWordsFor } from './words'
 
@@ -232,5 +233,33 @@ describe('words and looks', () => {
     expect(solid).toContain(':root.dark .fw-dept-tone-slate {\n  --fw-dept-solid: var(--nds-grid-tone-slate-solid);\n}')
     expect(solid.indexOf(':root.dark .fw-dept-tone-slate')).toBeGreaterThan(solid.indexOf(":root.dark [class*='fw-dept-tone-']"))
     expect(solid).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
+  })
+})
+
+// owr-s4-14c (look round 2 SP-13, SP-15, TP-1 a; prototype css/v2.css:78-79 `.flag`, js/cost.js:61, :106, js/techpack.js:136): the FLAG.
+describe('owr-s4-14c — the department flag: the tone, the icon, the ONE short name, no number', () => {
+  const quality: Department = { no: 5, tone: 'purple', icon: 'shield-check', name: 'Quality check', shortName: 'Quality', id: 'dept-5' }
+  it('a pill in the tone with its icon and its short name; the long name is the hint; no number dot', () => {
+    const html = render(createElement(DeptFlag, { dept: quality }))
+    expect(html).toContain('class="fw-dept-flag fw-dept-tone-purple"')
+    expect(html).toContain('lucide-shield-check')
+    expect(html).toContain('title="Quality check"')
+    expect(textOf(html).trim()).toBe('Quality')
+    expect(html).not.toContain('fw-dept-dot')
+    // an icon the map does not know: the name alone, never a crash
+    expect(textOf(render(createElement(DeptFlag, { dept: { ...quality, icon: 'no-such-icon' } }))).trim()).toBe('Quality')
+  })
+  it('the design\'s .flag values: gap 4, padding 1 · 8, 11.5 px bold, the tone\'s ground, words and rule, the icon 12 px, never broken', () => {
+    const css = readFileSync(join(HERE, 'department.css'), 'utf8')
+    const flag = css.slice(css.indexOf('.fw-dept-flag {'))
+    for (const rule of ['gap: 4px;', 'padding: 1px 8px;', 'border: 1px solid var(--fw-dept-rule);', 'background: var(--fw-dept-bg);', 'color: var(--fw-dept-fg);', 'font-size: var(--nds-font-size-xs-plus);', 'font-weight: var(--nds-font-weight-bold);', 'white-space: nowrap;']) expect(flag, rule).toContain(rule)
+    expect(flag).toContain('.fw-dept-flag-i {\n  flex: none;\n  width: 12px;\n  height: 12px;')
+  })
+  it('a department named by its NAME (the Tech pack copy): its long name, else its short name, whatever the case; none → null', () => {
+    const list: Department[] = [quality, { no: 2, tone: 'orange', icon: 'scissors', name: 'Cutting', shortName: 'Cutting', id: 'dept-2' }]
+    expect(departmentByName(list, 'Quality check')?.shortName).toBe('Quality')
+    expect(departmentByName(list, '  quality ')?.no).toBe(5)
+    expect(departmentByName(list, 'Outside')).toBeNull()
+    expect(departmentByName(list, null)).toBeNull()
   })
 })

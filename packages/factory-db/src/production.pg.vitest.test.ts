@@ -231,7 +231,7 @@ async function race(scope: FactoryScope, table: string, first: Record<string, un
 describe('the floor', () => {
   const models = classifiedModels(loadSchema(), loadOwnership()).filter(({ model }) => model.file === FILE)
   /** Production tables the floor role holds no grant on (the office's own records of the order workflow). */
-  const OFFICE_ONLY: ReadonlySet<string> = new Set(['OrderPrint', 'ScanCodePlacement'])
+  const OFFICE_ONLY: ReadonlySet<string> = new Set(['OrderPrint', 'ScanCodePlacement', 'MeasurementPagePlacement'])
 
   it('never reads or writes a cost, price or wages column: no production table holds one, nor a productivity figure', () => {
     expect(models.map(({ model }) => model.name).sort()).toEqual([
@@ -241,6 +241,9 @@ describe('the floor', () => {
       'CutLogPiece',
       'FloorScanRefusal',
       'GarmentLabelPrint',
+      // owr-s3-6 (#2287; this list: owr-s3-11): where the scan code sits on a measurement page — office only, no floor grant (body
+      // data; the floor reads the printed page).
+      'MeasurementPagePlacement',
       'OperationScan',
       'OperationScanDefect',
       // owb-b1 (#2037): one print of an order's work papers (Print and start the work, Print again) — office only, no floor grant.

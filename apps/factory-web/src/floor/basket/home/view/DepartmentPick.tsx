@@ -31,6 +31,9 @@ export interface DepartmentPickModel {
   readonly stations: readonly { readonly id: string; readonly name: string }[] | null
   readonly problem: 'noStation' | 'offline' | 'failed' | null
   readonly busy: boolean
+  /** owr-s5-16 (look W-4; P/floor.js:128): a team leader reads "This phone stands in one department. Tap to change it."; a worker (absent
+   *  or false) "The office sets the department of this device. Here you can tap, to test each department." */
+  readonly leader?: boolean
 }
 
 export type DepartmentPickAction = { readonly type: 'pickOpen' } | { readonly type: 'pickClose' } | { readonly type: 'pick'; readonly departmentId: string } | { readonly type: 'station'; readonly stationId: string }
@@ -53,7 +56,7 @@ export function DepartmentPickWindow({ model, onAction }: { readonly model: Depa
   return (
     <Modal open={model.open} onClose={() => onAction({ type: 'pickClose' })} title={tb('dept.title')} size="sm" sheet className="fw-floor-dialog">
       <div className="fw-floor-dialog-body">
-        <p className="fw-floor-dialog-line fw-floor-muted">{picking ? tb('dept.chooseStation') : tb('dept.note')}</p>
+        <p className="fw-floor-dialog-line fw-floor-muted">{picking ? tb('dept.chooseStation') : tb(model.leader ? 'dept.note' : 'dept.noteWorker')}</p>
         {picking ? (
           <div className="fw-bk-picks" role="group" aria-label={tb('dept.chooseStation')}>
             {model.stations!.map((station) => (

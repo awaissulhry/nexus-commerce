@@ -123,6 +123,7 @@ import { asksCan } from '../versions/asks-model'
 // owr-s4-14b item 14: Versions & changes › What changed — the product history, read while the tab shows.
 import { useHistory } from '../versions/use-history'
 import { useReleaseGate } from '../release/use-release'
+import { factoryNameOf } from '../maker'
 import { readGate, type GateView } from '../release/api' // owr-s4-14b (look C4)
 
 /**
@@ -752,7 +753,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
 
   // owr-s4-11 (look SP-19; prototype prod.js Label "Made by"): the factory that makes the product — the product's company, else the
   // company the page works in, by the name the person's session carries.
-  const factoryName = session.companies.find((company) => company.id === (value?.companyId ?? companyId))?.name ?? session.company?.name ?? null
+  const factoryName = factoryNameOf(session, value?.companyId ?? companyId) // owr-s4-14c: one function with the Tech pack's CE label
   const model: StyleRecordViewModel = {
     prefix,
     tab,

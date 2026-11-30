@@ -26,6 +26,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
  *   - the grain: without the cost grain the read and every write are 403
  *   - cost now goes up by the amount (the live components count it), and comes back when it is taken out
  *   - a name once per style and company whatever its case (409); a stale version (409); an amount above 0 and at most 99999 (400)
+ *   - owr-s4-14c: a line's change and removal need costing.sheets.manage (403), are audited (before / after), and keep both walls
  * Every name is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/costing/other-costs`.
  */
 
@@ -60,6 +61,8 @@ const SESSIONS: Record<string, SessionContext> = {
   companyB: { audience: 'office', tenantId: tenant, actorId: newId(), companyId: companyB, grants: [grantOf(MANAGE, { companies: [companyB] })] },
   // The same rights over another customer's products only (the brand wall: P1's own label is not theirs).
   otherCustomer: { audience: 'office', tenantId: tenant, actorId: newId(), companyId: companyA, grants: [grantOf(MANAGE, { parties: [P3] })] },
+  // owr-s4-14c: reads the other costs (costing.view + the cost grain) and changes none (no costing.sheets.manage).
+  viewer: { audience: 'office', tenantId: tenant, actorId: newId(), companyId: companyA, grants: [grantOf(['costing.view', 'money.cost'])] },
 }
 
 type Json = Record<string, any>
@@ -76,6 +79,10 @@ async function refused(session: string, method: Method, url: string, payload: un
   expect(response.statusCode, response.body).toBe(status)
   return response.json().error
 }
+/** owr-s4-14c: the audit rows, read past row-level security (the throwaway database's owner login). */
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
+const auditOf = (costId: string) =>
+  admin<{ action: string; before: Json | null; after: Json | null }>(`SELECT action, before, after FROM "AuditLog" WHERE "recordType" = 'StyleOtherCost' AND "recordId" = $1 ORDER BY at, id`, [costId])
 const listUrl = `/costing/styles/${jacket}/other-costs`
 const rowUrl = (costId: string) => `${listUrl}/${costId}`
 const pacUrl = `/costing/styles/${jacket}/price-against-cost?revisionId=${revision1}`
@@ -154,10 +161,31 @@ describe('a style\'s other costs of one piece (owb-pd-lm7s)', () => {
     await refused('noGrain', 'DELETE', `${rowUrl(freightId)}?version=2`, undefined, 403)
   })
 
+  // owr-s4-14c (look round 2 SP-17; design cost.js:63 each line editable with ×): the per-line write path the Cost tab's rows use.
+  it('owr-s4-14c: a line\'s change and its removal need costing.sheets.manage (403 without; the read stays), each audited with what it was and became; the walls hold for both', async () => {
+    await refused('viewer', 'PATCH', rowUrl(freightId), { version: 2, amount: '9' }, 403)
+    await refused('viewer', 'DELETE', `${rowUrl(freightId)}?version=2`, undefined, 403)
+    expect((await ok('viewer', 'GET', listUrl)).otherCosts.map((row: Json) => row.name)).toContain('Freight to the port, by sea')
+    // the party wall and the company wall for both writes (another customer's person: not found; company B: not found)
+    await refused('otherCustomer', 'PATCH', rowUrl(freightId), { version: 2, name: 'Sneaky' }, 404)
+    await refused('companyB', 'DELETE', `${rowUrl(freightId)}?version=2`, undefined, 404)
+    // nothing refused changed the row
+    expect((await ok('finance', 'GET', listUrl)).otherCosts.find((row: Json) => row.id === freightId)).toMatchObject({ name: 'Freight to the port, by sea', amount: '7.25', version: 2 })
+    const audit = await auditOf(freightId)
+    expect(audit.map((row) => row.action)).toEqual(['costing.addOtherCost', 'costing.changeOtherCost'])
+    expect(audit[1]!.before).toMatchObject({ name: 'Freight to the port', category: 'FREIGHT' })
+    expect(audit[1]!.after).toMatchObject({ name: 'Freight to the port, by sea', category: 'FREIGHT' })
+  })
+
   it('taken out: the list and cost now come back', async () => {
     const before = await costNow()
     const left = await ok('finance', 'DELETE', `${rowUrl(freightId)}?version=2`)
     expect(left.otherCosts.map((row: Json) => row.name)).toEqual(['CE test and papers, the share of one piece'])
     expect(await costNow()).toBeCloseTo(before - 7.25, 6)
+    // owr-s4-14c: the removal is audited with what was taken out
+    const audit = await auditOf(freightId)
+    expect(audit.map((row) => row.action)).toEqual(['costing.addOtherCost', 'costing.changeOtherCost', 'costing.removeOtherCost'])
+    expect(audit[2]!.before).toMatchObject({ name: 'Freight to the port, by sea', category: 'FREIGHT' })
+    expect(audit[2]!.after ?? null).toBeNull()
   })
 })

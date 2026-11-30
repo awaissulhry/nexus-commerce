@@ -508,8 +508,12 @@ describe('the W2b-3 golden flow: a customer, a tannery and a workshop online, an
     await signIn(R.finance)
     const items = await as(R.finance, 'GET', '/portal/payments/open-items')
     expect(items).toMatchObject({ mayPay: true, card: { available: true, provider: 'PAYMENT_FAKE', mode: 'FAKE' } })
-    const deposit = (items.deposits as Json[]).find((entry) => entry.orderNumber === G.order.number)!
-    expect(deposit).toMatchObject({ canPay: true })
+    // owr-s3-11 (plan § 5 walls): the deposit names the order by the customer's own number ("#n", "Acconto per il vostro ordine n"),
+    // never the office's number.
+    const [own] = await admin<{ seq: number }>(w, `SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1`, [G.order.id])
+    const deposit = (items.deposits as Json[]).find((entry) => entry.orderNumber === `#${own!.seq}`)!
+    expect(deposit).toMatchObject({ canPay: true, label: { it: `Acconto per il vostro ordine ${own!.seq}`, en: `Deposit for your order ${own!.seq}` } })
+    expect(JSON.stringify(items)).not.toContain(G.order.number)
     await as(R.buyer, 'POST', '/portal/payments/intents', { depositRequestId: deposit.depositRequestId, method: 'CARD' }, 403)
     const started = await as(R.finance, 'POST', '/portal/payments/intents', { depositRequestId: deposit.depositRequestId, method: 'CARD' }, 201)
     expect(started).toMatchObject({ intent: { status: 'WAITING', target: 'DEPOSIT_REQUEST' }, provider: { name: 'PAYMENT_FAKE', mode: 'FAKE' } })

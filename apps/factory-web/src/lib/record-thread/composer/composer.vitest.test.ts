@@ -788,7 +788,8 @@ describe('pt-w1 W1.2 — the shared composer row', () => {
 
   it('drawn alone the row is the office’s one row (the same classes); the counter shows only near the limit; held is ONE line', () => {
     const html = render(createElement(ComposerRow, { box: { input: createElement('textarea', { 'aria-label': 'Your message' }) }, send: { label: 'Send', held: null, onSend: () => undefined }, length: 0, announce: '' }))
-    expect(html).toMatch(/^<div class="fw-rt-composer"><div class="fw-rt-cx-row"><div class="fw-rt-cx-box"><textarea aria-label="Your message"><\/textarea><\/div><button[^>]*class="[^"]*fw-rt-cx-send/)
+    // owr-s1-11 (look r27): the chat's @ list's place comes first (empty: composer.css `:empty`, no room).
+    expect(html).toMatch(/^<div class="fw-rt-composer"><div class="fw-rt-cx-atslot"><\/div><div class="fw-rt-cx-row"><div class="fw-rt-cx-box"><textarea aria-label="Your message"><\/textarea><\/div><button[^>]*class="[^"]*fw-rt-cx-send/)
     expect(html).not.toContain('fw-rt-cx-count')
     expect(html).not.toContain('data-mode')
     const near = render(createElement(ComposerRow, { box: { input: null }, send: { label: 'Send', held: null, onSend: () => undefined }, length: 18_500, announce: '' }))

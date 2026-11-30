@@ -250,7 +250,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
         'archive-held': { id: 'archive-held', label: t('row.archive'), disabled: true, description: t('held.archiveBlocked') },
         reactivate: { id: 'reactivate', label: t('row.reactivate'), onSelect: () => live.current.actions?.onReactivate?.(row.id) },
       }
-      const acts = rowActsOf(row, can).map((act) => item[act])
+      const acts = rowActsOf(row, can, side).map((act) => item[act]) // owr-s2-20: a customer's row has no Block (Unblock stays: a way out)
       return acts.length > 0 && items.length > 2 ? [...items, { id: 'sep-acts', separator: true }, ...acts] : [...items, ...acts]
     }
     const column = (colId: string, header: string, cellRenderer: ColDef<PartyRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<PartyRow> => ({
@@ -646,21 +646,24 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
         companies={model.companies}
         actions={{ onLookup: actions?.onLookup, onCreate: actions?.onCreate, onClose: () => open(null) }}
       />
-      <BlockModal
-        side={side}
-        open={dialog?.kind === 'block'}
-        names={blockRows.map(partyName)}
-        notOn={dialog?.kind === 'block' ? notOnLines('block', dialog.notOn) : []}
-        busy={model.busy}
-        problem={model.dialogProblem}
-        onBlock={(reason) =>
-          actions?.onBlock?.(
-            blockRows.map((row) => row.id),
-            reason,
-          )
-        }
-        onClose={() => open(null)}
-      />
+      {/* owr-s2-20 (the Owner's "One hold"): no Block for customers (no bar act, no row line, no window); suppliers keep theirs. */}
+      {side === 'suppliers' && (
+        <BlockModal
+          side={side}
+          open={dialog?.kind === 'block'}
+          names={blockRows.map(partyName)}
+          notOn={dialog?.kind === 'block' ? notOnLines('block', dialog.notOn) : []}
+          busy={model.busy}
+          problem={model.dialogProblem}
+          onBlock={(reason) =>
+            actions?.onBlock?.(
+              blockRows.map((row) => row.id),
+              reason,
+            )
+          }
+          onClose={() => open(null)}
+        />
+      )}
       <ArchiveModal
         side={side}
         open={dialog?.kind === 'archive'}

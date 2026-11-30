@@ -220,7 +220,8 @@ export async function askMany(app: FastifyInstance, request: FastifyRequest, bod
     kind: body.kind,
     results: orders.map((order) => {
       const result = run.results.get(order.orderId)!
-      return { orderId: order.orderId, number: order.number, customerRef: order.customerRef, done: result.requestId !== null, requestId: result.requestId, code: result.code, words: result.words }
+      // owr-s3-11 (plan § 5 walls): `number` null — never the office series; the customer names the order from its own row.
+      return { orderId: order.orderId, number: null, customerRef: order.customerRef, done: result.requestId !== null, requestId: result.requestId, code: result.code, words: result.words }
     }),
     notFound,
     replayed: run.replayed,
@@ -232,7 +233,8 @@ export async function askMany(app: FastifyInstance, request: FastifyRequest, bod
 interface WithdrawRow {
   readonly requestId: string
   readonly orderId: string
-  readonly number: string
+  /** owr-s3-11 (plan § 5 walls): never the office series (null). */
+  readonly number: null
   readonly customerRef: string | null
   readonly kind: string
   readonly done: boolean
@@ -252,17 +254,18 @@ export async function withdrawAskBatch(app: FastifyInstance, request: FastifyReq
     // Each request's row lock in id order (the single withdraw and our answers take the same lock), then each as it is now.
     for (const row of found) await lockRequest(tx, row.id)
     const rows = await tx.orderChangeRequest.findMany({ where: { id: { in: found.map((row) => row.id) } }, select: { id: true, orderId: true, companyId: true, partyId: true, kind: true, status: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-    const orders = new Map((await tx.salesOrder.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.orderId))] } }, select: { id: true, number: true, customerRef: true } })).map((order) => [order.id, order]))
+    const orders = new Map((await tx.salesOrder.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.orderId))] } }, select: { id: true, customerRef: true } })).map((order) => [order.id, order]))
     const results: WithdrawRow[] = []
     for (const row of rows) {
       const outcome = withdrawOutcomeOf(row.status as string)
       if (outcome === 'WITHDRAWN') await withdrawOpenInCommand(tools, { id: row.id, orderId: row.orderId, companyId: row.companyId, partyId: row.partyId, kind: row.kind as OrderRequestKind, batchId })
       const order = orders.get(row.orderId)
-      results.push({ requestId: row.id, orderId: row.orderId, number: order?.number ?? '', customerRef: order?.customerRef ?? null, kind: row.kind as string, done: outcome === 'WITHDRAWN', outcome, words: WITHDRAW_WORDS[outcome] })
+      results.push({ requestId: row.id, orderId: row.orderId, number: null, customerRef: order?.customerRef ?? null, kind: row.kind as string, done: outcome === 'WITHDRAWN', outcome, words: WITHDRAW_WORDS[outcome] })
     }
     // Nothing still waited for our answer: nothing written (409), each request's words at its place.
     if (!results.some((entry) => entry.done)) throw new DomainError('conflict', NOTHING_WITHDRAWN_WORDS.en, results.map((entry, index) => ({ path: `batch/${index}/${entry.outcome}`, message: entry.words.en })))
     return { results }
   })
-  return { batchId, results: [...result.results], replayed }
+  // owr-s3-11: a replay of a batch withdrawn before this change answers no office number either.
+  return { batchId, results: result.results.map((row) => ({ ...row, number: null })), replayed }
 }

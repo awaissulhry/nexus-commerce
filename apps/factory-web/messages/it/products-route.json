@@ -144,13 +144,6 @@
     "addOf": "Aggiungi {name} al percorso",
     "route": "Il percorso",
     "routeHint": "Trascina un passaggio in un altro posto, o usa le frecce. Un reparto può esserci due volte.",
-    "keysLabel": "Tasti del costruttore del percorso",
-    "keys": {
-      "add": "Un reparto: trascinalo nel percorso, o premi il suo +.",
-      "move": "Un passaggio: trascinalo, premi le sue ↑ ↓, o Alt + ↑ / Alt + ↓ in un punto qualsiasi della sua riga.",
-      "order": "Gestisci: un reparto si sposta con le sue ↑ ↓, o Alt + ↑ / Alt + ↓ in un punto qualsiasi della sua riga.",
-      "save": "⌘ Invio (Ctrl Invio) salva; Esc esce senza salvare."
-    },
     "stepOf": "Passaggio {no}, {name}",
     "minutesOf": "Minuti per il passaggio {no}, {name}",
     "min": "min",
@@ -180,7 +173,8 @@
       "option_other": "{name} · {count} passaggi",
       "steps_one": "{count} passaggio",
       "steps_other": "{count} passaggi",
-      "find": "Cerca un prodotto da cui copiare",
+      "inGroup": "{group}: {option}",
+      "none": "Nessun percorso da copiare ha queste parole.",
       "reading": "Lettura dei percorsi da copiare…",
       "failed": "Non è stato possibile leggere i percorsi da copiare."
     },
@@ -211,7 +205,9 @@
       "nameTaken": "C'è già un percorso pronto con questo nome. Scrivi un altro nome.",
       "nameClosed": "Un percorso pronto chiuso ha questo nome. Riaprilo in “Percorsi chiusi”, o scrivi un altro nome."
     },
-    "total": "{minutes} minuti per un pezzo"
+    "total": "{minutes} minuti per un pezzo",
+    "minutesFromProduct": "i minuti vengono da ogni prodotto",
+    "back": "Indietro"
   },
   "refusal": {
     "NAME_EMPTY": "Un reparto ha bisogno di un nome.",

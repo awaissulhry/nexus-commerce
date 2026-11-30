@@ -192,7 +192,7 @@ describe('Delete for everyone / for me (owr-s1-2 step 3)', { timeout: SLOW_TEST_
   it('an OUTBOUND e-mail → mailed: true + the words; it is blanked anyway', async () => {
     const mail = await officeWrites('EMAIL', 'Made-up: a mail that went out.')
     const answer = await deleteOfficeMessage(asOwner(), mail, 'EVERYONE')
-    expect(answer).toEqual({ messageId: mail, for: 'EVERYONE', mailed: true, words: { en: 'The e-mail was sent already.', it: "L'e-mail è già stata inviata." } })
+    expect(answer).toEqual({ messageId: mail, for: 'EVERYONE', mailed: true, words: { en: 'The email was sent already.', it: "L'email è già stata inviata." } })
     const page = await buyer.get(`/portal/threads/SalesOrder/${seeded.so1}?limit=200`)
     expect((page.body.messages as Json[]).find((message) => message.id === mail)).toMatchObject({ body: '', deleted: { at: expect.any(String) } })
   })

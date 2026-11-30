@@ -7,6 +7,7 @@ import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { QualityMessages } from '../../../quality/_shared/parts'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import type { Entry, Trace } from '../api'
 import { RISK_TONE, STATUS_TONE } from '../model'
 import '../register.css'
@@ -22,15 +23,20 @@ export function RegisterMessages({ children }: { children?: ReactNode }) {
   return <QualityMessages namespaces={['register', 'compliance-register-depth']}>{children}</QualityMessages>
 }
 
-export function RiskTag({ risk }: { risk: Entry['risk'] }) {
-  const t = useT('register')
-  return <Tag tone={RISK_TONE[risk]}>{t(`risk.${risk}`)}</Tag>
-}
-
-export function StatusPill({ status }: { status: Entry['status'] }) {
+// owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
+export function RiskTag({ risk, flag = false }: { risk: Entry['risk']; flag?: boolean }) {
   const t = useT('register')
   return (
-    <Pill tone={STATUS_TONE[status]} dot>
+    <Tag tone={RISK_TONE[risk]} className={flag ? chipClassOf(RISK_TONE[risk]) : undefined}>
+      {t(`risk.${risk}`)}
+    </Tag>
+  )
+}
+
+export function StatusPill({ status, flag = false }: { status: Entry['status']; flag?: boolean }) {
+  const t = useT('register')
+  return (
+    <Pill tone={STATUS_TONE[status]} dot className={flag ? chipClassOf(STATUS_TONE[status]) : undefined}>
       {t(`status.${status}`)}
     </Pill>
   )

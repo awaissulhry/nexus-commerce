@@ -8,6 +8,7 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { LiveState } from '../../../shell/live/use-live'
 import { NAMESPACES, NS, ORDER_TONE, PRIORITY_TONE, REQUEST_TONE, type ChangeKind, type ChangeOrderStatus, type ChangePriority, type ChangeRequestStatus, type Notice, type Phrase } from './model'
+import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5c: `flag` — the record band's chip as the design's flag
 import './changes.css'
 
 /** The page's catalogues (`products-changes`, the list frame's `lists`) around a view. */
@@ -43,24 +44,42 @@ export function useWords() {
   return { t, say, locale, day, when }
 }
 
-export function KindTag({ kind }: { kind: ChangeKind }) {
+// owr-b-5c (plan § 3 D12): `flag` — drawn in the record band as the design's flag in its tone (owr-b-12's chipClassOf); absent: as before.
+export function KindTag({ kind, flag = false }: { kind: ChangeKind; flag?: boolean }) {
   const { t } = useWords()
-  return <Tag tone={kind === 'order' ? 'info' : kind === 'smv' ? 'warning' : 'neutral'}>{t(`kind.${kind}`)}</Tag>
+  const tone = kind === 'order' ? 'info' : kind === 'smv' ? 'warning' : 'neutral'
+  return (
+    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
+      {t(`kind.${kind}`)}
+    </Tag>
+  )
 }
 
-export function RequestPill({ status }: { status: ChangeRequestStatus }) {
+export function RequestPill({ status, flag = false }: { status: ChangeRequestStatus; flag?: boolean }) {
   const { t } = useWords()
-  return <Pill tone={REQUEST_TONE[status]}>{t(`request.${status}`)}</Pill>
+  return (
+    <Pill tone={REQUEST_TONE[status]} className={flag ? chipClassOf(REQUEST_TONE[status]) : undefined}>
+      {t(`request.${status}`)}
+    </Pill>
+  )
 }
 
-export function OrderPill({ status }: { status: ChangeOrderStatus }) {
+export function OrderPill({ status, flag = false }: { status: ChangeOrderStatus; flag?: boolean }) {
   const { t } = useWords()
-  return <Pill tone={ORDER_TONE[status]}>{t(`order.${status}`)}</Pill>
+  return (
+    <Pill tone={ORDER_TONE[status]} className={flag ? chipClassOf(ORDER_TONE[status]) : undefined}>
+      {t(`order.${status}`)}
+    </Pill>
+  )
 }
 
-export function PriorityTag({ priority }: { priority: ChangePriority }) {
+export function PriorityTag({ priority, flag = false }: { priority: ChangePriority; flag?: boolean }) {
   const { t } = useWords()
-  return <Tag tone={PRIORITY_TONE[priority]}>{t(`priority.${priority}`)}</Tag>
+  return (
+    <Tag tone={PRIORITY_TONE[priority]} className={flag ? chipClassOf(PRIORITY_TONE[priority]) : undefined}>
+      {t(`priority.${priority}`)}
+    </Tag>
+  )
 }
 
 /** One notice (a receipt or a refusal) with the places the API named under it. */

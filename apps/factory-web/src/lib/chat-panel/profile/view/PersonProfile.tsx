@@ -64,19 +64,20 @@ export function PersonProfileView({ model, actions = {} }: { readonly model: Per
       <div className={`fw-cpp${door === 'floor' ? ' is-floor' : ''}`}>
         {head}
         <div className="fw-cpp-body">
+          {/* owr-s1-11 (look r16): the panel's own state lines (the chat list's `.fw-cp-state`): 16 × 14, grey; Try again a button. */}
           {model.state === 'loading' ? (
-            <p className="fw-cpp-quiet fw-cpp-sec" role="status">
+            <p className="fw-cpp-state" role="status">
               {t('person.reading')}
             </p>
           ) : (
-            <p className="fw-cpp-quiet fw-cpp-sec" role="alert">
-              {t(model.errorKey ?? 'person.failed')}{' '}
+            <div className="fw-cpp-state" role="alert">
+              <span>{t(model.errorKey ?? 'person.failed')}</span>
               {model.errorKey !== 'info.notFound' ? (
-                <button type="button" className="fw-cpp-link" onClick={() => actions.onReload?.()}>
+                <Button size="sm" onClick={() => actions.onReload?.()}>
                   {t(doorKey(door, 'info', 'retry'))}
-                </button>
+                </Button>
               ) : null}
-            </p>
+            </div>
           )}
         </div>
       </div>

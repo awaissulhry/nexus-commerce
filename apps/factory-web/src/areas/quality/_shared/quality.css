@@ -119,28 +119,6 @@ a.fw-q-link:focus-visible {
 }
 
 /* ---- the record ---- */
-.fw-q-record {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-14);
-  min-width: 0;
-}
-
-.fw-q-band {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  min-width: 0;
-}
-
-.fw-q-record-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--nds-space-16);
-  align-items: start;
-}
-
-.fw-q-record-main,
 .fw-q-stack {
   display: flex;
   flex-direction: column;

@@ -719,3 +719,17 @@ describe('pt-w1 W1.3 — the shared list shell', () => {
   })
 })
 // ---- end pt-w1 W1.3
+
+// owr-s1-11 (web A's ask; look r6 phone, r29): the reader at the bottom stays at the bottom when the box grows or a row grows (a picture,
+// a voice note): ONE ResizeObserver on the list and its rows, acting only after the list opened and only while the reader is at the bottom.
+describe('the list stays at the newest message when its room changes (owr-s1-11)', () => {
+  it('observes the list and each row; moves only a reader who is at the bottom', () => {
+    const shell = readFileSync(new URL('./use-feed-shell.ts', import.meta.url), 'utf8')
+    const block = shell.slice(shell.indexOf('// owr-s1-11 (web A'), shell.indexOf('// B-TH-229 (T1-F04)'))
+    expect(block).toContain('if (opened.current && atBottom.current) feed.scrollTop = feed.scrollHeight')
+    expect(block).toContain('observer.observe(feed)')
+    expect(block).toContain('for (const child of Array.from(feed.children)) observer.observe(child)')
+    expect(block).toContain('return () => observer.disconnect()')
+    expect(block).toContain('}, [model.state, rows])')
+  })
+})

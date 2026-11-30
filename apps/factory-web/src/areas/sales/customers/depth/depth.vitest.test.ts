@@ -49,12 +49,16 @@ import {
 // old parts; the Overview's own rules and tests say them (areas/sales/customers/record/overview/overview.vitest.test.ts).
 
 describe('the hold', () => {
-  it('asks a reason and words to place, words to release', () => {
-    expect(holdDraftProblem({ reason: null, words: 'x' }, 'place')).toEqual({ key: 'hold.problem.reason' })
-    expect(holdDraftProblem({ reason: 'CREDIT', words: '  ' }, 'place')).toEqual({ key: 'hold.problem.why' })
+  // owr-s2-20 (pin moved: a placement asked a reason and words): the design's window asks no reason and its why is optional (200 at most);
+  // a release still says why (1 to 2000).
+  it('places with an optional why (200 at most, no reason to pick); releases with words', () => {
+    expect(holdDraftProblem({ words: '' }, 'place')).toBeNull()
+    expect(holdDraftProblem({ words: '  ' }, 'place')).toBeNull()
+    expect(holdDraftProblem({ words: 'x'.repeat(200) }, 'place')).toBeNull()
+    expect(holdDraftProblem({ words: 'x'.repeat(201) }, 'place')).toEqual({ key: 'problem.tooLong', params: { max: 200 } })
     expect(holdDraftProblem({ words: '' }, 'release')).toEqual({ key: 'hold.problem.whyRelease' })
-    expect(holdDraftProblem({ reason: 'LEGAL', words: 'x'.repeat(2001) }, 'place')).toEqual({ key: 'problem.tooLong', params: { max: 2000 } })
-    expect(holdDraftProblem({ reason: 'LEGAL', words: 'A made-up dispute.' }, 'place')).toBeNull()
+    expect(holdDraftProblem({ words: 'x'.repeat(2001) }, 'release')).toEqual({ key: 'problem.tooLong', params: { max: 2000 } })
+    expect(holdDraftProblem({ words: 'A made-up answer.' }, 'release')).toBeNull()
   })
 
   // F-CT-535 (ct-w2 W2.4): the Hold card's toggle went with the card (Terms & requirements' Hold section has none).

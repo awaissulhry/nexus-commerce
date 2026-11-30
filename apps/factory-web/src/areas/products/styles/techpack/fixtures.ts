@@ -1,5 +1,6 @@
 import { createElement } from 'react'
 import { defaultSections } from '@nexus/factory-domain/product/techpack/rules'
+import type { Department } from '../../../../lib/department/model'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { CAN, demoStyle, recordModel, REV, STYLE_ID, styleThread } from '../demo/fixtures'
 import { tabsFor } from '../model'
@@ -30,6 +31,17 @@ const VIEWER = ['product.bom.view']
 
 const studio = (overrides: Partial<StyleRecordViewModel> = {}) => recordModel('owner', { tab: 'techpack', ...overrides })
 
+/**
+ * owr-s4-14c (TP-1 a): the factory's departments as the copy names them (its language: the demo copy's step departments "Taglio",
+ * "Cucitura"; "Esterna" — a step done outside — names none), each with its tone, icon and short name. Made up.
+ */
+export const DEMO_DEPARTMENTS: readonly Department[] = [
+  { no: 2, tone: 'orange', icon: 'scissors', name: 'Taglio', shortName: 'Taglio', id: 'dept-demo-2' },
+  { no: 4, tone: 'cyan', icon: 'shirt', name: 'Cucitura', shortName: 'Cucito', id: 'dept-demo-4' },
+]
+/** owr-s4-14c (TP-1 b): the factory that makes the demo product (the CE label's maker; made up). */
+export const DEMO_FACTORY = 'Fabbrica Demo Uno'
+
 function tab(permissions: readonly string[], reader: TechPackAudience = 'INTERNAL', overrides: Partial<TechPackTabModel> = {}): TechPackTabModel {
   const can = techPackCan(permissions)
   const style = overrides.style ?? demoStyle()
@@ -55,6 +67,8 @@ function tab(permissions: readonly string[], reader: TechPackAudience = 'INTERNA
     make: null,
     logos: null,
     pins: null,
+    departments: DEMO_DEPARTMENTS,
+    factoryName: DEMO_FACTORY,
     ...overrides,
   }
 }

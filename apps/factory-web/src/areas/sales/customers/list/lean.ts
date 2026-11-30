@@ -61,7 +61,8 @@ export function leanAnswerOf(band: PartyWorkBand | null): { readonly needs: numb
  * The columns hidden at first on the design's face (prototype custList: Customer · Needs us · Work · Next promise · New messages): today's
  * identity columns, Last order and Overdue, the Picture and the row's ⋯ — every one still in Customise (a saved view shows it again) and
  * in the exported file. The row's doors stay without its ⋯: the name opens the customer (⌘ / Ctrl: a new tab), New messages its thread,
- * a Work chip its Work tab, the bar on ticked rows Add a task · Check VIES · Block · Archive; Unblock and Bring back are on its page.
+ * a Work chip its Work tab, the bar on ticked rows Add a task · Check VIES · Archive (owr-s2-20: no Block — a customer goes on hold on its
+ * Terms tab); Unblock (of one already blocked) and Bring back are on its page.
  */
 export const LEAN_HIDDEN_COLUMNS: readonly string[] = Object.freeze([...CUSTOMER_HIDDEN_COLUMNS, ...WIDE_ONLY_COLUMNS, 'picture', 'actions'])
 

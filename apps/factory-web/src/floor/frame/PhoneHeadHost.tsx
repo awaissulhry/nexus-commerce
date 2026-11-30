@@ -57,7 +57,7 @@ export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded, l
     }
   }, [api, on, person, online, head.known, leader])
 
-  const pick = useDepartmentPickWith({ api, online, sessionEnded, locale, person }, headDepartmentOf(head, locale), () => undefined, {
+  const pick = useDepartmentPickWith({ api, online, sessionEnded, locale, person, leader }, headDepartmentOf(head, locale), () => undefined, {
     open: head.open,
     setOpen: (open) => (open ? phoneHead.openPick() : phoneHead.closePick()),
   })
