@@ -169,7 +169,7 @@ describe('owb-po-lm4 — Files: the answer, Waiting for files, Files with its do
     for (const id of ['lm4-files-add', 'lm4-files-add-line']) expect(() => draw(id), id).not.toThrow()
     for (const locale of ['en', 'it'] as const) {
       const words = CATALOGUE[locale][ORDER_PAGE_NS]!
-      for (const key of ['filesTab.add.title', 'filesTab.add.note', 'filesTab.add.where', 'filesTab.add.line', 'filesTab.add.needLine', 'filesTab.add.needFile']) expect(words[key], `${locale} ${key}`).toBeTruthy()
+      for (const key of ['filesTab.add.title', 'filesTab.add.note', 'filesTab.add.where', 'filesTab.add.line', 'filesTab.add.needLine', 'filesTab.add.needFile', /* owr-s2-13: Its name */ 'filesTab.add.name', 'filesTab.add.namePh']) expect(words[key], `${locale} ${key}`).toBeTruthy()
     }
     expect(CATALOGUE.en[ORDER_PAGE_NS]!['filesTab.add.note']).toBe('The factory sees this file.')
     const viewer = draw('lm4-files-no-prices')

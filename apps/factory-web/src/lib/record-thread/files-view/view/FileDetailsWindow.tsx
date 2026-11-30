@@ -104,7 +104,11 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
                 </span>
                 <span className="fw-of-det-name fw-rtv-muted">{t('version.earlier', { count: earlier })}</span>
                 {details.versions ? (
-                  <Button size="sm" variant="quiet" onClick={() => actions?.onOrderAct?.('versions', file.id)}>
+                  <Button size="sm" variant="quiet" onClick={() => {
+                    // The page's ONE depth lists and restores them: one window at a time (a restore makes a new version).
+                    close()
+                    actions?.onOrderAct?.('versions', file.id)
+                  }}>
                     {t('acts.menu.versions')}
                   </Button>
                 ) : null}

@@ -138,16 +138,15 @@ describe('F-OF-303 — the windows: what holds their act, who sees a file after 
     expect(actHeld({ kind: 'whoCanSee', items: [item({ visibility: ['OFFICE', 'PARTNER'] })], to: 'OFFICE' })).toBeNull()
   })
 
-  it('Delete needs a why (3 to 500); Rename a new name; New version one file; Mark as priced asks nothing more', () => {
+  // owr-s2-13 (M-59) — moved on purpose: New version… and Mark as priced? went into "Versions and details…" (its acts go at once).
+  it('Delete needs a why (3 to 500); Rename a new name; Versions and details… holds no foot act (each act goes at once)', () => {
     expect(actHeld({ kind: 'delete', items: [item()], reason: ' no ' })).toBe('acts.held.why')
     expect(actHeld({ kind: 'delete', items: [item()], reason: 'Wrong file' })).toBeNull()
     expect(actHeld({ kind: 'delete', items: [item()], reason: 'x'.repeat(501) })).toBe('acts.held.why')
     expect(actHeld({ kind: 'rename', items: [item()], name: 'Size spec.pdf' })).toBe('acts.held.sameName')
     expect(actHeld({ kind: 'rename', items: [item()], name: '  ' })).toBe('acts.held.sameName')
     expect(actHeld({ kind: 'rename', items: [item()], name: 'Size spec v5.pdf' })).toBeNull()
-    expect(actHeld({ kind: 'newVersion', items: [item()], file: null, keepName: true })).toBe('acts.held.oneFile')
-    expect(actHeld({ kind: 'newVersion', items: [item()], file: { name: 'spec.pdf', sizeBytes: 10 }, keepName: true })).toBeNull()
-    expect(actHeld({ kind: 'priced', items: [item()], priced: true })).toBeNull()
+    expect(actHeld({ kind: 'details', fileId: 'f1', name: '', reason: '' })).toBeNull()
   })
 
   it('each window in both languages: its title, What happens · the customer · what never changes, no key on screen', () => {
@@ -158,9 +157,6 @@ describe('F-OF-303 — the windows: what holds their act, who sees a file after 
       { kind: 'rename', items: [item()], name: 'Size spec v5.pdf' },
       { kind: 'delete', items: [item()], reason: '' },
       { kind: 'delete', items: [item(), item({ id: 'f2', name: 'Logo.png', versions: 1 })], reason: 'Wrong files' },
-      { kind: 'newVersion', items: [item()], file: { name: 'Size spec v6.pdf', sizeBytes: 2048 }, keepName: true },
-      { kind: 'priced', items: [item()], priced: true },
-      { kind: 'priced', items: [item()], priced: false },
     ]
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['record-thread-files-view'])['record-thread-files-view']!)
@@ -177,6 +173,8 @@ describe('F-OF-303 — the windows: what holds their act, who sees a file after 
       expect(textOf(render(createElement(FileActWindows, { state: { ...state(windows[2]!), problem: { key: 'acts.problem.words', params: { detail: 'The name is the same: nothing changes.' } } } }), locale))).toContain('The name is the same: nothing changes.')
     }
     expect(render(createElement(FileActWindows, { state: { window: null, busy: false, problem: null, notice: null, party: null } }))).toBe('')
+    // owr-s2-13: Versions and details… is drawn by the order's body (it reads the file there), never by these windows.
+    expect(render(createElement(FileActWindows, { state: { window: { kind: 'details', fileId: 'f1', name: '', reason: '' }, busy: false, problem: null, notice: null, party: null } }))).toBe('')
   })
 
   it('the commands: delete the whole document and rename at the version, who can see names THIS record’s customer only when shared', async () => {
