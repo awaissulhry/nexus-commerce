@@ -152,6 +152,33 @@ describe('the release gate of a draft (PRD-190, PRD-232)', () => {
     expect(gate).toMatchObject({ releasable: false, heldBy: "Size 58 is not in the style's range (50–54)." })
     expect(gate.blockers.map((blocker: Json) => [blocker.code, blocker.cell.field])).toEqual([['SCOPE_SIZE_OUTSIDE', 'sizes/1']])
   })
+
+  // owr-s4-14b (look SP-2; design prod.js:37, :48): "Drafts" and "Ready for release" are disjoint — a draft whose gate has no blocker
+  // is ready, every other draft is a draft; their counts add up to the drafts, and an active product is in neither.
+  it('the list: Drafts (ready=false) and Ready for release (ready=true) never hold the same product, and add up to the drafts', async () => {
+    const list = (query: string) => ok('sales', 'GET', `/product/styles?${query}&limit=200`)
+    const drafts = await list('status=DRAFT')
+    const ready = await list('status=DRAFT&ready=true')
+    const notReady = await list('status=DRAFT&ready=false')
+    const codes = (page: Json) => page.styles.map((row: Json) => row.code as string)
+    expect(codes(ready)).toContain('SEED-JKT-01') // its gate: no blocker (warnings only) — the summary above says blockers 0
+    expect(codes(notReady)).not.toContain('SEED-JKT-01')
+    expect(codes(ready).filter((code: string) => codes(notReady).includes(code))).toEqual([])
+    expect(ready.count + notReady.count).toBe(drafts.count)
+    expect([...codes(ready), ...codes(notReady)].sort()).toEqual(codes(drafts).sort())
+    // An active product (SEED-JKT-02, released) is in neither, whatever its revisions.
+    expect([...codes(ready), ...codes(notReady)]).not.toContain('SEED-JKT-02')
+    // The same count of things: each ready product's summary has no blocker; each draft's has at least one, or no draft revision yet.
+    const ids = (page: Json) => page.styles.map((row: Json) => row.id as string)
+    if (ids(ready).length > 0) {
+      const summary = await ok('sales', 'GET', `/product/release-gate?styleIds=${ids(ready).slice(0, 25).join(',')}`)
+      expect(summary.styles.every((row: Json) => row.blockers === 0 && row.revision?.status === 'DRAFT')).toBe(true)
+    }
+    if (ids(notReady).length > 0) {
+      const summary = await ok('sales', 'GET', `/product/release-gate?styleIds=${ids(notReady).slice(0, 25).join(',')}`)
+      expect(summary.styles.every((row: Json) => row.blockers > 0 || row.revision?.status !== 'DRAFT')).toBe(true)
+    }
+  })
 })
 
 describe('release only some colourways or sizes (PRD-191), the release event (PRD-197)', () => {

@@ -13,6 +13,7 @@ import { REVISION_COLUMNS, STYLE_COLUMNS } from '../bom/store'
 import { mainPictures } from '../images/main-picture'
 import { smallAddresses, type PresignFile } from '../images/small-pictures'
 import { loadSpec, specViewOf } from '../measures/store'
+import { materialsOf } from '../sheet/sheet'
 import type { CatalogueSizesView } from './contract'
 
 /**
@@ -29,10 +30,13 @@ import type { CatalogueSizesView } from './contract'
  *   protectors that revision's protector placement: each pocket with its highest level, plus the usual zones of the product's kind
  *              (a jacket: shoulders, elbows, back; a suit: shoulders, elbows, back, hips, knees; trousers: hips, knees) at NONE when
  *              nothing is placed there; in the pockets' order. No released revision → none.
+ *   materials  owr-s4-14b (item 10; design prod.js:81 portal "Materials"): that revision's material names as the customer's product
+ *              sheet PDF prints them (product/sheet materialsOf: the leathers, the main one first, else the main line's material);
+ *              no released revision → none. Names only: never a code, a supplier, a cost or a price.
  *   picture    the style's main picture past the content wall (platform/files/content-wall: a picture whose content names another
  *              customer never leaves), as its SMALL preview presigned for 60 seconds as the tenant's system after the read (the
  *              partner role holds no store account); none without a small preview.
- * Never a cost, a price, a revision number, a route, a worker, a material or a tolerance.
+ * Never a cost, a price, a revision number, a route, a worker or a tolerance.
  */
 
 // owr-s4-6 (C7): the usual protector zones of a kind live in the domain now (KIND_ZONES), read by this page and the office's Sizes tab.
@@ -90,7 +94,7 @@ export async function portalSizesFor(db: FactoryClient, input: PortalSizesInput)
   const pictureFile = await pictureFileOf(db, input.partyId, style.id)
   const base = { mode: style.mtmAllowed && style.sizes.length === 0 ? ('MADE_TO_MEASURE' as const) : ('SIZES' as const), sizes: [...style.sizes], baseSize: style.baseSize }
   const revision = offered.revisionNow === null ? null : await db.styleRevision.findFirst({ where: { styleId: style.id, revision: offered.revisionNow, status: 'RELEASED' }, select: REVISION_COLUMNS })
-  if (!revision) return { answer: { ...base, points: [], protectors: [] }, pictureFile }
+  if (!revision) return { answer: { ...base, points: [], protectors: [], materials: [] }, pictureFile }
 
   const spec = specViewOf(await loadSpec(db, style, revision))
   const language = (input.locale ?? '').slice(0, 2).toLowerCase()
@@ -103,7 +107,7 @@ export async function portalSizesFor(db: FactoryClient, input: PortalSizesInput)
         values: Object.fromEntries(point.cells.map((cell) => [cell.size, cell.value ? millimetres(cell.value.nominal, point.uom) : null])),
       }))
   const placements = await db.protectorPlacement.findMany({ where: { revisionId: revision.id }, select: { pocket: true, level: true }, orderBy: { seq: 'asc' } })
-  return { answer: { ...base, points, protectors: protectorZones(style.productType, placements) }, pictureFile }
+  return { answer: { ...base, points, protectors: protectorZones(style.productType, placements), materials: await materialsOf(db, style.id, revision.id) }, pictureFile }
 }
 
 /** GET /portal/catalogue/:styleId/sizes (the customer's portal session; read as the person). */

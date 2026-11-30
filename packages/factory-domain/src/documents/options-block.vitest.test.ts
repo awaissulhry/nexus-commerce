@@ -75,7 +75,7 @@ describe('the options as paper prints them (B-W2b-374; XF3:03)', () => {
       season: null,
       party: { name: 'Cliente', address: null, vatNumber: null, fiscalCode: null, email: null },
       shipTo: null,
-      lines: [{ seq: 10, code: 'X', description: 'Giacca', note: null, ppe: null, quantity: 1, unitPrice: '100', listUnitPrice: null, netAmount: 10000, vatAmount: 2200, sizes: [], deliveries: [] }],
+      lines: [{ seq: 10, code: 'X', description: 'Giacca', ppe: null, quantity: 1, unitPrice: '100', listUnitPrice: null, netAmount: 10000, vatAmount: 2200, sizes: [], deliveries: [] }],
       totals: { net: 10000, vat: [], gross: 12200 },
       deposit: null,
     }

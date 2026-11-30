@@ -10,6 +10,9 @@ import { onBasketDevice, useDepartmentPick, useSeen } from '../basket/home/home-
 import { basketPath } from '../basket/model'
 import { BASKET_NS } from '../basket/parts'
 import { StepsWindowOf, type StepsTarget } from '../basket/steps/StepsWindow'
+// owr-s5-14 (W-83, W-19): For you's buttons send today's call steps through the phone's queue, as the basket's own cards.
+import { usePendingAnswer } from '../basket/help/ProblemCard'
+import { answersCalls } from '../basket/help/model'
 import { useUndoChanges } from '../basket/undo/use-undo'
 import { useT } from '../../lib/i18n/provider'
 import { readFloorChain, readPhoneChain, type FloorChain } from '../chains/api'
@@ -42,6 +45,9 @@ import { HAND_NS, handoverVoiceUrl } from './handover'
  * to the team's line (one note per line and shift), so the button stands for a leader with production.dispatch.handover whose team has a
  * line. Saved, the Team part says "Saved. The next leader sees it first." a short while and reads the team again. The note's Voice chip
  * plays its voice (a short address read when tapped). Nobody's listening is stored.
+ * owr-s5-14 (look/S5.md W-83, W-19; P/fplus.js fCallCards, P/fsteps.js fAskCards): For you's waiting problems and asks carry their
+ * buttons for a leader who answers calls (production.calls.answer) — On my way · Solved, I take it · Answered — sent as the basket's own
+ * cards send them (the queue's `andon.call.answer`, ProblemCard.tsx usePendingAnswer: one path); the team is read again after.
  */
 
 /** What this phone holds of the team card's last tap. */
@@ -150,6 +156,9 @@ export function LeaderHome() {
 
   // The team read names no department: the pick shows the one this phone stands in once it is chosen here (null until then).
   const pick = useDepartmentPick(null, () => void read())
+  // owr-s5-14: On my way · Solved, I take it · Answered on a For you line — the queue's `andon.call.answer`; the team is read again once
+  // the office recorded it (or refused it).
+  const { pending, answer } = usePendingAnswer(read)
   const team = load.state === 'ready' ? load.team : null
   const groups = useMemo(() => (team ? groupsOf(team, filter) : []), [team, filter])
   if (!me) return null
@@ -266,7 +275,7 @@ export function LeaderHome() {
         return setSteps({ kind: 'code', code: action.code, orderBaskets: team ? teamOrderCountOf(team, { code: action.code }) : null })
       case 'changeAll': {
         const group = groups.find((one) => one.key === action.key)
-        return group ? setSteps({ kind: 'order', salesOrderId: group.order.salesOrderId, label: group.order.customerCode, codes: group.order.baskets.map((row) => row.code) }) : undefined
+        return group ? setSteps({ kind: 'order', salesOrderId: group.order.salesOrderId, label: group.order.customerCode, number: group.order.number ?? null, codes: group.order.baskets.map((row) => row.code) }) : undefined
       }
       case 'seen':
         return mark(action.item)
@@ -289,6 +298,8 @@ export function LeaderHome() {
         return void stepMissing(action.step)
       case 'askOpen':
         return setAsk({ open: true, said: null })
+      case 'answer':
+        return action.item.call && answersCalls(me.permissions) ? void answer(action.item.call.callId, action.step) : undefined
       default:
         return pick.act(action)
     }
@@ -321,6 +332,8 @@ export function LeaderHome() {
           handoverSeen: team ? handoverSeenOf(team, seen) : false,
           locale,
           teamCard,
+          answers: answersCalls(me.permissions),
+          pending: pending ? { callId: pending.callId, ticks: pending.ticks } : null,
         }}
         onFrame={onFrame}
         onAction={onAction}

@@ -1,9 +1,9 @@
 'use client'
 
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, Pill } from '@nexus/ui/primitives'
+import { Pill } from '@nexus/ui/primitives'
 import { EmptyState } from '@nexus/ui/components'
-import { GridSelectionActions, GridSheet, LoadedRowsSelectionHeader, NexusGrid, SelectionLabel, gridGeometry, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@nexus/ui/grid'
+import { GridSheet, LoadedRowsSelectionHeader, NexusGrid, gridGeometry, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@nexus/ui/grid'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { ORDER_LIFE_NS } from '../../../../../lib/order-cells/words'
@@ -14,13 +14,12 @@ import { fixedDepartments, type Department } from '../../../../../lib/department
 import type { OrdersSheetOrder, OrdersSheetProps } from '../../../../../lib/orders-sheet/model'
 import { isPhoneRoom, targetOf } from '../../../../../lib/orders-sheet/rows'
 import { useRoomWidth } from '../../../../../lib/order-cells/use-room-width'
-import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import { Avatar } from '../../../../../lib/record-thread/parts/Avatar'
-import { sheetIconOf } from '../../../../../lib/orders-sheet/icons'
 import { DeptDots } from '../../../../../lib/orders-sheet/view/DeptDots'
 import { SheetCards } from '../../../../../lib/orders-sheet/view/SheetCards'
-import { dayWords, OrderPictureButton } from '../../../../../lib/orders-sheet/view/SheetCells'
+import { dayWords, OrderPictureButton, WhereChip } from '../../../../../lib/orders-sheet/view/SheetCells'
 import { SheetFilterTabs } from '../../../../../lib/orders-sheet/view/OrdersSheet'
+import { BulkBand } from '../../../../../lib/orders-sheet/view/BulkBand'
 import type { SheetRowRead } from './api'
 import { NS, orderKeyOf } from './map'
 
@@ -134,24 +133,9 @@ function List(props: OfficeListViewProps) {
   }, [])
 
   const tabs = <SheetFilterTabs filters={props.filters} filtersEnd={props.filtersEnd} />
-  const bulkBar =
-    selected.length > 0 ? (
-      <GridSelectionActions>
-        <span className="fw-osh-selcount">{t('part.selected', { count: selected.length })}</span>
-        {props.bulk.map((act) => {
-          const Icon = sheetIconOf(act.icon)
-          return (
-            <Button key={act.id} size="sm" variant={act.primary ? 'primary' : 'secondary'} onClick={() => act.run(selected)}>
-              {Icon && <Icon size={14} aria-hidden />}
-              <SelectionLabel>{act.words}</SelectionLabel>
-            </Button>
-          )
-        })}
-        <Button size="sm" variant="link" onClick={clear}>
-          {t('part.clear')}
-        </Button>
-      </GridSelectionActions>
-    ) : null
+  // owr-s2-15 (look round 2, C-O6; prototype office.js `sheetBulk('office', list)` above the List's table): the Sheet's ONE band — each act
+  // counts what it takes and holds at 0, Clear at the end.
+  const bulkBar = <BulkBand selected={selected} bulk={props.bulk} onClear={clear} />
 
   return (
     <div className="fw-osl" ref={ref}>
@@ -245,7 +229,8 @@ export function WhereCell(params: CellParams) {
   return (
     <span className="fw-osl-two">
       <span className="fw-osl-line">
-        <StateChip life={order.life} />
+        {/* owr-s2-15 (prototype office.js officeOrders `lifeChip(o)`): the department now for an order in production, else the life word */}
+        <WhereChip order={order} department={params.context.department} />
         {order.where?.held && <Pill tone="warning">{t('part.onHold')}</Pill>}
         {row.news.problems > 0 && <Pill tone="danger">{t('office.chip.problems', { count: row.news.problems })}</Pill>}
       </span>

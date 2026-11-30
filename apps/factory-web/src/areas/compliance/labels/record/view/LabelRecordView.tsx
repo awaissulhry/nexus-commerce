@@ -1,17 +1,21 @@
 'use client'
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
-import { Lock, MoreHorizontal, Printer as PrinterIcon } from 'lucide-react'
-import { Banner, Card, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { Lock, Printer as PrinterIcon } from 'lucide-react'
+import { Banner, Card, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Kbd, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { isPageKey } from '../../../../quality/_shared/hooks'
-import { NoAccess, NoticeBanner, RecordFrame, RecordProblem, RecordSkeleton } from '../../../../quality/_shared/parts'
+import { NoAccess, NoticeBanner, RecordProblem } from '../../../../quality/_shared/parts'
+// owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
+import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { FrameDoors, RecordTabs, RecordWaiting } from '../../../../quality/_shared/record-band'
 import type { LabelDetail } from '../../api'
 import { activateHeld, classWords, isDirty, localActivation, localRender, newestRevision, patchOf, qrOfLabel, retireHeld, reviseHeld, saveHeld, testPrintHeld } from '../../model'
-import { LabelsMessages, ShortcutsDialog, StatusPill } from '../../view/parts'
+import { LabelsMessages, StatusPill } from '../../view/parts'
 import type { LabelRecordActions, LabelRecordModel, RecordTab } from '../../view-model'
 import { Builder, ContentFacts } from './Builder'
 import { RecordDialogs } from './dialogs'
@@ -27,10 +31,12 @@ import { RulesCard } from '../../depth/view/RulesCard'
 export type { LabelRecordActions, LabelRecordModel } from '../../view-model'
 
 /**
- * SCR-053 the label record (design compliance.labels "Record: Label", 00 §2.2; Owner L1: the tabs in the band): ‹ Labels &
- * marking, "<code> r<n> · PPE garment label", the style it marks, its status and the save words; the next step as the
- * primary — Activate revision N (the approval: held with the count of what still fails) on a draft, New revision on an
- * active label — then Print test label and ⋯ (Retire…, the print sheet as a PDF, Copy code, keys). Tabs: Content (the
+ * SCR-053 the label record (design compliance.labels "Record: Label", 00 §2.2; Owner L1: the tabs in the band), on the DESIGN band of
+ * the shared record frame (owr-b-6b, D12; prototype ui.js:164-168 bandHTML): ‹ Labels & marking · "<code> r<n>" · "PPE garment label"
+ * in plain words · ONE status pill · the chips: the style it marks (a link) or shared, its classes, its name · the save words · ONE
+ * main — Activate revision N (the approval: held with the count of what still fails) on a draft, New revision on an active label —
+ * · ⋯ Print test label first, Retire…, the print sheet as a PDF, the proof, Copy code, the shell's Print, the Keyboard line with the
+ * page's keys first (⌘S, t, Alt ↑ / ↓; `?` opens it). Tabs: Content (the
  * builder: the form beside the live preview and the rule checks), Versions, Test prints. An active or retired label is
  * frozen: its content shows as text with the words why. It draws one view model and fetches nothing.
  */
@@ -44,22 +50,35 @@ export function LabelRecordView({ model, actions }: { model: LabelRecordModel; a
 
 function Record({ model, actions }: { model: LabelRecordModel; actions?: LabelRecordActions }) {
   const t = useT('labels')
+  const list = { href: `${model.prefix}/compliance/labels`, label: t('record.back') }
   const back = (
     <Button size="sm" asChild>
-      <Link href={`${model.prefix}/compliance/labels`}>{t('record.back')}</Link>
+      <Link href={list.href}>{list.label}</Link>
     </Button>
   )
-  if (!model.can.view) return <NoAccess title={t('noAccess.title')} body={t('noAccess.body')} />
-  if (model.detail.problem) return <RecordProblem problem={model.detail.problem} back={back} onRetry={actions?.onRetry} />
-  if (!model.detail.value) return <RecordSkeleton />
+  // owr-b-6b (D12, R1): before the label is read — no right, failed or missing, loading — the same design band (the way back, the
+  // state's title) and today's state card in the body, with the same words.
+  if (!model.can.view)
+    return (
+      <RecordWaiting recordType="LabelTemplate" back={list} title={t('noAccess.title')}>
+        <NoAccess title={t('noAccess.title')} body={t('noAccess.body')} />
+      </RecordWaiting>
+    )
+  if (model.detail.problem)
+    return (
+      <RecordWaiting recordType="LabelTemplate" back={list} problem={model.detail.problem}>
+        <RecordProblem problem={model.detail.problem} back={back} onRetry={actions?.onRetry} />
+      </RecordWaiting>
+    )
+  if (!model.detail.value) return <RecordWaiting recordType="LabelTemplate" back={list} />
   return <Ready detail={model.detail.value} model={model} actions={actions} />
 }
 
 function Ready({ detail, model, actions }: { detail: LabelDetail; model: LabelRecordModel; actions?: LabelRecordActions }) {
   const t = useT('labels')
-  const q = useT('quality')
   const locale = useLocale()
   const can = model.can
+  const doors = useRef<RecordFrameState | null>(null) // owr-b-6b: `?` opens the frame's Keyboard window
   const d = useT('compliance-labels-depth')
   const editable = detail.status === 'DRAFT' && can.manage
   const draft = editable ? model.draft : null
@@ -102,7 +121,7 @@ function Ready({ detail, model, actions }: { detail: LabelDetail; model: LabelRe
         actions?.onDialog?.({ kind: 'test', printerId: null, copies: 1 })
       } else if (event.key === '?') {
         event.preventDefault()
-        actions?.onDialog?.({ kind: 'shortcuts' })
+        doors.current?.openKeys?.() // owr-b-6b (R10): the frame's ONE Keyboard window, the label's keys first
       }
     }
     window.addEventListener('keydown', onKey)
@@ -129,14 +148,22 @@ function Ready({ detail, model, actions }: { detail: LabelDetail; model: LabelRe
         {t('action.revise', { revision: newestRevision(detail) + 1 })}
       </Button>
     ) : null
+  // owr-b-6b (R6, R7): ONE main — Activate / New revision; Print test label beside it is the ⋯'s TOP line (same act, words, held reason).
+  // A retired label has no step: Print test label is the lone button and stays the main, with its variant.
+  const testButton = (
+    <Button size="sm" heldReason={words(test)} onClick={() => actions?.onDialog?.({ kind: 'test', printerId: null, copies: 1 })} aria-keyshortcuts="t">
+      <PrinterIcon size={14} aria-hidden /> <span className="fw-lb-hide-phone">{t('action.test')}</span>
+    </Button>
+  )
   const more: MenuItemDef[] = [
+    ...(primary ? [{ id: 'test', label: t('action.test'), icon: <PrinterIcon size={14} aria-hidden />, disabled: !!test, description: words(test) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'test', printerId: null, copies: 1 }) } as MenuItemDef] : []),
     ...(detail.status === 'RETIRED' ? [{ id: 'revise', label: t('action.revise', { revision: newestRevision(detail) + 1 }), disabled: !!revise, description: words(revise) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'revise' }) }] : []),
     { id: 'retire', label: t('action.retire'), tone: 'danger' as const, disabled: !!retire, description: words(retire) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'retire', reason: '' }) },
     { id: 'sheet', label: t('action.sheet'), disabled: !model.preview.value, description: model.preview.value ? t('action.sheetHint') : t('held.noPreview'), onSelect: () => actions?.onPrintSheet?.() },
     // B-W2b-270 (design tab lb-proof): the label proof in a new tab — the approved proof, else the sample label PDF.
     ...(depth ? [{ id: 'proof', label: d('action.proof'), description: depth.artwork.value?.approvedId ? d('action.proofApproved') : d('action.proofSample'), onSelect: () => actions?.onOpenProof?.(null) }] : []),
     { id: 'copy', label: t('action.copy'), onSelect: () => actions?.onCopy?.(detail.code) },
-    { id: 'keys', label: t('keys.title'), onSelect: () => actions?.onDialog?.({ kind: 'shortcuts' }) },
+    // owr-b-6b (R10): the page's own "Keyboard shortcuts" line left — its keys are the band's `keys`, first in the frame's Keyboard line.
   ]
 
   const saveWords =
@@ -178,49 +205,58 @@ function Ready({ detail, model, actions }: { detail: LabelDetail; model: LabelRe
   return (
     <>
       <RecordFrame
-        back={{ href: `${model.prefix}/compliance/labels`, label: t('record.back') }}
-        title={
-          <span className="fw-lb-title">
-            {t('record.title', { code: detail.code, revision: detail.revision })} <span className="fw-lb-title-kind">· {t('record.kind')}</span>
-          </span>
-        }
-        meta={
-          <span className="fw-q-cell-row">
-            {detail.style ? (
-              can.styles ? (
-                <Link className="fw-q-link fw-q-code" href={`${model.prefix}/products/styles/${encodeURIComponent(detail.style.id)}?tab=compliance`}>
-                  {detail.style.code}
-                </Link>
-              ) : (
-                <span className="fw-q-code">{detail.style.code}</span>
-              )
-            ) : (
-              <Tag tone="neutral">{t('list.shared')}</Tag>
-            )}
-            {classes && <span className="fw-q-hint">{classes}</span>}
-            <span className="fw-q-hint">{detail.name}</span>
-          </span>
-        }
-        status={
-          <span className="fw-q-cell-row">
-            <StatusPill status={detail.status} />
-            {saveWords}
-            <span className="fw-q-hint">{q(`live.${model.live}`)}</span>
-          </span>
-        }
-        actions={
-          <>
-            {primary}
-            <Button size="sm" heldReason={words(test)} onClick={() => actions?.onDialog?.({ kind: 'test', printerId: null, copies: 1 })} aria-keyshortcuts="t">
-              <PrinterIcon size={14} aria-hidden /> <span className="fw-lb-hide-phone">{t('action.test')}</span>
-            </Button>
-            <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('record.more') }} items={more} />
-          </>
-        }
-        tabs={tabs}
-        active={tab}
-        tabHref={(id) => `${recordHref}?tab=${id}`}
+        recordType="LabelTemplate"
+        personId={null}
+        thread={null}
+        threadLabel={t('record.title', { code: detail.code, revision: detail.revision })}
+        band={{
+          back: <Link href={`${model.prefix}/compliance/labels`}>{t('record.back')}</Link>,
+          title: t('record.title', { code: detail.code, revision: detail.revision }),
+          ref: t('record.kind'), // owr-b-6b (R2): the title's sub-part in plain words
+          // owr-b-6b (R3, R4, R5): ONE pill; the style (a link with the right) or "shared", its classes and its name as the design's chips,
+          // each outlined in its own tone (band-chip.ts); the save words are the band's `save`; the Live word left (W12).
+          status: <StatusPill status={detail.status} flag />,
+          meta: (
+            <>
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {detail.style ? (
+                  can.styles ? (
+                    <Link className="fw-q-link fw-q-code" href={`${model.prefix}/products/styles/${encodeURIComponent(detail.style.id)}?tab=compliance`}>
+                      {detail.style.code}
+                    </Link>
+                  ) : (
+                    detail.style.code
+                  )
+                ) : (
+                  t('list.shared')
+                )}
+              </Tag>
+              {classes && (
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  {classes}
+                </Tag>
+              )}
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {detail.name}
+              </Tag>
+            </>
+          ),
+          save: saveWords ?? undefined,
+          primary: primary ?? testButton,
+          more,
+          moreLabel: t('record.more'),
+          // The label's own keys (were its ⋯ › Keyboard shortcuts window), first in the frame's Keyboard window; `?` opens it.
+          keys: [
+            { keys: ['⌘', 'S'], label: t('keys.save') },
+            { keys: ['t'], label: t('keys.test') },
+            { keys: ['Alt', '↑'], label: t('keys.moveUp') },
+            { keys: ['Alt', '↓'], label: t('keys.moveDown') },
+          ],
+          design: true, // owr-b-6b (D12)
+        }}
       >
+        <FrameDoors into={doors} />
+        <RecordTabs tabs={tabs} active={tab} tabHref={(id) => `${recordHref}?tab=${id}`} />
         {model.changed && (
           <Banner
             tone="info"
@@ -291,17 +327,6 @@ function Ready({ detail, model, actions }: { detail: LabelDetail; model: LabelRe
       {depth && model.dialog?.kind === 'approveProof' && <ApproveProofDialog detail={detail} depth={depth} dialog={model.dialog} busy={model.busy} actions={actions} />}
       {depth && model.dialog?.kind === 'addProof' && <AddProofDialog detail={detail} depth={depth} dialog={model.dialog} busy={model.busy} actions={actions} />}
       {depth && model.dialog?.kind === 'retireProof' && <RetireProofDialog depth={depth} dialog={model.dialog} busy={model.busy} actions={actions} />}
-      <ShortcutsDialog
-        open={model.dialog?.kind === 'shortcuts'}
-        onClose={() => actions?.onDialog?.(null)}
-        keys={[
-          { keys: ['⌘', 'S'], does: t('keys.save') },
-          { keys: ['t'], does: t('keys.test') },
-          { keys: ['Alt', '↑'], does: t('keys.moveUp') },
-          { keys: ['Alt', '↓'], does: t('keys.moveDown') },
-          { keys: ['?'], does: t('keys.help') },
-        ]}
-      />
     </>
   )
 }

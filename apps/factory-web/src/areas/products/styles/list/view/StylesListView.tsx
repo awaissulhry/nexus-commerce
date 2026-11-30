@@ -24,8 +24,8 @@ import { useBandSlot } from '../../../../../shell/office/band-slot'
 import { InfoTip, SectionCount, SectionMark } from '../../../../../lib/record-sections/Kit'
 import { StyleCards } from './StyleCards'
 import { StatusPill } from './StatusPill'
-// B-W2b-237 (SCR-343): the release column's completeness and Set season.
-import { ReleaseCell, SetSeasonDialog } from '../depth/view/ListDepth'
+// B-W2b-237 (SCR-343): Set season. owr-s4-14b (look SP-1 e): the phone card's completeness line is gone (the design's card has none).
+import { SetSeasonDialog } from '../depth/view/ListDepth'
 // B-TH-251: "Add to project" on the selected styles.
 import { addToHeld } from '../../../projects/add-to/model'
 import { AddToProjectButton, AddToProjectDialog } from '../../../projects/add-to/view/AddToProjectDialog'
@@ -127,14 +127,17 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
           <span className="fw-st-row-sub">{say(familyWords(data))}</span>
         </span>
       ) : null
+    // owr-s4-14b (look SP-1 a; design prod.js:15 PROD_ST.ready, :37 prodState, :52): a draft with nothing open is ONE violet chip
+    // "✓ Ready for release" (never a grey Draft chip with a line under it); a draft with things open is the Draft chip with "n things
+    // before release" under it — only on a draft product, as the design (an active product's Rev 2 draft says it on its band).
     const StatusCell = ({ data }: ICellRendererParams<ProductRow>) => {
       if (!data) return null
-      const things = thingsBefore(data, gate)
+      const things = data.status === 'DRAFT' ? thingsBefore(data, gate) : null
+      const ready = things === 0
       return (
         <span className="fw-st-cell">
-          <StatusPill status={data.status} label={t(`status.${data.status}`)} />
+          <StatusPill status={data.status} ready={ready} label={ready ? t('list.readyToRelease') : t(`status.${data.status}`)} />
           {things !== null && things > 0 ? <span className="fw-st-row-sub">{t('list.things', { count: things })}</span> : null}
-          {things === 0 ? <span className="fw-st-row-sub">{t('list.readyToRelease')}</span> : null}
         </span>
       )
     }
@@ -174,13 +177,17 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
     // chip. owr-s4-11 (look SP-1; the sub-sidebar is a heading button now): the prototype's own share of the width — Type wide enough
     // for "Made for Seed Racing", Status for "3 things before release", Sizes for "50R–52L, base 52" in full words; Product, Orders
     // and Margin no wider than their words.
+    // owr-s4-14b (look SP-1 b, d; design prod.js:51-52 `td.lname`, `td` — words wrap at the column's width, never cut with "…"; rows
+    // 56 px, v2.css `.lt2` rows): Product, Type (with "Made for <customer>"), Status and Sizes wrap their words and the row grows with
+    // them (AG autoHeight); every row is at least the design's 56 px (`.fw-stl .fw-st-cell`, styles.css).
+    const WRAP = { wrapText: true, autoHeight: true } as const satisfies ColDef<ProductRow>
     const DEFS: Record<ProductColumn, ColDef<ProductRow>> = {
       picture: { colId: 'picture', headerName: '', headerTooltip: t('list.col.picture'), minWidth: 64, maxWidth: 64, sortable: false, cellRenderer: PictureCell },
-      product: { colId: 'product', headerName: t('list.col.product'), field: 'name', minWidth: 160, flex: 1.3, cellRenderer: ProductCell },
-      type: { colId: 'type', headerName: t('list.col.type'), field: 'productType', minWidth: 170, flex: 1.2, cellRenderer: TypeCell },
-      status: { colId: 'status', headerName: t('list.col.status'), field: 'status', minWidth: 170, flex: 1.1, cellRenderer: StatusCell },
+      product: { colId: 'product', headerName: t('list.col.product'), field: 'name', minWidth: 160, flex: 1.3, cellRenderer: ProductCell, ...WRAP },
+      type: { colId: 'type', headerName: t('list.col.type'), field: 'productType', minWidth: 170, flex: 1.2, cellRenderer: TypeCell, ...WRAP },
+      status: { colId: 'status', headerName: t('list.col.status'), field: 'status', minWidth: 170, flex: 1.1, cellRenderer: StatusCell, ...WRAP },
       revision: { colId: 'revision', headerName: t('list.col.revision'), field: 'revisionState', minWidth: 120, flex: 0.8, cellRenderer: RevisionCell },
-      sizes: { colId: 'sizes', headerName: t('list.col.sizes'), field: 'baseSize', cellDataType: false, minWidth: 135, flex: 0.9, cellRenderer: SizesCell },
+      sizes: { colId: 'sizes', headerName: t('list.col.sizes'), field: 'baseSize', cellDataType: false, minWidth: 135, flex: 0.9, cellRenderer: SizesCell, ...WRAP },
       protection: { colId: 'protection', headerName: t('list.col.protection'), field: 'ppeClass', cellDataType: false, minWidth: 100, flex: 0.6, cellRenderer: ProtectionCell },
       orders: { colId: 'orders', headerName: t('list.col.orders'), field: 'openOrders', cellDataType: false, minWidth: 74, flex: 0.4, type: 'rightAligned', cellRenderer: OrdersCell },
       price: { colId: 'price', headerName: t('list.col.agreed'), field: 'id', cellDataType: false, minWidth: 120, flex: 0.9, type: 'rightAligned', sortable: false, cellRenderer: PriceCell },
@@ -308,7 +315,8 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
           looks={looks}
           recordHref={recordHref}
           more={model.rows.more && items && items.length > 0 ? { label: t('list.more'), onMore: () => actions?.onMore?.() } : null}
-          release={gate ? (row) => <ReleaseCell row={row} gate={gate} fallback={null} /> : undefined /* B-W2b-237 */}
+          // owr-s4-14b (look SP-1 e; design prod.js:57 `cstk` cards = the table's cells): no completeness bar and no "n open · first …"
+          // line on a phone card — the Status pair says Ready for release, or Draft with "n things before release" (the ONE count).
           things={(row) => thingsBefore(row, gate) /* owb-pd4 */}
         />
       ) : (

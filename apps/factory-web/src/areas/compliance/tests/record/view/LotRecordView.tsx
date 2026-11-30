@@ -35,6 +35,7 @@ import { costWords, LAB_COST_NAMESPACE } from '../../lab-cost/lab-cost'
 // ---- B-TH-267: the lot on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
 
 export interface LotRecordActions {
   onDialog?: (dialog: RecordDialog | null) => void
@@ -86,7 +87,7 @@ function LotState({ model, onRetry }: { model: LotRecordModel; onRetry?: () => v
   const missing = problem === 'problem.notFound'
   const forbidden = problem === 'noAccess' || problem === 'problem.forbidden'
   return (
-    <RecordFrame recordType={RECORD_TYPE} personId={model.personId ?? null} band={{ back, title: problem === null ? <Skeleton width={260} height={22} /> : t('record.name'), moreLabel: t('record.more') }} thread={null} threadLabel={t('record.dockLabel')}>
+    <RecordFrame recordType={RECORD_TYPE} personId={model.personId ?? null} band={{ back, title: problem === null ? <Skeleton width={260} height={22} /> : t('record.name'), moreLabel: t('record.more'), design: true /* owr-b-6b (R1): the band never jumps */ }} thread={null} threadLabel={t('record.dockLabel')}>
       {problem === null ? (
         <Card padded aria-busy="true">
           <p className="fw-q-hint" role="status">
@@ -210,32 +211,42 @@ function Record({ model, actions, thread, printThread }: { model: LotRecordModel
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: RECORD_TYPE, id: lot.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${model.prefix}/compliance/tests`}>{t('record.back')}</Link>,
           title: t('record.title', { code: lot.code }),
-          status: <LotStatusPill status={lot.qualityStatus} />,
+          ref: `${lot.item.code} · ${lot.item.name}`, // owr-b-6b (R2): the item in plain words
+          status: <LotStatusPill status={lot.qualityStatus} flag />,
+          // owr-b-6b (R4): today's details as the design's chips, in today's order, each outlined in its own tone (band-chip.ts); the
+          // same-conversation words stay a link (with the stock right).
           meta: (
-            <span className="fw-q-cell-row">
-              <CrViMark lot={lot} withValue={false} />
-              <span>
-                {lot.item.code} · {lot.item.name}
-              </span>
-              {lot.item.isPpeComponent && <Tag tone="info">{t('list.ppeComponent')}</Tag>}
-              <span className="fw-q-hint">{lot.receipt ? t('record.receivedWith', { receipt: lot.receipt.number, date: lot.receivedAt ? formatDate(lot.receivedAt, { locale }) : '—' }) : t('record.opening')}</span>
-              {/* B-TH-267: ONE conversation per lot — the thread docked here is Warehouse › Lots' (the Lot record). */}
-              {model.can.stockView ? (
-                <Link className="fw-q-link fw-q-hint" href={warehouseHref}>
-                  {t('record.sameThread')}
-                </Link>
-              ) : (
-                <span className="fw-q-hint">{t('record.sameThread')}</span>
+            <>
+              <CrViMark lot={lot} withValue={false} flag />
+              {lot.item.isPpeComponent && (
+                <Tag tone="info" className={chipClassOf('info')}>
+                  {t('list.ppeComponent')}
+                </Tag>
               )}
-            </span>
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {lot.receipt ? t('record.receivedWith', { receipt: lot.receipt.number, date: lot.receivedAt ? formatDate(lot.receivedAt, { locale }) : '—' }) : t('record.opening')}
+              </Tag>
+              {/* B-TH-267: ONE conversation per lot — the thread here is Warehouse › Lots' (the Lot record). */}
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {model.can.stockView ? (
+                  <Link className="fw-q-link" href={warehouseHref}>
+                    {t('record.sameThread')}
+                  </Link>
+                ) : (
+                  t('record.sameThread')
+                )}
+              </Tag>
+            </>
           ),
           primary: bandButton,
           more: menu,
           moreLabel: t('record.more'),
           keys,
+          design: true, // owr-b-6b (D12)
         }}
       >
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />

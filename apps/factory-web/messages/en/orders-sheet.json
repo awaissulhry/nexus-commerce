@@ -587,8 +587,7 @@
   "searchShort": "Search orders",
   "part": {
     "head": {
-      "order": "Order",
-      "yours": "Your order"
+      "order": "Order"
     },
     "group": {
       "orders": "Orders",
@@ -626,7 +625,8 @@
     },
     "line": {
       "of": "Piece {seq} of {count}",
-      "picture": "The picture of piece {seq}"
+      "picture": "The picture of piece {seq}",
+      "noPicture": "No picture of piece {seq} yet"
     },
     "noNumber": "Draft",
     "lines": {
@@ -672,7 +672,9 @@
       "label": "Orders",
       "pieces_one": "{pieces} piece",
       "pieces_other": "{pieces} pieces",
-      "promised": "Promised {day}"
+      "promised": "Promised {day}",
+      "wanted": "Wanted for {day}",
+      "noDate": "No date yet"
     },
     "filters": "Show",
     "refused": {

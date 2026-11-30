@@ -1,4 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -11,12 +14,20 @@ import { seed as seedNumbering } from '../../../../../../packages/factory-db/see
 import { seed as seedProduct, seedDepartmentId } from '../../../../../../packages/factory-db/seed/product'
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { localFileStore } from '../../../adapters/local-files/local'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { switchOnFloorChat } from '../../../modules/people/privacy/testing/performance-gate'
 import { applySystemRoleChanges, systemRoleChanges } from '../../auth/roles/system-roles'
 import { startHarness, type Harness } from '../../auth/sessions/testing/harness'
+// owr-s5-16 (E): the test file store, as the other upload PG tests set it (modules/production/instructions/instructions.pg): the files
+// runtime on a local folder through the gateway — the uploads (POST /floor/chat/:key/files) and the photos' short links need it.
+import { createFilesRuntime, useFiles } from '../../files/service'
+import { createGateway } from '../../gateway/gateway'
+import { testRedis, type TestRedis } from '../../outbox/testing'
+import { createSecretsService } from '../../secrets/envelope'
+import { localKeyProvider } from '../../secrets/local'
 // owr-s5-8: the page size the older page walks by.
 import { FLOOR_CHAT_LIMITS } from './rules'
 
@@ -39,6 +50,8 @@ import { FLOOR_CHAT_LIMITS } from './rules'
 
 let h: Harness
 let app: FastifyInstance
+let redis: TestRedis
+let localRoot: string
 
 const ns = 'floor-chat'
 const idOf = (key: string) => seedUuid(ns, key)
@@ -169,6 +182,17 @@ beforeAll(async () => {
     'INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime") SELECT gen_random_uuid(), a."tenantId", a."siteId", $1, a."noticeId", a."noticeVersion", a.locale, a."noticeSha256", a.channel, a."deviceId", a."deviceTime", a."serverTime" FROM "WorkerNoticeAck" a WHERE a."workerId" = $2',
     [A.lead, A.operator],
   )
+  // owr-s5-16 (E): the tenant's file store (FAKE: the local folder, room for every call of this file in its rate limit) and the files
+  // runtime, as instructions.pg sets them: without it an upload answers 503 "the file store is not available" and a photo has no link.
+  if ((await admin(`SELECT 1 FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])).length === 0) {
+    await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), A.tenant])
+  }
+  redis = testRedis()
+  const connection = redis.connect()
+  localRoot = mkdtempSync(join(tmpdir(), 'factory-floor-chat-test-'))
+  const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
+  const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
+  useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
@@ -177,8 +201,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await gateOffA1?.()
+  useFiles(undefined)
   await app?.close()
+  await redis?.cleanup()
   await h?.close()
+  if (localRoot) rmSync(localRoot, { recursive: true, force: true })
 }, 60_000)
 
 describe('the gate OFF (every site starts closed)', () => {

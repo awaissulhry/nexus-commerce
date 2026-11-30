@@ -32,7 +32,7 @@ import type { CompanyTerms, Glance, Privacy } from '../depth/api'
 import { DEPTH_NAMESPACES } from '../depth/CustomerDepth'
 import { ALL_CAN, COMPANIES, COPY, FILES, glanceOf, HELD_GLANCE, HOLDS, KEPT, NO_HOLDS, PRIVACY, READ_CAN, REQUIREMENTS, SALES_CAN, STYLES, TERMS as COMPANY_TERMS, TODAY, TWO_HOLDS, WITHHELD, withoutPrices } from '../depth/_demo/fixtures'
 import { basisDraftOf, blankRequirement, failedRead, LOADING, ready, requirementDraftOf, type DepthCan, type Read } from '../depth/model'
-import type { HoldCardModel } from '../depth/view/HoldCard'
+import { HoldDialogView, type HoldCardModel } from '../depth/view/HoldCard'
 // ---- F-CT-408 (customer page › Terms & requirements, lane ct-; 13-backend §6.8): the tab's own parts — its ONE model rule, its view,
 // the Change terms… window's inside (an edit case draws it under the tab: never a Modal open here), its notices.
 import { Card } from '@nexus/ui/components'
@@ -848,7 +848,9 @@ function TermsDesign({ record, party, terms: termsOfCase, depth }: { record: Par
   return createElement(
     Fragment,
     null,
-    createElement(TermsTab, { model: { ...model, windows: { ...model.windows, window: null } }, hold: depth?.hold ? { model: depth.hold } : null, requirements: depth?.requirements ? { model: depth.requirements } : null /* F-CT-508: its windows, as the page mounts them */ }),
+    createElement(TermsTab, { model: { ...model, windows: { ...model.windows, window: null } }, requirements: depth?.requirements ? { model: depth.requirements } : null /* F-CT-508: its windows, as the page mounts them */ }),
+    // owr-s2-20: the hold window is the record's, mounted once beside the tab (as cu/record/CustomerRecord.tsx does), never inside Terms.
+    depth?.hold ? createElement(WithMessages, { namespaces: DEPTH_NAMESPACES }, createElement(HoldDialogView, { model: depth.hold })) : null,
     edit ? createElement(WithMessages, { namespaces: TERMS_TAB_NAMESPACES }, createElement(Card, { padded: true }, createElement(ChangeTermsBody, { window: edit, windows: model.windows }))) : null,
   )
 }
@@ -1117,7 +1119,7 @@ function CustomerDesign({ model }: { model: CustomerCase }) {
       WithMessages,
       { namespaces: DEPTH_NAMESPACES },
       // B-TH-260: the customer's docked thread (Activity and Documents went to it), with threads.read.
-      createElement(CustomerRecordView, { model: record, thread: party ? (shipmentLine && record.can.threads ? createElement(ShipmentLineThread, { party }) /* cw T.1 */ : partyThread(party, 'customers', record.can)) : null, termsTab /* F-CT-408 */, termsNotice /* F-CT-408 */, money, overviewTab /* F-CO-103 */, peopleTab /* F-CA-120 */, peopleBadge: party ? peopleBadgeOf(party) : null /* F-CA-120 */, work: work && party ? createElement(WithMessages, { namespaces: ['orders'] /* F-CW-101: as the live Work tab loads them */ }, createElement(WorkDesign, { work, party })) : null /* F-SA-276 */, workCount: work ? { count: 5, attention: true } : null, priceDiffer: priceDiffer ?? null /* F-CP-141 */, quotesIncoming /* cq W3 */, moneyTab /* F-CM-104 */, onHold: onHold ?? null /* owr-b-5a */, needs: needs ?? null /* owr-b-5a */ }),
+      createElement(CustomerRecordView, { model: record, thread: party ? (shipmentLine && record.can.threads ? createElement(ShipmentLineThread, { party }) /* cw T.1 */ : partyThread(party, 'customers', record.can)) : null, termsTab /* F-CT-408 */, termsNotice /* F-CT-408 */, money, overviewTab /* F-CO-103 */, peopleTab /* F-CA-120 */, peopleBadge: party ? peopleBadgeOf(party) : null /* F-CA-120 */, work: work && party ? createElement(WithMessages, { namespaces: ['orders'] /* F-CW-101: as the live Work tab loads them */ }, createElement(WorkDesign, { work, party })) : null /* F-SA-276 */, workCount: work ? { count: 5, attention: true } : null, priceDiffer: priceDiffer ?? null /* F-CP-141 */, quotesIncoming /* cq W3 */, moneyTab /* F-CM-104 */, onHold: onHold ?? null /* owr-b-5a */, needs: needs ?? null /* owr-b-5a */, ...(record.can.manage ? { onPutOnHold: () => undefined } : {}) /* owr-s2-20: the band's "Put on hold…" (the page: who holds parties.hold) */ }),
     ),
   )
 }
@@ -1127,7 +1129,9 @@ function CustomerDesign({ model }: { model: CustomerCase }) {
 const DEPTH_CAN = { ...RECORD_CAN, depth: true }
 type GlanceCode = 'MODA-DEMO' | 'MARCHIO-ESEMPIO' | 'PILOTA-DEMO'
 const glanceCase = (code: GlanceCode, glance: Read<Glance>, over: Partial<PartyRecordModel> = {}): CustomerCase => ({ ...record(code, { can: DEPTH_CAN, ...over }), depth: { glance } })
-const holdModel = (over: Partial<HoldCardModel> = {}, can: DepthCan = ALL_CAN): HoldCardModel => ({ read: ready(HOLDS), can, status: 'ACTIVE', prefix: '/w/DEMO', dialog: null, companies: COMPANIES, ...over })
+// owr-s2-20: the window names the case's customer (Terms' cases are MARCHIO-ESEMPIO's, a customer of every company: the company line shows).
+const HOLD_PARTY = ((party: Party) => ({ name: party.tradeName ?? party.legalName, code: party.code, companyId: party.companyId }))(by('MARCHIO-ESEMPIO'))
+const holdModel = (over: Partial<HoldCardModel> = {}, can: DepthCan = ALL_CAN): HoldCardModel => ({ read: ready(HOLDS), can, status: 'ACTIVE', prefix: '/w/DEMO', dialog: null, companies: COMPANIES, party: HOLD_PARTY, ...over })
 const poModel = (over: { readonly read?: Read<CompanyTerms> } = {}, can: DepthCan = ALL_CAN): NonNullable<DepthCase['po']> => ({ read: ready(COMPANY_TERMS), can, ...over })
 const taxCase = (hold: Partial<HoldCardModel> = {}, po: { readonly read?: Read<CompanyTerms> } = {}, can: DepthCan = ALL_CAN, over: Partial<PartyRecordModel> = {}): CustomerCase => ({
   ...record('MARCHIO-ESEMPIO', { tab: 'terms', can: DEPTH_CAN, ...over }),
@@ -1438,9 +1442,10 @@ export const designScreen = defineDesignScreen<CustomerCase>({
     { id: 'w2b-324-tax', label: 'W2b Terms & requirements: Hold (in force, history, an order waiting) and Customer PO number per company', model: taxCase() },
     { id: 'w2b-324-tax-none', label: 'W2b Terms & requirements: not on hold, no history', model: taxCase({ read: ready(NO_HOLDS) }) },
     { id: 'w2b-324-tax-many', label: 'W2b Terms & requirements: two holds in force (the toggle says to release each)', model: taxCase({ read: ready(TWO_HOLDS) }) },
-    { id: 'w2b-324-tax-place', label: 'W2b Put on hold: company, reason, why', model: taxCase({ read: ready(NO_HOLDS), dialog: { kind: 'place', draft: { companyId: COMPANIES[0]!.id, reason: 'CREDIT', words: 'Two invoices overdue (made-up).' }, ...dialogState } }) },
-    { id: 'w2b-324-tax-place-problem', label: 'W2b Put on hold: held until a reason is picked', model: taxCase({ read: ready(NO_HOLDS), dialog: { kind: 'place', draft: { companyId: null, reason: null, words: '' }, busy: false, failed: null, tried: true } }) },
-    { id: 'w2b-324-tax-place-refused', label: 'W2b Put on hold refused: one for that reason is in force', model: taxCase({ dialog: { kind: 'place', draft: { companyId: null, reason: 'QUALITY_DISPUTE', words: 'Again (made-up).' }, busy: false, failed: 'hold.refused.same', tried: true } }) },
+    // owr-s2-20 (the Owner's "One hold"; prototype rec.js:476-479): Put on hold… is the design's window — no reason to pick, the why optional.
+    { id: 'w2b-324-tax-place', label: 'Put on hold (owr-s2-20): the design\'s window — "Put <name> on hold?", "<code> · for new orders", the paragraph, the company (two companies), Why (if you want)', model: taxCase({ read: ready(NO_HOLDS), dialog: { kind: 'place', draft: { companyId: COMPANIES[0]!.id, words: 'Two invoices overdue (made-up).' }, ...dialogState } }) },
+    { id: 'w2b-324-tax-place-problem', label: 'Put on hold (owr-s2-20): nothing typed — Put on hold still sends ("No reason given")', model: taxCase({ read: ready(NO_HOLDS), dialog: { kind: 'place', draft: { companyId: null, words: '' }, busy: false, failed: null, tried: true } }) },
+    { id: 'w2b-324-tax-place-refused', label: 'Put on hold refused (owr-s2-20): the customer is on hold there already', model: taxCase({ dialog: { kind: 'place', draft: { companyId: null, words: 'Again (made-up).' }, busy: false, failed: 'hold.refused.same', tried: true } }) },
     { id: 'w2b-324-tax-release', label: 'W2b Release the hold, with why', model: taxCase({ dialog: { kind: 'release', hold: HOLDS.holds[0]!, draft: { holdId: HOLDS.holds[0]!.id, words: 'Answered and closed (made-up).' }, ...dialogState } }) },
     { id: 'w2b-324-tax-read-only', label: 'W2b Terms & requirements for a reader: Put on hold, Release and the switches held with why', model: taxCase({}, {}, READ_CAN, { can: { ...DEPTH_CAN, manage: false, block: false } }) },
     { id: 'w2b-324-tax-loading', label: 'W2b Terms & requirements: hold and PO number reading', model: taxCase({ read: LOADING }, { read: LOADING }) },

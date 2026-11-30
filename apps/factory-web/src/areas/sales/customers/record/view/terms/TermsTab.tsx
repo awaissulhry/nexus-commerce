@@ -1,7 +1,6 @@
 'use client'
 
 import { WithMessages } from '../../../../../../record-panels/i18n'
-import { HoldDialogView, type HoldCardActions, type HoldCardModel } from '../../../depth/view/HoldCard'
 import { RequirementWindows, type RequirementsActions, type RequirementsModel } from '../../../depth/view/RequirementsTab' // F-CT-507 (W2.1)
 import type { TermsChipId } from '../../terms/answer'
 import { TERMS_TAB_NAMESPACES } from '../../terms/model'
@@ -22,16 +21,15 @@ import './terms.css'
  * only that. Its root is the Production kit's size container and ours (`fw-pt fw-ctr`: every part chooses its columns by the ROOM it
  * has, never the screen, so the thread dock re-lays it at once). The answer line on top, then the sections STACK at every room: Hold
  * (#party-hold, ALWAYS first) · Commercial terms (#party-commercial) — today's Requirements and Tax identity cards stand under them
- * until ct-w2. The windows open here in place: the depth provider's hold window (HoldDialogView, the one Money opens — mounted as it
- * is, never copied) and the four NEW ones. Draws its model; reads nothing.
+ * until ct-w2. The windows open here in place: the depth provider's requirement windows and the four NEW ones. owr-s2-20: the hold window
+ * (HoldDialogView, the one Money and the record's More actions menu open) is the record's, mounted ONCE (cu/record/CustomerRecord.tsx) —
+ * never here too: its state is one, two mounts would open two windows. Draws its model; reads nothing.
  */
 
 export interface TermsTabProps {
   /** null: the party is still read (the answer line reads). */
   readonly model: TermsTabModel | null
   readonly actions?: TermsTabActions | undefined
-  /** The depth provider's hold window (its model and acts, as they are); null: not mounted. */
-  readonly hold?: { readonly model: HoldCardModel; readonly actions?: HoldCardActions | undefined } | null | undefined
   /** F-CT-507: the depth provider's requirement windows (their model and acts, as they are); null: not mounted. */
   readonly requirements?: { readonly model: RequirementsModel; readonly actions?: RequirementsActions | undefined } | null | undefined
   /** owb-b5 (w5.5): the company the page works in (the session's), for S3's slot "How its orders are handled"; null: the slot waits. */
@@ -46,7 +44,7 @@ export function TermsTab(props: TermsTabProps) {
   )
 }
 
-function TermsTabBody({ model, actions, hold, requirements, companyId }: TermsTabProps) {
+function TermsTabBody({ model, actions, requirements, companyId }: TermsTabProps) {
   if (!model)
     return (
       <div className="fw-pt fw-ctr">
@@ -74,7 +72,6 @@ function TermsTabBody({ model, actions, hold, requirements, companyId }: TermsTa
       </div>
       {/* owb-b5 (w5.5; design rec.js customer › terms): "How its orders are handled", last (S3 fills it; nothing until then). */}
       {companyId ? <CustomerStructurePart companyId={companyId} partyId={model.partyId} /> : null}
-      {hold ? <HoldDialogView model={hold.model} actions={hold.actions} /> : null}
       {requirements ? <RequirementWindows model={requirements.model} actions={requirements.actions} /> : null}
       {open?.kind === 'terms' ? <ChangeTermsDialog window={open} windows={model.windows} actions={actions} /> : null}
       {open?.kind === 'delivery' ? <DeliveryDialog window={open} windows={model.windows} actions={actions} /> : null}

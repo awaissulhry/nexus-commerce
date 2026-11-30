@@ -10,6 +10,7 @@ import type { Translate } from '../../../lib/i18n/messages'
 import { listKeys, type ListKey } from '../../../list-frame/model'
 import type { StepUpState } from '../_shared/hooks'
 import { QualityMessages } from '../_shared/parts'
+import { chipClassOf } from '../../_shared/record-frame/band-chip'
 import type { NcrStage, NcrSummary, Severity } from './api'
 import { decidedOf, quantityText, SEVERITY_TONE, STAGE_TONE, type Say } from './model'
 import './ncr.css'
@@ -54,14 +55,23 @@ export function useNcrWords(): { t: Translate; say: (words: Say | null | undefin
   return useMemo(() => ({ t, locale, say: (words: Say | null | undefined) => sayWith(t, locale, words) }), [t, locale])
 }
 
-export function StagePill({ stage }: { stage: NcrStage }) {
+// owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
+export function StagePill({ stage, flag = false }: { stage: NcrStage; flag?: boolean }) {
   const { t } = useNcrWords()
-  return <Pill tone={STAGE_TONE[stage]}>{t(`stage.${stage}`)}</Pill>
+  return (
+    <Pill tone={STAGE_TONE[stage]} className={flag ? chipClassOf(STAGE_TONE[stage]) : undefined}>
+      {t(`stage.${stage}`)}
+    </Pill>
+  )
 }
 
-export function SeverityTag({ severity }: { severity: Severity }) {
+export function SeverityTag({ severity, flag = false }: { severity: Severity; flag?: boolean }) {
   const { t } = useNcrWords()
-  return <Tag tone={SEVERITY_TONE[severity]}>{t(`severity.${severity}`)}</Tag>
+  return (
+    <Tag tone={SEVERITY_TONE[severity]} className={flag ? chipClassOf(SEVERITY_TONE[severity]) : undefined}>
+      {t(`severity.${severity}`)}
+    </Tag>
+  )
 }
 
 /** "28 of 40 pcs decided · 12 left" with its bar (design ncr-grid "mini bar"; ncr-disp "Bar"). */

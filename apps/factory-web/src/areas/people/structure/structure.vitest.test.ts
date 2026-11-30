@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { designScreen, LIA_RECORD, PEOPLE, UNITS } from './fixtures'
@@ -540,5 +541,100 @@ describe('owb-ss-lm4h a profile is the kit\'s `pt` room (lead 88 + S2 after #224
     expect(source('./view/StructureView.tsx')).not.toContain('fw-fs-page')
     expect(source('./structure.css')).toMatch(/\.fw-fs-page \{ container: pt \/ inline-size; \}/)
     expect(source('../../../lib/record-sections/record-sections.css')).toContain('@container pt (max-width: 619px)')
+  })
+})
+
+// ---- owr-s3-10 (S3 look round W2; owr-b-13 13.2): the structure's notes are the design's note (lib/note), not the DS Banner ----
+describe('owr-s3-10: the drag note, the closed unit and the ready-made answer wear the design\'s note', () => {
+  it('org.js:115 the drag note: the hand, the bold first sentence, the rest', () => {
+    const view = source('./view/StructureView.tsx')
+    expect(view).toContain("import { Note } from '../../../../lib/note/Note'")
+    expect(view).toContain("<Note tone=\"info\" icon={<Hand aria-hidden />} lead={t('head.dragTitle')}>")
+    expect(view).not.toContain("<Banner tone=\"info\" icon={<Hand")
+  })
+
+  it('org.js:158 the closed unit: the lock, "This unit is closed." in bold, then "Its history stays." (en + it)', () => {
+    expect(source('./view/UnitProfileView.tsx')).toContain("<Note tone=\"info\" icon={<Lock aria-hidden />} lead={t('profile.closedLead')}>")
+    for (const locale of LOCALES) {
+      const words = CATALOGUE[locale]['factory-structure'] ?? {}
+      expect(words['profile.closedLead'], locale).toBeTruthy()
+      expect(words['profile.closedMore'], locale).toBeTruthy()
+      expect(words['profile.closedNote'], locale).toBeUndefined()
+    }
+    expect(CATALOGUE.en['factory-structure']?.['profile.closedLead']).toBe('This unit is closed.')
+  })
+
+  it('org.js:266 Ready-made: "Nothing changes" is an info note with its check; the units that change a warn note with the alert', () => {
+    const windows = source('./view/StructureWindows.tsx')
+    expect(windows).toContain("<Note tone=\"info\" icon={<Check aria-hidden />}>")
+    expect(windows).toContain("<Note tone=\"warn\" icon={<AlertTriangle aria-hidden />} lead={t('ready.changes', { count: changes.length })}>")
+    expect(windows).not.toContain("<Banner tone=\"success\" icon={<Check")
+  })
+})
+
+describe('owr-s3-10 (W2-8, W2-9): Take out, the Facts card and Edit the profile as the design', () => {
+  const windows = source('./view/StructureWindows.tsx')
+  const css = source('./structure.css')
+
+  it('org.js:262 Take out: its sentence at the body\'s size in the text colour (the last working day + the leaver steps stay: law)', () => {
+    expect(windows).toContain("<p className=\"fw-fs-say\">{t('takeOut.body')}</p>")
+    expect(css).toMatch(/\.fw-fs-say \{\s*margin: 0;\s*color: var\(--nds-text\);/)
+  })
+
+  it('org.js person sec info: Where, Role and Facts carry the design\'s ⓘ (en + it)', () => {
+    const view = source('./view/PersonProfileView.tsx')
+    expect(view).toContain("info={t('person.whereInfo')")
+    expect(view).toContain("info={t('person.roleInfo')}")
+    expect(view.match(/info=\{t\('person\.factsInfo'\)\}/g)).toHaveLength(2)
+    for (const locale of LOCALES) for (const key of ['whereInfo', 'roleInfo', 'factsInfo', 'ownFactsNone', 'addOwnFact', 'phoneOptional', 'sinceOptional']) expect(CATALOGUE[locale]['factory-structure']?.[`person.${key}`], `${locale} ${key}`).toBeTruthy()
+    expect(CATALOGUE.en['factory-structure']?.['person.factsInfo']).toBe('Phone, language, and your own facts about this person.')
+    expect(CATALOGUE.en['factory-structure']?.['person.phoneOptional']).toBe('Phone (not needed)')
+  })
+
+  it('org.js pedit: "Your own facts" is always there; with no field it says where a fact is made and "Add your own fact" opens Admin › Fields', () => {
+    expect(windows).toContain('{model.ownFacts ? (')
+    expect(windows).toContain("{model.ownFacts.length === 0 ? <p className=\"fw-fs-quiet\">{t('person.ownFactsNone')}</p> : null}")
+    expect(windows).toContain("{t('person.addOwnFact')}")
+    expect(source('./StructurePage.tsx')).toContain("factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null")
+  })
+
+  it('v2.css:854 the languages are 34-high pills (chosen = the primary\'s soft ground and line); the phone field is 40 high', () => {
+    expect(windows).toContain('className="fw-fs-pchip" aria-pressed={draft.locale === code}')
+    expect(css).toMatch(/\.fw-fs-acts \.fw-fs-pchip\.nds-btn \{\s*height: 34px;\s*padding: 0 13px;[\s\S]*?border-radius: 17px;/)
+    expect(css).toMatch(/\.nds-field\.fw-fs-inp \{\s*height: 40px;/)
+  })
+})
+
+// ---- owr-s3-10b (R-78b, the lead 2026-11-30: New unit as the design — prototype org.js oe, v2.css:1102-1103) ----
+describe('owr-s3-10b: New unit — the kind choice, the solid colours, "Group", your own facts', () => {
+  const windows = source('./view/StructureWindows.tsx')
+  const css = source('./structure.css')
+
+  it('the kind: two plain buttons, the chosen one in the primary\'s soft ground, line and words (no box, no solid fill)', () => {
+    expect(windows).toContain('<div className="fw-fs-kinds" role="group" aria-label={t(\'unit.whatItIs\')}>')
+    expect(windows).toContain('className="fw-fs-kind" aria-pressed={draft.takesOrders}')
+    expect(windows).not.toContain('<Button active={draft.takesOrders}')
+    expect(css).toMatch(/\.fw-fs-kinds \.fw-fs-kind\.nds-btn\[aria-pressed='true'\] \{\s*background: var\(--nds-primary-soft\);\s*border-color: var\(--nds-primary\);\s*color: var\(--nds-primary\);/)
+  })
+
+  it('"What kind of unit (your own word is fine)" starts as "Group" on a new unit; a team has no kind word (en + it)', () => {
+    expect(CATALOGUE.en['factory-structure']?.['unit.kind']).toBe('What kind of unit (your own word is fine)')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['factory-structure']?.['unit.kindHint'], locale).toBeUndefined()
+    expect(newUnitDraftOf({ siteId: 's', parentId: null, takesOrders: false, count: 0, kindWord: 'Group' }).kindWord).toBe('Group')
+    expect(newUnitDraftOf({ siteId: 's', parentId: null, takesOrders: true, count: 0, kindWord: 'Group' }).kindWord).toBe('')
+    expect(source('./StructurePage.tsx')).toContain("kindWord: team ? '' : draft.kindWord || t('kind.GROUP')")
+  })
+
+  it('a colour is a 24 px round swatch of its solid tone (no letters); the chosen ringed in the primary', () => {
+    expect(source('./view/PicturePicker.tsx')).toContain('className={`fw-fs-swatch t-${tone}`} aria-pressed={picture.colour === tone}')
+    for (const tone of ['slate', 'purple', 'emerald', 'pink', 'orange', 'blue', 'yellow', 'red', 'violet', 'cyan']) expect(css, tone).toContain(`.fw-fs-swatch.t-${tone} { background: var(--nds-grid-tone-${tone}-solid); }`)
+    expect(css).toMatch(/\.fw-fs-swatch\[aria-pressed='true'\] \{\s*box-shadow: 0 0 0 2px var\(--nds-primary\);/)
+  })
+
+  it('"Your own facts" under How it works on a new unit too: the design\'s line, where a fact is made, Add your own fact → Admin › Fields', () => {
+    expect(windows).toContain("<p className=\"fw-fs-quiet\">{t('unit.ownFactsLine')}</p>")
+    expect(windows).not.toContain('{isNew ? null : (\n            <>\n              <h3 className="fw-fs-h3">{t(\'unit.ownFacts\')}</h3>')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['factory-structure']?.['unit.ownFactsLine'], locale).toBeTruthy()
+    expect(source('./StructurePage.tsx')).toContain("customers, factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null, held: unitHeld")
   })
 })

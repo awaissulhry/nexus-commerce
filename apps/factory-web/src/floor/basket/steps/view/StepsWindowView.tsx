@@ -256,7 +256,9 @@ function ManyRows({ many, busy, onAction }: { readonly many: NonNullable<StepsWi
         {many.at.length > 1
           ? many.at.map((at) => (
               <FloorButton key={at.id} size="md" variant="secondary" className="fw-bk-inl" aria-pressed={choice.mode === 'at' && choice.departmentId === at.id} onClick={() => onAction({ type: 'choice', choice: { mode: 'at', departmentId: at.id } })}>
+                {/* owr-s5-16 (look W-94; P/fsteps.js "Molding 1"): the name, a space, the count */}
                 {at.dept ? <span title={at.dept.name}>{at.dept.shortName}</span> : null}
+                {at.dept ? ' ' : null}
                 <bdi>{at.count}</bdi>
               </FloorButton>
             ))

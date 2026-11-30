@@ -351,8 +351,6 @@ export interface EntryRecordModel {
   readonly entry: EntryDetail
   /** The reversed releases (to link a reversal's release); null when not read (no permission, or not needed). */
   readonly releases: readonly ReversedRelease[] | null
-  readonly asOf: string | null
-  readonly live: LiveState
   readonly notice?: Notice | null
   readonly dialog?: EntryAction | null
   readonly busy?: boolean

@@ -4,9 +4,9 @@ import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Lock } from 'lucide-react'
 import { Banner, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { isPageKey } from '../../../_shared/hooks'
-import { Freshness, RecordProblem, RecordSkeleton } from '../../../_shared/parts'
+import { RecordProblem, RecordSkeleton } from '../../../_shared/parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { addActionHeld, editHeld, emptyActionDraft, keepReportHeld, primaryOf, recordHref, reportHref, RECORD_TABS } from '../../model'
@@ -20,16 +20,18 @@ import { ReportTab } from './ReportTab'
 // ---- B-TH-266: the CAPA on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
 
 export type { CapaRecordActions, CapaRecordModel } from '../view-model'
 
 /**
  * SCR-146-record — a CAPA or an 8D (design quality.capa "Record: CAPA", a record page; `?tab=problem|actions|report`), on RecordFrame
- * (B-TH-266; threads plan O-QA-CAPA, the rule of picture 38, the tabs of picture 39): the band in the shell's band row (‹ Corrective
- * actions, "<number> <title>", ONE pill — its stage —, its type, priority, customer, owner and due day, the freshness; ONE primary —
- * the next stage, or Close… at the last one, held with what is missing —; ⋯ Move to a stage…, 8D report (a new tab), Keep a version
- * of the report, Copy number, Cancel…, then the frame's Keyboard line), the Thread button (⌘J) and the CAPA's ONE thread docked beside
- * every tab — the customer an 8D is written for is its only party, an internal CAPA notes only —, Activity's tools in its "⋯" (R-ACT).
+ * (B-TH-266; threads plan O-QA-CAPA, the rule of picture 38, the tabs of picture 39): the DESIGN band in the shell's band row (owr-b-6b,
+ * D12; prototype ui.js:164-168 bandHTML: ‹ Corrective actions · the number · its title in plain words · ONE pill — its stage — · the
+ * chips: type, priority, customer, owner, due day · ONE main — the next stage, or Close… at the last one, held with what is missing —
+ * · ⋯ Move to a stage…, 8D report (a new tab), Keep a version of the report, Copy number, Cancel…, the shell's Print, the Keyboard
+ * line; no Live word), and the CAPA's ONE thread — the customer an 8D is written for is its only party, an internal CAPA notes only —
+ * in the office's chat panel (the page names its record: no Chat in this band), docked where there is no panel.
  * Tabs 4 → 3: Problem (D1 team, D2 problem, D3 containment from the NCRs, the causes the NCRs name, the sources), Actions (D5–D7 with
  * their reminders and escalation, the docked drawer; its keys in the list's footer), Report (the 8D in a language, the versions kept,
  * Share with the customer — held, in words, on another customer's complaint: B-TH-232). Every banner in the ONE notice. The W3 tabs
@@ -76,7 +78,7 @@ function Body({ model, actions, thread, printThread }: { model: CapaRecordModel;
       <RecordFrame
         recordType="Capa"
         personId={model.personId ?? null}
-        band={{ back, title: loaded.status === 'loading' && model.can.view ? <Skeleton width={260} height={22} /> : t('band.title'), moreLabel: t('band.more') }}
+        band={{ back, title: loaded.status === 'loading' && model.can.view ? <Skeleton width={260} height={22} /> : t('band.title'), moreLabel: t('band.more'), design: true /* owr-b-6b (R1): the band never jumps */ }}
         thread={null}
         threadLabel={t('band.dockLabel')}
       >
@@ -120,18 +122,25 @@ function Body({ model, actions, thread, printThread }: { model: CapaRecordModel;
     ...(capa.status !== 'CLOSED' && capa.status !== 'CANCELLED' ? [{ id: 'cancel', label: t('band.cancel'), tone: 'danger' as const, disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancelCapa', reason: '', busy: false, notice: null }) }] : []),
   ]
 
+  // owr-b-6b (D12, R4): today's band parts as the design's chips, in today's order, each outlined in its own tone (band-chip.ts); the
+  // freshness left the band (W12: only the frame's "Updates paused" notice).
   const meta = (
-    <span className="fw-capa-row">
-      <TypeTag type={capa.type} />
-      <PriorityTag priority={capa.priority} />
-      <span>{capa.customer ? t('band.for', { customer: capa.customer.name }) : t('band.internal')}</span>
-      <span>{t('band.owner', { name: personWords([...record!.people, ...(model.people ?? [])], capa.ownerId, model.me, t) })}</span>
-      <span>{t('band.due', { date: formatDate(capa.dueOn, { locale }) })}</span>
-      <Freshness asOf={model.asOf} live={model.live} />
-    </span>
+    <>
+      <TypeTag type={capa.type} flag />
+      <PriorityTag priority={capa.priority} flag />
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {capa.customer ? t('band.for', { customer: capa.customer.name }) : t('band.internal')}
+      </Tag>
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {t('band.owner', { name: personWords([...record!.people, ...(model.people ?? [])], capa.ownerId, model.me, t) })}
+      </Tag>
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {t('band.due', { date: formatDate(capa.dueOn, { locale }) })}
+      </Tag>
+    </>
   )
-  // B-TH-266: ONE pill in the band — the stage; the freshness travels with the identity.
-  const status = <StagePill stage={capa.status} />
+  // B-TH-266: ONE pill in the band — the stage.
+  const status = <StagePill stage={capa.status} flag />
   const tabs: TabItem[] = RECORD_TABS.map((tab) => ({
     id: tab,
     href: recordHref(model.prefix, capa.id, tab),
@@ -149,14 +158,17 @@ function Body({ model, actions, thread, printThread }: { model: CapaRecordModel;
         threadLabel={t('band.dockLabel')}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'Capa', id: capa.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back,
-          title: `${capa.number} ${capa.title}`,
+          title: capa.number,
+          ref: capa.title, // owr-b-6b (R2): the title's sub-part in plain words
           status,
           meta,
           primary: primaryButton ?? undefined,
           more: menu,
           moreLabel: t('band.more'),
+          design: true, // owr-b-6b (D12)
         }}
       >
         <Tabs ariaLabel={t('band.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />

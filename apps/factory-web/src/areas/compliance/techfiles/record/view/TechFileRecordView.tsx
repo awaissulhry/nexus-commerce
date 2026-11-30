@@ -4,12 +4,11 @@ import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CheckCheck, FileX, PackagePlus, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { Button, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { recordAddress as recordPage } from '../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import { evidenceAddress } from '../../../../quality/_shared/model'
-import { Freshness } from '../../../../quality/_shared/parts'
 import { archiveHeld, completeHeldWords, FILE_TONE, listAddress, reasonProblem, recordAddress, reopenHeld, valueOf, RECORD_TABS, type RecordTab } from '../../model'
 import { PackDialog } from '../../view/PackDialog'
 import { NoticeBanner, StatePill, TechfilesMessages, TechfilesStepUp, useDay, useWhen, useWords } from '../../view/parts'
@@ -22,17 +21,20 @@ import { TestsTab } from './TestsTab'
 // ---- B-TH-267: the technical file on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
 
 /** The record type the frame remembers the thread's width by (the thread's own type). */
 const RECORD_TYPE = 'TechnicalFile'
 
 /**
  * SCR-120-file — a technical file (design compliance.techfiles › Technical file; PPE Reg. (EU) 2016/425 Annex III), on RecordFrame
- * (B-TH-267; the rule of picture 38, the tabs of 08-tabs O-CMP-TF): the band in the shell's band row (‹ Technical files, the file's
- * number and its style, ONE pill — its status —, the PPE category, the certificate it supports, who keeps it and the Annex III count
- * in its details; Complete — held with the open points in words — or Build evidence pack as the primary; ⋯ Edit, Reopen, Archive,
- * the evidence trail of the newest batch, the style, Copy; the frame's Thread button ⌘J and its ONE Keyboard line with the page's p), the
- * docked thread beside every tab (TechnicalFile is a thread record now, B-TH-075 / N14: Activity's tools in its "⋯", R-ACT), the
+ * (B-TH-267; the rule of picture 38, the tabs of 08-tabs O-CMP-TF): the DESIGN band in the shell's band row (owr-b-6b, D12; prototype
+ * ui.js:164-168 bandHTML: ‹ Technical files · the file's number · its style in plain words · ONE pill — its status — · the chips: the
+ * PPE category, the certificate it supports, who keeps it, the Annex III count · ONE main, Complete — held with the open points in words
+ * — or Build evidence pack · ⋯ Build evidence pack (unless it is the main), Edit, Reopen, Archive, the evidence trail of the newest
+ * batch, the style, Copy, the shell's Print, its ONE Keyboard line with the page's p; no Live word), the thread (TechnicalFile is a
+ * thread record, B-TH-075 / N14) in the office's chat panel (the page names its record: no Chat in this band; docked where there is no
+ * panel), the
  * tabs 6 → 5: Annex III checklist · Risk assessment · Test reports · Production control · Evidence pack, each reading and failing on
  * its own; every banner in the ONE notice of the body column. Fetches nothing: TechFileRecord.tsx reads and writes; the thread comes
  * in as `thread` (the office's OfficeRecordThread docked, or a design case's) and `printThread` (what the print view shows of it).
@@ -88,7 +90,8 @@ function RecordPage({ model, actions, thread, printThread }: { model: RecordMode
   const tabs: TabItem[] = RECORD_TABS.map((id) => ({ id, label: t(`tab.${id}`), count: counts[id], href: recordAddress(prefix, file.id, id) }))
 
   const more: MenuItemDef[] = [
-    { id: 'pack', label: t('band.pack'), disabled: !!packHeld, description: packHeld ?? undefined, onSelect: () => actions?.onPack?.() },
+    // owr-b-6b (R6): Build evidence pack is left out while it is the main (a file that is not open).
+    ...(file.status === 'OPEN' ? [{ id: 'pack', label: t('band.pack'), disabled: !!packHeld, description: packHeld ?? undefined, onSelect: () => actions?.onPack?.() }] : []),
     { id: 'edit', label: t('band.edit'), disabled: !can.manage || !model.online, description: !can.manage ? t('held.manage') : !model.online ? t('held.offline') : undefined, onSelect: () => actions?.onFileDialog?.({ kind: 'edit', certificateId: file.certificate?.id ?? '', keeperId: file.keeper?.id ?? '', note: file.note ?? '', retainUntil: file.retainUntil ?? '' }) },
     (() => {
       const held = reopenHeld(file.status, can, model.online)
@@ -123,34 +126,42 @@ function RecordPage({ model, actions, thread, printThread }: { model: RecordMode
       thread={thread ?? null}
       printThread={printThread}
       defaultWidth={tab === 'risk' || tab === 'production' ? 'grid' : undefined /* F-SA-263 */}
+      record={thread ? { type: RECORD_TYPE, id: file.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
       band={{
         back: <Link href={listAddress(prefix)}>{t('record.back')}</Link>,
-        title: (
-          <>
-            <span className="fw-tf-code">{file.number}</span> · {file.style.code} {file.style.name}
-          </>
-        ),
-        status: <StatePill group="status" state={file.status} tone={FILE_TONE[file.status]} />,
+        title: <span className="fw-tf-code">{file.number}</span>,
+        ref: `${file.style.code} ${file.style.name}`, // owr-b-6b (R2): the title's sub-part in plain words
+        status: <StatePill group="status" state={file.status} tone={FILE_TONE[file.status]} flag />,
+        // owr-b-6b (R4): today's details as the design's chips, in today's order, each outlined in its own tone (band-chip.ts); the
+        // certificate stays a link; the freshness left the band (W12).
         meta: (
-          <span className="fw-tf-row">
-            <span>{t(`ppe.${file.style.ppeCategory}`)}</span>
-            {file.certificate ? (
-              <Link className="fw-tf-link" href={`${prefix}${recordPage({ type: 'Certificate', id: file.certificate.id }, OFFICE_PAGES)}`}>
-                {t('record.certificate', { number: file.certificate.number, standard: file.certificate.standard })}
-              </Link>
-            ) : (
-              <span className="fw-tf-muted">{t('record.noCertificate')}</span>
-            )}
-            <span className="fw-tf-muted">{file.keeper ? t('record.keeper', { name: file.keeper.name }) : t('record.noKeeper')}</span>
-            <span className="fw-tf-muted">{t('cell.annex', { done: file.annex.done, outOf: file.annex.outOf })}</span>
-            <Freshness asOf={model.asOf} live={model.live} />
-          </span>
+          <>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {t(`ppe.${file.style.ppeCategory}`)}
+            </Tag>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {file.certificate ? (
+                <Link className="fw-tf-link" href={`${prefix}${recordPage({ type: 'Certificate', id: file.certificate.id }, OFFICE_PAGES)}`}>
+                  {t('record.certificate', { number: file.certificate.number, standard: file.certificate.standard })}
+                </Link>
+              ) : (
+                t('record.noCertificate')
+              )}
+            </Tag>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {file.keeper ? t('record.keeper', { name: file.keeper.name }) : t('record.noKeeper')}
+            </Tag>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {t('cell.annex', { done: file.annex.done, outOf: file.annex.outOf })}
+            </Tag>
+          </>
         ),
         primary,
         more,
         moreLabel: t('band.more'),
         // TH-6 part B (PR-14): the record's own key, listed first in the frame's ONE Keyboard window (Esc and ⌘J are the frame's).
         keys: [{ keys: ['p'], label: t('keys.pack') }],
+        design: true, // owr-b-6b (D12)
       }}
     >
       <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={tab} size="sm" overflow="scroll" />
@@ -326,7 +337,7 @@ function StateInner({ prefix, problem, onRetry }: { prefix: string; problem: str
   const missing = problem === 'problem.notFound'
   const forbidden = problem === 'problem.forbidden'
   return (
-    <RecordFrame recordType={RECORD_TYPE} personId={null} band={{ back, title: problem === null ? <Skeleton width={260} height={22} /> : t('record.name'), moreLabel: t('band.more') }} thread={null} threadLabel={t('record.name')}>
+    <RecordFrame recordType={RECORD_TYPE} personId={null} band={{ back, title: problem === null ? <Skeleton width={260} height={22} /> : t('record.name'), moreLabel: t('band.more'), design: true /* owr-b-6b (R1): the band never jumps */ }} thread={null} threadLabel={t('record.name')}>
       {problem === null ? (
         <Card padded aria-busy="true">
           <p className="fw-tf-muted" role="status">

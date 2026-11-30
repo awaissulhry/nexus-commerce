@@ -2,11 +2,12 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowRight, ArrowRightLeft, Check, Flag, Layers, Lock, Network, Pause, Pencil, Play, Plus, Route, Search, User, UserCheck, Users, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, ArrowRightLeft, Check, Flag, Layers, Lock, Pause, Pencil, Play, Plus, Route, Search, User, UserCheck, Users, X } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Skeleton } from '@nexus/ui/primitives'
 import { DateField } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
+import { Note } from '../../../../lib/note/Note'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
@@ -65,6 +66,8 @@ export interface UnitWindowModel {
   readonly parentName: string | null
   /** The customers "Works for" offers (null: not read). */
   readonly customers: readonly { readonly id: string; readonly name: string }[] | null
+  /** owr-s3-10b: Admin › Fields & lists (an own fact is a field made there; fields.manage); absent: no door. */
+  readonly factsHref?: string | null
   readonly held: Words | null
   readonly busy: boolean
   readonly problem: string | null
@@ -108,13 +111,15 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
     >
       <Problem problem={model.problem} />
       {isNew ? (
-        <div className="fw-fs-choice" role="group" aria-label={t('unit.whatItIs')}>
-          <Button active={draft.takesOrders} aria-pressed={draft.takesOrders} onClick={() => actions.onTeam(true)}>
+        // owr-s3-10b (R-78b; prototype org.js oe kind: two plain buttons, the chosen one in the primary's soft ground and line — no box
+        // around them, no solid fill)
+        <div className="fw-fs-kinds" role="group" aria-label={t('unit.whatItIs')}>
+          <Button size="sm" className="fw-fs-kind" aria-pressed={draft.takesOrders} onClick={() => actions.onTeam(true)}>
             <Flag size={14} aria-hidden />
             {t('unit.isTeam')}
           </Button>
-          <Button active={!draft.takesOrders} aria-pressed={!draft.takesOrders} onClick={() => actions.onTeam(false)}>
-            <Network size={14} aria-hidden />
+          <Button size="sm" className="fw-fs-kind" aria-pressed={!draft.takesOrders} onClick={() => actions.onTeam(false)}>
+            <Route size={14} aria-hidden />
             {t('unit.isUnit')}
           </Button>
         </div>
@@ -126,13 +131,13 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
             <PeoplePicture source={{ name: draft.name.trim() || t('unit.newName'), who: 'team', kind: draft.picture.kind, icon: draft.picture.icon, colour: draft.picture.colour }} size="lg" nameBeside />
             <span className="fw-fs-grow">
               <Field label={t('unit.name')}>
-                <Input size="sm" value={draft.name} maxLength={NAME_MAX} placeholder={t(draft.takesOrders ? 'unit.nameTeamHint' : 'unit.nameUnitHint')} onChange={(event) => actions.onName(event.target.value)} />
+                <Input size="sm" fieldClassName="fw-fs-inp" value={draft.name} maxLength={NAME_MAX} placeholder={t(draft.takesOrders ? 'unit.nameTeamHint' : 'unit.nameUnitHint')} onChange={(event) => actions.onName(event.target.value)} />
               </Field>
             </span>
           </div>
           {draft.takesOrders ? null : (
-            <Field label={t('unit.kind')} hint={t('unit.kindHint')}>
-              <Input size="sm" list="fw-fs-kinds" value={draft.kindWord} maxLength={KIND_MAX} onChange={(event) => actions.onKind(event.target.value)} />
+            <Field label={t('unit.kind')}>
+              <Input size="sm" fieldClassName="fw-fs-inp" list="fw-fs-kinds" value={draft.kindWord} maxLength={KIND_MAX} onChange={(event) => actions.onKind(event.target.value)} />
             </Field>
           )}
           <datalist id="fw-fs-kinds">
@@ -143,7 +148,7 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
           <span className="fw-fs-label">{t('unit.picture')}</span>
           <PicturePicker name={draft.name} picture={draft.picture} onLetters={actions.onLetters} onIcon={actions.onIcon} onColour={actions.onColour} />
           <Field label={t('unit.about')}>
-            <Input size="sm" value={draft.about} maxLength={ABOUT_MAX} placeholder={t('unit.aboutHint')} onChange={(event) => actions.onAbout(event.target.value)} />
+            <Input size="sm" fieldClassName="fw-fs-inp" value={draft.about} maxLength={ABOUT_MAX} placeholder={t('unit.aboutHint')} onChange={(event) => actions.onAbout(event.target.value)} />
           </Field>
         </section>
         <section className="fw-fs-col" aria-label={t('unit.howItWorks')}>
@@ -220,13 +225,22 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
               </span>
             </>
           ) : null}
-          {isNew ? null : (
-            <>
-              <h3 className="fw-fs-h3">{t('unit.ownFacts')}</h3>
-              {model.record && model.record.ownFacts.length > 0 ? <KeyValue dense labelCase="sentence" items={model.record.ownFacts.map((fact) => ({ label: fact.label || '—', value: fact.value || '—' }))} /> : null}
-              <p className="fw-fs-quiet">{t('unit.ownFactsNote')}</p>
-            </>
-          )}
+          {/* owr-s3-10b (R-78b; prototype org.js oe factsHTML): "Your own facts" on a new unit too — the design's line, the facts the unit has,
+              where a fact is made (Admin › Fields & lists: nothing keeps a free What + Value row), "Add your own fact" → that page */}
+          <h3 className="fw-fs-h3">{t('unit.ownFacts')}</h3>
+          <p className="fw-fs-quiet">{t('unit.ownFactsLine')}</p>
+          {model.record && model.record.ownFacts.length > 0 ? <KeyValue dense labelCase="sentence" items={model.record.ownFacts.map((fact) => ({ label: fact.label || '—', value: fact.value || '—' }))} /> : null}
+          <p className="fw-fs-quiet">{t('unit.ownFactsNote')}</p>
+          {model.factsHref ? (
+            <span className="fw-fs-acts">
+              <Button size="sm" asChild>
+                <Link href={model.factsHref}>
+                  <Plus size={14} aria-hidden />
+                  {t('person.addOwnFact')}
+                </Link>
+              </Button>
+            </span>
+          ) : null}
         </section>
       </div>
     </WindowShell>
@@ -456,7 +470,7 @@ export function MergeWindow({ model, actions }: { model: MergeWindowModel; actio
         })}
       </fieldset>
       <Field label={t(team ? 'merge.nameTeam' : 'merge.nameUnit')}>
-        <Input size="sm" value={draft.name} maxLength={NAME_MAX} onChange={(event) => actions.onName(event.target.value)} />
+        <Input size="sm" fieldClassName="fw-fs-inp" value={draft.name} maxLength={NAME_MAX} onChange={(event) => actions.onName(event.target.value)} />
       </Field>
       <span className="fw-fs-label">{t('merge.leader')}</span>
       <div className="fw-fs-pills" role="group" aria-label={t('merge.leader')}>
@@ -586,9 +600,13 @@ export function ReadyMadeWindow({ model, onClose, onPick, onApply }: { model: Re
       {model.pick === null ? null : model.reading ? (
         <Skeleton height={48} />
       ) : changes.length === 0 ? (
-        <Banner tone="success" icon={<Check size={16} aria-hidden />} title={t('ready.nothing')} />
+        // owr-s3-10 (owr-b-13 13.2; prototype org.js:266): "Nothing changes" is the design's info note with its check, not a success bar.
+        <Note tone="info" icon={<Check aria-hidden />}>
+          {t('ready.nothing')}
+        </Note>
       ) : (
-        <Banner tone="warning" title={t('ready.changes', { count: changes.length })}>
+        // owr-s3-10 (org.js:266 `.note.warn`): the alert, the bold line, then the units that change.
+        <Note tone="warn" icon={<AlertTriangle aria-hidden />} lead={t('ready.changes', { count: changes.length })}>
           <ul className="fw-fs-blockers">
             {changes.map((row, index) => (
               <li key={`${row.name}-${index}`}>
@@ -596,7 +614,7 @@ export function ReadyMadeWindow({ model, onClose, onPick, onApply }: { model: Re
               </li>
             ))}
           </ul>
-        </Banner>
+        </Note>
       )}
       <p className="fw-fs-quiet">{t('ready.note')}</p>
     </WindowShell>
@@ -609,6 +627,8 @@ export interface PersonWindowModel {
   readonly open: boolean
   /** owr-s3-5 step 4 (R6 B8; prototype org.js pedit "Your own facts"): the person's own text facts, typed here; absent: none read. */
   readonly ownFacts?: readonly OwnFact[]
+  /** owr-s3-10: Admin › Fields & lists (a new own fact is a field made there; fields.manage); absent: no door. */
+  readonly factsHref?: string | null
   /** What is typed for each own fact (by field code). */
   readonly ownTyped?: Readonly<Record<string, string>>
   /** The own facts may be written (people.employees.manage and the read's canEdit). */
@@ -664,7 +684,7 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
             <div className="fw-fs-field">
               <label className="fw-fs-field">
                 <span className="fw-fs-label">{t('person.role')}</span>
-                <Select size="sm" value={draft.role} onChange={(event) => actions.onRole(event.target.value)}>
+                <Select size="sm" className="fw-fs-sel" value={draft.role} onChange={(event) => actions.onRole(event.target.value)}>
                   <option value="">{t('person.noRole')}</option>
                   {[...new Set([...(draft.role && !model.roles.includes(draft.role) ? [draft.role] : []), ...model.roles])].map((name) => (
                     <option key={name} value={name}>
@@ -686,12 +706,12 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
             </div>
           ) : (
             <Field label={t('person.role')} hint={t('person.roleHint')}>
-              <Input size="sm" value={draft.role} maxLength={ROLE_MAX} onChange={(event) => actions.onRole(event.target.value)} />
+              <Input size="sm" fieldClassName="fw-fs-inp" value={draft.role} maxLength={ROLE_MAX} onChange={(event) => actions.onRole(event.target.value)} />
             </Field>
           )}
           {model.phone ? (
-            <Field label={t('facts.phone')} hint={t('person.phoneHint')}>
-              <Input size="sm" type="tel" inputMode="tel" value={draft.phone} maxLength={PHONE_MAX} onChange={(event) => actions.onPhone(event.target.value)} />
+            <Field label={t('person.phoneOptional')} hint={t('person.phoneHint')}>
+              <Input size="sm" fieldClassName="fw-fs-inp" type="tel" inputMode="tel" value={draft.phone} maxLength={PHONE_MAX} onChange={(event) => actions.onPhone(event.target.value)} />
             </Field>
           ) : null}
         </section>
@@ -700,7 +720,7 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
           <span className="fw-fs-label">{t('facts.speaks')}</span>
           <span className="fw-fs-acts" role="group" aria-label={t('facts.speaks')}>
             {speaks.map((code) => (
-              <Button key={code} size="sm" active={draft.locale === code} aria-pressed={draft.locale === code} onClick={() => actions.onSpeaks(code)}>
+              <Button key={code} size="sm" className="fw-fs-pchip" aria-pressed={draft.locale === code} onClick={() => actions.onSpeaks(code)}>
                 {t(`speaks.${code}`) === `speaks.${code}` ? code.toUpperCase() : t(`speaks.${code}`)}
               </Button>
             ))}
@@ -708,22 +728,25 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
           <p className="fw-fs-quiet">{t('person.speaksHint')}</p>
           <div className="fw-fs-field">
             <span className="fw-fs-label" aria-hidden>
-              {t('facts.since')}
+              {t('person.sinceOptional')}
             </span>
             <DateField value={draft.since} onChange={actions.onSince} ariaLabel={t('facts.since')} />
           </div>
         </section>
       </div>
-      {model.ownFacts && model.ownFacts.length > 0 ? (
+      {model.ownFacts ? (
         // owr-s3-5 step 4 (prototype org.js pedit "Your own facts" + the line under it): the text fields Admin › Fields keeps for a
         // person, typed here (never a number: no figure about one person's work).
+        // owr-s3-10 (W2-9b): the part is always there, as the design's — with no field yet it says where a fact is made, and "Add your
+        // own fact" opens Admin › Fields & lists (a fact is a field there: nothing keeps a free What + Value row).
         <section className="fw-fs-own" aria-label={t('person.ownFacts')}>
           <h3 className="fw-fs-h3">{t('person.ownFacts')}</h3>
           <p className="fw-fs-quiet">{t('person.ownFactsNote')}</p>
+          {model.ownFacts.length === 0 ? <p className="fw-fs-quiet">{t('person.ownFactsNone')}</p> : null}
           {model.ownFacts.map((fact) =>
             model.ownEdit ? (
               <Field key={fact.code} label={fact.label || '—'}>
-                <Input size="sm" value={model.ownTyped?.[fact.code] ?? fact.value} maxLength={OWN_FACT_LIMIT} onChange={(event) => actions.onOwnFact?.(fact.code, event.target.value)} />
+                <Input size="sm" fieldClassName="fw-fs-inp" value={model.ownTyped?.[fact.code] ?? fact.value} maxLength={OWN_FACT_LIMIT} onChange={(event) => actions.onOwnFact?.(fact.code, event.target.value)} />
               </Field>
             ) : (
               <div key={fact.code} className="fw-fs-field">
@@ -732,9 +755,20 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
               </div>
             ),
           )}
+          {model.factsHref ? (
+            <span className="fw-fs-acts">
+              <Button size="sm" asChild>
+                <Link href={model.factsHref}>
+                  <Plus size={14} aria-hidden />
+                  {t('person.addOwnFact')}
+                </Link>
+              </Button>
+            </span>
+          ) : null}
         </section>
-      ) : null}
-      <p className="fw-fs-quiet">{t('person.privacy')}</p>
+      ) : (
+        <p className="fw-fs-quiet">{t('person.privacy')}</p>
+      )}
     </WindowShell>
   )
 }
@@ -769,10 +803,10 @@ export function AddPersonWindow({ model, actions }: { model: AddPersonWindowMode
       <Problem problem={model.problem} />
       <div className="fw-fs-two">
         <Field label={t('add.first')}>
-          <Input size="sm" value={draft.firstName} maxLength={NAME_MAX} onChange={(event) => actions.onFirst(event.target.value)} />
+          <Input size="sm" fieldClassName="fw-fs-inp" value={draft.firstName} maxLength={NAME_MAX} onChange={(event) => actions.onFirst(event.target.value)} />
         </Field>
         <Field label={t('add.last')}>
-          <Input size="sm" value={draft.lastName} maxLength={NAME_MAX} onChange={(event) => actions.onLast(event.target.value)} />
+          <Input size="sm" fieldClassName="fw-fs-inp" value={draft.lastName} maxLength={NAME_MAX} onChange={(event) => actions.onLast(event.target.value)} />
         </Field>
       </div>
       {model.roles && model.roles.length > 0 ? (
@@ -780,7 +814,7 @@ export function AddPersonWindow({ model, actions }: { model: AddPersonWindowMode
         <>
           <label className="fw-fs-field">
             <span className="fw-fs-label">{t('person.role')}</span>
-            <Select size="sm" value={model.roles.includes(draft.role) ? draft.role : ''} onChange={(event) => actions.onRole(event.target.value)}>
+            <Select size="sm" className="fw-fs-sel" value={model.roles.includes(draft.role) ? draft.role : ''} onChange={(event) => actions.onRole(event.target.value)}>
               <option value="">{t('person.noRole')}</option>
               {model.roles.map((name) => (
                 <option key={name} value={name}>
@@ -790,17 +824,17 @@ export function AddPersonWindow({ model, actions }: { model: AddPersonWindowMode
             </Select>
           </label>
           <Field label={t('add.ownRole')}>
-            <Input size="sm" value={model.roles.includes(draft.role) ? '' : draft.role} maxLength={ROLE_MAX} placeholder={t('person.roleExample')} onChange={(event) => actions.onRole(event.target.value)} />
+            <Input size="sm" fieldClassName="fw-fs-inp" value={model.roles.includes(draft.role) ? '' : draft.role} maxLength={ROLE_MAX} placeholder={t('person.roleExample')} onChange={(event) => actions.onRole(event.target.value)} />
           </Field>
         </>
       ) : (
         <Field label={t('person.role')} hint={t('person.roleHint')}>
-          <Input size="sm" value={draft.role} maxLength={ROLE_MAX} onChange={(event) => actions.onRole(event.target.value)} />
+          <Input size="sm" fieldClassName="fw-fs-inp" value={draft.role} maxLength={ROLE_MAX} onChange={(event) => actions.onRole(event.target.value)} />
         </Field>
       )}
       <label className="fw-fs-field">
         <span className="fw-fs-label">{t('add.unit')}</span>
-        <Select size="sm" value={draft.unitId ?? ''} onChange={(event) => actions.onUnit(event.target.value)}>
+        <Select size="sm" className="fw-fs-sel" value={draft.unitId ?? ''} onChange={(event) => actions.onUnit(event.target.value)}>
           <option value="">{t('add.pickUnit')}</option>
           {model.units.map((unit) => (
             <option key={unit.id} value={unit.id}>
@@ -847,7 +881,7 @@ export function TakeOutWindow({ model, actions }: { model: TakeOutWindowModel; a
   return (
     <WindowShell open={model.open} onClose={actions.onClose} icon={X} tone="red" title={t('takeOut.title', { name: model.name })} act={{ words: t('takeOut.act'), onAct: actions.onTakeOut, held: said(t, model.held), danger: true, busy: model.busy, icon: <X size={14} aria-hidden /> }}>
       <Problem problem={model.problem} />
-      <p className="fw-fs-quiet">{t('takeOut.body')}</p>
+      <p className="fw-fs-say">{t('takeOut.body')}</p>
       <div className="fw-fs-field">
         <span className="fw-fs-label" aria-hidden>
           {t('takeOut.lastDay')}

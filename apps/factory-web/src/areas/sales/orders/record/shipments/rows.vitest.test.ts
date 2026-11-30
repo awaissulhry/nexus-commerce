@@ -235,7 +235,8 @@ describe('W3: what each parcel holds of this order, and the DDT choice on a pack
     expect(stateOf(row({ may, ddt: { number: '151/2026', date: '2026-11-18' } }), null, blocked).ddtBlocked).toBeNull()
     expect(stateOf(row({ may, origin: 'ELSEWHERE' }), null, blocked).ddtBlocked).toBeNull()
     for (const locale of LOCALES) {
-      expect(CATALOGUE[locale]['order-shipments']?.['ships.next.ddtBlocked'], locale).toBeTruthy()
+      // owr-s3-10: nothing draws the line's words any more (the tab's one line per shipment, owb-ss-lm1d): the key went (en + it).
+      expect(CATALOGUE[locale]['order-shipments']?.['ships.next.ddtBlocked'], locale).toBeUndefined()
       for (const field of ['legalName', 'address', 'vatNumber', 'fiscalCode', 'rea', 'shareCapital', 'currency']) expect(CATALOGUE[locale]['order-shipments']?.[`ships.next.ddtMissing.${field}`], `${locale} ${field}`).toBeTruthy()
       expect(CATALOGUE[locale]['order-shipments']?.['ships.next.ddtChoice'], locale).toBeUndefined()
     }
@@ -373,3 +374,33 @@ describe('os-fx9 (N-01): the facts reads are keyed by what decides them, and onl
   })
 })
 // ── end os-fx9 ──
+
+// ---- owr-s3-10 (S3 look round W2: W2-1, W2-3; prototype ship.js:139 shRow, :162 whNote; owr-b-13 13.2) ----
+describe('owr-s3-10: the shipment row\'s acts and notes as the design', () => {
+  const line = readFileSync(new URL('./view/ShipmentLine.tsx', import.meta.url), 'utf8')
+
+  it('ship.js:139 — It arrived at the warehouse and Mark delivered wear the design\'s check (not the warehouse, not the double check)', () => {
+    expect(line).toContain("<Check size={14} aria-hidden /> {w('leg.act.arrived')}")
+    expect(line).toContain('<Check size={14} aria-hidden /> {say(next.act.label)}')
+    expect(line).not.toContain("<Warehouse size={14} aria-hidden /> {w('leg.act.arrived')}")
+  })
+
+  it('ship.js:162 — the warehouse note is lib/note (info + check with the label, warn + hourglass without), Send on inline after the words', () => {
+    expect(line).toContain("import { Note } from '../../../../../../lib/note/Note'")
+    expect(line).toContain("<Note tone={note.kind === 'label' ? 'info' : 'warn'} icon={note.kind === 'label' ? <Check aria-hidden /> : <Hourglass aria-hidden />}")
+    expect(line).toContain("<Note tone=\"warn\" icon={<Landmark aria-hidden />} lead={w('leg.paymentDue.title')}>")
+    expect(line).not.toContain('<Banner')
+  })
+})
+
+// ---- owr-s3-10b (the lead's decision: Mark delivered as the design, ONE press; ship.js:139) ----
+describe('owr-s3-10b: the row\'s Mark delivered is one press with the design\'s words', () => {
+  it('the row says "Mark delivered" (no "…") and opens no window; the shipment window marks it at once', () => {
+    const line = readFileSync(new URL('./view/ShipmentLine.tsx', import.meta.url), 'utf8')
+    expect(line).toContain("if (next.act.id === 'delivered' && onDeliver)")
+    expect(line).toContain("<Check size={14} aria-hidden /> {t('line.markDelivered')}")
+    const section = readFileSync(new URL('./view/ShipmentsSection.tsx', import.meta.url), 'utf8')
+    expect(section).toContain("onDeliver={legs ? () => legs.onOpenShipment(row.id, { onChanged: actions?.onReload, deliverAtOnce: true, onMarkDelivered: () => actions?.shipmentsTab?.onAct?.(row.id, 'delivered') }) : undefined}")
+    for (const [locale, words] of [['en', 'Mark delivered'], ['it', 'Segna come consegnata']] as const) expect(CATALOGUE[locale]['order-shipments']?.['line.markDelivered'], locale).toBe(words)
+  })
+})

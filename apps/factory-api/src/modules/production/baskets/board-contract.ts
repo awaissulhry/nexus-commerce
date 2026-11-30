@@ -4,6 +4,8 @@ import { notMoney } from '@nexus/factory-domain/money/marked'
 import { LATE_REASONS, LATE_STATES } from '@nexus/factory-domain/production/baskets/signals'
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import { HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
+// owr-s5-14: the For-you line's help call, the same shape as the worker's home.
+import { forYouCallView } from './contract'
 
 /**
  * The Baskets board, the leader's team home and From the floor (owb- order workflow, S5 fl4; `_owb-fl-common.md` § 3 "fl2 / fl4").
@@ -114,6 +116,8 @@ const forYouItem = output({
   at: instant(),
   /** owb-fl-lm8 (look rows 1, 17): the basket's picture (its order's, as the reader may see it); null: none, or no basket. */
   picture: output({ fileId: id(), src: z.string().nullable() }).nullable(),
+  /** owr-s5-14 (W-83, W-19): a PROBLEM or ASK line's help call, so the leader answers it on the line (./contract.ts forYouCallView); null on a HANDOVER line. */
+  call: forYouCallView.nullable(),
 })
 
 export const teamContract = defineContract({

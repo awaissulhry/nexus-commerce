@@ -13,7 +13,9 @@ import { lineAmountOf, sizesText, type CustomerSize } from '../quotes/document'
  * The order confirmation (B-W2b-303; SAL-208; design order.docs.confirmation "The confirmation PDF with lines, sizes, prices,
  * dates, terms and certificate class per style"), pure: one model of a confirmed order — its lines with their size grids,
  * prices on the order's basis, the delivery schedule, the PPE class each style is made for, the totals, the terms — from
- * which the PDF of the fixed ORDER_CONFIRMATION layout is made. Prices only: no cost, margin or internal note reaches it.
+ * which the PDF of the fixed ORDER_CONFIRMATION layout is made. Prices only: no cost, margin or internal note reaches it, nor a
+ * line's floor note (owr-s2-fx4: SalesOrderLine.note is the office's "For the floor — no prices", office only; the customer's
+ * own words on a line are its `description`, printed).
  *
  * A version per order: 1, 2, … (GeneratedDocument kind ORDER_CONFIRMATION). Its fingerprint is the contents without the
  * day it was made and without the version number (`confirmationFingerprint`): the same order prints the same, so asking
@@ -27,8 +29,9 @@ export interface ConfirmationLine {
   readonly seq: number
   /** The style's code and the colourway's (`JKT-01 BLK`). */
   readonly code: string
+  /** The customer's words on the line (SalesOrderLine.description, else the style's name). owr-s2-fx4: no `note` here — the
+   *  line's note is the office's floor note, never printed for the customer. */
   readonly description: string
-  readonly note: string | null
   /** The PPE category, standard and class the style is made for, in words ("PPE cat. II · EN 17092-4 · class AA"); null: none. */
   readonly ppe: string | null
   readonly quantity: number
@@ -111,7 +114,6 @@ export function confirmationDocument(order: CustomerOrder, money: (minor: MinorU
       ...(line.sizes.length > 0 ? [`${words.sizes}: ${sizesText(line.sizes, order.currency, order.language)}`] : []),
       ...(line.ppe ? [line.ppe] : []),
       ...(line.deliveries.length > 0 ? [`${words.deliveries}: ${line.deliveries.map((delivery) => `${delivery.date} × ${delivery.quantity}`).join(' · ')}`] : []),
-      ...(line.note ? [line.note] : []),
     ].join(' — '),
     quantity: String(line.quantity),
     uom: words.pieces,

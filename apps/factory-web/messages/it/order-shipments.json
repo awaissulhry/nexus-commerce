@@ -161,7 +161,6 @@
       "ddt": "Prossimo: emetti il DDT ›",
       "labels": "Prossimo: compra le etichette ›",
       "hand": "Prossimo: consegnala al vettore ›",
-      "ddtBlocked": "Il DDT non si può emettere: l'azienda non ha ancora {missing}. Scegli «Questa spedizione viaggia senza DDT…» nel menu Altre azioni della spedizione, poi consegnala al vettore.",
       "ddtMissing": {
         "legalName": "la ragione sociale",
         "address": "la sede legale",
@@ -563,6 +562,7 @@
     "expected": "Attesa il {day}",
     "arrived": "Arrivata il {day}",
     "delivered": "Consegnata il {day}",
+    "markDelivered": "Segna come consegnata",
     "onHold": "Ferma",
     "open": "Apri la spedizione {number}",
     "pack": "Imballala…",

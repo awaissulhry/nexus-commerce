@@ -1,11 +1,11 @@
 import type { TileKey } from '../model'
-import type { QueueItem } from '../queue/model'
 
 /**
  * owb-fl8 step 4 — the Me page's rules, without React or the network (design § 5zf B "Me"; P/floor.js floorMe): my team and its
  * leader, what I can do, My day (today's, behind the PIN), the language (the frame's), Large words, Sound, Tell the
  * office (an idea · something is wrong · thank you; with or without my name; voice or words), Change person, My record (one tick
- * on this phone, two at the office: today's queue) and the strip "Saved on this phone". Pure, so the tests hold them.
+ * on this phone, two at the office: today's queue). owr-s5-16: no strip "Saved on this phone" of its own (the prototype's Me has none:
+ * the frame's offline banner says it). Pure, so the tests hold them.
  *
  * Walls: a suggestion without the name carries `withName: false` and nothing that names the worker; it goes ONLY online (server B:
  * the sync ledger keeps the worker and the device, so the queue refuses it, ANON_ONLINE). A named one may wait on the phone.
@@ -52,15 +52,6 @@ export const mayQueueSuggestion = (withName: boolean): boolean => withName
 
 /** The person's place on the floor, by today's right: a team leader holds `floor.lead`. */
 export const roleOf = (permissions: readonly string[]): 'LEADER' | 'WORKER' => (permissions.includes('floor.lead') ? 'LEADER' : 'WORKER')
-
-/** "Saved on this phone": this person's actions not yet recorded by the office (waiting, or refused and to be sent again). */
-export function savedHere(items: readonly Pick<QueueItem, 'state' | 'workerId' | 'refusal'>[], workerId: string | null): number {
-  if (!workerId) return 0
-  return items.filter((item) => item.workerId === workerId && (item.state === 'waiting' || (item.state === 'refused' && item.refusal !== null && !item.refusal.final))).length
-}
-
-/** The net strip stands when the network is gone or something waits; else the page stays short. */
-export const netStripShown = (online: boolean, waiting: number): boolean => !online || waiting > 0
 
 /**
  * owb-fl-lm6 row 14 (lead settle): the phone's own jobs Me shows as tiles. My day is the page's own tiles; Clock in & out is not on the

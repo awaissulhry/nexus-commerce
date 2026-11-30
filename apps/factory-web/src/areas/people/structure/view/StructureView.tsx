@@ -6,6 +6,7 @@ import { ArrowRightLeft, ChevronDown, ChevronRight, Eye, Hand, Layers, List, Max
 import { Banner } from '@nexus/ui/components'
 import { Button, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
+import { Note } from '../../../../lib/note/Note'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
@@ -155,9 +156,10 @@ export function StructureView({ model, actions }: { model: StructureViewModel; a
       </div>
 
       {model.manage ? (
-        <Banner tone="info" icon={<Hand size={16} aria-hidden />} title={t('head.dragTitle')}>
+        // owr-s3-10 (owr-b-13 13.2; prototype org.js:115 `.note.info.rnote`): the design's note — the hand, the bold first sentence, the rest.
+        <Note tone="info" icon={<Hand aria-hidden />} lead={t('head.dragTitle')}>
           {t('head.dragMore')}
-        </Banner>
+        </Note>
       ) : null}
 
       {model.notice ? (

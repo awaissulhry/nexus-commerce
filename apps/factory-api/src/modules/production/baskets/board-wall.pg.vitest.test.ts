@@ -366,3 +366,88 @@ describe('owb-fl-lm11 — the board card\'s material, the chain\'s quantities an
     expect((await ok('everyCustomer', 'GET', `/production/chains/${A.lineL1}`)).order?.salesOrderId).toBe(want.orderId)
   })
 })
+
+// ---- owr-s5-14 (look/S5.md W-83, W-19; P/fplus.js fCallCards, P/fsteps.js fAskCards) ---------------------------------------------
+
+describe('owr-s5-14 — the leader\'s For you carries each waiting call, and only the team leader\'s asks', () => {
+  const made: string[] = []
+  const typeOf = async (code: string) => (await admin<{ id: string }>('SELECT id::text AS id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = $3', [A.tenant, A.siteA1, code]))[0]!.id
+  /** An open call of the operator on bundle 1 (as the station's command writes it; here by hand, triggers off). */
+  async function plant(code: string): Promise<string> {
+    const id = newId()
+    made.push(id)
+    const [station] = await admin<{ id: string }>('SELECT id::text AS id FROM "Station" WHERE "tenantId" = $1 AND "siteId" = $2 ORDER BY id LIMIT 1', [A.tenant, A.siteA1])
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(
+        `INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "workerId", "workOrderId", "bundleId", status, "sentAt", version, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'SENT', now() - interval '2 minutes', 1, now(), now())`,
+        [id, A.tenant, A.siteA1, await typeOf(code), station!.id, A.operator, A.wo1, A.bundle1],
+      )
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+    return id
+  }
+  const setSubject = async (subject: 'WORKER' | 'STATION') => {
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin('UPDATE "ProductionSettings" SET "scanSubject" = $2 WHERE id = $1', [A.siteA1, subject])
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+  }
+
+  afterAll(async () => {
+    if (made.length > 0) await admin('DELETE FROM "HelpCall" WHERE id = ANY($1::uuid[])', [made])
+  })
+
+  it('a problem and the team leader\'s ask carry their call (code, state, minutes, who asked); the designer\'s ask is not the leader\'s', async () => {
+    const damaged = await plant('DAMAGED')
+    const toPatch = await plant('ASK_TO_PATCH')
+    const logo = await plant('ASK_LOGO')
+    const team = await ok('lead', 'GET', '/production/baskets/team')
+    expect(team.team, 'the lead leads a team (the team home test above gave it WO-0001\'s order)').not.toBeNull()
+    const lines = team.forYou as Json[]
+    const [operator] = await admin<{ name: string }>('SELECT "displayName" AS name FROM "Worker" WHERE id = $1', [A.operator])
+    const problem = lines.find((item) => item.call?.callId === damaged)
+    expect(problem).toMatchObject({ kind: 'PROBLEM', bundleId: A.bundle1, call: { typeCode: 'DAMAGED', state: 'SENT', escalated: false, by: operator!.name } })
+    expect(Number.isInteger(problem!.call.minutes) && problem!.call.minutes >= 0).toBe(true)
+    expect(lines.find((item) => item.call?.callId === toPatch)).toMatchObject({ kind: 'ASK', call: { typeCode: 'ASK_TO_PATCH', state: 'SENT', by: operator!.name } })
+    // P/fsteps.js fAskCards = fasksFor('leader'): the designer's ask waits on the Design desk, not in the leader's For you
+    expect(lines.find((item) => item.call?.callId === logo)).toBeUndefined()
+    for (const item of lines) expect('call' in item).toBe(true)
+    for (const item of lines.filter((one) => one.kind === 'HANDOVER')) expect(item.call).toBeNull()
+    expect(pathsOf(team).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!))).toEqual([])
+  })
+
+  it('a site that names no worker names nobody on a line (`by` null)', async () => {
+    await setSubject('STATION')
+    try {
+      const team = await ok('lead', 'GET', '/production/baskets/team')
+      for (const item of team.forYou as Json[]) if (item.call) expect(item.call.by).toBeNull()
+    } finally {
+      await setSubject('WORKER')
+    }
+  })
+
+  it('a solved call leaves the leader\'s For you', async () => {
+    const damaged = made[0]!
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(`UPDATE "HelpCall" SET status = 'SOLVED', "solvedAt" = now() WHERE id = $1`, [damaged])
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+    const team = await ok('lead', 'GET', '/production/baskets/team')
+    expect((team.forYou as Json[]).find((item) => item.call?.callId === damaged)).toBeUndefined()
+  })
+})
