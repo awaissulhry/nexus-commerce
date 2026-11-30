@@ -26,7 +26,8 @@ import { forgetProgress } from './progress'
  *        designer follows a Sent order — a yes/no, never the designer's id or name
  *   P4   the order record says design HELP while the designer follows it and no design waits for the person
  *   WALL brand: customer B's sheet never holds A's rows, asks, remakes or bars — and B's draft with A's own-label product draws no
- *        bar; no office series (SO-, RQ-, SH-), no basket code, no office person's name in A's sheet
+ *        bar; no office series (SO-, RQ-, SH-), no basket code, no office person's name in A's sheet; money: the new facts carry no
+ *        money key (the customer's Designer, no price grain)
  */
 
 let h: Harness
@@ -251,6 +252,18 @@ describe('owr-s2-1 walls', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(own.departments).toBeNull()
     expect(own.remakeOf ?? null).toBeNull()
     expect(own.designerHelps).toBe(false)
+  })
+
+  it('MONEY: the customer\'s Designer (no price grain) reads the new facts with no money key at all', async () => {
+    const sheet = await ok(browsers.designer, 'GET', '/portal/sales-orders/sheet?chip=ALL&drafts=true')
+    const keys = new Set<string>()
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) value.forEach(walk)
+      else if (value && typeof value === 'object') for (const [key, inner] of Object.entries(value)) (keys.add(key), walk(inner))
+    }
+    for (const row of sheet.items) walk({ remakeOf: row.remakeOf, designerHelps: row.designerHelps, departments: row.departments, lines: row.lines.map((line: Json) => ({ asks: line.asks, pictures: line.pictures })) })
+    expect([...keys].filter((key) => /price|amount|cost|margin|total/i.test(key))).toEqual([])
+    expect(sheet.items.every((row: Json) => !('netAmount' in row) || row.netAmount === null)).toBe(true)
   })
 
   it('no office series, no basket code, no worker in A\'s sheet; the bars carry numbers and states only', async () => {
