@@ -23,7 +23,7 @@ import { cardStyleIds, catalogueHref, filtersOf, garmentTypeOf, NEW_DESIGN_NAME_
 import { askStyleHeld, askStyleHref } from './model'
 // ---- end B-TH-276
 import { CatalogueView } from './view/CatalogueView'
-import type { NewDesignModel } from './view/NewDesignWindow'
+import { newDesignHeld, type NewDesignModel } from './view/NewDesignWindow'
 // owb-pd4 (step 4.5): the product page.
 import { productHref } from './product/product-model'
 import type { StyleDetailModel } from './view/StyleDetailDialog'
@@ -170,8 +170,10 @@ function CatalogueContainer() {
     const current = design
     if (!current || current.busy || held) return
     const name = current.name.trim().slice(0, NEW_DESIGN_NAME_MAX)
-    if (!name) {
-      setDesign({ ...current, problem: 'newDesign.nameFirst' })
+    // owr-s4-11 (look SP-P8): the button is solid; a press without a name says why at the name field (the design's prodNew).
+    const refused = newDesignHeld(current)
+    if (refused || !name) {
+      setDesign({ ...current, problem: refused ?? 'newDesign.nameFirst' })
       return
     }
     setDesign({ ...current, busy: true, problem: null })
@@ -204,12 +206,13 @@ function CatalogueContainer() {
     allowed
       ? catalogueBandOf({
           words,
-          asOf: read?.asOf ?? null,
           start: newOrderHref(frame.prefix),
           startHeld: held ? words.t(held) : null,
           labels: { title: tp('list.title'), start: tp('list.newDesign') },
           onStart: () => setDesign((open) => open ?? { name: '', kind: 'suit', busy: false, problem: null }),
           startIcon: <Plus size={14} aria-hidden />,
+          // owr-s4-11 (look SP-5 / W67): the design's big band button.
+          startSize: 'lg',
         })
       : { title: tp('list.title') },
   )

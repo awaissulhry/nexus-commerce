@@ -414,4 +414,32 @@ describe('the tab on the page (round 38 prodTechTab)', () => {
   it('the band\'s ⋯ has no "Make tech pack PDF…" (one path: the tab\'s button)', () => {
     expect(textOf(caseHtml('factory'))).not.toContain('Make tech pack PDF…')
   })
+  // owr-s4-11 (look rows TP-1, TP-5, TP-16): the look of the parts as the design's (q-tech.css, v2.css `.kv`, office.js sbtnEnd).
+  it('the facts of 1 Cover and 9 Labels and packing are the design\'s grid with UPPERCASE labels (no sentence-case list); "Edit on … ›" ends with the chevron; Front and Back show their count, 0 too', () => {
+    const html = caseHtml('factory')
+    const facts = html.match(/<dl[^>]*class="[^"]*fw-tf-kv[^"]*"/g) ?? []
+    expect(facts.length).toBe(2)
+    for (const dl of facts) expect(dl).not.toContain('sentence')
+    const edits = html.match(/<a\s[^>]*>(?:(?!<\/a>).)*Edit on(?:(?!<\/a>).)*<\/a>/gs) ?? []
+    expect(edits.length).toBeGreaterThan(0)
+    for (const link of edits) {
+      expect(link).toContain('lucide-chevron-right')
+      expect(link).not.toContain('lucide-arrow-right')
+    }
+    const heads = html.match(/<div class="fw-tf-figh">(?:(?!<\/div>).)*<\/div>/gs) ?? []
+    expect(heads.length).toBe(2)
+    for (const head of heads) expect(head).toMatch(/<span class="fw-sec-n">\d+<\/span>/)
+    expect(readFileSync(join(SRC, 'view', 'Parts.tsx'), 'utf8')).not.toContain('<SectionCount count={pins.length} />')
+  })
+  it('the pills as the design\'s: Reader 30 high in the tab, Reader and Language 34 in the Make window, 44 and round on a phone; a tick\'s part name bold; the facts 170 px columns, two in a narrow room', () => {
+    const css = readFileSync(join(SRC, 'techpack-face.css'), 'utf8')
+    expect(css).toMatch(/\.fw-tf-reader \.fw-tf-pills \.nds-fchip \{ height: 30px; padding: 0 13px;/)
+    expect(css).toMatch(/\.fw-tf-win \.fw-tf-pills \.nds-fchip \{ height: 34px; padding: 0 13px; border-radius: 17px;/)
+    expect(css).toMatch(/\.fw-tf-win \.fw-tf-pills \.nds-fchip \{ height: 44px; border-radius: 22px; \}/)
+    expect(css).toMatch(/\.fw-tf-reader \.fw-tf-pills \.nds-fchip \{ min-height: 44px; border-radius: 22px; \}/)
+    expect(css).toMatch(/\.fw-tf-tick-t b \{ font-weight: var\(--nds-font-weight-bold\); \}/)
+    expect(css).toMatch(/\.fw-tf-kv\.nds-kv \{ grid-template-columns: repeat\(auto-fit, minmax\(170px, 1fr\)\);/)
+    expect(css).toMatch(/@container pt \(max-width: 653px\) \{\s*\.fw-tf-kv\.nds-kv \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/)
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  })
 })

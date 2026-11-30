@@ -255,13 +255,15 @@
 }
 
 /* ---- step 6.3: Manage, inside the departments list (design § 5x) — the same row height as the list to add from ---- */
-.fw-rb-manage {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-  cursor: pointer;
+/* owr-s4-11 (look SP-11, prototype v2.css:802 `.btn[aria-pressed="true"]`): pressed, Manage stays OUTLINED with the primary's soft tint,
+   its line and words in the primary (never the DS's filled engaged button). */
+.nds-btn.fw-rb-manage[aria-pressed='true'] {
+  background: var(--nds-primary-soft);
+  border-color: var(--nds-primary);
+  color: var(--nds-primary);
+}
+.nds-btn.fw-rb-manage[aria-pressed='true'] svg {
+  color: var(--nds-primary);
 }
 .fw-rb-mrow {
   cursor: default;

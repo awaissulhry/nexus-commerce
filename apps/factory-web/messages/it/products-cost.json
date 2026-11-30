@@ -264,6 +264,8 @@
     "waiting": "La versione {version} attende l'approvazione (Finanza).",
     "noneRough": "Nessuna versione è ancora tenuta. Gli ordini contano con lo standard indicativo del tipo {kind}: {amount}.",
     "rough": "Standard indicativo",
-    "roughWhy": "lo standard indicativo del tipo {kind}"
+    "roughWhy": "lo standard indicativo del tipo {kind}",
+    "notInForce": "Oggi non vale nessuna versione tenuta e il suo tipo non ha uno standard indicativo (Prodotti › Impostazioni › Tipi).",
+    "notInForceRough": "Oggi non vale nessuna versione tenuta. Gli ordini contano con lo standard indicativo del tipo {kind}: {amount}."
   }
 }

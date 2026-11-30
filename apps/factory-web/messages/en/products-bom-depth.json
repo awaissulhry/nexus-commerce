@@ -344,8 +344,8 @@
     },
     "before": {
       "title": "Before the work starts",
-      "answer_one": "{code} takes the longest: {count} day. It decides when to order.",
-      "answer_other": "{code} takes the longest: {count} days. It decides when to order.",
+      "answer_one": "Order first: {name}. It takes {count} day.",
+      "answer_other": "Order first: {name}. It takes {count} days.",
       "noWaits": "No wait is known yet for the materials the factory buys.",
       "info": "The three materials that take longest to come (the material's wait, else its supplier's) and what the customer sends.",
       "days_one": "{count} day",
@@ -415,7 +415,6 @@
     },
     "need": {
       "title": "What an order needs",
-      "answer": "Type the pieces and the size: each material's need, waste included. Nothing is saved.",
       "info": "For one piece × (1 + waste) × pieces. A size without a quantity says so; the customer's lines are theirs to send.",
       "pieces": "Pieces",
       "piecesHeld": "Type a whole number from 1 to 100,000.",
@@ -428,8 +427,8 @@
     },
     "open": {
       "title": "Open orders need",
-      "answer": "{pieces} open pieces in {orders} orders, counted at the base size {size}.",
-      "none": "No open order needs it now.",
+      "answer": "{pieces} pieces in {orders} open orders.",
+      "none": "No open order has this product.",
       "info": "The open pieces of the open orders with this product, all counted at the base size: the sizes of each order are not split here."
     },
     "refusal": {

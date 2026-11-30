@@ -167,7 +167,7 @@ export function OtherCostAdd({ model, actions }: { model: OtherCostsModel; actio
           </Select>
         </span>
         <span className="fw-ct-add-amount">
-          <Input size="sm" prefix="€" inputMode="decimal" maxLength={12} value={model.draft.amount} placeholder="0.00" aria-label={t('other.newAmount')} onChange={(event) => actions.onDraft({ amount: event.target.value })} />
+          <Input size="sm" prefix="€" affix="outside" inputMode="decimal" maxLength={12} value={model.draft.amount} placeholder="0.00" aria-label={t('other.newAmount')} onChange={(event) => actions.onDraft({ amount: event.target.value })} />
         </span>
         <Button type="submit" size="sm" heldReason={model.busy ? t('other.busy') : null}>
           <Plus size={13} aria-hidden /> {t('other.add')}

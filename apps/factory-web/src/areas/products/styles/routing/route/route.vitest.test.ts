@@ -242,6 +242,16 @@ describe('the face draws its model', () => {
     expect(textOf(html)).toContain('Revision 2 is released: it is frozen. Start the next revision to change it.')
   })
 
+  it('owr-s4-11 (look SP-9 / W70): the steps table spans the card — this tab\'s own classes, never the record thread\'s; "Which route" 34 px pills', () => {
+    const html = render(createElement(RouteView, { model: ready({ lock: { revision: 2 } }), actions }))
+    for (const own of ['fw-rtv-body', 'fw-rtv-scroll', 'fw-rtv-lock', 'fw-rtv-chip']) expect(html, own).toContain(`class="${own}"`)
+    for (const thread of ['fw-rt-body', 'fw-rt-scroll', 'fw-rt-lock', 'fw-rt-chip']) expect(html, thread).not.toContain(`class="${thread}"`)
+    const css = readFileSync(join(HERE, 'route.css'), 'utf8')
+    expect(css).not.toMatch(/^\.fw-rt-(body|scroll|lock|chip)(?![\w-])/m)
+    expect(css).toMatch(/\.fw-rt-chips \.nds-fchip \{\s*height: 34px;\s*padding: 0 13px;/)
+    expect(readFileSync(join(HERE, '../view/RouteView.tsx'), 'utf8')).not.toContain('size="md"')
+  })
+
   it('a new department: its tag in the table and the note at the end', () => {
     const molding = looks.find((look) => look.dept.shortName === 'Molding')!.dept
     const text = textOf(render(createElement(RouteView, { model: ready({ fresh: [molding], rows: [{ no: 1, dept: molding, name: '', minutes: '6' }] }), actions })))
