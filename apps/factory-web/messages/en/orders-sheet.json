@@ -872,11 +872,12 @@
       "started": "A draft for {customer} is made. It is the first order of the sheet."
     },
     "delete": {
-      "title_one": "Delete {count} draft?",
-      "title_other": "Delete {count} drafts?",
-      "subtitle": "A draft was never sent: nothing else is lost. A sent order is never deleted.",
+      "title_one": "Delete this draft?",
+      "title_other": "Delete the selected drafts?",
+      "body_one": "The draft was never sent. The factory has no record of it. You cannot get it back.",
+      "body_other": "Only drafts are deleted. They were never sent. Sent orders stay.",
       "go_one": "Delete the draft",
-      "go_other": "Delete {count} drafts",
+      "go_other": "Delete the drafts",
       "done_one": "{count} draft deleted",
       "done_other": "{count} drafts deleted"
     },

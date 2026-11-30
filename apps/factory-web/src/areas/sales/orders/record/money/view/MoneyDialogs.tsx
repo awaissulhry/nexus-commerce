@@ -212,6 +212,7 @@ function PlanDialog({ order, act, stepId, requestId, model, actions }: { order: 
       onClose={() => actions?.onDialog?.(null)}
       problem={refused}
       size={act === 'CHANGE_TERMS' ? 'lg' : 'md'}
+      width={act === 'CHANGE_STEP' ? 520 : undefined} // owr-s2-24: P/rec.js:711 moneyModal 'ostep' "Change the payment step" `.modal.paymodal`
     >
       {shape.sub.length > 0 ? <p className="fw-so-hint">{lineOf(shape.sub.map(say))}</p> : null}
       {shape.fields.length > 0 ? <div className="fw-om-dlg-grid">{shape.fields.map((field) => fields[field])}</div> : null}
@@ -369,6 +370,7 @@ function CostLineDialog({ order, model, actions }: { order: Order; model: MoneyD
   return (
     <Frame
       title={t('moneyTab.margin.setCost.title', { number: order.number })}
+      width={520} // owr-s2-24: P/rec.js:718 moneyModal 'ocost' "Set a cost by hand" `.modal.paymodal`
       held={held}
       go={() => minor !== null && actions?.onCostLineAdd?.({ kind, amount: minor, reason })}
       goLabel={model.busy ? t('common.working') : t('moneyTab.margin.setCost.go')}

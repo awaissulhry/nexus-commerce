@@ -872,11 +872,12 @@
       "started": "La bozza per {customer} è fatta. È il primo ordine del foglio."
     },
     "delete": {
-      "title_one": "Eliminare {count} bozza?",
-      "title_other": "Eliminare {count} bozze?",
-      "subtitle": "Una bozza non è mai stata inviata: non si perde nient’altro. Un ordine inviato non si elimina mai.",
+      "title_one": "Eliminare questa bozza?",
+      "title_other": "Eliminare le bozze selezionate?",
+      "body_one": "La bozza non è mai stata inviata. La fabbrica non ne ha traccia. Non puoi recuperarla.",
+      "body_other": "Si eliminano solo le bozze. Non sono mai state inviate. Gli ordini inviati restano.",
       "go_one": "Elimina la bozza",
-      "go_other": "Elimina {count} bozze",
+      "go_other": "Elimina le bozze",
       "done_one": "{count} bozza eliminata",
       "done_other": "{count} bozze eliminate"
     },
