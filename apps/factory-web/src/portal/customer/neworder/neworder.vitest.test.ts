@@ -389,7 +389,7 @@ describe('B-TH-220 — New order as an e-mail', () => {
   it('a catalogue style or a past order is carried into the message (the door closed), never ordered until Send', () => {
     const style = { code: 'BX-200', name: 'Regenjacke', nameI18n: { en: 'Rain jacket Beta' } }
     expect(stylesText([style], 'en', t('en'))).toEqual({ subject: 'BX-200 Rain jacket Beta', lines: ['- BX-200 · Rain jacket Beta: '] })
-    expect(stylesText([style, { ...style, code: 'BX-201' }], 'en', t('en'))?.subject).toBe('BX-200 and 1 more style')
+    expect(stylesText([style, { ...style, code: 'BX-201' }], 'en', t('en'))?.subject).toBe('BX-200 and 1 more product') // owr-s2-6 (R6 C12): "product" in the customer's words
     expect(stylesText([], 'en', t('en'))).toBeNull()
     const kept = withCarried({ ...EMPTY_COMPOSE, subject: 'Mine', message: 'Hello' }, { subject: 'Other', lines: ['- a', '- b'] })
     expect(kept).toMatchObject({ subject: 'Mine', message: 'Hello\n\n- a\n- b' })

@@ -9,7 +9,7 @@
     "sentTitle": "Order request sent"
   },
   "keys": {
-    "search": "Search the styles",
+    "search": "Search the products",
     "cells": "Move between the size cells",
     "down": "Next row of the grid",
     "restore": "Put back the cell's quantity",
@@ -35,7 +35,7 @@
   "lines": {
     "title_one": "Lines ({count})",
     "title_other": "Lines ({count})",
-    "addStyles": "Add styles",
+    "addStyles": "Add products",
     "amount": "Line amount"
   },
   "reorder": {
@@ -69,7 +69,7 @@
       "date": "Ordered on",
       "lines": "Lines",
       "pieces": "Pieces",
-      "style": "Style",
+      "style": "Product",
       "colour": "Colour",
       "sizes": "Sizes copied",
       "priceNow": "Price today",
@@ -82,7 +82,7 @@
   },
   "upload": {
     "title": "Upload a sheet",
-    "intro": "One row per style, colour and size. We check every row first; nothing is added until you say so.",
+    "intro": "One row per product, colour and size. We check every row first; nothing is added until you say so.",
     "template": "Order template (XLSX)",
     "templateHint": "Columns: style, colour, size, quantity, your code.",
     "dropHint": "CSV or Excel, at most 700 KB.",
@@ -116,7 +116,7 @@
     "col": {
       "row": "Row",
       "verdict": "Result",
-      "style": "Style",
+      "style": "Product",
       "colour": "Colour",
       "size": "Size",
       "quantity": "Quantity",
@@ -180,27 +180,27 @@
     }
   },
   "picker": {
-    "title": "Add styles",
-    "subtitleStyles": "Choose the styles: Space chooses a card, / searches.",
+    "title": "Add products",
+    "subtitleStyles": "Choose the products: Space chooses a card, / searches.",
     "subtitleSizes": "Type the pieces per colour and size: one line per colour.",
-    "search": "Search the styles",
+    "search": "Search the products",
     "searchHint": "Code or name",
-    "cardsLabel": "Styles you can buy",
+    "cardsLabel": "Products you can buy",
     "cardLabel": "{code}, {name}",
     "choose": "Choose {code}",
-    "chosen_one": "{count} style chosen",
-    "chosen_other": "{count} styles chosen",
-    "next_one": "Next: sizes for {count} style",
-    "next_other": "Next: sizes for {count} styles",
-    "back": "Back to the styles",
+    "chosen_one": "{count} product chosen",
+    "chosen_other": "{count} products chosen",
+    "next_one": "Next: sizes for {count} product",
+    "next_other": "Next: sizes for {count} products",
+    "back": "Back to the products",
     "add_one": "Add {count} line",
     "add_other": "Add {count} lines",
     "onDraft": "{colour} is on line {seq} already: change its sizes there.",
     "gridCaption": "Pieces by colour and size for {style}",
     "styleFailed": "We could not read {style}.",
-    "refused": "These lines were not added as they are: a style or size may have changed. Read the styles again and check the sizes.",
+    "refused": "These lines were not added as they are: a product or size may have changed. Read the products again and check the sizes.",
     "held": {
-      "none": "Choose at least one style.",
+      "none": "Choose at least one product.",
       "noPieces": "Type the pieces of at least one colour."
     }
   },
@@ -237,7 +237,7 @@
     "addN_other": "Add {count} to the order"
   },
   "filters": {
-    "title": "Find a style",
+    "title": "Find a product",
     "search": "Search the catalogue",
     "searchHint": "Code or name",
     "toggle": "Filters",
@@ -261,7 +261,7 @@
     "sheet": "Product sheet"
   },
   "col": {
-    "style": "Style",
+    "style": "Product",
     "type": "Type",
     "colours": "Colours",
     "sizes": "Sizes",
@@ -329,7 +329,7 @@
     "problems_one": "{count} problem to fix — Show me",
     "problems_other": "{count} problems to fix — Show me",
     "mayNotOrder": "Only colleagues who may order can start an order: ask your admin.",
-    "mayNotAsk": "Only colleagues who may send requests can ask about a style here: use “Ask a question” in the ⋯ menu."
+    "mayNotAsk": "Only colleagues who may send requests can ask about a product here: use “Ask a question” in the ⋯ menu."
   },
   "refusal": {
     "conflict": "Someone changed this draft at the same time: read it again, then try once more.",
@@ -388,11 +388,11 @@
       "rate_limited": "Not sent: too many tries. Wait a moment and send again.",
       "other": "Not sent. Your text is still here; send it again."
     },
-    "styleNotice_one": "{count} style from the catalogue is in your message: change or remove it as you like.",
-    "styleNotice_other": "{count} styles from the catalogue are in your message: change or remove them as you like.",
+    "styleNotice_one": "{count} product from the catalogue is in your message: change or remove it as you like.",
+    "styleNotice_other": "{count} products from the catalogue are in your message: change or remove them as you like.",
     "styleSubject": "{code} {name}",
-    "stylesSubject_one": "{code} and {count} more style",
-    "stylesSubject_other": "{code} and {count} more styles",
+    "stylesSubject_one": "{code} and {count} more product",
+    "stylesSubject_other": "{code} and {count} more products",
     "styleLine": "- {code} · {name}: ",
     "reorderNotice": "Your order {yours} is in your message: change what you need.",
     "reorderSubject": "Reorder · {yours}",
@@ -410,7 +410,7 @@
     "unsaved": "Your request is not sent yet, and this device cannot keep it.",
     "keySend": "Send the request (from the message box)",
     "catalogueTitle": "Order from the catalogue",
-    "catalogueBody": "Pick your styles with the whole size run in one grid, reorder a past order or upload a sheet. It reaches Sales like a request: you follow it under Orders & requests."
+    "catalogueBody": "Pick your products with the whole size run in one grid, reorder a past order or upload a sheet. It reaches Sales like a request: you follow it under Orders & requests."
   },
   "receipt": {
     "title": "Received — your request {seq}.",
