@@ -25,16 +25,16 @@ const withLines = (materials: (typeof KANGAROO | null | undefined)[]) => {
 }
 
 describe('the read: material and price source reach the page (absent in an older answer)', () => {
-  it('the line schema keeps material and priceSource; an older answer parses without them', () => {
-    const line = order('CONFIRMED').lines[0]!
-    const parsed = orderLineSchema.parse({ ...line, material: KANGAROO, priceSource: 'AGREED' })
-    expect(parsed.material).toEqual(KANGAROO)
-    expect(parsed.priceSource).toBe('AGREED')
-    expect(orderLineSchema.parse({ ...line, material: null, priceSource: null }).material).toBeNull()
-    const old = orderLineSchema.parse(line)
-    expect(old.material).toBeUndefined()
-    expect(old.priceSource).toBeUndefined()
-    expect(() => orderLineSchema.parse({ ...line, priceSource: 'LIST' })).toThrow()
+  it('the line schema keeps material and priceSource; an older answer (neither) parses; a list price is null, never a word', () => {
+    const { material, priceSource } = orderLineSchema.shape
+    expect(material.parse(KANGAROO)).toEqual(KANGAROO)
+    expect(material.parse(null)).toBeNull()
+    expect(material.parse(undefined)).toBeUndefined()
+    expect(priceSource.parse('AGREED')).toBe('AGREED')
+    expect(priceSource.parse('HAND')).toBe('HAND')
+    expect(priceSource.parse(null)).toBeNull()
+    expect(priceSource.parse(undefined)).toBeUndefined()
+    expect(() => priceSource.parse('LIST')).toThrow()
   })
 })
 
