@@ -678,8 +678,8 @@
     },
     "asks": {
       "title": "Asks that wait for the customer",
-      "info": "Things the customer must answer or send: what we asked and still waits. A row opens its record.",
-      "none": "Nothing we asked waits for the customer.",
+      "info": "Things the customer must answer or send. The same list as “Waiting on the customer” on each order.",
+      "none": "Nothing waits for the customer.",
       "things_one": "{count} thing",
       "things_other": "{count} things",
       "open": "Open {record}"
