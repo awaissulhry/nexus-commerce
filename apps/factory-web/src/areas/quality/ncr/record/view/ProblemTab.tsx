@@ -44,6 +44,20 @@ export function ProblemTab({ model, record, words, actions }: { model: NcrRecord
   const ownerOptions = ncr.ownerId && !people.some((entry) => entry.id === ncr.ownerId) ? [{ id: ncr.ownerId, name: person(ncr.ownerId), me: false }, ...people] : people
 
   const facts = [
+    // owr-b-22b (B3): where it came from and the site left the band (only the stage and its flags stay there) — said here, the first
+    // facts of "What it is about"; the source stays a link to its record where it names one.
+    {
+      label: t('col.source'),
+      value:
+        ncr.sourceType && ncr.sourceId ? (
+          <Link className="fw-q-link" href={recordHref(model.prefix, { type: ncr.sourceType, id: ncr.sourceId })}>
+            {t(`recordType.${ncr.sourceType}`)}
+          </Link>
+        ) : (
+          t(`source.${ncr.source}`)
+        ),
+    },
+    ...(model.site ? [{ label: t('col.site'), value: `${model.site.code} · ${model.site.name}` }] : []),
     { label: r('fact.style'), value: ncr.style ? [`${ncr.style.code} · ${ncr.style.name}`, ncr.colourway?.code, ncr.size].filter(Boolean).join(' · ') : '—', hint: ncr.style?.ppe ? r('fact.ppe') : undefined },
     { label: r('fact.serial'), value: ncr.serial ?? '—' },
     { label: r('fact.workOrder'), value: ncr.workOrder ? <Link className="fw-q-link" href={recordHref(model.prefix, { type: 'WorkOrder', id: ncr.workOrder.id, label: ncr.workOrder.number })}>{ncr.workOrder.number}</Link> : '—' },

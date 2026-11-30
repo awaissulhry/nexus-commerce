@@ -322,7 +322,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'concession-critical', label: 'A critical NCR: Ask a concession held (a critical defect is never sold under a concession)', model: record('owner', 'disposition', CRITICAL_RECORD) },
     { id: 'escalate', label: 'Escalate to CAPA from the band: link to an open CAPA (the rule that suggests it)', model: record('owner', 'problem', RECORD, { escalate: ESCALATE }) },
     { id: 'escalate-new', label: 'Escalate to CAPA: start a new one (type, title, due day)', model: record('owner', 'problem', RECORD, { escalate: { ...ESCALATE, mode: 'new', capaId: '' } }) },
-    { id: 'escalated', label: 'Escalated: the CAPA in the band, the aside and Linked records; the cause named; report versions kept', model: record('owner', 'linked', ESCALATED) },
+    { id: 'escalated', label: 'Escalated: the CAPA in the aside and Linked records; the cause named; report versions kept', model: record('owner', 'linked', ESCALATED) },
     { id: 'escalated-problem', label: 'Escalated: Problem & evidence with its cause and its CAPA', model: record('owner', 'problem', ESCALATED) },
     { id: 'capa-elsewhere', label: 'Escalated to a CAPA the reader may not see: said so, Escalate held', model: record('production', 'problem', ELSEWHERE) },
     { id: 'cause-editing', label: 'Problem & evidence editing: the cause picked from the cause list', model: record('owner', 'problem', RECORD, { draft: { ...draftOf(RECORD.ncr, TIME_ZONE), causeCodeId: uid('5395', 2) } }) },

@@ -59,6 +59,10 @@ export function ProblemTab({ model, record, actions }: { model: CapaRecordModel;
                 <Field label={t('new.fieldTitle')} required className="is-wide" error={problems.title ? say(problems.title) : undefined}>
                   <Input value={draft.title} maxLength={CAPA_LIMITS.title} onChange={(event) => set({ title: event.target.value })} />
                 </Field>
+                {/* owr-b-22b (B3): the type (fixed once made) left the band — read here beside the fields that change. */}
+                <Field label={t('new.type')}>
+                  <span>{t(`type.${capa.type}`)}</span>
+                </Field>
                 <Field label={t('new.owner')} hint={model.people === null ? t('problem.peopleReading') : undefined}>
                   <Select value={draft.ownerId} onChange={(event) => set({ ownerId: event.target.value })}>
                     {ownerOptions.map((person) => (
@@ -117,7 +121,7 @@ export function ProblemTab({ model, record, actions }: { model: CapaRecordModel;
                       </Select>
                     </span>
                   ) : (
-                    <span>{capa.customer ? `${capa.customer.code} · ${capa.customer.name}` : '—'}</span>
+                    <span>{capa.customer ? `${capa.customer.code} · ${capa.customer.name}` : t('row.internal')}</span>
                   )}
                 </Field>
               </div>
@@ -125,10 +129,13 @@ export function ProblemTab({ model, record, actions }: { model: CapaRecordModel;
               <KeyValue
                 items={[
                   { label: t('new.fieldTitle'), value: capa.title },
+                  // owr-b-22b (B3): the type left the band (only the stage and its flags stay there) — said here, as it was nowhere else.
+                  { label: t('new.type'), value: t(`type.${capa.type}`) },
                   { label: t('new.owner'), value: nameOf(capa.ownerId) },
                   { label: t('new.due'), value: formatDate(capa.dueOn, { locale }) },
                   { label: t('new.priority'), value: t(`priority.${capa.priority}`) },
-                  { label: t('new.customer'), value: capa.customer ? `${capa.customer.code} · ${capa.customer.name}` : '—' },
+                  // owr-b-22b (B3): the band's "Internal" (no customer) left with the chip — said here, in the list's word.
+                  { label: t('new.customer'), value: capa.customer ? `${capa.customer.code} · ${capa.customer.name}` : t('row.internal') },
                 ]}
               />
             )}
