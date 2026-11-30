@@ -108,7 +108,7 @@ describe('FILES the order files read: earlier versions, upload places, the floor
     const read = await w.get('sales', `/sales/orders/${w.ids.so1}/files`)
     expect(read.statusCode, read.body.slice(0, 400)).toBe(200)
     const answer = read.json() as Json
-    const files = (answer.groups as Json[]).flatMap((group) => (group.files as Json[]).map((file) => ({ ...file, group: group.key })))
+    const files: Json[] = (answer.groups as Json[]).flatMap((group) => (group.files as Json[]).map((file): Json => ({ ...file, group: group.key })))
     const v2 = files.find((file) => file.id === FILE.v2)
     expect(v2).toMatchObject({ group: 'ORDER', versionNo: 2, versions: 2, earlier: [{ versionNo: 1, name: 'Made-up order sheet v1.pdf', at: expect.any(String) }] })
     // The replaced version is not a card of its own.
