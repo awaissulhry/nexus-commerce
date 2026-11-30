@@ -3,9 +3,11 @@
 import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Download, FileX, Inbox, Lock, ShieldOff, Undo2 } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
+// B-TH-261: a held "Start a project" names the missing right in words.
+import { rightRef } from '../../../../../lib/i18n/rights'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { StyleView } from '../../api'
@@ -47,8 +49,9 @@ export type { StyleRecordViewModel, StyleRecordActions } from '../record-model'
  * (B-TH-261; the rule of picture 38, the tabs of picture 39 / 08-tabs O-PRD-STY). owr-s4-6 (C4, the Owner's walk W12; prototype prod.js
  * prodBand): the frame's DESIGN band — ‹ Products · picture · "CODE · name" · who it is for · the status chip, the revision chip,
  * "n things before release", "Made from INQ-… — Open" and the save words · "Product sheet (PDF)" (downloads at once) + ONE main
- * button (Release revision N, held with the count of what blocks it — `r` opens the check anyway; Start revision N; Take it back).
- * NO ⋯, no Live, no Print (`noMore`); Chat only while the conversation lives in the dock (BASE owr-b-3, until S1's panel). The style's
+ * button (Release revision N, held with the count of what blocks it — `r` opens the check anyway; Start revision N; Take it back),
+ * and a small ⋯ with the old actions (the Owner, 2026-11-30 08:37: "Keep the ⋯ menu"); no Live; Chat only while the conversation lives
+ * in the dock (BASE owr-b-3, until S1's panel). The style's
  * thread is docked beside every tab (40 %; one third on the wide grids under 1600 px): a private-label style's with its brand only,
  * our own collection's notes only; Activity's tools are in the thread's "⋯" (R-ACT), loose files in its Files view. Tabs 11 → 9:
  * Overview & variants, Sizes & measurements, Materials (BOM), Operations, Cost, Tech pack, Compliance, Patterns, Versions & changes —
@@ -155,6 +158,14 @@ function StyleRecord({ model, actions, thread, printThread, fields, techPack, de
 
 function ReadyRecord({ style, model, actions, thread, printThread, fields, techPack, depth, costSheets }: BodyProps & { style: StyleView }) {
   const t = useT('products')
+  // B-W2b-261: the band's links to the style's sample rounds.
+  const ts = useT('products-samples')
+  // B-W2b-242: the band's link to the style's options (Options & rules: its option BOM lines and routing steps).
+  const tOptions = useT('products-options')
+  // B-W2b-244: the band's links to the style's changes.
+  const tc = useT('products-changes')
+  // B-W2b-245: the band's "Compare revisions…".
+  const tv = useT('products-versions')
   const locale = useLocale()
   const recordHref = `${model.prefix}/products/styles/${style.id}`
   const revision = revisionInView(style.revisions, model.revisionId)
@@ -232,11 +243,51 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
     </>
   )
 
-  // owr-s4-6 (W12; prototype prod.js:61-65): the design band has no ⋯. Its old lines have no door on this page now (left out, no
-  // design): Abandon the draft, Duplicate, Archive (the list's Archive stays), the samples, options and changes links, Start a project,
-  // Copy code. Make tech pack PDF is the Tech pack tab's own button; Compare revisions sits in Versions & changes › More.
+  // owr-s4-6: the Owner, 2026-11-30 08:37 (OWNER-YES addendum) — "Keep the ⋯ menu": the design band keeps a small ⋯ with the old
+  // actions, wired as before (the band differs from the design here on purpose; look row SP-W12 "kept, why").
+  // owb-pd4 (step 4.2): ⋯ keeps today's acts the person may do (S4 settle 6: the designer never abandons, duplicates or archives); Start
+  // revision n and Take it back are the main button now (one path per act).
+  const more: MenuItemDef[] = [
+    ...(revision?.status === 'DRAFT' && draft && model.can.bomManage ? [{ id: 'abandon', label: t('action.abandon', { revision: draft.revision }), onSelect: () => actions?.onDialog?.({ kind: 'abandon' }) }] : []),
+    ...(model.can.manage ? [{ id: 'duplicate', label: t('action.duplicate'), onSelect: () => actions?.onDuplicate?.() }] : []),
+    // owr-s4-7 (round 38): no "Make tech pack PDF…" here — the design draws ONE path, the Tech pack tab's own button.
+    // B-W2b-261 (design products.styles conn "Samples & prototypes (rounds pinned to a revision)"; pop:samples.new "Style record").
+    ...(model.samples?.view
+      ? [{ id: 'samples', label: revision ? ts('style.rounds', { revision: revision.revision }) : ts('style.roundsAll'), href: `${model.prefix}/products/samples?style=${encodeURIComponent(style.id)}${revision ? `&revision=${encodeURIComponent(revision.id)}` : ''}` }]
+      : []),
+    ...(model.samples?.manage ? [{ id: 'sampleNew', label: ts('style.newRequest'), href: `${model.prefix}/products/samples?new=1&style=${encodeURIComponent(style.id)}${revision && revision.status !== 'OBSOLETE' ? `&revision=${encodeURIComponent(revision.id)}` : ''}` }] : []),
+    // B-W2b-242 (design products.styles conn "Options & rules (option-dependent lines, W2b)").
+    { id: 'options', label: tOptions('style.link'), href: `${model.prefix}/products/options?style=${encodeURIComponent(style.id)}` },
+    // B-W2b-244 (design products.styles conn "Changes & versions"; pop:changes.new "Style › Versions & changes").
+    ...(model.changes?.view ? [{ id: 'changes', label: tc('style.changes'), href: `${model.prefix}/products/changes?style=${encodeURIComponent(style.id)}` }] : []),
+    ...(model.changes?.request ? [{ id: 'changeNew', label: tc('style.newRequest'), href: `${model.prefix}/products/changes?new=1&style=${encodeURIComponent(style.id)}` }] : []),
+    // B-W2b-245 (design pop:styles.compare "Versions tab · band overflow").
+    ...(model.versions && style.revisions.length > 1 ? [{ id: 'compare', label: tv('cmp.open'), onSelect: () => actions?.versions?.onCompareOpen?.() }] : []),
+    // B-TH-261 (TH-5's Projects, #1582): a new project with this style linked; a private-label style's project is its brand's (a
+    // project never mixes customers), our own collection's an office project.
+    ...(model.projects?.view
+      ? [
+          {
+            id: 'project',
+            label: t('action.startProject'),
+            href: model.projects.manage ? `${model.prefix}/products/projects?new=1&link=${encodeURIComponent(`Style:${style.id}`)}&linkLabel=${encodeURIComponent(style.code)}${style.brand ? `&party=${encodeURIComponent(style.brand.id)}` : ''}` : undefined,
+            disabled: !model.projects.manage,
+            description: model.projects.manage ? undefined : t('held.noProjects', { right: rightRef('projects.manage') }),
+          },
+        ]
+      : []),
+    {
+      id: 'copy',
+      label: t('action.copyCode'),
+      onSelect: () => {
+        void navigator.clipboard?.writeText(style.code).catch(() => undefined)
+      },
+    },
+    // B-TH-261: the destructive lines last (band-F03: danger items last and red, never next to the primary).
+    ...(style.status !== 'ARCHIVED' && model.can.manage ? [{ id: 'archive', label: t('action.archive'), tone: 'danger' as const, onSelect: () => actions?.onDialog?.({ kind: 'archive' }) }] : []),
+  ]
 
-  // B-TH-261 (PR-14): the page's own keys, for the frame's Keyboard window (⌘J and the thread's keys follow).
+  // B-TH-261 (PR-14): the page's own keys, listed first in the band menu's ONE Keyboard line (⌘J and the thread's keys follow).
   const keys = PAGE_KEYS.map((entry) => ({ keys: entry.keys, label: t(entry.does) }))
 
   const saveWords =
@@ -273,9 +324,8 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
         fields={fields /* B-TH-280 */}
         defaultWidth={isWideTab(tab) ? 'grid' : undefined /* F-SA-263 */}
         band={{
-          // owr-s4-6 (W12; BASE owr-b-3): the design band, no ⋯ at all, no `chatInBand`.
+          // owr-s4-6 (W12; BASE owr-b-3): the design band, no `chatInBand`; its ⋯ kept with the old actions (the Owner, 2026-11-30 08:37).
           design: true,
-          noMore: true,
           back: <Link href={`${model.prefix}/products/styles`}>{t('record.back')}</Link>,
           // owb-pd4 (step 4.2; design prodBand): the main design picture before the title (none: nothing drawn).
           picture: bandPicture ? <img className="fw-pd-bandpic" src={bandPicture} alt={to('band.picture', { code: style.code })} /> : null,
@@ -303,6 +353,8 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
           ),
           save: saveWords /* F-OP-302 follow-up (cp-fx9): the save state never folds behind "+N" */,
           primary,
+          more,
+          moreLabel: t('record.more'),
           keys,
         }}
       >

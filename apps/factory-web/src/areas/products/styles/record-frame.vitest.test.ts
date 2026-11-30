@@ -91,7 +91,8 @@ describe('the style on RecordFrame', () => {
   // owb-pd-lm2 (look match A3, prototype prodBand): the status chip, the revision chip ("Rev 2 released · Rev 3 draft"), no revision
   // picker and no PPE tag in the band (Versions & changes opens another revision).
   // owr-s4-6 (C4, W12; prototype prod.js:61-65): the design band — ‹ Products · picture · CODE · name · who it is for · chips · Product
-  // sheet (PDF) · ONE main; NO ⋯, no Live, no Print. Chat stays while the conversation lives in the dock (BASE owr-b-3, until S1's panel).
+  // sheet (PDF) · ONE main; no Live. Its ⋯ stays with the old actions (the Owner, 2026-11-30 08:37: "Keep the ⋯ menu"). Chat stays while
+  // the conversation lives in the dock (BASE owr-b-3, until S1's panel).
   it('the band sits in the frame: ONE pill (the lifecycle), the revision chip beside it, the Thread button, no "?" overlay', () => {
     const html = draw('overview-owner')
     expect(html).toContain('fw-rcf-dband')
@@ -99,9 +100,8 @@ describe('the style on RecordFrame', () => {
     const band = bandOf(html)
     expect(band).toContain('class="fw-rcf-dref"')
     expect(textOf(band)).toContain('Product sheet (PDF)')
-    expect(band).not.toContain('aria-haspopup="menu"')
-    expect(band).not.toContain('More actions')
-    expect(textOf(band)).not.toMatch(/\bLive\b|\bPrint\b/)
+    expect(band).toContain('aria-haspopup="menu"')
+    expect(textOf(band)).not.toMatch(/\bLive\b/)
     expect(textOf(band).indexOf('Product sheet (PDF)')).toBeLessThan(textOf(band).indexOf('Release revision 3'))
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
     expect(textOf(band)).toMatch(/Rev \d+ (released|draft)/)
@@ -113,11 +113,11 @@ describe('the style on RecordFrame', () => {
     expect(source).not.toContain('KeysDialog')
     expect(source).toContain('keys,')
     expect(source).toContain('design: true,')
-    expect(source).toContain('noMore: true,')
+    expect(source).toContain("moreLabel: t('record.more'),")
     expect(source).not.toContain('chatInBand')
   })
 
-  it('PR-14: the page’s own keys go to the frame’s Keyboard window, in it and en', () => {
+  it('PR-14: the page’s own keys join the band menu’s ONE Keyboard line, in it and en', () => {
     const source = readFileSync(new URL('./record/view/StyleRecordView.tsx', import.meta.url), 'utf8')
     for (const key of ['keys.release', 'keys.prevRevision', 'keys.nextRevision', 'keys.save', 'keys.add', 'keys.bomView', 'keys.skuCell', 'keys.skuRow', 'keys.moveUp', 'keys.moveDown']) {
       expect(source, key).toContain(`'${key}'`)
@@ -125,13 +125,23 @@ describe('the style on RecordFrame', () => {
     }
   })
 
-  // owr-s4-6 (W12): moved from '"Start a project…" in the band menu' — the design band has no ⋯; its lines are left out (no design),
-  // named in the view's source; Compare revisions stays in Versions & changes › More, Make tech pack PDF on the Tech pack tab.
-  it('W12: the product band draws no ⋯ — no Start a project, Duplicate, Archive, Abandon or Copy code in the head', () => {
+  it('"Start a project…" in the band menu opens a new project with this style linked — a private-label style’s with its brand, held without projects.manage', () => {
     const source = readFileSync(new URL('./record/view/StyleRecordView.tsx', import.meta.url), 'utf8')
-    for (const gone of ["t('action.startProject')", "t('action.duplicate')", "t('action.archive')", "t('action.copyCode')", 'moreLabel', 'more,']) expect(source, gone).not.toContain(gone)
-    const band = textOf(bandOf(draw('overview-owner')))
-    for (const gone of ['Start a project', 'Duplicate', 'Copy code', 'Abandon']) expect(band, gone).not.toContain(gone)
+    expect(source).toContain("t('action.startProject')")
+    expect(source).toContain('/products/projects?new=1&link=${encodeURIComponent(`Style:${style.id}`)}&linkLabel=${encodeURIComponent(style.code)}')
+    expect(source).toContain('&party=${encodeURIComponent(style.brand.id)}')
+    expect(source).toContain("t('held.noProjects', { right: rightRef('projects.manage') })")
+    for (const locale of ['it', 'en'] as const) for (const key of ['action.startProject', 'held.noProjects']) expect(CATALOGUE[locale].products![key], `${locale} ${key}`).toBeTruthy()
+    expect(recordModel('owner').projects).toEqual({ view: true, manage: true })
+    expect(recordModel('sales').projects).toEqual({ view: true, manage: false })
+  })
+
+  // owr-s4-6: the Owner, 2026-11-30 08:37 (OWNER-YES addendum) — "Keep the ⋯ menu": the design band's ⋯ keeps the old actions.
+  it('the band\'s ⋯ keeps the old actions: Abandon the draft, Duplicate, the samples, options and changes links, Start a project, Copy code, Archive', () => {
+    const source = readFileSync(new URL('./record/view/StyleRecordView.tsx', import.meta.url), 'utf8')
+    for (const id of ["id: 'abandon'", "id: 'duplicate'", "id: 'samples'", "id: 'sampleNew'", "id: 'options'", "id: 'changes'", "id: 'changeNew'", "id: 'project'", "id: 'copy'", "id: 'archive'"]) expect(source, id).toContain(id)
+    expect(source).toContain('          more,\n')
+    expect(bandOf(draw('overview-owner'))).toContain('aria-haspopup="menu"')
   })
 
   it('one notice: the most serious shows, the rest wait behind "N more notices" (never above the thread)', () => {
