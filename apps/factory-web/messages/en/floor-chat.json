@@ -51,6 +51,7 @@
       "VOICE": "Voice"
     },
     "voice": "Voice",
+    "voiceLength": "Voice · {length}",
     "from": "From anybody",
     "fromLabel": "From which person",
     "none": "Nothing found",

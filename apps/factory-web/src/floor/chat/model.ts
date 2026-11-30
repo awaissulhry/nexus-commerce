@@ -284,6 +284,15 @@ export function rowModelOf(message: FloorMessage, mine: boolean, words: ChatWord
   }
 }
 
+/**
+ * owr-s5-9 — a voice note's length as the floor says it (prototype chat.js:56 the bubble, :90 hitRow: "0:06"): minutes, a colon, two
+ * digits of seconds — 6 → "0:06", 75 → "1:15", 120 → "2:00". The bubble and the search hit use this one.
+ */
+export function voiceLengthOf(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds))
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
+
 // ── the search bars' query ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** Find in (prototype KIND_F on the floor, without "@ You"): All · Photos · Voice. Files: the floor chat carries none (owr-s5-7 too). */
 export const FIND_KINDS = ['ALL', 'PHOTO', 'VOICE'] as const

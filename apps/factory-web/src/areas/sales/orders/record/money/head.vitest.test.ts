@@ -55,9 +55,15 @@ describe('F-OM-101: the shell — five sections that stack, in the kit, by the r
     expect(css).toContain('.fw-om-pl { container: ompl / inline-size;')
     expect(css).toContain('container: omrq / inline-size;')
     for (const width of Object.values(PLAN_COLUMNS_FROM)) expect(css).toContain(`@container ompl (min-width: ${width}px)`)
-    // Pairs only inside Totals (L6): its tiles | what is left from 1200 px of the section; the sections themselves always stack.
+    // Pairs inside Totals (L6): its tiles | what is left from 1200 px of the section. owr-s2-16 (pin moved; look round 2 S2-15, prototype
+    // rec.js moneyTab): on the real page ONE more pair — Invoices & credit notes | Price check (the kit's pair); every other section stacks.
     expect(css).toContain('@container sec (min-width: 1200px)')
-    expect(source('./view/MoneyTab.tsx')).not.toContain('fw-pt-pairs')
+    const tab = source('./view/MoneyTab.tsx')
+    expect(tab.match(/fw-pt-pairs/g)?.length).toBe(1)
+    const pair = tab.slice(tab.indexOf('<div className="fw-pt-pairs">'), tab.indexOf('</div>', tab.indexOf('<div className="fw-pt-pairs">')))
+    expect(pair).toContain('<InvoicesSection ')
+    expect(pair).toContain('<PriceCheckSection ')
+    expect(pair).not.toMatch(/<(TotalsSection|PaymentsSection|MarginSection) /)
     // F-OM-fx3 (W-18): at S the heads keep ⋯ ⓘ on the title line — scoped to this tab, the Production kit untouched.
     expect(css).toContain('.fw-om .fw-pt-head-r { display: contents; }')
     expect(source('../view/production/production.css')).not.toContain('fw-om')

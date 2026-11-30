@@ -26,7 +26,7 @@ export interface AddFileWindowActions {
  * owr-s2-13 (M-59 / M-62, walks 59 and 62; prototype files.js `fileModal('fadd')`) — the order's "Add a file" window, the design's face
  * over the SAME upload as before (use-file-upload: announce, the bytes to the store, confirm): its paperclip tile · "<number> · <subject>"
  * · The file · Its name (filled with the file's name; the extension stays) · Where it belongs (the design's chips: Order & thread · Lines
- * & mockups · Production — a group with more than one place asks which one) · Who can see it (chips: Office only · the customer, for who
+ * & mockups · Production · Quality · Shipments (owr-s2-16, the read's places) — a group with more than one place asks which one) · Who can see it (chips: Office only · the customer, for who
  * may share) or "Office only. The owner shares a file with the customer." · Prices: "This file has prices" (only for a reader who sees
  * prices) · Cancel · ✓ Add the file. "Upload for this ask": the ask's words on the second line, "Only the office sees this file.", Upload.
  * The design's window: 520 × 460 (the frame is the factory window's). Draws its model; fetches nothing.
@@ -47,7 +47,9 @@ export function AddFileWindow({ ask, party, busy, number, subject = null, seesPr
   const choices = group ? placesOfGroup(places, group) : []
   const audiences = addAudiencesOf(ask.audiences, party)
   const held = addHeldOf(ask, busy)
-  const placeWords = (place: UploadPlace) => (place.kind === 'workOrder' ? (place.what ?? '') : place.what ? t('upload.place.lineOf', { seq: place.seq ?? 0, what: place.what }) : t('upload.place.line', { seq: place.seq ?? 0 }))
+  // owr-s2-16: a work order, an inspection or a shipment by its own label (the read's words).
+  const placeWords = (place: UploadPlace) => (place.kind === 'workOrder' || place.kind === 'quality' || place.kind === 'shipment' ? (place.what ?? '') : place.what ? t('upload.place.lineOf', { seq: place.seq ?? 0, what: place.what }) : t('upload.place.line', { seq: place.seq ?? 0 }))
+  const whichWords: Readonly<Record<AddGroup, string>> = { order: t('add.whichLine'), lines: t('add.whichLine'), production: t('add.whichWorkOrder'), quality: t('add.whichInspection'), shipments: t('add.whichShipment') }
   const audienceWords = (audience: FileAudience) => (audience === 'PARTNER' ? (party?.name ?? '') : t(`add.audience.${audience}`))
   const title = forAsk ? t('add.titleAsk') : t('add.title')
   const subtitle = forAsk ? (forAsk.words ?? askWords('upload.asksPriced', { name: forAsk.by })) : subject ? `${number} · ${subject}` : number
@@ -110,7 +112,7 @@ export function AddFileWindow({ ask, party, busy, number, subject = null, seesPr
           </div>
         ) : null}
         {!forAsk && choices.length > 1 ? (
-          <Field label={group === 'production' ? t('add.whichWorkOrder') : t('add.whichLine')}>
+          <Field label={group ? whichWords[group] : t('add.whichLine')}>
             <Select value={current?.key ?? ''} disabled={busy} onChange={(event) => actions?.onChange?.({ place: event.target.value })}>
               {choices.map((place) => (
                 <option key={place.key} value={place.key}>

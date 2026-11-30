@@ -496,6 +496,8 @@ const orderFileSchema = z.object({
   // ---- end F-OF-101
   // F-OF-201 (B-OF-033, S2; optional until it lands): the ask this file answered (arrived or accepted).
   askId: z.string().nullable().optional(),
+  // owr-s2-16 (owr-s2-9c #2353): the earlier versions of an ORDER / LINES file's document, newest first (the design's Versions rows).
+  earlier: z.array(z.object({ versionNo: z.number(), name: z.string(), at: z.string() })).optional().catch(undefined),
 })
 // F-OF-102 (B-OF-002, S3): one of the reader's own uploads the virus scan holds (a card; never opened, never previewed).
 const orderHeldSchema = z.object({ id: z.string(), name: z.string(), group: z.string(), at: z.string(), reason: z.enum(['SCAN_PENDING', 'INFECTED', 'SCAN_FAILED', 'OTHER']) })
@@ -551,6 +553,18 @@ export const orderFilesSchema = z.object({
   asksLeftOut: z.number().optional(),
   customerAsks: z.array(customerAskSchema).optional(),
   // ---- end F-OF-201
+  // ---- owr-s2-16 (owr-s2-9c #2353, order-files.ts): where "Add a file" may land a file for Quality / Shipments (only where the reader may
+  // upload: files.upload over the record's company + this customer, the record reached), and the site of the order's live work orders
+  // when ONE (the Floor chip of "Who can see it"); absent in an older answer: no such chip.
+  places: z
+    .object({
+      inspections: z.array(z.object({ id: z.string(), label: z.string(), companyId: z.string().nullable() })),
+      shipments: z.array(z.object({ id: z.string(), label: z.string(), companyId: z.string().nullable() })),
+    })
+    .optional()
+    .catch(undefined),
+  floorSiteId: z.string().nullable().optional().catch(null),
+  // ---- end owr-s2-16
 })
 
 /** GET /sales/orders/:orderId/files — every file of the order by where it comes from (orders.view + files.read per file). */

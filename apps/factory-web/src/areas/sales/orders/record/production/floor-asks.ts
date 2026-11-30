@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { browserAddress } from '../../../../../lib/api/browser-address' // owr-s2-16: the ask's picture through /api
 import { ASK_TO_KINDS, FLOOR_ASK_CODES } from '@nexus/factory-domain/production/baskets/signals'
 import { CALL_LIMITS } from '@nexus/factory-domain/production/calls/rules'
 import type { DepartmentTone } from '../../../../../lib/department/model'
@@ -34,6 +35,13 @@ export const floorAskSchema = z.object({
   about: z.string().nullable().catch(null),
   customerAskedAt: z.string().nullable().catch(null),
   may: z.object({ askCustomer: z.boolean(), giveAnswer: z.boolean() }).catch({ askCustomer: false, giveAnswer: false }),
+  // owr-s2-16 (owr-s2-9c #2353; prototype fplus.js:177 basketPic): the ask's piece picture — the line's colour picture (files.read), its
+  // small preview's address through this app's /api when it is a local path; null or absent: no picture (the card draws without it).
+  picture: z
+    .object({ fileId: z.string(), contentType: z.string(), small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() })
+    .nullable()
+    .optional()
+    .catch(null),
 })
 export type FloorAsk = z.infer<typeof floorAskSchema>
 

@@ -5,7 +5,8 @@ import { serverClock } from '../../../core/time'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { lockBundleScans, readHeader, readOperations, scanWorkOrderLock } from '../scans/store'
 import { hasAcknowledgedNotice } from '../settings/subject'
-import { openWorkOf, timedEvent } from './timing'
+import { openWorkOf } from './timing'
+import { timedEvent } from './timed-event'
 import { readOperationRows, readRow } from './store'
 
 /**

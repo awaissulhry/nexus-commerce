@@ -9,6 +9,8 @@ import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { completeUpload, downloadFile, requestUpload, systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
+// owr-s5-9: a floor voice note keeps its length (StoredFile.durationSeconds).
+import { keepVoiceLength } from '../../../platform/threads/floor/voice-length'
 import { siteUploader } from '../calls/floor'
 import { floorOf, systemView } from '../scans/access'
 import type { Reader } from '../scans/store'
@@ -25,7 +27,8 @@ import { leaderTeam } from './team'
  *           right the note's own route asks); playing it back, the leader's home only
  *   files   an AUDIO file of the note (recordType HandoverNote, recordId the note's id), shared OFFICE + FLOOR at the site, uploaded
  *           by the tenant's system for that site (files.upload + files.manage there; as the floor's problem and suggestion voices):
- *           no worker and no device on the file; the note's audit row keeps who wrote it. Never a schema change
+ *           no worker and no device on the file; the note's audit row keeps who wrote it. owr-s5-9: the voice keeps its length (the
+ *           phone's `durationSeconds`, whole seconds, on the file: platform/threads/floor/voice-length.ts)
  *
  * Nobody's listening is stored (no read record of a worker).
  */
@@ -54,13 +57,17 @@ async function leaderNote(request: FastifyRequest, noteId: string, writes: boole
 export async function announceHandoverVoice(request: FastifyRequest, noteId: string, body: HandoverVoiceBody, idempotencyKey?: string) {
   const { context, scope } = await leaderNote(request, noteId, true)
   if (callFileKindOf(body.contentType) !== 'AUDIO') throw new ValidationError('A handover note takes a voice note.', [{ path: 'body/contentType', message: 'Send a sound (audio/…).' }])
-  const { durationSeconds: _length, ...file } = body
-  return requestUpload(
+  const { durationSeconds, ...file } = body
+  const uploader = siteUploader(request, context.tenantId, scope, [FILES_UPLOAD, FILES_MANAGE])
+  const answer = await requestUpload(
     processFiles(),
-    siteUploader(request, context.tenantId, scope, [FILES_UPLOAD, FILES_MANAGE]),
+    uploader,
     { ...file, companyId: scope.companyId, recordType: HANDOVER_VOICE_RECORD, recordId: noteId, kind: 'AUDIO', visibility: ['OFFICE', 'FLOOR'], floorSiteId: scope.siteId },
     idempotencyKey,
   )
+  // owr-s5-9: the voice keeps its length.
+  await keepVoiceLength(uploader, answer.file, durationSeconds, idempotencyKey)
+  return answer
 }
 
 /** POST /production/baskets/team/handover/:noteId/voice/:fileId/complete: the upload confirmed (the store's size, type and SHA-256). */

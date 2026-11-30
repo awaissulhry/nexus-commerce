@@ -71,7 +71,8 @@ describe('G1: the contract mirror and its walls', () => {
   })
   it('WALL: the row reads no person — no worker, no asker, no name (only the basket code, the office\'s own)', () => {
     const keys = Object.keys(floorAskSchema.shape)
-    expect([...keys].sort()).toEqual(['about', 'basketCode', 'callId', 'customerAskedAt', 'may', 'since', 'state', 'to', 'typeCode'])
+    // owr-s2-16 (pin moved): + the piece's picture (owr-s2-9c) — a file and its preview address, never a person.
+    expect([...keys].sort()).toEqual(['about', 'basketCode', 'callId', 'customerAskedAt', 'may', 'picture', 'since', 'state', 'to', 'typeCode'])
     for (const key of keys) expect(key).not.toMatch(/worker|askedBy|by$|name|person|price|amount/i)
   })
   it('WALL: "Ask the customer" sends no words of the office (the server writes the ONE factory message); the answer sends only the answer', async () => {
@@ -160,5 +161,22 @@ describe('G1: placed in Problems & holds; the page loads, the view draws', () =>
     expect(page).toContain('floorAsks: floorAsks.actions')
     expect(read('../view/production/FloorAsks.tsx')).not.toContain('use-floor-asks')
     expect(read('../view/production/ProblemsSection.tsx')).not.toContain('use-floor-asks')
+  })
+})
+
+describe('owr-s2-16: the ask\'s piece picture (owr-s2-9c; prototype fplus.js:177 basketPic)', () => {
+  const base = { callId: 'c-1', typeCode: 'ASK_LOGO', to: 'DESIGNER', since: '2026-11-30T08:00:00Z', state: 'ASKED', basketCode: 'B-0405', about: null, customerAskedAt: null, may: { askCustomer: true, giveAnswer: false } }
+  it('read: a local preview path goes through /api; none, null or a bad shape reads as no picture', () => {
+    const local = floorAskSchema.parse({ ...base, picture: { fileId: 'f-1', contentType: 'image/png', small: { url: '/local-files?token=t', expiresAt: '2026-11-30T08:01:00Z' } } })
+    expect(local.picture?.small?.url.startsWith('/api/')).toBe(true)
+    expect(floorAskSchema.parse(base).picture).toBeUndefined()
+    expect(floorAskSchema.parse({ ...base, picture: null }).picture).toBeNull()
+    expect(floorAskSchema.parse({ ...base, picture: { fileId: 3 } }).picture).toBeNull()
+  })
+  it('the window\'s card draws it (56 px) before the ask\'s words, only when a preview exists', () => {
+    const view = readFileSync(new URL('../view/production/FloorAsks.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('{ask.picture?.small ? <img className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}')
+    const css = readFileSync(new URL('../view/production/production.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-fa-card-pic { flex: none; width: 56px; height: 56px;')
   })
 })
