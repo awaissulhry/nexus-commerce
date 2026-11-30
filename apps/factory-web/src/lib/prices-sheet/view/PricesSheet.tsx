@@ -1,0 +1,673 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, CheckCheck, Download, Hourglass, Lock, Search, SlidersHorizontal } from 'lucide-react'
+import { Button, Input } from '@nexus/ui/primitives'
+import { Banner, MetricStrip, Tabs, useToast } from '@nexus/ui/components'
+import {
+  GridFooterSpacer,
+  GridFooterStrip,
+  GridSelectionActions,
+  GridSheet,
+  GridToolbar,
+  LoadedRowsSelectionHeader,
+  NexusGrid,
+  SelectionLabel,
+  SHEET_GRID_OPTIONS,
+  gridGeometry,
+  groupToneClasses,
+  groupToneHeaderClasses,
+  rendererOwnsKeyboard,
+  withGroupHeaderClass,
+  type ColDef,
+  type ColGroupDef,
+  type GridApi,
+  type GridReadyEvent,
+  type IRowNode,
+} from '@nexus/ui/grid'
+import { WithMessages } from '../../../record-panels/i18n'
+import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
+import type { ListKey } from '../../../list-frame/model'
+import { useLocale, useT } from '../../i18n/provider'
+import { formatNumber, formatTime } from '../../i18n/format'
+import { useRoomWidth } from '../../order-cells/use-room-width'
+import { departmentToneClass, fixedDepartments, type Department } from '../../department/model'
+import '../../department/department.css'
+import { euroWords, plainAmount, sameAmount } from '../decimal-sum'
+import {
+  COLUMN_GROUP,
+  COLUMN_WIDTH,
+  GROUP_TONE,
+  IDENTITY_WIDTH,
+  NS,
+  NUMBER_COLUMNS,
+  PRICE_KEYS,
+  PRICE_TABS,
+  TAB_TONE,
+  TOTALS_KEY,
+  columnsOf,
+  csvOf,
+  groupsOf,
+  isCardsRoom,
+  kpiTilesOf,
+  lockedGroupOf,
+  mayTypeOurs,
+  mayTypeOwn,
+  orderKey,
+  priceTyped,
+  refusalToastOf,
+  sheetRowsOf,
+  takeableCount,
+  takeableOf,
+  toastOf,
+  totalsOf,
+  typedRefusalOf,
+  type KpiTone,
+  type PriceColumn,
+  type PriceGroup,
+  type PriceTab,
+  type PricesAct,
+  type PricesAnswer,
+  type PricesDoor,
+  type Toast,
+  type ActMay,
+  type RowAct,
+} from '../model'
+import type { PriceLine, PriceOrder, PricesRead } from '../schema'
+import { CustomiseWindow } from './CustomiseWindow'
+import { EqualWindow } from './EqualWindow'
+import { PriceCards } from './PriceCards'
+import { IdentityCell, ValueCell, type GridRow, type PricesContext } from './PriceCells'
+import '../prices-sheet.css'
+
+/**
+ * owr-s4-4 step 4.1 — THE PRICES SHEET (design § 5c; prototype sheet.js `pricesPage` + `sheetHTML` prices): ONE part for the customer's
+ * portal (Orders › Prices: "Your prices — you calculate" vs "Factory prices") and the office (Finance › Prices by customer: "The customer's
+ * prices" vs "Our prices"), on the design system's NexusGrid as the orders sheet is. Five KPI tiles (three filter) → the door's note → the
+ * card: tabs All · Not equal · Not priced yet · Equal with their counts, the toolbar ("n orders · n piece lines", "Find an order…",
+ * "✓ Autosave on", Customise, Export), the bulk bar, the strip, P rows (the order) and C rows (its lines), the totals row, the foot (rows,
+ * Live, the lock sentence, ONE ⓘ). Under 720 px of its own room: cards, never the sheet. A typed price is worked out in Decimal and a
+ * refused one stays typed; a red "≠" opens the window. The part has no fetch: the door reads, answers every act and opens its orders.
+ */
+export interface PricesSheetProps {
+  readonly door: PricesDoor
+  /** The read on screen; null before the first one. */
+  readonly read: PricesRead | null
+  readonly loading: boolean
+  readonly reloading: boolean
+  readonly error: string | null
+  /** Reads again after a failed read (the banner's button). */
+  readonly onRetry?: () => void
+  readonly tab: PriceTab
+  readonly onTab: (tab: PriceTab) => void
+  readonly query: string
+  readonly onQuery: (query: string) => void
+  /** The office types its price on an ORDER line (pricelists.manage + the price grain); the portal never. */
+  readonly mayPrice: boolean
+  /** The portal takes the factory price (the answer right + the price grain); the office never. */
+  readonly mayTake: boolean
+  /** The rows another person changed: they flash once (the door clears them). */
+  readonly flashKeys: readonly string[]
+  /** The door's note (the lock, its words and the ghost button to Agreed prices). */
+  readonly note: ReactNode
+  /** owr-s4-4: who may do which act of the act column (the acts live on today's order pages). */
+  readonly acts: ActMay
+  /** Where an order opens: its page, or the page that holds an act (Send…, Confirm, Withdraw, Ask to cancel). */
+  readonly hrefOf: (order: PriceOrder, act?: RowAct) => string
+  readonly onAct: (act: PricesAct) => Promise<PricesAnswer>
+}
+
+export function PricesSheet(props: PricesSheetProps) {
+  return (
+    <WithMessages namespaces={[NS, 'lists', 'department']}>
+      <Sheet {...props} />
+    </WithMessages>
+  )
+}
+
+const TOTALS_ROW: GridRow = { key: TOTALS_KEY, kind: 'T', order: null, line: null }
+const PINNED_BOTTOM: GridRow[] = [TOTALS_ROW]
+
+const DEFAULT_COLUMN: ColDef<GridRow> = {
+  sortable: false,
+  resizable: true,
+  suppressMovable: true,
+  filter: false,
+  suppressHeaderMenuButton: true,
+  suppressHeaderContextMenu: true,
+  // A door in a cell (the order's number, "≠", the undo arrow, "Open") keeps its own keys; the cell itself edits with Enter.
+  suppressKeyboardEvent: rendererOwnsKeyboard,
+}
+
+/** A KPI tile's colour (the DS tokens of its tone). */
+const ACCENT: Readonly<Record<KpiTone, string>> = Object.freeze({ danger: 'var(--nds-danger)', warning: 'var(--nds-warning)', success: 'var(--nds-success)', violet: 'var(--nds-grid-tone-violet-fg)' })
+
+type SaveState = 'idle' | 'saving' | 'saved'
+
+const EMPTY_KPIS: PricesRead['kpis'] = { notEqual: 0, notPriced: 0, equal: 0, ownTotal: '0.00', officialTotal: '0.00' }
+const EMPTY_TABS: PricesRead['tabs'] = { all: 0, neq: 0, open: 0, eq: 0 }
+
+/** The columns a person hid, kept on this device (a remembered convenience: the page works without it). */
+function useHiddenColumns(door: PricesDoor): [ReadonlySet<PriceColumn>, (column: PriceColumn, shown: boolean) => void] {
+  const storageKey = `fw-prices-sheet-hidden:${door}`
+  const [hidden, setHidden] = useState<ReadonlySet<PriceColumn>>(() => new Set())
+  useEffect(() => {
+    try {
+      const kept = JSON.parse(window.localStorage.getItem(storageKey) ?? '[]') as unknown
+      if (Array.isArray(kept)) setHidden(new Set(kept.filter((entry): entry is PriceColumn => typeof entry === 'string' && entry in COLUMN_GROUP)))
+    } catch {
+      // No storage (a private window): every column shows.
+    }
+  }, [storageKey])
+  const change = useCallback(
+    (column: PriceColumn, shown: boolean) => {
+      setHidden((current) => {
+        const next = new Set(current)
+        if (shown) next.delete(column)
+        else next.add(column)
+        try {
+          window.localStorage.setItem(storageKey, JSON.stringify([...next]))
+        } catch {
+          // Kept for this visit only.
+        }
+        return next
+      })
+    },
+    [storageKey],
+  )
+  return [hidden, change]
+}
+
+function Sheet(props: PricesSheetProps) {
+  const { door, read, tab } = props
+  const t = useT(NS)
+  const lists = useT('lists')
+  const sayDepartment = useT('department')
+  const locale = useLocale()
+  const { toast } = useToast()
+  const { ref, value: cards } = useRoomWidth(isCardsRoom, false)
+  const departments = useMemo(() => new Map(fixedDepartments(sayDepartment).map((dept) => [dept.no, dept])), [sayDepartment])
+  const department = useCallback((no: number): Department | null => departments.get(no) ?? null, [departments])
+  const propsRef = useRef(props)
+  propsRef.current = props
+  const apiRef = useRef<GridApi<GridRow> | null>(null)
+  /** What a person typed and the sheet refused, by cell: the editor opens on it again (the typed value stays). */
+  const typedRef = useRef(new Map<string, string>())
+
+  const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set())
+  const [selected, setSelected] = useState<readonly string[]>([])
+  const [save, setSave] = useState<SaveState>('idle')
+  const [busy, setBusy] = useState(false)
+  const [windowKey, setWindowKey] = useState<{ order: string; line: string } | null>(null)
+  const [customising, setCustomising] = useState(false)
+  const [hidden, setColumnShown] = useHiddenColumns(door)
+
+  const orders = useMemo(() => read?.orders ?? [], [read])
+  const selectedSet = useMemo(() => new Set(selected), [selected])
+  const rows = useMemo<GridRow[]>(() => sheetRowsOf(orders, shut), [orders, shut])
+  const totals = useMemo(() => totalsOf(orders, selectedSet), [orders, selectedSet])
+  const pickedOrders = useMemo(() => orders.filter((order) => selectedSet.has(orderKey(order))), [orders, selectedSet])
+
+  // A selected order that left the read leaves the selection too; a new read starts the typed values again.
+  useEffect(() => {
+    const keys = new Set(orders.map((order) => orderKey(order)))
+    setSelected((current) => (current.every((key) => keys.has(key)) ? current : current.filter((key) => keys.has(key))))
+    typedRef.current.clear()
+  }, [orders])
+
+  const say = useCallback((words: Toast | null) => words && toast(t(words.key, words.params), words.tone), [t, toast])
+
+  /** One act through the door: its toast; true when it was done. */
+  const run = useCallback(
+    async (act: PricesAct): Promise<PricesAnswer> => {
+      setBusy(true)
+      setSave('saving')
+      let answer: PricesAnswer
+      try {
+        answer = await propsRef.current.onAct(act)
+      } catch {
+        answer = { ok: false, why: 'failed' }
+      } finally {
+        setBusy(false)
+      }
+      setSave(answer.ok ? 'saved' : 'idle')
+      say(toastOf(act, answer, propsRef.current.door))
+      return answer
+    },
+    [say],
+  )
+
+  const onToggle = useCallback((key: string) => {
+    setShut((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }, [])
+  const onEqual = useCallback((order: PriceOrder, line: PriceLine) => setWindowKey({ order: orderKey(order), line: line.lineId }), [])
+  const onBack = useCallback((order: PriceOrder, line: PriceLine) => void run({ kind: 'back', order, line }), [run])
+  const hrefOf = useCallback((order: PriceOrder, act?: RowAct) => propsRef.current.hrefOf(order, act), [])
+
+  const context = useMemo<PricesContext>(
+    () => ({ door, t, locale, shut, totals, mayPrice: props.mayPrice, acts: props.acts, department, hrefOf, onToggle, onEqual, onBack }),
+    [door, t, locale, shut, totals, props.mayPrice, props.acts, department, hrefOf, onToggle, onEqual, onBack],
+  )
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api || api.isDestroyed()) return
+    api.setGridOption('context', context)
+    api.refreshCells({ force: true, suppressFlash: true })
+  }, [context])
+
+  // ---- typing: ONE act per typed cell; a refused value opens the editor on it again -------------------------------------------------
+  const reopen = useCallback((rowKey: string, column: PriceColumn) => {
+    setTimeout(() => {
+      const api = apiRef.current
+      const node = api && !api.isDestroyed() ? api.getRowNode(rowKey) : null
+      if (api && node && node.rowIndex !== null) api.startEditingCell({ rowIndex: node.rowIndex, colKey: column })
+    }, 0)
+  }, [])
+  const commit = useCallback(
+    async (row: GridRow, column: PriceColumn, raw: string) => {
+      if (row.kind !== 'C') return
+      const { order, line } = row
+      if (!line) return
+      const cell = `${row.key}|${column}`
+      const typed = priceTyped(raw)
+      const refused = typedRefusalOf(typed)
+      if (refused) {
+        typedRef.current.set(cell, raw)
+        say(refusalToastOf(refused, propsRef.current.door))
+        reopen(row.key, column)
+        return
+      }
+      const price = typed.kind === 'value' ? typed.value : null
+      let act: PricesAct
+      if (column === 'ownPrice') {
+        if (sameAmount(price, line.own.price)) return void typedRef.current.delete(cell)
+        act = { kind: 'own', order, line, price }
+      } else {
+        if (price === null) {
+          // An empty price of ours = back to the agreed price (prototype `sheetSetLine` fprice: empty → the agreed price).
+          if (line.factory.agreed === null || line.factory.source !== 'HAND') return void typedRef.current.delete(cell)
+          act = { kind: 'back', order, line }
+        } else {
+          if (sameAmount(price, line.factory.price)) return void typedRef.current.delete(cell)
+          act = { kind: 'ours', order, line, price }
+        }
+      }
+      const answer = await run(act)
+      if (answer.ok) typedRef.current.delete(cell)
+      else if (answer.why === 'price' || answer.why === 'negative' || answer.why === 'big' || answer.why === 'confirmFirst') {
+        typedRef.current.set(cell, raw)
+        reopen(row.key, column)
+      } else typedRef.current.delete(cell)
+    },
+    [reopen, run, say],
+  )
+  const onCellEditRequest = useCallback(
+    (event: { data?: GridRow; column?: { getColId(): string }; newValue?: unknown }) => {
+      const id = event.column?.getColId()
+      if (!event.data || (id !== 'ownPrice' && id !== 'factoryPrice')) return
+      void commit(event.data, id, event.newValue === null || event.newValue === undefined ? '' : String(event.newValue))
+    },
+    [commit],
+  )
+  // Esc in a reopened editor lets the refused text go.
+  const onCellKeyDown = useCallback((event: { data?: GridRow; column?: { getColId(): string }; event?: Event | null }) => {
+    if ((event.event as KeyboardEvent | undefined)?.key !== 'Escape' || !event.data) return
+    typedRef.current.delete(`${event.data.key}|${event.column?.getColId() ?? ''}`)
+  }, [])
+
+  // ---- the columns: the strip's bands, the pinned order column, one renderer per data column -----------------------------------------
+  const columns = useMemo(() => columnsOf(door), [door])
+  const hiddenKey = [...hidden].sort().join(',')
+  const columnDefs = useMemo(() => {
+    const locked = lockedGroupOf(door)
+    const groupOf = (colId: string): { group: string; tone?: string } | undefined => {
+      if (colId === 'identity') return { group: 'identity', tone: 'slate' }
+      if (!(colId in COLUMN_GROUP)) return undefined
+      const group = COLUMN_GROUP[colId as PriceColumn]
+      return { group, tone: GROUP_TONE[group] }
+    }
+    const identity: ColDef<GridRow> = {
+      colId: 'identity',
+      headerName: t('head.identity'),
+      pinned: 'left',
+      lockPinned: true,
+      width: IDENTITY_WIDTH,
+      minWidth: 200,
+      editable: false,
+      cellRenderer: IdentityCell,
+      cellClass: 'fw-prs-cell fw-prs-cell-id',
+    }
+    const dataColumn = (id: PriceColumn): ColDef<GridRow> => {
+      const editableOf = (row: GridRow | undefined): boolean => {
+        if (!row || row.kind !== 'C' || !row.line) return false
+        if (id === 'ownPrice') return mayTypeOwn(door, row.line)
+        if (id === 'factoryPrice') return mayTypeOurs(door, row.order, propsRef.current.mayPrice)
+        return false
+      }
+      return {
+        colId: id,
+        headerName: id === 'act' ? '' : t(`col.${id}.${door}`),
+        width: COLUMN_WIDTH[id],
+        minWidth: 64,
+        hide: hidden.has(id),
+        valueGetter: (params) => {
+          const row = params.data
+          if (!row || row.kind !== 'C' || !row.line) return ''
+          const typed = typedRef.current.get(`${row.key}|${id}`)
+          if (typed !== undefined) return typed
+          if (id === 'ownPrice') return plainAmount(row.line.own.price)
+          if (id === 'factoryPrice') return plainAmount(row.line.factory.price)
+          return ''
+        },
+        editable: (params) => editableOf(params.data),
+        cellEditor: 'agTextCellEditor',
+        cellRenderer: ValueCell,
+        cellRendererParams: { sheetColumn: id },
+        tooltipValueGetter: (params) => {
+          const row = params.data
+          if (id === 'factoryPrice' && row && row.kind === 'C' && door === 'office' && propsRef.current.mayPrice && row.order.kind !== 'ORDER') return t('refused.confirmFirst')
+          if (id === 'ownPrice' && row && row.kind === 'C' && row.line && door === 'portal' && !row.line.own.editable && row.line.own.why) return row.line.own.why
+          return undefined
+        },
+        cellClass: (params) => {
+          const classes = ['fw-prs-cell']
+          if (NUMBER_COLUMNS.has(id)) classes.push('fw-prs-cell-num')
+          if (editableOf(params.data)) classes.push('fw-prs-cell-ed')
+          if ((id === 'ownPrice' && door === 'office') || (id === 'factoryPrice' && door === 'portal')) classes.push('fw-prs-cell-lock')
+          return classes
+        },
+      }
+    }
+    const shown = columns.filter((id) => !hidden.has(id))
+    const bands: Array<ColGroupDef<GridRow>> = [
+      { groupId: 'identity-band', headerName: t(`strip.identity.${door}`), headerClass: groupToneClasses('slate'), children: [identity] },
+      ...groupsOf(shown).map(({ group, columns: ids }: { group: PriceGroup; columns: PriceColumn[] }) => ({
+        groupId: `${group}:${ids[0]}`,
+        headerName: group === 'act' ? '' : t(`strip.${group}.${door}`),
+        headerClass: groupToneClasses(GROUP_TONE[group]),
+        headerGroupComponent: group === locked ? StripLockHead : undefined,
+        children: ids.map(dataColumn),
+      })),
+    ]
+    return withGroupHeaderClass<GridRow>(bands, (params) => groupToneHeaderClasses(params, groupOf))
+    // `hiddenKey` stands for `hidden` (a new Set when a box changes).
+  }, [columns, door, t, hiddenKey])
+
+  const rowSelection = useMemo(
+    () =>
+      ({
+        mode: 'multiRow',
+        checkboxes: (params: { data?: GridRow }) => params.data?.kind === 'P',
+        headerCheckbox: false,
+        enableClickSelection: false,
+        isRowSelectable: (node: IRowNode<GridRow>) => node.data?.kind === 'P',
+      }) as const,
+    [],
+  )
+  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader, headerName: lists('selectAll'), pinned: 'left' as const }), [lists])
+
+  // ---- a row another person changed flashes once (the door names it; reduced motion: no flash, prices-sheet.css) ---------------------
+  const flashRef = useRef<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    flashRef.current = new Set(props.flashKeys)
+    const api = apiRef.current
+    if (!api || api.isDestroyed() || props.flashKeys.length === 0) return
+    const nodes = props.flashKeys.flatMap((key) => {
+      const node = api.getRowNode(key)
+      return node ? [node] : []
+    })
+    if (nodes.length > 0) api.redrawRows({ rowNodes: nodes })
+  }, [props.flashKeys])
+  const rowClassRules = useMemo(() => ({ 'fw-prs-flash': (params: { data?: GridRow }) => !!params.data && flashRef.current.has(params.data.key) }), [])
+  const getRowClass = useCallback((params: { data?: GridRow }) => (params.data ? `fw-prs-row is-${params.data.kind.toLowerCase()}` : undefined), [])
+  const getRowId = useCallback((params: { data: GridRow }) => params.data.key, [])
+  const onGridReady = useCallback((event: GridReadyEvent<GridRow>) => {
+    apiRef.current = event.api
+  }, [])
+  const onSelectionChanged = useCallback(() => {
+    const api = apiRef.current
+    if (api) setSelected(api.getSelectedRows().flatMap((row) => (row.kind === 'P' ? [row.key] : [])))
+  }, [])
+  const clear = useCallback(() => {
+    apiRef.current?.deselectAll()
+    setSelected([])
+  }, [])
+
+  // ---- bulk, Export, the window ----------------------------------------------------------------------------------------------
+  const takeCount = takeableCount(pickedOrders)
+  const onTakeMany = () => {
+    const act: PricesAct = { kind: 'take', lines: takeableOf(pickedOrders), scope: 'bulk' }
+    if (act.lines.length === 0) say(toastOf(act, { ok: true, count: 0 }, door))
+    else void run(act)
+  }
+  const onExport = () => {
+    const base = pickedOrders.length > 0 ? pickedOrders : orders
+    const head = Object.fromEntries(['order', 'customer', 'subject', 'product', 'material', 'pieces', 'own', 'ownTotal', 'equal', 'factory', 'factoryTotal'].map((key) => [key, t(`csv.${key}.${door}`)]))
+    const blob = new Blob([csvOf(base, door, head)], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = t('csv.file')
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 0)
+  }
+  const windowed = useMemo(() => {
+    if (!windowKey) return null
+    const order = orders.find((entry) => orderKey(entry) === windowKey.order)
+    const line = order?.lines.find((entry) => entry.lineId === windowKey.line)
+    return order && line ? { order, line } : null
+  }, [orders, windowKey])
+
+  // ---- the parts around the sheet -------------------------------------------------------------------------------------------
+  const kpis = read?.kpis ?? EMPTY_KPIS
+  const tabCounts = read?.tabs ?? EMPTY_TABS
+  const tiles = kpiTilesOf(kpis, door).map((tile) => ({
+    label:
+      tile.id === 'official' ? (
+        <span className="fw-prs-kpil">
+          <Lock size={12} aria-hidden />
+          {t(tile.key)}
+        </span>
+      ) : (
+        t(tile.key, tile.count === undefined ? undefined : { count: tile.count })
+      ),
+    value: tile.amount !== undefined ? euroWords(tile.amount, locale) : formatNumber(tile.count ?? 0, locale),
+    accent: ACCENT[tile.tone],
+    ...(tile.tab ? { onClick: () => propsRef.current.onTab(tile.tab!), active: tab === tile.tab } : {}),
+  }))
+
+  const tabRow = (
+    <div className="fw-prs-tabrow">
+      <Tabs
+        ariaLabel={t('tabs.label')}
+        active={tab}
+        onChange={(id) => props.onTab(id as PriceTab)}
+        tabs={PRICE_TABS.map((id) => {
+          const tone = TAB_TONE[id]
+          return {
+            id,
+            label: (
+              <span className="fw-prs-tab">
+                {t(`tabs.${id}`)}
+                <span className={`fw-prs-tabn${tone ? ` ${departmentToneClass(tone)}` : ''}`}>{formatNumber(tabCounts[id], locale)}</span>
+              </span>
+            ),
+          }
+        })}
+      />
+    </div>
+  )
+
+  const lineCount = orders.reduce((sum, order) => sum + order.lines.length, 0)
+  const keys = useMemo<ListKey[]>(() => PRICE_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(`keys.${entry.id}`) })), [t])
+  const bulkBar =
+    selected.length > 0 ? (
+      <GridSelectionActions>
+        <span className="fw-prs-selcount">{t('bulk.selected', { count: selected.length })}</span>
+        {door === 'portal' && props.mayTake && (
+          <Button size="sm" variant="primary" heldReason={busy ? t('busy') : takeCount === 0 ? t('toast.takeNone') : null} onClick={onTakeMany}>
+            <CheckCheck size={14} aria-hidden />
+            <SelectionLabel>{takeCount > 0 ? t('bulk.takeCount', { count: takeCount }) : t('bulk.take')}</SelectionLabel>
+          </Button>
+        )}
+        <Button size="sm" onClick={onExport}>
+          <Download size={14} aria-hidden />
+          <SelectionLabel>{t('toolbar.export')}</SelectionLabel>
+        </Button>
+        <Button size="sm" variant="link" onClick={clear}>
+          {t('bulk.clear')}
+        </Button>
+      </GridSelectionActions>
+    ) : null
+
+  const sheet = (
+    <GridSheet
+      density="compact"
+      gutter={0}
+      toolbar={
+        <>
+          {tabRow}
+          <GridToolbar
+            count={`${t('toolbar.orders', { count: orders.length })} · ${t('toolbar.lines', { count: lineCount })}`}
+            right={
+              <>
+                <SaveWords save={save} t={t} />
+                <Button size="sm" onClick={() => setCustomising(true)}>
+                  <SlidersHorizontal size={14} aria-hidden />
+                  {t('toolbar.customise')}
+                </Button>
+                <Button size="sm" heldReason={orders.length === 0 ? t('toolbar.nothing') : null} onClick={onExport}>
+                  <Download size={14} aria-hidden />
+                  {t('toolbar.export')}
+                </Button>
+              </>
+            }
+          >
+            {bulkBar ?? (
+              <span className="fw-prs-find">
+                <Input size="sm" leadingIcon={<Search size={14} aria-hidden />} value={props.query} placeholder={t('toolbar.find')} aria-label={t('toolbar.find')} onChange={(event) => props.onQuery(event.target.value)} />
+              </span>
+            )}
+          </GridToolbar>
+        </>
+      }
+      footer={
+        <GridFooterStrip>
+          <span>{t('foot.rows', { count: rows.length })}</span>
+          <span className="fw-prs-live">
+            <i aria-hidden />
+            {read?.lastChange ? t('foot.liveAt', { time: formatTime(read.lastChange, { locale }) }) : t('foot.live')}
+          </span>
+          <GridFooterSpacer />
+          <span className="fw-prs-lock">
+            <Lock size={12} aria-hidden />
+            {t(`foot.lock.${door}`)}
+          </span>
+          <ListKeysInfo keys={keys} />
+        </GridFooterStrip>
+      }
+    >
+      <NexusGrid<GridRow>
+        fill
+        rows="media"
+        {...SHEET_GRID_OPTIONS}
+        cellSelection={false}
+        undoRedoCellEditing={false}
+        readOnlyEdit
+        rowData={rows}
+        columnDefs={columnDefs}
+        defaultColDef={DEFAULT_COLUMN}
+        pinnedBottomRowData={PINNED_BOTTOM}
+        getRowId={getRowId}
+        getRowClass={getRowClass}
+        rowClassRules={rowClassRules}
+        rowSelection={rowSelection}
+        selectionColumnDef={selectionColumnDef}
+        context={context}
+        emptyCells="blank"
+        loading={props.loading && orders.length === 0}
+        reloading={props.reloading && orders.length > 0}
+        // P15: with no line the sheet shows its totals row only (no "nothing here" block).
+        suppressNoRowsOverlay
+        onGridReady={onGridReady}
+        onCellEditRequest={onCellEditRequest}
+        onCellKeyDown={onCellKeyDown}
+        onSelectionChanged={onSelectionChanged}
+      />
+    </GridSheet>
+  )
+
+  return (
+    <div className="fw-prs" ref={ref}>
+      <MetricStrip size="sm" metrics={tiles} className="fw-prs-kpis" />
+      {props.note}
+      {props.error && (
+        <Banner
+          tone="danger"
+          title={props.error}
+          action={
+            props.onRetry ? (
+              <Button size="sm" onClick={props.onRetry}>
+                {t(`page.retry.${door}`)}
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+      {cards ? (
+        <div className="fw-prs-phonecard">
+          {tabRow}
+          <PriceCards orders={orders} door={door} t={t} locale={locale} hrefOf={hrefOf} />
+        </div>
+      ) : (
+        sheet
+      )}
+      {windowed && (
+        <EqualWindow
+          door={door}
+          order={windowed.order}
+          line={windowed.line}
+          t={t}
+          locale={locale}
+          orderHref={hrefOf(windowed.order)}
+          busy={busy}
+          onTake={
+            door === 'portal' && props.mayTake && windowed.line.own.editable
+              ? () => {
+                  const act: PricesAct = { kind: 'take', lines: [{ order: windowed.order, line: windowed.line }], scope: 'one' }
+                  void run(act).then((answer) => answer.ok && setWindowKey(null))
+                }
+              : undefined
+          }
+          onClose={() => setWindowKey(null)}
+        />
+      )}
+      {customising && <CustomiseWindow door={door} hidden={hidden} t={t} onChange={setColumnShown} onClose={() => setCustomising(false)} />}
+    </div>
+  )
+}
+
+/** The strip's band over the side this person cannot change, with its lock (portal "Factory prices", office "The customer's prices"). */
+function StripLockHead({ displayName }: { readonly displayName?: string }) {
+  return (
+    <span className="fw-prs-strip">
+      <Lock size={12} aria-hidden />
+      <span>{displayName}</span>
+    </span>
+  )
+}
+
+/** The autosave's words: "✓ Autosave on" · "Saving…" · "Saved" (said to a screen reader too). */
+function SaveWords({ save, t }: { save: SaveState; t: (key: string) => string }) {
+  return (
+    <span className={`fw-prs-save is-${save}`} role="status" aria-live="polite">
+      {save === 'saving' ? <Hourglass size={12} aria-hidden /> : <Check size={12} aria-hidden />}
+      {t(`toolbar.save.${save}`)}
+    </span>
+  )
+}

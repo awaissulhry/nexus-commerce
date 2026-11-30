@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { PICTURE_PX, type PictureSize } from '../model'
 import { orderPictureViewOf, type OrderPictureState } from '../order-picture'
-import { OrderPictureWindowBody, OrderPictureWindowFoot, OrderPictureWindowView, type OrderPictureWindowModel } from './OrderPictureWindowView'
+import { OrderPictureWindowBody, OrderPictureWindowView, type OrderPictureWindowModel } from './OrderPictureWindowView'
 import { RecordPicture } from './RecordPicture'
 
 /**
@@ -23,7 +23,7 @@ export interface RecordPictureLabModel {
 }
 
 const noop = () => undefined
-const ACTIONS = { onClose: noop, onPick: noop, onFiles: noop, onSave: noop }
+const ACTIONS = { onClose: noop, onUse: noop, onFiles: noop }
 const SIZES: readonly PictureSize[] = ['cell', 'log', 'message', 'line', 'phone', 'lineLarge', 'board']
 
 function Frame({ children }: { children: ReactNode }) {
@@ -52,9 +52,6 @@ export function RecordPictureLab({ model }: { model: RecordPictureLabModel }) {
   return (
     <Frame>
       <OrderPictureWindowBody model={win} actions={ACTIONS} />
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--nds-space-8)' }}>
-        <OrderPictureWindowFoot view={win.view} actions={ACTIONS} />
-      </div>
     </Frame>
   )
 }

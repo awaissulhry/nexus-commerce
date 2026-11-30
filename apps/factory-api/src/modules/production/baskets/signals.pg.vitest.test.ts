@@ -250,3 +250,111 @@ describe('owb-fl-lm8 — My day\'s numbers (GET /floor/me/day; look row 14: coun
     }
   })
 })
+
+// ---- owr-s5-2 step 1 (lane owr-, S5 the floor; plan.md § 1 "Floor": live Do this first · Will be late) ---------------------------------
+describe('owr-s5-2 — the live events: each command writes its outbox row (ids only; the customer for the wall; no person, no device)', () => {
+  type Row = { subject: string; siteId: string | null; companyId: string | null; payload: Json }
+  const rowsOf = (type: string) => admin<Row>('SELECT subject, "siteId", "companyId", payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = $2 ORDER BY "occurredAt", id', [A.tenant, type])
+  const partyOfWo1 = async () => (await admin<{ partyId: string | null }>('SELECT "partyId" FROM "WorkOrder" WHERE id = $1', [A.wo1]))[0]!.partyId
+  const PERSON = /worker|employee|device|user|name|actor|reason|days|code/i
+
+  it('Do this first: one production.basket_flag_changed per work order of the baskets that changed; none when nothing changed', async () => {
+    // Off first, whatever the tests before left (clearing what is off writes no row of this act).
+    await ok('lead', 'POST', '/production/baskets/flags', { bundleIds: [A.bundle1, A.bundle2], kind: 'FIRST', on: false, clientEventId: clientId() })
+    const before = (await rowsOf('production.basket_flag_changed')).length
+    const set = await ok('lead', 'POST', '/production/baskets/flags', { bundleIds: [A.bundle1, A.bundle2], kind: 'FIRST', on: true, clientEventId: clientId() })
+    expect(set.changed).toBe(2)
+    const afterSet = await rowsOf('production.basket_flag_changed')
+    expect(afterSet).toHaveLength(before + 1)
+    const row = afterSet.at(-1)!
+    expect(row).toMatchObject({ subject: A.wo1, siteId: A.siteA1, companyId: A.companyA })
+    expect(Object.keys(row.payload).sort()).toEqual(['bundleIds', 'kind', 'on', 'partyId', 'workOrderId'])
+    expect(row.payload).toMatchObject({ workOrderId: A.wo1, kind: 'FIRST', on: true, partyId: await partyOfWo1() })
+    expect([...row.payload.bundleIds].sort()).toEqual([A.bundle1, A.bundle2].sort())
+    for (const key of Object.keys(row.payload)) expect(key, 'no person, device, reason or code on the event').not.toMatch(PERSON)
+    // Set again: nothing changed, nothing emitted.
+    expect((await ok('lead', 'POST', '/production/baskets/flags', { bundleIds: [A.bundle1], kind: 'FIRST', on: true, clientEventId: clientId() })).changed).toBe(0)
+    expect(await rowsOf('production.basket_flag_changed')).toHaveLength(before + 1)
+    // Cleared: one more row, on false, naming only the basket that changed.
+    await ok('lead', 'POST', '/production/baskets/flags', { bundleIds: [A.bundle1], kind: 'FIRST', on: false, clientEventId: clientId() })
+    const cleared = await rowsOf('production.basket_flag_changed')
+    expect(cleared).toHaveLength(before + 2)
+    expect(cleared.at(-1)!.payload).toMatchObject({ workOrderId: A.wo1, bundleIds: [A.bundle1], on: false })
+  })
+
+  it('a resent act (the same key) answers from its receipt and writes no second row', async () => {
+    await ok('lead', 'POST', '/production/baskets/flags', { bundleIds: [A.bundle1], kind: 'FIRST', on: false, clientEventId: clientId() })
+    const before = (await rowsOf('production.basket_flag_changed')).length
+    const body = { bundleIds: [A.bundle1], kind: 'FIRST', on: true, clientEventId: clientId() }
+    const key = freshKey()
+    const send = () => app.inject({ method: 'POST', url: '/production/baskets/flags', headers: { 'x-test-session': 'lead', 'idempotency-key': key }, payload: body })
+    expect((await send()).statusCode).toBe(200)
+    const again = await send()
+    expect(again.statusCode, again.body).toBe(200)
+    expect(again.json().replayed).toBe(true)
+    expect(await rowsOf('production.basket_flag_changed')).toHaveLength(before + 1)
+  })
+
+  it('Will be late: one production.basket_late_told per warning, naming its basket (or none) — never the reason, the days, the person or the device', async () => {
+    const before = (await rowsOf('production.basket_late_told')).length
+    const whole = await ok('lead', 'POST', '/production/baskets/late', { bundleIds: [A.bundle1, A.bundle2], days: 2, reason: 'MATERIAL', clientEventId: clientId() }, 201)
+    const one = await ok('lead', 'POST', '/production/baskets/late', { bundleIds: [A.bundle2], days: 5, reason: 'REDO', clientEventId: clientId() }, 201)
+    const rows = await rowsOf('production.basket_late_told')
+    expect(rows).toHaveLength(before + 2)
+    const [first, second] = rows.slice(-2)
+    expect(first).toMatchObject({ subject: A.wo1, siteId: A.siteA1, companyId: A.companyA })
+    expect(first!.payload).toMatchObject({ workOrderId: A.wo1, warningId: whole.warnings[0].id, bundleId: null, partyId: await partyOfWo1() })
+    expect([...first!.payload.bundleIds].sort()).toEqual([A.bundle1, A.bundle2].sort())
+    expect(second!.payload).toMatchObject({ warningId: one.warnings[0].id, bundleId: A.bundle2, bundleIds: [A.bundle2] })
+    for (const row of [first!, second!]) {
+      expect(Object.keys(row.payload).sort()).toEqual(['bundleId', 'bundleIds', 'partyId', 'warningId', 'workOrderId'])
+      expect(JSON.stringify(row.payload)).not.toMatch(/MATERIAL|REDO|Leader tablet/)
+      for (const key of Object.keys(row.payload)) expect(key).not.toMatch(PERSON)
+    }
+  })
+
+  it('a worker who is not a team leader writes nothing (403, no row)', async () => {
+    const flags = (await rowsOf('production.basket_flag_changed')).length
+    const late = (await rowsOf('production.basket_late_told')).length
+    expect((await call('worker', 'POST', '/production/baskets/flags', { bundleIds: [A.bundle1], kind: 'FIRST', on: true, clientEventId: clientId() })).statusCode).toBe(403)
+    expect((await call('worker', 'POST', '/production/baskets/late', { bundleIds: [A.bundle1], days: 1, reason: 'PEOPLE', clientEventId: clientId() })).statusCode).toBe(403)
+    expect(await rowsOf('production.basket_flag_changed')).toHaveLength(flags)
+    expect(await rowsOf('production.basket_late_told')).toHaveLength(late)
+  })
+})
+// ---- end owr-s5-2 step 1
+
+// ---- owr-s5-2 step 5b (lane owr-, S5 the floor; R6 C13; BASE owr-b-1 ProductTypeProfile.smallParts) ---------------------------------------
+describe('owr-s5-2 — a molded part (its product type profile marked small parts) reads as small parts on the floor', () => {
+  /** Writes a row by hand, the triggers off for the one statement (the office's product settings write it in real life). */
+  async function byHand(sql: string, values: unknown[]): Promise<void> {
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(sql, values)
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+  }
+
+  it('the basket page says small parts once the style\'s profile is marked; never before (the floor role reads no profile: the system view does)', async () => {
+    const style = (await admin<{ styleId: string; productType: string; productTypeProfileId: string | null }>('SELECT s.id AS "styleId", s."productType"::text AS "productType", s."productTypeProfileId" FROM "WorkOrder" w JOIN "Style" s ON s.id = w."styleId" WHERE w.id = $1', [A.wo1]))[0]!
+    const before = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(before.basket.smallParts).toBe(false)
+    const profile = newId()
+    await byHand(`INSERT INTO "ProductTypeProfile" (id, "tenantId", "companyId", code, name, "productType", "smallParts", "updatedAt") VALUES ($1, $2, $3, $4, 'Molded part (made up)', $5::"ProductType", true, now())`, [profile, A.tenant, A.companyA, `OWR-MOLDED-${run}`, style.productType])
+    await byHand('UPDATE "Style" SET "productTypeProfileId" = $2 WHERE id = $1', [style.styleId, profile])
+    try {
+      const after = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+      expect(after.basket.smallParts).toBe(true)
+      // The answer carries a yes or no, nothing of the profile itself.
+      expect(JSON.stringify(after)).not.toContain('Molded part (made up)')
+    } finally {
+      await byHand('UPDATE "Style" SET "productTypeProfileId" = $2 WHERE id = $1', [style.styleId, style.productTypeProfileId])
+      await byHand('DELETE FROM "ProductTypeProfile" WHERE id = $1', [profile])
+    }
+  })
+})
+// ---- end owr-s5-2 step 5b

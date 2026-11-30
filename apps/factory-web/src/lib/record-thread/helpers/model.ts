@@ -57,8 +57,11 @@ export function mentionAt(text: string, caret: number): { readonly query: string
   return { query: match[2]!, start: match.index + match[1]!.length }
 }
 
-/** The people a typed @word may name (their name or a word of it starts with it): tagged first, at most six. */
-export function mentionSuggestions(query: string, candidates: readonly MentionPerson[], chosen: readonly string[]): MentionPerson[] {
+/**
+ * The people a typed @word may name (their name or a word of it starts with it): tagged first, at most six. owr-s1-7b: the chat's @ list
+ * shows every person of the chat (`max` Infinity; the list scrolls).
+ */
+export function mentionSuggestions(query: string, candidates: readonly MentionPerson[], chosen: readonly string[], max: number = SUGGESTIONS_MAX): MentionPerson[] {
   const wanted = query.toLocaleLowerCase()
   return candidates
     .filter((person) => !chosen.includes(person.id))
@@ -66,7 +69,7 @@ export function mentionSuggestions(query: string, candidates: readonly MentionPe
       const name = person.name.toLocaleLowerCase()
       return name.startsWith(wanted) || name.split(/\s+/).some((part) => part.startsWith(wanted))
     })
-    .slice(0, SUGGESTIONS_MAX)
+    .slice(0, max)
 }
 
 /** The text with the @word before the caret replaced by `@Whole Name ` and the caret after it. */
@@ -118,6 +121,17 @@ export function mentionWarnings(text: string, people: readonly MentionPerson[]):
   }
   if (new Set(mentionsInAll(text, people)).size > MAX_MENTIONS) warnings.push({ key: 'mention.tooMany', params: { max: MAX_MENTIONS } })
   return warnings
+}
+
+/**
+ * owr-s1-7b: the text without one person's mentions (`@Whole Name`, case aside, not inside a word; the space after each goes too) — the
+ * chip's × ("Do not mention Lia"). The rule `switchMode` takes them out of a mail with.
+ */
+export function withoutMention(text: string, name: string): string {
+  const whole = name.trim()
+  if (!whole) return text
+  const escaped = whole.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return text.replace(new RegExp(`(^|[^\\p{L}\\p{N}])@${escaped}(?![\\p{L}\\p{N}])[ \\t]?`, 'giu'), '$1')
 }
 
 /** Every reader mentioned, without the 20 cap (to say "too many"). */

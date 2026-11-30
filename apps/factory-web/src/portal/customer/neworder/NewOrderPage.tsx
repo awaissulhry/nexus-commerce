@@ -1374,6 +1374,7 @@ function NewOrderContainer() {
       draftName,
       dropKey: 'mail.drop',
       accept: ACCEPT.REFERENCE,
+      pictureId: request?.picture?.fileId ?? null, // owr-s2-11 (walk 108): "· the picture of the order" on its row
     },
     side: { lines: lineRows.length, pieces: words.pieces(piecesOfRows(lineRows)), pieceCount: piecesOfRows(lineRows), sum: sum !== null && request ? words.price(sum.toFixed(2), request.currency) : null, stillOpen: windowEntries, openCount: windowEntries.length },
     sendHeld: request ? sendWords : dw.t('window.sendFirst'),
@@ -1444,6 +1445,18 @@ function NewOrderContainer() {
           onDelete: () => void confirmDiscard(),
           onFiles: (part, list) => void addFiles(part, list, null),
           onRemoveFile: removeFile,
+          // owr-s2-11 (walk 108; P/portal.js composeWin): "Use <name> as the picture of the order" — the window's own save, at once.
+          onUsePicture: (file) => {
+            const now = recordRef.current
+            if (!now || heldWords) return
+            orderPictureSaver(api, orderPicturePath('portal', 'request', now.request.id))({ fileId: file.id, version: now.request.version })
+              .then((saved) => {
+                const after = recordRef.current
+                if (after) apply({ ...after, request: { ...after.request, version: saved.version, picture: { fileId: saved.pictureFileId, setAt: saved.pictureSetAt, contentType: null } } })
+                setNotice({ lines: [dw.t('mail.pictureNow')], undo: null })
+              })
+              .catch((error: unknown) => refused(error))
+          },
           onLogo: (file, on) => {
             const id = recordRef.current?.request.id
             if (id) void write(`logo:${file.id}:${on}`, (version, key) => port.markFile(id, file.id, { version, part: on ? 'LOGO' : 'REFERENCE' }, key))

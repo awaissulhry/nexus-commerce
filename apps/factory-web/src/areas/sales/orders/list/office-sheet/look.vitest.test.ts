@@ -34,7 +34,11 @@ describe('owb-of-lm1 — the Orders sheet is the prototype’s', () => {
     expect(page).toContain("t('office.bulk.export')")
     expect(part).toContain('<Tabs')
     expect(part).not.toContain('FilterChip')
-    expect(part).toContain('{bulkBar ?? props.toolbar}')
+    // owr-s2-3 (walk 33, pin moved; prototype sheet.js sheetBulk): the selection's acts are their own band under the toolbar (both doors),
+    // the toolbar keeps its controls
+    expect(part).toContain('{props.toolbar}')
+    expect(part).toContain('{bulkBar}')
+    expect(part).not.toContain('{bulkBar ?? props.toolbar}')
     expect(part).toContain('props.filtersEnd')
     expect(part).toContain('props.extraColumns')
     const front = readFileSync(new URL('../../../../../lib/orders-sheet/index.ts', import.meta.url), 'utf8')

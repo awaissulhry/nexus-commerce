@@ -329,7 +329,7 @@
     "problems_one": "{count} problema da risolvere — Mostrami",
     "problems_other": "{count} problemi da risolvere — Mostrami",
     "mayNotOrder": "Solo i colleghi che possono ordinare iniziano un ordine: chiedete al vostro amministratore.",
-    "mayNotAsk": "Solo i colleghi che possono inviare richieste chiedono di un prodotto da qui: usate “Fate una domanda” nel menu ⋯."
+    "mayNotAsk": "Solo i colleghi che possono inviare richieste chiedono di un prodotto da qui: usate “Fate una domanda” nel menu Altre azioni."
   },
   "refusal": {
     "conflict": "Qualcuno ha cambiato questa bozza nello stesso momento: rileggetela e riprovate.",
@@ -476,7 +476,6 @@
     "notSent": "Non inviate. La fabbrica non vede una bozza.",
     "deleteDrafts": "Eliminate le bozze",
     "busy": "Ci stiamo lavorando…",
-    "send": "Inviate…",
     "sentOne": "Inviato: il vostro ordine · {title}.",
     "sentMany_one": "Inviato: {count} ordine.",
     "sentMany_other": "Inviati: {count} ordini.",
@@ -528,6 +527,17 @@
     "find": "Cercate un ordine…",
     "request": "Richiesta",
     "open": "Aprite l'ordine",
-    "sentBodyMany": "La fabbrica li ha."
+    "sentBodyMany": "La fabbrica li ha.",
+    "remakeOf": "Rifacimento di {number}",
+    "remakeOfTip": "Aprite l’ordine di cui questo è un rifacimento",
+    "designerHelps": "Il designer aiuta",
+    "designerHelpsTip": "Il designer della fabbrica vi aiuta: aprite la chat",
+    "withdraw": "Ritirate",
+    "withdrawOne": "Ritirare “{title}”? La fabbrica non lo avrà più. Resta sotto “Ritirati”.",
+    "withdrawnOne": "L’ordine è ritirato. Resta sotto “Ritirati”.",
+    "askInWindow": "Chiedete questa modifica sull’ordine: Chiedete una modifica…",
+    "typeSizes": "Taglie: scrivete ogni taglia con i suoi pezzi, come 50 × 2 · 52 × 3.",
+    "askSizesInstead": "Questa riga ha più taglie: scrivetele in Taglie.",
+    "sendDrafts": "Inviate le bozze"
   }
 }

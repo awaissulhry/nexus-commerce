@@ -16,7 +16,7 @@ import { REQUESTS, requestRow } from '../requests/design-data'
 import { fetchSheet, type OrdersRead } from './api'
 import { BETA_DRAFTS, BETA_ROWS, betaOrdersRead, ordersRead, ROWS } from './design-data'
 import { designScreen as listScreen } from './fixtures'
-import { bandOf, countOf, groupOfAddress, groupQuery, holdsOrders, LIST_WIDTHS, listRowsOf, nextParcelOf, requestsOf, roomColumnsOf, rowViewOf, sheetChipOf, type ListWords } from './list-view-model'
+import { bandOf, countOf, groupOfAddress, groupQuery, holdsOrders, LIST_WIDTHS, listRowsOf, nextParcelOf, requestsOf, rowViewOf, sheetChipOf, type ListWords } from './list-view-model'
 import { NS, type ListRow } from './model'
 import { dayWriter } from './words'
 
@@ -32,12 +32,11 @@ const wordsFor = (locale: (typeof LOCALES)[number]): ListWords => ({
   list: createTranslator(locale, CATALOGUE[locale]['order-list'] ?? {}),
   locale,
   day: dayWriter(locale),
-  money: (minor, currency) => (minor == null ? '—' : `${(minor / 100).toFixed(2)} ${currency ?? ''}`.trim()),
 })
 const EN = wordsFor('en')
 const PREFIX = '/p/BETA'
 const order = (row = BETA_ROWS[0]!): ListRow => ({ kind: 'order', id: row.id, order: row })
-const viewOf = (row: ListRow, seesPrices = true) => rowViewOf(row, { prefix: PREFIX, seesPrices, words: EN })
+const viewOf = (row: ListRow) => rowViewOf(row, { prefix: PREFIX, words: EN })
 const OFFICE_SERIES = /\b(?:SO|RQ|SH|INQ|QT)-\d{4}-\d+/
 
 describe('pg-t: the rows on the shared cells', () => {
@@ -49,10 +48,14 @@ describe('pg-t: the rows on the shared cells', () => {
     expect(view.state).toEqual({ words: row.words.en, tone: ORDER_STATUS_TONE.PARTLY_SHIPPED, mark: CUSTOMER_GROUP_ICON.SHIPPED })
     expect(view.door).toEqual(view.number.door)
     expect(view.promise).toMatchObject({ face: 'customer', of: 'promise', day: EN.day(row.promiseDate!), was: EN.day(row.originalPromiseDate!), door: view.door })
-    expect(view.ordered.door).toEqual(view.door)
+    // owr-s2-3 (P2, pins moved): no Ordered and no Net value in the List any more; its pieces and its department bar instead
+    expect(view.pieces).toBe(row.pieces.ordered)
+    expect(view.departments).toEqual((row.departments ?? []).map((step) => ({ no: step.no, state: step.state === 'DONE' ? 'done' : step.state === 'NOW' ? 'now' : 'later' })))
+    expect(view.lastNews).toBeNull()
     expect('bar' in view.shipped && view.shipped.bar).toMatchObject({ shipped: row.pieces.shipped, units: row.pieces.ordered, door: { href: `${PREFIX}/orders/${row.id}?tab=shipments`, tip: { key: 'row.shipments' } } })
     expect(view.messages).toEqual({ href: `${PREFIX}/orders/${row.id}?tab=messages`, record: row.yourNumber!.words.en })
-    expect(view.value?.door).toEqual(view.door)
+    expect(view).not.toHaveProperty('value')
+    expect(view).not.toHaveProperty('ordered')
     expect(view.mark).toBeNull()
   })
 
@@ -79,10 +82,9 @@ describe('pg-t: the rows on the shared cells', () => {
   it('Z7: an order request has no page — its Number is your PO over "Order request", else "Order request"; every cell plain, no picture, no bubble door', () => {
     const catalogue = BETA_ROWS.find((row) => row.kind === 'REQUEST')!
     const view = viewOf(order(catalogue))
-    expect(view).toMatchObject({ kind: 'catalogue', href: null, door: null, picture: false, mark: null, value: null, messages: { href: null } })
+    expect(view).toMatchObject({ kind: 'catalogue', href: null, door: null, picture: false, mark: null, messages: { href: null }, pieces: catalogue.pieces.ordered })
     expect(view.number).toEqual({ text: `Your PO ${catalogue.customerRef}`, sub: 'Order request', door: null })
     expect(view.promise.door).toBeNull()
-    expect(view.ordered.door).toBeNull()
     expect(viewOf(order({ ...catalogue, customerRef: null })).number).toEqual({ text: 'Order request', sub: null, door: null })
   })
 
@@ -97,8 +99,8 @@ describe('pg-t: the rows on the shared cells', () => {
     // No subject (null, empty, blank, or an older answer without it): the PO, else the kind's neutral words.
     for (const none of [null, '', '   ', undefined]) expect(viewOf(order({ ...catalogue, customerRef: null, subject: none })).number.text).toBe('Order request')
     const IT = wordsFor('it')
-    expect(rowViewOf(order({ ...catalogue, customerRef: null, subject: null }), { prefix: PREFIX, seesPrices: true, words: IT }).number.text).toBe("Richiesta d'ordine")
-    expect(rowViewOf(order({ ...catalogue, customerRef: null, subject }), { prefix: PREFIX, seesPrices: true, words: IT }).number.text).toBe(subject)
+    expect(rowViewOf(order({ ...catalogue, customerRef: null, subject: null }), { prefix: PREFIX, words: IT }).number.text).toBe("Richiesta d'ordine")
+    expect(rowViewOf(order({ ...catalogue, customerRef: null, subject }), { prefix: PREFIX, words: IT }).number.text).toBe(subject)
     // The design case of the gallery: Brand Beta's two sent drafts — one named by its subject, one with neither subject nor PO.
     for (const draft of BETA_DRAFTS) expect(draft).toMatchObject({ kind: 'REQUEST', customerRef: null, number: null, yourNumber: null })
     expect(BETA_DRAFTS.map((draft) => viewOf(order(draft)).number.text)).toEqual([BETA_DRAFTS[0]!.subject, 'Order request'])
@@ -114,9 +116,10 @@ describe('pg-t: the rows on the shared cells', () => {
     expect(view).toContain('<span className="fw-sheet-plain fw-pgl-wrap">{viewOf(row)?.number.text ?? \'\'}</span>')
   })
 
-  it('no price without the grain: no Net value at all (and none on a request)', () => {
-    expect(viewOf(order(), false).value).toBeNull()
-    expect(viewOf({ kind: 'request', id: REQUESTS[0]!.id, request: REQUESTS[0]! }).value).toBeNull()
+  // owr-s2-3 (P2, pin moved; prototype portal.js List): no price column in the List for anybody (the money is on the order's Money tab).
+  it('no money in the List for anybody: no Net value, on an order or a request', () => {
+    expect(viewOf(order())).not.toHaveProperty('value')
+    expect(viewOf({ kind: 'request', id: REQUESTS[0]!.id, request: REQUESTS[0]! })).not.toHaveProperty('value')
   })
 
   it('Promised: the customer\'s own day asked while nothing is promised; "No promise" when there is none', () => {
@@ -234,26 +237,31 @@ describe('pg-t: the band\'s numbers are the server\'s (Z3)', () => {
   })
 })
 
-describe('pg-t: D8, Z16 P1 — the columns the room holds (no sideways scroll, no dead space)', () => {
-  const input = { seesPrices: true, messages: true, portal: 5 }
-  it('1440 (a 1138 px grid): the fixed cells + 2 of your columns = 1136 px; 1920 (1618 px): Ordered and up to 5', () => {
-    const fixed = LIST_WIDTHS.picture + LIST_WIDTHS.number + LIST_WIDTHS.whereItIs + LIST_WIDTHS.promised + LIST_WIDTHS.shipped + LIST_WIDTHS.newMessages + LIST_WIDTHS.value
-    expect(fixed + 2 * LIST_WIDTHS.portal).toBe(1136)
-    expect(roomColumnsOf(1138, input)).toEqual({ ordered: false, portal: 2 })
-    expect(roomColumnsOf(1618, input)).toEqual({ ordered: true, portal: 5 })
-    expect(roomColumnsOf(1599, input).ordered).toBe(false)
-    expect(roomColumnsOf(0, input)).toEqual({ ordered: false, portal: 0 }) // not measured yet: the fixed cells only
-    // Without prices and without the bubble's column the room holds more of them; never more than the office ticked.
-    expect(roomColumnsOf(1138, { seesPrices: false, messages: false, portal: 5 }).portal).toBe(3)
-    expect(roomColumnsOf(4000, { seesPrices: true, messages: true, portal: 1 }).portal).toBe(1)
+// owr-s2-3 (P2, pins moved; prototype portal.js portalOrders): the List's columns are the design's six — the room no longer adds Ordered
+// or the office-ticked columns (those are in the Sheet and the file); the flex columns fill the room at 1440 and 1920.
+describe('owr-s2-3 P2 — the List as the design: picture · Order · Pieces · Where it is (+ bar) · Promised · Last news', () => {
+  it('the widths at 1440 (a 1138 px grid): the six fixed minimums leave room for the flex columns, never a sideways scroll', () => {
+    const fixed = LIST_WIDTHS.picture + LIST_WIDTHS.number + LIST_WIDTHS.pieces + LIST_WIDTHS.whereItIs + LIST_WIDTHS.promised + LIST_WIDTHS.lastNews
+    expect(fixed).toBe(954)
+    expect(fixed).toBeLessThanOrEqual(1138)
+    expect(Object.keys(LIST_WIDTHS)).toEqual(['picture', 'number', 'pieces', 'whereItIs', 'promised', 'lastNews'])
   })
-  it('the grid: no Kind, Subject, Date, ⋯, Next shipment and no selection column; the room is the list\'s own, never the window', () => {
+  it('the grid: the six columns in the design\'s order, Order / Where it is / Last news share the room (flex); no money, no selection column', () => {
     const view = readFileSync(new URL('./view/OrdersListView.tsx', import.meta.url), 'utf8')
     const ids = [...view.matchAll(/column\('([a-zA-Z]+)'/g)].map((match) => match[1])
-    expect(ids).toEqual(['picture', 'number', 'whereItIs', 'promised', 'ordered', 'shipped', 'newMessages', 'value'])
-    expect(view).not.toMatch(/selection=\{|colId: 'actions'|'kind'|'subject'|'nextShipment'|matchMedia|innerWidth/)
-    expect(view).toContain('const room = useRoomWidth(roomOf, 0)')
-    expect(view).toContain('...portal.slice(0, fit.portal)')
+    expect(ids).toEqual(['picture', 'number', 'pieces', 'whereItIs', 'promised', 'lastNews'])
+    expect(view).not.toMatch(/selection=\{|colId: 'actions'|'kind'|'subject'|'nextShipment'|matchMedia|innerWidth|'value'|'ordered'|'shipped'/)
+    expect(view).toContain("column('number', t('col.number'), NumberCell, { minWidth: LIST_WIDTHS.number, flex: 1 }")
+    expect(view).toContain('<DeptDots steps={view.departments} department={departments} />')
+    expect(view).toContain("{logWords.t(actionWordKeyOf(view.lastNews.action))} · {shortWhenOf(view.lastNews.at, locale)}")
+  })
+  it('Last news: the row’s newest log line the customer reads (its words and time); an older answer without it says "—"', () => {
+    const row = { ...BETA_ROWS[0]!, lastNews: { action: 'PROMISE_MOVED', at: '2026-11-26T06:40:00Z' } }
+    expect(viewOf(order(row)).lastNews).toEqual({ action: 'PROMISE_MOVED', at: '2026-11-26T06:40:00Z' })
+    expect(viewOf(order({ ...BETA_ROWS[0]!, lastNews: undefined })).lastNews).toBeNull()
+    for (const locale of LOCALES) for (const key of ['col.number', 'col.pieces', 'col.lastNews']) expect(createTranslator(locale, CATALOGUE[locale][NS] ?? {})(key), `${locale} ${key}`).not.toBe(key)
+    expect(createTranslator('en', CATALOGUE.en[NS] ?? {})('col.number')).toBe('Order')
+    expect(createTranslator('en', CATALOGUE.en[NS] ?? {})('list.pieces', { count: 3 })).toBe('3 pieces')
   })
 })
 
@@ -276,7 +284,7 @@ describe('pg-t: the words, EN + IT, "voi", no raw key', () => {
   it('the host\'s new words and the shared parts\' customer words in both languages; Italian says "voi"', () => {
     for (const locale of LOCALES) {
       const t = createTranslator(locale, CATALOGUE[locale][NS] ?? {})
-      for (const key of ['list.yourPo', 'list.emptyBodyView', 'list.clearSearch', 'col.picture', 'col.whereItIs', 'col.promised', 'col.orderedOn', 'band.downloadAll', 'band.downloadAllHint', 'list.searchHint', 'list.clear', 'row.open', 'row.shipments', 'row.openRequest']) expect(t(key, { ref: 'X' }), `${locale} ${key}`).not.toBe(key)
+      for (const key of ['list.yourPo', 'list.emptyBodyView', 'list.clearSearch', 'col.picture', 'col.whereItIs', 'col.promised', 'col.pieces', 'band.downloadAll', 'band.downloadAllHint', 'list.searchHint', 'list.clear', 'row.open', 'row.shipments', 'row.openRequest']) expect(t(key, { ref: 'X' }), `${locale} ${key}`).not.toBe(key)
       const w = createTranslator(locale, CATALOGUE[locale]['order-list'] ?? {})
       for (const key of ['group.REQUESTS', 'group.CLOSED_REQUESTS', 'band.label', 'band.groups', 'band.open', 'band.openCount', 'band.groupTip', 'band.groupOnTip', 'band.sum', 'mark.needsYou', 'promise.was', 'promise.asked', 'promise.wanted', 'shipped.asked', 'shipped.tip', 'shipped.parcel']) expect(w(`customer.${key}`, { group: 'X', date: 'd', count: 2, name: 'n', order: 1, n: 1 }), `${locale} ${key}`).not.toBe(`customer.${key}`)
     }

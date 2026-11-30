@@ -144,3 +144,30 @@ export const chainReportForContract = defineContract({
   }),
   response: { 201: countAnswer, 200: countAnswer },
 })
+
+// ---- owr-s5-2 step 4 (R6 D1; look S5 row 30; P/lines.js chainSelBar "−12"): the office takes back its own count -----------------
+
+const takenBack = output({
+  /** The UNDO row that voids the count (the count stays, voided). */
+  scan: output({ id: id() }),
+  /** The count it takes back. */
+  undoes: id(),
+  replayed: z.boolean(),
+})
+
+/**
+ * POST /production/chains/take-back-on-behalf (office; production.scan.behalf at the chain's site): "−12" — the office person's OWN
+ * count on a chain's cell (./take-back.ts), right after it (the floor's Undo time) and while no later step took the bundle: an UNDO
+ * row. Refused (409 `refusal/<CODE>`): NOT_YOURS (a worker's count, a team leader's entry, another office person's), UNDO_TOO_LATE,
+ * NEXT_REPORTED, VOIDED_ALREADY, NOT_A_REPORT, WORK_ORDER_NOT_OPEN.
+ */
+export const chainTakeBackContract = defineContract({
+  body: input({
+    lineId: id(),
+    /** The count's scan, from the count's answer. */
+    scanId: id(),
+    /** The office's id for this send: a resend takes back nothing again. */
+    clientEventId: z.string().regex(CLIENT_SCAN_ID, 'Expected 8 to 64 letters, digits, dots, colons, underscores or hyphens.'),
+  }),
+  response: { 201: takenBack, 200: takenBack },
+})

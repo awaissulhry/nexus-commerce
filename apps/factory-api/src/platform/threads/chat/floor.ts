@@ -5,7 +5,6 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { CHAT_WORDS, chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { workOrdersOf } from '../../../modules/production/print-start/store'
 import type { MessageView } from '../contract'
 import { orderWallHolds } from '../order-wall'
 import { mayOnThread, wallScopesOf } from '../records'
@@ -52,6 +51,11 @@ const OPEN_WORK = new Set(['DRAFT', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'])
 /** The order's work orders (not cancelled, not repairs: print-start's workOrdersOf, by the order's lines). */
 async function orderWorkOrders(client: FactoryClient | CommandTx, orderId: string) {
   const lines = await client.salesOrderLine.findMany({ where: { orderId }, select: { id: true } })
+  // owr-s1-8: loaded when used, never at module load. platform/threads/threads.ts imports this file, and print-start/store pulls
+  // sales/configurator → sales/orders/moves → views → contract.ts, which closed an import cycle (contract.ts:749 read a half-loaded
+  // product/images/small-pictures: "pictureIds is not a function", no-price-writers.vitest). Keep modules/** stores out of the
+  // top-level imports of platform/threads.
+  const { workOrdersOf } = await import('../../../modules/production/print-start/store')
   return workOrdersOf(client, lines.map((line) => line.id))
 }
 

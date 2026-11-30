@@ -100,6 +100,7 @@ import { useOrderWords } from './words'
 import { orderLogPath, orderLogReader } from '../../../lib/change-log/api'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../lib/record-picture/api'
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
+import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture' // owr-s2-11 (walk 109)
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
 import { pictureChoicesOf } from './picture'
 // ---- end owb-po5
@@ -1156,6 +1157,18 @@ function OrderContainer({ id }: { id: string }) {
   const pictures = useMemo(() => pictureReader(api), [api])
   const changeLog = useMemo(() => orderLogReader(api, orderLogPath('portal', 'order', id)), [api, id])
   const mayPicture = can('portal.orderDrafts.edit') && !preview && record !== null && record.order.status !== 'CANCELLED' && record.order.status !== 'DELIVERED'
+  // owr-s2-11 (walk 109; P/oplus.js coverModal): a picture from the computer or phone — uploaded as a file of the order (portal.upload +
+  // portal.comment, as the proof of payment), then the window uses it at once.
+  const mayUploadPicture = !preview && !offline && can('portal.upload') && can('portal.comment')
+  const uploadPicture = async (file: File): Promise<PictureChoice> => {
+    const bytes = await file.arrayBuffer()
+    const contentType = file.type || 'application/octet-stream'
+    const { file: announced, upload: target } = await announceOrderFile(api, id, { originalName: file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) })
+    await putToStore(target, new Blob([bytes], { type: contentType }))
+    const done = await completeOrderFile(api, id, announced.id)
+    orderFiles.reload()
+    return { fileId: done.id, name: file.name, kind: pictureKindOf({ type: contentType, name: file.name }), small: null }
+  }
 
   // ── the band ───────────────────────────────────────────────────────────────────────────────────────────────────────
   const ready = state === 'ready' && record
@@ -1594,6 +1607,8 @@ function OrderContainer({ id }: { id: string }) {
         now={{ fileId: record.picture?.fileId ?? null, version: record.order.version }}
         choices={pictureChoicesOf(orderFiles.model.read)}
         save={orderPictureSaver(api, orderPicturePath('portal', 'order', record.order.id))}
+        // owr-s2-11 (walk 109): "Choose an image or a PDF…" on a confirmed order too — today's upload of an order file, then used.
+        upload={mayUploadPicture ? uploadPicture : null}
         onSaved={() => void load()}
       />
     ) : null}

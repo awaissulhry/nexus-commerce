@@ -964,3 +964,18 @@ describe('owr-s1-5: thread.message_deleted re-reads the thread on screen', () =>
     expect(container).toMatch(/if \(deletedHere\(change, key\)\) \{\s*void loadThread\(\)\s*void loadPins\(\)/)
   })
 })
+
+// ---- owr-s1-7b (7.2): the people of the chat a reply the customer reads names ride on POST …/replies (none: no key) ------------------
+describe('owr-s1-7b — mentions on a reply the customer reads', () => {
+  it('the ids go as `mentions` only when there are some; a person outside the chat is refused in words, the text back in the box', async () => {
+    const calls: Array<{ path: string; body?: unknown }> = []
+    const api = { post: async (path: string, options: { body?: unknown; schema: { parse: (v: unknown) => unknown } }) => (calls.push({ path, body: options.body }), options.schema.parse({ message: { id: 'm1' } })) } as unknown as ApiClient
+    await postPortalReplyKeyed(api, { type: 'ChatGroup', id: 'g1' }, { body: 'Hi @Lia Modello', attachments: [], mentions: ['c1'] }, 'key-1')
+    await postPortalReplyKeyed(api, { type: 'ChatGroup', id: 'g1' }, { body: 'Hi', attachments: [], mentions: [] }, 'key-2')
+    expect(calls).toEqual([
+      { path: '/threads/ChatGroup/g1/replies', body: { body: 'Hi @Lia Modello', attachments: [], mentions: ['c1'] } },
+      { path: '/threads/ChatGroup/g1/replies', body: { body: 'Hi', attachments: [] } },
+    ])
+    expect(portalRefusal(new ApiError('invalid', 400, 'invalid', 'x', null, [{ path: 'refusal/MENTION_NOT_IN_CHAT', message: 'x' }]))).toBe('notice.portal.MENTION_NOT_IN_CHAT')
+  })
+})

@@ -172,6 +172,8 @@ const partnerMessage = z.object({
   // owr-s1-5 (S1-contract § 3; owr-s1-2): deleted for everyone (`deleted: { at }`; never its old text on the portal) and the writer's profile key.
   deleted: z.object({ at: z.string() }).nullable().optional().catch(undefined),
   authorFaceKey: z.string().nullable().optional().catch(undefined),
+  // owr-s1-7b (S1-contract § 4 "Mentions"): the people of this chat the message names, as faces (a hidden face carries no name).
+  mentions: z.array(z.object({ name: z.string().nullable().catch(null), you: z.boolean().catch(false), hidden: z.boolean().catch(false) }).passthrough()).optional().catch(undefined),
 })
 export type PartnerMessageRead = z.infer<typeof partnerMessage>
 export const partnerThreadSchema = z.object({
@@ -191,11 +193,12 @@ export const THREAD_PAGE = 50
 /** A page of the conversation, newest first (pt-w2 W2.3: a jump reads pages of 200, the API's most). */
 export const fetchThread = (api: ApiClient, type: string, id: string, cursor?: string | null, signal?: AbortSignal, limit: number = THREAD_PAGE) =>
   api.get(recordPath(type, id), { query: { limit, ...(cursor ? { cursor } : {}) }, schema: partnerThreadSchema, signal })
-export const postMessage = (api: ApiClient, type: string, id: string, body: string, idempotencyKey: string, options: { askFactoryDesigner?: boolean; replyToMessageId?: string | null } = {}) =>
+export const postMessage = (api: ApiClient, type: string, id: string, body: string, idempotencyKey: string, options: { askFactoryDesigner?: boolean; replyToMessageId?: string | null; mentions?: readonly string[] } = {}) =>
   api.post(`${recordPath(type, id)}/messages`, {
     // F-CP-156 (B-CP-079): the ask rides on the post only when ticked (the body names no person: the slot is the office's).
     // pt-w2 W2.3 (S.6): Reply sends the message it answers (a refusal is a 409 in words, nothing written); never a correction.
-    body: { body, ...(options.askFactoryDesigner ? { askFactoryDesigner: true } : {}), ...(options.replyToMessageId ? { replyToMessageId: options.replyToMessageId } : {}) },
+    // owr-s1-7b: the people of the chat the text names (ids still written in it, at most 20); none: no key.
+    body: { body, ...(options.askFactoryDesigner ? { askFactoryDesigner: true } : {}), ...(options.replyToMessageId ? { replyToMessageId: options.replyToMessageId } : {}), ...(options.mentions && options.mentions.length > 0 ? { mentions: [...options.mentions] } : {}) },
     schema: z.object({ message: partnerMessage, designerAsk: designerAskSchema.nullable().optional() }),
     idempotencyKey,
   })

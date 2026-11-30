@@ -1,20 +1,22 @@
 'use client'
 
 import { memo, useEffect, useState } from 'react'
-import { Camera, ChevronDown, ChevronRight, Hourglass, Lock, Plus, Sigma, Trash2, X } from 'lucide-react'
+import { BarChart3, Camera, ChevronDown, ChevronRight, Hourglass, Lock, Plus, Trash2, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import type { ICellRendererParams } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { formatDate, formatNumber } from '../../i18n/format'
 import { StateChip } from '../../order-cells/view/StateChip'
-import type { Department } from '../../department/model'
+import { departmentToneClass, type Department } from '../../department/model'
+import './office-cards.css'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
+import { DeptChip } from '../../department/view/DeptChip'
 import { useSheetPictures } from '../pictures'
 import { DeptDots } from './DeptDots'
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
-import { addLineOf, askOf, detailsOf, heldWhyOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, sideActOf, targetOf, type SheetAct, type SheetRow } from '../rows'
+import { addLineOf, askOf, detailsOf, heldWhyOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, sideActOf, targetOf, workNowOf, type SheetAct, type SheetRow } from '../rows'
 
 /** What every cell of the sheet reads (AG's grid context, set again when it changes). */
 export interface SheetContext {
@@ -42,11 +44,12 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
   const ctx = params.context
   if (!row || !ctx) return null
   const { t } = ctx
+  // owr-s2-3 (P5; prototype sheet.js tfoot): the identity says "Totals"; "Totals of n orders" stands in the Subject column (ValueCell).
   if (row.kind === 'T') {
     return (
       <span className="fw-osh-id fw-osh-id-total">
-        <Sigma size={14} aria-hidden />
-        <span>{ctx.totals.selected ? t('part.totals.selected', { count: ctx.totals.orders }) : t('part.totals.all', { count: ctx.totals.orders })}</span>
+        <BarChart3 size={14} aria-hidden />
+        <span>{t('part.totals.head')}</span>
       </span>
     )
   }
@@ -110,6 +113,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
           <Plus size={14} aria-hidden />
         </Button>
       )}
+      {/* prototype sheet.js:127: the bin on a draft, both doors ("Delete this draft (it was never sent)"); the door asks first */}
       {order.life === 'DRAFT' && order.may.deleteDraft && (
         <Button size="sm" variant="quiet" aria-label={t('part.deleteDraft', { number })} title={t('part.deleteDraft', { number })} onClick={() => ctx.onOpen(targetOf('deleteDraft', order.key))}>
           <Trash2 size={14} aria-hidden />
@@ -122,16 +126,22 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
 /**
  * The order's picture: the button to choose another (§ 5zj A); a small camera shows while the mouse is on the row. owb-of-lm26: a row
  * that may not change its picture (`may.picture === false`) shows the picture only — no button, no camera, no "choose another".
+ * owr-s2-3 (walk 113, prototype oplus.js coverBtn): the picture is ONE button whose name says what it does ("The picture of the order:
+ * change it") — also with no picture yet — and its camera (the primary colour, round) shows under the mouse; on a phone card it
+ * always shows, top right. The picture itself is drawn, never a second button (no "open it large" that opens the change window).
  */
 export function OrderPictureButton({ order, number, onOpen, t, size = 'cell' }: { order: OrdersSheetOrder; number: string; onOpen: () => void; t: Translate; size?: 'cell' | 'phone' }) {
   const pictures = useSheetPictures()
   const mayChoose = order.may.picture !== false
+  const picture = <RecordPicture source={pictures.sourceOf(order.record)} recordId={order.record.id} number={number} size={size} read={pictures.read} />
+  if (!mayChoose) return <span className="fw-osh-pic">{picture}</span>
   return (
-    <span className="fw-osh-pic">
-      <RecordPicture source={pictures.sourceOf(order.record)} recordId={order.record.id} number={number} size={size} read={pictures.read} onOpen={mayChoose ? onOpen : undefined} />
-      {mayChoose && <Camera className="fw-osh-cam" size={size === 'phone' ? 14 : 12} aria-hidden />}
-      {mayChoose && <span className="nds-vh">{t('part.picture.choose', { number })}</span>}
-    </span>
+    <button type="button" className={size === 'phone' ? 'fw-osh-pic fw-osh-picbtn is-big' : 'fw-osh-pic fw-osh-picbtn'} onClick={onOpen} aria-label={t('part.picture.choose', { number })} title={t('part.picture.tip')}>
+      {picture}
+      <span className="fw-osh-cam" aria-hidden>
+        <Camera size={size === 'phone' ? 14 : 10} />
+      </span>
+    </button>
   )
 }
 
@@ -152,11 +162,12 @@ function LinePicture({ url, alt }: { url: string; alt: string }) {
 
 // ---- the value cells --------------------------------------------------------------------------------------------------------
 
+/** owr-s2-3 (P14; prototype sheet.js `askc`): the asked value beside the official one — "⌛ new value"; its tip says it waits for a yes. */
 function AskMark({ to, t }: { to: string; t: Translate }) {
   return (
-    <span className="fw-osh-ask" title={t('part.ask.tip', { to })}>
+    <span className="fw-osh-ask" title={t('part.ask.tip', { to })} aria-label={t('part.ask.asked', { to })}>
       <Hourglass size={12} aria-hidden />
-      <span>{t('part.ask.asked', { to })}</span>
+      <span aria-hidden>{to}</span>
     </span>
   )
 }
@@ -164,6 +175,29 @@ function AskMark({ to, t }: { to: string; t: Translate }) {
 export function ChipButton({ chip, onOpen }: { chip: SheetChip; onOpen: (target: string) => void }) {
   const Icon = sheetIconOf(chip.icon)
   const icon = Icon ? <Icon size={11} aria-hidden /> : undefined
+  // owr-s2-3 (P15): a chip in a group tone (violet "Remake of …", pink "Designer helps"), the office cards' flag look.
+  if (chip.hue) {
+    const hue = chip.hue
+    const words = (
+      <>
+        {icon}
+        {chip.words}
+      </>
+    )
+    if (!chip.door) {
+      return (
+        <span className={`fw-oc-flag ${departmentToneClass(hue)}`} title={chip.hint ?? chip.words}>
+          {words}
+        </span>
+      )
+    }
+    const target = chip.door.target
+    return (
+      <button type="button" className={`fw-oc-flag fw-osh-flagbtn ${departmentToneClass(hue)}`} title={chip.hint ?? chip.words} aria-label={chip.hint ?? chip.words} onClick={() => onOpen(target)}>
+        {words}
+      </button>
+    )
+  }
   if (!chip.door) {
     return (
       <Pill tone={chip.tone} icon={icon} title={chip.hint ?? chip.words}>
@@ -245,6 +279,8 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
   if (!row || !ctx) return null
   const { t, locale } = ctx
   if (row.kind === 'T') {
+    // owr-s2-3 (P5; prototype sheet.js tfoot): "Totals of n orders" (of the selected ones when some are) under Subject; the pieces.
+    if (column === 'what') return <span className="fw-osh-strong">{ctx.totals.selected ? t('part.totals.selected', { count: ctx.totals.orders }) : t('part.totals.all', { count: ctx.totals.orders })}</span>
     return column === 'pieces' ? <span className="fw-osh-strong">{formatNumber(ctx.totals.pieces, locale)}</span> : null
   }
   if (row.kind === 'N') {
@@ -292,13 +328,19 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
             —
           </span>
         )
-      case 'where':
+      case 'where': {
+        // owr-s2-3 (step 4, wf2's left difference; prototype ui.js lifeChip: an order in production shows the department its work is in,
+        // "3 Patch & print" in the department's tone): the office's chip; the customer keeps the life word (its portal level may be
+        // "Status" only, which the sheet read does not carry).
+        const now = ctx.kind === 'office' ? workNowOf(order) : null
+        const dept = now !== null ? ctx.department(now) : null
         return (
           <button type="button" className="fw-osh-door fw-osh-cellrow" onClick={() => ctx.onOpen(targetOf('open', order.key))} aria-label={t('part.open', { number: order.number ?? t('part.noNumber') })}>
-            <StateChip life={order.life} />
+            {dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} />}
             {order.where?.held && <Pill tone="warning">{t('part.onHold')}</Pill>}
           </button>
         )
+      }
       case 'news':
         return <ChipRow chips={order.chips} onOpen={ctx.onOpen} t={t} />
       case 'material': {
@@ -326,7 +368,8 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
       return (
         <span className="fw-osh-cellrow">
           {words ? <span className="fw-osh-ell">{words}</span> : <span className="fw-osh-placeholder">{t('part.pickProduct')}</span>}
-          {!line.product && line.text && <Pill tone="info">{t('part.asText')}</Pill>}
+          {/* owr-s2-3 (P5; prototype sheet.js: "As text" is the office's word): the customer wrote it so, the chip is not for the customer */}
+          {ctx.kind === 'office' && !line.product && line.text && <Pill tone="info">{t('part.asText')}</Pill>}
           {heldMark}
           {askMark}
         </span>

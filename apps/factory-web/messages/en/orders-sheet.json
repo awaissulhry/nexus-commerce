@@ -485,7 +485,7 @@
     "runs_other": "Runs on {count}",
     "notOn_one": "Not on {count}: why is beside it",
     "notOn_other": "Not on {count}: why is beside each",
-    "cancelOne": "Cancelling is one order at a time (⋯ on its row): each shows what it stops.",
+    "cancelOne": "Cancelling is one order at a time (the More menu on its row): each shows what it stops.",
     "many": {
       "title": {
         "ready_one": "Mark {count} order ready",
@@ -614,7 +614,8 @@
       "all_one": "Totals of {count} order",
       "all_other": "Totals of {count} orders",
       "selected_one": "Totals of {count} selected order",
-      "selected_other": "Totals of {count} selected orders"
+      "selected_other": "Totals of {count} selected orders",
+      "head": "Totals"
     },
     "newRow": {
       "words": "New order",
@@ -637,7 +638,8 @@
     "addLineAfterConfirm": "Confirm the order first: then a piece is added on the order",
     "deleteDraft": "Delete this draft ({number}): it was never sent",
     "picture": {
-      "choose": "The picture of {number}: choose another"
+      "choose": "The picture of {number}: change it",
+      "tip": "Change the picture of the order"
     },
     "ask": {
       "asked": "Asked: {to}",
@@ -710,7 +712,9 @@
       "saving": "Saving…",
       "saved": "Saved",
       "asked": "Asked: it changes after the factory’s yes"
-    }
+    },
+    "bulkCount": "{words} · {count}",
+    "bulkNone": "None of the selected orders can do this."
   },
   "office": {
     "chip": {

@@ -280,7 +280,7 @@ export function refusalCode(error: unknown): string | null {
  */
 export function portalRefusal(error: unknown): string | null {
   const code = refusalCode(error)
-  if (code === 'NO_PARTY' || code === 'NO_PORTAL' || code === 'CLOSED' || code === 'NOT_SHAREABLE' || /* F-SA-282a */ code === 'NAMES_OTHER_CUSTOMER') return `notice.portal.${code}`
+  if (code === 'NO_PARTY' || code === 'NO_PORTAL' || code === 'CLOSED' || code === 'NOT_SHAREABLE' || /* F-SA-282a */ code === 'NAMES_OTHER_CUSTOMER' || /* owr-s1-7b */ code === 'MENTION_NOT_IN_CHAT') return `notice.portal.${code}`
   if (isApiError(error) && (error.kind === 'invalid' || error.kind === 'conflict')) return 'notice.portal.other'
   return null
 }

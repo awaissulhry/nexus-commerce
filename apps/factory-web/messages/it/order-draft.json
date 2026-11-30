@@ -24,7 +24,8 @@
       "kind": {
         "vector": "vettoriale",
         "picture": "foto",
-        "document": "documento"
+        "document": "documento",
+        "mockup": "mockup"
       }
     },
     "line": {
@@ -277,7 +278,10 @@
     "message": "Messaggio",
     "messageHint": "Il cliente lo legge. Le note d’ufficio vanno nella conversazione.",
     "nothing": "Niente è obbligatorio. Scrivete quello che sapete: la bozza si salva mentre scrivete.",
-    "subject": "Oggetto"
+    "subject": "Oggetto",
+    "isPicture": "l'immagine dell'ordine",
+    "usePicture": "Usate {name} come immagine dell'ordine",
+    "pictureNow": "Ora questa è l'immagine dell'ordine. La vedono tutti."
   },
   "opt": {
     "add": "Aggiungi un’opzione",

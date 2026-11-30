@@ -1,0 +1,429 @@
+/* owr-s4-4 — THE PRICES SHEET (lib/prices-sheet) and the two Prices pages around it: layout only, design-system tokens only (no raw colour).
+   The grid's own look (the strip's group tones, the selection column, the active cell) is the design system's NexusGrid, as the orders
+   sheet's; this file places the KPI tiles, the tabs, the cells (prototype v2.css .eq / .ptag / td.lock / .pricecmp :452-472, :580), the
+   phone cards and the ≠ window. */
+
+.fw-prs-page,
+.fw-prs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-prs-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-prs-note .fw-prs-notebody {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6) var(--nds-space-10);
+}
+.fw-prs-kpil {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
+/* ---- the tabs at the top of the card, each count in a chip of its tone (the open tab's filled) ---- */
+.fw-prs-tabrow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: var(--nds-space-6) var(--nds-space-12) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+.fw-prs-tabrow > .nds-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: 0;
+}
+.fw-prs-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-prs-tabn {
+  min-width: 1.25rem;
+  padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-pill);
+  background: var(--fw-dept-bg, var(--nds-surface-sunken));
+  color: var(--fw-dept-fg, var(--nds-text-2));
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.fw-prs-tabrow [aria-selected='true'] .fw-prs-tabn {
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+}
+
+/* ---- the toolbar ---- */
+.fw-prs-find {
+  display: inline-flex;
+  width: min(16rem, 100%);
+}
+.fw-prs-save {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-success-text);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  white-space: nowrap;
+}
+.fw-prs-save.is-saving {
+  color: var(--nds-text-2);
+}
+.fw-prs-selcount {
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-prs-live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-prs-live > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--nds-success);
+}
+.fw-prs-lock,
+.fw-prs-strip,
+.fw-prs-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-prs-lock {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+/* ---- the cells ---- */
+.fw-prs-cell {
+  display: flex;
+  align-items: center;
+}
+.fw-prs-cell-num {
+  justify-content: flex-end;
+  text-align: right;
+}
+.fw-prs-cell-ed {
+  cursor: text;
+}
+/* a price this person cannot change (prototype td.lock): muted, with a faint stripe */
+.fw-prs-cell-lock {
+  color: var(--nds-text-2);
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--nds-text) 3%, transparent) 6px 12px);
+}
+.fw-prs-id,
+.fw-prs-fprice,
+.fw-prs-cardline {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  height: 100%;
+}
+.fw-prs-fprice {
+  justify-content: flex-end;
+  width: 100%;
+}
+.fw-prs-cardline {
+  flex-wrap: wrap;
+  gap: var(--nds-space-6) var(--nds-space-10);
+}
+.fw-prs-id-line {
+  padding-left: var(--nds-space-22, 22px);
+}
+.fw-prs-id-total {
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-2);
+}
+.fw-prs-chev {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--nds-radius-sm);
+  background: transparent;
+  color: var(--nds-text-2);
+  cursor: pointer;
+}
+.fw-prs-chev:hover {
+  background: var(--nds-surface-sunken);
+}
+.fw-prs-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-micro);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-prs-door {
+  color: var(--nds-text-link);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.fw-prs-door:hover {
+  text-decoration: underline;
+}
+.fw-prs-strong {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-prs-ell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-prs-muted,
+.fw-prs-ph {
+  color: var(--nds-text-2);
+}
+.fw-prs-ph {
+  font-style: italic;
+}
+.fw-prs-code {
+  color: var(--nds-text-2);
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-prs-num {
+  font-variant-numeric: tabular-nums;
+}
+/* "≠ € 40" (prototype .eq.no): a red chip, a button that opens the window */
+.fw-prs-neq {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 9px;
+  border: 1px solid var(--nds-danger);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-danger-soft);
+  color: var(--nds-danger-text);
+  font: inherit;
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fw-prs-neq.is-static {
+  cursor: default;
+}
+.fw-prs-neq:focus-visible,
+.fw-prs-back:focus-visible,
+.fw-prs-chev:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-prs-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-2);
+  color: var(--nds-text-link);
+  text-decoration: none;
+  font-weight: var(--nds-font-weight-semibold);
+}
+/* the factory price's tag (prototype .ptag): "agreed" neutral; "offered" / "by hand" / "special" dashed */
+.fw-prs-tag {
+  display: inline-flex;
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-micro);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 17px;
+  margin-right: auto;
+}
+.fw-prs-tag.is-apart {
+  border: 1px dashed var(--nds-warning);
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+}
+.fw-prs-lockmark {
+  flex: none;
+  color: var(--nds-text-2);
+}
+.fw-prs-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface);
+  color: var(--nds-text-2);
+  cursor: pointer;
+}
+
+/* a row another person changed flashes once (the orders sheet's flash look); reduced motion: no flash */
+@keyframes fw-prs-flash {
+  from {
+    background: var(--nds-info-soft);
+  }
+  to {
+    background: transparent;
+  }
+}
+.ag-row.fw-prs-flash .ag-cell {
+  animation: fw-prs-flash 1.6s ease-out 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ag-row.fw-prs-flash .ag-cell {
+    animation: none;
+  }
+}
+
+/* ---- a picture (the cards' 64, the window's 84) ---- */
+.fw-prs-pic {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--fw-prs-pic, 64px);
+  height: var(--fw-prs-pic, 64px);
+  overflow: hidden;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-3);
+}
+.fw-prs-pic > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---- the phone: the cards in their card ---- */
+.fw-prs-phonecard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding-bottom: var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-prs-phonecard > .fw-oc-rows {
+  margin: 0 var(--nds-space-12);
+}
+/* the tabs scroll sideways on a phone (the DS Tabs), never the page */
+.fw-prs-phonecard .fw-prs-tabrow {
+  overflow-x: auto;
+  padding-inline: var(--nds-space-10);
+}
+
+/* ---- the ≠ window ---- */
+.fw-prs-win {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-prs-win-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-prs-win-words {
+  min-width: 0;
+}
+.fw-prs-win-title {
+  font-size: var(--nds-font-size-lg);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-prs-cmp {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: var(--nds-space-10);
+  align-items: stretch;
+}
+.fw-prs-cmp-tile {
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border-radius: var(--nds-radius-md);
+  border: 1px solid var(--fw-prs-rule);
+  background: var(--fw-prs-bg);
+  color: var(--fw-prs-fg);
+}
+.fw-prs-cmp-tile.is-yours {
+  --fw-prs-bg: var(--nds-grid-tone-emerald-bg);
+  --fw-prs-fg: var(--nds-grid-tone-emerald-fg);
+  --fw-prs-rule: var(--nds-grid-tone-emerald-rule);
+}
+.fw-prs-cmp-tile.is-neq {
+  --fw-prs-bg: var(--nds-grid-tone-red-bg);
+  --fw-prs-fg: var(--nds-grid-tone-red-fg);
+  --fw-prs-rule: var(--nds-grid-tone-red-rule);
+  text-align: center;
+}
+.fw-prs-cmp-tile.is-ours {
+  --fw-prs-bg: var(--nds-grid-tone-violet-bg);
+  --fw-prs-fg: var(--nds-grid-tone-violet-fg);
+  --fw-prs-rule: var(--nds-grid-tone-violet-rule);
+}
+.fw-prs-cmp-k {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-prs-cmp-tile.is-neq .fw-prs-cmp-k {
+  justify-content: center;
+}
+.fw-prs-cmp-v {
+  margin-top: var(--nds-space-2);
+  font-size: var(--nds-font-size-xl);
+  font-weight: var(--nds-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.fw-prs-cmp-s {
+  font-size: var(--nds-font-size-xs);
+}
+.fw-prs-win-line {
+  margin: 0;
+}
+.fw-prs-custom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+@media (max-width: 519px) {
+  .fw-prs-cmp {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* the act column (prototype sheetCell 'act'): the main act, then the customer's icon act */
+.fw-prs-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}

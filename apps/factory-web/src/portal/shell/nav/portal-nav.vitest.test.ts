@@ -503,13 +503,15 @@ describe('owb-po4 — the portal menu: the five doors move, nothing is lost', ()
     expect(review.areas.find((area) => area.id === 'products')!.sections!.flatMap((section) => section.items.map((item) => item.id))).toEqual(['products.catalogue', 'products.samples', 'products.quotes'])
   })
 
-  it('built:false rows are absent: Prices (owr-s4-2 flipped Agreed prices; owr-s3-2 flipped Customers: Your customers + Payments, Payments only with prices)', () => {
+  it('built:false rows are absent (owr-s4-2 flipped Agreed prices, owr-s4-4 Prices; owr-s3-2 flipped Customers: Your customers + Payments, Payments only with prices)', () => {
     const buyer = portalNavFor({ can: everything, kinds: ['CUSTOMER'], prices: true })
-    for (const id of ['orders.prices', 'products.quotes']) expect(rowsOf(buyer), id).not.toContain(id)
-    for (const id of ['orders.prices']) expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === id)?.built, id).toBe(false)
-    // owr-s4-2's land flipped Orders › Agreed prices (owr-s4-3 built it): built, and shown to a buyer who sees prices.
-    expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === 'orders.agreedPrices')?.built).toBe(true)
-    expect(rowsOf(buyer)).toContain('orders.agreedPrices')
+    for (const id of ['products.quotes']) expect(rowsOf(buyer), id).not.toContain(id)
+    // owr-s4-2's land flipped Orders › Agreed prices (owr-s4-3 built it), owr-s4-4 flipped Orders › Prices (it built it): built, and shown
+    // to a buyer who sees prices.
+    for (const id of ['orders.agreedPrices', 'orders.prices']) {
+      expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === id)?.built, id).toBe(true)
+      expect(rowsOf(buyer), id).toContain(id)
+    }
     // owr-s3-2: the Customers area and both its rows are built; with prices both rows show (two pages: the area keeps its own name)…
     for (const id of ['customers.list', 'customers.payments']) expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === id)?.built, id).toBe(true)
     expect(rowsOf(buyer)).toEqual(expect.arrayContaining(['customers', 'customers.list', 'customers.payments']))
@@ -566,11 +568,10 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
   const PARTY = join(dirname(fileURLToPath(import.meta.url)), '../../../app/(portal)/p/[party]')
   const stubOf = (path: string) => join(PARTY, path, 'page.tsx')
   // row id → [address, the session that replaces the stub]
-  const DECLARED: Record<string, [string, string]> = {
-    'orders.prices': ['/prices', 'owr-s4-4'],
-  }
-  // owr-s4-2's land flipped these rows (lead 68's nav flip): built, their address kept.
-  const FLIPPED: Record<string, string> = { 'orders.agreedPrices': '/agreed-prices' }
+  // owr-s4-4 flipped the last one (Orders › Prices): no row of the rest is declared any more.
+  const DECLARED: Record<string, [string, string]> = {}
+  // owr-s4-2's land flipped Agreed prices, owr-s4-4 Prices (lead 68's nav flip rule): built, their address kept.
+  const FLIPPED: Record<string, string> = { 'orders.agreedPrices': '/agreed-prices', 'orders.prices': '/prices' }
   // owr-s3-2 replaced its two stubs with the pages (portal/customer/book); lead 68 flipped the rows and the area at owr-s3-3's land.
   const BUILT_SHOWN: Record<string, [string, string]> = {
     'customers.list': ['/customers', 'BookRoute page="customers"'],
@@ -578,8 +579,12 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
   }
 
   // owr-s4-3: Orders › Agreed prices is BUILT — its route draws the page, never the stub (row id → the page it draws). Its row's
-  // `built` flipped at owr-s4-2's land (one line, FLIPPED above).
-  const BUILT_HERE: Record<string, [string, string]> = { 'orders.agreedPrices': ['/agreed-prices', '<PortalAgreedPricesPage />'] }
+  // `built` flipped at owr-s4-2's land (one line, FLIPPED above). owr-s4-4: Orders › Prices is BUILT too and its row flips in the same PR
+  // (FLIPPED above). Row id → [address, the page it draws, its builder].
+  const BUILT_HERE: Record<string, [string, string, string]> = {
+    'orders.agreedPrices': ['/agreed-prices', '<PortalAgreedPricesPage />', 'owr-s4-3'],
+    'orders.prices': ['/prices', '<PortalPricesPage />', 'owr-s4-4'],
+  }
 
   it('owr-s4-2: the flipped rows are built, keep their address, and show to a buyer who sees prices — never to one who does not', () => {
     const rowsOf = (nav: AreaNav) => nav.areas.flatMap((area) => [area.id, ...(area.sections ?? []).flatMap((section) => section.items.map((item) => item.id))])
@@ -615,11 +620,11 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
     }
   })
 
-  it('owr-s4-3: the pages built here draw their page and name their builder, never the NotBuiltYet stub (declared or flipped)', () => {
-    for (const [id, [href, page]] of Object.entries(BUILT_HERE)) {
+  it('owr-s4-3 / owr-s4-4: the pages built here draw their page and name their builder, never the NotBuiltYet stub (declared or flipped)', () => {
+    for (const [id, [href, page, builder]] of Object.entries(BUILT_HERE)) {
       const file = readFileSync(stubOf(href), 'utf8')
       expect(file, id).toContain(page)
-      expect(file, id).toContain('owr-s4-3')
+      expect(file, id).toContain(builder)
       expect(file, id).not.toContain('NotBuiltYet')
     }
   })

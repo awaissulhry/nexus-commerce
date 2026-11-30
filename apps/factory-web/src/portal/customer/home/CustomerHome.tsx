@@ -208,8 +208,8 @@ function HomeContainer() {
             }
           : null,
         work: seesOrders ? { state: orders.state, items: workCardsOf(orders.value, prefix, locale), newOrderHref } : null,
-        // owb-po-lm1b: "All waiting" — the Waiting for you page, for who may open it (its approvals right).
-        waiting: { state: waitingState, items: waitingRows, count: waitingCount, allHref: pageBuilt('home.waiting') && seesApprovals ? `${prefix}/waiting` : null },
+        // owr-s2-3 (P5; prototype portal.js:40): the Waiting for you card has no "All waiting" door (the page stays in the menu, pick F).
+        waiting: { state: waitingState, items: waitingRows, count: waitingCount },
         pictures,
         slow,
         approve: approve

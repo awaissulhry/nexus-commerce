@@ -27,6 +27,8 @@ import { CUT_OVERRIDE_REASON_CODES, CUT_WARNING_KINDS } from './cutting/checks'
 import { WORK_ORDER_HOLD_KINDS } from './holds/kinds'
 // B-SA-053: an order change's note for the floor.
 import { FLOOR_CHANGE_KINDS } from '../sales/orders/change-notes'
+// owr-s5-2: the team leader's basket signals (Do this first, Will be late).
+import { BASKET_FLAG_KINDS } from './baskets/signals'
 
 /**
  * The production module's events (plan A1 §3.4, §3.5 "workorder.released"; MES-001, MES-005, MES-007, MES-278; design
@@ -97,6 +99,10 @@ import { FLOOR_CHANGE_KINDS } from '../sales/orders/change-notes'
  *                                           lot, not the hide reserved, thickness outside the spec, a grade below a
  *                                           piece), with their PIN and a reason tile (MES-053, MES-055, MES-063,
  *                                           MES-064); no person, no words
+ *   production.basket_flag_changed          owr-s5-2: a team leader set Do this first on baskets of a work order, or cleared
+ *                                           it (the phones' basket home re-reads at once); ids only, no person, no device
+ *   production.basket_late_told             owr-s5-2: a team leader told Will be late for baskets of a work order (one
+ *                                           warning per work order); ids only, no reason, no days, no person, no device
  */
 export const MONITORING_CHANGES = ['WIDENED', 'NARROWED', 'BASIS_RECORDED', 'BASIS_REPLACED'] as const
 
@@ -969,4 +975,40 @@ export const events = [
     live: { permission: 'orders.view', also: 'workorders.view', fields: ['salesOrderId', 'printId', 'workOrderIds', 'baskets'] },
   }),
   // ---- end owb- (S3 ss2)
+  // ---- owr-s5-2 (lane owr-, S5 the floor, step 1; plan.md § 1 "Floor": live Do this first · Will be late; R4 § 6): the team leader's
+  // two basket signals reach the phones of the event's site at once (the basket home reads again; its 30 s beat stays the safety net)
+  // and the office's live lists (workorders.view). One event per work order of the act (apps/factory-api modules/production/baskets
+  // flags.ts, late.ts). Ids only: never a person, a device, a reason, the days, a customer's name or code, or money. The work order's
+  // customer's id for the office's live wall (B-PR-09), never a live field.
+  defineEvent({
+    type: 'production.basket_flag_changed',
+    context: 'production',
+    description: 'A team leader on the floor set Do this first on baskets of a work order, or cleared it.',
+    payload: z.strictObject({
+      workOrderId: z.uuid(),
+      partyId: livePartyId(),
+      /** The baskets of the work order whose flag changed in the act (a basket that was so already is left out). */
+      bundleIds: z.array(z.uuid()).min(1),
+      kind: z.enum(BASKET_FLAG_KINDS),
+      /** true: set; false: cleared. */
+      on: z.boolean(),
+    }),
+    live: { permission: 'workorders.view', floor: 'floor.work', fields: ['workOrderId', 'bundleIds'] },
+  }),
+  defineEvent({
+    type: 'production.basket_late_told',
+    context: 'production',
+    description: 'A team leader on the floor told the office that baskets of a work order will be late (one open warning per work order).',
+    payload: z.strictObject({
+      workOrderId: z.uuid(),
+      partyId: livePartyId(),
+      /** The FloorLateWarning it opened. */
+      warningId: z.uuid(),
+      /** The one basket it is about; null: the whole work order. */
+      bundleId: z.uuid().nullable(),
+      bundleIds: z.array(z.uuid()).min(1),
+    }),
+    live: { permission: 'workorders.view', floor: 'floor.work', fields: ['workOrderId', 'warningId', 'bundleId', 'bundleIds'] },
+  }),
+  // ---- end owr-s5-2
 ] as const

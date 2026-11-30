@@ -1,7 +1,7 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
-import { createDepartmentContract, departmentsContract, moveDepartmentContract, updateDepartmentContract } from './contract'
-import { createDepartment, moveDepartment, updateDepartment } from './manage'
+import { createDepartmentContract, departmentsContract, moveDepartmentContract, orderDepartmentsContract, updateDepartmentContract } from './contract'
+import { createDepartment, moveDepartment, orderDepartments, updateDepartment } from './manage'
 import { manifest } from './manifest'
 import { readDepartments } from './read'
 
@@ -24,4 +24,7 @@ export default defineRoutes('production.departments', manifest, async (app) => {
   app.post('/production/departments/:departmentId/open', { schema: moveDepartmentContract }, async (request) => ({
     department: await moveDepartment(request, request.params.departmentId, 'ACTIVE', request.body, idempotencyKeyFrom(request)),
   }))
+
+  // owr-s4-5 step 4 (D4): the factory's order of its departments.
+  app.put('/production/departments/order', { schema: orderDepartmentsContract }, async (request) => orderDepartments(request, request.body, idempotencyKeyFrom(request)))
 })

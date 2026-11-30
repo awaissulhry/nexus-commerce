@@ -312,15 +312,13 @@
       "supplier": "Fornitore {party}",
       "alternates": "Alternative {list}",
       "approval": "Materiale {state}",
-      "unitCost": "{cost} per unità",
       "col": {
         "seq": "#",
         "material": "Materiale",
         "placement": "Dove",
         "quantity": "Quantità",
         "colour": "Colore",
-        "details": "Dettagli",
-        "cost": "Costo alla taglia base"
+        "details": "Dettagli"
       }
     },
     "colourways": {

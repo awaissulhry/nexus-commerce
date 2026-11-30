@@ -12,6 +12,14 @@ import type { BoardDepartment, FloorBoard, FloorBoardCard } from './api'
 /** The Board tab is the team leader's (floor.lead): a worker's phone has none. */
 export const boardTabShown = (permissions: readonly string[]): boolean => permissions.includes('floor.lead')
 
+/**
+ * owr-s5-4 F1 (P/floor.js floorApp `probs`: the baskets with a problem that are not shipped) — the red count on the team leader's Board
+ * tab: the open problems of the floor's baskets, from the Whole floor's board (every column and Ready to ship). No new read: the Board's
+ * own `GET /production/baskets/board?scope=floor`.
+ */
+export const problemsOf = (board: Pick<FloorBoard, 'columns' | 'readyToShip'>): number =>
+  [...board.columns.flatMap((column) => column.baskets), ...board.readyToShip].filter((card) => Boolean(card.flags?.problem)).length
+
 export const READY_CHIP = 'READY'
 
 export interface BoardChip {
@@ -83,6 +91,9 @@ export function lookOf(card: FloorBoardCard, ready: boolean, locale: string): Ro
     pieces: card.pieces ?? null,
     newDesign: Boolean(card.flags?.newDesign),
     mine: Boolean(card.worker?.mine),
+    // owr-s5-6 (F5): the Restricted and On hold chips.
+    restricted: Boolean(card.restricted),
+    onHold: Boolean(card.onHold),
   }
 }
 

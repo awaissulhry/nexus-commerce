@@ -8,6 +8,9 @@ import { reviewPointsOf, type ReviewDraft } from '../review-send'
 import { DraftDoorProvider, useDraftWords } from '../words'
 import '../order-draft.css'
 import { formatMoney } from '../../i18n/format'
+import { RecordPicture } from '../../record-picture/view/RecordPicture'
+import type { ReadPictures } from '../../record-picture/cache'
+import type { PictureSource } from '../../record-picture/model'
 
 /**
  * owb-po3.4 — the window "Review and send" (design § 5h; prototype sheet.js `sendModal`) for ONE or MANY drafts: each draft's lines and
@@ -29,6 +32,8 @@ export interface ReviewSendModel {
   readonly busy: boolean
   /** After a send of many: how many went and the refused ones with why; null before. */
   readonly results: { readonly sent: number; readonly refused: readonly { readonly id: string; readonly title: string; readonly words: string }[] } | null
+  /** owr-s2-3 (walk 33; prototype sendcard `orderPage(o, 54)`): each card's picture — the door's picture read; absent: no picture. */
+  readonly pictures?: { readonly read: ReadPictures | null; readonly source: PictureSource } | null
 }
 
 export interface ReviewSendActions {
@@ -88,6 +93,7 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
         <Card key={draft.id} padded>
           <section className="fw-od-section" aria-label={draft.title}>
             <div className="fw-od-parthead">
+              {model.pictures ? <RecordPicture source={model.pictures.source} recordId={draft.id} number={draft.title} size="phone" read={model.pictures.read} /> : null}
               <h3 className="fw-od-h2">{draft.title}</h3>
               {draft.price ? (
                 <span className="fw-od-total">

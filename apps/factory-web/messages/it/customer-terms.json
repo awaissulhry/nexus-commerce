@@ -189,7 +189,7 @@
       "info": {
         "what": "Blocco: ferma i nuovi ordini e le spedizioni di questo cliente — per un’azienda o per tutte — con un motivo che si legge sul preventivo, sull’ordine e sulla spedizione. I preventivi proseguono con un avviso; fatture e pagamenti proseguono.",
         "release": "Togliere un blocco non crea ordini: i preventivi accettati in attesa diventano ordini da Preventivi › Accettati, l’ordine aspetta.",
-        "block": "Blocca… nel ⋯ della scheda è un altro stop (tutta la scheda). Il fido è di Importi."
+        "block": "Altre azioni › Blocca… sulla scheda è un altro stop (tutta la scheda). Il fido è di Importi."
       }
     },
     "com": {
@@ -312,7 +312,7 @@
     "more": "Altro per {section}",
     "copyLink": "Copia il link a {section}",
     "copyRowLink": "Copia il link a questa riga",
-    "keys": "Tasti: Tab passa da una riga all'altra · Invio apre il ⋯ della riga · Esc chiude un menu o una finestra.",
+    "keys": "Tasti: Tab passa da una riga all'altra · Invio apre il menu Azioni della riga · Esc chiude un menu o una finestra.",
     "win": {
       "listByColleague": "Il listino lo assegna un collega che gestisce i listini.",
       "terms": {

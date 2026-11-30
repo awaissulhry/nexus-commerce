@@ -15,4 +15,6 @@ export const manifest = defineManifest({
   'POST /production/chains/report': { audiences: ['floor'], permission: 'production.scan', scope: 'site' },
   'GET /production/chains/:lineId/on-behalf': { audiences: ['office'], permission: 'production.scan.behalf', scope: 'record' },
   'POST /production/chains/report-on-behalf': { audiences: ['office'], permission: 'production.scan.behalf', scope: 'record' },
+  // owr-s5-2 step 4 (R6 D1; P/lines.js chainSelBar "−12"): the office takes back its OWN count, right after it (./take-back.ts).
+  'POST /production/chains/take-back-on-behalf': { audiences: ['office'], permission: 'production.scan.behalf', scope: 'record' },
 })

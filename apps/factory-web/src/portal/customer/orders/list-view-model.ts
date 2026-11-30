@@ -7,6 +7,7 @@ import type { GroupCount } from '../../../lib/order-groups/view/GroupsBand'
 import type { RequestRow } from '../requests/api'
 import { matchesSearch, requestHref, requestOrder, stateTone } from '../requests/model'
 import type { OrderRow, OrdersRead } from './api'
+import type { SheetDepartmentStep } from '../../../lib/orders-sheet/model'
 import { kindKey, recordHref, threadHref, yoursOf, type ListRow } from './model'
 
 /**
@@ -20,13 +21,12 @@ import { kindKey, recordHref, threadHref, yoursOf, type ListRow } from './model'
 
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string
 
-/** The words a row is said in: `portal-orders` (the host's), `order-list` (the shared parts' customer face), days and money. */
+/** The words a row is said in: `portal-orders` (the host's), `order-list` (the shared parts' customer face) and days (owr-s2-3: no money in the List). */
 export interface ListWords {
   readonly t: Translate
   readonly list: Translate
   readonly locale: Locale
   readonly day: (iso: string) => string
-  readonly money: (minor: number | null | undefined, currency: string | null | undefined) => string
 }
 
 // ── the groups and the address ──────────────────────────────────────────────────────────────────────────────────────────
@@ -108,23 +108,13 @@ export function countOf(read: Pick<OrdersRead, 'count'> | null, group: CustomerG
 
 // ── the room: no sideways scroll, no dead space (D8; Z16 P1, P2; 10-design § 1.4) ──────────────────────────────────────────
 
-/** The columns' widths (px) at 1440: 58 + 170 + 280 + 120 + 108 + 44 + 116 + 2 × 120 = 1136 of the grid's 1138. */
-export const LIST_WIDTHS = Object.freeze({ picture: 58, number: 170, whereItIs: 280, promised: 120, ordered: 116, shipped: 108, newMessages: 44, value: 116, portal: 120 })
-/** "Ordered" joins from this room (the Work tab's room rule, Z16 P1). */
-export const ORDERED_FROM = 1600
-/** What stands beside the grid in the room the list measures: the card's two edges. */
-export const LIST_CARD_EDGES = 2
-
 /**
- * What the grid's room holds beyond the fixed cells: "Ordered" from 1600 px, then the columns the office ticked for this customer,
- * ONE at a time while the room holds each (D8: 2 at 1440, up to 5 at 1920; the rest are in the Excel file and on the order page).
+ * owr-s2-3 (P2; prototype portal.js portalOrders, the List): the design's six columns — picture · Order · Pieces · Where it is (+ the
+ * department bar) · Promised · Last news. The widths (px) at 1440: 58 + 200 + 96 + 240 + 120 + 240 = 954 of the grid's 1138; Order,
+ * Where it is and Last news share the rest (flex), at 1920 too: no dead space, no sideways scroll. The rest the List showed before
+ * (Ordered, Shipped, Net value, New messages, the office-ticked columns) is on the order page, in the Sheet and in Download (Excel).
  */
-export function roomColumnsOf(room: number, input: { readonly seesPrices: boolean; readonly messages: boolean; readonly portal: number }): { readonly ordered: boolean; readonly portal: number } {
-  const ordered = room >= ORDERED_FROM
-  const fixed = LIST_WIDTHS.picture + LIST_WIDTHS.number + LIST_WIDTHS.whereItIs + LIST_WIDTHS.promised + LIST_WIDTHS.shipped + (input.messages ? LIST_WIDTHS.newMessages : 0) + (input.seesPrices ? LIST_WIDTHS.value : 0) + (ordered ? LIST_WIDTHS.ordered : 0)
-  return { ordered, portal: Math.max(0, Math.min(input.portal, Math.floor((room - fixed) / LIST_WIDTHS.portal))) }
-}
-
+export const LIST_WIDTHS = Object.freeze({ picture: 58, number: 200, pieces: 96, whereItIs: 240, promised: 120, lastNews: 240 })
 // ── one row's cells ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface ListRowView {
@@ -141,15 +131,21 @@ export interface ListRowView {
   readonly mark: MarkChipModel | null
   readonly door: Door
   readonly promise: PromiseCellModel
-  /** Ordered (from 1600 px): the day it was ordered, a request's day received. */
-  readonly ordered: { readonly day: string | null; readonly door: Door }
   /** Shipped: an order's bar (its door the Shipments tab, the next parcel its tip); a request's pieces asked. */
   readonly shipped: { readonly bar: ShippedCellModel } | { readonly asked: string }
   /** New messages: the bubble's door (the request's page; the order with its conversation shown) and the record's name. */
   readonly messages: { readonly href: string | null; readonly record: string }
-  /** Net value (only with the price grain; a request: none). */
-  readonly value: { readonly text: string; readonly door: Door } | null
+  /** owr-s2-3 (P2): the pieces of the order or the request ("3 pieces" in the Pieces column). */
+  readonly pieces: number
+  /** owr-s2-3 (P2): the department bar under Where it is (an order's route; a Draft or Sent order every step to come); none: no bar. */
+  readonly departments: readonly SheetDepartmentStep[]
+  /** owr-s2-3 (P2): the last news of the row — the newest line of its log the customer reads (its key and time); null: none read. */
+  readonly lastNews: { readonly action: string; readonly at: string } | null
 }
+
+const STEP_STATE: Readonly<Record<'DONE' | 'NOW' | 'TO_COME', SheetDepartmentStep['state']>> = { DONE: 'done', NOW: 'now', TO_COME: 'later' }
+/** An order row's departments as the bar draws them (the read's numbers and states). */
+const stepsOf = (order: Pick<OrderRow, 'departments'>): SheetDepartmentStep[] => (order.departments ?? []).map((step) => ({ no: step.no, state: STEP_STATE[step.state] }))
 
 const dayOf = (value: string | null | undefined, words: ListWords): string | null => (value ? words.day(value.slice(0, 10)) : null)
 
@@ -163,7 +159,7 @@ export function nextParcelOf(order: Pick<OrderRow, 'yourNumber' | 'nextShipment'
 }
 
 /** One row as the shared cells draw it (the customer's own words; every number from the read). */
-export function rowViewOf(row: ListRow, input: { readonly prefix: string; readonly seesPrices: boolean; readonly words: ListWords }): ListRowView {
+export function rowViewOf(row: ListRow, input: { readonly prefix: string; readonly words: ListWords }): ListRowView {
   const { prefix, words } = input
   const { t, list, locale } = words
   const yours = yoursOf(row, locale)
@@ -183,10 +179,11 @@ export function rowViewOf(row: ListRow, input: { readonly prefix: string; readon
       mark: null, // a request's own chip already says "We need something from you" (one fact once, Z16 P3)
       door,
       promise: { face: 'customer', of: 'wanted', day: dayOf(request.wantedDate, words), door },
-      ordered: { day: dayOf(request.receivedAt, words), door },
       shipped: { asked: request.pieces > 0 ? list('customer.shipped.asked', { count: request.pieces }) : '—' },
       messages: { href: threadHref(prefix, row), record: name },
-      value: null,
+      pieces: request.pieces,
+      departments: [],
+      lastNews: null,
     }
   }
   const order = row.order
@@ -214,10 +211,11 @@ export function rowViewOf(row: ListRow, input: { readonly prefix: string; readon
       mark: null,
       door: null,
       promise: promise(null),
-      ordered: { day: dayOf(order.orderedOn, words), door: null },
       shipped: { asked: list('customer.shipped.asked', { count: order.pieces.ordered }) },
       messages: { href: null, record: number.text },
-      value: null,
+      pieces: order.pieces.ordered,
+      departments: stepsOf(order),
+      lastNews: order.lastNews ?? null,
     }
   }
   const href = recordHref(prefix, order.id)
@@ -233,9 +231,10 @@ export function rowViewOf(row: ListRow, input: { readonly prefix: string; readon
     mark: order.needsYou ? { tone: 'warning', mark: Reply, head: list('customer.mark.needsYou') } : null,
     door,
     promise: promise(door),
-    ordered: { day: dayOf(order.orderedOn, words), door },
     shipped: { bar: { shipped: order.pieces.shipped, units: order.pieces.ordered, record: name, door: { href: recordHref(prefix, order.id, 'shipments'), tip: { key: 'row.shipments' } }, tip: nextParcelOf(order, words) } },
     messages: { href: threadHref(prefix, row), record: name },
-    value: input.seesPrices ? { text: words.money(order.netAmount, order.currency), door } : null,
+    pieces: order.pieces.ordered,
+    departments: stepsOf(order),
+    lastNews: order.lastNews ?? null,
   }
 }

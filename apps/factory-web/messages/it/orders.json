@@ -3419,7 +3419,7 @@
       "count_one": "{count} documento",
       "count_other": "{count} documenti",
       "part": "gli importi delle fatture",
-      "info": "Ogni fattura di questo ordine — fatture della merce, fatture di acconto e note di credito — a che punto è e quanto resta da pagare. Ogni ⋯ apre la finestra di Finanza. Una fattura emessa non cambia mai: la corregge una nota di credito.",
+      "info": "Ogni fattura di questo ordine — fatture della merce, fatture di acconto e note di credito — a che punto è e quanto resta da pagare. Il menu Altro di ogni riga apre la finestra di Finanza. Una fattura emessa non cambia mai: la corregge una nota di credito.",
       "keys": "Tasti: Tab passa da una riga all'altra · Invio apre il numero.",
       "shipped": "Fattura la merce spedita…",
       "col": {

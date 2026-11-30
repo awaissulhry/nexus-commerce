@@ -7,6 +7,7 @@ import type { BasketRow } from '../../api'
 import { deptOf } from '../../model'
 import { BASKET_NS, BasketPic, RowFlags, StateFlag, ToneFlag } from '../../parts'
 import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../row-words'
+import { HoldFlag, RestrictedFlag } from '../../hold-flags'
 import './home.css'
 
 /**
@@ -16,6 +17,7 @@ import './home.css'
  * owb-fl-lm8 (G6): under the number the prototype's sub-line "SEED-C1 · Race suit No. 19" (the code, what the basket is, its pieces);
  * "New design" also from the row's own flag; the person who holds it now (letters + first name, or "Mine") at the end of the chips.
  * owb-fl-lm10 (look row 1): "New design" in the yellow group tone (P `.fstate.t-yellow`); the picture 80 px (home.css).
+ * owr-s5-6 (F5): "On hold" in the place of the state; "Restricted" after Late.
  */
 export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { readonly row: BasketRow; readonly locale: string; readonly now: number; readonly newDesign: boolean; readonly rtl?: boolean; readonly onOpen: () => void }) {
   const tb = useT(BASKET_NS)
@@ -31,7 +33,8 @@ export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { reado
         {sub ? <BasketSub sub={sub} className="fw-bkc-sub" /> : null}
         <span className="fw-bkc-chips">
           {row.flags.first ? <RowFlags first /> : null}
-          <StateFlag state={row.state} />
+          {/* owr-s5-6 (F5; P/floor.js fState → fHold): an order on hold — ONE chip in the place of the state. */}
+          {row.onHold ? <HoldFlag /> : <StateFlag state={row.state} />}
           {row.flags.problem ? <RowFlags problem /> : null}
           {newDesign || row.flags.newDesign ? (
             <ToneFlag tone="yellow" icon={<ImageIcon />}>
@@ -39,6 +42,8 @@ export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { reado
             </ToneFlag>
           ) : null}
           {row.flags.late ? <RowFlags late /> : null}
+          {/* owr-s5-6 (F5; P/floor.js fbRow `restrictedW`): after Late, before the person. */}
+          {row.restricted ? <RestrictedFlag /> : null}
           {row.worker ? <WorkerMark name={row.worker.name} mine={row.worker.mine} /> : null}
         </span>
       </span>

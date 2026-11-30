@@ -59,12 +59,12 @@ const DECLARED_BY_ID: Readonly<Record<string, string>> = {
 }
 // owr-b-2 (order workflow, the rest; base settle 7): the address of each tree page the rest declared (deferred, wave `owr`) before
 // its session builds it. Each land sets the tree page's `href` and moves its address from DECLARED_PAGES to OFFICE_PAGES.
-const OWR_DECLARED_BY_ID: Readonly<Record<string, string>> = {
-  'finance.pricesByCustomer': '/finance/prices-by-customer',
-}
+// owr-s4-4 flipped the last one (Finance › Prices by customer): none is declared now.
+const OWR_DECLARED_BY_ID: Readonly<Record<string, string>> = {}
 // owr- lands that flipped their page (lead 68's nav flip): the tree page has its address and the address is built.
-// owr-s4-3 built Finance › Agreed prices; owr-s4-2's land flipped it (2026-11-30).
+// owr-s4-3 built Finance › Agreed prices; owr-s4-2's land flipped it (2026-11-30). owr-s4-4 built and flipped Finance › Prices by customer.
 const OWR_BUILT_BY_ID: Readonly<Record<string, string>> = {
+  'finance.pricesByCustomer': '/finance/prices-by-customer',
   'finance.agreedPrices': '/finance/agreed-prices',
 }
 
@@ -266,6 +266,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/compliance/settings': 'compliance.certificates.view', // GET /compliance/requirements/gates and /compliance/rules/* (B-W2b-265)
       '/compliance/declarations': 'compliance.certificates.view', // GET /compliance/declarations (B-W2b-268)
       '/compliance/techfiles': 'compliance.certificates.view', // GET /compliance/techfiles (B-W2b-269)
+      '/finance/prices-by-customer': 'pricelists.view', // GET /pricing/prices (owr-s4-4; the row also needs the price grain: ALSO_NEEDS)
       '/finance/agreed-prices': 'pricelists.view', // GET /pricing/agreed (owr-s4-3; the row also needs the price grain: ALSO_NEEDS)
       '/finance/invoices': 'invoices.view', // GET /invoicing/invoices
       '/finance/payments': 'payments.view', // GET /payments
@@ -331,8 +332,8 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     // owr-s4-2 (the Agreed prices flip): a price row also needs the price grain (ALSO_NEEDS); the Owner's role holds its grains.
     const ownerWithGrains = officeNavFor(permissionCheck([...templateOf('owner')!.permissions, 'money.price', 'money.cost', 'money.margin']))
     expect(rows(ownerWithGrains).map((row) => row.id)).toEqual(rows(OFFICE_NAV).map((row) => row.id))
-    // Without the grain the Owner's role misses only the price rows (Finance › Agreed prices).
-    expect(rows(OFFICE_NAV).map((row) => row.id).filter((id) => !rows(owner).some((row) => row.id === id))).toEqual(['finance-agreed-prices'])
+    // Without the grain the Owner's role misses only the price rows (Finance › Prices by customer and Agreed prices, owr-s4-4's flip).
+    expect(rows(OFFICE_NAV).map((row) => row.id).filter((id) => !rows(owner).some((row) => row.id === id))).toEqual(['finance-prices-by-customer', 'finance-agreed-prices'])
     // The warehouse role: all of Warehouse, what it receives and ships against; of Finance only Finance reports (the stock
     // valuation's quantities, B-W2a-51); of Admin only Import & export (the opening stock import); of Quality only Holds
     // (B-W2a-67: warehouse reads what is on hold).
@@ -664,7 +665,6 @@ describe('the floor tiles and the scan router (floor/model.ts, floor/tasks/route
       myday: 'floor.work', // GET /people/myday (B-W2b-68)
       training: 'floor.work', // GET /safety/floor/training/sessions, /safety/floor/ppe/items (B-W2b-145)
       instructions: 'production.scan', // GET /production/instructions/floor/operation (B-W2b-232 on B-W2b-214)
-      baskets: 'production.scan', // GET /production/baskets/home (owb-fl5)
       help: 'floor.work', // GET /production/calls/station (B-W2b-70)
       incident: 'floor.work', // GET /safety/floor/incidents/start (B-W2b-137)
       lineview: 'floor.lead', // the team leader's Line view (B-W2b-70)
@@ -682,14 +682,14 @@ describe('the floor tiles and the scan router (floor/model.ts, floor/tasks/route
       // B-W2b-105: In-line inspection at the inspection bench (tile family Quality, after Final inspection).
       // B-W2b-121: Fabric cutting at the cutting table, after Cut a hide (tile family Cutting).
       // B-W2b-232: Spec & instructions at every station mode but the warehouse (tile family Work, before Call for help).
-      // owb-fl5: Baskets after Spec & instructions at the production stations (on the More page: the first page stays as it was).
-      cutting: ['mywork', 'operation', 'cut', 'fabriccut', 'bundles', 'machine', 'clock', 'training', 'instructions', 'baskets', 'help', 'incident', 'lineview', 'scan'],
-      sewing: ['mywork', 'operation', 'machine', 'clock', 'myday', 'training', 'instructions', 'baskets', 'help', 'incident', 'lineview', 'scan'],
+      // owr-s5-4: no Baskets tile (owb-fl5's) — a production station's tablet opens the basket home itself.
+      cutting: ['mywork', 'operation', 'cut', 'fabriccut', 'bundles', 'machine', 'clock', 'training', 'instructions', 'help', 'incident', 'lineview', 'scan'],
+      sewing: ['mywork', 'operation', 'machine', 'clock', 'myday', 'training', 'instructions', 'help', 'incident', 'lineview', 'scan'],
       // B-W2b-F50: at the packing bench Operation after Garment labels and Pack (Owner answer 2026-11-15 to B-W2b-437's question 1).
-      packing: ['mywork', 'labels', 'pack', 'operation', 'machine', 'clock', 'training', 'instructions', 'baskets', 'help', 'incident', 'lineview', 'scan'],
+      packing: ['mywork', 'labels', 'pack', 'operation', 'machine', 'clock', 'training', 'instructions', 'help', 'incident', 'lineview', 'scan'],
       // B-W2b-115: Incoming inspection at the inspection bench (tile family Quality, before Final inspection).
       // B-W2b-203: at the bench Operation after the inspection tiles (Owner answer 2026-11-09 to B-W2b-151's question 1).
-      inspection: ['mywork', 'incoming', 'final', 'inline', 'operation', 'machine', 'clock', 'training', 'instructions', 'baskets', 'help', 'incident', 'lineview', 'scan'],
+      inspection: ['mywork', 'incoming', 'final', 'inline', 'operation', 'machine', 'clock', 'training', 'instructions', 'help', 'incident', 'lineview', 'scan'],
       // B-W2b-308: My work (the task inbox) at the warehouse. B-W2b-310: Count after Pick & issue.
       // B-W2b-F37: Pick & issue after Receive, before Move & put away (the tree's order; Owner 2026-11-13).
       warehouse: ['mywork', 'receive', 'pick', 'move', 'count', 'returnsin', 'kits', 'machine', 'clock', 'training', 'help', 'incident', 'lineview', 'scan'],

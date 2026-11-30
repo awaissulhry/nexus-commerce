@@ -1,0 +1,31 @@
+'use client'
+
+import Link from 'next/link'
+import { Lock, Tag } from 'lucide-react'
+import { Button } from '@nexus/ui/primitives'
+import { Banner } from '@nexus/ui/components'
+import { useT } from '../../i18n/provider'
+import { NS, type PricesDoor } from '../model'
+import '../prices-sheet.css'
+
+/**
+ * owr-s4-4 steps 4.2 / 4.3 — the note above the Prices sheet (prototype sheet.js `pricesPage`): the lock, "Only people who may see prices
+ * open this page." in bold, the door's sentence, and the ghost button "Agreed prices 2027" to the door's agreed prices page (the year of
+ * today: the agreed prices are read for the day's year, lead answer 6).
+ */
+export function PricesNote({ door, agreedHref, year }: { door: PricesDoor; agreedHref: string; year: number }) {
+  const t = useT(NS)
+  return (
+    <Banner tone="info" icon={<Lock size={18} aria-hidden />} className="fw-prs-note" title={t('note.title')}>
+      <span className="fw-prs-notebody">
+        <span>{t(`note.body.${door}`)}</span>
+        <Button asChild size="sm" variant="ghost">
+          <Link href={agreedHref}>
+            <Tag size={14} aria-hidden />
+            {t('note.agreed', { year })}
+          </Link>
+        </Button>
+      </span>
+    </Banner>
+  )
+}

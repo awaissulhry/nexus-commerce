@@ -48,6 +48,8 @@ export interface ComposerPerson {
 export interface ComposerContext {
   /** The record's model name: only a work order offers "For the floor". */
   recordType: string
+  /** owr-s1-7b: the record's id — in the chat panel a message the customer reads names the people of THIS chat (ChatMentions). */
+  recordId?: string | null
   /** The record's number, for the floor line ("The tablets of WO-2026-0311 show it"). */
   recordLabel: string
   /** The record's customer (or supplier): the reply's audience. */

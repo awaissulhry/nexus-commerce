@@ -17,7 +17,8 @@ export interface DeleteGroup {
   readonly version: number
   readonly name: string
   readonly picture: ReactNode
-  readonly messages: number
+  /** owr-s1-7b: null — no read counts a chat's messages (the info counts photos, files and voice only): the line says the people alone. */
+  readonly messages: number | null
   readonly people: number
 }
 
@@ -75,7 +76,7 @@ function Window({ door, api, group, onClose, onDeleted }: { door: ChatDoor; api:
         {group.picture}
         <div className="fw-cp-delcard-text">
           <span className="fw-cp-delcard-who">{group.name}</span>
-          <span className="fw-cp-delcard-words">{t('group.count', { messages: t('group.messages', { count: group.messages }), people: t('people', { count: group.people }) })}</span>
+          <span className="fw-cp-delcard-words">{group.messages === null ? t('people', { count: group.people }) : t('group.count', { messages: t('group.messages', { count: group.messages }), people: t('people', { count: group.people }) })}</span>
         </div>
       </div>
       <p className="fw-cp-delline">{t('group.delLine')}</p>

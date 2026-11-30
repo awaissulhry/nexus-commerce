@@ -1,0 +1,9 @@
+/* owr-s5-6 step 1 (F2; P/floor.js floorBasket `other`: `<div class="row wrap" style="justify-content:center">` of tChip) — the team chips on
+   the card of another team's basket, centred under its words, above ONE "Help: take it". DS tokens only. */
+.fw-bk-lock-teams {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}

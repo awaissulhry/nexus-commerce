@@ -46,6 +46,11 @@ export interface RowModel {
   readonly words: RowWords
   /** The @names coloured in the words. */
   readonly names?: readonly string[]
+  /**
+   * owr-s1-7b (prototype chat.js:15): the reader's own name when the words name them — that "@name" is highlighted and the bubble gets its
+   * start bar; absent: the words do not name the reader.
+   */
+  readonly atMe?: string | null
   /** On its way, or not sent: the row's look (the host says it in the foot or a line). */
   readonly pending?: boolean
   readonly failed?: boolean
@@ -231,7 +236,7 @@ export function MessageRow({
       draw: (foot) => (
         <>
           <p className={`fw-rt-body${folded ? ' is-folded' : ''}`}>
-            {wordsOf(text, names)}
+            {wordsOf(text, names, message.atMe ?? null)}
             {quoted !== null && (
               <button type="button" className="fw-rt-quoted" aria-expanded={quotedOpen} aria-controls={quotedId} aria-label={t(quotedOpen ? 'body.hideQuoted' : 'body.showQuoted')} onClick={() => setQuotedOpen((open) => !open)}>
                 …
@@ -348,7 +353,7 @@ export function MessageRow({
           <Avatar name={message.face} size="run" tone={tone} />
         </button>
       ) : <Avatar name={message.face} size="run" tone={tone} />) /* owr-s1-4: in the chat panel the face opens the profile */}
-      <Bubble model={{ side: place.side, run: { first: place.first, last: place.last }, name, senderTone: tone }} tools={tools} {...(onFace && name ? { onName: () => onFace(message.id), nameLabel: t('face.open', { name: message.who }) } : {})}>
+      <Bubble model={{ side: place.side, run: { first: place.first, last: place.last }, name, senderTone: tone, ...(message.atMe && body === 'text' ? { atMe: true } : {}) }} tools={tools} {...(onFace && name ? { onName: () => onFace(message.id), nameLabel: t('face.open', { name: message.who }) } : {})}>
         {/* TOP: the correction, the quote — both from this message's OWN links (R1) — and the host's top slot. */}
         {!message.deleted && message.corrects && <CorrectionLink link={message.corrects} onJump={onJump} />}
         {!message.deleted && message.replyTo && <QuoteBlock link={message.replyTo} onJump={onJump} tones={context.tones} />}
@@ -439,11 +444,13 @@ const escapePattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$
 
 /**
  * The words with their links (W-026: they open in a new tab; nothing is fetched to preview them, R16) and their @names coloured
- * (W-025: the people a note mentioned, by the names the read gave; the "Mentioned:" line went).
+ * (W-025: the people a note mentioned, by the names the read gave; the "Mentioned:" line went). owr-s1-7b: the reader's own "@name"
+ * (`me`) highlighted on warning-soft.
  */
-function wordsOf(text: string, mentioned: readonly string[]): ReactNode[] {
+function wordsOf(text: string, mentioned: readonly string[], me: string | null): ReactNode[] {
   const parts: ReactNode[] = []
-  const names = [...new Set(mentioned)].sort((a, b) => b.length - a.length)
+  const names = [...new Set(me ? [...mentioned, me] : mentioned)].sort((a, b) => b.length - a.length)
+  const mine = me ? `@${me}`.toLocaleLowerCase() : null
   const mention = names.length > 0 ? new RegExp(`@(?:${names.map(escapePattern).join('|')})(?![\\p{L}\\p{N}])`, 'gu') : null
   const plain = (segment: string, at: number) => {
     if (!mention) {
@@ -455,7 +462,7 @@ function wordsOf(text: string, mentioned: readonly string[]): ReactNode[] {
       const index = found.index ?? 0
       if (index > last) parts.push(segment.slice(last, index))
       parts.push(
-        <span key={`m${at + index}`} className="fw-rt-mention">
+        <span key={`m${at + index}`} className={found[0].toLocaleLowerCase() === mine ? 'fw-rt-mention is-me' : 'fw-rt-mention'}>
           {found[0]}
         </span>,
       )

@@ -166,6 +166,23 @@
   font-weight: 500;
 }
 
+/* owr-s1-7b (prototype chat.js:15 `.wb.atme`, `.at.me`): an @name is the link colour, bold; the reader's own on warning-soft, and the
+   bubble that names the reader carries a 3 px warning bar at its start (never told by colour alone: the words say the name). */
+.fw-rt-bub .fw-rt-mention {
+  font-weight: 700;
+}
+
+.fw-rt-mention.is-me {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--nds-warning-soft);
+  color: var(--nds-text-strong);
+}
+
+.fw-rt-bub.is-atme {
+  border-inline-start: 3px solid var(--nds-warning);
+}
+
 .fw-rt-link {
   color: var(--nds-text-link);
 }

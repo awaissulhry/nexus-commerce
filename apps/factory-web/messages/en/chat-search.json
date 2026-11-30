@@ -43,10 +43,23 @@
   },
   "at": {
     "office": {
-      "badge": "You are mentioned"
+      "badge": "You are mentioned",
+      "button": "Mention a person of this chat",
+      "note": "You mention the people of this chat.",
+      "addFirst": "Add the person first.",
+      "youMention": "You mention:",
+      "drop": "Do not mention {name}"
     },
     "portal": {
-      "badge": "You are mentioned"
-    }
+      "badge": "You are mentioned",
+      "button": "Mention a person of this chat",
+      "note": "You mention the people of this chat.",
+      "addFirst": "Add the person first.",
+      "youMention": "You mention:",
+      "drop": "Do not mention {name}"
+    },
+    "nobody": "Nobody else is in this chat yet.",
+    "notListed": "Not in the list?",
+    "askManager": "Not in the list? A person who manages the chat adds them first."
   }
 }
