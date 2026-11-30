@@ -72,7 +72,7 @@ const COLUMN_LOOK: Readonly<Record<(typeof LIST_COLUMNS)[number]['id'], Omit<Col
   picture: { width: 76, minWidth: 64, resizable: false, cellRenderer: PictureCell, cellClass: 'fw-osl-cell' },
   order: { flex: 2, minWidth: 200, cellRenderer: OrderCell, cellClass: 'fw-osl-cell' },
   customer: { flex: 1.4, minWidth: 160, cellRenderer: CustomerCell, cellClass: 'fw-osl-cell' },
-  pieces: { width: 96, minWidth: 72, type: 'rightAligned', cellRenderer: PiecesCell, cellClass: 'fw-osl-cell fw-osl-num' },
+  pieces: { width: 96, minWidth: 72, type: 'rightAligned', cellRenderer: PiecesCell, cellClass: 'fw-osl-cell' },
   where: { flex: 1.6, minWidth: 200, cellRenderer: WhereCell, cellClass: 'fw-osl-cell' },
   promised: { flex: 1.1, minWidth: 140, cellRenderer: PromisedCell, cellClass: 'fw-osl-cell' },
   lastChange: { flex: 1.3, minWidth: 170, cellRenderer: LastChangeCell, cellClass: 'fw-osl-cell' },
@@ -234,7 +234,7 @@ export function CustomerCell(params: CellParams) {
 export function PiecesCell(params: CellParams) {
   const item = params.data
   if (!item) return null
-  return <span>{formatNumber(item.order.pieces, params.context.locale)}</span>
+  return <span className="fw-osl-numv">{formatNumber(item.order.pieces, params.context.locale)}</span>
 }
 
 export function WhereCell(params: CellParams) {

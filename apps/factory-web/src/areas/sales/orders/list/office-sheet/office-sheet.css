@@ -148,8 +148,11 @@
   display: flex;
   align-items: center;
 }
-.ag-cell.fw-osl-num {
-  justify-content: flex-end;
+/* Pieces: the number at the column's right edge, under its head */
+.fw-osl-numv {
+  display: block;
+  width: 100%;
+  text-align: right;
 }
 .ag-row.fw-osl-row {
   cursor: pointer;
