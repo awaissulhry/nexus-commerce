@@ -13,9 +13,20 @@
 export const PICTURE_ICONS = ['factory', 'shirt', 'scissors', 'layers', 'shield', 'ruler', 'flag', 'package', 'briefcase', 'image', 'users', 'truck'] as const
 export type PictureIcon = (typeof PICTURE_ICONS)[number]
 
-/** The 10 grid tones. */
-export const PICTURE_TONES = ['slate', 'purple', 'emerald', 'pink', 'orange', 'blue', 'yellow', 'red', 'violet', 'cyan'] as const
-export type PictureTone = (typeof PICTURE_TONES)[number]
+/**
+ * The 10 colours a picture may take, as DS grid tone names. owr-s3-16 (look re-shoot 3, D10; prototype js/org.js:27 PIC_BG): the design's
+ * ten in the design's order — teal · orange · pink · purple · blue · red · cyan · amber · slate · indigo. The name stored is the DS
+ * tone's: the design's teal is `emerald`, its amber `yellow`; `indigo` is new. The web keeps the same list in the same order
+ * (apps/factory-web lib/people-picture/model.ts).
+ */
+export const PICTURE_TONES = ['emerald', 'orange', 'pink', 'purple', 'blue', 'red', 'cyan', 'yellow', 'slate', 'indigo'] as const
+/**
+ * owr-s3-16 (D10): a tone a row may hold from before the design's ten (they have no violet). It stays valid — it is still sent, and a
+ * profile saved again with it is still taken — so no stored name changes and no migration is needed (`Team.pictureColour` is TEXT with
+ * no database check). The web no longer offers it.
+ */
+export const KEPT_PICTURE_TONES = ['violet'] as const
+export type PictureTone = (typeof PICTURE_TONES)[number] | (typeof KEPT_PICTURE_TONES)[number]
 
 export const PICTURE_KINDS = ['LETTERS', 'ICON'] as const
 export type PictureKind = (typeof PICTURE_KINDS)[number]
@@ -28,7 +39,7 @@ export interface Picture {
 }
 
 export const isPictureIcon = (value: string | null | undefined): value is PictureIcon => !!value && (PICTURE_ICONS as readonly string[]).includes(value)
-export const isPictureTone = (value: string | null | undefined): value is PictureTone => !!value && (PICTURE_TONES as readonly string[]).includes(value)
+export const isPictureTone = (value: string | null | undefined): value is PictureTone => !!value && ((PICTURE_TONES as readonly string[]).includes(value) || (KEPT_PICTURE_TONES as readonly string[]).includes(value))
 
 /** The first letter or digit of a word ("(Noor)" → "N"); empty when it has none. */
 const firstOf = (word: string): string => [...word].find((char) => /\p{L}|\p{N}/u.test(char)) ?? ''

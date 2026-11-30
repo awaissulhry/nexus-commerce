@@ -14,6 +14,7 @@ import { StepsWindowOf, type StepsTarget } from '../basket/steps/StepsWindow'
 import { usePendingAnswer } from '../basket/help/ProblemCard'
 import { answersCalls } from '../basket/help/model'
 import { useUndoChanges } from '../basket/undo/use-undo'
+import { gotItHere } from '../tasks/mywork/order-change-seen'
 import { useT } from '../../lib/i18n/provider'
 import { readFloorChain, readPhoneChain, type FloorChain } from '../chains/api'
 import { homeChainOf } from '../chains/model'
@@ -317,7 +318,8 @@ export function LeaderHome() {
           team,
           numbers: team ? teamNumbersOf(team) : null,
           filter,
-          forYou: team ? leaderForYouOf(team, seen) : [],
+          // owr-s5-19 step 12 (W-82 (1)): a changed design got on this device leaves For you.
+          forYou: team ? leaderForYouOf(team, seen, gotItHere()) : [],
           groups: looks,
           total: team ? teamBasketsOf(team) : 0,
           readAt: load.state === 'ready' ? load.at : 0,

@@ -12,6 +12,8 @@ import { floorDateTime } from '../../format'
 import { useFloorFormatLocale } from '../../use-floor-locale'
 import type { HelpRead } from '../help/api'
 import { newestFirst } from './model'
+// owr-s5-19 step 2 (look rows W-14 (t), W-6, W-97 (1)): a floor window names the basket by its NAME ("B-0001J2"), never its card code.
+import { basketNameOf } from '../model'
 import '../help/help2.css'
 
 /**
@@ -66,7 +68,7 @@ export function NotesWindow({ open, onClose, read }: NotesWindowProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title={t('notes.title', { code: read.basket.code })}
+      title={t('notes.title', { code: basketNameOf(read.basket.code) })}
       size="md"
       sheet
       className="fw-floor-dialog"

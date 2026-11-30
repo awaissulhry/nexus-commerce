@@ -98,9 +98,36 @@ function readingRight(context: FloorContext | OfficeContext) {
   throw new ForbiddenError('Reading a basket needs the right to see where the bundles are.')
 }
 
-/** The code the request names: a basket's id (read at the caller's site) or its ticket's code. */
-async function codeOf(caller: CommandCaller, value: string): Promise<string> {
-  if (!isUuid(value)) return value
+/**
+ * owr-s5-19 step 7 (look row W-5; design walk 5: Omar types "B-0405" and the basket opens): a basket's NAME as the floor shows it —
+ * "B-" and the running part of its card code (the print's basketNoOf, the web's floor/basket/model basketNameOf: the third part of
+ * `BN-<tag>-<ref>-<check>`). Its running part: 1 to 8 letters or digits.
+ */
+export const BASKET_NAME = /^B-([0-9A-Z]{1,8})$/
+
+/** The running part a basket's name names ("B-0001J2" → "0001J2"), or null: no name (a code, an id, anything else). */
+export const nameRefOf = (value: string): string | null => BASKET_NAME.exec(value.trim().toUpperCase())?.[1] ?? null
+
+/** The code the name of a card code is (the print's rule): its third part, as basketNameOf reads it. */
+const refOfCode = (code: string): string | null => code.split('-')[2] || null
+
+/**
+ * The code the request names: a basket's id (read at the caller's site) or its ticket's code. owr-s5-19 step 7: or the basket's NAME
+ * ("B-0001J2"), read as the card code of the ONE basket in the reader's own scope (row-level security; the floor: its own site) whose
+ * code it names; none or more than one: the name as it is (not found). The brand wall stays the card's (bundleCard): another site's or
+ * customer's basket answers not found, by its name as by its code.
+ */
+async function codeOf(caller: CommandCaller, value: string, siteId: string | null = null): Promise<string> {
+  if (!isUuid(value)) {
+    const ref = nameRefOf(value)
+    if (ref === null) return value
+    // owr-s5-19 step 15: the ref as a whole code part — a ticket's middle part (`BN-<tag>-<ref>-<check>`) or a 3-part code's last one
+    // (`SEED-BN-0002`, whose name the floor shows as "B-0002" too) — so a short ref ("B-1") cannot fill the take with codes that only
+    // contain it. refOfCode below keeps only the codes whose THIRD part it is.
+    const rows = await caller.withClient((db) => db.bundle.findMany({ where: { ...(siteId ? { siteId } : {}), OR: [{ code: { contains: `-${ref}-` } }, { code: { endsWith: `-${ref}` } }] }, select: { code: true }, take: 20 }))
+    const named = [...new Set(rows.map((row) => row.code).filter((code) => refOfCode(code) === ref))]
+    return named.length === 1 ? named[0]! : value
+  }
   const row = await caller.withClient((db) => db.bundle.findUnique({ where: { id: value }, select: { code: true } }))
   if (!row) throw new NotFoundError(NOT_A_BASKET_WORDS)
   return row.code
@@ -168,7 +195,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const right = readingRight(context)
   const floor = context.audience === 'floor' ? context : null
   // The card answers another site's or customer's basket as not found: in the basket's words, as an unknown one (the brand wall).
-  const card = await asUnknownBasket(NOT_A_BASKET_WORDS, async () => bundleCard(caller, { code: await codeOf(caller, bundleIdOrCode) }, right))
+  const card = await asUnknownBasket(NOT_A_BASKET_WORDS, async () => bundleCard(caller, { code: await codeOf(caller, bundleIdOrCode, floor?.siteId ?? null) }, right))
   const bundleId = card.bundle.id
   const workOrderId = card.workOrder.id
   const now = serverClock.now()
