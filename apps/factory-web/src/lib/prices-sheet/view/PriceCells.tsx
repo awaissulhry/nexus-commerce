@@ -121,7 +121,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
   const row = params.data
   const ctx = params.context
   if (!row || !ctx) return null
-  const { t } = ctx
+  const { t, locale } = ctx
   if (row.kind === 'T') {
     return (
       <span className="fw-prs-id fw-prs-id-total">
@@ -134,7 +134,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
   if (row.kind === 'P') {
     const key = orderKey(order)
     const shut = ctx.shut.has(key)
-    const name = orderNameOf(order, ctx.door, t)
+    const name = orderNameOf(order, ctx.door, t, locale) // owr-s4-16: a SENT order on the portal "Your order 7"
     return (
       <span className="fw-prs-id">
         <button type="button" className="fw-prs-chev" onClick={() => ctx.onToggle(key)} aria-expanded={!shut} aria-label={t(shut ? 'id.show' : 'id.hide')}>

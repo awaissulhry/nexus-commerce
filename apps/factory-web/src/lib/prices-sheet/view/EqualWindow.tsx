@@ -70,7 +70,7 @@ export function EqualWindow({ door, order, line, t, locale, orderHref, onTake, b
           <PricePicture url={order.picture?.url ?? null} size={84} label={title} />
           <div className="fw-prs-win-words">
             <div className="fw-prs-win-title">
-              {title} · {orderNameOf(order, door, t)}
+              {title} · {orderNameOf(order, door, t, locale)}
             </div>
             <div className="fw-prs-muted">
               {line.pieces > 1 ? `${t('win.pieces', { count: line.pieces })} · ` : ''}

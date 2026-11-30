@@ -1,4 +1,5 @@
 import { isApiError } from '../api/errors'
+import type { Locale } from '../i18n/locales'
 import { departmentNoOf } from '../orders-sheet/rows'
 import { absAmount, belowZero, decimalOf, decimalSumOf, sumAmounts } from './decimal-sum'
 import type { PriceLine, PriceOrder, PricesRead } from './schema'
@@ -208,10 +209,13 @@ export function pieceNoOf(order: Pick<PriceOrder, 'lines'>, line: Pick<PriceLine
 
 /**
  * owr-s4-10 (P1, P7): what names an order in the sheet and its cards — the number the read gives (the portal reads the customer's own
- * "Your order 14", never the office's series: B-TH-303); a draft has none ("Draft", as the orders sheet); a sent order on the portal is
- * "Your order" before Confirm (owb-po-lm2d settle 3).
+ * "Your order 14", never the office's series: B-TH-303); a draft has none ("Draft", as the orders sheet). owr-s4-16 (look S4 P7; design
+ * core.js:352 `portalNo`): a SENT order on the portal is "Your order 7" from the read's `yourNumber`, in the reader's language (the same
+ * words as an order's; S2's #2391 gives it at the first Send); a draft keeps "Draft" even with a stray number (D7); one sent before the
+ * number existed, or an older answer, "Your order". The office names every row by its own series, as before.
  */
-export function orderNameOf(order: Pick<PriceOrder, 'kind' | 'number'>, door: PricesDoor, t: (key: string) => string): string {
+export function orderNameOf(order: Pick<PriceOrder, 'kind' | 'number' | 'yourNumber'>, door: PricesDoor, t: (key: string) => string, locale: Locale): string {
+  if (door === 'portal' && order.kind === 'SENT' && order.yourNumber) return order.yourNumber.words[locale]
   if (order.number.trim() !== '') return order.number
   return t(door === 'portal' && order.kind !== 'DRAFT' ? 'id.yourOrder' : 'id.draft')
 }
