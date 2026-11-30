@@ -10,17 +10,47 @@ import { ChatPicture } from './ChatPicture'
 const ICON: Readonly<Record<PreviewIcon, typeof Mic>> = { mic: Mic, camera: Camera, paperclip: Paperclip, history: History }
 
 /**
+ * owr-s5-3 (lead 68, decision A; additive): what a row draws — the office's and the portal's ListRow fits as it is; the floor's Chat page
+ * passes its own row (its keys are "everybody" / a basket's id, no ChatKey), its own `picture` (the basket's) and the chat open (`current`:
+ * `is-on` + aria-current, the prototype's `cd-row on`). Without `picture` and `current` the row draws exactly as before.
+ */
+export type ChatRowLike = Pick<ListRow, 'key' | 'title' | 'time' | 'timeOn' | 'preview' | 'unread'> & { readonly picture: ListRow['picture'] | null }
+
+/**
  * owr-s1-4 step 4.1 (prototype chat.js `chatList` row, css v2.css `.cd-row`, `.cd-r1`, `.cd-r2`, `.cd-time`, `.cd-un`) — one chat of the
  * list, a button: the picture 40 · the title (cut with "…") · the time (green and bold while unread) · the last line ("Bianca: …",
  * "You: …", a voice / photo / file with its icon, a quiet line with the history icon; "No message yet" muted) · the @ badge (web B's
  * slot) · the green count. The count is said in words for a screen reader ("2 new messages"); its pill is decorative.
  */
-export function ChatRow({ row, door, noMessage, newWords, read, badge, onPick }: { row: ListRow; door: ChatDoor; noMessage: string; newWords: string | null; read?: ReadPictures | null; badge?: ReactNode; onPick: (row: ListRow) => void }): ReactElement {
+export function ChatRow<R extends ChatRowLike>({
+  row,
+  door,
+  noMessage,
+  newWords,
+  read,
+  badge,
+  picture,
+  current = false,
+  onPick,
+}: {
+  row: R
+  door: ChatDoor
+  noMessage: string
+  newWords: string | null
+  read?: ReadPictures | null
+  badge?: ReactNode
+  /** Drawn in place of ChatPicture (the floor: the basket's picture, the factory tile). */
+  picture?: ReactNode
+  /** The chat open beside the list. */
+  current?: boolean
+  onPick: (row: R) => void
+}): ReactElement {
   const preview = row.preview
   const Icon = preview?.icon ? ICON[preview.icon] : null
+  const cls = ['fw-cp-row', row.unread > 0 ? 'is-unread' : '', current ? 'is-on' : ''].filter(Boolean).join(' ')
   return (
-    <button type="button" className={row.unread > 0 ? 'fw-cp-row is-unread' : 'fw-cp-row'} data-chat={row.key} onClick={() => onPick(row)}>
-      <ChatPicture picture={row.picture} door={door} title={row.title} read={read ?? null} />
+    <button type="button" className={cls} aria-current={current ? 'true' : undefined} data-chat={row.key} onClick={() => onPick(row)}>
+      {picture ?? <ChatPicture picture={row.picture} door={door} title={row.title} read={read ?? null} />}
       <span className="fw-cp-rt">
         <span className="fw-cp-r1">
           <b className="fw-cp-ell">{row.title}</b>
