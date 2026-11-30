@@ -1,0 +1,161 @@
+{
+  "info": {
+    "order": "Informazioni sulla chat dell'ordine",
+    "group": "Informazioni sul gruppo",
+    "chat": "Informazioni sulla chat",
+    "office": {
+      "back": "Torna alla chat",
+      "closeChat": "Chiudi la chat",
+      "search": "Cerca",
+      "openOrder": "Apri l'ordine",
+      "delete": "Elimina il gruppo",
+      "rename": "Cambia il nome",
+      "saveName": "Salva il nome",
+      "picture": "Cambia l'immagine",
+      "loadPhoto": "Carica una foto…",
+      "add": "Aggiungi persone",
+      "close": "Chiudi",
+      "addOne": "Aggiungi",
+      "takeOut": "Togli {name}",
+      "nobodyMay": " Aggiungi le persone che ci lavorano.",
+      "retry": "Riprova",
+      "more": "Mostra altri",
+      "me": "Tu",
+      "you": "(tu)",
+      "lockedPriced": "Documento con prezzi — non puoi aprirlo",
+      "lockedSheet": "Scheda misure — non puoi aprirla"
+    },
+    "portal": {
+      "back": "Tornate alla chat",
+      "closeChat": "Chiudete la chat",
+      "search": "Cercate",
+      "openOrder": "Aprite l'ordine",
+      "delete": "Eliminate il gruppo",
+      "rename": "Cambiate il nome",
+      "saveName": "Salvate il nome",
+      "picture": "Cambiate l'immagine",
+      "loadPhoto": "Caricate una foto…",
+      "add": "Aggiungete persone",
+      "close": "Chiudete",
+      "addOne": "Aggiungete",
+      "takeOut": "Togliete {name}",
+      "nobodyMay": " Aggiungete le persone che ci lavorano.",
+      "retry": "Riprovate",
+      "more": "Mostrate altri",
+      "me": "Voi",
+      "you": "(voi)",
+      "lockedPriced": "Documento con prezzi — non potete aprirlo",
+      "lockedSheet": "Scheda misure — non potete aprirla"
+    },
+    "nameLabel": "Il nome del gruppo",
+    "colour": "Colore",
+    "colourOf": "Colore {tone}",
+    "tones": {
+      "blue": "blu",
+      "emerald": "smeraldo",
+      "orange": "arancione",
+      "pink": "rosa",
+      "violet": "viola",
+      "cyan": "ciano",
+      "yellow": "giallo",
+      "red": "rosso"
+    },
+    "icon": "Immagine",
+    "iconOf": "Immagine: {icon}",
+    "icons": {
+      "users": "Persone",
+      "msg": "Messaggi",
+      "layers": "Strati",
+      "image": "Immagine",
+      "package": "Pacco",
+      "flag": "Bandiera",
+      "tag": "Etichetta",
+      "factory": "Fabbrica"
+    },
+    "photo": "Oppure una foto",
+    "photoNow": "La foto attuale del gruppo",
+    "people_one": "{count} persona",
+    "people_other": "{count} persone",
+    "peopleOrder_one": "{count} persona su questo ordine",
+    "peopleOrder_other": "{count} persone su questo ordine",
+    "allHere": "Tutte le persone che si possono scegliere sono già qui.",
+    "pickOnlyOffice": "Scegli solo tra le persone del cliente e le persone della fabbrica che il titolare ha assegnato a questo cliente.",
+    "pickOnlyPortal": "Scegliete solo tra le vostre persone e le persone della fabbrica che il titolare ha assegnato al vostro marchio.",
+    "peopleByCustomer": "Persone per cliente",
+    "madeIt": "l'ha creato",
+    "nobody": "Ancora nessuno.",
+    "everyOffice": "Tutte le persone di questo cliente sono nella chat generale.",
+    "everyPortal": "Tutte le persone del vostro marchio sono nella chat generale.",
+    "side": {
+      "team": "Il vostro team",
+      "customer": "Cliente",
+      "factory": "Fabbrica"
+    },
+    "added": "aggiunto",
+    "addedToast": "Aggiunto. La chat lo mostra.",
+    "takenOutToast": "Tolto. La chat lo mostra.",
+    "renamed": "Il nome è cambiato.",
+    "media": "Foto, file e vocali",
+    "tab": {
+      "photos": "Foto",
+      "files": "File",
+      "voice": "Vocali"
+    },
+    "none": "Ancora niente qui.",
+    "problem": "C'è un problema su questo ordine. Aggiungi le persone che possono risolverlo.",
+    "factoryOffice": "Ufficio della fabbrica",
+    "reading": "Lettura delle informazioni della chat…",
+    "failed": "Non è stato possibile leggere le informazioni della chat.",
+    "notFound": "Chat non trovata.",
+    "readingPeople": "Lettura delle persone…",
+    "peopleFailed": "Non è stato possibile leggere le persone.",
+    "readingPick": "Lettura delle persone che si possono aggiungere…",
+    "pickFailed": "Non è stato possibile leggere le persone che si possono aggiungere.",
+    "readingMedia": "Lettura…",
+    "mediaFailed": "Non è stato possibile leggere foto, file e vocali.",
+    "busy": "Un momento…",
+    "yesterday": "Ieri",
+    "photoOf": "Foto di {name}, {time}",
+    "voiceMessage": "Messaggio vocale",
+    "refused": {
+      "makerStays": "Chi ha creato un gruppo resta nel gruppo. Le altre persone le toglie chi può aggiungere persone a questa chat.",
+      "notInPickList": "Lo fa solo una persona di questa chat che può aggiungere persone, e solo tra le persone di questo cliente.",
+      "generalHasEverybody": "Tutte le persone del cliente sono già nella chat generale.",
+      "groupDeleted": "Questo gruppo è stato eliminato.",
+      "notYourGroup": "Solo chi ha creato il gruppo, o il titolare, lo cambia.",
+      "name": "Il nome ha da 1 a 60 caratteri.",
+      "photo": "Questa foto non può essere l'immagine del gruppo.",
+      "stale": "Qualcuno ha appena cambiato questo gruppo. Viene letto di nuovo.",
+      "other": "Non è stato possibile farlo."
+    }
+  },
+  "person": {
+    "title": "Profilo",
+    "back": "Indietro",
+    "office": {
+      "open": "Apri il profilo di {name}"
+    },
+    "portal": {
+      "open": "Aprite il profilo di {name}"
+    },
+    "all": "Tutti i messaggi di {name}",
+    "chats_one": "{count} chat con questa persona",
+    "chats_other": "{count} chat con questa persona",
+    "none": "Ancora nessun gruppo e nessun ordine insieme.",
+    "hidden": "La fabbrica scrive con un solo nome. Le persone che il titolare ha assegnato al vostro marchio mostrano il proprio nome.",
+    "reading": "Lettura del profilo…",
+    "failed": "Non è stato possibile leggere il profilo."
+  },
+  "faces": {
+    "factory": "La fabbrica",
+    "title": "Le persone che lavorano a questo ordine",
+    "people_one": "{count} persona",
+    "people_other": "{count} persone",
+    "office": {
+      "add": "Aggiungi persone"
+    },
+    "portal": {
+      "add": "Aggiungete persone"
+    }
+  }
+}

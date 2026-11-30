@@ -1,0 +1,33 @@
+{
+  "groups": {
+    "new": "Nuovo gruppo",
+    "name": "Il nome del gruppo",
+    "namePh": "Il nome del gruppo. Per esempio: campioni per il 2027",
+    "office": {
+      "start": "Avvia"
+    },
+    "portal": {
+      "start": "Avviate"
+    },
+    "who": "Chi c'è dentro?",
+    "nobody": "Ancora nessuna persona per questo cliente.",
+    "pickOffice": "Scegli tra le persone del cliente e le persone della fabbrica che il titolare ha assegnato a questo cliente. Puoi cambiarlo dopo.",
+    "pickPortal": "Scegliete tra le vostre persone e le persone della fabbrica per il vostro marchio. Potete cambiarlo dopo.",
+    "customer": "Cliente",
+    "opened": "Il nuovo gruppo è aperto.",
+    "readingCustomers": "Lettura dei clienti…",
+    "customersFailed": "Non è stato possibile leggere i clienti.",
+    "noCustomers": "Nessun cliente da scegliere.",
+    "readingPeople": "Lettura delle persone…",
+    "peopleFailed": "Non è stato possibile leggere le persone.",
+    "busy": "Il gruppo si sta avviando…",
+    "pickCustomer": "Scegli prima il cliente.",
+    "nameNeeded": "Il gruppo ha bisogno di un nome.",
+    "refused": {
+      "name": "Il nome ha da 1 a 60 caratteri.",
+      "notInPickList": "Una persona scelta non è più nella lista.",
+      "customer": "Cliente non trovato.",
+      "other": "Non è stato possibile avviare il gruppo."
+    }
+  }
+}
