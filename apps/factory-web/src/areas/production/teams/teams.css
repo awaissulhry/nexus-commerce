@@ -243,10 +243,11 @@
   flex-direction: column;
   gap: var(--nds-space-8);
 }
+/* owr-s3-19 (look re-shoot 6, R6-1; v2.css:1074): the window's parts 10 px apart, as the design */
 .fw-tm-give {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-12);
+  gap: var(--nds-space-10);
   min-width: 0;
 }
 .fw-tm-give-head {
@@ -486,10 +487,11 @@
 }
 
 /* ── "Lend {name}" ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+/* owr-s3-19 (look re-shoot 6, R6-2; v2.css:851): Lend's parts 14 px apart, as the design */
 .fw-tm-lend {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-12);
+  gap: var(--nds-space-14);
 }
 .fw-tm-lend-who {
   display: flex;
