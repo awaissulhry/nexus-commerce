@@ -1,0 +1,108 @@
+import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { FILE_ASK_ANSWER_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
+import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { readOfficeReached } from '../../../platform/files/files'
+import { fileRecordScope, reachesFileRecord } from '../../../platform/files/record-scope'
+import type { FactoryClient } from '@nexus/factory-db'
+import { assertSees, officeContextOf, type OrderScope } from '../orders/access'
+import type { FileAskRecord, OfficeFileAskView } from './contract'
+import { ASK_NOT_FOUND, LISTED_WHERE, OFFICE_ASK_COLUMNS, officeViewsOf, stateOf, type OfficeAskRow } from './views'
+
+/**
+ * owr-s2-2 P10 (R5 P10; prototype files.js:28-29 "Upload for this ask…", 80-85): the office's side of the customer's asks for a file.
+ *
+ *   GET  /sales/customer-file-asks?recordType&recordId   one order's (or Draft/Sent order's) asks: OPEN and ARRIVED, oldest first
+ *   POST /sales/customer-file-asks/:askId/answer         "Upload for this ask": a file of the ask's order, shared with its customer and
+ *                                                        available, answers it (ARRIVED) — once
+ *   (and GET /sales/orders/:orderId/files `fromCustomer`: the same views, ../orders/order-files.ts)
+ *
+ * Walls: the order's own wall first — orders.view over its company AND customer, or orders.view.own while on it (../orders/access.ts
+ * assertSees, on-the-order.ts: the designer scope); out of reach is "… not found." with the words of an unknown id. The answer needs
+ * files.upload over the order (platform/files record-scope); the file must be reached by the person (readOfficeReached: else "File not
+ * found."), be one of THIS order's (its record), be shared with THIS customer and be available (the virus scan done); BASE's guard checks
+ * it again. Sharing a file with a customer is the platform's files.manage at upload (not this command). ONE command: the ask answered
+ * at the version read, an audit row on the ask and one on its order (the ONE log's "File arrived": its file's name for the customer
+ * only when it may open the file).
+ */
+
+type Reader = FactoryClient | CommandTx
+
+/** The record an ask hangs on, with its scope (companyId, partyId), or null. */
+async function recordScopeOf(db: Reader, record: { readonly recordType: string; readonly recordId: string }): Promise<OrderScope | null> {
+  if (!isUuid(record.recordId)) return null
+  if (record.recordType === 'SalesOrder') return db.salesOrder.findUnique({ where: { id: record.recordId }, select: { companyId: true, partyId: true } })
+  if (record.recordType === 'PortalOrderRequest') return db.portalOrderRequest.findUnique({ where: { id: record.recordId }, select: { companyId: true, partyId: true } })
+  return null
+}
+
+/** The order's wall (orders.view, or orders.view.own while on it): else "<what> not found.". */
+async function assertSeesRecord(db: Reader, context: OfficeContext, record: { readonly recordType: string; readonly recordId: string }, what: string): Promise<OrderScope> {
+  const scope = await recordScopeOf(db, record)
+  return assertSees(db, context, ORDERS_VIEW, scope, record.recordType === 'SalesOrder' ? { salesOrderId: record.recordId } : { requestId: record.recordId }, what)
+}
+
+/** The office views of one record's listed asks, for a caller that already passed the record's wall. */
+export async function officeAsksOfRecord(db: Reader, context: OfficeContext, record: { readonly recordType: FileAskRecord; readonly recordId: string }, now: Date): Promise<OfficeFileAskView[]> {
+  const rows: OfficeAskRow[] = await db.customerFileAsk.findMany({ where: LISTED_WHERE(record), select: OFFICE_ASK_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  return officeViewsOf(db, actorOf(context), context.tenantId, rows, businessDate(now))
+}
+
+/** GET /sales/customer-file-asks?recordType&recordId */
+export async function customerAsksOf(caller: CommandCaller, query: { readonly recordType: FileAskRecord; readonly recordId: string }): Promise<{ asks: OfficeFileAskView[] }> {
+  const context = officeContextOf(caller)
+  return caller.withClient(async (db) => {
+    await assertSeesRecord(db, context, query, query.recordType === 'SalesOrder' ? 'Sales order' : 'Order request')
+    return { asks: await officeAsksOfRecord(db, context, query, serverClock.now()) }
+  })
+}
+
+export const FILE_NOT_OF_ORDER = 'Upload the file on this order first: it answers the ask on this order.'
+export const FILE_NOT_SHARED = 'Share the file with the customer: it answers the customer\'s ask.'
+export const FILE_NOT_READY = 'The file is still being checked. Answer the ask when it is ready.'
+
+/** POST /sales/customer-file-asks/:askId/answer { fileId, version } (see the file's head). */
+export async function answerCustomerAsk(caller: CommandCaller, askId: string, body: { readonly fileId: string; readonly version: number }, idempotencyKey?: string): Promise<{ ask: OfficeFileAskView }> {
+  const context = officeContextOf(caller)
+  const actor = actorOf(context)
+  const ask = await caller.withClient(async (db) => {
+    const row = isUuid(askId) ? await db.customerFileAsk.findUnique({ where: { id: askId }, select: OFFICE_ASK_COLUMNS }) : null
+    if (!row) throw new NotFoundError(ASK_NOT_FOUND)
+    // The order's wall, with the ask's own not-found words (an ask of an order out of reach is as unknown as a wrong id).
+    await assertSeesRecord(db, context, row, 'File ask')
+    if (!reachesFileRecord(actor, FILES_UPLOAD, await fileRecordScope(db, context.tenantId, row), row.companyId)) throw new ForbiddenError('You may not add files to this order.')
+    return row
+  })
+  const state = stateOf(ask)
+  if (state === 'WITHDRAWN') throw new InvalidStateError('The customer cancelled this ask.')
+  if (state === 'ARRIVED') throw new InvalidStateError('This ask has its file already.')
+  if (ask.version !== body.version) throw new ConflictError(`This ask changed since you read it (now version ${ask.version}). Read it again.`)
+  // The file: reached by the person (else "File not found."), of THIS order, shared with THIS customer, available.
+  const file = await readOfficeReached(caller, body.fileId)
+  if (file.recordType !== ask.recordType || file.recordId !== ask.recordId) throw new ValidationError(FILE_NOT_OF_ORDER, [{ path: 'body/fileId', message: FILE_NOT_OF_ORDER }])
+  if (!file.visibility.includes('PARTNER') || file.partyId !== ask.partyId) throw new ValidationError(FILE_NOT_SHARED, [{ path: 'body/fileId', message: FILE_NOT_SHARED }])
+  if (file.scanStatus === 'INFECTED') throw new InvalidStateError('This file was found infected: upload another one.')
+  if (file.status !== 'AVAILABLE') throw new InvalidStateError(FILE_NOT_READY)
+  await command(caller, { name: 'orders.customerFileAsk.answer', idempotencyKey, input: { askId, fileId: body.fileId, version: body.version } }, async (tools) => {
+    const done = await tools.tx.customerFileAsk.updateMany({
+      where: { id: ask.id, version: body.version, answeredAt: null, withdrawnAt: null },
+      data: { answeredFileId: file.id, answeredAt: tools.now, answeredById: context.actorId, version: { increment: 1 }, updatedAt: tools.now },
+    })
+    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.')
+    tools.audit({ action: 'orders.customerFileAsk.answer', recordType: 'CustomerFileAsk', recordId: ask.id, companyId: ask.companyId, before: { state: 'OPEN' }, after: { state: 'ARRIVED', answeredFileId: file.id, answeredAt: toUtcIso(tools.now) } })
+    // The ONE log's row on the order: the ask's words, then the file's name (the portal shows the name only when it may open it).
+    tools.audit({ action: FILE_ASK_ANSWER_ACTION, recordType: ask.recordType, recordId: ask.recordId, companyId: ask.companyId, after: { askId: ask.id, what: ask.what, fileId: file.id, fileName: file.originalName } })
+    return null
+  })
+  const views = await caller.withClient(async (db) => {
+    const row = await db.customerFileAsk.findUnique({ where: { id: ask.id }, select: OFFICE_ASK_COLUMNS })
+    return row ? officeViewsOf(db, actor, context.tenantId, [row], businessDate(serverClock.now())) : []
+  })
+  if (views.length === 0) throw new NotFoundError(ASK_NOT_FOUND)
+  return { ask: views[0]! }
+}

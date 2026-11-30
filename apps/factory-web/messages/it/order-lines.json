@@ -96,7 +96,7 @@
     },
     "newTitle": "Una nuova colonna",
     "name": "Il suo nome",
-    "namePh": "Per esempio: Squadra",
+    "namePh": "Il suo nome, per esempio: Squadra",
     "kindAria": "Il tipo della colonna",
     "kind": {
       "TEXT": "Testo",
@@ -129,7 +129,10 @@
     "material": "scegliete il materiale",
     "factory": "risponde la fabbrica",
     "frozen": "Inviato: il vostro prezzo resta così.",
-    "agreedTag": "concordato"
+    "agreedTag": "concordato",
+    "none": "ancora nessun prezzo concordato",
+    "noneTip": "Ancora nessun prezzo concordato. La fabbrica risponde con un prezzo.",
+    "materialTip": "Il prezzo concordato dipende dal materiale."
   },
   "chips": {
     "more_one": "Ancora {count}: {rest}",
@@ -155,5 +158,10 @@
     "pieces_one": "{n} pezzo",
     "pieces_other": "{n} pezzi",
     "mtm": "su misura"
-  }
+  },
+  "totalDraft_one": "{n} pezzo",
+  "totalDraft_other": "{n} pezzi",
+  "about": "circa",
+  "noPrice_one": "({count} riga ancora senza prezzo)",
+  "noPrice_other": "({count} righe ancora senza prezzo)"
 }

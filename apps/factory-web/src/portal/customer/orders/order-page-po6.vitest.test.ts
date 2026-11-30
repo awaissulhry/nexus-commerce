@@ -52,17 +52,21 @@ describe('owb-po6.1 — Lines on the ONE table: typing after Confirm makes an as
     expect(askTyped(typed, rows, first.id, 'x')).toBe(typed)
     expect(undoAsk(typed)).toEqual(NO_ASKS)
     expect(askNoteOf(typed, rows, ({ seq, pieces, now }) => `${seq}:${pieces}:${now}`)).toBe(`${first.seq}:${(first.pieces.count ?? 0) + 2}:${first.pieces.count ?? 0}`)
-    // The page keeps the ask (no save call on typing); Review opens the Ask window at its change step; the ask goes with today's change request.
+    // The page keeps the ask (no save call on typing); owr-s2-12 step 6 (walk 49; moved on purpose — was the Ask window at its change step):
+    // Review opens ONE window "Review and ask the factory"; the ask goes with today's change request.
     const page = read('./OrderPage.tsx')
     expect(page).toContain('onLineAsk: (lineId, text) => setLineAsks((current) => askTyped(current, lineRows, lineId, text))')
-    expect(page).toContain("setDialog({ kind: 'change', draft: { ...EMPTY_CHANGE, cells, note, focusLine: lineAsks.order[0] ?? null }")
+    expect(page).toContain("setDialog({ kind: 'change', review: true, why: '', draft: { ...EMPTY_CHANGE, cells, note, step: 'review', focusLine: lineAsks.order[0] ?? null }")
     expect(read('./view/LinesTab.tsx')).toContain("onAsk: (rowId, field, value) => (field === 'pieces' ? actions?.onLineAsk?.(rowId, value) : undefined)")
   })
 
-  it('the save bar says how many asks wait, with Undo and "Review and ask…" (en + it)', () => {
+  // owr-s2-12 step 6 (walk 49; moved on purpose — was the DS edit bar "1 change not asked yet · Undo · Save with ⌘S"): the dark bar.
+  it('the dark bar says how many asks wait, with Undo last edit, Discard and "Review and ask…" (en + it)', () => {
     const en = textOf(draw('po6-lines-asked'))
-    expect(en).toContain('1 change not asked yet')
+    expect(en).toContain('1 change not saved')
+    expect(en).toContain('Undo last edit')
     expect(en).toContain('Review and ask…')
+    expect(en).not.toContain('Save with')
     expect(textOf(draw('po6-lines-asked', 'it'))).toContain(CATALOGUE.it[ORDER_PAGE_NS]!['lines.review']!)
     // Own columns apply at once: PUT /portal/own-values on the ORDER line.
     expect(read('./OrderPage.tsx')).toContain(".putValue({ line: { kind: 'ORDER_LINE', id: lineId }, columnId, value")

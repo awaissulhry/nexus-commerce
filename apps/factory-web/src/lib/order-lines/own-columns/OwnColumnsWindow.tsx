@@ -50,7 +50,8 @@ export function OwnColumnsWindow({ model, actions }: { model: OwnColumnsWindowMo
   const { t } = useLinesWords()
   const portal = model.door === 'portal'
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} icon={Kanban} tone="violet" title={t(portal ? 'own.title' : 'own.titleOffice')} subtitle={t(portal ? 'own.sub' : 'own.subOffice')} size="lg">
+    // owr-s2-12 (walk 107; prototype oplus.js lcolModal — moved on purpose: 660 px): 560 px, its violet tile.
+    <WindowShell open={model.open} onClose={actions.onClose} icon={Kanban} tone="violet" title={t(portal ? 'own.title' : 'own.titleOffice')} subtitle={t(portal ? 'own.sub' : 'own.subOffice')} size="md">
       <OwnColumnsBody model={model} actions={actions} />
     </WindowShell>
   )
@@ -116,20 +117,18 @@ export function OwnColumnsBody({ model, actions }: { model: OwnColumnsWindowMode
               const on = model.used.includes(column.id)
               const Icon = KIND_ICON[column.kind]
               return (
+                // owr-s2-12 (walk 107; prototype lcolModal): each column a bordered row — its switch as a chip (✓ when on this order),
+                // its kind in words, the bin.
                 <li key={column.id} className="fw-ol-ownrow">
-                  <Button size="sm" variant={on ? 'secondary' : 'quiet'} aria-pressed={on} heldReason={held ?? (!on && full ? t('own.full', { max: OWN_COLUMNS_MAX }) : null)} onClick={() => toggle(column)}>
+                  <Button size="sm" variant="secondary" className={on ? 'fw-ol-chipbtn is-on' : 'fw-ol-chipbtn'} aria-pressed={on} heldReason={held ?? (!on && full ? t('own.full', { max: OWN_COLUMNS_MAX }) : null)} onClick={() => toggle(column)}>
                     {on ? <Check size={14} aria-hidden /> : <Plus size={14} aria-hidden />} {column.name}
                   </Button>
-                  <span className="fw-ol-grow fw-ol-quiet">
+                  <span className="fw-ol-grow fw-ol-ownkind">
                     <Icon size={12} aria-hidden /> {kindWords(column)}
                   </span>
-                  {on ? (
-                    <span className="fw-ol-quiet">{t('own.onThis')}</span>
-                  ) : (
-                    <Button size="sm" variant="quiet" aria-label={t('own.closeAria', { name: column.name })} heldReason={held} onClick={() => actions.onCloseColumn?.(column)}>
-                      <Trash2 size={14} aria-hidden />
-                    </Button>
-                  )}
+                  <Button size="sm" variant="quiet" aria-label={t('own.closeAria', { name: column.name })} heldReason={held} onClick={() => actions.onCloseColumn?.(column)}>
+                    <Trash2 size={14} aria-hidden />
+                  </Button>
                   {asking === column.id ? (
                     <div className="fw-ol-ask" role="alert">
                       <span>{t('own.ask', { name: column.name })}</span>
@@ -168,7 +167,7 @@ export function OwnColumnsBody({ model, actions }: { model: OwnColumnsWindowMode
               </h3>
               <div className="fw-ol-kinds">
                 {quick.map((entry) => (
-                  <Button key={entry.id} size="sm" variant="quiet" heldReason={held} onClick={() => addQuick(entry)}>
+                  <Button key={entry.id} size="sm" variant="secondary" className="fw-ol-chipbtn" heldReason={held} onClick={() => addQuick(entry)}>
                     <Plus size={14} aria-hidden /> {t(`own.quick.${entry.id}`)}
                   </Button>
                 ))}
@@ -179,7 +178,8 @@ export function OwnColumnsBody({ model, actions }: { model: OwnColumnsWindowMode
             <h3 id="fw-ol-own-new" className="fw-ol-label">
               {t('own.newTitle')}
             </h3>
-            <Field label={t('own.name')} error={nameRefusal ? t(nameRefusal) : undefined}>
+            {/* owr-s2-12 (walk 107; moved on purpose: an "Its name" label over a plain box): the box says it — "Its name, for example: Team". */}
+            <Field label={<span className="fw-ol-sr">{t('own.name')}</span>} error={nameRefusal ? t(nameRefusal) : undefined}>
               <Input
                 value={name}
                 maxLength={OWN_COLUMN_NAME_MAX}
@@ -195,7 +195,7 @@ export function OwnColumnsBody({ model, actions }: { model: OwnColumnsWindowMode
               {OWN_KINDS.map((entry) => {
                 const Icon = KIND_ICON[entry.kind]
                 return (
-                  <Button key={entry.kind} size="sm" variant={kind === entry.kind ? 'secondary' : 'quiet'} aria-pressed={kind === entry.kind} onClick={() => setKind(entry.kind)}>
+                  <Button key={entry.kind} size="sm" variant="secondary" className={kind === entry.kind ? 'fw-ol-chipbtn is-on' : 'fw-ol-chipbtn'} aria-pressed={kind === entry.kind} onClick={() => setKind(entry.kind)}>
                     <Icon size={14} aria-hidden /> {t(entry.key)}
                   </Button>
                 )

@@ -132,9 +132,10 @@ afterAll(async () => {
 
 describe('B-PR-08a production threads are never shareable (PW-05)', () => {
   it('the one list: work orders, quality holds and nonconformances; every other thread type may share; the refusal in Italian and English names no customer', () => {
-    expect([...NOT_SHAREABLE].sort()).toEqual(['Nonconformance', 'QualityHold', 'WorkOrder'])
+    // owr-s5-1: + FloorRoom (the floor chat "Floor · everybody" is never shared with a customer).
+    expect([...NOT_SHAREABLE].sort()).toEqual(['FloorRoom', 'Nonconformance', 'QualityHold', 'WorkOrder'])
     for (const type of NOT_SHAREABLE) expect(Object.hasOwn(THREAD_RECORDS, type), type).toBe(true)
-    expect(Object.keys(THREAD_RECORDS).filter((type) => !mayShare(type)).sort()).toEqual(['Nonconformance', 'QualityHold', 'WorkOrder'])
+    expect(Object.keys(THREAD_RECORDS).filter((type) => !mayShare(type)).sort()).toEqual(['FloorRoom', 'Nonconformance', 'QualityHold', 'WorkOrder'])
     expect(NOT_SHAREABLE_REFUSAL.it).toContain('nota interna')
     expect(NOT_SHAREABLE_REFUSAL.en).toContain('internal note')
     for (const words of Object.values(NOT_SHAREABLE_REFUSAL)) expect(words).not.toMatch(/Brand|Alpha|Beta/)
