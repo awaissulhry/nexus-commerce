@@ -124,14 +124,17 @@ const orderOfBundle = async (bundleId: string): Promise<string> =>
   (await admin<{ id: string }>('SELECT l."orderId"::text AS id FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE b.id = $1', [bundleId]))[0]!.id
 const typeOf = async (code: string) => (await admin<{ id: string }>('SELECT id FROM "HelpCallType" WHERE "siteId" = $1 AND code = $2', [A.siteA1, code]))[0]!.id
 const callsOf = async (bundleId: string, code: string) => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "HelpCall" WHERE "bundleId" = $1 AND "typeId" = $2', [bundleId, await typeOf(code)]))[0]!.n
-/** A photo or a voice message of WO-0001 shared with A1's floor, AVAILABLE (as an upload leaves it), with a name that names a person. */
-async function chatFile(kind: 'PHOTO' | 'AUDIO', contentType: string): Promise<string> {
+/**
+ * A photo or a voice message of WO-0001 shared with A1's floor, AVAILABLE (as an upload leaves it), with a name that names a person.
+ * owr-s5-9 `seconds`: a voice note's kept length (StoredFile.durationSeconds); left out: none (a voice kept before owr-s5-9).
+ */
+async function chatFile(kind: 'PHOTO' | 'AUDIO', contentType: string, seconds: number | null = null): Promise<string> {
   const id = newId()
   const store = (await admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
   await admin(
-    `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "floorSiteId", "availableAt")
-     VALUES ($1, $2, $3, 'WorkOrder', $4, $5, 'Made-up Mario Bianchi.bin', $6, 100, $7, $8, $9, 'AVAILABLE', '{OFFICE,FLOOR}'::"FileAudience"[], $10, now())`,
-    [id, A.tenant, A.companyA, A.wo1, kind, contentType, createHash('sha256').update(id).digest('hex'), store, `t/${A.tenant}/c/${A.companyA}/2026/${newId()}`, A.siteA1],
+    `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "floorSiteId", "availableAt", "durationSeconds")
+     VALUES ($1, $2, $3, 'WorkOrder', $4, $5, 'Made-up Mario Bianchi.bin', $6, 100, $7, $8, $9, 'AVAILABLE', '{OFFICE,FLOOR}'::"FileAudience"[], $10, now(), $11)`,
+    [id, A.tenant, A.companyA, A.wo1, kind, contentType, createHash('sha256').update(id).digest('hex'), store, `t/${A.tenant}/c/${A.companyA}/2026/${newId()}`, A.siteA1, seconds],
   )
   return id
 }
@@ -715,10 +718,12 @@ describe('owr-s5-8 — older messages: GET /floor/chat/:key/messages?before=', (
     expect(inChat.files.map((file: Json) => file.id)).toEqual([byId.get(shown)!.file.id])
     // A photo being checked: its file, no link (the camera mark).
     expect(byId.get(checked)).toMatchObject({ kind: 'PHOTO', file: { id: held, src: null, expiresAt: null } })
-    // A voice message: no file and no length (the store keeps none); words: no file.
-    expect(byId.get(voice)).toMatchObject({ kind: 'VOICE', file: null })
-    expect(Object.keys(byId.get(voice)!)).not.toContain('seconds')
-    expect(byId.get(words)).toMatchObject({ kind: 'TEXT', file: null })
+    // A voice message: no file; words: no file.
+    // Pin moved (owr-s5-9 step 2, to the new truth): every result says `seconds` — a voice kept before owr-s5-9 (this one: no length)
+    // null, words and photos null (owr-s5-9's own cases below give a voice its length).
+    expect(byId.get(voice)).toMatchObject({ kind: 'VOICE', file: null, seconds: null })
+    expect(byId.get(words)).toMatchObject({ kind: 'TEXT', file: null, seconds: null })
+    expect(byId.get(shown)).toMatchObject({ seconds: null, file: { seconds: null } })
     // "Find in" Photos: both photos, each with its file.
     const photos = (await ok('lead', 'GET', `/floor/chat/search?q=${word}&kind=PHOTO`)).results
     expect(photos.map((result: Json) => result.messageId).sort()).toEqual([shown, checked].sort())
@@ -737,3 +742,91 @@ describe('owr-s5-8 — older messages: GET /floor/chat/:key/messages?before=', (
   })
 })
 // ---- end owr-s5-8
+
+// ---- owr-s5-9 step 2 (prototype chat.js:90 hitRow "Voice · 0:06", :56 the bubble's length) ------------------------------------
+describe('owr-s5-9 — a voice message keeps its length (StoredFile.durationSeconds)', () => {
+  let gateOff: (() => Promise<void>) | null = null
+  const voiceBody = (seconds: number | undefined) => ({ originalName: 'note.webm', contentType: 'audio/webm', sizeBytes: 2048, sha256: createHash('sha256').update(newId()).digest('hex'), ...(seconds === undefined ? {} : { durationSeconds: seconds }) })
+  const lengthOf = async (fileId: string) => (await admin<{ seconds: number | null }>('SELECT "durationSeconds" AS seconds FROM "StoredFile" WHERE id = $1', [fileId]))[0]!.seconds
+  const auditsOf = async (fileId: string) => admin<{ action: string; after: Json }>(`SELECT action, after FROM "AuditLog" WHERE "recordType" = 'StoredFile' AND "recordId" = $1 AND action = 'files.voiceLength'`, [fileId])
+
+  beforeAll(async () => {
+    gateOff = await switchOnFloorChat((sql, values) => h.db.admin.query(sql, values as unknown[]), { tenantId: A.tenant, companyId: A.companyA, siteId: A.siteA1, byId: A.actor })
+  })
+  afterAll(async () => {
+    await gateOff?.()
+  })
+
+  it('the upload keeps the device\'s length in whole seconds on the voice file, once (one audit row); a resent announce changes nothing', async () => {
+    const key = freshKey()
+    const body = voiceBody(6.4)
+    const send = () => app.inject({ method: 'POST', url: `/floor/chat/${A.bundle1}/files`, headers: { 'x-test-session': 'worker', 'idempotency-key': key }, payload: body })
+    const first = await send()
+    expect(first.statusCode, first.body).toBe(201)
+    const fileId = first.json().file.id as string
+    expect(await lengthOf(fileId)).toBe(6)
+    expect(await auditsOf(fileId)).toEqual([{ action: 'files.voiceLength', after: { durationSeconds: 6 } }])
+    const again = await send()
+    expect(again.statusCode, again.body).toBe(201)
+    expect(again.json().file.id).toBe(fileId)
+    expect(await lengthOf(fileId)).toBe(6)
+    expect(await auditsOf(fileId)).toHaveLength(1)
+    // "Floor · everybody" keeps it too (the room's own file).
+    const room = await ok('worker', 'POST', '/floor/chat/everybody/files', voiceBody(75), 201)
+    expect(await lengthOf(room.file.id)).toBe(75)
+    // The answer of the announce is the files platform's, as before: no length in it.
+    expect(first.body).not.toMatch(/"(durationSeconds|seconds)"/)
+  })
+
+  it('a non-voice file never gets one (a photo with a length said); a voice whose length the device did not say keeps none (0)', async () => {
+    const photo = await ok('worker', 'POST', `/floor/chat/${A.bundle1}/files`, { originalName: 'p.jpg', contentType: 'image/jpeg', sizeBytes: 2048, sha256: createHash('sha256').update(newId()).digest('hex'), durationSeconds: 9 }, 201)
+    expect(await lengthOf(photo.file.id)).toBeNull()
+    expect(await auditsOf(photo.file.id)).toEqual([])
+    const unsaid = await ok('worker', 'POST', `/floor/chat/${A.bundle1}/files`, voiceBody(0), 201)
+    expect(await lengthOf(unsaid.file.id)).toBeNull()
+    // No length at all: refused as before (a voice message says its length).
+    expect(refusalOf(await no('worker', 'POST', `/floor/chat/${A.bundle1}/files`, voiceBody(undefined), 400))).toBe('body/durationSeconds')
+  })
+
+  it('a message\'s voice file and a voice search hit say the kept length; a voice kept before it says none; a photo none', async () => {
+    const word = `Ibex${run}`
+    const kept = await chatFile('AUDIO', 'audio/webm', 6)
+    const old = await chatFile('AUDIO', 'audio/webm')
+    const photo = await chatFile('PHOTO', 'image/jpeg')
+    const told = (await post('lead', A.bundle1, { text: `Made-up: the ${word} sleeve`, fileIds: [kept] })).messageId as string
+    const before = (await post('lead', A.bundle1, { text: `Made-up: the ${word} collar`, fileIds: [old] })).messageId as string
+    const shown = (await post('lead', A.bundle1, { text: `Made-up: the ${word} zip`, fileIds: [photo] })).messageId as string
+    const read = (await ok('lead', 'GET', `/floor/chat/${A.bundle1}/messages`)).messages as Json[]
+    const fileOf = (messageId: string) => read.find((message) => message.id === messageId)!.files[0]
+    expect(fileOf(told)).toMatchObject({ id: kept, kind: 'AUDIO', seconds: 6 })
+    expect(fileOf(before)).toMatchObject({ id: old, kind: 'AUDIO', seconds: null })
+    expect(fileOf(shown)).toMatchObject({ id: photo, kind: 'PHOTO', seconds: null })
+    const found = new Map<string, Json>((await ok('lead', 'GET', `/floor/chat/search?q=${word}`)).results.map((result: Json) => [result.messageId, result]))
+    expect(found.get(told)).toMatchObject({ kind: 'VOICE', file: null, seconds: 6 })
+    expect(found.get(before)).toMatchObject({ kind: 'VOICE', file: null, seconds: null })
+    expect(found.get(shown)).toMatchObject({ kind: 'PHOTO', seconds: null, file: { id: photo, seconds: null } })
+    // "Find in" Voice in this chat: the same lengths.
+    const voices = (await ok('lead', 'GET', `/floor/chat/search?q=${word}&kind=VOICE&key=${A.bundle1}`)).results as Json[]
+    expect(voices.map((result) => [result.messageId, result.seconds]).sort()).toEqual([[before, null], [told, 6]].sort())
+  })
+
+  it('the walls stay: the worker not given the basket finds none of its voices; a partner login reads nothing; no read row is written', async () => {
+    const rows = await readRows()
+    const partner = await call('partner', 'GET', '/floor/chat/search?kind=VOICE')
+    expect([401, 403]).toContain(partner.statusCode)
+    expect(partner.body).not.toContain('Made-up')
+    // The worker (another department, not given basket 1) finds none of basket 1's voices, with or without a length.
+    const theirs = (await ok('worker', 'GET', '/floor/chat/search?kind=VOICE')).results as Json[]
+    expect(theirs.filter((result) => result.key === A.bundle1)).toEqual([])
+    expect(await readRows()).toBe(rows)
+  })
+
+  it('the wall: no price key, no customer name and no person id in any answer read here', async () => {
+    for (const body of bodies) {
+      expect(body).not.toMatch(PRICE_KEY)
+      expect(body).not.toMatch(PERSON_KEYS)
+      for (const name of CUSTOMER_NAMES) expect(body).not.toContain(name)
+    }
+  })
+})
+// ---- end owr-s5-9 step 2
