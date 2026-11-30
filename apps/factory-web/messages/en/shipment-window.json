@@ -23,7 +23,8 @@
     "why": "Put this shipment on hold: why?",
     "whyHint": "For example: the customer asked to wait",
     "whyHeld": "Say why first: the history keeps it",
-    "put": "Put on hold"
+    "put": "Put on hold",
+    "failed": "Whether this shipment is on hold could not be read"
   },
   "cancel": {
     "act": "Cancel the shipment",
@@ -48,7 +49,9 @@
     "carrier": "Carrier",
     "eta": "Expected arrival (if you know it)",
     "ourWarehouse": "Our {name}",
-    "customer": "{name}’s address"
+    "customer": "{name}’s address",
+    "whereFailed": "Where it goes could not be read",
+    "failed": "The carrier, the expected arrival and the tracking numbers could not be read"
   },
   "carrier": {
     "DHL": "DHL",
@@ -90,7 +93,8 @@
     "add_other": "Add {count} pieces",
     "draft_one": "draft · {count} piece",
     "draft_other": "draft · {count} pieces",
-    "merge": "Merge into this one"
+    "merge": "Merge into this one",
+    "failed": "What can still go on this shipment could not be read"
   },
   "papers": "The DDT, the labels and the papers:",
   "openInWarehouse": "Open {number} in Warehouse",

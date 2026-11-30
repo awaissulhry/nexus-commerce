@@ -151,31 +151,45 @@ export function useCustomerDepth(partyId: string) {
 
   // ---- Tax & terms › Hold ----
   const [holdDialog, setHoldDialog] = useState<HoldDialog | null>(null)
-  // owr-s2-20 (the Owner's "One hold"): the design's window — the customer's own company when it has one (`company`), else the session's;
-  // no reason to pick (PLACED_REASON); the why optional: none typed sends the window's words for it (`noWhy`, the reader's language).
-  const openPlace = (company?: string | null) => setHoldDialog({ kind: 'place', draft: { companyId: company ?? companyId, words: '' }, busy: false, failed: null, tried: false })
-  const openRelease = (hold: Hold) => setHoldDialog({ kind: 'release', hold, draft: { holdId: hold.id, words: '' }, busy: false, failed: null, tried: false })
+  // owr-s2-20 (the Owner's "One hold"): the design's window — no reason to pick (PLACED_REASON); the why optional: none typed sends the
+  // window's words for it (`noWhy`, the reader's language). owr-s2-29: the company is the caller's — the customer's own company, or null
+  // (every company) for a customer of every company (the design's hold is the customer's: no company to pick); none named: the session's.
+  const openPlace = (company?: string | null) => setHoldDialog({ kind: 'place', draft: { companyId: company === undefined ? companyId : company, words: '' }, busy: false, failed: null, tried: false })
   const confirmHold = async (noWhy?: string) => {
     const dialog = holdDialog
     if (!dialog || dialog.busy) return
-    const problem = holdDraftProblem(dialog.kind === 'place' ? dialog.draft : { words: dialog.draft.words }, dialog.kind)
-    if (problem) {
+    if (holdDraftProblem(dialog.draft)) {
       setHoldDialog({ ...dialog, tried: true })
       return
     }
     setHoldDialog({ ...dialog, busy: true, failed: null, tried: true })
     try {
-      const answer =
-        dialog.kind === 'place'
-          ? await placeHold(api, partyId, { companyId: dialog.draft.companyId, reason: PLACED_REASON, words: dialog.draft.words.trim() || (noWhy ?? '').trim() }, newIdempotencyKey())
-          : await releaseHold(api, partyId, dialog.hold.id, { version: dialog.hold.version, words: dialog.draft.words.trim() }, newIdempotencyKey())
+      const answer = await placeHold(api, partyId, { companyId: dialog.draft.companyId, reason: PLACED_REASON, words: dialog.draft.words.trim() || (noWhy ?? '').trim() }, newIdempotencyKey())
       setHolds(ready(answer))
       setHoldDialog(null)
-      actNotice({ tone: 'success', words: { key: dialog.kind === 'place' ? 'hold.placed' : 'hold.released' } }) // F-CT-401 (Z5)
+      actNotice({ tone: 'success', words: { key: 'hold.placed' } }) // F-CT-401 (Z5)
       if (tab !== 'terms') void loadGlance() // F-CT-401: the glance is Money's and the Overview's (Terms draws the holds read itself)
     } catch (error) {
       setHoldDialog({ ...dialog, busy: false, failed: holdRefusal(error), tried: true })
       if (isApiError(error) && error.kind === 'conflict') void loadHolds()
+    }
+  }
+  // owr-s2-29 (prototype rec.js:477 "You lift the hold with one button"; Terms' "Lift the hold" = `custHold`, no window): ONE press lifts
+  // the hold; the server keeps words with a release, so the reader's "No reason given" goes with it (`words`). One lift at a time; a
+  // refusal is the notice (a 409 reads the holds again).
+  const lifting = useRef(false)
+  const liftHold = async (hold: Hold, words: string) => {
+    if (lifting.current) return
+    lifting.current = true
+    try {
+      setHolds(ready(await releaseHold(api, partyId, hold.id, { version: hold.version, words: words.trim() }, newIdempotencyKey())))
+      actNotice({ tone: 'success', words: { key: 'hold.released' } })
+      if (tab !== 'terms') void loadGlance()
+    } catch (error) {
+      actNotice({ tone: 'danger', words: { key: holdRefusal(error) } })
+      if (isApiError(error) && error.kind === 'conflict') void loadHolds()
+    } finally {
+      lifting.current = false
     }
   }
   // F-CT-401 (ct-w1 W1.4): the hold's on/off switch went (Put on hold… / Release… are the acts, S1); the PO rule is ONE PUT per act and
@@ -313,7 +327,7 @@ export function useCustomerDepth(partyId: string) {
       read: holds,
       dialog: holdDialog,
       onPlace: openPlace,
-      onRelease: openRelease,
+      onRelease: (hold: Hold, words: string) => void liftHold(hold, words), // owr-s2-29: one press, no window
       onDraft: (dialog: HoldDialog) => setHoldDialog(dialog),
       onConfirm: (noWhy?: string) => void confirmHold(noWhy), // owr-s2-20: the window's "No reason given" in the reader's words
       onClose: () => setHoldDialog(null),

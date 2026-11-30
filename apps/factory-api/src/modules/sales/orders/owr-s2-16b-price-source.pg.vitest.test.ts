@@ -19,11 +19,12 @@ let w: OfficeWorld
 let lineIds: string[] = []
 
 beforeAll(async () => {
-  w = await officeWorld('owr-s2-16b-price-source')
+  w = await officeWorld('s216bprice') // owr-s2-fx8: the database label owb_of1_<name> holds at most 20 characters ('owr-s2-16b-price-source' made 31)
   lineIds = (await w.admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> 'FEE' ORDER BY seq`, [w.ids.so1])).map((row) => row.id)
   // The first line at the customer's agreed price, the second (if the seed has one) typed by hand; the rest stay at the list price.
+  // owr-s2-fx8: AGREED carries its agreed unit price, as pricing.ts writes the pair (the CHECK "SalesOrderLine_price_source_check").
   await w.planted([
-    { sql: `UPDATE "SalesOrderLine" SET "priceSource" = 'AGREED' WHERE id = $1`, values: [lineIds[0]] },
+    { sql: `UPDATE "SalesOrderLine" SET "priceSource" = 'AGREED', "agreedUnitPrice" = "unitPrice" WHERE id = $1`, values: [lineIds[0]] },
     ...(lineIds[1] ? [{ sql: `UPDATE "SalesOrderLine" SET "priceSource" = 'HAND' WHERE id = $1`, values: [lineIds[1]] }] : []),
   ])
 }, 900_000)
@@ -35,7 +36,7 @@ afterAll(async () => {
 const linesOf = async (who: Parameters<OfficeWorld['get']>[0]) => {
   const answer = await w.get(who, `/sales/orders/${w.ids.so1}`)
   expect(answer.statusCode, answer.body.slice(0, 300)).toBe(200)
-  return answer.json().lines as Json[]
+  return answer.json().order.lines as Json[] // owr-s2-fx8: the read answers { order } (orders.ts getOrder)
 }
 
 describe('owr-s2-16b the line\'s price source on the office order read', () => {

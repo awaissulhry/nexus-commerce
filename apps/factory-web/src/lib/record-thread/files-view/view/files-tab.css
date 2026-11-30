@@ -44,15 +44,26 @@
 
 /* ── the file row: its tile left, its words right ── */
 .fw-rtv-card.fw-of-card { container: fc / inline-size; padding: 0; gap: 0; }
-.fw-of-card-in { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: var(--nds-space-8); min-width: 0; height: 100%; padding: var(--nds-space-6); }
-.fw-of-card .fw-rtv-card-preview { width: 48px; height: 48px; cursor: pointer; border-radius: var(--nds-radius-md); border: 1px solid var(--nds-border-subtle); }
+/* owr-s2-27 (look round 3 M-59; prototype dl.js `fileRow`, css `.filerow`): ONE low row — the 40 px tile, the name over ONE quiet line,
+   then the row's end (the chip that says who can see it, Download, the ⋯); a narrow card puts the end under the words. */
+.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-10); min-width: 0; height: 100%; padding: var(--nds-space-8) var(--nds-space-10); }
+.fw-of-card .fw-rtv-card-preview { width: 40px; height: 40px; cursor: pointer; border-radius: var(--nds-radius-md); border: 1px solid var(--nds-border-subtle); }
+.fw-of-card .fw-rtv-card-name { -webkit-line-clamp: 1; line-clamp: 1; }
+.fw-of-card .fw-of-card-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; font-size: var(--nds-font-size-xs); }
+.fw-of-card-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--nds-space-6); min-width: 0; }
+.fw-of-card-end .fw-rtv-marks { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--nds-space-4); min-width: 0; }
+@container fc (max-width: 380px) {
+  .fw-of-card-in { grid-template-columns: 40px minmax(0, 1fr); }
+  .fw-of-card-end { grid-column: 2; justify-content: flex-start; flex-wrap: wrap; }
+  .fw-of-card-end .fw-rtv-marks { justify-content: flex-start; }
+}
 .fw-of-card .fw-rtv-card-preview .fw-rtv-card-note { display: none; }
 .fw-of-card .fw-rtv-card-preview.is-locked { padding: 0; }
 .fw-of-card .fw-rtv-card-preview.is-locked span { display: none; } /* the row's own marks say "recorded" (sheet.recorded) */
 .fw-of-card-bd { display: flex; flex-direction: column; gap: var(--nds-space-2); padding: 0; min-width: 0; }
 /* P0-B12: the name opens the viewer — plain text, not a link's blue. */
 .fw-of-body .fw-rtv-card-name { color: var(--nds-text); }
-.fw-of-card .fw-rtv-card-actions { margin-top: auto; padding-top: var(--nds-space-4); }
+.fw-of-card .fw-rtv-card-actions { flex-wrap: nowrap; align-items: center; }
 .fw-rtv-card.fw-of-card.is-older { border-style: dashed; background: var(--nds-surface-sunken); }
 
 

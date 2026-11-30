@@ -143,3 +143,6 @@ export function chainPlaceOf(chain: Pick<FloorChain, 'steps' | 'lots' | 'order'>
 /** The head card's top edge and wash (lib/order-life-tone: the ONE table of both doors): made on the chain, the step it is at;
  *  else its order's life colour; null: the chain names no order. */
 export const chainToneOf = (chain: Pick<FloorChain, 'order'>, place: Pick<FloorChain['steps'][number], 'department'> | null): DepartmentTone | null => cardToneOf(chain.order?.life, place)
+
+/** owr-s5-20 step 11 (look W-8 (2b); P/lines.js chainSteps): a lot is named by its model ("Hoodie"); a server before it: the item label. */
+export const lotNameOf = (lot: { readonly model: string; readonly modelName?: string | null }): string => lot.modelName?.trim() || lot.model

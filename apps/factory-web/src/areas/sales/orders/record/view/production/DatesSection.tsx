@@ -6,7 +6,7 @@ import { CalendarDays, Layers } from 'lucide-react'
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 4 (M-46)
 import { type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
-import { formatDate } from '../../../../../../lib/i18n/format'
+import { formatDate, formatDayTime } from '../../../../../../lib/i18n/format' // owr-s2-27: formatDayTime for "since 26/11"
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { Order } from '../../../api'
 import { dayInstant, promiseHeld } from '../../../model'
@@ -130,9 +130,13 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
   // under them only what has data: the planning gates (StepsBlock), the lines' own dates when the order has more lines, the promise's moves.
   const f = useFlowWords()
   const flow = !!model.flow
+  // owr-s2-27 (look round 3 S2-14; prototype rec.js:453): never moved — "Promised 22/12/2026 since 26/11." (the day the first promise was
+  // set, from the order's own promise history; none kept: no "since").
+  const setAt = keys.promised && keys.promised.moves === 0 ? (promiseHistoryOf(order.promiseHistory).set?.at ?? null) : null
   const flowAnswer = keys.promised ? (
     <>
-      {f('owr.dates.promised')} <b>{day(keys.promised.date)}</b>. {keys.promised.moves > 0 ? f('owr.dates.moved', { count: keys.promised.moves }) : f('owr.dates.never')}
+      {f('owr.dates.promised')} <b>{day(keys.promised.date)}</b>
+      {setAt ? ` ${f('owr.dates.since', { date: formatDayTime(setAt, { locale }).slice(0, 5) })}` : ''}. {keys.promised.moves > 0 ? f('owr.dates.moved', { count: keys.promised.moves }) : f('owr.dates.never')}
     </>
   ) : (
     f('owr.dates.none')

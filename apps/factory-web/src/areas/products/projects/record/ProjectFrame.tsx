@@ -3,16 +3,14 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { ArrowLeft, Info, Keyboard, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, Info, MoreHorizontal } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
-import { Button, Kbd } from '@nexus/ui/primitives'
-import { Modal } from '../../../../lib/i18n/ds-parts'
+import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useBandSlot } from '../../../../shell/office/band-slot'
 import { FRAME_NS } from '../../../../lib/record-frame/model' // pp-k1 k1.2: the frame's core
-import { FRAME_KEYS } from '../../../_shared/record-frame/model'
 import '../../../_shared/record-frame/record-frame.css'
 import { DETAILS_PARAM, RECORD_NS } from './model'
 import './record.css'
@@ -29,6 +27,11 @@ import './record.css'
  * owr-b-24 (D12 row 40): the PROJECT page now draws the shared RecordFrame's design band (`ownBody`) around the same body — the body and
  * its details view are `ProjectBody` + `useProjectDetails` below, ONE copy for both pages. `ProjectFrame` itself (its band) stays for the
  * generic record page (record-summary GenericRecordView), unchanged.
+ *
+ * owr-s4-20c (look round 4, PR-A2; the Owner's rule of 30 Nov for every record band, BASE owr-b-21: no Print and no Keyboard line in
+ * the ⋯; prototype ui.js:164-168 bandHTML, rec.js:80 — the design draws no key window on a record): the ⋯ holds only the page's own
+ * lines, and with none there is no ⋯ (the generic record page passes none). The keys themselves still work; the Keyboard line and the
+ * key window it opened are gone (nothing else opened it).
  */
 
 export interface ProjectBand {
@@ -41,7 +44,7 @@ export interface ProjectBand {
   readonly meta?: ReactNode
   /** The one primary step by state (Reopen on a closed project). */
   readonly primary?: ReactNode
-  /** The ⋯ lines (the frame adds "Keyboard" at the end). */
+  /** The ⋯ lines (owr-s4-20c: only these — no "Keyboard" line; none: no ⋯). */
   readonly more?: readonly MenuItemDef[]
   readonly moreLabel?: string
 }
@@ -56,16 +59,11 @@ export interface ProjectFrameProps {
   /** The side column; null where there is none. */
   readonly side: ReactNode | null
   readonly sideLabel: string
-  /** The keys the band's "Keyboard" line lists (default: the record frame's, less the dock's ⌘J and the band's step). */
-  readonly keys?: readonly { readonly keys: readonly string[]; readonly words: string }[]
   /** The page without a thread (reading, not found, a problem). */
   readonly children?: ReactNode
   /** Design cases: the details view open as if below 1280 px. */
   readonly detailsOpen?: boolean
 }
-
-/** The record frame's keys that hold on a project page: J / K, R, N, Esc (no ⌘J: the thread is always on screen). */
-export const PROJECT_KEYS = FRAME_KEYS.filter((entry) => entry.words !== 'keys.thread' && entry.words !== 'keys.step')
 
 /** From this width the side column stands beside the thread. */
 export const SIDE_FROM = 1280
@@ -235,12 +233,11 @@ export function ProjectFrame(props: ProjectFrameProps) {
   )
 }
 
-function Frame({ band, thread, threadLabel, notices, side, sideLabel, keys: keyList = PROJECT_KEYS, children, detailsOpen = false }: ProjectFrameProps) {
+function Frame({ band, thread, threadLabel, notices, side, sideLabel, children, detailsOpen = false }: ProjectFrameProps) {
   const t = useT(FRAME_NS)
   const slot = useBandSlot()
   const details = useProjectDetails(detailsOpen) // owr-b-24: the details view, shared with the project page's body
   const { open, sideId, openDetails, closeDetails } = details
-  const [keysOpen, setKeysOpen] = useState(false)
   const hasSide = side !== null
 
   // The band row of the shell: claimed while this project is on screen (before paint: no flash of the crumbs).
@@ -279,12 +276,8 @@ function Frame({ band, thread, threadLabel, notices, side, sideLabel, keys: keyL
         <span className="fw-rcf-actions">
           {band.primary && <span className="fw-rcf-primary">{band.primary}</span>}
           {detailsButton}
-          <Menu
-            label={<MoreHorizontal size={16} aria-label={band.moreLabel ?? t('more')} />}
-            items={[...(band.more ?? []), ...(band.more?.length ? [{ id: 'sep-keys', separator: true }] : []), { id: 'keys', label: t('keys.line'), icon: <Keyboard size={15} aria-hidden />, description: t('keys.lineHint'), onSelect: () => setKeysOpen(true) }]}
-            align="right"
-            triggerProps={{ 'aria-label': band.moreLabel ?? t('more') }}
-          />
+          {/* owr-s4-20c (BASE owr-b-21's rule): the ⋯ only with the page's own lines — no Keyboard line, no ⋯ without lines. */}
+          {band.more?.length ? <Menu label={<MoreHorizontal size={16} aria-label={band.moreLabel ?? t('more')} />} items={[...band.more]} align="right" triggerProps={{ 'aria-label': band.moreLabel ?? t('more') }} /> : null}
         </span>
       }
     />
@@ -296,22 +289,6 @@ function Frame({ band, thread, threadLabel, notices, side, sideLabel, keys: keyL
       <ProjectBody details={details} thread={thread} threadLabel={threadLabel} notices={notices} side={side} sideLabel={sideLabel}>
         {children}
       </ProjectBody>
-      {keysOpen && (
-        <Modal open size="sm" title={t('keys.title')} onClose={() => setKeysOpen(false)}>
-          <dl className="fw-rcf-keylist">
-            {keyList.map((entry) => (
-              <div key={entry.words} className="fw-rcf-keyrow">
-                <dt>
-                  {entry.keys.map((key) => (
-                    <Kbd key={key}>{key}</Kbd>
-                  ))}
-                </dt>
-                <dd>{t(entry.words)}</dd>
-              </div>
-            ))}
-          </dl>
-        </Modal>
-      )}
     </>
   )
 }

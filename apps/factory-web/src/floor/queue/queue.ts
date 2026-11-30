@@ -5,6 +5,7 @@ import { isApiError } from '../../lib/api/errors'
 import { discardRefused, fetchMine, sendQueue, type MineAnswer } from './api'
 import { applyAnswers, applyClosed, isLow, nextSend, pruned, remainingOf, takeNumber, withBlocks, type ClockCheck, type Numbers, type QueueItem, type StorageState } from './model'
 import { EMPTY_META, type Meta, type QueueStorage } from './storage'
+import { addSent, sentEntryOf } from '../me/sent-log' // owr-s5-20 step 14: My record keeps what went at once, on the device
 
 /**
  * The tablet's offline queue at run time (B-W0-30; PLT-237, PLT-239, PLT-240, PLT-242; design floor.sync): every floor
@@ -133,6 +134,16 @@ export class FloorQueue {
    * `clientEventId`: the id an online try of this same action used (online-first.ts): the office may hold it already, and
    * then answers it `duplicate`. An id the queue holds is that action: it is kept once, and a send never names it twice.
    */
+  /**
+   * owr-s5-20 step 14 (look F6; P/floor.js:88,106): an action the office took at once (online first) — kept on THIS device only for the
+   * signed-in person's My record (me/sent-log.ts: its kind, the basket's code, an answer's step; the newest 12 per person), never sent.
+   */
+  remember(kind: FloorSyncKind, payload: Readonly<Record<string, unknown>>, clientEventId: string): void {
+    const { workerId } = this.context
+    if (!workerId) return
+    addSent(sentEntryOf(kind, payload, clientEventId, workerId, this.now()))
+  }
+
   async enqueue(kind: FloorSyncKind, payload: Readonly<Record<string, unknown>>, clientEventId?: string): Promise<QueueItem> {
     const { deviceId, workerId } = this.context
     if (!deviceId || !workerId) throw new Error('A floor action is saved for the person signed in on an enrolled tablet.')

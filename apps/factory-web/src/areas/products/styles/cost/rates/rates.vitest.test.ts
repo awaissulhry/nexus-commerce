@@ -379,3 +379,30 @@ describe('owr-s4-20b — the rates window, look round 4', () => {
     expect(words('en')['problem.rateLimited']).not.toBe(words('en')['problem.unavailable'])
   })
 })
+
+// owr-s4-21 (look S4 round 5 SP-13, "seen, S4's, tiny"): the € fields' numbers sit at the field's start, as the design's — prototype
+// js/cost.js:106 `<span class="muted">€</span><input class="inp num" …>` (base.css:153 `.inp`: no alignment; the design right-aligns `.num`
+// only in its tables, v2.css:823 `table.ledger .num`, :888 `table.lt2 .num`, and the sheet's `.cin.num`, v2.css:456 — never the window's
+// `.inp`); the shot `SP-13-pc-light-proto.png` shows "0.5" at the left of its field.
+describe('owr-s4-21 — the rates window’s € numbers at the field’s start (look round 5 SP-13)', () => {
+  const css = () => readFileSync(join(HERE, '../now/cost.css'), 'utf8')
+  const view = () => readFileSync(join(HERE, 'view/RatesWindow.tsx'), 'utf8')
+  /** The declarations of the FIRST rule whose selector is exactly `selector`. */
+  const ruleOf = (text: string, selector: string): string => {
+    const at = text.indexOf(`${selector} {`)
+    return at < 0 ? '' : text.slice(at, text.indexOf('}', at))
+  }
+
+  it('the department € fields: no right alignment any more — the numbers keep their even figures; "€" before a 76 px field as before', () => {
+    const input = ruleOf(css(), '.fw-ct-crin input')
+    expect(input).toContain('font-variant-numeric: tabular-nums;')
+    expect(input).not.toContain('text-align')
+    // no other rule aligns a rates field to the end
+    expect(css()).not.toMatch(/\.fw-ct-crin[^{]*\{[^}]*text-align/)
+    expect(ruleOf(css(), '.fw-ct-in140')).not.toContain('text-align')
+    expect(ruleOf(css(), '.fw-ct-crin .nds-field')).toContain('width: 76px;')
+    expect(view()).toContain('prefix="€"')
+    expect(view()).toContain('affix="outside"')
+    expect(view()).toContain('inputMode="decimal"')
+  })
+})

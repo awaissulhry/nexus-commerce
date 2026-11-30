@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Image as ImageIcon, MessageSquare, Mic, Package, Pause, Play } from 'lucide-react'
+import { Camera, Image as ImageIcon, MessageSquare, Mic, Pause, Play } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { Marked } from '../../../lib/chat-panel/search/view/HitRow'
 import { ChatPicture } from '../../../lib/chat-panel/view/ChatPicture'
@@ -9,6 +9,7 @@ import { departmentToneClass } from '../../../lib/department/model'
 import type { Translate } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { ASK_TO_TONE } from '../../basket/help/model'
+import { BasketPic } from '../../basket/parts'
 import type { FloorChatFile, Mention, MessageKind } from '../api'
 import { voiceLengthOf, type FloorListRow } from '../model'
 import { floorChat } from '../store'
@@ -21,6 +22,7 @@ import '../chat.css'
  * basket's 4th tile, floor.js:120 the tab's `.nb`):
  *
  *   ChatFace      a chat's picture: "Floor · everybody" = S1's factory tile (ChatPicture `floor`), a basket = its picture, round
+ *                 (owr-s5-20 step 2: the floor's picture part, 48 px, the shirt mark when it has none — never a package mark)
  *   ChatCount     the Chat tab's number (the device's unread) in the floor tabs' ONE red number (owr-s5-4 `.fw-fnb`, phone.css), its words
  *                 for a screen reader
  *   ChatTile      the basket page's 4th tile "Chat" (only while the site's gate is ON): opens the basket's chat
@@ -32,11 +34,16 @@ import '../chat.css'
  *   HitWords      owr-s5-8: a found message's words with its kind's mark (prototype chat.js:90 hitRow); owr-s5-9: a voice hit's length
  */
 
+/**
+ * owr-s5-20 step 2 (look S5-2 (2), S5-3 (2); P/chat.js:186 floorInfo `basketPic(b, 48, { cls:'lg' })`, v2.css:642 `.fl .cd-row .pic`,
+ * `.fl .cd-head .pic` round): a basket's chat in the list and in its head wears the basket's picture — the floor's picture part (BasketPic,
+ * as ForYouList and the rows draw it), 48 px, round; the part's shirt mark when the basket has none. Its words stay the row's (hidden).
+ */
 export function ChatFace({ row }: { row: Pick<FloorListRow, 'title' | 'basket'> }) {
   if (!row.basket) return <ChatPicture picture={null} door="floor" title={row.title} floor />
   return (
-    <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
-      {row.basket.src ? <img src={row.basket.src} alt="" /> : <Package aria-hidden />}
+    <span className="fw-fchat-bpic" aria-hidden="true">
+      <BasketPic id={row.basket.id} code={row.basket.code} picture={row.basket.picture} size="phone" now={Date.now()} />
     </span>
   )
 }

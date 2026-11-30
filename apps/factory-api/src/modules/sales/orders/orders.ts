@@ -46,6 +46,7 @@ import { asDay, dayOf, dayOrNull, LEFT } from './store'
 import type { OrderView } from './views'
 // B-OP-043 (order page N6, lines-derived): the orders a shipment carries.
 import { orderIdsOfShipments, piecesByOrderOf, shipmentsOfOrdersWhere } from '../../shipping/shipments/orders-of'
+import { orderSubjects } from '../portal-orders/store' // owr-s2-29: a row's subject by the portal rows' ONE rule
 // B-CP-018 (customer page plan C2d): the price check's term and columns (the price grain only).
 import type { PriceMatch } from '@nexus/factory-domain/sales/brand-prices/match'
 import { orderPriceColumns, priceMatchWhere } from '../brand-prices/columns'
@@ -427,6 +428,8 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
     const production = query.production === 'true' ? await orderProductionColumns(client, actorOf(context), context.actorId, page, today) : null
     // B-CP-018: the price check of each row, only for a price holder (null otherwise: the fields stay absent).
     const prices = await orderPriceColumns(client, actorOf(context), ids)
+    // owr-s2-29 (C-O10a): each row's subject, from the customer's order it was confirmed from (the page's own ids: one query).
+    const subjects = await orderSubjects(client, ids)
     return {
       orders: page.map((row) => {
         const own = deposits.filter((deposit) => deposit.orderId === row.id && deposit.status !== 'CANCELLED')
@@ -444,6 +447,7 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
           partyName: parties.get(row.partyId) ?? '',
           customerRef: row.customerRef,
           customerSeq: row.customerSeq ?? null, // B-SA-070b
+          subject: subjects.get(row.id)?.subject ?? null, // owr-s2-29
           status: row.status,
           // B-CW-012: + an EXTRA deposit still open on an order that needs none (money to collect, never a production gate: the
           // state stays NOT_NEEDED). A due day only, never an amount.

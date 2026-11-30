@@ -43,6 +43,7 @@ import { useMoneyActs } from './use-money-acts'
 import { withSalesOf } from './with-sales' // owr-s2-4 step 5 (O16)
 import { usePriceCheckCard } from './use-price-check-card' // F-CP-142: Money's Price check card
 import { useLinesDraft } from './use-lines-draft' // F-OL-03: the Lines tab's draft, Review and save, two people
+import { ADD_TERM, addDoorOf, withoutAddTerm } from './lines-add-door' // owr-s2-27: S4's ?tab=lines&add=1 door
 // ---- end F-OP-134
 // ---- B-W2b-323 (orders in depth on screen) ----
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -459,6 +460,20 @@ function RecordContainer({ orderId }: { orderId: string }) {
     go: (href) => router.push(href), // F-OL-07: after "Leave and discard"
   })
   // ---- end F-OL-03
+  // ---- owr-s2-27 (S4's ask, shared-asks 21:09): `?tab=lines&add=1` opens "Add a line" ONCE on load — only when the order may still
+  // change and this person may add lines (else the tab only, no window, no error) — then drops `add=1` (replace: no history entry).
+  const addAsked = params?.get(ADD_TERM) ?? null
+  const addDone = useRef(false)
+  const openAddLine = linesDraft.actions.onAddStyleOpen
+  useEffect(() => {
+    if (addDone.current) return
+    const door = addDoorOf({ tab, add: addAsked }, ready, can)
+    if (!door) return
+    addDone.current = true
+    if (door === 'open') openAddLine?.()
+    router.replace(withoutAddTerm(window.location.href), { scroll: false })
+  }, [addAsked, ready, tab, can, openAddLine, router])
+  // ---- end owr-s2-27
   // F-OO-125: a line's Change quantity or sizes… starts the amendment (Lines' acts) and focuses its style group (the page's one focus);
   // F-OO-144: the requested date's Change… opens its small dialog in the page's one slot; F-OO-210: the office note writes through
   // the Orders sheet's own write with the page's one write (the acts base).

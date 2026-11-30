@@ -301,6 +301,24 @@
 .fw-prs-cardline > b {
   font-weight: var(--nds-font-weight-bold);
 }
+/* owr-s4-20d (look S4 K17, P1 / P8): the ORDER's department bar after its name, as the design's identity cell (prototype css/v2.css:1353
+   `.idc .deptbar{flex:0 1 54px;min-width:0;overflow:hidden}`: the name is never cut, the small dots give way first — 24 x 6 px a dot at
+   the portal, 12 x 6 in the office at 1440). The dots' own look is the ONE part's (lib/orders-sheet `.fw-osh-dots`: 6 px high, 3 px
+   apart, the department's tone; v2.css:134-136). */
+.fw-prs-id > .fw-osh-dots {
+  flex: 0 1 54px;
+  min-width: 0;
+  overflow: hidden;
+}
+/* owr-s4-21 (look S4 K17, P8): the office's "+" (Add a piece to this order) after the name and the bar, the design's ghost icon button in
+   the identity cell (prototype css/v2.css:458 `.idc .ibtn{width:26px;height:26px}`, :1353 `.idc .ibtn{flex:none}`; base.css:141
+   `.ibtn.ghost{border-color:transparent;background:transparent}` = the DS `quiet` button, its 16 px icon base.css:62 `.ic`) — the DS
+   `sm` icon button (28 px) at the design's 26 px; it never gives way (the dots do) */
+.fw-prs-id > .nds-btn.sm.icon.fw-prs-add {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
 .fw-prs-id-line {
   padding-left: var(--nds-space-22, 22px);
 }
@@ -387,6 +405,18 @@
 .fw-prs-life[data-door='portal'] > .nds-pill.md {
   height: 26px;
   font-size: var(--nds-font-size-base); /* 13px */
+}
+/* owr-s4-21 (look S4 round 5 P8; 20a open point 4): a line's department chip in "Where it is" at the design's chip size, as the P row's
+   state chip (prototype ui.js:24-27 stageChip → css/v2.css:70 `.chip{min-height:24px;…;font-size:12px;…}`, :77 `.d-comfortable
+   .chip{font-size:13px;min-height:26px}`): the office 12 px / 24 px (the chip sizes by its em: 2 em high), the portal keeps the cell's
+   13 px / 26 px */
+.fw-prs-dept {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.fw-prs-dept[data-door='office'] > .fw-dept-chip {
+  font-size: var(--nds-font-size-sm); /* 12px */
 }
 /* "≠ € 40" (prototype .eq.no): a red chip, a button that opens the window */
 .fw-prs-neq {
@@ -568,16 +598,15 @@
   --fw-prs-fg: var(--nds-grid-tone-violet-fg);
   --fw-prs-rule: var(--nds-grid-tone-violet-rule);
 }
-/* the label: 12 px / 700, its lock 5 px before the words (v2.css:472 `.pc .k{font-size:12px;font-weight:700;display:flex;gap:5px}`) */
+/* the label: 12 px / 700, its lock 5 px before the words (v2.css:472 `.pc .k{font-size:12px;font-weight:700;display:flex;gap:5px}`).
+   owr-s4-21 (look S4 round 5 P3 / P12): every tile's label at the tile's left padding, the middle one too — the design's `.pc.mid
+   {text-align:center}` centres only the value and the small line; its `.k` is a flex row, so its words start at the left */
 .fw-prs-cmp-k {
   display: flex;
   align-items: center;
   gap: var(--nds-space-5);
   font-size: var(--nds-font-size-sm); /* 12px */
   font-weight: var(--nds-font-weight-bold);
-}
-.fw-prs-cmp-tile.is-neq .fw-prs-cmp-k {
-  justify-content: center;
 }
 .fw-prs-cmp-v {
   margin-top: var(--nds-space-2);

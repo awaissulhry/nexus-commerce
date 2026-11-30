@@ -9,11 +9,12 @@ import { orderingWords, PREFIX, STYLES } from '../neworder/design-data'
 import { opensCatalogueDoor, stylesText } from '../neworder/request-model'
 import { catalogueBandOf } from './band'
 import { designScreen } from './fixtures'
-import { askStyleHeld, askStyleHref, cardFaceOf, cardStyleIds, edgeOf, garmentTypeOf, NEW_DESIGN_KINDS, newDesignLineOf, NS, picturesOf } from './model'
+import { askStyleHeld, askStyleHref, cardFaceOf, cardStyleIds, edgeOf, garmentTypeOf, NEW_DESIGN_KINDS, newDesignLineOf, NS, orderHeld, picturesOf } from './model'
 import { NewDesignBody, newDesignHeld, type NewDesignModel } from './view/NewDesignWindow'
 import { productHref } from './product/product-model'
 import { StyleCardView } from './view/StyleCards'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
+import { PORTAL_ORDERING_ADDS } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 
 /**
  * B-TH-276 (threads plan TH-6; P-CUS-CAT.lists; tree P-CUS-CAT): the Catalogue's two doors to a question — "Ask about this style"
@@ -373,5 +374,32 @@ describe('owr-s4-19 — no printable sheet page, no style window: a card opens t
     expect(css).toMatch(/a\.fw-pcat-name \{\s*color: var\(--nds-text-link\);/)
     const band = catalogueBandOf({ words: orderingWords('en'), start: `${PREFIX}/orders/new`, startHeld: null })
     expect(band.keys?.flatMap((entry) => entry.keys)).not.toContain('J')
+  })
+})
+
+// ---- owr-s4-20c (look round 4: Dario, the brand's designer, was held "Only colleagues who may order can start an order: ask your admin." on
+// "A new design…", while the design opens the 520 window for any portal person, prototype prod.js:155). The SERVER's rule decides: the
+// new-design path is POST /portal/order-requests and …/custom-lines, both portal.orderDrafts.edit (api sales/portal-ordering manifest),
+// which the Buyer and the Designer hold (B-CP-070) — the client gate followed portal.orderRequests.manage (Send). No new right.
+describe('owr-s4-20c — "A new design…" is held by the server\'s own rule, never by the right to send an order', () => {
+  it('the Designer holds the right the path needs (and not the right to send): the door opens for her', () => {
+    expect(PORTAL_ORDERING_ADDS['customer-designer']).toContain('portal.orderDrafts.edit')
+    expect(PORTAL_ORDERING_ADDS['customer-designer']).not.toContain('portal.orderRequests.manage')
+    expect(PORTAL_ORDERING_ADDS['customer-buyer']).toEqual(expect.arrayContaining(['portal.orderDrafts.edit', 'portal.orderRequests.manage']))
+    // who may draft is not held; without the draft right, a preview or offline: held, in today's words
+    expect(orderHeld({ mayOrder: true, preview: false, offline: false })).toBeNull()
+    expect(orderHeld({ mayOrder: false, preview: false, offline: false })).toBe('held.mayNotOrder')
+    expect(orderHeld({ mayOrder: true, preview: true, offline: false })).toBe('held.preview')
+  })
+  it('the page holds "A new design…" (the band button and the ask) by portal.orderDrafts.edit; the cards\' order door keeps the right to order', () => {
+    const page = read('./CataloguePage.tsx')
+    expect(page).toContain("const mayDraft = frame.me.permissions.includes('portal.orderDrafts.edit')")
+    expect(page).toContain('const designHeld = orderHeld({ mayOrder: mayDraft, preview: frame.me.preview, offline })')
+    expect(page).toContain('startHeld: designHeld ? words.t(designHeld) : null,')
+    expect(page).toContain('if (!current || current.busy || designHeld) return')
+    expect(page).not.toContain('startHeld: held ? words.t(held) : null,')
+    // "Order it again…" (New order with the styles picked) stays with the right to order
+    expect(page).toContain('const held = orderHeld({ mayOrder, preview: frame.me.preview, offline })')
+    expect(page).toContain('if (held || ids.length === 0) return')
   })
 })

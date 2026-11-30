@@ -206,8 +206,11 @@ a.fw-pcat-name:focus-visible {
 .fw-pprod-row:hover { border-color: var(--nds-border); }
 .fw-pprod-row:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-pprod-row > svg { flex: none; margin-left: auto; color: var(--nds-text-muted); }
-.fw-pprod-rowtext { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; font-size: var(--nds-font-size-sm); }
-.fw-pprod-rowsub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+/* owr-s4-20c (look round 4 SP-5 / W67 a: the words were ~13 px and ~11 px; design prod.js:80 `linkrow` with `font:inherit` (v2.css:884) on the
+   customer's page — base.css:49 `.d-comfortable{--d-body:16px}`, :69 `.app{font-size:var(--d-body)}` — and its `<small>` state): "Your
+   order n" bold at 16 px with " · <subject>", the state under it at 13 px. */
+.fw-pprod-rowtext { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; font-size: 16px; overflow-wrap: anywhere; }
+.fw-pprod-rowsub { font-size: var(--nds-font-size-base); color: var(--nds-text-2); }
 .fw-pprod-text { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
 /* owb-pd5 (step 5.0): the product's main picture and the how-to / protector lists. */
 .fw-pprod-howto { margin: 0; padding-left: var(--nds-space-20); display: grid; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }

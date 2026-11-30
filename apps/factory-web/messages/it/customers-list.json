@@ -248,6 +248,8 @@
     "late": "In ritardo",
     "cardInWork_one": "{count} ordine in lavoro",
     "cardInWork_other": "{count} ordini in lavoro",
-    "cardPromise": "prossima promessa {date}"
+    "cardPromise": "prossima promessa {date}",
+    "newMessages": "{count} nuovi",
+    "newMessagesHint": "{count} nuovi messaggi da {record}: apri la conversazione"
   }
 }

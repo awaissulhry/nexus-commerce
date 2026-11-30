@@ -65,6 +65,13 @@
 @media (max-width: 719px) {
   .fw-pd-mainchips .nds-fchip { height: 44px; border-radius: 22px; }
 }
+/* owr-s4-20c (look round 4 SP-3 a: "How it is sized" chips 24 px; design prod.js:76, :207 `<div class="mfield">…<div class="chips">`, v2.css:854
+   `.mfield .pchip{height:34px;padding:0 13px;border-radius:17px}`, v2.css:696 12.5 px 600, q-order.css:77 44 px on a phone): How it is sized
+   (Overview and Sizes & measurements) and the Sizes tab's Sizes and Base size — the design's 34 px pills, 44 px on a phone */
+.fw-pd-mchips .nds-fchip { height: 34px; padding: 0 13px; border-radius: 17px; font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); }
+@media (max-width: 719px) {
+  .fw-pd-mchips .nds-fchip { height: 44px; border-radius: 22px; }
+}
 @media (max-width: 719px) {
   .fw-pd-cp .fw-pd-chips .nds-fchip { height: 44px; border-radius: 22px; }
 }

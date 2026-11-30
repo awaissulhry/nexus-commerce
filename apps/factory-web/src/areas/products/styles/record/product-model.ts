@@ -1,6 +1,7 @@
 import type { PictureView, StylePicturesView } from '@nexus/factory-domain/product/images/contracts'
 import type { LeathersView, ProductView, RouteSummaryStep, StyleOrderLine, StyleView } from '../api'
-import { GATE_ITEMS } from '@nexus/factory-domain/product/release/gate'
+import { GATE_ITEMS, type GateItemCode } from '@nexus/factory-domain/product/release/gate'
+import type { GateSummaryRow } from './overview/api'
 import { findingWords, fixHref, type GateFacts, type Say } from '../release/model'
 import type { GateView } from '../release/api'
 import { departmentToneOf, type Department } from '../../../../lib/department/model'
@@ -189,4 +190,19 @@ export function beforeReleaseRows(gate: GateView, facts: Pick<GateFacts, 'bom' |
         .filter((finding) => finding.severity === 'BLOCKER')
         .map((finding) => ({ words: findingWords(finding, all), href: fixHref(at.prefix, at.styleId, gate.revision.id, item) })),
     )
+}
+
+/**
+ * owr-s4-20c (look round 4 SP-3 c: Sam read ONE bare row "Materials (BOM)" and "And 2 more things." while Otto read three worded rows; the
+ * gate in detail is product.bom.view, which Sam does not hold; design prod.js:84 one warning row per thing for every reader of the card):
+ * Before release for a reader without the BOM — one row per thing of the gate summary (`things`, the ONE count's things, product.styles.view),
+ * in the BOM reader's own words where the thing names no BOM line, routing step or colourway; else the item's name (those words need the
+ * BOM). No "Show me": its tab is not this reader's. No money in it (the summary has none).
+ */
+export type SummaryReqRow = { words: Say } | { item: GateItemCode }
+export function summaryRowsOf(things: NonNullable<GateSummaryRow['things']>): SummaryReqRow[] {
+  const none: GateFacts = { bom: null, routing: null, gate: { scope: { colourways: [] } } }
+  return things.map((thing) =>
+    thing.named ? { item: thing.item } : { words: findingWords({ code: thing.code, cell: { lineId: null, column: null, size: thing.size, colourwayId: null, alternateId: null, stepId: null, recordId: null, field: thing.field } }, none) },
+  )
 }

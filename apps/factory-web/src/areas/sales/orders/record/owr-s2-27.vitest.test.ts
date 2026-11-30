@@ -1,0 +1,228 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { order } from '../_demo/fixtures'
+import { abilitiesOf } from '../model'
+import { rolePermissions } from '../../../../shell/design-data'
+import { actsCanOf } from '../../../../lib/production/work-order-acts/model'
+import { WORK, workActsRead } from './overview/fixtures'
+import { holdHeadOf, holdOrderMoveOf, whereMovesOf } from './overview/where'
+import { ADD_TERM, addDoorOf, withoutAddTerm } from './lines-add-door'
+import { filesAnswerOfDesign } from './files-answer'
+import { CATALOGUE } from '../../../../lib/i18n/messages'
+import { LOCALES } from '../../../../lib/i18n/locales'
+import { flowWordsFor, ORDER_FLOW_NS } from './flow-words'
+
+/**
+ * owr-s2-27 — look round 3 on the office order page (LF2/look/S2.md "Real-side round 3" Batch B + F) and S4's `?tab=lines&add=1` door.
+ * Written by the builder; run by the lead rule (heavy.sh), never during the build (Owner rule).
+ */
+
+const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+// ---- step 1: "Put on hold…" (M-46; prototype rec.js:461 `run && started`, mayRunProd = the owner) ----------------------------------
+describe('owr-s2-27 step 1: Production › Problems & holds — "Put on hold…" only for who holds work, never a pale door', () => {
+  const MANAGE = { manage: true, release: true, hold: true }
+  const owner = actsCanOf(rolePermissions('owner'))
+  const sales = actsCanOf(rolePermissions('sales'))
+  const empty = { ...WORK, workOrders: [], mtm: [], workOrdersLeftOut: 0 }
+
+  it('the reader\'s right: workorders.hold — the owner, the production manager and the planner; never Sales', () => {
+    expect(abilitiesOf(rolePermissions('owner')).holdWork).toBe(true)
+    expect(abilitiesOf(rolePermissions('production_manager')).holdWork).toBe(true)
+    expect(abilitiesOf(rolePermissions('planner')).holdWork).toBe(true)
+    expect(abilitiesOf(rolePermissions('sales')).holdWork).toBe(false)
+    expect(abilitiesOf(['workorders.view']).holdWork).toBe(false)
+  })
+
+  it('Sales sees no hold at all (the design draws none): not on an order with no work order, not on one with work', () => {
+    const can = abilitiesOf(rolePermissions('sales'))
+    expect(holdHeadOf(holdOrderMoveOf(order('IN_PRODUCTION'), empty, sales), can.holdWork)).toBeNull()
+    expect(holdHeadOf(holdOrderMoveOf(order('IN_PRODUCTION'), workActsRead(MANAGE).work, sales), can.holdWork)).toBeNull()
+    // Overview's moves row follows the same right.
+    const moves = whereMovesOf(order('IN_PRODUCTION'), { can, readOnly: false, elsewhere: null, work: empty, acts: sales })
+    expect(moves?.shown.map((move) => move.id) ?? []).not.toContain('hold')
+  })
+
+  it('the owner: pressable on the plan (the ONE Hold dialog opens on its work orders), never pale with nothing behind it', () => {
+    const can = abilitiesOf(rolePermissions('owner'))
+    const live = holdHeadOf(holdOrderMoveOf(order('IN_PRODUCTION'), workActsRead(MANAGE).work, owner), can.holdWork)!
+    expect(live.held).toBeNull()
+    expect(live.hold!.plan.ids.length).toBeGreaterThan(0)
+    // The look copy's SEED-SO-W39-02 (in production, no work order made): nothing to hold yet → not drawn (was a pale door, aria-disabled).
+    expect(holdOrderMoveOf(order('IN_PRODUCTION'), empty, owner)!.hold!.plan.held!.code).toBe('NONE_YET')
+    expect(holdHeadOf(holdOrderMoveOf(order('IN_PRODUCTION'), empty, owner), can.holdWork)).toBeNull()
+    expect(holdHeadOf(holdOrderMoveOf(order('CONFIRMED'), empty, owner), can.holdWork)).toBeNull()
+    // Every open one on hold already: the hold strip's own Lift… is the door.
+    const held = workActsRead(MANAGE).work!
+    const allHeld = { ...held, workOrders: held.workOrders.filter((entry) => !entry.sharedWithOtherCustomers).map((entry) => ({ ...entry, held: true, status: 'ON_HOLD' })), workOrdersLeftOut: 0 }
+    expect(holdHeadOf(holdOrderMoveOf(order('IN_PRODUCTION'), allHeld, owner), can.holdWork)).toBeNull()
+    // Still reading: held with its words for that moment only; made-to-measure units only: said where each is held.
+    expect(holdHeadOf(holdOrderMoveOf(order('IN_PRODUCTION'), undefined, owner), can.holdWork)!.held).toEqual({ key: 'where.hold.reading' })
+    expect(holdHeadOf(holdOrderMoveOf(order('CONFIRMED'), { ...empty, mtm: WORK.mtm }, owner), can.holdWork)!.held).toEqual({ key: 'where.hold.onlyUnits' })
+    // Before the work (sent, a draft): nothing at all.
+    expect(holdHeadOf(holdOrderMoveOf(order('PENDING_APPROVAL'), workActsRead(MANAGE).work, owner), can.holdWork)).toBeNull()
+  })
+
+  it('the section draws the head door through holdHeadOf with the page\'s right; the window stays the ONE Hold dialog (mounted once)', () => {
+    const section = read('./view/production/ProblemsSection.tsx')
+    expect(section).toContain('holdHeadOf(holdOrderMoveOf(order, read ? (read.work ?? null) : undefined, model.workOrderActs?.can ?? null), model.can.holdWork)')
+    expect(section).toContain('actions?.workOrderActs?.onHoldOrder?.({ number: order.number, plan: holdMove.hold.plan, units: holdMove.hold.units })')
+    expect(read('./view/OrderRecordView.tsx')).toContain('{model.workOrderActs && <WorkOrderActsDialogs model={model.workOrderActs} actions={actions?.workOrderActs} />}')
+    expect(read('./overview/where.ts')).toContain('const hold = input.can.holdWork ? holdOrderMoveOf(order, input.work, input.acts ?? null) : null')
+  })
+})
+
+// ---- step 2: S4's door `?tab=lines&add=1` (shared-asks 21:09; prototype sheet.js:127 sheetAddLine) ------------------------------------
+describe('owr-s2-27 step 2: ?tab=lines&add=1 opens "Add a line" once, only where a line may be added, then drops add=1', () => {
+  const owner = abilitiesOf(rolePermissions('owner'))
+  const readOnly = abilitiesOf(rolePermissions('read_only'))
+  const open = order('CONFIRMED', { dailyActions: [] })
+
+  it('the query name stays exactly add=1 with tab=lines', () => {
+    expect(ADD_TERM).toBe('add')
+    expect(addDoorOf({ tab: 'lines', add: '1' }, open, owner)).toBe('open')
+  })
+
+  it('opens only while the order may still change and the person may add lines; else the tab only (drop: no window, no error)', () => {
+    for (const status of ['CONFIRMED', 'IN_PRODUCTION', 'READY'] as const) expect(addDoorOf({ tab: 'lines', add: '1' }, order(status, { dailyActions: [] }), owner), status).toBe('open')
+    for (const status of ['PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED'] as const) expect(addDoorOf({ tab: 'lines', add: '1' }, order(status, { dailyActions: [] }), owner), status).toBe('drop')
+    expect(addDoorOf({ tab: 'lines', add: '1' }, open, readOnly)).toBe('drop')
+    // The daily rule holds the change (the order's own state): the tab only.
+    expect(addDoorOf({ tab: 'lines', add: '1' }, order('CONFIRMED', { dailyActions: [{ action: 'amend', allowed: false }] as never }), owner)).toBe('drop')
+    // Another tab or another value: dropped, never opened.
+    expect(addDoorOf({ tab: 'overview', add: '1' }, open, owner)).toBe('drop')
+    expect(addDoorOf({ tab: 'lines', add: 'yes' }, open, owner)).toBe('drop')
+  })
+
+  it('nothing asked: nothing; the order not read yet: decided once it is', () => {
+    expect(addDoorOf({ tab: 'lines', add: null }, open, owner)).toBeNull()
+    expect(addDoorOf({ tab: 'lines', add: '1' }, null, owner)).toBeNull()
+  })
+
+  it('the address loses add=1 only (every other term and the hash kept)', () => {
+    expect(withoutAddTerm('/w/c1/sales/orders/o1?tab=lines&add=1')).toBe('/w/c1/sales/orders/o1?tab=lines')
+    expect(withoutAddTerm('/w/c1/sales/orders/o1?add=1&tab=lines&thread=open#lines')).toBe('/w/c1/sales/orders/o1?tab=lines&thread=open#lines')
+    expect(withoutAddTerm('http://localhost:3400/w/c1/sales/orders/o1?tab=lines&add=1')).toBe('/w/c1/sales/orders/o1?tab=lines')
+  })
+
+  it('the page: once (a ref), the window through the Lines tab\'s own Add a line, the address replaced (no history entry)', () => {
+    const page = read('./OrderRecord.tsx')
+    expect(page).toContain('const addAsked = params?.get(ADD_TERM) ?? null')
+    expect(page).toContain('if (addDone.current) return')
+    expect(page).toContain("if (door === 'open') openAddLine?.()")
+    expect(page).toContain('router.replace(withoutAddTerm(window.location.href), { scroll: false })')
+    expect(page).not.toMatch(/router\.push\(withoutAddTerm/)
+    expect(page).toContain('const openAddLine = linesDraft.actions.onAddStyleOpen')
+  })
+})
+
+// ---- step 3: Changes (M-48; prototype rec.js waitingGroups, changesTab) ------------------------------------------------------------------
+describe('owr-s2-27 step 3: Changes as the design — no "Manage in the thread…" in a group head, no gate notice above Waiting', () => {
+  it('the Waiting group head on the real page is its words and count only (the design\'s `.fg-h`); the older face keeps the link', () => {
+    const view = read('./changes/view/WaitingSection.tsx')
+    expect(view).toContain('{model.can.askCustomer && frame?.openDoor && !model.flow ? (')
+    // ONE plain door per row stays (Answer… for a customer's ask, as the design's waitingOf `['modal', 'asks|…', 'Answer…']`).
+    expect(view).toContain('{item.mine && request && <AnswerDoor request={request} model={model} plain={!!model.flow} />}')
+  })
+  it('the compliance gate notice: on the real page only on Overview (Production lists the same gates as rows); every tab on the older face', () => {
+    const page = read('./view/OrderRecordView.tsx')
+    expect(page).toContain("{!model.flow || model.tab === 'overview' ? <GateNotices model={model.links} prefix={model.prefix} /> : null}")
+    expect(read('./view/production/ProblemsSection.tsx')).toContain('<GateRows model={model.links} prefix={model.prefix} />')
+  })
+})
+
+// ---- step 4: Files (M-59; prototype files.js filesTab, dl.js fileRow) ----------------------------------------------------------------------
+describe('owr-s2-27 step 4: the Files tab as the design — its answer line, its head, one low row per file', () => {
+  const ask = (status: 'OPEN' | 'ARRIVED', lateDays = 0, words: string | null = 'The logo') => ({ status, lateDays, words }) as never
+
+  it('the answer line: "<b>1 file.</b> No file is missing." emerald; waits yellow; to check blue; late red; none at all its own sentence', () => {
+    expect(filesAnswerOfDesign({ total: 1, asks: [] })).toEqual({ tone: 'emerald', bold: [{ key: 'owr.files.count', params: { count: 1 } }], tail: { key: 'owr.files.complete' } })
+    expect(filesAnswerOfDesign({ total: 7, asks: [ask('OPEN')] })).toEqual({ tone: 'yellow', bold: [{ key: 'owr.files.count', params: { count: 7 } }], tail: { key: 'owr.files.waits', params: { count: 1 } } })
+    expect(filesAnswerOfDesign({ total: 7, asks: [ask('ARRIVED'), ask('OPEN')] }).tone).toBe('blue')
+    expect(filesAnswerOfDesign({ total: 7, asks: [ask('ARRIVED'), ask('OPEN', 2)] })).toEqual({ tone: 'red', bold: [{ key: 'owr.files.check', params: { count: 1 } }, { key: 'owr.files.late', params: { count: 1 } }, { key: 'owr.files.count', params: { count: 7 } }], tail: { key: 'owr.files.waits', params: { count: 2 } } })
+    expect(filesAnswerOfDesign({ total: 0, asks: [] })).toEqual({ tone: 'emerald', bold: [{ key: 'owr.files.none' }], tail: null })
+    // A priced ask whose words this reader may not read is not counted (the same wall as the sections).
+    expect(filesAnswerOfDesign({ total: 2, asks: [ask('OPEN', 0, null)] }).tail).toEqual({ key: 'owr.files.complete' })
+  })
+
+  it('the words exist in both languages and read as the design in English', () => {
+    for (const locale of LOCALES) for (const key of ['none', 'check_one', 'check_other', 'late', 'count_one', 'count_other', 'waits_one', 'waits_other', 'complete']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[`owr.files.${key}`], `${locale} ${key}`).toBeTruthy()
+    const f = flowWordsFor('en', 'office')
+    expect(`${f('owr.files.count', { count: 7 })}.`).toBe('7 files.')
+    expect(f('owr.files.waits', { count: 1 })).toBe('1 file still waits.')
+    expect(f('owr.files.complete')).toBe('No file is missing.')
+  })
+
+  it('the head on the real page: the plain buttons (the picture, Download all, + Add a file…), no ⋯, no second answer while files exist', () => {
+    const tab = read('./view/FilesTab.tsx')
+    expect(tab).toContain("const plain = flow ? 'secondary' : 'quiet'")
+    expect(tab).toContain('more={flow ? undefined : <LineMenuButton')
+    expect(tab).toContain('answer={words.length > 0 && !(flow && answer && answer.count > 0) ?')
+    expect(tab).toContain('more={marked ? undefined')
+    expect(tab).toContain('const design = filesAnswerOfDesign(read)')
+  })
+
+  it('one low row per file: the 40 px tile, the name over ONE quiet line, then the chip, Download and the ⋯ at its end', () => {
+    const view = read('../../../../lib/record-thread/files-view/view/FilesView.tsx')
+    expect(view).toContain('<span className="fw-rtv-card-meta fw-of-card-sub">')
+    expect(view).toContain('<div className="fw-of-card-end">')
+    // "on the order" is the group head's: no chip for it; another source is said in the quiet line.
+    expect(view).toContain("!customer && source.key !== 'order.source.order' ? t(source.key, source.params) : null")
+    const css = read('../../../../lib/record-thread/files-view/view/files-tab.css')
+    expect(css).toContain('.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto;')
+    expect(css).toContain('.fw-of-card .fw-of-card-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis;')
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgba?\(/)
+  })
+})
+
+// ---- step 5: the Confirm window (S2-16 / M-2; prototype office.js:146-152) -----------------------------------------------------------------
+describe('owr-s2-27 step 5: the Confirm window as the design — the promise note and the open details', () => {
+  it('the note: its first sentence bold, then "…on the order: Production › “Change the promise…”." (no "tab"), a plain box', () => {
+    const f = flowWordsFor('en', 'office')
+    expect(f('owr.confirm.promiseNoteHead')).toBe('You promise this day. The customer sees it.')
+    expect(f('owr.confirm.promiseNote')).toBe('The field holds the factory’s usual day. Change it here now, or later on the order: Production › “Change the promise…”.')
+    for (const locale of LOCALES) for (const key of ['owr.confirm.promiseNoteHead', 'owr.confirm.promiseNote']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+    expect(String(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.confirm.promiseNote'])).not.toContain('scheda')
+    const view = read('../draft/view/ConfirmOrderWindowView.tsx')
+    expect(view).toContain('<Banner className="fw-od-promise" tone="info"')
+    expect(read('../../../../lib/order-draft/order-draft.css')).toContain('.fw-od-dialog .fw-od-promise.nds-banner {\n  border-left-width: 1px;\n}')
+  })
+  it('an open detail is one semibold line (the name and what is open)', () => {
+    const view = read('../draft/view/ConfirmOrderWindowView.tsx')
+    expect(view).toContain("<strong>\n                    {entry.label}\n                    {entry.what ? `: ${entry.what}` : ''}\n                  </strong>")
+  })
+})
+
+// ---- step 6: Production › Dates & plan and Lines › Totals (S2-14, S2-13; prototype rec.js:453, linesTab Totals) ---------------------------
+describe('owr-s2-27 step 6: "Promised d since dd/mm. Never moved." and the Totals two by two', () => {
+  it('Dates & plan says since when the promise stands while it never moved (the order\'s own promise history)', () => {
+    const section = read('./view/production/DatesSection.tsx')
+    expect(section).toContain("const setAt = keys.promised && keys.promised.moves === 0 ? (promiseHistoryOf(order.promiseHistory).set?.at ?? null) : null")
+    expect(section).toContain("{setAt ? ` ${f('owr.dates.since', { date: formatDayTime(setAt, { locale }).slice(0, 5) })}` : ''}.")
+    const f = flowWordsFor('en', 'office')
+    expect(`${f('owr.dates.promised')} 22/12/2026 ${f('owr.dates.since', { date: '26/11' })}. ${f('owr.dates.never')}`).toBe('Promised 22/12/2026 since 26/11. Never moved.')
+    for (const locale of LOCALES) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.['owr.dates.since'], locale).toBeTruthy()
+  })
+  it('the Lines tab\'s Totals: PIECES | LINES / CHARGES | TOTAL at every width', () => {
+    expect(read('./view/lines/LinesMoney.tsx')).toContain('<dl className="fw-flow-kv fw-lt-tot2">')
+    expect(read('./view/lines/lines.css')).toContain('.fw-flow-kv.fw-lt-tot2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }')
+  })
+})
+
+// ---- step 7: the tab counts that need you, toned (r3b; prototype rec.js:54 orderTabsOf, :22 recTabs) -------------------------------------
+describe('owr-s2-27 step 7: on the real page a tab count that needs you is a chip of the design\'s tone (the customer tabs\' NeedTabLabel)', () => {
+  const view = read('./view/OrderRecordView.tsx')
+  it('one part for both pages: the customer tabs\' NeedTabLabel; only on the real page (the flow\'s reads), the older face keeps its dots', () => {
+    expect(view).toContain("import { NeedTabLabel, type TabNeedTone } from '../../../customers/record/view/CustomerBandParts'")
+    expect(view).toContain('if (!model.flow) return null')
+    expect(view).toContain('return need ? { ...item, label: <NeedTabLabel label={t(`tab.${item.id}`)} count={need.count} tone={need.tone} tip={need.tip} />, count: null } : item')
+  })
+  it('the tones: Overview red dot (late or at risk), Changes yellow (your turn), Files red / yellow, Production red (the floor asks), Money yellow', () => {
+    expect(view).toContain("if (tab === 'overview' && attention) return { tone: 'red', tip: t('tab.attention'), count: null }")
+    expect(view).toContain("if (tab === 'changes' && changesDot) return { tone: 'yellow', tip: t('badge.yourTurn'), count }")
+    expect(view).toContain("return { tone: fileTone === 'red' ? 'red' : 'yellow', tip: f('owr.tabNeed.files'), count }")
+    expect(view).toContain("if (tab === 'production' && floorAsks > 0) return { tone: 'red', tip: f('owr.tabNeed.floor'), count }")
+    expect(view).toContain("if (tab === 'money' && paidNotices > 0) return { tone: 'yellow', tip: f('owr.tabNeed.paid'), count: paidNotices }")
+    for (const locale of LOCALES) for (const key of ['files', 'floor', 'paid']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[`owr.tabNeed.${key}`], `${locale} ${key}`).toBeTruthy()
+  })
+})

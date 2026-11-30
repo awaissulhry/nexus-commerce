@@ -18,7 +18,9 @@
       "UNCLEAR": "Design not clear",
       "MACHINE": "Machine problem",
       "PAPER": "Page lost or damaged"
-    }
+    },
+    "told": "The team leader and the office are told.",
+    "toldOffice": "The office is told."
   },
   "ask": {
     "title": "Ask for help · {code}",

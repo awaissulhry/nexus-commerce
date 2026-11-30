@@ -148,6 +148,43 @@ export function moreOrdersOf(shipment: Pick<Shipment, 'partyId' | 'salesOrderId'
 /** The same customer's other drafts this one may take in ("Merge into this one"). */
 export const draftsOf = (targets: Pick<MoveTargets, 'targets'> | null): MoveTargets['targets'] => [...(targets?.targets ?? [])]
 
+/** What a read gave: its answer, or why it failed (the caller's words for a failed read — here a key of `shipments`). */
+export type ReadAnswer<T> = { readonly value: T } | { readonly failed: string }
+
+/** A read with its failure KEPT as the reason, never thrown away: the caller can then say it. */
+export const answered = <T>(read: Promise<T>, problemOf: (error: unknown) => string): Promise<ReadAnswer<T>> =>
+  read.then(
+    (value): ReadAnswer<T> => ({ value }),
+    (error: unknown): ReadAnswer<T> => ({ failed: problemOf(error) }),
+  )
+
+/** What the read gave; null when it failed — a null that is NEVER drawn alone: `failedOf` says the failure beside it. */
+export const valueOf = <T>(read: ReadAnswer<T>): T | null => ('value' in read ? read.value : null)
+
+/** Why the read failed (the reason to say in its section's place); null: it answered. */
+export const failedOf = (read: ReadAnswer<unknown>): string | null => ('failed' in read ? read.failed : null)
+
+/** What "Put more on this shipment" read: the ready orders, the other drafts, and — when a read failed — its reason. */
+export interface MoreRead {
+  readonly ready: readonly ReadyOrder[]
+  readonly targets: MoveTargets | null
+  /** A read behind the group failed: the reason (a key of `shipments`); null: both answered, or neither was asked. */
+  readonly failed: string | null
+}
+
+/** A reader who may not plan, or a shipment that is no draft: the two reads are not made, and nothing failed. */
+export const MORE_NOT_ASKED: MoreRead = Object.freeze({ ready: [], targets: null, failed: null })
+
+/**
+ * owr-s3-17 (honest UI; look/S3.md re-shoot 4 "seen in the round": the copy answered "Too many requests" and the window drew no "Put
+ * more on this shipment", with no word) — the two reads behind the group: the customer's ready orders and its other drafts. A read
+ * that failed is SAID in the group's place, with its reason and Try again; it is never an empty list, which reads "there is nothing
+ * to add". What the other read gave is still drawn. Two failures: the first one's reason.
+ */
+export function moreReadOf(ready: ReadAnswer<readonly ReadyOrder[]>, targets: ReadAnswer<MoveTargets>): MoreRead {
+  return { ready: valueOf(ready) ?? [], targets: valueOf(targets), failed: failedOf(ready) ?? failedOf(targets) }
+}
+
 // ---- the notes and the foot ----------------------------------------------------------------------------------------------------
 
 export interface Rights {
@@ -175,14 +212,18 @@ export type FootAct = { readonly kind: 'ship'; readonly words: 'shipNow' | 'ship
  * The foot (ship.js shipModal): a draft → Mark as packed + **Ship it now** · packed → Unpack + **Ship it** · shipped → Close + **It
  * arrived at the warehouse** (our warehouse first) or **Mark delivered** · else Close. A hold, or no pack-and-send right: Close only (a
  * planner reads "The shipping person packs and sends it."). After a 409 of warnings, the ship act says "Ship it anyway".
+ * owr-s3-17 (honest UI): `legUnknown` — the read of the leg to our warehouse failed. A shipment that left then offers NEITHER act: which
+ * one is right depends on that leg (to our warehouse first, or to the customer), no server check stands between "Mark delivered" and a
+ * leg that is on its way, and delivered has no take-back. The foot says Close; "Where it goes" says the failed read with Try again.
  */
-export function footOf(phase: Phase, input: { readonly held: boolean; readonly rights: Rights; readonly toOurWarehouse: boolean; readonly arrivedMay: boolean; readonly deliveredMay: boolean; readonly warnings: readonly OrderWarningKind[] | null }): { readonly act: FootAct; readonly more: 'pack' | 'unpack' | null; readonly planner: boolean } {
+export function footOf(phase: Phase, input: { readonly held: boolean; readonly rights: Rights; readonly toOurWarehouse: boolean; readonly arrivedMay: boolean; readonly deliveredMay: boolean; readonly warnings: readonly OrderWarningKind[] | null; readonly legUnknown?: boolean }): { readonly act: FootAct; readonly more: 'pack' | 'unpack' | null; readonly planner: boolean } {
   const planner = input.rights.plan && !input.rights.send && phase !== 'done'
   if (!input.rights.send) return { act: null, more: null, planner }
   const anyway = (input.warnings ?? []).length > 0
   if (!input.held && phase === 'draft') return { act: { kind: 'ship', words: anyway ? 'anyway' : 'shipNow' }, more: 'pack', planner }
   if (!input.held && phase === 'packed') return { act: { kind: 'ship', words: anyway ? 'anyway' : 'ship' }, more: 'unpack', planner }
   if (phase === 'shipped') {
+    if (input.legUnknown) return { act: null, more: null, planner }
     if (input.toOurWarehouse) return { act: input.arrivedMay ? { kind: 'arrived' } : null, more: null, planner }
     return { act: input.deliveredMay ? { kind: 'delivered' } : null, more: null, planner }
   }

@@ -287,5 +287,19 @@
     "typeNo": "No camera? Type the basket number",
     "example": "B-0412",
     "open": "Open"
+  },
+  "design": {
+    "front": "Front",
+    "back": "Back",
+    "measures": "Measurements (cm)",
+    "details": "Details",
+    "product": "Product",
+    "material": "Material",
+    "size": "Size",
+    "pieces": "Pieces",
+    "noMeasures": "No measurements for this size yet.",
+    "reading": "Reading the design…",
+    "offline": "No network: the design shows when it is back.",
+    "failed": "The design could not be read. Try again."
   }
 }

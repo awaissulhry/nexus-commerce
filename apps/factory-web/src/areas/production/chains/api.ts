@@ -50,6 +50,8 @@ export const chainSchema = z.object({
     z.object({
       workOrderSizeId: z.string(),
       model: z.string(),
+      /** owr-s5-20 step 11b (look W-8 (2b)): the model's name ("Hoodie"); null or absent (a server before it): the item label `model`. */
+      modelName: z.string().nullable().optional(),
       size: z.string(),
       /** The lot's pieces (when the server gives them: "done of all"). */
       quantity: z.number().optional(),

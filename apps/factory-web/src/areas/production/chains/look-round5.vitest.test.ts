@@ -71,13 +71,15 @@ describe('row 30: the office chain draws the pictures the server sends', () => {
     expect(head).not.toContain('fw-ch-hero-icon')
     expect(head).not.toContain('file-x')
     expect(head.indexOf('fw-ch-pics')).toBeLessThan(head.indexOf('SEED-SO-0105'))
-    // The lot with a picture draws it (34 px) before its model; the lot with none draws the words only.
+    // The lot with a picture draws it (34 px) before its model. Pin moved (owr-s5-20 step 11b, W-8 (2b), to the new truth): the lot
+    // with none draws the picture part's shirt mark (as the floor's lots), never the words alone.
     const lots = html.slice(html.indexOf('<tbody'))
     const first = lots.slice(0, lots.indexOf('</tr>'))
     expect(first).toMatch(/fw-ch-lotrow"><span class="fw-rpic fw-rpic-line"/)
     expect(first.indexOf('fw-rpic')).toBeLessThan(first.indexOf('HOODIE'))
     const second = lots.slice(lots.indexOf('</tr>'))
-    expect(second.slice(0, second.indexOf('</th>'))).not.toContain('fw-rpic')
+    expect(second.slice(0, second.indexOf('</th>'))).toContain('fw-rpic fw-rpic-line fw-rpic-none')
+    expect(second.slice(0, second.indexOf('</th>'))).toContain('lucide-shirt')
   })
 
   // owr-s5-17 (look row W-8 (1); P/ui.js orderPics: garment pictures): no picture, the garment sign — never the chain's route sign.

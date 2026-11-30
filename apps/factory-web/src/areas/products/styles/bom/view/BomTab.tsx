@@ -952,14 +952,19 @@ function BeforeSection({ facts }: { facts: readonly LineFacts[] }) {
   )
 }
 
-/** owb-pd-lm15 (A6, prototype kv): each material's need — its name as the label, the need bold with its unit (waste included), the customer's lines said as theirs. */
+/**
+ * owb-pd-lm15 (A6, prototype kv): each material's need — its name as the label, the need bold with its unit (waste included), the customer's
+ * lines said as theirs. owr-s4-20c (look round 4 W80: two needs a row; design mat.js:57, :59 `kv(...)`, v2.css:883 `.kv{grid-template-columns:
+ * repeat(auto-fit,minmax(170px,1fr))}` — three a row in the half card at 1440 — and :893 two on a phone): the design's kv grid, the one
+ * Product facts and the Tech pack use (`fw-pd-kv`, record/product.css).
+ */
 function NeedTable({ rows }: { rows: readonly NeedRow[] }) {
   const td = useT('products-bom-depth')
   const t = useT('products')
   const locale = useLocale()
   return (
     <KeyValue
-      columns={2}
+      className="fw-pd-kv"
       items={rows.map((row) => ({
         label: row.name,
         value: (

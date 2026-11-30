@@ -60,6 +60,8 @@ export const chainContract = defineContract({
           workOrderId: id(),
           /** The model: the style's code and the colourway's. */
           model: z.string(),
+          /** owr-s5-20 step 11 (look W-8 (2b)): the model's NAME (the style's name: "Hoodie"); null: it has none. `model` stays the item label. */
+          modelName: z.string().nullable(),
           size: z.string(),
           /** owb-fl-lm11 (look rows 30, 31: "0 / 12", "12 pieces"): the lot's pieces — the work order's garments in the cell. */
           quantity: z.number().int(),
