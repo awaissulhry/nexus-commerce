@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { FileX, Gavel, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import type { RoundView } from '../../api'
 import { approvalHeld, isOpen, listHref, recordHref, RECORD_TABS, refusalPhrase, roundPhrase } from '../../model'
 import { DecisionTag, isPageKey, KindTag, NoticeLine, SamplesMessages, StagePill, useWords } from '../../parts'
@@ -20,6 +20,7 @@ import { ShipmentsTab } from './ShipmentsTab'
 // ---- B-TH-262: the round on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
 
 export type { SampleRecordActions, SampleRecordModel } from '../view-model'
 
@@ -33,6 +34,8 @@ export type { SampleRecordActions, SampleRecordModel } from '../view-model'
  * (SizeColumns, autosave per cell), Approval (the decision, "Ask the customer" opens the thread's Ask a partner to approve, swatches,
  * the CE test sample), Shipments (autosave per cell). ONE notice in the body column. A real address: ⌘-click on a card opens it in a
  * new tab.
+ * owr-b-5c (plan § 3 D12): the band is the design band — ‹ back · number · its style as the ref · ONE pill · the chips as flags · ONE
+ * main · ⋯ (Print inside, the Keyboard line last); the page names its record, so its conversation opens in the office chat panel.
  */
 // B-TH-262: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's), `printThread` what the print view
 // shows of it (ThreadPrint: the thread for paper, B-TH-280).
@@ -48,7 +51,8 @@ export function SampleRecordView({ model, actions, thread, printThread }: { mode
 function Waiting({ model, title, children }: { model: SampleRecordModel; title: ReactNode; children: ReactNode }) {
   const { t } = useWords()
   return (
-    <RecordFrame recordType="SampleRound" personId={model.me} band={{ back: <Link href={listHref(model.prefix)}>{t('record.back')}</Link>, title, moreLabel: t('record.more') }} thread={null} threadLabel={t('record.dockLabel')}>
+    // owr-b-5c (D12): the states before the read draw the same design band (no jump to another band once the round is read).
+    <RecordFrame recordType="SampleRound" personId={model.me} band={{ back: <Link href={listHref(model.prefix)}>{t('record.back')}</Link>, title, moreLabel: t('record.more'), design: true }} thread={null} threadLabel={t('record.dockLabel')}>
       <div className="fw-smp">{children}</div>
     </RecordFrame>
   )
@@ -176,26 +180,34 @@ function Body({ model, actions, thread, printThread }: { model: SampleRecordMode
         thread={thread ?? null}
         printThread={printThread}
         defaultWidth={model.tab === 'fit' ? 'grid' : undefined /* F-SA-263 */}
+        record={{ type: 'SampleRound', id: r.id } /* owr-b-5c (D12, R8): the page names its record (its OfficeRecordThread's) — its conversation lives in the office chat panel (the top bar's Chat), so the band draws no Chat */}
         band={{
           back: <Link href={list}>{t('record.back')}</Link>,
-          title: (
-            <span className="fw-smp-title">
-              {r.number} <span className="fw-smp-title-name">· {r.style.code}</span>
-            </span>
-          ),
-          status: <StagePill stage={r.stage} />,
+          // owr-b-5c (plan § 3 D12; prototype ui.js:164-168 bandHTML): the design band — ‹ Samples & prototypes · the number · its style in
+          // plain words · ONE pill (its stage) · the round's chips as the design's flags · ONE main (Decide…) · ⋯ (the moves, the style, its
+          // rounds, Copy number, Cancel round…, the shell's Print INSIDE it, the Keyboard line). No Chat, no picture (the design draws none).
+          title: r.number,
+          ref: r.style.code,
+          status: <StagePill stage={r.stage} flag />,
           meta: (
-            <span className="fw-smp-row">
-              <KindTag kind={r.kind} />
-              <span>{say(roundPhrase(r.kind, r.roundNo))}</span>
-              <span>{r.party ? t('record.for', { customer: r.party.name }) : t('row.internal')}</span>
-              <span>{t('record.pinned', { revision: r.revision.revision })}</span>
-              {r.decision && <DecisionTag decision={r.decision} />}
-            </span>
+            <>
+              <KindTag kind={r.kind} flag />
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {say(roundPhrase(r.kind, r.roundNo))}
+              </Tag>
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {r.party ? t('record.for', { customer: r.party.name }) : t('row.internal')}
+              </Tag>
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {t('record.pinned', { revision: r.revision.revision })}
+              </Tag>
+              {r.decision && <DecisionTag decision={r.decision} flag />}
+            </>
           ),
           primary,
           more: menu,
           moreLabel: t('record.more'),
+          design: true, // owr-b-5c
         }}
       >
         <Tabs ariaLabel={t('record.tabs')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />

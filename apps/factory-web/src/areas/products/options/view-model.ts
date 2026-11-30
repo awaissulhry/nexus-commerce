@@ -131,7 +131,6 @@ export type RecordDialog =
       outcome: { added: string[]; refused: Array<{ code: string; key: string; message: string | null }> } | null
     }
   | { kind: 'withdraw'; offerId: string }
-  | { kind: 'help' }
 
 export interface GroupRecordModel {
   prefix: string
