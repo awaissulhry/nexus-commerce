@@ -24,8 +24,11 @@ import '../window.css'
  * owr-s3-13: on the window frame's design options (owr-b-18) — 760 wide, the state chip in the head, a foot of acts only.
  * owr-s3-15 (D1; ship.js:29 shChip): the head chip is the design's chip — a shipment that left wears the order's life chip (S2's
  * StateChip, used as it is), any other state a line chip in the head tile's tone (window.css).
- * owr-s3-17 (honest UI): when a read behind "Put more on this shipment" failed, the group's place says so — the window's own
- * failed-read part (`ReadFailed`: the words, the reason, Try again), never an empty place that reads "nothing to add".
+ * owr-s3-17 (honest UI): a read that failed is SAID in its own place by the window's ONE failed-read part (`ReadFailed`: the words,
+ * the reason, Try again) — never drawn as the empty or the negative state. The leg to our warehouse: "Where it goes" (not "the
+ * customer's address"). How it travels: the carrier and the expected arrival (no unpressed chips, no "No carrier yet"), and no
+ * tracking field in a parcel. The holds: over the hold row (the row and every act stay: the server refuses a held shipment in its own
+ * words). What may still go on it: the group's place (not "nothing to add").
  */
 
 export interface ShipmentWindowModel {
@@ -59,6 +62,12 @@ export interface ShipmentWindowModel {
    * group's place then says it with Try again; what the other read gave is still drawn. null: both were read (or the reader may not plan).
    */
   readonly moreFailed: string | null
+  /** The read of how it travels failed (the carrier, the expected arrival, the parcels' tracking numbers): its reason; null: read. */
+  readonly travelFailed: string | null
+  /** The read of the holds failed: its reason. The window then does not know whether the shipment is on hold; null: read. */
+  readonly holdsFailed: string | null
+  /** The read of the leg to our warehouse failed: its reason. The window then does not know where it goes; null: read. */
+  readonly legFailed: string | null
   readonly may: { readonly edit: boolean; readonly open: boolean; readonly track: boolean }
   readonly foot: { readonly act: FootAct; readonly more: 'pack' | 'unpack' | null; readonly planner: boolean }
   /** The shipment's page in Warehouse (the DDT, the labels, the papers: one path) and its Documents tab. */
@@ -197,35 +206,47 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
             ) : null}
 
             <Section id="fw-sw-travel" title={t('travel.title')} icon={<Route />} tone="blue" info={<p>{t('travel.info')}</p>}>
-              <div className="fw-sw-field">
-                <span className="fw-sw-label">{t('travel.where')}</span>
-                <span className="fw-sw-chips">
-                  <Button size="sm" className="fw-sw-pchip" variant="tonal" aria-pressed disabled>
-                    {model.place}
-                  </Button>
-                </span>
-              </div>
-              <div className="fw-sw-field">
-                <span className="fw-sw-label">{t('travel.carrier')}</span>
-                <span className="fw-sw-chips" role="group" aria-label={t('travel.carrier')}>
-                  {CARRIER_CHIPS.map((chip) => {
-                    const on = model.carrier.chip === chip
-                    return (
-                      <Button key={chip} size="sm" className="fw-sw-pchip" variant={on ? 'tonal' : 'secondary'} aria-pressed={on} disabled={!(model.may.open || model.may.track) || model.busy} onClick={() => (on ? undefined : actions.onCarrier?.(chip))}>
-                        {t(`carrier.${chip}`)}
-                      </Button>
-                    )
-                  })}
-                  {model.carrier.other ? (
+              {/* owr-s3-17 (honest UI): the leg to our warehouse could not be read — the place is not known, so none is named */}
+              {model.legFailed ? (
+                <ReadFailed title={t('travel.whereFailed')} problem={s(model.legFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} />
+              ) : (
+                <div className="fw-sw-field">
+                  <span className="fw-sw-label">{t('travel.where')}</span>
+                  <span className="fw-sw-chips">
                     <Button size="sm" className="fw-sw-pchip" variant="tonal" aria-pressed disabled>
-                      {model.carrier.other}
+                      {model.place}
                     </Button>
-                  ) : null}
-                </span>
-              </div>
-              <Field label={t('travel.eta')}>
-                <Input size="sm" type="date" fieldClassName="fw-sw-inp" defaultValue={model.eta} key={model.eta} disabled={!model.may.track || model.busy} aria-label={t('travel.eta')} onBlur={(event) => (event.target.value !== model.eta ? actions.onEta?.(event.target.value) : undefined)} />
-              </Field>
+                  </span>
+                </div>
+              )}
+              {/* owr-s3-17 (honest UI): how it travels could not be read — no carrier chips (unpressed chips read "none chosen"), no day */}
+              {model.travelFailed ? (
+                <ReadFailed title={t('travel.failed')} problem={s(model.travelFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} />
+              ) : (
+                <>
+                  <div className="fw-sw-field">
+                    <span className="fw-sw-label">{t('travel.carrier')}</span>
+                    <span className="fw-sw-chips" role="group" aria-label={t('travel.carrier')}>
+                      {CARRIER_CHIPS.map((chip) => {
+                        const on = model.carrier.chip === chip
+                        return (
+                          <Button key={chip} size="sm" className="fw-sw-pchip" variant={on ? 'tonal' : 'secondary'} aria-pressed={on} disabled={!(model.may.open || model.may.track) || model.busy} onClick={() => (on ? undefined : actions.onCarrier?.(chip))}>
+                            {t(`carrier.${chip}`)}
+                          </Button>
+                        )
+                      })}
+                      {model.carrier.other ? (
+                        <Button size="sm" className="fw-sw-pchip" variant="tonal" aria-pressed disabled>
+                          {model.carrier.other}
+                        </Button>
+                      ) : null}
+                    </span>
+                  </div>
+                  <Field label={t('travel.eta')}>
+                    <Input size="sm" type="date" fieldClassName="fw-sw-inp" defaultValue={model.eta} key={model.eta} disabled={!model.may.track || model.busy} aria-label={t('travel.eta')} onBlur={(event) => (event.target.value !== model.eta ? actions.onEta?.(event.target.value) : undefined)} />
+                  </Field>
+                </>
+              )}
             </Section>
 
             <Section
@@ -264,7 +285,8 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                       {t('parcel.pieces', { count: box.pieces })}
                       {box.orders > 1 ? ` · ${t('parcel.orders', { count: box.orders })}` : ''}
                     </span>
-                    {box.id !== null ? (
+                    {/* owr-s3-17 (honest UI): the numbers come with how it travels — that read failed: no field (an empty one reads "no number") */}
+                    {box.id !== null && !model.travelFailed ? (
                       <Input
                         size="sm"
                         fieldClassName="fw-sw-trk"
@@ -350,6 +372,9 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
               {model.may.edit && model.moreFailed ? <ReadFailed title={t('more.failed')} problem={s(model.moreFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} /> : null}
             </Section>
 
+            {/* owr-s3-17 (honest UI): the holds could not be read — said where the hold row stands, for every reader. The row and the
+                acts stay as they are: the window does not know, and the server refuses a held shipment in its own words. */}
+            {model.holdsFailed ? <ReadFailed title={t('hold.failed')} problem={s(model.holdsFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} /> : null}
             {model.may.open ? (
               <div className="fw-sw-holdrow">
                 {model.hold ? (
@@ -389,7 +414,8 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
 
 /**
  * The window's failed read: what could not be read, why (the Warehouse's own words), and Try again — the whole shipment, or (owr-s3-17)
- * what may still go on it. ONE part for both, so a failed read looks the same wherever it is said.
+ * one of its other reads (where it goes · how it travels · the holds · what may still go on it). ONE part for all, so a failed read
+ * looks the same wherever it is said. Try again is the window's one way to read again: it reads everything.
  */
 function ReadFailed({ title, problem, retry, onRetry, held = false }: { title: string; problem: string | null; retry: string; onRetry?: (() => void) | undefined; held?: boolean }): ReactElement {
   return (

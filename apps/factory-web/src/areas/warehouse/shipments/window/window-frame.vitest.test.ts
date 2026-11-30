@@ -249,8 +249,9 @@ describe('owr-s3-17 — a failed "Put more on this shipment" read is SAID in the
     expect(text).not.toContain('could not be read')
   })
 
-  it('every other case of the window says no failure; a shipment the reader cannot change draws none either', () => {
-    for (const item of designScreen.cases.filter((each) => each.id !== 'more-failed')) expect(textOf(bodyOf(item.model)), item.id).not.toContain('could not be read')
+  it('every case with every read answered says no failure; a shipment the reader cannot change draws none either', () => {
+    for (const item of designScreen.cases.filter((each) => !each.id.endsWith('-failed'))) expect(textOf(bodyOf(item.model)), item.id).not.toContain('could not be read')
+    expect(designScreen.cases.filter((each) => each.id.endsWith('-failed')).map((each) => each.id)).toEqual(['more-failed', 'travel-failed', 'holds-failed', 'leg-failed'])
     expect(textOf(bodyOf({ ...caseOf('packed'), moreFailed: 'problem.read.internal' }))).not.toContain('could not be read')
   })
 
@@ -266,8 +267,8 @@ describe('owr-s3-17 — a failed "Put more on this shipment" read is SAID in the
     expect(text).not.toMatch(/\b(more|problem|retry)\.[a-z]/)
   })
 
-  it('ONE failed-read part for the window: the whole shipment and the group draw the same part', () => {
-    expect(view.match(/<ReadFailed /g)).toHaveLength(2)
+  it('ONE failed-read part for the window: the whole shipment and each of its other reads draw the same part', () => {
+    expect(view.match(/<ReadFailed /g)).toHaveLength(5)
     expect(view).toContain("{model.state === 'failed' ? <ReadFailed title={t('readFailed')} problem={model.readProblem ? s(model.readProblem) : null} retry={t('retry')} onRetry={actions.onRetry} /> : null}")
     expect(view).toContain("{model.may.edit && model.moreFailed ? <ReadFailed title={t('more.failed')} problem={s(model.moreFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} /> : null}")
     expect(view.match(/<Banner\b/g)).toHaveLength(1)
@@ -275,5 +276,135 @@ describe('owr-s3-17 — a failed "Put more on this shipment" read is SAID in the
     expect(whole).toContain('The shipment could not be read')
     expect(whole).toContain('The factory is not answering: try again in a moment.')
     expect(whole).toContain('Try again')
+  })
+})
+
+// ---- owr-s3-17 (the lead's decision 2026-11-30: the three other reads the same way — how it travels, the holds, the leg) ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-17 — how it travels, the holds, the leg to our warehouse: a failed read draws the failed part, never the empty or the negative state', () => {
+  const view = readFileSync(new URL('./view/ShipmentWindowView.tsx', import.meta.url), 'utf8')
+  const onRetry = (): void => undefined
+  const bodyOf = (model: ShipmentWindowModel, locale: 'en' | 'it' = 'en'): string => {
+    const html = render(h(ShipmentWindowView, { model, actions: { onClose, onRetry } }), locale)
+    const B = '<div class="nds-modal-b">'
+    const F = '<div class="nds-modal-f">'
+    return html.slice(html.indexOf(B), html.includes(F) ? html.indexOf(F) : undefined)
+  }
+  const tryAgain = /<button[^>]*class="nds-btn sm"[^>]*>Try again<\/button>/g
+
+  it('HOW IT TRAVELS failed: the words, the reason and Try again stand in "How it travels" — no carrier chips, no day, no "No carrier yet", no tracking field', () => {
+    const model = caseOf('travel-failed')
+    const body = bodyOf(model)
+    const text = textOf(body)
+    expect(text).toContain('The carrier, the expected arrival and the tracking numbers could not be read')
+    expect(text).toContain('The factory is not answering: try again in a moment.')
+    expect(body.match(tryAgain)).toHaveLength(1)
+    // in its own section: after the section's name, before the first parcel
+    expect(body.indexOf('could not be read')).toBeGreaterThan(body.indexOf('How it travels'))
+    expect(body.indexOf('could not be read')).toBeLessThan(body.indexOf('fw-sw-pcl'))
+    // never the negative state: no unpressed carrier chips, no day field, no "No carrier yet", no empty tracking field
+    for (const carrier of ['DHL', 'UPS', 'FedEx', 'GLS', 'Own driver', 'Customer’s carrier']) expect(text, carrier).not.toContain(carrier)
+    expect(text).not.toContain('Expected arrival')
+    expect(text).not.toContain('No carrier yet')
+    expect(body).not.toContain('fw-sw-trk')
+    expect(body).not.toContain('Tracking number')
+    // what the other reads gave is still drawn: where it goes, the parcels and their pieces, the hold row
+    expect(text).toContain('Demo Racing Club’s address')
+    expect(text).toContain('Parcel 1')
+    expect(text).toContain('DEMO-JKT-01 · Nero · 50')
+    expect(text).toContain('Put on hold')
+    // the same shipment with the read answered draws all of it
+    const read = bodyOf({ ...model, travelFailed: null })
+    expect(textOf(read)).toContain('DHL')
+    expect(textOf(read)).toContain('Expected arrival')
+    expect(read).toContain('fw-sw-trk')
+  })
+
+  it('the container\'s "No carrier yet" would not be drawn beside it: the note is the model\'s, and the model holds none when the read failed', () => {
+    expect(caseOf('travel-failed').noCarrier).toBeNull()
+    expect(readFileSync(new URL('./ShipmentWindow.tsx', import.meta.url), 'utf8')).toContain('noCarrier: reads?.travelFailed ? null : noCarrierOf(phase, carrier, rights),')
+  })
+
+  it('THE HOLDS failed: the words, the reason and Try again stand over the hold row — never "On hold." and never a silent "not on hold"', () => {
+    const model = caseOf('holds-failed')
+    const body = bodyOf(model)
+    const text = textOf(body)
+    expect(text).toContain('Whether this shipment is on hold could not be read')
+    expect(text).toContain('Something went wrong on our side.')
+    expect(body.match(tryAgain)).toHaveLength(1)
+    expect(body.indexOf('could not be read')).toBeGreaterThan(body.indexOf('fw-sw-pcl'))
+    expect(body.indexOf('could not be read')).toBeLessThan(body.indexOf('fw-sw-holdrow'))
+    // the window does not know, so it says neither state
+    expect(text).not.toContain('On hold.')
+    // the lead's decision: no act is hidden or switched off for it — the hold row and the foot stay; the server is the gate
+    expect(text).toContain('Put this shipment on hold: why?')
+    expect(text).toContain('Put on hold')
+    expect(text).toContain('Cancel the shipment')
+    expect(draw(model).buttons).toEqual([
+      { words: 'Mark as packed', primary: false },
+      { words: 'Ship it now', primary: true },
+    ])
+  })
+
+  it('the holds failed for a reader with no hold row (a shipment that left): the failed part is still drawn', () => {
+    const text = textOf(bodyOf({ ...caseOf('to-our-warehouse'), holdsFailed: 'problem.read.internal' }))
+    expect(text).toContain('Whether this shipment is on hold could not be read')
+    expect(text).not.toContain('Put on hold')
+  })
+
+  it('THE LEG failed: "Where it goes" says the failed read — no place is named, not "the customer\'s address"; the foot says Close only', () => {
+    const model = { ...caseOf('leg-failed'), place: 'Demo Racing Club’s address' }
+    const body = bodyOf(model)
+    const text = textOf(body)
+    expect(text).toContain('Where it goes could not be read')
+    expect(text).toContain('Too many requests: wait a moment.')
+    expect(body.match(tryAgain)).toHaveLength(1)
+    expect(body.indexOf('could not be read')).toBeGreaterThan(body.indexOf('How it travels'))
+    expect(body.indexOf('could not be read')).toBeLessThan(body.indexOf('fw-sw-pcl'))
+    // a place the model may still hold is NOT drawn
+    expect(text).not.toContain('address')
+    expect(text).not.toContain('Our Milan warehouse')
+    // how it travels WAS read: its carrier chips and day stay
+    expect(text).toContain('DHL')
+    expect(text).toContain('Expected arrival')
+    // neither "It arrived at the warehouse" nor "Mark delivered": Close alone (the model's foot; `footOf` legUnknown in window.vitest.test.ts)
+    expect(draw(model).buttons).toEqual([{ words: 'Close', primary: true }])
+  })
+
+  it('two reads failed at once: each says its own failure in its own place', () => {
+    const body = bodyOf({ ...caseOf('travel-failed'), legFailed: 'problem.read.unavailable', holdsFailed: 'problem.read.unavailable' })
+    const text = textOf(body)
+    expect(text).toContain('Where it goes could not be read')
+    expect(text).toContain('The carrier, the expected arrival and the tracking numbers could not be read')
+    expect(text).toContain('Whether this shipment is on hold could not be read')
+    expect(body.match(tryAgain)).toHaveLength(3)
+    expect(body.indexOf('Where it goes could not be read')).toBeLessThan(body.indexOf('The carrier, the expected arrival'))
+    expect(body.indexOf('The carrier, the expected arrival')).toBeLessThan(body.indexOf('Whether this shipment is on hold'))
+  })
+
+  it('while an act runs every Try again waits', () => {
+    const body = bodyOf({ ...caseOf('travel-failed'), legFailed: 'problem.read.unavailable', holdsFailed: 'problem.read.unavailable', busy: true })
+    expect(body.match(/<button[^>]*disabled=""[^>]*>Try again<\/button>/g)).toHaveLength(3)
+  })
+
+  it('in Italian too, each with its own words and no key left on screen', () => {
+    for (const [id, words] of [
+      ['travel-failed', 'Non è stato possibile leggere il vettore, l’arrivo previsto e i numeri di tracciamento'],
+      ['holds-failed', 'Non è stato possibile leggere se questa spedizione è in sospeso'],
+      ['leg-failed', 'Non è stato possibile leggere dove va'],
+    ] as const) {
+      const text = textOf(bodyOf(caseOf(id), 'it'))
+      expect(text, id).toContain(words)
+      expect(text, id).toContain('Riprova')
+      expect(text, id).not.toMatch(/\b(travel|hold|problem|retry)\.[a-zA-Z]/)
+    }
+  })
+
+  it('each read\'s place draws the window\'s ONE failed-read part, with the window\'s one Try again', () => {
+    expect(view).toContain("<ReadFailed title={t('travel.whereFailed')} problem={s(model.legFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} />")
+    expect(view).toContain("<ReadFailed title={t('travel.failed')} problem={s(model.travelFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} />")
+    expect(view).toContain("{model.holdsFailed ? <ReadFailed title={t('hold.failed')} problem={s(model.holdsFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} /> : null}\n            {model.may.open ? (\n              <div className=\"fw-sw-holdrow\">")
+    expect(view).toContain('{box.id !== null && !model.travelFailed ? (')
+    expect(view.match(/<Banner\b/g)).toHaveLength(1)
   })
 })

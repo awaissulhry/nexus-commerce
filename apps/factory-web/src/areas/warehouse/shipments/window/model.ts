@@ -158,6 +158,12 @@ export const answered = <T>(read: Promise<T>, problemOf: (error: unknown) => str
     (error: unknown): ReadAnswer<T> => ({ failed: problemOf(error) }),
   )
 
+/** What the read gave; null when it failed — a null that is NEVER drawn alone: `failedOf` says the failure beside it. */
+export const valueOf = <T>(read: ReadAnswer<T>): T | null => ('value' in read ? read.value : null)
+
+/** Why the read failed (the reason to say in its section's place); null: it answered. */
+export const failedOf = (read: ReadAnswer<unknown>): string | null => ('failed' in read ? read.failed : null)
+
 /** What "Put more on this shipment" read: the ready orders, the other drafts, and — when a read failed — its reason. */
 export interface MoreRead {
   readonly ready: readonly ReadyOrder[]
@@ -176,11 +182,7 @@ export const MORE_NOT_ASKED: MoreRead = Object.freeze({ ready: [], targets: null
  * to add". What the other read gave is still drawn. Two failures: the first one's reason.
  */
 export function moreReadOf(ready: ReadAnswer<readonly ReadyOrder[]>, targets: ReadAnswer<MoveTargets>): MoreRead {
-  return {
-    ready: 'value' in ready ? ready.value : [],
-    targets: 'value' in targets ? targets.value : null,
-    failed: 'failed' in ready ? ready.failed : 'failed' in targets ? targets.failed : null,
-  }
+  return { ready: valueOf(ready) ?? [], targets: valueOf(targets), failed: failedOf(ready) ?? failedOf(targets) }
 }
 
 // ---- the notes and the foot ----------------------------------------------------------------------------------------------------
@@ -210,14 +212,18 @@ export type FootAct = { readonly kind: 'ship'; readonly words: 'shipNow' | 'ship
  * The foot (ship.js shipModal): a draft → Mark as packed + **Ship it now** · packed → Unpack + **Ship it** · shipped → Close + **It
  * arrived at the warehouse** (our warehouse first) or **Mark delivered** · else Close. A hold, or no pack-and-send right: Close only (a
  * planner reads "The shipping person packs and sends it."). After a 409 of warnings, the ship act says "Ship it anyway".
+ * owr-s3-17 (honest UI): `legUnknown` — the read of the leg to our warehouse failed. A shipment that left then offers NEITHER act: which
+ * one is right depends on that leg (to our warehouse first, or to the customer), no server check stands between "Mark delivered" and a
+ * leg that is on its way, and delivered has no take-back. The foot says Close; "Where it goes" says the failed read with Try again.
  */
-export function footOf(phase: Phase, input: { readonly held: boolean; readonly rights: Rights; readonly toOurWarehouse: boolean; readonly arrivedMay: boolean; readonly deliveredMay: boolean; readonly warnings: readonly OrderWarningKind[] | null }): { readonly act: FootAct; readonly more: 'pack' | 'unpack' | null; readonly planner: boolean } {
+export function footOf(phase: Phase, input: { readonly held: boolean; readonly rights: Rights; readonly toOurWarehouse: boolean; readonly arrivedMay: boolean; readonly deliveredMay: boolean; readonly warnings: readonly OrderWarningKind[] | null; readonly legUnknown?: boolean }): { readonly act: FootAct; readonly more: 'pack' | 'unpack' | null; readonly planner: boolean } {
   const planner = input.rights.plan && !input.rights.send && phase !== 'done'
   if (!input.rights.send) return { act: null, more: null, planner }
   const anyway = (input.warnings ?? []).length > 0
   if (!input.held && phase === 'draft') return { act: { kind: 'ship', words: anyway ? 'anyway' : 'shipNow' }, more: 'pack', planner }
   if (!input.held && phase === 'packed') return { act: { kind: 'ship', words: anyway ? 'anyway' : 'ship' }, more: 'unpack', planner }
   if (phase === 'shipped') {
+    if (input.legUnknown) return { act: null, more: null, planner }
     if (input.toOurWarehouse) return { act: input.arrivedMay ? { kind: 'arrived' } : null, more: null, planner }
     return { act: input.deliveredMay ? { kind: 'delivered' } : null, more: null, planner }
   }
