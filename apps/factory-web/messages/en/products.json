@@ -213,7 +213,9 @@
     "toldCompliance": "The task for Compliance is made: it shows on the product's Tasks and in their My tasks.",
     "sheetDownloaded": "Downloaded: {name}",
     "sheetFailed": "The sheet could not be made.",
-    "leathersSaved": "The leathers are saved."
+    "leathersSaved": "The leathers are saved.",
+    "materialWaitSaved": "{name}: the wait is saved. It changes for every product that uses it.",
+    "materialCostSaved": "{name}: the price is saved. It changes for every product that uses it."
   },
   "identity": {
     "title": "Identity",

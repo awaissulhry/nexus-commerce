@@ -76,6 +76,7 @@ import {
   type StyleTypeChanges,
   type StyleView,
 } from '../api'
+import { setLeadTime, setStandardCost } from '../../materials/api' // owr-s4-6 (C6)
 import { useDuplicate } from '../duplicate/use-duplicate'
 import { EVERY_COMPANY, useSheetImport } from '../import/sheet-import'
 import { abilitiesOf, grainsOf, mayEditDraftParts, mayEditFacts, releasedOf, revisionInView, sha256Of, tabOf, type StyleTab } from '../model'
@@ -983,6 +984,20 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
         bomImport: bomImport.actions,
         onExportBom: exportFile,
         onSheet: downloadSheet,
+        // owr-s4-6 (C6; lead 68 answer 2): Wait and Cost typed in the Materials row write the MATERIAL (every product that uses it); the
+        // line's wait comes back with the BOM, its cost with the cost sheet.
+        onMaterialWait: (material, days) =>
+          run(async () => {
+            const answer = await setLeadTime(api, material, days)
+            setMaterials((current) => ({ ...current, [answer.id]: answer }))
+            if (revisionId) getBom(api, styleId, revisionId).then(setBomValue).catch(() => undefined)
+          }, { key: 'notice.materialWaitSaved', tone: 'success', params: { name: materials[material.id]?.name ?? '' } }),
+        onMaterialCost: (material, standardCost) =>
+          run(async () => {
+            const answer = await setStandardCost(api, material, standardCost)
+            setMaterials((current) => ({ ...current, [answer.id]: answer }))
+            if (revisionId && can.costView) loadCost(revisionId)
+          }, { key: 'notice.materialCostSaved', tone: 'success', params: { name: materials[material.id]?.name ?? '' } }),
         // owr-s4-6 (C9): the product's leathers, all at once; the cost of each leather follows (the cost read again).
         onLeathers: (itemIds) =>
           run(async () => {

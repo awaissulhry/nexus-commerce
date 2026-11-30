@@ -328,3 +328,30 @@ export function customerPicksOf(view: Pick<LeathersView, 'leathers'> | null, loc
   if (names.length < 2) return null
   return new Intl.ListFormat(locale === 'it' ? 'it-IT' : 'en-GB', { type: 'disjunction' }).format(names)
 }
+
+// ---- owr-s4-6 (C6; prototype mat.js:40-46; lead 68 answer 2): Wait and Cost typed in the row — the MATERIAL's, for every product ----
+
+export const WAIT_MAX = 365
+export const COST_MAX = 99999
+
+/** "Wait, days" typed: a whole number from 0 to 365 (empty clears the material's own); null: the same as now (nothing sent). */
+export function waitWriteOf(text: string, now: number | null): { days: number | null } | { problem: string } | null {
+  const typed = text.trim()
+  if (typed === '') return now === null ? null : { days: null }
+  if (!/^\d{1,3}$/.test(typed) || Number(typed) > WAIT_MAX) return { problem: 'mat.list.problem.wait' }
+  const days = Number(typed)
+  return days === now ? null : { days }
+}
+
+/**
+ * "Cost, one piece" typed (S4 lead answer 3): the material's price per UNIT (its unit shown beside it; "€ x one piece" stays the hint
+ * under it — never divided back from the line), 0 to 99999 with at most 4 decimals, through the material's own price write
+ * (product.materials.cost + the cost grain; audited). null: the same as now.
+ */
+export function costWriteOf(text: string, now: string | null): { standardCost: string } | { problem: string } | null {
+  const typed = text.trim().replace(',', '.')
+  if (typed === '' && now === null) return null
+  if (!/^\d{1,5}(?:\.\d{1,4})?$/.test(typed) || Number(typed) > COST_MAX) return { problem: 'mat.list.problem.cost' }
+  const normal = typed.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
+  return now !== null && Number(now) === Number(normal) ? null : { standardCost: normal }
+}

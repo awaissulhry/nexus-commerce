@@ -213,7 +213,9 @@
     "toldCompliance": "L'attività per la Conformità è creata: compare nelle Attività del prodotto e nelle loro Mie attività.",
     "sheetDownloaded": "Scaricato: {name}",
     "sheetFailed": "Non è stato possibile creare la scheda.",
-    "leathersSaved": "Le pelli sono salvate."
+    "leathersSaved": "Le pelli sono salvate.",
+    "materialWaitSaved": "{name}: l’attesa è salvata. Cambia per ogni prodotto che lo usa.",
+    "materialCostSaved": "{name}: il prezzo è salvato. Cambia per ogni prodotto che lo usa."
   },
   "identity": {
     "title": "Identità",

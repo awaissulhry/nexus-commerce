@@ -383,7 +383,9 @@
         "qty": "{name}: per un pezzo",
         "waste": "{name}: lo scarto in percentuale",
         "step": "{name}: quanto in più per ogni taglia",
-        "who": "{name}: chi lo porta"
+        "who": "{name}: chi lo porta",
+        "wait": "{name}: i giorni che servono per arrivare",
+        "cost": "{name}: il prezzo di un’unità"
       },
       "problem": {
         "qty": "Per un pezzo: scrivi un numero sopra 0, fino a {max}. Resta il valore di prima.",
@@ -391,7 +393,9 @@
         "waste": "Scarto: scrivi un numero da 0 a {max}. Resta il valore di prima.",
         "noBase": "Il prodotto non ha ancora una taglia base: sceglila in Taglie e misure.",
         "qtyFirst": "Scrivi prima la quantità per un pezzo.",
-        "belowZero": "Con questo valore la taglia {size} sarebbe 0 o meno. Resta il valore di prima."
+        "belowZero": "Con questo valore la taglia {size} sarebbe 0 o meno. Resta il valore di prima.",
+        "wait": "{name}: scrivi un numero da 0 a 365. Resta il valore di prima.",
+        "cost": "{name}: scrivi un importo da 0 a 99999, per esempio 12,50. Resta l’importo di prima."
       },
       "addName": "Un nuovo materiale, per esempio: Nastro riflettente",
       "addNameLabel": "Il nome di un nuovo materiale",
@@ -401,7 +405,13 @@
         "qty": "Scrivi quanto serve a un pezzo: un numero sopra 0.",
         "unit": "Scegli prima un materiale: le sue unità seguono."
       },
-      "picks": "il cliente sceglie: {names}"
+      "picks": "il cliente sceglie: {names}",
+      "tip": {
+        "wait": "{name}: i giorni che servono per arrivare. Cambia per ogni prodotto che lo usa.",
+        "cost": "{name}: il prezzo per ogni prodotto"
+      },
+      "perUnit": "/ {unit}",
+      "onePiece": "{amount} un pezzo"
     },
     "need": {
       "title": "Cosa serve a un ordine",

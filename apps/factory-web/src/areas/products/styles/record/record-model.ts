@@ -281,4 +281,8 @@ export interface StyleRecordActions {
   onSheet?: () => void
   /** owr-s4-6 (C9): the product's leathers, all at once (a chip pressed adds one, a pressed one takes it out; the main one stays). */
   onLeathers?: (itemIds: readonly string[]) => Promise<boolean>
+  /** owr-s4-6 (C6): the material's own wait in days, typed in the Materials row (null clears it) — for every product. */
+  onMaterialWait?: (material: { id: string; version: number }, days: number | null) => Promise<boolean>
+  /** owr-s4-6 (C6): the material's price per unit, typed in the Materials row — for every product. */
+  onMaterialCost?: (material: { id: string; version: number }, standardCost: string) => Promise<boolean>
 }
