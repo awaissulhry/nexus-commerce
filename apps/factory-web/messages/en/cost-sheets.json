@@ -458,6 +458,7 @@
   "bysize": {
     "title": "Cost by size and size surcharges",
     "intro": "How version {version}'s cost grows across the range, and the price surcharge that keeps its target margin for a size at least {pct} % above the base size.",
+    "info": "A bigger size needs more of the materials that grow with the size (the column “Each size up” on the Materials tab). The work is counted the same.",
     "noVersionBody": "Write a cost sheet version first: the cost by size is read from a version.",
     "loading": "Reading the cost by size…",
     "failed": "Couldn't read the cost by size",

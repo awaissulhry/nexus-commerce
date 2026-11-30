@@ -3,13 +3,12 @@
  * logical properties only (Urdu reads right to left). Every control a FloorButton or a button of 48 px and more.
  * owb-fl-lm1 (look match; P css v2 `.fcardx`, `.ftoday`, `.ftile`, `.fq-n`, `.acts2.c2`, `.fbtn2`, `.fset`): the person's card, My day's
  * three tiles, the settings and the other buttons as tiles two a row (an odd last one takes the row), 10 px apart, the value under
- * the word.
+ * the word. owr-s5-16: two a row on a PC too (P `.acts2.c2`), never three.
  */
 
+/* owr-s5-16 (look W-84, W-91; P css v2 `.fl-body`): the page runs the frame's whole width on a PC, as every floor page (no cap) */
 .fw-me {
   gap: var(--nds-space-16);
-  max-width: 900px;
-  margin-inline: auto;
 }
 .fw-me-card {
   display: grid;
@@ -67,6 +66,12 @@
   font-size: 15px;
   font-weight: var(--nds-font-weight-semibold);
   white-space: nowrap;
+}
+/* owr-s5-16 (look W-91; P css v2 `.fl .tchip{font-size:14px}`, `.tchip` weight 600): the team chip's words at the chips' size — they
+   grow with Large words as every word of the page does */
+.fw-me .fw-ppic-chip {
+  font-size: 14px;
+  font-weight: var(--nds-font-weight-semibold);
 }
 .fw-me-chip[data-dept='true'] {
   background: var(--fw-dept-bg);
@@ -308,11 +313,6 @@
 @media (hover: hover) {
   .fw-me-day:hover {
     border-color: var(--nds-text-2);
-  }
-}
-@container nds-floor-frame (min-width: 760px) {
-  .fw-me-tiles {
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   }
 }
 

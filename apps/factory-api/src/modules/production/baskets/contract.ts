@@ -125,6 +125,9 @@ export const basketView = output({
   route: output({
     /** The basket has a route of its own (a route edit stands). */
     own: z.boolean(),
+    /** owr-s5-16 (look W-95; design core.js openStages): the departments "Add a step" may offer (what the site can do: route-edits.ts
+     *  addableDepartments); [] for a reader who may not change the route. */
+    addable: z.array(id()),
     steps: z.array(output({ operationId: id(), seq: z.number(), name: z.string(), department: departmentView.nullable(), state: z.enum(STEP_STATES), added: z.boolean() })),
   }),
   place: output({

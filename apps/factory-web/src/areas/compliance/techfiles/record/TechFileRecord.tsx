@@ -202,7 +202,7 @@ export function TechFileRecord({ fileId }: { fileId: string }) {
   popUp.current = popUpOpen
   const styleId = file?.style.id ?? null
 
-  const live = useLive(
+  useLive(
     (change) => {
       if (!liveMatches(change, ['technical_file.'])) return
       const fields = change.fields
@@ -556,7 +556,6 @@ export function TechFileRecord({ fileId }: { fileId: string }) {
         tab,
         record: current,
         asOf,
-        live,
         online,
         today,
         notice,

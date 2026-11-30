@@ -61,11 +61,12 @@
   opacity: 1;
 }
 
+/* owr-s1-11 (look r6 r7): no room kept for the time — the bars fill what the time leaves (prototype v2.css:538 `.wvoice .sec`). */
 .fw-rt-voice-sec {
+  flex: none;
   font-size: 11.5px;
   color: var(--nds-text-2);
   font-variant-numeric: tabular-nums;
-  min-inline-size: 2.6em;
 }
 
 /* the floor door: play 50, bars 32 */
@@ -78,8 +79,11 @@
   block-size: 32px;
 }
 
-/* ── the recording bar: in the writing row's place ── */
+/* ── the recording bar: in the writing row's place — the whole row wide, so the moving bars fill it and × and send sit at its end
+   (owr-s1-11, look r33; prototype v2.css:545 `.cd-rec` a full-width flex row, :536 `.bars{flex:1}`) ── */
 .fw-rt-voicebar {
+  flex: 1 1 auto;
+  inline-size: 100%;
   display: flex;
   align-items: center;
   gap: 8px;

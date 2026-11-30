@@ -61,7 +61,6 @@ export interface ProblemBody {
 
 interface OwnOrder {
   readonly orderId: string
-  readonly number: string
   readonly customerRef: string | null
   readonly status: string
   readonly index: number
@@ -81,13 +80,13 @@ function twiceProblems(orderIds: readonly string[]): Issue[] {
 /** Its own orders among these ids, in the portal's company (the partner scope: another customer's order is not found here). */
 async function ownOrders(request: FastifyRequest, reader: PortalReader, orderIds: readonly string[]): Promise<OwnOrder[]> {
   const rows = await request.withClient((client) =>
-    client.salesOrder.findMany({ where: { id: { in: [...orderIds] }, companyId: reader.session.company.id }, select: { id: true, number: true, customerRef: true, status: true, partyId: true } }),
+    client.salesOrder.findMany({ where: { id: { in: [...orderIds] }, companyId: reader.session.company.id }, select: { id: true, customerRef: true, status: true, partyId: true } }),
   )
   // The wall: only the session's party's (row-level security already keeps it so).
   const byId = new Map(rows.filter((row) => row.partyId === reader.session.partyId).map((row) => [row.id, row]))
   return orderIds.flatMap((orderId, index) => {
     const row = byId.get(orderId)
-    return row ? [{ orderId, number: row.number, customerRef: row.customerRef, status: row.status, index }] : []
+    return row ? [{ orderId, customerRef: row.customerRef, status: row.status, index }] : []
   })
 }
 
@@ -100,7 +99,8 @@ const raiseKeyOf = (messageIds: readonly string[]): string => `problem-raise-${s
 
 export interface ProblemResult {
   readonly orderId: string
-  readonly number: string
+  /** owr-s3-11 (plan § 5 walls): never the office series (null); the customer names the order from its My production row. */
+  readonly number: null
   readonly customerRef: string | null
   readonly done: boolean
   /** Why it was not sent (null: sent). */
@@ -109,7 +109,7 @@ export interface ProblemResult {
   readonly problem: { readonly state: 'WAITING_ON_US'; readonly since: BusinessDate; readonly words: Words } | null
 }
 
-const refusedResult = (order: OwnOrder, words: Words): ProblemResult => ({ orderId: order.orderId, number: order.number, customerRef: order.customerRef, done: false, words, problem: null })
+const refusedResult = (order: OwnOrder, words: Words): ProblemResult => ({ orderId: order.orderId, number: null, customerRef: order.customerRef, done: false, words, problem: null })
 
 /** A thread's refusal of one order's post, in words the customer may read (they never name anyone). */
 function refusalWords(error: DomainError): Words {
@@ -159,7 +159,7 @@ export async function reportProblem(app: FastifyInstance, request: FastifyReques
   const since = businessDate(new Date(result.raisedAt))
   for (const { order } of posted) {
     const problem = { state: 'WAITING_ON_US' as const, since }
-    results.set(order.orderId, { orderId: order.orderId, number: order.number, customerRef: order.customerRef, done: true, words: null, problem: { ...problem, words: problemWords(problem) } })
+    results.set(order.orderId, { orderId: order.orderId, number: null, customerRef: order.customerRef, done: true, words: null, problem: { ...problem, words: problemWords(problem) } })
   }
   return { batchId: result.batchId, results: orders.map((order) => results.get(order.orderId)!), notFound, replayed }
 }

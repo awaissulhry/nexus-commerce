@@ -8,7 +8,7 @@
     "AUDIO": "Nota vocale"
   },
   "viewer": {
-    "counter": "{n} di {count}",
+    "counter": "File {n} di {count}",
     "previous": "File precedente",
     "next": "File successivo",
     "first": "Questo è il primo file.",

@@ -42,7 +42,7 @@
    folded toolbar filter that is on, the same tokens) in the portal is TEAL, never the DS's blue. The DS chip reads `--nds-fchip-on-*`
    (packages/ui untouched); they are re-pointed where the portal's primary is set — the page's root, every `.dark` window, menu or popup
    (as the accent above), and the frame itself (a company's own colour on `.fw-portal` reaches its chips). Light and dark: the same
-   three references, read where they are declared. The office keeps the DS's blue chip. */
+   three references, read where they are declared. The office points its own chips at the same three (shell/base.css, owr-b-17 17.1). */
 :root:has(.fw-portal),
 :root:has(.fw-portal) .dark,
 .fw-portal {

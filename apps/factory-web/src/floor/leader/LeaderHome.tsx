@@ -275,7 +275,7 @@ export function LeaderHome() {
         return setSteps({ kind: 'code', code: action.code, orderBaskets: team ? teamOrderCountOf(team, { code: action.code }) : null })
       case 'changeAll': {
         const group = groups.find((one) => one.key === action.key)
-        return group ? setSteps({ kind: 'order', salesOrderId: group.order.salesOrderId, label: group.order.customerCode, codes: group.order.baskets.map((row) => row.code) }) : undefined
+        return group ? setSteps({ kind: 'order', salesOrderId: group.order.salesOrderId, label: group.order.customerCode, number: group.order.number ?? null, codes: group.order.baskets.map((row) => row.code) }) : undefined
       }
       case 'seen':
         return mark(action.item)

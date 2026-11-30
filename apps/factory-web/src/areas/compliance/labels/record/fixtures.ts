@@ -27,7 +27,6 @@ const base: LabelRecordModel = {
   ask: {},
   style: CHOICES,
   save: { state: 'idle', at: NOW },
-  live: 'live',
   changed: null,
   notice: null,
   dialog: null,

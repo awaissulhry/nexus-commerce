@@ -103,7 +103,6 @@
   border-radius: var(--nds-radius-md);
 }
 .fw-ppeople-card > :last-child:not(.fw-ppeople-text) { margin-inline-start: auto; }
-.fw-ppeople-seats { margin: var(--nds-space-8) 0 0; }
 @media (max-width: 719px) {
   .fw-ppeople-table { display: none; }
   .fw-ppeople-cards { display: grid; }

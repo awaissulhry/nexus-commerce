@@ -397,8 +397,9 @@ export async function insertDepositDraft(tools: CommandTools, request: { id: str
   const facts = await partyFacts(tools.tx, request.partyId, businessDate(tools.now), tools.now)
   const treatment = facts?.profile ? depositTreatment(facts.profile) : { problem: 'The customer has no tax identity in force: add it before the deposit invoice.' }
   if ('problem' in treatment) throw new DomainError('conflict', treatment.problem, [{ path: 'party/taxIdentity', message: treatment.problem }])
-  const order = request.orderId ? await tools.tx.salesOrder.findUnique({ where: { id: request.orderId }, select: { number: true, orderDate: true, customerRef: true } }) : null
-  const draft = depositInvoiceDraft({ amount, currency: request.currency, treatment: treatment.treatment, paidOn, depositPct: request.depositPct, order: order ? { number: order.number, date: order.orderDate.toISOString().slice(0, 10) } : null })
+  const order = request.orderId ? await tools.tx.salesOrder.findUnique({ where: { id: request.orderId }, select: { orderDate: true, customerRef: true, customerSeq: true } }) : null
+  // owr-s3-11 (lead decision): the TD02 line cites the customer's order reference (its PO, else its own number), never our number.
+  const draft = depositInvoiceDraft({ amount, currency: request.currency, treatment: treatment.treatment, paidOn, depositPct: request.depositPct, order: order ? { customerRef: order.customerRef, customerSeq: order.customerSeq, date: order.orderDate.toISOString().slice(0, 10) } : null })
   // B-W2a-54 (FIN-058): the deposit is a step of the order's payment schedule (B-W2a-30): its TD02 line names it. B-W2a-F2:
   // so is a before-shipping step's own request (the balance paid before the goods leave): the step that names the request.
   const step = request.orderId ? await tools.tx.salesOrderMilestone.findFirst({ where: { orderId: request.orderId, depositRequestId: request.id, kind: { in: [...ADVANCE_STEP_KINDS] }, status: { in: ['OPEN', 'PAID'] } }, select: { id: true } }) : null

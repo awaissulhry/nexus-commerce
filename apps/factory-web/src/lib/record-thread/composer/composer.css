@@ -551,6 +551,11 @@
   min-block-size: 40px;
 }
 
+/* owr-s1-11: the chat's @ list's place above the bar and the row (ComposerRow); empty, it takes no room and no gap. */
+.fw-rt-cx-atslot:empty {
+  display: none;
+}
+
 /* 375 px: the writing row never scrolls sideways (the box shrinks to 0, the round buttons keep 40). */
 .fw-rt-composer .fw-rt-cx-row > .fw-rt-cx-box {
   min-inline-size: 0;

@@ -3,8 +3,10 @@
    into small cards (each cell under its label) when it is narrow — a phone, or the thread open — by container queries only. The 4 parts
    of the cost each take one DS group tone, and every part also says its name and its percent (never colour alone). */
 
+/* owr-s4-14c (SP-15): the tab's room is the section kit's room too (`pt`: lib/record-sections, as every product tab's `fw-pt`), so the
+   kit's heads (icon tile, buttons, ⓘ) follow its width */
 .fw-ct-room {
-  container: fw-ct / inline-size;
+  container: fw-ct pt / inline-size;
   min-width: 0;
 }
 .fw-ct {
@@ -56,36 +58,45 @@
 .fw-ct-materials {
   --fw-ct-bg: var(--nds-grid-tone-blue-bg);
   --fw-ct-fg: var(--nds-grid-tone-blue-fg);
+  --fw-ct-solid: var(--nds-grid-tone-blue-solid);
 }
 .fw-ct-work {
   --fw-ct-bg: var(--nds-grid-tone-orange-bg);
   --fw-ct-fg: var(--nds-grid-tone-orange-fg);
+  --fw-ct-solid: var(--nds-grid-tone-orange-solid);
 }
 .fw-ct-overhead {
   --fw-ct-bg: var(--nds-grid-tone-purple-bg);
   --fw-ct-fg: var(--nds-grid-tone-purple-fg);
+  --fw-ct-solid: var(--nds-grid-tone-purple-solid);
 }
 .fw-ct-other {
   --fw-ct-bg: var(--nds-grid-tone-cyan-bg);
   --fw-ct-fg: var(--nds-grid-tone-cyan-fg);
+  --fw-ct-solid: var(--nds-grid-tone-cyan-solid);
 }
 
+/* owr-s4-14c (SP-15; prototype css/v2.css:1232 `.cbar{display:flex;gap:3px;height:26px;border-radius:8px} .cbar i{min-width:6px;
+   background:var(--t-solid);border-radius:4px} .cbar i span{color:#fff;font-size:12px;font-weight:700;padding:0 6px}`): each part in its
+   tone's SOLID step (the same in light and dark), its percent in white */
 .fw-ct-bar {
   display: flex;
-  min-height: 1.75rem;
+  gap: 3px;
+  height: 26px;
   overflow: hidden;
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface-sunken);
+  border-radius: var(--nds-radius-lg);
 }
 .fw-ct-seg {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 0.375rem;
-  background: var(--fw-ct-bg);
-  color: var(--fw-ct-fg);
-  font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-semibold);
+  min-width: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--fw-ct-solid, var(--fw-ct-fg));
+  color: var(--nds-white);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-bold);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -103,12 +114,13 @@
   align-items: center;
   gap: var(--nds-space-6);
 }
+/* owr-s4-14c (v2.css:1233 `.cdot{width:10px;height:10px;border-radius:3px;background:var(--t-solid)}`): a small square in the solid step */
 .fw-ct-dot {
   flex: none;
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: var(--nds-radius-pill);
-  background: var(--fw-ct-fg);
+  width: 10px;
+  height: 10px;
+  border-radius: var(--nds-radius-xs);
+  background: var(--fw-ct-solid, var(--fw-ct-fg));
 }
 
 /* ---- tables that become small cards in a narrow room ---- */
@@ -248,10 +260,12 @@
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-medium);
 }
+/* owr-s4-14c (SP-13; prototype css/v2.css:1240 `.crgrid{grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:8px 14px}`):
+   three departments a row in the 920 window, one on a phone */
 .fw-ct-crgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  gap: var(--nds-space-8) var(--nds-space-12);
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: var(--nds-space-8) var(--nds-space-14);
   min-width: 0;
 }
 .fw-ct-crate {
@@ -261,11 +275,20 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
+/* owr-s4-14c (SP-13; v2.css:1240 `.crate .pin2{flex:none} .crate .inp{width:76px}`): "€" before a 76 px field */
 .fw-ct-crin {
   display: grid;
   gap: var(--nds-space-2);
-  flex: 0 1 7.5rem;
+  flex: none;
   min-width: 0;
+}
+.fw-ct-crin .nds-field-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-ct-crin .nds-field {
+  width: 76px;
 }
 .fw-ct-crin input {
   text-align: end;
@@ -306,47 +329,9 @@
   font-size: var(--nds-font-size-sm);
 }
 
-/* owb-pd-lm5 (LOOK MATCH, prototype prodCostTab): the answer line on top, tinted by the margin (never colour alone: the words say it) */
-.fw-ct-line {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-10);
-  padding: var(--nds-space-10) var(--nds-space-14);
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-lg);
-  background: var(--nds-surface-sunken);
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-}
-.fw-ct-line[data-tone='success'] {
-  border-color: var(--nds-success-soft);
-  background: var(--nds-success-soft);
-}
-.fw-ct-line[data-tone='warning'] {
-  border-color: var(--nds-warning-soft);
-  background: var(--nds-warning-soft);
-}
-.fw-ct-line[data-tone='danger'] {
-  border-color: var(--nds-danger-soft);
-  background: var(--nds-danger-soft);
-}
-/* owr-s4-6 (C9; prototype cost.js:49): the leather chips at the line's end; the line wraps where the room is narrow (375 px). */
-.fw-ct-line:has(.fw-ct-line-chips) {
-  flex-wrap: wrap;
-}
+/* owr-s4-6 (C9; prototype cost.js:49): the leather chips at the answer line's end (owr-s4-14c: the shared AnswerLine's doors). */
 .fw-ct-line-chips {
   margin-inline-start: auto;
-}
-.fw-ct-line-tile {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface);
-  color: var(--nds-text-muted);
 }
 
 /* the Keep row at the foot of "Cost of one piece, now" (prototype `ckeep`): words · why · Keep; it wraps where the card is narrow */

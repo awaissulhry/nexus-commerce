@@ -28,9 +28,28 @@ export function VoiceBubble({ fileId, door = 'office' }: { fileId: string; door?
     },
     [],
   )
+  // owr-s1-11 (look rows r6 r7: "0:08" missing): a note the browser recorded as WebM carries no length in its head, so the metadata says
+  // Infinity. Asking for a time far past the end makes the browser read the file to its end; the length is then known and the time goes
+  // back to 0:00. While it looks, the played time is not shown.
+  const probing = useRef(false)
+  const lengthOf = (element: HTMLAudioElement) => {
+    const total = element.duration
+    if (Number.isFinite(total) && total > 0) {
+      setLength(total)
+      if (probing.current) {
+        probing.current = false
+        element.currentTime = 0
+      }
+      return
+    }
+    if (total === Number.POSITIVE_INFINITY && !probing.current) {
+      probing.current = true
+      element.currentTime = Number.MAX_SAFE_INTEGER
+    }
+  }
   const toggle = () => {
     const element = audio.current
-    if (!element || !src) return
+    if (!element || !src || probing.current) return
     if (!element.paused) return element.pause()
     if (playingNow && playingNow !== element) playingNow.pause()
     playingNow = element
@@ -52,8 +71,12 @@ export function VoiceBubble({ fileId, door = 'office' }: { fileId: string; door?
           src={src}
           preload="metadata"
           hidden
-          onLoadedMetadata={(event) => setLength(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : null)}
-          onTimeUpdate={(event) => setAt(event.currentTarget.currentTime)}
+          onLoadedMetadata={(event) => lengthOf(event.currentTarget)}
+          onDurationChange={(event) => lengthOf(event.currentTarget)}
+          onTimeUpdate={(event) => {
+            if (probing.current) return lengthOf(event.currentTarget)
+            setAt(event.currentTarget.currentTime)
+          }}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onEnded={() => {

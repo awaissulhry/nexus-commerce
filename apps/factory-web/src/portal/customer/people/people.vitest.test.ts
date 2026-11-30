@@ -45,9 +45,13 @@ describe('owb-po4.3 — Your people', () => {
     expect(html).toContain('Orders, sees prices')
     expect(html).toMatch(/class="fw-ppeople-role fw-ppeople-t-cyan">Admin</)
     expect(html).toContain('Everything, manages the people')
-    // a person not active says so beside the name
-    expect(html).toContain('Paused')
-    expect(html).toContain('Invited')
+    // owr-s1-11 (look r34; portal.js:148 `portalTeam`): the name alone — no "You" / "Invited" / "Paused" pill (the Change window says it),
+    // no "n of m places taken" line under the table: the design shows neither
+    expect(html).not.toMatch(/fw-ppeople-name">[^<]*<\/span><span class="nds-pill/)
+    expect(html).not.toContain('>Invited<')
+    expect(html).not.toContain('>Paused<')
+    expect(html).not.toContain('fw-ppeople-seats')
+    expect(html).not.toMatch(/places taken|seats? taken/i)
     // Change: in the table and in the phone cards, named for the person
     expect(html).toContain('aria-label="Change Luca Bianchi"')
     expect(html.match(/>Change</g)?.length).toBe(10)
@@ -75,6 +79,8 @@ describe('owb-po4.3 — Your people', () => {
     expect(html).toContain('Your admin is Anna Esempio')
     expect(drawPeople('admin')).toContain('Invite a person')
     expect(drawPeople('admin', 'it')).toContain('Invitate una persona')
+    // owr-s1-11 (look r34): the design's big band button; on a phone in the band under the title, never the bottom bar
+    expect(readFileSync(new URL('./PeoplePage.tsx', import.meta.url), 'utf8')).toContain("heldReason: people.inviteHeld, size: 'lg', phone: 'band' }")
   })
 
   it('the Change window holds what the wide table showed and every act of the old ⋯, each held with why (never hidden)', () => {

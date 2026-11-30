@@ -177,7 +177,6 @@ export const designScreen = defineDesignScreen<MaterialRecordViewModel>({
     { id: 'saved', label: 'Just saved', model: { ...base, save: { state: 'idle', at: NOW }, notice: { key: 'material.notice.costSet', tone: 'success' } } },
     { id: 'refused', label: 'A unit change refused', model: { ...base, save: { state: 'failed', at: null }, notice: { key: 'problem.write.state', tone: 'danger' }, refused: { key: 'problem.write.state', reload: true, paths: ['baseUom'], messages: ['DEMO-PL-NAP12 is on a BOM line: its base unit no longer changes.'] } }, note: "Our words first; the API's sentence kept as data." },
     { id: 'changed', label: 'Changed meanwhile', model: { ...base, changed: { at: NOW } } },
-    { id: 'keys', label: 'Keyboard shortcuts', model: { ...base, dialog: { kind: 'help' } } },
     { id: 'loading', label: 'Loading', model: { ...base, material: { status: 'loading' } } },
     { id: 'error', label: 'Could not load', model: { ...base, material: { status: 'error', problem: 'problem.read.unavailable' } } },
     { id: 'not-found', label: 'Not found', model: { ...base, material: { status: 'notFound' } } },

@@ -10,6 +10,7 @@ import { INTL_LOCALE } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
 import { listKeys, type ListKey } from '../../../list-frame/model'
 import { QualityMessages } from '../_shared/parts'
+import { chipClassOf } from '../../_shared/record-frame/band-chip'
 import type { CapaPriority, CapaStatus, CapaType } from './api'
 import { CAPA_NAMESPACE, stageTone, type Say } from './model'
 import './capa.css'
@@ -51,19 +52,35 @@ export function useCapaWords(): CapaWords {
   return useMemo(() => ({ t, locale, say: (words: Say | null | undefined) => sayWith(t, words) }), [t, locale])
 }
 
-export function StagePill({ stage }: { stage: CapaStatus }) {
+// owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
+export function StagePill({ stage, flag = false }: { stage: CapaStatus; flag?: boolean }) {
   const { t } = useCapaWords()
-  return <Pill tone={stageTone(stage)}>{t(`stage.${stage}`)}</Pill>
+  const tone = stageTone(stage)
+  return (
+    <Pill tone={tone} className={flag ? chipClassOf(tone) : undefined}>
+      {t(`stage.${stage}`)}
+    </Pill>
+  )
 }
 
-export function TypeTag({ type }: { type: CapaType }) {
+export function TypeTag({ type, flag = false }: { type: CapaType; flag?: boolean }) {
   const { t } = useCapaWords()
-  return <Tag tone={type === 'EIGHT_D' ? 'info' : 'neutral'}>{t(`type.${type}`)}</Tag>
+  const tone = type === 'EIGHT_D' ? 'info' : 'neutral'
+  return (
+    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
+      {t(`type.${type}`)}
+    </Tag>
+  )
 }
 
-export function PriorityTag({ priority }: { priority: CapaPriority }) {
+export function PriorityTag({ priority, flag = false }: { priority: CapaPriority; flag?: boolean }) {
   const { t } = useCapaWords()
-  return <Tag tone={priority === 'HIGH' ? 'danger' : priority === 'LOW' ? 'neutral' : 'info'}>{t(`priority.${priority}`)}</Tag>
+  const tone = priority === 'HIGH' ? 'danger' : priority === 'LOW' ? 'neutral' : 'info'
+  return (
+    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
+      {t(`priority.${priority}`)}
+    </Tag>
+  )
 }
 
 /** A receipt or a refusal above the work: our words, the lines in our words under them, an optional link. */
