@@ -37,16 +37,16 @@ export type { CapaRecordActions, CapaRecordModel } from '../view-model'
  * Share with the customer — held, in words, on another customer's complaint: B-TH-232). Every banner in the ONE notice. The W3 tabs
  * (Root cause, Effectiveness) are not drawn.
  */
-// B-TH-266: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function CapaRecordView({ model, actions, thread, printThread }: { model: CapaRecordModel; actions?: CapaRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-266: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function CapaRecordView({ model, actions, thread }: { model: CapaRecordModel; actions?: CapaRecordActions; thread?: ReactNode }) {
   return (
     <CapaMessages>
-      <Body model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Body model={model} actions={actions} thread={thread} />
     </CapaMessages>
   )
 }
 
-function Body({ model, actions, thread, printThread }: { model: CapaRecordModel; actions?: CapaRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Body({ model, actions, thread }: { model: CapaRecordModel; actions?: CapaRecordActions; thread?: ReactNode }) {
   const { t, say } = useCapaWords()
   const locale = useLocale()
   const listHref = `${model.prefix}/quality/capa`
@@ -156,7 +156,6 @@ function Body({ model, actions, thread, printThread }: { model: CapaRecordModel;
         personId={model.personId ?? null}
         threadLabel={t('band.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Capa', id: capa.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back,

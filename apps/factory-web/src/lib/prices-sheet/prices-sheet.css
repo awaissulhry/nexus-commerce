@@ -175,7 +175,7 @@
    - a 1 px line after EVERY cell — body, totals and heads, strip included: v2.css:436 `.sheet th,.sheet td{…border-right:1px solid
      var(--nds-border-subtle)}` (AG reads `--ag-column-border` for a cell and `--ag-header-column-border` for a head, full height);
    - the pinned order column's edge ONE 1 px `--nds-border` line (v2.css:441 `.sheet .ci{…border-right:1px solid var(--nds-border)}`):
-     the pinned part's own edge — its last head and its band draw none of their own;
+     the pinned part's own edge (owr-s4-20a K13 a: in the strip and the heads its last head and its band draw it, below);
    - a group's edge is that same 1 px line — never the DS's 2 px group mark (`.nds-ag-head-tone--start`, grid.css) nor its 2 px strip
      partition; the strip's 2 px tone line under each band stays (K10, above). */
 .fw-prs .nds-ag-wrap .ag-root-wrapper {
@@ -187,12 +187,18 @@
   --ag-header-column-border: 1px solid var(--nds-border-subtle);
   --ag-header-column-border-height: 100%;
 }
+/* owr-s4-20a (look S4 K13 a, P1 / P8): the order column's edge runs through EVERY row, the strip and the heads too (v2.css:441 `.sheet .ci`
+   is a `th` as well as a `td`) — AG's own edge in the header (its pinned part's wrapper) lies under the heads' backgrounds, so the order
+   column's last head and its band draw it, the 1 px --nds-border line in the same place as the rows' (never a second line beside it). */
 .fw-prs .nds-ag-wrap .ag-header-cell.ag-header-cell-last-left-pinned,
-.fw-prs .nds-ag-wrap .ag-grid-pinned-left-cells .ag-header-group-cell {
-  --ag-header-column-border: none;
+.fw-prs .nds-ag-wrap .ag-grid-pinned-left-cells .ag-header-group-cell.fw-prs-band {
+  --ag-header-column-border: 1px solid var(--nds-border);
 }
-.fw-prs .nds-ag-nexus .ag-header-cell.nds-ag-head-tone--start {
-  box-shadow: none;
+/* owr-s4-20a (look S4 K13; owr-s4-15a open point 3): the pinned part's 4 px shadow on every row — heads, strip, body and totals (v2.css:441
+   `.sheet .ci{…box-shadow:4px 0 6px -3px rgb(20 28 38 / .10)}`, the DS's shadow colour) — AG 36 keeps the pinned cells of each row in ONE
+   sticky box (`.ag-grid-pinned-left-cells`, z-index 2 over the scrolling cells), so its shadow falls on the scrolling cells as the design's */
+.fw-prs .nds-ag-wrap .ag-grid-pinned-left-cells {
+  box-shadow: 4px 0 6px -3px rgb(var(--nds-shadow-rgb) / 0.1);
 }
 /* the lines of an order (C rows) on the raised surface, the order (P) white: v2.css:445 `.sheet tr.P td{background:var(--nds-surface)}
    .sheet tr.C td{background:var(--nds-surface-raised)}` — the DS token the design names (#f7f9fb light, #1f2c3d dark, both = the
@@ -225,6 +231,22 @@
 }
 .fw-prs-empty .ag-layout-auto-height .ag-grid-scrolling-rows {
   min-height: 0;
+}
+/* owr-s4-20a (look S4 K21, P1 / P8): the sheet's card as the design's `.card` — its 1 px line in --nds-border-subtle (css/base.css:169),
+   never the DS grid card's --nds-border, and the faint lift (css/v2.css:591-594 `--lift`, light / dark; as the agreed grid's card) */
+.fw-prs .nds-gridcard.nds-grid-sheet {
+  border-color: var(--nds-border-subtle);
+  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04);
+}
+.dark .fw-prs .nds-gridcard.nds-grid-sheet {
+  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.25);
+}
+/* owr-s4-20a (look S4 K21): the foot at least 44 px, as the design's `.sheetfoot` (css/v2.css:468 `min-height:44px`) — never the DS
+   sheet's fixed 36 px strip; its sides stay the toolbar's (the DS sheet's 6 px), so the foot's words stand under the toolbar's */
+.fw-prs .nds-gridcard.nds-grid-sheet .nds-grid-footstrip {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 44px;
 }
 
 /* ---- the cells ---- */
@@ -348,6 +370,23 @@
 }
 .fw-prs-num {
   font-variant-numeric: tabular-nums;
+}
+/* owr-s4-20a (look S4 K18, P1 / P8 / P5-a): the order's state chip in "Where it is" at the design's chip size, the same as the department
+   chip on its lines (prototype ui.js:30 lifeChip0 → css/v2.css:70 `.chip{min-height:24px;…;font-size:12px;…;line-height:1.2}`, :77
+   `.d-comfortable .chip{font-size:13px;min-height:26px}`): the office 12 px / 24 px, the portal 13 px / 26 px — the DS `md` chip (its
+   13 px mark, as the design's `.chip.line .ic`) at the design's height, never the DS toolbar's 28 px nor the 11 px in-cell chip */
+.fw-prs-life {
+  display: inline-flex;
+  min-width: 0;
+}
+.fw-prs-life > .nds-pill.md {
+  height: 24px;
+  font-size: var(--nds-font-size-sm); /* 12px */
+  line-height: 1.2;
+}
+.fw-prs-life[data-door='portal'] > .nds-pill.md {
+  height: 26px;
+  font-size: var(--nds-font-size-base); /* 13px */
 }
 /* "≠ € 40" (prototype .eq.no): a red chip, a button that opens the window */
 .fw-prs-neq {
@@ -474,11 +513,14 @@
 }
 
 /* ---- the ≠ window ---- */
+/* owr-s4-20a (look S4 K19, P3 / P12): the window's words on the design's line, 1.45 (css/base.css:58 `body{…line-height:1.45}`): the
+   tiles' label 17.4 px, the door's sentence 23.2 px on the portal (16 px) and 18.85 px in the office (13 px) */
 .fw-prs-win {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
+  line-height: 1.45;
 }
 .fw-prs-win-head {
   display: flex;
@@ -489,8 +531,10 @@
 .fw-prs-win-words {
   min-width: 0;
 }
+/* owr-s4-20a (look S4 K19): the design's `.b.big` — 1.1 times the window's words (css/v2.css:869 `.big{font-size:1.1em}`, :35 700): 14.3 px
+   in the office (13 px), 17.6 px on the portal (16 px); never the fixed 18 px */
 .fw-prs-win-title {
-  font-size: var(--nds-font-size-lg);
+  font-size: 1.1em;
   font-weight: var(--nds-font-weight-bold);
 }
 .fw-prs-cmp {
@@ -499,9 +543,11 @@
   gap: var(--nds-space-10);
   align-items: stretch;
 }
+/* owr-s4-20a (look S4 K19): a tile as the design's `.pricecmp .pc` (css/v2.css:472): 12 px 14 px, corner 10, 95 px tall with the window's
+   1.45 line (label 12 px · value 22 px · the small 12 px line) */
 .fw-prs-cmp-tile {
   padding: var(--nds-space-12) var(--nds-space-14);
-  border-radius: var(--nds-radius-md);
+  border-radius: var(--nds-radius-xl); /* 10px */
   border: 1px solid var(--fw-prs-rule);
   background: var(--fw-prs-bg);
   color: var(--fw-prs-fg);
@@ -522,11 +568,12 @@
   --fw-prs-fg: var(--nds-grid-tone-violet-fg);
   --fw-prs-rule: var(--nds-grid-tone-violet-rule);
 }
+/* the label: 12 px / 700, its lock 5 px before the words (v2.css:472 `.pc .k{font-size:12px;font-weight:700;display:flex;gap:5px}`) */
 .fw-prs-cmp-k {
   display: flex;
   align-items: center;
-  gap: var(--nds-space-4);
-  font-size: var(--nds-font-size-xs);
+  gap: var(--nds-space-5);
+  font-size: var(--nds-font-size-sm); /* 12px */
   font-weight: var(--nds-font-weight-bold);
 }
 .fw-prs-cmp-tile.is-neq .fw-prs-cmp-k {
@@ -538,8 +585,9 @@
   font-weight: var(--nds-font-weight-bold);
   font-variant-numeric: tabular-nums;
 }
+/* "yours is lower": the design's `.small`, 12 px (css/base.css:63) */
 .fw-prs-cmp-s {
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm); /* 12px */
 }
 .fw-prs-win-line {
   margin: 0;

@@ -53,16 +53,16 @@ export function dialogFor(act: ClaimAct, claim: Claim): ClaimDialog {
  * asked, saved explicitly; its lines), Goods & credit (the return DDTs and the stock moves out, then the credit expected beside
  * the credit note Finance matches). Closed or cancelled: read-only, said in the ONE notice of the body column.
  */
-// B-TH-263: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function ClaimRecordView({ model, actions, thread, printThread }: { model: ClaimRecordModel; actions?: ClaimRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-263: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function ClaimRecordView({ model, actions, thread }: { model: ClaimRecordModel; actions?: ClaimRecordActions; thread?: ReactNode }) {
   return (
     <WithMessages namespaces={['purchasing-claims', 'lists', 'records']}>
-      <Record model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Record model={model} actions={actions} thread={thread} />
     </WithMessages>
   )
 }
 
-function Record({ model, actions, thread, printThread }: { model: ClaimRecordModel; actions?: ClaimRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Record({ model, actions, thread }: { model: ClaimRecordModel; actions?: ClaimRecordActions; thread?: ReactNode }) {
   const t = useT('purchasing-claims')
   const listHref = `${model.prefix}/purchasing/claims`
   const loaded = model.claim
@@ -110,10 +110,10 @@ function Record({ model, actions, thread, printThread }: { model: ClaimRecordMod
       </RecordFrame>
     )
   }
-  return <Ready claim={loaded.value} model={model} actions={actions} thread={thread} printThread={printThread} />
+  return <Ready claim={loaded.value} model={model} actions={actions} thread={thread} />
 }
 
-function Ready({ claim, model, actions, thread, printThread }: { claim: Claim; model: ClaimRecordModel; actions?: ClaimRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Ready({ claim, model, actions, thread }: { claim: Claim; model: ClaimRecordModel; actions?: ClaimRecordActions; thread?: ReactNode }) {
   const t = useT('purchasing-claims')
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -145,7 +145,6 @@ function Ready({ claim, model, actions, thread, printThread }: { claim: Claim; m
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'SupplierClaim', id: claim.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${model.prefix}/purchasing/claims`}>{t('record.back')}</Link>,

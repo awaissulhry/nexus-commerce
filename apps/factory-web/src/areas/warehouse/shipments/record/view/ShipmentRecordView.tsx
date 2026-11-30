@@ -48,18 +48,17 @@ export type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model
  */
 // B-W2b-170: `trackingLink`, the container's tracking-page card (links.tracking) on Carrier & tracking.
 // B-W2b-410: `depth`, the parts in depth (each its own container) slotted into the tabs, the band and ⋯.
-// B-TH-264: `thread` the docked thread (the office's OfficeRecordThread docked, or a design case's), `printThread` what the print
-// view shows of it.
+// B-TH-264: `thread` the docked thread (the office's OfficeRecordThread docked, or a design case's).
 // owb-ss3 step 3.3: `leg`, the container's "to our warehouse first" notice (where it is, its act, the leg's window) in the notices.
-export function ShipmentRecordView({ model, actions, thread, printThread, trackingLink, depth, leg }: { model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; printThread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode }) {
+export function ShipmentRecordView({ model, actions, thread, trackingLink, depth, leg }: { model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode }) {
   return (
     <WithMessages namespaces={['shipments', 'lists', 'records', /* F-OP-130 */ DEPTH_NS, DOOR_NS /* F-OS-203 */]}>
-      <ShipmentRecord model={model} actions={actions} thread={thread} printThread={printThread} trackingLink={trackingLink} depth={depth} leg={leg} />
+      <ShipmentRecord model={model} actions={actions} thread={thread} trackingLink={trackingLink} depth={depth} leg={leg} />
     </WithMessages>
   )
 }
 
-function ShipmentRecord({ model, actions, thread, printThread, trackingLink, depth, leg }: { model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; printThread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode }) {
+function ShipmentRecord({ model, actions, thread, trackingLink, depth, leg }: { model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode }) {
   const t = useT('shipments')
   const listHref = `${model.prefix}/warehouse/shipments`
   const loaded = model.shipment
@@ -108,12 +107,12 @@ function ShipmentRecord({ model, actions, thread, printThread, trackingLink, dep
       </RecordFrame>
     )
   }
-  return <ReadyRecord shipment={loaded.value} model={model} actions={actions} thread={thread} printThread={printThread} trackingLink={trackingLink} depth={depth} leg={leg} />
+  return <ReadyRecord shipment={loaded.value} model={model} actions={actions} thread={thread} trackingLink={trackingLink} depth={depth} leg={leg} />
 }
 
 const STEP_DIALOG: Record<Exclude<StepKind, 'pack'>, 'issueDdt' | 'buyLabels' | 'handOver'> = { issueDdt: 'issueDdt', buyLabels: 'buyLabels', handOver: 'handOver' }
 
-function ReadyRecord({ shipment, model, actions, thread, printThread, trackingLink, depth, leg }: { shipment: Shipment; model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; printThread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode }) {
+function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, leg }: { shipment: Shipment; model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode }) {
   const t = useT('shipments')
   const d = useT(DEPTH_NS) // F-OP-130
   const locale = useLocale()
@@ -227,7 +226,6 @@ function ReadyRecord({ shipment, model, actions, thread, printThread, trackingLi
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
         record={thread ? { type: 'Shipment', id: shipment.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
