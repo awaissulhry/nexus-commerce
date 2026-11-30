@@ -164,8 +164,8 @@ function What({ row, words, mark = false }: { row: LogRow; words: ChangeLogWords
   )
 }
 
-/** From → to as chips; the words a screen reader hears say "from" and "to". */
-function FromTo({ row, model, words }: { row: LogRow; model: ChangeLogModel; words: ChangeLogWords }) {
+/** From → to as chips; the words a screen reader hears say "from" and "to". owr-s2-5: also Today's "Last changes" list (exported). */
+export function FromTo({ row, model, words }: { row: LogRow; model: ChangeLogModel; words: ChangeLogWords }) {
   if (!row.from && !row.to) return <span className="fw-clog-none">—</span>
   return (
     <span className="fw-clog-fromto">

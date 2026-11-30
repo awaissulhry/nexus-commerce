@@ -23,9 +23,20 @@
       "problem_other": "{count} problems on the floor",
       "ship": "Choose how to ship",
       "labelHere": "The label is here: send it on",
-      "labelWaits": "Waits for the customer’s label"
+      "labelWaits": "Waits for the customer’s label",
+      "problemOn": "Problem on {code}: {kind}",
+      "problemOnOnly": "Problem on {code}"
     },
     "needsFailed": "What needs you could not be read now.",
-    "showMore": "Show more"
+    "showMore": "Show more",
+    "problemKind": {
+      "MATERIAL": "Material missing",
+      "DAMAGED": "Damaged piece",
+      "UNCLEAR": "Design not clear",
+      "MACHINE": "Machine problem",
+      "PAPER": "Page lost or damaged"
+    },
+    "changesNone": "No change yet.",
+    "whoDepartment": "{name} department"
   }
 }
