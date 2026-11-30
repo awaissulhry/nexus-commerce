@@ -144,13 +144,6 @@
     "addOf": "Add {name} to the route",
     "route": "The route",
     "routeHint": "Drag a step to another place, or use the arrows. A department can be there twice.",
-    "keysLabel": "Keys of the route builder",
-    "keys": {
-      "add": "A department: drag it into the route, or press its +.",
-      "move": "A step: drag it, press its ↑ ↓, or Alt + ↑ / Alt + ↓ anywhere on its row.",
-      "order": "Manage: a department moves with its ↑ ↓, or Alt + ↑ / Alt + ↓ anywhere on its row.",
-      "save": "⌘ Enter (Ctrl Enter) saves; Esc leaves without saving."
-    },
     "stepOf": "Step {no}, {name}",
     "minutesOf": "Minutes for step {no}, {name}",
     "min": "min",
@@ -180,7 +173,8 @@
       "option_other": "{name} · {count} steps",
       "steps_one": "{count} step",
       "steps_other": "{count} steps",
-      "find": "Find a product to copy from",
+      "inGroup": "{group}: {option}",
+      "none": "No route to copy has these words.",
       "reading": "Reading the routes to copy…",
       "failed": "The routes to copy could not be read."
     },
@@ -211,7 +205,9 @@
       "nameTaken": "A ready-made route with this name is there already. Type another name.",
       "nameClosed": "A closed ready-made route has this name. Open it again under “Closed routes”, or type another name."
     },
-    "total": "{minutes} minutes for one piece"
+    "total": "{minutes} minutes for one piece",
+    "minutesFromProduct": "the minutes come from each product",
+    "back": "Back"
   },
   "refusal": {
     "NAME_EMPTY": "A department needs a name.",

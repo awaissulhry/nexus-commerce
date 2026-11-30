@@ -236,3 +236,33 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
+
+/* ---- owr-s4-14c: the FLAG — the design's `.flag` (prototype css/v2.css:78-79): a pill in the tone (its ground, its words, a 1 px rule),
+   gap 4, padding 1 · 8, 11.5 px bold, the icon 12 px, the ONE short name; no number. It hugs its word and never breaks (the rates
+   window, the Cost tab's Work lines, the Tech pack's route). ---- */
+.fw-dept-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 8px;
+  border: 1px solid var(--fw-dept-rule);
+  border-radius: var(--nds-radius-pill);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+  font-size: var(--nds-font-size-xs-plus);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.fw-dept-flag-i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.fw-dept-flag-n {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
