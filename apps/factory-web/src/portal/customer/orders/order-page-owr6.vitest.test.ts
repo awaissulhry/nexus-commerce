@@ -6,7 +6,8 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { orderLineSchema, type OrderLine, type OrderRecord } from './api'
-import { dayAt, orderRecord, PREFIX, progressRead, requestsOf, shipmentsRead } from './design-data'
+import { dayAt, orderRecord, orderWords, PREFIX, progressRead, requestsOf, shipmentsRead } from './design-data'
+import { whereAnswerOf, workCountsOf } from './overview/look'
 import { pairOf, WhereLook, type WhereLookModel } from './view/overview/LookWhere'
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
 import { OverviewTab } from './view/OverviewTab'
@@ -304,5 +305,20 @@ describe('walks 7 + 119 — "Asks & changes": Waiting · Can it still change? ·
     expect(page).toContain('changes: changesOpen ? { open: true, log: changeLog, ask:')
     expect(page).not.toContain('<AllChangesWindow')
     expect(scanText(drawChanges(orderRecord({ status: 'CONFIRMED' })), BRAND_BETA)).toEqual([])
+  })
+})
+
+// ── walk 47 (S1's re-shoot): in production the answer says the pieces in work and ready (P/rec.js orderBody › where) ─────────────────
+describe('walk 47 — "In production · <stage>. 1 piece in work, 0 ready." where the level shares the pieces', () => {
+  it('the counts from the production figures (ready = packed, not shipped); none at the level Status or without figures', () => {
+    expect(workCountsOf({ ordered: 5, packed: 1 }, 0)).toEqual({ inWork: 4, ready: 1 })
+    expect(workCountsOf({ ordered: 5, packed: 3 }, 2)).toEqual({ inWork: 2, ready: 1 })
+    expect(workCountsOf({ ordered: 5, packed: null }, 0)).toBeNull()
+    expect(workCountsOf(null, 0)).toBeNull()
+    const en = orderWords('en')
+    expect(whereAnswerOf({ life: 'production', stage: 'Patch & print', counts: { inWork: 1, ready: 0 } }, en)).toEqual({ head: 'In production · Patch & print', line: '1 piece in work, 0 ready.' })
+    expect(whereAnswerOf({ life: 'production', stage: 'Patch & print', counts: null }, en).line).toBeNull()
+    expect(whereAnswerOf({ life: 'production', stage: null, counts: { inWork: 3, ready: 2 } }, orderWords('it')).line).toBe('3 capi in lavorazione, 2 pronti.')
+    expect(readFileSync(new URL('./view/OverviewTab.tsx', import.meta.url), 'utf8')).toContain('counts: !statusLevel && production?.inProduction ? workCountsOf(production.progress?.whole, record.pieces.shipped) : null')
   })
 })

@@ -6,7 +6,7 @@ import { Button } from '@nexus/ui/primitives'
 import type { OrderLine, OrderRecord } from '../api'
 import { bandHealthOf } from '../band'
 import { orderNameOf, recordHref, shownLinesOf } from '../model'
-import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, type OrderLife } from '../overview/look'
+import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderLife } from '../overview/look'
 import { overviewOf, type RequestsModel } from '../overview/model'
 import { useOrderWords, type OrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
@@ -51,7 +51,8 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const requestGroups = cards.requests?.state === 'ready' ? cards.requests.groups : []
   const open = you.length + factory.length + requestGroups.filter((group) => group.id !== 'answered').reduce((sum, group) => sum + group.rows.length, 0)
 
-  const answer = whereAnswerOf({ life, stage, partly }, words)
+  // owr-s2-6 (walk 47): "In production · <stage>. 1 piece in work, 0 ready." — the figures only where the level shares the pieces.
+  const answer = whereAnswerOf({ life, stage, partly, counts: !statusLevel && production?.inProduction ? workCountsOf(production.progress?.whole, record.pieces.shipped) : null }, words)
   const where: WhereLookModel = {
     life,
     tone: LIFE_TONE[life],

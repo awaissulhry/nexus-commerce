@@ -945,7 +945,9 @@
       "steps": "The steps of your order",
       "info": "The departments of your order, one colour each. You see where each piece is.",
       "infoStatus": "The status of your order, step by step.",
-      "partly": "Shipped · {shipped} of {total}"
+      "partly": "Shipped · {shipped} of {total}",
+      "inWork_one": "{count} piece in work, {ready} ready.",
+      "inWork_other": "{count} pieces in work, {ready} ready."
     },
     "next": {
       "title": "Next step",

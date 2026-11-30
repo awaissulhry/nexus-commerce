@@ -945,7 +945,9 @@
       "steps": "Le fasi del vostro ordine",
       "info": "I reparti del vostro ordine, un colore ciascuno. Vedete dove si trova ogni pezzo.",
       "infoStatus": "Lo stato del vostro ordine, fase per fase.",
-      "partly": "Spedito · {shipped} di {total}"
+      "partly": "Spedito · {shipped} di {total}",
+      "inWork_one": "{count} capo in lavorazione, {ready} pronti.",
+      "inWork_other": "{count} capi in lavorazione, {ready} pronti."
     },
     "next": {
       "title": "Prossimo passo",
