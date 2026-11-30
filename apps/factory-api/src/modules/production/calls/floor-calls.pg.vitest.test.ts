@@ -211,6 +211,16 @@ describe('a photo, a voice note and the spot on the caller’s own open call', (
     const answer = await ok('phone', 'POST', `/production/calls/${problemCallId}/files`, photo, 201)
     expect(answer.file).toMatchObject({ recordType: 'HelpCall', recordId: problemCallId, kind: 'PHOTO', visibility: ['OFFICE', 'FLOOR'], floorSiteId: A.siteA1 })
     expect(answer.upload.method).toBe('PUT')
+    // owr-s5-9: a photo never takes a length.
+    expect((await admin<{ seconds: number | null }>('SELECT "durationSeconds" AS seconds FROM "StoredFile" WHERE id = $1', [answer.file.id]))[0]!.seconds).toBeNull()
+  })
+  // owr-s5-9 step 2 (design chat.js:90 "Voice · 0:06"): a floor voice note keeps its length.
+  it('announces an AUDIO voice note of the HelpCall: it keeps the phone’s length in whole seconds (StoredFile.durationSeconds), once', async () => {
+    const voice = { originalName: 'say.webm', contentType: 'audio/webm', sizeBytes: 2048, sha256: 'b'.repeat(64), durationSeconds: 11.6 }
+    const answer = await ok('phone', 'POST', `/production/calls/${problemCallId}/files`, voice, 201)
+    expect(answer.file).toMatchObject({ recordType: 'HelpCall', recordId: problemCallId, kind: 'AUDIO' })
+    expect((await admin<{ seconds: number | null }>('SELECT "durationSeconds" AS seconds FROM "StoredFile" WHERE id = $1', [answer.file.id]))[0]!.seconds).toBe(12)
+    expect(await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = 'StoredFile' AND "recordId" = $1 AND action = 'files.voiceLength'`, [answer.file.id])).toEqual([{ after: { durationSeconds: 12 } }])
   })
   it('REFUSED: a voice note without its length, a video, and a file on someone else’s call', async () => {
     expect(refusalOf(await no('phone', 'POST', `/production/calls/${problemCallId}/files`, { ...photo, originalName: 'say.webm', contentType: 'audio/webm' }, 400))).toBe('body/durationSeconds')

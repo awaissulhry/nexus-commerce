@@ -3,6 +3,7 @@ import type { StepUpModel } from '../../../admin/shared/model'
 import type { Askable, PartnerPerson, PartnerRequest, PortalAccess } from '../../../admin/users/partners/api'
 import type { PartnerCan, PartnerInviteDraft, PersonDraft, RowAction, SettingsDraft } from '../../../admin/users/partners/model'
 import type { LimitsActions, LimitsModel } from './limits/model' // F-PR-07
+import type { WaitsModel } from './waits' // owr-s2-19 step 1 (O9)
 
 /**
  * Customer › Portal access and Supplier › Portal access (B-W2b-180; design sales.customers rec:Customer/customer.portal,
@@ -68,6 +69,11 @@ export interface PortalAccessModel {
   previewing: boolean
   /** F-PR-07: the production limits card of a customer (null / absent: not drawn — a supplier, a workshop, an adviser). */
   limits?: LimitsModel | null
+  /**
+   * owr-s2-19 step 1 (O9; prototype rec.js:252): what waits on the customer, per open order (owr-s2-9c's read) — the design face's
+   * "Asks that wait for the customer" card. Absent: not read (the classic face, People & addresses).
+   */
+  waits?: WaitsModel | null
   /** Design cases: the drafts a dialog or the settings card starts with. */
   inviteDraft?: PartnerInviteDraft
   personDraft?: PersonDraft
@@ -89,6 +95,8 @@ export interface PortalAccessActions {
   onCancelRequests?: (requests: readonly PartnerRequest[]) => Promise<boolean>
   onSelectedRequests?: (ids: string[]) => void
   onRetryRequests?: () => void
+  /** owr-s2-19 step 1: the customer waits' read again, after it failed. */
+  onRetryWaits?: () => void
   onStepUp?: (code: string) => void
   onStepUpClose?: () => void
   onDismissNotice?: () => void

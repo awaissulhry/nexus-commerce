@@ -5,6 +5,7 @@ import { standingKey, type ScanFact } from '@nexus/factory-domain/production/sca
 import type { CommandTools } from '../../../core/command'
 import type { OperationRow, Reader, ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
+import { closeRedoStretch } from '../terminal/redo-close'
 import { employeesOf } from '../terminal/store'
 import { readEdits, readMoves, type MoveRow } from './store'
 
@@ -20,6 +21,9 @@ import { readEdits, readMoves, type MoveRow } from './store'
  *                     newer than the report (a move back to be done again, then Done): no second scan (the one-standing-report
  *                     trigger stays), no pay, no cost — a FORWARD BasketMove to the next step of its route (none: Ready to
  *                     ship, the last step being reported). The report answers 200 with `moved: true` and the step.
+ *                     owr-s5-13 (W-93): after "Work again" the step may start again; the stretch still open at the step is
+ *                     closed first by a HAND_BACK (terminal/redo-close.ts: its own subject, no pieces, no pay, no cost), so
+ *                     nobody is left "running" there.
  *
  * The move names the worker only where the site's floor rules name workers (floorRecordSubjectFor), its device, and the
  * report's clientScanId as its client event id (a resend is answered by the command's receipt). owb-fl-lm16: a report the office
@@ -66,6 +70,9 @@ export async function secondDone(tools: CommandTools, input: { readonly by: { re
   const employees = subject.workerId ? await employeesOf(tools.tx, [subject.workerId]) : new Map<string, string | null>()
   const id = newId()
   const groupId = newId()
+  // owr-s5-13: the redo round's open stretch at this step ends here (a REPORT would have ended it; the second Done writes none).
+  const step = input.basket.route.find((operation) => operation.id === input.from)
+  await closeRedoStretch(tools, { workOrder: input.workOrder, bundleId: input.bundleId, operation: { id: input.from, seq: step?.seq ?? 0 }, groupId, by: { workerId: subject.workerId, deviceId: input.by.deviceId }, deviceTime: input.deviceTime })
   await tools.tx.basketMove.create({
     data: {
       id,

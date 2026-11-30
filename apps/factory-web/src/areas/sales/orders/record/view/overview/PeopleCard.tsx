@@ -26,7 +26,7 @@ import { NOTES_NS, openHeld as noteHeld } from '../../../../../production/_share
 import { FollowersDoor } from '../Discuss' // F-SA-266
 import { askPresetOf, askStarterOf } from '../../production/asks' // F-PT-103b: the ready ask
 import { readOf } from '../../overview/model' // F-PT-103b: the promise the starter names
-import { PeopleDoors } from './FlowParts' // owb-of5 step 2: Add people · Give the graphics to the designer
+import { CardInfo, PeopleDoors } from './FlowParts' // owr-s2-16: CardInfo · owb-of5 step 2: Add people · Give the graphics to the designer
 import './people.css' // F-OO-131: the supervisor's own doors (F-CO-K2: the list is the kit's)
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's
 import { Row, RowList } from '../../../../../../lib/record-overview/Overview' // F-CO-K2: its rows are the kit's ONE list
@@ -68,7 +68,7 @@ function PeopleBody({ order, model, actions }: { order: Order; model: OrderRecor
   // owr-s2-4 step 2 (O8; prototype rec.js "People", peopleRow): with the flow's reads the card is ONE section of face chips — the people
   // on the order, the supervisor, the backup and who answers the customer said under the name — with Add people (the People window)
   // and "Give the graphics to the designer" in the head. The supervisor's Change… lives on Production › Production now (its ⋯).
-  if (model.flow) return <FlowPeople chips={personChipsOf(order.people, view.status === 'ready' ? view.people : null)} doors={frame?.openDoor && !readOnly && model.can.manage ? <PeopleDoors onFollowers={() => frame.openDoor?.('followers')} designer={order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL'} /> : null} />
+  if (model.flow) return <FlowPeople chips={personChipsOf(order.people, view.status === 'ready' ? view.people : null)} doors={frame?.openDoor && !readOnly && model.can.manage ? <PeopleDoors onFollowers={() => frame.openDoor?.('followers')} designer={(order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL') && !model.flow.design.state /* owr-s2-16 (prototype rec.js:104 `!o.design`): not once the design work is on */} /> : null} />
   if (view.status === 'failed') return <PartState problem={view.problem} label={t('overview.people.title')} onRetry={() => actions?.onRetryProduction?.()} />
   const askWait = model.people ? noteHeld(model.people.mayNote, 1) : null
   // F-OO-133: Change… (the owner door) held where it cannot save: no conversation on this page (the frame offers its doors only with
@@ -160,7 +160,20 @@ function FlowPeople({ chips, doors }: { chips: readonly PersonChip[]; doors: Rea
   const t = useT('orders')
   const f = useFlowWords()
   return (
-    <OverviewCard className="fw-so-people" title={t('overview.people.title')} icon={<Users aria-hidden />} tone="blue" count={chips.length} answer={chips.length > 0 ? null : f('lm.people.nobody')} aside={doors}>
+    <OverviewCard
+      className="fw-so-people"
+      title={t('overview.people.title')}
+      icon={<Users aria-hidden />}
+      tone="blue"
+      count={chips.length}
+      answer={chips.length > 0 ? null : f('lm.people.nobody')}
+      aside={
+        <>
+          {doors}
+          <CardInfo title={t('overview.people.title')}>{f('owr.info.people')}</CardInfo>
+        </>
+      }
+    >
       {chips.length > 0 ? (
         <ul className="fw-flow-ppl" aria-label={t('overview.people.title')}>
           {chips.map((person) => (

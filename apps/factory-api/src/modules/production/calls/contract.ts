@@ -357,7 +357,7 @@ export const callFileAnnounceContract = defineContract({
     contentType: z.string().min(1).max(200),
     sizeBytes: z.number().int().min(1),
     sha256: z.string(),
-    /** A voice note's length by the phone: required for a sound, at most CALL_FILE_LIMITS.voiceSeconds. */
+    /** A voice note's length by the phone: required for a sound, at most CALL_FILE_LIMITS.voiceSeconds; owr-s5-9: kept on the file in whole seconds. */
     durationSeconds: z.number().min(0).max(CALL_FILE_LIMITS.voiceSeconds).optional(),
   }),
   response: { 201: output({ file: fileView, upload: presignedView }) },

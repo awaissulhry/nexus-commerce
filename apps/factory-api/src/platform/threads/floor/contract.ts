@@ -45,11 +45,18 @@ export const floorChatListContract = defineContract({
 })
 
 /**
+ * owr-s5-9 (prototype chat.js:56 the bubble's `0:${pad2(m.secs)}`, :90 hitRow "Voice · 0:06"): a voice note's length in whole seconds,
+ * 1 to FLOOR_CHAT_LIMITS.voiceSeconds (StoredFile.durationSeconds, kept from the device's length at the upload); null for a photo and for
+ * a voice note kept before it (no length is made up).
+ */
+const seconds = z.number().int().min(1).max(FLOOR_CHAT_LIMITS.voiceSeconds).nullable()
+
+/**
  * A photo or a voice message of a message: `src` is a presigned GET that lives 60 seconds (inline, served as "photo" or
  * "voice-message": never the uploaded name), only for an AVAILABLE file; null while it is being checked, or when the store cannot
- * give a link now (read the chat again for fresh links).
+ * give a link now (read the chat again for fresh links). owr-s5-9 `seconds`: a voice note's length (null for a photo).
  */
-const fileRef = output({ id: id(), kind: z.enum(['PHOTO', 'AUDIO']), src: z.string().nullable(), expiresAt: instant().nullable() })
+const fileRef = output({ id: id(), kind: z.enum(['PHOTO', 'AUDIO']), src: z.string().nullable(), expiresAt: instant().nullable(), seconds })
 const quoteView = output({ id: id(), face, name: z.string().nullable(), kind, text: z.string(), erased: z.boolean() })
 const messageView = output({
   id: id(),
@@ -113,10 +120,14 @@ export const floorChatSearchContract = defineContract({
           /**
            * owr-s5-8 (prototype chat.js:89 hitRow: a photo hit draws the photo): a PHOTO result's photo — the SAME fileRef as the
            * message view (a 60-second short link, served inline as "photo", only for an AVAILABLE file; else `src` null); null for
-           * TEXT and VOICE. A voice message's length is not stored (the device's length is only checked at the upload, never kept),
-           * so a VOICE result carries none.
+           * TEXT and VOICE.
            */
           file: fileRef.nullable(),
+          /**
+           * owr-s5-9 (prototype chat.js:90 hitRow "Voice · 0:06"): a VOICE result's length in whole seconds — its first voice note's,
+           * as the message view gives it; null for TEXT and PHOTO, and for a voice note kept before owr-s5-9 (no length made up).
+           */
+          seconds,
         }),
       ),
     }),
@@ -148,7 +159,7 @@ export const floorChatFileContract = defineContract({
     contentType: z.string().min(1).max(200),
     sizeBytes: z.number().int().min(1),
     sha256: z.string(),
-    /** A voice message: its length, by the device (at most two minutes; only checked, never kept). */
+    /** A voice message: its length, by the device (at most two minutes); owr-s5-9: kept on the file in whole seconds (0: none said). */
     durationSeconds: z.number().min(0).max(600).optional(),
   }),
   response: { 201: output({ file: fileView, upload: presignedView, reminder: reminder.nullable() }) },
