@@ -19,6 +19,7 @@ import { usePortalFrame, usePortalLive, usePortalUnsaved } from '../frame'
 import { usePortalRecordFrame } from '../record/PortalRecordFrame'
 // ---- end B-TH-273
 import { frameNewCount, jumpWordsKey, portalMessageOf, replyRefusalKey, THREAD_BODY_LIMIT, threadHeldKey } from '../thread-model'
+import { mentionRefusalKey } from '../thread-model' // owr-s1-7b
 import { ThreadView } from '../view/ThreadView'
 // ---- F-CP-156 (customer page plan C7, D12; B-CP-078, B-CP-079): "Ask <name>, factory designer" — the one name, the chip, the "@".
 import { issuePath } from '../../../lib/api/errors'
@@ -34,6 +35,8 @@ import { ThreadMediaContext } from '../../../lib/record-thread/card/use-thumbnai
 import { timeOf } from '../../../lib/record-thread/parts/time'
 import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
 import { portalMediaPort, sendPortalFiles, type PortalUpload } from './chat-media'
+// owr-s1-7b (7.2): in the chat panel a post names the people of the chat the text names (the host's ChatMentions).
+import { chatMentionsFor, chatMentionsIn, useChatMentions } from '../../../lib/record-thread/helpers/view/MentionInput'
 import './thread.css'
 
 /**
@@ -197,6 +200,8 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
 
   // F-CP-156: the box shows for a name to ask, on a record the customer may ask on, while it may write here.
   const boxShows = designerBoxShows({ name: designerName, type, canPost: read?.composer.canPost ?? false })
+  // owr-s1-7b: the chat panel's @ for THIS chat (none on a record page, a link, or another chat).
+  const chatMentions = chatMentionsFor(useChatMentions(), { type, id })
   const send = useCallback(async (): Promise<boolean> => {
     const body = draft.trim()
     if (!body || sending) return false
@@ -204,8 +209,9 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     setSending(true)
     setFailed(null)
     const asking = boxShows && askDesigner // F-CP-156
+    const mentions = chatMentions ? chatMentionsIn(body, chatMentions).map((person) => person.id) : [] // owr-s1-7b: ids still in the text, ≤ 20
     try {
-      const answer = await postMessage(frame.api, type, id, body, key.current, { askFactoryDesigner: asking, replyToMessageId: replyTo })
+      const answer = await postMessage(frame.api, type, id, body, key.current, { askFactoryDesigner: asking, replyToMessageId: replyTo, mentions })
       key.current = null
       setDraft('')
       setReplyTo(null)
@@ -219,6 +225,13 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     } catch (error) {
       const kind = isApiError(error) ? error.kind : 'internal'
       const paths = isApiError(error) ? error.issues.map(issuePath) : []
+      // ---- owr-s1-7b: a person named who is not in the chat (400 MENTION_NOT_IN_CHAT): nothing was posted, the text stays, the words say how.
+      const notInChat = mentionRefusalKey(paths)
+      if (notInChat) {
+        key.current = null
+        setFailed(t(notInChat))
+        return false
+      }
       // ---- pt-w2 W2.3 (S.6): a reply the server refused wrote nothing — the text and the reply bar stay, the words say why.
       const refused = replyTo && kind === 'conflict' ? replyRefusalKey(paths) : null
       if (refused) {
@@ -241,7 +254,7 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     } finally {
       setSending(false)
     }
-  }, [draft, sending, frame.api, type, id, load, t, boxShows, askDesigner, replyTo])
+  }, [draft, sending, frame.api, type, id, load, t, boxShows, askDesigner, replyTo, chatMentions])
 
   usePortalUnsaved(`thread:${type}:${id}`, { dirty: draft.trim() !== '', what: t('unsaved.message'), save: send })
 

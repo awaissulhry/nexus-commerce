@@ -170,7 +170,8 @@ describe('pt-w2 W2.3 — the portal thread’s host on the partner face', () => 
   })
 
   it('Reply sends replyToMessageId only; Correct is never offered; a refused reply keeps the text and the bar, the words say why', () => {
-    expect(thread).toContain('{ askFactoryDesigner: asking, replyToMessageId: replyTo }')
+    // owr-s1-7b (moved): the post also names the chat's people the text names (`mentions`; none: no key — api.ts).
+    expect(thread).toContain('{ askFactoryDesigner: asking, replyToMessageId: replyTo, mentions }')
     expect(thread).not.toMatch(/corrects?MessageId|onCorrect/)
     expect(view).not.toContain('onCorrect')
     expect(partnerMenuOf({ body: 'x' }, { reply: true })).not.toContain('correct')

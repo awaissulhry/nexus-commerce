@@ -143,7 +143,7 @@ const info = (door: 'office' | 'portal', answer: ChatInfoAnswer, list: PeopleLis
   notice: null,
   people: list,
   media: media(door, { counts: answer.counts }),
-  doors: { search: true, openOrder: true, deleteGroup: true, photo: true },
+  doors: { search: true, openOrder: true, photo: true },
   ...more,
 })
 

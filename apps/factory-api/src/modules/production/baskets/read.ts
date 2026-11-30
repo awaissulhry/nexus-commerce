@@ -173,7 +173,6 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const departments = await departmentLooks(db)
     const stepDepartment = await stepDepartments(db, workOrderId, operations, departments)
     const header = await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleId: true, dueDate: true, siteId: true } })
-    const smallParts = header ? await smallPartsOf(db, header.styleId) : false
     const here = floor ? await hereOfDevice(db, floor.deviceId, departments) : { departmentId: null, stationId: null, picked: false }
     const calls = await readCalls(db, { bundleId }, 50)
     const late = (await readLate(db, [workOrderId])).find((row) => row.bundleId === bundleId || row.bundleId === null) ?? null
@@ -194,8 +193,12 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     // owb-fl-lm8: what the basket is (the product's name, the part it carries) and who holds it now (the open stretch at its step).
     const label = (await basketWordsFor(db, [{ id: bundleId, workOrderId, quantity: card.bundle.quantity, part: own.part }])).get(bundleId)?.label ?? null
     const holderId = timing && timing.state !== 'NOT_STARTED' && timing.state !== 'REPORTED' ? (openStretchOf(stretchesOf(timingRows))?.workerId ?? null) : null
-    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, smallParts, here, calls, late, first, timing, steps, ticks, workerTeam, given, helps, scanSubject, label, holderId }
+    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, steps, ticks, workerTeam, given, helps, scanSubject, label, holderId }
   })
+  // owr-s5-2 step 5b: small parts by its product type or its profile's mark (a molded part) — the profile through the system view
+  // (the floor role reads none); a yes or no of the basket the card already reached.
+  const header = facts.header
+  const smallParts = header ? await systemView(caller).withClient((db: Reader) => smallPartsOf(db, header.styleId, { profiles: true })) : false
 
   // What the floor role may not read: through the tenant's system view after the checks above (the office: its own client).
   // owb-fl-lm13 (look row 4): the line's own columns too, through S1's reader only (./own-facts).
@@ -272,7 +275,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       id: bundleId,
       code: card.bundle.code,
       quantity: card.bundle.quantity,
-      smallParts: facts.smallParts,
+      smallParts,
       workOrderId,
       workOrderNumber: card.workOrder.number,
       salesOrderId: order.salesOrderId,

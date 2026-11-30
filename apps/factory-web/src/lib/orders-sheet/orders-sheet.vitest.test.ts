@@ -8,12 +8,18 @@ import { fixedDepartments } from '../department/model'
 import { departmentWordsFor } from '../department/words'
 import { CONFIRMED_ASKED, DRAFT, IN_PRODUCTION, SENT_TEXT, SHEET_ORDERS, line, order } from './fixtures'
 import type { OrdersSheetOrder } from './model'
-import { IdentityCell, ValueCell, type SheetContext } from './view/SheetCells'
+import { ChipButton, IdentityCell, ValueCell, type SheetContext } from './view/SheetCells'
+import { pickedColumnsOf, pickedOfPreferences, preferencesOfPicked } from './columns'
 import { SheetCards } from './view/SheetCards'
 import {
   NEW_ROW_KEY,
   SHEET_KEYS,
+  TYPEABLE,
   addLineOf,
+  askCellsOf,
+  onePieceCellOf,
+  sizesFromText,
+  workNowOf,
   askOf,
   commitOf,
   dayOf,
@@ -180,6 +186,10 @@ describe('owb-of3 step 1 — sums, days, asks, totals, groups, doors', () => {
     expect(mainActOf(IN_PRODUCTION, 'office')).toEqual({ act: 'open', primary: false })
     expect(sideActOf(DRAFT, 'office')).toBeNull()
     expect(sideActOf({ ...DRAFT, may: { ...DRAFT.may, withdraw: true } }, 'portal')).toBe('withdraw')
+    // owr-s2-3 (P5; prototype sheet.js:91-92): the "x" where the door may withdraw — a sent order; a draft the portal cannot withdraw: none
+    expect(sideActOf(DRAFT, 'portal')).toBeNull()
+    expect(sideActOf({ ...SENT_TEXT, may: { ...SENT_TEXT.may, withdraw: true } }, 'portal')).toBe('withdraw')
+    expect(sideActOf(SENT_TEXT, 'portal')).toBeNull()
     expect(sideActOf({ ...CONFIRMED_ASKED, may: { ...CONFIRMED_ASKED.may, askCancel: true } }, 'portal')).toBe('askCancel')
   })
 
@@ -271,14 +281,17 @@ describe('owb-of-lm24 — the sheet\u2019s optional departments, line pictures a
     const portal = cards('portal', [{ ...CONFIRMED_ASKED, number: 'Your order 12', departments: [{ no: 1, state: 'now' }, { no: 2, state: 'later' }] }])
     expect(portal).toContain('<span class="fw-osh-strong">Your order 12</span><span class="fw-osh-muted">Team suits · 5 pieces</span>')
     expect(portal).toContain('class="fw-osh-dots" role="img"')
-    expect(portal).toContain('class="lucide lucide-camera fw-osh-cam"')
+    // owr-s2-3 (walk 113/114, pin moved): the camera is a round mark around its icon, the picture ONE button
+    expect(portal).toContain('<span class="fw-osh-cam" aria-hidden="true">')
+    expect(portal).toContain('lucide-camera')
     expect(portal).toContain('width="14"')
     const office = cards('office', [CONFIRMED_ASKED])
     expect(office).toContain('<span class="fw-osh-strong">SO-2026-0101 · Team suits</span><span class="fw-osh-muted">Alpha Racing · 5 pieces</span>')
     expect(office).not.toContain('fw-osh-dots')
     const css = readFileSync(new URL('./orders-sheet.css', import.meta.url), 'utf8')
     expect(css).toContain('.fw-osh-card .fw-rpic-phone {\n  --fw-rpic-size: 64px;\n}')
-    expect(css).toMatch(/\.fw-osh-card \.fw-osh-cam \{[^}]*top: -7px;[^}]*background: var\(--nds-primary\);/)
+    expect(css).toMatch(/\.fw-osh-card \.fw-osh-cam \{[^}]*top: -7px;[^}]*width: 22px;/)
+    expect(css).toMatch(/\.fw-osh-cam \{[^}]*background: var\(--nds-primary\);/)
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
   })
 })
@@ -313,7 +326,8 @@ describe('owb-of-lm26 — a request row written like an e-mail: no tick box, no 
     const before = pRow(CONFIRMED_ASKED)
     expect(before).toContain('class="fw-osh-chev"')
     expect(before).toContain('fw-osh-cam')
-    expect(before).toContain(': choose another</span>')
+    // owr-s2-3 (walk 113, pin moved): the picture button's own name says what it does (prototype coverBtn)
+    expect(before).toContain('aria-label="The picture of SO-2026-0101: change it"')
     expect(before).not.toContain('fw-osh-chev-gap')
     const empty = pRow({ ...DRAFT, lines: [] })
     expect(empty).toContain('fw-osh-chev-gap')
@@ -384,3 +398,151 @@ describe('owb-of-wf2 — the office\u2019s N row and the P row\u2019s "+"', () =
   })
 })
 // ── end owb-of-wf2
+
+// ── owr-s2-3 (the ONE sheet, both doors; prototype sheet.js:91-92, :128, :161, :165, newsChips; oplus.js coverBtn; portal.js card) ────────
+describe('owr-s2-3 — the ONE sheet as the design, in both doors', () => {
+  const t = createTranslator('en', messagesFor('en', ['orders-sheet'])['orders-sheet']!)
+  const depts = new Map(fixedDepartments(departmentWordsFor('en')).map((dept) => [dept.no, dept]))
+  const noop = () => undefined
+  const ctx = (kind: 'office' | 'portal', totals = { orders: 4, lines: 6, pieces: 27, selected: false }): SheetContext => ({ kind, withNew: false, shut: new Set(), totals, t, locale: 'en', department: (no) => depts.get(no) ?? null, onToggle: noop, onOpen: noop, onNewOrder: noop })
+  const draw = (element: ReactElement, reader: 'office' | 'outside' = 'office') => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders-sheet', 'department', 'record-picture', 'order-life']) }, createElement(ReaderProvider, { reader }, element)))
+  const reader = (kind: 'office' | 'portal') => (kind === 'portal' ? 'outside' : 'office')
+  const pRow = (of: OrdersSheetOrder, kind: 'office' | 'portal') => draw(createElement(IdentityCell, { data: { key: of.key, kind: 'P', order: of, line: null, index: -1 }, context: ctx(kind) } as never), reader(kind))
+  const cell = (of: OrdersSheetOrder, column: string, kind: 'office' | 'portal', lineIndex: number | null = null) =>
+    draw(createElement(ValueCell, { data: lineIndex === null ? { key: of.key, kind: 'P', order: of, line: null, index: -1 } : { key: of.lines[lineIndex]!.key, kind: 'C', order: of, line: of.lines[lineIndex]!, index: lineIndex }, context: ctx(kind), sheetColumn: column } as never), reader(kind))
+  const total = (column: string | null, kind: 'office' | 'portal', selected = false) => {
+    const data = { key: 'totals', kind: 'T', order: null, line: null, index: -1 }
+    return column === null ? draw(createElement(IdentityCell, { data, context: ctx(kind, { orders: 4, lines: 6, pieces: 27, selected }) } as never)) : draw(createElement(ValueCell, { data, context: ctx(kind, { orders: 4, lines: 6, pieces: 27, selected }), sheetColumn: column } as never))
+  }
+
+  // owr-s2-3 (P5, the S2 lead's fix; prototype sheet.js:127 + :91-92): a draft has "+" and its bin in the order cell, both doors; the act
+  // cell has the main button, then — the portal only — the "x": Withdraw a sent order, Ask to cancel after Confirm; a draft none (the
+  // server has no Withdraw for a draft: its bin deletes it).
+  it('P5: the bin on a draft in both doors\' order cell; the portal\'s act cell — Send… on a draft (no "x"), Withdraw on a sent order', () => {
+    const portal = pRow(DRAFT, 'portal')
+    expect(portal).toContain('aria-label="Add a piece to Draft"')
+    expect(portal).toContain('aria-label="Delete this draft (Draft): it was never sent"')
+    expect(pRow(DRAFT, 'office')).toContain('aria-label="Delete this draft (Draft): it was never sent"')
+    const draftAct = cell({ ...DRAFT, may: { ...DRAFT.may, send: true } }, 'act', 'portal')
+    expect(draftAct).toContain('Send…')
+    expect(draftAct).not.toContain('Withdraw this order')
+    expect(cell({ ...SENT_TEXT, may: { ...SENT_TEXT.may, withdraw: true } }, 'act', 'portal')).toContain('aria-label="Withdraw this order. It is kept under “Withdrawn”."')
+    expect(cell({ ...SENT_TEXT, may: { ...SENT_TEXT.may, withdraw: true } }, 'act', 'office')).not.toContain('Withdraw this order')
+  })
+
+  it('P5: "As text" is the office\'s word only — the customer\'s line in its own words has no chip', () => {
+    expect(cell(DRAFT, 'what', 'office', 1)).toContain('As text')
+    expect(cell(DRAFT, 'what', 'portal', 1)).not.toContain('As text')
+    expect(cell(DRAFT, 'what', 'portal', 1)).toContain('A rain jacket')
+  })
+
+  it('P5: the totals row — "Totals" in the identity, "Totals of n orders" (or of the selected ones) under Subject, the pieces', () => {
+    for (const kind of ['office', 'portal'] as const) {
+      expect(total(null, kind)).toContain('Totals')
+      expect(total(null, kind)).not.toContain('Totals of')
+      expect(total('what', kind)).toContain('Totals of 4 orders')
+      expect(total('what', kind, true)).toContain('Totals of 4 selected orders')
+      expect(total('pieces', kind)).toContain('27')
+    }
+  })
+
+  it('P14: after Confirm the customer asks in the Sizes cell or the Pieces cell only (a change ask is pieces per size); its ask shows "⌛ new value"', () => {
+    expect(TYPEABLE.ASK).toEqual({ P: [], C: ['sizes', 'pieces'] })
+    const asking = { ...CONFIRMED_ASKED, may: { ...CONFIRMED_ASKED.may, editLines: 'ASK' as const } }
+    const rows = sheetRowsOf([asking], new Set(), false)
+    const c = rowOf(rows, 'ORDER:o1/L1')
+    expect(['what', 'material', 'sizes', 'pieces'].map((column) => mayType(c, column as never, 'portal', false))).toEqual([false, false, true, true])
+    const html = cell(CONFIRMED_ASKED, 'pieces', 'portal', 0)
+    expect(html).toContain('aria-label="Asked: 7"')
+    expect(html).toContain('<span aria-hidden="true">7</span>')
+    expect(html).toContain('title="Asked: 7. It changes only after a yes."')
+  })
+
+  it('P13 / P14: the Sizes cell read ONCE for both doors; an ask names every size (a size left out at 0); pieces on one size only', () => {
+    expect(sizesFromText('50 × 2 · 52 × 3')).toEqual([{ size: '50', quantity: 2 }, { size: '52', quantity: 3 }])
+    expect(sizesFromText('XL x 1, XXL x 2')).toEqual([{ size: 'XL', quantity: 1 }, { size: 'XXL', quantity: 2 }])
+    expect(sizesFromText('large')).toBeNull()
+    expect(askCellsOf('50 × 2 · 52 × 3', [{ size: '50', quantity: 4 }])).toEqual([{ size: '50', quantity: 4 }, { size: '52', quantity: 0 }])
+    expect(askCellsOf('as in my message', [{ size: '50', quantity: 4 }])).toBeNull()
+    expect(onePieceCellOf('M × 3', 5)).toEqual({ size: 'M', quantity: 5 })
+    expect(onePieceCellOf('S × 1 · M × 2', 5)).toBeNull()
+    const office = readFileSync(new URL('../../areas/sales/orders/list/office-sheet/map.ts', import.meta.url), 'utf8')
+    expect(office).toContain("import { sizesFromText } from '../../../../../lib/orders-sheet/rows'")
+    expect(office).not.toContain('export function sizesFromText')
+  })
+
+  it('step 4: the office\'s order in production shows the department its work is in ("4 Stitching"); the customer keeps the life word', () => {
+    const working = { ...IN_PRODUCTION, departments: [{ no: 2, state: 'done' as const }, { no: 4, state: 'now' as const }, { no: 5, state: 'later' as const }] }
+    expect(workNowOf(working)).toBe(4)
+    expect(workNowOf({ ...working, life: 'CONFIRMED' })).toBeNull()
+    expect(workNowOf(IN_PRODUCTION)).toBeNull()
+    const office = cell(working, 'where', 'office')
+    expect(office).toContain('class="fw-dept-chip fw-dept-tone-cyan"')
+    expect(office).toContain('data-dept="4"')
+    const portal = cell(working, 'where', 'portal')
+    expect(portal).not.toContain('fw-dept-chip')
+    expect(portal).toContain('data-life="IN_PRODUCTION"')
+    expect(cell(IN_PRODUCTION, 'where', 'office')).toContain('data-life="IN_PRODUCTION"') // no step is now: the life word
+  })
+
+  it('P15: a chip in a group tone (violet "Remake of …", pink "Designer helps") — a door when it has one, the office cards\' flag look', () => {
+    const remake = draw(createElement(ChipButton, { chip: { tone: 'neutral', hue: 'violet', icon: 'undo-2', words: 'Remake of Your order 13', hint: 'Open the order this is a remake of', door: { kind: 'page', target: 'remake:o9' } }, onOpen: noop }))
+    expect(remake).toContain('class="fw-oc-flag fw-osh-flagbtn fw-dept-tone-violet"')
+    expect(remake).toContain('<button type="button"')
+    expect(remake).toContain('Remake of Your order 13')
+    const plain = draw(createElement(ChipButton, { chip: { tone: 'neutral', hue: 'pink', icon: 'image', words: 'Designer helps', door: null }, onOpen: noop }))
+    expect(plain).toContain('<span class="fw-oc-flag fw-dept-tone-pink"')
+    expect(draw(createElement(ChipButton, { chip: { tone: 'warning', icon: 'clock', words: 'Late', door: null }, onOpen: noop }))).toContain('nds-pill warning')
+  })
+
+  it('walk 113: the picture is ONE button named "The picture of …: change it", its camera shown under the mouse; never a second "open it large"', () => {
+    const html = pRow(CONFIRMED_ASKED, 'office')
+    expect(html).toContain('<button type="button" class="fw-osh-pic fw-osh-picbtn" aria-label="The picture of SO-2026-0101: change it" title="Change the picture of the order">')
+    expect(html).not.toContain('data-picture')
+    const css = readFileSync(new URL('./orders-sheet.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-osh-cam \{[^}]*opacity: 0;/)
+    expect(css).toContain('.ag-row:hover .fw-osh-cam,')
+    expect(css).toContain('.fw-osh-picbtn:focus-visible .fw-osh-cam,')
+  })
+
+  it('walk 114: the phone card — the state and Late, the department bar, then "Promised …" on its own line', () => {
+    const html = draw(createElement(SheetCards, { orders: [{ ...CONFIRMED_ASKED, number: 'Your order 14', daysLate: 2, departments: [{ no: 1, state: 'done' }, { no: 2, state: 'later' }] }], kind: 'portal', t, locale: 'en', onOpen: noop, department: (no: number) => depts.get(no) ?? null }), 'outside')
+    expect(html.indexOf('fw-osh-card-facts')).toBeLessThan(html.indexOf('fw-osh-dots'))
+    expect(html.indexOf('fw-osh-dots')).toBeLessThan(html.indexOf('Promised '))
+    expect(html).toContain('nds-pill danger')
+  })
+
+  it('walk 33: the selection\'s acts are ONE band under the toolbar — each act counts what it takes, holds with why at 0, Clear at the end', () => {
+    const sheet = readFileSync(new URL('./view/OrdersSheet.tsx', import.meta.url), 'utf8')
+    expect(sheet).toContain('<div className="fw-osh-bulk" role="region"')
+    expect(sheet).toContain("const words = count ? t('part.bulkCount', { words: act.words, count }) : act.words")
+    expect(sheet).toContain("heldReason={count === 0 ? t('part.bulkNone') : null}")
+    expect(sheet).toContain('{act.ellipsis ? `${words}…` : words}')
+    expect(t('part.bulkCount', { words: 'Send the drafts', count: 2 })).toBe('Send the drafts · 2')
+  })
+
+  it('P12: "+ New row" puts the cursor in the "New order" row\'s first typed cell and opens it; Customise is ONE rule for both doors', () => {
+    const sheet = readFileSync(new URL('./view/OrdersSheet.tsx', import.meta.url), 'utf8')
+    expect(sheet).toContain('api.setFocusedCell(0, first)')
+    expect(sheet).toContain('api.startEditingCell({ rowIndex: 0, colKey: first })')
+    const all = ['what', 'wanted', 'pieces', 'act'] as const
+    expect(pickedColumnsOf(null, all)).toEqual(all)
+    expect(pickedColumnsOf('["pieces","customer","what"]', all)).toEqual(['pieces', 'what'])
+    expect(pickedColumnsOf('not json', all)).toEqual(all)
+    const value = preferencesOfPicked(['pieces', 'what'], all)
+    expect(value.columnOrder).toEqual(['pieces', 'what', 'wanted', 'act'])
+    expect(pickedOfPreferences({ ...value, visibleColumns: [] }, all)).toEqual(all)
+    const office = readFileSync(new URL('../../areas/sales/orders/list/office-sheet/columns.ts', import.meta.url), 'utf8')
+    expect(office).toContain('pickedColumnsOf(raw, OFFICE_COLUMNS)')
+  })
+
+  it('every new word of the part in English and Italian', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const words = JSON.parse(readFileSync(new URL(`../../../messages/${locale}/orders-sheet.json`, import.meta.url), 'utf8')) as { part: Record<string, unknown> & { picture: Record<string, string>; totals: Record<string, string>; act: Record<string, string> } }
+      expect(typeof words.part.picture['tip']).toBe('string')
+      expect(typeof words.part.totals['head']).toBe('string')
+      expect(typeof words.part['bulkCount']).toBe('string')
+      expect(typeof words.part['bulkNone']).toBe('string')
+    }
+  })
+})

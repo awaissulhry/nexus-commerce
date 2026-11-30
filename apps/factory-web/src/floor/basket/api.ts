@@ -373,6 +373,15 @@ export function giveBack(api: ApiClient, assignment: { readonly id: string; read
 }
 
 /**
+ * owr-s5-2 step 2 (design § 5zg "3. Undo": a give is taken back to nobody): Undo a give nobody held before — this phone takes back
+ * the give it just made (`POST /production/dispatch/assignments/:id/take-back`, production.baskets.takeBackOwn), inside the Undo time
+ * and while nobody changed it. Online, as the reassign. Refusals: TOO_LATE, NOT_YOURS, CHANGED (undo/store.ts takeBackSaid).
+ */
+export function takeBack(api: ApiClient, assignment: { readonly id: string; readonly version: number }): Promise<TaskOutcome<{ readonly removed: string }>> {
+  return floorWrite(api, 'POST', `/production/dispatch/assignments/${seg(assignment.id)}/take-back`, { body: { version: assignment.version }, schema: z.object({ removed: z.string() }) })
+}
+
+/**
  * Do this first (floor.lead; server B's fl3): on or off; it puts the basket on top of the workers' lists. Online first, kept on the
  * phone when the network fails (floor-sync `production.baskets.flag`).
  */

@@ -43,10 +43,23 @@
   },
   "at": {
     "office": {
-      "badge": "Sei menzionato"
+      "badge": "Sei menzionato",
+      "button": "Menziona una persona di questa chat",
+      "note": "Menzioni le persone di questa chat.",
+      "addFirst": "Aggiungi prima la persona.",
+      "youMention": "Menzioni:",
+      "drop": "Non menzionare {name}"
     },
     "portal": {
-      "badge": "Siete menzionati"
-    }
+      "badge": "Siete menzionati",
+      "button": "Menzionate una persona di questa chat",
+      "note": "Menzionate le persone di questa chat.",
+      "addFirst": "Aggiungete prima la persona.",
+      "youMention": "Menzionate:",
+      "drop": "Non menzionate {name}"
+    },
+    "nobody": "Nessun altro è ancora in questa chat.",
+    "notListed": "Non è nella lista?",
+    "askManager": "Non è nella lista? Prima la aggiunge una persona che gestisce la chat."
   }
 }

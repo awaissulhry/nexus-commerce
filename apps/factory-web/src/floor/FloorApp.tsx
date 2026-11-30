@@ -32,8 +32,8 @@ import type { SignedOutWhy } from './sign-in/view/SignInView'
 import { DEFAULT_TIME_ZONE } from '../lib/i18n/format'
 import { leaveSignIn } from './gate' // W1-BGF
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
-import { giveBack, undoMove } from './basket/api'
-import { undoGroupsOf, undoStore } from './basket/undo/store'
+import { giveBack, takeBack, undoMove } from './basket/api'
+import { takeBackSaid, undoGroupsOf, undoStore } from './basket/undo/store'
 // owb-fl-lm1: the phone's floor frame (look match): its bar, its Back, and the head's host (department + team, the department window).
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
@@ -680,7 +680,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
 /**
  * owb-fl6: Undo of this person's last change. A move: each of its groups (`POST /production/baskets/moves/:groupId/undo`; the server
- * takes back only what nobody moved since). A give: today's reassign back to who held it. The bar then goes, or says why it stays.
+ * takes back only what nobody moved since). A give: today's reassign back to who held it; owr-s5-2 step 2: a give nobody held, this
+ * phone's take-back of it (`POST /production/dispatch/assignments/:id/take-back`). The bar then goes, or says why it stays.
  * owb-fl-f1c: the Undo of a move is online first, kept on the phone with no network (floor-sync `production.baskets.moveUndo`); a move
  * kept on the phone is taken back once the sync recorded it (its group comes with the answer); before that the bar says it waits.
  */
@@ -707,7 +708,12 @@ async function runUndo(api: ApiClient, queue: FloorQueue, online: boolean): Prom
     }
     return undoStore.finish(undone > 0 ? 'undone' : kept > 0 ? 'kept' : failed ? 'failed' : 'moved')
   }
-  if (!entry.backTo) return undoStore.finish('failed')
+  if (!entry.backTo) {
+    // owr-s5-2 step 2: nobody held it before — this phone takes its give back (the server's own rule: its give, the Undo time, unchanged).
+    if (entry.expired) return undoStore.finish('late')
+    const taken = await takeBack(api, entry.assignment)
+    return undoStore.finish(taken.ok ? 'undone' : takeBackSaid(taken.problem))
+  }
   const answer = await giveBack(api, entry.assignment, entry.backTo)
   undoStore.finish(answer.ok ? 'undone' : answer.problem.kind === 'conflict' || answer.problem.kind === 'refused' ? 'moved' : 'failed')
 }

@@ -76,8 +76,9 @@ import { reachesWorkOrder, workOrderWhere } from '../work-orders/scope'
  * order of a customer their grant does not reach is not found: the brand wall). Each bundle is TODAY's REPORT sent by the office
  * (modules/production/scans reportFromOffice): every check, hold and guard of "+12" stands, and the row names the person or station
  * counted for, the office person as who entered it (createdById where it names a worker; the audit row's actor always), with the
- * office's one reason (factory-domain onbehalf/rules OFFICE_CHAIN_REASON). No take-back here: a count is one report per bundle and
- * step, and its take-back is the floor's own Undo (or a correction).
+ * office's one reason (factory-domain onbehalf/rules OFFICE_CHAIN_REASON). A count is one report per bundle and step; owr-s5-2 step 4
+ * (R6 D1, P/lines.js chainSelBar "−12"): the office person takes back their OWN count right after it (./take-back.ts); a worker's
+ * count stays the floor's own Undo (or a correction).
  */
 
 /** The most pictures the chain's head card carries. */
