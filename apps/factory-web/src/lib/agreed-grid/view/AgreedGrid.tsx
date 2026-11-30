@@ -32,7 +32,7 @@ import type { ListKey } from '../../../list-frame/model'
 import { useLocale, useT } from '../../i18n/provider'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import { sameAmount } from '../../prices-sheet/decimal-sum'
-import { SHEET_SCROLLER } from '../../prices-sheet/model'
+import { SHEET_HEAD_PX, SHEET_SCROLLER, SHEET_STRIP_PX } from '../../prices-sheet/model'
 import { ScrollHint } from '../../scroll-hint/ScrollHint'
 import {
   AGREED_KEYS,
@@ -313,10 +313,15 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
       cellClass: 'fw-agr-cell fw-agr-cell-num',
       headerClass: 'fw-agr-head-num',
     }
+    // owr-s4-15a (look S4 K13, A1 / A8 / A14): each band its tint with a 2 px line in its SOLID tone under it — slate under Product and
+    // Orders, violet under the price band (prototype css/v2.css:438 `.sheet thead tr.strip th{…border-bottom:2px solid var(--t-solid)}`,
+    // js/sheet.js:256 `t-slate` · `t-violet` · `t-slate`) — and no 2 px edge of its own: a band's edge is the 1 px line every head and cell
+    // draws (agreed-grid.css), as the Prices sheet's strip (K10).
+    const bandClass = (tone: 'slate' | 'violet'): string[] => [...groupToneClasses(tone, false), 'fw-agr-stripband', `fw-agr-stripband-${tone}`]
     const bands: Array<ColGroupDef<GridRow>> = [
-      { groupId: 'product-band', headerName: t('strip.product'), headerClass: groupToneClasses('slate'), children: [product] },
-      { groupId: 'steps-band', headerName: t('strip.steps'), headerClass: groupToneClasses('violet'), headerGroupComponent: StripHead, headerGroupComponentParams: { lock: door === 'portal' }, children: stepColumns },
-      { groupId: 'orders-band', headerName: t('strip.orders'), headerClass: groupToneClasses('slate'), children: [lines] },
+      { groupId: 'product-band', headerName: t('strip.product'), headerClass: bandClass('slate'), children: [product] },
+      { groupId: 'steps-band', headerName: t('strip.steps'), headerClass: bandClass('violet'), headerGroupComponent: StripHead, headerGroupComponentParams: { lock: door === 'portal' }, children: stepColumns },
+      { groupId: 'orders-band', headerName: t('strip.orders'), headerClass: bandClass('slate'), children: [lines] },
     ]
     return withGroupHeaderClass<GridRow>(bands, (params) => groupToneHeaderClasses(params, groupOf))
     // `stepBusyKey` stands for `stepBusy` (a new Set on every render): the heads are drawn again only when a step's wait changes.
@@ -519,6 +524,9 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
               domLayout="autoHeight"
               rowHeight={AGREED_ROW_PX}
               getRowHeight={ROW_HEIGHT}
+              // owr-s4-15a (look S4 K13): the heads row 40 px, the strip 30 px — the design's table (prototype css/v2.css:436, :438).
+              headerHeight={SHEET_HEAD_PX}
+              groupHeaderHeight={SHEET_STRIP_PX}
               rowData={rows}
               columnDefs={columnDefs}
               defaultColDef={DEFAULT_COLUMN}

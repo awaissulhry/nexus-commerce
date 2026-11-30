@@ -559,7 +559,7 @@ export async function seed(context: SeedContext): Promise<OrderPageSeed> {
           buyerPartyId: brandId,
           seq: index + 1,
           kind: InvoiceLineKind.GOODS,
-          description: `Seed jacket JKT-02 BLK, size 52 (order SEED-SO-${order.number})`,
+          description: `Seed jacket JKT-02 BLK, size 52 (PO ${order.customerRef})`, // owr-b-20: the customer's own number; the portal never sees an SO- series (§ 5 walls)
           itemCode: 'SEED-JKT-02-BLK-52',
           quantity: `${order.pieces}.0000`,
           uom: 'PZ',

@@ -45,7 +45,7 @@ export interface ElsewhereProblem extends Issue {
 
 /** Why recording is refused as a whole (409 `refusal/<CODE>`). */
 /**
- * HELD: the customer is on hold (account or credit) and the person may not release holds; REASON_REQUIRED: they may, and
+ * HELD: the customer is on hold (its credit, owr-s2-21) and the person may not release holds; REASON_REQUIRED: they may, and
  * did not say why; DDT_NUMBER_USED: that paper DDT is recorded already (for this customer, R-10); NEXUS_DDT: a Nexus DDT of
  * a shipment made elsewhere.
  */
@@ -156,13 +156,12 @@ export function elsewhereProblems(input: ElsewhereInput, now: Date, at = 'body')
   return problems
 }
 
-/** What the holds of the customer say now: its account hold's words, whether its credit is held. */
+/** What the holds of the customer say now: whether its credit is held (owr-s3-12: the account hold's words are gone — owr-s2-21). */
 export interface ElsewhereHolds {
-  readonly accountHold: string | null
   readonly creditHeld: boolean
 }
 
-export const isHeld = (holds: ElsewhereHolds): boolean => holds.accountHold !== null || holds.creditHeld
+export const isHeld = (holds: ElsewhereHolds): boolean => holds.creditHeld
 
 /**
  * R-9: recording while the customer is held — null: it may be recorded (not held, or overridden by a person with the
@@ -170,9 +169,8 @@ export const isHeld = (holds: ElsewhereHolds): boolean => holds.accountHold !== 
  */
 export function holdRefusal(holds: ElsewhereHolds, override: { readonly mayRelease: boolean; readonly reason: string | null | undefined }): { readonly code: 'HELD' | 'REASON_REQUIRED'; readonly message: string } | null {
   if (!isHeld(holds)) return null
-  const why = holds.accountHold ? `${holds.accountHold} ` : ''
-  if (!override.mayRelease) return { code: 'HELD', message: `${why}${ELSEWHERE_WORDS.HELD}` }
-  if ((override.reason?.trim() ?? '').length === 0) return { code: 'REASON_REQUIRED', message: `${why}${ELSEWHERE_WORDS.REASON_REQUIRED}` }
+  if (!override.mayRelease) return { code: 'HELD', message: ELSEWHERE_WORDS.HELD }
+  if ((override.reason?.trim() ?? '').length === 0) return { code: 'REASON_REQUIRED', message: ELSEWHERE_WORDS.REASON_REQUIRED }
   return null
 }
 

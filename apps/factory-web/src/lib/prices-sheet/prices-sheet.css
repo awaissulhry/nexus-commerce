@@ -145,6 +145,11 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm); /* owr-s4-13 (K4 foot): the design's `.small.muted` 12px (base.css:63) */
 }
+/* owr-s4-15a (as the agreed grid's K14): the foot's lock keeps its 12 px when the sentence wraps (a flex child shrank to ~5 px) — the
+   design's icon is `flex:none` (base.css:62 `.ic`) */
+.fw-prs-lock > svg {
+  flex: none;
+}
 
 /* owr-s4-14a (look S4 K10, P1 / P5-a / P8): the strip's band wears its group's tint (the DS tone classes, no left edge) with a 2 px line
    in the group's SOLID tone under it — prototype css/v2.css:438 `.sheet thead tr.strip th{…;border-bottom:2px solid var(--t-solid)}`;
@@ -163,6 +168,38 @@
 }
 .fw-prs-band-violet {
   --fw-prs-band-solid: var(--nds-grid-tone-violet-solid);
+}
+
+/* owr-s4-15a (look S4 K13, P1 / P5-a / P8) — the sheet's lines as the design's table (prototype css/v2.css:436-445). The DS grid draws
+   no column line and short head dividers (none since owr-b-17); the design's sheet draws them all:
+   - a 1 px line after EVERY cell — body, totals and heads, strip included: v2.css:436 `.sheet th,.sheet td{…border-right:1px solid
+     var(--nds-border-subtle)}` (AG reads `--ag-column-border` for a cell and `--ag-header-column-border` for a head, full height);
+   - the pinned order column's edge ONE 1 px `--nds-border` line (v2.css:441 `.sheet .ci{…border-right:1px solid var(--nds-border)}`):
+     the pinned part's own edge — its last head and its band draw none of their own;
+   - a group's edge is that same 1 px line — never the DS's 2 px group mark (`.nds-ag-head-tone--start`, grid.css) nor its 2 px strip
+     partition; the strip's 2 px tone line under each band stays (K10, above). */
+.fw-prs .nds-ag-wrap .ag-root-wrapper {
+  --ag-column-border: 1px solid var(--nds-border-subtle);
+  --ag-pinned-column-border: 1px solid var(--nds-border);
+}
+.fw-prs .nds-ag-wrap .ag-header-cell,
+.fw-prs .nds-ag-wrap .ag-header-group-cell {
+  --ag-header-column-border: 1px solid var(--nds-border-subtle);
+  --ag-header-column-border-height: 100%;
+}
+.fw-prs .nds-ag-wrap .ag-header-cell.ag-header-cell-last-left-pinned,
+.fw-prs .nds-ag-wrap .ag-grid-pinned-left-cells .ag-header-group-cell {
+  --ag-header-column-border: none;
+}
+.fw-prs .nds-ag-nexus .ag-header-cell.nds-ag-head-tone--start {
+  box-shadow: none;
+}
+/* the lines of an order (C rows) on the raised surface, the order (P) white: v2.css:445 `.sheet tr.P td{background:var(--nds-surface)}
+   .sheet tr.C td{background:var(--nds-surface-raised)}` — the DS token the design names (#f7f9fb light, #1f2c3d dark, both = the
+   design's); AG's hover and selection still lie over it */
+.fw-prs .ag-row.fw-prs-row.is-c {
+  --ag-data-background-color: var(--nds-surface-raised); /* AG 36 lays this over the pinned part of the row and its right filler */
+  background-color: var(--nds-surface-raised);
 }
 
 /* owr-s4-13 (look S4 K6): the scroll hint around the grid (lib/scroll-hint) is the sheet's flex child — it takes the sheet's remaining
@@ -233,7 +270,14 @@
 .fw-prs-cardline {
   flex-wrap: wrap;
   gap: var(--nds-space-6) var(--nds-space-10);
-  font-size: var(--nds-font-size-sm);
+  /* owr-s4-15a (look S4 K15, P7 / P14): the phone's body size, as the design — the card's money line has no size of its own (prototype
+     js/sheet.js:237 `<div class="row wrap">`), so it reads the phone's 16 px (base.css:49 `.d-comfortable` → `--d-body: 16px`); the DS
+     has no 16 px type token outside the comfortable density (`--nds-density-font-body`, 13 px in the office) */
+  font-size: 16px;
+}
+/* the own total bold (js/sheet.js:237 `<span class="b">`) */
+.fw-prs-cardline > b {
+  font-weight: var(--nds-font-weight-bold);
 }
 .fw-prs-id-line {
   padding-left: var(--nds-space-22, 22px);
@@ -394,24 +438,13 @@
   }
 }
 
-/* ---- a picture (the ≠ window's 84; owr-s4-14a: the rows and the cards draw lib/record-picture) ---- */
-.fw-prs-pic {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--fw-prs-pic, 64px);
-  height: var(--fw-prs-pic, 64px);
-  overflow: hidden;
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface-sunken);
-  color: var(--nds-text-3);
-}
-.fw-prs-pic > img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+/* ---- the ≠ window's picture (owr-s4-15a): the rows' picture part (lib/record-picture, `board`), at the design's 84 px wide and 1.25
+   times as tall, corner 12 (prototype js/sheet.js:271 `itemPic(it, 84, { cls:'lg tall' })`, css/v2.css:62 `.pic.lg{border-radius:12px}
+   .pic.tall{height:calc(var(--s) * 1.25)}`) ---- */
+.fw-prs-win-head .fw-rpic.fw-rpic-board {
+  --fw-rpic-size: 84px;
+  height: 105px;
+  border-radius: var(--nds-radius-2xl);
 }
 
 /* ---- the phone: the cards in their card ---- */

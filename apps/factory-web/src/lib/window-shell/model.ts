@@ -26,8 +26,11 @@ export type WindowTone = (typeof WINDOW_TONES)[number]
 /** The way out of a window: Cancel when it acts, Close when it only shows. */
 export type WindowLeave = 'cancel' | 'close'
 
-/** A part of the foot, left to right: the host's other doors, the gap, the way out, the act. */
-export type FootPart = 'more' | 'grow' | 'leave' | 'act'
+/**
+ * A part of the foot, left to right: the host's other doors, the gap, the way out, the act.
+ * owr-b-18 (18.4): `beside` — the host's door right beside the act (between the way out and the act).
+ */
+export type FootPart = 'more' | 'grow' | 'leave' | 'beside' | 'act'
 
 export interface WindowFoot {
   readonly leave: WindowLeave
@@ -35,14 +38,51 @@ export interface WindowFoot {
   readonly parts: readonly FootPart[]
 }
 
-/** The foot of a window from what it has: an act or not, other doors or not. */
-export function windowFootOf(input: { readonly acts: boolean; readonly more: boolean }): WindowFoot {
+/**
+ * The foot of a window from what it has: an act or not, other doors or not.
+ * owr-b-18 (18.3; prototype js/ship.js:186): `leaveButton: false` leaves the way-out button (Cancel / Close) out of the foot — the
+ * design's feet that hold their acts only; the window still closes by Escape, the head's × and the backdrop (the DS Modal's own).
+ * Absent or true: the foot as before.
+ * owr-b-18 (18.4; prototype js/ship.js:186 `btn(Mark as packed) + btn(Ship it now, primary)` in `.mfoot`, css/base.css:222
+ * `justify-content:flex-end`, css/v2.css:851 `gap:10px`): `beside: true` puts the host's door right beside the act, on the right — not at
+ * the foot's left as the other doors (`more`). Absent or false: the foot as before.
+ */
+export function windowFootOf(input: { readonly acts: boolean; readonly more: boolean; readonly leaveButton?: boolean; readonly beside?: boolean }): WindowFoot {
   const leave: WindowLeave = input.acts ? 'cancel' : 'close'
   const parts: FootPart[] = []
   if (input.more) parts.push('more')
-  parts.push('grow', 'leave')
+  parts.push('grow')
+  if (input.leaveButton !== false) parts.push('leave')
+  if (input.beside) parts.push('beside')
   if (input.acts) parts.push('act')
   return { leave, parts }
+}
+
+/** owr-b-18 (18.3): a foot with something to press is drawn; one left with only its gap is not (the design draws no empty foot). */
+export function windowFootShown(foot: WindowFoot): boolean {
+  return foot.parts.some((part) => part !== 'grow')
+}
+
+// ── owr-b-18 (18.1) the design's window widths (window-width.css holds the same numbers; a test pins them equal) ──────────────────
+
+/**
+ * The widths the design draws an office or portal window at (prototype `css/base.css:219` `.modal{width:min(var(--mw,560px),…)}`, each
+ * window's `--mw`) that the DS sizes (sm 440 · md 560 · lg 660 · xl 920) do not have: 520 `.paymodal` (v2.css:852) · 760 `.sendmodal`
+ * (v2.css:869, after `.wide`) · 780 `.tmmodal` (v2.css:1115) · 860 `.wide` (v2.css:408) · 880 `.oemodal` (v2.css:1120) · 980 `.rbmodal`
+ * (v2.css:993) · 1180 `.mkmodal` (v2.css:733). The design's default 560 is the DS `md`; the floor's 640 (v2.css:413) is floor.css's own.
+ */
+export const WINDOW_WIDTHS = [520, 760, 780, 860, 880, 980, 1180] as const
+export type WindowWidth = (typeof WINDOW_WIDTHS)[number]
+
+/** The class a design width puts on the window (window-width.css: from 720 px; under it every window is the phone's bottom sheet). */
+export function windowWidthClass(width: WindowWidth): string {
+  return `fw-win-w${width}`
+}
+
+/** The window's own class with its design width's class after it; without a width, the window's own class untouched. */
+export function classWithWidth(className: string | undefined, width: WindowWidth | undefined): string | undefined {
+  if (width === undefined) return className
+  return className ? `${className} ${windowWidthClass(width)}` : windowWidthClass(width)
 }
 
 /** What a key does in a window: the act, the way out, or nothing. */
