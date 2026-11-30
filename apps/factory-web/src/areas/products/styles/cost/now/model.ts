@@ -136,14 +136,34 @@ export interface PriceRow {
   readonly flag: 'OK' | 'UNDER_TARGET' | 'UNDER_COST' | null
 }
 
+/** owr-s4-6 (C11): the rough standard of a kind when no version is kept (price against cost `standard`, from ROUGH). */
+export interface Rough {
+  readonly amount: string
+  /** The name of the type whose rough standard is in use ("Race suit"), as the server names it. */
+  readonly kind: string
+}
+
+/** "Race suit" → "race suit" for "the rough standard of a race suit"; a name in capitals ("CE") stays. */
+export const kindWord = (kind: string): string => (/^[A-Z][a-z]/.test(kind) ? kind.charAt(0).toLowerCase() + kind.slice(1) : kind)
+
+/** owr-s4-6 (C11): the price against cost's `standard` as the rough one when it is the rough standard of its kind; else null. */
+export function roughOf(standard: { readonly from: string | null; readonly amount: string | null; readonly kind: string } | null | undefined): Rough | null {
+  return standard && standard.from === 'ROUGH' && standard.amount !== null ? { amount: standard.amount, kind: standard.kind } : null
+}
+
 /**
- * The line on top (design § 5zh): "Standard cost € 190 for one piece · version 1" (or the rough standard of its kind) · "Cost now
- * € 185.60: € 4.40 lower" · "n of m agreed prices are under the target of t %". `money` writes an amount in the page's language.
+ * The line on top (design § 5zh; prototype cost.js:48): "Standard cost € 190 for one piece · version 1" (owr-s4-6 C11: or "· the rough
+ * standard of its kind" with its amount; C9: "in <leather>" when the product has several) · "Cost now € 185.60: € 4.40 lower" · "n of m
+ * agreed prices are under the target of t %". `money` writes an amount in the page's language.
  */
 export function topLineOf(
   input: {
     /** undefined: not read (the price against cost could not be read: the sentence is left out). */
     readonly kept: Kept | null | undefined
+    /** owr-s4-6 (C11): the rough standard of its kind, when none is kept; absent or null: none. */
+    readonly rough?: Rough | null
+    /** owr-s4-6 (C9): the leather the line speaks of (the product has several); absent or null: no leather named. */
+    readonly leather?: string | null
     readonly costNow: string | null
     /** null: not read (the sentence of the agreed prices is left out). */
     readonly rows: readonly PriceRow[] | null
@@ -152,11 +172,19 @@ export function topLineOf(
   money: (amount: string) => string,
 ): Words[] {
   const words: Words[] = []
-  if (input.kept !== undefined) words.push(input.kept ? { key: 'top.kept', params: { amount: money(input.kept.amount), version: input.kept.version } } : { key: 'top.rough' })
+  const leather = input.leather ?? null
+  const rough = input.kept ? null : (input.rough ?? null)
+  if (input.kept !== undefined) {
+    if (input.kept) words.push(leather ? { key: 'top.keptIn', params: { amount: money(input.kept.amount), version: input.kept.version, leather } } : { key: 'top.kept', params: { amount: money(input.kept.amount), version: input.kept.version } })
+    else if (rough) words.push(leather ? { key: 'top.roughAmountIn', params: { amount: money(rough.amount), leather } } : { key: 'top.roughAmount', params: { amount: money(rough.amount) } })
+    else words.push({ key: 'top.rough' })
+  }
+  // The cost now against the standard the orders count with: the kept one, else the rough one (the prototype's std).
+  const standard = input.kept ? input.kept.amount : rough ? rough.amount : null
   if (input.costNow === null) words.push({ key: 'top.nowUnknown' })
-  else if (!input.kept) words.push({ key: 'top.now', params: { amount: money(input.costNow) } })
+  else if (standard === null) words.push({ key: 'top.now', params: { amount: money(input.costNow) } })
   else {
-    const diff = Math.round((Number(input.costNow) - Number(input.kept.amount)) * 100) / 100
+    const diff = Math.round((Number(input.costNow) - Number(standard)) * 100) / 100
     words.push(diff === 0 ? { key: 'top.nowSame', params: { amount: money(input.costNow) } } : { key: diff > 0 ? 'top.nowHigher' : 'top.nowLower', params: { amount: money(input.costNow), diff: money(cents(Math.abs(diff))) } })
   }
   if (input.rows === null) return words

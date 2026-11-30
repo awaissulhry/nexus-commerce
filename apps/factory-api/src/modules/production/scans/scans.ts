@@ -855,9 +855,10 @@ export async function reportFromOffice(caller: CommandCaller, siteId: string, in
 
 function reportAnswer(outcome: Outcome) {
   // owb-fl2: a second Done moved the basket on (200/201 with no scan; `to`: the next step, null for Ready to ship). `movedGroupId`
-  // names the move for a caller that answers it (the floor queue's on-behalf entry); the route's answer has no such field.
+  // names the move (the floor queue's on-behalf entry reads it); owr-s5-11: the route answers it too (null: no move), so the phone's
+  // Undo takes a second Done back as a move.
   if (outcome.status !== 'refused' && outcome.moved) return { scan: null, replayed: outcome.status === 'duplicate', moved: true, to: outcome.moved.to, movedGroupId: outcome.moved.groupId }
-  return { ...scanAnswer(outcome), moved: false, to: null }
+  return { ...scanAnswer(outcome), moved: false, to: null, movedGroupId: null }
 }
 
 export async function undoScan(caller: CommandCaller, input: UndoInput) {

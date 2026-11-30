@@ -65,10 +65,12 @@ export type UndoEntry =
   | {
       /** owr-s5-10 step 2: a Done (Passed, Packed) of this person: the basket from the step it was at to the next one. */
       readonly kind: 'done'
-      /** The report the office wrote (online); null: the Done waits on the phone (`kept`). */
+      /** The report the office wrote (online); null: the Done waits on the phone (`kept`), or wrote a move (`groupId`). */
       readonly scanId: string | null
       /** The Done kept on the phone (no network): its client id; the sync's answer names its report (or a second Done's move). */
       readonly kept?: string
+      /** owr-s5-11: a second Done answered online: the group of the forward move it wrote (no report); taken back as that move. */
+      readonly groupId?: string
       readonly code: string
       readonly from: Department | null
       /** Where it went; null with `toReady`: Ready to ship. */
@@ -189,10 +191,12 @@ export type DoneTarget = { readonly kind: 'scan'; readonly scanId: string } | { 
 /**
  * owr-s5-10 step 2 (as undoGroupsOf for a move) — the report the office wrote at once; a Done kept on the phone: the sync's answer
  * (`QueueItem.result`: the report, or a second Done's forward move). `waiting`: not sent yet (Undo works once it has gone); a kept
- * Done the office refused wrote nothing: there is nothing to take back (`none`).
+ * Done the office refused wrote nothing: there is nothing to take back (`none`). owr-s5-11: a second Done answered online: the move
+ * group the office named at once.
  */
-export function doneTargetOf(entry: Pick<DoneEntry, 'scanId' | 'kept'>, items: readonly Pick<QueueItem, 'clientEventId' | 'state' | 'result'>[]): DoneTarget {
+export function doneTargetOf(entry: Pick<DoneEntry, 'scanId' | 'kept' | 'groupId'>, items: readonly Pick<QueueItem, 'clientEventId' | 'state' | 'result'>[]): DoneTarget {
   if (entry.scanId) return { kind: 'scan', scanId: entry.scanId }
+  if (entry.groupId) return { kind: 'move', groupId: entry.groupId }
   const item = entry.kept ? items.find((one) => one.clientEventId === entry.kept) : undefined
   if (item?.state === 'waiting') return { kind: 'waiting' }
   if (item?.state === 'recorded' && item.result?.type === 'OperationScan') return { kind: 'scan', scanId: item.result.id }

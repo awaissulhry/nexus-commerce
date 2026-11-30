@@ -112,6 +112,16 @@ export function setStandardCost(api: ApiClient, material: Pick<MaterialRow, 'id'
     .then((answer) => answer.material)
 }
 
+/**
+ * owr-s4-6 (C6; lead 68 answer 2; owr-s4-5): the material's own wait in days (0–365; null clears it: its source's or supplier's days
+ * show again) — product.materials.manage, at the material's version, audited. It changes for every product that uses the material.
+ */
+export function setLeadTime(api: ApiClient, material: { readonly id: string; readonly version: number }, leadTimeDays: number | null): Promise<MaterialView> {
+  return api
+    .request('PUT', `${path(material.id)}/lead-time`, { body: { version: material.version, leadTimeDays }, schema: z.object({ material: materialView, leadTimeDays: z.number().int().nullable() }), ...key() })
+    .then((answer) => answer.material)
+}
+
 export function archiveMaterial(api: ApiClient, material: Pick<MaterialRow, 'id' | 'version'>, reason?: string): Promise<MaterialView> {
   return api.post(`${path(material.id)}/archive`, { body: { version: material.version, ...(reason ? { reason } : {}) }, schema: one, ...key() }).then((answer) => answer.material)
 }

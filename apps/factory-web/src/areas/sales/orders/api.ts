@@ -1164,13 +1164,38 @@ export const amendmentSchema = z.object({
 })
 export type Amendment = z.infer<typeof amendmentSchema>
 
-export const amendmentsSchema = z.object({ orderId: z.string(), number: z.string(), reapprovalNeededAt: instant.nullable(), amendments: z.array(amendmentSchema) })
+// owr-s2-9w G2 (walks 44, 50; the server's walk-gaps-contract.ts askAcceptanceState, #2313): whether "Ask <customer> to accept" applies
+// now, else why not in the server's words (optional: an older answer has none — no button).
+export const askAcceptanceStateSchema = z.object({ may: z.boolean(), held: z.string().nullable() })
+export const amendmentsSchema = z.object({ orderId: z.string(), number: z.string(), reapprovalNeededAt: instant.nullable(), amendments: z.array(amendmentSchema), askAcceptance: askAcceptanceStateSchema.optional().catch(undefined) })
 export type AmendmentsAnswer = z.infer<typeof amendmentsSchema>
 
 /** The Changes tab: every amendment, newest last as numbered, with its difference and snapshots (prices, never cost). */
 export function listAmendments(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<AmendmentsAnswer> {
   return api.get(`${orderPath(orderId)}/amendments`, { schema: amendmentsSchema, signal })
 }
+
+// ---- owr-s2-9w G2 (walks 44, 50; prototype rec.js:566-569 orderAskAccept, :592 the button): "Ask <customer> to accept" — the order's
+// latest change saved WITHOUT the tick asks the customer after all, the SAME re-acceptance the tick starts (the order waits, the
+// REVISED_ORDER request, its e-mail to the customer's buyer only). POST /sales/orders/:orderId/ask-acceptance { version } (orders.manage;
+// the server's walk-gaps-contract.ts askAcceptanceContract). No words of the office go with it: the server writes the question.
+const askAcceptanceAnswerSchema = z.object({ orderId: z.string(), version: z.number().int(), amendment: z.object({ id: z.string(), revision: z.number().int() }), approvalRequestId: z.string(), sentTo: z.string() })
+export type AskAcceptanceAnswer = z.infer<typeof askAcceptanceAnswerSchema>
+export function askOrderAcceptance(api: ApiClient, orderId: string, version: number): Promise<AskAcceptanceAnswer> {
+  return api.post(`${orderPath(orderId)}/ask-acceptance`, { body: { version }, schema: askAcceptanceAnswerSchema, idempotencyKey: newIdempotencyKey() })
+}
+// ---- end owr-s2-9w G2
+
+// ---- owr-s2-9w G3 (walk 42; prototype rec.js:356 chargeAdd): "Add a charge" — a name and an amount (net, the order's currency, a
+// decimal text "40.00") → a charge line of the order through the ONE amendment path. POST /sales/orders/:orderId/charges
+// { version, label, amount } (orders.manage AND the price grain; the server's walk-gaps-contract.ts addChargeContract, its route from
+// owr-s2-9b). The answer's amount is the price grain's own (minor units).
+const addChargeAnswerSchema = z.object({ orderId: z.string(), version: z.number().int(), charge: z.object({ lineId: z.string(), seq: z.number().int(), label: z.string(), amount: z.number().int() }) })
+export type AddChargeAnswer = z.infer<typeof addChargeAnswerSchema>
+export function addOrderCharge(api: ApiClient, orderId: string, body: { readonly version: number; readonly label: string; readonly amount: string }): Promise<AddChargeAnswer> {
+  return api.post(`${orderPath(orderId)}/charges`, { body, schema: addChargeAnswerSchema, idempotencyKey: newIdempotencyKey() })
+}
+// ---- end owr-s2-9w G3
 
 export const amendPreviewSchema = z.object({
   ok: z.boolean(),

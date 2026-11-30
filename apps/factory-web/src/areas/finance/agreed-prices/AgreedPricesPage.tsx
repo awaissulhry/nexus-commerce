@@ -1,16 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { Banner, EmptyState } from '@nexus/ui/components'
-import { DetailHeader } from '@nexus/ui/patterns'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useT } from '../../../lib/i18n/provider'
 import { useLiveBus } from '../../../shell/live/use-live'
-import { useBandSlot } from '../../../shell/office/band-slot'
 import { AgreedGrid } from '../../../lib/agreed-grid/view/AgreedGrid'
 import { AgreedNote } from '../../../lib/agreed-grid/view/AgreedNote'
 import { CustomerChips } from '../../../lib/agreed-grid/view/CustomerChips'
@@ -18,6 +15,7 @@ import { PricesShut } from '../../../lib/agreed-grid/view/PricesShut'
 import { NS, refusalWhyOf, type AgreedAct, type AgreedAnswer, type AgreedMay } from '../../../lib/agreed-grid/model'
 import type { AgreedSheet } from '../../../lib/agreed-grid/schema'
 import { readAgreed, runOfficeAct, type OfficeAgreedRead } from './api'
+import { FinancePageHead } from './FinancePageHead'
 import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, chosenIn, officeDoorOf, shownSheets, withSheet } from './model'
 
 /**
@@ -26,6 +24,7 @@ import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, chosenIn, officeDoorOf, shownShe
  * with "Prices by customer", then ONE agreed grid card per customer shown. Only a person with the price right opens it (pricelists.view
  * AND the price grain; the nav row's gate is BASE's `ALSO_NEEDS`): anybody else gets the shut page and NOTHING is read. Writes need
  * pricelists.manage too (else the grid reads only). Reads again on `agreed_price.changed` (coalesced) and after a stale write.
+ * owr-s4-10 (A7): before a read gives the year (the shut page, the first read) the title says the day's year (lead 68 § 7.6).
  */
 export function AgreedPricesPage() {
   return (
@@ -43,7 +42,7 @@ function Door() {
   if (!door.open) {
     return (
       <>
-        <PageHead title={t('page.titleNoYear')} />
+        <FinancePageHead title={t('page.title', { year: new Date().getFullYear() })} />
         <div className="fw-agr-page">
           <PricesShut door="office" />
         </div>
@@ -117,7 +116,7 @@ function Open({ may }: { may: AgreedMay }) {
   const prefix = companyPrefix(session.company?.code ?? '')
   return (
     <>
-      <PageHead title={value ? t('page.title', { year: value.year }) : t('page.titleNoYear')} />
+      <FinancePageHead title={t('page.title', { year: value ? value.year : new Date().getFullYear() })} />
       <div className="fw-agr-page">
         {value && value.customers.length > 0 && <CustomerChips customers={value.customers} chosen={chosen} onChoose={setChosen} />}
         <AgreedNote door="office" pricesHref={`${prefix}${PRICES_BY_CUSTOMER_PATH}`} />
@@ -151,17 +150,4 @@ function Open({ may }: { may: AgreedMay }) {
       </div>
     </>
   )
-}
-
-/**
- * The page head in the shell's band row (the design's title "Agreed prices 2027", the area as its meta): the page claims the row while it
- * is on screen, as a record band does (shell/office/band-slot); where the shell has no band row it draws nothing (the shell's crumbs say
- * the page's name).
- */
-function PageHead({ title }: { title: string }) {
-  const slot = useBandSlot()
-  const shell = useT('shell')
-  useLayoutEffect(() => slot.claim(), [slot.claim])
-  if (!slot.element) return null
-  return createPortal(<DetailHeader dense title={title} meta={shell('nav.finance.area')} status={slot.status} />, slot.element)
 }

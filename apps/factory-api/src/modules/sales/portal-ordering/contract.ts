@@ -129,6 +129,12 @@ const customLine = output({
   choices: z.array(choiceView).nullable(),
   /** owb- po1.3 (settle 4): the line's material in words — its "Material" choice's pick, else the colourway it names; null: none. */
   material: z.string().nullable(),
+  /**
+   * owr-s2-9b (S4's yes to walk 106 a): a line that names a product and its colour — today's price from the ONE price function (the
+   * agreed price of its product + leather before the list), as a catalogue line's `priceNow`; null: a garment type with no product
+   * ("no agreed price yet"), or no price known. The price grain only.
+   */
+  priceNow: money.price(z.string().nullable()).optional(),
   /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
   picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
   /** owr-s2-1 P11 c (D3 a): the line's FRONT and BACK pictures in its colour (the portal order record's `pictures`, by the same walls as `picture`: both doors read the same); null: none marked. */

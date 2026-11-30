@@ -13,14 +13,16 @@ import { useOfficeReach } from '../../routing/route/office'
 import { CS_NS } from '../versions/model'
 import { useCostSheets } from '../versions/use-cost-sheets'
 import { readVersion, type VersionRecord } from '../versions/api'
-import { keptAnswerOf, keptRowsOf, keptVersionsOf, waitingOf } from '../kept/model'
-import { addOtherCost, changeOtherCost, keepCost, readOtherCosts, readPriceAgainstCost, removeOtherCost, type OtherCostRow, type PriceAgainstCost } from '../now/api'
+import { keptAnswerOf, keptRowsOf, keptVersionsOf, roughRowOf, waitingOf } from '../kept/model'
+import { addOtherCost, changeOtherCost, keepCost, readLeatherCosts, readOtherCosts, readPriceAgainstCost, removeOtherCost, type LeatherCosts, type OtherCostRow, type PriceAgainstCost } from '../now/api'
+import { leatherChipsOf, leatherStandardOf, priceInLeatherOf } from '../now/leathers'
 import { addRefusalOf, amountOf, EMPTY_OTHER, isOtherCostLine, otherRefusalOf, rowChangeOf, type OtherDraft } from '../now/other'
-import { costOfOne, costSizeOf, howOf, keepCostNowOf, keepDoneOf, keepHeldOf, keepsAlone, linesOfPart, priceAgainstCostOpen, problemKeyOf, refusalOf, topLineOf, type Kept, type Words } from '../now/model'
+import { costOfOne, costSizeOf, howOf, keepCostNowOf, keepDoneOf, keepHeldOf, keepsAlone, kindWord, linesOfPart, priceAgainstCostOpen, problemKeyOf, refusalOf, roughOf, topLineOf, type Kept, type Words } from '../now/model'
 import { readSettings } from '../rates/api'
 import { settingsInForce } from '../rates/model'
 import { RatesDoor } from '../rates/RatesDoor'
 import { whatIf, whatIfBaseOf, type WhatIfInput } from '../whatif/model'
+import { isMainLine } from '../../bom/materials-model'
 import { CostPageView, type CostPageModel } from './view/CostPageView'
 
 /**
@@ -83,6 +85,9 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
   const [otherProblem, setOtherProblem] = useState<Words | null>(null)
   const [otherRound, setOtherRound] = useState(0)
   const otherCompany = style.companyId ? null : companyId
+  // owr-s4-6 (C9): the cost in each leather (the chips with more than one), and the chip pressed (null: the main leather).
+  const [leatherRead, setLeatherRead] = useState<Read<LeatherCosts>>({ status: 'reading' })
+  const [chip, setChip] = useState<string | null>(null)
 
   useEffect(() => {
     if (!revisionId || !pricesOpen) return
@@ -107,6 +112,18 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     )
     return () => control.abort()
   }, [api, style.id, otherCompany, otherRound, model.grains.cost])
+
+  useEffect(() => {
+    if (!revisionId || !model.grains.cost) return
+    const control = new AbortController()
+    readLeatherCosts(api, style.id, revisionId, otherCompany, control.signal).then(
+      (value) => setLeatherRead({ status: 'ready', value }),
+      (error: unknown) => {
+        if (!control.signal.aborted) setLeatherRead({ status: 'failed', problem: problemKeyOf(error) })
+      },
+    )
+    return () => control.abort()
+  }, [api, style.id, revisionId, otherCompany, round, model.grains.cost])
 
   // The company's switch "one person may keep a cost": the Keep window says before the press who keeps it.
   useEffect(() => {
@@ -139,14 +156,24 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     return () => control.abort()
   }, [api, keptKey])
 
-  const pac = price.status === 'ready' ? price.value : null
+  const pacMain = price.status === 'ready' ? price.value : null
+  // owr-s4-6 (C11): the rough standard of its kind, while no version is kept (price against cost `standard`).
+  const rough = roughOf(pacMain?.standard)
+  const kind = pacMain?.standard?.kind ?? ''
+  // owr-s4-6 (C9): another leather pressed — the cost now, the standard and Price against cost follow it; Keep stays the main one's.
+  const leathers = leatherChipsOf(leatherRead.status === 'ready' ? leatherRead.value : null, chip)
+  const inLeather = leathers && !leathers.picked.main && leatherRead.status === 'ready' ? leathers.picked : null
+  const pac = pacMain && inLeather ? priceInLeatherOf(pacMain, inLeather) : pacMain
   const currency = pac?.currency ?? 'EUR'
   const money = useCallback((amount: string | null | undefined) => moneyText(amount, currency, locale), [currency, locale])
   const components = sheets.model.steps?.components
   const view = components?.status === 'ready' ? components.value : null
   const size = view ? costSizeOf(view, model.costCell?.size ?? null, style.baseSize) : null
   const cost = view && size ? costOfOne(view, size) : null
-  const costNow = pac?.costNow ?? cost?.total ?? null
+  const costNow = inLeather ? inLeather.costNow : (pacMain?.costNow ?? cost?.total ?? null)
+  // The standard the answer line names: the leather pressed's own (C9), else the kept version, else the rough standard (C11).
+  const shownStandard = inLeather && leatherRead.status === 'ready' ? leatherStandardOf(inLeather, leatherRead.value, kind) : { kept: pacMain ? pacMain.kept : null, rough }
+  const shownAmount = shownStandard.kept?.amount ?? shownStandard.rough?.amount ?? null
   const kindWords = (kind: string) => tp(`kind.${kind}`)
   const number = (value: string) => new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 3 }).format(Number(value))
 
@@ -230,9 +257,10 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
 
   // owb-pd-f4w: the garments per carton typed under More go with Keep (the table counts with them); else the server's cost now.
   const carton = sheets.model.steps?.cartonPieces ?? null
-  const keepNow = keepCostNowOf({ serverCostNow: pac?.costNow ?? null, table: cost, baseSize: style.baseSize, carton })
+  // Keep keeps ONE total, the main leather's (S4 lead answer 2): it reads the cost sheet's own figures, never the chip's.
+  const keepNow = keepCostNowOf({ serverCostNow: pacMain?.costNow ?? null, table: cost, baseSize: style.baseSize, carton })
   const keep = async () => {
-    if (!revisionId || !pac || keepHeldOf({ costNow: keepNow.costNow, kept: pac.kept, reason, busy: keeping })) return
+    if (!revisionId || !pacMain || keepHeldOf({ costNow: keepNow.costNow, kept: pacMain.kept, reason, busy: keeping })) return
     setKeeping(true)
     setKeepProblem(null)
     try {
@@ -252,17 +280,19 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
 
   const newestKept = versionRows ? keptVersionsOf(versionRows)[0] : undefined
   // The standard cost the orders count with: the price against cost names it; not read → the newest kept version.
-  const keptNow: Kept | null = pac ? pac.kept : newestKept?.baseCost && newestKept.approvedAt ? { amount: newestKept.baseCost, version: newestKept.sheetVersion, keptAt: newestKept.approvedAt } : null
+  const keptNow: Kept | null = pacMain ? pacMain.kept : newestKept?.baseCost && newestKept.approvedAt ? { amount: newestKept.baseCost, version: newestKept.sheetVersion, keptAt: newestKept.approvedAt } : null
   const day = (iso: string) => formatDate(iso, { locale })
 
   const target = pac?.targetPct ?? '0'
   // owb-pd-lm5: the answer line's tone, as the prototype's: an agreed price under the cost → red; under the target, or the cost now
   // above the standard → yellow; else green.
   const flags = pac ? pac.rows.map((row) => row.flag) : []
-  const tone: CostPageModel['tone'] = flags.includes('UNDER_COST') ? 'danger' : flags.includes('UNDER_TARGET') || (pac?.kept && costNow !== null && Number(costNow) > Number(pac.kept.amount) + 0.005) ? 'warning' : 'success'
+  const tone: CostPageModel['tone'] = flags.includes('UNDER_COST') ? 'danger' : flags.includes('UNDER_TARGET') || (shownAmount !== null && costNow !== null && Number(costNow) > Number(shownAmount) + 0.005) ? 'warning' : 'success'
   const pageModel: CostPageModel = {
     tone,
-    top: topLineOf({ kept: pac ? pac.kept : undefined, costNow, rows: pac ? pac.rows : null, targetPct: target }, (amount) => money(amount)),
+    top: topLineOf({ kept: pac ? shownStandard.kept : undefined, rough: shownStandard.rough, leather: leathers ? leathers.picked.name : null, costNow, rows: pac ? pac.rows : null, targetPct: target }, (amount) => money(amount)),
+    // owr-s4-6 (C9; prototype cost.js:49): "The material of the cost sheet" — only with more than one leather.
+    leathers: leathers ? { chips: leathers.chips, picked: leathers.picked.valueId } : null,
     frozen: revision && revision.status !== 'DRAFT' ? { revision: revision.revision } : null,
     notice,
     now: {
@@ -273,21 +303,22 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       missing: view ? view.missing.filter((entry) => entry.size === null || entry.size === size).length : 0,
       money,
       tabs: { materials: recordHref('bom'), route: recordHref('routing') },
-      keepHeld: pac ? keepHeldOf({ costNow: keepNow.costNow, kept: pac.kept, reason: '·', busy: keeping }) : !pricesOpen ? { key: 'keep.held.noGrains' } : price.status === 'reading' ? { key: 'keep.held.reading' } : { key: 'keep.held.noPrices' },
+      keepHeld: pacMain ? keepHeldOf({ costNow: keepNow.costNow, kept: pacMain.kept, reason: '·', busy: keeping }) : !pricesOpen ? { key: 'keep.held.noGrains' } : price.status === 'reading' ? { key: 'keep.held.reading' } : { key: 'keep.held.noPrices' },
     },
     price: { state: price.status, problem: price.status === 'failed' ? price.problem : null, targetPct: target, rows: pac?.rows ?? [], lowest: pac?.lowestPriceForTarget ?? null, money },
     whatIf: cost ? { input, answer: whatIf(whatIfBaseOf(cost), input, Number(target)), targetPct: Number(target), partial: !cost.complete, money } : null,
     // owb-pd-lm5: the inline Keep row (prototype `ckeep`), whenever the cost now is known.
     keep:
-      pac && keepNow.costNow !== null
+      pacMain && keepNow.costNow !== null
         ? {
-            counts: pac.kept ? { key: 'keep.counts', params: { amount: money(pac.kept.amount) } } : { key: 'keep.countsRough' },
+            // owr-s4-6 (C11): none kept → "The factory counts with the rough standard of a <kind>: € x." (none typed: it says so).
+            counts: pacMain.kept ? { key: 'keep.counts', params: { amount: money(pacMain.kept.amount) } } : rough ? { key: 'keep.countsRoughAmount', params: { kind: kindWord(rough.kind), amount: money(rough.amount) } } : { key: 'keep.countsRough' },
             costNow: money(keepNow.costNow),
-            same: pac.kept !== null && Math.abs(Number(pac.kept.amount) - Number(keepNow.costNow)) < 0.005,
+            same: pacMain.kept !== null && Math.abs(Number(pacMain.kept.amount) - Number(keepNow.costNow)) < 0.005,
             carton: keepNow.piecesPerCarton ?? null,
             reason,
             alone,
-            held: keepHeldOf({ costNow: keepNow.costNow, kept: pac.kept, reason, busy: keeping }),
+            held: keepHeldOf({ costNow: keepNow.costNow, kept: pacMain.kept, reason, busy: keeping }),
             busy: keeping,
             problem: keepProblem,
           }
@@ -295,7 +326,8 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     sheets: sheets.model,
     kept: {
       state: !versionList || versionList.status === 'idle' || versionList.status === 'loading' ? 'reading' : versionList.status === 'error' ? 'failed' : 'ready',
-      answer: keptAnswerOf(keptNow, money, day),
+      answer: keptAnswerOf(keptNow, money, day, rough),
+      rough: roughRowOf(rough, keptNow), // owr-s4-6 (C11)
       rows: versionRows ? keptRowsOf(versionRows, keptRecords, keptNow) : [],
       waiting: versionRows ? waitingOf(versionRows) : [],
       money,
@@ -318,6 +350,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     <CostPageView
       model={pageModel}
       actions={{
+        onLeather: setChip, // owr-s4-6 (C9)
         onKeepReason: (text: string) => {
           setReason(text)
           setKeepProblem(null)
@@ -333,6 +366,8 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       ratesDoor={
         <RatesDoor
           companyId={companyId}
+          // owr-s4-6 (C10; S4 lead answer 5): the product's main leather is the reference of the leathers' % (0 %).
+          reference={mainLeatherOf(model)}
           onSaved={() => {
             again()
             actions?.onReload?.()
@@ -342,4 +377,10 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       detail={detail}
     />
   )
+}
+
+/** owr-s4-6 (C10): the material of the main line when it is a leather (the read BOM of the revision in view); null: none. */
+function mainLeatherOf(model: StyleRecordViewModel): string | null {
+  const main = model.bom.status === 'ready' ? model.bom.value.lines.find(isMainLine) : undefined
+  return main && main.item.kind === 'LEATHER' ? main.item.id : null
 }

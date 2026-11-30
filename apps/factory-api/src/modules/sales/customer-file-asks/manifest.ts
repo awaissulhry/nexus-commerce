@@ -14,6 +14,9 @@ export const manifest = defineManifest({
   'GET /portal/order-requests/:requestId/file-asks': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'POST /portal/order-requests/:requestId/file-asks': { audiences: ['partner'], permission: 'portal.upload', scope: 'party' },
   'POST /portal/file-asks/:askId/withdraw': { audiences: ['partner'], permission: 'portal.upload', scope: 'party' },
+  // owr-s2-9b: the customer's answer to the file that came ("Accept" / "Ask again…"): the same person who asks (portal.upload).
+  'POST /portal/file-asks/:askId/accept': { audiences: ['partner'], permission: 'portal.upload', scope: 'party' },
+  'POST /portal/file-asks/:askId/ask-again': { audiences: ['partner'], permission: 'portal.upload', scope: 'party' },
   'GET /sales/customer-file-asks': { audiences: ['office'], permission: SIGNED_IN, scope: 'record' },
   'POST /sales/customer-file-asks/:askId/answer': { audiences: ['office'], permission: 'files.upload', scope: 'record' },
 })

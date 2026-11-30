@@ -12,6 +12,8 @@ import '../cost.css'
  * price of the product (customer · material · from how many pieces · price · cost · earned · margin), a bar with the target mark, the
  * words "under the target" / "under the cost", and the lowest price that keeps the target. The page says the margin is a share of the
  * PRICE. Read with the price AND the cost grain (the server refuses otherwise; the card then says so). Small cards in a narrow room.
+ * owr-s4-10 (D3, price rows only): the customer by its name; the pieces as the design's quantity step ("1 – 50", "51 – 100", "101 and
+ * more"); the bar column without a head word (its name stays for a screen reader).
  */
 
 export interface PriceCardModel {
@@ -23,11 +25,25 @@ export interface PriceCardModel {
   readonly money: (amount: string | null | undefined) => string
 }
 
+/**
+ * owr-s4-10 (D3): each row's quantity step — it ends one piece before the next row of the same customer and material starts; the last
+ * one is open ("101 and more"). The rows carry each step's first quantity (`minQty`).
+ */
+export function stepsOf(rows: readonly Pick<PriceAgainstCostRow, 'customer' | 'material' | 'minQty'>[]): Array<{ readonly from: number; readonly upTo: number | null }> {
+  return rows.map((row) => {
+    const next = rows
+      .filter((other) => other.customer.id === row.customer.id && (other.material ?? '') === (row.material ?? '') && other.minQty > row.minQty)
+      .reduce<number | null>((low, other) => (low === null || other.minQty < low ? other.minQty : low), null)
+    return { from: row.minQty, upTo: next === null ? null : next - 1 }
+  })
+}
+
 const pct = (value: string | null): string => (value === null ? '—' : `${Number(value) < 0 ? '− ' : ''}${Math.abs(Math.round(Number(value) * 10) / 10)} %`)
 
 export function PriceCard({ model, onRetry }: { model: PriceCardModel; onRetry: () => void }) {
   const t = useT('products-cost')
   const target = Number(model.targetPct)
+  const steps = stepsOf(model.rows)
   return (
     <Card
       header={t('price.title')}
@@ -56,9 +72,7 @@ export function PriceCard({ model, onRetry }: { model: PriceCardModel; onRetry: 
                 <tr>
                   <th scope="col">{t('price.col.customer')}</th>
                   <th scope="col">{t('price.col.material')}</th>
-                  <th scope="col" className="fw-ct-num">
-                    {t('price.col.pieces')}
-                  </th>
+                  <th scope="col">{t('price.col.pieces')}</th>
                   <th scope="col" className="fw-ct-num">
                     {t('price.col.price')}
                   </th>
@@ -71,21 +85,22 @@ export function PriceCard({ model, onRetry }: { model: PriceCardModel; onRetry: 
                   <th scope="col" className="fw-ct-num">
                     {t('price.col.margin')}
                   </th>
-                  <th scope="col">{t('price.col.against')}</th>
+                  <th scope="col" aria-label={t('price.col.against')} />
                 </tr>
               </thead>
               <tbody>
                 {model.rows.map((row, index) => {
                   const flag = flagOf(row.flag)
                   const bar = marginBarOf(row.marginPct, model.targetPct)
+                  const upTo = steps[index]?.upTo ?? null
                   return (
                     <tr key={`${row.customer.id}:${row.material ?? ''}:${row.minQty}:${index}`}>
                       <td>
-                        <b>{row.customer.code}</b> {row.customer.name}
+                        <b>{row.customer.name}</b>
                       </td>
                       <td data-label={t('price.col.material')}>{row.material ?? '—'}</td>
-                      <td className="fw-ct-num" data-label={t('price.col.pieces')}>
-                        {t('price.fromPieces', { count: row.minQty })}
+                      <td data-label={t('price.col.pieces')}>
+                        {upTo === null ? t('price.step.open', { from: row.minQty }) : t('price.step.range', { from: row.minQty, upTo })}
                       </td>
                       <td className="fw-ct-num" data-label={t('price.col.price')}>
                         {model.money(row.price)}

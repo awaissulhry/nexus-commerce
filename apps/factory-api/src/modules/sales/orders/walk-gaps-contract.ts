@@ -102,10 +102,12 @@ export const askAcceptanceState = output({ may: z.boolean(), held: z.string().nu
 export const CHARGE_LABEL_MAX = 120
 
 /**
- * POST /sales/orders/:orderId/charges { version, label, amount } — "Add a charge" (BUILT AFTER lead 68's small schema wave: the fee kind
- * CHARGE; until then the route is not registered): a charge line (kind FEE) of the order, `label` its words, `amount` net in the
- * order's currency (major units, "40.00"), through the ONE amendment path. orders.manage AND the price grain (who sees no price adds
- * none). 200 the order's new version and the charge.
+ * POST /sales/orders/:orderId/charges { version, label, amount } — "Add a charge" (owr-s2-9b: BUILT, after the S2 small wave's fee kind
+ * CHARGE; ./add-charge.ts): a charge line (kind FEE, fee kind CHARGE) of the order, `label` its words (the line's description),
+ * `amount` net in the order's currency (major units, "40.00", above 0, at most 999 999), through the ONE amendment path (the totals,
+ * the next revision, the payment steps, the customer's re-acceptance rule). orders.manage AND the price grain (who sees no price adds
+ * none: 403). 200 the order's new version and the charge. The order read's lines now say each line's `feeKind` (a CHARGE line's words
+ * are its `description`).
  */
 export const addChargeContract = defineContract({
   params: orderParams,

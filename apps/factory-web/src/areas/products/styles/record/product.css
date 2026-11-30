@@ -16,7 +16,7 @@
 .fw-pd-size.is-base { border-color: var(--nds-primary); font-weight: var(--nds-font-weight-semibold); }
 
 /* ---- owb-pd-lm2 (look match A3 + A4, prototype prodBand / prodBody) ---- */
-.fw-st-ref { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-normal); color: var(--nds-text-2); margin-left: var(--nds-space-6); }
+/* owr-s4-6 (W12): "Made for …" is the design band's own `ref` (record-frame.css .fw-rcf-dref); no rule of its own here. */
 .fw-pd-field { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; }
 .fw-pd-chips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 /* Where it is used: one row per order — picture, words, chevron (the prototype's link rows) */

@@ -71,6 +71,8 @@ export interface PricedDraft extends LineDraft {
 
 export interface PricedLines {
   readonly lines: readonly PricedDraft[]
+  /** owr-s2-9b (G3): each fixed row priced, in the order given (a new charge's own net and VAT); absent where nothing reads it. */
+  readonly fixed?: readonly { readonly seq: number; readonly quantity: number; readonly netAmount: MinorUnits; readonly vatAmount: MinorUnits; readonly vatRatePct: string; readonly vatNature: string | null }[]
   readonly netAmount: MinorUnits
   readonly vatAmount: MinorUnits
   readonly grossAmount: MinorUnits
@@ -105,6 +107,8 @@ export function priceLines(basis: PriceBasis, currency: string, treatment: VatTr
   const vat = storedVat(treatment)
   return {
     lines: lines.map((line, index) => ({ ...line, quantity: priced.lines[index]!.quantity, netAmount: priced.lines[index]!.netAmount, vatAmount: priced.lines[index]!.vatAmount, vatRatePct: vat.vatRatePct, vatNature: vat.vatNature })),
+    // owr-s2-9b (G3): the fixed rows follow the drafts in priceVersion's answer.
+    fixed: fixed.map((line, index) => ({ seq: line.seq, quantity: priced.lines[lines.length + index]!.quantity, netAmount: priced.lines[lines.length + index]!.netAmount, vatAmount: priced.lines[lines.length + index]!.vatAmount, vatRatePct: vat.vatRatePct, vatNature: vat.vatNature })),
     netAmount: priced.netAmount,
     vatAmount: priced.vatAmount,
     grossAmount: priced.grossAmount,

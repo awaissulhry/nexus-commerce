@@ -256,3 +256,11 @@ describe('owr-s3-8d — the re-shoot on main d5a05efe90 (owr-b-11 in)', () => {
     expect(css).toMatch(/@media \(max-width: 820px\) \{\s*\.fw-bk-cc-row\.is-c4,\s*\.fw-bk-cc-row\.is-a5,\s*\.fw-bk-cc-row\.is-l3 \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/)
   })
 })
+
+describe('owr-s3-8e — the chosen card wears the portal\'s teal (C-6, C-7, C-21)', () => {
+  it('the chosen choice card takes --nds-primary-soft, not the DS card\'s blue wash', () => {
+    const css = readFileSync(join(HERE, 'book.css'), 'utf8')
+    expect(css).toMatch(/\.fw-bk-choices \.nds-radiocard\.on \{\s*background: var\(--nds-primary-soft\);\s*\}/)
+    expect(css).toMatch(/\.fw-bk-win \.fw-bk-grid2 \.nds-field \{\s*min-height: 40px;\s*\}/)
+  })
+})

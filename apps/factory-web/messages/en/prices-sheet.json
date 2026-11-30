@@ -132,7 +132,9 @@
     "hide": "Hide the pieces",
     "open": "Open the order",
     "piece": "Piece {seq} of {count}",
-    "picture": "The picture of piece {seq}"
+    "picture": "The picture of piece {seq}",
+    "draft": "Draft",
+    "yourOrder": "Your order"
   },
   "cell": {
     "noSubject": "No subject yet",
@@ -292,7 +294,6 @@
     "price": "Type a number, or a sum like =480+20.",
     "negative": "A price cannot be under 0.",
     "big": "A price has 6 digits at most: up to € 999,999.",
-    "confirmFirst": "Confirm the order first; then type our price.",
     "forbidden": {
       "office": "Shown to people who see prices.",
       "portal": "Prices are not part of your access."
