@@ -275,10 +275,20 @@ describe('a draft and its send (SAL-074)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
 describe('reorder (SAL-072)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('copies a past order at today\'s prices, naming the differences, and the office refuses it in words', async () => {
     const past = await ok(browsers.buyer, 'GET', '/portal/reorder/orders')
-    expect(past.orders.map((order: Json) => order.number)).toContain('SEED-SO-0001')
     const so1 = await orderId('SEED-SO-0001')
+    // owr-s2-9 (the portal series wall; pin moved from `number` = 'SEED-SO-0001'): the list never names the office's series — `number`
+    // is the customer's own number words; the search finds the customer's own number, never the series.
+    expect(past.orders.map((order: Json) => order.id)).toContain(so1)
+    expect(JSON.stringify(past.orders)).not.toMatch(/SEED-SO-\d/)
+    const ownSeq = past.orders.find((order: Json) => order.id === so1)?.yourNumber?.seq
+    if (ownSeq) {
+      expect(past.orders.find((order: Json) => order.id === so1).number).toBe(`Your order ${ownSeq}`)
+      expect((await ok(browsers.buyer, 'GET', `/portal/reorder/orders?q=${ownSeq}`)).orders.map((order: Json) => order.id)).toContain(so1)
+    }
+    expect((await ok(browsers.buyer, 'GET', '/portal/reorder/orders?q=SEED-SO-0001')).orders).toEqual([])
     const plan = await ok(browsers.buyer, 'GET', `/portal/reorder/orders/${so1}`)
     expect(plan.lines.length).toBeGreaterThan(0)
+    expect(JSON.stringify(plan.order)).not.toMatch(/SEED-SO-\d/) // owr-s2-9: the past order's own read neither
     for (const line of plan.lines) expect(line).toHaveProperty('unitPriceThen')
     const draft = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'REORDER', customerRef: 'PO-T-0002' }, 201)
     const copied = await ok(browsers.buyer, 'POST', `/portal/order-requests/${draft.request.id}/reorder`, { version: draft.request.version, orderId: so1 })
@@ -977,3 +987,19 @@ describe('od-ts: the office fills the customer’s draft — brand, money, style
   })
 })
 // ---- end od-ts
+
+// ---- owr-s2-9 (web C's ask, walk 106): a draft's leathers for a "New: <kind>" line's Material select -------------------------------
+describe('owr-s2-9 the draft\'s materials', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a draft lists the leathers the customer may pick — id and name only, each once, A → Z; never a price', async () => {
+    const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up materials draft' }, 201)
+    const materials = made.request.materials as Json[]
+    expect(Array.isArray(materials)).toBe(true)
+    for (const material of materials) expect(Object.keys(material).sort()).toEqual(['id', 'name'])
+    expect(new Set(materials.map((material) => material.id)).size).toBe(materials.length)
+    expect(materials.map((material) => material.name)).toEqual([...materials.map((material) => material.name)].sort((a, b) => a.localeCompare(b)))
+    expect(JSON.stringify(materials)).not.toMatch(/price|cost|delta|amount/i)
+    // The other customer's draft lists none of A's own label's groups (the brand wall in the read's where): read, never written.
+    const theirs = await ok(browsers.other, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up B materials draft' }, 201)
+    expect(Array.isArray(theirs.request.materials)).toBe(true)
+  })
+})

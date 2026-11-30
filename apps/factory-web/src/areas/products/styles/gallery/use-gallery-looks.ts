@@ -10,10 +10,10 @@ import { lookPages, looksProblem, type LooksState, type StyleLook } from './gall
 const answer = galleryLooksView.extend({ looks: z.array(galleryLooksView.shape.looks.element) })
 
 /**
- * The Gallery view's pictures (B-W2b-236; SCR-303): while the gallery is on, the main picture, count and swatches of each
- * style on screen (`POST /product/pictures/looks`, 60 at a time), read again when the rows change or a style's pictures
- * change (live `style.pictures_changed`). A look is the picture's own address on the API (its bytes never change: the
- * browser keeps them).
+ * The products list's pictures (B-W2b-236; owb-pd4: the list's picture column): while `on`, the main picture, count and swatches of
+ * each product on screen (`POST /product/pictures/looks`, 60 at a time), read again when the rows change or a product's pictures
+ * change (live `style.pictures_changed`). A look is the picture's own address on the API (its bytes never change: the browser
+ * keeps them).
  */
 export function useGalleryLooks(api: ApiClient, on: boolean, ids: readonly string[]): LooksState {
   const [looks, setLooks] = useState<LooksState>({ status: 'idle' })

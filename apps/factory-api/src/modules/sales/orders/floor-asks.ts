@@ -1,0 +1,160 @@
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { askTo, FLOOR_ASK_CODES, isFloorAskCode, type FloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
+import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
+import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import type { OfficeContext } from '../../../core/context'
+import { postFactoryMessage } from '../../../platform/threads/factory-message'
+import { answerCall } from '../../production/calls/answer'
+import { ASK_ANSWERED } from '../../production/calls/asks'
+import { mayOn, officeContextOf } from './access'
+import { officeOrder } from './moves'
+import { seesOnlyWhileOn } from './on-the-order'
+import type { OrderRow } from './store'
+import type { floorAskView } from './walk-gaps-contract'
+import type { z } from 'zod'
+
+/**
+ * owr-s2-9 G1 (walk 88; prototype fplus.js:176-180 askCustBtns / fansModal, 235-238 faskCust / faskAnswer; LF2/plan/PL-walks.md § B):
+ * a worker's question passed to the customer, on the order page's Production › Problems & holds.
+ *
+ *   GET  /sales/orders/:orderId/floor-asks                        the order's OPEN floor asks (help calls of the five ask codes on its
+ *                                                                 baskets or work orders), oldest first; the order's wall first
+ *   POST …/floor-asks/:callId/ask-customer                        "Ask the customer": ONE command — the call marked asked of the customer
+ *                                                                 (BASE's HelpCall.customerAskedAt / customerAskedById: once, an open call,
+ *                                                                 an active office person: its guard) and ONE factory message in the
+ *                                                                 customer's ORDER chat (S1's postFactoryMessage: no author, no name —
+ *                                                                 "The factory" —; the text names the product, colour and size, never a
+ *                                                                 worker, a basket number or who asked)
+ *   POST …/floor-asks/:callId/customer-answer { answer }          "Give the answer to the floor": S5's own SOLVED step (calls/answer.ts
+ *                                                                 answerCall, resolution ANSWERED, the words the worker reads "An answer
+ *                                                                 for you"); only an ask WITH_CUSTOMER
+ *
+ * Who: the order's wall (orders.view over its company and customer, or orders.view.own while on it: on-the-order.ts) for every route;
+ * the two steps for sales (orders.manage over the order) or the designer on the order (orders.view.own, on it) — the prototype's
+ * maySell() || isDesigner(); the answer also needs S5's right (production.calls.answer: answerCall's own check). The calls of THIS
+ * order only (its baskets' or work orders' lines name it), of its customer only.
+ * S5 (owner of the calls module) was asked in LF2/shared-asks.md 2026-11-29 23:10; no answer: S2 builds here and calls S5's exports.
+ */
+
+type Reader = FactoryClient | CommandTx
+type FloorAskView = z.infer<typeof floorAskView>
+
+const CALL_COLUMNS = {
+  id: true,
+  status: true,
+  sentAt: true,
+  customerAskedAt: true,
+  type: { select: { code: true } },
+  bundle: { select: { code: true, workOrderSize: { select: { size: true, salesOrderLine: { select: { orderId: true, style: { select: { code: true, name: true } }, colourway: { select: { name: true } } } } } } } },
+} as const satisfies Prisma.HelpCallSelect
+type CallRow = Prisma.HelpCallGetPayload<{ select: typeof CALL_COLUMNS }>
+
+/** The help calls of this order: on one of its baskets, or on one of its work orders (no basket), of its customer. */
+const ofOrder = (order: Pick<OrderRow, 'id' | 'partyId'>): Prisma.HelpCallWhereInput => ({
+  OR: [
+    { bundle: { is: { workOrderSize: { salesOrderLine: { is: { orderId: order.id } } } } } },
+    { bundleId: null, workOrder: { is: { partyId: order.partyId, sizes: { some: { salesOrderLine: { is: { orderId: order.id } } } } } } },
+  ],
+})
+
+/** The open floor asks of the order (or one of them). */
+async function readAsks(db: Reader, order: Pick<OrderRow, 'id' | 'partyId'>, callId?: string): Promise<CallRow[]> {
+  return db.helpCall.findMany({
+    where: { AND: [{ status: { in: [...OPEN_CALL_STATUSES] }, type: { code: { in: [...FLOOR_ASK_CODES] } } }, ofOrder(order), ...(callId ? [{ id: callId }] : [])] },
+    orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
+    select: CALL_COLUMNS,
+  })
+}
+
+/** Sales (orders.manage over the order) or the designer on it (it passed the order's wall with orders.view.own alone). */
+const mayRelay = (context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>): boolean => mayOn(context, ORDERS_MANAGE, order) || seesOnlyWhileOn(context, order)
+
+/** What the ask is about in words: the product's code and name, its colour, its size (never the basket's number). */
+function aboutOf(row: CallRow): string | null {
+  const cell = row.bundle?.workOrderSize
+  const line = cell?.salesOrderLine
+  if (!line) return null
+  return [`${line.style.code} ${line.style.name}`.trim(), line.colourway.name, cell?.size ?? null].filter((part): part is string => !!part && part.trim() !== '').join(' · ')
+}
+
+function viewOf(row: CallRow, may: boolean): FloorAskView {
+  const code = row.type.code as FloorAskCode
+  const withCustomer = row.customerAskedAt !== null
+  return {
+    callId: row.id,
+    typeCode: code,
+    to: askTo(code) ?? 'TEAM_LEADER',
+    since: toUtcIso(row.sentAt),
+    state: withCustomer ? 'WITH_CUSTOMER' : row.status === 'ON_THE_WAY' ? 'TAKEN' : 'ASKED',
+    basketCode: row.bundle?.code ?? null,
+    about: aboutOf(row),
+    customerAskedAt: row.customerAskedAt ? toUtcIso(row.customerAskedAt) : null,
+    may: { askCustomer: may && !withCustomer, giveAnswer: may && withCustomer },
+  }
+}
+
+/** GET /sales/orders/:orderId/floor-asks */
+export async function orderFloorAsks(caller: CommandCaller, orderId: string): Promise<{ asks: FloorAskView[] }> {
+  const context = officeContextOf(caller)
+  const order = await officeOrder(caller, orderId)
+  const may = mayRelay(context, order)
+  const rows = await caller.withClient((db) => readAsks(db, order))
+  return { asks: rows.filter((row) => isFloorAskCode(row.type.code)).map((row) => viewOf(row, may)) }
+}
+
+/** The question the customer reads, in its language: about what, which ask (never who asked, a worker or a basket number). */
+const ASK_WORDS: Readonly<Record<FloorAskCode, { readonly en: string; readonly it: string }>> = Object.freeze({
+  ASK_LOGO: { en: 'the logo is missing', it: 'manca il logo' },
+  ASK_PATCH: { en: 'the patch is missing', it: 'manca la toppa' },
+  ASK_TO_PATCH: { en: 'it goes to the patch team', it: 'va al reparto toppe' },
+  ASK_UNCLEAR: { en: 'the design is not clear', it: 'il disegno non è chiaro' },
+  ASK_OTHER: { en: 'we have a question', it: 'abbiamo una domanda' },
+})
+
+export function customerQuestionOf(code: FloorAskCode, about: string | null, language: string | null): string {
+  const what = ASK_WORDS[code]
+  if (language === 'it') return about ? `Una domanda dalla fabbrica su ${about}: ${what.it}. Rispondete qui, per favore.` : `Una domanda dalla fabbrica: ${what.it}. Rispondete qui, per favore.`
+  return about ? `A question from the factory about ${about}: ${what.en}. Please answer here.` : `A question from the factory: ${what.en}. Please answer here.`
+}
+
+/** The order (its wall), the person's right for the two steps, and the open ask of this order. */
+async function stepOf(caller: CommandCaller, orderId: string, callId: string): Promise<{ context: OfficeContext; order: OrderRow; row: CallRow }> {
+  const context = officeContextOf(caller)
+  const order = await officeOrder(caller, orderId)
+  if (!mayRelay(context, order)) throw new ForbiddenError('Sales or the designer on this order passes a question to the customer.')
+  const rows = isUuid(callId) ? await caller.withClient((db) => readAsks(db, order, callId)) : []
+  const row = rows[0]
+  if (!row || !isFloorAskCode(row.type.code)) throw new NotFoundError('Ask not found.')
+  return { context, order, row }
+}
+
+/** POST /sales/orders/:orderId/floor-asks/:callId/ask-customer (see the file's head). */
+export async function askCustomer(caller: CommandCaller, orderId: string, callId: string, idempotencyKey?: string): Promise<{ ask: FloorAskView; messageId: string }> {
+  const { context, order, row } = await stepOf(caller, orderId, callId)
+  if (row.customerAskedAt !== null) throw new InvalidStateError('The customer was asked already: give its answer to the floor when it comes.')
+  const party = await caller.withClient((db) => db.party.findUnique({ where: { id: order.partyId }, select: { language: true } }))
+  const bodyText = customerQuestionOf(row.type.code as FloorAskCode, aboutOf(row), party?.language ?? null)
+  const { result } = await command(caller, { name: 'orders.floorAsk.askCustomer', idempotencyKey, input: { orderId: order.id, callId: row.id } }, async (tools) => {
+    const done = await tools.tx.helpCall.updateMany({ where: { id: row.id, customerAskedAt: null, status: { in: [...OPEN_CALL_STATUSES] } }, data: { customerAskedAt: tools.now, customerAskedById: context.actorId, version: { increment: 1 }, updatedAt: tools.now } })
+    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.')
+    // ONE factory message in the customer's chat of the order: no author, no name ("The factory"); actorId only in its audit row.
+    const posted = await postFactoryMessage(tools, { record: { type: 'SalesOrder', id: order.id }, bodyText, actorId: context.actorId })
+    tools.audit({ action: 'orders.floorAsk.askCustomer', recordType: 'HelpCall', recordId: row.id, companyId: order.companyId, before: { customerAskedAt: null }, after: { customerAskedAt: tools.now.toISOString(), orderId: order.id, messageId: posted.messageId } })
+    return posted.messageId
+  })
+  const fresh = await caller.withClient((db) => readAsks(db, order, row.id))
+  return { ask: viewOf(fresh[0] ?? { ...row, customerAskedAt: new Date() }, true), messageId: result }
+}
+
+/** POST /sales/orders/:orderId/floor-asks/:callId/customer-answer { answer } (see the file's head). */
+export async function customerAnswer(caller: CommandCaller, orderId: string, callId: string, body: { readonly answer: string }, idempotencyKey?: string): Promise<{ callId: string; done: true }> {
+  const { row } = await stepOf(caller, orderId, callId)
+  if (row.customerAskedAt === null) throw new InvalidStateError('Ask the customer first: the answer to the floor is the customer\'s.')
+  // S5's own SOLVED step: the words the worker reads ("An answer for you"); its right and brand wall are answerCall's.
+  await answerCall(caller, row.id, 'SOLVED', { resolutionCode: ASK_ANSWERED, resolutionNote: body.answer.trim() }, idempotencyKey)
+  return { callId: row.id, done: true }
+}

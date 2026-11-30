@@ -323,6 +323,12 @@ const requestBody = output({
   /** owb- po1.3: a DRAFT's lines taken out, the last first (they count nowhere until put back); [] once sent. */
   removedLines: z.array(removedLine),
   /**
+   * owr-s2-9 (web C's ask, walk 106: a "New: <kind>" line's Material select): the leathers the customer may pick — the ACTIVE values of
+   * the ACTIVE MATERIAL option groups of the products it may order (its own label and our collection), by name in the reader's language,
+   * each once, A → Z. Names only: never a price or a material cost.
+   */
+  materials: z.array(output({ id: id(), name: z.string() })).optional(),
+  /**
    * owr-s2-2 P4 ("Remake of order 13"): the customer's own past order this draft remakes — the order its copied lines come from
    * (sourceOrderLineId; the sheet's and the order page's ONE rule, portal-orders/remakes.ts), by the customer's own number; null: none.
    * The office door reads it too (the office names the order by its id; the number words are the customer's).
@@ -523,6 +529,8 @@ export const moveDraftFileContract = defineContract({ params: fileParams, body: 
 
 // ---- reorder -----------------------------------------------------------------------------------------------------------
 
+// owr-s2-9 (the portal series wall): `number` = the customer's OWN number words ("Your order 12"), else its PO — never the office's SO-
+// series (it was until owr-s2-9); `q` finds the customer's own number exactly ("12", "#12") or a PO.
 export const pastOrdersContract = defineContract({
   querystring: input({ q: z.string().trim().max(80).optional() }),
   response: { 200: output({ orders: z.array(output({ id: id(), number: z.string(), yourNumber, customerRef: z.string().nullable(), orderDate: day.nullable(), lines: z.number().int(), pieces: z.number().int() })) }) },
