@@ -1,14 +1,15 @@
 'use client'
 
-import { Info, SlidersHorizontal } from 'lucide-react'
+import { Check, Info, SlidersHorizontal } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Skeleton } from '@nexus/ui/primitives'
 import type { Department } from '../../../../../../lib/department/model'
-import { DeptChip } from '../../../../../../lib/department/view/DeptChip'
+import { DeptFlag } from '../../../../../../lib/department/view/DeptFlag'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { Note } from '../../../../../../lib/note/Note'
 import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell'
 import type { Words } from '../../now/model'
+import { rich } from '../../now/view/rich'
 import type { LeatherPercent } from '../model'
 import '../../now/cost.css'
 
@@ -20,6 +21,11 @@ import '../../now/cost.css'
  * than <reference>" — READ ONLY (plan.md § 2), worked out from the leathers' own prices against the product's main leather, with "The
  * main material of a piece." (C8: the company switch "One person may keep a cost" moved to Products › Settings › Costing.) Read only
  * without costing.rates.manage (Close only). What is typed stays when Save is refused; each refused field says why.
+ * owr-s4-14c (look round 2 SP-13; prototype js/cost.js:104-110, css/v2.css:1240 `.crgrid`): three departments a row (250 px at least
+ * each), each the design's icon FLAG with its short name and no number (lib/department DeptFlag); the note's "cost now" and "kept
+ * standard cost" bold; the leathers say "<leather>, % more than <reference>" whenever the window knows the product's main leather
+ * (opened from its Cost tab) — still read only (plan.md § 2: one price per leather); "Save the rates" is solid with its check: only a
+ * running save holds it (a press with a wrong field says why; with nothing changed it closes: "No rate changed …", cost.js:133).
  */
 
 export interface RateRowModel {
@@ -78,7 +84,7 @@ export function RatesWindow({ model, actions }: { model: RatesWindowModel; actio
       tone="orange"
       title={t('rates.title')}
       subtitle={t('rates.subtitle')}
-      act={model.change && model.state === 'ready' ? { words: t('rates.save'), onAct: actions.onSave, held: model.held ? say(model.held) : null, busy: model.busy } : null}
+      act={model.change && model.state === 'ready' ? { words: t('rates.save'), onAct: actions.onSave, held: model.held ? say(model.held) : null, busy: model.busy, icon: <Check size={14} /> } : null}
     >
       <div className="fw-ct-rates">
         {model.state === 'reading' && <Skeleton height={160} />}
@@ -99,7 +105,7 @@ export function RatesWindow({ model, actions }: { model: RatesWindowModel; actio
           <>
             {/* owr-s4-13 (look S4 K1): the design's note (lib/note; prototype js/cost.js:105 `<div class="note info">{info}<div class="body">…`) */}
             <Note tone="info" icon={<Info />}>
-              {model.products === null ? t('rates.movesAll') : t('rates.movesN', { count: model.products })}
+              {rich(model.products === null ? t('rates.movesAll') : t('rates.movesN', { count: model.products }))}
             </Note>
             {!model.change && <p className="fw-ct-hint">{t('rates.readOnly')}</p>}
 
@@ -111,13 +117,14 @@ export function RatesWindow({ model, actions }: { model: RatesWindowModel; actio
               <div className="fw-ct-crgrid">
                 {model.rows.map((row) => (
                   <div key={row.departmentId} className="fw-ct-crate">
-                    <DeptChip dept={row.dept} />
+                    <DeptFlag dept={row.dept} />
                     {model.change ? (
                       <span className="fw-ct-crin">
                         <Input
                           size="sm"
                           inputMode="decimal"
                           prefix="€"
+                          affix="outside"
                           maxLength={8}
                           value={row.cpm}
                           aria-label={t('rates.cpmOf', { name: row.dept.shortName })}
@@ -153,7 +160,8 @@ export function RatesWindow({ model, actions }: { model: RatesWindowModel; actio
               ) : (
                 <p className="fw-ct-hint">{model.overhead ? t('rates.overheadIs', { pct: model.overhead }) : t('rates.noOverhead')}</p>
               )}
-              {/* owr-s4-6 (C10): each leather against the reference, read only — no field to type (plan.md § 2). */}
+              {/* owr-s4-6 (C10): each leather against the reference, read only — no field to type (plan.md § 2). owr-s4-14c (SP-13; cost.js:109):
+                  "<leather>, % more than <reference>" whenever the reference is known (the Cost tab passes the product's main leather). */}
               {model.leathers.map((leather) => (
                 <div key={leather.id} className="fw-ct-crfield">
                   <span className="fw-ct-crlabel">{model.reference ? t(leather.pct !== null && leather.pct < 0 ? 'rates.leatherLess' : 'rates.leatherMore', { leather: leather.name, reference: model.reference }) : leather.name}</span>

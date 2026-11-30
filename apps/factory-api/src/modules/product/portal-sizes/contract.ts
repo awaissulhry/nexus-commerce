@@ -4,7 +4,9 @@ import { defineContract, id, input, output } from '@nexus/factory-domain/core/co
 /**
  * owb-pd4s s.3 (S4 products; design order-workflow-2026-11-25 § 5q "Customer": the size table of the range, how to measure, the
  * protectors — nothing to type): the customer's product Sizes in its portal catalogue. The shape is FIXED (web A's
- * portal/customer/catalogue/product/api.ts codes against it). No cost, no price, no revision, no route, no worker, no material.
+ * portal/customer/catalogue/product/api.ts codes against it). No cost, no price, no revision, no route, no worker.
+ * owr-s4-14b (item 10; design prod.js:81 portal "Materials"): + `materials`, the material names the customer's product sheet PDF
+ * already prints (product/sheet materialsOf: the leathers, the main one first, else the main line's material) — names only.
  */
 
 export const PROTECTOR_ZONE_LEVELS = ['LEVEL_2', 'LEVEL_1', 'NONE'] as const
@@ -21,6 +23,8 @@ export const catalogueSizesView = output({
   points: z.array(output({ code: z.string(), name: z.string(), howTo: z.string().nullable(), values: z.record(z.string(), z.number().nullable()) })),
   /** Each protector zone of the product with its level (EN 1621): placed ones, and the usual zones of its kind with NONE. */
   protectors: z.array(output({ zone: z.string(), level: z.enum(PROTECTOR_ZONE_LEVELS) })),
+  /** owr-s4-14b: the material names of the newest RELEASED revision (the sheet PDF's MATERIAL); empty: none chosen, or no released revision. */
+  materials: z.array(z.string()),
 })
 export type CatalogueSizesView = z.infer<typeof catalogueSizesView>
 

@@ -57,6 +57,23 @@
   .fw-tf .nds-summary-table tbody tr:last-child td { border-bottom: 0; }
 }
 
+/* ── owr-s4-14c (look round 2 TP-16; prototype css/v2.css:1242-1245 `table.cstk.stack`, q-tech.css:20-27 `table.qt-t.stack`): on a phone a
+   part's table row is its head line (the row's name, no label) and then its values TWO a line, each with its label before it on the same
+   line (11.5 px bold); a long text (`fw-tf-w`) takes the whole line after the short values; a department's flag needs no label and hugs
+   its word; the size table keeps three sizes a line (q-tech.css:24 `qt-c3`) ── */
+@media (max-width: 760px) {
+  .fw-tf .nds-summary-table.stack-phone tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 12px; padding: 9px 4px; }
+  .fw-tf .nds-summary-table.stack-phone td { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; padding: 0; overflow-wrap: anywhere; }
+  .fw-tf .nds-summary-table.stack-phone td::before { font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-2); }
+  .fw-tf .nds-summary-table.stack-phone td:first-child { grid-column: 1 / -1; }
+  .fw-tf .nds-summary-table.stack-phone td:first-child::before { display: none; }
+  .fw-tf .nds-summary-table.stack-phone td:has(> .fw-tf-w) { display: block; grid-column: 1 / -1; order: 2; }
+  .fw-tf .nds-summary-table.stack-phone td:has(> .fw-tf-w)::before { margin-right: 6px; }
+  .fw-tf .nds-summary-table.stack-phone td:has(> .fw-dept-flag)::before { display: none; }
+  .fw-tf .nds-summary-table.stack-phone td > .fw-dept-flag { flex: none; align-self: center; }
+  .fw-tf .fw-tf-c3 .nds-summary-table.stack-phone tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 /* ── 1 the cover: the small picture beside the facts ── */
 .fw-tf-cover { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--nds-space-16); align-items: start; }
 .fw-tf-cpic { display: block; width: 112px; aspect-ratio: 3 / 4; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); overflow: hidden; background: var(--nds-surface); }
@@ -96,6 +113,8 @@
 }
 @container pt (max-width: 559px) {
   .fw-tf-fig, .fw-tf-cover { grid-template-columns: minmax(0, 1fr); }
+  /* owr-s4-14c (TP-16): "Edit on …", "Pins…", "Logos…" and a gap's door are 40 px targets for a finger */
+  .fw-tf .fw-pt-head-r .nds-btn, .fw-tf .fw-tf-miss .nds-btn { min-height: 40px; }
   .fw-tf-make { width: 100%; justify-content: center; min-height: 46px; }
   .fw-tf-reader { width: 100%; }
 }

@@ -5,7 +5,7 @@ import type { SkuView } from '@nexus/factory-domain/product/styles/contracts'
 import type { StyleDepthActions, StyleDepthModel } from './model'
 import { GtinCellWords, GtinMatrixTools, GtinNotice } from './view/GtinDepth'
 import { IdentityDepth } from './view/IdentityDepth'
-import { CompletenessLine, LifecycleCard, WhereUsedCard } from './view/SideDepth'
+import { LifecycleCard, WhereUsedCard } from './view/SideDepth'
 import './depth.css'
 
 /**
@@ -18,8 +18,6 @@ export interface StyleDepthSlots {
   identity: ReactNode
   /** Overview, the side panel's first card: the lifecycle and what it allows. */
   sideTop: ReactNode
-  /** Overview, inside the release check card: the completeness % and the first open item. */
-  gate: ReactNode
   /** Overview, the side panel after the certificate coverage: where the style is used. */
   side: ReactNode
   /** Colourways & sizes, the matrix card's header: what a cell shows, Assign GTINs. */
@@ -36,7 +34,6 @@ export function depthSlots(model: StyleDepthModel, actions: StyleDepthActions | 
   return {
     identity: <IdentityDepth model={model} actions={actions} />,
     sideTop: <LifecycleCard model={model} actions={actions} />,
-    gate: <CompletenessLine model={model} actions={actions} />,
     side: <WhereUsedCard model={model} actions={actions} />,
     matrixTools: <GtinMatrixTools model={model} actions={actions} skus={skus} />,
     matrixNotice: <GtinNotice model={model} actions={actions} />,

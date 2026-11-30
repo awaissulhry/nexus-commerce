@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../../lib/api/errors'
+import { LOCALES } from '../../../../../lib/i18n/locales'
+import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { renderView, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { demoStyle, recordModel, REVISIONS, StyleDesign } from '../../demo/fixtures'
 import { demoProtectors, PLACEMENTS, PROTECTOR } from './fixtures'
@@ -135,5 +137,37 @@ describe('C7 — the zones of the kind', () => {
   it('a kind with no zones (a vest) and nothing placed shows no Protectors section', () => {
     const html = renderView(StyleDesign, recordModel('owner', { tab: 'sizes', style: { status: 'ready', value: { ...demoStyle(), productType: 'VEST' } }, protectors: { ...NO_PROTECTORS, part: { status: 'ready', value: demoProtectors({ empty: true }) } } }), 'en')
     expect(html).not.toContain('id="pd-sizes-protectors"')
+  })
+})
+
+// owr-s4-14b (look SP-6; prototype prod.js:214-215 `.qo-prot` rows, v2.css:696 + :934 `.pmove .pchip`): a zone box is the zone's name only,
+// no "+ Add placement" in the head (a zone's level chip places it; the name's window changes every field; `n` stays in the ⓘ), chips 32 px.
+describe('owr-s4-14b — the zone boxes as the design', () => {
+  const zonesOf = (protectors: ReturnType<typeof demoProtectors>) => {
+    const html = renderView(StyleDesign, recordModel('owner', { tab: 'sizes', style: { status: 'ready', value: demoStyle() }, protectors: { ...NO_PROTECTORS, part: { status: 'ready', value: protectors } } }), 'en')
+    const from = html.indexOf('id="pd-sizes-protectors"')
+    return html.slice(from, html.indexOf('</section>', from))
+  }
+  it('a zone box names the zone only — no "code · sizes" line under it', () => {
+    const html = zonesOf(demoProtectors())
+    const boxes = textOf(html.slice(html.indexOf('fw-ptc-zones')))
+    for (const zone of ['Shoulders', 'Elbows', 'Back']) expect(boxes, zone).toContain(zone)
+    for (const placed of PLACEMENTS) expect(boxes, placed.protector.code).not.toContain(placed.protector.code)
+    const view = readFileSync(new URL('./view/ProtectorsSection.tsx', import.meta.url), 'utf8')
+    expect(view).not.toContain('{row.protector.code} · {t(sizes.key, sizes.params)}')
+  })
+  it('no "+ Add placement" in the card head; the zone chips place, `n` still opens a new placement (kept: nothing is lost)', () => {
+    expect(textOf(zonesOf(demoProtectors({ empty: true })))).not.toContain('Add placement')
+    const view = readFileSync(new URL('./view/ProtectorsSection.tsx', import.meta.url), 'utf8')
+    expect(view).not.toContain("t('protectors.add')")
+    expect(view).toContain("latest.current?.onDialog?.({ kind: 'placement', placementId: null })")
+    expect(view).toContain('onClick={() => place(zone, next)}')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['products-prepacks']!['protectors.add'], locale).toBeUndefined()
+  })
+  it('the level chips are 32 px high (44 on a phone), 4 px apart', () => {
+    const css = readFileSync(new URL('./protectors.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-ptc-zone .fw-pd-chips .nds-fchip { height: 32px;')
+    expect(css).toContain('.fw-ptc-zone .fw-pd-chips { gap: var(--nds-space-4); }')
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-ptc-zone \.fw-pd-chips \.nds-fchip \{ height: 44px; \}/)
   })
 })

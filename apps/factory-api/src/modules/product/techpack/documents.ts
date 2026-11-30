@@ -84,7 +84,8 @@ const versionView = (row: VersionRow, createdBy: string | null) => ({
   createdBy,
 })
 
-async function namesOf(db: Reader, ids: readonly (string | null)[]): Promise<Map<string, string>> {
+/** The office people's names by id (owr-s4-14b: the product history reads them too). */
+export async function namesOf(db: Reader, ids: readonly (string | null)[]): Promise<Map<string, string>> {
   const wanted = [...new Set(ids.filter((id): id is string => id !== null))]
   if (wanted.length === 0) return new Map()
   return new Map((await db.user.findMany({ where: { id: { in: wanted } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
@@ -244,8 +245,12 @@ async function makeFacts(db: Reader, revisionIds: readonly string[]): Promise<Ma
   return out
 }
 
-/** The product's records whose audit rows are its history (the tech pack's "What changed"): the style and its parts. */
-async function historyOf(db: Reader, styleId: string, revisionIds: readonly string[], since: Date): Promise<HistoryFacts[]> {
+/**
+ * The product's records whose audit rows are its history (the tech pack's "What changed"): the style and its parts. owr-s4-14b: also
+ * the product's "What changed" on Versions & changes (product/history), which reads it without `since` (null: every row, the newest
+ * 500) and with each row's record, before, audience and person.
+ */
+export async function historyOf(db: Reader, styleId: string, revisionIds: readonly string[], since: Date | null): Promise<HistoryFacts[]> {
   const [images, artwork, lines, steps, placements, colourways] = await Promise.all([
     db.styleImage.findMany({ where: { styleId }, select: { id: true } }),
     db.styleArtwork.findMany({ where: { styleId }, select: { id: true } }),
@@ -258,15 +263,25 @@ async function historyOf(db: Reader, styleId: string, revisionIds: readonly stri
   const of = (recordType: string, recordIds: readonly string[]) => (recordIds.length === 0 ? [] : [{ recordType, recordId: { in: [...recordIds] } }])
   const rows = await db.auditLog.findMany({
     where: {
-      at: { gt: since },
+      ...(since === null ? {} : { at: { gt: since } }),
       OR: [...of('Style', [styleId]), ...of('StyleRevision', revisionIds), ...of('StyleImage', ids(images)), ...of('StyleArtwork', ids(artwork)), ...of('BomLine', ids(lines)), ...of('RoutingOperation', ids(steps)), ...of('ProtectorPlacement', ids(placements)), ...of('Colourway', ids(colourways))],
     },
-    select: { action: true, recordType: true, at: true, actorId: true, audience: true, after: true },
+    select: { action: true, recordType: true, recordId: true, at: true, actorId: true, audience: true, before: true, after: true },
     orderBy: { at: 'desc' },
     take: 500,
   })
   const names = await namesOf(db, rows.filter((row) => row.audience === 'OFFICE').map((row) => row.actorId))
-  return rows.map((row) => ({ action: row.action, recordType: row.recordType, at: toUtcIso(row.at), by: names.get(row.actorId) ?? null, after: row.after }))
+  return rows.map((row) => ({
+    action: row.action,
+    recordType: row.recordType,
+    recordId: row.recordId,
+    at: toUtcIso(row.at),
+    by: row.audience === 'OFFICE' ? (names.get(row.actorId) ?? null) : null,
+    actorId: row.actorId,
+    audience: row.audience,
+    before: row.before,
+    after: row.after,
+  }))
 }
 
 /** GET /product/styles/:styleId/tech-pack/pdfs (owr-s4-7s, round 38 "PDFs made" and "n changes since PDF 1.0"). */

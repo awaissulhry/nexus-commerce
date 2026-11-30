@@ -5,7 +5,7 @@ import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permis
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { contextOf, REVISION_COLUMNS, STYLE_COLUMNS } from '../bom/store'
-import { loadGate, readScopeRow } from './facts'
+import { loadGate, readScopeRow, type Reader } from './facts'
 import { todayNow } from './gate'
 import { styleScope } from '../styles/store' // B-PR-10
 
@@ -62,4 +62,25 @@ export async function releaseSummary(caller: CommandCaller, query: SummaryQuery)
     }
     return { date: today, styles: rows }
   })
+}
+
+/**
+ * owr-s4-14b (look SP-2; design prod.js:37 prodState, :48 the list's chips "Drafts" · "Ready for release"): which DRAFT products would
+ * release now — the newest DRAFT revision's gate has no blocker (the domain's `releasable`: a warning never holds a release). A
+ * product with no draft revision is not ready (it still needs its first draft). The list's Drafts (ready: false) and Ready for
+ * release (ready: true) read it, so the two are disjoint and their counts add up to the drafts. The same count of blockers is "n
+ * things before release" on the list, the band and the Overview (the summary above).
+ */
+export async function releasableStyles(client: Reader, styleIds: readonly string[]): Promise<Set<string>> {
+  const ready = new Set<string>()
+  if (styleIds.length === 0) return ready
+  const today = todayNow()
+  const styles = await client.style.findMany({ where: { id: { in: [...styleIds] } }, select: STYLE_COLUMNS })
+  for (const style of styles) {
+    const draft = await client.styleRevision.findFirst({ where: { styleId: style.id, status: 'DRAFT' }, select: REVISION_COLUMNS, orderBy: { revision: 'desc' } })
+    if (!draft) continue
+    const gate = releaseGate((await loadGate(client, style, draft, { today, actor: null })).facts)
+    if (gate.blockers.length === 0) ready.add(style.id)
+  }
+  return ready
 }
