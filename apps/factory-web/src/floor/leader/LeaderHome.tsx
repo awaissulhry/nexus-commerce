@@ -24,7 +24,7 @@ import { askTeamOffice, isAskOpen, nextMissing, setTeamMissing, teamCardOf, type
 import { TeamAskWindowView } from './view/TeamAskWindowView'
 
 /**
- * owb-fl6 step 3 — the team leader's home (a phone's Home for a person with floor.lead; a tablet's Baskets tile too): it reads
+ * owb-fl6 step 3 — the team leader's home (a phone's Home for a person with floor.lead; owr-s5-4: a production station's tablet's Home too): it reads
  * `GET /production/baskets/team` (server B's fl4; again when the network comes back, after a change, after an Undo) and opens the Steps
  * window of one basket (its step button) or of an order (Change all), and Give to… from a person (Who has what). The department pick
  * stays in the top bar (help calls need its station). owb-fl-lm3a (look match, P/fsteps.js leaderHome): no scan box and no pin on a row

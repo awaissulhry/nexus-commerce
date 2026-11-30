@@ -23,8 +23,8 @@ export const PHONE_PATHS: Readonly<Record<PhonePage, string>> = Object.freeze({ 
 const OUTSIDE = ['/floor/sign-in', '/floor/notice', '/floor/enrol', '/floor/display']
 
 /**
- * owr-s5-4 (R6 D8): the production stations whose tablets open the basket screens — the modes of the old Baskets tile (floor/model.ts
- * TILE_RULES `baskets`). A warehouse tablet, a line tablet and a line TV keep today's screens.
+ * owr-s5-4 (R6 D8): the production stations whose tablets open the basket screens — the modes owb-fl5's Baskets tile had (the tile is
+ * gone: these tablets open the basket home at /floor). A warehouse tablet, a line tablet and a line TV keep today's screens.
  */
 export const BASKET_STATION_MODES = ['sewing', 'cutting', 'packing', 'inspection'] as const
 

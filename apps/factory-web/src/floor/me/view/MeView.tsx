@@ -34,7 +34,8 @@ import '../my-day.css'
  *   Settings    half tiles, two a row: Language (the frame's language: one tap) · Large words · Sound and vibration — the
  *               prototype's "Test: no network" is its own test switch, left out
  *   then        Tell the office · Change person; the phone's own jobs Me.tsx hands over (owb-fl-lm6: not Clock in & out — the
- *               prototype's Me has none; owb-fl-safety: Call for help and Report an incident, safety first)
+ *               prototype's Me has none; owb-fl-safety: Call for help and Report an incident, safety first). owr-s5-4: a production
+ *               station's tablet draws its station's tiles right under the card instead (`jobsFirst`; the safety pair first)
  *   My record   owr-s5-4 F6 (P/floor.js floorMe + logRow; design plan.md:787): this person's last 12 actions on this phone, newest
  *               first — what (the basket's code), where it went, the time, ONE tick "On this phone" or TWO ticks "At the office"; a
  *               refused one says why under it. A row opens nothing (P's row is no button): the queue's page stays the offline banner's
@@ -74,6 +75,11 @@ export interface MeModel {
   readonly jobs: readonly TileKey[]
   /** owb-fl-lm8 (look row 14): My day's numbers (GET /floor/me/day: counts only, no money, no PIN); null: not known (yet, or a site of stations). */
   readonly day?: MyDayCounts | null
+  /**
+   * owr-s5-4 (B-W2b-137): a production station's tablet — its station's tiles (Call for help and Report an incident first) stand right
+   * under the person's card, so the safety tiles are on the first screen; a phone keeps the prototype's order (after Tell the office).
+   */
+  readonly jobsFirst?: boolean
 }
 
 /** owb-fl-lm8: My day's tiles — the icon and the word of each (P/floor.js floorMe `day`; owb-fl-lm10 row 14: Problems wears the
@@ -116,6 +122,18 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
   const { profile } = model
   const team = profile?.team ?? null
   const leaderName = profile?.leader?.name ?? null
+  // The phone's own jobs (Call for help, Report an incident …); owr-s5-4: on a production station's tablet its station's tiles, right
+  // under the card (`jobsFirst`), Call for help and Report an incident first.
+  const jobs =
+    model.jobs.length > 0 ? (
+      <div className="fw-me-tiles" role="group" aria-label={t('me.title')}>
+        {model.jobs.map((key) => (
+          <FloorButton key={key} size="lg" variant="secondary" className="fw-me-tile" icon={TILE_ICON[key]} onClick={() => send({ type: 'job', key })}>
+            {tf(`tile.${key}`)}
+          </FloorButton>
+        ))}
+      </div>
+    ) : null
 
   return (
     <div className="fw-floor-stack fw-me">
@@ -169,6 +187,8 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
         ) : null}
       </section>
 
+      {model.jobsFirst ? jobs : null}
+
       {netStripShown(model.online, model.waiting) ? (
         <TaskLine tone="warning" icon={model.online ? <CheckCheck /> : <WifiOff />}>
           {model.online ? t('me.waiting', { count: model.waiting }) : t('me.offline', { count: model.waiting })}
@@ -220,15 +240,7 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
           {t('me.person')}
         </FloorButton>
       </div>
-      {model.jobs.length > 0 ? (
-        <div className="fw-me-tiles" role="group" aria-label={t('me.title')}>
-          {model.jobs.map((key) => (
-            <FloorButton key={key} size="lg" variant="secondary" className="fw-me-tile" icon={TILE_ICON[key]} onClick={() => send({ type: 'job', key })}>
-              {tf(`tile.${key}`)}
-            </FloorButton>
-          ))}
-        </div>
-      ) : null}
+      {model.jobsFirst ? null : jobs}
 
       <HomeSection id="fw-me-record" words={t('me.record')} count={model.record.length} tone="slate">
         <div className="fw-me-card fw-me-log">

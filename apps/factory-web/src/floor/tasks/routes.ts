@@ -17,7 +17,7 @@ import type { ScanRead } from '../scan/scan-model'
 /** B-W2b-F17: what the line's receipt takes (Fabric cutting's page and its trolley step): the person's own permissions. */
 export const TROLLEY_RECEIPT_PERMISSIONS = ['floor.work', 'production.cut', 'production.trolleys'] as const
 
-export type TaskKey = Extract<TileKey, 'operation' | 'cut' | 'bundles' | 'receive' | 'pick' | 'final' | 'pack' | 'labels' | 'mywork' | 'machine' | /* B-W2a-76 */ 'returnsin' | 'kits' | /* B-W2b-67 */ 'clock' | /* B-W2b-70 */ 'help' | 'lineview' | /* B-W2b-68 */ 'myday' | /* B-W2b-137 */ 'incident' | /* B-W2b-145 */ 'training' | /* B-W2b-105 */ 'inline' | /* B-W2b-121 */ 'fabriccut' | /* B-W2b-115 */ 'incoming' | /* B-W2b-232 */ 'instructions' | /* B-W2b-308 */ 'move' | /* B-W2b-310 */ 'count' | /* owb-fl5 */ 'baskets'>
+export type TaskKey = Extract<TileKey, 'operation' | 'cut' | 'bundles' | 'receive' | 'pick' | 'final' | 'pack' | 'labels' | 'mywork' | 'machine' | /* B-W2a-76 */ 'returnsin' | 'kits' | /* B-W2b-67 */ 'clock' | /* B-W2b-70 */ 'help' | 'lineview' | /* B-W2b-68 */ 'myday' | /* B-W2b-137 */ 'incident' | /* B-W2b-145 */ 'training' | /* B-W2b-105 */ 'inline' | /* B-W2b-121 */ 'fabriccut' | /* B-W2b-115 */ 'incoming' | /* B-W2b-232 */ 'instructions' | /* B-W2b-308 */ 'move' | /* B-W2b-310 */ 'count'>
 
 export const TASK_ROUTES: Readonly<Record<TaskKey, string>> = {
   // SCR-089 (B-W2a-74): My work, the station's queue.
@@ -58,9 +58,6 @@ export const TASK_ROUTES: Readonly<Record<TaskKey, string>> = {
   move: '/floor/move',
   // SCR-178 (B-W2b-310): Count.
   count: '/floor/count',
-  // owb-fl5 (lead settle 9): a tablet's Baskets tile opened the phone's basket home. owr-s5-4 (R6 D8): a production station's tablet now
-  // opens it at `/floor`; this address stays for an old link (it draws the same home).
-  baskets: '/floor/baskets',
 }
 
 /** The task a tile opens, or null (Scan anything has its own page; the rest are later steps). */

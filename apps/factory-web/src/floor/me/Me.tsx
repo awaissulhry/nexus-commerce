@@ -6,7 +6,7 @@ import { departmentOfAnswer } from '../../lib/department/model'
 import { newIdempotencyKey } from '../../lib/api/client'
 import { FLOOR_LOCALE_NAMES } from '../../lib/i18n/locales'
 import { useT } from '../../lib/i18n/provider'
-import { phoneJobsOf } from '../basket/home/home-kit'
+import { phoneJobsOf, tabletMeJobsOf } from '../basket/home/home-kit'
 import { mediaName } from '../basket/help/model'
 import { measureVoice } from '../basket/help/media'
 import { problemWords } from '../basket/help/view/HelpWindowView'
@@ -215,8 +215,9 @@ export function FloorMe() {
           locale,
           // My day is the page's own tiles; owb-fl-lm6: Clock in & out is not on the phone's Me; owb-fl-safety: Call for help and
           // Report an incident are. owr-s5-4 (R6 D8): a production station's tablet has its station's tiles here, Clock in & out among
-          // them (its old Home had it; the phone never did).
-          jobs: me.device.mode === 'PHONE' ? meJobsOf(phoneJobsOf(me)) : phoneJobsOf(me).filter((key) => key !== 'myday'),
+          // them (its old Home had it; the phone never did), Call for help and Report an incident first, right under the card.
+          jobs: me.device.mode === 'PHONE' ? meJobsOf(phoneJobsOf(me)) : tabletMeJobsOf(me),
+          jobsFirst: me.device.mode !== 'PHONE',
           day,
         }}
         onAction={onAction}

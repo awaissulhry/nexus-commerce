@@ -21,7 +21,7 @@ import type { DepartmentPickAction, DepartmentPickModel } from './view/Departmen
  */
 
 // owr-s5-4: the device's rules and the phone's own tiles live in a pure module (jobs.ts), so the tests read them without the app.
-export { onBasketDevice, phoneJobsOf } from './jobs'
+export { onBasketDevice, phoneJobsOf, tabletMeJobsOf } from './jobs'
 
 /** The scan of a basket home. `refused`: a badge scanned here did not open this device. */
 export function useBasketScan(): { readonly refused: boolean; readonly scan: (code: string) => Promise<void> } {

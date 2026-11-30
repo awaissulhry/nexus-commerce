@@ -16,7 +16,7 @@ export const basketPath = (code: string): string => `/floor/basket/${encodeURICo
 
 /**
  * The basket home is `/floor` (lead settle 9) on every device that opens the basket screens: a phone, and owr-s5-4 (R6 D8) a tablet at a
- * production station (frame/phone-nav.ts basketDeviceOn) — before, a tablet opened it from its Baskets tile at `/floor/baskets`.
+ * production station (frame/phone-nav.ts basketDeviceOn) — before, a tablet opened it from its Baskets tile at `/floor/baskets` (gone).
  */
 export const BASKET_HOME = '/floor'
 

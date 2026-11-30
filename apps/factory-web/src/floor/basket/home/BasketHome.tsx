@@ -15,7 +15,7 @@ import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
 
 /**
  * owb-fl5 step 1 — the basket home's container: a PHONE's Home (`/floor`, lead settle 9); owr-s5-4 (R6 D8): a production station's
- * tablet's Home too (`/floor`; `/floor/baskets` stays for an old link). It reads `GET /production/baskets/home` (again when the network comes back, after a department pick, after an
+ * tablet's Home too (`/floor`; owb-fl5's Baskets tile and `/floor/baskets` are gone). It reads `GET /production/baskets/home` (again when the network comes back, after a department pick, after an
  * Undo), keeps what this person opened of For you on the device only (settle 12), and sends:
  *   a scan       a tablet's scan field: a basket's card opens its page (tasks/routes.ts basketPageFor; owr-s5-4: on a production
  *                station's tablet too); another tablet keeps today's router; a badge switches the person; anything else opens Scan

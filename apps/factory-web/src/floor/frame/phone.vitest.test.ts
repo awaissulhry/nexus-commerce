@@ -67,7 +67,7 @@ describe('the bar: Baskets · Scan · Me for a worker, Baskets · Board · Scan 
 
 describe('the Undo bar (row 24): not on Me, Scan and Chains; at the foot above the dock and the bar', () => {
   it('stands on the homes, the Board and a basket; never on Me, Scan or Chains', () => {
-    expect(['/floor', '/floor/board', '/floor/basket/B-0405', '/floor/baskets'].every(undoShownOn)).toBe(true)
+    expect(['/floor', '/floor/board', '/floor/basket/B-0405'].every(undoShownOn)).toBe(true)
     expect(['/floor/me', '/floor/scan', '/floor/chains'].some(undoShownOn)).toBe(false)
   })
 })
