@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link' // F-OF-101: a block's door "Open on … ›" is a real link
-import { AudioLines, BadgeCheck, ChevronDown, ChevronUp, Copy, Download, FileText, FolderOpen, Image as ImageIcon, Lock, LockOpen, Paperclip, MoreHorizontal, Receipt, Share2, ShieldAlert, ShieldOff, Trash2, Upload, Users } from 'lucide-react'
+import { AudioLines, BadgeCheck, ChevronDown, ChevronUp, Copy, Download, FileText, FolderOpen, Image as ImageIcon, Lock, LockOpen, Paperclip, MoreHorizontal, Plus, Receipt, Share2, ShieldAlert, ShieldOff, Trash2, Users } from 'lucide-react'
 import { Banner, Disclosure, EmptyState, Field } from '@nexus/ui/components'
 import { BulkActionBar } from '@nexus/ui/patterns'
 import { Button, Checkbox, RadioCard, Select, Skeleton, Tag } from '@nexus/ui/primitives'
@@ -15,7 +15,6 @@ import type { FileAudience, FileKind } from '../../../../record-panels/model'
 import { FileViewer, sizeWords } from '../../popups/view/FileViewer' // F-OP-127: the ONE viewer
 import { audienceMarks, versionMark, type FileSeries, type FilesParty, type ThreadFile } from '../../files/model'
 import { bulkReach, filesGroups, keepLines, rangeOf, type FilesAbilities, type MissingDocument, type UploadAsk } from '../model'
-import type { UploadPlace } from '../model' // F-OF-103: "Where it goes"
 // B-TH-283: the measurement-sheet tick holds an upload meant for the floor.
 import { uploadAskHeld } from '../model'
 // B-TH-231: "Use on another record…" and the copy's source line.
@@ -42,8 +41,9 @@ import { AskWindows } from '../asks/view/AskWindows'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { blockRefOf, isOrderOwn, orderFileActsOf, type FileActsState, type OrderFileAct } from '../model'
 import { FileActWindows } from './FileActWindows'
-import { ActLines, type FileActActions } from './FileActParts'
+import type { FileActActions } from './FileActParts'
 import { dayWords } from '../day' // fx5w (W-11): "29 Oct", the app's day words
+import { AddFileWindow } from './AddFileWindow' // owr-s2-13 (M-59 / M-62): the order's "Add a file"
 import { UseOnDialog, type UseOnActions } from '../../files/view/UseOnDialog'
 // ---- end F-OF-302
 import type { AskDoor, AskWindow } from '../asks/asks'
@@ -121,7 +121,9 @@ export interface FilesViewActions extends /* F-OF-303: the file windows (use-fil
   // ---- F-OF-103 (order FILES tab): "Add files…" on the order's body — the tab and the order's thread window (one Add per window) ----
   /** Files dropped on Files or browsed (none: the window opens to drop them there). */
   onOrderAdd?: (files: File[]) => void
-  onOrderUploadChange?: (change: Partial<Pick<UploadAsk, 'kind' | 'audience' | 'sheet' | 'priced' | 'place'>>) => void
+  onOrderUploadChange?: (change: Partial<Pick<UploadAsk, 'kind' | 'audience' | 'sheet' | 'priced' | 'place' | /* owr-s2-13 */ 'name'>>) => void
+  /** owr-s2-13 (M-59): "Add a file" — the window's own "The file" (the chosen file replaces the one before). */
+  onOrderUploadPick?: (files: File[]) => void
   onOrderUploadConfirm?: () => void
   onOrderUploadCancel?: () => void
   onOrderUploadDismiss?: () => void
@@ -487,11 +489,11 @@ function Row({ series, model, actions, slots, place, chosen, onChoose }: { serie
 const AUDIENCE_WORD: Readonly<Record<FileAudience, string>> = { OFFICE: 'upload.audience.OFFICE', FLOOR: 'upload.audience.FLOOR', PARTNER: 'upload.audience.PARTNER', LINK: 'upload.audience.LINK' }
 
 /**
- * "Add 2 files": the kind and the audience asked once, in the system's words; the audience starts on Office. F-OF-103 (13-backend §7 row 1:
- * exported, the ONE upload window): on an order it asks "Where it goes" (the order · Line {seq} · …) and offers no "Fiscal copy" (a fiscal
- * paper is made at its home); opened by "Add files…" it has its own drop area (`onAdd`), and waits for a file before Add.
+ * "Add 2 files": the kind and the audience asked once, in the system's words; the audience starts on Office — the Files window of a
+ * record (the dock). owr-s2-13 (M-59 / M-62): an ORDER's files add through the design's "Add a file" (AddFileWindow: Its name, Where it
+ * belongs, Who can see it, Prices), and "Upload for this ask" there too; this window keeps the other records' upload as it was.
  */
-export function UploadDialog({ ask, party, busy, onChange, onConfirm, onCancel, onAdd, subtitle }: { ask: UploadAsk; party: { readonly name: string } | null; busy: boolean; onChange?: ((change: Partial<Pick<UploadAsk, 'kind' | 'audience' | 'sheet' | 'priced' | 'place'>>) => void) | undefined; onConfirm?: (() => void) | undefined; onCancel?: (() => void) | undefined; onAdd?: ((files: File[]) => void) | undefined; /* fx5w (W-05): "SEED-SO-0002 · Files" */ subtitle?: string | undefined }) {
+export function UploadDialog({ ask, party, busy, onChange, onConfirm, onCancel }: { ask: UploadAsk; party: { readonly name: string } | null; busy: boolean; onChange?: ((change: Partial<Pick<UploadAsk, 'kind' | 'audience' | 'sheet' | 'priced' | 'place'>>) => void) | undefined; onConfirm?: (() => void) | undefined; onCancel?: (() => void) | undefined }) {
   const t = useT(FILES_VIEW_NS)
   const fileWords = useT('record-thread-files')
   const pricedWords = useT('record-files') // F-CP-144
@@ -499,36 +501,22 @@ export function UploadDialog({ ask, party, busy, onChange, onConfirm, onCancel, 
   const locale = useLocale()
   const audiences = ask.audiences.filter((audience) => audience !== 'PARTNER' || party !== null)
   const count = ask.files.length
-  const placeWords = (place: UploadPlace) => (place.kind === 'order' ? t('upload.place.order') : place.kind === 'workOrder' ? (place.what ?? '') /* F-OF-203 */ : place.what ? t('upload.place.lineOf', { seq: place.seq ?? 0, what: place.what }) : t('upload.place.line', { seq: place.seq ?? 0 }))
-  const askWords = useT('file-asks') // F-OF-203: an ask's upload says who asks what
-  const forAsk = ask.forAsk ?? null
   return (
     <Modal
       open
       onClose={() => onCancel?.()}
       size="md"
-      title={count === 0 ? t('upload.titleAdd') : t('upload.title', { count })}
-      {...(subtitle ? { subtitle } : {})}
+      title={t('upload.title', { count })}
       footer={
         <>
           <Button onClick={() => onCancel?.()}>{t('upload.cancel')}</Button>
-          <Button variant="primary" heldReason={busy ? t('upload.busy') : count === 0 ? t('upload.noneYet') /* F-OF-103 */ : uploadAskHeld(ask) ? t(uploadAskHeld(ask)!) : pricedHeld ? pricedWords(pricedHeld) /* F-CP-144 */ : null} onClick={() => onConfirm?.()}>
-            {forAsk ? askWords('upload.send') /* F-OF-203 */ : count === 0 ? t('upload.titleAdd') : t('upload.confirm', { count })}
+          <Button variant="primary" heldReason={busy ? t('upload.busy') : uploadAskHeld(ask) ? t(uploadAskHeld(ask)!) : pricedHeld ? pricedWords(pricedHeld) /* F-CP-144 */ : null} onClick={() => onConfirm?.()}>
+            {t('upload.confirm', { count })}
           </Button>
         </>
       }
     >
       <div className="fw-rtv-upload">
-        {/* F-OF-203: "Upload for this ask" — the asker's words on top (a priced ask without the price grain: no words), when, where it lands. */}
-        {forAsk && (
-          <div className="fw-of-forask" role="note">
-            <p className="fw-of-forask-words">{forAsk.words !== null ? askWords('upload.asks', { name: forAsk.by, words: forAsk.words }) : askWords('upload.asksPriced', { name: forAsk.by })}</p>
-            <p className="fw-rtv-muted">{askWords('upload.due', { date: dayWords(forAsk.dueOn, locale) /* fx5w (W-11) */, target: forAsk.target })}</p>
-          </div>
-        )}
-        {/* F-OF-103: opened by "Add files…", the window takes the files itself (drop or browse); more join the ones chosen. */}
-        {/* fx5w (W-05): on an order the sizes it takes and the virus check, said before a file is chosen. */}
-        {onAdd && <FileDropzone multiple onFiles={(files) => onAdd(files)} hint={ask.places ? t('upload.hintOrder') : t('upload.hint')} />}
         {count > 0 && (
           <ul className="fw-rtv-upload-files">
             {ask.files.map((file, index) => (
@@ -537,18 +525,6 @@ export function UploadDialog({ ask, party, busy, onChange, onConfirm, onCancel, 
               </li>
             ))}
           </ul>
-        )}
-        {/* F-OF-103 (10-design §7): where it goes — the order or one of its lines. */}
-        {ask.places && ask.places.length > 0 && !forAsk && (
-          <Field label={t('upload.where')}>
-            <Select value={ask.place ?? ask.places[0]!.key} onChange={(event) => onChange?.({ place: event.target.value })}>
-              {ask.places.map((place) => (
-                <option key={place.key} value={place.key}>
-                  {placeWords(place)}
-                </option>
-              ))}
-            </Select>
-          </Field>
         )}
         <Field label={t('upload.kind')}>
           <Select value={ask.kind} onChange={(event) => onChange?.({ kind: event.target.value as FileKind })}>
@@ -559,7 +535,6 @@ export function UploadDialog({ ask, party, busy, onChange, onConfirm, onCancel, 
             ))}
           </Select>
         </Field>
-        {ask.places && !forAsk && <p className="fw-rtv-muted">{t('upload.noFiscal') /* F-OF-103 (F5-B1) */}</p>}
         {/* B-TH-283 (B-TH-083): the measurement-sheet tick, at upload. */}
         <Checkbox
           label={
@@ -595,8 +570,6 @@ export function UploadDialog({ ask, party, busy, onChange, onConfirm, onCancel, 
             />
           ))}
         </fieldset>
-        {/* fx5w (W-05; 10-design §7 Add files): What happens · The customer · What never changes — as every file window says them. */}
-        {ask.places && !forAsk && <ActLines problem={null} happens={t('upload.happens')} customer={t('upload.customer')} never={t('upload.never')} />}
       </div>
     </Modal>
   )
@@ -759,7 +732,7 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
       {place === 'window' && mayUpload && (
         <div className="fw-of-wbar">
           <Button size="sm" onClick={() => actions?.onOrderAdd?.([])}>
-            <Upload size={14} aria-hidden /> {t('files.add')}
+            <Plus size={14} aria-hidden /> {t('files.add') /* owr-s2-13 (M-59): "+ Add a file…" */}
           </Button>
         </div>
       )}
@@ -864,8 +837,19 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
           returnFocusTo={model.viewer.returnTo}
         />
       )}
-      {/* F-OF-103: "Add files…" — the ONE upload window (the order or one of its lines; no "Fiscal copy" here). */}
-      {model.upload && !customer && <UploadDialog ask={model.upload} party={party} busy={model.busy ?? false} onChange={actions?.onOrderUploadChange} onConfirm={actions?.onOrderUploadConfirm} onCancel={actions?.onOrderUploadCancel} onAdd={actions?.onOrderAdd} subtitle={t('upload.subtitle', { record: read.order.number })} />}
+      {/* owr-s2-13 (M-59 / M-62; prototype files.js `fadd`): "Add a file" — the design's window over the ONE upload (the order, a line or a
+          work order; no "Fiscal copy" here); "Upload for this ask" too. */}
+      {model.upload && !customer && (
+        <AddFileWindow
+          ask={model.upload}
+          party={party}
+          busy={model.busy ?? false}
+          number={read.order.number}
+          subject={model.subject ?? null}
+          seesPrices={model.seesPrices !== false}
+          actions={{ onChange: actions?.onOrderUploadChange, onPick: actions?.onOrderUploadPick, onConfirm: actions?.onOrderUploadConfirm, onCancel: actions?.onOrderUploadCancel }}
+        />
+      )}
       {/* F-OF-202 / F-OF-203: the band's windows — drawn once by the body, the same for the tab and the order's thread window. */}
       {model.asks && !customer && <AskWindows read={read} state={model.asks} actions={actions} customer={party?.name ?? null} orderLabel={read.order.number} />}
       {/* F-OF-303: the file windows (Who can see…, Rename…, Delete…, New version…, Mark as priced?) and "Use on another record…" — drawn once. */}

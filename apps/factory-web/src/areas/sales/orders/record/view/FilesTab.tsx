@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { ANSWER_TONE, sectionMarkOf } from '../marks' // owb-of-lm2: the design's section marks · owb-of-lm8: the answer line's tone
 import { AnswerLine } from '../../../../../lib/record-sections/Kit' // owb-of-lm8
-import { FileArchive, FileText, ShieldAlert, Upload } from 'lucide-react'
+import { FileArchive, FileText, Plus, ShieldAlert } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
@@ -66,7 +66,8 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
         <div className={`fw-of-z${asks ? ' has-asks' : ''}`}>
           {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} marked={model.flow} />}
           <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip}>
-            <OrderFilesBody model={files} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage }} />
+            {/* owr-s2-13 (M-59): the windows' second line is "<number> · <subject>" (the subject the customer gave). */}
+            <OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null }} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage }} />
           </FilesSection>
         </div>
       </div>
@@ -146,19 +147,20 @@ function FilesSection({ files, party, actions, zip = null, onZip, children }: { 
   const zipping = !!onZip && choosable.length > 0
   if (choosable.length > 1 && !zipping) items.push({ id: 'download-all', label: t('menu.downloadAll', { count: choosable.length }), onSelect: () => actions?.onOrderBulk?.('download', choosable) })
   items.push({ id: 'copy-link', label: t('menu.copyLink'), onSelect: () => copyLinkTo('files') })
-  // F-OF-103: "Add files…" — hidden without the right (the read's `may`, else the session's); allowed on a closed order (L2: a late paper lands).
+  // owr-s2-13 (M-59; prototype files.js `filesTab` head: "The picture of the order…" · "Download all" · "+ Add a file…"): the design's order —
+  // the ONE zip, then "+ Add a file…" (hidden without the right: the read's `may`, else the session's; allowed on a closed order, L2).
   const buttons = [
-    ...(files.may?.upload && actions?.onOrderAdd && !files.problem
-      ? [
-          <Button key="add" size="sm" onClick={() => actions?.onOrderAdd?.([])}>
-            <Upload size={14} aria-hidden /> {t('files.add')}
-          </Button>,
-        ]
-      : []),
     ...(zipping
       ? [
           <Button key="zip" size="sm" variant="quiet" heldReason={zip?.busy ? f('zip.busy') : null} onClick={() => onZip?.()}>
             <FileArchive size={14} aria-hidden /> {f('zip.all')}
+          </Button>,
+        ]
+      : []),
+    ...(files.may?.upload && actions?.onOrderAdd && !files.problem
+      ? [
+          <Button key="add" size="sm" onClick={() => actions?.onOrderAdd?.([])}>
+            <Plus size={14} aria-hidden /> {t('files.add')}
           </Button>,
         ]
       : []),
