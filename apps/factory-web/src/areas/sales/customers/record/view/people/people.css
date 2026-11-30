@@ -19,11 +19,11 @@
 .fw-ca { --fw-ca-land: var(--fw-rcf-top, calc(var(--nds-space-48) + var(--nds-space-16))); }
 .fw-ca > :is(#answer, #people, #addresses, #riders, #personal-data) { scroll-margin-top: var(--fw-ca-land); }
 /* owr-s2-18: the anchors the tab wraps — the facts line and the People table in the section's "More" (owr-s2-10, owr-s2-18), Addresses and
-   Riders in their pair (owb-of-lm8) — land on the same line. */
-.fw-ca > #people-more :is(#people-facts, #people),
-.fw-ca > .fw-pt-pairs :is(#addresses, #riders) { scroll-margin-top: var(--fw-ca-land); }
+   Riders in their pair (owb-of-lm8) — land on the same line. The More carries our own class (`fw-ca-more`); the pair is reached as a div. */
+.fw-ca > .fw-ca-more :is(#people-facts, #people),
+.fw-ca > div :is(#addresses, #riders) { scroll-margin-top: var(--fw-ca-land); }
 /* owr-s2-18: inside "More" the facts line keeps a gap above the table */
-#people-more > .nds-disclosure-body > #people-facts { margin-bottom: var(--nds-space-12); }
+.fw-ca-more #people-facts { margin-bottom: var(--nds-space-12); }
 
 /* (1) the answer line */
 .fw-ca-ans { min-width: 0; }

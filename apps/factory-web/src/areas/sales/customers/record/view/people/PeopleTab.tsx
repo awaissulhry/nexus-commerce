@@ -93,7 +93,7 @@ function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, facto
           the full table (e-mail, portal, personal data, each person's acts) and the Factory people card in ONE closed "More". owr-s2-18:
           the facts and the chips of what waits on us (each a door to exactly its rows) open that "More". */}
       <PeopleFaces faces={faces} customer={model.name} />
-      <Disclosure id={PEOPLE_MORE_ID} summary={t('faces.more')}>
+      <Disclosure id={PEOPLE_MORE_ID} className="fw-ca-more" summary={t('faces.more')}>
         <PeopleAnswer answer={model.answer} filter={model.filter} onChip={onChip} />
         <PeopleSection model={model} actions={actions} recordHref={recordHref} />
         {/* owb-of7 step 3: who of the factory is given to this customer (People by customer). */}

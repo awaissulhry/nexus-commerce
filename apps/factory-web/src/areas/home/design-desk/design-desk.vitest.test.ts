@@ -187,7 +187,8 @@ describe('owr-s2-18 — look round 2 (M-19, S2-22 dark + phone): the desk as the
   })
 
   it('the counter tiles and the cards take the tone’s SOLID step for their left edge and icons, in light and dark (v2.css:105, :108, :172, :880)', () => {
-    const css = read('../../../lib/orders-sheet/view/office-cards.css')
+    // the rules without their comments (a comment quotes the prototype's `.kpi{…}` braces)
+    const css = read('../../../lib/orders-sheet/view/office-cards.css').replace(/\/\*[\s\S]*?\*\//g, '')
     const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)))
     expect(rule('.fw-oc-tile')).toContain('border-left: 4px solid var(--fw-dept-solid, var(--fw-dept-fg));')
     expect(rule(".fw-oc-tile[aria-pressed='true']")).toContain('border-left-color: var(--fw-dept-solid, var(--fw-dept-fg));')
