@@ -94,8 +94,6 @@ describe('row 14: Me\'s "I can work in" = icon + short name chips, no number dis
     department: { id: 'd3', no: 3, name: 'Patch & print', shortName: 'Patch & print', tone: 'pink', icon: 'layers' },
     languageName: 'English',
     settings: { large: false, sound: true },
-    online: true,
-    waiting: 0,
     record: [],
     jobs: [],
   }

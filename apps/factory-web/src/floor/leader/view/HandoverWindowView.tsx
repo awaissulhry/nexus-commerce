@@ -22,7 +22,9 @@ import '../handover.css'
  *   "What must the next shift know?"   the 6 topic tiles, two a row, each its own icon; a tile that is on is purple with a ✓ (pressed)
  *   Voice · "A few words"              ONE row: the Voice button (purple with a ✓ once a voice note is taken; a tap takes it out again)
  *                                      beside one line of words
- *   Save the note                      the big purple button; held until a topic or words (its words say why to a screen reader)
+ *   Save the note                      the big purple button, strong from the start (owr-s5-16, look W-90: P draws it so); with nothing
+ *                                      to save its words say why to a screen reader and a tap says it under it (the container)
+ *   owr-s5-16 (look W-90): "A few words" has the focus when the window opens (P: the field is focused)
  * Voice opens the floor's recorder in the window (FT/machine/view/MediaParts VoiceCapture: imported, never copied; ≤ 2 min; its words
  * are the machine screen's `voice.*`); online only. A sentence under Save when it failed. View only.
  */
@@ -56,7 +58,7 @@ export function HandoverBody({ draft, step, online, onAction }: { readonly draft
   const machine = useT('floor-machine')
   const tb = useT('floor-basket')
   const held = handHeld(draft, online)
-  const heldWords = step.busy ? t('held.busy') : held ? t(`held.${held}`, { count: HANDOVER_LIMITS.text }) : null
+  const heldWords = held ? t(`held.${held}`, { count: HANDOVER_LIMITS.text }) : null
 
   const body = step.recording ? (
     <CaptureStep kind="AUDIO" title={t('voice')} t={machine} onPhoto={() => undefined} onVoice={(blob) => onAction({ type: 'voice', blob })} onCancel={() => onAction({ type: 'cancelVoice' })} />
@@ -86,14 +88,14 @@ export function HandoverBody({ draft, step, online, onAction }: { readonly draft
         >
           {t('voice')}
         </FloorButton>
-        <Input id="fw-hand-words" fieldClassName="fw-hand-words" aria-label={t('few')} placeholder={t('few')} value={draft.text} maxLength={HANDOVER_LIMITS.text} autoComplete="off" onChange={(event) => onAction({ type: 'text', text: event.target.value })} />
+        <Input id="fw-hand-words" fieldClassName="fw-hand-words" aria-label={t('few')} placeholder={t('few')} value={draft.text} maxLength={HANDOVER_LIMITS.text} autoComplete="off" data-autofocus onChange={(event) => onAction({ type: 'text', text: event.target.value })} />
       </div>
       {step.failed ? (
         <TaskLine tone="danger" icon={<CircleAlert />} alert>
           {step.failed}
         </TaskLine>
       ) : null}
-      <FloorButton size="lg" variant="primary" block className={`fw-bk-big fw-bk-dept-fill fw-hand-save ${departmentToneClass('purple')}`} icon={<Check />} heldReason={heldWords} onClick={() => onAction({ type: 'save' })}>
+      <FloorButton size="lg" variant="primary" block className={`fw-bk-big fw-bk-dept-fill fw-hand-save ${departmentToneClass('purple')}`} icon={<Check />} heldReason={step.busy ? t('held.busy') : null} aria-description={step.busy ? undefined : (heldWords ?? undefined)} onClick={() => onAction({ type: 'save' })}>
         {t('save')}
       </FloorButton>
     </>
