@@ -8,7 +8,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
-import { GIVE_WHY_MAX, giveHeldOf, mayTakeAllOut, modeNoteOf, ORDER_TEAMS_NS, splitHeldOf, startedEmpty, sumLineOf, takeAllOutHeldOf, type Candidate, type GiveDraft, type RowFacts } from '../model'
+import { GIVE_WHY_MAX, giveHeldOf, mayTakeAllOut, modeNoteOf, ORDER_TEAMS_NS, splitHeldOf, sumLineOf, takeAllOutHeldOf, type Candidate, type GiveDraft, type RowFacts } from '../model'
 import { TeamFactsLine } from './TeamFactsLine'
 import '../teams.css'
 
@@ -177,7 +177,9 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
           })}
         </ul>
       ) : (
-        <p className="fw-tm-quiet">{startedEmpty(draft) ? t('give.empty') : t('give.note.noTeam')}</p>
+        // owr-s3-16 (teams.js:93, :139): with no row the window says the design's ONE line, whatever the order had — Save refuses there
+        // (model giveHeldOf), so it never promises "this order will have no team"
+        <p className="fw-tm-quiet">{t('give.empty')}</p>
       )}
 
       {sum ? (
@@ -188,7 +190,7 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
           </Button>
         </div>
       ) : null}
-      {note && draft.rows.length > 0 ? <p className="fw-tm-note">{t(note.key, note.params)}</p> : null}
+      {note ? <p className="fw-tm-note">{t(note.key, note.params)}</p> : null}
 
       <section className="fw-tm-add" aria-label={t('give.add')}>
         <h3 className="fw-tm-h3">{t('give.add')}</h3>

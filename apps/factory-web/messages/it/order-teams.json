@@ -52,8 +52,7 @@
     "note": {
       "together": "Ogni squadra vede ogni cesto. Ogni squadra tiene il suo nome e le sue persone. Il capo della squadra responsabile risponde dell'ordine.",
       "split": "Ogni squadra fa i suoi cesti: la prima squadra prende i primi cesti, e così via. Il capo della squadra responsabile risponde dell'ordine.",
-      "sharedAtPrint": "I cesti sono stati divisi alla stampa: le parti restano. Si possono ancora aggiungere o togliere squadre che lavorano insieme.",
-      "noTeam": "Questo ordine non avrà una squadra: ogni operaio vede i suoi cesti."
+      "sharedAtPrint": "I cesti sono stati divisi alla stampa: le parti restano. Si possono ancora aggiungere o togliere squadre che lavorano insieme."
     },
     "empty": "Aggiungi una squadra qui sotto. Senza squadra, ogni operaio vede i cesti di questo ordine.",
     "add": "Aggiungi una squadra",
@@ -74,6 +73,7 @@
     "held": {
       "unchanged": "Ancora niente è cambiato.",
       "addTeam": "Aggiungi prima una squadra.",
+      "addTeamOrOut": "Aggiungi prima una squadra. Oppure premi “Togli tutte le squadre”.",
       "shareZero": "Ogni squadra ha bisogno di uno o più cesti: togli una squadra, o dalle dei cesti.",
       "notAddUp": "I cesti non tornano: {given} di {planned} sono assegnati.",
       "sharedAtPrint": "I cesti sono stati divisi alla stampa: le parti restano.",
@@ -92,11 +92,11 @@
     "load_other": "{count} cesti in lavorazione"
   },
   "mark": {
-    "OVER_LIMIT": "Oltre il suo limite",
-    "NO_NEW_ORDERS": "Non prende nuovi ordini",
-    "MISSING_TODAY": "Persone assenti oggi",
+    "OVER_LIMIT": "oltre il suo limite",
+    "NO_NEW_ORDERS": "non prende nuovi ordini",
+    "MISSING_TODAY": "persone assenti oggi",
     "MISSING_TODAY_n": "{count} assenti oggi",
-    "LATE": "In ritardo",
+    "LATE": "in ritardo",
     "LATE_n": "{count} in ritardo"
   },
   "ask": {

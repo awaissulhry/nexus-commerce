@@ -342,9 +342,14 @@ export function sumLineOf(draft: GiveDraft): { readonly state: 'ok' | 'short' | 
   return given < draft.planned ? { state: 'short', words: words('give.sum.short', { given, planned: draft.planned, count: draft.planned - given }) } : { state: 'over', words: words('give.sum.over', { given, planned: draft.planned, count: given - draft.planned }) }
 }
 
-/** Why Save waits (null: it saves). Held, never a stop without words. */
+/**
+ * Why Save waits (null: it saves). Held, never a stop without words.
+ * owr-s3-16 (prototype teams.js:139 tmSave `if (!M.rows.length){ toast('Add a team first. Or press “Take every team out”.') … }`): Save
+ * with NO row refuses, always. An order that has a team as read is told the other door too — "Take every team out" (teams.js:98) is the
+ * ONE path to no team; an order that had none has no such button, so it is told "Add a team first." only.
+ */
 export function giveHeldOf(draft: GiveDraft): Words | null {
-  if (draft.rows.length === 0 && startedEmpty(draft)) return words('give.held.addTeam')
+  if (draft.rows.length === 0) return words(startedEmpty(draft) ? 'give.held.addTeam' : 'give.held.addTeamOrOut')
   if (keyOf(draft) === draft.start) return words('give.held.unchanged')
   if (draft.mode === 'SPLIT' && draft.rows.length > 1 && !draft.printed) {
     if (draft.rows.some((row) => (row.share ?? 0) < 1)) return words('give.held.shareZero')
@@ -381,7 +386,7 @@ export function putBodyOf(draft: GiveDraft): { version: number; rows: OrderTeamP
 
 /** What the rows say together, for one line under them ("Every team sees every basket…", "Each team makes its own baskets…"). */
 export function modeNoteOf(draft: GiveDraft): Words | null {
-  if (draft.rows.length < 2) return draft.rows.length === 0 && !startedEmpty(draft) ? words('give.note.noTeam') : null
+  if (draft.rows.length < 2) return null
   if (draft.printed) return words(draft.mode === 'SPLIT' ? 'give.note.sharedAtPrint' : 'give.note.together')
   return words(draft.mode === 'SPLIT' ? 'give.note.split' : 'give.note.together')
 }
@@ -401,11 +406,14 @@ export interface RowFacts {
   readonly late: number | null
 }
 
-/** The marks of a row's facts (the window's chips), in the board's order. */
+/**
+ * The marks of a row's facts (the window's flags). owr-s3-16 (prototype teams.js:84 teamFacts): in the design's order — worked for this
+ * customer · takes no new order · over its limit · n missing today · n late.
+ */
 export function factMarksOf(facts: RowFacts): { readonly worked: boolean; readonly marks: readonly Mark[] } {
   const marks: Mark[] = []
-  if (facts.overLimit) marks.push({ code: 'OVER_LIMIT', count: null })
   if (!facts.takesNewOrders) marks.push({ code: 'NO_NEW_ORDERS', count: null })
+  if (facts.overLimit) marks.push({ code: 'OVER_LIMIT', count: null })
   if (facts.missingToday) marks.push({ code: 'MISSING_TODAY', count: facts.missingToday })
   if (facts.late) marks.push({ code: 'LATE', count: facts.late })
   return { worked: facts.workedForCustomer, marks }

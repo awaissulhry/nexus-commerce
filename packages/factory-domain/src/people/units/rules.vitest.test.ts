@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { historyRows, type HistoryAudit, type HistoryNames } from './history'
+import { isPictureTone, KEPT_PICTURE_TONES, PICTURE_TONES, teamPicture } from '../teams/picture'
 import {
   closeBlockers,
   codeFromName,
@@ -69,6 +70,21 @@ describe('the profile (design § 5zd "Edit the profile")', () => {
     expect(codes(unitFieldProblems({ maxBaskets: 2.5 }))).toEqual(['MAX_BASKETS_RANGE'])
     expect(codes(unitFieldProblems({ pictureKind: 'ICON', pictureIcon: null }))).toEqual(['PICTURE_ICON_MISSING'])
     expect(unitFieldProblems({ pictureKind: 'LETTERS', pictureIcon: null })).toEqual([])
+  })
+
+  // owr-s3-16 (look re-shoot 3, D10; prototype js/org.js:27 PIC_BG): written, not run by the builder.
+  it('the 10 colours are the design\'s ten in the design\'s order; indigo is taken; a violet stored before stays valid and is still sent', () => {
+    expect(PICTURE_TONES).toEqual(['emerald', 'orange', 'pink', 'purple', 'blue', 'red', 'cyan', 'yellow', 'slate', 'indigo'])
+    expect(KEPT_PICTURE_TONES).toEqual(['violet'])
+    for (const tone of [...PICTURE_TONES, ...KEPT_PICTURE_TONES]) expect(unitFieldProblems({ pictureColour: tone }), tone).toEqual([])
+    for (const tone of ['gold', 'teal', 'amber', 'brown', 'lime', 'Indigo', '']) expect(codes(unitFieldProblems({ pictureColour: tone })), tone).toEqual(['PICTURE_COLOUR_UNKNOWN'])
+    expect(unitFieldProblems({ pictureColour: null })).toEqual([])
+    expect(isPictureTone('indigo')).toBe(true)
+    expect(isPictureTone('violet')).toBe(true)
+    expect(isPictureTone('gold')).toBe(false)
+    expect(teamPicture({ name: 'Team Noor', pictureKind: 'LETTERS', pictureIcon: null, pictureColour: 'indigo' })).toEqual({ kind: 'LETTERS', icon: null, colour: 'indigo', letters: 'TN' })
+    expect(teamPicture({ name: 'Team Noor', pictureKind: 'ICON', pictureIcon: 'scissors', pictureColour: 'violet' })).toEqual({ kind: 'ICON', icon: 'scissors', colour: 'violet', letters: 'TN' })
+    expect(teamPicture({ name: 'Team Noor', pictureKind: 'LETTERS', pictureIcon: null, pictureColour: 'gold' }).colour).toBeNull()
   })
 
   it('names the stand-in before the last day, which is today or later', () => {

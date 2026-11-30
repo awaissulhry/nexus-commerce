@@ -156,28 +156,30 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
   const draft = model.draft
   if (!draft) return null
   const row = model.row
-  const more = (
-    <>
-      {row && model.manage ? (
-        <>
-          <Button size="sm" onClick={actions.onCloseStructure}>
-            <Lock size={14} aria-hidden />
-            {t('structure.close')}
-          </Button>
-          <Button size="sm" onClick={actions.onCopy}>
-            <Plus size={14} aria-hidden />
-            {t('structure.copy')}
-          </Button>
-        </>
-      ) : null}
-      {row && model.write ? (
-        <Button size="sm" onClick={actions.onNewRule}>
-          <List size={14} aria-hidden />
-          {t('structure.newRule')}
+  // owr-s3-16 (D4; prototype rules.js:155 `ends`, :167-168): an open structure's other doors. On a PC the foot reads
+  // Close this structure · Copy ‖ New rule with it… · Cancel · Save the structure (the frame's `more` and its place `before`). On a phone
+  // the design's foot holds Save and Cancel only, and the three stand at the END of the body in one row that wraps (`fw-os-mend`,
+  // q-office.css:128). Both places are drawn; the stylesheet shows ONE of them (`fw-os-foot-pc` goes on a phone, `fw-os-mend` on a PC).
+  const closeCopy = (place?: string) =>
+    row && model.manage ? (
+      <>
+        <Button size="sm" className={place} onClick={actions.onCloseStructure}>
+          <Lock size={14} aria-hidden />
+          {t('structure.close')}
         </Button>
-      ) : null}
-    </>
-  )
+        <Button size="sm" className={place} onClick={actions.onCopy}>
+          <Plus size={14} aria-hidden />
+          {t('structure.copy')}
+        </Button>
+      </>
+    ) : undefined
+  const newRule = (place?: string) =>
+    row && model.write ? (
+      <Button size="sm" className={place} onClick={actions.onNewRule}>
+        <List size={14} aria-hidden />
+        {t('structure.newRule')}
+      </Button>
+    ) : undefined
   const teamsById = new Map((model.teams ?? []).map((team) => [team.id, team]))
   const using = row ? model.rules.filter((rule) => rule.structure.id === row.id) : []
   const ruleNo = (rule: RuleRow) => model.rules.indexOf(rule) + 1
@@ -191,7 +193,8 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
       icon={SlidersVertical}
       tone="violet"
       act={model.manage ? { words: t(row ? 'structure.save' : 'structure.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}
-      more={row && (model.manage || model.write) ? more : undefined}
+      more={closeCopy('fw-os-foot-pc')}
+      before={newRule('fw-os-foot-pc')}
     >
       {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
       {model.manage ? null : (
@@ -284,6 +287,12 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
             <Lock size={13} aria-hidden />
             {t('structure.keptNote')}
           </span>
+        </div>
+      ) : null}
+      {row && (model.manage || model.write) ? (
+        <div className="fw-os-mend">
+          {closeCopy()}
+          {newRule()}
         </div>
       ) : null}
     </WindowShell>

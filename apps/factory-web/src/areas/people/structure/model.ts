@@ -1,4 +1,4 @@
-import { PICTURE_ICONS, PICTURE_TONES, iconOf, toneOf, type PictureIcon, type PictureTone } from '../../../lib/people-picture/model'
+import { PICTURE_ICONS, PICTURE_TONES, iconOf, isPictureTone, offeredTonesOf, toneOf, type PictureIcon, type PictureTone } from '../../../lib/people-picture/model'
 import type { ApiPicture } from '../../../lib/people-picture/schema'
 import type { Field } from '../../admin/fields/api'
 import type { Locale } from '../../../lib/i18n/locales'
@@ -356,12 +356,13 @@ export function pictureDraftOf(picture: ApiPicture | null | undefined, fallbackT
 
 export const pickLetters = (draft: PictureDraft): PictureDraft => ({ ...draft, kind: 'LETTERS', icon: null })
 export const pickIcon = (draft: PictureDraft, icon: string): PictureDraft => (iconOf(icon) ? { ...draft, kind: 'ICON', icon: iconOf(icon) } : draft)
-export const pickColour = (draft: PictureDraft, colour: string): PictureDraft => ((PICTURE_TONES as readonly string[]).includes(colour) ? { ...draft, colour: colour as PictureTone } : draft)
+// owr-s3-16 (D10): any tone a picture may wear — the ten, or the kept tone it still holds (its own dot, pressed again, changes nothing).
+export const pickColour = (draft: PictureDraft, colour: string): PictureDraft => (isPictureTone(colour) ? { ...draft, colour } : draft)
 
-/** A new unit's colour: the next of the 10 by how many units there are (two new units side by side differ). */
+/** A new unit's colour: the next of the 10 by how many units there are (two new units side by side differ) — the design's own list order (org.js:185). */
 export const toneForNew = (count: number): PictureTone => PICTURE_TONES[Math.abs(count) % PICTURE_TONES.length]!
 
-export { PICTURE_ICONS, PICTURE_TONES }
+export { offeredTonesOf, PICTURE_ICONS, PICTURE_TONES }
 
 // ── Edit the profile / A new unit ────────────────────────────────────────────────────────────────────────────────────────────
 
