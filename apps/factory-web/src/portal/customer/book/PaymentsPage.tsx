@@ -6,11 +6,11 @@ import { Banknote, Check, Download, Hourglass, Mail, Users } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useToast } from '@nexus/ui/components'
 import { GridSelectionActions, SelectionLabel } from '@nexus/ui/grid'
-import { useT } from '../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { usePortalBand, usePortalFrame } from '../../shell/frame'
 import { acceptAgreement, addPayment, exportBook, linkOrder, setSaleAmount, type BookCustomer, type CustomerOrder, type OrderRef, type PaymentInput } from './api'
-import { AMOUNT_MAX, BOOK_NS, customerHref, mailMany, mailsOf, payCounts, paymentsShown, payTotals, parseAmount, type PayFilter } from './model'
+import { AMOUNT_MAX, BOOK_NS, XLSX_TYPE, customerHref, mailMany, mailsOf, payCounts, paymentsShown, payTotals, parseAmount, type PayFilter } from './model'
 import { useBook, useBookWrite, useRefusalWords } from './use-book'
 import { useBookDay, useBookMoney, useTalkText } from './words'
 import { AcceptView } from './view/AcceptView'
@@ -28,13 +28,14 @@ import { BookFailed, BookReading } from './view/states'
  */
 export function PaymentsPage() {
   const t = useT(BOOK_NS)
+  const locale = useLocale()
   const frame = usePortalFrame()
   const router = useRouter()
   const { api, prefix } = frame
   const { toast } = useToast()
   const words = useRefusalWords()
-  const mayManage = frame.me.permissions.includes('portal.brandCustomers.manage') && !frame.me.preview
   const book = useBook(api, false)
+  const mayManage = frame.me.permissions.includes('portal.brandCustomers.manage') && !frame.me.preview && (book.state.kind !== 'ready' || book.state.book.may.manage)
   const { put, reload } = book
   const { save, run, refuse } = useBookWrite(reload)
   const [filter, setFilter] = useState<PayFilter>('ALL')
@@ -127,9 +128,9 @@ export function PaymentsPage() {
   const lateMails = mailsOf(late)
   const openInSelection = late.reduce((sum, customer) => sum + (customer.money?.open ?? 0), 0)
   const onExport = async () => {
-    const bytes = await run(() => exportBook(api, selected, true))
+    const bytes = await run(() => exportBook(api, selected, true, locale === 'it' ? 'it' : 'en'))
     if (!bytes) return
-    saveFile(bytes, `${t('title.payments')}.csv`, 'text/csv')
+    saveFile(bytes, `${t('title.payments')}.xlsx`, XLSX_TYPE)
     toast(t('pay.exported', { count: selected.length || customers.length }), 'success')
   }
   const bulk =

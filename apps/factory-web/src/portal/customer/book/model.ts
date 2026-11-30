@@ -8,6 +8,9 @@ import type { Address, BookCustomer, BookKind, Contact, Money, OrderRef } from '
 
 export const BOOK_NS = 'portal-book'
 
+/** The export's file: ONE spreadsheet of the brand (the server's XLSX). */
+export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
 /** The design's CC_TONE: the letters picture of a customer takes the tone of its kind. */
 export const KIND_TONE: Readonly<Record<BookKind, 'blue' | 'violet' | 'orange' | 'cyan'>> = Object.freeze({ RIDER: 'blue', TEAM: 'violet', SHOP: 'orange', COMPANY: 'cyan' })
 

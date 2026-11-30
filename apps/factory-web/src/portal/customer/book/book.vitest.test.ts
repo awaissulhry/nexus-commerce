@@ -21,6 +21,7 @@ import {
   newCustomer,
   patchContact,
   refusalOf,
+  refusalWordsOf,
   setSaleAmount,
 } from './api'
 import { ALFA, BOOK, FREE, MARCO, RITA, TORINO, withoutMoney } from './fixtures'
@@ -137,10 +138,10 @@ describe('owr-s3-2 — the API layer speaks the contract', () => {
     await patchContact(api, 'c-k1', 1, { phone: '+39 000 555 0199' })
     await linkOrder(api, MARCO.id, FREE[0]!)
     await setSaleAmount(api, 'o-k1', 1, 150_000)
-    await addPayment(api, MARCO.id, { amount: { full: true }, paidOn: '2026-11-30', method: 'CASH', note: '' })
+    await addPayment(api, MARCO.id, { amount: { full: true, open: 95_000 }, paidOn: '2026-11-30', method: 'CASH', note: '' })
     await addPayment(api, MARCO.id, { amount: { minor: 20_000 }, paidOn: '2026-11-30', method: 'CASH', note: 'Deposit' })
     await deleteCustomers(api, [MARCO.id, RITA.id])
-    await exportBook(api, [], true)
+    await exportBook(api, [], true, 'it')
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
       'POST /portal/brand-book/customers',
       'PATCH /portal/brand-book/contacts/c-k1',
@@ -154,9 +155,9 @@ describe('owr-s3-2 — the API layer speaks the contract', () => {
     expect(calls[1]!.body).toEqual({ version: 1, phone: '+39 000 555 0199' })
     expect(calls[2]!.body).toEqual({ recordType: 'SalesOrder', recordId: 'so-0107' })
     expect(calls[3]!.body).toEqual({ version: 1, saleAmount: 150_000 })
-    expect(calls[4]!.body).toEqual({ full: true, paidOn: '2026-11-30', method: 'CASH', note: '' })
+    expect(calls[4]!.body).toEqual({ full: true, amount: 95_000, paidOn: '2026-11-30', method: 'CASH', note: null })
     expect(calls[5]!.body).toEqual({ amount: 20_000, paidOn: '2026-11-30', method: 'CASH', note: 'Deposit' })
-    expect(calls[7]!.query).toEqual({ ids: undefined, payments: 1 })
+    expect(calls[7]!.query).toEqual({ ids: undefined, payments: 1, format: 'XLSX', locale: 'it' })
   })
 
   it('money is ABSENT for a role without prices: the schema keeps it absent, never 0', () => {
@@ -172,6 +173,9 @@ describe('owr-s3-2 — the API layer speaks the contract', () => {
     expect(refusalOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/BOOK_NOT_ACCEPTED' }]))).toBe('BOOK_NOT_ACCEPTED')
     expect(refusalOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'version' }]))).toBeNull()
     expect(refusalOf(new Error('x'))).toBeNull()
+    // the server says a refusal in the person's language: the page shows those words
+    expect(refusalWordsOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/ARCHIVED', message: 'Questo cliente è in archivio.' }]))).toBe('Questo cliente è in archivio.')
+    expect(refusalWordsOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'version', message: 'The current version is 4.' }]))).toBeNull()
   })
 })
 
@@ -282,7 +286,7 @@ describe('owr-s3-2 — words (en + it, voi) and the acceptance screen', () => {
       createElement(
         I18nProvider,
         { locale, messages: messagesFor(locale, [BOOK_NS]) },
-        createElement(AcceptView, { agreement: { accepted: false, textVersion: 'adviser-pending', acceptedAt: null, acceptedByName: null, mayAccept }, company: 'Seed Racing', admins: ['Bianca Brand'], busy: false, refused: null, onAccept: () => undefined }),
+        createElement(AcceptView, { agreement: { accepted: false, textVersion: 'adviser-pending', textKey: 'brandBook.agreement.placeholder', final: !mayAccept, acceptedAt: null, acceptedByName: null, mayAccept }, company: 'Seed Racing', admins: ['Bianca Brand'], busy: false, refused: null, onAccept: () => undefined }),
       ),
     )
 

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { isApiError } from '../../../lib/api/errors'
 import type { ApiClient } from '../../../lib/api/client'
 import { useT } from '../../../lib/i18n/provider'
-import { fetchAgreement, fetchBook, refusalOf, type Agreement, type Book, type BookCustomer } from './api'
+import { fetchAgreement, fetchBook, refusalOf, refusalWordsOf, type Agreement, type Book, type BookCustomer } from './api'
 import { BOOK_NS } from './model'
 
 /**
@@ -79,6 +79,9 @@ export function useRefusalWords(): (error: unknown) => string {
   const t = useT(BOOK_NS)
   return useCallback(
     (error: unknown) => {
+      // the server says each refusal in the person's language; else the code's words here; else the error's kind
+      const own = refusalWordsOf(error)
+      if (own) return own
       const code = refusalOf(error)
       if (code) {
         const words = t(`refused.${code}`)

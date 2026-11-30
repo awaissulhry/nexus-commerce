@@ -52,7 +52,7 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
     let input: PaymentInput['amount']
     if (mode === 'full') {
       if (open <= 0) return setProblem(t('win.nothingOpen'))
-      input = { full: true }
+      input = { full: true, open }
     } else {
       if (amount === undefined) return setProblem(t('pay.badAmount'))
       if (amount === null || amount <= 0) return setProblem(t('win.typeAmount'))

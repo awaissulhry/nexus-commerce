@@ -26,6 +26,7 @@ export const MARCO: BookCustomer = {
   kind: 'RIDER',
   note: null,
   archivedAt: null,
+  erased: false,
   version: 3,
   archivesOnDelete: true,
   contacts: [{ id: 'c-k1', name: 'Marco Milano', role: 'Rider', phone: '+39 000 555 0101', email: 'marco@example.com', seq: 0, version: 1 }],
@@ -84,7 +85,7 @@ export const RITA: BookCustomer = {
 
 export const FREE: OrderRef[] = [order('so-0107', 15, 'Race suit 3'), order('rq-0001', null, 'Rain covers', 'SENT')]
 
-export const BOOK: Book = { currency: 'EUR', archived: 0, customers: [MARCO, ALFA, TORINO, RITA], free: FREE }
+export const BOOK: Book = { currency: 'EUR', archived: 0, customers: [MARCO, ALFA, TORINO, RITA], free: FREE, may: { manage: true, money: true } }
 
 /** The same book as a role without prices reads it: no amount anywhere (the server leaves the fields out). */
 export function withoutMoney(customer: BookCustomer): BookCustomer {

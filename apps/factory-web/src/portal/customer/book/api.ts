@@ -4,7 +4,8 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 
 /**
  * owr-s3-2 — Your customers + Payments: the brand's own private book (design `prototype/js/crm.js`; plan § 1 group 1, D10, D11 line 5).
- * Every call of the book, in the names of `LF2/plan/S3-book-contract.md` (builder S, owr-s3-1, builds the routes). zod keeps only what
+ * Every call of the book, in the names of `LF2/plan/S3-book-contract.md` as builder S built them (owr-s3-1 head 6c3281bfe3,
+ * `apps/factory-api/src/modules/brand-book/contract.ts`, with the contract's § 9 changes). zod keeps only what
  * is named here. Money is integer minor units + its currency; a field of money is ABSENT for a person whose role shows no prices (the
  * server never sends it), so the schemas mark every one optional and the pages read "absent" as "no money here".
  */
@@ -19,6 +20,9 @@ const text = z.string().nullable().catch(null)
 export const agreementSchema = z.object({
   accepted: z.boolean(),
   textVersion: z.string(),
+  /** The key of the text in force; `final` false: the placeholder (the adviser's words are not in yet). */
+  textKey: z.string().catch(''),
+  final: z.boolean().catch(false),
   acceptedAt: z.string().nullable().catch(null),
   acceptedByName: z.string().nullable().catch(null),
   mayAccept: z.boolean().catch(false),
@@ -70,7 +74,7 @@ export const paymentSchema = z.object({
 })
 export type Payment = z.infer<typeof paymentSchema>
 
-export const moneySchema = z.object({ sold: z.number().int(), received: z.number().int(), open: z.number().int(), over: z.number().int() })
+export const moneySchema = z.object({ sold: z.number().int(), received: z.number().int(), open: z.number().int(), over: z.number().int(), state: z.enum(['NO_SALE', 'NOT_PAID', 'PART_PAID', 'PAID']).optional().catch(undefined) })
 export type Money = z.infer<typeof moneySchema>
 
 export const customerSchema = z.object({
@@ -80,6 +84,8 @@ export const customerSchema = z.object({
   note: text,
   archivedAt: text,
   version: z.number().int(),
+  erased: z.boolean().catch(false),
+  /** It has an order or a payment: Delete moves it to the archive (R30 a). No amount: every reader gets it. */
   archivesOnDelete: z.boolean().catch(true),
   contacts: z.array(contactSchema).catch([]),
   addresses: z.array(addressSchema).catch([]),
@@ -98,6 +104,8 @@ export const bookSchema = z.object({
   archived: z.number().int().catch(0),
   customers: z.array(customerSchema),
   free: z.array(orderRefSchema).catch([]),
+  /** The reader's rights in the book: keep it (`manage`), see its money (`money`, the price grain). */
+  may: z.object({ manage: z.boolean(), money: z.boolean() }).catch({ manage: false, money: false }),
 })
 export type Book = z.infer<typeof bookSchema>
 
@@ -112,7 +120,7 @@ export const changeSchema = z.object({
 })
 export type BookChange = z.infer<typeof changeSchema>
 
-export const oneCustomerSchema = z.object({ currency: z.string(), customer: customerSchema, free: z.array(orderRefSchema).catch([]), history: z.array(changeSchema).catch([]) })
+export const oneCustomerSchema = z.object({ currency: z.string(), customer: customerSchema, free: z.array(orderRefSchema).catch([]), history: z.array(changeSchema).catch([]), may: z.object({ manage: z.boolean(), money: z.boolean() }).catch({ manage: false, money: false }) })
 export type OneCustomer = z.infer<typeof oneCustomerSchema>
 
 const customerAnswer = z.object({ customer: customerSchema })
@@ -162,8 +170,8 @@ export const setSaleAmount = (api: ApiClient, linkId: string, version: number, s
   one(api.request('PATCH', `${ROOT}/customer-orders/${id(linkId)}`, { body: { version, saleAmount }, schema: customerAnswer }))
 
 export interface PaymentInput {
-  /** Full: what is open now (the server counts it). Else the amount typed, minor units. */
-  readonly amount: { readonly full: true } | { readonly minor: number }
+  /** Full: what is open now (the server counts it; `open` goes with it, the route wants an amount). Else the amount typed, minor units. */
+  readonly amount: { readonly full: true; readonly open: number } | { readonly minor: number }
   readonly paidOn: string
   readonly method: PayMethod
   readonly note: string
@@ -171,13 +179,13 @@ export interface PaymentInput {
 export const addPayment = (api: ApiClient, customerId: string, input: PaymentInput): Promise<BookCustomer> =>
   one(
     api.post(`${ROOT}/customers/${id(customerId)}/payments`, {
-      body: { ...('full' in input.amount ? { full: true } : { amount: input.amount.minor }), paidOn: input.paidOn, method: input.method, note: input.note },
+      body: { ...('full' in input.amount ? { full: true, amount: input.amount.open } : { amount: input.amount.minor }), paidOn: input.paidOn, method: input.method, note: input.note === '' ? null : input.note },
       schema: customerAnswer,
       idempotencyKey: newIdempotencyKey(),
     }),
   )
 export const changePayment = (api: ApiClient, paymentId: string, version: number, input: { readonly amount: number; readonly paidOn: string; readonly method: PayMethod; readonly note: string }): Promise<BookCustomer> =>
-  one(api.request('PATCH', `${ROOT}/payments/${id(paymentId)}`, { body: { version, ...input }, schema: customerAnswer }))
+  one(api.request('PATCH', `${ROOT}/payments/${id(paymentId)}`, { body: { version, amount: input.amount, paidOn: input.paidOn, method: input.method, note: input.note === '' ? null : input.note }, schema: customerAnswer }))
 export const takeOutPayment = (api: ApiClient, paymentId: string, version: number): Promise<BookCustomer> =>
   one(api.post(`${ROOT}/payments/${id(paymentId)}/take-out`, { body: { version }, schema: customerAnswer, idempotencyKey: newIdempotencyKey() }))
 export const deliverDirectly = (api: ApiClient, linkId: string, on: boolean): Promise<BookCustomer> =>
@@ -187,9 +195,9 @@ export const deliverDirectly = (api: ApiClient, linkId: string, on: boolean): Pr
 export const deleteCustomers = (api: ApiClient, ids: readonly string[]) => api.post(`${ROOT}/customers/delete`, { body: { ids: [...ids] }, schema: deleteAnswer, idempotencyKey: newIdempotencyKey() })
 export const bringBack = (api: ApiClient, customerId: string, version: number): Promise<BookCustomer> =>
   one(api.post(`${ROOT}/customers/${id(customerId)}/back`, { body: { version }, schema: customerAnswer, idempotencyKey: newIdempotencyKey() }))
-/** The book as ONE spreadsheet file (CSV) of the brand: the picked customers (none: the whole book in use), with payments on the Payments page. */
-export const exportBook = (api: ApiClient, ids: readonly string[], payments: boolean): Promise<Uint8Array> =>
-  api.bytes(`${ROOT}/export`, { query: { ids: ids.length > 0 ? ids.join(',') : undefined, payments: payments ? 1 : 0 } })
+/** The book as ONE spreadsheet file (XLSX) of the brand: the picked customers (none: the whole book in use), with payments on the Payments page. */
+export const exportBook = (api: ApiClient, ids: readonly string[], payments: boolean, locale: 'it' | 'en'): Promise<Uint8Array> =>
+  api.bytes(`${ROOT}/export`, { query: { ids: ids.length > 0 ? ids.join(',') : undefined, payments: payments ? 1 : 0, format: 'XLSX', locale } })
 
 /** The refusal code of a book answer (`refusal/<CODE>`), else null. */
 export function refusalOf(error: unknown): string | null {
@@ -200,4 +208,12 @@ export function refusalOf(error: unknown): string | null {
     if (path.startsWith('refusal/')) return path.slice('refusal/'.length)
   }
   return null
+}
+
+/** The refusal's own words: the server says each refusal in the portal person's language (the issue `refusal/<CODE>`'s message). */
+export function refusalWordsOf(error: unknown): string | null {
+  const issues = (error as { issues?: readonly { path?: unknown; message?: unknown }[] } | null)?.issues
+  if (!Array.isArray(issues)) return null
+  const issue = issues.find((each) => typeof each.path === 'string' && each.path.startsWith('refusal/'))
+  return issue && typeof issue.message === 'string' && issue.message.trim() !== '' ? issue.message : null
 }
