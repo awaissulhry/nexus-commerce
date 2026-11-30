@@ -27,7 +27,7 @@ describe('the three rows', () => {
   it('WALL: the portal reads the answer\'s file name only when it may open the file; the factory is "The factory"', () => {
     const rows = [audit('0190f0e2-5151-7000-8000-000000000001', FILE_ASK_ANSWER_ACTION, 'OFFICE', { what: 'Photos', fileName: 'suit.pdf', fileId: FILE })]
     const base = { door: 'portal' as const, gate: { workerNamesOpen: false, viewerPartyId: P1 }, names: new Map([['0190f0e2-5151-7000-8000-0000000000e1', 'Made-up office person']]), actorParties: new Map<string, string>() }
-    const hidden = buildOrderLog(rows, { ...base, visibleFileIds: new Set() })
+    const hidden = buildOrderLog(rows, { ...base, visibleFileIds: new Set<string>() })
     expect(hidden[0]).toMatchObject({ action: 'FILE_ARRIVED', who: { face: 'THE_FACTORY', name: null }, from: { kind: 'TEXT', text: 'Photos' }, to: null })
     const shown = buildOrderLog(rows, { ...base, visibleFileIds: new Set([FILE]) })
     expect(shown[0]!.to).toEqual({ kind: 'TEXT', text: 'suit.pdf' })
