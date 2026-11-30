@@ -12,7 +12,7 @@ import type { PortalAccessActions, PortalAccessModel } from '../model'
 import { portalPeopleOf, seeLevelOf } from '../design'
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // owr-s2-19 step 1: the order's picture (the ONE part)
 import { thingWordsOf, waitsCountOf, waitsHrefOf } from '../waits' // owr-s2-19 step 1 (O9)
-import { chipClassOf } from '../../record/view/CustomerBandParts' // owr-s2-10c (C-O9): the design's flag tones
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-16 moved it; owr-s2-10c (C-O9): the design's flag tones
 import { heldWords, usePortalT } from './parts'
 
 /**
