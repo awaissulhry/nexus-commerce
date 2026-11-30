@@ -22,7 +22,6 @@ import type { DepthActions, DepthModel } from '../../depth/view/types'
 // ---- B-TH-267: the register entry on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
 
 /** B-W2b-271: the depth parts as the record mounts them (absent: a W1 record, as before). */
 export interface EntryDepth {
@@ -42,8 +41,9 @@ export interface EntryRecordActions extends DialogsActions {
 /**
  * SCR-113 a PPE register entry (design compliance.register › Register entry, W1), on RecordFrame (B-TH-267; the rule of picture 38,
  * the tabs of 08-tabs O-CMP-REG): the DESIGN band in the shell's band row (owr-b-6b, D12; prototype ui.js:164-168 bandHTML: ‹ PPE
- * register · the reference · "<kind> · <style code>" in plain words · ONE status pill · the chips: the risk, the style's name, who
- * reported it · ONE main, the next duty — each action held with its reason — · ⋯ the recall's door first (Open recall N / Start recall),
+ * register · the reference · "<kind> · <style code>" in plain words · ONE status pill · ONE flag: the risk while it is one or is
+ * being assessed (owr-b-22b; the style's name and who reported it are in Event) · ONE main, the next duty — each action held with
+ * its reason — · ⋯ the recall's door first (Open recall N / Start recall),
  * the evidence trail, Copy, every other action, the shell's Print, the Keyboard line; no Live word), the thread in the office's chat
  * panel (the page names its record: no Chat in this band; docked where there is no panel), then Event · Affected units · Authority notices · Actions as link tabs. A closed
  * entry never changes: a correction is a note in its thread. Fetches nothing: EntryRecord.tsx reads and writes; the docked thread
@@ -144,22 +144,11 @@ function EntryRecord({ model, actions, thread, printThread, parties, depth }: { 
         ),
         title: entry.reference,
         ref: `${t(`kind.${entry.kind}`)} · ${entry.style.code}`, // owr-b-6b (R2): the title's sub-part in plain words
-        // ONE status pill. owr-b-6b (R4): the risk, the style's name and who reported it as the design's chips, each outlined in its own
-        // tone (band-chip.ts); the freshness left the band (W12).
+        // ONE status pill. owr-b-22b (B2/B3; brief owr-b-22): beside it ONE state flag — the risk, only while it is one ("May present a
+        // risk") or waits on a decision ("Being assessed"), outlined in its tone (band-chip.ts). The style's name and who reported it left
+        // the band: Event says them (Style, Reported by); "No risk" stays in Assessment.
         status: <StatusPill status={entry.status} flag />,
-        meta: (
-          <>
-            <RiskTag risk={entry.risk} flag />
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {entry.style.name}
-            </Tag>
-            {entry.party && (
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {t('record.reportedBy', { name: entry.party.name })}
-              </Tag>
-            )}
-          </>
-        ),
+        meta: entry.risk !== 'NO' ? <RiskTag risk={entry.risk} flag /> : undefined,
         // The next duty (B-W2b-271: the recall's door — Start recall / Open the recall running — is the ⋯'s top line beside it).
         primary: next ? (
           <Button size="sm" variant="primary" heldReason={held(next)} onClick={() => actions?.onDialog?.(next)}>

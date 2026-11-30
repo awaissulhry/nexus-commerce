@@ -147,8 +147,6 @@
     "defects": "Defects",
     "defect": "Defect",
     "suggested": "Light suggested",
-    "operation": "Operation {seq} · {name}",
-    "bundle": "Bundle {code}",
     "holdsRun": "Holds the run",
     "openFirstPiece": "Open: the run waits for this first piece to be approved on the line tablet (In-line inspection).",
     "openOnLine": "Open: it is answered on the line tablet (In-line inspection).",

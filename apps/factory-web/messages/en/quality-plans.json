@@ -697,7 +697,6 @@
     "approve": "Approve version {number}",
     "submit": "Submit for approval",
     "submitted": "Submitted for approval",
-    "owner": "Owner {name}",
     "noOwner": "No owner",
     "showing": "Showing v{number} · {status}",
     "saving": "Saving…",

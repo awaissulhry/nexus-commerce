@@ -82,7 +82,7 @@ const TABS: readonly RecordTab[] = ['checks', 'sampling', 'applies', 'versions']
 /**
  * SCR-077-plan — an inspection plan's record in Builder page mode (design quality.plans rec "Inspection plan"; QHS-008,
  * QHS-009, QHS-016): the DESIGN band of the shared record frame (owr-b-6b, D12; prototype ui.js:164-168 bandHTML: ‹ Inspection plans ·
- * the code · its name in plain words · ONE pill — its state — · the chips: waiting, stage, owner, the version shown · the save words ·
+ * the code · its name in plain words · ONE pill — its state — · at most 2 flags (owr-b-22b: waiting, the version shown) · the save words ·
  * the one next step — Submit for approval, Approve version N, or Start version N+1 — · ⋯ Print checklist, Start version N+1 (unless
  * it is the main), Retire, Copy, Owner, the shell's Print, the Keyboard line), then the tabs Checks and
  * Sampling (one draft, one save: the builder's PUT), Applies to (the plan's own save) and Versions (read-only, compared).
@@ -192,20 +192,17 @@ function Record({ model, actions }: { model: PlanRecordModel; actions?: PlanReco
         {t('record.newVersion', { number: nextNumber })}
       </Button>
     ) : null
-  // owr-b-6b (R4): today's band words as the design's chips, in today's order, each outlined in its own tone (band-chip.ts).
-  const meta = (
-    <>
+  // owr-b-6b (R4) → owr-b-22b (B2/B3; brief owr-b-22, the work order model): ONE pill (the state) and at most 2 STATE flags, each only
+  // while it is true, outlined in its own tone (band-chip.ts) — its "Waiting approval" (PlanStatePill `flag`: what waits on someone)
+  // and the version word while the version on screen is not the plan's state — an approved plan's draft in the list's short words ("v2
+  // draft", versionWords; B5: Approved · Waiting approval · v2 draft keep ONE chips row on a phone). The stage, the owner and the version
+  // on screen ("Showing v2 · Draft") left the band: the Checks tab's side says them (ChecksTab, the plan's facts).
+  const meta =
+    current.status !== plan.status ? (
       <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {t(`stage.${plan.stage}`)}
+        {current.status === 'DRAFT' ? t('version.draft', { number: current.number }) : t('record.showing', { number: current.number, status: t(`status.${current.status}`) })}
       </Tag>
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {plan.owner ? t('record.owner', { name: plan.owner.name }) : t('record.noOwner')}
-      </Tag>
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {t('record.showing', { number: current.number, status: t(`status.${current.status}`) })}
-      </Tag>
-    </>
-  )
+    ) : undefined
   return (
     <div className="fw-q fw-qp">
       <RecordFrame

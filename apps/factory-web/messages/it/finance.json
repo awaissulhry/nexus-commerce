@@ -634,7 +634,6 @@
     "copyReference": "Copia il riferimento",
     "left": "Da collocare",
     "loading": "Caricamento dell’incasso…",
-    "meta": "Ricevuto il {date} · {method}",
     "noBankLine": "Nessuna riga bancaria collegata: l’importazione dalla banca arriverà dopo.",
     "nothing": {
       "body": "Collocalo su acconti e fatture del cliente.",

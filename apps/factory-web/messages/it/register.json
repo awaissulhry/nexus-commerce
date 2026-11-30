@@ -273,7 +273,6 @@
   },
   "record": {
     "back": "Registro DPI",
-    "reportedBy": "segnalata da {name}",
     "more": "Altre azioni sulla voce",
     "evidence": "Catena delle prove",
     "evidenceBatch": "Catena delle prove del lotto {code}",

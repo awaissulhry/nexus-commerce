@@ -43,8 +43,8 @@ const OUTCOME_TONE = { PASS: 'success', FAIL: 'danger', NOT_APPLICABLE: 'neutral
  * defective pieces, defects and the DHU; a first piece holding the run; the plan's checks with each answer; who checked in
  * words (a worker named only behind the site's legal gate, never the operator in a list); the signature; the Amendments
  * once decided. Read here: the line answers it. owr-b-6b (D12): the DESIGN band of the shared record frame (prototype ui.js:164-168
- * bandHTML): ‹ Inspections · what was checked ("First piece", "Cutting", …) · where, in plain words · ONE pill · the chips: amended,
- * holds the run, the line, the operation, the bundle · no main · ⋯ the shell's Print and the Keyboard line.
+ * bandHTML): ‹ Inspections · what was checked ("First piece", "Cutting", …) · where, in plain words · ONE pill · at most 2 flags
+ * (owr-b-22b: amended, holds the run) · no main · ⋯ the shell's Print and the Keyboard line.
  */
 export function InlineRecordView({ model, actions, stepUp }: { model: InlineRecordModel; actions?: InlineRecordActions; stepUp?: StepUpState }) {
   return (
@@ -67,12 +67,6 @@ function Record({ model, actions, stepUp }: { model: InlineRecordModel; actions?
   const when = (iso: string | null) => (iso ? formatDateTime(iso, { locale }) : null)
   // owr-b-6b (R2): the title is what was checked; where (the work order, else the line) is its plain words after it.
   const title = td(`new.inline.kind.${check.kind}`)
-  // owr-b-6b (R3, R4): ONE pill; the amended / holds-the-run Tags and today's facts are the design's chips, each outlined in its own tone.
-  const chip = (words: string) => (
-    <Tag tone="neutral" className={chipClassOf('neutral')}>
-      {words}
-    </Tag>
-  )
   return (
     <RecordFrame
       recordType="InProcessCheck"
@@ -88,6 +82,9 @@ function Record({ model, actions, stepUp }: { model: InlineRecordModel; actions?
             {td(status.key)}
           </Pill>
         ),
+        // owr-b-6b (R3, R4) → owr-b-22b (B2/B3; brief owr-b-22, the work order model): ONE pill and at most 2 STATE flags, each only
+        // while it is true, outlined in its own tone — Amended (the version word) and Holds the run (it blocks the line). The line, the
+        // operation and the bundle left the band: "What was checked" says them (the operation and the bundle added there).
         meta: (
           <>
             {amended && (
@@ -100,9 +97,6 @@ function Record({ model, actions, stepUp }: { model: InlineRecordModel; actions?
                 {td('inline.holdsRun')}
               </Tag>
             )}
-            {check.line && chip(check.line.code)}
-            {check.operation && chip(td('inline.operation', { seq: check.operation.seq, name: check.operation.name }))}
-            {check.bundle && chip(td('inline.bundle', { code: check.bundle.code }))}
           </>
         ),
         moreLabel: t('record.more'),
@@ -120,6 +114,9 @@ function Record({ model, actions, stepUp }: { model: InlineRecordModel; actions?
                   { label: td('inline.kind'), value: td(`new.inline.kind.${check.kind}`) },
                   { label: td('subject.label'), value: check.workOrder ? model.workOrdersView ? <Link className="fw-q-link" href={`${model.prefix}/production/work-orders/${encodeURIComponent(check.workOrder.id)}`}>{check.workOrder.number}</Link> : check.workOrder.number : '—' },
                   { label: td('inline.line'), value: check.line ? `${check.line.code} · ${check.line.name}` : '—' },
+                  // owr-b-22b (B3): the operation and the bundle left the band — said here, where the line is.
+                  ...(check.operation ? [{ label: t('evidence.operation'), value: `${check.operation.seq} · ${check.operation.name}` }] : []),
+                  ...(check.bundle ? [{ label: td('new.inline.bundle'), value: check.bundle.code }] : []),
                   { label: td('inline.pieces'), value: check.pieces },
                   { label: td('inline.defective'), value: check.defectivePieces },
                   { label: td('inline.defects'), value: check.defects },

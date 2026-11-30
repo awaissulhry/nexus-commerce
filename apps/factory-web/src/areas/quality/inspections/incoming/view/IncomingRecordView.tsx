@@ -53,7 +53,7 @@ const AREA_TONE = { WITHIN: 'success', SHORT: 'danger', OVER: 'info' } as const
  * next step in words (the lot moves only by the lab's release, never by this decision), Place hold on the rejected and to-sort
  * hides, the signature — and the Amendments after signing. Recorded on the floor's Incoming inspection; read here. owr-b-6b (D12): the
  * DESIGN band of the shared record frame (prototype ui.js:164-168 bandHTML): ‹ Inspections · "Incoming inspection <number>" · ONE pill
- * · the chips: amended, plan version, the lot, its material, the supplier, the workshop · no main (Place hold stays in the body) · ⋯
+ * · at most 2 flags (owr-b-22b: amended) · no main (Place hold stays in the body) · ⋯
  * the shell's Print and the Keyboard line.
  */
 export function IncomingRecordView({ model, actions, stepUp }: { model: IncomingRecordModel; actions?: IncomingRecordActions; stepUp?: StepUpState }) {
@@ -81,12 +81,6 @@ function Record({ model, actions, stepUp }: { model: IncomingRecordModel; action
   const when = (iso: string | null) => (iso ? formatDateTime(iso, { locale }) : null)
   const inspector = read.inspector.hidden ? td('incoming.inspectorHidden') : read.inspector.name ?? td(read.inspector.kind === 'FLOOR' ? 'who.bench' : read.inspector.kind === 'OFFICE' ? 'who.office' : 'who.nobody')
   const title = td('incoming.title', { number: inspection.number })
-  // owr-b-6b (R3, R4): ONE pill; the amended / plan version Tags and today's facts are the design's chips, each outlined in its own tone.
-  const chip = (words: string) => (
-    <Tag tone="neutral" className={chipClassOf('neutral')}>
-      {words}
-    </Tag>
-  )
   return (
     <RecordFrame
       recordType="IncomingInspection"
@@ -101,20 +95,14 @@ function Record({ model, actions, stepUp }: { model: IncomingRecordModel; action
             {td(status.key)}
           </Pill>
         ),
-        meta: (
-          <>
-            {amended && (
-              <Tag tone="info" className={chipClassOf('info')}>
-                {td('status.AMENDED')}
-              </Tag>
-            )}
-            {read.plan && chip(td('plan.version', { code: read.plan.code, number: read.plan.number }))}
-            {read.lot && chip(read.lot.code)}
-            {read.lot && chip(read.lot.item.name)}
-            {read.lot?.supplier && chip(read.lot.supplier.name)}
-            {read.receipt && chip(td('incoming.workshopOf', { workOrder: read.receipt.workOrder.number, workshop: read.receipt.workshop?.name ?? '—' }))}
-          </>
-        ),
+        // owr-b-6b (R3, R4) → owr-b-22b (B2/B3; brief owr-b-22, the work order model): ONE pill and at most 2 STATE flags, each only
+        // while it is true — Amended (the version word, as the list row's status cell). The plan version, the lot, the material, the
+        // supplier and the workshop left the band: "What is inspected" says them (the workshop added there).
+        meta: amended ? (
+          <Tag tone="info" className={chipClassOf('info')}>
+            {td('status.AMENDED')}
+          </Tag>
+        ) : undefined,
         moreLabel: t('record.more'),
         design: true, // owr-b-6b (D12)
       }}
@@ -132,6 +120,8 @@ function Record({ model, actions, stepUp }: { model: IncomingRecordModel; action
                   { label: td('incoming.material'), value: read.lot ? `${read.lot.item.code} · ${read.lot.item.name}` : '—' },
                   { label: td('col.supplier'), value: dash(read.lot?.supplier?.name ?? null) },
                   { label: td('plan.label'), value: read.plan ? <Link className="fw-q-link" href={`${model.prefix}/quality/plans/${encodeURIComponent(read.plan.planId)}`}>{td('plan.version', { code: read.plan.code, number: read.plan.number })}</Link> : '—' },
+                  // owr-b-22b (B3): the workshop it came back from left the band — said here (the list's Subject column words).
+                  ...(read.receipt ? [{ label: td('col.subject'), value: td('incoming.workshopOf', { workOrder: read.receipt.workOrder.number, workshop: read.receipt.workshop?.name ?? '—' }) }] : []),
                   { label: td('col.lot'), value: say(quantityWords(inspection.lotSize, inspection.uom)) },
                   { label: td('col.sample'), value: td('sample.nOf', { done: read.progress.done, sample: read.progress.sampleSize }) },
                   { label: td('incoming.inspector'), value: inspector },

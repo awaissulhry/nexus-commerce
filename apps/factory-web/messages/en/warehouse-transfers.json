@@ -278,8 +278,6 @@
     "failedTitle": "Couldn’t load the transfer",
     "title": "Transfer {number}",
     "route": "{from} → {to}",
-    "companies": "{from} → {to}",
-    "ddtMeta": "DDT {number}",
     "tabs": "The transfer’s parts",
     "more": "More",
     "copyNumber": "Copy number",

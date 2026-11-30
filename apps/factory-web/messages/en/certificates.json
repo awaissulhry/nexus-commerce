@@ -317,8 +317,6 @@
     "back": "Certificates",
     "backToList": "Back to certificates",
     "more": "More actions",
-    "bodyMeta": "notified body {number} {name}",
-    "modelMeta": "model {model}",
     "name": "Certificate",
     "dockLabel": "Thread of the certificate",
     "tabsLabel": "Sections of the certificate"

@@ -4,17 +4,16 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CheckCheck, ClipboardList, FileX, Play, Send, ShieldCheck, ShieldOff, Stamp } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
-import { formatDate, formatDateTime, formatTime } from '../../../../../lib/i18n/format'
+import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { rightRef } from '../../../../../lib/i18n/rights'
 import { heldPhrase, isWideTab, nextStep, RECORD_TABS, type RecordTab } from '../../model'
-import { CountsMessages, KindTag, say, scopeText, StatusPill, useWords } from '../../parts'
+import { CountsMessages, say, scopeText, StatusPill, useWords } from '../../parts'
 import type { CountRecordActions, CountRecordModel } from '../../view-model'
 // ---- B-TH-264: the count on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import { ApprovalTab } from './ApprovalTab'
 import { DifferencesTab } from './DifferencesTab'
 import { LinesTab } from './LinesTab'
@@ -150,16 +149,10 @@ function CountRecordBody({ model, actions, thread, printThread }: { model: Count
     title = <span className="fw-cn-title">{t('record.title', { number: value.number })}</span>
     ref = scopeText(t, value.scope)
     status = <StatusPill status={value.status} flag />
-    meta = (
-      <>
-        <KindTag kind={value.kind} flag />
-        <Tag tone="neutral" className={chipClassOf('neutral')}>{value.site.code}</Tag>
-        {value.freezeMoves && <FreezeTag flag />}
-        {value.inventoryDate && <span className="fw-cn-hint">{t('record.asOf', { date: formatDate(value.inventoryDate, place) })}</span>}
-        {value.snapshotAt && <span className="fw-cn-hint">{t('record.snapshot', { time: formatDateTime(value.snapshotAt, place) })}</span>}
-        {value.countTeam && <span className="fw-cn-hint">{t('list.team', { team: value.countTeam })}</span>}
-      </>
-    )
+    // owr-b-22b (B2/B3): ONE status + its state flag — "Freezes moves" (a lock) only while it holds them: a freezing count while it is
+    // counted (before, "freezes once counting starts", and after, "froze while it was counted": the Lines tab's FrozenNote says it). The
+    // kind, the site, the inventory date, the expected snapshot and the team left the band for the Lines tab's facts (CountFacts, added).
+    meta = value.freezeMoves && value.status === 'COUNTING' ? <FreezeTag flag /> : null
   }
 
   const back = <Link href={listHref}>{t('record.back')}</Link>

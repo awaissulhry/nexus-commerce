@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ArrowLeftRight, Archive, Boxes, Lock, MapPin, Printer, Unlock } from 'lucide-react'
 import { Banner, Card, EmptyState, EntityPath, Field, KeyValue, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Select, Skeleton, Toggle } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -199,6 +199,9 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
   // band row (the design band, prototype ui.js:164-168): ‹ Locations · "<kind> <code>" · its name in plain words (was "· name" in the
   // title) · ONE pill (its state) · the path as ONE chip (the same breadcrumb, its links) · no main (none today) · ⋯ today's lines (the
   // shell's Print INSIDE it, the Keyboard line). The "Updated hh:mm" word left the band (W12); the tabs lead the body.
+  // owr-b-22b (B2/B3): ONE status and no other chip — the path (the same breadcrumb, its links) left the band for the Overview's place
+  // card ("Where it is", added beside "Inside").
+  const path = <EntityPath label={t('lc.record.where')} items={[{ id: site.id, name: site.code, href: listHref }, ...row.above.map((entry) => ({ id: entry.id, name: entry.code, href: href(entry) }))]} />
   const more: MenuItemDef[] = [
     ...(model.can.manage
       ? [
@@ -227,11 +230,6 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
           <Pill tone={STATUS_TONE[status]} className={chipClassOf(STATUS_TONE[status])}>
             {w(`wd.loc.status.${status}`)}
           </Pill>
-        ),
-        meta: (
-          <Tag tone="neutral" className={chipClassOf('neutral')}>
-            <EntityPath label={t('lc.record.where')} items={[{ id: site.id, name: site.code, href: listHref }, ...row.above.map((entry) => ({ id: entry.id, name: entry.code, href: href(entry) }))]} />
-          </Tag>
         ),
         more,
         moreLabel: stock('common.more'),
@@ -288,7 +286,7 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
 
       {tab === 'overview' ? (
         <div className="fw-st-cards">
-          <PlaceCard key={`${location.id}-${location.version}`} model={model} actions={actions} location={location} parent={parent} editable={editable} parentHref={parent ? href(parent) : listHref} siteName={siteName} onMove={() => setDialog({ kind: 'move', locationId: location.id })} children={site.locations.filter((entry) => entry.parentId === location.id).length} />
+          <PlaceCard key={`${location.id}-${location.version}`} model={model} actions={actions} location={location} parent={parent} editable={editable} parentHref={parent ? href(parent) : listHref} siteName={siteName} path={path} onMove={() => setDialog({ kind: 'move', locationId: location.id })} children={site.locations.filter((entry) => entry.parentId === location.id).length} />
           <Card padded>
             <div className="fw-lc-card">
               <h2 className="fw-lc-card-title">{t('lc.record.insideTitle')}</h2>
@@ -411,7 +409,7 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
   )
 }
 
-function PlaceCard({ model, actions, location, parent, editable, parentHref, siteName, onMove, children }: { model: LocationRecordModel; actions?: LocationRecordActions; location: LocationView; parent: LocationView | null; editable: boolean; parentHref: string; siteName: string; onMove: () => void; children: number }) {
+function PlaceCard({ model, actions, location, parent, editable, parentHref, siteName, path, onMove, children }: { model: LocationRecordModel; actions?: LocationRecordActions; location: LocationView; parent: LocationView | null; editable: boolean; parentHref: string; siteName: string; path: ReactNode; onMove: () => void; children: number }) {
   const t = useT('warehouse-locations')
   const stock = useT('stock')
   const w = useT(DEPTH_WORDS)
@@ -434,6 +432,7 @@ function PlaceCard({ model, actions, location, parent, editable, parentHref, sit
   const fields: { label: string; value: ReactNode; hint?: ReactNode }[] = [
     { label: t('lc.field.code'), value: <span className="fw-lc-code">{location.code}</span>, hint: t('lc.record.codeFixed') },
     { label: t('lc.field.parent'), value: parent ? <Link className="fw-st-link" href={parentHref}>{`${parent.code} · ${parent.name}`}</Link> : t('lc.new.top', { site: siteName }) },
+    { label: t('lc.record.where'), value: path }, // owr-b-22b (B3): the path that left the band
   ]
   return (
     <Card padded>
