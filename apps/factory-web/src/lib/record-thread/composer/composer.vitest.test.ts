@@ -897,6 +897,19 @@ describe('owr-s1-7b: the office composer in the chat panel — shared messages t
     expect(html).toContain('FOOT')
     expect(drawn(IN_CHAT, draft({ mode: 'portal', body: '' }))).toContain('<b data-pressed="false">AT-BUTTON</b>')
   })
+  // owr-s1-13 (on web B's top place, owr-s1-11): in a composer an Office note's @ button opens today's office list in the composer's top
+  // place and types nothing, as the chat's does; a box alone (a window's note) still types "@". The list is the chat list's card.
+  it('an Office note’s @ in a composer: the office list in the top place, nothing typed; a box alone types "@" (source pins)', () => {
+    const input = readFileSync(new URL('../helpers/view/MentionInput.tsx', import.meta.url), 'utf8')
+    expect(input).toContain("const buttonOpens = inChat !== null || (mode === 'note' && slot !== null)")
+    const start = input.slice(input.indexOf('startMention: () => {'), input.indexOf('closeMention: () => {'))
+    const noteBranch = start.slice(start.indexOf('if (buttonOpens) {'))
+    expect(noteBranch.slice(0, noteBranch.indexOf('return\n'))).not.toContain('onChange(')
+    expect(start).toContain("onChange(`${before}${glue}@${value.slice(at)}`)") // the box alone, as before
+    const office = input.slice(input.indexOf('{open && !inChat && (() => {'))
+    expect(office.slice(0, office.indexOf('{warnings.length > 0'))).toContain('return slot ? createPortal(list, slot) : list')
+    expect(readFileSync(new URL('../helpers/helpers.css', import.meta.url), 'utf8')).toContain('.fw-rt-cx-atslot > .fw-rtm-list:not(.is-chat) { position: static; max-height: 220px; padding: 6px; border-radius: 12px;')
+  })
   // owr-s1-13 (look r8, r9): Saved replies leave the box (the design draws no icon there) — kept, out of sight and out of the Tab order, as
   // the anchor of the paperclip's "Saved replies" row and of "/"; a focus coming back to it goes to the box.
   it('Saved replies in the box: no icon to see, out of the Tab order; the paperclip row and "/" still open them', () => {

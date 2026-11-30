@@ -11,6 +11,8 @@
    size of the panel's words (office 13.5, portal 15). */
 .fw-rt-cx-atslot > .fw-rtm-list.is-chat { position: static; display: grid; gap: 2px; max-height: 220px; padding: 6px; border-radius: 12px; box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04); margin-block-end: 4px; }
 .fw-rt-cx-atslot > .fw-rtm-list.is-chat .fw-rtm-options { display: grid; gap: 2px; }
+/* owr-s1-13 (look r8, r9): an Office note's list in the same place, the same card (its own rows: today's office readers). */
+.fw-rt-cx-atslot > .fw-rtm-list:not(.is-chat) { position: static; max-height: 220px; padding: 6px; border-radius: 12px; box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04); margin-block-end: 4px; }
 .fw-rtm-option.is-chat { gap: 9px; min-height: 38px; padding: 6px 8px; border-radius: 8px; font-size: inherit; }
 .fw-rtm-option.is-chat:hover, .fw-rtm-option.is-chat.is-active { background: var(--nds-surface-hover); outline: none; }
 .fw-rtm-option { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 32px; padding: var(--nds-space-4) var(--nds-space-8); border-radius: var(--nds-radius-sm); color: var(--nds-text); cursor: pointer; font-size: var(--nds-font-size-base); }
