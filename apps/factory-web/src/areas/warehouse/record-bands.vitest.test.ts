@@ -271,4 +271,20 @@ describe('owr-b-28 — the D12 re-shoot (look B-16)', () => {
     expect(mainControlOf(band)).toContain('class="nds-btn primary sm"')
     expect(source('./hides/record/view/HideRecordView.tsx')).toContain('<Button size="sm" variant="primary" heldReason={reserveHeld ? t(reserveHeld) : null} onClick={() => actions?.onReserve?.()}>')
   })
+
+  // 28.2c (B5): the main's long words filled the phone's acts row and pushed the ⋯ to a 4th row.
+  it('lot: the main says the short act "Release checklist"; where it opens is its title hint (the old words); held without the right, the same', () => {
+    for (const id of ['thread-docked', 'quarantine', 'no-quality']) {
+      const band = bandOf(draw(lotScreen, id).html)
+      expect(mainOf(band), id).toBe('Release checklist')
+      expect(mainOf(band), id).not.toContain('Tests & substances')
+      expect(mainControlOf(band), id).toContain('title="Release checklist in Tests &amp; substances"')
+      expect(mainControlOf(band), id).toContain('class="nds-btn primary sm"')
+    }
+    expect(mainControlOf(bandOf(draw(lotScreen, 'thread-docked').html))).toMatch(/^<a\b[^>]*href="[^"]*\?tab=release"/)
+    expect(mainControlOf(bandOf(draw(lotScreen, 'no-quality').html))).toContain('aria-disabled="true"')
+    const view = source('./lots/record/view/LotRecordView.tsx')
+    expect(view).toContain("<Link href={decideHref} title={t('lt.record.toChecklist')}>")
+    expect(view).not.toContain("<ClipboardCheck size={14} aria-hidden /> {t('lt.record.toChecklist')}")
+  })
 })
