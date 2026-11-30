@@ -38,6 +38,7 @@ import {
   orderKey,
   orderNameOf,
   orderPictureOf,
+  orderStepsOf,
   pieceNoOf,
   priceRowHeightOf,
   priceTyped,
@@ -857,5 +858,128 @@ describe('owr-s4-20a — look round 4 (K13 edge + heads + shadow, K18 state chip
     expect(source).toContain('rowHeight={PRICE_ROW_PX}')
     expect(source).toContain('getRowHeight={priceRowHeightOf}')
     expect(source).toContain('pinnedBottomRowData={PINNED_BOTTOM}')
+  })
+})
+
+// owr-s4-20d (look S4 K17, P1 / P8): the ORDER's department bar after its name on the P row — prototype js/sheet.js:127 `<span class="grow">`
+// + `deptBar(o)`, js/ui.js:59, css/v2.css:134-137 (the dots) and :1353 (`.idc .deptbar{flex:0 1 54px;min-width:0;overflow:hidden}`); the
+// phone cards draw none (oplus.js:59). The ONE part (lib/orders-sheet DeptDots), the read's `departments` (S2's ONE server rule).
+describe('owr-s4-20d — K17 the order’s department bar on the P row', () => {
+  const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+  const dotsCss = readFileSync(new URL('../orders-sheet/orders-sheet.css', import.meta.url), 'utf8')
+  const cells = readFileSync(new URL('./view/PriceCells.tsx', import.meta.url), 'utf8')
+  const cards = readFileSync(new URL('./view/PriceCards.tsx', import.meta.url), 'utf8')
+  /** The declarations of the FIRST rule whose selector is exactly `selector`. */
+  const ruleIn = (text: string, selector: string): string => {
+    const at = text.indexOf(`${selector} {`)
+    return at < 0 ? '' : text.slice(at, text.indexOf('}', at))
+  }
+  const depts = fixedDepartments(createTranslator('en', catalogueFor('en', 'department', 'office')))
+  const ctx = (door: PricesDoor): PricesContext => ({
+    door,
+    t: en,
+    locale: 'en',
+    shut: new Set(),
+    totals: totalsOf(PORTAL_PRICES.orders, new Set()),
+    mayPrice: door === 'office',
+    acts: { send: true, confirm: door === 'office', withdraw: door === 'portal', askCancel: door === 'portal' },
+    department: (no) => depts.find((dept) => dept.no === no) ?? null,
+    hrefOf: (order) => `/x/${order.id}`,
+    onToggle: () => undefined,
+    onEqual: () => undefined,
+    onBack: () => undefined,
+  })
+  const route = (): NonNullable<PriceOrder['departments']> => [
+    { no: 1, state: 'DONE' },
+    { no: 4, state: 'NOW' },
+    { no: 5, state: 'TO_COME' },
+  ]
+  const inWork: PriceOrder = { ...order14, departments: route() }
+  const sent: PriceOrder = { ...DRAFT_21('', null), kind: 'SENT', id: 'req-22', life: 'SENT', departments: route() }
+  const rowsOf = (order: PriceOrder) => sheetRowsOf([order], new Set()) as GridRow[]
+  const identity = (door: PricesDoor, row: GridRow) => render(createElement(IdentityCell, { data: row, context: ctx(door) } as unknown as Parameters<typeof IdentityCell>[0]))
+  const pRow = (door: PricesDoor, order: PriceOrder) => identity(door, rowsOf(order).find((row) => row.kind === 'P')!)
+
+  it('the read keeps the field; an older answer without it, or a broken one, still parses (no bar)', () => {
+    expect(priceOrderSchema.parse(inWork).departments).toEqual(route())
+    expect(priceOrderSchema.parse(order14).departments).toBeUndefined() // order14 carries no `departments` (an older answer)
+    expect(priceOrderSchema.parse({ ...inWork, departments: null }).departments).toBeNull()
+    expect(priceOrderSchema.parse({ ...inWork, departments: [{ no: 'x', state: 'SOMEWHERE' }] }).departments).toBeUndefined()
+    expect(priceOrderSchema.parse({ ...inWork, departments: 'all' }).departments).toBeUndefined()
+    // the rest of the row still reads
+    expect(priceOrderSchema.parse({ ...inWork, departments: 'all' }).lines).toHaveLength(3)
+  })
+
+  it('the steps: an ORDER row’s in their order, done · now · later (S2’s map); a request none even if a read sent some; no read none', () => {
+    expect(orderStepsOf(inWork)).toEqual([
+      { no: 1, state: 'done' },
+      { no: 4, state: 'now' },
+      { no: 5, state: 'later' },
+    ])
+    expect(orderStepsOf(order14)).toEqual([])
+    expect(orderStepsOf({ ...inWork, departments: null })).toEqual([])
+    expect(orderStepsOf({ ...inWork, departments: [] })).toEqual([])
+    expect(orderStepsOf(sent)).toEqual([])
+    expect(orderStepsOf({ ...draft, departments: route() })).toEqual([])
+  })
+
+  it('the P row draws the ONE part after the name, at both doors: one dot per department in its tone, in order, with its state and its words', () => {
+    for (const door of ['portal', 'office'] as const) {
+      const html = pRow(door, inWork)
+      expect(html.match(/class="fw-osh-dots"/g), door).toHaveLength(1)
+      expect(html).toContain('class="fw-osh-dots" role="img"')
+      expect(html.match(/<i class="fw-dept-tone-/g)).toHaveLength(3)
+      expect(html).toContain('<i class="fw-dept-tone-blue" data-state="done">')
+      expect(html).toContain('<i class="fw-dept-tone-cyan" data-state="now">')
+      expect(html).toContain('<i class="fw-dept-tone-purple" data-state="later">')
+      expect([...html.matchAll(/data-state="(\w+)"/g)].map((match) => match[1])).toEqual(['done', 'now', 'later'])
+      expect(html).toContain('aria-label="The route: 3 steps: Pattern done · Stitching here now · Quality to come"')
+      expect(html).toContain('--fw-osh-dn:3')
+      // after the name (the design's `idt` · `grow` · `deptbar`): the name's link, then the grow, then the bar
+      const name = html.indexOf('fw-prs-door')
+      const grow = html.indexOf('class="fw-prs-grow"')
+      const bar = html.indexOf('class="fw-osh-dots"')
+      expect(name, door).toBeGreaterThan(-1)
+      expect(grow, door).toBeGreaterThan(name)
+      expect(bar, door).toBeGreaterThan(grow)
+      expect(textOf(html)).toContain('Your order 14')
+    }
+    expect(cells).toContain('<DeptDots steps={steps} department={ctx.department} />')
+    expect(cells).toContain("import { DeptDots } from '../../orders-sheet/view/DeptDots'")
+  })
+
+  it('none on a request row (Sent, Draft), on an order the read sends none for, on a line row; no grow either (the row as before)', () => {
+    for (const door of ['portal', 'office'] as const) {
+      for (const order of [sent, { ...draft, departments: route() }, order14, { ...inWork, departments: null }, { ...inWork, departments: [] }]) {
+        const html = pRow(door, order)
+        expect(html, `${door} ${order.id}`).not.toContain('fw-osh-dots')
+        expect(html, `${door} ${order.id}`).not.toContain('fw-prs-grow')
+      }
+      const line = rowsOf(inWork).find((row) => row.kind === 'C')!
+      expect(identity(door, line)).not.toContain('fw-osh-dots')
+    }
+  })
+
+  it('the design’s sizes: the bar takes 54 px and gives way first (v2.css:1353), the dots 6 px high, 3 px apart, round (v2.css:134-135)', () => {
+    const bar = ruleIn(css, '.fw-prs-id > .fw-osh-dots')
+    expect(bar).toContain('flex: 0 1 54px;')
+    expect(bar).toContain('min-width: 0;')
+    expect(bar).toContain('overflow: hidden;')
+    expect(ruleIn(dotsCss, '.fw-osh-dots')).toContain('gap: 3px;')
+    const dot = ruleIn(dotsCss, '.fw-osh-dots > i')
+    expect(dot).toContain('height: 6px;')
+    expect(dot).toContain('border-radius: var(--nds-radius-pill);')
+    // the grow before it is the sheet's own (flex 1)
+    expect(ruleIn(css, '.fw-prs-grow')).toContain('flex: 1 1 auto;')
+  })
+
+  it('none on a phone card (oplus.js:59): the cards draw no bar, at both doors', () => {
+    for (const door of ['portal', 'office'] as const) {
+      const html = render(createElement(PriceCards, { orders: [inWork, sent], door, t: en, locale: 'en', hrefOf: (order: { id: string }) => `/x/${order.id}` }))
+      expect(html, door).toContain('Your order 14')
+      expect(html, door).not.toContain('fw-osh-dots')
+    }
+    expect(cards).not.toContain('DeptDots')
+    expect(cards).not.toContain('orderStepsOf')
   })
 })
