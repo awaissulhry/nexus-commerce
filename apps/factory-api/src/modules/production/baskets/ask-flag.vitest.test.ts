@@ -22,6 +22,8 @@ const row = (id: string, typeCode: string, status: CallRow['status'], sentAt: st
   spot: null,
   workerId: null,
   deviceId: null,
+  // owr-s5-15: whom the worker picked (null: by the code, as every call before).
+  askTo: null,
   typeCode,
   ...extra,
 })
@@ -35,7 +37,7 @@ describe('askOf — the ask the basket page shows', () => {
   it('with none open: the newest answered ask (state SOLVED), so the worker sees "Answered"', () => {
     // readCalls reads newest first
     const calls = [row('call-new', 'ASK_PATCH', 'SOLVED', '2026-11-30T09:40:00.000Z'), row('call-old', 'ASK_LOGO', 'SOLVED', '2026-11-30T09:00:00.000Z')]
-    expect(askOf(calls, NOW)).toEqual({ callId: 'call-new', typeCode: 'ASK_PATCH', state: 'SOLVED', minutes: 20, escalated: false, spot: null })
+    expect(askOf(calls, NOW)).toEqual({ callId: 'call-new', typeCode: 'ASK_PATCH', state: 'SOLVED', minutes: 20, escalated: false, spot: null, to: 'DESIGNER' })
   })
 
   it('a cancelled ask shows nothing; a problem is never the ask', () => {
@@ -45,7 +47,14 @@ describe('askOf — the ask the basket page shows', () => {
   })
 
   it('flagOf: minutes since it was told (never below 0), escalated, the place', () => {
-    expect(flagOf(row('call-s', 'DAMAGED', 'SENT', '2026-11-30T09:57:30.000Z', { escalatedAt: new Date('2026-11-30T09:59:00.000Z'), spot: 4 }), NOW)).toEqual({ callId: 'call-s', typeCode: 'DAMAGED', state: 'SENT', minutes: 2, escalated: true, spot: 4 })
+    expect(flagOf(row('call-s', 'DAMAGED', 'SENT', '2026-11-30T09:57:30.000Z', { escalatedAt: new Date('2026-11-30T09:59:00.000Z'), spot: 4 }), NOW)).toEqual({ callId: 'call-s', typeCode: 'DAMAGED', state: 'SENT', minutes: 2, escalated: true, spot: 4, to: null })
     expect(flagOf(row('call-f', 'DAMAGED', 'SENT', '2026-11-30T10:05:00.000Z'), NOW).minutes).toBe(0)
+  })
+
+  it('owr-s5-15 (W-19 (2)): `to` is the person the worker picked; an old call (null) goes by its code; the locked basket\'s ask is the team leader\'s', () => {
+    expect(flagOf(row('call-a', 'ASK_LOGO', 'SENT', '2026-11-30T09:59:00.000Z', { askTo: 'TEAM_LEADER' }), NOW).to).toBe('TEAM_LEADER')
+    expect(flagOf(row('call-b', 'ASK_OTHER', 'SENT', '2026-11-30T09:59:00.000Z', { askTo: 'DESIGNER' }), NOW).to).toBe('DESIGNER')
+    expect(flagOf(row('call-c', 'ASK_LOGO', 'SENT', '2026-11-30T09:59:00.000Z'), NOW).to).toBe('DESIGNER')
+    expect(flagOf(row('call-d', 'ASK_ACCESS', 'SENT', '2026-11-30T09:59:00.000Z'), NOW).to).toBe('TEAM_LEADER')
   })
 })

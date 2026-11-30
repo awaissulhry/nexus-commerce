@@ -92,7 +92,8 @@
     "OTHER_TEAM": "Questo cesto è con un'altra squadra.",
     "askLeader": "Chiedi al caposquadra",
     "helpTake": "Aiuta: prendilo",
-    "pickDepartment": "Scegli prima il tuo reparto."
+    "pickDepartment": "Scegli prima il tuo reparto.",
+    "asked": "Chiesto"
   },
   "stepBar": {
     "step": "Fase {at} / {total}",

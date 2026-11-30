@@ -30,7 +30,8 @@
       "ASK_PATCH": "Manca la toppa",
       "ASK_TO_PATCH": "Mandalo alla squadra toppe",
       "ASK_UNCLEAR": "Disegno non chiaro",
-      "ASK_OTHER": "Altro (voce)"
+      "ASK_OTHER": "Altro (voce)",
+      "ASK_ACCESS": "Fammi lavorare su questo cesto"
     },
     "to": {
       "DESIGNER": "Designer",

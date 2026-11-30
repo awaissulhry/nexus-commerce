@@ -171,6 +171,27 @@ describe('G1 a worker\'s question passed to the customer', () => {
   })
 })
 
+describe('owr-s5-15 (W-19, S2\'s yes): an ask names who answers it', () => {
+  it('a need the code sends to the designer, asked of the TEAM LEADER (HelpCall.askTo), is listed for the team leader', async () => {
+    const call = newId()
+    const base = await one<{ siteId: string; stationId: string; workOrderId: string; bundleId: string }>(
+      `SELECT "siteId", "stationId", "workOrderId", "bundleId" FROM "HelpCall" WHERE id = $1`, [S.call])
+    const type = await one<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = 'ASK_PATCH'`, [tenant, base.siteId])
+    await admin(
+      `INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "workOrderId", "bundleId", status, "sentAt", "askTo", version, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'SENT', now() - interval '30 minutes', 'TEAM_LEADER', 1, now() - interval '30 minutes', now() - interval '30 minutes')`,
+      [call, tenant, base.siteId, type.id, base.stationId, base.workOrderId, base.bundleId])
+    try {
+      const asks = (await get('sales', `/sales/orders/${S.so2}/floor-asks`)).json().asks as Json[]
+      expect(asks.find((row) => row.callId === call)).toMatchObject({ typeCode: 'ASK_PATCH', to: 'TEAM_LEADER' })
+      // An ask that names nobody still goes by its code (the G1 ask above: ASK_LOGO → the designer).
+      expect(asks.find((row) => row.callId === S.call)).toMatchObject({ to: 'DESIGNER' })
+    } finally {
+      await admin(`DELETE FROM "HelpCall" WHERE id = $1`, [call])
+    }
+  })
+})
+
 describe('G2 ask the customer to accept a change saved without the tick', () => {
   it('without partners.approvals.ask: refused BEFORE any write (the order does not wait)', async () => {
     const order = await one<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [S.so2])
