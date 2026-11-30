@@ -146,7 +146,6 @@ export function MessageRow({
   actions,
   run,
   flash = null,
-  paper = false,
   readOnly = false,
   menu = null,
   top,
@@ -160,8 +159,6 @@ export function MessageRow({
   /** Its place in the run (the feed's). */
   run: RunPlace
   flash?: RowFlash | null
-  /** tw- W1.4 (R18): paper — its name on every message, no tile. */
-  paper?: boolean
   /** F-SA-261: read only (All of <Customer>) — "Corrected" is a word, not a door. */
   readOnly?: boolean
   menu?: RowMenu | null
@@ -195,8 +192,8 @@ export function MessageRow({
   const lit = rowFlash(flash)
 
   // ── the name line: the person, and their company when it is not the reader's own (P3) ────────────────────────────────
-  const name = paper || place.showName ? { text: message.who, org: paper ? null : message.org } : null
-  const onFace = paper || place.side !== 'others' ? undefined : actions?.onFace // owr-s1-4
+  const name = place.showName ? { text: message.who, org: message.org } : null
+  const onFace = place.side !== 'others' ? undefined : actions?.onFace // owr-s1-4
   const names = message.names ?? []
 
   // ── the album of tiles (Z1: icon + name this round; real pictures later change the cell only) ───────────────────────
@@ -283,7 +280,7 @@ export function MessageRow({
   if (files.sheets > 0) quiet('sheets', t('files.sheetLocked', { count: files.sheets }))
   if ((files.priced ?? 0) > 0) quiet('priced', pricedWords('priced.lockedCount', { count: files.priced ?? 0 }))
   if (files.hidden > 0) quiet('hidden', t('files.cannotOpen', { count: files.hidden }))
-  // The host's lines at the end (the office: files a mail did not keep, a bounce, Not sent · Retry, who reads it on paper).
+  // The host's lines at the end (the office: files a mail did not keep, a bounce, Not sent · Retry).
   if (body !== 'deleted') tail.push(...(lines?.end ?? []))
   if (tail.length === 0) tail.push({ key: 'foot', draw: (foot) => <p className="fw-rt-bline is-foot">{foot}</p> })
 
@@ -348,7 +345,7 @@ export function MessageRow({
 
   return (
     <article className={cls} id={`message-${message.id}`} data-message-id={message.id} data-feed-item={message.id} tabIndex={-1} aria-label={message.ariaLabel} onContextMenu={onContextMenu} {...lit}>
-      {place.side === 'others' && place.first && !paper && (onFace ? (
+      {place.side === 'others' && place.first && (onFace ? (
         <button type="button" className="fw-rt-avb" aria-label={t('face.open', { name: message.who })} title={message.who} onClick={() => onFace(message.id)}>
           <Avatar name={message.face} size="run" tone={tone} />
         </button>

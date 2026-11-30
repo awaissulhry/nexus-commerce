@@ -394,7 +394,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   catalogue wraps its view in it; the layouts load `shell` only), and `approvals/`, `share/`, `tasks/` (TaskNewDialog,
   FollowersControl), `files/` (files in depth: type and expiry, versions, markup) and `custom-fields/`, which the docked thread
   (`areas/_shared/record-thread`) and the record frame use. A record page is RecordFrame + `<OfficeRecordThread docked />`;
-  no thread print (owr-b-21, owr-s2-25, owr-b-25: no `printThread`, no ThreadPrint); its custom fields are the frame's
+  no thread print (owr-b-21, owr-s2-25, owr-b-25: no `printThread`, no ThreadPrint; owr-b-27: no `printHref`); its custom fields are the frame's
   `fields` slot on its first tab.
 - B-W2b-397 (catalogue `mail-depth`): `src/shell/panels/mis-send/` = "Send to <party>?" (SCR-437, COL-004): the old record
   panels' email send went through `useMisSend` (`POST /threads/:type/:id/emails/check`, then the panel's own send; Send held while checking, on
@@ -436,7 +436,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `me.sites`, the person's reach; a switch re-reads the pages that put `scope.siteId` in their reads; `start/` = My
   profile's "Where I work" start page, kept in the scope cookie), `src/shell/live/` (ONE live connection per tab:
   `useLiveBus` / `useLiveChanges`; never `new EventSource` in a screen), NO office print view and no Print in any band
-  (owr-b-21, the Owner 2026-11-30; `src/shell/print/` keeps only inert leftovers other lanes still import),
+  (owr-b-21, the Owner 2026-11-30; owr-b-27: `src/shell/print/` went, and the thread head takes no print address),
   window pages = `WINDOW_PAGES` in shell/nav/office-nav.ts (window frame, their row opens a new tab), the phone's tabs
   per person (`shell/office/phone-bar.ts`).
 - `src/lib/records/record-links.ts` — where a record opens: its own page once built (`RECORD_PAGES`, one line per record

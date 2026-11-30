@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from 'react'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { permissionCheck } from '../../lib/session/session'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
@@ -64,5 +64,40 @@ describe('the band slot', () => {
     const source = readFileSync(new URL('./view/OfficeShellView.tsx', import.meta.url), 'utf8')
     expect(source).toContain('band.claimed ? <div ref={band.ref} className="fw-band-slot" />')
     expect(source).toContain('<BandSlotContext.Provider value={band.value}>{children}</BandSlotContext.Provider>')
+  })
+})
+
+/**
+ * owr-b-21 (the Owner, 2026-11-30: no Print, as the design): the office print view went. The shell draws no print frame and ignores
+ * `?print=1`; the frame's ⋯ has no Print and no Keyboard line; the list frame draws no paper branch. owr-b-27: moved here from
+ * `shell/print/print.vitest` when that folder went (its last leftovers, `printHref` and `usePrintMode`, had no reader left).
+ */
+describe('owr-b-21 — no print view', () => {
+  const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+  it('the shell has no print frame: `?print=1` is not read, no frame says print', () => {
+    const shell = read('./OfficeShell.tsx')
+    const view = read('./view/OfficeShellView.tsx')
+    expect(shell).not.toContain('isPrintView')
+    expect(shell).not.toContain('PrintModeProvider')
+    expect(view).toContain("export type OfficeFrame = 'office' | 'window'")
+    expect(view).not.toContain('PrintFrameView')
+    expect(view).not.toContain("frame === 'print'")
+  })
+
+  it('the record frame and the list frame have no paper branch', () => {
+    const frame = read('../../areas/_shared/record-frame/RecordFrame.tsx')
+    const list = read('../../list-frame/ListFrame.tsx')
+    for (const source of [frame, list]) {
+      expect(source).not.toContain('usePrintMode')
+      expect(source).not.toContain('printing')
+    }
+    expect(frame).not.toContain('fw-rcf-print')
+    expect(frame).not.toContain("id: 'keys'")
+    expect(frame).not.toContain("id: 'print'")
+  })
+
+  it('owr-b-27 (pin moved; was "the leftovers other lanes still read are inert"): the leftovers went — no `shell/print/` folder', () => {
+    expect(existsSync(new URL('../print', import.meta.url))).toBe(false)
   })
 })

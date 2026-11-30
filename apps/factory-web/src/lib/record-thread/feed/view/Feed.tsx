@@ -53,10 +53,9 @@ export interface FeedModel {
   waitingMail?: FeedWaitingMail | null
   // ---- end B-TH-255
   // ---- tw- W1.3 / W1.4 (THE THREAD REBUILD): the row a jump lights up (the container's: `seq` restarts it); the pins with who pinned
-  // them ("Alex Demo pinned a message", office only); paper (R18: every message alone, its name, who reads it in words).
+  // them ("Alex Demo pinned a message", office only). owr-b-27: the paper mode went with the thread print.
   flash?: { readonly id: string; readonly seq: number } | null
   pins?: readonly FeedPin[]
-  paper?: boolean
   // ---- end tw- W1.3 / W1.4
 }
 
@@ -86,8 +85,8 @@ export function Feed({ model, actions }: { model: FeedModel; actions?: FeedActio
   // tw- fx2 (walk G-7): one colour per person inside this list (the host's when it gave them).
   const listContext = useMemo(() => (model.context.tones ? model.context : { ...model.context, tones: tonesFor(model.messages.map((message) => message.senderKey)) }), [model.context, model.messages])
   const rows = useMemo(
-    () => (model.state === 'ready' ? feedRows({ messages: model.messages, events: model.events, firstNewId: model.firstNewId ?? null, newCount: model.newSince ?? 0, pins: model.pins ?? [], paper: model.paper === true }) : []),
-    [model.state, model.messages, model.events, model.firstNewId, model.newSince, model.pins, model.paper],
+    () => (model.state === 'ready' ? feedRows({ messages: model.messages, events: model.events, firstNewId: model.firstNewId ?? null, newCount: model.newSince ?? 0, pins: model.pins ?? [] }) : []),
+    [model.state, model.messages, model.events, model.firstNewId, model.newSince, model.pins],
   )
   const today = dayOf(model.now)
   // pt-w1 W1.3: the list's behaviour, moved as it was (lib/record-thread/feed/use-feed-shell.ts) — open at the link, the band or the
@@ -136,7 +135,6 @@ export function Feed({ model, actions }: { model: FeedModel; actions?: FeedActio
           today={today}
           context={listContext}
           actions={actions}
-          paper={model.paper === true}
           flash={row.kind === 'message' ? shell.flashOf(row.message.id) : null}
           showChanges={shownChanges.has(row.key)}
           onToggleChanges={() =>
@@ -162,7 +160,6 @@ function Row({
   today,
   context,
   actions,
-  paper,
   flash,
   showChanges,
   onToggleChanges,
@@ -173,7 +170,6 @@ function Row({
   today: string
   context: CardContext
   actions?: FeedActions
-  paper: boolean
   flash: { seq: number; onEnd: () => void } | null
   showChanges: boolean
   onToggleChanges: () => void
@@ -184,7 +180,7 @@ function Row({
   if (row.kind === 'message') {
     return (
       <div className="fw-rt-feed-item" data-day={dayText(dayOf(row.message.at), today, locale, t)}>
-        <MessageCard message={row.message} context={context} actions={actions} run={row.run} flash={flash} paper={paper} />
+        <MessageCard message={row.message} context={context} actions={actions} run={row.run} flash={flash} />
       </div>
     )
   }
