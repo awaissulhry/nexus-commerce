@@ -52,8 +52,8 @@ const band: RecordBand = {
   back: createElement('a', { href: '/w/demo/products/projects' }, 'Projects'),
   title: 'FW27 airbag line',
   ref: 'Brand Alpha · PRJ-26-012',
-  status: createElement(Pill, { tone: 'info', className: chipClassOf('info') }, 'Active'),
-  meta: createElement(Tag, { tone: 'danger', className: chipClassOf('danger') }, 'Overdue 7 d'),
+  status: createElement(Pill, { tone: 'info', className: chipClassOf('info'), children: 'Active' }),
+  meta: createElement(Tag, { tone: 'danger', className: chipClassOf('danger'), children: 'Overdue 7 d' }),
   primary: createElement('button', { type: 'button' }, 'Reopen'),
   more: [
     { id: 'edit', label: 'Edit details…' },
