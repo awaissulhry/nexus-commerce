@@ -1,7 +1,6 @@
-import { HOLD_LIMITS } from '@nexus/factory-domain/parties/holds/holds'
 import { LAWFUL_BASES, PRIVACY_LIMITS } from '@nexus/factory-domain/parties/contact-privacy/privacy'
 import { REQUIREMENT_KINDS, REQUIREMENT_LIMITS, REQUIREMENT_STAGES } from '@nexus/factory-domain/parties/requirements/requirements'
-import type { AccessCopy, Erased, Hold, HoldReason, LawfulBasis, PrivacyContact, Requirement, RequirementBody, RequirementKind, RequirementStage } from './api'
+import type { AccessCopy, Erased, HoldReason, LawfulBasis, PrivacyContact, Requirement, RequirementBody, RequirementKind, RequirementStage } from './api'
 
 /**
  * Customer 360 and customers in depth (B-W2b-324), pure: who may do what (`depthCan`), the glance's words (free credit,
@@ -70,7 +69,9 @@ interface DialogState {
   readonly failed: string | null
   readonly tried: boolean
 }
-export type HoldDialog = (DialogState & { readonly kind: 'place'; readonly draft: PlaceDraft }) | (DialogState & { readonly kind: 'release'; readonly hold: Hold; readonly draft: ReleaseDraft })
+// owr-s2-29 (prototype rec.js:477 "You lift the hold with one button", Terms' `custHold` "Lift the hold"): the ONE window is Put on hold…;
+// the lift is one press (use-depth `liftHold`), no window.
+export type HoldDialog = DialogState & { readonly kind: 'place'; readonly draft: PlaceDraft }
 export type RequirementDialog =
   | (DialogState & { readonly kind: 'add' | 'replace'; readonly target: Requirement | null; readonly draft: RequirementDraft })
   | (DialogState & { readonly kind: 'end'; readonly target: Requirement; readonly reason: string })
@@ -137,15 +138,12 @@ export function writeHeld(can: DepthCan, right: 'manage' | 'hold' | 'privacy' | 
 // ---- Tax & terms › Hold ---------------------------------------------------------------------------------------------------
 
 // owr-s2-20 (the Owner, 2026-11-30 "One hold"; prototype rec.js:476-479 `ohold`): Put on hold… is the design's window — no reason to
-// pick, the why optional ("Why (if you want)", 200 characters), the company only where the customer can be sold by more than one.
+// pick, the why optional ("Why (if you want)", 200 characters). owr-s2-29: no company to pick either (the design has none): the hold is
+// the customer's — its own company, or every company for a customer of every company (CustomerDepth `place`).
 export interface PlaceDraft {
   /** null: every company. */
   readonly companyId: string | null
   /** The why, optional (none typed: the window sends its "No reason given"). */
-  readonly words: string
-}
-export interface ReleaseDraft {
-  readonly holdId: string
   readonly words: string
 }
 
@@ -154,16 +152,9 @@ export const PLACED_REASON: HoldReason = 'OTHER'
 /** The design's "Why (if you want)" holds at most 200 characters (prototype rec.js:478 `maxlength="200"`; the server takes 2000). */
 export const HOLD_WHY_MAX = 200
 
-/** The company line is drawn only for a customer of every company while our group has more than one (else the hold is for its one). */
-export const holdCompanyChoice = (partyCompanyId: string | null, companies: readonly unknown[]): boolean => partyCompanyId === null && companies.length > 1
-
-/** What a placement or a release still needs, as words (null: ready). A placement's why is optional; a release says why. */
-export function holdDraftProblem(draft: { readonly words: string }, what: 'place' | 'release'): Words | null {
-  const words = draft.words.trim()
-  if (what === 'place') return words.length > HOLD_WHY_MAX ? say('problem.tooLong', { max: HOLD_WHY_MAX }) : null
-  if (words === '') return say('hold.problem.whyRelease')
-  if (words.length > HOLD_LIMITS.words) return say('problem.tooLong', { max: HOLD_LIMITS.words })
-  return null
+/** What a placement still needs, as words (null: ready): its why is optional, at most HOLD_WHY_MAX characters. */
+export function holdDraftProblem(draft: { readonly words: string }): Words | null {
+  return draft.words.trim().length > HOLD_WHY_MAX ? say('problem.tooLong', { max: HOLD_WHY_MAX }) : null
 }
 
 /** A refusal of a hold write in words: one in force for that reason already, or the API's kind. */

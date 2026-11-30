@@ -134,6 +134,8 @@ export const orderRowSchema = z.object({
   customerRef: z.string().nullable(),
   /** B-SA-070b: the customer's own number of the order ("Your order 12"; absent or null: none given yet). */
   customerSeq: z.number().nullable().optional(),
+  /** owr-s2-29 (C-O10a, the API's row): the subject of the customer's order it was confirmed from; null / absent: none. */
+  subject: z.string().nullable().optional(),
   status,
   // F-CW-102 (the API's B-CW-012): `extraOpenDue` — the due day of an EXTRA deposit still open on an order that needs none (the state
   // stays NOT_NEEDED); a day, never an amount. Absent from an older answer.

@@ -44,7 +44,8 @@
     "priceMatch": "Verifica prezzi",
     "priceMatchHint": "Il nostro prezzo accanto a quello del cliente, riga per riga, IVA esclusa: Uguale, Diverso o Prezzo del cliente non ancora dato",
     "priceDiff": "Differenza",
-    "priceDiffHint": "Il nostro prezzo meno quello del cliente: + chiediamo di più, − chiediamo di meno"
+    "priceDiffHint": "Il nostro prezzo meno quello del cliente: + chiediamo di più, − chiediamo di meno",
+    "subject": "Oggetto"
   },
   "door": {
     "order": "Apri l'ordine {number} · la conversazione a destra",
@@ -674,7 +675,8 @@
       "pieces_other": "{pieces} pezzi",
       "promised": "Promesso il {day}",
       "wanted": "Voluto per il {day}",
-      "noDate": "Ancora nessuna data"
+      "noDate": "Ancora nessuna data",
+      "loading": "Caricamento degli ordini…"
     },
     "filters": "Mostra",
     "refused": {

@@ -69,3 +69,27 @@ export function CustomerNeedChips({ needs }: { readonly needs: CustomerNeeds | n
   )
 }
 // ---- end owr-b-5a
+
+/** owr-s2-29: the tones a tab's count takes when it needs you (prototype rec.js:187 custTabsOf). */
+export type TabNeedTone = 'red' | 'blue' | 'yellow'
+
+/**
+ * owr-s2-29 (look round 3, C-O9 tabs; prototype rec.js:22 `recTabs` + v2.css:115 `.tab .n` on the tab's tone, q-order.css:25 `.qdot`) — a
+ * tab whose count NEEDS you: its words, then the count as a chip of the tone (red "Late or a problem", blue "Your turn", yellow "It needs
+ * you"), bold; a tab that needs you with no count gets the design's small solid dot (its words for a screen reader). The hint is written
+ * only then. A count that needs nothing stays the DS tab's own grey pill (TabItem.count). DS tokens only (the grid tones).
+ */
+export function NeedTabLabel({ label, count, tone, tip }: { readonly label: string; readonly count: number | null; readonly tone: TabNeedTone; readonly tip: string }) {
+  return (
+    <span className="fw-cub-tab" title={tip}>
+      {label}
+      {count !== null ? (
+        <span className={`fw-cub-tabn is-${tone}`} aria-label={`${count} · ${tip}`}>
+          {count}
+        </span>
+      ) : (
+        <i className={`fw-cub-tabdot is-${tone}`} role="img" aria-label={tip} />
+      )}
+    </span>
+  )
+}

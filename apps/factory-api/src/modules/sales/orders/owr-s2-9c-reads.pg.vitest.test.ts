@@ -27,7 +27,7 @@ const DEPOSIT = newId()
 const FILE = { v1: newId(), v2: newId() }
 
 beforeAll(async () => {
-  w = await officeWorld('owr-s2-9c-reads')
+  w = await officeWorld('s29creads') // owr-s2-29: the label held 23 characters (at most 20: "Bad test database label")
   const store = newId()
   const file = (id: string, versionNo: number, seriesId: string | null, superseded: boolean, name: string) => ({
     sql: `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "versionNo", "seriesId", "supersededAt", "availableAt")

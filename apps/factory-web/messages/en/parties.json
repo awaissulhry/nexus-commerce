@@ -121,12 +121,18 @@
     "activate": "Activate",
     "tab": {
       "work": "Work",
-      "quotes": "Quotes & incoming",
+      "quotes": "Incoming & price asks",
       "overview": "Overview",
       "money": "Money",
       "people": "People & addresses",
       "terms": "Terms & requirements",
       "portal": "Portal settings"
+    },
+    "tabNeed": {
+      "late": "Late or a problem",
+      "yourTurn": "Your turn",
+      "check": "It needs you",
+      "onHold": "On hold"
     },
     "side": {
       "contacts": "Main contacts",

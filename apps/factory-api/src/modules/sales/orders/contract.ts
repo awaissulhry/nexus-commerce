@@ -568,6 +568,12 @@ export const listOrdersContract = defineContract({
           customerRef: z.string().nullable(),
           /** B-SA-070b: the customer's own number of the order (the Discuss chip, Reply to N's preview: "Your order 12"). */
           customerSeq: z.number().int().nullable(),
+          /**
+           * owr-s2-29 (look round 3, C-O10a: the customer's Work tab, prototype rec.js ordersGrid "WHAT · Subject"): the subject of the
+           * customer's Draft/Sent order this order was confirmed from — the ONE rule of the portal's rows (portal-orders/store.ts
+           * orderSubjects). The customer's own words, never a price; null: none (an order made in the office has none).
+           */
+          subject: z.string().nullable(),
           status,
           /**
            * Not needed, missing (needed, no request), open (with its due date), paid or waived. B-CW-012: `extraOpenDue` — the due

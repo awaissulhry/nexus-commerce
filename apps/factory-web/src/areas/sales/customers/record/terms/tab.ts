@@ -3,7 +3,7 @@ import type { Loaded } from '../../../../parties/_shared/model'
 import type { PriceListRow } from '../../../pricelists/api'
 import type { PaymentTermsRow } from '../../terms/api'
 import type { CompanyTerms, Holds, RequirementKind, Requirements } from '../../depth/api'
-import { holdCompanyChoice, type Read } from '../../depth/model' // owr-s2-20: the ONE hold window's company rule
+import type { Read } from '../../depth/model'
 import type { CarrierAccount } from './api'
 import { identityFactsOf, termsAnswer, type TermsAnswer, type TermsChipId } from './answer'
 import { commercialSection, isBlank, isMulti, type CommercialSectionModel, type CompanyTermsReadEntry, type OwnTermsRead } from './commercial'
@@ -116,8 +116,8 @@ export function termsTabModel(reads: TermsTabReads, state: TermsTabState): Terms
   const hasIdentity = party.taxIdentities.some((row) => row.current)
   const names: Record<string, string> = { ...reads.companyNames }
   for (const entry of companies?.companies ?? []) names[entry.company.id] = entry.company.name
-  // owr-s2-20: "Put on hold for another company…" only where the ONE hold window draws its company line (the same rule as the window).
-  const hold = holdSection({ read: reads.holds, can, archived, hasIdentity, customer: name, companyNames: names, prefix, partyId: party.id, releasedOpen: state.releasedOpen, manyCompanies: holdCompanyChoice(party.companyId, Object.keys(reads.companyNames)) })
+  // owr-s2-29: the ONE hold window picks no company (the design's hold is the customer's): no "Put on hold for another company…".
+  const hold = holdSection({ read: reads.holds, can, archived, hasIdentity, customer: name, companyNames: names, prefix, partyId: party.id, releasedOpen: state.releasedOpen })
   const commercial = commercialSection({
     commercial: reads.commercial,
     companies: reads.companies,
@@ -194,9 +194,10 @@ export interface TermsTabActions {
   /** A chip pressed (null: pressed again, the mark leaves); a door chip leaves the tab. */
   readonly onChip?: (chip: TermsChipId | null) => void
   readonly onFold?: (fold: 'released' | 'ended' | 'requirementsEnded' | 'earlier' | 'later' | 'checks', open: boolean) => void
-  /** Put on hold… / Put on hold for another company… — the depth provider's own window (HoldDialogView; owr-s2-20: the record's, mounted once). */
+  /** Put on hold… — the depth provider's own window (HoldDialogView; owr-s2-20: the record's, mounted once). */
   readonly onPlaceHold?: () => void
-  readonly onReleaseHold?: (hold: HoldFacts) => void
+  /** owr-s2-29: Lift the hold — ONE press (prototype rec.js:477), `words` the reader's "No reason given" kept with the release. */
+  readonly onReleaseHold?: (hold: HoldFacts, words: string) => void
   readonly onRetryHolds?: () => void
   readonly onRetryTerms?: () => void
   readonly onRetryCompanies?: () => void
