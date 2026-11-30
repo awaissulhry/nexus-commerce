@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { BandDoorsRow } from '../../band/view/BandDoors' // owb-of-lm20
-import { FileText } from 'lucide-react' // owb-of-lm2
+import { FileText, Lock } from 'lucide-react' // owb-of-lm2; owr-s2-16: the restricted mark
 import { Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
@@ -13,12 +13,12 @@ import { tabHref } from '../../../../../_shared/record-frame/address' // F-OM-20
 import type { Order } from '../../../api'
 import { dayInstant, readOnlyOnPage, type Phrase } from '../../../model'
 import { isFinal } from '../../../model' // owb-of5: a closed or cancelled order is not restricted any more
-import { FloorFact } from './FlowParts' // owb-of5 step 2: On the floor · Restrict on the floor / Open it to the department
+import { CardInfo, RestrictDoor } from './FlowParts' // owr-s2-16: the card's ⓘ; Restrict on the floor / Open it to the department in the head
 import { NAMESPACE as DEPTH } from '../../../depth/model'
 import { factsDoorsOf, incotermOf, languageOf, madeOf, shipToOf } from '../../overview/facts'
 import { deliveryWayOf, orderPiecesOf } from '../../overview/facts' // owr-s2-4 step 2 (O9)
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 2
-import { Disclosure } from '@nexus/ui/components' // owr-s2-4 step 2: More facts
+import { Banner, Disclosure } from '@nexus/ui/components' // owr-s2-4 step 2: More facts; owr-s2-16: a refused floor setting
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's
 // F-CO-K2: the facts' list, each fact and its door are the kit's parts (their look comes with them); "Could not be read" is its word
@@ -139,19 +139,61 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
   // Incoterm and the payment terms print on legal documents: they stay readable, with their doors).
   if (model.flow) {
     const way = deliveryWayOf(order, model.flow.legs)
+    // owr-s2-16 (look round 2 S2-12 "Order facts"; prototype rec.js:117-118): the design's face — the head "Restrict on the floor" (or
+    // "Open it to the department") and the card's ⓘ; the six facts in two columns with capital labels: Order · Customer (+ its code) ·
+    // Pieces · Material · Delivery · On the floor. Kept beside them (owb-of-lm20, never lost): the band's former doors (Print, More ▾)
+    // and today's working facts under ONE closed "More facts" (the customer's PO, ship-to, priority, season, terms, the office note).
+    const restrict = model.flow.restrict
+    const mayRestrict = restrict.may && !readOnly && !isFinal(order)
     return (
-      <OverviewCard title={t('overview.facts.title')} {...(model.flow ? { icon: <FileText aria-hidden />, tone: 'slate' as const } : {}) /* owb-of-lm2 (prototype rec.js "Order facts") */} {...(model.flow ? { aside: <BandDoorsRow /> } : {}) /* owb-of-lm20: the band's Print and More ▾ live here */}>
-        <FactCols>
-          <Fact label={f('owr.facts.order')} value={order.number} door={null} />
-          <Fact label={f('owr.facts.customer')} value={order.party ? <>{order.party.legalName} <span className="fw-so-hint fw-flow-code">{order.party.code}</span></> : '—'} door={null} />
-          <Fact label={f('lm.facts.pieces')} value={String(orderPiecesOf(order))} door={null} />
-          {/* The line's material is a line option the order read does not carry yet (owr-s2-9 asks the server for it): "—", never a guess. */}
-          <Fact label={f('owr.facts.material')} value="—" door={null} />
-          <Fact label={f('owr.facts.delivery')} value={f(`owr.facts.way.${way ?? 'NONE'}`)} door={null} />
-        </FactCols>
-        {/* owb-of5 step 2 (design § 5g R23; of1 step 4; L6 orders.manage): who sees the order on the floor, and the door to change it —
-            drawn for sales and the owner, never for the designer (the floor lock that reads it is S3/S5's). */}
-        {model.flow ? <FloorFact restricted={model.flow.restrict.now} may={model.flow.restrict.may && !readOnly && !isFinal(order)} busy={model.flow.restrict.busy} problem={model.flow.restrict.problem} onRestrict={actions?.flow?.onRestrict} /> : null}
+      <OverviewCard
+        title={t('overview.facts.title')}
+        icon={<FileText aria-hidden />}
+        tone="slate"
+        aside={
+          <>
+            {mayRestrict ? <RestrictDoor restricted={restrict.now !== null} busy={restrict.busy} onRestrict={actions?.flow?.onRestrict} /> : null}
+            <BandDoorsRow />
+            <CardInfo title={t('overview.facts.title')}>{f('owr.info.facts')}</CardInfo>
+          </>
+        }
+      >
+        <dl className="fw-flow-kv">
+          <div>
+            <dt>{f('owr.facts.order')}</dt>
+            <dd>{order.number}</dd>
+          </div>
+          <div>
+            <dt>{f('owr.facts.customer')}</dt>
+            <dd>{order.party ? <>{order.party.legalName} <span className="fw-flow-code">{order.party.code}</span></> : '—'}</dd>
+          </div>
+          <div>
+            <dt>{f('lm.facts.pieces')}</dt>
+            <dd>{String(orderPiecesOf(order))}</dd>
+          </div>
+          {/* The line's material is a line option the order read does not carry yet (shared-asks to the S2 server): "—", never a guess. */}
+          <div>
+            <dt>{f('owr.facts.material')}</dt>
+            <dd>—</dd>
+          </div>
+          <div>
+            <dt>{f('owr.facts.delivery')}</dt>
+            <dd>{f(`owr.facts.way.${way ?? 'NONE'}`)}</dd>
+          </div>
+          <div>
+            <dt>{f('floor.label')}</dt>
+            <dd>
+              {restrict.now ? (
+                <span className="fw-flow-restricted" title={f('floor.by', { name: restrict.now.by, at: formatDate(restrict.now.at, { locale }) })}>
+                  <Lock size={12} aria-hidden /> {f('floor.restricted')}
+                </span>
+              ) : (
+                f('floor.open')
+              )}
+            </dd>
+          </div>
+        </dl>
+        {restrict.problem ? <Banner tone="danger" title={restrict.problem === 'restrict.failed' ? f('floor.failed') : restrict.problem} /> : null}
         <Disclosure className="fw-flow-morefacts" summary={f('owr.facts.more')}>
           {today}
         </Disclosure>

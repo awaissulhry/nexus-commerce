@@ -65,7 +65,11 @@ describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
   it('the order page: Print + More ▾ (its ⋯ items, Keyboard) in Order facts, Live in Where it is now', () => {
     expect(read('../../sales/orders/record/view/OrderRecordView.tsx')).toContain('{ print: shellSlot.actions, live: shellSlot.status, more, moreLabel: t(\'record.more\') }')
-    expect(read('../../sales/orders/record/view/overview/FactsCard.tsx')).toContain('{ aside: <BandDoorsRow /> }')
+    // owr-s2-16 (pin moved): the Order facts head is the design's — Restrict on the floor, then the band's former doors, then its ⓘ.
+    const facts = read('../../sales/orders/record/view/overview/FactsCard.tsx')
+    expect(facts.indexOf('<RestrictDoor ')).toBeGreaterThan(-1)
+    expect(facts.indexOf('<BandDoorsRow />')).toBeGreaterThan(facts.indexOf('<RestrictDoor '))
+    expect(facts.indexOf("<CardInfo title={t('overview.facts.title')}>")).toBeGreaterThan(facts.indexOf('<BandDoorsRow />'))
     expect(read('../../sales/orders/record/view/overview/WhereCard.tsx')).toContain('<BandLive />')
   })
   it('the Draft/Sent page: the design band; Print and the Keyboard window in Order facts, Live in Where it is now', () => {

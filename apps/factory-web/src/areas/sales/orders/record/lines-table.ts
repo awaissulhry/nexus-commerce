@@ -342,6 +342,18 @@ export const chargesOf = (order: Pick<Order, 'lines'>): ChargeRow[] =>
     .sort((a, b) => a.seq - b.seq)
     .map((line) => ({ id: line.id, kind: line.feeKind ?? null, forStyle: line.style?.code ?? null, amount: line.netAmount ?? null, label: line.feeKind === 'CHARGE' ? (line.description?.trim() || null) : null }))
 
+/**
+ * owr-s2-16 (look round 2 S2-13; prototype rec.js:381-382 linesTab › Totals): the design's four facts — the lines' sum, the charges' sum and
+ * the total before VAT (the net: the draft's when the lines are being changed; a consumer's order its gross) — for price readers. The
+ * lines' sum is the total less the charges. null: not known (no price grain, or not read).
+ */
+export function designTotalsOf(order: Pick<Order, 'lines'>, rows: readonly TotalRow[]): { readonly lines: number | null; readonly charges: number | null; readonly total: number | null } {
+  const total = rows.find((row) => row.key === 'subtotal')?.amount ?? rows.find((row) => row.grand)?.amount ?? null
+  const amounts = chargesOf(order).map((charge) => charge.amount)
+  const charges = amounts.some((amount) => amount === null) ? null : amounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0)
+  return { lines: total !== null && charges !== null ? total - charges : null, charges, total }
+}
+
 /** The order's tax basis, read from its own figures (the no-VAT company switch is a later job). */
 export type TaxBasis = { readonly kind: 'gross'; readonly rate: string | null } | { readonly kind: 'vat'; readonly rate: string } | { readonly kind: 'vatNone'; readonly nature: string }
 

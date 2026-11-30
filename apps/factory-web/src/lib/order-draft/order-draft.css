@@ -83,6 +83,12 @@
   font-size: var(--nds-font-size-sm);
 }
 
+/* owr-s2-16 (look round 2 S2-16; prototype office.js officeModal confirm): in the Confirm window the open details stand on their own lines
+   with room above and below (never pressed under the heading or on the sentence after them). */
+.fw-od-dialog .fw-od-notes {
+  margin-block: var(--nds-space-8);
+}
+
 .fw-od-note {
   display: flex;
   align-items: flex-start;
