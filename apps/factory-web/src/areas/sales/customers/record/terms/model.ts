@@ -87,7 +87,7 @@ export function termsCan(permissions: readonly string[]): TermsCan {
     files: held.has('files.read'),
     styles: held.has('product.styles.view'),
     audit: held.has('audit.read'),
-    money: held.has('money.price') || held.has('receivables.view') || held.has('sales.credit.view'),
+    money: held.has('money.price'), // owr-s2-10c: the Money tab's own rule (PartyRecord): its door only where the tab is
     invoices: held.has('invoices.view'),
   }
 }

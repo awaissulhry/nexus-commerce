@@ -1002,8 +1002,8 @@ export interface RecordCan {
   projects?: boolean
   projectsManage?: boolean
   // ---- end B-TH-260
-  // ---- F-SA-271: the customer's tabs and band — Quotes & incoming (sales.inquiries.view beside quotes.view), Money (money.price,
-  // receivables.view or sales.credit.view), New order (orders.manage), Add task (tasks.manage), Work orders of <customer> (workorders.view).
+  // ---- F-SA-271: the customer's tabs and band — Quotes & incoming (sales.inquiries.view beside quotes.view), Money (owr-s2-10c: money.price
+  // only, as the design's seesMoney), New order (orders.manage), Add task (tasks.manage), Work orders of <customer> (workorders.view).
   inquiries?: boolean
   money?: boolean
   ordersManage?: boolean

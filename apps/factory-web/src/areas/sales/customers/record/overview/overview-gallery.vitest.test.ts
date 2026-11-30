@@ -124,11 +124,12 @@ interface RoleView {
 }
 const ROLE_VIEWS: Readonly<Record<OverviewRole, RoleView>> = {
   owner: { officePeople: true, changes: 2, amounts: true, lateWords: false, credit: true, edit: true, moneyDoor: true, viewOnly: false, quotesTab: true },
-  sales: { officePeople: true, changes: 1, amounts: false, lateWords: true, credit: true, edit: true, moneyDoor: true, viewOnly: false, quotesTab: true },
+  // owr-s2-10c — MOVED: Sales and Read-only have no Money tab (the design's seesMoney: the price grain), so no "Money ›" door either.
+  sales: { officePeople: true, changes: 1, amounts: false, lateWords: true, credit: true, edit: true, moneyDoor: false, viewOnly: false, quotesTab: true },
   production_manager: { officePeople: true, changes: 1, amounts: false, lateWords: false, credit: false, edit: false, moneyDoor: false, viewOnly: true, quotesTab: true },
   warehouse: { officePeople: false, changes: 0, amounts: false, lateWords: false, credit: false, edit: false, moneyDoor: false, viewOnly: true, quotesTab: false },
   finance: { officePeople: false, changes: 0, amounts: true, lateWords: false, credit: true, edit: true, moneyDoor: true, viewOnly: false, quotesTab: true },
-  read_only: { officePeople: true, changes: 0, amounts: false, lateWords: true, credit: true, edit: false, moneyDoor: true, viewOnly: true, quotesTab: true },
+  read_only: { officePeople: true, changes: 0, amounts: false, lateWords: true, credit: true, edit: false, moneyDoor: false, viewOnly: true, quotesTab: true },
 }
 
 describe('the rights per office role: a part without its right is left out, a button without its right is hidden', () => {
@@ -142,7 +143,7 @@ describe('the rights per office role: a part without its right is left out, a bu
       expect(view.lateWords, role).toBe(held.has('receivables.view') && !held.has('money.price'))
       expect(view.credit, role).toBe(held.has('sales.credit.view'))
       expect(view.edit, role).toBe(held.has('parties.manage'))
-      expect(view.moneyDoor, role).toBe(held.has('money.price') || held.has('receivables.view') || held.has('sales.credit.view'))
+      expect(view.moneyDoor, role).toBe(held.has('money.price')) // owr-s2-10c — MOVED: the Money tab (and its doors) for the price grain only
       expect(view.viewOnly, role).toBe(!held.has('parties.manage'))
       expect(view.quotesTab, role).toBe(held.has('quotes.view') || held.has('sales.inquiries.view'))
     }
