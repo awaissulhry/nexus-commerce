@@ -393,7 +393,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   catalogue wraps its view in it; the layouts load `shell` only), and `approvals/`, `share/`, `tasks/` (TaskNewDialog,
   FollowersControl), `files/` (files in depth: type and expiry, versions, markup) and `custom-fields/`, which the docked thread
   (`areas/_shared/record-thread`) and the record frame use. A record page is RecordFrame + `<OfficeRecordThread docked />`;
-  its print view prints the thread with `ThreadPrint`; its custom fields are the frame's `fields` slot on its first tab.
+  no thread print (owr-b-21, owr-b-25: only S2's sales pages still pass `printThread`, ignored, until owr-s2-25); its custom
+  fields are the frame's `fields` slot on its first tab.
 - B-W2b-397 (catalogue `mail-depth`): `src/shell/panels/mis-send/` = "Send to <party>?" (SCR-437, COL-004): the old record
   panels' email send went through `useMisSend` (`POST /threads/:type/:id/emails/check`, then the panel's own send; Send held while checking, on
   an office-only file and until the warnings are ticked). `src/areas/home/mail/{team-inbox,create-inquiry,capture}/` = Home › Mail

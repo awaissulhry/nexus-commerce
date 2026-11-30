@@ -49,18 +49,18 @@ export interface RoleRecordActions {
  * Ready-made roles are read-only; B-W2b-413: a custom role's permissions and money sight are ticked and saved through the review
  * (save-role/), and it is archived or restored from the band. Fetches nothing (RoleRecord.tsx reads the API).
  */
-// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function RoleRecordView({ model, actions, thread, printThread }: { model: RoleRecordModel; actions?: RoleRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function RoleRecordView({ model, actions, thread }: { model: RoleRecordModel; actions?: RoleRecordActions; thread?: ReactNode }) {
   return (
     <AdminMessages>
       <WithMessages namespaces={['admin-security-depth']}>
-        <RoleRecord model={model} actions={actions} thread={thread} printThread={printThread} />
+        <RoleRecord model={model} actions={actions} thread={thread} />
       </WithMessages>
     </AdminMessages>
   )
 }
 
-function RoleRecord({ model, actions, thread, printThread }: { model: RoleRecordModel; actions?: RoleRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function RoleRecord({ model, actions, thread }: { model: RoleRecordModel; actions?: RoleRecordActions; thread?: ReactNode }) {
   const t = useT('admin')
   const td = useT('admin-security-depth')
   const href = (path: string) => adminHref(model.prefix, path)
@@ -116,7 +116,6 @@ function RoleRecord({ model, actions, thread, printThread }: { model: RoleRecord
       <RecordFrame
         {...frame}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Role', id: role.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,

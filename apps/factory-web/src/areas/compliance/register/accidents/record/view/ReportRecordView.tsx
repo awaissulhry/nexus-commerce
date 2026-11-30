@@ -40,16 +40,16 @@ import { chipClassOf } from '../../../../../_shared/record-frame/band-chip' // o
  *              law (GPSR art. 20, the Owner's open question Q37); Record in the accident log / a revision / the authority told.
  * Fetches nothing: ReportRecord.tsx reads and writes.
  */
-// B-TH-267: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function ReportRecordView({ model, actions, thread, printThread }: { model: ReportRecordModel; actions?: ReportRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-267: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function ReportRecordView({ model, actions, thread }: { model: ReportRecordModel; actions?: ReportRecordActions; thread?: ReactNode }) {
   return (
     <SafetyMessages>
-      <RecordBody model={model} actions={actions} thread={thread} printThread={printThread} />
+      <RecordBody model={model} actions={actions} thread={thread} />
     </SafetyMessages>
   )
 }
 
-function RecordBody({ model, actions, thread, printThread }: { model: ReportRecordModel; actions?: ReportRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function RecordBody({ model, actions, thread }: { model: ReportRecordModel; actions?: ReportRecordActions; thread?: ReactNode }) {
   const { t } = useWords()
   const back = { href: `${model.prefix}${REPORTS_PATH}`, label: t('record.back') }
   const report = model.can.view && !model.problem ? model.report : null
@@ -126,7 +126,6 @@ function RecordBody({ model, actions, thread, printThread }: { model: ReportReco
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'ProductSafetyReport', id: report.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,

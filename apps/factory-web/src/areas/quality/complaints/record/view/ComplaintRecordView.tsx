@@ -34,11 +34,11 @@ import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-
  * preview and the send review), Linked records (NCRs, CAPA, the return, the PPE register entry, shipment, order, the garment and its
  * repairs). A closed complaint never changes. Fetches nothing.
  */
-// B-TH-266: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function ComplaintRecordView({ model, actions, thread, printThread }: { model: ComplaintRecordModel; actions?: ComplaintRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-266: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function ComplaintRecordView({ model, actions, thread }: { model: ComplaintRecordModel; actions?: ComplaintRecordActions; thread?: ReactNode }) {
   return (
     <ComplaintsMessages>
-      <ComplaintRecord model={model} actions={actions} thread={thread} printThread={printThread} />
+      <ComplaintRecord model={model} actions={actions} thread={thread} />
     </ComplaintsMessages>
   )
 }
@@ -76,7 +76,7 @@ function RecordState({ prefix, state, personId, onRetry }: { prefix: string; sta
   )
 }
 
-function ComplaintRecord({ model, actions, thread, printThread }: { model: ComplaintRecordModel; actions?: ComplaintRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function ComplaintRecord({ model, actions, thread }: { model: ComplaintRecordModel; actions?: ComplaintRecordActions; thread?: ReactNode }) {
   const t = useWords()
   const { complaint, prefix } = model
   const tab: RecordTab = model.tab
@@ -137,7 +137,6 @@ function ComplaintRecord({ model, actions, thread, printThread }: { model: Compl
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Complaint', id: complaint.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${prefix}/quality/complaints`}>{t('record.back')}</Link>,
