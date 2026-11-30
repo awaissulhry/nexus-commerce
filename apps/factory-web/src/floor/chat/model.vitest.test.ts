@@ -160,7 +160,7 @@ describe('the feed: day lines, "n unread messages", runs; waiting texts last', (
   })
 
   it('reads again merge by id (fresh short links) in time order', () => {
-    const fresh = { ...TALK[1]!, files: [{ id: 'f', kind: 'PHOTO' as const, src: 'https://example.com/new.jpg', expiresAt: NOW }] }
+    const fresh = { ...TALK[1]!, files: [{ id: 'f', kind: 'PHOTO' as const, src: 'https://example.com/new.jpg', expiresAt: NOW, seconds: null }] }
     const merged = mergeMessages(TALK, [fresh, message(20, { at: '2026-11-30T10:29:00.000Z' })])
     expect(merged).toHaveLength(TALK.length + 1)
     expect(merged[1]!.files[0]!.src).toBe('https://example.com/new.jpg')

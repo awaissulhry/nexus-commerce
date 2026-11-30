@@ -10,7 +10,7 @@ import type { Translate } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { ASK_TO_TONE } from '../../basket/help/model'
 import type { FloorChatFile, Mention, MessageKind } from '../api'
-import type { FloorListRow } from '../model'
+import { voiceLengthOf, type FloorListRow } from '../model'
 import { floorChat } from '../store'
 import '../../../lib/department/department.css'
 import '../../basket/help/help2.css'
@@ -26,9 +26,10 @@ import '../chat.css'
  *   ChatTile      the basket page's 4th tile "Chat" (only while the site's gate is ON): opens the basket's chat
  *   MentionFlag   "@ Designer" / "@ Team leader" on a bubble, in the ask's colour (designer violet, team leader purple)
  *   PhotoBlock    a photo in a bubble (its short link), or the held tile while the file is checked
- *   VoiceBubble   a voice message: ONE round 56 px play button, the bars, its length; a stale link is read again, then it plays
+ *   VoiceBubble   a voice message: ONE round 56 px play button, the bars, its length (the sound's own once it loads, else the length
+ *                 the store kept: owr-s5-9); a stale link is read again, then it plays
  *   HitThumb      owr-s5-8: a found photo's own picture, or the voice mark (prototype chat.js:89 hitRow)
- *   HitWords      owr-s5-8: a found message's words with its kind's mark (prototype chat.js:90 hitRow)
+ *   HitWords      owr-s5-8: a found message's words with its kind's mark (prototype chat.js:90 hitRow); owr-s5-9: a voice hit's length
  */
 
 export function ChatFace({ row }: { row: Pick<FloorListRow, 'title' | 'basket'> }) {
@@ -85,14 +86,16 @@ export function PhotoBlock({ file, t }: { file: FloorChatFile; t: Translate }) {
   )
 }
 
-const pad2 = (value: number): string => String(value).padStart(2, '0')
 const linkStale = (file: FloorChatFile, now: number): boolean => file.expiresAt !== null && Date.parse(file.expiresAt) <= now
 
 export function VoiceBubble({ file, t, onStale }: { file: FloorChatFile; t: Translate; onStale: () => void }) {
   const audio = useRef<HTMLAudioElement>(null)
   const playNext = useRef(false)
   const [playing, setPlaying] = useState(false)
-  const [seconds, setSeconds] = useState<number | null>(null)
+  // The sound's own length once its metadata loads (kept as before); until then — or when the sound gives none, as a recorder's WebM
+  // often does — the length the store kept at the upload (owr-s5-9, prototype chat.js:56 `0:${pad2(m.secs)}`); neither: the word.
+  const [measured, setMeasured] = useState<number | null>(null)
+  const seconds = measured ?? file.seconds
 
   // A link read again after a tap on a stale one: it plays at once (one tap, as the person meant it).
   useEffect(() => {
@@ -129,7 +132,7 @@ export function VoiceBubble({ file, t, onStale }: { file: FloorChatFile; t: Tran
       <span className="fw-fchat-bars" aria-hidden="true">
         <i />
       </span>
-      <span className="fw-fchat-sec">{seconds !== null ? `${Math.floor(seconds / 60)}:${pad2(seconds % 60)}` : t('feed.voice')}</span>
+      <span className="fw-fchat-sec">{seconds !== null ? voiceLengthOf(seconds) : t('feed.voice')}</span>
       <audio
         ref={audio}
         src={file.src}
@@ -139,7 +142,7 @@ export function VoiceBubble({ file, t, onStale }: { file: FloorChatFile; t: Tran
         onEnded={() => setPlaying(false)}
         onLoadedMetadata={(event) => {
           const length = event.currentTarget.duration
-          if (Number.isFinite(length) && length > 0) setSeconds(Math.round(length))
+          if (Number.isFinite(length) && length > 0) setMeasured(Math.round(length))
         }}
       />
     </div>
@@ -169,16 +172,16 @@ export function HitThumb({ kind, file }: { kind: 'PHOTO' | 'VOICE'; file: FloorC
 }
 
 /**
- * owr-s5-8 — a found message's words (prototype chat.js:90 hitRow, the floor door's words): a voice message the mic and "Voice" (the
- * prototype adds its length, "· 0:06"; the store keeps no voice length, so none is said); a photo the camera and its words marked
- * ("Photo" when it has none); words marked.
+ * owr-s5-8 — a found message's words (prototype chat.js:90 hitRow, the floor door's words): a voice message the mic and "Voice" — owr-s5-9:
+ * with its length as the prototype, "Voice · 0:06" (`seconds`, the length the store kept; none kept: the word alone, nothing made up); a
+ * photo the camera and its words marked ("Photo" when it has none); words marked.
  */
-export function HitWords({ kind, text, q, t }: { kind: MessageKind; text: string; q: string; t: Translate }) {
+export function HitWords({ kind, text, q, seconds, t }: { kind: MessageKind; text: string; q: string; seconds: number | null; t: Translate }) {
   if (kind === 'VOICE') {
     return (
       <>
         <Mic size={14} aria-hidden />
-        {t('find.voice')}
+        {seconds !== null ? t('find.voiceLength', { length: voiceLengthOf(seconds) }) : t('find.voice')}
       </>
     )
   }
