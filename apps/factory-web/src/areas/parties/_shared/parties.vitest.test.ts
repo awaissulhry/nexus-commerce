@@ -698,3 +698,67 @@ describe('F-CL-101: one Views ▾, an empty view says its own words, an act with
   })
 })
 // ---- end F-CL-101
+
+// ---- owr-s2-18 (BASE look B-11 O2; prototype rec.js:476-479 `ohold`): ONE customer's block wears the design's hold window ------------
+describe('owr-s2-18 — "Put <name> on hold?": the customer\'s face of the shared Block window (suppliers and many rows keep theirs)', () => {
+  const source = readFileSync(new URL('./view/dialogs.tsx', import.meta.url), 'utf8')
+  const block = source.slice(source.indexOf('export function BlockModal('), source.indexOf('/** Archive one or several'))
+  const hold = block.slice(block.indexOf('if (hold) {'), block.indexOf('\n  return (', block.indexOf('if (hold) {')))
+
+  it('only ONE customer: a supplier, or several customers at once (no design window), keep the Block window', async () => {
+    const { holdFaceOf, HOLD_WHY_MAX } = await import('./view/dialogs')
+    expect([holdFaceOf('customers', 1), holdFaceOf('customers', 3), holdFaceOf('suppliers', 1), holdFaceOf('customers', 0)]).toEqual([true, false, false, false])
+    expect(HOLD_WHY_MAX).toBe(200)
+  })
+
+  it('the design\'s window: the red pause tile, "Put <name> on hold?", "<code> · for new orders", ONE paragraph, Cancel · Put on hold', () => {
+    expect(hold).toContain('icon={Pause}')
+    expect(hold).toContain('tone="red"')
+    expect(hold).toContain("title={t('customers.hold.title', { name })}")
+    expect(hold).toContain("subtitle={code ? t('customers.hold.sub', { code }) : undefined}")
+    expect(hold).toContain("<p className=\"fw-pty-hold-p\">{t('customers.hold.body', { name })}</p>")
+    expect(hold).toContain("<Pause size={14} aria-hidden /> {t('customers.hold.go')}")
+    expect(hold).toContain("t('common.cancel')")
+    // the window is the factory's Modal (lib/i18n/ds-parts) with the design's icon + tone, never the DS Modal straight
+    expect(source).toContain("import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'")
+    // the record passes the customer's code
+    expect(readFileSync(new URL('./view/cards.tsx', import.meta.url), 'utf8')).toContain('code={party.code')
+  })
+
+  it('"Why (if you want)" is ONE optional line (200 characters, the design\'s example); no key hint; none typed sends "No reason given"', () => {
+    expect(hold).toContain("<Field label={t('customers.hold.why')} error={tried && issue ? t(issue) : undefined}>")
+    expect(hold).toContain("<Input autoFocus value={reason} maxLength={HOLD_WHY_MAX} placeholder={t('customers.hold.whyHint')}")
+    expect(hold).not.toContain('<Textarea')
+    expect(hold).not.toContain('required')
+    expect(hold).not.toContain('<SubmitHint')
+    expect(hold).not.toContain("t('block.stops')")
+    expect(block).toContain('const issue = reasonProblem(reason, !hold)')
+    expect(block).toContain("if (!issue && !busy) onBlock?.(reason.trim() || (hold ? t('customers.hold.noWhy') : ''))")
+    // the reason rule: optional for the hold (empty is no problem), the Block window's still required; at most 500 for both
+    expect(reasonProblem('', false)).toBeNull()
+    expect(reasonProblem('', true)).toBe('form.reasonNeeded')
+    expect(reasonProblem('x'.repeat(501), false)).toBe('form.reasonLong')
+    // the Block window (suppliers, many rows) is as before: its reason required, its stops, its key hint
+    const rest = block.slice(block.indexOf('\n  return (', block.indexOf('if (hold) {')))
+    expect(rest).toContain('<SubmitHint />')
+    expect(rest).toContain("<Field label={t('block.reason')} required")
+  })
+
+  it('the words in en and it, the same placeholders; the paragraph says what a block truly stops', () => {
+    const en = CATALOGUE.en.parties!
+    const it_ = CATALOGUE.it.parties!
+    expect(en['customers.hold.title']).toBe('Put {name} on hold?')
+    expect(en['customers.hold.sub']).toBe('{code} · for new orders')
+    expect(en['customers.hold.why']).toBe('Why (if you want)')
+    expect(en['customers.hold.whyHint']).toBe('For example: an invoice is open')
+    expect(en['customers.hold.go']).toBe('Put on hold')
+    expect(en['customers.hold.body']).toContain('no new quote, order or shipment for {name}')
+    for (const key of ['title', 'sub', 'body', 'why', 'whyHint', 'noWhy', 'go']) {
+      const placeholders = (text: string | undefined) => (text?.match(/\{[a-z]+\}/gi) ?? []).sort()
+      expect(it_[`customers.hold.${key}`], key).toBeTruthy()
+      expect(placeholders(it_[`customers.hold.${key}`]), key).toEqual(placeholders(en[`customers.hold.${key}`]))
+    }
+    const css = readFileSync(new URL('./parties.css', import.meta.url), 'utf8')
+    expect(css.slice(css.indexOf('.fw-pty-hold-p {'))).toMatch(/^\.fw-pty-hold-p \{\s*margin: 0;\s*color: var\(--nds-text-2\);/)
+  })
+})
