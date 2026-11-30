@@ -113,6 +113,18 @@ describe('the 12 measured points', () => {
   })
 })
 
+describe('owr-s1-10 — a visible keyboard ring on every part of the panel that does not ring itself', () => {
+  it('no outline in `--nds-focus-ring` (a box-shadow value: it drew nothing); the DS ring — the primary outline + the soft focus shadow', () => {
+    expect(bare).not.toMatch(/outline:[^;]*--nds-focus-ring/)
+    for (const selector of ['button.fw-cp-headb:focus-visible,\n.fw-cp-row:focus-visible,\n.fw-cp-tab:focus-visible', '.fw-rt-avb:focus-visible,\n.fw-rt-name-btn:focus-visible']) {
+      const ring = rule(selector)
+      expect(ring, selector).toContain('outline: 2px solid var(--nds-primary)')
+      expect(ring, selector).toContain('box-shadow: var(--nds-focus-ring)')
+    }
+    expect(rule('button.fw-cp-headb:focus-visible,\n.fw-cp-row:focus-visible,\n.fw-cp-tab:focus-visible')).toContain('outline-offset: -2px')
+  })
+})
+
 describe('tokens only, logical properties only', () => {
   it('no raw colour (hex, rgb() without the shadow token, hsl)', () => {
     expect(bare).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)

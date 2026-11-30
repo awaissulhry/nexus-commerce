@@ -38,6 +38,15 @@ describe('item 4 — the top bar\'s Chat is filled while the panel is open (prot
   })
 })
 
+describe('r11 — the band\'s Chat is a plain white button as the design (chat.js:36 `chatBtn` = `.btn`), its words and count kept', () => {
+  it('secondary, never tonal — also while the panel is open (the top bar\'s Chat is the one that fills)', () => {
+    const order = drawRecord('overview')
+    expect(order).toMatch(/<button[^>]*class="nds-btn sm fw-pband-thread"/)
+    expect(order).not.toMatch(/class="nds-btn tonal[^"]*fw-pband-thread/)
+    expect(read('./view/PortalShellView.tsx')).toContain('<Button size="sm" variant="secondary" className="fw-pband-thread" aria-label={bandChatWords.label')
+  })
+})
+
 describe('item 10 — on a phone the band\'s ⋯ stays on the band\'s line (S4\'s look K7)', () => {
   // The S4 pages of the look (A8, A11 Agreed prices; P7, P13 Prices — Bianca, Dario) set a band with a title only: its ⋯ ("Ask a
   // question") is the right side's only part, as the design case below (Returns & claims, a title only, the area's pages button).

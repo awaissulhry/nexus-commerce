@@ -283,8 +283,10 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         face?.lead || bandChatWords || (band.thread && threadWords) || band.people || actions.length > 0 || showMore ? (
         <span className={moreOnly ? 'fw-pband-actions is-more-only' : 'fw-pband-actions'}>
           {face?.lead ?? null}
+          {/* owr-s1-10 (look r11; prototype chat.js:36 `chatBtn` = a plain `.btn`, base.css:131 — white, the line, the text colour): the band's
+              Chat is a plain button, also while the panel is open (the top bar's Chat is the one that fills). */}
           {bandChatWords ? (
-            <Button size="sm" variant="tonal" className="fw-pband-thread" aria-label={bandChatWords.label ? t(bandChatWords.label.key, { count: bandChatWords.label.count }) : t(bandChatWords.key)} aria-pressed={model.chat?.open ?? false} onClick={() => onOpen?.('chat')}>
+            <Button size="sm" variant="secondary" className="fw-pband-thread" aria-label={bandChatWords.label ? t(bandChatWords.label.key, { count: bandChatWords.label.count }) : t(bandChatWords.key)} aria-pressed={model.chat?.open ?? false} onClick={() => onOpen?.('chat')}>
               <MessageSquare size={14} aria-hidden /> <span className="fw-pband-thread-words">{t(bandChatWords.key, bandChatWords.count === undefined ? undefined : { count: bandChatWords.count })}</span>
             </Button>
           ) : null}

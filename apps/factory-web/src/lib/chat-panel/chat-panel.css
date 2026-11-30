@@ -167,11 +167,14 @@ button.fw-cp-headb:hover {
   background: var(--nds-surface-hover);
 }
 
+/* owr-s1-10 (the S1 lead): a REAL keyboard ring — `--nds-focus-ring` is a box-shadow value, so as an outline colour it drew nothing. The DS
+   ring for parts that do not ring themselves (packages/ui a11y.css): the primary outline + the soft focus shadow; inset in the lists. */
 button.fw-cp-headb:focus-visible,
 .fw-cp-row:focus-visible,
 .fw-cp-tab:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: -2px;
+  box-shadow: var(--nds-focus-ring);
 }
 
 .fw-cp-hpic {
@@ -505,10 +508,12 @@ button.fw-cp-headb:focus-visible,
   text-align: start;
 }
 
+/* owr-s1-10: the DS ring (as above; prototype v2.css:682 `.avb:focus-visible{outline:2px solid var(--nds-primary)}`). */
 .fw-rt-avb:focus-visible,
 .fw-rt-name-btn:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 1px;
+  box-shadow: var(--nds-focus-ring);
 }
 
 /* ── the floor door: bigger targets (rows 84, pictures 52, head buttons 48, round buttons 56) ──────────────────────────────────── */
