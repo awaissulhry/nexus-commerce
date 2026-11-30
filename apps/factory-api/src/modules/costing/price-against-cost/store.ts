@@ -1,7 +1,9 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { standardFrom, type RoughType, type Standard } from '@nexus/factory-domain/costing/keep/standard'
 import { cartonPiecesFor, componentsOf, type ComponentLine, type MissingComponent } from '@nexus/factory-domain/costing/sheet-components/components'
 import { splitBySize } from '@nexus/factory-domain/costing/sheet-components/split'
+import { TYPE_LIMITS } from '@nexus/factory-domain/product/types/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
@@ -18,6 +20,9 @@ import type { CostingStyleRow, RevisionRow } from '../store'
  *               EUR — of the base size (the size the cost now is counted in, so the two compare: owb-pd-f1a), else the dearest —
  *               with its number and the day it was kept
  *   targetOf    the margin target: SalesSettings.marginFloorPct of the company (its own row, else the tenant's), as data
+ *   standardOf  owr-s4-5 step 2: the ONE standard a product counts with — KEPT (keptOf) → ROUGH (the rough standard of its kind:
+ *               its product type's own roughStandardCost, else its parent's, and so on up) → null (costing/keep/standard
+ *               standardFrom). Price against cost (`standard`), leather costs (each leather's standard) and the list margin read it.
  */
 
 type Reader = FactoryClient | CommandTx
@@ -110,4 +115,33 @@ async function numberOf(db: Reader, row: { readonly itemId: string; readonly val
 /** The margin target of a company, a share of the price (0 when nothing is set). */
 export async function targetOf(db: Reader, companyId: string): Promise<string> {
   return rulesInForce(await settingsRowsFor(db, companyId), companyId).marginFloorPct
+}
+
+/** owr-s4-5 step 2: a product type and its parents for the rough standard (own first; at most TYPE_LIMITS.depth; a circle stops). */
+export async function roughChainOf(db: Reader, profileId: string | null): Promise<RoughType[]> {
+  const chain: (RoughType & { readonly parentId: string | null })[] = []
+  let next = profileId
+  while (next !== null && chain.length < TYPE_LIMITS.depth && !chain.some((row) => row.id === next)) {
+    const row = await db.productTypeProfile.findUnique({ where: { id: next }, select: { id: true, name: true, parentId: true, roughStandardCost: true } })
+    if (!row) break
+    chain.push(row)
+    next = row.parentId
+  }
+  return chain.map((row) => ({ id: row.id, name: row.name, roughStandardCost: row.roughStandardCost }))
+}
+
+export interface StandardNow extends Standard {
+  /** The kept standard itself (its number and day), when the standard is KEPT. */
+  readonly kept: KeptCost | null
+}
+
+/**
+ * owr-s4-5 step 2: the standard of a style for a company on a day (see the module comment): the kept standard in `baseSize`, else
+ * the rough standard of its kind in the company's currency (minor units → major), else none.
+ */
+export async function standardOf(db: Reader, styleId: string, company: { readonly id: string; readonly currency: string }, day: BusinessDate, baseSize: string | null = null): Promise<StandardNow> {
+  const kept = await keptOf(db, styleId, company.id, day, baseSize)
+  const style = await db.style.findUnique({ where: { id: styleId }, select: { productType: true, productTypeProfileId: true } })
+  const chain = await roughChainOf(db, style?.productTypeProfileId ?? null)
+  return { ...standardFrom({ kept: kept?.amount ?? null, chain, currency: company.currency, productType: style?.productType ?? '' }), kept }
 }

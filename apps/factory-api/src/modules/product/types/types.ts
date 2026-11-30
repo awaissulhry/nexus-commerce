@@ -3,6 +3,9 @@ import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type 
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { COSTING_RATES_MANAGE } from '@nexus/factory-domain/costing/permissions'
+import { roughInUse } from '@nexus/factory-domain/costing/keep/standard'
+import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCT_SETTINGS_MANAGE } from '@nexus/factory-domain/product/lifecycle/permissions'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
@@ -36,7 +39,9 @@ import { changedByOf, updatedByOf } from '../settings/changed-by'
  *   GET   /product/types/:typeId                          product.styles.view
  *   POST  /product/types                                  product.settings.manage over its company (a tenant-wide type: over
  *                                                          every company)
- *   PATCH /product/types/:typeId                          the same, at its version
+ *   PATCH /product/types/:typeId                          the same, at its version; owr-s4-5 step 2: `roughStandardCost` also
+ *                                                          asks costing.rates.manage (the right that writes the costing
+ *                                                          settings) and the cost grain (the grain filter refuses the body)
  *   POST  /product/types/:typeId/archive | restore        the same: archived, never deleted (its styles keep it)
  *   GET   /product/styles/:styleId/type                   product.styles.view: the style's type, what it still misses of
  *                                                          the type's required attributes (B-W2b-231's release check), where
@@ -72,6 +77,8 @@ const TYPE_SELECT = {
   updatedAt: true,
   // B-W2b-283 (FU1:04).
   updatedById: true,
+  // owr-s4-5 step 2: the rough standard cost of one piece (minor units, the cost grain).
+  roughStandardCost: true,
 } as const satisfies Prisma.ProductTypeProfileSelect
 type Row = Prisma.ProductTypeProfileGetPayload<{ select: typeof TYPE_SELECT }>
 
@@ -134,6 +141,9 @@ async function typeViewOf(db: Reader, row: Row): Promise<TypeView> {
     refs: { sizeScale: sizeScale ? { ...sizeScale } : null, labelTemplate: labelTemplate ? { ...labelTemplate } : null, measurementTemplate: measurementTemplate ? { ...measurementTemplate } : null },
     children: children.map((child) => ({ ...child })),
     styles,
+    // owr-s4-5 step 2: the own value and the one in use (own, else up the chain); the grain filter drops both without the cost grain.
+    roughStandardCost: asMoney('cost', row.roughStandardCost),
+    roughStandardCostInUse: asMoney('cost', { value: roughInUse(chain)?.roughStandardCost ?? null, fromTypeId: roughInUse(chain)?.id ?? null }),
   }
 }
 
@@ -294,6 +304,8 @@ const FIELDS = [
   'defaultPpeCategory',
   'defaultPpeStandard',
   'defaultPpeClass',
+  // owr-s4-5 step 2.
+  'roughStandardCost',
 ] as const
 
 const same = (left: unknown, right: unknown): boolean => JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
@@ -303,6 +315,8 @@ export async function updateType(caller: CommandCaller, typeId: string, body: Up
   const context = contextOf(caller)
   const seen = await readType(caller, typeId)
   assertMayWrite(context, PRODUCT_SETTINGS_MANAGE, seen.companyId)
+  // owr-s4-5 step 2: the rough standard is a costing setting: the right that writes those too (the grain filter asked the cost grain).
+  if (body.roughStandardCost !== undefined) assertMayWrite(context, COSTING_RATES_MANAGE, seen.companyId)
   // The same values again change nothing (like W1's PATCH with no change): no command, no version bump.
   if (FIELDS.every((field) => body[field] === undefined || same(body[field], seen[field]))) return getType(caller, typeId)
   const { result } = await command(
@@ -335,8 +349,9 @@ export async function updateType(caller: CommandCaller, typeId: string, body: Up
         recordType: 'ProductTypeProfile',
         recordId: typeId,
         companyId: row.companyId,
-        before: Object.fromEntries(changed.map((field) => [field, row[field] ?? null])),
-        after: Object.fromEntries(changed.map((field) => [field, next[field as keyof typeof next] ?? null])),
+        // owr-s4-5 step 2: the rough standard marked with the cost grain (a reader without it sees the change, not the figure).
+        before: Object.fromEntries(changed.map((field) => [field, field === 'roughStandardCost' ? markMoney('cost', row[field] ?? null) : (row[field] ?? null)])),
+        after: Object.fromEntries(changed.map((field) => [field, field === 'roughStandardCost' ? markMoney('cost', next[field as keyof typeof next] ?? null) : (next[field as keyof typeof next] ?? null)])),
       })
       tools.emit({ type: 'product_type.changed', subject: typeId, companyId: row.companyId, payload: { productTypeId: typeId, code: (next.code as string) ?? row.code, change: 'UPDATED' } })
       return typeViewOf(tx, await tx.productTypeProfile.findUniqueOrThrow({ where: { id: typeId }, select: TYPE_SELECT }))
