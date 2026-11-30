@@ -234,6 +234,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
       <PeopleTab
         factory={factoryPeople ? <FactoryPeopleCard card={factoryPeople} prefix={prefix} /> : null}
         factoryPeople={factoryPeople ? factoryPeople.people : null}
+        byCustomerHref={factoryPeople?.door ? `${prefix}/people/by-customer` : null /* owr-s2-18 (S2-23): the answer line's door, for who keeps the page */}
         model={people.model}
         actions={people.actions}
         portal={people.portal}
