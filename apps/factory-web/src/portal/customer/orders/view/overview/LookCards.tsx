@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileSignature, FileText, History, Hourglass, ImageIcon, KanbanSquare, Landmark, List, Mail, MapPin, MessageSquare, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Tag, Undo2, User } from 'lucide-react'
+import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileText, History, Hourglass, ImageIcon, KanbanSquare, Landmark, List, Mail, MapPin, MessageSquare, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Tag, Undo2, User } from 'lucide-react'
 import { Banner, DetailPopover } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { CardState } from '../../../../../lib/record-overview/Overview'
@@ -39,27 +39,40 @@ export function KeyValues({ rows }: { rows: readonly (readonly [string, ReactNod
   )
 }
 
-/** A row of WAITING ON YOU / WAITING ON THE FACTORY that is not a request: what holds the order, what waits on the customer. */
+/**
+ * A row of WAITING ON YOU / WAITING ON THE FACTORY that is not a request: what holds the order, what waits on the customer.
+ * owr-s2-28 (look round 3, P/rec.js waitingOf + waitingGroups): ONE row per thing, in the design's words, each with its ONE plain door —
+ * a `link` door goes to a tab of the order ("Open Files", "Open Money") or to the design ("Look at the design").
+ */
 export interface WaitRow {
   readonly id: string
-  readonly mark: 'waiting' | 'deposit' | 'hold' | 'problem' | 'approval' | 'reconfirm'
+  readonly mark: 'waiting' | 'deposit' | 'hold' | 'problem' | 'approval' | 'reconfirm' | 'file' | 'sent'
   readonly text: string
   readonly lines?: readonly string[]
-  readonly door: WhereStrip['door']
+  readonly door: WhereStrip['door'] | { readonly kind: 'link'; readonly words: string; readonly href: string }
 }
 
+// owr-s2-28: the design's icons per thing (P/rec.js waitingOf: image · swap · file · bank · check · hourglass).
 const MARK: Readonly<Record<WaitRow['mark'], ReactNode>> = {
   waiting: <Hourglass size={16} aria-hidden />,
-  deposit: <Banknote size={16} aria-hidden />,
+  deposit: <Landmark size={16} aria-hidden />,
   hold: <PauseCircle size={16} aria-hidden />,
   problem: <MessageSquareWarning size={16} aria-hidden />,
   approval: <ImageIcon size={16} aria-hidden />,
-  reconfirm: <FileSignature size={16} aria-hidden />,
+  reconfirm: <ArrowLeftRight size={16} aria-hidden />,
+  file: <FileText size={16} aria-hidden />,
+  sent: <Check size={16} aria-hidden />,
 }
 
 function WaitDoor({ door, actions }: { door: WaitRow['door']; actions?: OrderRecordActions }): ReactNode {
   const { t } = useOrderWords()
   if (!door) return null
+  if (door.kind === 'link')
+    return (
+      <Button asChild size="sm" variant="secondary">
+        <a href={door.href}>{door.words}</a>
+      </Button>
+    )
   if (door.kind === 'reconfirm')
     return (
       <Button size="sm" variant="secondary" heldReason={door.held} onClick={() => actions?.onReconfirm?.()}>

@@ -75,8 +75,12 @@ describe('item 4 — Overview in the design’s exact order; Next dates’ six s
     expect(cols[2]!.indexOf('What you pay')).toBeLessThan(cols[2]!.indexOf('Order facts'))
   })
 
-  it('Confirmed · Printed · In production · Quality check · Packed · Shipped, done from the status; the rest "to come"', () => {
-    const confirmed = draw('ov-early')
+  // owr-s2-28 (pin moved, look M-47; P/rec.js:103 `lvl >= 2 && …stepsLine(o)`): the six steps from + Gates & dates up; the design case
+  // 'ov-early' (+ Progress) and the level Status draw none.
+  it('Confirmed · Printed · In production · Quality check · Packed · Shipped, done from the status; the rest "to come" (+ Gates & dates up)', () => {
+    const confirmed = overview(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseMoved: false }, { promiseHistory: [], productionLevel: 'GATES' }), { production: { state: 'hidden', read: null }, progress: { state: 'hidden', read: null } })
+    expect(draw('ov-early')).not.toContain('aria-label="The steps of the order"')
+    expect(overview(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED }, { productionLevel: 'STATUS' }), { production: { state: 'hidden', read: null } })).not.toContain('aria-label="The steps of the order"')
     const steps = confirmed.slice(confirmed.indexOf('aria-label="The steps of the order"'))
     for (const word of ['Confirmed', 'Printed', 'In production', 'Quality check', 'Packed', 'Shipped']) expect(steps, word).toContain(word)
     expect(steps.match(/<li class="is-done">/g)?.length).toBe(1)
@@ -124,7 +128,8 @@ describe('items 8, 9, 10 — the pictures (look round 4)', () => {
   })
 
   it('Progress by line on every order with lines — its own section only while pieces are made at the level Progress or more', () => {
-    expect(read('./view/OverviewTab.tsx')).toContain('where: making && !statusLevel && cards.progress ? null : (line) => placeOf(line, life, words),')
+    // owr-s2-28 (pin moved, look M-47): none at the level Status (P/rec.js:104 `lvl >= 1`).
+    expect(read('./view/OverviewTab.tsx')).toContain('where: statusLevel || (making && cards.progress) ? null : (line) => placeOf(line, life, words),')
     const record = orderRecord({ status: 'PARTLY_SHIPPED', words: CUSTOMER_STATUS_WORDS.PARTLY_SHIPPED })
     expect(textOf(overview(record, { production: { state: 'hidden', read: null } }))).toContain('Progress by line')
   })

@@ -1041,7 +1041,17 @@
       "waitYou_one": "{count} thing waits for you.",
       "waitYou_other": "{count} things wait for you.",
       "waitNoneYou": "Nothing waits for you.",
-      "waitFactory": "The factory works on the rest."
+      "waitFactory": "The factory works on the rest.",
+      "accept": "The factory changed your order: please accept it",
+      "fileAsked": "The factory asks you for a file",
+      "fileSent": "The factory sent your file: check it ({what})",
+      "fileAskedFactory": "You asked the factory for a file: {what}",
+      "deposit": "The deposit is open",
+      "depositPart": "The deposit is part paid",
+      "reads": "The factory reads your order and confirms it",
+      "designHelp": "The factory designer works on your graphics",
+      "openFiles": "Open Files",
+      "openMoney": "Open Money"
     },
     "dates": {
       "title": "Next dates",
