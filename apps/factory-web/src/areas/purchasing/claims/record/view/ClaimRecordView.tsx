@@ -20,6 +20,7 @@ import { rightRef } from '../../../../../lib/i18n/rights'
 // ---- B-TH-263: the claim on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../sales/customers/record/view/CustomerBandParts' // owr-b-5b: every band chip is the design's flag in its tone
 
 export type { ClaimRecordActions, ClaimRecordModel } from '../../model'
 
@@ -70,7 +71,8 @@ function Record({ model, actions, thread, printThread }: { model: ClaimRecordMod
       <RecordFrame
         recordType="SupplierClaim"
         personId={model.personId ?? null}
-        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more') }}
+        // owr-b-5b (plan § 3 D12; brief owr-b-5 R1): the states before the read draw the same design band (no jump once the claim is read).
+        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more'), design: true }}
         thread={null}
         threadLabel={t('record.dockLabel')}
       >
@@ -144,18 +146,27 @@ function Ready({ claim, model, actions, thread, printThread }: { claim: Claim; m
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'SupplierClaim', id: claim.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${model.prefix}/purchasing/claims`}>{t('record.back')}</Link>,
-          title: (
-            <span className="fw-by-title">
-              {claim.number} <span className="fw-by-title-sub">· {claim.supplier.name}</span>
-            </span>
+          // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 10; prototype ui.js bandHTML): the design band — ‹ Claims · the number · its supplier
+          // in plain words · ONE pill · the chips (the kind, "site · found at · created" — each the design's flag) · ONE main (Send / Send
+          // again / Return the goods / Answer / Close) · ⋯ (the other acts, the receipt, the order, Copy, the shell's Print inside).
+          title: <span className="fw-by-title">{claim.number}</span>,
+          ref: claim.supplier.name,
+          status: (
+            <Pill tone={STATUS_TONE[claim.status]} className={chipClassOf(STATUS_TONE[claim.status])}>
+              {t(`status.${claim.status}`)}
+            </Pill>
           ),
-          status: <Pill tone={STATUS_TONE[claim.status]}>{t(`status.${claim.status}`)}</Pill>,
           meta: (
             <>
-              <Tag tone={KIND_TONE[claim.kind]}>{t(`kind.${claim.kind}`)}</Tag>
-              <span className="fw-by-hint">{[claim.site.code, t(`foundAt.${claim.foundAt}`), t('record.created', { date: formatDate(claim.createdAt, place) })].join(' · ')}</span>
+              <Tag tone={KIND_TONE[claim.kind]} className={chipClassOf(KIND_TONE[claim.kind])}>
+                {t(`kind.${claim.kind}`)}
+              </Tag>
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {[claim.site.code, t(`foundAt.${claim.foundAt}`), t('record.created', { date: formatDate(claim.createdAt, place) })].join(' · ')}
+              </Tag>
             </>
           ),
           primary:
@@ -166,6 +177,7 @@ function Ready({ claim, model, actions, thread, printThread }: { claim: Claim; m
             ) : undefined,
           more,
           moreLabel: t('record.more'),
+          design: true, // owr-b-5b
         }}
       >
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
