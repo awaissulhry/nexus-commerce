@@ -333,7 +333,7 @@ describe('the page mounts the tab (W1.4)', () => {
   it('the view: People\'s count = the addresses waiting for our check, marked; its notices in the ONE notice area; a third of the dock', () => {
     const view = source('../view/CustomerRecordView.tsx')
     expect(view).toContain("{tab === 'people' && peopleTab}")
-    expect(view).toContain("count: id === 'people' ? (peopleBadge?.count ?? undefined)")
+    expect(view).toContain("(id === 'people' ? (peopleBadge?.count ?? undefined)") // owr-s2-29: countOf; marked = a yellow chip (NeedTabLabel)
     // F-CT-406 (ct-w1 W1.4): the same ONE notice area holds Terms' notices too; Terms docks a third too (D3) — the pins follow the line.
     expect(view).toContain("<PartyNotices model={model} party={party} actions={actions}>{tab === 'people' ? peopleNotice : tab === 'terms' ? termsNotice : null}</PartyNotices>")
     expect(view).toContain("tab === 'money' || tab === 'people' || tab === 'terms' ? 'third' : undefined")

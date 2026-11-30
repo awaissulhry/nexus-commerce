@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { anyOf, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
@@ -35,7 +35,12 @@ import type { Reader } from './store'
  *               the portal sheet's SEND_LABEL rule: arrived, not sent on, no label)
  *   FILE        an OPEN UPLOAD_DOCUMENT task of the portal on the order: the factory asked the customer for a document
  *   FILE_CHECK  the customer's own ask for a file on the order that the factory answered (ARRIVED): the customer checks it
- *   DEPOSIT     an OPEN deposit request of the order (the deposit's own: no before-shipping step; the order requires a deposit)
+ *   DEPOSIT     an OPEN deposit request of the order (the deposit's own: no before-shipping step) — every one, as the portal's own
+ *               order page says "Deposit to pay by …" for every OPEN request (portal-orders/store.ts readDeposits + the web's
+ *               openDeposits) and the design's waitingOf adds 'them' for every payment step due (rec.js:519 `PL.due`).
+ *               owr-s2-29 (look round 3, C-O9): it no longer asks for the order's depositRequired mark — an extra deposit asked
+ *               after a change (SEED-SO-W39-02: depositRequired false, its request OPEN) waited on the customer in the portal and
+ *               was missing here ("Nothing waits for the customer.").
  *   REST        an OPEN before-shipping request of the order (the rest of the payment)
  * A read: no command, no event, nothing written.
  */
@@ -77,14 +82,16 @@ export async function customerWaits(caller: CommandCaller, partyId: string): Pro
   const actor = actorOf(context)
   if (!isUuid(partyId)) throw new NotFoundError('Customer not found.')
   return caller.withClient(async (db) => {
+    // owr-s2-29: ONE clause for "either right" (anyOf): a reader of every customer has the empty clause, and Prisma drops an empty object
+    // inside OR (`OR: [{}, NO_ROWS]` matched no row: Sales with orders.view over every customer and no parties.view got 404).
     const reached = await db.party.findFirst({
-      where: { AND: [{ id: partyId }, { OR: [scopeWhere(actor, ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput] }] },
+      where: { AND: [{ id: partyId }, anyOf([scopeWhere(actor, ORDERS_VIEW, { party: 'id' }), scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE)]) as Prisma.PartyWhereInput] },
       select: { id: true },
     })
     if (!reached) throw new NotFoundError('Customer not found.')
     const orders = await db.salesOrder.findMany({
       where: { AND: [whereOf(context, { partyId }, businessDate(serverClock.now()), await ownOrdersOf(db, context)), { partyId }, { status: { notIn: [...ENDED_STATUSES] } }] },
-      select: { id: true, number: true, partyId: true, depositRequired: true, reapprovalNeededAt: true },
+      select: { id: true, number: true, partyId: true, reapprovalNeededAt: true },
       orderBy: [{ orderDate: 'asc' }, { number: 'asc' }, { id: 'asc' }],
       take: CUSTOMER_WAITS_ORDERS,
     })
@@ -94,7 +101,7 @@ export async function customerWaits(caller: CommandCaller, partyId: string): Pro
 }
 
 /** The things that wait on the customer, per order (the order ids are the reader's own, of this customer). */
-export async function waitsOf(db: Reader, partyId: string, orders: readonly { readonly id: string; readonly depositRequired: boolean; readonly reapprovalNeededAt: Date | null }[]): Promise<Map<string, CustomerWaitThing[]>> {
+export async function waitsOf(db: Reader, partyId: string, orders: readonly { readonly id: string; readonly reapprovalNeededAt: Date | null }[]): Promise<Map<string, CustomerWaitThing[]>> {
   const out = new Map<string, CustomerWaitThing[]>(orders.map((order) => [order.id, []]))
   if (orders.length === 0) return out
   const orderIds = orders.map((order) => order.id)
@@ -129,12 +136,11 @@ export async function waitsOf(db: Reader, partyId: string, orders: readonly { re
   for (const ask of await db.customerFileAsk.findMany({ where: { partyId, recordType: 'SalesOrder', recordId: { in: orderIds }, answeredAt: { not: null }, acceptedAt: null, askedAgainAt: null, withdrawnAt: null }, select: { recordId: true, what: true }, orderBy: [{ answeredAt: 'asc' }, { id: 'asc' }] })) {
     add(ask.recordId, 'FILE_CHECK', fileCheckWords(ask.what))
   }
-  // DEPOSIT / REST: an open payment request of the order — its state only, never its amount.
-  const required = new Set(orders.filter((order) => order.depositRequired).map((order) => order.id))
+  // DEPOSIT / REST: an open payment request of the order — its state only, never its amount. owr-s2-29: every OPEN request (the
+  // portal's "Deposit to pay by …" rule), not only on an order marked depositRequired.
   for (const request of await db.depositRequest.findMany({ where: { partyId, orderId: { in: orderIds }, status: 'OPEN' }, select: { orderId: true, milestones: { select: { kind: true } } }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }] })) {
     const rest = request.milestones.some((milestone) => milestone.kind === 'BEFORE_SHIPPING')
-    if (rest) add(request.orderId, 'REST', CUSTOMER_WAIT_WORDS.REST)
-    else if (request.orderId && required.has(request.orderId)) add(request.orderId, 'DEPOSIT', CUSTOMER_WAIT_WORDS.DEPOSIT)
+    add(request.orderId, rest ? 'REST' : 'DEPOSIT', rest ? CUSTOMER_WAIT_WORDS.REST : CUSTOMER_WAIT_WORDS.DEPOSIT)
   }
   // Each kind once per order but FILE and FILE_CHECK (one per ask), in the design's order.
   const ORDER: readonly CustomerWaitKind[] = ['DESIGN', 'ACCEPT', 'LABEL', 'FILE', 'FILE_CHECK', 'DEPOSIT', 'REST']

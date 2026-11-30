@@ -79,7 +79,7 @@ export interface HoldRow {
   readonly release: Act
   /** "Its cause: no tax identity ↓": missing data while no tax identity exists (P19) — a door to #party-identity. */
   readonly cause: boolean
-  /** The hold as its window takes it (Release… opens HoldDialogView with it). */
+  /** The hold the lift takes (owr-s2-29: "Lift the hold" is one press, no window). */
   readonly hold: HoldFacts
 }
 
@@ -136,14 +136,9 @@ export interface HoldSectionModel {
   readonly waiting: WaitingModel
   /** "Waiting for the release: {n} accepted quotes have no order yet" (the count of the hold's waiting quotes; 0: no block). */
   readonly waitingForHold: number
-  /** Put on hold… — in the head while nothing is in force; "Put on hold for another company…" in the ⋯ while one is (Z22, `another`). */
+  /** Put on hold… — in the head while nothing is in force (Z22). owr-s2-29: the ONE hold is the customer's (no other company to hold). */
   readonly place: Act
   readonly placeInHead: boolean
-  /**
-   * owr-s2-20 (the Owner's "One hold"): the ⋯ line while a hold is in force — only where the window can hold another company (a customer
-   * of every company while the group has more than one); the window asks no reason any more, so "another reason" went.
-   */
-  readonly another: boolean
 }
 
 export interface HoldsInput {
@@ -158,8 +153,6 @@ export interface HoldsInput {
   readonly prefix: string
   readonly partyId: string
   readonly releasedOpen: boolean
-  /** owr-s2-20: the window draws its company line (a customer of every company, more than one company); absent: no. */
-  readonly manyCompanies?: boolean | undefined
 }
 
 const enc = encodeURIComponent
@@ -257,7 +250,6 @@ export function holdSection(input: HoldsInput): HoldSectionModel {
     waitingForHold: waiting.counts?.hold ?? 0,
     place: actOf(can.hold && (read?.mayPlace ?? true), archived),
     placeInHead: inForce.length === 0,
-    another: inForce.length > 0 && input.manyCompanies === true,
   }
 }
 

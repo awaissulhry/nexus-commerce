@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import type { Party } from '../../../parties/_shared/api'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { NS } from './model'
+import { useT } from '../../../../lib/i18n/provider' // owr-s2-29: the lift's "No reason given" in the reader's words
 import { useCustomerDepth, type CustomerDepthState } from './use-depth'
 import { HoldDialogView, type HoldCardModel } from './view/HoldCard' // F-CM-301: Money's Credit & terms opens the same window
 import { partyName } from '../../../parties/_shared/model' // owr-s2-20: the window names the customer
@@ -64,13 +65,15 @@ export function useCustomerPrivacy(reload?: () => void): { readonly state: Custo
 // own company when it has one. No party yet: no window.
 export function useCustomerHold(party: Party | null | undefined): { readonly place: () => void; readonly release: (() => void) | null; readonly window: ReactNode; readonly mayPlace: boolean } {
   const state = useDepth()
+  const t = useT(NS)
   const { prefix } = useAddresses()
   const holds = state.holds.read.status === 'ready' ? state.holds.read.value.holds.filter((hold) => hold.inForce) : null
   const single = holds && holds.length === 1 ? holds[0]! : null
-  const place = () => state.holds.onPlace(party?.companyId ?? undefined)
+  // owr-s2-29: the hold is the customer's — its own company, else every company (null); the lift is one press.
+  const place = () => state.holds.onPlace(party ? party.companyId : undefined)
   return {
     place,
-    release: single ? () => state.holds.onRelease(single) : null,
+    release: single ? () => state.holds.onRelease(single, t('hold.noWhy')) : null,
     window: party ? <HoldDialogView model={holdModelOf(state, party, prefix)} actions={{ ...state.holds, onPlace: place }} /> : null,
     mayPlace: state.can.hold && (state.holds.read.status === 'ready' ? state.holds.read.value.mayPlace : true),
   }
@@ -78,7 +81,7 @@ export function useCustomerHold(party: Party | null | undefined): { readonly pla
 
 /** owr-s2-20: the window's model — the provider's ONE hold state and the customer it names. */
 function holdModelOf(state: CustomerDepthState, party: Party, prefix: string): HoldCardModel {
-  return { read: state.holds.read, can: state.can, status: party.status, prefix, dialog: state.holds.dialog, companies: state.companies, party: { name: partyName(party), code: party.code, companyId: party.companyId } }
+  return { read: state.holds.read, can: state.can, status: party.status, prefix, dialog: state.holds.dialog, party: { name: partyName(party), code: party.code } }
 }
 // ---- end F-CM-301
 
@@ -93,8 +96,9 @@ export function useCustomerTerms(party: Party | null | undefined): TermsDepth | 
     holds: state.holds.read,
     companyTerms: state.terms.read,
     requirements: state.requirements.read,
-    // owr-s2-20: the hold's acts only (the window is the record's, mounted once); Put on hold… names the customer's own company.
-    hold: { actions: { ...state.holds, onPlace: () => state.holds.onPlace(party.companyId ?? undefined) } },
+    // owr-s2-20: the hold's acts only (the window is the record's, mounted once); owr-s2-29: Put on hold… names the customer's own company,
+    // else every company (null: the design's hold is the customer's).
+    hold: { actions: { ...state.holds, onPlace: () => state.holds.onPlace(party.companyId) } },
     // F-CT-505 (ct-w2 W2.1): the requirement windows, the provider's ONE state (the style search with this customer named, S1).
     requirementsWindow: {
       model: { read: state.requirements.read, can: state.can, status: party.status, dialog: state.requirements.dialog, styles: state.requirements.styles, files: state.requirements.files, companies: state.companies, styleQuery: state.requirements.styleQuery },
