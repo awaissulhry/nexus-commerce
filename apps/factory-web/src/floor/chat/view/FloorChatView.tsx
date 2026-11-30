@@ -224,7 +224,7 @@ function HitLine({ hit, q, t, onOpen }: { hit: ListHit; q: string; t: ChatWords[
         <span className="fw-cp-r2">
           <span className="fw-cp-ell fw-cp-prev">
             <b>{`${hit.first}: `}</b>
-            <HitWords kind={hit.kind} text={hit.text} q={q} t={t} />
+            <HitWords kind={hit.kind} text={hit.text} q={q} seconds={hit.seconds} t={t} />
           </span>
         </span>
       </span>

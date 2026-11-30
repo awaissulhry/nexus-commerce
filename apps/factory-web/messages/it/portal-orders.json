@@ -506,7 +506,6 @@
   "sheet": {
     "yes": "Sì",
     "no": "No",
-    "columnHint": "Una colonna che il fornitore tiene per voi",
     "downloadFailed": "Non è stato possibile preparare il file. Riprovate."
   },
   "status": {
@@ -1010,7 +1009,10 @@
       "front": "Fronte",
       "back": "Retro",
       "frontOf": "{line}: il fronte",
-      "backOf": "{line}: il retro"
+      "backOf": "{line}: il retro",
+      "big": "Aprite in grande",
+      "bigAria": "Aprite il mockup in grande",
+      "bigTitle": "Apritelo in grande"
     },
     "progress": {
       "title": "Avanzamento per riga",

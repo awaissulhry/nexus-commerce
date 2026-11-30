@@ -26,7 +26,7 @@ export const handoverVoiceBody = input({
   contentType: z.string().trim().regex(/^audio\//i, 'A voice note is a sound (audio/…).'),
   sizeBytes: z.number().int().positive(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/, 'Expected the SHA-256 in lower-case hex.'),
-  /** Its length: at most two minutes (the floor recorder's limit). */
+  /** Its length: at most two minutes (the floor recorder's limit); owr-s5-9: kept on the file in whole seconds. */
   durationSeconds: z.number().positive().max(SUGGESTION_LIMITS.voiceSeconds, `A voice note runs at most ${SUGGESTION_LIMITS.voiceSeconds} seconds.`),
 })
 export type HandoverVoiceBody = z.infer<typeof handoverVoiceBody>

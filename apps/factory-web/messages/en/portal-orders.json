@@ -506,7 +506,6 @@
   "sheet": {
     "yes": "Yes",
     "no": "No",
-    "columnHint": "A column your supplier keeps for you",
     "downloadFailed": "The file could not be prepared. Try again."
   },
   "status": {
@@ -1010,7 +1009,10 @@
       "front": "Front",
       "back": "Back",
       "frontOf": "{line}: the front",
-      "backOf": "{line}: the back"
+      "backOf": "{line}: the back",
+      "big": "Open big",
+      "bigAria": "Open the mockup big",
+      "bigTitle": "Open it big"
     },
     "progress": {
       "title": "Progress by line",

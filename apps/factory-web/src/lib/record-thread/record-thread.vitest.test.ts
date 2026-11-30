@@ -266,7 +266,8 @@ describe('F-OP-201 / tw- W2.1 — the one card: the pick as the head’s title i
     expect(css).not.toMatch(/\.fw-rt-column\.is-docked \{/)
     const dock = readFileSync(new URL('./DockColumn.tsx', import.meta.url), 'utf8')
     expect(dock).toContain("import './record-thread.css'")
-    expect(dock).toContain('className="fw-rt-column is-docked"')
+    // owr-s1-4 (4.2): in the chat panel the same card adds `is-panel`; outside it the card is the plain docked column, as before.
+    expect(dock).toContain("className={place ? 'fw-rt-column is-docked is-panel' : 'fw-rt-column is-docked'}")
     for (const band of ['fw-rt-scroll', 'fw-rt-foot']) expect(dock).toContain(`className="${band}"`)
     expect(dock).toContain('<HeadPickProvider pick={top ?? null}>')
     // F-OP-304 (walk #12): the dock's scroller never shares a class with a message's words (.fw-rt-body, card.css: max-width 72ch).

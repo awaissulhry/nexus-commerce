@@ -16,7 +16,8 @@ import { floorRead, floorWrite, seg, type TaskOutcome } from '../tasks/shared/ta
  *                                                          the same clientEventId is the same message (the device's waiting texts)
  *   files      POST /floor/chat/:key/files (+ /:fileId/complete): a photo (image/…) or a voice message (audio/…, ≤ 120 s)
  *   search     GET  /floor/chat/search?q=&kind=&key=       owr-s5-7: every floor chat this device may read (or `key`'s), newest first;
- *                                                          owr-s5-8: a photo hit carries its photo (`file`, the bubble's file shape)
+ *                                                          owr-s5-8: a photo hit carries its photo (`file`, the bubble's file shape);
+ *                                                          owr-s5-9: a voice hit its length (`seconds`), and a voice file too
  *   pinned     the chat's newest pin on each messages read  owr-s5-7: `pinned` (the office pins; the floor only shows it)
  * Every route but the state asks the gate first: 409 `gate/FLOOR_CHAT` (a conflict without a rule's code) reads as "off".
  * Nothing here carries a price, a customer's name or a person's id (the server's wall; the page renders only these fields).
@@ -55,8 +56,17 @@ export const chatRowSchema = z.object({
 })
 export const listSchema = z.object({ chats: z.array(chatRowSchema) })
 
-/** A photo or a voice message: `src` a short link (60 s) only for a checked file, else null (the held tile); `expiresAt` its end. */
-const fileSchema = z.object({ id: z.string(), kind: z.enum(['PHOTO', 'AUDIO']), src: z.string().nullable().catch(null), expiresAt: z.string().nullable().catch(null) })
+/**
+ * owr-s5-9 (prototype chat.js:56 the bubble's `0:${pad2(m.secs)}`, :90 hitRow "Voice · 0:06"): a voice note's length in whole seconds,
+ * kept from the device's length at the upload; null for a photo, for a voice kept before it — and from a server before owr-s5-9.
+ */
+const seconds = z.number().int().positive().nullable().catch(null)
+
+/**
+ * A photo or a voice message: `src` a short link (60 s) only for a checked file, else null (the held tile); `expiresAt` its end;
+ * owr-s5-9 `seconds` a voice note's length (null: none said).
+ */
+const fileSchema = z.object({ id: z.string(), kind: z.enum(['PHOTO', 'AUDIO']), src: z.string().nullable().catch(null), expiresAt: z.string().nullable().catch(null), seconds })
 const quoteSchema = z.object({ id: z.string(), face, name, kind, text: z.string().catch(''), erased: z.boolean().catch(false) })
 
 export const messageSchema = z.object({
@@ -82,9 +92,11 @@ export const pinnedSchema = z.object({ messageId: z.string(), text: z.string(), 
 /**
  * One message found (prototype chat.js:81 chatHits): `text` cut by the server around the words (≤ 140), newest first, ≤ 50. owr-s5-8
  * `file`: a photo hit's photo (prototype chat.js:89 hitRow draws it), the bubble's file shape (a 60 s short link, or none while it is
- * checked); null for words and voice — and for a server before owr-s5-8 (the camera mark, as before).
+ * checked); null for words and voice — and for a server before owr-s5-8 (the camera mark, as before). owr-s5-9 `seconds`: a voice hit's
+ * length (prototype chat.js:90 "Voice · 0:06"); null for words and photos, for a voice kept before it, and from a server before owr-s5-9
+ * (the word alone, as before).
  */
-export const searchResultSchema = z.object({ key: z.string(), messageId: z.string(), text: z.string(), face: exactFace, name: z.string().nullable(), kind: exactKind, at: z.string(), file: fileSchema.nullable().catch(null) })
+export const searchResultSchema = z.object({ key: z.string(), messageId: z.string(), text: z.string(), face: exactFace, name: z.string().nullable(), kind: exactKind, at: z.string(), file: fileSchema.nullable().catch(null), seconds })
 export const searchSchema = z.object({ results: z.array(searchResultSchema) })
 
 /** `pinned` on every read (also with `after`); a server without it yet (before owr-s5-7 lands) reads as no pin. */

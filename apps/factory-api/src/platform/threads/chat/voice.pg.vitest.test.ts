@@ -126,7 +126,8 @@ describe('owr-s1-3 s3.3 voice messages', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     expect(keysOf(portal.body).has('durationSeconds')).toBe(false)
     for (const fileId of [office.file.id, portal.body.file.id]) {
       const row = (await adminOf(h)(`SELECT * FROM "StoredFile" WHERE id = $1`, [fileId]))[0]!
-      expect(Object.keys(row).some((key) => key.toLowerCase().includes('duration'))).toBe(false)
+      // owr-s5-9 (S1's yes, shared-asks 2026-11-30 08:46): the column exists for the floor's voice only; an office or portal voice keeps none.
+      expect(row.durationSeconds).toBeNull()
       expect(JSON.stringify(row)).not.toContain('"77"')
     }
     // Nor in the idempotency receipts or audit rows of the announce.
