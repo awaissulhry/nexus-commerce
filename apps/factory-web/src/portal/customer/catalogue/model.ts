@@ -50,12 +50,8 @@ export function catalogueHref(prefix: string, filters: CatalogueFilters, extra: 
   return `${prefix}/catalogue${text ? `?${text}` : ''}`
 }
 
-export const viewOf = (value: string | null | undefined): CatalogueViewMode => (value === 'list' ? 'list' : 'cards')
-
 /** How many filters are on (the phone's "Filters (n)"; the search is its own field). */
 export const filterCount = (filters: CatalogueFilters): number => [filters.category, filters.season, filters.ppe].filter(Boolean).length + (filters.range !== 'ALL' ? 1 : 0)
-
-export const filtered = (filters: CatalogueFilters): boolean => filterCount(filters) > 0 || filters.q.trim() !== ''
 
 /** The style's name in the page's language (its translation when it has one). */
 export const styleName = (style: Pick<StyleCard, 'name' | 'nameI18n'>, locale: Locale): string => style.nameI18n?.[locale]?.trim() || style.name
@@ -171,4 +167,41 @@ export const edgeOf = (style: Pick<StyleCard, 'colours'>): string | null => {
 /** A card's face: its picture (only its own file), its coloured edge, and "Order it again…" once this customer ordered it. */
 export function cardFaceOf(style: StyleCard, pictures: Readonly<Record<string, string>>): { picture: string | null; edge: string | null; again: boolean } {
   return { picture: style.picture ? (pictures[style.picture.fileId] ?? null) : null, edge: edgeOf(style), again: (style.orders ?? 0) > 0 }
+}
+
+// ---- owr-s4-6b (P8, prototype prod.js:153-158 productModal 'pnew' + :165 prodNew): "A new design" -------------------------------------
+
+/** The design's five kinds of a new design, in its order (Race suit · Jacket · Gloves · Hoodie · T-shirt). */
+export const NEW_DESIGN_KINDS = ['suit', 'jacket', 'gloves', 'hoodie', 'tee'] as const
+export type NewDesignKind = (typeof NEW_DESIGN_KINDS)[number]
+/** The name is cut at 60 characters, as the design's field. */
+export const NEW_DESIGN_NAME_MAX = 60
+
+/** The garment-type codes a kind may meet in the factory's list (a draft names the codes it accepts: `madeToMeasure.garmentTypes`). */
+const KIND_CODES: Readonly<Record<NewDesignKind, readonly string[]>> = {
+  suit: ['SUIT', 'RACE_SUIT', 'RACESUIT'],
+  jacket: ['JACKET'],
+  gloves: ['GLOVES', 'GLOVE'],
+  hoodie: ['HOODIE'],
+  tee: ['TSHIRT', 'T_SHIRT', 'T-SHIRT', 'TEE'],
+}
+
+/**
+ * The factory's garment type a kind names, among the ones the draft offers: its code (one of the kind's codes) or its English or
+ * Italian name equal to the kind's words (case not counted); null: none fits (made to measure closed, or the factory has no such
+ * type) — the line then says the kind in its words.
+ */
+export function garmentTypeOf(types: readonly { readonly code: string; readonly words: { readonly it: string; readonly en: string } }[], kind: NewDesignKind, kindWords: readonly string[]): { readonly code: string } | null {
+  const named = kindWords.map((word) => word.trim().toLowerCase()).filter(Boolean)
+  return types.find((type) => KIND_CODES[kind].includes(type.code.trim().toUpperCase())) ?? types.find((type) => [type.words.en, type.words.it].some((word) => named.includes(word.trim().toLowerCase()))) ?? null
+}
+
+/**
+ * What "Ask the factory" sends through today's new-design path (no new server command): a draft order whose subject is the name, with
+ * ONE line in the customer's words — the name, one piece, and the factory's garment type when one fits (the New order window's
+ * "New: <kind>" line), else the kind's words before the name. The factory makes the product from it (office "Make style draft").
+ */
+export function newDesignLineOf(name: string, kindWord: string, garment: { readonly code: string } | null): { readonly kind: 'DESCRIBED'; readonly quantity: 1; readonly description: string; readonly garmentType?: string } {
+  const text = name.trim().slice(0, NEW_DESIGN_NAME_MAX)
+  return garment ? { kind: 'DESCRIBED', quantity: 1, description: text, garmentType: garment.code } : { kind: 'DESCRIBED', quantity: 1, description: `${kindWord}: ${text}` }
 }

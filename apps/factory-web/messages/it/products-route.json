@@ -148,6 +148,7 @@
     "keys": {
       "add": "Un reparto: trascinalo nel percorso, o premi il suo +.",
       "move": "Un passaggio: trascinalo, premi le sue ↑ ↓, o Alt + ↑ / Alt + ↓ in un punto qualsiasi della sua riga.",
+      "order": "Gestisci: un reparto si sposta con le sue ↑ ↓, o Alt + ↑ / Alt + ↓ in un punto qualsiasi della sua riga.",
       "save": "⌘ Invio (Ctrl Invio) salva; Esc esce senza salvare."
     },
     "stepOf": "Passaggio {no}, {name}",
@@ -225,7 +226,10 @@
     "NAME_TAKEN_TEMPLATE": "Un percorso pronto con questo nome è già aperto: dagliene un altro.",
     "ONLY_PRODUCTION_MANAGER": "Solo il responsabile di produzione cambia il percorso di una riga.",
     "NOT_A_MODEL": "Questo non è un percorso modello di questo prodotto per questo cliente.",
-    "ROUTE_IN_USE": "Una riga d'ordine usa questo percorso: resta finché nessuna riga lo sceglie."
+    "ROUTE_IN_USE": "Una riga d'ordine usa questo percorso: resta finché nessuna riga lo sceglie.",
+    "ORDER_TWICE": "Il nuovo ordine indicava un reparto due volte. L’elenco è stato riletto: spostalo di nuovo.",
+    "ORDER_UNKNOWN": "Il nuovo ordine indicava un reparto che la fabbrica non ha. L’elenco è stato riletto: spostalo di nuovo.",
+    "ORDER_MISSING": "Nel frattempo è stato aggiunto un reparto e il nuovo ordine lo lasciava fuori. L’elenco è stato riletto: spostalo di nuovo."
   },
   "manage": {
     "switch": "Gestisci",
@@ -238,6 +242,8 @@
     "closeHint": "Esce dalla lista. I percorsi che lo usano lo tengono. Non si cancella nulla.",
     "openOf": "Riapri il reparto {name}",
     "openHint": "Torna nella lista.",
+    "upOf": "Sposta in su il reparto {name}",
+    "downOf": "Sposta in giù il reparto {name}",
     "newLabel": "Il nome di un nuovo reparto",
     "newPlaceholder": "Un nuovo reparto",
     "add": "Aggiungi",
@@ -246,7 +252,8 @@
       "added": "{name} è un nuovo reparto: trascinalo nel percorso, o premi il suo +.",
       "renamed": "Il reparto ora si chiama {name}: ogni percorso lo mostra.",
       "closed": "{name} è chiuso. Esce dalla lista; i percorsi che lo usano lo tengono.",
-      "opened": "{name} è di nuovo aperto."
+      "opened": "{name} è di nuovo aperto.",
+      "moved": "{name} ora è al posto {place} di {count} nell’ordine della fabbrica."
     }
   },
   "line": {

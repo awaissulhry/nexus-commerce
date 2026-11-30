@@ -1,6 +1,6 @@
 import type { Department, DepartmentAnswer } from '../../../../../lib/department/model'
 import type { DeptLook, Words } from '../route/model'
-import type { DepartmentRename } from './departments-api'
+import type { DepartmentOrderEntry, DepartmentRename } from './departments-api'
 
 /**
  * owb-pd6 step 6.3 (S4; design plan § 5x; prototype prod.js deptAdd, deptName, deptClose) — Manage, the departments list's small
@@ -8,6 +8,9 @@ import type { DepartmentRename } from './departments-api'
  * allows (a floor department — `floorReady` — keeps its name and never closes: "on the floor"; a closed one opens again and is not
  * renamed), the name rules before anything is sent (a name is needed; the same name twice is refused, case not counted), and the
  * list after the server's answer. No React, no API.
+ * owr-s4-6b (6.5, D4; design gap: the prototype has no reorder control, `P/floor.js:128` is the seed's order — the builder's own ↑ ↓):
+ * a department moves one place up or down in the factory's ONE order; what is sent is the whole order again, every department once
+ * (closed ones too) at its version (`PUT /production/departments/order`, owr-s4-5 step 4).
  */
 
 export const MANAGE_RIGHT = 'production.departments.manage'
@@ -28,11 +31,15 @@ export interface ManageRow {
   readonly lock: boolean
   /** Made in this window: the mark "new". */
   readonly fresh: boolean
+  /** owr-s4-6b: ↑ moves it (not the first). */
+  readonly up: boolean
+  /** owr-s4-6b: ↓ moves it (not the last). */
+  readonly down: boolean
 }
 
 /** Every department (closed ones too, at the end of their place), with what Manage allows on it. */
 export function manageRowsOf(looks: readonly DeptLook[], fresh: ReadonlySet<string>): ManageRow[] {
-  return looks.map((look) => ({
+  return looks.map((look, index) => ({
     id: look.id,
     dept: look.dept,
     closed: look.closed,
@@ -40,7 +47,24 @@ export function manageRowsOf(looks: readonly DeptLook[], fresh: ReadonlySet<stri
     rename: !look.floorReady && !look.closed,
     lock: !look.floorReady,
     fresh: fresh.has(look.id),
+    up: index > 0,
+    down: index < looks.length - 1,
   }))
+}
+
+/**
+ * owr-s4-6b (D4): the factory's order after one department moves one place up (-1) or down (+1) — every department once (closed ones
+ * too), each at its version, as `PUT /production/departments/order` takes it. null: it is first (up) or last (down) already, or no
+ * department of the list has this id.
+ */
+export function orderAfterMove(looks: readonly DeptLook[], departmentId: string, delta: -1 | 1): DepartmentOrderEntry[] | null {
+  const from = looks.findIndex((look) => look.id === departmentId)
+  const to = from + delta
+  if (from < 0 || to < 0 || to >= looks.length) return null
+  const next = [...looks]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved!)
+  return next.map((look) => ({ id: look.id, version: look.version ?? 1 }))
 }
 
 /** Why a name is refused before it is sent (the server checks again): none typed, or another department's name. */

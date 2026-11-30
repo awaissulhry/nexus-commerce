@@ -1,6 +1,7 @@
 'use client'
 
-import { Lock, LockOpen, Plus, SlidersHorizontal } from 'lucide-react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { ArrowDown, ArrowUp, Lock, LockOpen, Plus, SlidersHorizontal } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Input, Tag, ToolbarButton } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
@@ -16,6 +17,9 @@ import '../builder.css'
  * once with its +), a rename in the row (Enter or leaving the field saves it; every route shows the new name), the lock closes a
  * department (it leaves the list, the routes keep it) or opens it again. A floor department keeps its name and has no lock ("on the
  * floor"). A refusal is said in words under the list. Draws its model; fetches nothing (../RouteBuilderWindow.tsx).
+ * owr-s4-6b (6.5, D4; design gap: the prototype has no reorder control — the builder's own ↑ ↓, as the route's rows): every row ends
+ * with ↑ ↓ (Alt + ↑ / Alt + ↓ anywhere on the row, the key hint in the route's ONE ⓘ); a move is the factory's order for every list.
+ * The focus stays on the moved row's button (on the other one when it reached the first or last place).
  */
 
 export interface ManageViewModel {
@@ -35,6 +39,8 @@ export interface ManageViewActions {
   readonly onDraft: (departmentId: string, text: string) => void
   readonly onRename: (departmentId: string) => void
   readonly onLock: (departmentId: string, open: boolean) => void
+  /** owr-s4-6b: one place up (-1) or down (+1) in the factory's order. */
+  readonly onMove: (departmentId: string, delta: -1 | 1) => void
   readonly onNewName: (text: string) => void
   readonly onAddDepartment: () => void
 }
@@ -53,12 +59,41 @@ export function ManageSwitch({ on, onChange }: { on: boolean; onChange: (on: boo
 export function ManageDepartments({ model, actions }: { model: ManageViewModel; actions: ManageViewActions }) {
   const t = useT('products-route')
   const say = (words: Words) => t(words.key, words.params)
+  // owr-s4-6b: the move that is out; when the list answers, the focus goes back to that row — its name field when the keys were pressed
+  // there, else its button (the other one when the row reached the first or last place).
+  const list = useRef<HTMLUListElement>(null)
+  const moving = useRef<{ readonly id: string; readonly delta: -1 | 1; readonly field: boolean } | null>(null)
+  const order = model.rows.map((row) => row.id).join(',')
+  useEffect(() => {
+    const out = moving.current
+    if (model.busy || !out || !list.current) return
+    moving.current = null
+    const field = out.field ? list.current.querySelector<HTMLInputElement>(`[data-fw-mrow="${out.id}"] input`) : null
+    if (field) {
+      field.focus()
+      return
+    }
+    const button = (delta: -1 | 1) => list.current?.querySelector<HTMLButtonElement>(`[data-fw-move="${out.id}:${delta}"]`) ?? null
+    const same = button(out.delta)
+    ;(same && !same.disabled ? same : button(out.delta === -1 ? 1 : -1))?.focus()
+  }, [model.busy, order])
+  const move = (departmentId: string, delta: -1 | 1, field = false) => {
+    moving.current = { id: departmentId, delta, field }
+    actions.onMove(departmentId, delta)
+  }
+  /** Alt + ↑ / Alt + ↓ anywhere on a row (its name field, its buttons) moves it. */
+  const moveByKeys = (row: ManageRow) => (event: KeyboardEvent<HTMLLIElement>) => {
+    if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+    event.preventDefault()
+    if (model.busy || !(event.key === 'ArrowUp' ? row.up : row.down)) return
+    move(row.id, event.key === 'ArrowUp' ? -1 : 1, (event.target as HTMLElement).tagName === 'INPUT')
+  }
   return (
     <div className="fw-rb-col">
       <p className="fw-rb-hint">{t('manage.hint')}</p>
-      <ul className="fw-rb-list" aria-label={t('manage.listLabel')}>
+      <ul ref={list} className="fw-rb-list" aria-label={t('manage.listLabel')}>
         {model.rows.map((row) => (
-          <li key={row.id} className="fw-rb-dept fw-rb-mrow" data-closed={row.closed || undefined}>
+          <li key={row.id} className="fw-rb-dept fw-rb-mrow" data-closed={row.closed || undefined} data-fw-mrow={row.id} onKeyDown={moveByKeys(row)}>
             {row.rename ? (
               <>
                 <DeptFlag dept={row.dept} />
@@ -99,6 +134,9 @@ export function ManageDepartments({ model, actions }: { model: ManageViewModel; 
                 onClick={() => actions.onLock(row.id, row.closed)}
               />
             )}
+            {/* owr-s4-6b (D4): ↑ ↓ end every row, so they stand in one column (a floor department has no lock). */}
+            <ToolbarButton icon={<ArrowUp size={16} />} label={t('manage.upOf', { name: row.dept.shortName })} disabled={model.busy || !row.up} data-fw-move={`${row.id}:-1`} onClick={() => move(row.id, -1)} />
+            <ToolbarButton icon={<ArrowDown size={16} />} label={t('manage.downOf', { name: row.dept.shortName })} disabled={model.busy || !row.down} data-fw-move={`${row.id}:1`} onClick={() => move(row.id, 1)} />
             {/* owb-pd-lm14 (prototype routeBuilder in Manage): no "+" while managing — adding to the route is the list's job, Manage off. */}
           </li>
         ))}

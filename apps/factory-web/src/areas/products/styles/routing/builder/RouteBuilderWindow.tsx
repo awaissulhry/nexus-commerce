@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
 import type { DepartmentAnswer } from '../../../../../lib/department/model'
+import { readDepartments } from '../../../../../lib/department/use-departments'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { RouteParty } from '../route/api'
 import { deptLooksOf, totalMinutesOf, type Words } from '../route/model'
 import { createTemplate, readCustomers, readRouteSources, readTemplates, setTemplateOpen, type RouteSource, type RouteTemplate } from './api'
-import { addDepartment, renameDepartment, setDepartmentOpen } from './departments-api'
-import { manageRowsOf, nameProblemOf, renameOf, withDepartment } from './manage'
+import { addDepartment, orderDepartments, renameDepartment, setDepartmentOpen } from './departments-api'
+import { manageRowsOf, nameProblemOf, orderAfterMove, renameOf, withDepartment } from './manage'
 import {
   addStep,
   builderProblems,
@@ -248,6 +249,32 @@ export function RouteBuilderWindow({ api, open, departments, fixedParty = null, 
     if (!row || !look || look.floorReady) return
     void manageAct(() => setDepartmentOpen(api, row, openIt), () => ({ key: openIt ? 'manage.done.opened' : 'manage.done.closed', params: { name: look.dept.shortName } }))
   }
+  /**
+   * owr-s4-6b (D4): a department one place up (-1) or down (+1) — ONE `PUT /production/departments/order` per move, the whole order at
+   * the versions read; the answer is the list again, by seq (no "moved" event yet). A refusal (a colleague moved or changed one: a stale
+   * version, a list that changed) is said in words and the list is read again, so the next move sends today's versions.
+   */
+  const move = async (departmentId: string, delta: -1 | 1) => {
+    const order = orderAfterMove(looks, departmentId, delta)
+    const look = looks.find((each) => each.id === departmentId)
+    if (!onDepartments || manageBusy || !order || !look) return
+    setManageBusy(true)
+    setManageProblem(null)
+    setManageDone(null)
+    try {
+      const rows = await orderDepartments(api, order)
+      onDepartments(rows)
+      setManageDone({ key: 'manage.done.moved', params: { name: look.dept.shortName, place: rows.findIndex((row) => row.id === departmentId) + 1, count: rows.length } })
+    } catch (error) {
+      setManageProblem(refusalOf(error))
+      readDepartments(api).then(
+        (rows) => onDepartments(rows),
+        () => undefined, // the refusal stays on screen; the list stays as it was
+      )
+    } finally {
+      setManageBusy(false)
+    }
+  }
   const addNew = async () => {
     const refused = nameProblemOf(newName, looks, null)
     if (refused) {
@@ -317,6 +344,7 @@ export function RouteBuilderWindow({ api, open, departments, fixedParty = null, 
               onDraft: (departmentId, text) => setDrafts((current) => ({ ...current, [departmentId]: text })),
               onRename: (departmentId) => void rename(departmentId),
               onLock: lock,
+              onMove: (departmentId, delta) => void move(departmentId, delta),
               onNewName: (text) => {
                 setNewName(text)
                 setManageProblem(null)
