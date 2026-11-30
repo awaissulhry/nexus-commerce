@@ -487,7 +487,8 @@
       "people": "Le persone che lavorano a questo ordine. Sono nella sua chat.",
       "dates": "Le date che contano per questo ordine.",
       "linked": "I documenti che appartengono a questo ordine.",
-      "facts": "I dati fissi dell’ordine."
+      "facts": "I dati fissi dell’ordine.",
+      "custom": "I vostri campi in più per un ordine. Arrivano più avanti."
     },
     "steps": {
       "list": "I passi fino alla spedizione",
@@ -545,6 +546,11 @@
       "notYet": "Non ancora confermato",
       "sentVersion": "Versione {version} inviata · {date}",
       "confirmed": "Confermato"
+    },
+    "peopleCard": "Persone",
+    "custom": {
+      "title": "Campi personalizzati",
+      "none": "Ancora nessun campo personalizzato."
     }
   }
 }

@@ -487,7 +487,8 @@
       "people": "The people who work on this order. They are in its chat.",
       "dates": "The dates that count for this order.",
       "linked": "The records that belong to this order.",
-      "facts": "The fixed facts of the order."
+      "facts": "The fixed facts of the order.",
+      "custom": "Your own extra fields for an order. They come later."
     },
     "steps": {
       "list": "The steps to shipping",
@@ -545,6 +546,11 @@
       "notYet": "Not confirmed yet",
       "sentVersion": "Version {version} sent · {date}",
       "confirmed": "Confirmed"
+    },
+    "peopleCard": "People",
+    "custom": {
+      "title": "Custom fields",
+      "none": "No custom field yet."
     }
   }
 }
