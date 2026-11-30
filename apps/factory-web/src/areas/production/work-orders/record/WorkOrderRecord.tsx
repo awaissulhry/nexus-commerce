@@ -50,6 +50,7 @@ import { getAvailability, getFinished, getHold, getReadiness, getScrap, getYield
 import { liftProductionHold, listProductionHolds, placeProductionHold } from '../daily/api'
 import { beforeRelease, DAILY_NAMESPACE, dailyCan, dailyProblem, dailyReadProblem, FINISHABLE, LOADING, NO_DAILY, READINESS_STATUSES, type DailyDialog, type DailyModel } from '../daily/model'
 import { WorkOrderRecordView } from './view/WorkOrderRecordView'
+import { pictureReader } from '../../../../lib/record-picture/api' // owr-b-12 (12.4): the band's picture
 // B-W2b-130: the cut log with its W2b facts (the hide photo), and Materials › Leather (the one shade lot rule).
 import { getCutLogW2b, hidePhotoAddress } from '../cutting/api'
 import { getWorkOrderLeather, type WorkOrderLeather } from './leather/api'
@@ -112,6 +113,7 @@ const part = <T,>(value: T): Part<T> => ({ value, problem: null })
 
 function RecordContainer({ workOrderId }: { workOrderId: string }) {
   const api = useOfficeApi()
+  const readPictures = useMemo(() => pictureReader(api), [api]) // owr-b-12 (12.4): the band's picture (the list's walled read, F-SA-283)
   const session = useOfficeSession()
   const router = useRouter()
   const pathname = usePathname()
@@ -570,6 +572,7 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
       printThread={printThread}
       fields={fields /* B-TH-280 */}
       actions={{
+        readPictures, // owr-b-12 (12.4)
         onRetry: () => void load(),
         onRetryLabour: labour.retry,
         onOpenSplit: split.open,
