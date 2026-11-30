@@ -18,10 +18,14 @@ export function portalOrderHref(prefix: string, order: Pick<PriceOrder, 'kind' |
   return order.kind === 'ORDER' ? `${prefix}/orders/${encodeURIComponent(order.id)}` : `${prefix}/orders/requests/${encodeURIComponent(order.id)}`
 }
 
-/** The act column's rights (S2's portal Orders: `portal.orderRequests.manage` sends and withdraws, never in a preview; asking is the answer right). */
+/**
+ * The act column's rights (S2's portal Orders: `portal.orderRequests.manage` sends and withdraws, never in a preview; asking is the answer
+ * right). owr-s4-23: the draft row's bin — the right S2's drafts bar checks before its bin (OrdersPage `mayDraft`:
+ * `portal.orderDrafts.edit`, never in a preview); the server still says who discards one (who may order, or the one who started it).
+ */
 export function portalActsOf(permissions: readonly string[], preview: boolean): ActMay {
   const order = permissions.includes('portal.orderRequests.manage') && !preview
-  return { send: order, confirm: false, withdraw: order, askCancel: permissions.includes('portal.salesOrders.ask') && !preview }
+  return { send: order, confirm: false, withdraw: order, askCancel: permissions.includes('portal.salesOrders.ask') && !preview, deleteDraft: permissions.includes('portal.orderDrafts.edit') && !preview }
 }
 
 /** The ghost button "Agreed prices 2027" (owr-s4-3's page in the same portal). */

@@ -78,6 +78,7 @@ import {
 } from '../model'
 import type { PriceLine, PriceOrder, PricesRead } from '../schema'
 import { CustomiseWindow } from './CustomiseWindow'
+import { DeleteDraftWindow } from './DeleteDraftWindow'
 import { EqualWindow } from './EqualWindow'
 import { PriceCards } from './PriceCards'
 import { PriceKpis } from './PriceKpis'
@@ -199,6 +200,8 @@ function Sheet(props: PricesSheetProps) {
   const [save, setSave] = useState<SaveState>('idle')
   const [busy, setBusy] = useState(false)
   const [windowKey, setWindowKey] = useState<{ order: string; line: string } | null>(null)
+  /** owr-s4-23: the draft whose bin was pressed ("Delete this draft?" asks first), by its order key. */
+  const [deleting, setDeleting] = useState<string | null>(null)
   const [customising, setCustomising] = useState(false)
   const [hidden, setColumnShown] = useHiddenColumns(door)
 
@@ -220,8 +223,10 @@ function Sheet(props: PricesSheetProps) {
   /** One act through the door: its toast; true when it was done. */
   const run = useCallback(
     async (act: PricesAct): Promise<PricesAnswer> => {
+      // owr-s4-23: a delete is no typed value — the toolbar's autosave words ("Saving…", "Saved") speak of typing only
+      const typing = act.kind !== 'deleteDraft'
       setBusy(true)
-      setSave('saving')
+      if (typing) setSave('saving')
       let answer: PricesAnswer
       try {
         answer = await propsRef.current.onAct(act)
@@ -230,7 +235,7 @@ function Sheet(props: PricesSheetProps) {
       } finally {
         setBusy(false)
       }
-      setSave(answer.ok ? 'saved' : 'idle')
+      if (typing) setSave(answer.ok ? 'saved' : 'idle')
       say(toastOf(act, answer, propsRef.current.door))
       return answer
     },
@@ -247,12 +252,13 @@ function Sheet(props: PricesSheetProps) {
   }, [])
   const onEqual = useCallback((order: PriceOrder, line: PriceLine) => setWindowKey({ order: orderKey(order), line: line.lineId }), [])
   const onBack = useCallback((order: PriceOrder, line: PriceLine) => void run({ kind: 'back', order, line }), [run])
+  const onDeleteDraft = useCallback((order: PriceOrder) => setDeleting(orderKey(order)), [])
   const hrefOf = useCallback((order: PriceOrder, act?: RowAct) => propsRef.current.hrefOf(order, act), [])
   const onKpiTab = useCallback((next: PriceTab) => propsRef.current.onTab(next), [])
 
   const context = useMemo<PricesContext>(
-    () => ({ door, t, locale, shut, totals, mayPrice: props.mayPrice, acts: props.acts, department, hrefOf, onToggle, onEqual, onBack }),
-    [door, t, locale, shut, totals, props.mayPrice, props.acts, department, hrefOf, onToggle, onEqual, onBack],
+    () => ({ door, t, locale, shut, totals, mayPrice: props.mayPrice, acts: props.acts, department, hrefOf, onToggle, onEqual, onBack, onDeleteDraft }),
+    [door, t, locale, shut, totals, props.mayPrice, props.acts, department, hrefOf, onToggle, onEqual, onBack, onDeleteDraft],
   )
   useEffect(() => {
     const api = apiRef.current
@@ -469,6 +475,8 @@ function Sheet(props: PricesSheetProps) {
     const line = order?.lines.find((entry) => entry.lineId === windowKey.line)
     return order && line ? { order, line } : null
   }, [orders, windowKey])
+  // owr-s4-23: the draft the bin asks about, as the read has it now (a DRAFT still; gone from the read: no window)
+  const deletingOrder = useMemo(() => (deleting ? (orders.find((entry) => orderKey(entry) === deleting && entry.kind === 'DRAFT') ?? null) : null), [orders, deleting])
 
   // ---- the parts around the sheet -------------------------------------------------------------------------------------------
   // owr-s4-15a (honest error; look S4 P8 after a 429: every tile 0, empty tabs, no words): the tiles, the tab counts and the totals row
@@ -677,6 +685,20 @@ function Sheet(props: PricesSheetProps) {
               : undefined
           }
           onClose={() => setWindowKey(null)}
+        />
+      )}
+      {/* owr-s4-23: the draft's bin asks first (prototype js/app.js:65 `bindraft`); "Delete the draft" → the door's EXISTING delete
+          (`onAct` 'deleteDraft'), then the window closes either way and the toast says what happened (app.js:217 binDraft); the door
+          reads again, so the row goes and the tabs, the KPIs and the totals follow. A draft that left the read closes it. */}
+      {deletingOrder && (
+        <DeleteDraftWindow
+          door={door}
+          order={deletingOrder}
+          t={t}
+          locale={locale}
+          busy={busy}
+          onDelete={() => void run({ kind: 'deleteDraft', order: deletingOrder }).then(() => setDeleting(null))}
+          onClose={() => setDeleting(null)}
         />
       )}
       {customising && <CustomiseWindow door={door} hidden={hidden} t={t} onChange={setColumnShown} onClose={() => setCustomising(false)} />}

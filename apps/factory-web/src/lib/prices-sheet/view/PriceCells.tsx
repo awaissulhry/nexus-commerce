@@ -2,7 +2,7 @@
 
 import { memo } from 'react'
 import Link from 'next/link'
-import { BarChart3, Check, ChevronDown, ChevronRight, Lock, Plus, Send, Undo2, X } from 'lucide-react'
+import { BarChart3, Check, ChevronDown, ChevronRight, Lock, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { Thumbnail } from '@nexus/ui/components'
 import type { ICellRendererParams } from '@nexus/ui/grid'
@@ -16,7 +16,7 @@ import type { Department } from '../../department/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { absAmount, euroWords } from '../decimal-sum'
 import { DeptDots } from '../../orders-sheet/view/DeptDots' // owr-s4-20d (K17): the ONE department bar part, read-only reuse
-import { addPieceHrefOf, equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayAddPiece, mayBack, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
+import { addPieceHrefOf, equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayAddPiece, mayBack, mayDeleteDraft, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
 
 /**
@@ -45,6 +45,8 @@ export interface PricesContext {
   readonly onToggle: (orderKey: string) => void
   readonly onEqual: (order: PriceOrder, line: PriceLine) => void
   readonly onBack: (order: PriceOrder, line: PriceLine) => void
+  /** owr-s4-23: the draft row's bin — opens "Delete this draft?" (the sheet's DeleteDraftWindow); absent: no bin. */
+  readonly onDeleteDraft?: (order: PriceOrder) => void
 }
 
 type CellParams = ICellRendererParams<GridRow, unknown, PricesContext>
@@ -138,8 +140,10 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
     const name = orderNameOf(order, ctx.door, t, locale) // owr-s4-16: a SENT order on the portal "Your order 7"
     const steps = orderStepsOf(order) // owr-s4-20d (K17)
     const addPiece = mayAddPiece(order, ctx.door, ctx.acts) // owr-s4-21: the office's "+"
+    const onBin = ctx.onDeleteDraft && mayDeleteDraft(order, ctx.door, ctx.acts) ? ctx.onDeleteDraft : null // owr-s4-23: the draft's bin
+    // owr-s4-23 (look S4 K22): the P row's own sizes (prices-sheet.css `.fw-prs-id.fw-prs-id-order`) — the C and totals rows keep theirs
     return (
-      <span className="fw-prs-id">
+      <span className="fw-prs-id fw-prs-id-order">
         <button type="button" className="fw-prs-chev" onClick={() => ctx.onToggle(key)} aria-expanded={!shut} aria-label={t(shut ? 'id.show' : 'id.hide')}>
           {shut ? <ChevronRight size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
         </button>
@@ -151,7 +155,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
         {/* owr-s4-20d (look S4 K17; prototype js/sheet.js:127 `<span class="grow">` + `deptBar(o)`): the ORDER's department bar after
             its name, the ONE part (lib/orders-sheet DeptDots), at the design's size (prices-sheet.css `.fw-prs-id > .fw-osh-dots`); a
             request, or an order the read sends none for, draws none. The phone cards draw none (oplus.js:59). */}
-        {(steps.length > 0 || addPiece) && <span className="fw-prs-grow" aria-hidden />}
+        {(steps.length > 0 || addPiece || onBin) && <span className="fw-prs-grow" aria-hidden />}
         {steps.length > 0 && <DeptDots steps={steps} department={ctx.department} />}
         {/* owr-s4-21 (prototype js/sheet.js:127 `canEditOrder … ibtn('sheetAddLine', o.id, 'plus', 'Add a piece to this order', 'ghost')`,
             css/v2.css:458 `.idc .ibtn{width:26px;height:26px}`, base.css:141 `.ibtn.ghost`): the office's "+" after the name and the bar,
@@ -162,6 +166,16 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
             <Link href={addPieceHrefOf(ctx.hrefOf(order))} title={t('id.addPiece')} aria-label={t('id.addPiece')}>
               <Plus size={16} aria-hidden />
             </Link>
+          </Button>
+        )}
+        {/* owr-s4-23 (prototype js/sheet.js:127 `o.life === 'draft' && (door === 'portal' || maySell()) ? ibtn('modal', 'bindraft|' + o.id,
+            'trash', 'Delete this draft (it was never sent)', 'ghost')`, css/v2.css:458 `.idc .ibtn{width:26px;height:26px}`): the draft's
+            bin after the "+" place — a DS quiet icon button (lucide Trash2 16), its words its name and its tip; it ASKS first (the
+            design's `bindraft` window), never deletes on its own. A draft only, for who may delete it at this door (`mayDeleteDraft`; the
+            office: the row's own `mayDiscard` — a draft the customer started has no office bin, never one that fails). */}
+        {onBin && (
+          <Button size="sm" variant="quiet" className="icon fw-prs-bin" title={t(`del.bin.${ctx.door}`)} aria-label={t(`del.bin.${ctx.door}`)} onClick={() => onBin(order)}>
+            <Trash2 size={16} aria-hidden />
           </Button>
         )}
       </span>

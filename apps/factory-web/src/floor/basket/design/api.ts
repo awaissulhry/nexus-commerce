@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { browserAddress } from '../../../lib/api/browser-address' // owr-s5-23 step 6: a stored file's address as the browser opens it
 import type { ApiClient } from '../../../lib/api/client'
 import { floorRead, seg, type TaskOutcome } from '../../tasks/shared/task-api'
 
@@ -12,7 +13,8 @@ import { floorRead, seg, type TaskOutcome } from '../../tasks/shared/task-api'
  * This web's own zod: only what the sheet draws; nothing here carries a price, a customer or a person.
  */
 
-const picture = z.object({ fileId: z.string(), src: z.string(), expiresAt: z.string().nullable().catch(null) })
+/** owr-s5-23 step 6: Front / Back `src` as the browser opens it (`browserAddress`: the local store's API path through this app's `/api`). */
+const picture = z.object({ fileId: z.string(), src: z.string().transform(browserAddress), expiresAt: z.string().nullable().catch(null) })
 
 export const basketDesignSchema = z.object({
   bundleId: z.string(),

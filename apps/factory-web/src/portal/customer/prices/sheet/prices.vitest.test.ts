@@ -112,10 +112,12 @@ describe('owr-s4-4 4.2 — doors and words (voi in Italian)', () => {
     expect(AGREED_PATH).toBe('/agreed-prices')
   })
 
+  // owr-s4-23 (moved pins, prototype js/sheet.js:127 the draft's bin): the rights now say `deleteDraft` too — false for each reader here (none
+  // holds portal.orderDrafts.edit); the bin's own right is pinned in the owr-s4-23 describe below
   it('the act column’s rights: Send… and Withdraw with portal.orderRequests.manage (never in a preview), Ask to cancel with the answer right', () => {
-    expect(portalActsOf(['portal.orderRequests.manage', 'portal.salesOrders.ask'], false)).toEqual({ send: true, confirm: false, withdraw: true, askCancel: true })
-    expect(portalActsOf(['portal.orderRequests.manage', 'portal.salesOrders.ask'], true)).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false })
-    expect(portalActsOf(['portal.salesOrders.view'], false)).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false })
+    expect(portalActsOf(['portal.orderRequests.manage', 'portal.salesOrders.ask'], false)).toEqual({ send: true, confirm: false, withdraw: true, askCancel: true, deleteDraft: false })
+    expect(portalActsOf(['portal.orderRequests.manage', 'portal.salesOrders.ask'], true)).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false, deleteDraft: false })
+    expect(portalActsOf(['portal.salesOrders.view'], false)).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false, deleteDraft: false })
   })
 
   it('the portal words: the note, the KPIs, the window (P1, P3)', () => {
@@ -141,5 +143,48 @@ describe('owr-s4-4 4.2 — doors and words (voi in Italian)', () => {
     const source = readFileSync(new URL('./PricesPage.tsx', import.meta.url), 'utf8')
     expect(source.match(/<PricesSheet\b/g)).toHaveLength(1)
     expect(source).toContain('mayPrice={false}')
+  })
+})
+
+// owr-s4-23 — the draft row's bin at the portal (prototype js/sheet.js:127 `o.life === 'draft' && (door === 'portal' || …) ? ibtn('modal',
+// 'bindraft|' + o.id, 'trash', 'Delete this draft (it was never sent)', 'ghost')`): the right S2's drafts bar checks (OrdersPage `mayDraft`)
+// and the call it makes (OrdersPage `deleteDrafts` → neworder `discardDraft`), reused — no new command, no new right.
+describe('owr-s4-23 — the draft’s bin at the portal: S2’s right and S2’s delete, reused', () => {
+  const ordersPage = readFileSync(new URL('../../orders/OrdersPage.tsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
+
+  it('the right: portal.orderDrafts.edit, never in a preview — the one S2’s drafts bar asks before its bin', () => {
+    expect(portalActsOf(['portal.orderDrafts.edit'], false).deleteDraft).toBe(true)
+    expect(portalActsOf(['portal.orderDrafts.edit', 'portal.orderRequests.manage'], false).deleteDraft).toBe(true)
+    expect(portalActsOf(['portal.orderDrafts.edit'], true).deleteDraft).toBe(false)
+    expect(portalActsOf(['portal.orderRequests.manage', 'portal.salesOrders.ask'], false).deleteDraft).toBe(false)
+    expect(ordersPage).toContain("const mayDraft = frame.me.permissions.includes('portal.orderDrafts.edit') && !frame.me.preview")
+    expect(ordersPage).toContain('actions={{ onDelete: (ids) => void deleteDrafts(ids) }}')
+  })
+
+  it('Delete the draft: DELETE /portal/order-requests/:id at the draft’s own version (S2’s call), one draft', async () => {
+    const { api, calls } = recording({ discarded: true })
+    expect(await runPortalPricesAct(api, { kind: 'deleteDraft', order: draft })).toBe(1)
+    expect(calls).toEqual([{ method: 'DELETE', path: '/portal/order-requests/req-21', body: undefined, query: { version: 4 } }])
+  })
+
+  it('never a sent request nor an order (no call made)', async () => {
+    const { api, calls } = recording({ discarded: true })
+    await expect(runPortalPricesAct(api, { kind: 'deleteDraft', order: { ...draft, kind: 'SENT', life: 'SENT' } })).rejects.toThrow()
+    await expect(runPortalPricesAct(api, { kind: 'deleteDraft', order: order14 })).rejects.toThrow()
+    expect(calls).toEqual([])
+  })
+
+  it('S2’s call imported, never copied: the same function S2’s Orders page deletes with; no DELETE written here', () => {
+    expect(source).toContain("import { changeLine, discardDraft } from '../../neworder/api'")
+    expect(source).toContain('await discardDraft(api, act.order.id, act.order.version)')
+    expect(source).not.toContain("'DELETE'")
+    expect(ordersPage).toMatch(/import \{[^}]*\bdiscardDraft\b[^}]*\} from '\.\.\/neworder\/api'/)
+    expect(ordersPage).toContain('await discardDraft(api, items[0]!.id, items[0]!.version, newIdempotencyKey())')
+  })
+
+  it('after the delete the sheet reads again (the row goes, the counts follow); a held delete reads nothing new', () => {
+    const page = readFileSync(new URL('./PricesPage.tsx', import.meta.url), 'utf8')
+    expect(page).toMatch(/const count = await runPortalPricesAct\(api, act\)\n\s+load\(false\)\n\s+return \{ ok: true, count \}/)
   })
 })
