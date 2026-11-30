@@ -9,6 +9,7 @@ import { kindsRecord } from '../../../../portal/customer/neworder/design-data'
 import { ORDER_FLOW_NS } from '../record/flow-words'
 import { sentGroupsOf, sentPricesOf, sentTotalsOf } from './sent-lines'
 import { SentLines, type SentLinesModel } from './view/SentLines'
+import { DraftOverview } from './view/DraftOverview'
 
 /**
  * owr-s2-27b step 2 — the SENT office order's Lines tab as the design (the lead's decision (a), 2026-11-30; prototype rec.js linesTab): the
@@ -157,5 +158,41 @@ describe('the Lines tab of a SENT order (the order page’s face)', () => {
     expect(view).toContain("layout: 'record', // the order page's columns: Line · Sizes · Pieces · Material")
     expect(view).toContain('groups,\n        }}\n        actions={actions}\n        card={card}')
     expect(view).toContain('const actions = linesFromTable(table, rows, kinds)')
+  })
+})
+
+describe('step 3 — the header reads on Overview where the design shows it (no "Change…" door, no field)', () => {
+  const overview = (record = sent()) =>
+    render(createElement(DraftOverview, { record, life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha S.r.l.' }, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '/w/SCA/sales/orders/new?draft=x&tab=lines' }))
+  it('"The order as it was written": the subject, the customer’s message, its lines in its own words (P/ui.js orderTextCard)', () => {
+    const text = textOf(overview())
+    expect(text).toContain('The order as it was written')
+    expect(text).toContain('Made-up race kit 2027')
+    expect(text).toContain('Made-up: two more for the mechanics')
+    expect(text).toContain('Maglietta box a maniche corte')
+  })
+  it('an order typed from the catalogue (no words, no file, no line in words) has no such card', () => {
+    const typed = sent()
+    const plain = { ...typed, request: { ...typed.request, note: null, customLines: [], files: { logos: [], references: [], sheets: [] } } }
+    expect(textOf(overview(plain))).not.toContain('The order as it was written')
+  })
+  it('Order facts: their PO and the delivery address, read (kept after the six facts); Next dates: Wanted for', () => {
+    const out = overview()
+    const text = textOf(out)
+    expect(out).toContain('<dt>Their PO</dt><dd>BA-PO-4521</dd>')
+    expect(out).toMatch(/<dt>Ship to<\/dt><dd>Magazzino Esempio — Via Esempio 12[^<]*<\/dd>/)
+    expect(text).toContain('Wanted for')
+    expect(out).not.toContain('<textarea')
+    expect(out).not.toContain('<input')
+    expect(text).not.toMatch(/Change…|Change\.\.\./)
+  })
+  it('no ship-to chosen: no such fact (never an empty "—" for it)', () => {
+    const typed = sent()
+    expect(overview({ ...typed, request: { ...typed.request, shipToAddressId: null } })).not.toContain('<dt>Ship to</dt>')
+  })
+  it('the draft page’s dead head inputs are gone (OrderMail, DraftPage, OfficeDraftPage)', () => {
+    expect(read('../../../../lib/order-draft/view/OrderMail.tsx')).not.toContain('noteReadOnly')
+    expect(read('../../../../lib/order-draft/view/DraftPage.tsx')).not.toMatch(/sentHead|KeyValue/)
+    expect(read('./OfficeDraftPage.tsx')).not.toMatch(/SENT_HEAD|sentHead/)
   })
 })

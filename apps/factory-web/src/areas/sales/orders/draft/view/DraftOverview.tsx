@@ -12,11 +12,12 @@ import { Overview, OverviewCard, OverviewFlow } from '../../../../../lib/record-
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import type { SectionTone } from '../../../../../lib/record-sections/Kit'
 import { useCellWords } from '../../../../../lib/order-cells/words'
-import { productRowsOf, rowLabelOf, stillOpenEntries, type ProductRow } from '../../../../../lib/order-draft/model'
+import { productRowsOf, rowLabelOf, shipToOptions, stillOpenEntries, type ProductRow } from '../../../../../lib/order-draft/model'
+import { textCardOf } from '../../../../../lib/order-draft/written' // owr-s2-27b: "The order as it was written" (P/ui.js orderTextCard)
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { useFlowWords } from '../../record/flow-words'
-import { CardInfo, LinesWhere, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ
+import { CardInfo, LinesWhere, OrderTextCard, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-27b: + OrderTextCard
 import type { RequestBand } from '../../record/band/api' // owr-s2-16b: the request's followers (O14)
 import { RequestPeople } from './RequestPeople' // owr-s2-16b: the People card lists them
 import { BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20
@@ -82,6 +83,11 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
     { label: f('lm.facts.open'), value: String(count) },
   ]
   const materials = draftMaterialsOf(rows) // owr-s2-16b
+  // owr-s2-27b (the lead's decision (a): the Sent order's Lines tab draws no draft form any more): the header's facts read here, where the
+  // design shows them — the customer's message and files in "The order as it was written" (P/rec.js:120 + ui.js orderTextCard), their PO
+  // and the delivery address kept in Order facts (real facts of the order; the design's Delivery is the way).
+  const written = textCardOf(record.request)
+  const shipTo = shipToOptions(record.addresses, record.request.shipToAddressId).find((option) => option.id === record.request.shipToAddressId) ?? null
   const lines = rows.map((row) => ({ id: row.id, name: [rowLabelOf(row, t), row.colour].filter(Boolean).join(' · '), pieces: rowPiecesOf(row), picture: null }))
   return (
     <Overview>
@@ -229,11 +235,18 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
                 <dd>{record.request.customerRef}</dd>
               </div>
             ) : null}
+            {shipTo ? (
+              <div>
+                <dt>{t('row.shipTo')}</dt>
+                <dd>{[shipTo.name, shipTo.line].filter(Boolean).join(' — ')}</dd>
+              </div>
+            ) : null}
           </dl>
         </OverviewCard>
         {/* owr-s2-16b (prototype rec.js:119): Custom fields — the design's own card; no custom field exists for an order yet. */}
         <OverviewCard icon={<SlidersHorizontal aria-hidden />} tone="slate" title={f('owr.custom.title')} answer={f('owr.custom.none')} aside={<CardInfo title={f('owr.custom.title')}>{f('owr.info.custom')}</CardInfo>} />
       </OverviewFlow>
+      {written ? <OrderTextCard card={written} /> : null}
     </Overview>
   )
 }
