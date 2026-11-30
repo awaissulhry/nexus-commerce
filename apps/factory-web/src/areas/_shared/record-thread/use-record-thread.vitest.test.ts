@@ -1007,3 +1007,15 @@ describe('owr-s1-13: in the chat panel the box starts on "Customer sees it"', ()
     expect(column).toMatch(/useEffect\(\(\) => \{\s*if \(inPanel\) chatStart\.current\?\.\(\)\s*\}, \[inPanel, recordKey\]\)/)
   })
 })
+
+// ---- owr-s1-14 (prototype chat.js:131 `UI.thread` — the chip — stays as chosen after `chatPost`) -------------------------------------------
+describe('owr-s1-14 — after a send the box keeps its chip ("For the floor" stays "For the floor")', () => {
+  const source = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
+  it('the floor note of an order chat, and a note: the chip as it was; the stale "starts on Office note" line names the panel\'s start', () => {
+    expect(source).toContain("setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: true }, notes: [], files: [] }))")
+    expect(source).toContain("draft: { mode: latest.draft.mode, body: '', forFloor: latest.draft.forFloor }, notes: [], files: [], outbox: [...latest.outbox, { key: outboxKey, card, state: 'sending' }] }))")
+    expect(source).not.toContain("draft: { mode: 'note', body: '', forFloor: false }, notes: [], files: [] }))")
+    const dock = readFileSync(new URL('../../sales/orders/record/dock/OrderDock.tsx', import.meta.url), 'utf8')
+    expect(dock).toContain('after a send keeps the chip as chosen (owr-s1-14')
+  })
+})

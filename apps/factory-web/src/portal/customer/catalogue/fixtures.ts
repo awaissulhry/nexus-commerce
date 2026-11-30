@@ -45,7 +45,6 @@ const detail = (over: Partial<NonNullable<CatalogueViewModel['detail']>> = {}): 
   detail: styleDetail(),
   ids: IDS,
   addHeld: null,
-  sheetHref: `${PREFIX}/catalogue/${IDS[0]}/sheet`,
   askHref: askStyleHref(PREFIX, IDS[0]!), // B-TH-276
   askHeld: null,
   ...over,
@@ -67,7 +66,7 @@ export const designScreen = defineDesignScreen<OrderingCaseBuilder>({
     { id: 'may-not-order', label: 'A colleague who may not order (designer)', model: page(() => ({ read: catalogueRead({}, false) }), 'held.mayNotOrder'), note: '“Order it…” and the band’s primary held with the reason.' },
     { id: 'offline', label: 'No connection', model: page(() => ({ offlineSince: at(-1) }), 'held.offline') },
     { id: 'updated', label: 'Catalogue updated · Show', model: page(() => ({ updated: true })), note: 'Prices or styles changed since the page was read: nothing moves until Show.' },
-    { id: 'detail', label: 'pop:style-detail', model: page(() => ({ detail: detail() })), note: 'Colours with the sizes each offers and its price; the certificate; size chart and public declaration held with the reason; the style sheet in a new tab; J / K; Enter adds. B-TH-276: “Ask about this style” opens New order (`/orders/new?styles=<id>`) with the subject “<code> <name>” and the style named in the message.' },
+    { id: 'detail', label: 'pop:style-detail', model: page(() => ({ detail: detail() })), note: 'Colours with the sizes each offers and its price; the certificate; size chart and public declaration held with the reason; no sheet link (owr-s4-18: the product page downloads the PDF); J / K; Enter adds. B-TH-276: “Ask about this style” opens New order (`/orders/new?styles=<id>`) with the subject “<code> <name>” and the style named in the message.' },
     // ---- B-TH-276
     {
       id: 'detail-ask-held',

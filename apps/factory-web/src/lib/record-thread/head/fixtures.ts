@@ -54,7 +54,6 @@ function head(over: Partial<HeadModel> = {}, can: HeadAbilities = ALL, hasParty 
     reminder: null,
     canManage: can.manage,
     width: 'forty',
-    print: true,
     now: NOW,
     ...over,
   }

@@ -157,3 +157,20 @@ describe('a bubble’s face → the person route’s key (faceKeyOf, aligned wit
     expect(faceKeyOf('WORKER:w1')).toBeNull()
   })
 })
+
+// ---- owr-s1-14 (look r23; prototype chat.js:38 `peopleBtn` → app.js:119 `chatPeople`: the ORDER CHAT INFO in the panel, never a window) --
+describe('owr-s1-14 — the office order band\'s People opens the chat info in the panel', () => {
+  const page = readFileSync(new URL('../../../areas/sales/orders/record/view/OrderRecordView.tsx', import.meta.url), 'utf8')
+  it('inside the office chat panel\'s host the page passes no People of its own: the frame draws BandPeopleFaces at the order', () => {
+    expect(page).toContain('const chatPanel = useChatPanel()')
+    expect(page).toContain('...(chatPanel\n            ? {}\n            : {\n                people: (')
+    // The frame's slot: the page's own People only where the page passes one; else the faces at the page record.
+    expect(readFileSync(new URL('../../../areas/_shared/record-frame/RecordFrame.tsx', import.meta.url), 'utf8')).toContain("const peoplePart = slots.includes('people') ? <span className=\"fw-rcf-people\">{band.people}</span> : pageRecord ? <BandPeopleFaces record={pageRecord} /> : null")
+    // The press: the panel at the order, then its info (the design's chat info: people, + Add, the lock note, People by customer).
+    const slot = readFileSync(new URL('../../../areas/_shared/record-frame/BandPeopleFaces.tsx', import.meta.url), 'utf8')
+    expect(slot).toContain('askChatInfo(ask.chat, { add: ask.add, opened: true })')
+  })
+  it('the People card stays on Overview (its Add people and "Give the graphics to the designer")', () => {
+    expect(readFileSync(new URL('../../../areas/sales/orders/record/view/OverviewTab.tsx', import.meta.url), 'utf8')).toContain('<PeopleCard order={order} model={model} actions={actions} />')
+  })
+})

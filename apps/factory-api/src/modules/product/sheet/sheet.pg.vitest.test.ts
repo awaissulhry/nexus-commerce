@@ -16,6 +16,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
+import { renderSheet } from './pdf'
 import { portalSheetFor } from './sheet'
 
 /**
@@ -27,6 +28,9 @@ import { portalSheetFor } from './sheet'
  *   - portal: only a style the customer's catalogue offers today (the catalogue's own check, read as the route reads it in the
  *     tenant's scope): a DRAFT style and customer B for customer A's design are the route's 404; no code, no revision
  *   - the portal route is the customer portal's: an office session (403) or a partner context without a portal session (401)
+ *   - owr-s4-18 (A12: the portal's "Download the sheet" now downloads this PDF at once): the customer's PDF itself holds no SO- / RQ-
+ *     series, no office-only field (code, revision, a customer's name) and no price, cost or margin; another customer's design and
+ *     a product its catalogue does not offer stay the same 404
  * Every name is made up. Written, not run (Owner rule: checks at the end).
  */
 
@@ -128,5 +132,37 @@ describe('GET /portal/catalogue/:styleId/sheet.pdf (portalSheetFor)', () => {
   it("is the customer portal's route: an office session or a partner context without a portal session is refused", async () => {
     expect((await get('office', `/portal/catalogue/${jacket}/sheet.pdf`)).statusCode).toBe(403)
     expect((await get('partner', `/portal/catalogue/${jacket}/sheet.pdf`)).statusCode).toBe(401)
+  })
+
+  // owr-s4-18 (A12): the walls of the file the customer now downloads at once — read as the route reads it, painted as the route paints
+  // it (no pictures: the walls are in the words), then read back from the PDF itself.
+  it('the customer\'s PDF: no SO- / RQ- series, no code, no revision, no customer name, no price, cost or margin', async () => {
+    const read = await portalRead(P1, jacket)
+    expect(read).not.toBeNull()
+    // the portal read never carries an office-only fact: no customer name (only "yours"), no revision numbers
+    expect(read!.facts.customerName).toBe('yours')
+    expect(read!.facts.released).toBeNull()
+    expect(read!.facts.draft).toBeNull()
+    const paper = sheetPaper(read!.facts, 'portal')
+    const pdf = await renderSheet(paper, { front: null, back: null }, new Date())
+    expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-')
+    const parties = await admin<{ tradeName: string | null; legalName: string }>('SELECT "tradeName", "legalName" FROM "Party" WHERE id::text = ANY($1)', [[P1, P3, brands.second.partyId]])
+    for (const text of [pdfFlatText(pdf), paperTexts(paper).join(' ')]) {
+      expect(text).toContain('Your design')
+      expect(text).not.toMatch(/\b(?:SO|RQ|INQ|QT)-\d/)
+      expect(text).not.toContain(read!.facts.code)
+      expect(text).not.toMatch(/\bREVISION\b|\bRev \d/)
+      for (const party of parties) for (const name of [party.tradeName, party.legalName]) if (name) expect(text, name).not.toContain(name)
+      const words = text.replace(/no price on this page/gi, '')
+      expect(words).not.toMatch(/€|\bEUR\b|price|cost|margin/i)
+      expect(words).not.toMatch(/\d[.,]\d{2}\b/)
+    }
+  })
+
+  it('brand B never reads brand A\'s design, and A never B\'s: the same 404 as a style that does not exist', async () => {
+    await admin(`UPDATE "Style" SET status = 'ACTIVE', version = version + 1 WHERE id = $1 AND status <> 'ACTIVE'`, [brands.styleId])
+    expect(await portalRead(P1, brands.styleId)).toBeNull()
+    expect(await portalRead(brands.second.partyId, jacket)).toBeNull()
+    expect(await portalRead(P3, jacket)).toBeNull()
   })
 })

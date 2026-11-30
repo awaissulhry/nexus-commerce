@@ -397,3 +397,19 @@ for (const locale of LOCALES) {
     }
   })
 }
+
+// ---- owr-s1-14 ---------------------------------------------------------------------------------------------------------------------
+describe('owr-s1-14 — the face tile\'s ring and the office role in the sub line', () => {
+  it('FaceTile wears the design\'s 1 px tone ring (v2.css:67 `.av{border:1px solid var(--t-rule)}`), as the bubble avatars', () => {
+    const css = readFileSync(new URL('./profile.css', import.meta.url), 'utf8')
+    const rule = css.slice(css.indexOf('.fw-cpp-face {'), css.indexOf('}', css.indexOf('.fw-cpp-face {')))
+    expect(rule).toContain('border: 1px solid var(--fw-rt-tone-rule, var(--nds-border));')
+    expect(rule).toContain('box-sizing: border-box;')
+  })
+  it('look r18: an office person reads "Sales · Factory office" — the server sends the office role in words (S2\'s ROLE_WORDS), never "The factory"', () => {
+    const faces = readFileSync(new URL('../../../../../factory-api/src/platform/threads/chat/faces.ts', import.meta.url), 'utf8')
+    expect(faces).toContain("import { ROLE_WORDS } from '../../../modules/sales/portal-orders/factory-people'")
+    expect(faces).toContain('officeRole ? (ROLE_WORDS[officeRole.key] ?? { en: officeRole.name, it: officeRole.name }) : null')
+    expect(faceSub({ role: { en: 'Sales', it: 'Vendite' }, company: null, side: 'FACTORY', hidden: false }, 'office', 'en', 'Factory office')).toBe('Sales · Factory office')
+  })
+})

@@ -183,7 +183,9 @@
   "design": {
     "title": "Design",
     "info": "The A4 page of the design: front and back. Download the sheet to print it or keep it as a PDF.",
-    "download": "Download the sheet"
+    "download": "Download the sheet",
+    "downloaded": "Downloaded: {name}",
+    "downloadFailed": "The sheet could not be made."
   },
   "sheet": {
     "label": "Product sheet of {name}",

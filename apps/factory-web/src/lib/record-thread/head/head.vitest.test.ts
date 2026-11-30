@@ -566,10 +566,13 @@ describe('tw- W2.1 — the head: ONE row (title + one line · Files · Search ·
     expect(source).not.toMatch(/Hint'\)|hint: /)
   })
 
-  it('the ⋮ holds, in ONE order: Show · Done · the doors with their counts · Change owner · Width · Print · Close', () => {
-    const rows = menuRows(base({ views: ['all', 'shared'], done: null, doneHeld: null, ownerHeld: null, print: true, canManage: true, counts: { approvals: { kind: 'approvals', count: 1, lines: [] } } }))
+  // owr-s1-14 (the Owner, BASE's print research § 5 A6): no "Print or save as PDF" in the ⋮ — the design draws none.
+  it('the ⋮ holds, in ONE order: Show · Done · the doors with their counts · Change owner · Width · Close (no Print)', () => {
+    const rows = menuRows(base({ views: ['all', 'shared'], done: null, doneHeld: null, ownerHeld: null, canManage: true, counts: { approvals: { kind: 'approvals', count: 1, lines: [] } } }))
     const order = rows.map((row) => (row.kind === 'door' ? row.door : row.kind === 'width' ? 'width' : row.kind))
-    expect([...new Set(order)]).toEqual(['view', 'done', 'follow', 'mute', 'remind', 'owner', 'approve', 'share', 'followers', 'task', 'width', 'print', 'close'])
+    expect([...new Set(order)]).toEqual(['view', 'done', 'follow', 'mute', 'remind', 'owner', 'approve', 'share', 'followers', 'task', 'width', 'close'])
+    expect(readFileSync(new URL('./view/RecordThreadHead.tsx', import.meta.url), 'utf8')).not.toMatch(/onPrint|act\.print/)
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['record-thread-head']?.['act.print'], locale).toBeUndefined()
     expect(rows.find((row) => row.kind === 'door' && row.door === 'approve')).toMatchObject({ count: { key: 'act.openApprovals', params: { count: 1 } } })
   })
 

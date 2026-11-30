@@ -38,12 +38,12 @@ export type { SampleRecordActions, SampleRecordModel } from '../view-model'
  * owr-b-22a (brief owr-b-22): the chips = the stage pill + the decision once decided; type, round, customer and revision are the
  * Request tab's facts.
  */
-// B-TH-262: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's), `printThread` what the print view
-// shows of it (ThreadPrint: the thread for paper, B-TH-280).
-export function SampleRecordView({ model, actions, thread, printThread }: { model: SampleRecordModel; actions?: SampleRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-262: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's). owr-s4-18: no print view, so no
+// `printThread`.
+export function SampleRecordView({ model, actions, thread }: { model: SampleRecordModel; actions?: SampleRecordActions; thread?: ReactNode }) {
   return (
     <SamplesMessages>
-      <Body model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Body model={model} actions={actions} thread={thread} />
     </SamplesMessages>
   )
 }
@@ -82,7 +82,7 @@ function Problem({ title, body, back, onRetry, icon }: { title: string; body: st
   )
 }
 
-function Body({ model, actions, thread, printThread }: { model: SampleRecordModel; actions?: SampleRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Body({ model, actions, thread }: { model: SampleRecordModel; actions?: SampleRecordActions; thread?: ReactNode }) {
   const { t, say } = useWords()
   const list = listHref(model.prefix)
   const back = (
@@ -179,7 +179,6 @@ function Body({ model, actions, thread, printThread }: { model: SampleRecordMode
         personId={model.me}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         defaultWidth={model.tab === 'fit' ? 'grid' : undefined /* F-SA-263 */}
         record={{ type: 'SampleRound', id: r.id } /* owr-b-5c (D12, R8): the page names its record (its OfficeRecordThread's) — its conversation lives in the office chat panel (the top bar's Chat), so the band draws no Chat */}
         band={{

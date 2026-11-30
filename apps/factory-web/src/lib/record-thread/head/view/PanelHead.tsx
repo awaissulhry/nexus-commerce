@@ -14,7 +14,8 @@ const PANEL_NS = 'chat-panel'
 /**
  * owr-s1-4 step 4.2 (design § 5d; prototype chat.js `chatConversation` :121-124, `headBtn` :118, css v2.css `.cd-head`, `.cd-headb`) —
  * the head of a chat in the panel: ONE row — back (ChevronLeft) · ONE button = the picture 40 + title + sub (it opens the chat info) ·
- * the thread's own tools (`tools`: Search · ⋮ on the office — owr-s1-13: Files and ⓘ are ⋮ rows; none on the portal, owr-s1-11) · Open the order
+ * Search (the panel's `find`, both doors — owr-s1-14) · the thread's own tools (`tools`: the ⋮ on the office — owr-s1-13: Files and ⓘ are ⋮ rows;
+ * none on the portal, owr-s1-11) · Open the order
  * (ShoppingBag, orders only) · close (X). Buttons 32 high. `line` (closed · done · offline) replaces the sub while it says one of those. Null outside the panel.
  */
 export function PanelHead({ tools, line, lock = false }: { tools?: ReactNode; line?: ReactNode; lock?: boolean }) {
@@ -62,7 +63,8 @@ function Head({ place, tools, line, lock }: { place: PanelPlace; tools?: ReactNo
         <div className="fw-cp-headb is-plain">{block}</div>
       )}
       {place.onFind ? (
-        <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={searchWords} title={searchWords} onClick={place.onFind}>
+        // owr-s1-14 (look r26; prototype chat.js:121, app.js:113): pressed while the chat's search shows; a second press goes back to the chat.
+        <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={searchWords} title={searchWords} aria-pressed={place.finding === true} aria-keyshortcuts={place.door === 'office' ? '/' : undefined /* the office thread's "/" (RecordThread) */} onClick={place.finding ? place.onBack : place.onFind}>
           <Search size={18} aria-hidden />
         </Button>
       ) : null}

@@ -26,7 +26,6 @@ export interface HeadActions {
   onView?: (view: ThreadView) => void
   /** A width, 'hide' (⌘J) or 'reset' (back to 40 %). */
   onWidth?: (width: DockWidth | 'hide' | 'reset') => void
-  onPrint?: () => void
   /** "Close thread…": the container opens "Close thread?" (popups/Confirms). */
   onCloseThread?: () => void
   onReopen?: () => void
@@ -89,7 +88,7 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
   const items: MenuItemDef[] = []
   let group: string | null = null
   for (const row of drawnRows(menuRows(model))) { // tw- fx2 (G-4, G-5): only the rows the reader may use
-    const next = row.kind === 'view' ? 'views' : row.kind === 'width' ? 'width' : row.kind === 'print' || row.kind === 'close' || row.kind === 'reopen' ? 'end' : 'doors'
+    const next = row.kind === 'view' ? 'views' : row.kind === 'width' ? 'width' : row.kind === 'close' || row.kind === 'reopen' ? 'end' : 'doors'
     if (group !== null && group !== next) items.push({ id: `sep-${next}`, separator: true })
     if (group !== next && next === 'views') items.push({ id: 'views-heading', heading: true, label: t('view.label') })
     if (group !== next && next === 'width') items.push({ id: 'width-heading', heading: true, label: t('width.title') })
@@ -99,7 +98,6 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
     else if (row.kind === 'door') items.push({ id: row.door, label: row.count ? `${words(row.label)} · ${words(row.count)}` : words(row.label), disabled: row.held !== null, ...(row.held ? { description: words(row.held) } : {}), onSelect: () => actions?.onDoor?.(row.door) })
     else if (row.kind === 'owner') items.push({ id: 'owner', label: t('owner.change'), disabled: row.held !== null, ...(row.held ? { description: words(row.held) } : {}), onSelect: () => actions?.onOwner?.() })
     else if (row.kind === 'width') items.push({ id: `width-${row.width}`, label: t(`width.${row.width}`), ...(row.width === 'hide' || row.width === 'reset' ? {} : { checked: row.checked }), onSelect: () => actions?.onWidth?.(row.width) })
-    else if (row.kind === 'print') items.push({ id: 'print', label: t('act.print'), onSelect: () => actions?.onPrint?.() })
     else if (row.kind === 'close') items.push({ id: 'close', label: t('act.close'), tone: 'danger', onSelect: () => actions?.onCloseThread?.() })
     else items.push({ id: 'reopen', label: t('act.reopen'), onSelect: () => actions?.onReopen?.() })
   }
@@ -108,7 +106,7 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
   // line replaces the sub only while it says closed, done, offline or a View (who answers next and the owner stay in the ⋮).
   // owr-s1-13 (look r8; prototype chat.js `chatConversation` :121-124): the design's head is back · picture + title + sub · Search · Open
   // the order · close — no Files, no ⓘ. Files and the keys (the head's and the panel's) are rows of the ⋮ at every width, so the title
-  // keeps its room. Kept, why: the ⋮ itself carries the dock's doors (the pick, Mark done, the doors, the Views, Print, Close thread).
+  // keeps its room. Kept, why: the ⋮ itself carries the dock's doors (the pick, Mark done, the doors, the Views, Close thread).
   const panelPlace = usePanelPlace()
   const pickRows = usePickRows()
   const [keysOpen, setKeysOpen] = useState(false)
@@ -136,7 +134,8 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
     )
     const tools = (
       <>
-        {model.search && (
+        {/* owr-s1-14 (look r26): the panel's head draws the chat's Search (the SAME chat search as the portal) where the panel gives one. */}
+        {model.search && !panelPlace.onFind && (
           <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={t('search.open')} aria-keyshortcuts="/" onClick={() => actions?.onSearch?.(true)}>
             <Search size={18} aria-hidden />
           </Button>
