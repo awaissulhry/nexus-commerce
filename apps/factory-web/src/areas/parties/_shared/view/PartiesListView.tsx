@@ -7,7 +7,7 @@ import { EmptyState, Menu, MetricStrip, type MenuItemDef, type Metric } from '@n
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { ListFrame } from '../../../../list-frame/ListFrame'
+import { ListFrame, type ListColumnGroup } from '../../../../list-frame/ListFrame' // owr-s2-10c: + ListColumnGroup
 import { useListSearch } from '../../../../list-frame/search/use-list-search' // F-SA-223
 import type { ListKey } from '../../../../list-frame/model'
 import type { ListCards } from '../../../../list-frame/w2b/model' // F-CL-101: a side's phone card
@@ -140,6 +140,8 @@ export interface LeanFace {
   readonly moreTools?: ReactNode
   /** The side asks More open: a pressed door that only More shows. */
   readonly open?: boolean
+  /** owr-s2-10c step 2 (O8): the design's column-group strip over the column names (the list frame's ONE `columnGroups`). */
+  readonly columnGroups?: readonly ListColumnGroup[]
 }
 
 export function PartiesListView({ model, actions, headActions, columns: sideColumns, depth }: { model: PartiesListModel; actions?: PartiesListActions; headActions?: ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepth | undefined }) {
@@ -597,6 +599,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
         tools={tools}
         builtInViews={builtInViews /* F-CL-101: ONE Views ▾ */}
         toolsShown={lean ? leanMoreShown : undefined /* owr-s2-10b step 1 (O8): Views ▾ and Export ▾ live in More */}
+        {...(lean?.columnGroups ? { columnGroups: lean.columnGroups } : {}) /* owr-s2-10c step 2 (O8): CUSTOMER · NEEDS US · WORK · TALK */}
         {...(lean?.foot ? { foot: lean.foot } : {})}
         right={
           leanRight ??
