@@ -1,0 +1,359 @@
+'use client'
+
+import { useState, type ReactElement } from 'react'
+import Link from 'next/link'
+import { Boxes, CheckCheck, FileText, Landmark, Package, Pause, Play, Plus, Route, Truck, Undo2, Warehouse, X, XCircle, type LucideIcon } from 'lucide-react'
+import { Banner, Field } from '@nexus/ui/components'
+import { Button, Checkbox, Input, Tag } from '@nexus/ui/primitives'
+import { useT } from '../../../../../lib/i18n/provider'
+import { PartReading, Section } from '../../../../../lib/record-sections/Kit'
+import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
+import type { MoveTargets } from '../../queue/move/api'
+import { CARRIER_CHIPS, splitOk, type CarrierChip, type FootAct, type MoreOrder, type ParcelBox } from '../model'
+import '../window.css'
+
+/**
+ * owr-s3-5 step 2 (prototype `ship.js:173-187` shipModal; plan.md § 1 "a second door"; PL-review OVR B4) — the shipment window as the
+ * design draws it: the head (state tile, "Shipment SH-…", the customer · pieces · orders · parcels · dates, the state chip), the notes
+ * (on hold · a payment that is due · no carrier yet · a refused step with the link to Warehouse), "How it travels" (where it goes, the
+ * carrier, the expected arrival), "Parcels" (each parcel: its tracking number that saves itself, its pieces, the parcel chips to move a
+ * piece, × to take it off; Add a parcel; Move to a new shipment; "Put more on this shipment"), the hold row and Cancel the shipment, and
+ * the foot's ONE next step. Draws its model; fetches nothing. Every act is a Warehouse command (the container).
+ */
+
+export interface ShipmentWindowModel {
+  readonly open: boolean
+  readonly state: 'reading' | 'failed' | 'ready'
+  readonly readProblem: string | null
+  readonly number: string
+  /** "Seed Racing · 6 pieces · 2 orders · 1 parcel · Left 25/11". */
+  readonly subtitle: string
+  readonly head: { readonly tone: 'slate' | 'violet' | 'emerald'; readonly icon: 'draft' | 'packed' | 'shipped' | 'delivered' | 'warehouse' | 'cancelled' | 'returned' }
+  /** The state chip's words and tone. */
+  readonly chip: { readonly words: string; readonly tone: 'neutral' | 'info' | 'success' }
+  readonly hold: { readonly by: string | null; readonly why: string | null; readonly mayLift: boolean } | null
+  /** The orders with a payment that is due (after a 409 of warnings): "for SO-…". */
+  readonly owing: readonly string[] | null
+  readonly noCarrier: 'before' | 'after' | null
+  /** A refused step, in the Warehouse's words, and the link to the shipment's page (its DDT and papers). */
+  readonly problem: { readonly key: string; readonly detail: string | null } | null
+  /** Where it goes: the place it goes to now (a draft cannot change it here: its page says the address). */
+  readonly place: string
+  readonly carrier: { readonly chip: CarrierChip | null; readonly other: string | null }
+  readonly eta: string
+  readonly parcels: readonly ParcelBox[]
+  readonly more: readonly MoreOrder[]
+  readonly drafts: MoveTargets['targets']
+  readonly may: { readonly edit: boolean; readonly open: boolean; readonly track: boolean }
+  readonly foot: { readonly act: FootAct; readonly more: 'pack' | 'unpack' | null; readonly planner: boolean }
+  /** The shipment's page in Warehouse (the DDT, the labels, the papers: one path) and its Documents tab. */
+  readonly href: string | null
+  readonly docsHref: string | null
+  readonly busy: boolean
+}
+
+export interface ShipmentWindowActions {
+  readonly onClose: () => void
+  readonly onRetry?: () => void
+  readonly onCarrier?: (chip: CarrierChip) => void
+  readonly onEta?: (day: string) => void
+  readonly onTracking?: (parcelId: string, number: string) => void
+  readonly onAddParcel?: () => void
+  readonly onMoveLine?: (lineId: string, parcelId: string) => void
+  readonly onTakeOff?: (lineId: string) => void
+  readonly onSplit?: (lineIds: readonly string[]) => void
+  readonly onAdd?: (order: MoreOrder) => void
+  readonly onMerge?: (draftId: string) => void
+  readonly onHold?: (why: string) => void
+  readonly onLift?: (why: string) => void
+  readonly onCancel?: (why: string) => void
+  readonly onPack?: () => void
+  readonly onUnpack?: () => void
+  readonly onAct?: () => void
+}
+
+const NO_ACTIONS: ShipmentWindowActions = Object.freeze({ onClose: () => undefined })
+
+const HEAD_ICON: Readonly<Record<ShipmentWindowModel['head']['icon'], LucideIcon>> = Object.freeze({ draft: FileText, packed: Package, shipped: Truck, delivered: CheckCheck, warehouse: Warehouse, cancelled: XCircle, returned: Undo2 })
+
+const WHY_MAX = 200
+
+export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: ShipmentWindowModel; actions?: ShipmentWindowActions }): ReactElement {
+  const t = useT('shipment-window')
+  const s = useT('shipments')
+  const [why, setWhy] = useState('')
+  const [liftWhy, setLiftWhy] = useState('')
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const [typed, setTyped] = useState<Readonly<Record<string, string>>>({})
+  const ready = model.state === 'ready'
+  const pieces = model.parcels.reduce((n, box) => n + box.rows.length, 0)
+  const toggle = (lineId: string) =>
+    setPicked((now) => {
+      const next = new Set(now)
+      if (next.has(lineId)) next.delete(lineId)
+      else next.add(lineId)
+      return next
+    })
+  const act = ready && model.foot.act ? footActOf(model.foot.act, t, model.busy, () => actions.onAct?.()) : null
+  const more = ready && model.foot.more ? (
+    <Button size="sm" onClick={model.foot.more === 'pack' ? actions.onPack : actions.onUnpack} disabled={model.busy}>
+      {model.foot.more === 'pack' ? <Package size={14} aria-hidden /> : <Undo2 size={14} aria-hidden />}
+      {t(model.foot.more === 'pack' ? 'foot.pack' : 'foot.unpack')}
+    </Button>
+  ) : ready && model.foot.planner ? (
+    <span className="fw-sw-muted">{t('foot.planner')}</span>
+  ) : undefined
+  return (
+    <WindowShell
+      open={model.open}
+      onClose={actions.onClose}
+      title={t('title', { number: model.number })}
+      subtitle={ready ? model.subtitle : undefined}
+      icon={HEAD_ICON[model.head.icon]}
+      tone={model.head.tone}
+      size="xl"
+      act={act}
+      more={more}
+      closeHeld={model.busy ? t('busy') : null}
+    >
+      <div className="fw-sw">
+        {model.state === 'reading' ? <PartReading rows={4} /> : null}
+        {model.state === 'failed' ? (
+          <Banner tone="danger" title={t('readFailed')} action={actions.onRetry ? <Button size="sm" onClick={actions.onRetry}>{t('retry')}</Button> : undefined}>
+            {model.readProblem ? s(model.readProblem) : null}
+          </Banner>
+        ) : null}
+        {ready ? (
+          <>
+            <div className="fw-sw-chip">
+              <Tag tone={model.chip.tone}>{model.chip.words}</Tag>
+            </div>
+            {model.hold ? (
+              <Banner tone="warning" icon={<Pause size={16} aria-hidden />} title={t('hold.on')}>
+                {[model.hold.by, model.hold.why].filter(Boolean).join(': ')}
+                {model.hold.mayLift && model.may.open ? (
+                  <span className="fw-sw-lift">
+                    <Input size="sm" value={liftWhy} maxLength={WHY_MAX} placeholder={t('hold.liftWhy')} aria-label={t('hold.liftWhy')} onChange={(event) => setLiftWhy(event.target.value)} />
+                    <Button size="sm" disabled={model.busy} heldReason={liftWhy.trim() ? null : t('hold.liftHeld')} onClick={() => actions.onLift?.(liftWhy.trim())}>
+                      <Play size={14} aria-hidden />
+                      {t('hold.lift')}
+                    </Button>
+                  </span>
+                ) : null}
+              </Banner>
+            ) : null}
+            {model.owing && model.owing.length > 0 ? (
+              <Banner tone="warning" icon={<Landmark size={16} aria-hidden />} title={t('owing.title')}>
+                {t('owing.body', { orders: model.owing.join(', ') })}
+              </Banner>
+            ) : null}
+            {model.noCarrier ? (
+              <Banner tone="warning" icon={<Truck size={16} aria-hidden />} title={t('noCarrier.title')}>
+                {t(model.noCarrier === 'after' ? 'noCarrier.after' : 'noCarrier.before')}
+              </Banner>
+            ) : null}
+            {model.problem ? (
+              <Banner tone="danger" title={s(model.problem.key)}>
+                {model.problem.detail}{' '}
+                {model.docsHref ? (
+                  <Link className="fw-sw-link" href={model.docsHref}>
+                    {t('problem.link', { number: model.number })}
+                  </Link>
+                ) : null}
+              </Banner>
+            ) : null}
+
+            <Section id="fw-sw-travel" title={t('travel.title')} icon={<Route />} tone="blue" info={<p>{t('travel.info')}</p>}>
+              <div className="fw-sw-field">
+                <span className="fw-sw-label">{t('travel.where')}</span>
+                <span className="fw-sw-chips">
+                  <Button size="sm" className="fw-sw-pchip" variant="tonal" aria-pressed disabled>
+                    {model.place}
+                  </Button>
+                </span>
+              </div>
+              <div className="fw-sw-field">
+                <span className="fw-sw-label">{t('travel.carrier')}</span>
+                <span className="fw-sw-chips" role="group" aria-label={t('travel.carrier')}>
+                  {CARRIER_CHIPS.map((chip) => {
+                    const on = model.carrier.chip === chip
+                    return (
+                      <Button key={chip} size="sm" className="fw-sw-pchip" variant={on ? 'tonal' : 'secondary'} aria-pressed={on} disabled={!(model.may.open || model.may.track) || model.busy} onClick={() => (on ? undefined : actions.onCarrier?.(chip))}>
+                        {t(`carrier.${chip}`)}
+                      </Button>
+                    )
+                  })}
+                  {model.carrier.other ? (
+                    <Button size="sm" className="fw-sw-pchip" variant="tonal" aria-pressed disabled>
+                      {model.carrier.other}
+                    </Button>
+                  ) : null}
+                </span>
+              </div>
+              <Field label={t('travel.eta')}>
+                <Input size="sm" type="date" defaultValue={model.eta} key={model.eta} disabled={!model.may.track || model.busy} aria-label={t('travel.eta')} onBlur={(event) => (event.target.value !== model.eta ? actions.onEta?.(event.target.value) : undefined)} />
+              </Field>
+            </Section>
+
+            <Section
+              id="fw-sw-parcels"
+              title={t('parcels.title')}
+              icon={<Package />}
+              tone="violet"
+              count={model.parcels.filter((box) => box.id !== null).length}
+              info={<p>{t('parcels.info')}</p>}
+              buttons={
+                model.may.edit
+                  ? [
+                      <Button key="add" size="sm" onClick={actions.onAddParcel} disabled={model.busy}>
+                        <Plus size={14} aria-hidden />
+                        {t('parcels.add')}
+                      </Button>,
+                    ]
+                  : []
+              }
+            >
+              {model.may.edit && picked.size > 0 ? (
+                <div className="fw-sw-bulk" role="toolbar" aria-label={t('parcels.picked', { count: picked.size })}>
+                  <span className="fw-sw-muted">{t('parcels.picked', { count: picked.size })}</span>
+                  <Button size="sm" disabled={model.busy} heldReason={splitOk(picked, pieces) ? null : t('parcels.splitHeld')} onClick={() => actions.onSplit?.([...picked])}>
+                    <Boxes size={14} aria-hidden />
+                    {t('parcels.split')}
+                  </Button>
+                </div>
+              ) : null}
+              {model.parcels.map((box) => (
+                <div key={box.id ?? 'loose'} className="fw-sw-pcl">
+                  <div className="fw-sw-pcl-h">
+                    <Package size={16} aria-hidden />
+                    <b>{box.seq !== null ? t('parcel.name', { n: box.seq }) : t('parcel.loose')}</b>
+                    <span className="fw-sw-muted">
+                      {t('parcel.pieces', { count: box.pieces })}
+                      {box.orders > 1 ? ` · ${t('parcel.orders', { count: box.orders })}` : ''}
+                    </span>
+                    {box.id !== null ? (
+                      <Input
+                        size="sm"
+                        className="fw-sw-trk"
+                        value={typed[box.id] ?? box.tracking}
+                        placeholder={t('parcel.tracking')}
+                        aria-label={t('parcel.trackingOf', { n: box.seq ?? '' })}
+                        disabled={!model.may.track || !box.trackingMay || model.busy}
+                        onChange={(event) => setTyped((now) => ({ ...now, [box.id as string]: event.target.value }))}
+                        onBlur={(event) => {
+                          const value = event.target.value.trim()
+                          if (box.id && value !== box.tracking) actions.onTracking?.(box.id, value)
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                  {box.rows.length === 0 ? <p className="fw-sw-empty">{t('parcel.empty')}</p> : null}
+                  {box.rows.map((row) => (
+                    <div key={row.lineId} className="fw-sw-row">
+                      {model.may.edit && pieces > 1 ? <Checkbox checked={picked.has(row.lineId)} onChange={() => toggle(row.lineId)} aria-label={t('parcel.pick', { label: row.label })} /> : null}
+                      <span className="fw-sw-grow">
+                        {row.order ? <b>{row.order}</b> : null}
+                        {row.order ? ' · ' : ''}
+                        {row.label}
+                        {row.quantity > 1 ? ` · ${t('parcel.pieces', { count: row.quantity })}` : ''}
+                      </span>
+                      {model.may.edit && model.parcels.filter((other) => other.id !== null).length > 1 ? (
+                        <span className="fw-sw-pmove" role="group" aria-label={t('parcel.moveTo')}>
+                          {model.parcels
+                            .filter((other) => other.id !== null)
+                            .map((other) => (
+                              <Button key={other.id} size="xs" className="fw-sw-pchip" variant={other.id === box.id ? 'tonal' : 'secondary'} aria-pressed={other.id === box.id} aria-label={t('parcel.name', { n: other.seq ?? '' })} disabled={model.busy} onClick={() => (other.id && other.id !== box.id ? actions.onMoveLine?.(row.lineId, other.id) : undefined)}>
+                                {other.seq}
+                              </Button>
+                            ))}
+                        </span>
+                      ) : null}
+                      {model.may.edit ? (
+                        <Button size="xs" variant="quiet" aria-label={t('parcel.takeOff')} title={t('parcel.takeOff')} disabled={model.busy} onClick={() => actions.onTakeOff?.(row.lineId)}>
+                          <X size={14} aria-hidden />
+                        </Button>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {model.may.edit && model.more.length + model.drafts.length > 0 ? (
+                <div className="fw-sw-group">
+                  <div className="fw-sw-group-h">
+                    {t('more.title')}
+                    <span className="fw-sw-n">{model.more.length + model.drafts.length}</span>
+                  </div>
+                  {model.more.map((order) => (
+                    <div key={order.salesOrderId} className="fw-sw-row">
+                      <span className="fw-sw-grow">
+                        <b>{order.number}</b>
+                        <small className="fw-sw-small">
+                          {t('more.ready', { count: order.pieces })}
+                          {order.onIt ? ` · ${t('more.onIt')}` : ''}
+                        </small>
+                      </span>
+                      <Button size="sm" disabled={model.busy} onClick={() => actions.onAdd?.(order)}>
+                        <Plus size={14} aria-hidden />
+                        {t('more.add', { count: order.pieces })}
+                      </Button>
+                    </div>
+                  ))}
+                  {model.drafts.map((draft) => (
+                    <div key={draft.id} className="fw-sw-row">
+                      <Boxes size={16} aria-hidden />
+                      <span className="fw-sw-grow">
+                        <b>{draft.number}</b> · {t('more.draft', { count: draft.garments })}
+                        <small className="fw-sw-small">{draft.orders.map((order) => order.number).join(', ')}</small>
+                      </span>
+                      <Button size="sm" disabled={model.busy} onClick={() => actions.onMerge?.(draft.id)}>
+                        <Boxes size={14} aria-hidden />
+                        {t('more.merge')}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </Section>
+
+            {model.may.open ? (
+              <div className="fw-sw-holdrow">
+                {model.hold ? (
+                  <span className="fw-sw-grow" />
+                ) : (
+                  <>
+                    <Field label={t('hold.why')} className="fw-sw-grow">
+                      <Input size="sm" value={why} maxLength={WHY_MAX} placeholder={t('hold.whyHint')} onChange={(event) => setWhy(event.target.value)} />
+                    </Field>
+                    <Button size="sm" disabled={model.busy} heldReason={why.trim() ? null : t('hold.whyHeld')} onClick={() => actions.onHold?.(why.trim())}>
+                      <Pause size={14} aria-hidden />
+                      {t('hold.put')}
+                    </Button>
+                  </>
+                )}
+                <Button size="sm" disabled={model.busy} heldReason={why.trim() ? null : t('cancel.held')} onClick={() => actions.onCancel?.(why.trim())}>
+                  <X size={14} aria-hidden />
+                  {t('cancel.act')}
+                </Button>
+              </div>
+            ) : null}
+
+            {model.href ? (
+              <p className="fw-sw-hint">
+                <FileText size={12} aria-hidden /> {t('papers')}{' '}
+                <Link className="fw-sw-link" href={model.href}>
+                  {t('openInWarehouse', { number: model.number })}
+                </Link>
+              </p>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    </WindowShell>
+  )
+}
+
+/** The foot's ONE act: Ship it now / Ship it / Ship it anyway (truck) · It arrived at the warehouse · Mark delivered (check). */
+function footActOf(act: NonNullable<FootAct>, t: (key: string, params?: Readonly<Record<string, string | number>>) => string, busy: boolean, onAct: () => void) {
+  const words = act.kind === 'ship' ? t(`foot.${act.words}`) : t(act.kind === 'arrived' ? 'foot.arrived' : 'foot.delivered')
+  return { words, onAct, held: busy ? t('busy') : null, busy, icon: act.kind === 'ship' ? <Truck size={14} aria-hidden /> : <CheckCheck size={14} aria-hidden /> }
+}

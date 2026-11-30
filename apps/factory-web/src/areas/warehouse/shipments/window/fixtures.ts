@@ -1,0 +1,72 @@
+import { defineDesignScreen } from '../../../../lib/design/design-screen'
+import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWindowView'
+
+/**
+ * owr-s3-5 step 2 — the shipment window in the design index (`/design/SCR-owr-shipment-window`; prototype `ship.js:173-187`): a draft
+ * that carries two orders (parcels, the parcel chips, "Put more on this shipment", the hold row, Mark as packed + Ship it now); packed
+ * (Unpack + Ship it); on its way to our warehouse (It arrived at the warehouse); held; a payment that is due after a 409 (Ship it
+ * anyway); a refused step with the link to Warehouse; a planner (no pack and send). Made-up data only (example numbers).
+ */
+
+const base: ShipmentWindowModel = {
+  open: true,
+  state: 'ready',
+  readProblem: null,
+  number: 'SH-2026-0042',
+  subtitle: 'Demo Racing Club · 6 pieces · 2 orders · 2 parcels',
+  head: { tone: 'slate', icon: 'draft' },
+  chip: { words: 'Draft', tone: 'neutral' },
+  hold: null,
+  owing: null,
+  noCarrier: 'before',
+  problem: null,
+  place: 'Demo Racing Club’s address',
+  carrier: { chip: null, other: null },
+  eta: '',
+  parcels: [
+    {
+      id: 'p-1',
+      seq: 1,
+      pieces: 4,
+      orders: 2,
+      tracking: '',
+      trackingMay: true,
+      rows: [
+        { lineId: 'l-1', order: 'SO-2026-0041', label: 'DEMO-JKT-01 · Nero · 50', quantity: 2 },
+        { lineId: 'l-2', order: 'SO-2026-0043', label: 'DEMO-PNT-02 · Nero · 50', quantity: 2 },
+      ],
+    },
+    { id: 'p-2', seq: 2, pieces: 2, orders: 1, tracking: '', trackingMay: true, rows: [{ lineId: 'l-3', order: 'SO-2026-0041', label: 'DEMO-JKT-01 · Nero · 52', quantity: 2 }] },
+  ],
+  more: [{ salesOrderId: 'so-44', number: 'SO-2026-0044', pieces: 3, onIt: false, cells: [{ workOrderSizeId: 'wos-1', quantity: 3 }] }],
+  drafts: [{ id: 'sh-45', number: 'SH-2026-0045', orders: [{ id: 'so-45', number: 'SO-2026-0045' }], garments: 2, verdicts: [] }],
+  may: { edit: true, open: true, track: true },
+  foot: { act: { kind: 'ship', words: 'shipNow' }, more: 'pack', planner: false },
+  href: '/w/DEMO/warehouse/shipments/sh-42',
+  docsHref: '/w/DEMO/warehouse/shipments/sh-42?tab=documents',
+  busy: false,
+}
+
+export const designScreen = defineDesignScreen<ShipmentWindowModel>({
+  screen: 'SCR-owr-shipment-window',
+  title: 'The shipment window — a second door on the Warehouse commands (owr-s3-5)',
+  view: ShipmentWindowView,
+  cases: [
+    { id: 'draft-two-orders', label: 'A draft that carries two orders', model: base, note: 'ship.js shipModal: parcels with the parcel chips, Put more on this shipment, the hold row; Mark as packed + Ship it now.' },
+    {
+      id: 'packed',
+      label: 'Packed, a carrier chosen',
+      model: { ...base, head: { tone: 'violet', icon: 'packed' }, chip: { words: 'Packed', tone: 'info' }, noCarrier: null, carrier: { chip: 'GLS', other: null }, may: { edit: false, open: true, track: true }, more: [], drafts: [], foot: { act: { kind: 'ship', words: 'ship' }, more: 'unpack', planner: false } },
+    },
+    {
+      id: 'to-our-warehouse',
+      label: 'On its way to our warehouse',
+      model: { ...base, head: { tone: 'emerald', icon: 'shipped' }, chip: { words: 'Shipped', tone: 'success' }, subtitle: 'Demo Racing Club · 6 pieces · 2 orders · 2 parcels · Left 25/11/2026', place: 'Our Milan warehouse', noCarrier: 'after', may: { edit: false, open: false, track: true }, more: [], drafts: [], foot: { act: { kind: 'arrived' }, more: null, planner: false } },
+    },
+    { id: 'held', label: 'On hold', model: { ...base, hold: { by: 'Demo Person', why: 'The customer asked to wait', mayLift: true }, may: { edit: false, open: true, track: true }, foot: { act: null, more: null, planner: false } } },
+    { id: 'owing', label: 'A payment that is due (after the 409)', model: { ...base, owing: ['SO-2026-0041', 'SO-2026-0043'], foot: { act: { kind: 'ship', words: 'anyway' }, more: 'pack', planner: false } }, note: 'Ship it anyway; the history keeps it.' },
+    { id: 'refused', label: 'A refused step: the DDT is issued in Warehouse', model: { ...base, problem: { key: 'problem.write.state', detail: 'Issue the DDT first.' } } },
+    { id: 'planner', label: 'Plan only (no pack and send)', model: { ...base, noCarrier: null, foot: { act: null, more: null, planner: true } } },
+    { id: 'reading', label: 'Reading', model: { ...base, state: 'reading' } },
+  ],
+})

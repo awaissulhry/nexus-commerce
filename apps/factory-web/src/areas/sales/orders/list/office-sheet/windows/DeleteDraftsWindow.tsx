@@ -10,8 +10,9 @@ import { NS } from '../map'
 import { refusalWordsOf } from '../use-office-sheet'
 
 /**
- * owb-of3 step 3 — Delete this draft / Delete the drafts: it asks first (a draft was never sent, so no record is lost; a sent order is
- * never deleted), then today's office discard for each, at the version read; what was refused is said with its count.
+ * owb-of3 step 3 — Delete this draft: it asks first (a draft was never sent, so no record is lost; a sent order is never deleted), then
+ * today's office discard for each row it is given, at the version read; what was refused is said with its count. owb-of-wf2 (O6): the
+ * sheet opens it for ONE draft, from the P row's bin (the design's office bulk bar has no "Delete the drafts").
  */
 export function DeleteDraftsWindow({ rows, onClose, onDone }: { rows: readonly SheetRowRead[]; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
