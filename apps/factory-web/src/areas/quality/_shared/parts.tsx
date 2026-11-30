@@ -206,10 +206,15 @@ export function RecordFrame({
   )
 }
 
+/** The title of a record page's state (a `quality` key): missing, refused, or its read failed (owr-b-6b: also the band's title then). */
+export function problemTitleOf(problem: string): string {
+  return problem === 'problem.notFound' ? 'record.notFoundTitle' : problem === 'problem.forbidden' ? 'record.forbiddenTitle' : 'record.failedTitle'
+}
+
 /** A record page whose record is missing, whose read failed, or which the person may not open. */
 export function RecordProblem({ problem, back, onRetry }: { problem: string; back: ReactNode; onRetry?: () => void }) {
   const t = useT('quality')
-  const title = problem === 'problem.notFound' ? 'record.notFoundTitle' : problem === 'problem.forbidden' ? 'record.forbiddenTitle' : 'record.failedTitle'
+  const title = problemTitleOf(problem)
   return (
     <div className="fw-q">
       <Card padded>
