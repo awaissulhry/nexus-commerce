@@ -107,11 +107,11 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
   // ---- owr-s1-4 (4.2): in the chat panel — ONE row with the panel's head (back · picture + title + sub · Search · Files · ⓘ · ⋮ ·
   // Open the order · close); the pick's rows a "Chat of" group at the top of the ⋮; under 400 px Files and ⓘ move into the ⋮; the line
   // replaces the sub only while it says closed, done, offline or a View (who answers next and the owner stay in the ⋮).
-  const place = usePanelPlace()
+  const panelPlace = usePanelPlace()
   const pickRows = usePickRows()
   const [keysOpen, setKeysOpen] = useState(false)
-  if (place && !model.search?.open) {
-    const narrow = place.narrow
+  if (panelPlace && !model.search?.open) {
+    const narrow = panelPlace.narrow
     const moved: MenuItemDef[] = narrow
       ? [
           ...(model.files ? [{ id: 'files', label: t('files.label', { count: model.files.count }), icon: <Folder size={15} aria-hidden />, onSelect: () => actions?.onFiles?.() }] : []),
@@ -132,7 +132,7 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
             <dd>{t(row.key)}</dd>
           </div>
         ))}
-        <PanelKeyRows door={place.door} />
+        <PanelKeyRows door={panelPlace.door} />
       </dl>
     )
     const tools = (
