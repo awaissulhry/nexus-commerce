@@ -267,10 +267,27 @@ describe('owb-po-lm2d — the Orders sheet: tabs and rows count alike; Export la
     expect(page).not.toContain('read?.chips.some((chip) => chip.chip === id)')
   })
 
-  it('Export sits last, at the right of the toolbar (the part\u2019s toolbarEnd), not beside the search', () => {
+  // owr-s2-7 (moved pin, the new truth — prototype sheet.js:165 sheetbar: "Prices ›" · (Withdrawn) · "✓ Autosave on" · New row · Customise ·
+  // Export): owr-s2-3 put + New row and Customise before Export, owr-s2-7 put "Prices ›" before the autosave words (the part's toolbarAside).
+  it('the toolbar\u2019s right side in the prototype\u2019s order: Prices › · Autosave · New row · Customise · Export (last); none beside the search', () => {
     const toolbar = page.slice(page.indexOf('toolbar={'), page.indexOf('toolbarEnd={'))
     expect(toolbar).not.toContain("ts('ordersSheet.export')")
-    expect(page.slice(page.indexOf('toolbarEnd={'))).toMatch(/^toolbarEnd=\{\s*<Button size="sm" heldReason=\{downloading \? ts\('ordersSheet\.busy'\) : null\} onClick=\{\(\) => void downloadAll\(\)\}>\s*\{ts\('ordersSheet\.export'\)\}/)
+    expect(toolbar).not.toContain("ts('ordersSheet.prices')")
+    const aside = page.slice(page.indexOf('toolbarAside={'), page.indexOf('toolbar={'))
+    expect(aside).toContain("{ts('ordersSheet.prices')} <ChevronRight size={14} aria-hidden />")
+    const end = page.slice(page.indexOf('toolbarEnd={'))
+    expect(end).toMatch(/^toolbarEnd=\{\s*<>\s*\{mayDraft \? \(\s*<Button size="sm" heldReason=\{heldOffline\} onClick=\{\(\) => setNewRowFocus\(\(count\) => count \+ 1\)\}>/)
+    const newRow = end.indexOf("tsheet('office.newRow')")
+    const customise = end.indexOf("tsheet('office.customise.open')")
+    const exportAt = end.indexOf("ts('ordersSheet.export')")
+    expect(newRow).toBeGreaterThan(0)
+    expect(customise).toBeGreaterThan(newRow)
+    expect(exportAt).toBeGreaterThan(customise)
+    expect(end.slice(exportAt, end.indexOf('</>'))).not.toContain('<Button') // Export is the last control
+    // the part draws toolbarAside before the autosave words and toolbarEnd after them
+    const part = readFileSync(new URL('../../../../lib/orders-sheet/view/OrdersSheet.tsx', import.meta.url), 'utf8')
+    expect(part.indexOf('{props.toolbarAside')).toBeLessThan(part.indexOf('<SaveWords save={save} t={t} />'))
+    expect(part.indexOf('{props.toolbarEnd}')).toBeGreaterThan(part.indexOf('<SaveWords save={save} t={t} />'))
   })
 
   it('the band\u2019s New order carries its plus icon (the prototype\u2019s "+ New order")', () => {
