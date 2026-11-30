@@ -8,6 +8,7 @@ import { kindsRecord } from '../../../../portal/customer/neworder/design-data'
 import { rolePermissions } from '../../../../shell/design-data'
 import { SentLines, type SentLinesModel } from '../draft/view/SentLines'
 import { printAgainShownOf, PRINT_AGAIN_STATUSES } from './print/model'
+import { SECTION_MARKS, sectionMarkOf } from './marks'
 
 /**
  * owr-s2-30 — look rounds 4 + 5 on the office ORDER page and the orders SHEET (LF2/look/S2.md "Real-side round 5", its "Next PR — S2's"
@@ -116,5 +117,27 @@ describe('owr-s2-30 step 4: the Confirm window — the customer in the card\'s l
     const css = read('../../../../lib/order-draft/order-draft.css')
     expect(css).toContain('.fw-od-dialog .fw-od-promise.nds-banner {\n  border-width: 1px;\n  border-color: transparent;\n}')
     expect(css).toContain('.fw-od-dialog .fw-od-promise .nds-banner-desc,\n.fw-od-dialog .fw-od-promise .nds-banner-icon {\n  color: var(--nds-text);\n}')
+  })
+})
+
+// ---- step 5: S2-15 the icon tiles on the Price check and Margin heads (prototype rec.js:680 `icon:'swap'`, :685 `icon:'chart'`) ----------
+describe('owr-s2-30 step 5: Money › Price check and Margin draw the design\'s icon tile on the real page', () => {
+  it('the marks: Price check ⇄ and Margin the chart, emerald when calm; nothing in a design case (no flow)', () => {
+    expect(SECTION_MARKS['price-check'].tone).toBe('emerald')
+    expect(SECTION_MARKS.margin.tone).toBe('emerald')
+    expect(sectionMarkOf({}, 'price-check').icon).toBeTruthy()
+    expect(sectionMarkOf(null, 'margin')).toEqual({})
+  })
+  it('Price check: yellow with the count of the lines that differ; every state of the section (reading, failed, filled) wears the tile', () => {
+    const view = read('./money/view/PriceCheckSection.tsx')
+    expect(view).toContain("const differ = view.rows.filter((row) => row.differs).length")
+    expect(view).toContain("...(differ > 0 ? { tone: 'yellow' as const, count: differ } : {})")
+    expect(view.match(/sectionMarkOf\(model\.flow, 'price-check'\)/g)).toHaveLength(3)
+  })
+  it('Margin: yellow under the target (else the floor), as its answer says "under the target"', () => {
+    const view = read('./money/view/MarginSection.tsx')
+    expect(view).toContain('const low = view.meter.now !== null && against !== null && view.meter.now < against')
+    expect(view).toContain("...(low ? { tone: 'yellow' as const } : {})")
+    expect(view.match(/sectionMarkOf\(model\.flow, 'margin'\)/g)).toHaveLength(3)
   })
 })
