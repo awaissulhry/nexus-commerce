@@ -63,7 +63,8 @@ export interface PrintStartViewActions {
   readonly onReason?: (reason: string) => void
   readonly onStart?: () => void
   /** owb-ss-lm2a: Place the scan code, at this piece. */
-  readonly onPlace?: (salesOrderLineId: string) => void
+  /** Place the scan code at this piece, on this page (owr-s3-6: its measurement page too). */
+  readonly onPlace?: (salesOrderLineId: string, kind: 'DESIGN' | 'MEASUREMENTS') => void
 }
 
 const NO_ACTIONS: PrintStartViewActions = Object.freeze({ onClose: () => undefined })
@@ -159,7 +160,7 @@ function Ready({ preview, model, actions }: { preview: PrintPreview; model: Prin
           </div>
           <div className="fw-print-row">
             {piece.pages.map((page) => (
-              <PageTile key={page.key} page={page} label={piece.label} mayPlace={model.mayPlace} onPlace={() => actions.onPlace?.(piece.salesOrderLineId)} />
+              <PageTile key={page.key} page={page} label={piece.label} mayPlace={model.mayPlace} onPlace={() => actions.onPlace?.(piece.salesOrderLineId, page.kind)} />
             ))}
           </div>
         </section>
@@ -201,10 +202,11 @@ function PiecePicture({ page }: { page: StartPageView | null }): ReactElement {
 function PageTile({ page, label, mayPlace, onPlace }: { page: StartPageView; label: string; mayPlace: boolean; onPlace: () => void }): ReactElement {
   const t = useT('print-start')
   const locale = useLocale()
-  const code = codeWordsOf(page.saved, page.drawn ?? A4_UPRIGHT)
+  const code = codeWordsOf(page.saved, page.drawn ?? A4_UPRIGHT, page.kind)
   const name = page.kind === 'DESIGN' ? t('start.page.design') : t('start.page.measurements')
   const where = t(`place.region.${code.region}`).toLocaleLowerCase(locale)
-  const placeable = mayPlace && page.kind === 'DESIGN'
+  // owr-s3-6 (COVERAGE O2): a measurement page's code is placed too (its own row; the window opens on that page).
+  const placeable = mayPlace
   const paper = <PageThumb drawn={page.drawn} fallback={A4_UPRIGHT} code={code.place} waiting={page.drawFailed ? t('sheet.pageFailed') : label} />
   return (
     <div className="fw-print-pg">

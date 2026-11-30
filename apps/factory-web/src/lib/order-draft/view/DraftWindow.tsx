@@ -85,6 +85,8 @@ export interface DraftWindowActions {
   readonly onFiles?: (part: DraftFilePart, files: File[]) => void
   readonly onRemoveFile?: (file: DraftFile) => void
   readonly onLogo?: (file: DraftFile, on: boolean) => void
+  /** owr-s2-11 (walk 108): "Use <name> as the picture of the order" on a file of the mail (saved at once). */
+  readonly onUsePicture?: (file: DraftFile) => void
   readonly lines?: OrderLinesActions
   readonly onStillOpen?: (entry: StillOpenEntry) => void
   readonly onBanner?: (run: 'reload' | 'undo' | 'dismiss') => void
@@ -497,7 +499,7 @@ function FilesSection({ model, actions }: { model: DraftWindowModel; actions: Dr
           ))}
         </ul>
       ) : null}
-      <FilesBox model={model.files} actions={{ onFiles: (files) => actions.onFiles?.('REFERENCE', files), onRemove: actions.onRemoveFile, onLogo: actions.onLogo }} logo />
+      <FilesBox model={model.files} actions={{ onFiles: (files) => actions.onFiles?.('REFERENCE', files), onRemove: actions.onRemoveFile, onLogo: actions.onLogo, ...(actions.onUsePicture ? { onUsePicture: actions.onUsePicture } : {}) }} logo />
     </section>
   )
 }

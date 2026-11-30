@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { routeOfLine, type RouteDepartment, type RouteLevelStep, type RouteStepFacts, type StyleRouteFacts } from './route-of-line'
+import { routeOfLine, type RouteDepartment, type RouteLevelStep, type RouteStepFacts, type StructureRouteFacts, type StyleRouteFacts } from './route-of-line'
 
 /** owb- (order workflow, b2.3): the line's steps with their departments — the step's own wins, else its kind's default. */
 const DEPARTMENTS: RouteDepartment[] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((number) => ({ id: `dept-${number}`, number }))
@@ -70,5 +70,36 @@ describe('routeOfLine levels (owb-pd2)', () => {
     expect(route).toMatchObject({ source: 'REVISION', routeId: null, routeName: null })
     expect(numbers(route)).toEqual([2, 4, 6])
     expect(route.steps[0]).toMatchObject({ routingOperationId: 'step-10', stepId: 'step-10' })
+  })
+})
+
+/** owr-s3-4 (R6 B6): an order structure's own route — by hand above the customer route, by a rule below it; the model still wins. */
+describe('routeOfLine structure levels (owr-s3-4)', () => {
+  const product = [step(10, 'CUTTING', 'dept-2'), step(20, 'SEWING', 'dept-4'), step(30, 'PACKING', 'dept-6')]
+  const level = (departments: number[]): RouteLevelStep[] =>
+    departments.map((number, index) => ({ id: null, seq: (index + 1) * 10, departmentId: `dept-${number}`, operationId: `DEPT-${number}`, code: `DEPT-${number}`, name: `Department ${number}`, workCentreKind: 'ASSEMBLY', minutes: null }))
+  const model: StyleRouteFacts = { id: 'route-model', name: 'Racing model', kind: 'MODEL', steps: level([1, 2, 4]) }
+  const customer: StyleRouteFacts = { id: 'route-customer', name: 'For Brand Alpha', kind: 'CUSTOMER', steps: level([2, 3, 4, 6]) }
+  const byHand: StructureRouteFacts = { id: 'structure-1', name: 'Team orders', from: 'ORDER', steps: level([2, 8, 4, 6]) }
+  const byRule: StructureRouteFacts = { ...byHand, from: 'RULE' }
+  const numbers = (route: ReturnType<typeof routeOfLine>) => route.steps.map((entry) => entry.departmentNo)
+
+  it('a structure chosen by hand wins over the customer route and the product, never over the picked model', () => {
+    const route = routeOfLine({ steps: product, departments: DEPARTMENTS, customer, structure: byHand })
+    expect(route).toMatchObject({ source: 'STRUCTURE', routeId: 'structure-1', routeName: 'Team orders' })
+    expect(numbers(route)).toEqual([2, 8, 4, 6])
+    expect(routeOfLine({ steps: product, departments: DEPARTMENTS, picked: model, customer, structure: byHand }).source).toBe('MODEL')
+  })
+
+  it('a structure a rule gives: below the customer route, above the product', () => {
+    expect(routeOfLine({ steps: product, departments: DEPARTMENTS, customer, structure: byRule }).source).toBe('CUSTOMER')
+    const route = routeOfLine({ steps: product, departments: DEPARTMENTS, structure: byRule })
+    expect(route).toMatchObject({ source: 'RULE', routeId: 'structure-1', routeName: 'Team orders' })
+    expect(numbers(route)).toEqual([2, 8, 4, 6])
+  })
+
+  it('a structure without a step ("As the product says") is no level', () => {
+    expect(routeOfLine({ steps: product, departments: DEPARTMENTS, structure: { ...byHand, steps: [] } }).source).toBe('REVISION')
+    expect(routeOfLine({ steps: product, departments: DEPARTMENTS, structure: null }).source).toBe('REVISION')
   })
 })

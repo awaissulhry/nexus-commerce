@@ -12,7 +12,8 @@ import type { ProductStepOut, RouteBody, RouteSource, RouteTemplate, StepOut } f
  * number. No React, no API.
  */
 
-export type BuilderMode = 'product' | 'route' | 'new' | 'line'
+/** owr-s3-5 (S3, shared ask to S4): + `structure` — the route of an order structure (Production › Order structures "Build the route…"): no name, no reason; the host keeps the steps. */
+export type BuilderMode = 'product' | 'route' | 'new' | 'line' | 'structure'
 
 export interface BuilderStep {
   /** The row's own key (a department may be there twice). */

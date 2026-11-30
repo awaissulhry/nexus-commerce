@@ -271,7 +271,11 @@ function UndoPaymentDialog({ order, requestId, paymentId, model, actions }: { or
     <Frame
       title={t('moneyTab.undo.title', { date: day })}
       held={held}
-      go={() => actions?.onUndoPayment?.({ paymentId, requestId, reason, ...(lockAsked ? { lockReason } : {}) })}
+      go={() => {
+        // owr-s2-4 step 4 (O15): the window closes at once; the Money tab says "Taking out… · Undo" for 6 s, and only then it is sent.
+        actions?.onUndoPayment?.({ paymentId, requestId, reason, ...(lockAsked ? { lockReason } : {}) })
+        actions?.onDialog?.(null)
+      }}
       goLabel={model.busy ? t('common.working') : t('moneyTab.undo.go')}
       tone="danger"
       onClose={() => actions?.onDialog?.(null)}

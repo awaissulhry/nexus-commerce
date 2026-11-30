@@ -25,6 +25,8 @@
 .fw-cpp-face.is-22 { --fw-cpp-face: 22px; }
 .fw-cpp-face.is-24 { --fw-cpp-face: 24px; }
 .fw-cpp-face.is-38 { --fw-cpp-face: 38px; }
+.fw-cpp-face.is-40 { --fw-cpp-face: 40px; }
+.fw-cpp-face.is-44 { --fw-cpp-face: 44px; }
 .fw-cpp-face.is-88 { --fw-cpp-face: 88px; }
 
 /* ── a view of the panel: head + scrolling body (the head stays) ─────────────────────────────────────────────────────── */

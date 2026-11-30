@@ -8,6 +8,8 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
  *  - the floor's asks to the designer: "I take it" = today's `POST /production/calls/:callId/on-the-way` (S5's takeAsk) · "Done — tell
  *    the worker" = today's `POST /production/calls/:callId/solve` with `resolutionCode: 'ANSWERED'` and the words the worker reads
  *    (S5's answerAsk, owb-fl3 notes; production.calls.answer). Never a call written another way.
+ *  - owr-s2-5 (O4; prototype office.js:79): "It is clear now" on a "Design not clear" ask = the same answer with no words (`answerAsk`
+ *    with ''): the ask is solved, the worker sees it done.
  */
 
 const pictureSchema = z.object({ fileId: z.string(), contentType: z.string(), small: z.boolean() })
@@ -27,7 +29,18 @@ export const deskSchema = z.object({
   ),
   approvals: z.array(z.object({ approvalId: z.string(), orderId: z.string(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: z.string(), state: z.string() })),
   codes: z.array(z.object({ orderId: z.string(), number: z.string(), subject: z.string().nullable(), placed: z.number(), pages: z.number() })).nullable(),
-  floor: z.array(z.object({ callId: z.string(), orderNumber: z.string().nullable(), what: z.string(), since: z.string(), state: z.enum(['ASKED', 'TAKEN']) })),
+  // owr-s2-5 (O4, O6): each floor ask's order id (its Chat, its Mockup, its picture) and its basket's number ("B-0405"); absent: an older answer.
+  floor: z.array(
+    z.object({
+      callId: z.string(),
+      orderId: z.string().nullable().optional().default(null),
+      orderNumber: z.string().nullable(),
+      basketCode: z.string().nullable().optional().default(null),
+      what: z.string(),
+      since: z.string(),
+      state: z.enum(['ASKED', 'TAKEN']),
+    }),
+  ),
 })
 export type DeskRead = z.infer<typeof deskSchema>
 

@@ -18,6 +18,7 @@ import { quietLineOf } from '../quiet' // owb-po6.4
 import { partnerFeedOf, partnerMenuOf, partnerPinsOf, partnerRowOf, partnerUnreadOf, partnerWho, type PartnerFeedMessage, type PartnerKind, type PartnerNames, type PortalPin, type PortalThreadMessage } from '../model'
 import { PartnerComposer, type PartnerComposerActions, type PartnerComposerModel } from './PartnerComposer'
 import { PartnerHead, type PartnerWidth } from './PartnerHead'
+import { usePanelPlace } from '../../head/panel-place' // owr-s1-5: the profile door in the chat panel
 import '../../record-thread.css'
 import '../partner.css'
 
@@ -70,6 +71,9 @@ export interface PartnerColumnActions extends PartnerComposerActions {
   readonly onDismissNotice?: (() => void) | undefined
   /** A file of a message: the host opens it its own way (the link page's); absent: its download address in a new tab. */
   readonly onOpenFile?: ((fileId: string) => void) | undefined
+  /** owr-s1-5 (5.4): the bin on a message — the host opens "Delete this message?"; `mayDelete` says on which (own for everyone, any for me). */
+  readonly onDelete?: ((messageId: string) => void) | undefined
+  readonly mayDelete?: ((message: PortalThreadMessage) => boolean) | undefined
 }
 
 /**
@@ -78,7 +82,8 @@ export interface PartnerColumnActions extends PartnerComposerActions {
  * never who pinned), the list (the shared list shell: day pills, the ONE unread band, open at it or at the newest, older pages on
  * scroll, the round down button with its count, J / K, R, the jump's flash) of shared rows (MessageRow: tile, bubble, name, the quote
  * from the message's own link, files, words, the foot with the time and a mail icon on emails), the one-row composer (ComposerRow).
- * No office note, no audience chip, no ticks, no "read by", no who pinned: the model has none of them. Every customer, supplier,
+ * No office note, no audience chip, no "read by", no who pinned: the model has none of them. owr-s1-5 (C3): the reader's own messages carry the
+ * grey ticks (they only say "sent": never blue, no read state); in the chat panel a face and a coloured name open the writer's profile. Every customer, supplier,
  * workshop, accountant and link guest reads this one card; a `kind` picks its word set (and Reply, quotes, the "+").
  */
 export function PartnerColumn({ model, actions }: { model: PartnerColumnModel; actions?: PartnerColumnActions | undefined }): ReactNode {
@@ -107,6 +112,10 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
   const locale = useLocale()
   const column = useRef<HTMLElement>(null)
   const [copied, setCopied] = useState('')
+  // owr-s1-5 (r19, r20; prototype chat.js chatWho): in the chat panel the writer's face and coloured name open its profile (the server's
+  // `authorFaceKey`; none: no button); the floor door draws no buttons.
+  const panelPlace = usePanelPlace()
+  const onPerson = panelPlace && panelPlace.door !== 'floor' ? panelPlace.onPerson : null
   const names: PartnerNames = useMemo(() => ({ you: words('you'), yourTeam: words('yourTeam'), company: model.companyName }), [words, model.companyName])
   const quotes = model.kind !== 'link'
   const canReply = quotes && model.composer !== null && model.composer.held === null
@@ -187,10 +196,10 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
               <MessageRow
                 message={partnerRowOf(message, { names, tones, label: words(email ? 'row.labelEmail' : 'row.label', { who, time }), pinned: pinned.has(message.id) })}
                 context={{ tones }}
-                actions={{ onJump: quotes ? actions?.onJump : undefined, onOpenFile: open }}
+                actions={{ onJump: quotes ? actions?.onJump : undefined, onOpenFile: open, ...(onPerson && message.source.authorFaceKey ? { onFace: () => onPerson(message.source.authorFaceKey as string) } : {}) }}
                 run={row.run}
                 flash={shell.flashOf(message.id)}
-                menu={{ rows: partnerMenuOf(message.source, { reply: canReply && Boolean(actions?.onReply) }), onPick: (action) => (action === 'reply' ? reply(message.id) : action === 'copyText' ? copy(message) : undefined) }}
+                menu={{ rows: partnerMenuOf(message.source, { reply: canReply && Boolean(actions?.onReply), delete: Boolean(actions?.onDelete) && (actions?.mayDelete?.(message.source) ?? false) }), onPick: (action) => (action === 'reply' ? reply(message.id) : action === 'copyText' ? copy(message) : action === 'delete' ? actions?.onDelete?.(message.id) : undefined) }}
                 // The portal's foot: a mail on an email only — never a lock, a globe or a tick (everything here is in the portal).
                 foot={{ marks: email ? <FootIcon word={card('foot.email')} icon={<Mail size={13} aria-hidden />} /> : null }}
               />

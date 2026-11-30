@@ -12,7 +12,7 @@ import { downloadSheet, fetchSheet } from './api'
 import { sheetFileName } from './model'
 import { saveBytes } from './hooks'
 import { listBandOf } from './band'
-import { NAV_KEY, NS, opens, portalCellText, portalColumnLabel, portalColumnsOf, rowHref } from './model'
+import { NAV_KEY, NS, opens, portalCellText, portalColumnLabel, portalColumnsOf, recordHref, rowHref } from './model'
 // pg-w2 (portal grid plan § 3): the groups of the band, the rows of a group, the address.
 import { groupOfAddress, groupQuery, holdsOrders, listRowsOf, sheetChipOf } from './list-view-model'
 import type { CustomerGroup } from '../../../lib/order-groups/groups'
@@ -464,7 +464,8 @@ function ListContainer() {
       {notice ? <Banner tone="info" title={notice} action={<button type="button" className="fw-pos-chip" onClick={() => setNotice(null)}>{ts('ordersSheet.ok')}</button>} /> : null}
       {sentLine ? (
         <SentLine
-          model={{ titles: sentLine.titles, takeBack: mayOrder && sentLine.takeBack.length > 0, busy: sentState.busy, refused: sentState.refused }}
+          // owr-s2-6 (P16): "Open the order" — the ONE order just sent (its request page until the factory confirms, then the order's).
+          model={{ titles: sentLine.titles, takeBack: mayOrder && sentLine.takeBack.length > 0, busy: sentState.busy, refused: sentState.refused, open: sentLine.page ? (sentLine.page.kind === 'order' ? recordHref(frame.prefix, sentLine.page.id) : requestHref(frame.prefix, sentLine.page.id)) : null }}
           onTakeBack={() => void takeItBack(sentLine.takeBack)}
           onOk={() => {
             setSentIds([])

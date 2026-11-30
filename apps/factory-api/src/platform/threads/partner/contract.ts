@@ -53,6 +53,12 @@ export const partnerMessageView = output({
     /** owr-s1-1: a factory writer the portal does not name ("The factory"). Optional for the web's typed demo data. */
     hidden: z.boolean().optional(),
   }),
+  /**
+   * owr-s1-2 (the S1 lead's contract change; look rows r19, r20): the writer's Face key — the key the profile route opens: `u:<userId>`
+   * named (one of your people, a factory person given to your brand) · `factory:<n>` "The factory" · `c:<16 hex>` a mail sender with no
+   * account · null for a system or quiet line. Never a `u:` key of an office person outside the owner's pool.
+   */
+  authorFaceKey: z.string().nullable().optional(),
   body: z.string(),
   /** The sanitised HTML of a reply by mail; null otherwise. */
   bodyHtml: z.string().nullable(),
@@ -68,6 +74,9 @@ export const partnerMessageView = output({
   // ---- end B-TH-050
   // ---- B-TH-079 (thread-G09): its writer was erased after a privacy request ("Message removed after a privacy request").
   erased: z.boolean().optional(),
+  // ---- owr-s1-2 (R18, D1 a): deleted for everyone — `body` '', `bodyHtml` null, no files ("This message was deleted"); absent: not
+  // deleted. A message the person deleted for themselves is not on the page at all.
+  deleted: output({ at: instant() }).nullable().optional(),
   // ---- owr-s1-3 s3.2 (S1-contract § 4 "Mentions"): the people of this chat the message names, through the face rule (a factory person
   // not given to the brand is "The factory": no id). Absent: it names nobody.
   mentions: z.array(faceView).optional(),
@@ -192,6 +201,8 @@ export const listPartnerThreadsContract = defineContract({
             authorName: z.string().nullable(),
             /** owr-s1-1 (THE face rule): a factory writer the portal does not name — `authorName` null, the web draws "The factory". */
             authorHidden: z.boolean().optional(),
+            /** owr-s1-2 (R18): deleted for everyone — `excerpt` '' and no files. */
+            deleted: z.boolean().optional(),
             /** The start of its text, one line. */
             excerpt: z.string(),
             attachmentCount: z.number().int(),

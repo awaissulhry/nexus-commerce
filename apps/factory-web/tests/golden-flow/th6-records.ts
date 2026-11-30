@@ -7,7 +7,7 @@ import { brandMarkersIn, expectNothingOf, pageWords } from './_harness/brand-sca
 import { seen, type Desk, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
-import { day, dialog, press, audienceChip, chooseAudience } from './_harness/ui'
+import { day, dialog, press, audienceChip, chooseAudience, customerChip } from './_harness/ui'
 import { startsWith, words } from './_harness/words'
 
 /**
@@ -348,14 +348,18 @@ export default defineStage({
       await openRecordChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
       const dock = officeDock(page)
       await seen(dock, 60_000)
-      await seen(dock.getByRole('group', { name: HEAD('label', { record: run.quote.number }) }), 60_000)
-      // tw- T.3 (W2.3): the chip's menu offers the reply to this quote's customer only; then an office note.
+      // owr-s1-4 (moved): in the chat panel the thread's head is the panel's ONE row; its title names the quote.
+      await expect(dock.locator('.fw-cp-head .fw-cp-htitle').first()).toContainText(run.quote.number, { timeout: 60_000 })
+      // owr-s1-5 (moved, 5.5): "Customer sees it" offers the reply to this quote's customer only (its menu when both ways); then an office note.
       await seen(audienceChip(dock), 60_000)
-      await audienceChip(dock).first().click()
-      const offered = page.getByRole('menu')
-      await seen(offered.getByRole('menuitemcheckbox', { name: BOX('modeMenu.reply', { party }), exact: true }))
-      expect(brandMarkersIn(await offered.innerText(), BRAND_BETA), 'the quote’s box offers customer B').toEqual([])
-      await page.keyboard.press('Escape')
+      const customer = customerChip(dock).first()
+      if ((await customer.getAttribute('aria-haspopup')) === 'menu') {
+        await customer.click()
+        const offered = page.getByRole('menu')
+        await seen(offered.getByRole('menuitemcheckbox', { name: BOX('modeMenu.reply', { party }), exact: true }))
+        expect(brandMarkersIn(await offered.innerText(), BRAND_BETA), 'the quote’s box offers customer B').toEqual([])
+        await page.keyboard.press('Escape')
+      } else expect(brandMarkersIn(await dock.locator('.fw-rt-cx-auds').innerText(), BRAND_BETA), 'the quote’s box offers customer B').toEqual([])
       await chooseAudience(page, dock, 'note')
       await dock.getByRole('combobox', { name: BOX('mode.note'), exact: true }).fill(NOTE)
       await dock.getByRole('button', { name: BOX('send.note'), exact: true }).click()

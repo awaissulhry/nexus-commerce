@@ -8,6 +8,7 @@ import { lookupHide, lookupLocation, lookupWorkOrder } from '../api'
 import { zxingCamera } from '../camera'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
+import { modeOf } from '../model'
 import { lookupMachine } from '../tasks/machine/api'
 import { lookupCarton } from '../tasks/scan/result/carton/api'
 import { basketPageFor, TASK_ROUTES } from '../tasks/routes'
@@ -22,7 +23,8 @@ import { ScanView, type RecentScan } from './view/ScanView'
  * switches person. The recent list holds this person's own scans of this visit, newest first (never anyone else's).
  * owb-fl-lm1 (look match; P/floor.js floorScan): on a PHONE page of the basket world the page is the basket scan (BasketScanView: the
  * camera box, "No camera? Type the basket number", Open): a basket's code opens its page; anything else is answered by Scan anything's
- * card here, as before. A tablet keeps today's Scan anything page.
+ * card here, as before. owr-s5-4 (R6 D8): a tablet at a production station has the same Scan page; any other tablet keeps today's Scan
+ * anything page.
  */
 
 const MAX_RECENT = 5
@@ -118,7 +120,8 @@ export function FloorScan() {
     // The phone's basket scan: a basket opens its page (lead settle 9), anything else is looked up as before.
     const phoneScan = (code: string) => {
       const read = readScan(code, me.scanTag)
-      const page = basketPageFor(me.device.mode, read)
+      // owr-s5-4 (R6 D8): a tablet at a production station opens the basket page too.
+      const page = basketPageFor(me.device.mode, read, modeOf(me.device.station, me.device.mode))
       return page ? store.openWith(page, read.code) : void look(code)
     }
     return <BasketScanView model={{ frame, held: me.notice.blocksScans ? t('tile.held.notice') : null }} camera={zxingCamera} onCode={phoneScan} onFrame={onFrame} />

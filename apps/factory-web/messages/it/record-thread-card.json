@@ -51,7 +51,9 @@
     "copyText": "Copia il testo",
     "remind": "Ricordamelo",
     "emailDetails": "Dettagli email",
-    "answerThere": "Rispondi nel suo thread"
+    "answerThere": "Rispondi nel suo thread",
+    "delete": "Elimina…",
+    "whatItSaid": "Cosa diceva"
   },
   "body": {
     "showAll": "Mostra tutto ({count} righe)",
@@ -173,7 +175,8 @@
     "floor": "Anche in reparto",
     "fromFloor": "Dal reparto",
     "sending": "Invio",
-    "followUp": "Te lo ricorda il {date} se non rispondono"
+    "followUp": "Te lo ricorda il {date} se non rispondono",
+    "sent": "Inviato"
   },
   "org": {
     "floor": "Reparto"
@@ -186,7 +189,9 @@
       "lineTakenOut": "{who} ha tolto una riga",
       "ownColumnAdded": "{who} ha aggiunto una colonna del cliente",
       "promiseSet": "{who} ha fissato la data promessa",
-      "fileShared": "{who} ha condiviso un file"
+      "fileShared": "{who} ha condiviso un file",
+      "personAdded": "{who} ha aggiunto {whom}",
+      "personTakenOut": "{who} ha tolto {whom}"
     },
     "side": {
       "CUSTOMER": "Il cliente",
@@ -203,9 +208,38 @@
       "lineAdded": "Hai aggiunto una riga",
       "lineChanged": "Hai modificato una riga",
       "lineTakenOut": "Hai tolto una riga"
+    },
+    "whom": {
+      "you": "te",
+      "factory": "una persona della fabbrica"
     }
   },
   "face": {
     "open": "Apri il profilo di {name}"
+  },
+  "voice": {
+    "play": "Ascolta il messaggio vocale",
+    "stop": "Ferma il messaggio vocale",
+    "label": "Messaggio vocale"
+  },
+  "photo": "Foto",
+  "deleted": "Questo messaggio è stato eliminato",
+  "act": {
+    "reply": "Rispondi",
+    "delete": "Elimina questo messaggio"
+  },
+  "deletedBy": "Eliminato da {name} · {time}",
+  "whatItSaid": {
+    "title": "Cosa diceva",
+    "close": "Chiudi"
+  },
+  "floor": {
+    "tag": "Per il reparto",
+    "tagBasket": "Per il reparto · B-{code}"
+  },
+  "del": {
+    "doneAll": "Eliminato per tutti.",
+    "doneMe": "Eliminato per te.",
+    "mailed": "Eliminato. L'e-mail era già stata inviata."
   }
 }
