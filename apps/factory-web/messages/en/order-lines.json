@@ -129,7 +129,10 @@
     "material": "choose the material",
     "factory": "the factory answers",
     "frozen": "Sent: your price is kept as it is.",
-    "agreedTag": "agreed"
+    "agreedTag": "agreed",
+    "none": "no agreed price yet",
+    "noneTip": "No agreed price yet. The factory answers with a price.",
+    "materialTip": "The agreed price depends on the material."
   },
   "chips": {
     "more_one": "{count} more: {rest}",

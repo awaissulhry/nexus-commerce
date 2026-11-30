@@ -1,7 +1,7 @@
 'use client'
 
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
-import { Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Plus, Undo2, X } from 'lucide-react'
+import { Check, Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Plus, Undo2, X } from 'lucide-react'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import type { Room } from '../../window-shell/model'
@@ -285,8 +285,12 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
   return (
     <>
       {card ? (
-        <span className="fw-ol-cardhead">
-          <strong>{t('line', { seq })}</strong>
+        // owr-s2-12 (walk 112; prototype composeWin phone card — moved on purpose: a "Line 1" heading over a full-width Model): the line's
+        // picture, then its model and its buttons on ONE row; its fields two by two under them (order-lines.css).
+        <span className="fw-ol-cardhead" aria-label={t('line', { seq })}>
+          <span className="fw-ol-pic" aria-hidden>
+            {row?.picture ? <img src={row.picture.url} alt="" /> : row?.model.kind === 'TEXT' ? <FileText size={16} /> : <ImageIcon size={16} />}
+          </span>
         </span>
       ) : (
         <span role="rowheader" className="fw-ol-n" aria-label={t('line', { seq })}>
@@ -353,7 +357,7 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
       {model.prices ? (
         <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
           {label(t('col.price'))}
-          {row ? <PriceCell prices={model.prices} row={row} seq={seq} held={draft ? lineHeld : t('price.frozen')} words={words} actions={actions} /> : <span className="fw-ol-quiet">—</span>}
+          {row ? <PriceCell prices={model.prices} row={row} seq={seq} held={draft ? lineHeld : t('price.frozen')} words={words} actions={actions} hint={model.prices.factory !== true} /> : <span className="fw-ol-quiet">—</span>}
         </div>
       ) : null}
       <div role={card ? undefined : 'gridcell'} className="fw-ol-acts" data-cell={cell(col++)}>
@@ -601,16 +605,23 @@ function OwnCell({ column, row, seq, held, words, actions }: { column: OwnColumn
   )
 }
 
-function PriceCell({ prices, row, seq, held, words, actions }: { prices: LinePrices; row: LineRow; seq: number; held: string | null; words: LinesWords; actions?: OrderLinesActions }) {
+function PriceCell({ prices, row, seq, held, words, actions, hint: withHint = true }: { prices: LinePrices; row: LineRow; seq: number; held: string | null; words: LinesWords; actions?: OrderLinesActions; /** owr-s2-12: false on the order page (its Factory price column says "agreed"; the design draws no hint under Your price there). */ hint?: boolean }) {
   const { t } = words
   const mine = prices.byLine[row.id]
   const hint = priceHintOf(row, mine)
   const field = useCell(mine?.own ?? '', (text) => actions?.onPrice?.(row.id, text))
-  const hintWords = hint.kind === 'AGREED' ? t('price.agreed', { amount: words.money(hint.amount, prices.currency) ?? hint.amount }) : hint.kind === 'MATERIAL' ? t('price.material') : t('price.factory')
+  // owr-s2-12 (walks 106 + 112; prototype composeWin `hint` — moved on purpose: plain grey words): a green pill "✓ agreed € 520", a dashed
+  // pill "choose the material" / "no agreed price yet" (its tip: the factory answers with a price); nothing before a model is chosen.
+  const hintWords = hint.kind === 'AGREED' ? t('price.agreed', { amount: words.money(hint.amount, prices.currency) ?? hint.amount }) : hint.kind === 'MATERIAL' ? t('price.material') : t('price.none')
+  const mark = currencyMarkOf(words, prices.currency)
   return (
-    <span className="fw-ol-price">
+    <span className="fw-ol-price is-own">
       {prices.edit && held === null ? (
-        <Input
+        <span className="fw-ol-pricein">
+          <span className="fw-ol-cur" aria-hidden>
+            {mark}
+          </span>
+          <Input
           value={field.text}
           inputMode="decimal"
           aria-label={t('price.aria', { seq })}
@@ -624,12 +635,24 @@ function PriceCell({ prices, row, seq, held, words, actions }: { prices: LinePri
             if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
           }}
         />
+        </span>
       ) : (
         <span>{words.money(mine?.own ?? null, prices.currency) ?? '—'}</span>
       )}
-      <span className={`fw-ol-hint${hint.kind === 'AGREED' ? ' is-ok' : ''}`}>{hintWords}</span>
+      {!withHint || row.model.kind === null || row.model.kind === 'TEXT' ? null : (
+        <span className={`fw-ol-hint is-pill${hint.kind === 'AGREED' ? ' is-ok' : ' is-ask'}`} title={hint.kind === 'FACTORY' ? t('price.noneTip') : hint.kind === 'MATERIAL' ? t('price.materialTip') : undefined}>
+          {hint.kind === 'AGREED' ? <Check size={12} aria-hidden /> : null}
+          {hintWords}
+        </span>
+      )}
     </span>
   )
+}
+
+/** owr-s2-12: the currency's mark before Your price ("€"), from the page's own money words. */
+export function currencyMarkOf(words: Pick<LinesWords, 'money'>, currency: string): string {
+  const mark = (words.money('0', currency) ?? currency).replace(/[\d.,\s\u00a0\u202f-]/g, '')
+  return mark === '' ? currency : mark
 }
 
 /** owb-po-lm2 (web B's ask): Factory price — today's list price with its "agreed" tag, else "the factory answers". */

@@ -129,7 +129,10 @@
     "material": "scegliete il materiale",
     "factory": "risponde la fabbrica",
     "frozen": "Inviato: il vostro prezzo resta così.",
-    "agreedTag": "concordato"
+    "agreedTag": "concordato",
+    "none": "ancora nessun prezzo concordato",
+    "noneTip": "Ancora nessun prezzo concordato. La fabbrica risponde con un prezzo.",
+    "materialTip": "Il prezzo concordato dipende dal materiale."
   },
   "chips": {
     "more_one": "Ancora {count}: {rest}",
