@@ -90,8 +90,11 @@ export function HandoverWindow({ open, lineId, onClose, onSaved }: { readonly op
   const onAction = (action: HandAction) => {
     switch (action.type) {
       case 'topic':
+        // owr-s5-16: a topic picked or words typed answer "Pick a topic or write a few words." (the line a tap on Save left goes).
+        setStep((now) => (now.failed ? { ...now, failed: null } : now))
         return setDraft((now) => toggleHandTopic(now, action.topic))
       case 'text':
+        setStep((now) => (now.failed ? { ...now, failed: null } : now))
         return setDraft((now) => ({ ...now, text: action.text }))
       case 'record':
         if (!online) return
