@@ -53,3 +53,51 @@
   flex-direction: column;
   gap: var(--nds-space-10);
 }
+
+/* ---- owr-s2-10c step 3 (O10a; prototype rec.js work :200-203, v2.css `.ansline` · `.flag` · `.reqrow`): the card's body as the design —
+   the chips of "What waits:" on the yellow line (office flags in their tone; a press keeps today's door), the row "Before an order: …"
+   with the door to the second tab at its end. ---- */
+.fw-cw-waits {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  vertical-align: middle;
+}
+
+button.fw-cw-wait {
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+}
+
+button.fw-cw-wait[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--fw-dept-fg);
+}
+
+button.fw-cw-wait:focus-visible {
+  outline: var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+
+.fw-cw-before {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+
+.fw-cw-before-i {
+  flex: none;
+  color: var(--nds-text-2);
+}
+
+.fw-cw-before-w {
+  flex: 1 1 240px;
+  min-width: 0;
+}

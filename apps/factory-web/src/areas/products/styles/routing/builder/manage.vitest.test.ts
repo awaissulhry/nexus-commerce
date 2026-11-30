@@ -28,7 +28,7 @@ const words = (locale: (typeof LOCALES)[number]) => CATALOGUE[locale]['products-
 const has = (locale: (typeof LOCALES)[number], key: string) => key in words(locale) || (`${key}_one` in words(locale) && `${key}_other` in words(locale))
 const read = (file: string) => readFileSync(join(HERE, file), 'utf8')
 
-const view = (over: Partial<ManageViewModel> = {}): ManageViewModel => ({ rows: manageRowsOf(looks, new Set()), drafts: {}, newName: '', addHeld: { key: 'manage.nameFirst' }, busy: false, problem: null, done: null, ...over })
+const view = (over: Partial<ManageViewModel> = {}): ManageViewModel => ({ rows: manageRowsOf(looks, new Set()), drafts: {}, newName: '', addHeld: null, busy: false, problem: null, done: null, ...over })
 const actions = { onDraft: () => undefined, onRename: () => undefined, onLock: () => undefined, onMove: () => undefined, onNewName: () => undefined, onAddDepartment: () => undefined }
 
 describe('who sees Manage', () => {
@@ -53,6 +53,29 @@ describe('who sees Manage', () => {
     expect(off).not.toContain('role="switch"')
     expect(textOf(off)).toContain('Manage')
     expect(render(createElement(ManageSwitch, { on: true, onChange: () => undefined }))).toContain('aria-pressed="true"')
+  })
+
+  // owr-s4-11 (look SP-11, prototype v2.css:802): pressed, Manage stays outlined with the primary's soft tint — never the DS's filled button.
+  it('Manage pressed is outlined with the primary\'s tint (builder.css), not the DS engaged fill', () => {
+    const on = render(createElement(ManageSwitch, { on: true, onChange: () => undefined }))
+    const button = on.match(/<button[^>]*>/)?.[0] ?? ''
+    expect(button).toContain('fw-rb-manage')
+    expect(button).not.toMatch(/class="[^"]*\bon\b/)
+    expect(read('view/ManageDepartments.tsx')).not.toContain('active={on}')
+    const css = read('builder.css')
+    expect(css).toMatch(/\.nds-btn\.fw-rb-manage\[aria-pressed='true'\] \{\s*background: var\(--nds-primary-soft\);\s*border-color: var\(--nds-primary\);\s*color: var\(--nds-primary\);/)
+  })
+
+  // owr-s4-11 (look SP-11, prototype deptAdd): Add is solid; a press without a name says the design's words under the list.
+  it('Add is held only while a write runs; a press without a name, or with a taken one, says why', () => {
+    const window = read('RouteBuilderWindow.tsx')
+    expect(window).toContain("addHeld: manageBusy ? { key: 'held.busy' } : null,")
+    expect(window).toContain("const refused = newName.trim() ? nameProblemOf(newName, looks, null) : { key: 'manage.nameFirst' }")
+    const html = render(createElement(ManageDepartments, { model: view({ addHeld: null }), actions }))
+    const add = html.match(/<button[^>]*>(?:(?!<\/button>).)*Add<\/button>/s)?.[0] ?? ''
+    expect(add).not.toBe('')
+    expect(add).not.toContain('aria-disabled')
+    expect(textOf(render(createElement(ManageDepartments, { model: view({ addHeld: null, problem: { key: 'manage.nameFirst' } }), actions })))).toContain('Type the name of the new department first.')
   })
 })
 
@@ -213,6 +236,10 @@ describe('owr-s4-6b (D4): the factory\'s order — ↑ ↓ on every row, one PUT
     const busy = render(createElement(ManageDepartments, { model: view({ busy: true }), actions }))
     for (const name of ['Design', 'Cutting', 'Packing']) for (const way of ['up', 'down']) expect(tag(busy, `Move the department ${name} ${way}`), `${name} ${way}`).toContain('disabled')
     expect(read('view/ManageDepartments.tsx')).toContain("if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return")
+    // owr-s4-11 (look SP-11): the design's chevrons (its route rows' arrows), not the stemmed arrows
+    expect(designRow).toContain('lucide-chevron-up')
+    expect(designRow).toContain('lucide-chevron-down')
+    expect(designRow).not.toContain('lucide-arrow-up')
   })
 
   it('the server\'s order refusals in this web\'s words, in both languages; Alt + ↑ / Alt + ↓ in the ONE ⓘ', () => {

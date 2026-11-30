@@ -2,9 +2,9 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, CircleCheck, CircleMinus, CircleX, Download, ListTodo, Shield, Tag as TagIcon, Upload } from 'lucide-react'
+import { ArrowRight, CircleCheck, CircleMinus, CircleX, Download, ListTodo, ShieldCheck, Tag as TagIcon, Upload } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, FilterChip, Input, Pill, RadioCard, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, FilterChip, Input, Pill, RadioCard, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { FileDropzone, Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -67,7 +67,7 @@ function ComplianceAnswer({ style }: { style: StyleView }) {
   const { t } = useProductWords()
   const answer = complianceAnswerOf(style)
   return (
-    <AnswerLine icon={<Shield size={16} />} tone={answer.tone}>
+    <AnswerLine icon={<ShieldCheck size={16} />} tone={answer.tone}>
       {boldFirst(t(answer.key, answer.params))}
     </AnswerLine>
   )
@@ -90,7 +90,7 @@ function ClassSection({ style, model, actions }: { style: StyleView; model: Styl
     void actions?.onSaveIdentity?.(patch)
   }
   return (
-    <Section id="pd-cp-class" icon={<Shield />} tone="emerald" title={t('compliance.class.title')} info={<p>{t(family === 'EN_13594' ? 'compliance.class.infoGloves' : 'compliance.class.info')}</p>}>
+    <Section id="pd-cp-class" icon={<ShieldCheck />} tone="emerald" title={t('compliance.class.title')} info={<p>{t(family === 'EN_13594' ? 'compliance.class.infoGloves' : 'compliance.class.info')}</p>}>
       {chips.length > 0 ? (
         <span className="fw-pd-chips" role="group" aria-label={t('compliance.class.group')}>
           {chips.map((chip) => (
@@ -106,27 +106,22 @@ function ClassSection({ style, model, actions }: { style: StyleView; model: Styl
   )
 }
 
-/** Label (prototype sec 'tag' slate): the words on the label of each piece — Standard, Class, Made by (the legal maker), Product. */
+/**
+ * Label (prototype sec 'tag' slate): the words on the label of each piece — Standard, Class, Made by, Product — in the design's facts
+ * grid (`.kv`: 170 px columns, small UPPERCASE labels). owr-s4-11 (look SP-19): "Made by" is the factory that makes the product, as the
+ * design draws it (it read the DoC's legal maker: the customer on a private-label product; that maker stays on the DoC in "More").
+ */
 function LabelSection({ style, model }: { style: StyleView; model: StyleRecordViewModel }) {
-  const { t, tp } = useProductWords()
+  const { t } = useProductWords()
   const words = classWordsOf(style)
-  const read = model.compliance
-  const maker =
-    read.status === 'ready' ? (
-      (read.value.documents.maker?.makerName ?? tp(read.value.classification.legalMaker === 'BRAND' ? 'compliance.class.brand' : 'compliance.class.company'))
-    ) : read.status === 'loading' ? (
-      <Skeleton width={96} height={14} />
-    ) : (
-      '—'
-    )
   return (
     <Section id="pd-cp-label" icon={<TagIcon />} tone="slate" title={t('compliance.label.title')} info={<p>{t('compliance.label.info')}</p>}>
       <KeyValue
-        labelCase="sentence"
+        className="fw-pd-kv"
         items={[
           { label: t('compliance.label.standard'), value: style.ppeStandard ?? '—' },
           { label: t('compliance.label.class'), value: words === null ? '—' : 'text' in words ? words.text : t(words.key, words.params) },
-          { label: t('compliance.label.madeBy'), value: maker },
+          { label: t('compliance.label.madeBy'), value: model.factoryName ?? '—' },
           { label: t('compliance.label.product'), value: style.name },
         ]}
       />

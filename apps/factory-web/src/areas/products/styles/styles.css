@@ -513,6 +513,20 @@
   align-items: center;
   gap: var(--nds-space-6);
 }
+/* owr-s4-11 (BASE's window round, look O1; design `.mfield .pchip`, v2.css:854, q-tech.css:100): a window's chips (A new product: Type,
+   Who it is for) 34 px high, 13 px in from each side, 12.5 px 600; on a phone 44 px with round ends */
+.fw-st-winchips .nds-fchip {
+  height: 34px;
+  padding: 0 13px;
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: 600;
+}
+@media (max-width: 719px) {
+  .fw-st-winchips .nds-fchip {
+    height: 44px;
+    border-radius: 22px;
+  }
+}
 
 .fw-st-cell {
   display: flex;
@@ -520,6 +534,10 @@
   justify-content: center;
   min-width: 0;
   line-height: 1.3;
+}
+/* owr-s4-11 (look SP-1; prototype `.flag`): a status chip hugs its words, never stretched to the column's width */
+.fw-st-cell > .nds-pill {
+  align-self: flex-start;
 }
 
 .fw-st-rowlink {

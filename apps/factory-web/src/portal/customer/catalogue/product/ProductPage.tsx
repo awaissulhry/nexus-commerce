@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { CheckCheck, Plus, Shirt } from 'lucide-react'
+import { Pill } from '@nexus/ui/primitives'
 import { isApiError } from '../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -13,7 +15,7 @@ import { useOrderingWords } from '../../neworder/words'
 import { fetchStyle, type StyleDetail } from '../api'
 import { askStyleHeld, askStyleHref, NS, orderHeld } from '../model'
 import { fetchOrdersWith, fetchProductSizes, type PortalOrderRow, type PortalProductSizes } from './api'
-import { PRODUCT_TABS, portalProductOf, productHref, productTabOf, readStateOf, techPackCardOf } from './product-model'
+import { bandPictureOf, PRODUCT_TABS, portalProductOf, productHref, productTabOf, readStateOf, techPackCardOf } from './product-model'
 // owr-s4-7 (round 38 techPortalCard): the card "Tech pack" of the customer's OWN design.
 import { useTechPacks } from './use-tech-packs'
 import { PRODUCT_NS, ProductPageView, type ProductPageModel } from './view/ProductPageView'
@@ -90,19 +92,41 @@ function ProductContainer({ styleId }: { styleId: string }) {
   const techPackCard = techPackCardOf(page, techPacks.read, techPacks.busyId, techPacks.failed, frame.me.permissions.includes('portal.samples.view'))
   const facts = { mayOrder, preview: frame.me.preview, offline }
   const orderHeldKey = orderHeld(facts)
+  // owr-s4-11 (look SP-P9 / SP-5 page, prototype prod.js:61-65 prodBand, portal): ‹ Products · the picture (36) · the name · "Your design"
+  // (or "The factory's range") · the status chip · the big "+ Order it again…". The catalogue reads only ACTIVE products, so the chip
+  // says Active (the design's emerald, as the office band's: owb-pd-wf2). The words are made here (the shell draws the band outside
+  // this page's catalogue).
+  const bandPicture = page ? bandPictureOf(page) : null
   usePortalBand(
     allowed
       ? {
           title: page?.name ?? words.t('detail.reading'),
-          back: { href: `${frame.prefix}/catalogue`, label: words.t('catalogue.title') },
+          back: { href: `${frame.prefix}/catalogue`, label: tp('list.title') },
+          face: page
+            ? {
+                badge: (
+                  <span className="fw-pprod-bandpic" aria-hidden>
+                    {bandPicture ? <img src={bandPicture} alt="" loading="lazy" decoding="async" /> : <Shirt size={18} />}
+                  </span>
+                ),
+                meta: (
+                  <>
+                    <span className="fw-pprod-bandref">{tp(page.family === 'OWN' ? 'band.own' : 'band.range')}</span>
+                    <Pill tone="success" className="fw-pprod-active" icon={<CheckCheck size={12} aria-hidden />}>
+                      {tp('band.active')}
+                    </Pill>
+                  </>
+                ),
+              }
+            : null,
           tabs: page
             ? { items: PRODUCT_TABS.map((id) => ({ id, label: tp(`tab.${id}`), href: productHref(frame.prefix, styleId, id) })), active: tab, label: tp('tab.label') }
             : null,
           actions: page
-            ? [{ id: 'order', label: tp('band.order'), variant: 'primary', heldReason: orderHeldKey ? words.t(orderHeldKey) : null, ...(orderHeldKey ? {} : { href: newOrderHref(frame.prefix, { way: 'pick', styles: [styleId] }) }) }]
+            ? [{ id: 'order', label: tp('band.order'), variant: 'primary', size: 'lg', icon: <Plus size={14} aria-hidden />, heldReason: orderHeldKey ? words.t(orderHeldKey) : null, ...(orderHeldKey ? {} : { href: newOrderHref(frame.prefix, { way: 'pick', styles: [styleId] }) }) }]
             : [],
         }
-      : { title: words.t('catalogue.title') },
+      : { title: tp('list.title') },
   )
 
   if (!allowed) return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />

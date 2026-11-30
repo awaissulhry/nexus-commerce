@@ -389,9 +389,14 @@ describe('F-CM-101: the views (cm-w1 W1.3; 10-design §1, §2; 18-lead-settles L
   it('the layout: the kit\'s room with the order Money\'s class and ours, the ONE shared answer, Balance then To collect, the shared parts imported, never copied', () => {
     const tab = view('CustomerMoneyTab.tsx')
     expect(tab).toContain('<div className="fw-pt fw-om fw-cm">')
-    const order = ['<MoneyAnswer', '<BalanceSection', '<CollectSection']
+    // owr-s2-10c step 4 (O10c; prototype rec.js money :213) — MOVED to the new truth: the ONE answer is the design's green line (the kit's
+    // AnswerLine with the bank tile, "Prices by customer" at its end for a price holder), no longer the shared MoneyAnswer banner.
+    const order = ['<AnswerLine', '<BalanceSection', '<CollectSection']
     for (let index = 1; index < order.length; index += 1) expect(tab.indexOf(order[index]!), order[index]).toBeGreaterThan(tab.indexOf(order[index - 1]!))
-    expect(tab).toContain("import { MoneyAnswer } from '../../../../orders/record/money/view/parts'")
+    expect(tab).toContain("import { AnswerLine, Section } from '../../../../../../lib/record-sections/Kit'")
+    expect(tab).not.toContain('<MoneyAnswer')
+    expect(tab).toContain('href={`${prefix}/finance/prices-by-customer`}')
+    expect(tab).toContain("tone={answer.tone === 'danger' ? 'red' : answer.tone === 'warning' ? 'yellow' : 'emerald'}")
     expect(view('BalanceSection.tsx')).toContain("import { Facts, GapRow } from '../../../../orders/record/money/view/parts'")
     // cm-fx2: the kit's Section with the balance's id, its props on lines of their own (the head's buttons grew in cm-w2/cm-w3).
     expect(view('BalanceSection.tsx')).toMatch(/<Section\s+id=\{kitId\('balance'\)\}/)

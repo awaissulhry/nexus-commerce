@@ -142,7 +142,10 @@ export function usePartyRecord(side: Side, partyId: string, slots: PartySlots = 
     projectsManage: held.has('projects.manage'),
     // F-SA-271: the customer's tabs and band (Quotes & incoming, Money, New order, Add task, Work orders of <customer>).
     inquiries: held.has('sales.inquiries.view'),
-    money: held.has('money.price') || held.has('receivables.view') || held.has('sales.credit.view'),
+    // owr-s2-10c (look round 2 Batch F; prototype rec.js custTabsOf `...(seesMoney() ? [['money', 'Money', null]] : [])`, core.js:462
+    // seesMoney = the person who sees prices): the Money tab — and every door to it — for a reader of the price grain only. Sales (no grain;
+    // receivables.view + sales.credit.view) and Read-only had it with words and no amount; the design gives Sam none. Owner and Finance keep it.
+    money: held.has('money.price'),
     ordersManage: held.has('orders.manage'),
     tasks: held.has('tasks.manage'),
     workorders: held.has('workorders.view'),

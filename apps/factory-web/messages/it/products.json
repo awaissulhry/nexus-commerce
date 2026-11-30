@@ -116,7 +116,8 @@
     "archivedBanner": "Archiviato: sola lettura. Premi «Riprendilo» in alto per modificarlo.",
     "goToDraft": "Vai alla revisione {revision} (bozza)",
     "madeFrom": "Creato da {number} — Apri",
-    "variantsLabel": "Varianti e taglie"
+    "variantsLabel": "Varianti e taglie",
+    "lockStart": "Avvia la revisione successiva per cambiarlo."
   },
   "action": {
     "release": "Rilascia la revisione {revision}",
@@ -564,23 +565,12 @@
     "keyNew": "Nuovo prodotto",
     "tableLabel": "Prodotti",
     "allTypes": "Tutti i tipi",
-    "clearAll": "Togli i filtri",
     "more": "Mostra altri",
     "failed": "Non è stato possibile caricare i prodotti",
-    "noMatch": {
-      "title": "Nessun prodotto corrisponde a questi filtri",
-      "body": "Scegli un altro chip o togli i filtri."
-    },
     "forbidden": {
       "title": "Non hai accesso ai prodotti",
       "body": "I ruoli ufficio prodotto, responsabile di produzione e titolare leggono i prodotti; chiedine uno al titolare."
     },
-    "empty": {
-      "title": "Ancora nessun prodotto",
-      "body": "Crea il primo prodotto: varianti, taglie, distinta e ciclo seguono nel suo studio.",
-      "bodyView": "I prodotti li crea l’ufficio prodotto."
-    },
-    "emptyCreate": "Crea il primo prodotto",
     "col": {
       "status": "Stato",
       "revision": "Revisione",
@@ -606,7 +596,8 @@
       "archiveHeld_one": "{count} è già archiviato: toglilo dalla selezione.",
       "archiveHeld_other": "{count} sono già archiviati: toglili dalla selezione.",
       "archiveTitle_one": "Archiviare {count} prodotto?",
-      "archiveTitle_other": "Archiviare {count} prodotti?"
+      "archiveTitle_other": "Archiviare {count} prodotti?",
+      "archiveAct": "Archivia"
     },
     "margin": {
       "pct": "{pct} %",
@@ -640,7 +631,9 @@
       "active": "Attivi",
       "archived": "Archiviati"
     },
-    "sizesBase": "{range}, base {base}"
+    "sizesBase": "{range}, base {base}",
+    "oneSize": "Taglia unica",
+    "none": "Nessun prodotto qui."
   },
   "completeness": {
     "colourways": "Manca: varianti",
@@ -667,7 +660,7 @@
   },
   "newStyle": {
     "title": "Un nuovo prodotto",
-    "intro": "Nasce come bozza, poi viene rilasciato.",
+    "intro": "Nasce come bozza. Il titolare lo rilascia.",
     "everyCompany": "Ogni azienda",
     "create": "Crea la bozza",
     "noScales": "Nessuna scala taglie: prima si crea una scala in Taglie e misure.",
@@ -681,7 +674,8 @@
     "namePlaceholder": "Per esempio: Tuta da gara 2027, blu",
     "whoFor": "Per chi è",
     "cancel": "Annulla",
-    "type": "Tipo"
+    "type": "Tipo",
+    "nameAria": "Il nome del prodotto"
   },
   "compliance": {
     "upload": {
