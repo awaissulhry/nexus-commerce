@@ -1,0 +1,29 @@
+/* owr-b-6a (BASE; plan § 3 D12 "one band rule for every record"; the rule of owr-b-12 12.2 / look B-7 (2), prototype v2.css:78 `.flag`:
+   the tone's soft ground, its words, a 1 px rule IN THE TONE): a record band's ONE status and its chips wear the design's outline in
+   their own tone. The DS Pill / Tag keep their size, ground and words (the rule is an inset ring, as customer-band.css and
+   lib/order-cells/order-cells.css:201-210 draw it); only the ring is added. The wrapper takes no box (`display: contents`): the chips stay
+   the band's own flex items, the band's gap and wrap unchanged. The ring's tone follows the DS tone of the chip — slate for neutral, blue
+   for info (and the DS success PILL, blue in this theme), emerald for the success TAG (green), yellow for warning, red for danger — from
+   the DS grid tones (light and dark from the tokens; no raw colour). A chip of no DS tone keeps the plain DS rule. */
+.fw-band-flags {
+  display: contents;
+}
+.fw-band-flags :is(.nds-tag, .nds-pill) {
+  box-shadow: inset 0 0 0 1px var(--fw-band-flag-rule, var(--nds-border));
+}
+.fw-band-flags :is(.nds-tag, .nds-pill).neutral {
+  --fw-band-flag-rule: var(--nds-grid-tone-slate-rule);
+}
+.fw-band-flags :is(.nds-tag, .nds-pill).info,
+.fw-band-flags .nds-pill.success {
+  --fw-band-flag-rule: var(--nds-grid-tone-blue-rule);
+}
+.fw-band-flags .nds-tag.success {
+  --fw-band-flag-rule: var(--nds-grid-tone-emerald-rule);
+}
+.fw-band-flags :is(.nds-tag, .nds-pill).warning {
+  --fw-band-flag-rule: var(--nds-grid-tone-yellow-rule);
+}
+.fw-band-flags :is(.nds-tag, .nds-pill).danger {
+  --fw-band-flag-rule: var(--nds-grid-tone-red-rule);
+}
