@@ -9,9 +9,9 @@ import { myDayContract, profileContract, suggestionContract, suggestionVoiceComp
 import { myDay, myProfile } from './profile'
 import { announceSuggestionVoice, completeSuggestionVoice, tellOffice } from './suggestions'
 // owr-s5-1 (lane owr-, S5): the floor chat (platform/threads/floor).
-import { floorChatFileCompleteContract, floorChatFileContract, floorChatListContract, floorChatMessagesContract, floorChatPostContract, floorChatStateContract } from '../../../platform/threads/floor/contract'
+import { floorChatFileCompleteContract, floorChatFileContract, floorChatListContract, floorChatMessagesContract, floorChatPostContract, floorChatSearchContract, floorChatStateContract } from '../../../platform/threads/floor/contract'
 import { floorChatOn } from '../../../platform/threads/floor/access'
-import { floorChatList, floorChatMessages } from '../../../platform/threads/floor/read'
+import { floorChatList, floorChatMessages, floorChatSearch } from '../../../platform/threads/floor/read'
 import { announceChatFile, completeChatFile, postFloorChat } from '../../../platform/threads/floor/write'
 
 /**
@@ -66,4 +66,7 @@ export default defineRoutes('production.floornotes', manifest, async (app) => {
 
   app.post('/floor/chat/:key/files/:fileId/complete', { schema: floorChatFileCompleteContract }, async (request) => completeChatFile(request, request.params.key, request.params.fileId, idempotencyKeyFrom(request)))
   // ---- end owr-s5-1 ----
+
+  // owr-s5-7 step 3 (prototype chat.js:93-104, :198, :204): search across the floor chats, or in one (`key`).
+  app.get('/floor/chat/search', { schema: floorChatSearchContract }, async (request) => floorChatSearch(request, request.query))
 })
