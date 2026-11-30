@@ -315,6 +315,16 @@ span.fw-pband-pic {
   gap: var(--nds-space-8);
 }
 
+/* owr-s1-14 (look r34; prototype v2.css:98 `.portal .band .acts .btn.primary{min-height:44px;font-size:15px;padding:0 20px}`): the band's
+   big primary (an action that asks `size: 'lg'` — Invite a person, New order, Send, Take back, Order this product) is the design's 44 px
+   button with 15 px words, on a PC too (the phone's 44 px is below). */
+.fw-pband-buttons .nds-btn.primary.lg {
+  min-height: 44px;
+  padding-block: 0;
+  padding-inline: 20px;
+  font-size: var(--nds-font-size-md);
+}
+
 /* pp-fx5 (walk W-14): at 1440 the band is ONE row — "Messages (2 new)" (the conversation hidden) pushed "Made from your request #1 ›"
    under the reference although 196 px stood free: the DS caps a dense band's identity pills at half the title's room. From 1280 px
    the portal band's pills take the room they need, down to their widest one.

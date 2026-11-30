@@ -289,3 +289,30 @@ describe('owr-s1-13: the tile’s tone is bg + fg + rule, as the design draws it
     expect(css).toMatch(/\.fw-rt-av\.is-run,\s*\.fw-rt-av\.is-px \{\s*box-sizing: border-box;\s*border: 1px solid var\(--fw-rt-tone-rule, var\(--nds-border\)\);\s*\}/)
   })
 })
+
+// ---- owr-s1-14 (look r10; prototype chat.js:49 `sysLine` "You added a line: …", :69 the pill `ic(m.evs ? 'history' : 'users')`, chatFeed) ----
+describe('owr-s1-14 — the reader\'s own quiet line says "You"; in the panel the pill as the design and no record steps', () => {
+  const quiet = (whoId: string | null): ThreadApiMessage => message({ direction: 'OUTBOUND', channel: 'APP', author: { kind: 'SYSTEM', name: null }, body: 'A line was added.', event: { whoId } })
+  it('a quiet line the reader caused (its whoId) is theirs: the card says "You added a line"', () => {
+    expect(cardOf(quiet('u-me'), { ...sources, me: 'u-me' }).mine).toBe(true)
+    expect(cardOf(quiet('u-other'), { ...sources, me: 'u-me' }).mine).toBeUndefined()
+    expect(cardOf(quiet(null), { ...sources, me: 'u-me' }).mine).toBeUndefined()
+  })
+  it('the office reads the actor\'s id (whoId) in the quiet event; the web parses it', () => {
+    const api = readFileSync(new URL('../../areas/_shared/record-thread/api.ts', import.meta.url), 'utf8')
+    expect(api).toContain('whoId: z.string().nullable().optional().catch(undefined)')
+    const server = readFileSync(new URL('../../../../factory-api/src/platform/threads/threads.ts', import.meta.url), 'utf8')
+    expect(server).toContain('whoId: actor /* owr-s1-14')
+    expect(readFileSync(new URL('../../../../factory-api/src/platform/threads/contract.ts', import.meta.url), 'utf8')).toContain('whoId: id().nullable().optional(),')
+  })
+  it('in the panel: the quiet pill starts with its icon (people / history) and keeps its time on the same row; no record steps', () => {
+    const card = readFileSync(new URL('./card/view/MessageCard.tsx', import.meta.url), 'utf8')
+    expect(card).toContain("<Users size={12} className=\"fw-rt-sys-ic\" aria-hidden /> : <History size={12} className=\"fw-rt-sys-ic\" aria-hidden />")
+    const css = readFileSync(new URL('./card/card.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-cp \.fw-rt-sys-line \{\s*flex-wrap: nowrap;\s*gap: 6px;\s*\}/)
+    expect(css).toMatch(/\.fw-cp \.fw-rt-sys \{\s*padding: 3px 12px;\s*border: 1px solid var\(--nds-border-subtle\);\s*border-radius: 8px;\s*font-size: 11\.5px;/)
+    const thread = readFileSync(new URL('./RecordThread.tsx', import.meta.url), 'utf8')
+    expect(thread).toContain('const panelFeed = useMemo(() => ({ ...model.feed, events: [] }), [model.feed])')
+    expect(thread).toContain('model={place && model.feed.events.length > 0 ? panelFeed : model.feed}')
+  })
+})
