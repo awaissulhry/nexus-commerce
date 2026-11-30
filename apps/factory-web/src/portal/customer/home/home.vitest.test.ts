@@ -354,7 +354,8 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
   // owb-po-lm1c: the look checker's second round (look/S1/home2-*).
   it('the cards’ chips say the life word alone at the DS md size, in production the department now; New order is lg; the quote row has no dangling dash', () => {
     const html = caseHtml('lm-home', 'en')
-    expect(html.match(/<span[^>]*data-life="CONFIRMED"[^>]*>/)?.[0]).toContain('class="nds-pill success md fw-sheet-st is-line"')
+    // owr-s2-5 (R6 D2, pin moved): the shared chip draws Confirmed in the design's emerald (`is-emerald`)
+    expect(html.match(/<span[^>]*data-life="CONFIRMED"[^>]*>/)?.[0]).toContain('class="nds-pill success md fw-sheet-st is-line is-emerald"')
     // owb-po-lm7 (S2's StateChip size md, #2229): the ONE shared chip draws it — the Home's own copy went.
     const view = readFileSync(new URL('./view/CustomerHomeView.tsx', import.meta.url), 'utf8')
     expect(view).toContain('return <StateChip life={card.life} size="md" />')

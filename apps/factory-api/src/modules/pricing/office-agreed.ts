@@ -1,0 +1,413 @@
+import type { Prisma } from '@nexus/factory-db'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { can, holds, NO_ROWS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { markMoney } from '@nexus/factory-domain/money/marked'
+import {
+  AGREED_CURRENCY,
+  AGREED_PRICE_MAX,
+  AGREED_WORDS,
+  agreedPriceOf,
+  DEFAULT_STEP_FROMS,
+  isAgreedYear,
+  nextStepFrom,
+  percentProblem,
+  priceText,
+  samePrice,
+  stateOfTyped,
+  stepOutProblem,
+  stepsWithout,
+  stepsWithUpTo,
+  yearOf,
+  type AgreedState,
+} from '@nexus/factory-domain/pricing/agreed'
+import type { AcceptAsksBody, AddRowBody, AddStepBody, AgreedRef, AgreedSheetView, OfficeAgreedQuery, OfficeAgreedView, PercentBody, SetCellBody, SetStepBody } from '@nexus/factory-domain/pricing/contracts'
+import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { raiseByPct } from '@nexus/factory-domain/sales/pricelists/pricelists'
+import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
+import { actorOf, type OfficeContext } from '../../core/context'
+import { serverClock } from '../../core/time'
+import { contextOf } from '../parties/store'
+import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
+import { defaultStepId, ensureSteps, isChoiceOf, readSheet, readSheets, refKey, sellingCompanyOf, sheetPartiesOf, sheetYearsOf, stepsOf, type SheetParty, type StepRow } from './sheet'
+
+/**
+ * owr-s4-2 step 2.1 — FINANCE › AGREED PRICES, the office's read and commands (§ Shape; design § 5e "Owner: types every price, changes
+ * a step, adds or takes away a step, adds a product, agrees to an asked price with one tick"; prototype core.js plSet, plBreak,
+ * plAddTier, plDelTier, plAddRow, plBulkPct, plYes). The rules and their words are factory-domain pricing/agreed.
+ *
+ *   GET    /pricing/agreed?year=&partyId=      pricelists.view (the manifest) over each customer AND the price grain (else 403 "Shown
+ *                                              to people who see prices."): every ACTIVE customer the person reaches (a person
+ *                                              limited to some customers reads only theirs: the brand wall), or the one named
+ *                                              (out of reach or unknown: "Customer not found."), each with its sheet (./sheet.ts).
+ *   PUT    /pricing/agreed/cells               the factory's price of one cell: a new price is an OFFER (it waits for the customer's
+ *                                              yes), AGREED at once when it is the customer's open wish on that cell; the cell's
+ *                                              open asks are answered (DONE). A stored price stays (no price is ever deleted).
+ *   POST   /pricing/agreed/steps               a new quantity step after the last one (+50, +100 from 101 pieces on).
+ *   PUT    /pricing/agreed/steps/:stepId       where a step ends: the next one starts one piece later.
+ *   DELETE /pricing/agreed/steps/:stepId       a step out (more than two, never the open last one, and only while no price or ask
+ *                                              names it: prices are never deleted); its quantities go to the step after it.
+ *   POST   /pricing/agreed/rows                a product + leather added (no write: it has no price yet — "Then type its prices.").
+ *   POST   /pricing/agreed/percent             the ticked rows' prices changed by a percent (each a new offer, rule above).
+ *   POST   /pricing/agreed/asks/accept         each asked wish becomes the agreed price (one tick, or "Agree to the asked prices").
+ *
+ * Every write: pricelists.manage (the manifest) over the customer AND the price grain; ONE command; ONE audit row per changed cell
+ * or step (`AgreedPrice` / `AgreedPriceStep`, money marked); ONE event `agreed_price.changed` (ids only). Drafts and SENT requests
+ * read the new price live (the one price function); nothing is written on them, never on a confirmed line or an invoice. A year never
+ * started gets its three steps in the first write (./sheet.ts ensureSteps). Refusals are 4xx in words, never a 500.
+ */
+
+/** Nothing changed: no command (every command writes at least one audit row); the sheet as it is. */
+class NothingChanged extends Error {}
+
+function officeOf(caller: CommandCaller): OfficeContext {
+  const context = contextOf(caller)
+  if (context.audience !== 'office') throw new ForbiddenError()
+  return context
+}
+
+const todayYear = (): number => yearOf(businessDate(serverClock.now()))
+
+/** The customers this person reaches under pricelists.view: ACTIVE parties that are customers. */
+async function reachedCustomers(caller: CommandCaller, actor: Actor): Promise<SheetParty[]> {
+  const scope = scopeWhere(actor, PRICE_LISTS_VIEW, { company: { field: 'companyId', nullable: true }, party: 'id' })
+  if (scope === NO_ROWS) return []
+  const rows = await caller.withClient((client) =>
+    client.party.findMany({ where: { AND: [scope as Prisma.PartyWhereInput, { status: 'ACTIVE', roles: { has: 'CUSTOMER' } }] }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true }, take: 500 }),
+  )
+  return rows.map((row) => ({ id: row.id, code: row.code, name: row.tradeName?.trim() || row.legalName, companyId: row.companyId })).sort((a, b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code))
+}
+
+/** The customer, checked: reached with `permission` (else "Customer not found.", the brand wall) and the price grain (else 403). */
+async function customerFor(caller: CommandCaller, actor: Actor, partyId: string, permission: typeof PRICE_LISTS_VIEW | typeof PRICE_LISTS_MANAGE, context: OfficeContext): Promise<{ party: SheetParty; companyId: string | null }> {
+  const [party] = await caller.withClient((client) => sheetPartiesOf(client, [partyId]))
+  const companyId = party ? await caller.withClient((client) => sellingCompanyOf(client, party, context.companyId)) : null
+  if (!party || !can(actor, permission, { companyId: companyId ?? party.companyId, partyId: party.id })) throw new NotFoundError('Customer not found.')
+  if (!holds(actor, 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
+  return { party, companyId }
+}
+
+/** GET /pricing/agreed (see the module's head). */
+export async function readOfficeAgreed(caller: CommandCaller, query: OfficeAgreedQuery): Promise<OfficeAgreedView> {
+  const context = officeOf(caller)
+  const actor = actorOf(context)
+  if (query.year !== undefined && !isAgreedYear(query.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'querystring/year', message: 'A year from 2000 to 2999.' }])
+  let customers: SheetParty[]
+  if (query.partyId !== undefined) customers = [(await customerFor(caller, actor, query.partyId, PRICE_LISTS_VIEW, context)).party]
+  else {
+    if (!holds(actor, 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
+    customers = await reachedCustomers(caller, actor)
+  }
+  const today = todayYear()
+  return caller.withClient(async (client) => {
+    const { yearOf: years, years: all } = await sheetYearsOf(client, customers.map((party) => party.id), query.year, today)
+    const companies = await Promise.all(customers.map((party) => sellingCompanyOf(client, party, context.companyId)))
+    const sheets = await readSheets(
+      client,
+      customers.map((party, index) => ({ party, year: years.get(party.id) ?? today, companyId: companies[index] ?? null })),
+    )
+    return { year: query.year ?? today, years: all, customers: customers.map((party) => ({ id: party.id, code: party.code, name: party.name })), sheets }
+  })
+}
+
+// ---- the commands ------------------------------------------------------------------------------------------------------------
+
+interface SheetCommand {
+  readonly caller: CommandCaller
+  readonly name: `pricing.${string}`
+  readonly partyId: string
+  readonly year: number
+  readonly input: unknown
+  readonly idempotencyKey: string | undefined
+}
+
+interface Scope {
+  readonly party: SheetParty
+  readonly companyId: string | null
+  readonly actorId: string
+  readonly year: number
+}
+
+/** One office write on a customer's year: the checks, ONE command, the event, the sheet after (a row only just added kept). */
+async function onSheet<Result>(spec: SheetCommand, work: (tools: CommandTools, scope: Scope) => Promise<Result>, extra?: AgreedRef | null): Promise<{ result: Result | null; sheet: AgreedSheetView }> {
+  const context = officeOf(spec.caller)
+  const actor = actorOf(context)
+  const { party, companyId } = await customerFor(spec.caller, actor, spec.partyId, PRICE_LISTS_MANAGE, context)
+  if (!isAgreedYear(spec.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', message: 'A year from 2000 to 2999.' }])
+  const scope: Scope = { party, companyId, actorId: context.actorId, year: spec.year }
+  let result: Result | null = null
+  try {
+    const outcome = await command(spec.caller, { name: spec.name, idempotencyKey: spec.idempotencyKey, input: spec.input }, async (tools) => {
+      const done = await work(tools, scope)
+      tools.emit({ type: 'agreed_price.changed', subject: party.id, companyId, payload: { partyId: party.id, year: spec.year } })
+      return done
+    })
+    result = outcome.result
+  } catch (error) {
+    if (!(error instanceof NothingChanged)) throw error
+  }
+  const sheet = await spec.caller.withClient((client) => readSheet(client, { party, year: spec.year, companyId, extra: extra ?? null }))
+  return { result, sheet }
+}
+
+const stale = (): ConflictError => new ConflictError(AGREED_WORDS.stale.en)
+const invalid = (key: keyof typeof AGREED_WORDS, path: string): ValidationError => new ValidationError(AGREED_WORDS[key].en, [{ path, message: AGREED_WORDS[key].en }])
+
+/** The ref is a product + leather this customer may get a price for (the database's rule, read first for words). */
+async function assertChoice(tx: CommandTx, scope: Scope, ref: AgreedRef, path: string): Promise<string> {
+  if (ref.materialValueId === null) throw invalid('material', `${path}/materialValueId`)
+  if (!(await isChoiceOf(tx, scope.party, scope.companyId, ref))) throw invalid('notAChoice', path)
+  return ref.materialValueId
+}
+
+/** The company new prices take (else refused in words: "Choose the company first"). */
+function companyOf(scope: Scope): string {
+  if (scope.companyId === null) throw invalid('company', 'body/partyId')
+  return scope.companyId
+}
+
+/** A step of the year by id (a step not stored yet is stored first, under the id the screen read); else 404 "gone". */
+async function stepFor(tools: CommandTools, scope: Scope, stepId: string): Promise<{ steps: StepRow[]; index: number }> {
+  let steps = await stepsOf(tools.tx, scope.party.id, scope.year)
+  if (!steps.some((step) => step.id === stepId)) throw new NotFoundError(AGREED_WORDS.gone.en)
+  if (steps.some((step) => !step.saved)) steps = await ensureSteps(tools.tx, { partyId: scope.party.id, year: scope.year, actorId: scope.actorId, now: tools.now })
+  const index = steps.findIndex((step) => step.id === stepId)
+  if (index < 0) throw new NotFoundError(AGREED_WORDS.gone.en)
+  return { steps, index }
+}
+
+/** A later offer time than the stored one (the guard asks for it on a new price), on the command's clock. */
+const laterThan = (now: Date, before: Date): Date => (now.getTime() > before.getTime() ? now : new Date(before.getTime() + 1))
+
+interface PriceWrite {
+  readonly ref: AgreedRef
+  readonly materialValueId: string
+  readonly stepId: string
+  readonly price: string
+  /** Agree it now (the office's tick on a wish); else the typed-price rule (OFFER unless it is the open wish). */
+  readonly agree: boolean
+  /** The version the screen read (null: no price yet); undefined: not checked (a percent or a tick on what is stored now). */
+  readonly version?: number | null
+}
+
+/**
+ * One cell's price written (new or changed), the cell's open asks answered: ONE audit row for the cell (and one per answered ask).
+ * Answers whether it changed anything.
+ */
+async function writePrice(tools: CommandTools, scope: Scope, write: PriceWrite): Promise<boolean> {
+  const { tx, now } = tools
+  const stored = await tx.agreedPrice.findFirst({
+    where: { partyId: scope.party.id, year: scope.year, styleId: write.ref.styleId, materialValueId: write.materialValueId, stepId: write.stepId },
+    select: { id: true, companyId: true, unitPrice: true, state: true, offeredAt: true, version: true },
+  })
+  if (write.version !== undefined && (stored?.version ?? null) !== write.version) throw stale()
+  const asks = await tx.agreedPriceAsk.findMany({
+    where: { partyId: scope.party.id, year: scope.year, styleId: write.ref.styleId, materialValueId: write.materialValueId, state: 'OPEN', OR: [{ stepId: write.stepId }, { stepId: null }] },
+    select: { id: true, stepId: true, wish: true, version: true },
+  })
+  const wish = asks.find((ask) => ask.stepId === write.stepId)?.wish ?? null
+  const unitPrice = priceText(write.price)
+  // The same price typed again keeps its state (plSet: "same price → nothing"), unless it is agreed now (a tick, or the open wish).
+  const typedState: AgreedState = write.agree ? 'AGREED' : stateOfTyped(write.price, wish === null ? null : wish.toString())
+  const state: AgreedState = stored && samePrice(stored.unitPrice.toString(), unitPrice) && typedState === 'OFFER' ? stored.state : typedState
+  let changed = false
+  if (!stored) {
+    const id = newId()
+    await tx.agreedPrice.create({
+      data: { id, companyId: companyOf(scope), partyId: scope.party.id, year: scope.year, styleId: write.ref.styleId, materialValueId: write.materialValueId, stepId: write.stepId, unitPrice, currency: AGREED_CURRENCY, state, offeredAt: now, offeredById: scope.actorId, agreedAt: state === 'AGREED' ? now : null, agreedById: state === 'AGREED' ? scope.actorId : null, createdAt: now, updatedAt: now },
+      select: { id: true },
+    })
+    tools.audit({ action: 'pricing.priceSet', recordType: 'AgreedPrice', recordId: id, companyId: companyOf(scope), before: null, after: { partyId: scope.party.id, year: scope.year, styleId: write.ref.styleId, materialValueId: write.materialValueId, stepId: write.stepId, unitPrice: markMoney('price', unitPrice), state } })
+    changed = true
+  } else if (!samePrice(stored.unitPrice.toString(), unitPrice) || stored.state !== state) {
+    const priceMoves = !samePrice(stored.unitPrice.toString(), unitPrice)
+    const offeredAt = priceMoves ? laterThan(now, stored.offeredAt) : stored.offeredAt
+    const { count } = await tx.agreedPrice.updateMany({
+      where: { id: stored.id, version: stored.version },
+      data: {
+        unitPrice,
+        state,
+        offeredAt,
+        ...(priceMoves ? { offeredById: scope.actorId } : {}),
+        agreedAt: state === 'AGREED' ? laterThan(now, stored.offeredAt) : null,
+        agreedById: state === 'AGREED' ? scope.actorId : null,
+        updatedAt: now,
+        version: { increment: 1 },
+      },
+    })
+    if (count !== 1) throw stale()
+    tools.audit({ action: 'pricing.priceChange', recordType: 'AgreedPrice', recordId: stored.id, companyId: stored.companyId, before: { unitPrice: markMoney('price', priceText(stored.unitPrice.toString())), state: stored.state }, after: { unitPrice: markMoney('price', unitPrice), state } })
+    changed = true
+  }
+  // A price typed (or agreed) answers the customer's open asks on this cell, and a row ask that named no step (plSet: "c.ask = null").
+  for (const ask of asks) {
+    const { count } = await tx.agreedPriceAsk.updateMany({ where: { id: ask.id, version: ask.version, state: 'OPEN' }, data: { state: 'DONE', answeredAt: now, answeredById: scope.actorId, updatedAt: now, version: { increment: 1 } } })
+    if (count !== 1) throw stale()
+    tools.audit({ action: 'pricing.askAnswered', recordType: 'AgreedPriceAsk', recordId: ask.id, companyId: scope.companyId, before: { state: 'OPEN' }, after: { state: 'DONE', answeredWith: markMoney('price', unitPrice) } })
+    changed = true
+  }
+  return changed
+}
+
+/** PUT /pricing/agreed/cells (see the module's head). */
+export async function setAgreedCell(caller: CommandCaller, body: SetCellBody, idempotencyKey?: string): Promise<{ sheet: AgreedSheetView }> {
+  const typed = body.price === undefined ? null : body.price
+  if (typed !== null && agreedPriceOf(typed) === null) throw invalid('price', 'body/price')
+  const { sheet } = await onSheet({ caller, name: 'pricing.setCell', partyId: body.partyId, year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
+    const materialValueId = await assertChoice(tools.tx, scope, body.ref, 'body/ref')
+    const { steps, index } = await stepFor(tools, scope, body.stepId)
+    const stepId = steps[index]!.id
+    if (typed === null) {
+      // No price typed: nothing to write on an empty cell; a stored price stays (prices are never deleted — type another one).
+      const stored = await tools.tx.agreedPrice.findFirst({ where: { partyId: scope.party.id, year: scope.year, styleId: body.ref.styleId, materialValueId, stepId }, select: { id: true } })
+      if (stored) throw invalid('keepsPrice', 'body/price')
+      throw new NothingChanged()
+    }
+    const changed = await writePrice(tools, scope, { ref: body.ref, materialValueId, stepId, price: typed, agree: false, version: body.version })
+    if (!changed) throw new NothingChanged()
+    return null
+  })
+  return { sheet }
+}
+
+/** POST /pricing/agreed/steps (see the module's head). */
+export async function addAgreedStep(caller: CommandCaller, body: AddStepBody, idempotencyKey?: string): Promise<{ sheet: AgreedSheetView }> {
+  const { sheet } = await onSheet({ caller, name: 'pricing.addStep', partyId: body.partyId, year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
+    const steps = await ensureSteps(tools.tx, { partyId: scope.party.id, year: scope.year, actorId: scope.actorId, now: tools.now })
+    const fromQty = nextStepFrom(steps.map((step) => step.fromQty))
+    const id = newId()
+    await tools.tx.agreedPriceStep.create({ data: { id, partyId: scope.party.id, year: scope.year, fromQty, seq: Math.max(0, ...steps.map((step) => step.seq)) + 1, createdAt: tools.now, updatedAt: tools.now, createdById: scope.actorId }, select: { id: true } })
+    tools.audit({ action: 'pricing.stepAdd', recordType: 'AgreedPriceStep', recordId: id, companyId: scope.companyId, before: null, after: { partyId: scope.party.id, year: scope.year, fromQty } })
+    return null
+  })
+  return { sheet }
+}
+
+/** The customer and year of a step (by id: a stored step, or one of the three a year starts with that the screen read). */
+async function stepOwner(caller: CommandCaller, stepId: string): Promise<{ partyId: string; year: number }> {
+  const stored = await caller.withClient((client) => client.agreedPriceStep.findUnique({ where: { id: stepId }, select: { partyId: true, year: true } }))
+  if (stored) return stored
+  // A step not stored yet: its id is worked out from its customer, year and quantity (./sheet.ts defaultStepId); the route names
+  // only the step, so it is looked for among the customers this person reaches, in the year each one's sheet shows.
+  const context = officeOf(caller)
+  const actor = actorOf(context)
+  const customers = await reachedCustomers(caller, actor)
+  const today = todayYear()
+  const years = await caller.withClient((client) => sheetYearsOf(client, customers.map((party) => party.id), undefined, today))
+  for (const party of customers) {
+    const year = years.yearOf.get(party.id) ?? today
+    for (const fromQty of DEFAULT_STEP_FROMS) if (defaultStepId(party.id, year, fromQty) === stepId) return { partyId: party.id, year }
+  }
+  throw new NotFoundError(AGREED_WORDS.gone.en)
+}
+
+/** PUT /pricing/agreed/steps/:stepId (see the module's head). */
+export async function setAgreedStep(caller: CommandCaller, stepId: string, body: SetStepBody, idempotencyKey?: string): Promise<{ sheet: AgreedSheetView }> {
+  const owner = await stepOwner(caller, stepId)
+  const { sheet } = await onSheet({ caller, name: 'pricing.setStep', partyId: owner.partyId, year: owner.year, input: { stepId, ...body }, idempotencyKey }, async (tools, scope) => {
+    const before = await stepsOf(tools.tx, scope.party.id, scope.year)
+    const clicked = before.find((step) => step.id === stepId)
+    if (!clicked) throw new NotFoundError(AGREED_WORDS.gone.en)
+    if (clicked.version !== body.version) throw stale()
+    const { steps, index } = await stepFor(tools, scope, stepId)
+    const next = stepsWithUpTo(steps.map((step) => step.fromQty), index, body.upTo)
+    if ('problem' in next) throw invalid(next.problem, 'body/upTo')
+    const following = steps[index + 1]!
+    if (next.froms[index + 1] === following.fromQty) throw new NothingChanged()
+    const { count } = await tools.tx.agreedPriceStep.updateMany({ where: { id: following.id, version: following.version }, data: { fromQty: next.froms[index + 1]!, updatedAt: tools.now, version: { increment: 1 } } })
+    if (count !== 1) throw stale()
+    // The step the person changed moves on too (its "up to" is new): its version says so to a screen that read it.
+    await tools.tx.agreedPriceStep.updateMany({ where: { id: steps[index]!.id }, data: { updatedAt: tools.now, version: { increment: 1 } } })
+    tools.audit({ action: 'pricing.stepUpTo', recordType: 'AgreedPriceStep', recordId: steps[index]!.id, companyId: scope.companyId, before: { upTo: following.fromQty - 1 }, after: { upTo: body.upTo } })
+    return null
+  })
+  return { sheet }
+}
+
+/** DELETE /pricing/agreed/steps/:stepId (see the module's head). */
+export async function takeAgreedStepOut(caller: CommandCaller, stepId: string, version: number, idempotencyKey?: string): Promise<{ sheet: AgreedSheetView }> {
+  const owner = await stepOwner(caller, stepId)
+  const { sheet } = await onSheet({ caller, name: 'pricing.stepOut', partyId: owner.partyId, year: owner.year, input: { stepId, version }, idempotencyKey }, async (tools, scope) => {
+    const before = await stepsOf(tools.tx, scope.party.id, scope.year)
+    const clicked = before.find((step) => step.id === stepId)
+    if (!clicked) throw new NotFoundError(AGREED_WORDS.gone.en)
+    if (clicked.version !== version) throw stale()
+    const { steps, index } = await stepFor(tools, scope, stepId)
+    const problem = stepOutProblem(steps.length, index)
+    if (problem) throw invalid(problem, 'stepId')
+    const named = (await tools.tx.agreedPrice.count({ where: { stepId } })) + (await tools.tx.agreedPriceAsk.count({ where: { stepId } }))
+    if (named > 0) throw new ConflictError(AGREED_WORDS.stepHasPrices.en)
+    const froms = stepsWithout(steps.map((step) => step.fromQty), index)
+    const following = steps[index + 1]!
+    const { count } = await tools.tx.agreedPriceStep.deleteMany({ where: { id: stepId } })
+    if (count !== 1) throw stale()
+    await tools.tx.agreedPriceStep.updateMany({ where: { id: following.id }, data: { fromQty: froms[index]!, updatedAt: tools.now, version: { increment: 1 } } })
+    tools.audit({ action: 'pricing.stepOut', recordType: 'AgreedPriceStep', recordId: stepId, companyId: scope.companyId, before: { fromQty: steps[index]!.fromQty, upTo: following.fromQty - 1 }, after: null })
+    return null
+  })
+  return { sheet }
+}
+
+/** POST /pricing/agreed/rows (see the module's head): checked, never stored; 409 when the product + leather has a row already. */
+export async function addAgreedRow(caller: CommandCaller, body: AddRowBody): Promise<{ sheet: AgreedSheetView }> {
+  const context = officeOf(caller)
+  const actor = actorOf(context)
+  const { party, companyId } = await customerFor(caller, actor, body.partyId, PRICE_LISTS_MANAGE, context)
+  if (!isAgreedYear(body.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', message: 'A year from 2000 to 2999.' }])
+  if (body.ref.materialValueId === null) throw invalid('material', 'body/ref/materialValueId')
+  const ok = await caller.withClient((client) => isChoiceOf(client, party, companyId, body.ref))
+  if (!ok) throw invalid('notAChoice', 'body/ref')
+  const sheet = await caller.withClient((client) => readSheet(client, { party, year: body.year, companyId }))
+  if (sheet.rows.some((row) => refKey(row) === refKey(body.ref))) throw new ConflictError(AGREED_WORDS.duplicate.en)
+  return { sheet: await caller.withClient((client) => readSheet(client, { party, year: body.year, companyId, extra: body.ref })) }
+}
+
+/** POST /pricing/agreed/percent (see the module's head). */
+export async function changeAgreedByPercent(caller: CommandCaller, body: PercentBody, idempotencyKey?: string): Promise<{ changed: number; sheet: AgreedSheetView }> {
+  const problem = percentProblem(body.pct)
+  if (problem) throw invalid(problem, 'body/pct')
+  const { result, sheet } = await onSheet({ caller, name: 'pricing.percent', partyId: body.partyId, year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
+    const refs = [...new Map(body.refs.map((ref) => [refKey(ref), ref])).values()].filter((ref) => ref.materialValueId !== null)
+    const steps = await stepsOf(tools.tx, scope.party.id, scope.year)
+    const stepIds = steps.map((step) => step.id)
+    let changed = 0
+    for (const ref of refs) {
+      const cells = await tools.tx.agreedPrice.findMany({ where: { partyId: scope.party.id, year: scope.year, styleId: ref.styleId, materialValueId: ref.materialValueId!, stepId: { in: stepIds } }, select: { stepId: true, unitPrice: true } })
+      for (const cell of cells) {
+        const raised = raiseByPct(cell.unitPrice.toString(), body.pct, AGREED_CURRENCY)
+        // A price stays above 0 and at most 999,999 (the percent's range keeps it above 0; a big raise of a big price is refused).
+        if (new Dec(raised).greaterThan(AGREED_PRICE_MAX) || !new Dec(raised).greaterThan(0)) throw invalid('percentRange', 'body/pct')
+        if (samePrice(raised, cell.unitPrice.toString())) continue
+        if (await writePrice(tools, scope, { ref, materialValueId: ref.materialValueId!, stepId: cell.stepId, price: raised, agree: false })) changed++
+      }
+    }
+    if (changed === 0) throw new NothingChanged()
+    return changed
+  })
+  return { changed: result ?? 0, sheet }
+}
+
+/** POST /pricing/agreed/asks/accept (see the module's head). */
+export async function acceptAgreedAsks(caller: CommandCaller, body: AcceptAsksBody, idempotencyKey?: string): Promise<{ agreed: number; sheet: AgreedSheetView }> {
+  // The year of the asks: they name it; a list of asks of several years is answered year by year (the sheet: the first one's).
+  const asks = await caller.withClient((client) => client.agreedPriceAsk.findMany({ where: { id: { in: [...new Set(body.askIds)] }, partyId: body.partyId }, select: { year: true } }))
+  const year = asks[0]?.year ?? todayYear()
+  const { result, sheet } = await onSheet({ caller, name: 'pricing.acceptAsks', partyId: body.partyId, year, input: body, idempotencyKey }, async (tools, scope) => {
+    const open = await tools.tx.agreedPriceAsk.findMany({
+      where: { id: { in: [...new Set(body.askIds)] }, partyId: scope.party.id, year: scope.year, state: 'OPEN', styleId: { not: null }, materialValueId: { not: null }, stepId: { not: null }, wish: { not: null } },
+      select: { id: true, styleId: true, materialValueId: true, stepId: true, wish: true },
+      orderBy: [{ askedAt: 'asc' }, { id: 'asc' }],
+    })
+    let agreed = 0
+    for (const ask of open) {
+      const ref = { styleId: ask.styleId!, materialValueId: ask.materialValueId! }
+      if (!(await isChoiceOf(tools.tx, scope.party, scope.companyId, ref))) continue
+      if (await writePrice(tools, scope, { ref, materialValueId: ask.materialValueId!, stepId: ask.stepId!, price: ask.wish!.toString(), agree: true })) agreed++
+    }
+    if (agreed === 0) throw new NothingChanged()
+    return agreed
+  })
+  return { agreed: result ?? 0, sheet }
+}

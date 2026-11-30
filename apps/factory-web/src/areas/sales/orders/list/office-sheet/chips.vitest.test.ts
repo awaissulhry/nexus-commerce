@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createTranslator, catalogueFor } from '../../../../../lib/i18n/messages'
-import { NO_NEWS, PRODUCTION_ROW, SENT_ROW, TILES, readRow } from './fixtures'
+import { COUNTS, NO_NEWS, PRODUCTION_ROW, SENT_ROW, TILES, readRow } from './fixtures'
 import { OFFICE_COLUMNS, filtersOf, newsChipsOf, sheetOrderOf, tilesOf } from './map'
 import type { SheetNews } from './api'
 
@@ -62,21 +62,18 @@ describe('owb-of3 step 2 — the office columns, filters and tiles', () => {
     expect(JSON.stringify(sheetOrderOf(SENT_ROW, PREFIX, t))).not.toMatch(/price|amount/i)
   })
 
-  it('a tile’s count is its filter’s count, and the tile opens that filter', () => {
-    const filters = filtersOf(TILES, t)
+  // owb-of-wf2 (W2): a tab's count is the read's own count of its filter (`counts`), no longer a tile's; each tile still opens its filter.
+  it('each tab says the read’s count of its filter (a 0 too; All with the withdrawn), and each tile opens its filter', () => {
+    const counts = Object.fromEntries(filtersOf(COUNTS, t).map((filter) => [filter.id, filter.count]))
+    expect(counts).toEqual({ all: 12, drafts: 0, incoming: 3, confirmed: 2, production: 7, ready: 5, shipped: 1, delivered: 1 })
     const picked: string[] = []
-    const tiles = tilesOf(TILES, t, (filter) => picked.push(filter))
-    const countOf = (id: string) => filters.find((filter) => filter.id === id)?.count
-    expect(countOf('incoming')).toBe(tiles.find((tile) => tile.id === 'incoming')?.count)
-    expect(countOf('confirmed')).toBe(tiles.find((tile) => tile.id === 'waitingForPrint')?.count)
-    expect(countOf('production')).toBe(tiles.find((tile) => tile.id === 'inProduction')?.count)
-    expect(countOf('ready')).toBe(tiles.find((tile) => tile.id === 'readyToShip')?.count)
-    tiles.forEach((tile) => tile.onPick())
+    tilesOf(TILES, t, (filter) => picked.push(filter)).forEach((tile) => tile.onPick())
     expect(picked).toEqual(['incoming', 'confirmed', 'production', 'production', 'production', 'ready'])
   })
 
-  it('the filters: All · Drafts · Incoming · Confirmed · In production · Ready to ship · Shipped · Delivered, and Withdrawn last', () => {
-    expect(filtersOf(TILES, t).map((filter) => filter.words)).toEqual(['All', 'Drafts', 'Incoming', 'Confirmed', 'In production', 'Ready to ship', 'Shipped', 'Delivered', 'Withdrawn'])
+  // owb-of-wf2 (W1): the design's 8 tabs — the Withdrawn tab went (the withdrawn orders stay under All, behind the toolbar's chip).
+  it('the filters: All · Drafts · Incoming · Confirmed · In production · Ready to ship · Shipped · Delivered — no Withdrawn tab', () => {
+    expect(filtersOf(COUNTS, t).map((filter) => filter.words)).toEqual(['All', 'Drafts', 'Incoming', 'Confirmed', 'In production', 'Ready to ship', 'Shipped', 'Delivered'])
     expect(tilesOf(TILES, t, () => undefined).map((tile) => tile.words)).toEqual(['Incoming', 'Waiting for the print', 'In production', 'Problems', 'Late', 'Ready to ship'])
   })
 

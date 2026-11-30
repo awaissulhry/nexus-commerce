@@ -272,4 +272,19 @@ describe('the factory structure (design § 5zb)', () => {
     expect(viewer.fields.map((field: Json) => field.code)).not.toContain('phone')
     expect(viewer.values.map((value: Json) => value.code)).not.toContain('phone')
   })
+
+  it('owr-s3-4 (R6 B8): a person’s own facts — the profile’s Facts rows; never a figure about the person’s work; hidden as the fields are', async () => {
+    await ok('keeper', 'POST', '/fields', { recordType: 'EMPLOYEE', code: 'shoe', type: 'TEXT', labelIt: 'Scarpe', labelEn: 'Shoe size' }, 201)
+    await ok('keeper', 'POST', '/fields', { recordType: 'EMPLOYEE', code: 'speed', type: 'NUMBER', labelIt: 'Velocità', labelEn: 'Pieces per hour' }, 201)
+    await ok('keeper', 'PUT', `/fields/values/EMPLOYEE/${people.employeeIds.e1}`, { values: [{ code: 'shoe', value: '42 (made up)', version: null }, { code: 'speed', value: 37, version: null }] })
+    const facts = await ok('keeper', 'GET', `/people/employees/${people.employeeIds.e1}/facts`)
+    expect(facts.facts).toEqual(expect.arrayContaining([{ label: 'Shoe size', value: '42 (made up)' }]))
+    // No figure about one person's work: the NUMBER field never shows here.
+    expect(facts.facts.map((fact: Json) => fact.label)).not.toContain('Pieces per hour')
+    expect(typeof facts.mayEdit).toBe('boolean')
+    // The personal phone of the test above: hidden from a reader without the personal right, as the fields are.
+    expect((await ok('viewer', 'GET', `/people/employees/${people.employeeIds.e1}/facts`)).facts.map((fact: Json) => fact.label)).not.toContain('Phone')
+    // A person out of reach (another site's): not found.
+    expect((await call('keeper', 'GET', `/people/employees/00000000-0000-7000-8000-00000000abcd/facts`)).statusCode).toBe(404)
+  })
 })

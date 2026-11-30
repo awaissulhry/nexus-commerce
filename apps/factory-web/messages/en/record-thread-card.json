@@ -51,7 +51,9 @@
     "copyText": "Copy text",
     "remind": "Remind me",
     "emailDetails": "Email details",
-    "answerThere": "Answer in its thread"
+    "answerThere": "Answer in its thread",
+    "delete": "Delete…",
+    "whatItSaid": "What it said"
   },
   "body": {
     "showAll": "Show all ({count} lines)",
@@ -173,7 +175,8 @@
     "floor": "Also on the floor",
     "fromFloor": "From the floor",
     "sending": "Sending",
-    "followUp": "Reminds you {date} if no answer"
+    "followUp": "Reminds you {date} if no answer",
+    "sent": "Sent"
   },
   "org": {
     "floor": "Floor"
@@ -186,7 +189,9 @@
       "lineTakenOut": "{who} took out a line",
       "ownColumnAdded": "{who} added one of the customer's columns",
       "promiseSet": "{who} set the promised date",
-      "fileShared": "{who} shared a file"
+      "fileShared": "{who} shared a file",
+      "personAdded": "{who} added {whom}",
+      "personTakenOut": "{who} removed {whom}"
     },
     "side": {
       "CUSTOMER": "The customer",
@@ -198,6 +203,43 @@
       "pieces_other": ", {count} pieces",
       "count_one": " · {count} change",
       "count_other": " · {count} changes"
+    },
+    "mine": {
+      "lineAdded": "You added a line",
+      "lineChanged": "You changed a line",
+      "lineTakenOut": "You took out a line"
+    },
+    "whom": {
+      "you": "you",
+      "factory": "a factory person"
     }
+  },
+  "face": {
+    "open": "Open the profile of {name}"
+  },
+  "voice": {
+    "play": "Play the voice message",
+    "stop": "Stop the voice message",
+    "label": "Voice message"
+  },
+  "photo": "Photo",
+  "deleted": "This message was deleted",
+  "act": {
+    "reply": "Reply",
+    "delete": "Delete this message"
+  },
+  "deletedBy": "Deleted by {name} · {time}",
+  "whatItSaid": {
+    "title": "What it said",
+    "close": "Close"
+  },
+  "floor": {
+    "tag": "For the floor",
+    "tagBasket": "For the floor · B-{code}"
+  },
+  "del": {
+    "doneAll": "Deleted for everyone.",
+    "doneMe": "Deleted for you.",
+    "mailed": "Deleted. The e-mail was sent already."
   }
 }

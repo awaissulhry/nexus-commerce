@@ -11,29 +11,47 @@ import { DriftTable, type DriftRow } from '../../../changes/view/Impact'
 import type { StyleView } from '../../api'
 import { draftOf, nextRevisionNumber, startRevisionHeld } from '../../model'
 import type { StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
+import { useProductWords } from '../../record/product-words'
+import { MoreSection } from '../../record/view/MoreSection'
 import { VERSIONS_NS } from '../../release/model'
-import { byNewest, changeLines, countText, mayWiden, moneyOf, releasedText, REVISION_TONE, type Read, type StyleChanges, type VersionsActions, type VersionsModel } from '../model'
+import { byNewest, changeLines, countText, mayWiden, moneyOf, releasedText, revisionLinesOf, REVISION_TONE, type Read, type StyleChanges, type VersionsActions, type VersionsModel } from '../model'
+import { AsksSection } from './AsksSection'
 import { CompareBody } from './CompareBody'
+import { RevisionsSection, VersionsAnswer } from './VersionsFace'
 import '../versions.css'
 
+/** owr-s4-8: the address of the tab's closed "More" (Compare revisions, the revisions in full, the change requests and orders, Drift). */
+export const VERSIONS_MORE = 'pd-vr-more'
+
 /**
- * Style › Versions & changes (design products.styles rec:Style tab style.versions): the revisions (state, why it changed,
- * who released it and when, the work orders, quotes and orders made from it; locked once released) with Start revision N,
- * Release… and Abandon the draft (the studio's own pop-ups) and what the released revision is released for ("Release
- * more…"); Compare revisions (VersionCompare per part, the cost difference with its grain); the change requests and change
- * orders raised against the style (Products › Changes & versions); the open quotes and orders on older revisions with the
- * cost difference (hidden when none). It draws one view model and fetches nothing.
+ * Style › Versions & changes — owr-s4-8 step 3 (G4, walks 64 and 66; design prototype prod.js, the Versions & changes branch): the
+ * design's face first — the answer line, "Revisions" (by name, from the tab's own read), "Changes asked" (the asks with Open / Done,
+ * "Mark as done" for today's change right, "What must change?" → "Ask for the change"). Today's working parts stand in ONE closed
+ * "More" at the bottom (lead 68, plan.md § 2: nothing lost): Compare revisions (VersionCompare per part, the cost difference with its
+ * grain), the revisions in full (why it changed, who released it, the work orders, quotes and orders made from each; Release…, Abandon
+ * the draft, Start revision N; "Release more…"), the change requests and change orders (Products › Changes & versions) and the open
+ * quotes and orders on older revisions (hidden when none). "What changed" waits for its read (not built: no product history read). It
+ * draws one view model and fetches nothing.
  */
 export function VersionsTab({ style, model, record, actions, recordActions }: { style: StyleView; model: VersionsModel; record: StyleRecordViewModel; actions?: VersionsActions; recordActions?: StyleRecordActions }) {
   const tv = useT(VERSIONS_NS)
+  const { t } = useProductWords()
+  const lines: Read<ReturnType<typeof revisionLinesOf>> = model.versions.status === 'ready' ? { status: 'ready', value: revisionLinesOf(model.versions.value.revisions) } : model.versions
   return (
-    <div className="fw-st-stack-lg">
-      <RevisionsCard style={style} model={model} record={record} actions={actions} recordActions={recordActions} />
-      <Card header={tv('cmp.title')} description={tv('cmp.intro')} headingLevel={2} headerAction={<OpenCompare actions={actions} />}>
-        <CompareBody model={model} actions={actions} />
-      </Card>
-      {model.changes && <ChangesCard style={style} changes={model.changes} model={model} prefix={record.prefix} actions={actions} />}
-      <DriftCard model={model} prefix={record.prefix} actions={actions} />
+    <div className="fw-pt fw-pd-vr">
+      <VersionsAnswer style={style} />
+      <RevisionsSection lines={lines} onRetry={() => actions?.onRetry?.('versions')} />
+      <AsksSection model={record.asks} actions={recordActions?.asks} />
+      <MoreSection id={VERSIONS_MORE} answer={t('versions.more.answer')} info={t('versions.more.info')}>
+        <div className="fw-st-stack-lg">
+          <Card header={tv('cmp.title')} description={tv('cmp.intro')} headingLevel={2} headerAction={<OpenCompare actions={actions} />}>
+            <CompareBody model={model} actions={actions} />
+          </Card>
+          <RevisionsCard style={style} model={model} record={record} actions={actions} recordActions={recordActions} />
+          {model.changes && <ChangesCard style={style} changes={model.changes} model={model} prefix={record.prefix} actions={actions} />}
+          <DriftCard model={model} prefix={record.prefix} actions={actions} />
+        </div>
+      </MoreSection>
     </div>
   )
 }

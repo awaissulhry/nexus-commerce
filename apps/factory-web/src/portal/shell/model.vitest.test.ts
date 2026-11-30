@@ -429,3 +429,30 @@ describe('F-CP-156 — Ask the factory designer: the box, the one @ chip, held w
   })
 })
 // ---- end F-CP-156
+
+// ---- owr-s1-7 step 7.4 (P1; prototype ui.js:136-150 `pageCount`, `railHTML`): the menu's counts, never the rail's -----------------
+describe('owr-s1-7 — the portal menu counts (P1)', () => {
+  it('Orders: the orders the reader may see; Prices: none until S4 reads it; never 0, nothing read: no count', async () => {
+    const { menuCountOf } = await import('./model')
+    expect(menuCountOf({ orders: 4, prices: null }, 'orders')).toBe(4)
+    expect(menuCountOf({ orders: 4, prices: null }, 'prices')).toBeUndefined()
+    expect(menuCountOf({ orders: 0, prices: null }, 'orders')).toBeUndefined()
+    expect(menuCountOf({ orders: null, prices: null }, 'orders')).toBeUndefined()
+    expect(menuCountOf(null, 'orders')).toBeUndefined()
+    // a task-list area that is no page count of the design: none in the menu
+    expect(menuCountOf({ orders: 4, prices: 2 }, 'returns')).toBeUndefined()
+    expect(menuCountOf({ orders: 4, prices: 2 }, 'prices')).toBe(2)
+  })
+  it('the rail draws no count, the menu reads the menu counts, the bottom bar keeps the task list’s; the shell reads the Orders count (source pins)', async () => {
+    const { readFileSync } = await import('node:fs')
+    const view = readFileSync(new URL('./view/PortalShellView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('navItems={nav.areas.map((entry) => ({ label: entry.label, href: toHref(entry.href), Icon: entry.icon }))}')
+    expect(view).toContain('count: menuCount })}')
+    expect(view).toMatch(/<BottomBar[\s\S]{0,600}count=\{countOf\}/)
+    const shell = readFileSync(new URL('./PortalShell.tsx', import.meta.url), 'utf8')
+    expect(shell).toContain("const readsOrders = kinds.includes('CUSTOMER') && can.has('portal.salesOrders.view')")
+    expect(shell).toContain('menuCounts: { orders: orderCount, prices: null }')
+    const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
+    expect(api).toContain("api.get('/portal/sales-orders', { query: { chip: 'ALL', limit: 1 }, schema: orderCountSchema, signal })")
+  })
+})

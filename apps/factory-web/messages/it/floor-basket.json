@@ -121,7 +121,8 @@
     "qcPhotos_one": "{count} foto",
     "qcPhotos_other": "{count} foto",
     "failed": "Non è andato a buon fine. Riprova.",
-    "needsNetwork": "Serve la rete. Riprova quando torna."
+    "needsNetwork": "Serve la rete. Riprova quando torna.",
+    "operation": "Operazione"
   },
   "elsewhere": {
     "title": "Questo cesto è in un altro reparto.",

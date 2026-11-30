@@ -95,7 +95,7 @@ export function StartDialog({ model, actions }: { model: StartDialogModel; actio
   if (model.sent) {
     const sent = model.sent
     return (
-      <Modal open onClose={close} size="lg" sheet title={t('start.title')}>
+      <Modal open onClose={close} size="lg" sheet icon={AlertTriangle} tone="red" title={t('start.title')}>
         <div ref={bodyRef} className="fw-pret-dialog">
           <EndState
             title={sent.type === 'REPAIR' ? r('portal.start.sent', { number: sent.number }) : sent.type === 'REMAKE' ? tr('portal.sent', { number: sent.number }) : t(sent.type === 'RETURN' ? 'start.sent.return' : 'start.sent.complaint', { number: sent.number })}
@@ -150,6 +150,8 @@ export function StartDialog({ model, actions }: { model: StartDialogModel; actio
       onClose={close}
       size="lg"
       sheet
+      icon={AlertTriangle}
+      tone="red"
       title={t('start.title')}
       subtitle={t('start.stepOf', { n: at + 1, of: STEPS.length, name: t(`start.step.${draft.step}`) })}
       footer={footer}

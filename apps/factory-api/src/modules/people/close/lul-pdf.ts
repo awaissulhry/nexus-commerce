@@ -3,7 +3,7 @@ import { pageLabel } from '@nexus/factory-domain/documents/compose'
 import type { LulCalendar, LulRow } from '@nexus/factory-domain/people/close/lul'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
-import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
+import { FONT, oneLine, printableText, useFonts } from '../../../platform/documents/fonts'
 
 /**
  * The LUL attendance calendar's PDF (B-W2b-48; design people.attendance new tab "LUL calendar (PDF)"): A4 landscape, one block
@@ -65,7 +65,9 @@ export async function renderLulPdf(calendar: LulCalendar): Promise<Buffer> {
   }
   const line = (row: LulRow, y: number): number => {
     cell(left, y, LABEL_WIDTH, ROW_HEIGHT)
-    text(row.label, left + 3, y + 3, { width: LABEL_WIDTH - 4, height: ROW_HEIGHT - 2, ellipsis: true })
+    // One line, condensed when long (an absence's LUL code), never cut to "Assenza…" (owr-s3-7).
+    pdf.font(FONT.regular).fontSize(6.5).fillColor(TEXT)
+    oneLine(pdf, row.label, left + 3, y + 3, LABEL_WIDTH - 6)
     let x = left + LABEL_WIDTH
     for (const value of row.cells) {
       cell(x, y, dayWidth, ROW_HEIGHT)

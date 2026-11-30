@@ -3,7 +3,6 @@
 import type { ReactNode } from 'react'
 import { Boxes, CircleAlert, CircleSlash, House, Layers, Lock, MapPin, OctagonX, Package, ScanLine, ScanSearch, Scissors, Tag, Truck, WifiOff, Wrench } from 'lucide-react'
 import { FloorActionBar, FloorList, FloorListRow, ScanInput, type CameraScanner, type FloorActions, type FloorTone } from '@nexus/ui/floor'
-import { formatDate, formatDateTime, formatNumber, formatTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import type { Translate } from '../../../lib/i18n/messages'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
@@ -12,6 +11,8 @@ import { FloorState } from '../../frame/view/FloorState'
 import type { CardType, HideCard, LabelType, LocationCard, MachineCard, ScanResult, WorkOrderCard } from '../scan-model'
 import { opensAtBench } from '../../tasks/scan/result/carton/model'
 import { CartonResult } from '../../tasks/scan/result/carton/view/CartonResult'
+import { floorDate, floorDateTime, floorNumber, floorTime } from '../../format'
+import { useFloorFormatLocale } from '../../use-floor-locale'
 
 /**
  * SCR-024 — scan anything (design floor.scan; PLT-126, PLT-155, PLT-243, SCM-273, MES-016, MES-074): one big field for
@@ -83,6 +84,8 @@ export function ScanView({ model, onAction, onFrame, camera }: ScanViewProps) {
   const t = useT('floor')
   const d = useT('floor-pack-depth')
   const locale = useLocale()
+  // owr-s5-4 step 1: times, days and numbers in the floor's language (Urdu: ur-PK, Latin digits); `locale` still picks a label's words.
+  const formatLocale = useFloorFormatLocale()
   const send = (action: ScanAction) => onAction?.(action)
   const { result } = model
 
@@ -138,7 +141,7 @@ export function ScanView({ model, onAction, onFrame, camera }: ScanViewProps) {
                   tone={scan.type ? 'neutral' : 'warning'}
                   title={<span className="fw-floor-code">{scan.code}</span>}
                   meta={scan.type ? t(`label.${scan.type}`) : t('scan.recentNothing')}
-                  status={formatTime(scan.at, { locale, timeZone: model.timeZone })}
+                  status={floorTime(scan.at, { locale: formatLocale, timeZone: model.timeZone })}
                 />
               ))}
             </FloorList>
@@ -219,12 +222,13 @@ function Card({ type, code, status, statusTone, facts, flags, t }: { type: CardT
   )
 }
 
-const decimalText = (value: string, locale: 'it' | 'en') => {
+const decimalText = (value: string, locale: string) => {
   const number = Number(value)
-  return Number.isFinite(number) ? formatNumber(number, locale, { maximumFractionDigits: 2 }) : value
+  return Number.isFinite(number) ? floorNumber(number, locale, { maximumFractionDigits: 2 }) : value
 }
 
-function HideFacts({ card, t, locale }: { card: HideCard; t: Translate; locale: 'it' | 'en' }) {
+function HideFacts({ card, t }: { card: HideCard; t: Translate; locale: 'it' | 'en' }) {
+  const locale = useFloorFormatLocale()
   const lotTone: FloorTone = card.lot.qualityStatus === 'RELEASED' ? 'success' : card.lot.qualityStatus === 'QUARANTINE' ? 'warning' : 'danger'
   return (
     <Card
@@ -268,7 +272,8 @@ function HideFacts({ card, t, locale }: { card: HideCard; t: Translate; locale: 
   )
 }
 
-function WorkOrderFacts({ card, t, locale, timeZone }: { card: WorkOrderCard; t: Translate; locale: 'it' | 'en'; timeZone?: string }) {
+function WorkOrderFacts({ card, t, timeZone }: { card: WorkOrderCard; t: Translate; locale: 'it' | 'en'; timeZone?: string }) {
+  const locale = useFloorFormatLocale()
   return (
     <Card
       type="workOrder"
@@ -279,10 +284,10 @@ function WorkOrderFacts({ card, t, locale, timeZone }: { card: WorkOrderCard; t:
       facts={[
         { label: t('scan.fact.style'), value: card.style },
         { label: t('scan.fact.batch'), value: card.batchNumber ?? '—' },
-        { label: t('scan.fact.due'), value: card.dueDate ? formatDate(`${card.dueDate}T12:00:00Z`, { locale, timeZone }) : '—' },
+        { label: t('scan.fact.due'), value: card.dueDate ? floorDate(`${card.dueDate}T12:00:00Z`, { locale, timeZone }) : '—' },
         { label: t('scan.fact.colourways'), value: card.colourways.join(', ') || '—' },
-        { label: t('scan.fact.pieces'), value: formatNumber(card.pieces, locale) },
-        { label: t('scan.fact.toCut'), value: formatNumber(card.toCut, locale) },
+        { label: t('scan.fact.pieces'), value: floorNumber(card.pieces, locale) },
+        { label: t('scan.fact.toCut'), value: floorNumber(card.toCut, locale) },
         { label: t('scan.fact.sizesLeft'), value: card.sizesLeft.join(', ') || t('scan.fact.none') },
       ]}
     />
@@ -306,6 +311,7 @@ function LocationFacts({ card, t }: { card: LocationCard; t: Translate }) {
 
 /** A machine (B-W2a-73; design floor.scan "Machine (W2a): status and open job"): its state, where it is, its open job. */
 function MachineFacts({ card, t, locale, timeZone }: { card: MachineCard; t: Translate; locale: 'it' | 'en'; timeZone?: string }) {
+  const formatLocale = useFloorFormatLocale()
   const tone: FloorTone = card.status === 'RUNNING' ? 'success' : card.status === 'DOWN' ? 'warning' : card.status === 'DO_NOT_USE' ? 'danger' : card.status === 'UNDER_MAINTENANCE' ? 'info' : 'neutral'
   const flag = card.status === 'DO_NOT_USE' ? (card.locked ? 'locked' : 'doNotUse') : card.status === 'RETIRED' ? 'retired' : null
   return (
@@ -330,9 +336,9 @@ function MachineFacts({ card, t, locale, timeZone }: { card: MachineCard; t: Tra
         { label: t('scan.fact.makeModel'), value: card.makeModel ?? '—' },
         { label: t('scan.fact.station'), value: card.station ?? '—' },
         { label: t('scan.fact.line'), value: card.line ?? '—' },
-        { label: t('scan.fact.since'), value: formatDateTime(card.statusSince, { locale, timeZone }) },
+        { label: t('scan.fact.since'), value: floorDateTime(card.statusSince, { locale: formatLocale, timeZone }) },
         { label: t('scan.fact.openJob'), value: card.openJob ? `${card.openJob.number} · ${statusWord(t, 'job', card.openJob.status)}` : t('scan.fact.noJob') },
-        { label: t('scan.fact.openRequests'), value: formatNumber(card.openRequests, locale) },
+        { label: t('scan.fact.openRequests'), value: floorNumber(card.openRequests, formatLocale) },
       ]}
     />
   )

@@ -10,7 +10,7 @@ import { LOCALES } from '../i18n/locales'
 import { CATALOGUE } from '../i18n/messages'
 import { ReaderProvider } from '../i18n/provider'
 import { everyCase, render, textOf } from '../record-thread/parts/testing'
-import { orderLogAnswerSchema, orderLogPath, readOrderLog } from './api'
+import { LATEST_CHANGES_MAX, orderLogAnswerSchema, orderLogPath, readLatestChanges, readOrderLog } from './api'
 import { FLOOR_ROWS, OFFICE_ROWS, PORTAL_ROWS, designScreen } from './fixtures'
 import { LOG_ICONS, logIconOf } from './icons'
 import { actionKeyOf, actionWordKeyOf, CHANGE_LOG_START, CHANGE_LOG_WIDE_PX, changeLogFormOf, subjectKeyOf, whoViewOf, withPage, type LogRow } from './model'
@@ -198,5 +198,23 @@ describe('the words and the design index', () => {
 
   it('every design case draws in both languages with no key left on screen', () => {
     for (const [locale, id, html] of everyCase(designScreen)) expect(html, `${locale} ${id}`).not.toMatch(/\b(action|who|head|subject|fromTo|value)\.[A-Za-z_]+/)
+  })
+})
+
+describe('owr-s2-5 step 1 — Today › Last changes: ONE read across the orders (owr-s2-1 latestChangesContract)', () => {
+  it('GET /sales/orders/latest-changes with a limit of 1–7 (default 7); each row keeps its order (kind, id, number or null)', async () => {
+    const asked: { path: string; query: unknown }[] = []
+    const row = { ...OFFICE_ROWS[0]!, order: { kind: 'REQUEST', id: 'rq-1', number: null } }
+    const api = { get: async (path: string, init: { query: unknown; schema: { parse: (value: unknown) => unknown } }) => (asked.push({ path, query: init.query }), init.schema.parse({ rows: [row] })) } as unknown as Parameters<typeof readLatestChanges>[0]
+    const rows = await readLatestChanges(api)
+    await readLatestChanges(api, 99)
+    await readLatestChanges(api, 0)
+    expect(LATEST_CHANGES_MAX).toBe(7)
+    expect(asked).toEqual([
+      { path: '/sales/orders/latest-changes', query: { limit: 7 } },
+      { path: '/sales/orders/latest-changes', query: { limit: 7 } },
+      { path: '/sales/orders/latest-changes', query: { limit: 1 } },
+    ])
+    expect(rows[0]).toMatchObject({ id: OFFICE_ROWS[0]!.id, order: { kind: 'REQUEST', id: 'rq-1', number: null } })
   })
 })

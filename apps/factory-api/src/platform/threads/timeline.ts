@@ -23,6 +23,9 @@ import { linkedNewsOf } from '../../modules/product/projects/news'
 // ---- B-TH-079: the audience view, erased messages, an inbound mail's skipped files, mail waiting for a person, what the view hides.
 import type { FeedAudience } from '@nexus/factory-domain/threads/timeline'
 import { erasedAmong, feedAudienceWhere, skippedPartsOf, waitingMailOf, type WaitingMail } from './feed-depth'
+import { deletionsOf, notHiddenFor } from './chat/deleted' // owr-s1-2 (R18): deleted for everyone / for me
+import { authorFacesOf } from './chat/faces' // owr-s1-2: the writers' Face keys
+import { readsErasedText } from '@nexus/factory-domain/threads/chat/rules' // owr-s1-2 (D1 a)
 import { newToReaderWhere } from './reads'
 // ---- end B-TH-079
 
@@ -80,10 +83,10 @@ export async function readTimeline(
     const messages =
       kinds.has('message') && thread
         ? await client.message.findMany({
-            where: { AND: [{ threadId: thread.id }, feedAudienceWhere(audience) /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput] },
+            where: { AND: [{ threadId: thread.id }, feedAudienceWhere(audience) /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(context.actorId) /* owr-s1-2 */] },
             orderBy: newest('at') as Prisma.MessageOrderByWithRelationInput[],
             take,
-            select: { id: true, at: true, direction: true, audience: true, channel: true, authorKind: true, authorId: true, authorName: true, bodyText: true, attachmentFileIds: true },
+            select: { id: true, at: true, direction: true, audience: true, channel: true, authorKind: true, authorId: true, authorName: true, bodyText: true, attachmentFileIds: true, /* owr-s1-2 */ eventKey: true },
           })
         : []
     const changes = kinds.has('change')
@@ -113,6 +116,14 @@ export async function readTimeline(
     const erased = await erasedAmong(client, messages)
     const skipped = await skippedPartsOf(client, messages)
     // ---- end B-TH-079
+    // ---- owr-s1-2 (R18, D1 a): the page's messages deleted for everyone: blanked; the Owner (threads.erased.read) alone reads who and the text.
+    const gone = (await deletionsOf(client, { userId: null }, messages.map((row) => row.id))).erased
+    const readsText = gone.size > 0 && readsErasedText(actor, scope)
+    const goneByIds = readsText ? [...new Set([...gone.values()].map((mark) => mark.byId))] : []
+    const goneBy = new Map((goneByIds.length > 0 ? await client.user.findMany({ where: { id: { in: goneByIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName] as const))
+    // The writers' Face keys (the profile route's; the office names everybody, a portal post by who posted it).
+    const faced = messages.length > 0 ? await authorFacesOf(client, { door: 'OFFICE', userId: context.actorId, partyId: null, companyName: null }, messages.map((row) => ({ id: row.id, authorKind: row.authorKind, authorName: row.authorName, channel: row.channel, quiet: row.eventKey !== null, authorId: row.authorId })), [], new Date()) : null
+    // ---- end owr-s1-2
     if (kinds.has('message') && thread) {
       sources.push(
         messages.map((row) => {
@@ -129,10 +140,13 @@ export async function readTimeline(
               channel: row.channel,
               author: { kind: row.authorKind, id: authorHidden ? null : row.authorId, name: authorHidden ? null : row.authorName },
               authorHidden,
-              excerpt: excerptOf(row.bodyText),
-              attachmentCount: row.attachmentFileIds.length,
+              authorFaceKey: authorHidden ? null : (faced?.keys.get(row.id) ?? null), // owr-s1-2
+              excerpt: gone.has(row.id) ? '' : excerptOf(row.bodyText), // owr-s1-2: deleted for everyone
+              attachmentCount: gone.has(row.id) ? 0 : row.attachmentFileIds.length,
               erased: erased.has(row.id), // B-TH-079
               skippedAttachments: skipped.get(row.id) ?? [], // B-TH-079
+              // owr-s1-2 (R18, D1 a): when, and for the Owner alone who and the old text.
+              ...(gone.has(row.id) ? { deleted: { at: toUtcIso(gone.get(row.id)!.at), ...(readsText ? { byName: goneBy.get(gone.get(row.id)!.byId) ?? null } : {}) }, ...(readsText ? { deletedText: row.bodyText } : {}) } : {}),
             },
           }
         }),

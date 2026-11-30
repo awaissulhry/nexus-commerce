@@ -8,11 +8,12 @@ import { fixedDepartments } from '../department/model'
 import { departmentWordsFor } from '../department/words'
 import { CONFIRMED_ASKED, DRAFT, IN_PRODUCTION, SENT_TEXT, SHEET_ORDERS, line, order } from './fixtures'
 import type { OrdersSheetOrder } from './model'
-import { IdentityCell, type SheetContext } from './view/SheetCells'
+import { IdentityCell, ValueCell, type SheetContext } from './view/SheetCells'
 import { SheetCards } from './view/SheetCards'
 import {
   NEW_ROW_KEY,
   SHEET_KEYS,
+  addLineOf,
   askOf,
   commitOf,
   dayOf,
@@ -111,14 +112,16 @@ describe('owb-of3 step 1 — a cell a person may not type in takes nothing (L2)'
     expect(mayType({ key: 'totals', kind: 'T', order: null, line: null, index: -1 }, 'pieces', 'office', false)).toBe(false)
   })
 
-  it('the "New order" row: the office types a subject only, and only when the door offers a new order', () => {
+  // owb-of-wf2 (W4; prototype sheetCell): the office's N row is "Pick a customer…" only — no subject is typed there any more.
+  it('the "New order" row: the office types nothing (its customer cell opens the pick); the customer starts a draft from its cells', () => {
     const n = rowOf(rows, NEW_ROW_KEY)
-    expect(mayType(n, 'what', 'office', true)).toBe(true)
-    expect(mayType(n, 'pieces', 'office', true)).toBe(false)
+    for (const column of ['what', 'customer', 'wanted', 'pieces'] as const) expect(mayType(n, column, 'office', true)).toBe(false)
+    expect(commitOf(n, 'what', '  Winter jackets ', 'office', true)).toEqual({ kind: 'none' })
     expect(mayType(n, 'pieces', 'portal', true)).toBe(true)
-    expect(mayType(n, 'what', 'office', false)).toBe(false)
-    expect(commitOf(n, 'what', '  Winter jackets ', 'office', true)).toEqual({ kind: 'new', seed: { column: 'what', value: 'Winter jackets' } })
-    expect(commitOf(n, 'what', '   ', 'office', true)).toEqual({ kind: 'none' })
+    expect(mayType(n, 'what', 'portal', true)).toBe(true)
+    expect(mayType(n, 'what', 'portal', false)).toBe(false)
+    expect(commitOf(n, 'what', '  Winter jackets ', 'portal', true)).toEqual({ kind: 'new', seed: { column: 'what', value: 'Winter jackets' } })
+    expect(commitOf(n, 'what', '   ', 'portal', true)).toEqual({ kind: 'none' })
   })
 
   it('a typed value: pieces a whole number ≥ 1 (a sum may make it), a day in any of three forms; the same value again sends nothing', () => {
@@ -240,12 +243,12 @@ describe('owb-of-lm24 — the sheet\u2019s optional departments, line pictures a
     expect(html.indexOf('fw-osh-number')).toBeLessThan(html.indexOf('fw-osh-dots'))
   })
 
-  it('no departments passed: the P row as before (the office\u2019s chip in production, nothing in the portal); an empty list draws no strip', () => {
-    const office = pRow(IN_PRODUCTION)
-    expect(office).toContain('fw-dept-chip')
-    expect(office).not.toContain('fw-osh-dots')
-    expect(pRow(IN_PRODUCTION, 'portal')).not.toMatch(/fw-dept-chip|fw-osh-dots/)
-    expect(pRow({ ...IN_PRODUCTION, departments: [] })).not.toMatch(/fw-dept-chip|fw-osh-dots/)
+  // owb-of-wf2 (W5): both doors pass the departments now; the office's old department chip went with the fallback.
+  it('no departments passed, or an empty list: no strip and no chip, in either door', () => {
+    for (const kind of ['office', 'portal'] as const) {
+      expect(pRow(IN_PRODUCTION, kind)).not.toMatch(/fw-dept-chip|fw-osh-dots/)
+      expect(pRow({ ...IN_PRODUCTION, departments: [] }, kind)).not.toMatch(/fw-dept-chip|fw-osh-dots/)
+    }
   })
 
   it('a line\u2019s picture → its small picture after the C; null or missing: the row exactly as before', () => {
@@ -336,3 +339,48 @@ describe('owb-of-lm26 — a request row written like an e-mail: no tick box, no 
   })
 })
 // ── end owb-of-lm26
+
+// ── owb-of-wf2 (walk fix W4, W5; prototype sheet.js sheetCell + sheetIdentity, core.js canEditOrder) ─────────────────────────────────
+describe('owb-of-wf2 — the office\u2019s N row and the P row\u2019s "+"', () => {
+  const t = createTranslator('en', messagesFor('en', ['orders-sheet'])['orders-sheet']!)
+  const noop = () => undefined
+  const ctx = (kind: 'office' | 'portal'): SheetContext => ({ kind, withNew: true, shut: new Set(), totals: { orders: 0, lines: 0, pieces: 0, selected: false }, t, locale: 'en', department: () => null, onToggle: noop, onOpen: noop, onNewOrder: noop })
+  const draw = (element: ReactElement, reader: 'office' | 'outside' = 'office') => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders-sheet', 'department', 'record-picture']) }, createElement(ReaderProvider, { reader }, element)))
+  const nCell = (kind: 'office' | 'portal', column: 'what' | 'customer') => draw(createElement(ValueCell, { data: { key: NEW_ROW_KEY, kind: 'N', order: null, line: null, index: -1 }, context: ctx(kind), sheetColumn: column } as never), kind === 'portal' ? 'outside' : 'office')
+  const pRow = (of: OrdersSheetOrder, kind: 'office' | 'portal' = 'office') => draw(createElement(IdentityCell, { data: { key: of.key, kind: 'P', order: of, line: null, index: -1 }, context: ctx(kind) } as never), kind === 'portal' ? 'outside' : 'office')
+
+  it('W4: the office\u2019s N row says "Pick a customer…" only — no "Type a subject…"; the customer\u2019s still says "Type to start an order…"', () => {
+    expect(nCell('office', 'customer')).toContain('Pick a customer…')
+    expect(nCell('office', 'what')).toBe('')
+    expect(nCell('office', 'what')).not.toContain('Type a subject')
+    expect(nCell('portal', 'what')).toContain('Type to start an order…')
+    const words = JSON.parse(readFileSync(new URL('../../../messages/en/orders-sheet.json', import.meta.url), 'utf8')) as { part: { newRow: Record<string, string> } }
+    expect(words.part.newRow['subject']).toBeUndefined()
+  })
+
+  it('W5: "+" on the office\u2019s draft and confirmed order (draft page · Lines tab), held on a Sent order it may confirm; the customer\u2019s on its draft only', () => {
+    expect(addLineOf(DRAFT, 'office')).toBe('go')
+    expect(addLineOf(CONFIRMED_ASKED, 'office')).toBe('go')
+    expect(addLineOf(SENT_TEXT, 'office')).toBe('held')
+    expect(addLineOf({ ...SENT_TEXT, may: { ...SENT_TEXT.may, confirm: false } }, 'office')).toBeNull()
+    expect(addLineOf(IN_PRODUCTION, 'office')).toBeNull()
+    expect(addLineOf({ ...DRAFT, life: 'WITHDRAWN' }, 'office')).toBeNull()
+    expect(addLineOf(DRAFT, 'portal')).toBe('go')
+    expect(addLineOf(SENT_TEXT, 'portal')).toBeNull()
+    expect(addLineOf(CONFIRMED_ASKED, 'portal')).toBeNull()
+  })
+
+  it('W5: the P row draws the "+" after the dots — a door on a confirmed order, held with why on a Sent order, none in production', () => {
+    const confirmed = pRow({ ...CONFIRMED_ASKED, departments: [{ no: 1, state: 'later' }, { no: 2, state: 'later' }] })
+    expect(confirmed).toContain('aria-label="Add a piece to SO-2026-0101"')
+    expect(confirmed.indexOf('fw-osh-dots')).toBeLessThan(confirmed.indexOf('Add a piece to'))
+    expect(confirmed).not.toContain('aria-disabled')
+    const sent = pRow(SENT_TEXT)
+    expect(sent).toContain('aria-label="Add a piece to RQ-0042"')
+    expect(sent).toContain('aria-disabled="true"')
+    expect(sent).toContain('aria-description="Confirm the order first: then a piece is added on the order"')
+    expect(pRow(IN_PRODUCTION)).not.toContain('Add a piece to')
+    expect(pRow(SENT_TEXT, 'portal')).not.toContain('Add a piece to')
+  })
+})
+// ── end owb-of-wf2

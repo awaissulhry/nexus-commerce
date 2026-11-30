@@ -1,7 +1,9 @@
 'use client'
 
-import { Flame, Printer, ScanLine } from 'lucide-react'
+import { ChevronRight, Flame, Printer, ScanLine } from 'lucide-react'
+import { ProgressBar } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
+import { howFarOf } from '../../production/flow-now' // owr-s2-4 step 4
 import { DeptChip } from '../../../../../../lib/department/view/DeptChip'
 import type { Department } from '../../../../../../lib/department/model'
 import type { BasketCard } from '../../../../../../lib/production/baskets-board'
@@ -49,34 +51,63 @@ export function PlaceScanCodeButton({ onOpen }: { readonly onOpen: () => void })
 const STATES = ['WORKING', 'PAUSED', 'WAITING', 'READY'] as const
 export const basketStateKeyOf = (state: string | null | undefined): string | null => (state && (STATES as readonly string[]).includes(state.toUpperCase()) ? `baskets.state.${state.toUpperCase()}` : null)
 
-/** "Step 2 of 6" from S5's progress (null when the card says none). */
-export const stepWordsOf = (progress: BasketCard['progress']): { done: number; total: number } | null => (progress && progress.total > 0 ? { done: Math.min(progress.done, progress.total), total: progress.total } : null)
-
 /**
- * One row per basket (prototype productionTab › Baskets): its code, where it is (the department chip, or Ready to ship), Working /
- * Paused / Waiting, "Step k of n", who has it (the worker the read names, else the department), late, "Set by hand". No price.
+ * owr-s2-4 step 4 (O11, M-3; prototype rec.js productionTab › Baskets) — the design's Baskets TABLE: Basket · Piece · Where it is · How far
+ * (a bar and "Step k of n" / "All n steps done") · Worker · Open. Where it is: the department chip (or Ready to ship), Working / Paused /
+ * Waiting, late, "Set by hand". Worker: the name S5's office read gives, else "—". Open: the basket's work order. No price.
  */
-export function BasketRows({ baskets }: { readonly baskets: readonly { readonly card: BasketCard; readonly dept: Department | null }[] }) {
+export function BasketRows({ baskets, workOrderHref }: { readonly baskets: readonly { readonly card: BasketCard; readonly dept: Department | null }[]; /** The work order a basket belongs to (Open); absent: no Open. */ readonly workOrderHref?: (workOrderId: string) => string }) {
   const f = useFlowWords()
   return (
-    <ul className="fw-flow-baskets" aria-label={f('baskets.label')}>
-      {baskets.map(({ card, dept }) => {
-        const state = basketStateKeyOf(card.state)
-        const step = stepWordsOf(card.progress)
-        return (
-          <li key={card.bundleId} className="fw-flow-basket">
-            <span className="fw-flow-basket-code">{card.code ?? card.label ?? '—'}</span>
-            <span className="fw-flow-basket-where">{dept ? <DeptChip dept={dept} /> : <Tag tone="success">{f('baskets.ready')}</Tag>}</span>
-            <span className="fw-flow-basket-state">{state ? f(state) : (card.state ?? '')}</span>
-            <span className="fw-flow-basket-step">{step ? f('baskets.step', step) : ''}</span>
-            <span className="fw-flow-basket-who">{card.worker?.name ?? dept?.shortName ?? ''}</span>
-            <span className="fw-flow-basket-marks">
-              {card.late ? <Tag tone="danger">{f('baskets.late', { count: card.late.days, days: card.late.days })}</Tag> : null}
-              {card.byHand ? <Tag tone="neutral">{f('baskets.byHand')}</Tag> : null}
-            </span>
-          </li>
-        )
-      })}
-    </ul>
+    <div className="fw-flow-btable-wrap">
+      <table className="fw-flow-btable" aria-label={f('baskets.label')}>
+        <thead>
+          <tr>
+            <th scope="col">{f('owr.baskets.basket')}</th>
+            <th scope="col">{f('owr.baskets.piece')}</th>
+            <th scope="col">{f('owr.baskets.where')}</th>
+            <th scope="col">{f('owr.baskets.howFar')}</th>
+            <th scope="col">{f('owr.baskets.worker')}</th>
+            <th scope="col">
+              <span className="nds-vh">{f('owr.baskets.open')}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {baskets.map(({ card, dept }) => {
+            const state = basketStateKeyOf(card.state)
+            const far = howFarOf(card, dept === null)
+            return (
+              <tr key={card.bundleId}>
+                <td className="fw-flow-btable-code">{card.code ?? '—'}</td>
+                <td data-label={f('owr.baskets.piece')}>{card.label ?? '—'}</td>
+                <td data-label={f('owr.baskets.where')}>
+                  <span className="fw-flow-btable-where">
+                    {dept ? <DeptChip dept={dept} /> : <Tag tone="success">{f('baskets.ready')}</Tag>}
+                    {dept && state ? <Tag tone={card.state?.toUpperCase() === 'WORKING' ? 'info' : card.state?.toUpperCase() === 'PAUSED' ? 'warning' : 'neutral'}>{f(state)}</Tag> : null}
+                    {card.late ? <Tag tone="danger">{f('baskets.late', { count: card.late.days, days: card.late.days })}</Tag> : null}
+                    {card.byHand ? <Tag tone="neutral">{f('baskets.byHand')}</Tag> : null}
+                  </span>
+                </td>
+                <td data-label={f('owr.baskets.howFar')} className="fw-flow-btable-far">
+                  <ProgressBar value={far.pct} height={6} ariaLabel={f('owr.baskets.howFar')} />
+                  <small>{far.words ? (far.words.kind === 'done' ? f('owr.baskets.allDone', { count: far.words.n, n: far.words.n }) : f('owr.baskets.stepOf', { k: far.words.k, n: far.words.n })) : '—'}</small>
+                </td>
+                <td data-label={f('owr.baskets.worker')}>{card.worker?.name ?? '—'}</td>
+                <td className="fw-flow-btable-open">
+                  {card.workOrderId && workOrderHref ? (
+                    <Button size="sm" variant="secondary" asChild>
+                      <a href={workOrderHref(card.workOrderId)}>
+                        {f('owr.baskets.open')} <ChevronRight size={14} aria-hidden />
+                      </a>
+                    </Button>
+                  ) : null}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   )
 }

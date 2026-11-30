@@ -6,7 +6,7 @@ import { useFloor, useFloorRouter } from '../FloorApp'
 import { queuedView } from '../tasks/shared/queued'
 import type { TickState } from '../tasks/shared/view/TaskParts'
 import { fetchTeam, type BasketTeam } from '../basket/api'
-import { useDepartmentPick, useSeen } from '../basket/home/home-kit'
+import { onBasketDevice, useDepartmentPick, useSeen } from '../basket/home/home-kit'
 import { basketPath } from '../basket/model'
 import { BASKET_NS } from '../basket/parts'
 import { StepsWindowOf, type StepsTarget } from '../basket/steps/StepsWindow'
@@ -26,7 +26,7 @@ import { HandoverWindow } from './HandoverWindow'
 import { HAND_NS, handoverVoiceUrl } from './handover'
 
 /**
- * owb-fl6 step 3 — the team leader's home (a phone's Home for a person with floor.lead; a tablet's Baskets tile too): it reads
+ * owb-fl6 step 3 — the team leader's home (a phone's Home for a person with floor.lead; owr-s5-4: a production station's tablet's Home too): it reads
  * `GET /production/baskets/team` (server B's fl4; again when the network comes back, after a change, after an Undo) and opens the Steps
  * window of one basket (its step button) or of an order (Change all), and Give to… from a person (Who has what). The department pick
  * stays in the top bar (help calls need its station). owb-fl-lm3a (look match, P/fsteps.js leaderHome): no scan box and no pin on a row
@@ -56,7 +56,8 @@ export function LeaderHome() {
   const tb = useT(BASKET_NS)
   const { me, api, online, sessionEnded, queue, queueSnapshot } = store
   const feedback = useConfirmFeedback()
-  const phone = me?.device.mode === 'PHONE'
+  // owr-s5-4 (R6 D8): a tablet at a production station draws this home as the phone does (the head, the tab row, its chain by department).
+  const phone = onBasketDevice(me)
   const { frame, onFrame } = store.frame('tile.baskets', { showHome: !phone })
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [part, setPart] = useState<'baskets' | 'team'>('baskets')

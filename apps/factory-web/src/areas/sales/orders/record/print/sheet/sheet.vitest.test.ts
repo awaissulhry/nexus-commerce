@@ -47,6 +47,9 @@ describe('the design pages', () => {
   it('the code: none placed → top right, 20 mm, 10 mm in (the domain\'s); a placement is kept on the page and never under 20 mm', () => {
     expect(codePlaceOf(null)).toEqual({ xMm: A4.widthMm - CODE_MIN_MM - 10, yMm: 10, sizeMm: 20 })
     expect(codePlaceOf({ xMm: 10, yMm: 250, sizeMm: 30 })).toEqual({ xMm: 10, yMm: 250, sizeMm: 30 })
+    // owr-s3-6 (prototype core.js qrOf): a measurement page nobody placed carries its code bottom right, where no number stands
+    expect(codePlaceOf(null, A4, 'MEASUREMENTS')).toEqual({ xMm: A4.widthMm - CODE_MIN_MM - 10, yMm: A4.heightMm - CODE_MIN_MM - 10, sizeMm: 20 })
+    expect(codePlaceOf({ xMm: 10, yMm: 250, sizeMm: 30 }, A4, 'MEASUREMENTS')).toEqual({ xMm: 10, yMm: 250, sizeMm: 30 })
     expect(codePlaceOf({ xMm: 200, yMm: -5, sizeMm: 12 })).toEqual({ xMm: 190, yMm: 0, sizeMm: 20 })
     expect(codePlaceOf({ xMm: 0, yMm: 290, sizeMm: 40 })).toEqual({ xMm: 0, yMm: 257, sizeMm: 40 })
     // owb-ss4b: in the page's OWN millimetres — an A4 across (297 × 210): the usual place is at its own top right.

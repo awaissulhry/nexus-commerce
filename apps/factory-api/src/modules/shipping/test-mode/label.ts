@@ -4,7 +4,7 @@ import type { CarrierLabel, CarrierLabelRequest, LabelDocument, LabelFormat } fr
 import { testLabelOf, testLabelText, type TestLabelText } from '@nexus/factory-domain/shipping/test-mode/rules'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
-import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
+import { FONT, oneLine, printableText, useFonts } from '../../../platform/documents/fonts'
 
 /**
  * The TEST carrier of test mode (B-W2b-390; LOG-035): makes a parcel's label in the process — no gateway call, no Sendcloud
@@ -65,9 +65,10 @@ export async function testLabelPdf(text: TestLabelText): Promise<Buffer> {
   })
   pdf.rect(margin, pt(5), inner, pt(28)).fill('#000000')
   pdf.font(FONT.bold).fontSize(pt(22)).fillColor('#ffffff').text(text.banner, margin, pt(8), { width: inner, align: 'center', lineBreak: false })
+  // A line the label's width cannot hold is condensed to fit (oneLine): the notice and an address are read whole.
   const line = (value: string, y: number, sizeMm: number, bold = false): void => {
     pdf.font(bold ? FONT.bold : FONT.regular).fontSize(pt(sizeMm)).fillColor('#000000')
-    pdf.text(printableText(value), margin, pt(y), { width: inner, lineBreak: false, ellipsis: true, height: pt(sizeMm) * 1.3 })
+    oneLine(pdf, value, margin, pt(y), inner)
   }
   line(text.title, 37, 5, true)
   line(text.notice, 44, 3.2)

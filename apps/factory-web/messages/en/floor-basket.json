@@ -121,7 +121,8 @@
     "qcPhotos_one": "{count} photo",
     "qcPhotos_other": "{count} photos",
     "failed": "That did not go through. Try again.",
-    "needsNetwork": "This needs the network. Try again when it is back."
+    "needsNetwork": "This needs the network. Try again when it is back.",
+    "operation": "Operation"
   },
   "elsewhere": {
     "title": "This basket is in another department.",

@@ -22,7 +22,7 @@ const RULE = '#9a9a9a'
 const SHADE = '#ececec'
 const MARGIN = { top: 40, bottom: 60, left: 42, right: 42 } as const
 const FOOTER_TOP = 50
-/** The box label's height (points), at the foot of the last page. */
+/** The box label's height (points) at the least, at the foot of the last page: taller when its lines need it. */
 const LABEL_HEIGHT = 190
 
 export async function renderRmaPapers(papers: RmaPapers): Promise<Buffer> {
@@ -141,16 +141,22 @@ function paint(pdf: PDFKit.PDFDocument, papers: RmaPapers): void {
     y += 10
   }
 
-  // The box label at the foot of the last page (a new page when it does not fit), behind a dashed cut line.
-  if (y + LABEL_HEIGHT + 14 > bottom()) newPage()
-  const top = bottom() - LABEL_HEIGHT
+  // The box label at the foot of the last page (a new page when it does not fit), behind a dashed cut line. As tall as
+  // its lines need, at least LABEL_HEIGHT: a long site name or address wraps inside the box, never past it (owr-s3-7).
+  const inner = width - 24
+  const labelLine = (line: string) => ({ font: line === papers.label.lines[0] ? BOLD : REGULAR, size: line === papers.label.lines[0] ? 12 : 9.5 })
+  const labelHeight = Math.max(
+    LABEL_HEIGHT,
+    10 + heightOf(papers.label.heading, inner, BOLD, 11) + 6 + 60 + 3 + heightOf(papers.scanCode, inner, BOLD, 14) + 6 + papers.label.lines.reduce((sum, line) => sum + heightOf(line, inner, labelLine(line).font, labelLine(line).size) + 1, 0) + 10,
+  )
+  if (y + labelHeight + 14 > bottom()) newPage()
+  const top = bottom() - labelHeight
   pdf.save().moveTo(left, top - 8).lineTo(right, top - 8).lineWidth(0.6).dash(4, { space: 3 }).strokeColor(MUTED).stroke().undash().restore()
   text(papers.label.cut, left, top - 18, { size: 7, color: MUTED, width, align: 'right' })
-  pdf.save().rect(left, top, width, LABEL_HEIGHT).lineWidth(1).strokeColor('#000000').stroke().restore()
-  const inner = width - 24
+  pdf.save().rect(left, top, width, labelHeight).lineWidth(1).strokeColor('#000000').stroke().restore()
   let ly = text(papers.label.heading, left + 12, top + 10, { font: BOLD, size: 11, width: inner })
   ly = barcode(left + 12, ly + 6, inner, 60, 14) + 6
-  for (const line of papers.label.lines) ly = text(line, left + 12, ly, { font: line === papers.label.lines[0] ? BOLD : REGULAR, size: line === papers.label.lines[0] ? 12 : 9.5, width: inner }) + 1
+  for (const line of papers.label.lines) ly = text(line, left + 12, ly, { ...labelLine(line), width: inner }) + 1
 
   const range = pdf.bufferedPageRange()
   for (let index = range.start; index < range.start + range.count; index++) {

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { browserAddress } from '../../../lib/api/browser-address' // F-OP-126: a store address through the browser's path
 import type { ApiClient } from '../../../lib/api/client'
-import { messageSchema, threadSchema, type RecordKey } from '../../../record-panels/api'
+import { messageSchema, presignedSchema, threadSchema, type RecordKey } from '../../../record-panels/api'
 import { CHECK_WARNINGS, RECIPIENT_KINDS, type SendCheck } from '../../../lib/record-thread/send-check/model'
 
 /**
@@ -34,6 +34,12 @@ export type ThreadHead = z.infer<typeof headSchema>
 const skippedSchema = z.object({ name: z.string(), contentType: z.string(), sizeBytes: z.number().int(), reason: z.string() })
 export const officeMessageSchema = messageSchema.extend({
   erased: z.boolean().optional(),
+  // ---- owr-s1-5 (S1-contract § 3–4; owr-s1-2 / -3): deleted for everyone (`deleted.at`; the owner's `byName` and `deletedText`, D1 a), a floor
+  // note of the order's work order (`withFloor=true`), the writer's profile key. Optional: an older API never breaks the read.
+  deleted: z.object({ at: z.string(), byName: z.string().nullable().optional() }).nullable().optional().catch(undefined),
+  deletedText: z.string().nullable().optional().catch(undefined),
+  floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable() }).nullable().optional().catch(undefined),
+  authorFaceKey: z.string().nullable().optional().catch(undefined),
   skippedAttachments: z.array(skippedSchema).optional(),
   // F-SA-265 (B-SA-061): office only — the part of its order the message is about (null: none, or a work order out of the reader's reach).
   about: z.object({ kind: z.string(), id: z.string() }).nullable().optional(),
@@ -50,7 +56,8 @@ export const officeMessageSchema = messageSchema.extend({
     .nullable()
     .optional(),
   // owb-f1d (server po2.3 + f1b): a quiet line's key, args and grouped count, and — office feed only — who made the change (null: the side).
-  event: z.object({ key: z.string(), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1), who: z.string().nullable().optional() }).nullable().optional().catch(undefined),
+  // owr-s1-4 (look r10, walk 110; S1-contract § 1): a line's quiet line also answers the line's words and pieces (office feed only, no price).
+  event: z.object({ key: z.string(), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1), who: z.string().nullable().optional(), line: z.object({ words: z.string(), pieces: z.number() }).nullable().optional().catch(undefined), whom: z.object({ name: z.string().nullable(), you: z.boolean().optional(), hidden: z.boolean().optional() }).passthrough().nullable().optional().catch(undefined) /* owr-s1-5: a person line's face */ }).nullable().optional().catch(undefined),
 })
 export type OfficeMessage = z.infer<typeof officeMessageSchema>
 export const waitingMailSchema = z.object({ count: z.number().int(), reasons: z.array(z.string()), mayReview: z.boolean() })
@@ -77,7 +84,48 @@ const page = z.object({
 export type ThreadPageAnswer = z.infer<typeof page>
 
 export function readThreadPage(api: ApiClient, record: RecordKey, cursor: string | null, signal?: AbortSignal, limit: number = THREAD_PAGE): Promise<ThreadPageAnswer> {
-  return api.get(threadPath(record), { query: { cursor: cursor ?? undefined, limit }, schema: page, signal })
+  return api.get(threadPath(record), { query: threadQueryOf(record, cursor, limit), schema: page, signal })
+}
+
+/**
+ * owr-s1-5 (5.5; S1-contract § 4 `withFloor=true`): an ORDER's thread page also holds the floor notes of its work orders (each with its
+ * `floor` tag); no other record asks for them.
+ */
+export function threadQueryOf(record: RecordKey, cursor: string | null, limit: number): Record<string, string | number | boolean | undefined> {
+  return { cursor: cursor ?? undefined, limit, ...(record.type === 'SalesOrder' ? { withFloor: true } : {}) }
+}
+
+// ---- owr-s1-5 (S1-contract § 4): a voice note's announce (the chat's 120 s; the length only for the server's check, never stored) and
+// a floor note on an order (the order's work order thread; `PICK_WORK_ORDER` lists the work orders in `issues`). -------------------------
+const voiceAnnounced = z.object({ file: z.object({ id: z.string(), kind: z.string(), originalName: z.string(), sizeBytes: z.number(), status: z.string() }), upload: presignedSchema })
+export interface VoiceAnnounce {
+  readonly originalName: string
+  readonly contentType: string
+  readonly sizeBytes: number
+  readonly sha256: string
+  readonly durationSeconds: number
+  readonly audience: 'OFFICE' | 'PARTNER'
+}
+export function announceVoice(api: ApiClient, record: RecordKey, body: VoiceAnnounce): Promise<z.infer<typeof voiceAnnounced>> {
+  return api.post(`/chat/threads/${enc(record.type)}/${enc(record.id)}/voice`, { body, schema: voiceAnnounced, idempotencyKey: globalThis.crypto.randomUUID() })
+}
+export interface FloorNoteInput {
+  readonly body: string
+  readonly workOrderId?: string
+  readonly attachments?: readonly string[]
+  readonly replyToMessageId?: string
+}
+export async function postFloorNote(api: ApiClient, orderId: string, input: FloorNoteInput, idempotencyKey: string): Promise<{ workOrderId: string; messageId: string }> {
+  const answer = await api.post(`/chat/threads/SalesOrder/${enc(orderId)}/floor-notes`, {
+    body: { body: input.body, ...(input.workOrderId ? { workOrderId: input.workOrderId } : {}), ...(input.attachments && input.attachments.length > 0 ? { attachments: [...input.attachments] } : {}), ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}) },
+    schema: z.object({ workOrderId: z.string(), message: z.object({ id: z.string() }).passthrough() }),
+    idempotencyKey,
+  })
+  return { workOrderId: answer.workOrderId, messageId: answer.message.id }
+}
+/** The chat's small previews of photos (S1-contract § 4: ≤ 60 ids; `url` null = locked, not a picture, or not yours). */
+export function chatThumbnails(api: ApiClient, fileIds: readonly string[]): Promise<{ items: Array<{ fileId: string; url: string | null; expiresAt: string | null }> }> {
+  return api.post('/chat/thumbnails', { body: { fileIds: [...fileIds] }, schema: z.object({ items: z.array(z.object({ fileId: z.string(), url: z.string().nullable(), expiresAt: z.string().nullable() })) }) })
 }
 
 // ---- B-TH-255 (B-TH-079, T1-F05): how many messages new to the reader the Head's View hides — the timeline read with the view's

@@ -24,6 +24,9 @@ import project from './views/project'
 // ---- B-TH-081: a customer's repairs (the portal repair page's thread, the Returns group of the portal search).
 import repairOrder from './views/repair-order'
 // ---- end B-TH-081
+// ---- owr-s1-1 (S1 THE CHAT, D2 a): a chat group of the organisation, to its people and the customer's buyer (never searched).
+import chatGroup from './views/chat-group'
+// ---- end owr-s1-1
 
 /**
  * The partner views (./view.ts) of the records a partner may open: the portal's search finds them, the portal's record
@@ -56,6 +59,9 @@ export const PARTNER_VIEWS: readonly PartnerView[] = Object.freeze([
   // ---- B-TH-081
   repairOrder,
   // ---- end B-TH-081
+  // ---- owr-s1-1
+  chatGroup,
+  // ---- end owr-s1-1
 ])
 
 const byType = new Map<string, PartnerView>()

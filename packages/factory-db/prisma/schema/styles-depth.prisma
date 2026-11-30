@@ -43,7 +43,8 @@ model StyleText {
 /// most one main picture per style (the partial unique index "StyleImage_one_main_per_style"): the list's thumbnail, the
 /// gallery card and the public DoC page's picture (through the file's stripped thumbnail, never the office file). The file
 /// is a StoredFile of the style, of one of its colourways or of one of its revisions. A picture of a revision that left
-/// DRAFT is frozen with it: only its place (seq) and the main mark still change, and it is not removed.
+/// DRAFT is frozen with it: only its place (seq), the main mark, the side it shows (view) and its callouts (the Tech pack's
+/// pins, owr-b-8: the Owner's "Follow the design", …_owr_wave2_guards) still change, and it is not removed.
 model StyleImage {
   id          String         @id @db.Uuid
   tenantId    String         @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -62,7 +63,8 @@ model StyleImage {
   caption     String?
   /// Numbered callouts on it, at most 60: [{ "n": 1, "x": "0.42", "y": "0.18", "text": "Double stitch, 4 mm" }]: n a whole
   /// number from 1, each once; x and y the point as a share of the width and the height, decimal strings from 0 to 1 (no
-  /// floats); text 1 to 500 characters. null: none.
+  /// floats); text 1 to 500 characters. null: none. owr-b-8 (Tech pack pins, R72 a "Taken out, and kept"): a pin taken out
+  /// stays in the list with "out": true and "outAt" (an ISO 8601 time with its zone), both or neither; "Put back" removes both.
   callouts    Json?
   version     Int            @default(1)
   createdAt   DateTime       @default(now()) @db.Timestamptz(3)

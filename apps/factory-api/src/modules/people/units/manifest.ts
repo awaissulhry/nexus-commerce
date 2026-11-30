@@ -19,6 +19,8 @@ export const manifest = defineManifest({
   'GET /people/units/:unitId': structureReader,
   'GET /people/units/:unitId/history': { audiences: ['office'], permission: 'people.view', scope: 'record' },
   'GET /people/employees/:employeeId/history': { audiences: ['office'], permission: 'people.view', scope: 'record' },
+  // owr-s3-4 (R6 B8): a person's own facts (people.view over the person; the write is the generic fields write).
+  'GET /people/employees/:employeeId/facts': { audiences: ['office'], permission: 'people.view', scope: 'record' },
   'POST /people/units': { audiences: ['office'], permission: 'people.structure.manage', scope: 'record' },
   'PATCH /people/units/:unitId': { audiences: ['office'], permission: 'people.structure.manage', scope: 'record' },
   'POST /people/units/:unitId/move': { audiences: ['office'], permission: 'people.structure.manage', scope: 'record' },

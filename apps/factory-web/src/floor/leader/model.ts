@@ -4,6 +4,7 @@ import { seenKeyOf, unseenForYou, type SeenItem } from '../basket/home/seen'
 import type { ForYouItem } from '../basket/api'
 import { deptOf } from '../basket/model'
 import type { RowLook } from './view/parts'
+import { floorDate } from '../format'
 
 /**
  * owb-fl6 step 3 (design § 5zf C "My team today: four numbers of the TEAM … never a number of one person"; § 5zg C "the team's baskets
@@ -138,8 +139,11 @@ export function orderScopes(salesOrderId: string | null, count: number | null | 
 /** The group head's first line: "SEED-C1 · Team suit — riders" (the customer's CODE, then the order's subject when it has one). */
 export const groupTitleOf = (order: Pick<TeamOrder, 'customerCode' | 'subject'>): string => [order.customerCode, order.subject ?? ''].map((word) => word.trim()).filter((word) => word !== '').join(' · ')
 
-/** The promised day as the floor reads it: "24/11/2026" (dd/mm/yyyy, the day itself whatever the time zone); '' for none. */
+/**
+ * The promised day as the floor reads it: "24/11/2026" (dd/mm/yyyy, the day itself whatever the time zone); '' for none. owr-s5-4 step
+ * 1: in the floor's language (Urdu: ur-PK with Latin digits, floor/format.ts).
+ */
 export function orderDayOf(due: string | null, locale: string): string {
   if (!due || !/^\d{4}-\d{2}-\d{2}$/.test(due)) return ''
-  return new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${due}T00:00:00.000Z`))
+  return floorDate(`${due}T00:00:00.000Z`, { locale, timeZone: 'UTC' })
 }

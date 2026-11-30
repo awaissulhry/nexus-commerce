@@ -1,0 +1,161 @@
+{
+  "info": {
+    "order": "Order chat info",
+    "group": "Group info",
+    "chat": "Chat info",
+    "office": {
+      "back": "Back to the chat",
+      "closeChat": "Close the chat",
+      "search": "Search",
+      "openOrder": "Open the order",
+      "delete": "Delete the group",
+      "rename": "Change the name",
+      "saveName": "Save the name",
+      "picture": "Change the picture",
+      "loadPhoto": "Load a photo…",
+      "add": "Add people",
+      "close": "Close",
+      "addOne": "Add",
+      "takeOut": "Take {name} out",
+      "nobodyMay": " Add the people who work on it.",
+      "retry": "Try again",
+      "more": "Show more",
+      "me": "You",
+      "you": "(you)",
+      "lockedPriced": "Priced document — you cannot open it",
+      "lockedSheet": "Measurement sheet — you cannot open it"
+    },
+    "portal": {
+      "back": "Back to the chat",
+      "closeChat": "Close the chat",
+      "search": "Search",
+      "openOrder": "Open the order",
+      "delete": "Delete the group",
+      "rename": "Change the name",
+      "saveName": "Save the name",
+      "picture": "Change the picture",
+      "loadPhoto": "Load a photo…",
+      "add": "Add people",
+      "close": "Close",
+      "addOne": "Add",
+      "takeOut": "Take {name} out",
+      "nobodyMay": " Add the people who work on it.",
+      "retry": "Try again",
+      "more": "Show more",
+      "me": "You",
+      "you": "(you)",
+      "lockedPriced": "Priced document — you cannot open it",
+      "lockedSheet": "Measurement sheet — you cannot open it"
+    },
+    "nameLabel": "The name of the group",
+    "colour": "Colour",
+    "colourOf": "Colour {tone}",
+    "tones": {
+      "blue": "blue",
+      "emerald": "emerald",
+      "orange": "orange",
+      "pink": "pink",
+      "violet": "violet",
+      "cyan": "cyan",
+      "yellow": "yellow",
+      "red": "red"
+    },
+    "icon": "Picture",
+    "iconOf": "Picture: {icon}",
+    "icons": {
+      "users": "People",
+      "msg": "Messages",
+      "layers": "Layers",
+      "image": "Image",
+      "package": "Package",
+      "flag": "Flag",
+      "tag": "Tag",
+      "factory": "Factory"
+    },
+    "photo": "Or a photo",
+    "photoNow": "The group’s photo now",
+    "people_one": "{count} person",
+    "people_other": "{count} people",
+    "peopleOrder_one": "{count} person on this order",
+    "peopleOrder_other": "{count} people on this order",
+    "allHere": "Everybody you can pick is here already.",
+    "pickOnlyOffice": "You pick only from the customer’s own people and the factory people the owner gave to this customer.",
+    "pickOnlyPortal": "You pick only from your own people and the factory people the owner gave to your brand.",
+    "peopleByCustomer": "People by customer",
+    "madeIt": "made it",
+    "nobody": "Nobody yet.",
+    "everyOffice": "Everybody of this customer is in the general chat.",
+    "everyPortal": "Everybody of your brand is in the general chat.",
+    "side": {
+      "team": "Your team",
+      "customer": "Customer",
+      "factory": "Factory"
+    },
+    "added": "added",
+    "addedToast": "Added. The chat shows it.",
+    "takenOutToast": "Taken out. The chat shows it.",
+    "renamed": "The name is changed.",
+    "media": "Photos, files and voice",
+    "tab": {
+      "photos": "Photos",
+      "files": "Files",
+      "voice": "Voice"
+    },
+    "none": "Nothing here yet.",
+    "problem": "There is a problem on this order. Add the people who can solve it.",
+    "factoryOffice": "Factory office",
+    "reading": "Reading the chat info…",
+    "failed": "The chat info could not be read.",
+    "notFound": "Chat not found.",
+    "readingPeople": "Reading the people…",
+    "peopleFailed": "The people could not be read.",
+    "readingPick": "Reading the people you can add…",
+    "pickFailed": "The people you can add could not be read.",
+    "readingMedia": "Reading…",
+    "mediaFailed": "The photos, files and voice messages could not be read.",
+    "busy": "Wait a moment…",
+    "yesterday": "Yesterday",
+    "photoOf": "Photo of {name}, {time}",
+    "voiceMessage": "Voice message",
+    "refused": {
+      "makerStays": "The person who made a group stays in it. Other people are taken out by a person who may add people to this chat.",
+      "notInPickList": "Only a person of this chat who may add people does this, and only from the people of this customer.",
+      "generalHasEverybody": "Everybody of the customer is in the general chat already.",
+      "groupDeleted": "This group is deleted.",
+      "notYourGroup": "Only the person who made the group, or the owner, changes it.",
+      "name": "The name has 1 to 60 characters.",
+      "photo": "This photo cannot be the group’s picture.",
+      "stale": "Someone changed this group a moment ago. It is read again.",
+      "other": "It could not be done."
+    }
+  },
+  "person": {
+    "title": "Profile",
+    "back": "Back",
+    "office": {
+      "open": "Open the profile of {name}"
+    },
+    "portal": {
+      "open": "Open the profile of {name}"
+    },
+    "all": "All messages of {name}",
+    "chats_one": "{count} chat with this person",
+    "chats_other": "{count} chats with this person",
+    "none": "No group and no order together yet.",
+    "hidden": "The factory writes with one name. The people the owner gave to your brand show their own name.",
+    "reading": "Reading the profile…",
+    "failed": "The profile could not be read."
+  },
+  "faces": {
+    "factory": "The factory",
+    "title": "The people who work on this order",
+    "people_one": "{count} person",
+    "people_other": "{count} people",
+    "office": {
+      "add": "Add people"
+    },
+    "portal": {
+      "add": "Add people"
+    }
+  }
+}

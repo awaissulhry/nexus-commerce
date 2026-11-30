@@ -66,7 +66,7 @@ function requestCase(input: { status?: 'DRAFT' | 'SENT'; tab?: RequestTab; seesP
     const frame = requestFrameOf(record, { orderName: t('request.name') }, { mayOrder: !input.designer, mayDraft: true, preview: false })
     const primary =
       frame.primary === 'send'
-        ? { id: 'send', label: t('band.send'), variant: 'primary' as const, heldReason: frame.may.send ? null : t('held.mayOrder') }
+        ? { id: 'send', label: t('band.send'), variant: 'primary' as const, heldReason: null } // owr-s2-6 (P6): pressable for the Designer too
         : frame.primary === 'takeBack'
           ? { id: 'take-back', label: t('band.takeBack'), variant: 'primary' as const, heldReason: frame.may.takeBack ? null : t('held.takeBack') }
           : null

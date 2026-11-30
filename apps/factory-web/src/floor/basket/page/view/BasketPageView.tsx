@@ -4,13 +4,13 @@ import { ArrowRight, Calendar, Camera, Check, CircleAlert, CloudOff, Hand, Image
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
-import { formatDate } from '../../../../lib/i18n/format'
-import type { Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
-import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useT } from '../../../../lib/i18n/provider'
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
+import { floorDate } from '../../../format'
+import { useFloorFormatLocale } from '../../../use-floor-locale'
 import { HidePhoto } from '../../../tasks/cutting/view/HidePhoto'
 import { teamPictureOf, type BasketOwnFact, type BasketRead } from '../../api'
 import { BasketDock, DockChip, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
@@ -339,20 +339,21 @@ function ElsewhereLine({ view, now, next }: { readonly view: BasketView; readonl
  * owb-fl-lm13 (look row 4; P/oplus.js custSays): a short own fact as its chip says it — a Yes the column's name ("Remake"), a choice
  * the choice ("Made to measure"), a number or a day "name: value" (the day in the phone's language; a number as its text, never money).
  */
-function ownFactWords(fact: BasketOwnFact, locale: Locale, tb: Translate): string {
+function ownFactWords(fact: BasketOwnFact, locale: string, tb: Translate): string {
   if (fact.kind === 'YES_NO') return fact.name
   if (fact.kind === 'CHOICE') return fact.value
-  const value = fact.kind === 'DATE' ? formatDate(`${fact.value}T12:00:00Z`, { locale, timeZone: 'UTC' }) : fact.value
+  const value = fact.kind === 'DATE' ? floorDate(`${fact.value}T12:00:00Z`, { locale, timeZone: 'UTC' }) : fact.value
   return tb('facts.own', { name: fact.name, value })
 }
 
 /** The facts as ONE card of chips (P/floor.js floorBasket `spec`): the customer's code, the team, the label, the leather, the day. */
 function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZone?: string | undefined }) {
   const tb = useT(BASKET_NS)
-  const locale = useLocale() as Locale
+  // owr-s5-4 step 1: the day in the floor's language (Urdu: ur-PK, Latin digits).
+  const locale = useFloorFormatLocale()
   const { basket } = view
   const words = basket.words
-  const due = basket.due ? formatDate(basket.due, { locale, ...(timeZone ? { timeZone } : {}) }) : null
+  const due = basket.due ? floorDate(basket.due, { locale, ...(timeZone ? { timeZone } : {}) }) : null
   // owb-fl-lm13 (look row 4; P/oplus.js custSays): the short facts are chips among the facts; a comment is ONE line under them.
   const own = basket.ownColumns ?? []
   const says = own.filter((fact) => fact.kind === 'TEXT')

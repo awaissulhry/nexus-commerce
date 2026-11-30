@@ -239,23 +239,25 @@ describe('+ Quality & photos on the order’s Overview (F-PR-12c, level Quality 
     expect(text).toContain('Active')
   })
 
-  it('photos shared on its order: one row each with the day, opened one at a time; files held in a preview or offline', () => {
+  // owr-s2-6 (walk 87; P/rec.js orderBody › photos — moved on purpose: one file row each with "Shared on" and "View"): the design's grid
+  // of photo tiles FIRST (each its day; its name and day in its button's name), opened one at a time; the results folded under them.
+  it('photos shared on its order: a grid of tiles with the day, first in the card, opened one at a time; files held in a preview or offline', () => {
     const html = draw()
-    const text = textOf(html)
-    expect(text).toContain('Photos')
-    expect(text).toContain('BX-200 first piece front.jpg')
-    expect(text).toContain('BX-200 label detail.jpg')
-    expect(text).toContain('Shared on')
-    expect(text).toContain('View')
+    expect(html).toContain('class="fw-pord-photogrid"')
+    expect(html).toContain('BX-200 first piece front.jpg')
+    expect(html).toContain('BX-200 label detail.jpg')
+    expect(html.indexOf('fw-pord-photogrid')).toBeLessThan(html.indexOf('Released by quality'))
+    expect(textOf(html)).toContain('More about quality')
     const held = draw({ fileHeld: CATALOGUE.en['portal-orders']!['held.previewFiles']! })
     expect(held).toContain(`aria-description="${CATALOGUE.en['portal-orders']!['held.previewFiles']!}"`)
-    expect(textOf(draw(withQuality(quality({ photos: [] }))))).not.toContain('BX-200 first piece front.jpg')
+    expect(draw(withQuality(quality({ photos: [] })))).not.toContain('BX-200 first piece front.jpg')
   })
 
   it('nothing checked yet: one line; being read: a placeholder; a failed read says so with Try again, keeping what was read', () => {
     const empty = quality({ lines: quality().lines.map((line) => ({ ...line, released: 0, reversed: 0, sizes: line.sizes.map((size) => ({ ...size, released: 0, reversed: 0 })) })), finals: [], checks: [], holds: [], photos: [] })
     const none = textOf(draw(withQuality(empty)))
-    expect(none).toContain('Nothing on this order has been checked by quality yet.')
+    // owr-s2-6 (walk 87; moved on purpose — was "Nothing on this order has been checked by quality yet."): the design's answer line.
+    expect(none).toContain('No photo yet. The factory sends photos here.')
     expect(none).not.toContain('Released by quality')
     expect(draw({ quality: { state: 'loading', read: null } })).toContain('aria-busy="true" aria-label="Quality of this order"')
     const failed = textOf(draw({ quality: { state: 'error', read: null } }))

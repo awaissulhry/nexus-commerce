@@ -59,12 +59,6 @@ export function savedHere(items: readonly Pick<QueueItem, 'state' | 'workerId' |
   return items.filter((item) => item.workerId === workerId && (item.state === 'waiting' || (item.state === 'refused' && item.refusal !== null && !item.refusal.final))).length
 }
 
-/** owb-fl-lm1: this person's actions on this phone's record (the queue's page: waiting, refused, recorded), never a discarded one. */
-export function onRecord(items: readonly Pick<QueueItem, 'state' | 'workerId'>[], workerId: string | null): number {
-  if (!workerId) return 0
-  return items.filter((item) => item.workerId === workerId && item.state !== 'discarded').length
-}
-
 /** The net strip stands when the network is gone or something waits; else the page stays short. */
 export const netStripShown = (online: boolean, waiting: number): boolean => !online || waiting > 0
 

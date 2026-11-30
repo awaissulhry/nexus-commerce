@@ -61,11 +61,47 @@ export function stoppedWhy(asked: Place, page: PageMm): Said | null {
   return null
 }
 
-/** The usual place: top right, 20 mm, 10 mm from the edges (where the print puts a code nobody placed). */
-export function usualPlaceOf(page: PageMm): Place {
+/**
+ * The usual place (where the print puts a code nobody placed): top right, 20 mm, 10 mm from the edges — owr-s3-6 (prototype core.js
+ * qrOf, round 36 QA V1-04): BOTTOM right on a measurement page, where no number stands (at the top it lay over the numbers).
+ */
+export function usualPlaceOf(page: PageMm, kind: 'DESIGN' | 'MEASUREMENTS' = 'DESIGN'): Place {
   const size = USUAL_PLACE.sizeMm
-  return clampPlace({ xMm: page.widthMm - USUAL_PLACE.marginMm - size, yMm: USUAL_PLACE.marginMm, sizeMm: size }, page)
+  const yMm = kind === 'MEASUREMENTS' ? page.heightMm - USUAL_PLACE.marginMm - size : USUAL_PLACE.marginMm
+  return clampPlace({ xMm: page.widthMm - USUAL_PLACE.marginMm - size, yMm, sizeMm: size }, page)
 }
+
+// ---- owr-s3-6 (COVERAGE O2): the pieces of the window and their pages (a design page, a measurement page) -------------------------
+
+export type PlacePageKind = 'DESIGN' | 'MEASUREMENTS'
+
+/** A piece of the window: an order line with its design page and / or its measurement page (each a file and its type). */
+export interface PlacePieceFiles {
+  readonly salesOrderLineId: string
+  readonly label: string
+  readonly design: { readonly fileId: string; readonly contentType: string } | null
+  readonly measurement: { readonly fileId: string; readonly contentType: string } | null
+}
+
+/** The pieces in the order's order: each line with a design page, then the lines with only a measurement page (made to measure). */
+export function placePiecesOf(pages: readonly { readonly salesOrderLineId: string; readonly label: string; readonly fileId: string; readonly contentType: string }[], measurementPages: readonly { readonly salesOrderLineId: string; readonly label: string; readonly fileId: string; readonly contentType: string }[]): PlacePieceFiles[] {
+  const measure = new Map(measurementPages.map((page) => [page.salesOrderLineId, page]))
+  const out: PlacePieceFiles[] = pages.map((page) => {
+    const sheet = measure.get(page.salesOrderLineId)
+    return { salesOrderLineId: page.salesOrderLineId, label: page.label, design: { fileId: page.fileId, contentType: page.contentType }, measurement: sheet ? { fileId: sheet.fileId, contentType: sheet.contentType } : null }
+  })
+  for (const sheet of measurementPages) if (!out.some((piece) => piece.salesOrderLineId === sheet.salesOrderLineId)) out.push({ salesOrderLineId: sheet.salesOrderLineId, label: sheet.label, design: null, measurement: { fileId: sheet.fileId, contentType: sheet.contentType } })
+  return out
+}
+
+/** The pages a piece offers, in the switch's order (design first). */
+export const kindsOf = (piece: Pick<PlacePieceFiles, 'design' | 'measurement'>): PlacePageKind[] => [...(piece.design ? (['DESIGN'] as const) : []), ...(piece.measurement ? (['MEASUREMENTS'] as const) : [])]
+
+/** The page shown: the one asked when the piece has it, else its first page. */
+export const kindFor = (piece: Pick<PlacePieceFiles, 'design' | 'measurement'>, asked: PlacePageKind): PlacePageKind => (kindsOf(piece).includes(asked) ? asked : (kindsOf(piece)[0] ?? 'DESIGN'))
+
+/** The file of a piece's page (null: the piece has no such page). */
+export const fileOfKind = (piece: Pick<PlacePieceFiles, 'design' | 'measurement'>, kind: PlacePageKind): { readonly fileId: string; readonly contentType: string } | null => (kind === 'MEASUREMENTS' ? piece.measurement : piece.design)
 
 export const QUICK_PLACES = ['TOP_LEFT', 'TOP_MIDDLE', 'TOP_RIGHT', 'BOTTOM_LEFT', 'BOTTOM_MIDDLE', 'BOTTOM_RIGHT'] as const
 export type QuickPlace = (typeof QUICK_PLACES)[number]
@@ -161,8 +197,8 @@ export interface SavedPlace extends Place {
 export const savedOf = (placements: readonly SavedPlace[], salesOrderLineId: string, fileId: string, page: number): SavedPlace | null =>
   placements.find((row) => row.salesOrderLineId === salesOrderLineId && row.fileId === fileId && row.page === page) ?? null
 
-/** Where the window starts: the saved place, else the usual place. */
-export const startPlaceOf = (saved: Place | null, page: PageMm): Place => (saved ? clampPlace(saved, page) : usualPlaceOf(page))
+/** Where the window starts: the saved place, else the usual place (owr-s3-6: a measurement page's is bottom right). */
+export const startPlaceOf = (saved: Place | null, page: PageMm, kind: PlacePageKind = 'DESIGN'): Place => (saved ? clampPlace(saved, page) : usualPlaceOf(page, kind))
 
 /** Two places alike to a tenth of a mm. */
 export const samePlace = (a: Place, b: Place): boolean => round1(a.xMm) === round1(b.xMm) && round1(a.yMm) === round1(b.yMm) && round1(a.sizeMm) === round1(b.sizeMm)

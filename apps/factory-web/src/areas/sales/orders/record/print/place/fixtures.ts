@@ -11,11 +11,13 @@ import { PlaceScanCodeView, type PlaceScanCodeViewModel } from './view/PlaceScan
  */
 
 const ACROSS = { src: DEMO_DESIGN_PAGE, widthMm: 297, heightMm: 210, pages: 1 }
+// owr-s3-6: race suit 1 has a measurement page too (the switch shows); the others a design page only.
 const PIECES = [
-  { salesOrderLineId: 'line-1', label: 'Race suit 1', fileId: 'file-1' },
-  { salesOrderLineId: 'line-2', label: 'Race suit 2', fileId: 'file-2' },
-  { salesOrderLineId: 'line-3', label: 'Gloves', fileId: 'file-3' },
+  { salesOrderLineId: 'line-1', label: 'Race suit 1', kinds: ['DESIGN', 'MEASUREMENTS'] as const },
+  { salesOrderLineId: 'line-2', label: 'Race suit 2', kinds: ['DESIGN'] as const },
+  { salesOrderLineId: 'line-3', label: 'Gloves', kinds: ['DESIGN'] as const },
 ]
+const UPRIGHT = { src: DEMO_DESIGN_PAGE, widthMm: 210, heightMm: 297, pages: 1 }
 const SAVED = { salesOrderLineId: 'line-1', fileId: 'file-1', page: 1, xMm: 255, yMm: 28, sizeMm: 30, version: 2, placedAt: '2026-11-27T09:00:00.000Z', placedBy: { name: 'Dina Designer' } }
 const model = (place: Place, over: Partial<PlaceScanCodeViewModel> = {}): PlaceScanCodeViewModel => ({
   open: true,
@@ -23,6 +25,7 @@ const model = (place: Place, over: Partial<PlaceScanCodeViewModel> = {}): PlaceS
   readProblem: null,
   pieces: PIECES,
   pieceIndex: 0,
+  pageKind: 'DESIGN',
   drawn: ACROSS,
   drawFailed: false,
   place,
@@ -44,6 +47,8 @@ export const designScreen = defineDesignScreen<PlaceScanCodeViewModel>({
     { id: 'moved', label: 'A saved place, moved', model: model(quickPlaceOf('BOTTOM_LEFT', 30, ACROSS), { saved: SAVED, savedNow: true }), note: 'Saved a moment after the move ended.' },
     { id: 'stopped', label: 'Stopped at 20 mm', model: model({ xMm: 10, yMm: 10, sizeMm: 20 }, { saved: SAVED, why: { key: 'place.why.min', params: { min: 20 } } }) },
     { id: 'printed', label: 'A printed order: Print this page again…', model: model(usualPlaceOf(ACROSS), { saved: { ...SAVED, ...usualPlaceOf(ACROSS) }, act: 'printAgain', pieceIndex: 1 }) },
+    // owr-s3-6 (COVERAGE O2; prototype ui.js qrModal): the switch on the measurement page — the usual place there is bottom right.
+    { id: 'measurement-page', label: 'The measurement page: its code at the usual place, bottom right', model: model(usualPlaceOf(UPRIGHT, 'MEASUREMENTS'), { pageKind: 'MEASUREMENTS', drawn: UPRIGHT }), note: 'Placed and saved the same way; its own row.' },
     { id: 'not-for-you', label: 'A reader who may not open the pages', model: { ...model(usualPlaceOf(ACROSS)), state: 'failed', readProblem: 'place.notForYou' } },
   ],
 })

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import type { ApiClient } from '../api/client'
-import type { LogPage, LogRow, LogValue } from './model'
+import type { LatestChange, LogPage, LogRow, LogValue } from './model'
 
 /**
  * owb-b4 w4.4 (owb-b23 "Shapes": GET …/log?cursor=&limit=) — the order log's four doors and its answer, parsed with this web's OWN zod
@@ -59,3 +59,23 @@ export const orderLogReader =
   (api: ApiClient, path: string): ReadOrderLog =>
   (cursor, signal) =>
     readOrderLog(api, path, cursor, signal)
+
+// ---- owr-s2-5 step 1 (O5 b; server owr-s2-1 `apps/factory-api/src/modules/sales/orders/log-contract.ts` latestChangesContract) ------------
+
+/** The most rows the read gives (the server's LATEST_CHANGES_MAX). */
+export const LATEST_CHANGES_MAX = 7
+
+/** Each row: the ONE order log's office row and the order it belongs to (ORDER: its SO- number; REQUEST: its RQ- number, null while never sent). */
+export const latestChangesSchema = z.object({
+  rows: z.array(rowSchema.extend({ order: z.object({ kind: z.enum(['ORDER', 'REQUEST']), id: z.string(), number: z.string().nullable().optional().default(null) }) })),
+})
+
+/**
+ * Today › "Last changes": `GET /sales/orders/latest-changes?limit=1–7` — the newest log lines ACROSS the orders the reader sees
+ * (orders.view, or orders.view.own while on the order: the server's designer scope), newest first. A floor row is never by name
+ * there (the server's wall: its department), and a value carries no price.
+ */
+export async function readLatestChanges(api: ApiClient, limit: number = LATEST_CHANGES_MAX, signal?: AbortSignal): Promise<readonly LatestChange[]> {
+  const answer = await api.get('/sales/orders/latest-changes', { query: { limit: Math.max(1, Math.min(LATEST_CHANGES_MAX, limit)) }, schema: latestChangesSchema, signal })
+  return answer.rows as LatestChange[]
+}

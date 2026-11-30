@@ -29,7 +29,8 @@ const cases: { id: string; label: string; model: WindowsLabModel }[] = [
   { id: 'ready', label: 'W6 · Ready-made factory structures: three to start from, the one in use marked', model: { kind: 'ready', model: { open: true, inUse: 'SUPERVISORS', pick: null, preview: null, reading: false, busy: false, problem: null } } },
   { id: 'add', label: 'W7 · Add a person', model: { kind: 'add', model: { open: true, roles: ROLES, draft: addDraftOf('t-noor', '2026-11-28'), units: listRowsOf(tree, new Set(), false).map((row) => ({ id: row.unit.id, name: row.unit.name, depth: row.depth })), ...quiet } } },
   { id: 'person', label: 'W8 · Edit the person: role, reads and speaks, with us since', model: { kind: 'person', model: { open: true, roles: ROLES, newRoleHref: '/w/demo/admin/roles', name: 'Omar Ortis', draft: personDraftOf({ id: 'e-omar', version: 1, jobRole: 'Worker', locale: 'en', startDate: '2024-03-01' }), phone: false, ...quiet } } },
-  { id: 'take-out', label: 'Take Omar Ortis out of Team Noor', model: { kind: 'takeOut', model: { open: true, name: 'Omar Ortis', unitName: 'Team Noor', reason: '', busy: false, problem: null } } },
+  // owr-s3-5 step 4 (prototype org.js premove): the design's words; Take out starts today's leaver steps (the last working day asked).
+  { id: 'take-out', label: 'Take Omar Ortis out (the leaver steps)', model: { kind: 'takeOut', model: { open: true, name: 'Omar Ortis', lastDay: '2026-11-30', held: null, busy: false, problem: null } } },
 ]
 
 export const designScreen = defineDesignScreen<WindowsLabModel>({

@@ -7,7 +7,7 @@ import { Button, CheckboxCard, RadioCard, Select, Spinner } from '@nexus/ui/prim
 import { DateField, Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import type { ChangeRules, ProductionAskKind } from '../api'
-import { askBodyOf, sampleKindsOf, splitCells, splitLines, takesDate, type AskChoice, type AskDraft, type AskKind } from '../ask-model'
+import { askBodyOf, sampleKindsOf, splitCells, splitLines, takesDate, type AskChoice, type AskDraft, type AskPick } from '../ask-model'
 // F-SA-246: the design change — its lines, their words, its files (from the device through the order's conversation, or already on it).
 import { designBodyOf, MAX_DESIGN_FILES, MAX_DESIGN_WORDS, takesSteps, type PickableFile } from '../ask-model'
 // B-SA-046b: which pieces a design change is for.
@@ -37,8 +37,14 @@ export interface AskDialogModel {
   number: string
   rules: ChangeRules | null
   step: 'what' | 'details' | 'impact'
-  kind: AskKind | null
+  /** owr-s2-6 (P2): an ask, or "Report a problem" (it goes on in its own window). */
+  kind: AskPick | null
   choices: readonly AskChoice[]
+  /**
+   * owr-s2-6 (P2; R5: the design's order band has no "…"): "Report a problem" is offered as step 1's last choice (the order in
+   * production, a person who writes to us); absent or false: not drawn. A person who may report but not ask sees it alone (no rules).
+   */
+  reportProblem?: boolean
   draft: AskDraft
   /** Why the step's main button cannot act (a key), or null. */
   held: string | null
@@ -71,7 +77,7 @@ export interface DesignAskModel {
 // ---- end F-SA-246
 
 export interface AskDialogActions {
-  onKind?: (kind: AskKind) => void
+  onKind?: (kind: AskPick) => void
   onNext?: () => void
   onBack?: () => void
   onReview?: () => void
@@ -126,7 +132,7 @@ export function AskDialog({ flow }: { flow: AskFlow }) {
 
 function AskFooter({ model, actions, held }: { model: AskDialogModel; actions?: AskDialogActions; held: string | null }) {
   const { t } = useOrderWords()
-  if (model.state !== 'ready' || !model.rules) return <Button onClick={() => actions?.onClose?.()}>{t('dialog.close')}</Button>
+  if (model.state !== 'ready' || (!model.rules && !model.reportProblem)) return <Button onClick={() => actions?.onClose?.()}>{t('dialog.close')}</Button>
   if (model.step === 'what')
     return (
       <>
@@ -161,9 +167,10 @@ function AskFooter({ model, actions, held }: { model: AskDialogModel; actions?: 
 export function AskDialogBody({ model, actions }: { model: AskDialogModel; actions?: AskDialogActions }) {
   const words = useOrderWords()
   if (model.state === 'loading') return <Loading rows={3} height={56} />
-  if (model.state === 'error' || !model.rules) return <ReadFailed title={words.t('ask.failed')} onRetry={actions?.onRetry} />
+  // owr-s2-6 (P2): a person who may report a problem but not ask reads no rules — step 1 holds "Report a problem" alone.
+  if (model.state === 'error' || (!model.rules && !model.reportProblem)) return <ReadFailed title={words.t('ask.failed')} onRetry={actions?.onRetry} />
   // F-SA-246: the production asks and the design change have their own steps 2 and 3 here.
-  if (model.step === 'what' || model.kind === null || !takesSteps(model.kind)) return <AskWhat model={model} actions={actions} words={words} />
+  if (model.step === 'what' || model.kind === null || !takesSteps(model.kind) || !model.rules) return <AskWhat model={model} actions={actions} words={words} />
   if (model.kind === 'DESIGN') return model.step === 'details' ? <DesignDetails model={model} rules={model.rules} actions={actions} words={words} /> : <DesignReview model={model} rules={model.rules} actions={actions} words={words} />
   if (model.step === 'details') return <AskDetails model={model} rules={model.rules} kind={model.kind} actions={actions} words={words} />
   return <AskReview model={model} rules={model.rules} kind={model.kind} actions={actions} words={words} />
@@ -213,7 +220,21 @@ function AskWhat({ model, actions, words }: { model: AskDialogModel; actions?: A
             </div>
           )
         })}
+        {/* owr-s2-6 (P2): "Report a problem" — the last choice, as Cancel is one; Next opens its own window (our answer comes in the chat). */}
+        {model.reportProblem ? (
+          <RadioCard
+            name="ask-kind"
+            value="PROBLEM"
+            checked={model.kind === 'PROBLEM'}
+            selected={model.kind === 'PROBLEM'}
+            onChange={() => actions?.onKind?.('PROBLEM')}
+            title={t('ask.kind.PROBLEM.title')}
+            description={t('ask.kind.PROBLEM.hint')}
+          />
+        ) : null}
       </div>
+      {/* owr-s2-6 (P2): a person who may not ask reads why, under the one choice it has. */}
+      {!model.rules ? <p className="fw-pord-sub">{t('held.mayAsk')}</p> : null}
       {/* F-PR-23b (B-PR-27a): a colour is asked in the change, per line, where the style has another colourway; else write to us. */}
       {model.choices.some((choice) => choice.kind === 'CHANGE') ? <p className="fw-pord-sub">{t(model.rules?.lines.some((line) => (line.colourways?.length ?? 0) > 0) ? 'ask.colourPick' : 'ask.colourNote')}</p> : null}
     </div>
