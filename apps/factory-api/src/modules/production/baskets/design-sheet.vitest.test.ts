@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { centimetresOf, designImageOf, sheetFileOk, type DesignImageRow } from './design-sheet'
+import { centimetresOf, designFileOk, designImageOf, sheetFileOk, type DesignFileRow, type DesignImageRow } from './design-sheet'
 
 /**
  * owr-s5-20 step 7 (look W-82 (3) c; P/ui.js:297 designSheetHTML) — the design sheet's pure rules (written, run at the end: Owner rule):
@@ -58,6 +58,36 @@ describe('the floor never sees body data, sound or a fiscal file on the sheet', 
     expect(sheetFileOk({ kind: 'ATTACHMENT', category: 'ARTWORK' })).toBe(true)
     for (const category of ['MEASUREMENTS', 'BODY_PHOTO', 'MTM_PHOTO', 'FITTING_PHOTO']) expect(sheetFileOk({ kind: 'PHOTO', category }), category).toBe(false)
     for (const kind of ['AUDIO', 'FISCAL_ARCHIVE']) expect(sheetFileOk({ kind, category: null }), kind).toBe(false)
+  })
+})
+
+/**
+ * owr-s5-21 — the Owner's "1" (LF2/OWNER-YES.md, addendum 2026-11-30 22:30): the style's own FRONT / BACK file WITHOUT the FLOOR mark —
+ * of the tenant, of no company or of the work order's company, AVAILABLE, the current version, never priced, never body data or a sound.
+ */
+describe('owr-s5-21 — the file of a Front or Back picture (the Owner\'s "1": no FLOOR mark asked)', () => {
+  const WORK_ORDER = { tenantId: 'tenant-1', companyId: 'company-a' }
+  const file = (extra: Partial<DesignFileRow> = {}): DesignFileRow => ({ tenantId: 'tenant-1', companyId: null, status: 'AVAILABLE', supersededAt: null, priced: false, kind: 'PHOTO', category: null, ...extra })
+
+  it('a file of no company, or of the work order\'s own company, AVAILABLE, current, not priced: shown', () => {
+    expect(designFileOk(file(), WORK_ORDER)).toBe(true)
+    expect(designFileOk(file({ companyId: 'company-a' }), WORK_ORDER)).toBe(true)
+  })
+
+  it('never another company\'s picture, nor another tenant\'s', () => {
+    expect(designFileOk(file({ companyId: 'company-b' }), WORK_ORDER)).toBe(false)
+    expect(designFileOk(file({ tenantId: 'tenant-2' }), WORK_ORDER)).toBe(false)
+  })
+
+  it('never a superseded version, a file not AVAILABLE (being checked, deleted, waiting for its upload) or a priced file', () => {
+    expect(designFileOk(file({ supersededAt: new Date('2026-11-30T10:00:00.000Z') }), WORK_ORDER)).toBe(false)
+    for (const status of ['PENDING_UPLOAD', 'QUARANTINED', 'DELETED']) expect(designFileOk(file({ status }), WORK_ORDER), status).toBe(false)
+    expect(designFileOk(file({ priced: true }), WORK_ORDER)).toBe(false)
+  })
+
+  it('never body data or a sound, as every file of the sheet (sheetFileOk)', () => {
+    for (const category of ['MEASUREMENTS', 'BODY_PHOTO', 'MTM_PHOTO', 'FITTING_PHOTO']) expect(designFileOk(file({ category }), WORK_ORDER), category).toBe(false)
+    for (const kind of ['AUDIO', 'FISCAL_ARCHIVE']) expect(designFileOk(file({ kind }), WORK_ORDER), kind).toBe(false)
   })
 })
 
