@@ -87,3 +87,29 @@ describe('owr-s2-24 step 1 — the design’s 520 (`.modal.paymodal`) on S2’s 
     expect(Object.keys(json('../../../../messages/it/people-by-customer.json').ask as Record<string, string>).sort()).toEqual(['body', 'go', 'title'])
   })
 })
+
+describe('owr-s2-24 step 2 — the design’s 760 (`.modal.wide.sendmodal`: `.sendmodal` comes after `.wide` in v2.css, so 760 wins)', () => {
+  it('760 is one of the design widths', () => {
+    expect(WINDOW_WIDTHS).toContain(760)
+  })
+
+  it('Review and save on the order’s Lines tab (rec.js:394 leReviewModal): 760, the orange list tile of the design’s head', () => {
+    const text = source('./record/view/lines/ReviewSave.tsx')
+    const open = openingOf(text, 'return (\n    <Modal', 'Modal')
+    expect(open).toContain('size="lg"')
+    expect(open).toMatch(/\n\s+width=\{760\}/)
+    expect(open).toContain('icon={List}')
+    expect(open).toContain('tone="orange"')
+    expect(text).toContain("import { Factory, List } from 'lucide-react'")
+  })
+
+  it('W-14e Review and save from the orders sheet (the same design window): 760', () => {
+    const open = openingOf(source('./list/office-sheet/windows/ReviewChangeWindow.tsx'), 'export function ReviewChangeWindow(', 'Modal')
+    expect(open).toMatch(/\n\s+width=\{760\}/)
+  })
+
+  it('Review and send (sheet.js:140 sendModal): 760 on the window frame', () => {
+    const text = source('../../../lib/order-draft/view/ReviewSendWindow.tsx')
+    expect(text).toMatch(/<WindowShell [^\n]*size="lg" width=\{760\b/)
+  })
+})
