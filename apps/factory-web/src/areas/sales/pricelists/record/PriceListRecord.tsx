@@ -63,7 +63,6 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
   const [prices, setPricesState] = useState<PriceListRecordModel['prices']>({ answer: null, problem: null, loading: true })
   const answerRef = useRef<VersionAnswer | null>(null)
   const [changedRows, setChangedRows] = useState<Record<string, number | null>>({})
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [changedAt, setChangedAt] = useState<string | null>(null)
   const [notice, setNotice] = useState<PriceListRecordModel['notice']>(null)
   const [busy, setBusy] = useState(false)
@@ -88,7 +87,6 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
       const next = await getPriceList(api, listId)
       listRef.current = next
       setList({ status: 'ready', value: next })
-      setAsOf(new Date().toISOString())
       setChangedAt(null)
       setSelectedCustomers((current) => current.filter((id) => next.customers.some((customer) => customer.id === id)))
     } catch (error) {
@@ -141,7 +139,8 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
     }
   }, [tab, versionsKey, api])
 
-  const live = useLive(
+  // owr-b-5b (D12, W12): the band shows no Live word; the live changes still reload the list.
+  useLive(
     (change) => {
       if (!change.type.startsWith('price_list.') || change.fields.listId !== listId || inFlight.current > 0) return
       if (dialog) setChangedAt(new Date().toISOString())
@@ -246,7 +245,6 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
       const next = await work()
       listRef.current = next
       setList({ status: 'ready', value: next })
-      setAsOf(new Date().toISOString())
       setNotice(done)
       setDialogState(null)
       return true
@@ -302,8 +300,6 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
     versionId: shown?.id ?? null,
     prices,
     changedRows,
-    asOf,
-    live,
     changedAt,
     notice,
     busy,

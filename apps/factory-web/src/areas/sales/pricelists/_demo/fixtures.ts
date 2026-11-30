@@ -267,8 +267,6 @@ export function recordModel(role: PriceListRole, over: Partial<PriceListRecordMo
     versionId: V2.id,
     prices: { answer: { version: V2, entries }, problem: null, loading: false },
     changedRows: { [V2.id]: 4 },
-    asOf: NOW,
-    live: 'live',
     changedAt: null,
     notice: null,
     busy: false,

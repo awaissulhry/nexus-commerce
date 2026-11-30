@@ -5,11 +5,12 @@ import Link from 'next/link'
 import { MoreHorizontal, PackageCheck, Wrench } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Input, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
-import { Freshness, Section } from '../../../../quality/_shared/parts'
+import { Section } from '../../../../quality/_shared/parts'
+import { chipClassOf } from '../../../customers/record/view/CustomerBandParts' // owr-b-5b: every band chip is the design's flag in its tone
 // ---- B-TH-259: the return on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -131,22 +132,32 @@ function RmaRecord({ model, actions, thread, printThread, returnLabels }: { mode
         thread={thread ?? null}
         printThread={printThread}
         defaultWidth={tab === 'lines' ? 'grid' : undefined /* F-SA-263 */}
+        record={thread ? { type: 'ReturnAuthorisation', id: rma.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${prefix}/sales/returns`}>{t('record.back')}</Link>,
+          // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 3; prototype ui.js bandHTML): the design band — ‹ Returns & repairs · the RMA number ·
+          // its customer in plain words · ONE pill · the chips (its order, their reference — each the design's flag) · Receive goods · ⋯ (today's
+          // lines, the shell's Print inside, the Keyboard line with R). The freshness word left the band (W12).
           title: <span className="fw-q-code">{rma.number}</span>,
-          status: <ReturnStatusPill status={rma.status} />,
-          meta: (
-            <span className="fw-q-cell-row">
-              <span>{rma.party?.legalName ?? '—'}</span>
-              {rma.salesOrder && (
-                <Link className="fw-q-link fw-q-code" href={`${prefix}/sales/orders/${encodeURIComponent(rma.salesOrder.id)}`}>
-                  {rma.salesOrder.number}
-                </Link>
-              )}
-              {rma.customerRef && <span className="fw-q-hint">{t('row.theirRef', { ref: rma.customerRef })}</span>}
-              <Freshness asOf={model.asOf} live={model.live} />
-            </span>
-          ),
+          ref: rma.party?.legalName ?? '—',
+          status: <ReturnStatusPill status={rma.status} flag />,
+          meta:
+            rma.salesOrder || rma.customerRef ? (
+              <>
+                {rma.salesOrder && (
+                  <Tag tone="neutral" className={chipClassOf('neutral')}>
+                    <Link className="fw-q-link fw-q-code" href={`${prefix}/sales/orders/${encodeURIComponent(rma.salesOrder.id)}`}>
+                      {rma.salesOrder.number}
+                    </Link>
+                  </Tag>
+                )}
+                {rma.customerRef && (
+                  <Tag tone="neutral" className={chipClassOf('neutral')}>
+                    {t('row.theirRef', { ref: rma.customerRef })}
+                  </Tag>
+                )}
+              </>
+            ) : undefined,
           primary: (
             <Button size="sm" variant="primary" heldReason={held('receive')} aria-keyshortcuts="r" onClick={() => actions?.onDialog?.({ kind: 'receive', draft: receiptDraftOf(rma) })}>
               <PackageCheck size={14} aria-hidden /> {t('action.receive')}
@@ -156,6 +167,7 @@ function RmaRecord({ model, actions, thread, printThread, returnLabels }: { mode
           moreLabel: t('record.more'),
           // PR-14: the record's own key in the band menu's ONE Keyboard line.
           keys: [{ keys: ['R'], label: t('action.receive') }],
+          design: true, // owr-b-5b
         }}
       >
         <div className="fw-q-stack">
