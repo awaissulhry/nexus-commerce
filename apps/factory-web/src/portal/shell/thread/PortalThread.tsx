@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -20,6 +20,7 @@ import { usePortalRecordFrame } from '../record/PortalRecordFrame'
 // ---- end B-TH-273
 import { frameNewCount, jumpWordsKey, portalMessageOf, replyRefusalKey, THREAD_BODY_LIMIT, threadHeldKey } from '../thread-model'
 import { mentionRefusalKey } from '../thread-model' // owr-s1-7b
+import { deleteCardTone, listToNewest } from '../thread-model' // owr-s1-10
 import { ThreadView } from '../view/ThreadView'
 // ---- F-CP-156 (customer page plan C7, D12; B-CP-078, B-CP-079): "Ask <name>, factory designer" — the one name, the chip, the "@".
 import { issuePath } from '../../../lib/api/errors'
@@ -87,6 +88,8 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const mediaPort = useMemo(() => portalMediaPort(frame.api), [frame.api])
   const deleteRight = useMemo(() => portalDeleteRight(frame.me.permissions), [frame.me.permissions])
   const deleteWords = useMemo(() => createTranslator(locale, messagesFor(locale, ['chat-panel'])['chat-panel'] ?? {}), [locale])
+  // owr-s1-10 (look r28): the partner face's names (PartnerColumn's), for the card's face in the writer's colour.
+  const partnerWords = useMemo(() => createTranslator(locale, messagesFor(locale, ['record-thread-partner'])['record-thread-partner'] ?? {}), [locale])
   // pt-w2 W2.3: the message the box answers, what the last post said, the row a jump lights, the person's reading on arrival.
   const [replyTo, setReplyTo] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
@@ -94,6 +97,11 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const [arrival, setArrival] = useState<{ firstNewId: string | null; newCount: number } | null>(null)
   const key = useRef<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
+  // owr-s1-10 (item 5, look r6 phone): after Reply and after a send the list shows its newest message (asked by a count, done once drawn).
+  const [toNewest, setToNewest] = useState(0)
+  useLayoutEffect(() => {
+    if (toNewest > 0) listToNewest(box.current)
+  }, [toNewest])
   // A7: older pages were read (a scroll up, a jump): a re-read of the newest page keeps them and their cursor.
   const olderRead = useRef(false)
   // ---- B-TH-286: the pins, read with the conversation (a failed read shows none: they are a pointer, never the only copy).
@@ -221,6 +229,7 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
       setSaid(asked ? t(asked.key, asked.name ? { name: asked.name } : undefined) : null)
       // ---- end F-CP-156
       await load()
+      setToNewest((n) => n + 1) // owr-s1-10 (item 5)
       return true
     } catch (error) {
       const kind = isApiError(error) ? error.kind : 'internal'
@@ -337,7 +346,8 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     setFailed(null)
     try {
       await sendPortalFiles(frame.api, type, id, uploads)
-      void load()
+      await load()
+      setToNewest((n) => n + 1) // owr-s1-10 (item 5)
     } catch (error) {
       setFailed(t(isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'refusal/TOO_MANY_VOICE') ? 'thread.voice.tooMany' : isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'refusal/VOICE_TOO_LONG') ? 'thread.voice.tooLong' : 'thread.files.failed'))
     } finally {
@@ -368,7 +378,7 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
       <MessageDeleteWindow
         open={toDelete !== null}
         door="portal"
-        card={toDelete ? { who: toDelete.author.name, you: toDelete.author.mine, time: timeOf(toDelete.at, locale), words: excerptOf({ body: toDelete.body, files: (toDelete.attachments ?? []).map((file) => ({ contentType: file.contentType ?? '' })) }) } : null}
+        card={toDelete ? { who: toDelete.author.name, you: toDelete.author.mine, time: timeOf(toDelete.at, locale), words: excerptOf({ body: toDelete.body, files: (toDelete.attachments ?? []).map((file) => ({ contentType: file.contentType ?? '' })) }), tone: deleteCardTone(messages, toDelete.id, { you: partnerWords('you'), yourTeam: partnerWords('yourTeam'), company: frame.me.company.name }) } : null}
         scope={deleteScopeOf(deleteRight, toDelete?.author.mine ?? false)}
         busy={deleteBusy}
         problem={deleteProblem ? deleteWords(deleteProblem) : null}
@@ -439,6 +449,7 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
           key.current = null
           setReplyTo(messageId)
           setFailed(null)
+          setToNewest((n) => n + 1) // owr-s1-10 (item 5): the bar above the box, the newest message right above it
         }}
         onDropReply={() => {
           key.current = null

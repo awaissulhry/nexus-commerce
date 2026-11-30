@@ -106,7 +106,10 @@ function Routing({ style, model, actions }: { style: StyleView; model: StyleReco
         onStartRevision={actions?.onDialog && startRevisionHeld(style, model.can) === null ? () => actions?.onDialog?.({ kind: 'startRevision' }) : null}
       />
 
-      {/* owb-pd6 step 6.1: today's depth of the steps, under one closed section ("More"). */}
+      {/* owb-pd6 step 6.1: today's depth of the steps, under one closed section ("More"). owr-s4-14b (look SP-9 / W70): kept, why — an
+          existing feature, nothing is lost: none of its facts shows elsewhere on the tab (the route face above draws the department, the
+          flag and the minutes only); here stay the minutes strip by department, scan points, side-by-side groups, outside workshops, the
+          machine, each step's instructions and the routing in depth (times, sizes, checkpoints, settings) with their writes. */}
       {routing.steps.length > 0 && (
         <Disclosure summary={tr('more.summary', { count: routing.steps.length })}>
           <div className="fw-rt-more-body">

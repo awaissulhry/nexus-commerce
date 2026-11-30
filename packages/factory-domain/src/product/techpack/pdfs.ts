@@ -71,6 +71,11 @@ export interface HistoryFacts {
   readonly at: string
   readonly by: string | null
   readonly after: unknown
+  /** owr-s4-14b (the product's "What changed", product/history): the row's record, person, channel and fields before. */
+  readonly recordId?: string
+  readonly actorId?: string
+  readonly audience?: string
+  readonly before?: unknown
 }
 
 /** Not a change of what a tech pack says (round 38 techCounts): a cost, an ask, a PDF, a status, an opened copy. */

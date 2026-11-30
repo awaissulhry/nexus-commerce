@@ -41,13 +41,14 @@
 }
 
 /* owr-s1-4 (prototype chat.js avatar(f, n)): an exact round size — 24 band faces, 26 the @ list, 38 a profile's people, 40 a list row,
-   88 a person's profile; the person's colour as the run tile's. */
+   88 a person's profile; the person's colour as the run tile's. owr-s1-10: 36 the delete window's card (chat.js chatModal delmsg). */
 .fw-rt-av.is-px {
   background: var(--fw-rt-tone-bg, var(--nds-pill-neutral-bg));
   color: var(--fw-rt-tone-fg, var(--nds-text-2));
 }
 .fw-rt-av.is-px-24 { width: 24px; height: 24px; font-size: 10px; }
 .fw-rt-av.is-px-26 { width: 26px; height: 26px; font-size: 10.5px; }
+.fw-rt-av.is-px-36 { width: 36px; height: 36px; font-size: 13px; }
 .fw-rt-av.is-px-38 { width: 38px; height: 38px; font-size: 13px; }
 .fw-rt-av.is-px-40 { width: 40px; height: 40px; font-size: 14px; }
 .fw-rt-av.is-px-88 { width: 88px; height: 88px; font-size: 28px; }
