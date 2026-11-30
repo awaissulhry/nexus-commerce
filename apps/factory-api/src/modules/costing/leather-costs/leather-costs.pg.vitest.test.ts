@@ -89,7 +89,7 @@ const DECIMAL = /^-?\d+(\.\d{1,6})?$/
 let kangaroo: string
 
 beforeAll(async () => {
-  db = await migratedDatabase('owr_s4_5a_leather_costs')
+  db = await migratedDatabase('s4_leather_costs')
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 16 } })
   await seedCore({ db: database, namespace: NS })
   await seedCostSheets({ db: database, namespace: NS })
