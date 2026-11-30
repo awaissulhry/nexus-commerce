@@ -110,7 +110,17 @@ describe('owr-s3-2 — the routes', () => {
   it('nothing of the book goes to a shared pipe: no live channel, no search, no thread, no office path', () => {
     for (const file of ['api.ts', 'CustomersPage.tsx', 'PaymentsPage.tsx', 'use-book.ts']) {
       const text = readFileSync(join(HERE, file), 'utf8')
-      expect(text, file).not.toMatch(/usePortalLive|\/search|threads|\/sales\/|\/w\//)
+      // owr-s3-13: the code (every path, every call) — the imports are walked by their own rule below
+      const code = text.replace(/^import [^\n]*$/gm, '')
+      expect(code, file).not.toMatch(/usePortalLive|\/search|threads|\/sales\/|\/w\//)
+      // owr-s3-13 (owr-s3-3 #2278 brought the order's life words to the book's orders): an import names no live channel, no search, no
+      // thread, no office module; the ONE `/sales/` import allowed is the pure word list `@nexus/factory-domain/sales/order-life` (no call)
+      const imports = text.match(/^import [^\n]*$/gm) ?? []
+      for (const line of imports) {
+        expect(line, file).toMatch(/'[^']+'$/) // one line each: no import hides its source on a next line
+        expect(line, file).not.toMatch(/usePortalLive|search|thread|\/w\/|areas\//)
+        if (/\/sales\//.test(line)) expect(line, file).toBe("import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'")
+      }
     }
   })
 })
@@ -313,5 +323,18 @@ describe('owr-s3-2 — words (en + it, voi) and the acceptance screen', () => {
     expect(en.win.full).toBe('Full payment · {amount}')
     expect(en.win.warn).toBe('This is {more} more than the {open} that is open. Save it only if your customer really paid it.')
     expect(it_.grid.search).toMatch(/Cercate/)
+  })
+})
+
+// ---- owr-s3-13 (owr-b-18 18.1, #2392; prototype `.modal.paymodal` css/v2.css:852: payModal, payOffModal, askModal) ----
+describe('owr-s3-13: the book\'s three windows take the frame\'s 520, the book keeps no width rule of its own', () => {
+  it('Payment, Pay off and Delete name `width={520}` beside their own class; book.css has no window width', () => {
+    for (const file of ['view/PaymentWindow.tsx', 'view/PayOffWindow.tsx', 'view/DeleteWindow.tsx']) {
+      const text = readFileSync(join(HERE, file), 'utf8')
+      expect(text, file).toMatch(/\n {6}size="md"\n {6}className="fw-bk-win"\n {6}width=\{520\} \/\/ owr-s3-13/)
+    }
+    const css = readFileSync(join(HERE, 'book.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).not.toMatch(/\.nds-modal\.fw-bk-win \{/)
+    expect(css).not.toMatch(/\.fw-bk-win \{[^}]*width/)
   })
 })

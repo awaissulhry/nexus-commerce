@@ -112,6 +112,7 @@ export function HoldDialog({ numbers, workOrderIds, parts, onCancel, onPlace, no
       onClose={onCancel}
       title={numbers.length === 1 ? t('hold.title', { number: numbers[0]! }) : t('hold.titleMany', { count: numbers.length })}
       size="md"
+      width={520 /* owr-b-19 (19.4): the design's 520 (prototype css/base.css:219 --mw; lib/window-shell/model WINDOW_WIDTHS) */}
       footer={
         <Footer onCancel={onCancel}>
           <Button size="sm" variant="primary" heldReason={heldBy || say(t, held)} onClick={() => go?.()} aria-keyshortcuts="Meta+Enter Control+Enter">

@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuItemDef } from '@nexus/ui/components'
-import { ChatPanelContext, type ChatPanel } from '../../lib/record-frame/chat-panel'
+import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { BandSlotContext, type BandSlot } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
+import { bandOf, chipsOf, fromBand, linesOf, mainOf, PANEL } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { SUPPLIERS } from '../parties/_shared/fixtures'
 import { countryName } from '../parties/_shared/model'
 import { designScreen as orderScreen } from './orders/record/fixtures'
@@ -55,27 +56,16 @@ vi.mock('@nexus/ui/components', async (original) => {
 })
 
 type Screen = { readonly view: unknown; readonly cases: readonly { readonly id: string; readonly model: unknown }[] }
-const panel = (): ChatPanel => ({ open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' })
 function page(screen: Screen, id: string, options: { panel?: boolean } = {}): { html: string; band: RecordBand; record: unknown } {
   seen.bands.length = 0
   seen.records.length = 0
   const found = screen.cases.find((item) => item.id === id)
   if (!found) throw new Error(`no case ${id}`)
   const view = createElement(screen.view as ComponentType<{ model: unknown }>, { model: found.model })
-  const html = render(options.panel ? createElement(ChatPanelContext.Provider, { value: panel() }, view) : view)
+  const html = render(options.panel ? createElement(ChatPanelContext.Provider, { value: PANEL }, view) : view)
   return { html, band: seen.bands.at(-1) as RecordBand, record: seen.records.at(-1) }
 }
-/** From the record's band on (the office shell's own page head, drawn before the frame in a static render, is not the record's band). */
-const fromBand = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'))
-const bandOf = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
-const chipsOf = (band: string): string => band.slice(band.indexOf('class="fw-rcf-dchips"'), band.indexOf('class="fw-rcf-dacts"'))
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
 const words = (node: ReactNode): string => textOf(render(node))
-/** The band's ONE main button: its words (from the main's place to the ⋯). */
-const mainOf = (band: string): string => {
-  const from = band.indexOf('>', band.indexOf('class="fw-rcf-primary"')) + 1
-  return textOf(band.slice(from, band.lastIndexOf('<', band.indexOf('class="menu-stand-in"')))).trim()
-}
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 interface Page {

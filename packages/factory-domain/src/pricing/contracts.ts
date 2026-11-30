@@ -228,6 +228,13 @@ export const priceOrderView = output({
   kind: z.enum(['DRAFT', 'SENT', 'ORDER']),
   id: id(),
   number: z.string(),
+  /**
+   * owr-s4-16 (look S4 P7; the shape S2 sends since owr-s2-22, design core.js:352 `portalNo`): the customer's own number of the row,
+   * "Your order 7" in both languages — at the PORTAL door only: a SENT request's (given by the database at its first Send; the order made
+   * from it keeps the same n) and an order's. Null on a DRAFT (D7, even one taken back that keeps its number), on a request sent before
+   * the number existed, and always at the office door (it names a row by its own series in `number`). Never an office series (RQ- / SO-).
+   */
+  yourNumber: output({ seq: z.number().int(), words: output({ it: z.string(), en: z.string() }) }).nullable().optional(),
   subject: z.string(),
   /** DRAFT · SENT · the order's status. */
   life: z.string(),

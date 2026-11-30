@@ -8,7 +8,8 @@ import { Button, Input, Kbd, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { chipClassOf } from '../../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
-import { RecordTabs, RecordWaiting } from '../../../../library/parts'
+import { LIBRARY_WAITING } from '../../../../library/parts'
+import { RecordTabs, RecordWaiting } from '../../../../../_shared/record-frame/pattern-m'
 import type { TemplateRules, TemplateView } from '../../api'
 import { archiveHeld, listHref, nameIn, recordHref, RECORD_TABS, renameHeld, restoreHeld, ridersHref, switchHeld, type Notice, type Phrase, type PointDraft, type RecordTab, type TemplateCan } from '../../model'
 import { NoticeLine, OnOffTag, TemplatesMessages, useWords } from '../../parts'
@@ -87,10 +88,10 @@ function Body({ model, actions }: { model: TemplateRecordModel; actions?: Templa
   const { t, say, locale } = useWords()
   const [preview, setPreview] = useState<boolean>(!!model.preview)
   const back = { href: listHref(model.prefix), label: t('record.back') }
-  if (!model.can.view || model.template.status === 'forbidden') return <RecordWaiting recordType="MeasurementTemplate" back={back} state="forbidden" />
-  if (model.template.status === 'loading') return <RecordWaiting recordType="MeasurementTemplate" back={back} state="loading" />
-  if (model.template.status === 'notFound') return <RecordWaiting recordType="MeasurementTemplate" back={back} state="notFound" />
-  if (model.template.status === 'error') return <RecordWaiting recordType="MeasurementTemplate" back={back} state="error" problem={null} onRetry={() => actions?.onRetry?.()} />
+  if (!model.can.view || model.template.status === 'forbidden') return <RecordWaiting look={LIBRARY_WAITING} recordType="MeasurementTemplate" back={back} state="forbidden" />
+  if (model.template.status === 'loading') return <RecordWaiting look={LIBRARY_WAITING} recordType="MeasurementTemplate" back={back} state="loading" />
+  if (model.template.status === 'notFound') return <RecordWaiting look={LIBRARY_WAITING} recordType="MeasurementTemplate" back={back} state="notFound" />
+  if (model.template.status === 'error') return <RecordWaiting look={LIBRARY_WAITING} recordType="MeasurementTemplate" back={back} state="error" problem={null} onRetry={() => actions?.onRetry?.()} />
   const template = model.template.value
   const archived = template.status === 'ARCHIVED'
   const heldItem = (id: string, label: string, held: Phrase | null, onSelect: () => void, tone?: 'danger'): MenuItemDef => ({ id, label, disabled: !!held, description: say(held) ?? undefined, onSelect, ...(tone ? { tone } : {}) })
@@ -135,7 +136,7 @@ function Body({ model, actions }: { model: TemplateRecordModel; actions?: Templa
           design: true,
         }}
       >
-        <RecordTabs tabs={tabs} active={model.tab} tabHref={(tab) => recordHref(model.prefix, template.id, tab as RecordTab)} />
+        <RecordTabs ns="library" tabs={tabs} active={model.tab} tabHref={(tab) => recordHref(model.prefix, template.id, tab as RecordTab)} />
         {model.changed && (
           <Banner
             tone="warning"
