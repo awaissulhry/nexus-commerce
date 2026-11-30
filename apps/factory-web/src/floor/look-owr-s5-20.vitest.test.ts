@@ -6,8 +6,9 @@ import { catalogueFor, createTranslator, messagesFor } from '../lib/i18n/message
 import { I18nProvider } from '../lib/i18n/provider'
 import { dayOf } from '../lib/record-thread/parts/time'
 import { BASKET_ID, chatRow, NOW } from './chat/fixtures'
-import { chatTitleOf, listRowsOf, type ChatWords } from './chat/model'
+import { chatTitleOf, listRowsOf, NO_FIND, type ChatWords } from './chat/model'
 import { chatsNamed, listHitsOf } from './chat/search'
+import { FindBar } from './chat/view/FindBar'
 import { ChatFace } from './chat/view/parts'
 
 /**
@@ -69,5 +70,29 @@ describe('step 2 — a basket\'s chat wears the basket\'s picture, 48 px, round;
     expect(draw(createElement(ChatFace, { row: { title: 'Floor · everybody', basket: null } }))).not.toContain('fw-fchat-bpic')
     expect(src('./chat/chat.css')).toMatch(/\.fw-fchat-bpic > \.fw-rpic \{\n {2}border-radius: 50%;/)
     expect(src('./chat/view/parts.tsx')).toContain('<BasketPic id={row.basket.id} code={row.basket.code} picture={row.basket.picture} size="phone" now={Date.now()} />')
+  })
+})
+
+describe('step 3 — the chat list: the search box a filled grey pill; on the phone the list fills the page down to the bar (S5-2 (3), (4))', () => {
+  const css = src('./chat/chat.css')
+
+  it('the box is the DS field itself as a pill: the search mark inside it (leading glyph), no shaded adornment, no outline at rest', () => {
+    const html = draw(createElement(FindBar, { query: NO_FIND, writers: [], t: chatWords().t, onFind: () => undefined }))
+    expect(html).toMatch(/<span class="nds-field fw-fchat-q"><span class="lead">/)
+    expect(html).not.toContain('class="ad pre"')
+    expect(src('./chat/view/FindBar.tsx')).toContain('fieldClassName="fw-fchat-q"')
+    expect(css).toMatch(/\.fw-fchat \.nds-field\.fw-fchat-q \{\n {2}min-block-size: 48px;\n {2}display: flex;\n {2}border-color: transparent;\n {2}border-radius: var\(--nds-radius-pill\);\n {2}background: var\(--nds-surface-sunken\);/)
+    expect(css).toMatch(/\.fw-fchat \.nds-field\.fw-fchat-q:focus-within \{\n {2}border-color: var\(--nds-primary\);\n {2}background: var\(--nds-surface\);/)
+  })
+
+  it('while searching the × stands in the pill with no shaded ground (48 to tap)', () => {
+    const html = draw(createElement(FindBar, { query: { ...NO_FIND, q: 'late' }, writers: [], t: chatWords().t, onFind: () => undefined }))
+    expect(html).toContain('class="ad suf"')
+    expect(html).toContain('fw-fchat-x')
+    expect(css).toMatch(/\.fw-fchat \.nds-field\.fw-fchat-q \.ad\.suf \{\n {2}padding: 0;\n {2}border-inline-start: 0;\n {2}background: transparent;/)
+  })
+
+  it('a phone-wide frame: the chat page\'s card fills the screen less the head, the page padding and the bottom bar', () => {
+    expect(css).toContain('@container nds-floor-frame (max-width: 759.98px) {\n  .fw-floor-phone .fw-cp.is-floor.fw-fchat {\n    block-size: calc(100dvh - 60px - 2 * var(--nds-density-gap) - 73px - env(safe-area-inset-bottom, 0px));')
   })
 })

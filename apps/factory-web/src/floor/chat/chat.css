@@ -76,6 +76,16 @@
   }
 }
 
+/* owr-s5-20 step 3 (look S5-2 (4); P v2.css `.chatpage` on the phone: the page down to the bottom bar): a phone-wide frame — the head
+   (60), the page's own padding above and below, the bottom bar (60 + 2 × 6 and its line, the phone's safe area) — and the list's card
+   fills the rest, never stopping after its last row */
+@container nds-floor-frame (max-width: 759.98px) {
+  .fw-floor-phone .fw-cp.is-floor.fw-fchat {
+    block-size: calc(100dvh - 60px - 2 * var(--nds-density-gap) - 73px - env(safe-area-inset-bottom, 0px));
+    min-block-size: 440px;
+  }
+}
+
 /* Urdu: the back chevron points the way back (prototype chat.js:203 chev-right in `ur`). */
 [dir='rtl'] .fw-fchat .fw-cp-head.is-chat > .fw-cp-hbtn:first-child svg {
   transform: scaleX(-1);
@@ -193,10 +203,39 @@
   border-block-end: 1px solid var(--nds-border-subtle);
 }
 
-.fw-fchat-q {
+/* owr-s5-20 step 3 (look S5-2 (3); P v2.css `.cd-q` sunken ground, a line only while typed in, `.fl .cd-q` 46 high, radius 23, 17 px →
+   48 to tap): the box is a FILLED grey pill — the DS field (`.nds-field`) itself, its search mark inside, the × with no shaded ground */
+.fw-fchat .nds-field.fw-fchat-q {
   min-block-size: 48px;
-  border-radius: 24px;
+  display: flex;
+  border-color: transparent;
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface-sunken);
   font-size: 17px;
+}
+
+.fw-fchat .nds-field.fw-fchat-q:hover {
+  border-color: transparent;
+}
+
+.fw-fchat .nds-field.fw-fchat-q:focus-within {
+  border-color: var(--nds-primary);
+  background: var(--nds-surface);
+}
+
+.fw-fchat .nds-field.fw-fchat-q > input {
+  font-size: 17px;
+}
+
+.fw-fchat .nds-field.fw-fchat-q .lead {
+  padding-inline-start: 14px;
+  color: var(--nds-text-2);
+}
+
+.fw-fchat .nds-field.fw-fchat-q .ad.suf {
+  padding: 0;
+  border-inline-start: 0;
+  background: transparent;
 }
 
 .fw-fchat-fk {
