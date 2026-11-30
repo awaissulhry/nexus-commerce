@@ -250,7 +250,7 @@ describe('owr-b-9: the rail lights the area of the page (the navigation\'s place
     expect(current('/home/approvals', designer)).toEqual([])
     const band = html.slice(html.indexOf('fw-office-subheader'), html.indexOf('id="main-content"'))
     expect(band).toContain('Approvals')
-    expect(band).toContain('Today')
+    expect(band).toMatch(/today pages/i) // owr-b-12 (B-1): the head draws no area word; Today's pages stay one toggle away
     // On the Design desk her Design row is lit; the shell reads where a page sits from `places` (the rail from `nav`).
     expect(current('/home/design-desk', designer)).toEqual(['Design'])
     expect(view).toContain('const places = useMemo(() => (model.places ? translateNav(model.places, named) : nav), [model.places, nav, named])')

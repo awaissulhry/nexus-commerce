@@ -383,7 +383,9 @@ describe('owr-: the rest\'s three office rows are declared, not shown — Prices
       expect(en(row.item.label), `en ${row.item.label}`).not.toBe(row.item.label.slice(row.item.label.indexOf(':') + 1))
       expect(it(row.item.label), `it ${row.item.label}`).not.toBe(row.item.label.slice(row.item.label.indexOf(':') + 1))
     }
-    expect(declaredRows.map((row) => it(row.item.label))).toEqual(["Di' all'ufficio", 'Prezzi per cliente', 'Prezzi concordati'])
+    // 11-30: none is left declared — S4 built both price pages (the NAV FLIPs of owr-s4-2 / owr-s4-4) and "Tell the office" is not
+    // built (no original design: the Owner, 2026-11-29 23:55). A row declared again must bring its en + it words (the loop above).
+    expect(declaredRows.map((row) => it(row.item.label))).toEqual([])
   })
 })
 // ── end owr- ──

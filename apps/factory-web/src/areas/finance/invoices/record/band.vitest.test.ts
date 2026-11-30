@@ -62,7 +62,11 @@ function page(model: InvoiceRecordModel, slot?: BandSlot): { html: string; band:
 const bandOf = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
 const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
 /** The band's ONE main button: its words (from the main's place to the ⋯). */
-const mainOf = (band: string): string => textOf(band.slice(band.indexOf('class="fw-rcf-primary"'), band.indexOf('class="menu-stand-in"')))
+const mainOf = (band: string): string => {
+  // whole tags only: from the end of the main's opening tag to the start of the ⋯ stand-in's tag (textOf reads whole tags)
+  const from = band.indexOf('>', band.indexOf('class="fw-rcf-primary"')) + 1
+  return textOf(band.slice(from, band.lastIndexOf('<', band.indexOf('class="menu-stand-in"')))).trim()
+}
 const DELIVERED = recordOf('thread-docked')
 const NAME = DELIVERED.invoice.status === 'ready' ? DELIVERED.invoice.value.party.legalName : ''
 
