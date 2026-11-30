@@ -131,13 +131,13 @@
     "failed": "The money of this order could not be read.",
     "retry": "Try again",
     "window": "I paid: tell the factory",
-    "windowLine": "The factory records the payment when it arrives. Telling them changes nothing that is owed.",
     "field": {
-      "amount": "Amount paid",
-      "paidOn": "Paid on",
-      "method": "How (bank transfer, card…)",
-      "note": "Note for the factory",
-      "file": "Proof of payment (optional)"
+      "amount": "Amount you paid",
+      "paidOn": "Date",
+      "method": "How was it paid?",
+      "note": "Your reference (if you want)",
+      "file": "Proof of payment (optional)",
+      "notePh": "Bank reference…"
     },
     "send": "Tell the factory",
     "sendFailed": "The factory was not told. Try again in a moment.",
@@ -255,7 +255,21 @@
       "busy": "Sending…",
       "checking": "The file is still being checked. Try again in a moment, or remove it and send the notice without it.",
       "mayUpload": "Attaching a file needs the right to upload files."
-    }
+    },
+    "mode": {
+      "label": "What you paid",
+      "step": "You paid this step.",
+      "partTitle": "Another amount",
+      "part": "You paid a part."
+    },
+    "how": {
+      "BANK": "Bank transfer",
+      "CASH": "Cash",
+      "CARD": "Card",
+      "PAYPAL": "PayPal",
+      "OTHER": "Other"
+    },
+    "windowNote": "This is a notice. The factory checks its bank and records the payment. The amount stays open until then."
   },
   "shipments": {
     "report": "Report a complaint or a return…"

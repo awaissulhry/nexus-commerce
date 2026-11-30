@@ -186,6 +186,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onNotify?: (stepId: string) => void
   onNoticeDraft?: (draft: NoticeDraft) => void
   onNoticeSend?: () => void
+  /** owr-s2-6 (walk 53): "<step> · € …" (this step) or "Another amount" (a part). */
+  onNoticeMode?: (mode: 'step' | 'part') => void
   onNoticeClose?: () => void
   /** owb-f1d: the proof of payment chosen (null: removed). */
   onNoticeFile?: (file: File | null) => void

@@ -229,3 +229,29 @@ describe('P7 — "Report a complaint or a return": the order’s window on the R
     expect(scanText(html, BRAND_ALPHA)).toEqual([])
   })
 })
+
+// ── walk 53 (S1's re-shoot, shared-asks 03:09): "I paid: tell the factory" as the design (P/rec.js moneyModal 'opaid') ─────────────
+describe('walk 53 — "I paid: tell the factory": three figures, this step or another amount, How chips, Date + Your reference, the notice line', () => {
+  it('the window’s face in the design’s order (moved on purpose: it was Amount · Paid on · How free text · Note)', () => {
+    const view = readFileSync(new URL('./view/MoneyTab.tsx', import.meta.url), 'utf8')
+    const at = (words: string) => view.indexOf(words)
+    for (const words of ['<MetricStrip metrics={figures} minTileWidth={120} />', "name=\"notice-mode\"", "page('money.mode.partTitle')", "ariaLabel={page('money.field.method')}", "page('money.field.notePh')", "page('money.windowNote')"]) expect(view, words).toContain(words)
+    expect(at('<MetricStrip metrics={figures}')).toBeLessThan(at('name="notice-mode"'))
+    expect(at("ariaLabel={page('money.field.method')}")).toBeLessThan(at("page('money.field.notePh')"))
+    expect(view).not.toContain("page('money.windowLine')")
+    const page = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("method: pageT('money.how.BANK')")
+    expect(page).toContain('onNoticeMode: (mode) =>')
+  })
+
+  it('the words, en + it: Bank transfer · Cash · Card · PayPal · Other; "This is a notice…"', () => {
+    const en = CATALOGUE.en['portal-order-page']!
+    expect(['BANK', 'CASH', 'CARD', 'PAYPAL', 'OTHER'].map((how) => en[`money.how.${how}`])).toEqual(['Bank transfer', 'Cash', 'Card', 'PayPal', 'Other'])
+    expect(en['money.mode.step']).toBe('You paid this step.')
+    expect(en['money.mode.partTitle']).toBe('Another amount')
+    expect(en['money.field.note']).toBe('Your reference (if you want)')
+    expect(en['money.windowNote']).toBe('This is a notice. The factory checks its bank and records the payment. The amount stays open until then.')
+    expect(CATALOGUE.it['portal-order-page']!['money.how.BANK']).toBe('Bonifico')
+    expect(en['money.windowLine']).toBeUndefined()
+  })
+})

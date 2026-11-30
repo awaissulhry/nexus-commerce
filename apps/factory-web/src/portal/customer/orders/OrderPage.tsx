@@ -1001,7 +1001,8 @@ function OrderContainer({ id }: { id: string }) {
   const openNotice = (stepId: string) => {
     const step = money.read?.plan.find((entry) => entry.id === stepId) ?? null
     setNoticeFile(null)
-    setNoticeWindow({ step, draft: { amount: step ? (stepOpen(step) / 100).toFixed(2) : '', paidOn: today, method: '', note: '' }, problem: null, tried: false, busy: false, failed: null, file: null })
+    // owr-s2-6 (walk 53): the step first ("You paid this step."), paid by bank transfer (the design's first "How").
+    setNoticeWindow({ step, mode: step ? 'step' : 'part', draft: { amount: step ? (stepOpen(step) / 100).toFixed(2) : '', paidOn: today, method: pageT('money.how.BANK'), note: '' }, problem: null, tried: false, busy: false, failed: null, file: null })
   }
   const chooseNoticeFile = (file: File | null) => {
     setNoticeFile(file)
@@ -1364,6 +1365,13 @@ function OrderContainer({ id }: { id: string }) {
         onNotify: openNotice,
         onNoticeDraft: (draft) => setNoticeWindow((current) => (current ? { ...current, draft, problem: noticeProblem(draft, current.step, today), failed: null } : current)),
         onNoticeSend: sendNotice,
+        // owr-s2-6 (walk 53): this step = its open amount; another amount = typed.
+        onNoticeMode: (mode) =>
+          setNoticeWindow((current) => {
+            if (!current || current.busy) return current
+            const draft = mode === 'step' && current.step ? { ...current.draft, amount: (stepOpen(current.step) / 100).toFixed(2) } : current.draft
+            return { ...current, mode, draft, problem: noticeProblem(draft, current.step, today) }
+          }),
         onNoticeClose: () => setNoticeWindow((current) => (current?.busy ? current : null)),
         onNoticeFile: chooseNoticeFile, // owb-f1d
         onSendLabel: (shipmentId, file) => void sendLabel(shipmentId, file), // owb-po6.3

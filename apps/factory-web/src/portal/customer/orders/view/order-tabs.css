@@ -51,3 +51,6 @@
 
 /* ── Money: the "I paid" window's proof of payment (its name, Remove · Choose a file…) ── */
 .fw-pord-filepick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; overflow-wrap: anywhere; }
+
+/* owr-s2-6 (walk 53; design `mgrid2`): two fields side by side in a window (Date · Your reference); one under the other in a narrow room. */
+.fw-pord-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--nds-space-12); }
