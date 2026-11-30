@@ -12,14 +12,14 @@ import { FLOOR_NAMESPACES } from './tasks/routes'
 
 /**
  * owr-s5-4 steps 1–2 (R4 § 3; design walks 91 + 99, PL:47, PL:1119, PL:1327; look rows S5-8, S5-9) — the phone in Urdu (written, run
- * at the end: the Owner's rule). Every word a PHONE screen names (basket, me, board, chains, leader, scan, frame, sign-in) has its Urdu
- * draft; dates and numbers in Urdu are `ur-PK` with Latin digits (the prototype's choice); department names come from the data
+ * at the end: the Owner's rule). Every word a PHONE screen names (basket, me, board, chains, leader, scan, frame, sign-in, and the
+ * pages Me opens: Call for help, Report an incident, My day) has its Urdu draft; dates and numbers in Urdu are `ur-PK` with Latin digits (the prototype's choice); department names come from the data
  * (`nameI18n.ur`); the phone screens' own stylesheets turn right to left by logical properties only, and the arrows that point the
  * reading way are mirrored. Urdu stays OFF per site (no site lists `ur`): the words are drafts for a native reader.
  */
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
-const PHONE_DIRS = ['basket', 'leader', 'board', 'chains', 'me', 'scan', 'frame', 'sign-in']
+const PHONE_DIRS = ['basket', 'leader', 'board', 'chains', 'me', 'scan', 'frame', 'sign-in', /* the pages Me opens on a phone */ 'tasks/help', 'tasks/incident', 'tasks/myday', 'tasks/reasons']
 const sources = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name)
@@ -46,7 +46,7 @@ describe('step 1 — every phone word has its Urdu draft (a key Urdu lacks would
         }
       }
     }
-    expect(seen).toBeGreaterThan(300)
+    expect(seen).toBeGreaterThan(400)
     expect(missing).toEqual([])
   })
 
@@ -57,8 +57,15 @@ describe('step 1 — every phone word has its Urdu draft (a key Urdu lacks would
     }
   })
 
+  it('the pages a phone opens from Me are Urdu whole — Call for help, Report an incident (safety first, B-W2b-137), My day, the reason picker, the shared parts', () => {
+    for (const namespace of ['floor-help', 'floor-incident', 'floor-myday', 'floor-reasons', 'floor-tasks']) {
+      const missing = Object.keys(CATALOGUE.en[namespace]!).filter((key) => !(key in (URDU[namespace] ?? {})))
+      expect(missing, namespace).toEqual([])
+    }
+  })
+
   it('the words the phone takes from other floor catalogues: floor-lineview (the leader\'s handover topics), floor-machine (Tell the office\'s voice), floor-pack-depth (a carton\'s scan card), floor-tasks (the shared parts)', () => {
-    for (const namespace of ['floor-lineview', 'floor-machine', 'floor-pack-depth', 'floor-pack', 'floor-tasks']) expect(Object.keys(URDU[namespace] ?? {}).length, namespace).toBeGreaterThan(0)
+    for (const namespace of ['floor-lineview', 'floor-machine', 'floor-pack-depth', 'floor-pack']) expect(Object.keys(URDU[namespace] ?? {}).length, namespace).toBeGreaterThan(0)
   })
 
   it('Urdu files exist for floor catalogues only; no Urdu key English lacks; the same {placeholders}', () => {
