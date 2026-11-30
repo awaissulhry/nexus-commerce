@@ -8,6 +8,15 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
+/* owr-s2-26 (look round 3, grid lines / C-P2; prototype v2.css:443 `.sheet .ck` — the native SQUARE tick box, 16 px, on every row): the
+   rows' tick boxes square as the head's, in the Sheet and in the Lists of both doors (office `.fw-osl`, portal `.fw-pol`). The engine
+   draws its box with the DS grid token; the part names the DS's smallest radius for its own grids only (the DS default, radius-sm
+   6 px on a 16 px box, read as a circle). */
+.fw-osh,
+.fw-osl,
+.fw-pol {
+  --nds-grid-checkbox-radius: var(--nds-radius-xs);
+}
 
 /* owb-of-lm1 (LOOK MATCH, prototype .tabrow): the filters as underline tabs at the top of the sheet's card, the view switch at their
    right; on a phone the tabs scroll sideways (the DS Tabs) and the switch goes under them. */
@@ -342,6 +351,12 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+/* owr-s2-26 (look round 3, C-O6; prototype v2.css:842 `.bulkbar .btn:disabled{opacity:.45}`): an act that takes none of the selected is
+   greyed as the design greys it — the DS held button (still focusable: a press says why) at the design's .45, so a held Confirm never
+   reads as a filled blue button. */
+.fw-osh-bulk .nds-btn[aria-disabled='true'] {
+  opacity: 0.45;
+}
 .fw-osh-selcount {
   display: inline-flex;
   align-items: center;
@@ -436,6 +451,24 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
+  /* owr-s2-26 (look round 3, M-114; prototype v2.css `.chip` in the card, measured at 390 px: 13 px semibold, 26 px high, 2px 10px
+     2px 8px): the card's state chip at the design's size — the department chip by its em (2 em high), the life chip below */
+  font-size: var(--nds-font-size-base);
+}
+.fw-osh-card-facts > .nds-pill.fw-sheet-st {
+  height: auto;
+  min-height: 26px;
+  padding: 2px 10px 2px 8px;
+  font-size: inherit;
+}
+/* owr-s2-26: a placeholder card's words while the first read runs (SheetCards `loading`) */
+.fw-osh-card-skel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  padding-top: var(--nds-space-2);
 }
 /* owr-s2-15 (look round 2, S2-4 phone; prototype v2.css:130 `.ocard .o1{font-weight:700;font-size:15px}`, `.o2{font-size:13px}`): the
    card's title wraps, never cut. */

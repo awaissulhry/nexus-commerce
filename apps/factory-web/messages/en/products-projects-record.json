@@ -8,8 +8,6 @@
   "band": {
     "back": "Projects",
     "moreLabel": "More project actions",
-    "lead": "Lead: {name}",
-    "season": "Season {season}",
     "more": {
       "edit": "Edit details…",
       "hold": "Put on hold",

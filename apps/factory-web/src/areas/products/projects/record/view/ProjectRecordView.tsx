@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { Building2, CalendarDays, FileText, Plus, UserRound } from 'lucide-react'
+import { FileText, Plus } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -10,11 +10,13 @@ import { useT } from '../../../../../lib/i18n/provider'
 import { TaskNewDialog } from '../../../../../record-panels/tasks/view/TaskNewDialog'
 import type { ApiFile } from '../../../../../record-panels/api'
 import type { TaskItem } from '../../../../../record-panels/tasks/model'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-24: every band chip is the design's flag in its tone
+import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame' // owr-b-24 (D12 row 40): the ONE record band
 import type { ProjectPage, ProjectView } from '../../api'
-import { listHref, partyHref, type Phrase } from '../../model'
+import { listHref, partyHref, targetPhrase, type Phrase } from '../../model'
 import { NoticeLine, ProjectsMessages, StatusPill, TargetDate, useWords } from '../../parts'
-import { bandRows, changeHeld, primaryOf, RECORD_NS, type BandLine } from '../model'
-import { PROJECT_KEYS, ProjectFrame } from '../ProjectFrame'
+import { bandRows, changeHeld, offersDetails, primaryOf, RECORD_NS, type BandLine } from '../model'
+import { ProjectBody, useProjectDetails } from '../ProjectFrame'
 import type { ProjectRecordActions, ProjectRecordModel } from '../view-model'
 import { CloseDialog } from './CloseDialog'
 import { EditDialog } from './EditDialog'
@@ -30,11 +32,15 @@ export interface ProjectRecordSlots {
 }
 
 /**
- * SCR-701 — a project's page (B-TH-249; PROJ.record, PROJ.thread; the generic record page grown): the band in the shell's band row
- * (‹ Projects, "<number> · <name>", ONE status pill, the outside company or "Office only", the lead, the target date with its words,
- * the season; Reopen on a closed project; ⋯ Edit details, Put on hold / Resume, Close…, Reopen, Copy link, Keyboard), the thread
- * ~2/3 as the page's main column with the closed banner and one notice above it, the side column ~1/3: Details, People, Linked,
- * News of linked records, Tasks, Files. No tabs; one thread. A project the person may not read is "not found" (W38).
+ * SCR-701 — a project's page (B-TH-249; PROJ.record, PROJ.thread; the generic record page grown): the band in the shell's band row,
+ * the thread ~2/3 as the page's main column with the closed banner and one notice above it, the side column ~1/3: Details, People,
+ * Linked, News of linked records, Tasks, Files. No tabs; one thread. A project the person may not read is "not found" (W38).
+ * owr-b-24 (D12 row 40; look B-32; the office band rule, prototype ui.js:164-168 bandHTML — the design never drew a project page): the
+ * band is the shared RecordFrame's design band, as every record's — ‹ Projects · the project's name · its ref "<outside company │ Office
+ * only> · <number>" · ONE status pill + the target date's flag while it is overdue or near (the list row's) · Reopen on a closed project ·
+ * ⋯ Details (below 1280 px) · Edit details · Put on hold │ Resume · Close… │ Reopen (not while it is the main) · Copy link; no Keyboard
+ * line, no Print. The frame draws the page's OWN body (`ownBody`): the thread and the side column exactly as before (ProjectBody). The
+ * lead, the target date and the season left the band: the side column's Details card shows them.
  */
 export function ProjectRecordView({ model, actions, thread, people, linked, news }: { model: ProjectRecordModel; actions?: ProjectRecordActions } & ProjectRecordSlots) {
   return (
@@ -46,44 +52,48 @@ export function ProjectRecordView({ model, actions, thread, people, linked, news
 
 function Page({ model, actions, thread, people, linked, news }: { model: ProjectRecordModel; actions?: ProjectRecordActions } & ProjectRecordSlots) {
   const { t, say, shared } = useWords(RECORD_NS)
+  const details = useProjectDetails(model.detailsOpen) // owr-b-24: the details view (the body's), opened from the band's ⋯ below 1280 px
   const back = <Link href={listHref(model.prefix)}>{t('band.back')}</Link>
   const page = model.page
 
   if (page.status !== 'ready') {
     const notFound = page.status === 'error' && page.problem === 'problem.notFound'
+    // owr-b-24 (R1): the design band before the read too (the state's words as its title), so the band never jumps; no ⋯ without lines.
     return (
-      <ProjectFrame band={{ back, title: page.status === 'loading' ? t('page.reading') : notFound ? t('page.notFoundTitle') : t('page.failedTitle'), moreLabel: t('band.moreLabel') }} thread={null} threadLabel={t('frame.threadLabelPlain')} side={null} sideLabel={t('frame.sideLabel')}>
-        {page.status === 'loading' ? (
-          <Card padded aria-busy="true">
-            <Skeleton height={24} />
-            <Skeleton height={320} />
-          </Card>
-        ) : notFound ? (
-          <Card padded>
-            <EmptyState
-              title={t('page.notFoundTitle')}
-              description={shared('problem.notFound')}
-              action={
-                <Button asChild variant="primary">
-                  <Link href={listHref(model.prefix)}>{t('page.toList')}</Link>
-                </Button>
-              }
-            />
-          </Card>
-        ) : (
-          <Card padded>
-            <EmptyState
-              title={t('page.failedTitle')}
-              description={shared(page.problem)}
-              action={
-                <Button variant="primary" onClick={() => actions?.onRetry?.()}>
-                  {shared('common.retry')}
-                </Button>
-              }
-            />
-          </Card>
-        )}
-      </ProjectFrame>
+      <RecordFrame recordType="Project" personId={model.me} band={{ back, title: page.status === 'loading' ? t('page.reading') : notFound ? t('page.notFoundTitle') : t('page.failedTitle'), design: true }} thread={null} threadLabel={t('frame.threadLabelPlain')} ownBody>
+        <ProjectBody details={details} thread={null} threadLabel={t('frame.threadLabelPlain')} side={null} sideLabel={t('frame.sideLabel')}>
+          {page.status === 'loading' ? (
+            <Card padded aria-busy="true">
+              <Skeleton height={24} />
+              <Skeleton height={320} />
+            </Card>
+          ) : notFound ? (
+            <Card padded>
+              <EmptyState
+                title={t('page.notFoundTitle')}
+                description={shared('problem.notFound')}
+                action={
+                  <Button asChild variant="primary">
+                    <Link href={listHref(model.prefix)}>{t('page.toList')}</Link>
+                  </Button>
+                }
+              />
+            </Card>
+          ) : (
+            <Card padded>
+              <EmptyState
+                title={t('page.failedTitle')}
+                description={shared(page.problem)}
+                action={
+                  <Button variant="primary" onClick={() => actions?.onRetry?.()}>
+                    {shared('common.retry')}
+                  </Button>
+                }
+              />
+            </Card>
+          )}
+        </ProjectBody>
+      </RecordFrame>
     )
   }
 
@@ -99,10 +109,6 @@ function Page({ model, actions, thread, people, linked, news }: { model: Project
     reopen: actions?.onReopen,
     copy: actions?.onCopyLink,
   }
-  const more: MenuItemDef[] = bandRows(project, state).map((row) => {
-    const held = say(row.held)
-    return { id: row.id, label: t(`band.more.${row.id}`), disabled: !!held, description: held ?? undefined, onSelect: () => run[row.id]?.() }
-  })
   const reopenHeld = say(changeHeld(project, state, false))
   // Reopen is the band's one step on a closed project, for who keeps projects (without the right the ⋯ line says why).
   const primary =
@@ -111,21 +117,23 @@ function Page({ model, actions, thread, people, linked, news }: { model: Project
         {t('band.more.reopen')}
       </Button>
     ) : undefined
-  const meta = (
-    <>
-      <span className="fw-prjr-meta-item">
-        <Building2 size={13} aria-hidden />
-        {project.party ? model.can.parties ? <Link href={partyHref(model.prefix, project.party.id)}>{project.party.name}</Link> : project.party.name : <Tag tone="neutral">{shared('common.officeOnly')}</Tag>}
-      </span>
-      <span className="fw-prjr-meta-item">
-        <UserRound size={13} aria-hidden /> {t('band.lead', { name: project.lead.name })}
-      </span>
-      <span className="fw-prjr-meta-item">
-        <CalendarDays size={13} aria-hidden /> <TargetDate targetDate={project.targetDate} target={project.target} />
-      </span>
-      {project.seasonCode && <span className="fw-prjr-meta-item">{t('band.season', { season: project.seasonCode })}</span>}
-    </>
-  )
+  // owr-b-24 (R6): the ⋯ holds the page's OTHER acts — Reopen is left out while it is the band's main. Details first, only while the side
+  // column does not stand beside the thread (below 1280 px) and is not open: it opens the side column as before (`?details=open`).
+  const reopenIsMain = primary !== undefined
+  const more: MenuItemDef[] = [
+    ...(offersDetails(details) ? [{ id: 'details', label: t('details.title'), onSelect: details.openDetails }] : []),
+    ...bandRows(project, state)
+      .filter((row) => !(row.id === 'reopen' && reopenIsMain))
+      .map((row) => {
+        const held = say(row.held)
+        return { id: row.id, label: t(`band.more.${row.id}`), disabled: !!held, description: held ?? undefined, onSelect: () => run[row.id]?.() }
+      }),
+  ]
+  // owr-b-24 (B2, B4): the ref is ONE short line — who · code (the outside company a link as before, or "Office only"); the ONE flag is the
+  // list row's target state ("Overdue 7 d", "Due in 4 d", "Due today"), only while it is true. The lead, the target date and the season
+  // left the band: the side column's Details card shows them.
+  const who = project.party ? model.can.parties ? <Link href={partyHref(model.prefix, project.party.id)}>{project.party.name}</Link> : project.party.name : shared('common.officeOnly')
+  const target = targetPhrase(project.target)
 
   const notices = (
     <>
@@ -147,33 +155,36 @@ function Page({ model, actions, thread, people, linked, news }: { model: Project
     </>
   )
 
-  // An office-only project has nobody to reply to: the keys list leaves "R" out.
-  const keys = project.party ? PROJECT_KEYS : PROJECT_KEYS.filter((entry) => entry.words !== 'keys.reply')
-
   return (
     <>
-      <ProjectFrame
+      <RecordFrame
+        recordType="Project"
+        personId={model.me}
         band={{
           back,
-          title: (
-            <span className="fw-prjr-title">
-              {project.number} <span className="fw-prjr-title-name">· {project.name}</span>
-            </span>
+          title: project.name,
+          ref: (
+            <>
+              {who} · {project.number}
+            </>
           ),
-          status: <StatusPill status={project.status} />,
-          meta,
+          status: <StatusPill status={project.status} flag />,
+          meta: target.phrase ? (
+            <Tag tone={target.tone} className={chipClassOf(target.tone)}>
+              {say(target.phrase)}
+            </Tag>
+          ) : undefined,
           primary,
           more,
           moreLabel: t('band.moreLabel'),
+          design: true,
         }}
-        thread={thread ?? null}
+        thread={null}
         threadLabel={t('frame.threadLabel', { project: label })}
-        notices={notices}
-        side={side}
-        sideLabel={t('frame.sideLabel')}
-        keys={keys}
-        detailsOpen={model.detailsOpen}
-      />
+        ownBody
+      >
+        <ProjectBody details={details} thread={thread ?? null} threadLabel={t('frame.threadLabel', { project: label })} notices={notices} side={side} sideLabel={t('frame.sideLabel')} />
+      </RecordFrame>
       {model.dialog?.kind === 'close' && <CloseDialog project={project} draft={model.dialog.draft} busy={model.dialog.busy} problem={model.dialog.problem} offline={model.offline} actions={actions?.close} />}
       {model.dialog?.kind === 'edit' && <EditDialog project={project} state={model.dialog} offline={model.offline} actions={actions?.edit} />}
       {model.dialog?.kind === 'task' && actions?.task && (

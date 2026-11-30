@@ -228,7 +228,7 @@ export const designScreen = defineDesignScreen<ProjectCase>({
     { id: 'read-only', label: 'Read only (no projects.manage)', model: ready({ ...customerProject, may: { manage: false, post: true, moves: [] } }), note: '⋯ lines held with the right in words.' },
     { id: 'offline', label: 'Offline', model: ready(customerProject, { offline: true }), note: 'Every change held: "You are offline".' },
     { id: 'news', label: 'News of linked records', model: ready(customerProject, {}, NEWS_OPEN), note: 'Asked only: moves and decisions of the linked records, one line per record per day, "+2 more that day".' },
-    { id: 'details-open', label: 'Details view (below 1280 px)', model: ready(customerProject, { detailsOpen: true }), note: 'Below 1280 px the side column opens from the band\'s "Details" (an "i" on a phone) and replaces the thread until Back.' },
+    { id: 'details-open', label: 'Details view (below 1280 px)', model: ready(customerProject, { detailsOpen: true }), note: 'Below 1280 px the side column opens from the band\'s ⋯ › Details (owr-b-24) and replaces the thread until Back.' },
     {
       id: 'close-dialog',
       label: 'Close with outcome',

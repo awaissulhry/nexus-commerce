@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
-import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import type { FactoryDatabase } from '@nexus/factory-db'
+import type { MigratedDatabase } from '@nexus/factory-db/testing'
+import { APPROVAL_MAIL_TEMPLATES } from '@nexus/factory-domain/approvals-out/mail'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -10,9 +11,11 @@ import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/an
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { textOf } from '../../../adapters/ses/fake'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { ACCEPTANCE_HELD } from './acceptance-state'
 import { NEEDS_ASK_RIGHT } from './ask-acceptance'
 import { CHARGE_AMOUNT_WORDS, CHARGE_NEEDS_PRICES } from './add-charge' // owr-s2-9b G3
@@ -23,12 +26,17 @@ import { CHARGE_AMOUNT_WORDS, CHARGE_NEEDS_PRICES } from './add-charge' // owr-s
  * made by WO-0001 with its baskets) and the andon seed (the ask codes). A floor ask, an amendment saved without the tick and the
  * customer's buyer are planted with the database's rules off. Every name is made up. Tests WRITTEN, run at the end run (the Owner's
  * rule): `node scripts/factory/run-pg-tests.mjs modules/sales/orders/owr-walk-gaps`.
+ * owr-s2-fx7: the database and the services come from the office sign-in's test harness (platform/auth/sessions/testing/harness.ts),
+ * as approvals-out.pg and blind-price-acts.pg build theirs: the app holds the office sign-in (G2's ask goes through approvals-out's
+ * askApproval, which takes its clock and its link from it), email out on a FAKE SES account whose mailbox the test reads (`h.ses`),
+ * the files runtime, and a clock the test sets. The people stay test sessions with their own grants (testAuthenticator).
  *
  *   G1    the order's floor asks; "Ask the customer" → ONE factory message in the customer's order chat (no author, no worker, no basket
  *         number, nobody who asked) and the ask WITH_CUSTOMER; twice refused; "Give the answer to the floor" → the call SOLVED with the
  *         customer's words (resolution ANSWERED); WALLS: another customer's role 404, someone with neither right 403
  *   G2    "Ask <customer> to accept" a change saved without the tick → the order waits, a REVISED_ORDER request on that amendment to the
- *         buyer; the Changes tab's state follows (may → held "asked already"); without partners.approvals.ask: refused BEFORE any write
+ *         buyer; ONE mail, the request's, to the buyer only (owr-s2-fx7); the Changes tab's state follows (may → held "asked already");
+ *         without partners.approvals.ask: refused BEFORE any write
  *   G3    owr-s2-9b "Add a charge": the price grain only (Sales without it 403 in words, before anything); another customer's role 404;
  *         an amount of 0 400 in words; a stale version 409; the charge → a FEE line of fee kind CHARGE (its words the description, one
  *         piece), the order's net up by its amount, the next revision with the line in its snapshot, the audit row; the order read says
@@ -37,6 +45,7 @@ import { CHARGE_AMOUNT_WORDS, CHARGE_NEEDS_PRICES } from './add-charge' // owr-s
 
 vi.setConfig({ testTimeout: 120_000 })
 
+let h: Harness // owr-s2-fx7
 let db: MigratedDatabase
 let database: FactoryDatabase
 let app: FastifyInstance
@@ -80,13 +89,25 @@ async function planted(rows: readonly { readonly sql: string; readonly values: u
 const S = { so2: '', company: '', party: '', call: newId(), basketCode: '', amendment: newId(), buyerEmail: '' }
 
 beforeAll(async () => {
-  db = await migratedDatabase('owr_s2_9_walk_gaps')
-  database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 6 } })
+  // owr-s2-fx7: the harness's database (from the migrations, the runtime login) and its office sign-in, FAKE mailbox, files and clock.
+  h = await startHarness('owr_s2_9_walk_gaps')
+  db = h.db
+  database = h.database
   await seedCore({ db: database, namespace: NS })
   await seedShipping({ db: database, namespace: NS })
   await seedAndon({ db: database, namespace: NS })
   const so2 = await one<{ id: string; companyId: string; partyId: string }>(`SELECT id, "companyId", "partyId" FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0002'`, [tenant])
   Object.assign(S, { so2: so2.id, company: so2.companyId, party: so2.partyId })
+  // owr-s2-fx7 (G2's mail): the order's company sends through the harness's FAKE SES account, as approvals-out.pg sets it up. An office
+  // person's ask goes from the company's CONVERSATION identity (platform/approvals-out/mail.ts identityFor); nothing leaves the process.
+  const ses = newId()
+  await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'SES', 'ses-gaps', 'Mail', 'FAKE', 6000, 1000)`, [ses, tenant])
+  await admin(
+    `INSERT INTO "EmailIdentity" (id, "tenantId", "companyId", kind, domain, "fromAddress", "displayName", "displayNamePolicy", "replyDomain", "accountId", "verificationStatus", "dkimStatus", "isDefault")
+     SELECT $1, $2, $3, 'CONVERSATION', 'mail.owr-walk-gaps.example.com', 'orders@mail.owr-walk-gaps.example.com', 'Made-up factory', 'COMPANY', 'reply.owr-walk-gaps.example.com', $4, 'SUCCESS', 'SUCCESS', true
+     WHERE NOT EXISTS (SELECT 1 FROM "EmailIdentity" WHERE "tenantId" = $2 AND "companyId" = $3 AND kind = 'CONVERSATION' AND "isDefault")`,
+    [newId(), tenant, S.company, ses],
+  )
   const basket = await one<{ id: string; workOrderId: string; siteId: string; code: string }>(`SELECT b.id, b."workOrderId", b."siteId", b.code FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE w."tenantId" = $1 AND w.number = 'SEED-WO-0001' ORDER BY b.code LIMIT 1`, [tenant])
   S.basketCode = basket.code
   const type = await one<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = 'ASK_LOGO'`, [tenant, basket.siteId])
@@ -113,14 +134,14 @@ beforeAll(async () => {
   ])
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
-    { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
+    // owr-s2-fx7: with the harness's office sign-in (G2's askApproval answered 503 `not_ready` without it), as blind-price-acts.pg does.
+    { database, officeAuth: h.auth, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
   )
 }, 900_000)
 
 afterAll(async () => {
   await app?.close()
-  await database?.close()
-  await db?.close()
+  await h?.close() // the harness's app, email and files runtimes, Redis prefix, database pool and throwaway database
 }, 60_000)
 
 describe('G1 a worker\'s question passed to the customer', () => {
@@ -214,19 +235,32 @@ describe('G2 ask the customer to accept a change saved without the tick', () => 
     // owr-s2-9c (web B's ask 08:58; pin moved: + heldCode): the held words' code beside them, null with them.
     expect(before.json().askAcceptance).toEqual({ may: true, held: null, heldCode: null })
     const order = await one<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [S.so2])
+    // owr-s2-fx7: askApproval reads the office sign-in's clock (the answer's due date, the link's end, the mail's sent time): now, as the
+    // server's (the harness's clock starts on a fixed day), as blind-price-acts.pg sets it before its accepts.
+    h.clock.set(new Date())
+    const mailsBefore = h.ses.mails.length
     const asked = await post('sales', `/sales/orders/${S.so2}/ask-acceptance`, { version: order.version })
     expect(asked.statusCode, asked.body.slice(0, 400)).toBe(200)
     expect(asked.json()).toMatchObject({ orderId: S.so2, version: order.version + 1, amendment: { id: S.amendment, revision: 99 }, sentTo: S.buyerEmail })
     expect((await one<Json>(`SELECT "reapprovalNeededAt" FROM "SalesOrder" WHERE id = $1`, [S.so2])).reapprovalNeededAt).not.toBeNull()
     const request = await one<Json>(`SELECT kind, status, "recordType", "recordId", "partyId" FROM "ApprovalRequest" WHERE id = $1`, [asked.json().approvalRequestId])
     expect(request).toMatchObject({ kind: 'REVISED_ORDER', status: 'OPEN', recordType: 'SalesOrderAmendment', recordId: S.amendment, partyId: S.party })
-    const link = await one<Json>(`SELECT email FROM "OneOffLink" WHERE "recordId" = $1`, [asked.json().approvalRequestId])
+    const link = await one<Json>(`SELECT id, email FROM "OneOffLink" WHERE "recordId" = $1`, [asked.json().approvalRequestId])
     expect(link.email).toBe(S.buyerEmail)
-    // Asked once: the tab says why not now; a second ask is refused in the same words.
+    // owr-s2-fx7: the ask sent ONE mail (the FAKE SES mailbox), the request's with its link, to the buyer only: no other address, no Cc, no
+    // Bcc. Its outbound row says SENT, to the buyer alone, about the request's link.
+    const mails = h.ses.mails.slice(mailsBefore)
+    expect(mails).toHaveLength(1)
+    expect(mails[0]).toMatchObject({ templateKey: APPROVAL_MAIL_TEMPLATES.request, to: [S.buyerEmail], cc: [], bcc: [] })
+    expect(textOf(mails[0]!.raw)).toMatch(/revision 99|revisione 99/)
+    const outbound = await one<Json>(`SELECT status::text AS status, "to", "recordType", "recordId" FROM "EmailOutbound" WHERE id = $1`, [mails[0]!.outboundId])
+    expect(outbound).toEqual({ status: 'SENT', to: [S.buyerEmail], recordType: 'OneOffLink', recordId: link.id })
+    // Asked once: the tab says why not now; a second ask is refused in the same words, and sends nothing.
     expect((await get('sales', `/sales/orders/${S.so2}/amendments`)).json().askAcceptance).toEqual({ may: false, held: ACCEPTANCE_HELD.waiting, heldCode: 'waiting' })
     const again = await post('sales', `/sales/orders/${S.so2}/ask-acceptance`, { version: order.version + 1 })
     expect(again.statusCode).toBe(409)
     expect(again.json().error.message).toBe(ACCEPTANCE_HELD.waiting)
+    expect(h.ses.mails).toHaveLength(mailsBefore + 1)
   })
 
   it('WALLS: another customer\'s role does not find the order; the designer (no orders.manage) is refused', async () => {

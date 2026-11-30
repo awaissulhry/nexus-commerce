@@ -17,8 +17,10 @@ import type { PortalReader } from './access'
  *   the order is ready, shipped, delivered or closed, or once its work orders are all done (COMPLETED, CLOSED); while one is live
  *   (RELEASED, IN_PROGRESS, ON_HOLD) the first department NOW and the rest TO_COME — an operation is reported done only on a basket
  *   (OperationScan names its bundle), so without baskets none is done yet; no work order (not started): every one TO_COME.
- *   null: a cancelled order, one waiting for our yes, or one whose lines have no route (S4's rule: the line's fixed revision, else
- *   the style's RELEASED one — a style with a draft revision only has none).
+ *   null: a cancelled order, or one whose lines have no route (S4's rule: the line's fixed revision, else the style's RELEASED one —
+ *   a style with a draft revision only has none). owr-s2-26 (look round 3, S2-4 / M-114; prototype ui.js deptBar `before`: a Sent
+ *   order draws its bar, grey): an order waiting for our yes (PENDING_APPROVAL, the life "Sent") draws its lines' route like any order
+ *   not started — no basket, no work order: every department TO_COME.
  *
  * owb-of-wf2 (walk fix W5): the ONE rule, `orderDepartmentsIn`, read with a client for orders the caller has already walled; the
  * portal asks it through `orderDepartmentsOf` (its party's orders, in the tenant's scope as the person), the office's orders sheet
@@ -31,7 +33,7 @@ export interface OrderDepartment {
   readonly state: DepartmentState
 }
 
-const NO_BAR: ReadonlySet<string> = new Set(['CANCELLED', 'PENDING_APPROVAL'])
+const NO_BAR: ReadonlySet<string> = new Set(['CANCELLED']) // owr-s2-26: PENDING_APPROVAL draws its bar (see the file's head)
 const MADE: ReadonlySet<string> = new Set(['READY', 'SHIPPED', 'DELIVERED', 'CLOSED'])
 /** owb-po-lms3: a work order the floor works on now, and one whose work is done. */
 const LIVE_WORK: ReadonlySet<string> = new Set(['RELEASED', 'IN_PROGRESS', 'ON_HOLD'])

@@ -177,6 +177,12 @@ export const DETAILS_PARAM = 'details'
 
 export const detailsOpenOf = (search: { get(name: string): string | null } | null | undefined): boolean => search?.get(DETAILS_PARAM) === 'open'
 
+/**
+ * owr-b-24 (D12 row 40): the band's ⋯ offers "Details" only while the side column is hidden — below 1280 px (it does not stand beside the
+ * thread) and not open already (its own "Back to the thread" leads out). From 1280 px there is nothing to open: no line.
+ */
+export const offersDetails = (view: { readonly beside: boolean; readonly open: boolean }): boolean => !view.beside && !view.open
+
 // ---- linked news (PROJ.linked-F08; B-TH-072), one line per record per day ---------------------------------------------------
 
 export interface NewsLine {

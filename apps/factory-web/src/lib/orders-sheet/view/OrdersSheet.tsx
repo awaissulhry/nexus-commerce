@@ -343,7 +343,7 @@ function Sheet(props: OrdersSheetProps) {
           {/* owr-s2-15 (look round 2, S2-4; prototype v2.css:1355 `.sheetpage .tabrow .viewsw{display:none}` under 720 px): the Sheet's
               phone form has the tabs only — no Sheet · List switch */}
           <SheetFilterTabs filters={props.filters} />
-          <SheetCards orders={orders} kind={kind} t={t} locale={locale} onOpen={onOpen} department={department} />
+          <SheetCards orders={orders} kind={kind} t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} />
         </div>
       ) : (
         <GridSheet
