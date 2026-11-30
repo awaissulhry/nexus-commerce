@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Spinner } from '@nexus/ui/primitives'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -14,7 +14,7 @@ import { PricesSheet } from '../../../../lib/prices-sheet/view/PricesSheet'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../../shell/frame'
 import { portalDoorOf } from '../agreed/model'
 import { OwnPriceClearOnOrder, readPortalPrices, runPortalPricesAct } from './api'
-import { AGREED_PATH, mayTakeOf, portalOrderHref } from './model'
+import { AGREED_PATH, mayTakeOf, portalActsOf, portalOrderHref } from './model'
 
 /**
  * owr-s4-4 step 4.2 — the customer's Orders › Prices (`/p/<party>/prices?tab=`; design § 5c; prototype sheet.js `pricesPage('portal')`,
@@ -98,6 +98,7 @@ function Open() {
     [api, load],
   )
   const hrefOf = useCallback((order: Parameters<typeof portalOrderHref>[1]) => portalOrderHref(frame.prefix, order), [frame.prefix])
+  const acts = useMemo(() => portalActsOf(frame.me.permissions, frame.me.preview), [frame.me.permissions, frame.me.preview])
 
   return (
     <div className="fw-prs-page">
@@ -115,6 +116,7 @@ function Open() {
         mayPrice={false}
         mayTake={mayTakeOf(frame.me.permissions)}
         flashKeys={prices.flashKeys}
+        acts={acts}
         note={<PricesNote door="portal" agreedHref={`${frame.prefix}${AGREED_PATH}`} year={new Date().getFullYear()} />}
         hrefOf={hrefOf}
         onAct={onAct}

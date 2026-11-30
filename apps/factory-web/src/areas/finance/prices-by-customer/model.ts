@@ -1,3 +1,4 @@
+import type { ActMay, RowAct } from '../../../lib/prices-sheet/model'
 import type { PriceOrder, PricesRead } from '../../../lib/prices-sheet/schema'
 import type { CustomerChoice } from '../../../lib/agreed-grid/view/CustomerChips'
 
@@ -14,10 +15,18 @@ export function customersOf(read: Pick<PricesRead, 'orders'>): CustomerChoice[] 
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** Where an order opens in the office: an order its own page; a draft or a sent order the request in Incoming. */
-export function officeOrderHref(prefix: string, order: Pick<PriceOrder, 'kind' | 'id'>): string {
-  return order.kind === 'ORDER' ? `${prefix}/sales/orders/${encodeURIComponent(order.id)}` : `${prefix}/sales/incoming/${encodeURIComponent(order.id)}`
+/**
+ * Where an order opens in the office (S2's office sheet `pageOf`): an order on its page; a draft or a sent order on today's office page of
+ * a request, `/sales/orders/new?draft=<id>` (Sales › Incoming is the e-mail requests, not these). "Confirm" opens that page with
+ * `confirm=1`, which opens its Confirm window (S2's L3).
+ */
+export function officeOrderHref(prefix: string, order: Pick<PriceOrder, 'kind' | 'id'>, act?: RowAct): string {
+  if (order.kind === 'ORDER') return `${prefix}/sales/orders/${encodeURIComponent(order.id)}`
+  return `${prefix}/sales/orders/new?draft=${encodeURIComponent(order.id)}${act === 'confirm' ? '&confirm=1' : ''}`
 }
+
+/** The act column's rights in the office: Confirm with orders.manage (S2's office sheet `manage`); the customer's acts never. */
+export const officeActsOf = (permissions: readonly string[]): ActMay => ({ send: false, confirm: permissions.includes('orders.manage'), withdraw: false, askCancel: false })
 
 /** The ghost button "Agreed prices 2027" (owr-s4-3's page under the same company). */
 export const AGREED_PATH = '/finance/agreed-prices'

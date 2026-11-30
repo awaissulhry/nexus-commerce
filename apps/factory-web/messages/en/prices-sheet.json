@@ -131,16 +131,23 @@
     "show": "Show the pieces",
     "hide": "Hide the pieces",
     "open": "Open the order",
-    "piece": "Piece {seq} of {count}"
+    "piece": "Piece {seq} of {count}",
+    "picture": "The picture of piece {seq}"
   },
   "cell": {
     "noSubject": "No subject yet",
-    "open": "Open",
     "piece": "{product} {seq}",
     "typeOwn": "Type a price or =a sum",
     "typeOurs": "Type our price",
     "notPriced": "Not priced yet",
     "back": "Back to the agreed price ({price})"
+  },
+  "act": {
+    "open": "Open",
+    "send": "Send…",
+    "confirm": "Confirm",
+    "withdraw": "Withdraw this order. It is kept under “Withdrawn”.",
+    "askCancel": "Ask the factory to cancel this order"
   },
   "tag": {
     "agreed": "agreed",
@@ -152,7 +159,8 @@
       "agreedStep": "From the agreed prices · {step} pieces",
       "offered": "From the agreed prices · it waits for the customer’s yes",
       "hand": "Typed by hand.",
-      "handAgreed": "Typed by hand. The agreed price is {price}."
+      "handAgreed": "Typed by hand. The agreed price is {price}.",
+      "list": "From the price list: no agreed price yet."
     }
   },
   "eq": {

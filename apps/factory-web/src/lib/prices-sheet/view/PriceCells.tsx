@@ -2,16 +2,18 @@
 
 import { memo, type CSSProperties } from 'react'
 import Link from 'next/link'
-import { BarChart3, Check, ChevronDown, ChevronRight, Lock, Shirt, Undo2 } from 'lucide-react'
-import { Pill } from '@nexus/ui/primitives'
+import { BarChart3, Check, ChevronDown, ChevronRight, Lock, Send, Shirt, Undo2, X } from 'lucide-react'
+import { Button, Pill } from '@nexus/ui/primitives'
 import { Thumbnail } from '@nexus/ui/components'
 import type { ICellRendererParams } from '@nexus/ui/grid'
 import { ORDER_LIFE, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { StateChip } from '../../order-cells/view/StateChip'
+import { DeptChip } from '../../department/view/DeptChip'
+import type { Department } from '../../department/model'
 import { absAmount, euroWords } from '../decimal-sum'
-import { equalOf, factoryTagOf, mayBack, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, type PriceColumn, type PricesDoor, type SheetRow, type Totals } from '../model'
+import { equalOf, factoryTagOf, lineDepartmentOf, mainActOf, mayBack, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
 
 /**
@@ -31,7 +33,12 @@ export interface PricesContext {
   readonly shut: ReadonlySet<string>
   readonly totals: Totals
   readonly mayPrice: boolean
-  readonly hrefOf: (order: PriceOrder) => string
+  /** owr-s4-4: who may do which act of the act column (Send… · Confirm · Withdraw · Ask to cancel). */
+  readonly acts: ActMay
+  /** The department of a stage number (the line's "Where it is"). */
+  readonly department: (no: number) => Department | null
+  /** Where an order opens for an act: its page ("Open"), or the page that holds the act (Send…, Confirm, Withdraw, Ask to cancel). */
+  readonly hrefOf: (order: PriceOrder, act?: RowAct) => string
   readonly onToggle: (orderKey: string) => void
   readonly onEqual: (order: PriceOrder, line: PriceLine) => void
   readonly onBack: (order: PriceOrder, line: PriceLine) => void
@@ -114,6 +121,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
   return (
     <span className="fw-prs-id fw-prs-id-line">
       <span className="fw-prs-badge is-line">C</span>
+      <Thumbnail src={line.picture?.url ?? null} alt={t('id.picture', { seq: line.seq })} hoverPreview={false} />
       {muted(t('id.piece', { seq: line.seq, count: order.lines.length }))}
     </span>
   )
@@ -159,15 +167,47 @@ function OrderCell({ column, order, ctx }: { column: PriceColumn; order: PriceOr
       return <span className="fw-prs-neq is-static">{t('eq.someOf', { unequal: state.unequal, compared: state.compared })}</span>
     }
     case 'act':
-      return (
-        <Link href={ctx.hrefOf(order)} className="fw-prs-open">
-          {t('cell.open')}
-          <ChevronRight size={14} aria-hidden />
-        </Link>
-      )
+      return <RowActs order={order} ctx={ctx} />
     default:
       return null
   }
+}
+
+/**
+ * The act column (prototype sheetCell 'act'): "Send…" on the customer's draft, "Confirm" on the office's draft or sent order (primary),
+ * else "Open ›"; the customer's icon "Withdraw this order…" / "Ask the factory to cancel this order". Each act lives on today's order page
+ * (S2's): the button is its door, worded as the design words it.
+ */
+function RowActs({ order, ctx }: { order: PriceOrder; ctx: PricesContext }) {
+  const { t, door, acts } = ctx
+  const main = mainActOf(order, door, acts)
+  const side = sideActOf(order, door, acts)
+  return (
+    <span className="fw-prs-acts">
+      {main === 'open' ? (
+        <Button asChild size="sm" variant="ghost">
+          <Link href={ctx.hrefOf(order, 'open')}>
+            {t('act.open')}
+            <ChevronRight size={14} aria-hidden />
+          </Link>
+        </Button>
+      ) : (
+        <Button asChild size="sm" variant="primary">
+          <Link href={ctx.hrefOf(order, main)}>
+            {main === 'send' ? <Send size={14} aria-hidden /> : <Check size={14} aria-hidden />}
+            {t(`act.${main}`)}
+          </Link>
+        </Button>
+      )}
+      {side && (
+        <Button asChild size="sm" variant="ghost">
+          <Link href={ctx.hrefOf(order, side)} title={t(`act.${side}`)} aria-label={t(`act.${side}`)}>
+            <X size={14} aria-hidden />
+          </Link>
+        </Button>
+      )}
+    </span>
+  )
 }
 
 function LineCell({ column, order, line, ctx }: { column: PriceColumn; order: PriceOrder; line: PriceLine; ctx: PricesContext }) {
@@ -182,8 +222,11 @@ function LineCell({ column, order, line, ctx }: { column: PriceColumn; order: Pr
       )
     case 'pieces':
       return <span className="fw-prs-num">{line.pieces}</span>
-    case 'where':
-      return dash()
+    case 'where': {
+      const no = lineDepartmentOf(line)
+      const dept = no === null ? null : ctx.department(no)
+      return dept ? <DeptChip dept={dept} /> : dash()
+    }
     case 'ownPrice':
       if (line.own.price !== null) return <span className="fw-prs-num">{euroWords(line.own.price, locale)}</span>
       return mayTypeOwn(door, line) ? <span className="fw-prs-ph">{t('cell.typeOwn')}</span> : dash()

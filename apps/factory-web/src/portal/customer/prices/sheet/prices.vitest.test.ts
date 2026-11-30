@@ -6,7 +6,7 @@ import { NS } from '../../../../lib/prices-sheet/model'
 import { DRAFT_21, ORDER_14, PORTAL_PRICES } from '../../../../lib/prices-sheet/fixtures'
 import { portalDoorOf } from '../agreed/model'
 import { OwnPriceClearOnOrder, readPortalPrices, runPortalPricesAct } from './api'
-import { AGREED_PATH, mayTakeOf, portalOrderHref } from './model'
+import { AGREED_PATH, mayTakeOf, portalActsOf, portalOrderHref } from './model'
 
 /**
  * owr-s4-4 step 4.2 — the customer's Orders › Prices: Bianca (Buyer) types her own prices and takes the factory price; Fiona (Finance)
@@ -92,11 +92,17 @@ describe('owr-s4-4 4.2 — the portal routes', () => {
 })
 
 describe('owr-s4-4 4.2 — doors and words (voi in Italian)', () => {
-  it('a draft opens in New order, a sent order on its request page, an order on its page; the note’s door is Agreed prices', () => {
-    expect(portalOrderHref('/p/SEED', draft)).toBe('/p/SEED/orders/new?draft=req-21')
+  it('a draft and a sent order open on their request page (Send… and Withdraw live there), an order on its page (Ask to cancel)', () => {
+    expect(portalOrderHref('/p/SEED', draft)).toBe('/p/SEED/orders/requests/req-21')
     expect(portalOrderHref('/p/SEED', { kind: 'SENT', id: 'req-22' })).toBe('/p/SEED/orders/requests/req-22')
-    expect(portalOrderHref('/p/SEED', order14)).toBe('/p/SEED/orders/so-0107?tab=overview')
+    expect(portalOrderHref('/p/SEED', order14)).toBe('/p/SEED/orders/so-0107')
     expect(AGREED_PATH).toBe('/agreed-prices')
+  })
+
+  it('the act column’s rights: Send… and Withdraw with portal.orderRequests.manage (never in a preview), Ask to cancel with the answer right', () => {
+    expect(portalActsOf(['portal.orderRequests.manage', 'portal.salesOrders.ask'], false)).toEqual({ send: true, confirm: false, withdraw: true, askCancel: true })
+    expect(portalActsOf(['portal.orderRequests.manage', 'portal.salesOrders.ask'], true)).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false })
+    expect(portalActsOf(['portal.salesOrders.view'], false)).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false })
   })
 
   it('the portal words: the note, the KPIs, the window (P1, P3)', () => {

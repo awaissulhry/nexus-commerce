@@ -19,6 +19,7 @@ import {
   kpiTilesOf,
   lineKey,
   lockedGroupOf,
+  mainActOf,
   mayBack,
   mayTypeOurs,
   mayTypeOwn,
@@ -29,6 +30,7 @@ import {
   refusalToastOf,
   refusalWhyOf,
   sheetRowsOf,
+  sideActOf,
   takeableOf,
   toastOf,
   totalsOf,
@@ -36,8 +38,9 @@ import {
   type PricesDoor,
 } from './model'
 import type { PricesRead } from './schema'
+import { fixedDepartments } from '../department/model'
 import { PriceCards } from './view/PriceCards'
-import { ValueCell, type GridRow, type PricesContext } from './view/PriceCells'
+import { IdentityCell, ValueCell, type GridRow, type PricesContext } from './view/PriceCells'
 
 /**
  * owr-s4-4 step 4.1 — THE PRICES SHEET (one part, two doors): a typed price in Decimal and its three refusals, the factory price's tag per
@@ -78,7 +81,7 @@ describe('owr-s4-4 4.1 — a typed price (prototype sheetSetLine yprice / fprice
 })
 
 describe('owr-s4-4 4.1 — the factory price’s tag and the equal states', () => {
-  it('agreed · offered · by hand (office) / special (portal); a list price and no price carry none', () => {
+  it('agreed · offered · by hand (office) / special (portal); a list price is "agreed" as drawn (its hover says the list); no price, no tag', () => {
     const word = (line: typeof equalLine, door: PricesDoor) => {
       const tag = factoryTagOf(line!, door)
       return tag ? en(tag.key) : null
@@ -88,7 +91,9 @@ describe('owr-s4-4 4.1 — the factory price’s tag and the equal states', () =
     expect(word(byHand.lines[0], 'office')).toBe('by hand')
     expect(word(byHand.lines[0], 'portal')).toBe('special')
     expect(word(openLine, 'office')).toBeNull()
-    expect(word({ ...equalLine!, factory: { ...equalLine!.factory, source: 'LIST' } }, 'office')).toBeNull()
+    const list = { ...equalLine!, factory: { ...equalLine!.factory, source: 'LIST' as const } }
+    expect(word(list, 'office')).toBe('agreed')
+    expect(en(factoryTagOf(list, 'office')!.tip)).toBe('From the price list: no agreed price yet.')
     const hand = factoryTagOf(byHand.lines[0]!, 'office')!
     expect(en(hand.tip, { price: '€ 300' })).toBe('Typed by hand. The agreed price is € 300.')
   })
@@ -151,6 +156,31 @@ describe('owr-s4-4 4.1 — columns, strip, who types where', () => {
     expect(mayBack('office', byHand, byHand.lines[0]!, true)).toBe(true)
     expect(mayBack('office', order14, equalLine!, true)).toBe(false)
     expect(mayBack('portal', byHand, byHand.lines[0]!, true)).toBe(false)
+  })
+})
+
+describe('owr-s4-4 — the act column, the design’s acts per state (prototype sheetCell act; S2’s mainActOf / sideActOf rule)', () => {
+  const all = { send: true, confirm: true, withdraw: true, askCancel: true }
+  const none = { send: false, confirm: false, withdraw: false, askCancel: false }
+  it('portal: "Send…" on a draft, else Open; Withdraw before Confirm, Ask to cancel while confirmed / in production / ready', () => {
+    expect(mainActOf(draft, 'portal', all)).toBe('send')
+    expect(mainActOf(draft, 'portal', none)).toBe('open')
+    expect(mainActOf(order14, 'portal', all)).toBe('open')
+    expect(sideActOf(draft, 'portal', all)).toBe('withdraw')
+    expect(sideActOf({ life: 'SENT' }, 'portal', all)).toBe('withdraw')
+    expect(sideActOf(order14, 'portal', all)).toBe('askCancel')
+    expect(sideActOf({ life: 'DELIVERED' }, 'portal', all)).toBeNull()
+    expect(sideActOf(order14, 'portal', none)).toBeNull()
+  })
+  it('office: "Confirm" on a draft or a sent order with the right; never the customer’s icon acts', () => {
+    expect(mainActOf(draft, 'office', all)).toBe('confirm')
+    expect(mainActOf({ kind: 'SENT', life: 'SENT' }, 'office', all)).toBe('confirm')
+    expect(mainActOf(draft, 'office', none)).toBe('open')
+    expect(mainActOf(byHand, 'office', all)).toBe('open')
+    expect(sideActOf(draft, 'office', all)).toBeNull()
+    expect(en('act.send')).toBe('Send…')
+    expect(en('act.withdraw')).toBe('Withdraw this order. It is kept under “Withdrawn”.')
+    expect(en('act.askCancel')).toBe('Ask the factory to cancel this order')
   })
 })
 
@@ -234,7 +264,9 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
     shut: new Set(),
     totals: totalsOf(PORTAL_PRICES.orders, new Set()),
     mayPrice: door === 'office',
-    hrefOf: (order) => `/x/${order.id}`,
+    acts: { send: true, confirm: door === 'office', withdraw: door === 'portal', askCancel: door === 'portal' },
+    department: (no) => fixedDepartments(createTranslator('en', catalogueFor('en', 'department', 'office'))).find((dept) => dept.no === no) ?? null,
+    hrefOf: (order, act) => `/x/${order.id}${act && act !== 'open' ? `?${act}` : ''}`,
     onToggle: () => undefined,
     onEqual: () => undefined,
     onBack: () => undefined,
@@ -271,6 +303,29 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
     const totals = { key: 'totals', kind: 'T', order: null, line: null } as GridRow
     expect(textOf(cell(ctx('portal'), totals, 'what'))).toBe('Totals of 3 orders')
     expect(textOf(cell(ctx('portal'), totals, 'ownTotal'))).toBe('€ 1,560')
+  })
+
+  it('a line row as the design: the C, the line’s picture, "Piece n of m"; "Where it is" = the stage of its work (else "—")', () => {
+    const identity = (row: GridRow) => render(createElement(IdentityCell, { data: row, context: ctx('portal') } as unknown as Parameters<typeof IdentityCell>[0]))
+    const first = rowOf(lineKey(order14, equalLine!))
+    expect(identity(first)).toContain('example-suit-1')
+    expect(textOf(identity(first))).toBe('C Piece 1 of 3')
+    expect(cell(ctx('office'), first, 'where')).toContain('data-dept="4"')
+    expect(textOf(cell(ctx('office'), rowOf(lineKey(order14, unequalLine!)), 'where'))).toContain('Cutting')
+    expect(textOf(cell(ctx('office'), rowOf(lineKey(order14, openLine!)), 'where'))).toBe('—')
+  })
+
+  it('the act cell: portal "Send…" + Withdraw on a draft, Open + Ask to cancel on an order; office "Confirm" on a draft (links to today’s pages)', () => {
+    const portalDraft = cell(ctx('portal'), rowOf(orderKey(draft)), 'act')
+    expect(textOf(portalDraft)).toBe('Send…')
+    expect(portalDraft).toContain('href="/x/req-21?send"')
+    expect(portalDraft).toContain('aria-label="Withdraw this order. It is kept under “Withdrawn”."')
+    const portalOrder = cell(ctx('portal'), rowOf(orderKey(order14)), 'act')
+    expect(textOf(portalOrder)).toBe('Open')
+    expect(portalOrder).toContain('aria-label="Ask the factory to cancel this order"')
+    const officeDraft = cell(ctx('office'), rowOf(orderKey(draft)), 'act')
+    expect(textOf(officeDraft)).toBe('Confirm')
+    expect(officeDraft).toContain('href="/x/req-21?confirm"')
   })
 
   it('the phone: one card per order — number, subject, the equal state, the own total, the lock + the official total; no order, no card (P7, P15)', () => {

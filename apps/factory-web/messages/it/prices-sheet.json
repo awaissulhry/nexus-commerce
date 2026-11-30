@@ -131,16 +131,23 @@
     "show": "Mostra i pezzi",
     "hide": "Nascondi i pezzi",
     "open": "Apri l'ordine",
-    "piece": "Pezzo {seq} di {count}"
+    "piece": "Pezzo {seq} di {count}",
+    "picture": "La foto del pezzo {seq}"
   },
   "cell": {
     "noSubject": "Ancora senza oggetto",
-    "open": "Apri",
     "piece": "{product} {seq}",
     "typeOwn": "Un prezzo o =una somma",
     "typeOurs": "Il nostro prezzo",
     "notPriced": "Ancora senza prezzo",
     "back": "Torna al prezzo concordato ({price})"
+  },
+  "act": {
+    "open": "Apri",
+    "send": "Invia…",
+    "confirm": "Conferma",
+    "withdraw": "Ritirate questo ordine. Resta sotto “Ritirati”.",
+    "askCancel": "Chiedete alla fabbrica di annullare questo ordine"
   },
   "tag": {
     "agreed": "concordato",
@@ -152,7 +159,8 @@
       "agreedStep": "Dai prezzi concordati · {step} pezzi",
       "offered": "Dai prezzi concordati · attende il sì del cliente",
       "hand": "Scritto a mano.",
-      "handAgreed": "Scritto a mano. Il prezzo concordato è {price}."
+      "handAgreed": "Scritto a mano. Il prezzo concordato è {price}.",
+      "list": "Dal listino: ancora nessun prezzo concordato."
     }
   },
   "eq": {

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { browserAddress } from '../api/browser-address'
 
 /**
  * owr-s4-4 — the two Prices reads, as server A writes them (build/briefs/owr-s4-server-A.md § "Shape", FIXED): orders × lines over the
@@ -33,6 +34,13 @@ export const priceLineSchema = z.object({
   equal: z.enum(['EQUAL', 'NOT_EQUAL']).nullable(),
   /** Own − factory, for one piece (signed); null when either price is missing. */
   diff: moneyText.nullable(),
+  /**
+   * owr-s4-4 (S4 lead: the line rows as the design — prototype sheetIdentity's 30 px picture, sheetCell 'where'; asked of server A): the
+   * line's small picture (the draft / sheet reads' `picture.small` shape, as a browser address) and where its work stands (the production
+   * stage of its slowest basket; null: not started). Absent from an answer that does not send them yet: the row draws the empty picture and "—".
+   */
+  picture: z.object({ url: z.string().transform(browserAddress) }).nullable().optional().catch(undefined),
+  where: z.object({ stage: z.string().nullable() }).nullable().optional().catch(undefined),
 })
 export type PriceLine = z.infer<typeof priceLineSchema>
 

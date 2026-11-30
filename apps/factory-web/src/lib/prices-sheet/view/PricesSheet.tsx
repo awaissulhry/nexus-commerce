@@ -31,7 +31,7 @@ import type { ListKey } from '../../../list-frame/model'
 import { useLocale, useT } from '../../i18n/provider'
 import { formatNumber, formatTime } from '../../i18n/format'
 import { useRoomWidth } from '../../order-cells/use-room-width'
-import { departmentToneClass } from '../../department/model'
+import { departmentToneClass, fixedDepartments, type Department } from '../../department/model'
 import '../../department/department.css'
 import { euroWords, plainAmount, sameAmount } from '../decimal-sum'
 import {
@@ -70,6 +70,8 @@ import {
   type PricesAnswer,
   type PricesDoor,
   type Toast,
+  type ActMay,
+  type RowAct,
 } from '../model'
 import type { PriceLine, PriceOrder, PricesRead } from '../schema'
 import { CustomiseWindow } from './CustomiseWindow'
@@ -108,13 +110,16 @@ export interface PricesSheetProps {
   readonly flashKeys: readonly string[]
   /** The door's note (the lock, its words and the ghost button to Agreed prices). */
   readonly note: ReactNode
-  readonly hrefOf: (order: PriceOrder) => string
+  /** owr-s4-4: who may do which act of the act column (the acts live on today's order pages). */
+  readonly acts: ActMay
+  /** Where an order opens: its page, or the page that holds an act (Send…, Confirm, Withdraw, Ask to cancel). */
+  readonly hrefOf: (order: PriceOrder, act?: RowAct) => string
   readonly onAct: (act: PricesAct) => Promise<PricesAnswer>
 }
 
 export function PricesSheet(props: PricesSheetProps) {
   return (
-    <WithMessages namespaces={[NS, 'lists']}>
+    <WithMessages namespaces={[NS, 'lists', 'department']}>
       <Sheet {...props} />
     </WithMessages>
   )
@@ -177,9 +182,12 @@ function Sheet(props: PricesSheetProps) {
   const { door, read, tab } = props
   const t = useT(NS)
   const lists = useT('lists')
+  const sayDepartment = useT('department')
   const locale = useLocale()
   const { toast } = useToast()
   const { ref, value: cards } = useRoomWidth(isCardsRoom, false)
+  const departments = useMemo(() => new Map(fixedDepartments(sayDepartment).map((dept) => [dept.no, dept])), [sayDepartment])
+  const department = useCallback((no: number): Department | null => departments.get(no) ?? null, [departments])
   const propsRef = useRef(props)
   propsRef.current = props
   const apiRef = useRef<GridApi<GridRow> | null>(null)
@@ -239,9 +247,12 @@ function Sheet(props: PricesSheetProps) {
   }, [])
   const onEqual = useCallback((order: PriceOrder, line: PriceLine) => setWindowKey({ order: orderKey(order), line: line.lineId }), [])
   const onBack = useCallback((order: PriceOrder, line: PriceLine) => void run({ kind: 'back', order, line }), [run])
-  const hrefOf = useCallback((order: PriceOrder) => propsRef.current.hrefOf(order), [])
+  const hrefOf = useCallback((order: PriceOrder, act?: RowAct) => propsRef.current.hrefOf(order, act), [])
 
-  const context = useMemo<PricesContext>(() => ({ door, t, locale, shut, totals, mayPrice: props.mayPrice, hrefOf, onToggle, onEqual, onBack }), [door, t, locale, shut, totals, props.mayPrice, hrefOf, onToggle, onEqual, onBack])
+  const context = useMemo<PricesContext>(
+    () => ({ door, t, locale, shut, totals, mayPrice: props.mayPrice, acts: props.acts, department, hrefOf, onToggle, onEqual, onBack }),
+    [door, t, locale, shut, totals, props.mayPrice, props.acts, department, hrefOf, onToggle, onEqual, onBack],
+  )
   useEffect(() => {
     const api = apiRef.current
     if (!api || api.isDestroyed()) return

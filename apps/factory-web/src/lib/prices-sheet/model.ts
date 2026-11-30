@@ -1,4 +1,5 @@
 import { isApiError } from '../api/errors'
+import { departmentNoOf } from '../orders-sheet/rows'
 import { absAmount, belowZero, decimalOf, decimalSumOf, sumAmounts } from './decimal-sum'
 import type { PriceLine, PriceOrder, PricesRead } from './schema'
 
@@ -170,12 +171,14 @@ export interface Tag {
 
 /**
  * The tag before the factory price (prototype sheet.js:108): "agreed" (from the agreed prices) · "offered" (an OFFER: waits for the
- * customer's yes; lead answer: shown "offered") · "by hand" (office) / "special" (portal) for a price typed on the line. A price from
- * today's list (no agreed price) carries no tag: it is not agreed.
+ * customer's yes; lead answer: shown "offered") · "by hand" (office) / "special" (portal) for a price typed on the line. owr-s4-4 (S4
+ * lead: "the list-price tag as drawn"): a price from today's list carries the design's "agreed" too (the design knows no other kind); its
+ * words on hover say where it comes from ("From the price list: no agreed price yet.").
  */
 export function factoryTagOf(line: PriceLine, door: PricesDoor): Tag | null {
   const factory = line.factory
-  if (factory.price === null || factory.source === null || factory.source === 'LIST') return null
+  if (factory.price === null || factory.source === null) return null
+  if (factory.source === 'LIST') return { key: 'tag.agreed', tip: 'tag.tip.list', apart: false }
   if (factory.source === 'HAND') return { key: door === 'office' ? 'tag.byHand' : 'tag.special', tip: factory.agreed === null ? 'tag.tip.hand' : 'tag.tip.handAgreed', tipParams: factory.agreed === null ? undefined : { price: factory.agreed }, apart: true }
   if (factory.source === 'OFFER') return { key: 'tag.offered', tip: 'tag.tip.offered', apart: true }
   return { key: 'tag.agreed', tip: factory.step === null ? 'tag.tip.agreed' : 'tag.tip.agreedStep', tipParams: factory.step === null ? undefined : { step: factory.step }, apart: false }
@@ -370,6 +373,49 @@ export function cardEqualOf(order: PriceOrder): CardEqual {
   if (order.totals.unequal > 0) return { kind: 'notEqual', diff: absAmount(order.totals.diff) ?? '0.00' }
   if (order.totals.compared > 0) return { kind: 'equal' }
   return { kind: 'open' }
+}
+
+// ---- the act column (prototype sheetCell 'act': the design's acts per state) ----------------------------------------------------
+
+/** The order's main act: "Send…" (the customer's draft), "Confirm" (the office's draft or sent order), else "Open ›". */
+export type MainAct = 'open' | 'send' | 'confirm'
+/** The customer's second act, an icon: Withdraw a draft or a sent order; ask the factory to cancel after Confirm. */
+export type SideAct = 'withdraw' | 'askCancel'
+export type RowAct = MainAct | SideAct
+
+/** Who may do which act (the door reads it from the person's rights; the act itself lives on today's order page, through its door). */
+export interface ActMay {
+  readonly send: boolean
+  readonly confirm: boolean
+  readonly withdraw: boolean
+  readonly askCancel: boolean
+}
+
+export const NO_ACTS: ActMay = Object.freeze({ send: false, confirm: false, withdraw: false, askCancel: false })
+
+const isLife = (order: Pick<PriceOrder, 'life'>, ...lives: string[]): boolean => lives.includes(order.life)
+
+/** The main act per state (S2's orders sheet `mainActOf`, the same rule): office Confirm on a draft / sent order; portal Send… on a draft. */
+export function mainActOf(order: Pick<PriceOrder, 'kind' | 'life'>, door: PricesDoor, may: ActMay): MainAct {
+  if (door === 'office' && order.kind !== 'ORDER' && isLife(order, 'DRAFT', 'SENT') && may.confirm) return 'confirm'
+  if (door === 'portal' && order.kind === 'DRAFT' && isLife(order, 'DRAFT') && may.send) return 'send'
+  return 'open'
+}
+
+/** The customer's icon act (S2's `sideActOf`): Withdraw before Confirm; ask to cancel while confirmed, in production or ready. */
+export function sideActOf(order: Pick<PriceOrder, 'life'>, door: PricesDoor, may: ActMay): SideAct | null {
+  if (door !== 'portal') return null
+  if (isLife(order, 'DRAFT', 'SENT') && may.withdraw) return 'withdraw'
+  if (isLife(order, 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP') && may.askCancel) return 'askCancel'
+  return null
+}
+
+// ---- a line's "Where it is" (prototype sheetCell 'where' on a piece: the stage of its slowest basket) ----------------------------
+
+/** The fixed department a line's work is in now (its stage, through the orders sheet's ONE stage map), or null: not started or unknown. */
+export function lineDepartmentOf(line: Pick<PriceLine, 'where'>): number | null {
+  const stage = line.where?.stage ?? null
+  return stage === null ? null : departmentNoOf({ life: 'IN_PRODUCTION', where: { stage, health: null, held: false } })
 }
 
 // ---- Export (the shown rows as a spreadsheet file) ------------------------------------------------------------------------------

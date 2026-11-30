@@ -6,5 +6,5 @@
 export { PricesSheet, type PricesSheetProps } from './view/PricesSheet'
 export { PricesNote } from './view/PricesNote'
 export { priceLineAnswerSchema, priceLineSchema, priceOrderSchema, pricesReadSchema, type PriceLine, type PriceOrder, type PricesRead } from './schema'
-export { NS, PRICE_TABS, changedKeysOf, isPriceTab, refusalWhyOf, touchesPrices, FLASH_MS, type PriceTab, type PricesAct, type PricesAnswer, type PricesDoor, type RefusalWhy } from './model'
+export { NS, PRICE_TABS, changedKeysOf, isPriceTab, refusalWhyOf, touchesPrices, FLASH_MS, type PriceTab, type PricesAct, type PricesAnswer, type PricesDoor, type RefusalWhy, type ActMay, type RowAct } from './model'
 export { absAmount, belowZero, decimalSumOf, euroWords, plainAmount, sameAmount, sumAmounts } from './decimal-sum'

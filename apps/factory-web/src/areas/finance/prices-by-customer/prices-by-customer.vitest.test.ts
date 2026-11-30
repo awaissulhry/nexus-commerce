@@ -6,7 +6,7 @@ import { NS } from '../../../lib/prices-sheet/model'
 import { DRAFT_21, OFFICE_PRICES, ORDER_14, ORDER_15 } from '../../../lib/prices-sheet/fixtures'
 import { officeDoorOf } from '../agreed-prices/model'
 import { readOfficePrices, runOfficePricesAct } from './api'
-import { AGREED_PATH, customersOf, officeOrderHref } from './model'
+import { AGREED_PATH, customersOf, officeActsOf, officeOrderHref } from './model'
 
 /**
  * owr-s4-4 step 4.3 — Finance › Prices by customer: who opens it (Agreed prices' door: pricelists.view AND the price grain; Sam and Dina
@@ -78,11 +78,17 @@ describe('owr-s4-4 4.3 — the office routes (server A Shape)', () => {
 })
 
 describe('owr-s4-4 4.3 — chips, doors, words', () => {
-  it('the chips: each customer with a line, once; an order opens its page, a draft or a sent order its request in Incoming', () => {
+  it('the chips: each customer with a line, once; an order opens its page, a draft or a sent order today’s request page (not Incoming)', () => {
     expect(customersOf(OFFICE_PRICES)).toEqual([{ id: 'party-c1', name: 'Seed Racing' }])
     expect(officeOrderHref('/w/ACME', ORDER_14('x', SEED))).toBe('/w/ACME/sales/orders/so-0107')
-    expect(officeOrderHref('/w/ACME', DRAFT_21('x', SEED))).toBe('/w/ACME/sales/incoming/req-21')
+    expect(officeOrderHref('/w/ACME', DRAFT_21('x', SEED))).toBe('/w/ACME/sales/orders/new?draft=req-21')
+    expect(officeOrderHref('/w/ACME', DRAFT_21('x', SEED), 'confirm')).toBe('/w/ACME/sales/orders/new?draft=req-21&confirm=1')
     expect(AGREED_PATH).toBe('/finance/agreed-prices')
+  })
+
+  it('the act column’s right in the office: Confirm with orders.manage (S2’s office sheet); never the customer’s acts', () => {
+    expect(officeActsOf(['orders.manage', 'pricelists.view'])).toEqual({ send: false, confirm: true, withdraw: false, askCancel: false })
+    expect(officeActsOf(['pricelists.view'])).toEqual({ send: false, confirm: false, withdraw: false, askCancel: false })
   })
 
   it('the office words: the note, "The customer’s own total", the window’s words, the lock sentence (P8, P12)', () => {

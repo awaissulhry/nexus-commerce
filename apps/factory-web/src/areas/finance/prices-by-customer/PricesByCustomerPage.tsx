@@ -16,7 +16,7 @@ import { PricesNote } from '../../../lib/prices-sheet/view/PricesNote'
 import { PricesSheet } from '../../../lib/prices-sheet/view/PricesSheet'
 import { officeDoorOf } from '../agreed-prices/model'
 import { readOfficePrices, runOfficePricesAct } from './api'
-import { AGREED_PATH, customersOf, officeOrderHref } from './model'
+import { AGREED_PATH, customersOf, officeActsOf, officeOrderHref } from './model'
 
 /**
  * owr-s4-4 step 4.3 — Finance › Prices by customer (`/w/<company>/finance/prices-by-customer?tab=`; design § 5c; prototype sheet.js
@@ -88,7 +88,8 @@ function Open({ mayPrice }: { mayPrice: boolean }) {
     [api, load],
   )
   const prefix = companyPrefix(session.company?.code ?? '')
-  const hrefOf = useCallback((order: Parameters<typeof officeOrderHref>[1]) => officeOrderHref(prefix, order), [prefix])
+  const hrefOf = useCallback((order: Parameters<typeof officeOrderHref>[1], act?: Parameters<typeof officeOrderHref>[2]) => officeOrderHref(prefix, order, act), [prefix])
+  const acts = useMemo(() => officeActsOf(session.permissions), [session.permissions])
 
   return (
     <div className="fw-prs-page">
@@ -107,6 +108,7 @@ function Open({ mayPrice }: { mayPrice: boolean }) {
         mayPrice={mayPrice}
         mayTake={false}
         flashKeys={prices.flashKeys}
+        acts={acts}
         note={<PricesNote door="office" agreedHref={`${prefix}${AGREED_PATH}`} year={new Date().getFullYear()} />}
         hrefOf={hrefOf}
         onAct={onAct}

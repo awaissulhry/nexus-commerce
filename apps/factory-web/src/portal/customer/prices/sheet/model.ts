@@ -1,5 +1,5 @@
+import type { ActMay } from '../../../../lib/prices-sheet/model'
 import type { PriceOrder } from '../../../../lib/prices-sheet/schema'
-import { requestHref } from '../../requests/model'
 
 /**
  * owr-s4-4 step 4.2 — Orders › Prices' rules, pure. Who opens it is the agreed prices page's rule (portal.salesOrders.view AND a role that
@@ -10,11 +10,18 @@ import { requestHref } from '../../requests/model'
 /** "Take the factory price" (the bulk and the window): the answer right; the price grain is the page's own gate. */
 export const mayTakeOf = (permissions: readonly string[]): boolean => permissions.includes('portal.salesOrders.ask')
 
-/** Where an order opens: a draft in New order, a sent order on its request page, an order on its own page. */
+/**
+ * Where an order opens, and where its acts live (S2's orders sheet doors): a draft or a sent order on its request page (`/orders/requests/<id>`:
+ * "Send…" and Withdraw are its band's acts), an order on its own page (`/orders/<id>`: "Ask the factory to cancel this order" lives there).
+ */
 export function portalOrderHref(prefix: string, order: Pick<PriceOrder, 'kind' | 'id'>): string {
-  if (order.kind === 'DRAFT') return `${prefix}/orders/new?draft=${encodeURIComponent(order.id)}`
-  if (order.kind === 'SENT') return requestHref(prefix, order.id)
-  return `${prefix}/orders/${encodeURIComponent(order.id)}?tab=overview`
+  return order.kind === 'ORDER' ? `${prefix}/orders/${encodeURIComponent(order.id)}` : `${prefix}/orders/requests/${encodeURIComponent(order.id)}`
+}
+
+/** The act column's rights (S2's portal Orders: `portal.orderRequests.manage` sends and withdraws, never in a preview; asking is the answer right). */
+export function portalActsOf(permissions: readonly string[], preview: boolean): ActMay {
+  const order = permissions.includes('portal.orderRequests.manage') && !preview
+  return { send: order, confirm: false, withdraw: order, askCancel: permissions.includes('portal.salesOrders.ask') && !preview }
 }
 
 /** The ghost button "Agreed prices 2027" (owr-s4-3's page in the same portal). */
