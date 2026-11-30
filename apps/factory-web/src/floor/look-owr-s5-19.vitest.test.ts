@@ -9,6 +9,7 @@ import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { LOCALES } from '../lib/i18n/locales'
 import { CATALOGUE, messagesFor, URDU } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
+import { readDepartments } from '../lib/department/use-departments'
 import type { BasketTeam } from './basket/api'
 import { QUALITY, STITCHING } from './basket/fixtures'
 import { basketNameOf, deptOf } from './basket/model'
@@ -306,5 +307,36 @@ describe('step 6 — Steps › Choose: each row the basket\'s picture, its name 
   it('(2) chosen at two steps: no step holds them all, none is filled; none chosen: none filled', () => {
     expect(draw(createElement(StepsBody, { model: model(['bnd-1', 'bnd-2']), onAction: () => undefined }))).not.toContain('fw-bk-srow is-now')
     expect(draw(createElement(StepsBody, { model: model([]), onAction: () => undefined }))).not.toContain('fw-bk-srow is-now')
+  })
+})
+
+/**
+ * step 9 (look row W-4 (2) (8)) — no code change; the findings, pinned so they hold (see build/notes/owr-s5-19.md):
+ * (2) the department data HAS a sort order, `Department.seq` ("its place in the lists and the route builder"), the server orders by it
+ *     and S4's read keeps it (lib/department/use-departments readDepartments); the department window draws the departments as read (no
+ *     sort of its own). The window shows 1 … 9 because the seed gives seq = number (packages/factory-db/seed/product.ts); the prototype's
+ *     turn order (7 Design · 1 Pattern · 2 Cutting · 8 Molding · 3 Patch & print · 4 Stitching · 9 Assembly · 5 Quality · 6 Packing) is
+ *     that data's, not the window's.
+ * (8) the station step stays: a phone's help call goes to the station of its pick (FloorSession.stationId; the server's
+ *     calls/station.ts refuses NO_STATION without one), so a department with several stations at the site asks which one once.
+ */
+describe('step 9 — the department window follows the departments\' own order (seq); the station step stays (W-4 (2) (8))', () => {
+  it('(2) the read keeps the server\'s `seq` order, so the window shows the turn order as soon as the data says it', async () => {
+    const row = (number: number, seq: number, name: string) => ({ id: `d-${number}`, number, seq, name, shortName: name, tone: 'slate', icon: 'circle' })
+    const api = {
+      get: async (_path: string, options: { schema: { parse: (value: unknown) => unknown } }) =>
+        options.schema.parse({ departments: [row(1, 2, 'Pattern'), row(2, 3, 'Cutting'), row(7, 1, 'Design'), row(8, 4, 'Molding'), row(3, 5, 'Patch & print')] }),
+    } as unknown as ApiClient
+    expect((await readDepartments(api)).map((one) => one.number)).toEqual([7, 1, 2, 8, 3])
+  })
+
+  it('(2) the window draws the departments as read (no sort of its own); (8) it still asks the station of a department with several', () => {
+    const pick = src('./basket/home/view/DepartmentPick.tsx')
+    expect(pick).toContain('{model.departments.map((dept) => {')
+    expect(pick).not.toMatch(/departments\]?\.?(?:sort|toSorted)\(/)
+    expect(pick).toContain("tb('dept.chooseStation')")
+    const hook = src('./frame/phone-head.ts')
+    expect(hook).toContain('departments: departments.filter((dept) => Boolean(dept.id) && !dept.closed)')
+    expect(hook).toContain('if (!station && names.length > 1) return setPick({ open: true, stations: names, problem: null, busy: false, departmentId })')
   })
 })
