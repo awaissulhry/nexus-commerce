@@ -17,6 +17,8 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { switchOnFloorChat } from '../../../modules/people/privacy/testing/performance-gate'
 import { applySystemRoleChanges, systemRoleChanges } from '../../auth/roles/system-roles'
 import { startHarness, type Harness } from '../../auth/sessions/testing/harness'
+// owr-s5-8: the page size the older page walks by.
+import { FLOOR_CHAT_LIMITS } from './rules'
 
 /**
  * owr-s5-1 — the floor chat SERVER, on the local stack with the app's real routes: a throwaway PostgreSQL 17 database from the
@@ -557,3 +559,144 @@ describe('owr-s5-7 — search across the floor chats, and the pinned line', () =
   })
 })
 // ---- end owr-s5-7 step 3
+
+// ---- owr-s5-8 step 1 (lane owr-, S5; prototype chat.js chatFind / chatJump: the whole chat — older messages, a jump to an old one) --
+describe('owr-s5-8 — older messages: GET /floor/chat/:key/messages?before=', () => {
+  let gateOff: (() => Promise<void>) | null = null
+  const page = FLOOR_CHAT_LIMITS.page
+  const room = (query = '') => `/floor/chat/everybody/messages${query}`
+  /**
+   * Copies of a message in its own chat at made-up old times (2020-01-01 08:00 UTC plus `minute` minutes each, older than anything else
+   * in the chat: the chat's oldest lines), with made-up words; written as made-up rows. Their ids, in the order of `minutes`.
+   */
+  async function oldLines(sourceId: string, minutes: readonly number[]): Promise<string[]> {
+    const ids = minutes.map(() => newId())
+    await replica(
+      `INSERT INTO "Message"
+       SELECT (jsonb_populate_record(m, jsonb_build_object('id', c.id, 'bodyText', 'Made-up old line ' || c.minute::text, 'at', timestamptz '2020-01-01 08:00:00+00' + make_interval(mins => c.minute), 'createdAt', now()))).*
+       FROM "Message" m, unnest($2::uuid[], $3::int[]) AS c(id, minute) WHERE m.id = $1`,
+      [sourceId, ids, [...minutes]],
+    )
+    return ids
+  }
+  const roomCount = async () =>
+    (
+      await admin<{ n: number }>(
+        `SELECT count(*)::int AS n FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" JOIN "FloorRoom" r ON r.id = t."recordId"
+         WHERE t."recordType" = 'FloorRoom' AND r."siteId" = $1 AND m.direction = 'INTERNAL_NOTE' AND m.channel = 'APP' AND m.amount IS NULL`,
+        [A.siteA1],
+      )
+    )[0]!.n
+
+  beforeAll(async () => {
+    gateOff = await switchOnFloorChat((sql, values) => h.db.admin.query(sql, values as unknown[]), { tenantId: A.tenant, companyId: A.companyA, siteId: A.siteA1, byId: A.actor })
+  })
+  afterAll(async () => {
+    await gateOff?.()
+  })
+
+  it('the page just before a message of this chat: oldest first, the newest page\'s shape (`pinned` too); the edge at exactly one page', async () => {
+    const source = (await post('lead', 'everybody', { text: 'Made-up: the source of the old lines' })).messageId
+    // The room's oldest lines: page + 1 made-up ones, oldest first.
+    const block = await oldLines(source, Array.from({ length: page + 1 }, (_, index) => index + 1))
+    const newest = await ok('lead', 'GET', room())
+    expect(newest.messages).toHaveLength(page)
+    expect(newest.more).toBe(true)
+    // Exactly one page is older than the block's newest line: all of it, oldest first, and nothing older.
+    const edge = await ok('lead', 'GET', room(`?before=${block[page]}`))
+    expect(Object.keys(edge).sort()).toEqual(['key', 'messages', 'more', 'pinned'])
+    expect(edge.key).toBe('everybody')
+    expect(edge.messages.map((message: Json) => message.id)).toEqual(block.slice(0, page))
+    expect(edge.more).toBe(false)
+    expect(edge.messages[0]).toMatchObject({ kind: 'TEXT', text: 'Made-up old line 1', erased: false, cut: false, files: [] })
+    // One line less: page - 1; before the oldest line: nothing, and nothing more.
+    expect((await ok('lead', 'GET', room(`?before=${block[page - 1]}`))).messages).toHaveLength(page - 1)
+    expect(await ok('lead', 'GET', room(`?before=${block[0]}`))).toMatchObject({ messages: [], more: false })
+    // One line older still: the edge read now says `more`, and the page before the block's oldest holds that line alone.
+    const [oldest] = await oldLines(source, [0])
+    expect(await ok('lead', 'GET', room(`?before=${block[page]}`))).toMatchObject({ more: true })
+    const tail = await ok('lead', 'GET', room(`?before=${block[0]}`))
+    expect(tail.messages.map((message: Json) => message.id)).toEqual([oldest])
+    expect(tail.more).toBe(false)
+  })
+
+  it('walking back page by page reads the whole chat once, oldest first, and stops at `more` false', async () => {
+    let read = await ok('lead', 'GET', room())
+    const all: Json[] = [...read.messages]
+    for (let pages = 0; read.more && pages < 20; pages += 1) {
+      read = await ok('lead', 'GET', room(`?before=${all[0]!.id}`))
+      all.unshift(...read.messages)
+    }
+    expect(read.more).toBe(false)
+    const ids = all.map((message) => message.id as string)
+    expect(new Set(ids).size).toBe(ids.length)
+    const times = all.map((message) => Date.parse(message.at))
+    expect(times).toEqual([...times].sort((a, b) => a - b))
+    expect(ids).toHaveLength(await roomCount())
+  })
+
+  it('`before` of another chat reads as an unknown chat (404), never that chat\'s page; not a message id, or with `after`: 400', async () => {
+    const roomLine = (await ok('lead', 'GET', room())).messages.at(-1).id as string
+    const basketLine = (await post('lead', A.bundle1, { text: 'Made-up: a line of the basket chat' })).messageId as string
+    expect((await no('lead', 'GET', `/floor/chat/${A.bundle1}/messages?before=${roomLine}`, undefined, 404)).message).toBe('Chat not found.')
+    await no('lead', 'GET', room(`?before=${basketLine}`), undefined, 404)
+    // The other basket of the same work order: its chat does not hold this basket's line.
+    await no('lead', 'GET', `/floor/chat/${A.bundle2}/messages?before=${basketLine}`, undefined, 404)
+    // A message of no chat at all.
+    await no('lead', 'GET', room(`?before=${newId()}`), undefined, 404)
+    expect((await call('lead', 'GET', room('?before=B-0405'))).statusCode).toBe(400)
+    expect((await call('lead', 'GET', room(`?before=${roomLine}&after=${roomLine}`))).statusCode).toBe(400)
+    // Its own chat reads it.
+    expect((await ok('lead', 'GET', `/floor/chat/${A.bundle1}/messages?before=${basketLine}`)).messages.map((message: Json) => message.id)).not.toContain(basketLine)
+    // Another site: A1's line is not of B1's room (its own gate open).
+    const offB1 = await switchOnFloorChat((sql, values) => h.db.admin.query(sql, values as unknown[]), { tenantId: A.tenant, companyId: A.companyB, siteId: A.siteB1, byId: A.actor })
+    try {
+      await no('otherSite', 'GET', room(`?before=${roomLine}`), undefined, 404)
+      await no('otherSite', 'GET', `/floor/chat/${A.bundle1}/messages?before=${basketLine}`, undefined, 404)
+    } finally {
+      await offB1()
+    }
+  })
+
+  it('a restricted order\'s basket: a worker not given it is refused its older page (404, as the chat); the team leader and the person given it read it', async () => {
+    const line = (await post('lead', A.bundle1, { text: 'Made-up: a line before the restricted read' })).messageId as string
+    const order = await orderOfBundle(A.bundle1)
+    await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [order])
+    try {
+      expect((await no('worker', 'GET', `/floor/chat/${A.bundle1}/messages?before=${line}`, undefined, 404)).message).toBe('Chat not found.')
+      await ok('lead', 'GET', `/floor/chat/${A.bundle1}/messages?before=${line}`)
+      const given = newId()
+      await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, current_date, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
+      try {
+        await ok('worker', 'GET', `/floor/chat/${A.bundle1}/messages?before=${line}`)
+      } finally {
+        await replica('DELETE FROM "DispatchAssignment" WHERE id = $1', [given])
+      }
+    } finally {
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [order])
+    }
+  })
+
+  it('the gate OFF refuses the older page as every read (409 gate/FLOOR_CHAT); no read row is written', async () => {
+    const before = await readRows()
+    const line = (await ok('lead', 'GET', room())).messages[0].id as string
+    await ok('worker', 'GET', room(`?before=${line}`))
+    expect(await readRows()).toBe(before)
+    await gateOff?.()
+    gateOff = null
+    try {
+      expect(refusalOf(await no('worker', 'GET', room(`?before=${line}`), undefined, 409))).toBe('gate/FLOOR_CHAT')
+    } finally {
+      gateOff = await switchOnFloorChat((sql, values) => h.db.admin.query(sql, values as unknown[]), { tenantId: A.tenant, companyId: A.companyA, siteId: A.siteA1, byId: A.actor })
+    }
+  })
+
+  it('the wall: no price key, no customer name and no person id in any answer read here', async () => {
+    for (const body of bodies) {
+      expect(body).not.toMatch(PRICE_KEY)
+      expect(body).not.toMatch(PERSON_KEYS)
+      for (const name of CUSTOMER_NAMES) expect(body).not.toContain(name)
+    }
+  })
+})
+// ---- end owr-s5-8 step 1

@@ -81,3 +81,25 @@ describe('owr-s5-7 — the search and the pinned line, on their contracts', () =
   })
 })
 // ---- end owr-s5-7 step 3
+
+// ---- owr-s5-8 step 1 (prototype chat.js chatFind / chatJump: the whole chat, older messages too) --------------------------------
+describe('owr-s5-8 — the older page (`before`), on its contract', () => {
+  const querystring = floorChatMessagesContract.querystring!
+  const message = '00000000-0000-4000-8000-0000000000cc'
+
+  it('`before` is a message id, as `after`; neither is the newest page; anything else is refused (400)', () => {
+    expect(querystring.parse({})).toEqual({})
+    expect(querystring.parse({ before: message })).toEqual({ before: message })
+    expect(querystring.parse({ after: message })).toEqual({ after: message })
+    expect(querystring.safeParse({ before: 'B-0405' }).success).toBe(false)
+    expect(querystring.safeParse({ before: '' }).success).toBe(false)
+    // A strict query: no other key (the route reads no "around" or page size).
+    expect(querystring.safeParse({ before: message, size: '500' }).success).toBe(false)
+  })
+
+  it('the older page answers in the newest page\'s shape: messages, more, pinned — nothing more', () => {
+    const answer = floorChatMessagesContract.response[200].parse({ key: 'everybody', messages: [], more: true, pinned: null, before: message, total: 120 })
+    expect(Object.keys(answer).sort()).toEqual(['key', 'messages', 'more', 'pinned'])
+  })
+})
+// ---- end owr-s5-8 step 1

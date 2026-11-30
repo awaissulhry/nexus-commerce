@@ -74,8 +74,12 @@ const pinnedView = output({ messageId: id(), text: z.string(), face, name: z.str
 
 export const floorChatMessagesContract = defineContract({
   params: keyParams,
-  /** `after`: a message of this chat — what came since (oldest first); left out: the newest page. */
-  querystring: input({ after: id().optional() }),
+  /**
+   * `after`: a message of this chat — what came since (oldest first); left out: the newest page. owr-s5-8 `before`: a message of this
+   * chat — the page just before it (oldest first, `more` = older ones still exist): the feed's older messages and a jump to an old one
+   * (prototype chat.js chatFind / chatJump). A message of another chat reads as an unknown chat (404); both at once: 400.
+   */
+  querystring: input({ after: id().optional(), before: id().optional() }),
   response: { 200: output({ key: z.string(), messages: z.array(messageView), more: z.boolean(), pinned: pinnedView.nullable() }) },
 })
 
