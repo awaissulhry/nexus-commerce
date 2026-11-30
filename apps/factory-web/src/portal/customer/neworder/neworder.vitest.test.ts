@@ -1048,3 +1048,13 @@ describe('owr-s2-12 P4: no "Add from" row; "Remake of order N" in the Subject', 
   })
 })
 
+
+// owr-s4-14b (S2's yes, shared-asks 30 Nov; prototype prod.js SP-5): the portal product page's inline "Ask for the change" opens New order
+// with `styles=<id>&change=<words>`; the carried-style effect puts the words (cut at 200) after the carried product line — never dropped.
+describe('owr-s4-14b: the typed change words come along (change=)', () => {
+  it('the carried-style effect reads change=, cuts it at 200 and adds it after the product line', () => {
+    const page = readFileSync(new URL('./ComposePage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("const change = (search?.get('change') ?? '').trim().slice(0, 200)")
+    expect(page).toContain('const text = styled && change ? { ...styled, lines: [...styled.lines, change] } : styled')
+  })
+})

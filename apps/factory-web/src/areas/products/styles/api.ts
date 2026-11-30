@@ -62,6 +62,8 @@ export interface StyleQuery {
   q?: string
   status?: 'OPEN' | 'DRAFT' | 'ACTIVE' | 'ARCHIVED' | 'ALL'
   draftRevision?: boolean
+  /** owr-s4-14b (look SP-2): only drafts — true: would release now ("Ready for release"); false: with things before release ("Drafts"). */
+  ready?: boolean
   productType?: string
   ppeCategory?: string
   /** owb-pd4 (step 4.1): the family "Made for ⟨customer⟩" (the customer's party id). */
@@ -86,6 +88,7 @@ export function listStyles(api: ApiClient, query: StyleQuery): Promise<StylePage
       q: query.q?.trim() || undefined,
       status: query.status ?? 'OPEN',
       draftRevision: query.draftRevision === undefined ? undefined : String(query.draftRevision),
+      ready: query.ready === undefined ? undefined : String(query.ready),
       productType: query.productType || undefined,
       ppeCategory: query.ppeCategory || undefined,
       brandPartyId: query.brandPartyId || undefined,

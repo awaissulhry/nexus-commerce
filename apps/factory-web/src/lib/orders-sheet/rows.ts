@@ -324,9 +324,13 @@ export function parseTarget(target: string): { readonly act: string; readonly ke
   return at < 0 ? { act: target, key: '' } : { act: target.slice(0, at), key: target.slice(at + 1) }
 }
 
-/** The act column's main button: Confirm (office) / Send… (customer) on a row the person may, else Open. */
+/**
+ * The act column's main button: Confirm (office) / Send… (customer) on a draft the person may, else Open. owr-s2-15 (prototype
+ * sheet.js:91 `main = o.life === 'draft' ? … : Open›`): a Sent order's main button is Open, also in the office — its Confirm is the blue
+ * "Confirm" chip in Waits · news (and the bulk band's Confirm).
+ */
 export function mainActOf(order: OrdersSheetOrder, kind: SheetKind): { readonly act: SheetAct; readonly primary: boolean } {
-  if (kind === 'office' && (order.life === 'DRAFT' || order.life === 'SENT') && order.may.confirm) return { act: 'confirm', primary: true }
+  if (kind === 'office' && order.life === 'DRAFT' && order.may.confirm) return { act: 'confirm', primary: true }
   if (kind === 'portal' && order.life === 'DRAFT' && order.may.send) return { act: 'send', primary: true }
   return { act: 'open', primary: false }
 }
@@ -361,11 +365,42 @@ export function sideActOf(order: OrdersSheetOrder, kind: SheetKind): SheetAct | 
 
 /**
  * owr-s2-3 (step 4; prototype ui.js lifeChip): the department an order in production works in now — its route's `now` step (the door's
- * departments); null: not in production, or no step is now (the life word says it).
+ * departments); null: not in production, or no step is now (the life word says it). owr-s2-15 (look round 2, S2-2; prototype ui.js
+ * lifeChip0 for both doors): the customer reads it too ("3 Patch & print") — the portal read sends the departments the customer may
+ * read; a share level of "Status" sends none (shared-ask to the S2 server), and the life word stays.
  */
 export function workNowOf(order: Pick<OrdersSheetOrder, 'life' | 'departments'>): number | null {
   if (order.life !== 'IN_PRODUCTION') return null
   return order.departments?.find((step) => step.state === 'now')?.no ?? null
+}
+
+/**
+ * owr-s2-15 (look round 2, S2-4 "Where it is" on piece rows; prototype sheet.js:105): a piece row says where its work is while the order
+ * has baskets in the work — in production and ready to ship (the order's chip: the department now, or "Ready to ship"); before the
+ * print and after it left: "—".
+ */
+export const pieceShowsWhere = (order: Pick<OrdersSheetOrder, 'life'>): boolean => order.life === 'IN_PRODUCTION' || order.life === 'READY_TO_SHIP'
+
+/**
+ * owr-s2-15 (look round 2, S2-4 foot; prototype sheet.js:162 `S.log.reduce(max)` → "Live · last change 26/11 07:40"): the newest of the
+ * rows' own last changes (an instant each, or none); null: none known (the foot then says "Live" only).
+ */
+export function lastChangeOf(times: ReadonlyArray<string | null | undefined>): string | null {
+  let newest: string | null = null
+  for (const at of times) if (at && !Number.isNaN(Date.parse(at)) && (newest === null || Date.parse(at) > Date.parse(newest))) newest = at
+  return newest
+}
+
+/**
+ * owr-s2-15 (look round 2, S2-4 / S2-3 phone cards; prototype office.js `card` has no date line, portal.js `due`): the line under a phone
+ * card's department bar — the office: none; the customer: "Promised <day>", else "Wanted for <day>", else "No date yet" (a draft has
+ * no promise yet: the date that IS there).
+ */
+export function cardDueOf(order: Pick<OrdersSheetOrder, 'life' | 'promised' | 'wantedFor'>, kind: SheetKind): { readonly kind: 'promised' | 'wanted'; readonly day: string } | { readonly kind: 'none' } | null {
+  if (kind !== 'portal') return null
+  if (order.promised && order.life !== 'DRAFT' && order.life !== 'SENT') return { kind: 'promised', day: order.promised }
+  if (order.wantedFor) return { kind: 'wanted', day: order.wantedFor }
+  return { kind: 'none' }
 }
 
 // ---- the department of an order in production (its stage): Today's pieces by department (areas/home/today/orders-now) -------------

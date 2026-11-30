@@ -21,11 +21,6 @@ export function pageOf(row: Pick<OrderRow, 'kind' | 'id' | 'page'>): RowPage | n
 /** The drafts of the read (the drafts bar, Send…, Delete the drafts), in the read's order. */
 export const draftsOf = (rows: readonly OrderRow[]): OrderRow[] => rows.filter((row) => row.kind === 'DRAFT')
 
-/** The rows the sheet lists: no draft (the drafts bar holds them), no withdrawn row unless its chip is on. */
-export function listedRows(rows: readonly OrderRow[], showWithdrawn: boolean): OrderRow[] {
-  return rows.filter((row) => row.kind !== 'DRAFT' && (showWithdrawn || row.life !== 'WITHDRAWN'))
-}
-
 /** How many withdrawn rows the chip "Withdrawn" shows again. */
 export const withdrawnCount = (rows: readonly OrderRow[]): number => rows.filter((row) => row.life === 'WITHDRAWN').length
 

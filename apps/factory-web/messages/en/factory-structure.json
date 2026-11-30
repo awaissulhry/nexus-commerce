@@ -74,7 +74,8 @@
     "move": "Move…",
     "merge": "Merge…",
     "close": "Close…",
-    "closedNote": "This unit is closed. Its history stays.",
+    "closedLead": "This unit is closed.",
+    "closedMore": "Its history stays.",
     "tabs": "The profile's tabs",
     "failed": "The profile could not be read.",
     "open": "Open the profile"
@@ -114,8 +115,7 @@
     "name": "Its name",
     "nameTeamHint": "For example: Team Noor",
     "nameUnitHint": "For example: Floor C",
-    "kind": "What kind of unit",
-    "kindHint": "Your own word is fine.",
+    "kind": "What kind of unit (your own word is fine)",
     "about": "About (not needed)",
     "aboutHint": "What this unit does",
     "howItWorks": "How it works",
@@ -133,6 +133,7 @@
     "takesNew": "It takes new orders",
     "takesNoNew": "It takes no new order now",
     "ownFacts": "Your own facts",
+    "ownFactsLine": "Anything you want to keep on this profile: a room, a machine, a phone, a note.",
     "ownFactsNote": "Your own facts are read here. Their fields are made in Admin › Fields & lists (Team or unit).",
     "held": {
       "name": "Type a name first.",
@@ -274,11 +275,18 @@
     "canWorkIn": "Can work in",
     "canWorkInNone": "No skill is noted yet.",
     "canWorkInInfo": "The skills this person holds now. It shows who can stand in for a person who is away. It is not a mark for speed or quality.",
+    "whereInfo": "The home unit, and the line up to the top. A person has ONE home unit.",
+    "roleInfo": "The role says what a person does.",
+    "factsInfo": "Phone, language, and your own facts about this person.",
     "newRole": "A new role…",
     "name": "The name",
     "roleExample": "For example: Machine technician",
     "ownFacts": "Your own facts",
-    "ownFactsNote": "Anything you want to keep on this profile. Not a mark for speed or quality: no figure about the work of one person is kept."
+    "ownFactsNote": "Anything you want to keep on this profile. Not a mark for speed or quality: no figure about the work of one person is kept.",
+    "ownFactsNone": "No fact yet. A fact is a field you make once in Admin › Fields & lists (Employee); then it is typed here.",
+    "addOwnFact": "Add your own fact",
+    "phoneOptional": "Phone (not needed)",
+    "sinceOptional": "With us since (not needed)"
   },
   "move": {
     "refused": {
@@ -362,12 +370,12 @@
     },
     "GENERAL_MANAGER": {
       "name": "With a general manager",
-      "does": "The owner → the general manager → supervisors → teams."
+      "does": "The owner → the general manager → supervisors → teams. Services under the general manager."
     },
     "nothing": "Nothing changes: the levels are like this already.",
     "changes_one": "{count} unit changes:",
     "changes_other": "{count} units change:",
-    "note": "Teams, people and orders stay as they are. Only the levels above the teams are set again. The history of each unit keeps the change.",
+    "note": "Teams, people and orders stay as they are. Only the levels above the teams are set again. A person whose unit is not in the structure waits in “In no unit yet”. The history of each unit keeps the change.",
     "inUse": "in use"
   },
   "add": {

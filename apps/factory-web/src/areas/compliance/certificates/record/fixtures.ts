@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { at, COMPANY_ID, inShell, NOW, PREFIX, ROLE_PERMISSIONS, uid, type RoleCase } from '../../../quality/_shared/fixtures'
+import { at, COMPANY_ID, inShell, PREFIX, ROLE_PERMISSIONS, uid, type RoleCase } from '../../../quality/_shared/fixtures'
 import { failedRead, reading, ready } from '../../../quality/_shared/model'
 import type { CertificateDetail, CertificateFile } from '../api'
 import { BRANDS, byNumber, CERTIFICATES, COMPANIES, COVERAGE_0001, coveredBy, demoCoverage, demoDetail, JACKET, PROTECTOR, refusedFor, STYLE_FACTS, STYLE_OPTIONS, TODAY, TROUSERS } from '../fixtures'
@@ -47,8 +47,6 @@ function recordCase(detail: CertificateDetail | null, over: Partial<CertificateR
       styles: STYLE_FACTS,
       sameBody: null,
       files: null,
-      asOf: NOW,
-      live: 'live',
       notice: null,
       dialog: null,
       edit: null,
@@ -192,7 +190,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'product', label: 'Product developer (production manager): every write held', model: recordCase(draftReady, {}, 'production', false), note: 'Reads everything; Register, Edit, Add coverage and the moves say why they are held.' },
     { id: 'quality', label: 'Quality (inspector): registers and keeps coverage', model: recordCase(draftReady, {}, 'inspector') },
     { id: 'no-permission', label: 'Sales: not for this role', model: recordCase(valid, {}, 'sales', false) },
-    { id: 'loading', label: 'Loading', model: recordCase(null, { asOf: null, live: 'connecting' }, 'owner', false) },
+    { id: 'loading', label: 'Loading', model: recordCase(null, {}, 'owner', false) },
     { id: 'error', label: "The API didn't answer", model: recordCase(null, { detail: failedRead('problem.unavailable') }, 'owner', false) },
     { id: 'not-found', label: 'Not found (another company’s certificate)', model: recordCase(null, { detail: failedRead('problem.notFound') }, 'owner', false) },
     { id: 'w2a-renewals', label: 'W2a Renewals: the alerts fired, the renewal under way', model: renewalsTab(urban), note: 'The five-year bar with the window and the 180 / 90 / 30-day marks; each alert in words (whom it told, when); the task’s steps; the application recorded after the window; Link the new certificate is the next step. Below: the changes to the approved type (one waiting, one told, one approved).' },

@@ -7,7 +7,7 @@ import { inquiryIdOfKey, inquiryLifeOf, isInquiryKey, isPortalSheetFilter, lineI
 import { requestRowSchema, type RequestRow } from '../../requests/api'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { designScreen } from './fixtures'
-import { bulkOf, detailsOf, draftsOf, lifeOf, listedRows, pageOf, pictureDoorOf, sentLineOf, waitChipsOf, withdrawnCount } from './model'
+import { bulkOf, detailsOf, draftsOf, lifeOf, pageOf, pictureDoorOf, sentLineOf, waitChipsOf, withdrawnCount } from './model'
 import { DraftsBar, PictureButton, SentLine, WaitsChips, WithdrawnChip } from './view/SheetParts'
 
 /**
@@ -147,10 +147,13 @@ describe('owb-po7.2: drafts and Send', () => {
     expect(bulkOf([row('DRAFT'), row('ORDER')], ['draft-1', 'order-1']).remove.map((entry) => entry.id)).toEqual(['draft-1'])
   })
 
-  it('withdrawn rows hide behind their chip; drafts are in the drafts bar, not the list', () => {
+  // owr-s2-15 (moved pin; look round 2 C-P2, prototype portal.js `list = all.filter(def[3])`): was "drafts are in the drafts bar, not the
+  // list" (the old List's own rows, `listedRows`, gone) — the List shows the Sheet's rows: the drafts too, the withdrawn ones behind their chip.
+  it('withdrawn rows hide behind their chip; the List and the Sheet show the same rows (drafts too); the drafts bar holds the drafts', () => {
     const rows = [row('ORDER'), row('REQUEST', { id: 'gone-1', life: 'WITHDRAWN' }), row('DRAFT')]
-    expect(listedRows(rows, false).map((entry) => entry.id)).toEqual(['order-1'])
-    expect(listedRows(rows, true).map((entry) => entry.id)).toEqual(['order-1', 'gone-1'])
+    const ctx = { locale: 'en' as const, t: (key: string) => key, ownColumns: [] }
+    expect(sheetOrdersOf(rows, ctx, false).map((entry) => entry.key)).toEqual(['order-1', 'draft-1'])
+    expect(sheetOrdersOf(rows, ctx, true).map((entry) => entry.key)).toEqual(['order-1', 'gone-1', 'draft-1'])
     expect(draftsOf(rows).map((entry) => entry.id)).toEqual(['draft-1'])
     expect(withdrawnCount(rows)).toBe(1)
     expect(textOf(render(createElement(WithdrawnChip, { count: 1, shown: false })))).toBe('Withdrawn 1')
@@ -261,7 +264,8 @@ describe('owb-po-lm2d — the Orders sheet: tabs and rows count alike; Export la
     // In work + Shipped + Delivered = All: no row counted twice, none left out.
     expect(held('OPEN').length + held('SHIPPED').length + held('DELIVERED').length).toBe(held('ALL').length)
     // The page reads every row once (chip ALL) in the Sheet and counts the tabs from those rows — the same rows the tab then shows.
-    expect(page).toContain("const chipNow = sheetMode ? 'ALL' : sheetChipOf(group)")
+    // owr-s2-15 (moved pin; look round 2 C-P2): the List reads the same rows as the Sheet (was "ALL in the Sheet, the group in the List")
+    expect(page).toContain("const chipNow = 'ALL'")
     expect(page).toContain('const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))')
     expect(page).toContain('count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length')
     expect(page).not.toContain('read?.chips.some((chip) => chip.chip === id)')
@@ -402,7 +406,8 @@ describe('owb-po-f4b — the Sheet lists the requests written like an e-mail (th
     expect(sheetOrdersOfInquiries('CLOSED_REQUESTS', '', rows, ctx, true).map((row) => row.key)).toEqual(['inquiry:inq-9'])
     expect(sheetOrdersOfInquiries('IN_PRODUCTION', '', rows, ctx, false)).toEqual([])
     const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain("const allSheetOrders = sheetMode ? [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)] : []")
+    // owr-s2-15 (moved pin; C-P2): the Sheet's rows are the List's too (was: none in the List)
+    expect(page).toContain("const allSheetOrders = [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)]")
     expect(page).toContain('count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length')
   })
 

@@ -752,8 +752,6 @@ export interface CertificateRecordModel {
   /** The rest of the register from the same notified body (the Notified body tab). */
   sameBody: Read<Certificate[]> | null
   files: Read<CertificateFile[]> | null
-  asOf: string | null
-  live: LiveState
   notice: Notice | null
   dialog: RecordDialog | null
   /** The draft's details being edited (Draft only). */

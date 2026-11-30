@@ -1,5 +1,5 @@
 import { EDIT_KINDS, EDIT_REFUSALS, LIFECYCLE_REFUSALS, STYLE_LIFECYCLES, type EditKind, type StyleLifecycle } from '@nexus/factory-domain/product/lifecycle/rules'
-import { GATE_FIXES, GATE_ITEMS, type GateFix, type GateItemCode, type GateState } from '@nexus/factory-domain/product/release/gate'
+import { GATE_FIXES, GATE_ITEMS, type GateFix, type GateItemCode } from '@nexus/factory-domain/product/release/gate'
 import { LANGUAGE_TAG, normaliseLanguage, TEXT_LIMITS } from '@nexus/factory-domain/product/style-texts/rules'
 import { REQUIRABLE_ATTRIBUTES } from '@nexus/factory-domain/product/types/rules'
 import { WHERE_USED_KINDS, type WhereUsedKind } from '@nexus/factory-domain/product/where-used/rules'
@@ -334,7 +334,6 @@ const FIX_TAB: Readonly<Record<GateFix, string>> = Object.freeze({
 
 export const fixTab = (fix: string): string => ((GATE_FIXES as readonly string[]).includes(fix) ? FIX_TAB[fix as GateFix] : 'overview')
 export const gateItemKey = (code: string): string => ((GATE_ITEMS as readonly string[]).includes(code) ? `score.item.${code as GateItemCode}` : 'score.item.other')
-export const gateStateKey = (state: GateState): string => `score.state.${state}`
 
 // ---- where-used ---------------------------------------------------------------------------------------------------------
 

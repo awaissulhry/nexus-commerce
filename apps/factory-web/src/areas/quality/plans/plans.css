@@ -53,9 +53,7 @@
 .fw-qp-state,
 .fw-qp-chips,
 .fw-qp-inline,
-.fw-qp-inline-row,
-.fw-qp-band-status,
-.fw-qp-meta {
+.fw-qp-inline-row {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -69,12 +67,6 @@
 
 .fw-qp-inline-row {
   gap: var(--nds-space-16);
-}
-
-.fw-qp-meta > * + *::before {
-  content: '·';
-  margin-inline-end: var(--nds-space-6);
-  color: var(--nds-text-3);
 }
 
 .fw-qp-section-head {

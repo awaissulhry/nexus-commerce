@@ -20,7 +20,8 @@ import { LeaderHomeView, type LeaderHomeViewModel } from './view/LeaderHomeView'
  * HAND_T, fhandSave) and the Line view tile leaving the phone's Me (F7):
  *   the window   "What must the next shift know?", the 6 topic tiles in the design's order (Problems · Half done · Machines · Material ·
  *                Quality · Other), two a row, each its own icon; a tile that is on is pressed with a ✓; Voice beside ONE line of words;
- *                Save the note held until a topic or words (and with a voice note but no network)
+ *                Save the note held until a topic or words (and with a voice note but no network) — owr-s5-16 (look W-90): strong from
+ *                the start, its words say why (a tap says it under it); "A few words" has the focus when the window opens
  *   the note     the team's line, the topics, the words (none: null); the shift is the server's
  *   F7           Line view is not a tile of the phone's Me; Call for help and Report an incident stay (the safety walk fix #2257)
  * Every word in en AND it; the namespace is a floor catalogue (Urdu drafts allowed).
@@ -47,12 +48,14 @@ describe('the handover window (F3)', () => {
     expect(HAND_ICON).toEqual({ PROBLEMS: 'alert', HALF_DONE_BUNDLES: 'hourglass', MACHINES: 'sliders', MATERIAL: 'layers', QUALITY: 'shield', OTHER: 'more' })
   })
 
-  it('Save is held until a topic or words; a tile on is pressed; a voice note with no network holds it too', () => {
+  it('owr-s5-16 (look W-90; P fhandSave): Save stands strong with nothing picked — its words say why, nothing is held; a tile on is pressed; a voice note with no network says why too', () => {
     expect(handHeld(NEW_HAND, true)).toBe('empty')
-    expect(saveTag(body(NEW_HAND))).toContain('aria-disabled="true"')
+    expect(saveTag(body(NEW_HAND))).not.toContain('aria-disabled')
+    expect(saveTag(body(NEW_HAND))).toContain('aria-description="Pick a topic or write a few words."')
     const topic = toggleHandTopic(NEW_HAND, 'MACHINES')
     expect(handHeld(topic, true)).toBeNull()
     expect(saveTag(body(topic))).not.toContain('aria-disabled')
+    expect(saveTag(body(topic))).not.toContain('aria-description')
     expect(body(topic)).toMatch(/aria-pressed="true"[^>]*>(?:(?!<\/button>).)*Machines/)
     expect(toggleHandTopic(topic, 'MACHINES').topics).toEqual([])
     const words: HandDraft = { ...NEW_HAND, text: '  Needle 3 is slow.  ' }
@@ -62,7 +65,11 @@ describe('the handover window (F3)', () => {
     const voice: HandDraft = { ...topic, voice: { blob: new Blob(['made-up']), seconds: 9 } }
     expect(handHeld(voice, false)).toBe('voiceOffline')
     expect(handHeld(voice, true)).toBeNull()
+    expect(saveTag(body(voice, { online: false }))).toContain('aria-description="A voice note needs the network."')
+    // Saving: the one held state (its words "Saving…").
     expect(saveTag(body(topic, { busy: true }))).toContain('aria-disabled="true"')
+    // The words field takes the focus when the window opens (the DS Modal focuses `data-autofocus`).
+    expect(body(NEW_HAND)).toMatch(/<input[^>]*id="fw-hand-words"[^>]*data-autofocus|<input[^>]*data-autofocus[^>]*id="fw-hand-words"/)
   })
 
   it('Voice: offline it is held; a taken voice note is pressed (a tap takes it out again)', () => {

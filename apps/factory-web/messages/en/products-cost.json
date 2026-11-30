@@ -1,21 +1,21 @@
 {
   "top": {
-    "kept": "Standard cost {amount} for one piece · version {version}.",
+    "kept": "**Standard cost {amount}** for one piece · version {version}.",
     "rough": "No standard cost is kept yet, and its kind has no rough standard.",
-    "now": "Cost now {amount}.",
-    "nowSame": "Cost now {amount}: the same.",
-    "nowHigher": "Cost now {amount}: {diff} higher.",
-    "nowLower": "Cost now {amount}: {diff} lower.",
+    "now": "Cost now **{amount}**.",
+    "nowSame": "Cost now **{amount}**: the same.",
+    "nowHigher": "Cost now **{amount}**: **{diff} higher**.",
+    "nowLower": "Cost now **{amount}**: **{diff} lower**.",
     "nowUnknown": "The cost now is not known yet: inputs are missing.",
     "noPrices": "No agreed price to compare.",
-    "under_one": "{count} of {total} agreed prices is under the target of {target} %.",
-    "under_other": "{count} of {total} agreed prices are under the target of {target} %.",
+    "under_one": "**{count} of {total} agreed prices** is under the target of {target} %.",
+    "under_other": "**{count} of {total} agreed prices** are under the target of {target} %.",
     "allKeep_one": "The agreed price keeps the target of {target} %.",
     "allKeep_other": "All {count} agreed prices keep the target of {target} %.",
     "frozen": "Revision {revision} is released: its material list and its route are frozen. A price, a rate and the other costs can change at any time.",
-    "keptIn": "Standard cost {amount} for one piece in {leather} · version {version}.",
-    "roughAmount": "Standard cost {amount} for one piece · the rough standard of its kind.",
-    "roughAmountIn": "Standard cost {amount} for one piece in {leather} · the rough standard of its kind.",
+    "keptIn": "**Standard cost {amount}** for one piece in {leather} · version {version}.",
+    "roughAmount": "**Standard cost {amount}** for one piece · the rough standard of its kind.",
+    "roughAmountIn": "**Standard cost {amount}** for one piece in {leather} · the rough standard of its kind.",
     "leathers": "The material of the cost sheet"
   },
   "part": {
@@ -27,6 +27,7 @@
   "now": {
     "title": "Cost of one piece, now",
     "intro": "What ONE piece costs today in size {size}: the material list, the work of the route, the overhead and the other costs. It moves when a price, a minute or a rate moves.",
+    "introNoSize": "What ONE piece costs today: the material list, the work of the route, the overhead and the other costs. It moves when a price, a minute or a rate moves.",
     "failed": "The cost now could not be worked out",
     "empty": "Nothing to cost yet: the material list or the route is empty.",
     "barLabel": "The parts of the cost: {parts}",
@@ -48,7 +49,8 @@
     },
     "line": {
       "minutes": "{minutes} min",
-      "minutesAt": "{minutes} min × {rate}"
+      "minutesAt": "{minutes} min × {rate}",
+      "pctCovers": "{pct} % of the materials it covers"
     },
     "moreLines_one": "and {count} more line (under More, line by line)",
     "moreLines_other": "and {count} more lines (under More, line by line)",
@@ -63,6 +65,7 @@
   },
   "price": {
     "title": "Price against cost",
+    "agreed": "Agreed prices",
     "none": "No customer has an agreed price for this product yet.",
     "lowest": "The lowest price that keeps {target} %: {amount}.",
     "lowestUnknown": "The lowest price that keeps {target} % is not known yet: the cost misses an input.",
@@ -84,7 +87,7 @@
     },
     "costUnknown": "not known",
     "barLabel": "Margin {margin}, target {target} %",
-    "share": "The margin is a share of the PRICE, not of the cost. The target is {target} %.",
+    "info": "Each agreed price of this product against its standard cost. The target is a margin of {target} %. The margin is a share of the PRICE, not of the cost.",
     "flag": {
       "OK": "keeps the target",
       "UNDER_TARGET": "under the target",
@@ -163,6 +166,7 @@
     "overheadIs": "Overhead {pct} %",
     "noOverhead": "No overhead yet.",
     "save": "Save the rates",
+    "noChange": "No rate changed. The rates stay as they are.",
     "failed": "The rates could not be read",
     "bad": {
       "cpm": "A cost above 0, up to {max} (€ for one minute), for example 0.08.",
@@ -170,12 +174,11 @@
       "overhead": "A number from 0 to {max} (%)."
     },
     "held": {
-      "busy": "Working on it…",
-      "same": "Nothing changed yet."
+      "busy": "Working on it…"
     },
-    "movesN_one": "A change moves the cost now of {count} product. A kept standard cost stays as it is, until you keep a new one.",
-    "movesN_other": "A change moves the cost now of {count} products. A kept standard cost stays as it is, until you keep a new one.",
-    "movesAll": "A change moves the cost now of every product. A kept standard cost stays as it is, until you keep a new one.",
+    "movesN_one": "A change moves the **cost now** of {count} product. A **kept standard cost** stays as it is, until you keep a new one.",
+    "movesN_other": "A change moves the **cost now** of {count} products. A **kept standard cost** stays as it is, until you keep a new one.",
+    "movesAll": "A change moves the **cost now** of every product. A **kept standard cost** stays as it is, until you keep a new one.",
     "effHint": "Of 100 minutes at work, how many are counted. From 20 to 100.",
     "effDiffers": "Today it differs by department: {low} % to {high} %. A number here goes on every department. From 20 to 100.",
     "effDiffersIs": "Efficiency {low} % to {high} %, by department",
@@ -210,7 +213,15 @@
   },
   "ratesCard": {
     "title": "The factory’s rates",
-    "answer": "The cost of one minute of each department, the planned efficiency and the overhead. They are the factory’s: a change moves the cost now of every product. A kept standard cost stays."
+    "answer": "The cost of one minute of each department, the planned efficiency and the overhead. They are the factory’s: a change moves the cost now of every product. A kept standard cost stays.",
+    "line": "{parts}.",
+    "cpmOne": "One minute costs **{amount}** on this route",
+    "cpmRange": "One minute costs **{low} to {high}** on this route",
+    "cpmNone": "No cost of one minute is known on this route yet",
+    "eff": "efficiency **{pct} %**",
+    "effRange": "efficiency **{low} % to {high} %**",
+    "overhead": "overhead **{pct} %** on the materials and the work",
+    "noOverhead": "no overhead"
   },
   "other": {
     "failed": "The other costs could not be read.",
@@ -246,7 +257,8 @@
   },
   "kept": {
     "title": "Standard cost, kept",
-    "answer": "The orders count with version {version}: {amount}, kept {day}.",
+    "info": "Each time you keep a cost, it is a version: who, when, each part. A kept version does not move when a price or a rate moves. The orders count with the last one.",
+    "answer": "The orders count with **version {version}**: {amount}, kept {day}.",
     "none": "No version is kept yet, and its kind has no rough standard (Products › Settings › Types).",
     "failed": "The kept versions could not be read. They are under More, with their approval.",
     "col": {
@@ -262,10 +274,10 @@
     "version": "Version {version}",
     "inUse": "in use",
     "waiting": "Version {version} waits for approval (Finance).",
-    "noneRough": "No version is kept yet. The orders count with the rough standard of a {kind}: {amount}.",
+    "noneRough": "No version is kept yet. The orders count with the **rough standard of a {kind}: {amount}**.",
     "rough": "Rough standard",
     "roughWhy": "the rough standard of a {kind}",
     "notInForce": "No kept version counts today, and its kind has no rough standard (Products › Settings › Types).",
-    "notInForceRough": "No kept version counts today. The orders count with the rough standard of a {kind}: {amount}."
+    "notInForceRough": "No kept version counts today. The orders count with the **rough standard of a {kind}: {amount}**."
   }
 }

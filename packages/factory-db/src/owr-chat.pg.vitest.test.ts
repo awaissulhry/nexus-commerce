@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { seed as seedCore } from '../seed/_core'
 import { seed as seedAndon, type AndonSeed } from '../seed/andon'
 import { seed as seedPortalAuth, type PortalAuthSeed } from '../seed/portal-auth'
 import { seed as seedPortalFrame } from '../seed/portal-frame'
@@ -148,6 +149,8 @@ const thread = (extra: Record<string, unknown>): Record<string, unknown> => ({
 beforeAll(async () => {
   db = await migratedDatabase('owrb1chat')
   factory = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 4 } })
+  // owr-s1-15: the tenant, its companies and sites first — the parties seed (via portal-auth) names company A (Party_tenantId_companyId_fkey).
+  await seedCore({ db: factory, namespace: NS })
   portal = await seedPortalAuth({ db: factory, namespace: NS })
   await seedPortalFrame({ db: factory, namespace: NS })
   andon = await seedAndon({ db: factory, namespace: NS })
@@ -180,6 +183,23 @@ describe('ChatGroup: a group of one customer (owr-b-1 a.1)', () => {
     // A new group is not deleted, at version 1.
     expect(await refusalOf(insert(office(), 'ChatGroup', group({ version: 2 })))).toMatch(/not deleted, at version 1/)
     expect(await refusalOf(insert(office(), 'ChatGroup', group({ deletedAt: later(), deletedById: fx.ownerId })))).toMatch(/not deleted, at version 1/)
+  })
+
+  // owr-s1-15: the guard asked "Company" as the inserting role, which a portal login may not read (42501 in isolation.pg); it now
+  // asks factory_chat_company_in_tenant (SECURITY DEFINER, yes or no only, the session's tenant). The rule is unchanged.
+  it('a portal session makes its group in a company of its own tenant; an unknown or another tenant\'s company is refused', async () => {
+    const OTHER = /belongs to a company of the tenant, or to none/
+    const [party] = await admin(`SELECT "companyId"::text AS company FROM "Party" WHERE id = $1::uuid`, [A.P1])
+    expect(party?.company ?? null).toBeNull() // P1 has no company of its own, so the guard asks the helper
+    expect(await insert(partner(), 'ChatGroup', group({ createdById: fx.buyerId, companyId: A.companyA }))).toBe(1)
+    expect(await insert(partner(), 'ChatGroup', group({ createdById: fx.buyerId, companyId: null }))).toBe(1)
+    expect(await refusalOf(insert(partner(), 'ChatGroup', group({ createdById: fx.buyerId, companyId: randomUUID() })))).toMatch(OTHER)
+    const [foreign] = await admin(`SELECT id::text AS id FROM "Company" WHERE "tenantId" <> $1::uuid LIMIT 1`, [fx.tenantId])
+    if (foreign) expect(await refusalOf(insert(partner(), 'ChatGroup', group({ createdById: fx.buyerId, companyId: foreign.id })))).toMatch(OTHER)
+    // The helper answers only yes or no, and never about another tenant than the session's.
+    expect(await sql(partner(), `SELECT "factory_chat_company_in_tenant"($1::uuid, $2::uuid) AS yes`, fx.tenantId, A.companyA)).toEqual([{ yes: true }])
+    expect(await sql(partner(), `SELECT "factory_chat_company_in_tenant"($1::uuid, $2::uuid) AS yes`, randomUUID(), A.companyA)).toEqual([{ yes: false }])
+    expect(await refusalOf(sql(partner(), `SELECT count(*) FROM "Company"`))).toMatch(DENIED) // the portal login still reads no Company
   })
 
   it('a portal session renames, re-tones and deletes its group; it never changes the maker or the customer; a deleted group is frozen', async () => {
@@ -274,7 +294,8 @@ describe('ChatMention: a person named in a message (owr-b-1 a.1)', () => {
   })
 
   it('names a message of its own thread (the guard speaks first; the reference holds it too)', async () => {
-    expect(await refusalOf(insert(office(), 'ChatMention', mention({ threadId: A.companyThread, messageId: A.quoteNote })))).toMatch(/in a message of its own conversation/)
+    // owr-s1-15: a person not yet named in that note (the seed names the member there), so the key lets the guard speak.
+    expect(await refusalOf(insert(office(), 'ChatMention', mention({ threadId: A.companyThread, messageId: A.quoteNote, userId: fx.ownerId })))).toMatch(/in a message of its own conversation/)
   })
 
   it('a portal session names people only in its own customer\'s messages', async () => {
@@ -379,7 +400,8 @@ describe('OrderPortalPerson: the portal people of an order (owr-b-1 a.1)', () =>
     const id = randomUUID()
     expect(await insert(partner(), 'OrderPortalPerson', person({ id }))).toBe(1)
     expect(await refusalOf(insert(partner(), 'OrderPortalPerson', person()))).toMatch(UNIQUE)
-    expect(await refusalOf(run(partner(), `UPDATE "OrderPortalPerson" SET "userId" = $2::uuid WHERE id = $1::uuid`, id, fx.buyerId))).toMatch(/never change/)
+    // owr-s1-15: a person with no open row on this order (the buyer has one: the one-open key would speak before the guard).
+    expect(await refusalOf(run(partner(), `UPDATE "OrderPortalPerson" SET "userId" = $2::uuid WHERE id = $1::uuid`, id, fx.ownerId))).toMatch(/never change/)
     expect(await refusalOf(run(partner(), `UPDATE "OrderPortalPerson" SET "endedAt" = now() WHERE id = $1::uuid`, id))).toMatch(/ended with when and who/)
     expect(await refusalOf(run(partner(), `UPDATE "OrderPortalPerson" SET "endedAt" = now(), "endedById" = $2::uuid WHERE id = $1::uuid`, id, fx.ownerId))).toMatch(/taken out of an order by an active office person or an active person of its own customer/)
     expect(await run(partner(), `UPDATE "OrderPortalPerson" SET "endedAt" = now(), "endedById" = $2::uuid WHERE id = $1::uuid`, id, fx.buyerId)).toBe(1)

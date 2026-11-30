@@ -207,7 +207,7 @@ describe('safety on a tablet (B-W2b-137: Call for help and Report an incident mu
   })
 
   it('a tablet\'s Me draws its tiles right under the card — the safety pair in the first row of the first screen; a phone keeps its order', () => {
-    const model = (jobsFirst: boolean, jobs: MeModel['jobs']): MeModel => ({ name: 'Ada Demo', role: 'WORKER', profile: null, state: 'ready', departments: [], department: null, languageName: 'English', settings: { large: false, sound: true }, online: true, waiting: 0, record: [], locale: 'en', jobs, jobsFirst })
+    const model = (jobsFirst: boolean, jobs: MeModel['jobs']): MeModel => ({ name: 'Ada Demo', role: 'WORKER', profile: null, state: 'ready', departments: [], department: null, languageName: 'English', settings: { large: false, sound: true }, record: [], locale: 'en', jobs, jobsFirst })
     const html = (m: MeModel) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-help2']) }, createElement(MeView, { model: m, onAction: () => undefined })))
     const tablet = html(model(true, tabletMeJobsOf(me('STATION', STATION('SEWING')))))
     const at = (text: string) => tablet.indexOf(text)

@@ -6,7 +6,7 @@ import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factor
 import { basketPlace, effectiveMoves, type BasketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, ownRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label'
-import { floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
+import { floorGroupOf } from '@nexus/factory-domain/production/baskets/signals'
 import { hereOf, nextOfPlace, stepStates, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
 import { standingTicks, stepMet } from '@nexus/factory-domain/production/checklists/rules'
@@ -34,8 +34,11 @@ import type { BasketView, HISTORY_KINDS } from './contract'
 import { lineOwnFactsOf } from './own-facts'
 // owr-s5-6 (F2, F4): the help-take's history line; the basket's floor photos.
 import { HELP_TAKE_NOTE } from './help-take-contract'
+// owr-s5-14 (walk 19): the ask the page shows — the open one, else the newest answered one.
+import { askOf, flagOf } from './ask-flag'
 import { basketPhotoCount } from './photo-count'
-import { asUnknownBasket, basketWordsFor, departmentLooks, hereOfDevice, NOT_A_BASKET_WORDS, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker, type CallRow, type EditRow, type MoveRow, type OrderFacts } from './store'
+import { addableDepartments } from './route-edits'
+import { asUnknownBasket, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, type OrderFacts, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
 
 /**
  * GET /production/baskets/:bundleId (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; build/briefs/owb-fl1.md steps
@@ -103,10 +106,10 @@ async function codeOf(caller: CommandCaller, value: string): Promise<string> {
   return row.code
 }
 
-/** The newest open call of a group (PROBLEM, ASK), as the page shows it. */
+/** The newest open call of a group (PROBLEM, ASK), as the page shows it. owr-s5-14: the shape is ./ask-flag.ts flagOf. */
 function callOf(calls: readonly CallRow[], group: 'PROBLEM' | 'ASK', now: Date) {
   const call = calls.find((row) => (IN_CALLS as readonly string[]).includes(row.status) && floorGroupOf(row.typeCode) === group)
-  return call ? { callId: call.id, typeCode: call.typeCode, state: call.status, minutes: minutesOpen(call.sentAt, now), escalated: call.escalatedAt !== null, spot: call.spot } : null
+  return call ? flagOf(call, now) : null
 }
 
 /** The basket's history (reports that stand, moves, route edits), oldest first, in the floor's words. */
@@ -172,7 +175,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const place = basketPlace(route, flow.standing, bundleId, moves)
     const departments = await departmentLooks(db)
     const stepDepartment = await stepDepartments(db, workOrderId, operations, departments)
-    const header = await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleId: true, dueDate: true, siteId: true } })
+    const header = await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleId: true, dueDate: true, siteId: true, companyId: true } })
     const here = floor ? await hereOfDevice(db, floor.deviceId, departments) : { departmentId: null, stationId: null, picked: false }
     const calls = await readCalls(db, { bundleId }, 50)
     const late = (await readLate(db, [workOrderId])).find((row) => row.bundleId === bundleId || row.bundleId === null) ?? null
@@ -231,6 +234,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead && !facts.given ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
 
+  // owr-s5-16 (look W-95; design core.js openStages): the departments "Add a step" may offer on this basket (./route-edits.ts
+  // addableDepartments: what the site can do), for a reader who may change its route; none for anyone else.
+  const addable = holds(actor, PRODUCTION_BASKETS_ROUTE) && restricted === null && header ? await caller.withClient((db: Reader) => addableDepartments(db, { siteId: card.workOrder.siteId, companyId: header.companyId, kinds: new Set<string>(facts.operations.map((operation) => operation.workCentreKind)) })) : []
   const notes = floor && !hidden ? (await myWorkMessages(caller, { workOrderId })).messages : []
   const designNote = notes.find((note) => DESIGN_CHANGED.test(note.text)) ?? null
   const picture = hidden ? null : await pictureOf(caller, order.picture)
@@ -299,6 +305,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     picture,
     route: {
       own: ownRoute(facts.edits),
+      addable,
       steps: stepStates(facts.route, facts.place).map((step) => {
         const operation = byId.get(step.operationId)!
         return { operationId: step.operationId, seq: operation.seq, name: operation.name, department: look(step.operationId), state: step.state, added: step.added }
@@ -308,13 +315,14 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     work,
     here,
     hold,
-    changedDesign: designNote ? { words: designNote.text, at: designNote.at, seen: false } : null,
+    // owr-s5-14 (look/S5.md W-82): the note's words without its "The design changed:" prefix (the yellow note's title says it).
+    changedDesign: designNote ? { words: designWordsOf(designNote.text), at: designNote.at, seen: false } : null,
     flags: {
       first: facts.first,
       late: facts.late ? { days: facts.late.days, reason: facts.late.reason } : null,
       problem: callOf(facts.calls, 'PROBLEM', now),
-      ask: callOf(facts.calls, 'ASK', now),
-      answer: answer ? { words: answer.resolutionNote!.trim(), at: toUtcIso(answer.solvedAt!) } : null,
+      ask: askOf(facts.calls, now),
+      answer: answer ? { callId: answer.id, words: answer.resolutionNote!.trim(), at: toUtcIso(answer.solvedAt!) } : null,
     },
     restricted,
     quality,

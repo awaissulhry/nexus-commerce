@@ -19,13 +19,13 @@ export interface AvatarProps {
   /** tw- W1.2: the sender's colour; absent: the neutral tile. */
   tone?: SenderTone
   /**
-   * owr-s1-4 (prototype chat.js `avatar(f, n)`): an exact round size beside `size` — 24 (band faces), 26 (the @ list), 38 (a profile's
-   * people), 40 (a list row), 88 (a person's profile). Absent: `size` alone, as before.
+   * owr-s1-4 (prototype chat.js `avatar(f, n)`): an exact round size beside `size` — 24 (band faces), 26 (the @ list), 36 (owr-s1-10: the
+   * delete window's card), 38 (a profile's people), 40 (a list row), 88 (a person's profile). Absent: `size` alone, as before.
    */
   px?: AvatarPx
 }
 
-export const AVATAR_PX = [24, 26, 38, 40, 88] as const
+export const AVATAR_PX = [24, 26, 36, 38, 40, 88] as const
 export type AvatarPx = (typeof AVATAR_PX)[number]
 
 /** Company forms left out of an organisation's initials ("Brand Alpha S.r.l." → "BA"). */

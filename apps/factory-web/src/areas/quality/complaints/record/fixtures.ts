@@ -43,8 +43,6 @@ function recordModel(complaint: Complaint, role: RoleCase, over: Partial<Complai
       { id: 'demo-photo-1', name: 'shoulder.jpg', src: null },
       { id: 'demo-photo-2', name: 'label.jpg', src: null },
     ],
-    asOf: NOW,
-    live: 'live',
     offline: false,
     today: TODAY,
     notice: null,
@@ -236,7 +234,7 @@ const ANSWER_CASES = [
   { id: 'answer-preview-error', label: 'W2b — Answer: the preview refused (the letterhead is incomplete)', model: { role: 'owner' as RoleCase, record: answerTab(WRITTEN, 'owner', { preview: { status: 'error', problem: 'answer.preview.letterhead' } }) } },
   { id: 'answer-files-reading', label: 'W2b — Answer: the complaint\'s files being read', model: { role: 'owner' as RoleCase, record: answerTab(WRITTEN, 'owner', { ...ready, files: null }) } },
   { id: 'answer-held-new', label: 'W2b — Answer of a new complaint: held, triage first', model: { role: 'owner' as RoleCase, record: answerTab(complaintOf(NEW), 'owner') } },
-  { id: 'answer-offline', label: 'W2b — Answer offline: Save and Send held', model: { role: 'owner' as RoleCase, record: answerTab(WRITTEN, 'owner', { ...ready, draft: changedDraft }, { live: 'offline', offline: true }) } },
+  { id: 'answer-offline', label: 'W2b — Answer offline: Save and Send held', model: { role: 'owner' as RoleCase, record: answerTab(WRITTEN, 'owner', { ...ready, draft: changedDraft }, { offline: true }) } },
   { id: 'answer-receipt', label: 'W2b — The receipt after a send', model: { role: 'owner' as RoleCase, record: answerTab(SENT, 'owner', { preview: { status: 'ready', data: DEMO_LETTER, language: 'en' } }, { notice: { tone: 'success', words: { key: 'done.answerSent', params: { number: SENT.number, version: 2 } } } }) } },
   { id: 'linked-capa', label: 'W2b — Linked records: the CAPA it is escalated to', model: { role: 'owner' as RoleCase, record: recordModel(INVESTIGATED, 'owner', tab('linked')) } },
 ]
@@ -282,7 +280,7 @@ const W2B_CASES = [
   { id: 'w2b-linked-closed', label: 'W2b — Closed: links read-only', model: { role: 'owner' as RoleCase, record: linkTab(complaintOf(CLOSED, { order: { id: '0190f0e2-6504-7000-8000-000000000009', number: 'SO-DEMO-009', status: 'SHIPPED', currency: 'EUR' } }), 'owner') } },
   { id: 'w2b-linked-read-only', label: 'W2b — Read-only role: Link… and Unlink held with the permission', model: { role: 'readOnly' as RoleCase, record: linkTab(LINKED, 'readOnly') } },
   { id: 'w2b-linked-sales', label: 'W2b — Sales on a new complaint: Link… what its role sees (a garment held: no serial finder)', model: { role: 'sales' as RoleCase, record: linkTab(NEW_COMPLAINT, 'sales', { dialog: linkDialog('') }) } },
-  { id: 'w2b-linked-offline', label: 'W2b — Offline: Link… and Unlink held', model: { role: 'owner' as RoleCase, record: linkTab(LINKED, 'owner', { live: 'offline', offline: true }) } },
+  { id: 'w2b-linked-offline', label: 'W2b — Offline: Link… and Unlink held', model: { role: 'owner' as RoleCase, record: linkTab(LINKED, 'owner', { offline: true }) } },
   { id: 'w2b-mail-hint', label: 'W2b — Complaint tab: mail naming the number lands on the thread', model: { role: 'owner' as RoleCase, record: recordModel(LINKED, 'owner') } },
 ]
 
@@ -329,7 +327,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
       model: { role: 'owner', record: recordModel(complaintOf(SAFETY), 'owner', { dialog: { kind: 'close', reason: 'Answered.' }, dialogProblem: 'held.SAFETY_NOT_ACKNOWLEDGED' }) },
     },
     { id: 'changed', label: 'Changed by someone else while open: Reload', model: { role: 'owner', record: recordModel(complaintOf(INVESTIGATING), 'owner', { changedAt: NOW }) } },
-    { id: 'offline', label: 'Offline: the last copy, writes held', model: { role: 'owner', record: recordModel(complaintOf(INVESTIGATING), 'owner', { live: 'offline', offline: true }) } },
+    { id: 'offline', label: 'Offline: the last copy, writes held', model: { role: 'owner', record: recordModel(complaintOf(INVESTIGATING), 'owner', { offline: true }) } },
     ...W2B_CASES,
     ...ANSWER_CASES,
     { id: 'loading', label: 'Loading', model: { role: 'owner', record: 'loading' } },

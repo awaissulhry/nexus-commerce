@@ -44,10 +44,13 @@
     },
     "answered": "Answered",
     "voiceLost": "The voice note needs the network: it did not go. Tell your team leader what you need.",
-    "voiceFailed": "The ask went, but the voice note did not. Tell your team leader what you need."
+    "voiceFailed": "The ask went, but the voice note did not. Tell your team leader what you need.",
+    "takeIt": "I take it",
+    "answerGroup": "Answer the ask"
   },
   "answer": {
-    "title": "An answer for you"
+    "title": "An answer for you",
+    "prefix": "Answer:"
   },
   "window": {
     "loading": "Opening…",
@@ -129,10 +132,6 @@
     "noTeam": "No team yet.",
     "leaderIs": "Team leader: {name}",
     "canWork": "I can work in",
-    "waiting_one": "Saved on this phone: {count} waits to go to the office.",
-    "waiting_other": "Saved on this phone: {count} wait to go to the office.",
-    "offline_one": "No network. Your work is saved on this phone: {count} waits.",
-    "offline_other": "No network. Your work is saved on this phone: {count} wait.",
     "myDay": "My day",
     "tell": "Tell the office",
     "large": "Large words",

@@ -29,9 +29,7 @@ export interface StyleCardsProps {
   looks?: LooksState
   recordHref: (row: StyleRow) => string
   more: { label: string; onMore: () => void } | null
-  /** B-W2b-237: the release gate's completeness of a card. */
-  release?: (row: StyleRow) => ReactNode
-  /** owb-pd4: "n things before release" of a card (null: no draft, or not read yet). */
+  /** owb-pd4: "n things before release" of a card (null: no draft, or not read yet) — the ONE count (list-model thingsBeforeRelease). */
   things?: (row: ProductRow) => number | null
 }
 
@@ -41,7 +39,7 @@ export interface StyleCardsProps {
  * Protection │ Orders, Agreed price │ Margin; money only with its grain). The chips above it filter, as on a wide screen. owb-pd-wf1
  * (walk W7): no search and no count line above the cards (the card's head has the count), as the prototype's.
  */
-export function StyleCards({ rows, state, selected, onSelected, bulk, grains, looks, recordHref, more, release, things }: StyleCardsProps) {
+export function StyleCards({ rows, state, selected, onSelected, bulk, grains, looks, recordHref, more, things }: StyleCardsProps) {
   const t = useT('products')
   const locale = useLocale()
   const say = (words: ListWords | { text: string }) => ('text' in words ? words.text : t(words.key, words.params))
@@ -55,7 +53,10 @@ export function StyleCards({ rows, state, selected, onSelected, bulk, grains, lo
           {items.map((row) => {
             // owb-pd4 (step 4.1): the card's words and money from one pure model (list-model productCardOf).
             const card = productCardOf(row, { grains, looks, locale })
-            const open = things?.(row) ?? null
+            // owr-s4-14b (look SP-1 a, e; design prod.js:15, :37, :52): as the table's Status cell — a draft with nothing open is ONE violet
+            // "✓ Ready for release" chip; a draft with things open says how many; no completeness bar, no "n open · first …" line.
+            const open = row.status === 'DRAFT' ? (things?.(row) ?? null) : null
+            const ready = open === 0
             const on = selected.includes(row.id)
             const revision = revisionWords(row)
             return (
@@ -83,7 +84,7 @@ export function StyleCards({ rows, state, selected, onSelected, bulk, grains, lo
                   <div>
                     <dt>{t('list.col.status')}</dt>
                     <dd>
-                      <StatusPill status={row.status} label={t(`status.${row.status}`)} />
+                      <StatusPill status={row.status} ready={ready} label={ready ? t('list.readyToRelease') : t(`status.${row.status}`)} />
                       {open !== null && open > 0 && <span className="fw-st-row-sub">{t('list.things', { count: open })}</span>}
                     </dd>
                   </div>
@@ -118,7 +119,6 @@ export function StyleCards({ rows, state, selected, onSelected, bulk, grains, lo
                     </div>
                   )}
                 </dl>
-                {release?.(row) /* B-W2b-237 */}
               </li>
             )
           })}

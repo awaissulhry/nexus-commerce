@@ -156,6 +156,63 @@ button.fw-fy {
 .fw-fy-seen .nds-floor-icon {
   color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
+/* owr-s5-14 (look/S5.md W-83, W-19; P/css/v2.css .fcall, .fask, .fn-a, .fn-pic, .fbtn2.inl): a problem or an ask that waits for the team
+   leader — the picture (a problem's opens the basket), the words, who asked, the state chip, then the buttons, side by side, filling the
+   line (under the words when the card is narrow); every button 48 px and more */
+.fw-fy-picbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.5rem;
+  min-height: 3.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nds-radius-xl);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.fw-fy-picbtn:focus-visible {
+  outline: var(--nds-density-focus-w, 3px) solid var(--nds-primary);
+  outline-offset: var(--nds-density-focus-offset, 2px);
+}
+.fw-fy-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin-block-start: var(--nds-space-4);
+}
+.fw-fy-ask {
+  overflow-wrap: anywhere;
+}
+.fw-fy-who {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-fy-who-name {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-h2-chip.fw-fy-state {
+  flex: none;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-fy-acts.fw-fy-answer {
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+.fw-fy-answer > .fw-h2-inl.nds-floor-btn {
+  flex: 1 1 auto;
+  width: auto;
+  white-space: nowrap;
+}
+.fw-fy-ticks {
+  flex-basis: 100%;
+  margin: 0;
+}
 
 /* ── a basket of this department: the card in its department's colour ───────────────────────────────────────────────── */
 .fw-bkc {

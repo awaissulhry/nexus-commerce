@@ -90,6 +90,22 @@
   width: 1.625rem;
   height: 1.625rem;
 }
+/* owr-s5-14 (look/S5.md W-19; P/css/v2.css .fa-ans): an answered ask's words in its card — the message mark, "Answer:" and the words, bold */
+.fw-h2-ask-answer {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-6);
+  margin: 0;
+  margin-block-start: var(--nds-space-4);
+  font-weight: var(--nds-font-weight-bold);
+  overflow-wrap: anywhere;
+}
+.fw-h2-ask-answer > svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-block-start: 0.1875rem;
+}
 
 /* ── a card on the basket: the red card of a problem, the ask, the answer ───────────────────────────────────────────── */
 .fw-h2-card {
@@ -311,6 +327,27 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+/* owr-s5-16 (look W-6, W-19, W-83; P basketPic / garmentSVG: a garment is always drawn): no picture → the shirt mark, centred, in the
+   muted text colour (the basket page's own no-picture face); behind the nine places in Show the place */
+.fw-h2-basket-pic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.fw-h2-basket-pic > .fw-h2-nopic {
+  width: 45%;
+  height: 45%;
+  color: var(--nds-text-2);
+}
+.fw-h2-spots > .fw-h2-nopic {
+  position: absolute;
+  inset: 0;
+  width: 60%;
+  height: 60%;
+  margin: auto;
+  color: var(--nds-text-3);
+  pointer-events: none;
 }
 .fw-h2-code {
   font-family: var(--nds-font-mono);

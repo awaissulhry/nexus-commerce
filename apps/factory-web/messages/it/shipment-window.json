@@ -105,7 +105,8 @@
     "anyway": "Spedisci comunque",
     "arrived": "È arrivata al magazzino",
     "delivered": "Segna come consegnata",
-    "planner": "Chi spedisce la imballa e la invia."
+    "planner": "Chi spedisce la imballa e la invia.",
+    "close": "Chiudi"
   },
   "done": {
     "shipped": "{number} è partita.",
@@ -118,6 +119,7 @@
     "cancelled": "{number} è annullata. I capi sono di nuovo liberi.",
     "packed": "Imballata.",
     "unpacked": "Disimballata.",
-    "arrived": "È al magazzino."
+    "arrived": "È al magazzino.",
+    "delivered": "Salvato."
   }
 }

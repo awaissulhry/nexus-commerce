@@ -323,3 +323,57 @@ button.fw-pcat-name:focus-visible {
     display: none;
   }
 }
+
+/* ── owr-s4-14b (item 10, look SP-5 / W67; prototype prod.js:146-152 prodCatalogue, :61-87 prodBody portal, :133-138 prodChanges) ──
+   The list card: the name a blue link (base.css:143 `.linkbtn` the link colour, 600) and "Order it again…" at the portal's control height
+   (base.css:49 `.d-comfortable --d-control:44px --d-padx:16px --d-label:14px`, :131 `.btn`). DS tokens only. */
+.fw-pcat-pcard-text .fw-pcat-name { color: var(--nds-text-link); }
+.fw-pcat-pcard-foot .nds-btn.fw-pcat-order { height: auto; min-height: 44px; padding: 0 var(--nds-space-16); font-size: var(--nds-font-size-md-minus); }
+
+/* The product page's tabs ON the page, under the band (base.css:177-180 `.tabs` / `.tab`, :179 `.d-comfortable .tab{font-size:14px}`,
+   v2.css:605 the open tab's 3 px bar on the strip's bottom edge under the whole tab, rounded on top). */
+.fw-pprod > .nds-tabs-scroller > .nds-tabs.sm {
+  gap: var(--nds-space-4) var(--nds-space-20);
+  padding: 0 var(--nds-space-2);
+  border-bottom: 1px solid var(--nds-border-subtle);
+  align-items: stretch;
+}
+.fw-pprod > .nds-tabs-scroller > .nds-tabs.sm .nds-tab {
+  padding: var(--nds-space-10) 0 var(--nds-space-11);
+  font-size: var(--nds-font-size-md-minus);
+  font-weight: 600;
+  text-decoration: none;
+}
+.fw-pprod > .nds-tabs-scroller > .nds-tabs.sm .nds-tab.on::after {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--nds-text-link);
+}
+
+/* Product facts (v2.css:883 `.kv`): as many 170 px columns as fit, 10 / 18 px apart, the label 11.5 px bold UPPERCASE, the value 600;
+   two columns on a phone. */
+.fw-pprod-kv.nds-kv { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--nds-space-10) var(--nds-space-18); }
+.fw-pprod-kv.nds-kv dt { font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); }
+.fw-pprod-kv.nds-kv dd { margin-top: var(--nds-space-2); font-weight: var(--nds-font-weight-semibold); }
+@media (max-width: 719px) {
+  .fw-pprod-kv.nds-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* "Not chosen yet" / "No class yet" (prod.js:81 `<span class="muted">`) */
+.fw-pprod-muted { color: var(--nds-text-muted); font-weight: var(--nds-font-weight-normal); }
+
+/* Sizes: one chip per size (v2.css:562 `.szb`: min 24 px wide, 20 px high, 0 6 px, corner 5, the chrome ground, white mono 11.5 px bold) */
+.fw-pprod-sizes { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
+.fw-pprod-size { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 20px; padding: 0 var(--nds-space-6); border-radius: 5px; background: var(--nds-chrome-bg); color: var(--nds-text-inverse); font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); }
+
+/* Your orders with it: the row's picture (prod.js:80 `orderPic(o, 28)`) */
+.fw-pprod-rowpic { flex: none; width: 28px; height: 28px; border-radius: var(--nds-radius-sm); object-fit: contain; background: var(--nds-surface); border: 1px solid var(--nds-border-subtle); }
+
+/* Ask the factory for a change (prod.js:137 `.holdrow` v2.css:934: the field takes the room, the button beside it at its foot, under it on a
+   phone; `.mfield .inp` v2.css:854 40 px; the button the portal's 44 px) */
+.fw-pprod-ask { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-10); min-width: 0; }
+.fw-pprod-ask-field { flex: 1 1 240px; min-width: 0; }
+.fw-pprod-ask .nds-field { display: flex; width: 100%; min-height: 40px; }
+.fw-pprod-ask .nds-btn { height: auto; min-height: 44px; padding: 0 var(--nds-space-16); font-size: var(--nds-font-size-md-minus); }

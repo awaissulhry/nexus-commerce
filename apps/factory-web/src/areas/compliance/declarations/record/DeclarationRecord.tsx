@@ -63,7 +63,6 @@ export function DeclarationRecord({ documentId }: { documentId: string }) {
   const created = params?.get('created') === '1'
 
   const [read, setRead] = useState<Read<RecordDoc>>(loadingRead)
-  const [readAt, setReadAt] = useState<string | null>(null)
   const [changedAt, setChangedAt] = useState<string | null>(null)
   const [notice, setNotice] = useState<PageNotice | null>(created ? { tone: 'success', key: 'notice.created' } : null)
   const [preview, setPreview] = useState<PreviewState | null>(null)
@@ -95,7 +94,6 @@ export function DeclarationRecord({ documentId }: { documentId: string }) {
     try {
       const record = await readRecord(api, documentId)
       setRead(readyRead(record))
-      setReadAt(new Date().toISOString())
       setChangedAt(null)
       return record
     } catch (error) {
@@ -156,7 +154,7 @@ export function DeclarationRecord({ documentId }: { documentId: string }) {
   // Live: this document's family changed elsewhere.
   const stateRef = useRef({ record, draft, busy })
   stateRef.current = { record, draft, busy }
-  const live = useLive(
+  useLive(
     (change) => {
       const current = stateRef.current
       if (!current.record || !isDeclarationsChange(change) || current.busy) return
@@ -200,8 +198,6 @@ export function DeclarationRecord({ documentId }: { documentId: string }) {
         userId: session.user.id,
         address,
         read,
-        readAt,
-        live,
         changedAt,
         notice,
         preview,

@@ -16,7 +16,8 @@
       "moved": "{code}: moved on to {dept}",
       "ready": "{code} is ready to ship",
       "saved": "{code}: saved on this phone. It goes when the network is back."
-    }
+    },
+    "openBasket": "Open the basket {code}"
   },
   "item": {
     "CHANGED_DESIGN": "The design changed",
@@ -47,6 +48,7 @@
     "none": "Pick a department",
     "title": "Department",
     "note": "This phone stands in one department. Tap to change it.",
+    "noteWorker": "The office sets the department of this device. Here you can tap, to test each department.",
     "chooseStation": "This department has several stations. Which one?",
     "noStation": "This department has no station at this site. Ask the office to add one.",
     "offline": "No network: the department changes when it is back.",
