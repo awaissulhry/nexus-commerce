@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { seed as seedCore } from '../seed/_core'
 import { seed as seedAndon, type AndonSeed } from '../seed/andon'
 import { seed as seedPortalAuth, type PortalAuthSeed } from '../seed/portal-auth'
 import { seed as seedPortalFrame } from '../seed/portal-frame'
@@ -148,6 +149,8 @@ const thread = (extra: Record<string, unknown>): Record<string, unknown> => ({
 beforeAll(async () => {
   db = await migratedDatabase('owrb1chat')
   factory = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 4 } })
+  // owr-s1-15: the tenant, its companies and sites first — the parties seed (via portal-auth) names company A (Party_tenantId_companyId_fkey).
+  await seedCore({ db: factory, namespace: NS })
   portal = await seedPortalAuth({ db: factory, namespace: NS })
   await seedPortalFrame({ db: factory, namespace: NS })
   andon = await seedAndon({ db: factory, namespace: NS })
@@ -291,7 +294,8 @@ describe('ChatMention: a person named in a message (owr-b-1 a.1)', () => {
   })
 
   it('names a message of its own thread (the guard speaks first; the reference holds it too)', async () => {
-    expect(await refusalOf(insert(office(), 'ChatMention', mention({ threadId: A.companyThread, messageId: A.quoteNote })))).toMatch(/in a message of its own conversation/)
+    // owr-s1-15: a person not yet named in that note (the seed names the member there), so the key lets the guard speak.
+    expect(await refusalOf(insert(office(), 'ChatMention', mention({ threadId: A.companyThread, messageId: A.quoteNote, userId: fx.ownerId })))).toMatch(/in a message of its own conversation/)
   })
 
   it('a portal session names people only in its own customer\'s messages', async () => {
@@ -396,7 +400,8 @@ describe('OrderPortalPerson: the portal people of an order (owr-b-1 a.1)', () =>
     const id = randomUUID()
     expect(await insert(partner(), 'OrderPortalPerson', person({ id }))).toBe(1)
     expect(await refusalOf(insert(partner(), 'OrderPortalPerson', person()))).toMatch(UNIQUE)
-    expect(await refusalOf(run(partner(), `UPDATE "OrderPortalPerson" SET "userId" = $2::uuid WHERE id = $1::uuid`, id, fx.buyerId))).toMatch(/never change/)
+    // owr-s1-15: a person with no open row on this order (the buyer has one: the one-open key would speak before the guard).
+    expect(await refusalOf(run(partner(), `UPDATE "OrderPortalPerson" SET "userId" = $2::uuid WHERE id = $1::uuid`, id, fx.ownerId))).toMatch(/never change/)
     expect(await refusalOf(run(partner(), `UPDATE "OrderPortalPerson" SET "endedAt" = now() WHERE id = $1::uuid`, id))).toMatch(/ended with when and who/)
     expect(await refusalOf(run(partner(), `UPDATE "OrderPortalPerson" SET "endedAt" = now(), "endedById" = $2::uuid WHERE id = $1::uuid`, id, fx.ownerId))).toMatch(/taken out of an order by an active office person or an active person of its own customer/)
     expect(await run(partner(), `UPDATE "OrderPortalPerson" SET "endedAt" = now(), "endedById" = $2::uuid WHERE id = $1::uuid`, id, fx.buyerId)).toBe(1)
