@@ -20,6 +20,7 @@ import { PAYMENTS_SHOWN, refundsMadeOf, type GiveBackMove, type GiveBackRow, typ
 import type { MoneyTabInput } from '../../money/model'
 import { kitId } from '../../money/sections'
 import type { CustomerSay } from '../../money/say'
+import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's section marks
 
 /**
  * F-CM-203 (customer page › MONEY tab, cm-w2 W2.3; 10-design §5.4; 18-lead-settles Z7, Z18, Z22, Z25) — section 4, Payments & refunds
@@ -61,7 +62,7 @@ export function ReceivedSection({ model, input, made, sayIn, unit, menu, onRetry
     </>
   )
   const buttons = model.refundable && onRefund ? [<Button key="refund" size="sm" onClick={() => onRefund(null)}>{say(word('finance-daily:refund.open'))}</Button>] : []
-  const head = { id: kitId('received'), title, info, buttons, more: <LineMenuButton label={say(word('cm.received.more'))} items={items} /> }
+  const head = { id: kitId('received'), ...markOf('received'), title, info, buttons, more: <LineMenuButton label={say(word('cm.received.more'))} items={items} /> }
   const amount = (value: number | null, currency: string) => (value === null ? null : money(value, currency, locale))
 
   const boxes = model.onAccount.map((box, index) => (

@@ -88,3 +88,16 @@ export function workRightOf(person: { readonly extra: readonly ExtraRight[]; rea
   const rights = RIGHTS_OF_WORK[person.kind]
   return { kind: person.kind, rights, on: rights.every((right) => hasExtra(person, right)) }
 }
+
+// ---- owr-s2-10b step 4 (M-20 leftover; prototype chat.js peoplePage: the black role chips, the customers' round letters) ----------------
+
+/** The role chip's words: the work (Sales · Designer) of a person given to customers, else the role's own words. */
+export function roleChipOf(person: { readonly kind?: 'SALES' | 'DESIGNER' | null; readonly roleWords: string }, t: (key: string) => string): string {
+  return person.kind ? t(`role.${person.kind}`) : person.roleWords
+}
+
+/** A customer column head's round letter: the first letter of its name, in capitals ("·" for a name with no letter). */
+export function customerLetterOf(name: string): string {
+  const letter = [...name.trim()].find((char) => /\p{L}|\p{N}/u.test(char))
+  return letter ? letter.toLocaleUpperCase() : '·'
+}

@@ -10,6 +10,7 @@ import { said, termsKitId, type Say } from '../../terms/model'
 import { endedLine, keptWords, REQUIREMENT_ROWS, type EndedRequirementRow, type RequirementRow } from '../../terms/requirements'
 import type { TermsTabActions, TermsTabModel } from '../../terms/tab'
 import { actItem, menuOf, useTermsSay } from './say'
+import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's section marks
 
 /**
  * F-CT-506 (customer page › TERMS & REQUIREMENTS tab, lane ct-; 10-design §5.3; 18-lead-settles Z12, Z29, Z31, Z36) — section 3,
@@ -37,6 +38,7 @@ export function RequirementsSection({ model, actions }: { model: TermsTabModel; 
   ])
   const head = {
     id: termsKitId('party-requirements'),
+    ...markOf('party-requirements'),
     title,
     buttons,
     more: <LineMenuButton label={say(said('ct.more', { params: { section: title } }))} items={more} />,

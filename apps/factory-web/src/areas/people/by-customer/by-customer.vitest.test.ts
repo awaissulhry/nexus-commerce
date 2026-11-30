@@ -123,3 +123,34 @@ describe('owr-s2-10 M-20: ONE extra right per role', () => {
     }
   })
 })
+
+// ---- owr-s2-10b step 4 (M-20 leftover; prototype chat.js peoplePage; look rows M-20): the black role chips and the customers' round
+// letters. Written, not run (Owner rule: checks only at the end).
+import { customerLetterOf, roleChipOf } from './model'
+
+describe('owr-s2-10b (M-20 leftover): the role as the design’s black chip, the customers’ heads with a round letter', () => {
+  const t = (key: string) => `[${key}]`
+  it('the chip says the work of a person given to customers (Sales · Designer), else the role’s own words', () => {
+    expect(roleChipOf({ kind: 'SALES', roleWords: 'Sales · Night shift lead' }, t)).toBe('[role.SALES]')
+    expect(roleChipOf({ kind: 'DESIGNER', roleWords: 'Factory designer' }, t)).toBe('[role.DESIGNER]')
+    expect(roleChipOf({ kind: null, roleWords: 'Production manager' }, t)).toBe('Production manager')
+  })
+  it('a head’s letter: the first letter or digit of the name, in capitals; "·" when it has none', () => {
+    expect(customerLetterOf('Seed Racing')).toBe('S')
+    expect(customerLetterOf('  apex Moto Club')).toBe('A')
+    expect(customerLetterOf('«Volta» Riders')).toBe('V')
+    expect(customerLetterOf('')).toBe('·')
+  })
+  it('the words in both languages; the page draws the chip as a DS tag and each customer head with its letter', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const words = createTranslator(locale, catalogueFor(locale, 'people-by-customer', 'office'))
+      for (const kind of ['SALES', 'DESIGNER']) expect(words(`role.${kind}`), `${locale} ${kind}`).not.toBe(`role.${kind}`)
+    }
+    const page = readFileSync(new URL('./PeopleByCustomerPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('<Tag className="fw-pbc-role">')
+    expect(page).toContain('headerComponentParams: { innerHeaderComponent: CustomerHead }')
+    const css = readFileSync(new URL('./people-by-customer.css', import.meta.url), 'utf8')
+    expect(css).toContain('background: var(--nds-text-strong);')
+    expect(css).toContain('border-radius: var(--nds-radius-full);')
+  })
+})

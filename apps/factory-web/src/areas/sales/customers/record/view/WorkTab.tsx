@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Building2, Eye } from 'lucide-react' // F-OP-203: the segments' icons
+import { Building2, Eye, ShoppingBag } from 'lucide-react' // F-OP-203: the segments' icons; owr-s2-10b: the card's bag
+import { Section } from '../../../../../lib/record-sections/Kit' // owr-s2-10b step 3 (O10): the design's card around the band
+import { workCardAnswerOf } from '../work-band' // owr-s2-10b step 3 (O10)
+import type { Translate } from '../../../../../lib/i18n/messages' // owr-s2-10b step 3 (O10)
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useToast } from '@nexus/ui/components' // F-CP-113: the made order announced
 import { useT } from '../../../../../lib/i18n/provider'
@@ -591,7 +594,11 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
     <CustomerOverrideProvider onDone={door.refresh}>
       <div className="fw-cw" ref={workRoom.ref /* F-CW-103: the room the tab measures */}>
         <RequestDoorNoticeBanner door={door} />
-        <WorkBand model={bandModel} actions={bandActions} />
+        {/* owr-s2-10b step 3 (O10; prototype rec.js work: sec({ title:`All orders of ${name}`, icon:'bag', tone:'orange', n, answer })): the
+            band INSIDE the design's card — the bag tile, the title, the count, "n orders in work, m delivered. Each order is in one group." */}
+        <Section id="cw-all" icon={<ShoppingBag aria-hidden />} tone="orange" title={t('customers.work.band.all', { customer: party.name })} count={picture.total} answer={workCardAnswer(workCardAnswerOf(picture), t)}>
+          <WorkBand model={bandModel} actions={bandActions} />
+        </Section>
         {gone && (
           <p className="fw-cw-line" role="status">
             <span>{t('customers.work.gone', { record: picked?.label ?? '', view: viewName })}</span>
@@ -779,6 +786,17 @@ function Dock({ customer, general, dock, feed, prefix, allOffered = true }: Dock
           general
         )}
       </ThreadPick>
+    </>
+  )
+}
+
+/** owr-s2-10b step 3 (O10): the card's answer in words ("**3 orders in work**, 1 delivered. Each order is in one group."); null while read. */
+function workCardAnswer(answer: { readonly inWork: number; readonly delivered: number } | null, t: Translate): ReactNode {
+  if (!answer) return null
+  return (
+    <>
+      <b>{t('customers.work.card.inWork', { count: answer.inWork })}</b>
+      {t('customers.work.card.delivered', { count: answer.delivered })}
     </>
   )
 }

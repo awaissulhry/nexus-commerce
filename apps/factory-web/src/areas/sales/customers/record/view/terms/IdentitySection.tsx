@@ -13,6 +13,7 @@ import { kitProblemOf, said, termsKitId, type Say } from '../../terms/model'
 import type { TermsTabActions, TermsTabModel } from '../../terms/tab'
 import { menuOf, useTermsSay } from './say'
 import { SectionAnswer } from './TermsAnswer' // ct-fx3 G-W09
+import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's section marks
 
 /**
  * F-CT-517 (customer page › TERMS & REQUIREMENTS tab, lane ct-; 10-design §5.4; 18-lead-settles D2, Z3, Z7, Z21, Z22, Z23) — section 4,
@@ -53,6 +54,7 @@ export function IdentitySection({ model, actions }: { model: TermsTabModel; acti
   ])
   const head = {
     id: termsKitId('party-identity'),
+    ...markOf('party-identity'),
     title,
     buttons,
     more: <LineMenuButton label={say(said('ct.more', { params: { section: title } }))} items={more} />,

@@ -145,7 +145,7 @@ export const designScreen = defineDesignScreen<CustomersCase>({
     { id: 'w2a-overdue-no-price', label: 'Overdue (W2a) seen as Sales (no price grain, B-CP-011): the column is not drawn', model: { ...list(), overdue: overdueList(MONEY_CAN.sales) } },
     // ---- T.1 (customers list): the busy list and its states ----
     { id: 'busy', label: 'The busy list: 14 customers in every state — the band, Needs us, Work, Next promise, New messages (Owner, 1440)', model: busy(), note: 'Most urgent first; Seed Customer Eleven is a customer your orders.view does not reach: "—".' },
-    { id: 'busy-wide', label: 'The busy list at 1920: + Last order and Overdue (the wide room)', model: busy({ workView: { ...busyWork(), wide: true }, overdue: overdueList(MONEY_CAN.finance) }) },
+    { id: 'busy-wide', label: 'The busy list at 1920: the design\u2019s face (Last order, Overdue and the Picture in Customise)', model: busy({ workView: { ...busyWork(), wide: true }, overdue: overdueList(MONEY_CAN.finance) }) },
     { id: 'band-pressed', label: 'A band door pressed: Not sent to the factory (its chip with its why, the rows it counts)', model: busy({ work: 'NOT_SENT', rows: loaded(busyRows(...notSentCodes)), total: notSentCodes.length }) },
     { id: 'band-pressed-empty', label: 'A band door with nobody in it now: its own words and one Clear', model: busy({ query: 'Seed Customer Six', work: 'NEEDS_US', rows: loaded([]), total: 0, workView: busyWork(['SEED-C6']) }) },
     { id: 'view-zero', label: 'A view with 0 rows: “No blocked customers.” and one Clear', model: busy({ view: 'blocked', rows: loaded([]), total: 0, workView: { ...busyWork(), band: { band: bandOf(workModel([])), problem: null } } }) },

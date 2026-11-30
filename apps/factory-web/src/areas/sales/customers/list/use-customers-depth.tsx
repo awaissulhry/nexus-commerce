@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useToast, type MenuItemDef } from '@nexus/ui/components'
+import { FilterChip } from '@nexus/ui/primitives' // owr-s2-10b step 1 (O8): the "Needs us now" door inside More
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useT } from '../../../../lib/i18n/provider'
 import { readUnreadWith } from '../../../../lib/last-message-cell/api'
@@ -30,6 +31,8 @@ import { useWorkBand } from './use-work-band' // F-CL-201
 import { bandHintOf, CustomersBand, groupName } from './view/CustomersBand' // F-CL-202
 import { useSupervisorMany } from './supervisor/use-supervisor-many'
 import { SupervisorManyDialog } from './supervisor/view/SupervisorManyDialog'
+import { LEAN_HIDDEN_COLUMNS, LEAN_PROMOTED, leanShown } from './lean' // owr-s2-10b step 1 (O8)
+import { CustomersTop } from './view/CustomersTop' // owr-s2-10b step 1 (O8)
 
 /** The Add task window while open: the ticked customers as records, who may be given the tasks, the batch's one key. */
 interface TaskWindow {
@@ -149,18 +152,40 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
           empty: list.work === 'NEEDS_US' ? c('empty.needs') : c('empty.work', { group: groupName(list.work, bandWords) }),
         }
       : null
+    // owr-s2-10b step 1 (O8; prototype rec.js custList): the design's face — the "All customers" card with its six tiles in place of the head
+    // and the band, the design's columns first (the rest in Customise), today's extras in ONE closed "More", the bar "Add a task · Export N".
+    const lean = leanShown(workReads, nobody)
+    const needsCount = band.band?.groups.find((group) => group.group === 'NEEDS_US')?.customers ?? null
+    const leanFace = lean
+      ? {
+          top: <CustomersTop band={band.band} problem={band.problem} total={list.total} work={list.work} onWork={list.onWork} c={c} p={p} />,
+          count: c('lean.count', { count: list.total ?? list.rows.length }),
+          foot: c('lean.rows', { count: list.rows.length }),
+          promoted: LEAN_PROMOTED,
+          ...(list.work === 'NEEDS_US'
+            ? { open: true }
+            : {
+                moreTools: (
+                  <FilterChip onClick={() => list.onWork('NEEDS_US')} count={needsCount ?? '—'} title={band.band ? bandHintOf('NEEDS_US', band.band, bandWords) : undefined}>
+                    {c('band.needsNow')}
+                  </FilterChip>
+                ),
+              }),
+        }
+      : null
     return {
       beforeName: columns.beforeName,
       nameColumn: columns.nameColumn,
       leadingColumns: columns.leadingColumns,
-      hiddenColumns: columns.hiddenColumns,
+      hiddenColumns: lean ? LEAN_HIDDEN_COLUMNS : columns.hiddenColumns,
       card: columns.card,
       rowItems,
-      acts,
-      ...(bandNode ? { band: bandNode } : {}),
+      acts: lean ? acts.map((act) => (act.id === 'task' ? { ...act, label: c('lean.task') } : act)) : acts,
+      ...(bandNode && !lean ? { band: bandNode } : {}),
       workChip,
       exportAbout,
       customiseAbout, // F-CL-301
+      lean: leanFace,
     }
   }
 

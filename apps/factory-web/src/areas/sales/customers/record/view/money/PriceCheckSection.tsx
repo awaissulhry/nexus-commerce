@@ -12,6 +12,7 @@ import { PartFailed, PartReading, Section } from '../../../../../../lib/record-s
 import type { PriceCheckModel } from '../../money/worth'
 import { kitId } from '../../money/sections'
 import type { CustomerSay } from '../../money/say'
+import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's section marks
 
 /**
  * F-CM-303 (customer page › MONEY tab, cm-w3 W3.3; 10-design §5.7) — section 7, Price check (#price-check; orders.view + the price
@@ -55,7 +56,7 @@ export function PriceCheckSection({ model, sayIn, unit, onRetry }: { model: Pric
     </>
   )
   return (
-    <Section id={kitId('price-check')} title={title} answer={answer} buttons={buttons} info={info} more={<LineMenuButton label={say(word('cm.price.more'))} items={items} />}>
+    <Section id={kitId('price-check')} {...markOf('price-check')} title={title} answer={answer} buttons={buttons} info={info} more={<LineMenuButton label={say(word('cm.price.more'))} items={items} />}>
       {model.reading ? <PartReading rows={2} height={30} /> : null}
       {model.problem ? <PartFailed part={say(word('cm.price.part'))} problem={model.problem} onRetry={onRetry} /> : null}
       {model.rows.length > 0 ? (

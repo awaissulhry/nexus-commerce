@@ -30,7 +30,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import { readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
-import { NS, bulkStepOf, customersOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, withEvery, withExtra, withTick, workRightOf } from './model'
+import { NS, bulkStepOf, customerLetterOf, customersOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, withEvery, withExtra, withTick, workRightOf } from './model'
 import './people-by-customer.css'
 
 /**
@@ -178,7 +178,9 @@ function Page() {
   const customersKey = customers.map((customer) => customer.partyId).join(',')
   const columnDefs = useMemo(() => {
     const customers = customersRef.current
-    const person: ColDef<PoolPerson> = { colId: 'person', headerName: t('col.person'), pinned: 'left', lockPinned: true, width: 260, minWidth: 200, valueGetter: (params) => params.data?.name ?? '', cellRenderer: PersonCell }
+    // owr-s2-10b step 4 (M-20 leftover; prototype chat.js peoplePage): the role as the design's black chip — the work (Sales · Designer)
+    // for a person given to customers, else the role's own words.
+    const person: ColDef<PoolPerson> = { colId: 'person', headerName: t('col.person'), pinned: 'left', lockPinned: true, width: 260, minWidth: 200, valueGetter: (params) => params.data?.name ?? '', cellRenderer: PersonCell, cellRendererParams: { roleOf: (entry: PoolPerson) => roleChipOf(entry, t) } }
     const ticks: Array<ColDef<PoolPerson>> = customers.map((customer) => ({
       colId: `party:${customer.partyId}`,
       headerName: customer.name,
@@ -188,6 +190,8 @@ function Page() {
       valueGetter: (params) => (params.data && readRef.current ? (givenSetOf(readRef.current.given).has(givenKey(customer.partyId, params.data.userId)) ? 'yes' : '') : ''),
       cellRenderer: TickCell,
       cellRendererParams: { customer },
+      // owr-s2-10b step 4 (M-20 leftover): the customer's round letter before its name, as the design's column heads.
+      headerComponentParams: { innerHeaderComponent: CustomerHead },
     }))
     const bands: Array<ColGroupDef<PoolPerson>> = [
       { groupId: 'who', headerName: t('group.person'), headerClass: groupToneClasses('slate'), children: [person] },
@@ -311,14 +315,27 @@ function Page() {
   )
 }
 
-function PersonCell(params: CellParams) {
+function PersonCell(params: CellParams & { readonly roleOf?: (person: PoolPerson) => string }) {
   const person = params.data
   if (!person) return null
   return (
     <span className="fw-pbc-person">
       <PeoplePicture source={{ name: person.name }} size="sm" nameBeside />
       <span className="fw-pbc-strong fw-pbc-ell">{person.name}</span>
-      <Tag>{person.roleWords}</Tag>
+      <Tag className="fw-pbc-role">{params.roleOf ? params.roleOf(person) : person.roleWords}</Tag>
+    </span>
+  )
+}
+
+/** owr-s2-10b step 4 (M-20 leftover): a customer column's head — its round letter (decorative: the name says it), then the name. */
+function CustomerHead({ displayName }: { displayName?: string }) {
+  const name = displayName ?? ''
+  return (
+    <span className="fw-pbc-head" title={name}>
+      <span className="fw-pbc-head-l" aria-hidden="true">
+        {customerLetterOf(name)}
+      </span>
+      <span className="fw-pbc-ell">{name}</span>
     </span>
   )
 }
