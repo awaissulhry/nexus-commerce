@@ -185,7 +185,6 @@
       "paidOn": "Date",
       "method": "How was it paid?",
       "note": "Your reference (if you want)",
-      "file": "Proof of payment (optional)",
       "notePh": "Bank reference…"
     },
     "send": "Tell the factory",
@@ -297,14 +296,6 @@
       "OPEN": "Open"
     },
     "toldShort": "You told the factory",
-    "file": {
-      "hint": "A bank receipt or the transfer's PDF. It is shared with the factory on this order.",
-      "choose": "Attach a file…",
-      "remove": "Remove",
-      "busy": "Sending…",
-      "checking": "The file is still being checked. Try again in a moment, or remove it and send the notice without it.",
-      "mayUpload": "Attaching a file needs the right to upload files."
-    },
     "mode": {
       "label": "What you paid",
       "step": "You paid this step.",
@@ -546,5 +537,21 @@
     "barLabel": "Changes not asked yet",
     "notSaved_one": "{count} change not saved",
     "notSaved_other": "{count} changes not saved"
+  },
+  "askChange": {
+    "title": "Ask for a change",
+    "lead": "The factory confirmed this order. So a change is an ask: the factory says yes or no. Nothing changes before that.",
+    "line": {
+      "title": "Change a line",
+      "hint": "Pieces, material or sizes. Type the new value in the sheet."
+    },
+    "question": {
+      "title": "Ask a question",
+      "hint": "Write to the factory in the chat of this order."
+    },
+    "cancel": {
+      "title": "Ask to cancel the order",
+      "hint": "The factory answers. The order stays until then."
+    }
   }
 }
