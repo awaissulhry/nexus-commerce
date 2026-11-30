@@ -1,13 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { CALL_REFUSALS } from '../calls/rules'
 import {
+  ACCESS_ASK_CODE,
+  ACCESS_REFUSALS,
+  askTakesIt,
   askTo,
   callFileKindOf,
+  codesOf,
   DESIGNER_ASK_CODES,
   escalationDue,
+  FLOOR_ALL_ASK_CODES,
+  FLOOR_ASK_CODES,
   floorGroupOf,
   floorTypesFor,
+  isAccessAskCode,
+  isAnyFloorAskCode,
   isCallSpot,
+  isFloorAskCode,
   isLateDays,
   lateWarningsOf,
   minutesOpen,
@@ -58,6 +67,49 @@ describe('problems and asks are help-call types by code (settle 5)', () => {
     expect(noStationRefusal({ phone: false, departmentId: null }, CALL_REFUSALS.NO_STATION)).toBe(CALL_REFUSALS.NO_STATION)
     expect(PHONE_CALL_REFUSALS.NO_DEPARTMENT.code).toBe('NO_STATION')
     expect(PHONE_CALL_REFUSALS.NO_DEPARTMENT.message).toBe('Pick your department first.')
+  })
+})
+
+describe('owr-s5-15: the locked basket\'s one-tap ask (ASK_ACCESS, P/core.js:388 `access`, hide:true)', () => {
+  it('is an ask the team leader answers, beside the window\'s five — never one of them', () => {
+    expect(ACCESS_ASK_CODE).toBe('ASK_ACCESS')
+    expect(askTo('ASK_ACCESS')).toBe('TEAM_LEADER')
+    expect(floorGroupOf('ASK_ACCESS')).toBe('ASK')
+    expect(FLOOR_ASK_CODES).toEqual(['ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER'])
+    expect(FLOOR_ALL_ASK_CODES).toEqual(['ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER', 'ASK_ACCESS'])
+    expect(isFloorAskCode('ASK_ACCESS')).toBe(false)
+    expect(isAccessAskCode('ASK_ACCESS')).toBe(true)
+    expect(isAccessAskCode('ASK_OTHER')).toBe(false)
+    expect(isAnyFloorAskCode('ASK_ACCESS')).toBe(true)
+    expect(isAnyFloorAskCode('ASK_LOGO')).toBe(true)
+    expect(isAnyFloorAskCode('MATERIAL')).toBe(false)
+    // The designer's desk lists none of it.
+    expect(DESIGNER_ASK_CODES).not.toContain('ASK_ACCESS')
+  })
+
+  it('the Ask window keeps its five: a site\'s ASK_ACCESS type is never a tile', () => {
+    expect(codesOf('ASK')).toEqual(FLOOR_ASK_CODES)
+    const types = [
+      { code: 'ASK_LOGO', active: true },
+      { code: 'ASK_ACCESS', active: true },
+      { code: 'ASK_OTHER', active: true },
+    ]
+    expect(floorTypesFor(types, 'ASK').map((type) => type.code)).toEqual(['ASK_LOGO', 'ASK_OTHER'])
+    expect(floorTypesFor(types, 'PROBLEM')).toEqual([])
+  })
+
+  it('Answered only: "I take it" stands on every other ask, never on the locked basket\'s (P/fsteps.js:138)', () => {
+    expect(askTakesIt('ASK_ACCESS')).toBe(false)
+    for (const code of FLOOR_ASK_CODES) expect(askTakesIt(code), code).toBe(true)
+  })
+
+  it('its refusals say what to do, in the floor\'s words, and name no person', () => {
+    expect(Object.values(ACCESS_REFUSALS).map((refusal) => refusal.code)).toEqual(['ACCESS_NO_NAME', 'ACCESS_LEADER_ONLY', 'ACCESS_OWN_ASK', 'ACCESS_NO_BASKET'])
+    for (const refusal of Object.values(ACCESS_REFUSALS)) {
+      expect(refusal.message.length).toBeGreaterThan(0)
+      expect(refusal.fix.length).toBeGreaterThan(0)
+      expect(refusal.message).not.toMatch('\u22ef')
+    }
   })
 })
 
