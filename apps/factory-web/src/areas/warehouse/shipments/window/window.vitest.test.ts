@@ -181,7 +181,9 @@ describe('owr-s3-10: the shipment window as the design draws it', () => {
   })
 
   it('ship.js:186 — a shipment that left says Close beside its act, and the act wears the design\'s check', () => {
-    expect(view).toContain("leave={ready && model.foot.act && model.foot.act.kind !== 'ship' ? t('foot.close') : undefined}")
+    // owr-s3-13 (owr-b-18 18.3): the foot holds its acts only — Close beside a shipped act; no Cancel on a draft / packed (window-frame test)
+    expect(view).toContain("const left = act !== null && model.foot.act !== null && model.foot.act.kind !== 'ship'")
+    expect(view).toContain("leave={left ? t('foot.close') : false}")
     expect(view).toContain(": <Check size={14} aria-hidden /> }")
   })
 

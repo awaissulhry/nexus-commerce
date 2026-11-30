@@ -498,3 +498,17 @@ describe('walls and seams', () => {
     expect(source('./view/LendWindow.tsx')).not.toContain('act={')
   })
 })
+
+// ---- owr-s3-13 (owr-b-18 18.1, #2392; prototype teams.js:91 `.modal.tmmodal` v2.css:1115 · teams.js:105 modalShell `wide` v2.css:408) ----
+describe('owr-s3-13: The teams of this order is 780 wide, Lend 860, as the design', () => {
+  it('Give names `width={780}`, Lend `width={860}`; neither keeps the DS 660 `size="lg"`', () => {
+    const give = source('./view/GiveTeamsWindow.tsx')
+    const lend = source('./view/LendWindow.tsx')
+    expect(give).toContain('      width={780} // owr-s3-13')
+    expect(lend).toContain("title={t('lend.title', { name: draft.name })} width={860} closeHeld=")
+    for (const [file, text] of [['give', give], ['lend', lend]] as const) {
+      expect(text.match(/<WindowShell\b/g), file).toHaveLength(1)
+      expect(text, file).not.toMatch(/<WindowShell[^>]*size="lg"/)
+    }
+  })
+})

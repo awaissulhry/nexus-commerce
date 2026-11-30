@@ -651,3 +651,15 @@ describe('owr-s3-10c (re-shoot of R-77, R-78a, W2-8, W2-9b, R-78b/c)', () => {
     expect(css).toMatch(/\.fw-fs-bigface \.fw-ppic\.is-lg,\s*\.fw-fs-who > \.fw-ppic\.is-lg \{\s*width: 72px;/)
   })
 })
+
+// ---- owr-s3-13 (owr-b-18 18.1, #2392; prototype org.js:211 / :248 `mwin('oemodal', …)`, css/v2.css:1120 `.oemodal`) ----
+describe('owr-s3-13: Edit the profile / A new unit and Edit the profile of a person are the design\'s 880 wide', () => {
+  it('both windows name `width={880}`; no window of the structure keeps the DS 920 `size="xl"`', () => {
+    const windows = source('./view/StructureWindows.tsx')
+    expect(windows.match(/width=\{880\}/g)).toHaveLength(2)
+    expect(windows).toContain("      width={880} // owr-s3-13")
+    expect(windows).toContain("title={t('person.editTitle')} subtitle={model.name} width={880} act={{ words: t('unit.save')")
+    expect(windows).not.toContain('size="xl"')
+    expect(windows).not.toMatch(/ width=\{(?!880\})/)
+  })
+})
