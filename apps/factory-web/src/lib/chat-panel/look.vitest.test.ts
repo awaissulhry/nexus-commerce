@@ -8,9 +8,13 @@ import { describe, expect, it } from 'vitest'
  */
 const css = readFileSync(new URL('./chat-panel.css', import.meta.url), 'utf8')
 const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
+// owr-s1-10b: a rule is found where its own selector list starts (the file's start, or after `}` / `{`), never as the tail of a
+// grouped list (`.fw-cp.is-over,\n.fw-cp.is-phone {` is not the rule `.fw-cp.is-phone {`), so each pin reads the rule it names.
+const escaped = (text: string) => text.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')
 const rule = (selector: string) => {
-  const at = bare.indexOf(`${selector} {`)
-  expect(at, selector).toBeGreaterThan(-1)
+  const found = new RegExp(`(?:^|[{}])\\s*(${escaped(selector)} \\{)`).exec(bare)
+  expect(found, selector).not.toBeNull()
+  const at = found!.index + found![0].length - found![1]!.length
   return bare.slice(at, bare.indexOf('}', at))
 }
 
@@ -95,7 +99,10 @@ describe('tokens only, logical properties only', () => {
   it('no raw colour (hex, rgb() without the shadow token, hsl)', () => {
     expect(bare).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
     expect(bare).not.toMatch(/hsla?\(/)
-    for (const call of bare.match(/rgba?\([^)]*\)/g) ?? []) expect(call).toMatch(/^rgb\(var\(--nds-shadow-rgb\) \/ [0-9.]+\)$/)
+    // owr-s1-10b: the call is read whole, its nested `var(…)` included (`[^)]*` stopped at the token's own bracket).
+    const calls = bare.match(/rgba?\((?:[^()]|\([^()]*\))*\)/g) ?? []
+    expect(calls.length).toBeGreaterThan(0)
+    for (const call of calls) expect(call).toMatch(/^rgb\(var\(--nds-shadow-rgb\) \/ [0-9.]+\)$/)
   })
   it('no physical side (left / right / margin-left …): the floor door is RTL-safe', () => {
     expect(bare).not.toMatch(/(?<![-\w])(left|right)\s*:/)

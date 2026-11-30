@@ -115,7 +115,8 @@ describe('the button and the form, drawn', () => {
   it('the name field: the design placeholder and name, 60 at most; Start beside it; Enter starts (source pin)', () => {
     const html = formHtml({})
     expect(html).toContain('placeholder="The name of the group. For example: samples for 2027"')
-    expect(html).toContain('maxlength="60"')
+    // owr-s1-10b: React writes the attribute as `maxLength` (HTML attribute names ignore case): the same 60, read in any case.
+    expect(html).toMatch(/ maxlength="60"/i)
     expect(textOf(html)).toContain('Start')
     expect(textOf(formHtml({}, 'it'))).toContain('Avvia')
     expect(textOf(formHtml({ door: 'portal' }, 'it'))).toContain('Avviate')
