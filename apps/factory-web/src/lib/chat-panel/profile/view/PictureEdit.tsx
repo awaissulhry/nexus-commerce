@@ -89,24 +89,26 @@ export function PictureEdit({ model, actions = {} }: { readonly model: PictureEd
           </span>
         ) : null}
         {model.canLoad ? (
-          <Button size="sm" heldReason={held} onClick={() => input.current?.click()}>
-            <Upload size={14} aria-hidden />
-            <span>{t(doorKey(model.door, 'info', 'loadPhoto'))}</span>
-          </Button>
+          <>
+            <Button size="sm" heldReason={held} onClick={() => input.current?.click()}>
+              <Upload size={14} aria-hidden />
+              <span>{t(doorKey(model.door, 'info', 'loadPhoto'))}</span>
+            </Button>
+            <input
+              ref={input}
+              className="fw-cpp-file"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0]
+                event.currentTarget.value = ''
+                if (file) actions.onPhoto?.(file)
+              }}
+            />
+          </>
         ) : null}
-        <input
-          ref={input}
-          className="fw-cpp-file"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0]
-            event.currentTarget.value = ''
-            if (file) actions.onPhoto?.(file)
-          }}
-        />
       </div>
     </div>
   )
