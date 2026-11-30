@@ -372,7 +372,8 @@ describe('owb-of-lm26 — a request row written like an e-mail: no tick box, no 
   it('the phone card of the request: its picture without the camera', () => {
     const html = draw(createElement(SheetCards, { orders: [REQUEST_ROW], kind: 'portal', t, locale: 'en', onOpen: noop }))
     expect(html).not.toContain('fw-osh-cam')
-    expect(html).toContain('<span class="fw-osh-strong">Your request 7</span>')
+    // owr-s2-15 (moved pin; prototype v2.css:130 `.ocard .o1`): the card's title in its own class (15 px bold)
+    expect(html).toContain('<span class="fw-osh-card-title">Your request 7</span>')
   })
 })
 // ── end owb-of-lm26
@@ -682,7 +683,7 @@ describe('owr-s2-15 — the ONE sheet as the design, round 2 (both doors)', () =
     expect(css).toMatch(/\.fw-osh-badge\.is-new \{[^}]*background: var\(--nds-primary\);/)
     expect(css).toMatch(/\.ag-row\.fw-osh-row\.is-c \{\s*background: var\(--nds-surface-raised\);/)
     expect(css).toMatch(/\.ag-row\.fw-osh-row\.is-n \{\s*background: color-mix\(in srgb, var\(--nds-primary\) 5%, var\(--nds-surface\)\);/)
-    expect(css).toMatch(/\.fw-osh-id-line \{[^}]*padding-left: var\(--nds-space-30\);/)
+    expect(css.slice(css.indexOf('.fw-osh-id-line {'), css.indexOf('.fw-osh-id-total {'))).toContain('padding-left: var(--nds-space-30);')
     expect(css).toMatch(/\.fw-osh-id \.fw-rpic-cell \{\s*--fw-rpic-size: 30px;/)
     expect(css).toMatch(/\.fw-osh-number \{[^}]*font-weight: var\(--nds-font-weight-bold\);/)
     expect(css).toMatch(/\.fw-osh-card-title \{[^}]*font-size: var\(--nds-font-size-md\);[^}]*font-weight: var\(--nds-font-weight-bold\);/)

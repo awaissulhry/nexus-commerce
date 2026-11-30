@@ -101,8 +101,8 @@
   text-align: left;
   cursor: pointer;
 }
+/* owr-s2-15 (prototype v2.css:458 `.idc.child`: the piece indented 30 px) */
 .fw-osh-id-line {
-  /* owr-s2-15 (prototype v2.css:458 `.idc.child{padding-left:30px}`) */
   padding-left: var(--nds-space-30);
 }
 .fw-osh-id-total {
@@ -221,9 +221,9 @@
   text-align: left;
   cursor: pointer;
 }
+/* owr-s2-15 (prototype v2.css:459 `.idc .idt`: the number bold) */
 .fw-osh-number {
   color: var(--nds-text-link);
-  /* owr-s2-15 (prototype v2.css:459 `.idc .idt{font-weight:700}`) */
   font-weight: var(--nds-font-weight-bold);
   white-space: nowrap;
 }

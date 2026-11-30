@@ -289,9 +289,11 @@ describe('pg-t: the words, EN + IT, "voi", no raw key', () => {
       for (const key of ['group.REQUESTS', 'group.CLOSED_REQUESTS', 'band.label', 'band.groups', 'band.open', 'band.openCount', 'band.groupTip', 'band.groupOnTip', 'band.sum', 'mark.needsYou', 'promise.was', 'promise.asked', 'promise.wanted', 'shipped.asked', 'shipped.tip', 'shipped.parcel']) expect(w(`customer.${key}`, { group: 'X', date: 'd', count: 2, name: 'n', order: 1, n: 1 }), `${locale} ${key}`).not.toBe(`customer.${key}`)
     }
     const it_ = createTranslator('it', CATALOGUE.it[NS] ?? {})
-    expect([it_('list.emptyBodyView'), it_('band.downloadAll'), it_('list.clear')]).toEqual(['I vostri ordini appaiono qui appena li facciamo.', 'Scarica (Excel)', 'Mostra tutto ciò che è aperto'])
+    // owr-s2-15 (moved pin): the band's "Download (Excel)" left with the band's ⋯ (look round 2 S2-3) — its words are gone
+    expect([it_('list.emptyBodyView'), it_('list.clear')]).toEqual(['I vostri ordini appaiono qui appena li facciamo.', 'Mostra tutto ciò che è aperto'])
     const en = createTranslator('en', CATALOGUE.en[NS] ?? {})
-    expect([en('list.searchHint'), en('band.downloadAll')]).toEqual(['Your PO, order number, style or request…', 'Download (Excel)'])
+    expect([en('list.searchHint')]).toEqual(['Your PO, order number, style or request…'])
+    expect([it_('band.downloadAll'), en('band.downloadAll')]).toEqual(['band.downloadAll', 'band.downloadAll'])
     // G1-B8: the shared message cell says "conversation" to the portal, neutral words in its hint (every portal list reads them).
     for (const locale of LOCALES) {
       const outside = CATALOGUE[locale]['outside-words'] ?? {}
