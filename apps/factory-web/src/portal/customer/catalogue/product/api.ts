@@ -44,6 +44,12 @@ export type PortalProductSizes = z.infer<typeof sizesAnswer>
 export const fetchProductSizes = (api: ApiClient, styleId: string, signal?: AbortSignal): Promise<PortalProductSizes> =>
   api.get(`/portal/catalogue/${encodeURIComponent(styleId)}/sizes`, { schema: sizesAnswer, signal })
 
+// ---- owr-s4-18 (A12; design prod.js:86, :180): "Download the sheet" — the customer's product sheet as a PDF file, at once ---------------
+// GET /portal/catalogue/:styleId/sheet.pdf (owr-s4-5, A/modules/product/sheet; portal.catalogue.view, the customer's party): only a product
+// its catalogue offers today (any other: the same 404), no code, no revision, never a price. Saved as "<Name>-product-sheet.pdf" — the
+// name the API gives it (factory-domain product/sheet/paper sheetFileName, the office's ONE rule).
+export const portalSheetPdf = (api: ApiClient, styleId: string): Promise<Uint8Array> => api.bytes(`/portal/catalogue/${encodeURIComponent(styleId)}/sheet.pdf`)
+
 // ---- owr-s4-7 (round 38 techPortalCard, row TP-15): the tech packs of the customer's OWN design ------------------------------------
 // GET /portal/catalogue/:styleId/tech-packs (portal.catalogue.view): only a style whose brand is the session's party (any other: the same
 // 404), the PDFs made for the reader Customer, newest first. No person, no factory code, never a price (a tech pack has none).

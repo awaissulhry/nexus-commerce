@@ -288,3 +288,25 @@ describe('owr-s4-6b P9 — the product page\'s words as the design', () => {
     expect(css).toMatch(/\.fw-pprod-bandpic \{\s*width: 36px;\s*height: 36px;/)
   })
 })
+
+// owr-s4-18 (A13; Owner 2026-11-30 "remove every Print the design does not draw"; prototype prod.js:146-150 — a card opens the product
+// page, no window, no sheet door): the style window's sheet link (→ the printable page with Print) is gone; the page passes no sheet
+// address; a card still opens the product page, where "Download the sheet" downloads the PDF (product.vitest.test.ts).
+describe('owr-s4-18 — no sheet link on the customer\'s Products', () => {
+  it('the style window draws no sheet link, the page and the cases pass no sheet address', () => {
+    const dialog = readFileSync(new URL('./view/StyleDetailDialog.tsx', import.meta.url), 'utf8')
+    for (const gone of ['sheetHref', "t('card.sheet')", 'target="_blank"']) expect(dialog, gone).not.toContain(gone)
+    const page = readFileSync(new URL('./CataloguePage.tsx', import.meta.url), 'utf8')
+    expect(page).not.toContain('sheetHref')
+    expect(page).not.toContain('/sheet`')
+    expect(readFileSync(new URL('./fixtures.ts', import.meta.url), 'utf8')).not.toContain('/sheet`')
+  })
+
+  it('a card opens the product page (prod.js:146-150), never the style window or a sheet', () => {
+    const page = readFileSync(new URL('./CataloguePage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('onOpen: (id) => router.push(productHref(frame.prefix, id))')
+    const cards = readFileSync(new URL('./view/ProductGroups.tsx', import.meta.url), 'utf8')
+    expect(cards).not.toContain('/sheet')
+    expect(cards).not.toContain('target="_blank"')
+  })
+})
