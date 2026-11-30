@@ -183,6 +183,8 @@ describe('the gate OFF (every site starts closed)', () => {
       ['GET', '/floor/chat', undefined],
       ['GET', '/floor/chat/everybody/messages', undefined],
       ['GET', `/floor/chat/${A.bundle1}/messages`, undefined],
+      // owr-s5-7 step 3: the search asks the gate too.
+      ['GET', '/floor/chat/search?q=Made-up', undefined],
       ['POST', '/floor/chat/everybody/messages', { clientEventId: clientId(), text: 'Made-up hello' }],
       ['POST', '/floor/chat/everybody/files', { originalName: 'a.jpg', contentType: 'image/jpeg', sizeBytes: 10, sha256: 'a'.repeat(64) }],
     ] as const) {
@@ -415,3 +417,143 @@ describe('the gate ON at A1', () => {
     expect(await admin('SELECT id FROM "FloorRoom" WHERE "siteId" = $1', [A.siteA1])).toHaveLength(1)
   })
 })
+
+// ---- owr-s5-7 step 3 (lane owr-, S5; prototype chat.js:93-104 chatSearchBar / chatHits, :198 the list's search, :204 the pinned line) --
+describe('owr-s5-7 — search across the floor chats, and the pinned line', () => {
+  let gateOff: (() => Promise<void>) | null = null
+  /** A made-up word only these cases write. */
+  const word = `Zebra${run}`
+  const search = (session: string, query: string) => ok(session, 'GET', `/floor/chat/search?${query}`)
+  const threadOfMessage = async (messageId: string) => (await admin<{ threadId: string }>('SELECT "threadId"::text AS "threadId" FROM "Message" WHERE id = $1', [messageId]))[0]!.threadId
+  /** The message's time, set by hand (the order of the cases' messages never rests on two posts' milliseconds). */
+  const timeOf = (messageId: string, minutesAgo: number) => replica('UPDATE "Message" SET at = now() - make_interval(mins => $2::int) WHERE id = $1', [messageId, minutesAgo])
+  /** Pinned in the office (threads pins: PUT /threads/<type>/<id>/pins/<messageId>), written as a made-up row. */
+  async function pin(messageId: string, minutesAgo: number): Promise<void> {
+    const threadId = await threadOfMessage(messageId)
+    await replica('INSERT INTO "ThreadPin" (id, "tenantId", "threadId", "messageId", key, "pinnedById", "pinnedAt") VALUES ($1, $2, $3, $4, $5, $6, now() - make_interval(mins => $7::int))', [newId(), A.tenant, threadId, messageId, `pin:${threadId}:${messageId}`, A.actor, minutesAgo])
+  }
+  /** "Delete for everyone" (MessageErasure), written as a made-up row. */
+  async function erase(messageId: string): Promise<void> {
+    await replica('INSERT INTO "MessageErasure" (id, "tenantId", "threadId", "messageId", "byId", at) VALUES ($1, $2, $3, $4, $5, now())', [newId(), A.tenant, await threadOfMessage(messageId), messageId, A.actor])
+  }
+  const ids = {} as { room: string; basket: string; photo: string; voice: string }
+
+  beforeAll(async () => {
+    gateOff = await switchOnFloorChat((sql, values) => h.db.admin.query(sql, values as unknown[]), { tenantId: A.tenant, companyId: A.companyA, siteId: A.siteA1, byId: A.actor })
+  })
+  afterAll(async () => {
+    await gateOff?.()
+  })
+
+  it('no words and no kind: an empty answer, never an error', async () => {
+    expect(await search('worker', '')).toEqual({ results: [] })
+    expect(await search('worker', 'q=%20%20%20')).toEqual({ results: [] })
+  })
+
+  it('words find the messages of "everybody" and of the list\'s baskets, any case, newest first, each once: chat, words around the hit, face, name, kind', async () => {
+    ids.room = (await post('worker', 'everybody', { text: `Made-up: who has the ${word} file for the patch?` })).messageId
+    ids.basket = (await post('lead', A.bundle1, { text: `Made-up: the ${word} patch goes on the left sleeve` })).messageId
+    await timeOf(ids.room, 3)
+    await timeOf(ids.basket, 2)
+    const found = await search('lead', `q=${word.toLowerCase()}`)
+    expect(found.results.map((result: Json) => [result.key, result.messageId])).toEqual([
+      [A.bundle1, ids.basket],
+      ['everybody', ids.room],
+    ])
+    expect(found.results[0]).toMatchObject({ face: 'YOU', name: null, kind: 'TEXT' })
+    expect(found.results[1]).toMatchObject({ face: 'WORKER', kind: 'TEXT' })
+    expect(typeof found.results[1].name).toBe('string')
+    expect(found.results[1].text).toContain(word)
+    for (const result of found.results) expect(Object.keys(result).sort()).toEqual(['at', 'face', 'key', 'kind', 'messageId', 'name', 'text'])
+    // Upper case finds the same.
+    expect((await search('lead', `q=${word.toUpperCase()}`)).results.map((result: Json) => result.messageId)).toEqual([ids.basket, ids.room])
+    // A word nobody wrote: nothing.
+    expect((await search('lead', `q=Quagga${run}`)).results).toEqual([])
+  })
+
+  it('need to know: the worker (another department, not given the basket) finds only what its list holds; given it, it finds it', async () => {
+    expect((await search('worker', `q=${word}`)).results.map((result: Json) => result.key)).toEqual(['everybody'])
+    const given = newId()
+    await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, current_date, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
+    try {
+      expect((await search('worker', `q=${word}`)).results.map((result: Json) => result.key)).toEqual([A.bundle1, 'everybody'])
+    } finally {
+      await replica('DELETE FROM "DispatchAssignment" WHERE id = $1', [given])
+    }
+  })
+
+  it('key: "Search in this chat" looks in that chat only; an unknown key, another site\'s basket → 404 as its messages', async () => {
+    expect((await search('lead', `q=${word}&key=everybody`)).results.map((result: Json) => result.messageId)).toEqual([ids.room])
+    expect((await search('lead', `q=${word}&key=${A.bundle1}`)).results.map((result: Json) => result.messageId)).toEqual([ids.basket])
+    expect((await search('lead', `q=${word}&key=${A.bundle2}`)).results).toEqual([])
+    expect((await no('worker', 'GET', `/floor/chat/search?q=${word}&key=B-0405`, undefined, 404)).message).toBe('Chat not found.')
+    await no('worker', 'GET', `/floor/chat/search?q=${word}&key=${newId()}`, undefined, 404)
+    const offB1 = await switchOnFloorChat((sql, values) => h.db.admin.query(sql, values as unknown[]), { tenantId: A.tenant, companyId: A.companyB, siteId: A.siteB1, byId: A.actor })
+    try {
+      await no('otherSite', 'GET', `/floor/chat/search?q=${word}&key=${A.bundle1}`, undefined, 404)
+      // B1's own chats hold none of A1's words.
+      expect((await search('otherSite', `q=${word}`)).results).toEqual([])
+    } finally {
+      await offB1()
+    }
+  })
+
+  it('a restricted order\'s basket is never found by a worker not given it (its key: 404); the team leader finds it', async () => {
+    const order = await orderOfBundle(A.bundle1)
+    await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [order])
+    try {
+      expect((await search('worker', `q=${word}`)).results.map((result: Json) => result.key)).not.toContain(A.bundle1)
+      expect((await no('worker', 'GET', `/floor/chat/search?q=${word}&key=${A.bundle1}`, undefined, 404)).message).toBe('Chat not found.')
+      expect((await search('lead', `q=${word}`)).results.map((result: Json) => result.key)).toContain(A.bundle1)
+    } finally {
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [order])
+    }
+  })
+
+  it('"Find in" Photos · Voice with or without words; a message deleted for everyone never hits', async () => {
+    ids.photo = (await post('lead', A.bundle1, { text: `Made-up: the ${word} patch, photo`, fileIds: [await chatFile('PHOTO', 'image/jpeg')] })).messageId
+    ids.voice = (await post('lead', A.bundle1, { fileIds: [await chatFile('AUDIO', 'audio/webm')] })).messageId
+    const photos = (await search('lead', 'kind=PHOTO')).results
+    expect(photos.map((result: Json) => result.messageId)).toContain(ids.photo)
+    expect(photos.every((result: Json) => result.kind === 'PHOTO')).toBe(true)
+    const voices = (await search('lead', 'kind=VOICE')).results
+    expect(voices.map((result: Json) => result.messageId)).toContain(ids.voice)
+    expect(voices.every((result: Json) => result.kind === 'VOICE')).toBe(true)
+    expect((await search('lead', `q=${word}&kind=PHOTO`)).results.map((result: Json) => result.messageId)).toEqual([ids.photo])
+    expect((await call('lead', 'GET', '/floor/chat/search?kind=FILE')).statusCode).toBe(400)
+    await erase(ids.room)
+    expect((await search('lead', `q=${word}`)).results.map((result: Json) => result.messageId)).not.toContain(ids.room)
+  })
+
+  it('the pinned line: none → null; the newest pinned by its time (not by when it was pinned); deleted → the one before; a basket\'s pin only in its chat', async () => {
+    const first = (await post('lead', 'everybody', { text: 'Made-up: basket B-0405 is late, finish it first' })).messageId
+    expect((await messagesOf('worker', 'everybody')).pinned).toBeNull()
+    const second = (await post('lead', 'everybody', { text: 'Made-up: the new patch file is on the table' })).messageId
+    await timeOf(first, 2)
+    await timeOf(second, 1)
+    await pin(second, 5)
+    await pin(first, 1)
+    const read = await messagesOf('worker', 'everybody')
+    expect(read.pinned).toEqual({ messageId: second, text: 'Made-up: the new patch file is on the table', face: 'WORKER', name: expect.any(String), kind: 'TEXT' })
+    expect(JSON.stringify(read)).not.toMatch(/pinnedBy|pinnedAt/)
+    expect((await messagesOf('lead', 'everybody')).pinned).toMatchObject({ messageId: second, face: 'YOU', name: null })
+    // `after` reads carry it too.
+    expect((await ok('worker', 'GET', `/floor/chat/everybody/messages?after=${first}`)).pinned).toMatchObject({ messageId: second })
+    await erase(second)
+    expect((await messagesOf('worker', 'everybody')).pinned).toMatchObject({ messageId: first, text: 'Made-up: basket B-0405 is late, finish it first' })
+    // A basket's pinned message: in its own chat, never in the other basket's.
+    await pin(ids.photo, 0)
+    expect((await messagesOf('lead', A.bundle1)).pinned).toMatchObject({ messageId: ids.photo, kind: 'PHOTO' })
+    expect((await messagesOf('lead', A.bundle2)).pinned).toBeNull()
+    // The floor has no pin command: not built, no original design (the prototype draws no pin action; chat.js:204 only shows the line).
+  })
+
+  it('the wall: no price key, no customer name and no person id in any search or messages answer', async () => {
+    for (const body of bodies) {
+      expect(body).not.toMatch(PRICE_KEY)
+      expect(body).not.toMatch(PERSON_KEYS)
+      for (const name of CUSTOMER_NAMES) expect(body).not.toContain(name)
+    }
+  })
+})
+// ---- end owr-s5-7 step 3

@@ -19,6 +19,7 @@ import type { Reader } from '../../../modules/production/scans/store'
 import { scanSubjectFor } from '../../../modules/production/settings/subject'
 import { basketMessagesWhere, CHAT_NOT_FOUND, chatMessagesWhere, chatPlaceOf, floorChatCaller, givenTo, isLead, roomMessagesWhere, roomOf, threadOfPlace } from './access'
 import {
+  excerptAround,
   excerptOf,
   FLOOR_CHAT_LIMITS,
   floorChatKeyOf,
@@ -27,10 +28,13 @@ import {
   isFloorMention,
   keyTextOf,
   messageKindOf,
+  searchHit,
+  searchWordsOf,
   EVERYBODY_KEY,
   type FloorFace,
   type FloorMention,
   type FloorMessageKind,
+  type FloorSearchKind,
 } from './rules'
 
 /**
@@ -46,7 +50,10 @@ import {
  *                                         count: what was read lives on the device (no read record of a worker)
  *   GET /floor/chat/:key/messages?after=  the bubbles: words, quote, voice, photo, @ role, time; the face through ONE allow-list
  *                                         (rules.floorFaceOf); a deleted message ("Delete for everyone", MessageErasure) is a
- *                                         line with no words and no file
+ *                                         line with no words and no file; owr-s5-7: `pinned`, the chat's newest pinned message
+ *                                         (prototype chat.js:201/204 `cd-pin`; pinned in the office, never who pinned it)
+ *   GET /floor/chat/search?q=&kind=&key=  owr-s5-7 (prototype chat.js:93-104, :198, :204): the messages of the list's chats (or of
+ *                                         the ONE chat `key` names, after its walls) with the words and of the kind, newest first
  * Every route asks the gate first (access.floorChatCaller). The floor role reads no thread, message or order: after the floor's
  * checks they are read through the tenant's system view, and nothing goes back but the floor's view: never a person id, a
  * customer's name, a price or an amount, a mail, an office note that is not for the floor.
@@ -116,6 +123,26 @@ export interface ChatRowView {
   readonly picture: PictureView | null
   readonly last: LastView | null
   readonly lastAt: string | null
+}
+
+/** owr-s5-7: the chat's newest pinned message (the line above the bubbles). */
+export interface PinnedView {
+  readonly messageId: string
+  readonly text: string
+  readonly face: FloorFace
+  readonly name: string | null
+  readonly kind: FloorMessageKind
+}
+
+/** owr-s5-7: one search result: the chat it is in, the message, its words around the hit, its face and kind. */
+export interface SearchResultView {
+  readonly key: string
+  readonly messageId: string
+  readonly text: string
+  readonly face: FloorFace
+  readonly name: string | null
+  readonly kind: FloorMessageKind
+  readonly at: string
 }
 
 // ---- messages as the floor reads them ------------------------------------------------------------------------------------------
@@ -260,7 +287,7 @@ export interface MessagesQuery {
  * One chat's messages, oldest first. Without `after`: the newest page, `more` = older ones exist. With `after` (a message of this
  * chat): what came since, `more` = more than a page came. A message not of this chat as `after` reads as an unknown chat.
  */
-export async function floorChatMessages(caller: CommandCaller, rawKey: string, query: MessagesQuery = {}): Promise<{ readonly key: string; readonly messages: FloorMessageView[]; readonly more: boolean }> {
+export async function floorChatMessages(caller: CommandCaller, rawKey: string, query: MessagesQuery = {}): Promise<{ readonly key: string; readonly messages: FloorMessageView[]; readonly more: boolean; readonly pinned: PinnedView | null }> {
   const context = await floorChatCaller(caller)
   const key = floorChatKeyOf(rawKey)
   if (!key) throw new NotFoundError(CHAT_NOT_FOUND)
@@ -270,7 +297,7 @@ export async function floorChatMessages(caller: CommandCaller, rawKey: string, q
     const thread = await threadOfPlace(db, place)
     if (!thread) {
       if (query.after) throw new NotFoundError(CHAT_NOT_FOUND)
-      return { rows: [] as MessageRow[], more: false, quoted: new Map<string, MessageRow>() }
+      return { rows: [] as MessageRow[], more: false, quoted: new Map<string, MessageRow>(), pinned: null }
     }
     const where = chatMessagesWhere(place, thread.id)
     let rows: MessageRow[]
@@ -289,10 +316,18 @@ export async function floorChatMessages(caller: CommandCaller, rawKey: string, q
     // The quoted messages, only from this chat (a quote of anything else shows no quote).
     const quoteIds = [...new Set(rows.flatMap((row) => (row.replyToMessageId ? [row.replyToMessageId] : [])))]
     const quotes = quoteIds.length === 0 ? [] : await db.message.findMany({ where: { AND: [where, { id: { in: quoteIds } }] }, select: MESSAGE_COLUMNS })
-    return { rows, more, quoted: new Map(quotes.map((row) => [row.id, row])) }
+    // owr-s5-7: the newest pinned message of THIS chat by its time (chat.js:201), one deleted for everyone passed over.
+    const pinned = await db.message.findFirst({ where: { AND: [where, { pins: { some: {} } }, { erasures: { none: {} } }] }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: MESSAGE_COLUMNS })
+    return { rows, more, quoted: new Map(quotes.map((row) => [row.id, row])), pinned }
   })
-  const seen = await seenOf(caller, context, [...read.rows, ...read.quoted.values()])
-  return { key: keyTextOf(key), messages: read.rows.map((row) => messageOf(row, seen, context, read.quoted)), more: read.more }
+  const seen = await seenOf(caller, context, [...read.rows, ...read.quoted.values(), ...(read.pinned ? [read.pinned] : [])])
+  return { key: keyTextOf(key), messages: read.rows.map((row) => messageOf(row, seen, context, read.quoted)), more: read.more, pinned: read.pinned ? pinnedOf(read.pinned, seen, context) : null }
+}
+
+/** owr-s5-7: the pinned line: its words cut as a list row's, its face and kind (a pinned message deleted for everyone never comes here). */
+function pinnedOf(row: MessageRow, seen: Seen, context: FloorContext): PinnedView {
+  const face = floorFaceOf(row, { actorId: context.actorId, namesWorkers: seen.namesWorkers })
+  return { messageId: row.id, text: excerptOf(row.bodyText), ...face, kind: messageKindOf(filesOf(row, seen).map((file) => file.kind)) }
 }
 
 // ---- GET /floor/chat ------------------------------------------------------------------------------------------------------------
@@ -353,15 +388,23 @@ async function talkBaskets(caller: CommandCaller, context: FloorContext, skip: R
   })
 }
 
-/** GET /floor/chat: the list, as the prototype's floorChatList draws it. */
-export async function floorChatList(caller: CommandCaller): Promise<{ readonly chats: ChatRowView[] }> {
-  const context = await floorChatCaller(caller)
-  // The department's baskets: the phone home's "In this department" list (its need-to-know rule), for a device that scans.
+/**
+ * The baskets of the list (the prototype's floorThreads keys after "Floor · everybody"): the department's baskets — the phone home's
+ * "In this department" list (its need-to-know rule), for a device that scans — then the open baskets with talk this device may list.
+ * owr-s5-7: the search looks in exactly these chats.
+ */
+async function listBaskets(caller: CommandCaller, context: FloorContext): Promise<BasketRowFacts[]> {
   const here: BasketRowFacts[] = holds(actorOf(context), PRODUCTION_SCAN)
     ? (await basketHome(caller)).here.slice(0, FLOOR_CHAT_LIMITS.baskets).map((row) => ({ id: row.bundleId, code: row.code, customerCode: row.customerCode || null, label: row.label, picture: row.picture }))
     : []
   const talk = await talkBaskets(caller, context, new Set(here.map((row) => row.id)))
-  const baskets = [...here, ...talk].slice(0, FLOOR_CHAT_LIMITS.baskets)
+  return [...here, ...talk].slice(0, FLOOR_CHAT_LIMITS.baskets)
+}
+
+/** GET /floor/chat: the list, as the prototype's floorChatList draws it. */
+export async function floorChatList(caller: CommandCaller): Promise<{ readonly chats: ChatRowView[] }> {
+  const context = await floorChatCaller(caller)
+  const baskets = await listBaskets(caller, context)
 
   // The last message of each chat, through the system view.
   const last = await systemView(caller).withClient(async (db: Reader) => {
@@ -397,4 +440,97 @@ export async function floorChatList(caller: CommandCaller): Promise<{ readonly c
     }),
   ]
   return { chats: floorChatOrder(rows) }
+}
+
+// ---- owr-s5-7 step 3: GET /floor/chat/search ------------------------------------------------------------------------------------
+
+export interface SearchQuery {
+  /** Words in the text, any case (trimmed, the first FLOOR_CHAT_LIMITS.searchWords characters). */
+  readonly q?: string | undefined
+  /** "Find in": PHOTO or VOICE; left out: every kind. */
+  readonly kind?: FloorSearchKind | undefined
+  /** ONE chat ("Search in this chat"); left out: every chat of the list. */
+  readonly key?: string | undefined
+}
+
+/** A chat the search looks in: its key, its thread, its basket (null: "Floor · everybody"), and which of the thread's messages are its. */
+interface SearchScope {
+  readonly key: string
+  readonly threadId: string
+  readonly bundleId: string | null
+  readonly where: Prisma.MessageWhereInput
+}
+
+/** The chat of the first scope (in the list's order) a message is in: a work order's own floor note is in each basket chat of it. */
+function scopeOfRow(scopes: readonly SearchScope[], row: { readonly threadId: string; readonly aboutKind: string | null; readonly aboutId: string | null }): SearchScope | undefined {
+  return scopes.find((scope) => scope.threadId === row.threadId && (scope.bundleId === null || row.aboutKind !== 'Bundle' || row.aboutId === scope.bundleId))
+}
+
+/**
+ * GET /floor/chat/search (prototype chatHits / chatResults): the messages of the chats this device may read — the list's chats
+ * ("Floor · everybody" and listBaskets: the same gate, site, need-to-know and restricted rules), or the ONE chat `key` names after
+ * chatPlaceOf's walls — with the words (any case) and of the kind, newest first, at most FLOOR_CHAT_LIMITS.results; no words and no
+ * kind: nothing. A message deleted for everyone never hits. Each result once: the floor's view only (face, name by the allow-list,
+ * kind of the files the floor may see, the words around the hit), never a person id, a customer's name or money.
+ */
+export async function floorChatSearch(caller: CommandCaller, query: SearchQuery = {}): Promise<{ readonly results: SearchResultView[] }> {
+  const context = await floorChatCaller(caller)
+  const q = searchWordsOf(query.q)
+  const kind = query.kind ?? null
+  // The ONE chat, after its walls (an unknown or hidden chat is not found, as its messages); else the list's baskets.
+  const one = query.key !== undefined ? floorChatKeyOf(query.key) : null
+  if (query.key !== undefined && !one) throw new NotFoundError(CHAT_NOT_FOUND)
+  const place = one ? await chatPlaceOf(caller, context, one) : null
+  if (q === null && kind === null) return { results: [] }
+  const baskets = place ? [] : await listBaskets(caller, context)
+
+  const read = await systemView(caller).withClient(async (db: Reader) => {
+    const scopes: SearchScope[] = []
+    if (place) {
+      const thread = await threadOfPlace(db, place)
+      if (thread) scopes.push({ key: keyTextOf(place.key), threadId: thread.id, bundleId: 'basket' in place ? place.basket.id : null, where: chatMessagesWhere(place, thread.id) })
+    } else {
+      const room = await roomOf(db, context.siteId)
+      const roomThread = room ? await db.thread.findFirst({ where: { recordType: 'FloorRoom', recordId: room.id }, select: { id: true } }) : null
+      if (roomThread) scopes.push({ key: EVERYBODY_KEY, threadId: roomThread.id, bundleId: null, where: roomMessagesWhere(roomThread.id) })
+      const cells = baskets.length === 0 ? [] : await db.bundle.findMany({ where: { id: { in: baskets.map((basket) => basket.id) } }, select: { id: true, workOrderId: true } })
+      const workOrderOf = new Map(cells.map((cell) => [cell.id, cell.workOrderId]))
+      const threads = cells.length === 0 ? [] : await db.thread.findMany({ where: { recordType: 'WorkOrder', recordId: { in: [...new Set(cells.map((cell) => cell.workOrderId))] } }, select: { id: true, recordId: true } })
+      const threadOf = new Map(threads.map((thread) => [thread.recordId, thread.id]))
+      for (const basket of baskets) {
+        const threadId = threadOf.get(workOrderOf.get(basket.id) ?? '')
+        if (threadId) scopes.push({ key: keyTextOf({ kind: 'BASKET', bundleId: basket.id }), threadId, bundleId: basket.id, where: basketMessagesWhere(threadId, basket.id) })
+      }
+    }
+    if (scopes.length === 0) return { scopes, rows: [] }
+    // ONE message read over the scopes. `contains` may take % and _ loosely: the exact words are checked again below (searchHit).
+    const rows = await db.message.findMany({
+      where: {
+        AND: [
+          { OR: scopes.map((scope) => scope.where) },
+          q ? { bodyText: { contains: q, mode: 'insensitive' } } : {},
+          kind ? { attachmentFileIds: { isEmpty: false } } : {},
+          { erasures: { none: {} } },
+        ],
+      },
+      orderBy: [{ at: 'desc' }, { id: 'desc' }],
+      take: FLOOR_CHAT_LIMITS.searchLook,
+      select: { ...MESSAGE_COLUMNS, aboutKind: true, aboutId: true },
+    })
+    return { scopes, rows }
+  })
+  if (read.rows.length === 0) return { results: [] }
+  const seen = await seenOf(caller, context, read.rows)
+  const results: SearchResultView[] = []
+  for (const row of read.rows) {
+    if (results.length >= FLOOR_CHAT_LIMITS.results) break
+    if (seen.erased.has(row.id)) continue
+    const scope = scopeOfRow(read.scopes, row)
+    if (!scope) continue
+    const messageKind = messageKindOf(filesOf(row, seen).map((file) => file.kind))
+    if (!searchHit({ text: row.bodyText, kind: messageKind }, { q, kind })) continue
+    const face = floorFaceOf(row, { actorId: context.actorId, namesWorkers: seen.namesWorkers })
+    results.push({ key: scope.key, messageId: row.id, text: excerptAround(row.bodyText, q), ...face, kind: messageKind, at: toUtcIso(row.at) })
+  }
+  return { results }
 }
