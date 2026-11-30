@@ -500,7 +500,10 @@
     "smallLabel": "New order (small)",
     "openSmall": "Open the new order",
     "closeSmall": "Close. It stays in your drafts.",
-    "draftsTip": "Your other drafts"
+    "draftsTip": "Your other drafts",
+    "forCustomer": "For your customer",
+    "forCustomerAria": "For which of your customers",
+    "forCustomerRead": "Only a colleague who keeps your customers changes it."
   },
   "review": {
     "title": "Review and send to the factory",
@@ -524,5 +527,9 @@
     "sentMany_other": "{count} orders are with the factory.",
     "refusedMany_one": "{count} order was not sent:",
     "refusedMany_other": "{count} orders were not sent:"
+  },
+  "book": {
+    "linked": "This order is for {name} now.",
+    "linkFailed": "The order was not linked. Try again in a moment."
   }
 }

@@ -46,6 +46,8 @@ import { bulkDelete, bulkSend, discardDraft, fetchDraft, sendDraft, takeBack, wi
 import { askRequest, fetchOrder } from './api'
 import { draftsOf, listedRows, pageOf, pictureDoorOf, rowTitleOf, sentLineOf, withdrawnCount, type RowPage } from './sheet/model'
 import { DraftsBar, SentLine, SHEET_NS, WithdrawnChip } from './sheet/view/SheetParts'
+import { bookOrdersOf, linkMany, useBookChoices } from './book-doors' // owr-s2-7 step 1
+import { BookBulkSelect } from './view/BookBulk' // owr-s2-7 step 1
 // ---- owb-po7b (po7.1): S2's ONE sheet part, kind `portal` (no index.ts: imported from its files), through this page's adapter.
 import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
@@ -108,6 +110,9 @@ function ListContainer() {
   // B-TH-223: the requests are read whole (every state) and narrowed here; a reader without the orders' right reads none.
   const seesRequests = frame.me.permissions.includes('portal.salesOrders.view')
   const [requests, setRequests] = useState<{ state: 'loading' | 'error' | 'ready' | 'none'; rows: RequestRow[]; complete: boolean }>({ state: seesRequests ? 'loading' : 'none', rows: [], complete: true })
+  // owr-s2-7 step 1 (prototype sheet.js bulk "For your customer…"): the brand's own book — its own people only, never the office's preview.
+  const book = useBookChoices({ api, enabled: !frame.me.preview && frame.me.permissions.includes('portal.brandCustomers.view') })
+  const [bookBulk, setBookBulk] = useState<{ busy: boolean; said: { linked: number } | null }>({ busy: false, said: null })
 
   const [read, setRead] = useState<OrdersRead | null>(null)
   const [rows, setRows] = useState<OrderRow[]>([])
@@ -705,6 +710,26 @@ function ListContainer() {
             ...(mayDraft ? [{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts'), icon: 'trash-2', countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.delete ?? false).length, run: (keys: readonly string[]) => { const ids = keys.filter((key) => draftOf(key)); if (ids.length > 0) setAskDelete(ids) } }] : []),
             { id: 'export', words: ts('ordersSheet.export'), icon: 'download', run: () => void downloadAll() },
           ]}
+          // owr-s2-7 step 1: "For your customer…" — the selected confirmed and sent orders (never a draft) to ONE customer of the book.
+          {...(book.state === 'ready' && book.manage && book.choices.length > 0
+            ? {
+                bulkSlot: (keys: readonly string[]) => {
+                  const linkable = bookOrdersOf(rows, keys)
+                  return (
+                    <BookBulkSelect
+                      choices={book.choices}
+                      count={linkable.length}
+                      busy={bookBulk.busy}
+                      said={bookBulk.said}
+                      onPick={(customerId) => {
+                        setBookBulk({ busy: true, said: null })
+                        void linkMany(api, customerId, linkable).then((linked) => setBookBulk({ busy: false, said: { linked } }))
+                      }}
+                    />
+                  )
+                },
+              }
+            : {})}
           live={{ lastChange: read?.asOf ?? null, flashKeys: [] }}
           // owb-po-lm2 (prototype `sheetHTML`, S2's props #2129): Sheet | List on the tabs row; Find an order… and Export in the toolbar; the
           // office-ticked portal columns after Details (never a money column: the orders sheet has no price for anybody).

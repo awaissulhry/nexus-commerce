@@ -500,7 +500,10 @@
     "smallLabel": "Nuovo ordine (ridotto)",
     "openSmall": "Aprite il nuovo ordine",
     "closeSmall": "Chiudete. Resta tra le vostre bozze.",
-    "draftsTip": "Le vostre altre bozze"
+    "draftsTip": "Le vostre altre bozze",
+    "forCustomer": "Per il vostro cliente",
+    "forCustomerAria": "Per quale dei vostri clienti",
+    "forCustomerRead": "Lo cambia solo un collega che gestisce i vostri clienti."
   },
   "review": {
     "title": "Controllate e inviate alla fabbrica",
@@ -524,5 +527,9 @@
     "sentMany_other": "{count} ordini sono alla fabbrica.",
     "refusedMany_one": "{count} ordine non è stato inviato:",
     "refusedMany_other": "{count} ordini non sono stati inviati:"
+  },
+  "book": {
+    "linked": "Ora questo ordine è per {name}.",
+    "linkFailed": "L'ordine non è stato collegato. Riprovate tra poco."
   }
 }

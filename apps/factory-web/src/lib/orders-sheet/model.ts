@@ -139,6 +139,9 @@ export interface OrdersSheetProps {
    * selected ones the act takes: its words then say it ("Send the drafts · 2…") and with none it holds, saying why.
    */
   bulk: ReadonlyArray<{ id: string; words: string; icon: string; primary?: boolean; run(keys: readonly string[]): void; countOf?(keys: readonly string[]): number; ellipsis?: boolean }>
+  /** owr-s2-7 step 1 (prototype sheet.js bulk `data-bulkcust`): the door's own control in the bulk band after its acts (the portal's
+   * "For your customer…" select), given the selected keys; absent: none. */
+  bulkSlot?: (keys: readonly string[]) => ReactNode
   live?: { lastChange: string | null; flashKeys: readonly string[] }
   loading: boolean
   error: string | null

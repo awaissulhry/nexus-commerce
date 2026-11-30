@@ -138,3 +138,113 @@ export function useOrderBook(input: { readonly api: ApiClient; readonly order: B
         }
   return { model, onPick, reload: () => void load() }
 }
+
+/** owr-s2-7 step 1: the book's customers for a select (the window, the sheet's bulk), read once; a shut book: `closed`. */
+export function useBookChoices(input: { readonly api: ApiClient; readonly enabled: boolean }): { readonly state: OrderBookState; readonly choices: readonly { readonly id: string; readonly name: string }[]; readonly manage: boolean } {
+  const { api, enabled } = input
+  const [book, setBook] = useState<{ state: OrderBookState; choices: readonly { readonly id: string; readonly name: string }[]; manage: boolean }>({ state: enabled ? 'loading' : 'off', choices: [], manage: false })
+  useEffect(() => {
+    if (!enabled) {
+      setBook({ state: 'off', choices: [], manage: false })
+      return
+    }
+    const controller = new AbortController()
+    fetchBook(api, false, controller.signal)
+      .then((read) => setBook({ state: 'ready', choices: bookChoicesOf(read.customers), manage: read.may.manage }))
+      .catch(() => setBook({ state: 'closed', choices: [], manage: false }))
+    return () => controller.abort()
+  }, [api, enabled])
+  return book
+}
+
+/**
+ * owr-s2-7 step 1 (prototype core.js:647 bulkCust, sheet.js `data-bulkcust`): link the selected orders (confirmed or sent — never a
+ * draft) to ONE customer of the book, one after the other; how many went.
+ */
+export async function linkMany(api: ApiClient, customerId: string, orders: readonly BookOrderRef[]): Promise<number> {
+  let linked = 0
+  for (const order of orders) {
+    try {
+      await linkOrder(api, customerId, order)
+      linked += 1
+    } catch {
+      // A refused one (gone, paid on another customer) stays as it was; the count says how many went.
+    }
+  }
+  return linked
+}
+
+/** owr-s2-7 step 1 (R5 P3; prototype portal.js:98, core.js:557): the New order window's "For your customer" field. */
+export interface DraftBookModel {
+  /** off: no book here (no right, a preview) — the window keeps Ship to · closed: the book is shut (the agreement) — Ship to too. */
+  readonly state: OrderBookState
+  /** The customer the draft is for now ('' : none yet). */
+  readonly value: string
+  readonly choices: readonly { readonly id: string; readonly name: string }[]
+  /** May link (the book's `manage`); else the field reads. */
+  readonly manage: boolean
+  readonly busy: boolean
+  readonly said: OrderBookModel['said']
+}
+
+/**
+ * The New order window's book (R5 P3: "Ship to becomes 'For your customer'; none chosen = the party's default address"): the book's
+ * customers once (the select), the draft's own customer once the draft exists; a pick makes the draft first when there is none
+ * (`ensure`), then links it — an order belongs to ONE customer, a second pick moves it (S3's rule). A shut book: `closed` (the window
+ * keeps its Ship to: nothing is lost).
+ */
+export function useDraftBook(input: { readonly api: ApiClient; readonly requestId: string | null; readonly enabled: boolean; readonly ensure: () => Promise<string | null> }): { readonly model: DraftBookModel; readonly onPick: (customerId: string) => void } {
+  const { api, requestId, enabled, ensure } = input
+  const book = useBookChoices({ api, enabled })
+  const [value, setValue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<OrderBookModel['said']>(null)
+
+  const readValue = useCallback(
+    (id: string | null, signal?: AbortSignal) => {
+      if (!enabled || !id) return
+      fetchForOrder(api, { recordType: 'PortalOrderRequest', recordId: id }, signal)
+        .then((read) => setValue(read.customer?.id ?? ''))
+        .catch(() => undefined)
+    },
+    [api, enabled],
+  )
+  useEffect(() => {
+    const controller = new AbortController()
+    readValue(requestId, controller.signal)
+    return () => controller.abort()
+  }, [readValue, requestId])
+
+  const onPick = useCallback(
+    (customerId: string) => {
+      if (busy || customerId === '' || customerId === value) return
+      setBusy(true)
+      setSaid(null)
+      void (async () => {
+        try {
+          const id = requestId ?? (await ensure())
+          if (!id) return
+          const answer = await linkOrder(api, customerId, { recordType: 'PortalOrderRequest', recordId: id })
+          setValue(answer.customer.id)
+          setSaid({ tone: 'success', key: 'book.linked', params: { name: answer.customer.name } })
+        } catch {
+          setSaid({ tone: 'danger', key: 'book.linkFailed' })
+        } finally {
+          setBusy(false)
+        }
+      })()
+    },
+    [api, busy, value, requestId, ensure],
+  )
+  return { model: { state: book.state, value, choices: book.choices, manage: book.manage, busy, said }, onPick }
+}
+
+/** owr-s2-7 step 1: the selected sheet rows the book may link — a confirmed order or a sent one (never a draft: core.js:647). */
+export function bookOrdersOf(rows: readonly { readonly id: string; readonly kind: string }[], keys: readonly string[]): BookOrderRef[] {
+  return rows.flatMap((row): BookOrderRef[] => {
+    if (!keys.includes(row.id)) return []
+    if (row.kind === 'ORDER') return [{ recordType: 'SalesOrder', recordId: row.id }]
+    if (row.kind === 'REQUEST') return [{ recordType: 'PortalOrderRequest', recordId: row.id }]
+    return []
+  })
+}

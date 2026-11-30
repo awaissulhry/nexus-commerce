@@ -18,7 +18,7 @@ import '../order-draft.css'
 /**
  * owb-po3.1 + po3.4 — THE NEW ORDER WINDOW (design § 5zi D; prototype portal.js `composeWin`, `cmpOpenHTML`, `composeSent`): ONE window
  * like a mail, on the base's WindowShell (the foot fixed; a sheet on a phone). Only a subject is needed; free text is a full order. In
- * order: the picture and the Subject (+ Wanted for, Your reference, Deliver to; "For your customer" waits for Your customers: not drawn)
+ * order: the picture and the Subject (+ Wanted for, Your reference, Deliver to — owr-s2-7: "For your customer" in its place when the book is open)
  * · Lines (the ONE table) · Files (A mockup · A size file · Another file, or drop one) · Message to the factory. Beside it "Your order
  * at one look": lines, pieces, the sum (money only) · Still open (a list, never a stop; a row takes you to its field) · What happens
  * next. Head: "Draft saved hh:mm" and "Drafts n" (open one, or delete it with a question). Foot: the bin · Cancel (= save and close:
@@ -43,6 +43,11 @@ export interface DraftWindowModel {
   readonly savedDone?: boolean
   /** "Drafts n": the customer's other drafts (null: none to show). */
   readonly drafts: readonly { readonly id: string; readonly title: string; readonly line: string }[] | null
+  /**
+   * owr-s2-7 step 1 (R5 P3; prototype portal.js:98): "For your customer" — the brand's own book: when it is open here, it takes Ship to's
+   * place (none chosen = the party's default address); absent or null: Ship to + New address… as before (no book, a preview, a shut book).
+   */
+  readonly forCustomer?: { readonly value: string; readonly choices: readonly { readonly id: string; readonly name: string }[]; readonly held: string | null; readonly said: { readonly tone: 'success' | 'danger'; readonly key: string; readonly params?: Record<string, string> } | null } | null
   /** The picture of the order: chosen (a file) or the design of the first line; null: no draft yet (nothing to choose on). */
   readonly picture: { readonly chosen: boolean; readonly held: string | null } | null
   readonly header: HeaderDraft
@@ -76,6 +81,8 @@ export interface DraftWindowActions {
   readonly onHeader?: (field: HeaderField, value: string) => void
   readonly onHeaderLeave?: (field: HeaderField) => void
   readonly onAddAddress?: () => void
+  /** owr-s2-7 step 1: "For your customer" picked (the host links the draft to the brand's customer; it makes the draft first). */
+  readonly onForCustomer?: (customerId: string) => void
   readonly onPicture?: () => void
   readonly onOpenDraft?: (id: string) => void
   readonly onDeleteDraft?: (id: string) => void
@@ -312,6 +319,26 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
                 <Field label={t('window.reference')} error={error('customerRef')}>
                   <Input value={model.header.customerRef} maxLength={100} disabled={held} placeholder={t('window.referencePh')} onChange={(event) => actions.onHeader?.('customerRef', event.target.value)} onBlur={() => actions.onHeaderLeave?.('customerRef')} />
                 </Field>
+                {model.forCustomer ? (
+                  // owr-s2-7 step 1 (R5 P3; prototype portal.js:98): the brand's customer this order is for — it takes Ship to's place.
+                  <Field label={t('window.forCustomer')}>
+                    <span className="fw-odw-shipto">
+                      <Select value={model.forCustomer.value} aria-label={t('window.forCustomerAria')} disabled={model.forCustomer.held !== null} title={model.forCustomer.held ?? undefined} onChange={(event) => actions.onForCustomer?.(event.target.value)}>
+                        <option value="">—</option>
+                        {model.forCustomer.choices.map((choice) => (
+                          <option key={choice.id} value={choice.id}>
+                            {choice.name}
+                          </option>
+                        ))}
+                      </Select>
+                      {model.forCustomer.said ? (
+                        <small className="fw-od-quiet" role={model.forCustomer.said.tone === 'danger' ? 'alert' : 'status'}>
+                          {t(model.forCustomer.said.key, model.forCustomer.said.params)}
+                        </small>
+                      ) : null}
+                    </span>
+                  </Field>
+                ) : (
                 <Field label={t('row.shipTo')} error={error('shipToAddressId')}>
                   <span className="fw-odw-shipto">
                     <Select
@@ -337,6 +364,7 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
                     ) : null}
                   </span>
                 </Field>
+                )}
               </div>
             </div>
           </section>
