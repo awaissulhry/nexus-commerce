@@ -165,4 +165,14 @@ describe('owr-s2-2 P10 the portal asks the factory for a file', { timeout: SLOW_
     // Customer B never reads A's log.
     expect((await call(browsers.other, 'GET', `/portal/sales-orders/${A.so}/log`)).status).toBe(404)
   })
+
+  it('LAST NEWS (web A\'s ask, P2): the sheet row\'s newest line the customer may read — its key and time only; B never sees A\'s', async () => {
+    const sheet = await ok(browsers.buyer, 'GET', '/portal/sales-orders/sheet?chip=ALL')
+    const row = sheet.items.find((item: Json) => item.id === A.so)
+    expect(row.lastNews).toMatchObject({ action: 'FILE_ASK_CANCELLED', at: expect.any(String) })
+    expect(Object.keys(row.lastNews).sort()).toEqual(['action', 'at'])
+    const theirs = await ok(browsers.other, 'GET', '/portal/sales-orders/sheet?chip=ALL&drafts=true')
+    expect(JSON.stringify(theirs)).not.toContain(A.so)
+    expect(JSON.stringify(sheet.items.map((item: Json) => item.lastNews))).not.toMatch(/SEED-SO-\d|SEED-RQ-\d|SH-\d{4}|name|worker/i)
+  })
 })
