@@ -1060,7 +1060,10 @@
     "help": {
       "title": "Need help with the graphics?",
       "line": "Our designer makes the rendering with you, in the chat.",
-      "ask": "Ask the factory designer"
+      "ask": "Ask the factory designer",
+      "helps": "The factory designer helps you with the graphics.",
+      "helpsLine": "Write in the chat of this order.",
+      "chat": "Chat"
     },
     "notice": {
       "changed": "The factory changed your order.",

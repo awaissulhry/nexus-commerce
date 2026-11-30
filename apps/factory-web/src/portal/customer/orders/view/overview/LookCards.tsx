@@ -1,8 +1,8 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileSignature, FileText, History, Hourglass, ImageIcon, KanbanSquare, Landmark, List, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Undo2 } from 'lucide-react'
-import { DetailPopover } from '@nexus/ui/components'
+import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileSignature, FileText, History, Hourglass, ImageIcon, KanbanSquare, Landmark, List, MessageSquare, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Undo2 } from 'lucide-react'
+import { Banner, DetailPopover } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { CardState } from '../../../../../lib/record-overview/Overview'
 import { PiecesGrid } from '../../../../../lib/production/view/PiecesGrid'
@@ -418,5 +418,29 @@ export function GraphicsLook({ onAsk, held }: { onAsk: () => void; held: string 
         <ImageIcon size={14} aria-hidden /> {t('look.help.ask')}
       </Button>
     </div>
+  )
+}
+
+/**
+ * owr-s2-6 (P4; P/rec.js:131): "The factory designer helps you with the graphics. Write in the chat of this order." with Chat — while
+ * the read says `design: 'HELP'` (owr-s2-1: the customer's Factory designer follows the order). Never the designer's name.
+ */
+export function DesignHelpLook({ onChat, held }: { onChat?: () => void; held: string | null }): ReactNode {
+  const { t } = useOrderWords()
+  return (
+    <Banner
+      tone="info"
+      icon={<ImageIcon size={16} aria-hidden />}
+      title={t('look.help.helps')}
+      action={
+        onChat ? (
+          <Button size="sm" variant="secondary" heldReason={held} onClick={onChat}>
+            <MessageSquare size={14} aria-hidden /> {t('look.help.chat')}
+          </Button>
+        ) : undefined
+      }
+    >
+      <p>{t('look.help.helpsLine')}</p>
+    </Banner>
   )
 }

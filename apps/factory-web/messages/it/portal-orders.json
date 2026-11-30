@@ -1060,7 +1060,10 @@
     "help": {
       "title": "Vi serve aiuto con la grafica?",
       "line": "Il nostro designer prepara il rendering con voi, nella chat.",
-      "ask": "Chiedete al designer della fabbrica"
+      "ask": "Chiedete al designer della fabbrica",
+      "helps": "Il designer della fabbrica vi aiuta con la grafica.",
+      "helpsLine": "Scrivete nella chat di questo ordine.",
+      "chat": "Chat"
     },
     "notice": {
       "changed": "La fabbrica ha cambiato il vostro ordine.",

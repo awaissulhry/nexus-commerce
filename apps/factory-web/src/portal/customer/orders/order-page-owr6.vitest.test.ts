@@ -5,9 +5,11 @@ import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
-import { orderLineSchema, type OrderLine } from './api'
-import { dayAt, orderRecord } from './design-data'
+import { orderLineSchema, type OrderLine, type OrderRecord } from './api'
+import { dayAt, orderRecord, PREFIX, progressRead, requestsOf, shipmentsRead } from './design-data'
 import { pairOf, WhereLook, type WhereLookModel } from './view/overview/LookWhere'
+import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
+import { OverviewTab } from './view/OverviewTab'
 
 /**
  * owr-s2-6 (owr- S2 "orders, both doors" — the portal order page + New order; LF2 plan.md § 1 group 3, R5 P2–P16, the 2026-11-30
@@ -33,6 +35,34 @@ const where = (lines: readonly OrderLine[]): WhereLookModel => ({
   failed: null,
 })
 const drawWhere = (lines: readonly OrderLine[], locale: 'en' | 'it' = 'en') => render(createElement(WhereLook, { model: where(lines) }), locale)
+
+/** The order page's view model as OrderPage fills it (the Overview's parts only), with today's reads. */
+function viewModel(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}): OrderRecordViewModel {
+  return {
+    state: 'ready',
+    record,
+    tab: 'overview',
+    prefix: PREFIX,
+    offlineSince: null,
+    notice: null,
+    revision: { state: 'ready', page: null },
+    reconfirmHeld: null,
+    progress: { state: 'ready', read: progressRead() },
+    requests: { state: 'ready', items: requestsOf() },
+    withdrawHeld: null,
+    changeHeld: null,
+    pay: {},
+    shipments: { state: 'ready', read: shipmentsRead() },
+    fileHeld: null,
+    openLine: null,
+    copied: null,
+    dialog: null,
+    production: { state: 'hidden', read: null },
+    waitingHref: `${PREFIX}/waiting`,
+    ...over,
+  }
+}
+const drawOverview = (record: OrderRecord, actions: OrderRecordActions = {}, over: Partial<OrderRecordViewModel> = {}, locale: 'en' | 'it' = 'en') => render(createElement(OverviewTab, { model: viewModel(record, over), record, actions }), locale)
 
 // ── P11 (look S2-7, walk 24): the mockup — the line's file name + "A4 page", its colour picture, the FRONT + BACK pair (D3 a) ──────────
 describe('P11 — the mockup viewer: file name + "A4 page · front and back on one page", the front + back pair in the line’s colour', () => {
@@ -82,5 +112,28 @@ describe('P11 — the mockup viewer: file name + "A4 page · front and back on o
   it('brand wall: Brand Beta’s viewer holds nothing of Brand Alpha (made-up names, its own pictures only)', () => {
     const html = drawWhere([lineOf({ style: { code: BRAND_BETA.numbers.style, name: 'Beta jacket' }, pictures: { front: small('https://files.example.com/beta-front.png'), back: small('https://files.example.com/beta-back.png') }, mockup: { name: 'beta-mockup.pdf', pages: 1 } })])
     expect(scanText(html, BRAND_ALPHA)).toEqual([])
+  })
+})
+
+// ── P4 (coverage 2026-11-30; look C-P4): "The factory designer helps you with the graphics…" when the read sends design HELP ─────────
+describe('P4 — design HELP: "The factory designer helps you with the graphics. Write in the chat of this order." + Chat, never a name', () => {
+  it('drawn with HELP (owr-s2-1); "Need help with the graphics?" then goes (the design: only while no designer helps)', () => {
+    let chats = 0
+    const help = textOf(drawOverview(orderRecord({ status: 'CONFIRMED', design: 'HELP' }), { onAsk: () => void (chats += 1) }))
+    expect(help).toContain('The factory designer helps you with the graphics.')
+    expect(help).toContain('Write in the chat of this order.')
+    expect(help).toContain('Chat')
+    expect(help).not.toContain('Need help with the graphics?')
+    expect(textOf(drawOverview(orderRecord({ status: 'CONFIRMED', design: 'HELP' }), { onAsk: () => undefined }, {}, 'it'))).toContain('Il designer della fabbrica vi aiuta con la grafica.')
+    const none = textOf(drawOverview(orderRecord({ status: 'CONFIRMED', design: null }), { onAsk: () => undefined }))
+    expect(none).not.toContain('The factory designer helps you')
+    expect(none).toContain('Need help with the graphics?')
+    expect(chats).toBe(0) // drawing presses nothing
+  })
+
+  it('wall: never a designer’s name or an office person — the note names "the factory designer" only', () => {
+    const html = drawOverview(orderRecord({ status: 'CONFIRMED', design: 'HELP' }), { onAsk: () => undefined })
+    expect(textOf(html)).not.toMatch(/Sara|Dina|Diana|supervisor|backup/i)
+    expect(scanText(html, BRAND_BETA)).toEqual([])
   })
 })
