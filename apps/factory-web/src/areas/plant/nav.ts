@@ -9,7 +9,8 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * (`shell:` = messages/<locale>/shell.json); each row's permission is the one its page's API needs (plant.view).
  */
 export const officeArea: OfficeAreaNav = {
-  order: 12,
+  // owr-b-9 (O14): was 12 — the design's Shipping area (7) sits before Warehouse; Plant stays right above Admin.
+  order: 13,
   // B-W2b-148: the safety officer (the plans per role) and the data protection officer (the view log) open Health surveillance
   // without its person sections.
   alsoOpens: { 'plant-health': ['safety.health.plans', 'safety.health.views'] },

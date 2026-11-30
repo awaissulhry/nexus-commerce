@@ -28,9 +28,9 @@ import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
-import type { Linkable, OrderLink, PayRow } from '../api'
-import { PAY_CHIPS, chipStatusOf, customerHref, isPhoneRoom, minorToTyped, orderHref, pictureOf, type PayFilter, type PayTotals } from '../model'
-import type { TalkCustomer, TalkKind } from '../words'
+import type { BookCustomer, CustomerOrder, OrderRef } from '../api'
+import { PAY_STATES, customerHref, isPhoneRoom, lastPayment, minorToTyped, orderHref, type PayFilter, type PayTotals } from '../model'
+import type { TalkKind } from '../words'
 import { BookInput } from './BookInput'
 import { ownKeys } from './CustomersGrid'
 import { LockLine, PayBar, PayFlag, CustomerPicture } from './parts'
@@ -51,44 +51,44 @@ export interface PaymentsContext {
   readonly prefix: string
   readonly mayManage: boolean
   readonly pictures: ReadPictures | null
-  readonly free: readonly Linkable[]
+  readonly free: readonly OrderRef[]
   readonly totals: PayTotals
   readonly shut: ReadonlySet<string>
   readonly money: (minor: number) => string
   readonly day: (day: string, short?: boolean) => string
-  readonly talk: (customer: TalkCustomer, kind: TalkKind) => string
+  readonly talk: (customer: BookCustomer, kind: TalkKind) => string
   readonly onToggle: (customerId: string) => void
-  readonly onPay: (customer: PayRow) => void
-  readonly onSale: (customer: PayRow, link: OrderLink, typed: string) => Promise<boolean>
-  readonly onLink: (customer: PayRow, order: Linkable) => void
+  readonly onPay: (customer: BookCustomer) => void
+  readonly onSale: (customer: BookCustomer, link: CustomerOrder, typed: string) => Promise<boolean>
+  readonly onLink: (customer: BookCustomer, order: OrderRef) => void
 }
 
-export type GridRow =
-  | { readonly key: string; readonly kind: 'P'; readonly customer: PayRow }
-  | { readonly key: string; readonly kind: 'C'; readonly customer: PayRow; readonly link: OrderLink }
-  | { readonly key: string; readonly kind: 'N'; readonly customer: PayRow }
+export type PayRow =
+  | { readonly key: string; readonly kind: 'P'; readonly customer: BookCustomer }
+  | { readonly key: string; readonly kind: 'C'; readonly customer: BookCustomer; readonly link: CustomerOrder }
+  | { readonly key: string; readonly kind: 'N'; readonly customer: BookCustomer }
   | { readonly key: string; readonly kind: 'E' }
   | { readonly key: string; readonly kind: 'T' }
-type Params = ICellRendererParams<GridRow, unknown, PaymentsContext>
+type Params = ICellRendererParams<PayRow, unknown, PaymentsContext>
 
 export const PAY_WIDTHS = Object.freeze({ identity: 236, order: 270, sold: 108, received: 108, remaining: 136, paid: 196, last: 130, do: 262 })
-const TOTALS: GridRow[] = [{ key: 'T', kind: 'T' }]
+const TOTALS: PayRow[] = [{ key: 'T', kind: 'T' }]
 
 /** The rows of the grid: a customer, then (open) its orders and its "Link an order…" row. */
-export function payRowsOf(list: readonly PayRow[], shut: ReadonlySet<string>, free: readonly Linkable[], mayManage: boolean): GridRow[] {
+export function payRowsOf(list: readonly BookCustomer[], shut: ReadonlySet<string>, free: readonly OrderRef[], mayManage: boolean): PayRow[] {
   if (list.length === 0) return [{ key: 'E', kind: 'E' }]
-  return list.flatMap((customer): GridRow[] => {
-    const head: GridRow = { key: customer.id, kind: 'P', customer }
+  return list.flatMap((customer): PayRow[] => {
+    const head: PayRow = { key: customer.id, kind: 'P', customer }
     if (shut.has(customer.id)) return [head]
-    const children: GridRow[] = customer.orders.map((link) => ({ key: `${customer.id}:${link.linkId}`, kind: 'C', customer, link }))
-    const linkRow: GridRow[] = mayManage && free.length > 0 ? [{ key: `${customer.id}:link`, kind: 'N', customer }] : []
+    const children: PayRow[] = customer.orders.map((link) => ({ key: `${customer.id}:${link.id}`, kind: 'C', customer, link }))
+    const linkRow: PayRow[] = mayManage && free.length > 0 ? [{ key: `${customer.id}:link`, kind: 'N', customer }] : []
     return [head, ...children, ...linkRow]
   })
 }
 
 export interface PaymentsGridProps {
   readonly t: Translate
-  readonly shown: readonly PayRow[]
+  readonly shown: readonly BookCustomer[]
   readonly all: number
   readonly counts: Readonly<Record<PayFilter, number>>
   readonly filter: PayFilter
@@ -98,11 +98,11 @@ export interface PaymentsGridProps {
   readonly context: Omit<PaymentsContext, 't'>
 }
 
-const DEFAULT_COLUMN: ColDef<GridRow> = { sortable: false, resizable: true, suppressMovable: true, filter: false, suppressHeaderMenuButton: true, suppressHeaderContextMenu: true, editable: false, suppressKeyboardEvent: ownKeys }
+const DEFAULT_COLUMN: ColDef<PayRow> = { sortable: false, resizable: true, suppressMovable: true, filter: false, suppressHeaderMenuButton: true, suppressHeaderContextMenu: true, editable: false, suppressKeyboardEvent: ownKeys }
 
 export function PaymentsGrid(props: PaymentsGridProps) {
   const { t, shown } = props
-  const apiRef = useRef<GridApi<GridRow> | null>(null)
+  const apiRef = useRef<GridApi<PayRow> | null>(null)
   const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
   const { shut, free, mayManage } = props.context
   const rows = useMemo(() => payRowsOf(shown, shut, free, mayManage), [shown, shut, free, mayManage])
@@ -123,7 +123,7 @@ export function PaymentsGrid(props: PaymentsGridProps) {
       if (colId === 'do') return { group: 'do', tone: 'violet' }
       return undefined
     }
-    const col = (id: keyof typeof PAY_WIDTHS, renderer: ColDef<GridRow>['cellRenderer'], extra: Partial<ColDef<GridRow>> = {}): ColDef<GridRow> => ({
+    const col = (id: keyof typeof PAY_WIDTHS, renderer: ColDef<PayRow>['cellRenderer'], extra: Partial<ColDef<PayRow>> = {}): ColDef<PayRow> => ({
       colId: id,
       headerName: t(`pay.col.${id}`),
       width: PAY_WIDTHS[id],
@@ -133,7 +133,7 @@ export function PaymentsGrid(props: PaymentsGridProps) {
       headerClass: ['sold', 'received', 'remaining'].includes(id) ? 'fw-bk-head-num' : undefined,
       ...extra,
     })
-    const bands: Array<ColGroupDef<GridRow>> = [
+    const bands: Array<ColGroupDef<PayRow>> = [
       { groupId: 'customer-band', headerName: t('pay.group.customer'), headerClass: groupToneClasses('slate'), children: [col('identity', PayIdentityCell, { pinned: 'left', lockPinned: true, minWidth: 200, cellClass: 'fw-bk-cell is-id' })] },
       { groupId: 'orders-band', headerName: t('pay.group.orders'), headerClass: groupToneClasses('orange'), children: [col('order', OrderCell, { colSpan: (params) => (params.data?.kind === 'N' || params.data?.kind === 'E' ? 7 : 1) })] },
       {
@@ -149,18 +149,18 @@ export function PaymentsGrid(props: PaymentsGridProps) {
       { groupId: 'status-band', headerName: t('pay.group.status'), headerClass: groupToneClasses('yellow'), children: [col('paid', PaidCell, { colSpan: (params) => (params.data?.kind === 'T' ? 3 : 1) }), col('last', LastCell)] },
       { groupId: 'do-band', headerName: t('pay.group.do'), headerClass: groupToneClasses('violet'), children: [col('do', DoCell)] },
     ]
-    return withGroupHeaderClass<GridRow>(bands, (params) => groupToneHeaderClasses(params, groupOf))
+    return withGroupHeaderClass<PayRow>(bands, (params) => groupToneHeaderClasses(params, groupOf))
   }, [t])
 
-  const pickable = useCallback((row: GridRow | undefined) => row?.kind === 'P', [])
+  const pickable = useCallback((row: PayRow | undefined) => row?.kind === 'P', [])
   const rowSelection = useMemo(
-    () => ({ mode: 'multiRow', checkboxes: (params: { data?: GridRow }) => pickable(params.data), headerCheckbox: false, enableClickSelection: false, isRowSelectable: (node: IRowNode<GridRow>) => pickable(node.data) }) as const,
+    () => ({ mode: 'multiRow', checkboxes: (params: { data?: PayRow }) => pickable(params.data), headerCheckbox: false, enableClickSelection: false, isRowSelectable: (node: IRowNode<PayRow>) => pickable(node.data) }) as const,
     [pickable],
   )
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader, pinned: 'left' as const }), [])
-  const getRowId = useCallback((params: { data: GridRow }) => params.data.key, [])
-  const getRowClass = useCallback((params: { data?: GridRow }) => (params.data ? `fw-bk-row is-${params.data.kind.toLowerCase()}` : undefined), [])
-  const onGridReady = useCallback((event: GridReadyEvent<GridRow>) => {
+  const getRowId = useCallback((params: { data: PayRow }) => params.data.key, [])
+  const getRowClass = useCallback((params: { data?: PayRow }) => (params.data ? `fw-bk-row is-${params.data.kind.toLowerCase()}` : undefined), [])
+  const onGridReady = useCallback((event: GridReadyEvent<PayRow>) => {
     apiRef.current = event.api
   }, [])
   const onSelected = props.onSelected
@@ -185,7 +185,7 @@ export function PaymentsGrid(props: PaymentsGridProps) {
           <GridToolbar wrap count={<span className="fw-bk-count">{t('pay.bar')}</span>} right={phone ? null : <LockLine>{t('pay.lock')}</LockLine>}>
             {props.bulk ?? (
               <span className="fw-bk-chips" role="group" aria-label={t('pay.filters')}>
-                {(['ALL', ...PAY_CHIPS] as const).map((state) => (
+                {(['ALL', ...PAY_STATES] as const).map((state) => (
                   <FilterChip key={state} pressed={props.filter === state} count={props.counts[state]} onClick={() => props.onFilter(state)}>
                     {t(`state.${state}`)}
                   </FilterChip>
@@ -207,7 +207,7 @@ export function PaymentsGrid(props: PaymentsGridProps) {
         {phone ? (
           <PaymentBlocks customers={shown} context={context} />
         ) : (
-          <NexusGrid<GridRow>
+          <NexusGrid<PayRow>
             density="cozy"
             rowHeight={46}
             domLayout="autoHeight"
@@ -260,20 +260,15 @@ const PayIdentityCell = memo(function PayIdentityCell(params: Params) {
   if (row.kind === 'C') {
     const order = row.link.order
     const number = orderWords(t, order)
-    const picture = order ? pictureOf(order) : null
     return (
       <span className="fw-bk-id is-child">
         <span className="fw-bk-rb is-c" aria-hidden>
           C
         </span>
-        {picture ? <RecordPicture source={picture.source} recordId={picture.id} number={number} size="log" read={ctx.pictures} /> : null}
-        {order ? (
-          <Link className="fw-bk-door" href={orderHref(ctx.prefix, order)}>
-            {number}
-          </Link>
-        ) : (
-          <span>{number}</span>
-        )}
+        <RecordPicture source={order.recordType === 'SalesOrder' ? 'customerOrder' : 'customerRequest'} recordId={order.recordId} number={number} size="log" read={ctx.pictures} />
+        <Link className="fw-bk-door" href={orderHref(ctx.prefix, order)}>
+          {number}
+        </Link>
       </span>
     )
   }
@@ -301,15 +296,14 @@ const OrderCell = memo(function OrderCell(params: Params) {
   if (row.kind === 'P') return <span className="fw-bk-small is-muted">{t('grid.orders', { count: row.customer.orders.length })}</span>
   if (row.kind !== 'C') return null
   const order = row.link.order
-  const status = order ? chipStatusOf(order) : null
   return (
     <span className="fw-bk-paysub">
-      {order?.subject ? (
+      {order.subject ? (
         <span className="fw-bk-ell" title={order.subject}>
           {order.subject}
         </span>
       ) : null}
-      {status ? <StateChip status={status} /> : null}
+      <StateChip life={order.life} note={order.lifeNote} />
     </span>
   )
 })
@@ -325,7 +319,7 @@ const SoldCell = memo(function SoldCell(params: Params) {
   const link = row.link
   const label = t('pay.sellForLabel', { order: orderWords(t, link.order) })
   if (!ctx.mayManage) return link.saleAmount == null ? <Dash /> : <span>{ctx.money(link.saleAmount)}</span>
-  return <BookInput value={minorToTyped(link.saleAmount)} label={label} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num" cellKey={`${link.linkId}|sale`} onCommit={(typed) => ctx.onSale(row.customer, link, typed)} />
+  return <BookInput value={minorToTyped(link.saleAmount)} label={label} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num" cellKey={`${link.id}|sale`} onCommit={(typed) => ctx.onSale(row.customer, link, typed)} />
 })
 
 const ReceivedCell = memo(function ReceivedCell(params: Params) {
@@ -337,7 +331,7 @@ const ReceivedCell = memo(function ReceivedCell(params: Params) {
   if (row.kind === 'P') return row.customer.money && row.customer.money.received > 0 ? <span>{ctx.money(row.customer.money.received)}</span> : <Dash />
   if (row.kind !== 'C') return null
   if (row.link.saleAmount == null) return <span className="fw-bk-small is-muted">{t('pay.sellForHint')}</span>
-  if (row.link.deliverDirectly.on)
+  if (row.link.deliverTo)
     return (
       <span className="fw-bk-small is-muted fw-bk-icoline">
         <Truck size={13} aria-hidden />
@@ -383,7 +377,7 @@ const LastCell = memo(function LastCell(params: Params) {
   const row = params.data
   const ctx = params.context
   if (!row || !ctx || row.kind !== 'P') return null
-  const last = row.customer.lastPayment
+  const last = lastPayment(row.customer.payments)
   return last ? <span className="fw-bk-small">{`${ctx.day(last.paidOn, true)} · ${ctx.money(last.amount)}`}</span> : <Dash />
 })
 

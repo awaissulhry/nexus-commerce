@@ -3,18 +3,19 @@
 import Link from 'next/link'
 import { MapPin, Plus, RotateCcw } from 'lucide-react'
 import { Button, Select } from '@nexus/ui/primitives'
-import { BOOK_KINDS, type CustomerRow } from '../api'
-import { customerHref } from '../model'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
+import { BOOK_KINDS, type BookCustomer } from '../api'
+import { addressLine, customerHref, deliveryAddress, mainContact, orderHref } from '../model'
 import { BookInput } from './BookInput'
 import type { CustomersContext } from './CustomersGrid'
-import { CustomerPicture, OrderChip, TalkButtons } from './parts'
+import { CustomerPicture, TalkButtons } from './parts'
 
 /**
  * owr-s3-2 step 3 — YOUR CUSTOMERS on a phone (design round 36: ONE stacked block per customer; the name of each field stands before it,
  * `data-l`): the new-customer row, then per customer the picture + name + kind, "Open a talk" with the three links, Contact person,
  * Phone (WhatsApp), E-mail, Delivery address, Its orders. The same commits as the grid (the page's context).
  */
-export function CustomerBlocks({ customers, context }: { customers: readonly CustomerRow[]; context: CustomersContext }) {
+export function CustomerBlocks({ customers, context }: { customers: readonly BookCustomer[]; context: CustomersContext }) {
   const { t } = context
   return (
     <div className="fw-bk-blocks">
@@ -34,11 +35,12 @@ export function CustomerBlocks({ customers, context }: { customers: readonly Cus
   )
 }
 
-function Block({ customer, context }: { customer: CustomerRow; context: CustomersContext }) {
+function Block({ customer, context }: { customer: BookCustomer; context: CustomersContext }) {
   const { t } = context
-  const contact = customer.contact
-  const delivery = customer.delivery
-  const { count, first } = customer.orders
+  const contact = mainContact(customer)
+  const address = deliveryAddress(customer)
+  const line = addressLine(address)
+  const first = customer.orders[0]
   const field = (cell: 'contact' | 'phone' | 'email') => {
     const value = (cell === 'contact' ? contact?.name : cell === 'phone' ? contact?.phone : contact?.email) ?? ''
     return (
@@ -71,7 +73,7 @@ function Block({ customer, context }: { customer: CustomerRow; context: Customer
         ) : (
           <span className="fw-bk-name">{customer.name}</span>
         )}
-        <Select size="sm" aria-label={t('grid.kindLabel')} value={customer.kind} disabled={!context.mayManage} onChange={(event) => context.onKind(customer, event.target.value as CustomerRow['kind'])}>
+        <Select size="sm" aria-label={t('grid.kindLabel')} value={customer.kind} disabled={!context.mayManage} onChange={(event) => context.onKind(customer, event.target.value as BookCustomer['kind'])}>
           {BOOK_KINDS.map((kind) => (
             <option key={kind} value={kind}>
               {t(`kind.${kind}`)}
@@ -97,10 +99,10 @@ function Block({ customer, context }: { customer: CustomerRow; context: Customer
       {field('email')}
       <div className="fw-bk-bl-row">
         <span className="fw-bk-bl-k">{t('grid.col.address')}</span>
-        {delivery ? (
+        {address ? (
           <span className="fw-bk-addr">
             <MapPin size={14} aria-hidden />
-            <span className={delivery.line ? 'fw-bk-ell' : 'fw-bk-ell is-muted'}>{delivery.line || t('grid.addressEmpty')}</span>
+            <span className={line ? 'fw-bk-ell' : 'fw-bk-ell is-muted'}>{line || t('grid.addressEmpty')}</span>
           </span>
         ) : (
           <Button asChild size="sm" variant="ghost" className="fw-bk-addbtn">
@@ -115,8 +117,11 @@ function Block({ customer, context }: { customer: CustomerRow; context: Customer
         <span className="fw-bk-bl-k">{t('grid.col.orders')}</span>
         {first ? (
           <span className="fw-bk-orders">
-            <OrderChip order={first.order} prefix={context.prefix} pictures={context.pictures} />
-            {count > 1 ? <span className="fw-bk-small is-muted">+{count - 1}</span> : null}
+            <Link className="fw-bk-ochip" href={orderHref(context.prefix, first.order)} title={first.order.subject ?? undefined}>
+              <RecordPicture source={first.order.recordType === 'SalesOrder' ? 'customerOrder' : 'customerRequest'} recordId={first.order.recordId} number={first.order.yourNumber === null ? '#' : `#${first.order.yourNumber}`} size="log" read={context.pictures} />
+              <span>{first.order.yourNumber === null ? '#' : `#${first.order.yourNumber}`}</span>
+            </Link>
+            {customer.orders.length > 1 ? <span className="fw-bk-small is-muted">+{customer.orders.length - 1}</span> : null}
           </span>
         ) : (
           <span className="fw-bk-small is-muted">{t('grid.noOrder')}</span>

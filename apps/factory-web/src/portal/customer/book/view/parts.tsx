@@ -1,14 +1,11 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import Link from 'next/link'
 import { AlertTriangle, Check, Hourglass, Lock, Mail, Minus, Phone, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
-import type { ReadPictures } from '../../../../lib/record-picture/cache'
-import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { useT } from '../../../../lib/i18n/provider'
-import type { BookKind, BookOrder, Money, PayState } from '../api'
-import { BOOK_NS, KIND_TONE, customerLetters, hasText, mailLink, orderHref, paidPercent, payStateOf, pictureOf, PAY_TONE, telLink, waLink, type MainContact } from '../model'
+import type { BookCustomer, Contact, Money } from '../api'
+import { BOOK_NS, KIND_TONE, customerLetters, hasText, mailLink, paidPercent, payStateOf, PAY_TONE, telLink, waLink, type PayState } from '../model'
 import type { SaveState } from '../use-book'
 import { WhatsAppMark } from './WhatsAppMark'
 
@@ -20,7 +17,7 @@ import { WhatsAppMark } from './WhatsAppMark'
  */
 
 /** The letters picture of a customer: 30 in the grid, 28 in Payments, 34 in the band, 40 in a window (design avatar sizes). */
-export function CustomerPicture({ customer, px }: { customer: { readonly name: string; readonly kind: BookKind }; px: 28 | 30 | 34 | 40 }) {
+export function CustomerPicture({ customer, px }: { customer: Pick<BookCustomer, 'name' | 'kind'>; px: 28 | 30 | 34 | 40 }) {
   return (
     <span className={`fw-bk-pic is-${px}`}>
       <PeoplePicture source={{ name: customer.name, letters: customerLetters(customer.name), colour: KIND_TONE[customer.kind] }} size={px >= 34 ? 'lg' : 'md'} nameBeside />
@@ -48,7 +45,7 @@ function Talk({ href, kind, label, offLabel, on }: { href: string; kind: 'wa' | 
  * The three talk buttons for a person of a customer (design talkBtns): `text` is the message, ready in WhatsApp and e-mail; `subject`
  * the e-mail's subject. `only` draws WhatsApp and e-mail alone (the Payments reminder).
  */
-export function TalkButtons({ customer, person, text, subject, only, remind }: { customer: { readonly name: string }; person: MainContact | null; text: string; subject: string; only?: 'remind'; remind?: boolean }) {
+export function TalkButtons({ customer, person, text, subject, only, remind }: { customer: Pick<BookCustomer, 'name'>; person: Pick<Contact, 'name' | 'phone' | 'email'> | null; text: string; subject: string; only?: 'remind'; remind?: boolean }) {
   const t = useT(BOOK_NS)
   const who = (person?.name ?? '').trim() || customer.name
   const phone = person?.phone ?? null
@@ -65,7 +62,7 @@ export function TalkButtons({ customer, person, text, subject, only, remind }: {
   )
 }
 
-const STATE_ICON: Readonly<Record<PayState, LucideIcon>> = Object.freeze({ NO_SALE: Minus, NOT_PAID: AlertTriangle, PART_PAID: Hourglass, PAID: Check })
+const STATE_ICON: Readonly<Record<PayState, LucideIcon>> = Object.freeze({ NONE: Minus, NOT_PAID: AlertTriangle, PART: Hourglass, FULL: Check })
 
 /** The paid flag (design ccState: "No sale yet" · "Not paid" · "Part paid" · "Paid in full"), its tone and icon; `tail` after a dot. */
 export function PayFlag({ money, tail }: { money: Money | undefined; tail?: string | null }) {
@@ -139,17 +136,4 @@ export function saveFile(bytes: Uint8Array, name: string, type: string): void {
   link.click()
   link.remove()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
-/** The first order of a customer as a chip: its picture and "#13" (a Draft or Sent order: "#"), a door to the order. */
-export function OrderChip({ order, prefix, pictures }: { order: BookOrder | null; prefix: string; pictures: ReadPictures | null }) {
-  if (!order) return <span className="fw-bk-ochip is-quiet">#</span>
-  const number = order.yourNumber ? `#${order.yourNumber.seq}` : '#'
-  const picture = pictureOf(order)
-  return (
-    <Link className="fw-bk-ochip" href={orderHref(prefix, order)} title={order.subject ?? undefined}>
-      <RecordPicture source={picture.source} recordId={picture.id} number={number} size="log" read={pictures} />
-      <span>{number}</span>
-    </Link>
-  )
 }

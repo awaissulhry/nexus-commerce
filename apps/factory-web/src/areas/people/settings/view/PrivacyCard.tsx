@@ -9,6 +9,7 @@ import { Button, CheckboxCard, Input, NumberStepper, RadioCard, Select, Toggle }
 import { EditModeBar, Modal, StepUpModal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { takesBodyBasis } from '@nexus/factory-domain/people/privacy/purposes'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import type { CompanyPrivacy, GatePurpose, MonitoringBasis, PurposeView, SitePrivacy } from '../api'
 import { basisCanCoverLeads, gateReasonHeld, MAX_GROUP, MIN_GROUP, noteWords, privacyDirty, privacyHeld, privacyWidens, TIME_ZONE, type PrivacyDraft } from '../model'
@@ -147,7 +148,7 @@ function SiteGates({ site, model, actions }: { site: SitePrivacy; model: Setting
           ...(entry.purpose === 'PERFORMANCE'
             ? [{ id: 'basis', label: t('gate.item.basis'), state: gate || !missing('SITE_BASIS') ? ('met' as const) : ('missing' as const), law: { law: t('gate.law.PERFORMANCE'), plain: t('gate.law.PERFORMANCEPlain') }, ...(site.siteBasis ? { detail: `${t(`basis.${site.siteBasis.kind}`)} · ${site.siteBasis.reference}`, recordedBy: onRecord } : {}), href: production, linkLabel: t('gate.item.basisLink') }]
             : gate
-              ? [{ id: 'basis', label: t('gate.item.attendanceBasis'), state: 'met' as const, law: { law: t('gate.law.ATTENDANCE'), plain: t('gate.law.ATTENDANCEPlain') }, detail: `${t(`basis.${gate.basis.kind}`)} · ${gate.basis.reference}`, ...(gate.switchedOnByName ? { recordedBy: gate.switchedOnByName } : {}), ...(day(gate.switchedOnAt) ? { recordedAt: day(gate.switchedOnAt)! } : {}) }]
+              ? [{ id: 'basis', label: t(entry.purpose === 'FLOOR_CHAT' ? 'gate.item.floorChatBasis' : 'gate.item.attendanceBasis'), state: 'met' as const, law: { law: t(`gate.law.${entry.purpose}`), plain: t(`gate.law.${entry.purpose}Plain`) }, detail: `${t(`basis.${gate.basis.kind}`)} · ${gate.basis.reference}`, ...(gate.switchedOnByName ? { recordedBy: gate.switchedOnByName } : {}), ...(day(gate.switchedOnAt) ? { recordedAt: day(gate.switchedOnAt)! } : {}) }]
               : []),
         ]
         const control = entry.open ? (
@@ -201,7 +202,8 @@ export function GateDialogs({ model, actions }: { model: SettingsModel; actions?
   const id = useId()
   const { dialog, stepUp } = model.privacy
   const reason = dialog ? gateReasonHeld(dialog.reason) : null
-  const needsBasis = dialog?.kind === 'on' && dialog.purpose === 'ATTENDANCE'
+  // owr-s5-1a: the floor chat records a typed basis, as attendance does (takesBodyBasis).
+  const needsBasis = dialog?.kind === 'on' && takesBodyBasis(dialog.purpose)
   const held = !dialog ? null : needsBasis && (!dialog.basisKind || !dialog.reference.trim()) ? 'gate.problem.basis' : reason
   return (
     <>
@@ -228,7 +230,7 @@ export function GateDialogs({ model, actions }: { model: SettingsModel; actions?
               <>
                 <p>{t(`gate.onBody.${dialog.purpose}`)}</p>
                 <LawRef law={t(`gate.law.${dialog.purpose}`)} plain={t(`gate.law.${dialog.purpose}Plain`)} labels={ds.lawRef} />
-                {dialog.purpose === 'ATTENDANCE' ? (
+                {takesBodyBasis(dialog.purpose) ? (
                   <div className="fw-ps-fields">
                     <Field label={t('gate.basisKind')} required htmlFor={`${id}-kind`}>
                       <Select id={`${id}-kind`} value={dialog.basisKind} onChange={(event) => actions?.onDialog?.({ basisKind: event.target.value })}>

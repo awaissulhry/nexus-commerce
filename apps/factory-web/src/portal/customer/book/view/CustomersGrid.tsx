@@ -24,14 +24,15 @@ import {
   type IRowNode,
 } from '@nexus/ui/grid'
 import type { Translate } from '../../../../lib/i18n/messages'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
-import { BOOK_KINDS, type BookKind, type CustomerRow } from '../api'
-import { customerHref, isPhoneRoom, type KindFilter } from '../model'
+import { BOOK_KINDS, type BookCustomer, type BookKind } from '../api'
+import { addressLine, customerHref, deliveryAddress, isPhoneRoom, mainContact, orderHref, type KindFilter } from '../model'
 import { BookInput } from './BookInput'
 import { CustomerBlocks } from './CustomerBlocks'
-import { CustomerPicture, OrderChip, TalkButtons } from './parts'
+import { CustomerPicture, TalkButtons } from './parts'
 import { WhatsAppMark } from './WhatsAppMark'
 
 /**
@@ -52,12 +53,12 @@ export interface CustomersContext {
   readonly mayManage: boolean
   readonly pictures: ReadPictures | null
   readonly onNew: (name: string) => Promise<boolean>
-  readonly onSet: (customer: CustomerRow, cell: CustomerCell, typed: string) => Promise<boolean>
-  readonly onKind: (customer: CustomerRow, kind: BookKind) => void
-  readonly onBack: (customer: CustomerRow) => void
+  readonly onSet: (customer: BookCustomer, cell: CustomerCell, typed: string) => Promise<boolean>
+  readonly onKind: (customer: BookCustomer, kind: BookKind) => void
+  readonly onBack: (customer: BookCustomer) => void
 }
 
-type Row = { readonly key: string; readonly kind: 'N' } | { readonly key: string; readonly kind: 'E' } | { readonly key: string; readonly kind: 'P'; readonly customer: CustomerRow }
+type Row = { readonly key: string; readonly kind: 'N' } | { readonly key: string; readonly kind: 'E' } | { readonly key: string; readonly kind: 'P'; readonly customer: BookCustomer }
 type Params = ICellRendererParams<Row, unknown, CustomersContext>
 
 /** The design's widths (round 37): 366 · 115 · 149 · 160 · 147 · 106, after the box (43). */
@@ -65,8 +66,8 @@ export const CUSTOMER_WIDTHS = Object.freeze({ identity: 366, contact: 115, phon
 
 export interface CustomersGridProps {
   readonly t: Translate
-  readonly customers: readonly CustomerRow[]
-  readonly shown: readonly CustomerRow[]
+  readonly customers: readonly BookCustomer[]
+  readonly shown: readonly BookCustomer[]
   readonly counts: Readonly<Record<KindFilter, number>>
   readonly filter: KindFilter
   readonly onFilter: (filter: KindFilter) => void
@@ -280,7 +281,7 @@ const IdentityCell = memo(function IdentityCell(params: Params) {
     )
   }
   const customer = row.customer
-  const contact = customer.contact
+  const contact = mainContact(customer)
   return (
     <span className="fw-bk-id">
       <Link className="fw-bk-avb" href={customerHref(ctx.prefix, customer.id)} aria-label={t('grid.open', { name: customer.name })} title={t('grid.openTip')}>
@@ -322,7 +323,7 @@ const TypedCell = memo(function TypedCell(params: Params & { cell: 'contact' | '
   if (row.kind === 'N') return params.cell === 'contact' ? <span className="fw-bk-hint">{t('grid.newHint')}</span> : null
   if (row.kind === 'E') return params.cell === 'contact' ? <span className="fw-bk-hint">{t('grid.empty')}</span> : null
   const customer = row.customer
-  const contact = customer.contact
+  const contact = mainContact(customer)
   const value = (params.cell === 'contact' ? contact?.name : params.cell === 'phone' ? contact?.phone : contact?.email) ?? ''
   const label = t(`field.${params.cell}`)
   if (!ctx.mayManage) return <span className={value ? 'fw-bk-text' : 'fw-bk-text is-muted'}>{value || label}</span>
@@ -343,8 +344,8 @@ const AddressCell = memo(function AddressCell(params: Params) {
   const ctx = params.context
   if (!row || !ctx || row.kind !== 'P') return null
   const { t } = ctx
-  const delivery = row.customer.delivery
-  if (!delivery) {
+  const address = deliveryAddress(row.customer)
+  if (!address) {
     return (
       <Button asChild size="sm" variant="ghost" className="fw-bk-addbtn">
         <Link href={customerHref(ctx.prefix, row.customer.id, 'people')}>
@@ -354,12 +355,13 @@ const AddressCell = memo(function AddressCell(params: Params) {
       </Button>
     )
   }
+  const line = addressLine(address)
   return (
     <span className="fw-bk-addr">
       <MapPin size={14} aria-hidden />
-      {delivery.line ? (
-        <span className="fw-bk-ell" title={delivery.line}>
-          {delivery.line}
+      {line ? (
+        <span className="fw-bk-ell" title={line}>
+          {line}
         </span>
       ) : (
         <span className="fw-bk-ell is-muted">{t('grid.addressEmpty')}</span>
@@ -373,16 +375,23 @@ const OrdersCell = memo(function OrdersCell(params: Params) {
   const ctx = params.context
   if (!row || !ctx || row.kind !== 'P') return null
   const { t } = ctx
-  const { count, first } = row.customer.orders
+  const orders = row.customer.orders
+  const first = orders[0]
   if (!first) return <span className="fw-bk-small is-muted">{t('grid.noOrder')}</span>
+  const order = first.order
+  const number = order.yourNumber === null ? '#' : `#${order.yourNumber}`
   return (
     <span className="fw-bk-orders">
-      <OrderChip order={first.order} prefix={ctx.prefix} pictures={ctx.pictures} />
-      {count > 1 ? (
-        <span className="fw-bk-small is-muted" title={t('grid.moreOrders', { count: count - 1 })}>
-          +{count - 1}
+      <Link className="fw-bk-ochip" href={orderHref(ctx.prefix, order)} title={order.subject ?? undefined}>
+        <RecordPicture source={order.recordType === 'SalesOrder' ? 'customerOrder' : 'customerRequest'} recordId={order.recordId} number={number} size="log" read={ctx.pictures} />
+        <span>{number}</span>
+      </Link>
+      {orders.length > 1 ? (
+        <span className="fw-bk-small is-muted" title={t('grid.moreOrders', { count: orders.length - 1 })}>
+          +{orders.length - 1}
         </span>
       ) : null}
     </span>
   )
 })
+
