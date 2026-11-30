@@ -124,6 +124,12 @@ export interface LinePrices {
   /** owb-po-lm2 (web B's ask, the order page's `rec.js linesTab`): also draw **Factory price** ("€ 560 agreed" from today's list price,
    * else "the factory answers") and **Line total** (list × pieces) before Your price. */
   readonly factory?: boolean
+  /** owr-s2-27b (the office's order page, prototype rec.js linesTab: Unit price · Line total, no "Your price" for the office — `may.yprice`
+   * is the portal's): false = no Your price column; absent: drawn (the portal). */
+  readonly ownPrice?: boolean
+  /** owr-s2-27b: false = the Factory price cell draws no "agreed" tag (a read that cannot tell an agreed price from one typed by hand,
+   * owb-of-wf4's handUnitPrice); absent: the tag (the portal). */
+  readonly agreedTag?: boolean
 }
 
 /** The hint under Your price: "agreed € 45" (today's list price) · "choose the material" (the price depends on it) · "the factory answers". */

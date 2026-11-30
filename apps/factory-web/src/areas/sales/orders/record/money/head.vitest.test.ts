@@ -37,7 +37,7 @@ describe('F-OM-101: the shell — five sections that stack, in the kit, by the r
     expect(source('./view/MarginSection.tsx')).toContain('<Section id="margin"')
     // owb-b5 (w5.1): the kit moved to lib unchanged; it takes the tab's own address (a shared part names no office type).
     // owb-of-lm2 (LOOK MATCH, pin moved): the kit's Section takes the prototype's mark (icon, tone, count).
-    expect(source('../../../../../lib/record-sections/Kit.tsx')).toContain('export function Section({ id, title, answer, asOf, buttons, info, more, icon, tone, count, children }: { id: string /* owb-b5 (w5.1)')
+    expect(source('../../../../../lib/record-sections/Kit.tsx')).toContain('export function Section({ id, title, answer, asOf, buttons, info, more, icon, tone, count, tags, children }: { id: string /* owb-b5 (w5.1)')
     expect(() => source('../view/production/Kit.tsx')).toThrow()
     // #deposit and #schedule (the cards that went into Payments) land on it: elements at its top.
     expect(source('./view/PaymentsSection.tsx')).toContain('PAYMENTS_ALIASES.map((alias) => <span key={alias} id={alias} className="fw-om-alias" tabIndex={-1} />)')

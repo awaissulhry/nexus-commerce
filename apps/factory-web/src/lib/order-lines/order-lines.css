@@ -1,6 +1,8 @@
 /* owb-po3.2 — THE ONE LINES TABLE: layout only, semantic DS tokens. A grid of rows on a wide room (it scrolls inside its box, never
    the page), one card per line in a narrow room (a phone, a docked panel). Own columns: chips. */
 .fw-ol { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
+/* owr-s2-27b (prototype rec.js linesTab: one card per kind + material): the grouped face — the host's cards, the page's card gap */
+.fw-ol.is-grouped { gap: var(--nds-space-14); }
 .fw-ol-mode, .fw-ol-quiet { margin: 0; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .fw-ol-scroll { overflow-x: auto; max-width: 100%; }
 .fw-ol-grid {
