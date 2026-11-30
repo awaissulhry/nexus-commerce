@@ -4,7 +4,7 @@ import { pageLabel } from '@nexus/factory-domain/documents/compose'
 import type { PaperBlock, PaperFact, PaperPicture, PaperTable, TechPackPaper } from '@nexus/factory-domain/product/techpack/paper'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
-import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
+import { FONT, oneLine, printableText, useFonts } from '../../../platform/documents/fonts'
 
 /**
  * The tech pack PDF's painter (B-W2b-230; PRD-131, PRD-138): the paper composed by factory-domain product/techpack paper.ts,
@@ -27,6 +27,7 @@ const CONTENT_TOP = HEADER_TOP + QR_SIZE + 22
 const MARGIN = { top: CONTENT_TOP, bottom: 54, left: 36, right: 36 } as const
 const FOOTER_TOP = 44
 const PICTURE_HEIGHT = 200
+const PICTURE_GAP = 12
 /** A note is printed in pieces of at most this many characters (cut at a space), so no piece is taller than a page. */
 const NOTE_PIECE = 1200
 
@@ -90,11 +91,17 @@ export async function renderTechPack(paper: TechPackPaper, pictures: ReadonlyMap
   const header = (): void => {
     const right = left + width
     const textWidth = width - QR_SIZE - 12
+    // The style, version and audience lines: one line each, condensed when longer than the room (oneLine), never cut.
+    const line = (value: string, at: number, font: string, size: number, color = TEXT): number => {
+      pdf.font(font).fontSize(size).fillColor(color)
+      oneLine(pdf, value, left, at, textWidth)
+      return at + pdf.currentLineHeight(true) + 1
+    }
     let y: number = HEADER_TOP
     y = text(paper.title, left, y, { size: 9, color: MUTED, width: textWidth })
-    y = text(paper.styleLine, left, y + 1, { font: BOLD, size: 14, width: textWidth, height: 18, ellipsis: true })
-    y = text(paper.versionLine, left, y + 1, { size: 9.5, width: textWidth, height: 12, ellipsis: true })
-    text(paper.audienceLine, left, y + 1, { font: BOLD, size: 9.5, color: MUTED, width: textWidth, height: 12, ellipsis: true })
+    y = line(paper.styleLine, y + 1, BOLD, 14)
+    y = line(paper.versionLine, y + 1, REGULAR, 9.5)
+    line(paper.audienceLine, y + 1, BOLD, 9.5, MUTED)
     qrCode(pdf, paper.qr, right - QR_SIZE, HEADER_TOP - 4, QR_SIZE)
     text(paper.code, right - QR_SIZE - 20, HEADER_TOP + QR_SIZE - 2, { size: 7, color: MUTED, width: QR_SIZE + 20, align: 'center' })
     const rule = CONTENT_TOP - 8
@@ -119,12 +126,21 @@ export async function renderTechPack(paper: TechPackPaper, pictures: ReadonlyMap
     text(paper.banner, left + 6, y + 5, { font: BOLD, size: 10, color: '#a40000', width: width - 12, align: 'center' })
     y += height + 8
   }
+  /** A new page when `need` points do not fit below `at` but fit on a new page (a start taller than a page stays where it is). */
+  const keep = (at: number, need: number): number => (at + need > bottom() && CONTENT_TOP + need <= bottom() ? newPage() : at)
   for (const section of paper.sections) {
-    if (y + 60 > bottom()) y = newPage()
+    // The band starts a page with the start of its first block, never alone at a page's foot.
+    const first = section.blocks[0]
+    y = keep(y, 24 + (first ? startOf(pdf, first, width) : 36))
     pdf.save().rect(left, y, width, 18).fillColor(BAND).fill().restore()
     text(section.title, left + 6, y + 4, { font: BOLD, size: 10.5, color: '#ffffff', width: width - 12 })
     y += 24
-    for (const block of section.blocks) y = paintBlock(pdf, block, y, frame, pictures) + 8
+    section.blocks.forEach((block, index) => {
+      // A title with no notes heads the block after it (the pages with callouts, over their pictures): both start on one page.
+      const next = section.blocks[index + 1]
+      y = keep(y, startOf(pdf, block, width) + (block.kind === 'notes' && block.notes.length === 0 && next ? 8 + startOf(pdf, next, width) : 0))
+      y = paintBlock(pdf, block, y, frame, pictures) + 8
+    })
     y += 6
   }
   footers(pdf, paper)
@@ -146,14 +162,43 @@ function paintBlock(pdf: PDFKit.PDFDocument, block: PaperBlock, top: number, fra
   }
 }
 
+/**
+ * What the start of a block needs on one page, measured in the font it prints: a table's title, header and first row; a note's
+ * title and first piece; the first row of facts or of pictures. A band or a title above it moves to a new page with it.
+ */
+function startOf(pdf: PDFKit.PDFDocument, block: PaperBlock, width: number): number {
+  const { heightOf } = writer(pdf)
+  switch (block.kind) {
+    case 'facts':
+      return block.facts.length === 0 ? 0 : factsRowHeight(pdf, block.facts.slice(0, 3), width / 3)
+    case 'table': {
+      const { columns, headerHeight } = tableColumns(pdf, block.table, width)
+      const first = block.table.rows[0]
+      return (block.table.title ? heightOf(block.table.title, width, BOLD, 9.5) + 3 : 0) + headerHeight + (first ? rowHeight(pdf, first, columns) : 18)
+    }
+    case 'notes': {
+      const first = block.notes.flatMap(piecesOf)[0]
+      return (block.title ? heightOf(block.title, width, BOLD, 9.5) + 2 : 0) + (first === undefined ? 0 : heightOf(first, width, REGULAR, 8.5) + 3)
+    }
+    case 'pictures':
+      return block.pictures.length === 0 ? 0 : PICTURE_HEIGHT + belowOf(pdf, block.pictures.slice(0, 2), (width - PICTURE_GAP) / 2) + 8
+  }
+}
+
+/** One row of facts: the tallest label and value, and the padding. */
+function factsRowHeight(pdf: PDFKit.PDFDocument, row: readonly PaperFact[], cellWidth: number): number {
+  const { heightOf } = writer(pdf)
+  return Math.max(...row.map((fact) => heightOf(fact.label, cellWidth - 8, REGULAR, 7) + heightOf(fact.value || ' ', cellWidth - 8, BOLD, 9))) + 7
+}
+
 function paintFacts(pdf: PDFKit.PDFDocument, facts: readonly PaperFact[], top: number, frame: Frame): number {
-  const { text, heightOf } = writer(pdf)
+  const { text } = writer(pdf)
   const perRow = 3
   const cellWidth = frame.width / perRow
   let y = top
   for (let start = 0; start < facts.length; start += perRow) {
     const row = facts.slice(start, start + perRow)
-    const height = Math.max(...row.map((fact) => heightOf(fact.label, cellWidth - 8, REGULAR, 7) + heightOf(fact.value || ' ', cellWidth - 8, BOLD, 9))) + 7
+    const height = factsRowHeight(pdf, row, cellWidth)
     if (y + height > frame.bottom()) y = frame.newPage()
     row.forEach((fact, index) => {
       const x = frame.left + index * cellWidth
@@ -196,15 +241,27 @@ function piecesOf(note: string): string[] {
   })
 }
 
-/** One table: its title, a shaded header (again on each new page), the rows ruled. */
-function paintTable(pdf: PDFKit.PDFDocument, table: PaperTable, top: number, frame: Frame): number {
-  const { text, heightOf } = writer(pdf)
-  const { left, width, bottom, newPage } = frame
-  const right = left + width
+/** A table's columns in points and its header's height. */
+function tableColumns(pdf: PDFKit.PDFDocument, table: PaperTable, width: number) {
+  const { heightOf } = writer(pdf)
   const columns = table.columns.map((column) => ({ ...column, width: (width * column.width) / 1000 }))
   const headerHeight = Math.max(...columns.map((column) => heightOf(column.label || ' ', column.width - 6, BOLD, 7.5))) + 6
+  return { columns, headerHeight }
+}
+
+/** One row of a table: its tallest cell (at least 14 points) and the padding. */
+function rowHeight(pdf: PDFKit.PDFDocument, row: readonly string[], columns: readonly { readonly width: number }[]): number {
+  const { heightOf } = writer(pdf)
+  return Math.max(14, ...row.map((cell, index) => heightOf(cell || ' ', columns[index]!.width - 6, REGULAR, 8))) + 4
+}
+
+/** One table: its title, a shaded header (again on each new page), the rows ruled (it starts where startOf fits). */
+function paintTable(pdf: PDFKit.PDFDocument, table: PaperTable, top: number, frame: Frame): number {
+  const { text } = writer(pdf)
+  const { left, width, bottom, newPage } = frame
+  const right = left + width
+  const { columns, headerHeight } = tableColumns(pdf, table, width)
   let y = top
-  if (y + (table.title ? 14 : 0) + headerHeight + 16 > bottom()) y = newPage()
   if (table.title) y = text(table.title, left, y, { font: BOLD, size: 9.5, width }) + 3
   const head = (at: number): number => {
     pdf.save().rect(left, at, width, headerHeight).fillColor(SHADE).fill().restore()
@@ -218,7 +275,7 @@ function paintTable(pdf: PDFKit.PDFDocument, table: PaperTable, top: number, fra
   y = head(y)
   if (table.rows.length === 0) return text(table.empty, left + 3, y + 4, { size: 8, color: MUTED, width: width - 6 })
   for (const row of table.rows) {
-    const height = Math.max(14, ...row.map((cell, index) => heightOf(cell || ' ', columns[index]!.width - 6, REGULAR, 8))) + 4
+    const height = rowHeight(pdf, row, columns)
     if (y + height > bottom()) y = head(newPage())
     let x = left
     row.forEach((cell, index) => {
@@ -239,18 +296,23 @@ interface OpenedImage {
   readonly height: number
 }
 
+/** The words below a row of pictures: the tallest caption with its callouts. */
+function belowOf(pdf: PDFKit.PDFDocument, row: readonly PaperPicture[], boxWidth: number): number {
+  const { heightOf } = writer(pdf)
+  return Math.max(...row.map((picture) => heightOf(picture.caption || ' ', boxWidth, BOLD, 8) + picture.callouts.reduce((sum, callout) => sum + heightOf(`${callout.n}. ${callout.text}`, boxWidth, REGULAR, 7.5), 0)))
+}
+
 /** Two pictures a row: each fitted in its box, its numbered callouts drawn on it, its caption and callout words below. */
 function paintPictures(pdf: PDFKit.PDFDocument, list: readonly PaperPicture[], missing: string, top: number, frame: Frame, bytes: ReadonlyMap<string, Buffer>): number {
-  const { text, heightOf } = writer(pdf)
-  const gap = 12
-  const boxWidth = (frame.width - gap) / 2
+  const { text } = writer(pdf)
+  const boxWidth = (frame.width - PICTURE_GAP) / 2
   let y = top
   for (let start = 0; start < list.length; start += 2) {
     const row = list.slice(start, start + 2)
-    const below = Math.max(...row.map((picture) => heightOf(picture.caption || ' ', boxWidth, BOLD, 8) + picture.callouts.reduce((sum, callout) => sum + heightOf(`${callout.n}. ${callout.text}`, boxWidth, REGULAR, 7.5), 0)))
+    const below = belowOf(pdf, row, boxWidth)
     if (y + PICTURE_HEIGHT + below + 8 > frame.bottom()) y = frame.newPage()
     row.forEach((picture, index) => {
-      const x = frame.left + index * (boxWidth + gap)
+      const x = frame.left + index * (boxWidth + PICTURE_GAP)
       pdf.save().rect(x, y, boxWidth, PICTURE_HEIGHT).lineWidth(0.4).strokeColor(RULE).stroke().restore()
       const body = bytes.get(picture.fileId)
       let drawn = false

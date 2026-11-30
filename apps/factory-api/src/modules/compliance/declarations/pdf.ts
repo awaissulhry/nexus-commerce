@@ -133,7 +133,7 @@ export async function renderDeclaration(paper: DeclarationPaper): Promise<Buffer
 /** A shipment compliance pack's summary PDF. */
 export async function renderPack(paper: PackPaper, meta: { readonly language: string; readonly createdAt: Date; readonly pageWords: string }): Promise<Buffer> {
   const doc = open({ title: paper.title, subject: paper.subtitle, language: meta.language, createdAt: meta.createdAt })
-  const { pdf, text, left, width, bottom } = doc
+  const { pdf, text, heightOf, left, width, bottom } = doc
   const room = (needed: number, y: number): number => {
     if (y + needed <= bottom()) return y
     pdf.addPage()
@@ -158,10 +158,12 @@ export async function renderPack(paper: PackPaper, meta: { readonly language: st
     y = text(entry.sha256, left + 10, y, { size: 7, color: MUTED, width: width - 10 }) + 4
   }
   for (const style of paper.styles) {
-    y = room(90, y + 8)
-    pdf.save().rect(left, y, width, 17).fillColor(BAND).fill().restore()
-    text(style.heading, left + 6, y + 4, { font: BOLD, size: 9.5, color: '#ffffff', width: width - 12, height: 12, ellipsis: true })
-    y += 23
+    // The band grows with its heading (a long style name wraps onto a second line, never cut to "…").
+    const band = Math.max(17, heightOf(style.heading, width - 12, BOLD, 9.5) + 4)
+    y = room(band + 73, y + 8)
+    pdf.save().rect(left, y, width, band).fillColor(BAND).fill().restore()
+    text(style.heading, left + 6, y + 4, { font: BOLD, size: 9.5, color: '#ffffff', width: width - 12 })
+    y += band + 6
     for (const line of style.lines) {
       y = room(14, y)
       y = text(line, left, y, { size: 9, width })

@@ -6,7 +6,7 @@ import { barHeight, blockPositions, graphicHeight } from '@nexus/factory-domain/
 import { code128Bars } from '@nexus/factory-domain/labels/code128'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
-import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
+import { FONT, oneLine, printableText, useFonts } from '../../../platform/documents/fonts'
 
 /**
  * The garment label as a PDF page of the label's size (B-W1-19; the browser's fallback and the proof on paper, design 02
@@ -57,9 +57,11 @@ export async function renderGarmentLabelPdf(label: RenderedLabel): Promise<Buffe
 
   const preset = LAYOUT_PRESETS[label.preset]
   const inner = pt(width - 2 * preset.margin)
+  // Each line is laid out in the label's geometry (render.ts wraps at the printer font's width); a line Inter draws wider
+  // than its box is condensed to fit (oneLine), never cut.
   const write = (value: string, x: number, y: number, hundredths: number, options: { bold?: boolean; colour?: string; width?: number } = {}): void => {
     pdf.font(options.bold ? FONT.bold : FONT.regular).fontSize(pt(hundredths)).fillColor(options.colour ?? '#000000')
-    pdf.text(printableText(value), pt(x), pt(y), { width: options.width ?? inner, lineBreak: false, height: pt(hundredths) * 1.2 })
+    oneLine(pdf, value, pt(x), pt(y), options.width ?? inner)
   }
 
   pdf.addPage({ size, margin: 0 })
