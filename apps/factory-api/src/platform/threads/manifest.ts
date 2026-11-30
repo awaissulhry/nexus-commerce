@@ -72,5 +72,12 @@ export const manifest = defineManifest({
   // The owner alone deletes (threads.groups.manage, asked by the handler): sales is refused in words (403 refusal/NOT_YOUR_GROUP).
   'DELETE /chat/groups/:groupId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   'DELETE /portal/chat/groups/:groupId': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
+  // The people of a chat, written (orders + groups): the office's group rights (threads.groups.manageOwn; the owner's .manage asked by
+  // the handler); the portal's by the chat's kind (portal.chatGroups.manage for a group, portal.orderPeople.manage for an order —
+  // asked by the handler, so the route asks only the person may read: threads.read).
+  'POST /chat/threads/:recordType/:recordId/people': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'DELETE /chat/threads/:recordType/:recordId/people/:userId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'POST /portal/chat/threads/:recordType/:recordId/people': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'DELETE /portal/chat/threads/:recordType/:recordId/people/:userId': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   // ---- end owr-s1-2
 })

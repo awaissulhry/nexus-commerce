@@ -36,6 +36,8 @@ import { officeChatPeople, portalChatPeople } from './chat/people'
 // owr-s1-2 (S1 THE CHAT): groups.
 import { changeGroupContract, createOfficeGroupContract, createPortalGroupContract, deleteGroupContract, officePickListContract, portalPickListContract } from './chat/contract'
 import { changeOfficeGroup, changePortalGroup, createOfficeGroup, createPortalGroup, deleteOfficeGroup, deletePortalGroup, officePickList, portalPickList } from './chat/groups'
+import { addPersonContract, takeOutPersonContract } from './chat/contract'
+import { officeAddPerson, officeTakeOutPerson, portalAddPerson, portalTakeOutPerson } from './chat/people-write'
 import { officeChatCount, officeConversations, portalChatCount, portalConversations } from './chat/conversations'
 
 /**
@@ -150,5 +152,9 @@ export default defineRoutes('threads', manifest, async (app) => {
     await deletePortalGroup(request, request.params.groupId, request.query.version, idempotencyKeyFrom(request))
     return reply.code(204).send()
   })
+  app.post('/chat/threads/:recordType/:recordId/people', { schema: addPersonContract }, async (request) => officeAddPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.body.userId, idempotencyKeyFrom(request)))
+  app.delete('/chat/threads/:recordType/:recordId/people/:userId', { schema: takeOutPersonContract }, async (request) => officeTakeOutPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.params.userId, idempotencyKeyFrom(request)))
+  app.post('/portal/chat/threads/:recordType/:recordId/people', { schema: addPersonContract }, async (request) => portalAddPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.body.userId, idempotencyKeyFrom(request)))
+  app.delete('/portal/chat/threads/:recordType/:recordId/people/:userId', { schema: takeOutPersonContract }, async (request) => portalTakeOutPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.params.userId, idempotencyKeyFrom(request)))
   // ---- end owr-s1-2
 })

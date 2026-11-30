@@ -158,3 +158,11 @@ export const changeGroupContract = defineContract({
 /** DELETE /chat/groups/:groupId?version= · DELETE /portal/chat/groups/:groupId?version= → 204 (a mark: the thread and messages stay). */
 export const deleteGroupContract = defineContract({ params: groupParams, querystring: input({ version: z.coerce.number().int().min(1) }), response: { 204: z.null() } })
 // ---- end owr-s1-2
+
+// ---- owr-s1-2 (S1-contract § 3): the people of a chat, written ---------------------------------------------------------------------
+const peopleAnswer = chatPeopleContract.response[200]
+/** POST /chat/threads/:recordType/:recordId/people · portal twin: { userId } — the answer is the chat's ONE people read. */
+export const addPersonContract = defineContract({ params: chatParams, body: input({ userId: id() }), response: { 200: peopleAnswer } })
+/** DELETE /chat/threads/:recordType/:recordId/people/:userId · portal twin. */
+export const takeOutPersonContract = defineContract({ params: input({ recordType: z.string().regex(RECORD_TYPE), recordId: id(), userId: id() }), response: { 200: peopleAnswer } })
+// ---- end owr-s1-2

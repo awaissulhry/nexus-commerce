@@ -68,8 +68,11 @@ import { contentWalledFor, walledForOutside } from '../files/content-wall'
 import { aboutOf, aboutProblems, aboutShapeProblems, aboutsHeldBack, NONE_HELD, OFFICE_ONLY_ABOUT_KINDS, ABOUT_THREAD_TYPE, type About } from './about'
 // owb- po2.3 (order workflow): quiet lines in the feed — their event, grouped at read time.
 import { feedEventOf, groupQuietLines, quietActorOf } from '@nexus/factory-domain/threads/quiet-lines'
+import { portalQuietArgs, quietWhomOf } from '@nexus/factory-domain/threads/quiet-lines' // owr-s1-2: the person a quiet line names
+import type { Face } from '@nexus/factory-domain/threads/chat/faces' // owr-s1-2
 import { orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
 import { shownFactoryAuthorsFor } from './chat/faces' // owr-s1-1 step 4: THE face rule on a portal or link read
+import { facesOf } from './chat/faces' // owr-s1-2: a quiet line's person as a face (the office feed)
 const NO_QUIET: ReadonlyMap<string, number> = new Map()
 
 /**
@@ -255,16 +258,19 @@ export function threadViewOf(row: SeenThread): ThreadView {
  * `workerShown`: the site's PERFORMANCE gate lets the office read who wrote a floor note; without it the note says a person did (B-W2b-F4).
  * B-SA-061 `aboutHeld`: the messages whose about this reader may not read (a work order it does not reach): null for them.
  */
-function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, workerShown = true, links: MessageLinks = NO_LINKS, aboutHeld: ReadonlySet<string> = NONE_HELD, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = NO_QUIET, /* owb-po-f1b: the office's only */ quietWho: ReadonlyMap<string, string> | null = null, /* owr-s1-1: the office's only */ lines: ReadonlyMap<string, QuietLineWords> | null = null): MessageView {
+function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, workerShown = true, links: MessageLinks = NO_LINKS, aboutHeld: ReadonlySet<string> = NONE_HELD, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = NO_QUIET, /* owb-po-f1b: the office's only */ quietWho: ReadonlyMap<string, string> | null = null, /* owr-s1-1: the office's only */ lines: ReadonlyMap<string, QuietLineWords> | null = null, /* owr-s1-2: the office's only */ whoms: ReadonlyMap<string, Face> | null = null): MessageView {
   const authorHidden = row.authorKind === 'WORKER' && !workerShown
   const event = feedEventOf(row, quiet)
   const actor = event && quietWho ? quietActorOf(row) : null
   // owr-s1-1 step 5 (look row r10, walk 110): the office's quiet line of a Lines save names its line — its words and pieces (no price).
   const lineId = event && lines ? quietLineIdOf(row) : null
+  // owr-s1-2: a person added to / taken out of the chat — the office reads them as a face (`whom`); outside the office the person's id
+  // never leaves (the argument is dropped).
+  const whomId = event && whoms ? quietWhomOf(row) : null
   return {
     id: row.id,
     // owb- po2.3: a quiet line's event (its key, arguments and how many lines it stands for); null: an ordinary message.
-    event: event && quietWho ? { ...event, who: actor ? (quietWho.get(actor) ?? null) : null, ...(lines && LINE_QUIET_KEYS.has(event.key) ? { line: lineId ? (lines.get(lineId) ?? null) : null } : {}) } : event, // owb-po-f1b: who, for the office only
+    event: event && quietWho ? { ...event, who: actor ? (quietWho.get(actor) ?? null) : null, ...(lines && LINE_QUIET_KEYS.has(event.key) ? { line: lineId ? (lines.get(lineId) ?? null) : null } : {}), ...(whoms && PERSON_QUIET_KEYS.has(event.key) ? { whom: whomId ? (whoms.get(whomId) ?? null) : null } : {}) } : event ? { ...event, args: portalQuietArgs(event.args) } : event, // owb-po-f1b: who, for the office only
     threadId: row.threadId,
     direction: row.direction,
     audience: row.audience,
@@ -299,6 +305,8 @@ export interface QuietLineWords {
 }
 /** The quiet lines the office's Lines save writes with the line's id (modules/sales/orders/amend.ts: `{ lineId }`). */
 const LINE_QUIET_KEYS: ReadonlySet<string> = new Set(['quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut'])
+/** owr-s1-2: the quiet lines of a chat's people (chat/people-write.ts: `{ whom }`): every feed answers `whom` as a face. */
+export const PERSON_QUIET_KEYS: ReadonlySet<string> = new Set(['quiet.personAdded', 'quiet.personTakenOut'])
 function quietLineIdOf(row: Pick<MessageRow, 'eventKey' | 'eventArgs'>): string | null {
   if (!row.eventKey || !LINE_QUIET_KEYS.has(row.eventKey) || row.eventArgs === null || typeof row.eventArgs !== 'object' || Array.isArray(row.eventArgs)) return null
   const lineId = (row.eventArgs as Record<string, unknown>).lineId
@@ -681,9 +689,13 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     const quietWho = office ? new Map((quietActors.length > 0 ? await client.user.findMany({ where: { id: { in: quietActors } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName] as const)) : null
     // owr-s1-1 step 5: ONE read of the lines the page's quiet lines name (the office's only; a line of another order: none).
     const lines = office ? await quietLineWordsOf(client, thread, shown) : null
+    // owr-s1-2: the people the page's quiet lines added or took out, as faces (ONE read; the office reads every name).
+    const whomIds = office ? [...new Set(shown.flatMap((row) => quietWhomOf(row) ?? []))] : []
+    const whomBook = whomIds.length > 0 && context.audience === 'office' ? await facesOf(client, { door: 'OFFICE', userId: context.actorId, partyId: null, companyName: null }, whomIds, serverClock.now()) : null
+    const whoms = office ? new Map(whomIds.flatMap((userId) => { const face = whomBook?.of(userId); return face ? [[userId, face] as const] : [] })) : null
     return {
       thread: threadViewOf(thread),
-      messages: shown.map((row) => withDepth(messageViewOf(row, attachments, workerShown, links, aboutHeld, grouped.counts, quietWho, lines), erased, inbound.skipped, office ? inbound.mails : null)),
+      messages: shown.map((row) => withDepth(messageViewOf(row, attachments, workerShown, links, aboutHeld, grouped.counts, quietWho, lines, whoms), erased, inbound.skipped, office ? inbound.mails : null)),
       nextCursor: rows.length > page.limit && last ? encodeCursor(last) : null,
       reading,
       ...(head ? { head } : {}),

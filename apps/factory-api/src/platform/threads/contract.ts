@@ -19,6 +19,7 @@ import { FEED_AUDIENCES } from '@nexus/factory-domain/threads/timeline'
 // ---- B-SA-061: what a message is about (a part of its order).
 import { ABOUT_KINDS } from './about'
 import { QUIET_LINE_KEYS } from '@nexus/factory-domain/threads/quiet-lines' // owb- po2.3
+import { faceView } from './chat/contract' // owr-s1-2: a quiet line's person as a face
 /** Office only: a file of an inbound mail that was not kept, with why (a signature logo is never listed). */
 export const skippedAttachmentView = output({ name: z.string(), contentType: z.string(), sizeBytes: z.number().int(), reason: z.enum(SKIP_REASONS) })
 /** Office only: the mails for this conversation that wait for a person (HELD with why, TRIAGE: Mail to sort). */
@@ -133,7 +134,16 @@ export const aboutView = output({ kind: z.enum(ABOUT_KINDS), id: id() })
 // owb- po2.3 (order workflow; design § 5zi F): a quiet line's event — its key (factory-domain threads/quiet-lines QUIET_LINE_KEYS), its
 // arguments (ids and short values; `by`: CUSTOMER or FACTORY, never a person) and how many lines of one side and key inside 10 minutes
 // it stands for (grouped at read time). null: an ordinary message.
-export const quietEventView = output({ key: z.enum(QUIET_LINE_KEYS), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1) })
+export const quietEventView = output({
+  key: z.enum(QUIET_LINE_KEYS),
+  args: z.record(z.string(), z.union([z.string(), z.number()])),
+  count: z.number().int().min(1),
+  /**
+   * owr-s1-2 (S1-contract § 1 "Quiet lines"): quiet.personAdded / quiet.personTakenOut — the person added or taken out, as a face (THE
+   * face rule; null: unknown). The portal never reads the person's id in `args`.
+   */
+  whom: faceView.nullable().optional(),
+})
 /** owb-po-f1b: the office's quiet line also names the person who caused it (`who`: their display name; null when none was kept). The
  * portal's feed answers `quietEventView` (partner/contract.ts): never `who`. */
 export const officeQuietEventView = quietEventView.extend({

@@ -60,6 +60,12 @@ import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
 // owr-s1-1 step 4: THE face rule on every portal read (a factory writer not given to the customer is "The factory", old messages too).
 import { shownFactoryAuthorsFor } from '../chat/faces'
 // ---- end owr-s1-1
+// ---- owr-s1-2: a quiet line's person as a face; never their id as an argument.
+import { facesOf } from '../chat/faces'
+import { portalQuietArgs, quietWhomOf } from '@nexus/factory-domain/threads/quiet-lines'
+import type { Face } from '@nexus/factory-domain/threads/chat/faces'
+import { PERSON_QUIET_KEYS } from '../threads'
+// ---- end owr-s1-2
 
 /**
  * A record's thread in a portal session (B-W2b-168; COL-059, COL-060; design portal.frame › thread "Ask a question /
@@ -140,6 +146,17 @@ async function openRecord(client: FactoryClient, caller: PartnerCaller, ref: Rec
 export { openRecord as openPartnerRecord }
 // ---- end B-TH-092
 
+// ---- owr-s1-2: the portal's faces of these people (THE face rule), read in the person's tenant scope after the partner read.
+async function portalFacesOf(request: FastifyRequest, caller: PartnerCaller, userIds: readonly string[]): Promise<Map<string, Face>> {
+  const reader = partnerReaderOf(request, caller)
+  const book = await reader.inTenant((db) => facesOf(db, { door: 'PORTAL', userId: caller.context.actorId, partyId: caller.context.partyId, companyName: caller.session.company.name }, userIds, new Date()))
+  return new Map(userIds.flatMap((userId) => {
+    const face = book.of(userId)
+    return face ? [[userId, face] as const] : []
+  }))
+}
+// ---- end owr-s1-2
+
 // ---- owr-s1-1 (S1 THE CHAT, D2 a): a deleted chat group still opens for reading (its people read it by its id: the group's partner view
 // says DELETED) but takes no post and no file (409 refusal/GROUP_DELETED, in the person's language).
 function refuseDeletedGroup(caller: PartnerCaller, ref: RecordRef, record: PartnerRecord): void {
@@ -192,14 +209,18 @@ export async function minePosts(request: FastifyRequest, caller: PartnerCaller, 
  * person not given to the customer answer `name: null, hidden: true` (the web draws "The factory") — old messages too. The party's own
  * messages keep their writer's name. `shown` null: not read — every factory name stays hidden (fails closed).
  */
-function messageViewOf(_caller: PartnerCaller, row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, mine: ReadonlySet<string>, links: MessageLinks = NO_LINKS, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = new Map(), /* owr-s1-1 */ shown: ReadonlySet<string> | null = null): PartnerMessageView {
+function messageViewOf(_caller: PartnerCaller, row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, mine: ReadonlySet<string>, links: MessageLinks = NO_LINKS, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = new Map(), /* owr-s1-1 */ shown: ReadonlySet<string> | null = null, /* owr-s1-2 */ whoms: ReadonlyMap<string, Face> | null = null): PartnerMessageView {
   const side = sideOf(row.direction)
   const linked = (id: string | null) => (id ? (links.linked.get(id) ?? null) : null) // B-TH-050
   const named = side !== 'COMPANY' || (shown?.has(row.id) ?? false) // owr-s1-1
+  // owr-s1-2: a person added to / taken out of the chat is a face (THE face rule: "The factory" for one not given to the customer); the
+  // person's id never reaches the portal as an argument.
+  const event = feedEventOf(row, quiet)
+  const whomId = quietWhomOf(row)
   return {
     id: row.id,
     side,
-    event: feedEventOf(row, quiet), // owb- po2.3
+    event: event ? { ...event, args: portalQuietArgs(event.args), ...(PERSON_QUIET_KEYS.has(event.key) ? { whom: whomId ? (whoms?.get(whomId) ?? null) : null } : {}) } : null, // owb- po2.3
     channel: row.channel,
     author: { name: named ? row.authorName : null, mine: mine.has(row.id), hidden: !named },
     body: row.bodyText,
@@ -288,12 +309,15 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   const erased = await erasedForOutside(request as CommandCaller, caller.context.tenantId, [...read.shown, ...quoted]) // B-TH-079
   // owr-s1-1 step 4: the face rule over the page's factory messages and the factory messages it quotes (one tenant read).
   const shownNames = await shownFactoryAuthorsFor(request as CommandCaller, caller.context.tenantId, caller.context.partyId, [...read.shown.filter((row) => sideOf(row.direction) === 'COMPANY').map((row) => row.id), ...quoted.filter((source) => source.authorKind !== 'PARTY').map((source) => source.id)])
+  // owr-s1-2: the people the page's quiet lines added or took out, as the portal's faces (in the person's tenant scope, after the read).
+  const whomIds = [...new Set(read.shown.flatMap((row) => quietWhomOf(row) ?? []))]
+  const whoms = whomIds.length === 0 ? null : await portalFacesOf(request, caller, whomIds)
   const links = finishedLinks(read.links, { erased, mine, walled, shown: shownNames })
   // ---- end tw-s S.1
   return {
     record: recordViewOf(ref.type, read.record),
     thread: read.thread ? { id: read.thread.id, status: read.thread.status } : null,
-    messages: read.shown.map((row) => ({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames), ...(erased.has(row.id) ? { erased: true } : {}) })),
+    messages: read.shown.map((row) => ({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms), ...(erased.has(row.id) ? { erased: true } : {}) })),
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,
