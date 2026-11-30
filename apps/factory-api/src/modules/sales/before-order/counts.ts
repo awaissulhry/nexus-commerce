@@ -19,6 +19,8 @@ import { serverClock } from '../../../core/time'
 import { contextOf } from '../../parties/store'
 import type { Reader } from '../credit/reading'
 import { openSampleRoundsWhere } from '../customer-360/glance'
+// owr-s4-1 (step 1.4): the customer's open price asks ("n prices asked"), with their own walls.
+import { openPriceAskCounts, seesPriceAsks } from '../../pricing/asks'
 
 /**
  * B-CQ-002 (customer page › Quotes & incoming, settle L11; 13-backend ★, §1): one customer's records before an order, counted per
@@ -26,7 +28,9 @@ import { openSampleRoundsWhere } from '../customer-360/glance'
  *
  *   GET /sales/before-order/counts?partyId=&companyId=   office, parties.view over the customer (out of reach or unknown: "Customer
  *                                                        not found.", the drafts read's words); the answer of the helper below for
- *                                                        that one customer, and its sample rounds in progress (Overview's rule)
+ *                                                        that one customer, and its sample rounds in progress (Overview's rule);
+ *                                                        owr-s4-1: its open price asks (pricing/asks.ts: pricelists.view and the
+ *                                                        price grain, else null)
  *   beforeOrderCountsByParty(client, actor, partyIds)    the same numbers for up to 50 customers in 5 queries whatever their number
  *                                                        (the Customers list's page); every asked id comes back — a customer out of
  *                                                        the reader's reach (or no customer at all) with 0s, never another one's
@@ -153,6 +157,8 @@ export async function readBeforeOrderCounts(caller: CommandCaller, query: Before
     const counts = (await beforeOrderCountsByParty(client, actor, [party.id])).get(party.id)!
     // B-CQ-003: Overview's rule (the screen's company when named).
     const sampleRounds = grantsFor(actor, SALES_SAMPLES_VIEW).length > 0 ? await client.sampleRound.count({ where: openSampleRoundsWhere(actor, party.id, query.companyId ?? null) }) : null
-    return { partyId: party.id, ...counts, sampleRounds, asOf: toUtcIso(serverClock.now()) }
+    // owr-s4-1: the open price asks — pricelists.view over the customer and the price grain (a wish is a price), else left out.
+    const priceAsks = seesPriceAsks(actor) ? ((await openPriceAskCounts(client, actor, [party.id])).get(party.id) ?? 0) : null
+    return { partyId: party.id, ...counts, sampleRounds, priceAsks, asOf: toUtcIso(serverClock.now()) }
   })
 }

@@ -30,6 +30,10 @@ import { discardOfficeDraft, getOfficeDraft, listOfficeDrafts, saveOfficeDraft }
 // B-TH-093: Done as a work state.
 import { setDoneContract } from './contract'
 import { setThreadDone } from './work-state'
+// owr-s1-1 (S1 THE CHAT): every chat the reader may read, the top-bar count.
+import { chatCountContract, chatPeopleContract, conversationsContract } from './chat/contract'
+import { officeChatPeople, portalChatPeople } from './chat/people'
+import { officeChatCount, officeConversations, portalChatCount, portalConversations } from './chat/conversations'
 // ---- owr-s1-3 (S1 the chat, server B): search, voice messages, small previews, profiles, "For the floor".
 import { chatInfoContract, chatMediaContract, floorNoteContract, personProfileContract, searchContract, thumbnailsContract, voiceContract } from './chat/s3-contract'
 import { postFloorNote } from './chat/floor'
@@ -127,6 +131,14 @@ export default defineRoutes('threads', manifest, async (app) => {
     return addFollower(request, { type: recordType, id: recordId }, request.body, idempotencyKeyFrom(request))
   })
 
+  // ---- owr-s1-1 (S1 THE CHAT, server A)
+  app.get('/chat/conversations', { schema: conversationsContract }, async (request) => officeConversations(request, request.query))
+  app.get('/chat/count', { schema: chatCountContract }, async (request) => officeChatCount(request))
+  app.get('/portal/chat/conversations', { schema: conversationsContract }, async (request) => portalConversations(request, request.query))
+  app.get('/portal/chat/count', { schema: chatCountContract }, async (request) => portalChatCount(request))
+  app.get('/chat/threads/:recordType/:recordId/people', { schema: chatPeopleContract }, async (request) => officeChatPeople(request, { type: request.params.recordType, id: request.params.recordId }))
+  app.get('/portal/chat/threads/:recordType/:recordId/people', { schema: chatPeopleContract }, async (request) => portalChatPeople(request, { type: request.params.recordType, id: request.params.recordId }))
+  // ---- end owr-s1-1
   // ---- owr-s1-3 (S1-contract § 4): search across chats, the office's voice messages, small previews, profiles, "For the floor".
   app.get('/chat/search', { schema: searchContract }, async (request) => searchChats(request, request.query))
   app.get('/portal/chat/search', { schema: searchContract }, async (request) => searchChats(request, request.query))

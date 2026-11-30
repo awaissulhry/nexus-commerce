@@ -43,10 +43,15 @@ export const partnerMessageView = output({
   /** EMAIL: by mail (our mail, or their reply to it); PORTAL: written in the portal; APP: by us in the app. */
   channel: z.enum(MESSAGE_CHANNELS),
   author: output({
-    /** The person's name; our company's name for a message the system wrote. */
+    /**
+     * The person's name. owr-s1-1 (THE face rule): null for a message of ours whose writer is not given to this customer, a system
+     * message or a nameless one — then `hidden` (the web draws "The factory"), old messages too.
+     */
     name: z.string().nullable(),
     /** The reader wrote it in the portal. */
     mine: z.boolean(),
+    /** owr-s1-1: a factory writer the portal does not name ("The factory"). Optional for the web's typed demo data. */
+    hidden: z.boolean().optional(),
   }),
   body: z.string(),
   /** The sanitised HTML of a reply by mail; null otherwise. */
@@ -185,6 +190,8 @@ export const listPartnerThreadsContract = defineContract({
             side: z.enum(PARTNER_SIDES),
             channel: z.enum(MESSAGE_CHANNELS),
             authorName: z.string().nullable(),
+            /** owr-s1-1 (THE face rule): a factory writer the portal does not name — `authorName` null, the web draws "The factory". */
+            authorHidden: z.boolean().optional(),
             /** The start of its text, one line. */
             excerpt: z.string(),
             attachmentCount: z.number().int(),

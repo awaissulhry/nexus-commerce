@@ -168,7 +168,9 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
   }, [invoice, related.value])
   const knownRef = useRef(known)
   knownRef.current = known
-  const live = useLive(
+  // owr-b-5a (D12 sample band 2; W12): the band says nothing of the live connection (the shell's "updates paused" notice does): the
+  // stream only reads the invoice again here.
+  useLive(
     (change) => {
       if (!knownRef.current || !recordTouched(change, knownRef.current)) return
       const open = dialogRef.current
@@ -215,7 +217,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
     return answer
   }
 
-  const model: InvoiceRecordModel = { prefix, can, today: romeToday(), tab, invoice, checks, related, sdi, pdf, live, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem, resendProblems, stepUp }
+  const model: InvoiceRecordModel = { prefix, can, today: romeToday(), tab, invoice, checks, related, sdi, pdf, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem, resendProblems, stepUp }
   const value = invoice.status === 'ready' ? invoice.value : null
   // B-W2b-417: the in-depth parts, each its own container.
   const debitWait = !can.manageInvoices ? w('held.noManage') : value?.status === 'REJECTED' ? w('debit.refusal.REJECTED') : null
