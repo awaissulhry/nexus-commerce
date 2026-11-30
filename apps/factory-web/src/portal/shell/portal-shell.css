@@ -141,10 +141,6 @@ body:has(.fw-portal) > .fw-skip {
   width: 100%;
 }
 
-.fw-ptop-search-compact {
-  display: none;
-}
-
 .fw-ptop-utility {
   flex: 0 0 auto;
   display: flex;
@@ -161,11 +157,7 @@ body:has(.fw-portal) > .fw-skip {
   display: inline-flex;
 }
 
-/* owb-po-lm5: the bell's count is red, as the design's */
-.fw-ptop-bell .nds-tbtn-badge {
-  background: var(--nds-danger);
-  color: var(--nds-text-inverse);
-}
+/* owr-s1-4 (4.4): a PLAIN bell — no count on it (the red count is Chat's, as the design's). */
 
 /* owb-po-lm5: Chat WITH its word and a red count badge on its corner */
 .fw-ptop-chat {
@@ -847,9 +839,7 @@ span.fw-pband-pic {
     margin-left: auto;
   }
 
-  .fw-ptop-search-compact {
-    display: flex;
-  }
+  /* owr-s1-4 (4.4): no compact search button on a phone (the design's top bar: Chat · bell · person); "/" still opens search. */
 
   /* B-W2b-F17: a record's band stacks its reference (RefPair) and status pill BELOW the title, on a line of their own,
      instead of squeezing them beside a long title (the reference wrapped letter by letter at 390 px). The band grows by
