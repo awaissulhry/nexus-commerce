@@ -194,6 +194,8 @@ function Waiting({ asks, acts, actions }: { asks: readonly PortalFileAsk[]; acts
  * "Add a file" (owr-s2-13, walk 62 on the portal; prototype files.js `fileModal('fadd')` on the portal): The file · Its name (filled with
  * the file's name) · Where it belongs — the design's chips "Your order" · "Lines & mockups" (then which line, when the order has more than
  * one) · "The factory sees this file." · Cancel · ✓ Add the file. The design's window: 520 × 460 (the frame is the factory window's).
+ * owr-s2-28 (look round 3 S2-8): this window, "Ask the factory for a file" and "Ask again" at the design's 520 (P/files.js fileModal:
+ * `.modal.paymodal`, v2.css:852 `--mw:520px`), the frame's `width` (owr-b-18).
  */
 function AddFileWindow({ window, order, lines, actions }: { window: AddWindow; order: string; lines: readonly OrderRecord['lines'][number][]; actions?: OrderRecordActions }) {
   const page = usePageWords()
@@ -201,7 +203,7 @@ function AddFileWindow({ window, order, lines, actions }: { window: AddWindow; o
   const lineName = (line: OrderRecord['lines'][number]) => [page('ship.where.line', { seq: line.seq }), line.style?.name ?? line.description ?? '', line.colourway?.name ?? ''].filter(Boolean).join(' · ')
   const place = (group: 'ORDER' | 'LINES') => actions?.onAddPlace?.({ group, lineId: group === 'LINES' ? (window.lineId ?? (lines.length === 1 ? lines[0]!.id : null)) : null })
   return (
-    <WindowShell open onClose={() => actions?.onWindowClose?.()} icon={Paperclip} tone="blue" title={page('filesTab.add.title')} subtitle={order || undefined} act={{ words: page('filesTab.add.act'), icon: <Check size={15} aria-hidden />, onAct: () => actions?.onWindowSend?.(), busy: window.busy, held: null }} size="md">
+    <WindowShell open onClose={() => actions?.onWindowClose?.()} icon={Paperclip} tone="blue" title={page('filesTab.add.title')} subtitle={order || undefined} act={{ words: page('filesTab.add.act'), icon: <Check size={15} aria-hidden />, onAct: () => actions?.onWindowSend?.(), busy: window.busy, held: null }} size="md" width={520}>
       {window.failed ? <Banner tone="danger" title={page('filesTab.add.failed')} /> : null}
       <Field label={page('filesTab.add.file')} error={window.problem === 'needFile' ? page('filesTab.add.needFile') : undefined}>
         <Input type="file" onChange={(event) => actions?.onAddPick?.(event.target.files?.[0] ?? null)} />
@@ -245,13 +247,14 @@ function AddFileWindow({ window, order, lines, actions }: { window: AddWindow; o
 function AskFileWindow({ window, order, actions }: { window: AskWindow; order: string; actions?: OrderRecordActions | undefined }) {
   const page = usePageWords()
   return (
-    <WindowShell open onClose={() => actions?.onAskClose?.()} icon={Plus} tone="yellow" title={page('filesTab.ask.title')} subtitle={order || undefined} act={{ words: page('filesTab.ask.act'), icon: <Send size={14} aria-hidden />, onAct: () => actions?.onAskSend?.(), busy: window.busy, held: null }} size="md">
+    <WindowShell open onClose={() => actions?.onAskClose?.()} icon={Plus} tone="yellow" title={page('filesTab.ask.title')} subtitle={order || undefined} act={{ words: page('filesTab.ask.act'), icon: <Send size={14} aria-hidden />, onAct: () => actions?.onAskSend?.(), busy: window.busy, held: null }} size="md" width={520}>
       {window.failed ? <Banner tone="danger" title={page('filesTab.ask.failed')} /> : null}
       <Field label={page('filesTab.ask.what')} error={window.problem === 'needWhat' ? page('filesTab.ask.needWhat') : undefined}>
         <Input value={window.what} maxLength={ASK_WHAT_MAX} placeholder={page('filesTab.ask.whatPh')} disabled={window.busy} onChange={(event) => actions?.onAskWhat?.(event.target.value)} />
       </Field>
       <Field label={page('filesTab.ask.due')}>
-        <DateField value={window.dueOn} clearable disabled={window.busy} onChange={(value) => actions?.onAskDue?.(value)} />
+        {/* owr-s2-28 (look S2-8): the design's empty date "dd/mm/yyyy" (P/files.js fask `<input type="date">`), not "not set". */}
+        <DateField value={window.dueOn} placeholder={page('filesTab.ask.duePh')} clearable disabled={window.busy} onChange={(value) => actions?.onAskDue?.(value)} />
       </Field>
       <p className="fw-pord-hint">{page('filesTab.ask.note')}</p>
     </WindowShell>
@@ -268,7 +271,7 @@ function AskAgainWindow({ window, actions }: { window: AgainWindow; actions?: Or
   const words = useOrderWords()
   const subtitle = [window.ask.words[words.locale], window.ask.file?.name ?? ''].filter(Boolean).join(' · ')
   return (
-    <WindowShell open onClose={() => actions?.onAgainClose?.()} icon={Undo2} tone="yellow" title={page('filesTab.again.title')} subtitle={subtitle || undefined} act={{ words: page('filesTab.again.act'), icon: <Send size={14} aria-hidden />, onAct: () => actions?.onAgainSend?.(), busy: window.busy, held: null }} size="md">
+    <WindowShell open onClose={() => actions?.onAgainClose?.()} icon={Undo2} tone="yellow" title={page('filesTab.again.title')} subtitle={subtitle || undefined} act={{ words: page('filesTab.again.act'), icon: <Send size={14} aria-hidden />, onAct: () => actions?.onAgainSend?.(), busy: window.busy, held: null }} size="md" width={520}>
       {window.failed ? <Banner tone="danger" title={page('filesTab.again.failed')} /> : null}
       <Field label={page('filesTab.again.why')} error={window.problem === 'needWhy' ? page('filesTab.again.needWhy') : undefined}>
         <Input value={window.why} maxLength={ASK_AGAIN_WHY_MAX} placeholder={page('filesTab.again.whyPh')} disabled={window.busy} onChange={(event) => actions?.onAgainWhy?.(event.target.value)} />

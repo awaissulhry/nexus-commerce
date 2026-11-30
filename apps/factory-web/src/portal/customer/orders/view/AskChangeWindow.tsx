@@ -41,7 +41,7 @@ export interface AskChangeWindowActions {
 export function AskChangeWindow({ model, actions }: { model: AskChangeWindowModel; actions: AskChangeWindowActions }) {
   const t = usePageWords()
   return (
-    <Modal open={model.open} onClose={actions.onClose} icon={ArrowLeftRight} tone="blue" title={t('askChange.title')} subtitle={model.subtitle} size="md" sheet>
+    <Modal open={model.open} onClose={actions.onClose} icon={ArrowLeftRight} tone="blue" title={t('askChange.title')} subtitle={model.subtitle} size="md" width={520 /* owr-s2-28 (look S2-6): P/app.js askchg `.modal.paymodal` */} sheet>
       <AskChangeBody model={model} actions={actions} />
     </Modal>
   )

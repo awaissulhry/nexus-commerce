@@ -83,6 +83,7 @@ export interface AsksChangesModel {
 
 export function AsksChangesWindow({ model, actions, onClose, onAsk }: { model: AsksChangesModel; actions?: OrderRecordActions; onClose: () => void; onAsk?: () => void }) {
   const page = usePageWords()
+  const { t } = useOrderWords()
   const ask =
     model.ask && onAsk ? (
       <Button size="sm" variant="secondary" onClick={onAsk}>
@@ -90,7 +91,9 @@ export function AsksChangesWindow({ model, actions, onClose, onAsk }: { model: A
       </Button>
     ) : undefined
   return (
-    <WindowShell open={model.open} onClose={onClose} title={page('changes.title')} subtitle={model.title} icon={ArrowLeftRight} tone="blue" size="xl" more={ask}>
+    // owr-s2-28 (look M-7; P/rec.js changesWindow `.modal.wide.sendmodal` = 760 px, its foot `Ask for a change…` + `Close` FILLED): the design's
+    // width, and Close given as the window's ONE act with no second way-out button (owr-b-18 18.3: "Close alone, given as the act").
+    <WindowShell open={model.open} onClose={onClose} title={page('changes.title')} subtitle={model.title} icon={ArrowLeftRight} tone="blue" size="xl" width={760} more={ask} act={{ words: t('dialog.close'), onAct: onClose }} leave={false}>
       {model.open ? <AsksChangesBody model={model} actions={actions} /> : null}
     </WindowShell>
   )
@@ -143,7 +146,9 @@ export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; a
           </>
         }
       >
-        {confirmed ? <KeyValues rows={[[page('changes.agree.confirmed'), day(order.orderDate.slice(0, 10))]]} /> : null}
+        {/* owr-s2-28 (look M-7; P/rec.js agreementOf portal: "The factory’s confirmation · The factory · <when>"): the factory is ONE name, the day
+            the order was confirmed (its Confirmed step's day; the order's day before the read had one). */}
+        {confirmed ? <KeyValues rows={[[page('changes.agree.confirmed'), page('changes.agree.byFactory', { date: day((model.record.milestones.find((step) => step.key === 'CONFIRMED')?.date ?? order.orderDate).slice(0, 10)) })]]} /> : null}
       </Section>
       <Section id="changes-log" title={page('changes.log.title')} icon={<Clock size={16} aria-hidden />} tone="blue" info={page('changes.log.info')}>
         <OrderChangeLog read={model.log} kinds /* owr-s2-17 (look M-7): All · Asks · Lines · Dates · Design · Status */ />
