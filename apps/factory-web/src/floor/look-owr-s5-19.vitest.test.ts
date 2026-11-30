@@ -151,7 +151,7 @@ describe('step 5 — Me: My day keeps its numbers offline, My record\'s line as 
   const me: MeModel = {
     name: 'Tilde Lead',
     role: 'WORKER',
-    profile: { team: { id: 't-1', name: 'Team Tilde' }, leader: { name: 'Tilde Lead' }, departments: [], floorLocales: ['en'] },
+    profile: { team: { id: 't-1', name: 'Team Tilde' }, leader: { name: 'Tilde Lead', self: false }, departments: [], floorLocales: ['en'] },
     state: 'ready',
     departments: [],
     department: null,
@@ -225,15 +225,19 @@ describe('step 5 — Me: My day keeps its numbers offline, My record\'s line as 
     expect(URDU['floor-help2']!['me.rec.to.waiting']).toBe('انتظار')
   })
 
+  // owr-s5-20 step 8 (look F7): moved to the new truth — by identity (the profile's `self`), never by role and name.
   it('(c) a team leader\'s own Me has no "Team leader: <herself>"; a worker\'s Me names her leader; another leader\'s name stays', () => {
-    expect(leaderShownOf({ ...me, role: 'LEADER' })).toBeNull()
+    const own = { ...me, role: 'LEADER' as const, profile: { ...me.profile!, leader: { name: 'Tilde Lead', self: true } } }
+    expect(leaderShownOf(own)).toBeNull()
     expect(leaderShownOf(me)).toBe('Tilde Lead')
-    expect(leaderShownOf({ ...me, name: 'Omar Operator' })).toBe('Tilde Lead')
-    expect(leaderShownOf({ ...me, role: 'LEADER', name: 'Petra Printer' })).toBe('Tilde Lead')
-    expect(leaderShownOf({ ...me, profile: { ...me.profile!, leader: { name: null } } })).toBeNull()
-    const own = drawMe({ ...me, role: 'LEADER' })
-    expect(own).not.toContain('Team leader: Tilde Lead')
-    expect(own).toContain('Team Tilde')
+    const omar: MeModel = { ...me, name: 'Omar Operator' }
+    const petra: MeModel = { ...me, role: 'LEADER', name: 'Petra Printer' }
+    expect(leaderShownOf(omar)).toBe('Tilde Lead')
+    expect(leaderShownOf(petra)).toBe('Tilde Lead')
+    expect(leaderShownOf({ ...me, profile: { ...me.profile!, leader: { name: null, self: false } } })).toBeNull()
+    expect(drawMe(own)).not.toContain('Team leader: Tilde Lead')
+    const ownHtml = drawMe(own)
+    expect(ownHtml).toContain('Team Tilde')
     expect(drawMe({ ...me, name: 'Omar Operator' })).toContain('Team leader: Tilde Lead')
   })
 })

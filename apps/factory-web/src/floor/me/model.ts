@@ -80,11 +80,12 @@ export const dayToneOf = (tile: DayTile, count: number | null): 'cyan' | 'emeral
 
 /**
  * The name "Team leader: <name>" on Me says, or null (P/floor.js floorMe `lead = T && T.lead && T.lead !== UI.person ? tPerson(T.lead)
- * : null`): never the reader herself — a team leader (floor.lead) whose team's leader carries her own name has no such chip (her card
- * says "Team leader" already). The profile names the leader by name only (no id): the role and the name together say it is she.
+ * : null`): never the reader herself — a team leader whose team's leader is she has no such chip (her card says "Team leader" already).
+ * owr-s5-20 step 8 (look F7): by identity — the profile's `self` (the server compares the employee) — never by role and name, so a
+ * namesake leader still shows and the reader herself never does.
  */
-export function leaderShownOf(me: { readonly name: string; readonly role: 'LEADER' | 'WORKER'; readonly profile: { readonly leader: { readonly name: string | null } | null } | null }): string | null {
-  const name = me.profile?.leader?.name ?? null
-  if (!name) return null
-  return me.role === 'LEADER' && name.trim() === me.name.trim() ? null : name
+export function leaderShownOf(me: { readonly profile: { readonly leader: { readonly name: string | null; readonly self?: boolean } | null } | null }): string | null {
+  const leader = me.profile?.leader ?? null
+  if (!leader?.name || leader.self === true) return null
+  return leader.name
 }

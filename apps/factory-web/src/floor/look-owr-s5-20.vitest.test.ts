@@ -9,6 +9,8 @@ import { basketDesignSchema, type BasketDesign } from './basket/design/api'
 import { cmWordsOf, designProblemOf, designSheetOf, pointNameOf } from './basket/design/model'
 import { DesignBody, type DesignWindowModel } from './basket/design/view/DesignWindowView'
 import { ToldLine } from './basket/help/view/ToldLine'
+import { profileSchema } from './me/api'
+import { leaderShownOf } from './me/model'
 import { BASKET_ID, chatRow, NOW } from './chat/fixtures'
 import { chatTitleOf, listRowsOf, NO_FIND, type ChatWords } from './chat/model'
 import { chatsNamed, listHitsOf } from './chat/search'
@@ -254,5 +256,24 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
     const view = src('./basket/design/view/DesignWindowView.tsx')
     expect(view).toContain('size="md" sheet className="fw-floor-dialog fw-fd-window"')
     expect(view).toContain("variant: 'secondary', onPress: () => onAction({ type: 'close' }), id: 'close' }")
+  })
+})
+
+describe('step 8 — Me: the leader chip by identity (the profile\'s `self`), never by role and name (F7, owr-s5-19 step 5 (c))', () => {
+  const profile = (leader: { name: string | null; self?: boolean } | null) => ({ profile: { leader: leader === null ? null : { self: false, ...leader } } })
+
+  it('the reader herself: no "Team leader: <herself>"; a namesake leader still shows; no leader or no name: none', () => {
+    expect(leaderShownOf(profile({ name: 'Tilde Lead', self: true }))).toBeNull()
+    expect(leaderShownOf(profile({ name: 'Tilde Lead', self: false }))).toBe('Tilde Lead')
+    expect(leaderShownOf(profile({ name: null, self: false }))).toBeNull()
+    expect(leaderShownOf(profile(null))).toBeNull()
+    expect(leaderShownOf({ profile: null })).toBeNull()
+  })
+
+  it('the read takes `self` (a server before it: false, the chip shows as before step 8\'s server)', () => {
+    const base = { team: { id: 't-1', name: 'Team Tilde' }, departments: [], floorLocales: ['en'] }
+    expect(profileSchema.parse({ ...base, leader: { name: 'Tilde Lead', self: true } }).leader).toEqual({ name: 'Tilde Lead', self: true })
+    expect(profileSchema.parse({ ...base, leader: { name: 'Tilde Lead' } }).leader).toEqual({ name: 'Tilde Lead', self: false })
+    expect(src('./me/model.ts')).not.toContain("me.role === 'LEADER' && name.trim() === me.name.trim()")
   })
 })
