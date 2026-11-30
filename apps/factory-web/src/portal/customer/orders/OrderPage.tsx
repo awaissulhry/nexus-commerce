@@ -108,6 +108,10 @@ import { pictureChoicesOf } from './picture'
 import { OwnColumnsWindow, ownColumnsPort, type OwnColumn, type OwnColumnKind, type OwnValue } from '../../../lib/order-lines'
 import { askNoteOf, askTyped, NO_ASKS, orderLineRowsOf, undoAsk, type LineAsks } from './order-lines'
 // ---- end owb-po6.1
+// ---- owr-s2-19 step 2 ("Open big"): a line's design file in the ONE file viewer (S1's: called, never copied)
+import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
+import { useMockupBig } from './mockup-big'
+// ---- end owr-s2-19
 // ---- owb-po6.2: the money read and "I paid: tell the factory…"
 import { fetchMoney, noticeBodyOf, noticeProblem, sendPaymentNotice, stepOpen } from './money'
 import type { NoticeWindowModel } from './view/MoneyTab'
@@ -222,6 +226,8 @@ function OrderContainer({ id }: { id: string }) {
   const [openItems, setOpenItems] = useState<OpenItems | null>(null)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [notice, setNotice] = useState<OrderRecordViewModel['notice']>(null)
+  // owr-s2-19 step 2: "Open big" — the line's own mockup file (owr-s2-9c `mockup.fileId`), read through the files' own walls.
+  const mockupBig = useMockupBig(api, (key) => setNotice({ tone: 'danger', key }))
   const [copied, setCopied] = useState<string | null>(null)
   const [openLine, setOpenLine] = useState<string | null>(lineParam)
   const writeKey = useRef<{ body: string; key: string } | null>(null)
@@ -1400,6 +1406,7 @@ function OrderContainer({ id }: { id: string }) {
         },
         onRetryFiles: orderFiles.reload,
         // ---- end F-SA-238
+        onMockupBig: mockupBig.open, // owr-s2-19 step 2: the Overview's stage and a line's picture
         onDownload: download,
         onDismissNotice: () => setNotice(null),
         onChanges: () => setChangesOpen(true), // owb-po5.3: Asks & changes › All changes
@@ -1608,6 +1615,18 @@ function OrderContainer({ id }: { id: string }) {
       <OwnColumnsWindow
         model={{ open: true, door: 'portal', columns: ownWin.columns, used: (record.ownColumns?.used ?? []).map((column) => column.id), values: record.ownColumns?.values ?? {}, busy: ownWin.busy, refused: ownWin.refused, writeHeld: ownHeld }}
         actions={{ onClose: () => setOwnWin(null), onUse: applyColumns, onCreate: createColumn, onCloseColumn: closeColumn }}
+      />
+    ) : null}
+    {/* owr-s2-19 step 2 ("Open big"; P/ui.js:231, rec.js:370): the line's design file in the ONE file viewer; Esc closes, the focus goes back. */}
+    {mockupBig.model ? (
+      <FileViewer
+        files={mockupBig.model.files}
+        index={0}
+        onIndex={() => undefined}
+        onClose={mockupBig.onClose}
+        returnFocusTo={mockupBig.model.returnTo}
+        onDownload={mockupBig.onDownload}
+        onRetry={mockupBig.onRetry}
       />
     ) : null}
     {/* owb-po5.1: "The picture of the order" — the order's own files the customer can open, or back to the first line's design. */}
