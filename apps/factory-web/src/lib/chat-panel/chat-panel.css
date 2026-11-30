@@ -1,0 +1,522 @@
+/*
+ * owr-s1-4 — THE ONE CHAT PANEL (design § 5d, § 5e, § 5t, § 5y R42; prototype chat.js :105-127, :211-256; css v2.css :487-583,
+ * :618-622, :739-746, :976-980). DS tokens only (no raw colour: `var(--nds-…)`, `rgb(var(--nds-shadow-rgb) / a)`, `color-mix` of
+ * tokens); logical properties only (the floor door is RTL-safe). One look in light and dark: every value is a token.
+ */
+
+/* ── the panel: beside the page from 1,240 px; over it below; full width on a phone ────────────────────────────────────────── */
+.fw-cp {
+  position: relative;
+  flex: 0 0 var(--fw-cp-w, 400px);
+  inline-size: var(--fw-cp-w, 400px);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  border-inline-start: 1px solid var(--nds-border);
+  box-shadow: -8px 0 24px rgb(var(--nds-shadow-rgb) / 0.06);
+  font-size: 13.5px;
+  outline: none;
+}
+
+.fw-cp.is-portal {
+  font-size: 15px;
+}
+
+/* The office's body draws the page and the panel side by side only while the panel is beside it (BASE's body stays as it is). */
+.fw-office-body:has(> .fw-cp.is-beside) {
+  display: flex;
+}
+
+.fw-office-body:has(> .fw-cp.is-beside) > .fw-office-page {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.fw-cp.is-over,
+.fw-cp.is-phone {
+  position: fixed;
+  inset-block-start: var(--fw-cp-top, var(--nds-topbar-h, 56px));
+  inset-block-end: var(--fw-cp-bottom, 0px);
+  inset-inline-end: 0;
+  block-size: auto;
+  z-index: var(--nds-z-drawer);
+  box-shadow: var(--nds-shadow-pop);
+}
+
+.fw-cp.is-phone {
+  inset-inline-start: 0;
+  inline-size: 100%;
+  border-inline-start: 0;
+}
+
+/* ── the edge: 9 px on the start side, a 3 × 44 grip; primary on hover, focus and while dragging ─────────────────────────────── */
+.fw-cp-edge {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -4px;
+  inline-size: 9px;
+  cursor: col-resize;
+  z-index: 5;
+  touch-action: none;
+  outline: none;
+}
+
+.fw-cp-edge::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 3px;
+  inset-block-start: 50%;
+  inline-size: 3px;
+  block-size: 44px;
+  margin-block-start: -22px;
+  border-radius: 2px;
+  background: var(--nds-border-strong);
+  opacity: 0.55;
+  transition: opacity 0.14s, background-color 0.14s;
+}
+
+.fw-cp-edge:hover::after,
+.fw-cp-edge:focus-visible::after,
+body.fw-cp-resizing .fw-cp-edge::after {
+  opacity: 1;
+  background: var(--nds-primary);
+}
+
+body.fw-cp-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.fw-cp.is-phone .fw-cp-edge {
+  display: none;
+}
+
+/* ── the head (the list's and a chat's): ONE row, 56 high ─────────────────────────────────────────────────────────────────────── */
+.fw-cp-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 56px;
+  padding: 8px 10px;
+  border-block-end: 1px solid var(--nds-border-subtle);
+  background: var(--nds-surface);
+  min-inline-size: 0;
+}
+
+.fw-cp-title {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 1.05em;
+  font-weight: 700;
+}
+
+.fw-cp-head .nds-btn,
+.fw-cp-hbtn {
+  min-block-size: 32px;
+  block-size: 32px;
+}
+
+.fw-cp-hbtn.icon,
+.fw-cp-head .nds-btn.icon {
+  inline-size: 32px;
+  padding: 0;
+}
+
+.fw-cp-headb {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  padding: 3px 6px;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+button.fw-cp-headb {
+  cursor: pointer;
+}
+
+button.fw-cp-headb:hover {
+  background: var(--nds-surface-hover);
+}
+
+button.fw-cp-headb:focus-visible,
+.fw-cp-row:focus-visible,
+.fw-cp-tab:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: -2px;
+}
+
+.fw-cp-hpic {
+  flex: none;
+  display: inline-flex;
+}
+
+.fw-cp-ht {
+  display: grid;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.fw-cp-htitle,
+.fw-cp-hsub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+.fw-cp-htitle {
+  font-size: 1.05em;
+  font-weight: 700;
+}
+
+.fw-cp-hsub {
+  font-size: 0.86em;
+  color: var(--nds-text-2);
+}
+
+.fw-cp-pickx {
+  flex: none;
+  display: grid;
+  gap: 4px;
+  padding: 6px 12px;
+  border-block-end: 1px solid var(--nds-border-subtle);
+}
+
+.fw-cp .nds-btn.primary svg,
+.fw-cp .nds-btn.danger svg {
+  color: inherit;
+}
+
+/* ── "Show": the cap word and the tabs; the row scrolls sideways inside itself at 375 px ──────────────────────────────────────── */
+.fw-cp-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-block-end: 1px solid var(--nds-border-subtle);
+  overflow-x: auto;
+}
+
+.fw-cp-cap {
+  flex: none;
+  min-inline-size: 48px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nds-text-2);
+}
+
+.fw-cp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  block-size: 28px;
+  min-block-size: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--nds-border);
+  border-radius: 15px;
+  background: var(--nds-surface);
+  color: var(--nds-text-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fw-cp-tab[aria-selected='true'] {
+  background: var(--nds-primary-soft);
+  border-color: var(--nds-primary);
+  color: var(--nds-text);
+}
+
+/* ── the rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-cp-list {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.fw-cp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  inline-size: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-block-end: 1px solid var(--nds-border-subtle);
+  background: transparent;
+  color: var(--nds-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fw-cp-row:hover {
+  background: var(--nds-surface-hover);
+}
+
+.fw-cp-rt {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.fw-cp-r1,
+.fw-cp-r2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.fw-cp-r1 > b {
+  flex: 1 1 auto;
+}
+
+.fw-cp-ell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-inline-size: 0;
+  unicode-bidi: plaintext;
+}
+
+.fw-cp-prev {
+  flex: 1 1 auto;
+  color: var(--nds-text-2);
+  font-size: 0.92em;
+}
+
+.fw-cp-prev > b {
+  font-weight: 600;
+}
+
+.fw-cp-prev svg {
+  inline-size: 13px;
+  block-size: 13px;
+  margin-inline-end: 3px;
+  vertical-align: -2px;
+}
+
+.fw-cp-muted {
+  color: var(--nds-text-2);
+}
+
+.fw-cp-time {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--nds-text-2);
+  white-space: nowrap;
+}
+
+.fw-cp-time.is-on {
+  color: var(--nds-success-text);
+  font-weight: 700;
+}
+
+.fw-cp-un {
+  flex: none;
+  min-inline-size: 20px;
+  block-size: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--nds-success);
+  color: var(--nds-text-inverse);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+}
+
+.fw-cp-more {
+  block-size: 1px;
+}
+
+/* ── pictures: 40, round, ONE left edge ───────────────────────────────────────────────────────────────────────────────────────── */
+.fw-cp-pic {
+  flex: none;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-weight: 800;
+}
+
+.fw-cp-pic svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.fw-cp-pic.is-general {
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+}
+
+.fw-cp-pic.is-order {
+  background: var(--nds-surface-sunken);
+}
+
+.fw-cp-pic.is-order img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.fw-cp-pic.is-order > * {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.fw-cp-pic.is-group {
+  border: 1px solid var(--fw-cp-tone-rule);
+  background: var(--fw-cp-tone-bg);
+  color: var(--fw-cp-tone-fg);
+}
+
+.fw-cp-tone-blue { --fw-cp-tone-bg: var(--nds-grid-tone-blue-bg); --fw-cp-tone-fg: var(--nds-grid-tone-blue-fg); --fw-cp-tone-rule: var(--nds-grid-tone-blue-rule); }
+.fw-cp-tone-emerald { --fw-cp-tone-bg: var(--nds-grid-tone-emerald-bg); --fw-cp-tone-fg: var(--nds-grid-tone-emerald-fg); --fw-cp-tone-rule: var(--nds-grid-tone-emerald-rule); }
+.fw-cp-tone-orange { --fw-cp-tone-bg: var(--nds-grid-tone-orange-bg); --fw-cp-tone-fg: var(--nds-grid-tone-orange-fg); --fw-cp-tone-rule: var(--nds-grid-tone-orange-rule); }
+.fw-cp-tone-pink { --fw-cp-tone-bg: var(--nds-grid-tone-pink-bg); --fw-cp-tone-fg: var(--nds-grid-tone-pink-fg); --fw-cp-tone-rule: var(--nds-grid-tone-pink-rule); }
+.fw-cp-tone-violet { --fw-cp-tone-bg: var(--nds-grid-tone-violet-bg); --fw-cp-tone-fg: var(--nds-grid-tone-violet-fg); --fw-cp-tone-rule: var(--nds-grid-tone-violet-rule); }
+.fw-cp-tone-cyan { --fw-cp-tone-bg: var(--nds-grid-tone-cyan-bg); --fw-cp-tone-fg: var(--nds-grid-tone-cyan-fg); --fw-cp-tone-rule: var(--nds-grid-tone-cyan-rule); }
+.fw-cp-tone-yellow { --fw-cp-tone-bg: var(--nds-grid-tone-yellow-bg); --fw-cp-tone-fg: var(--nds-grid-tone-yellow-fg); --fw-cp-tone-rule: var(--nds-grid-tone-yellow-rule); }
+.fw-cp-tone-red { --fw-cp-tone-bg: var(--nds-grid-tone-red-bg); --fw-cp-tone-fg: var(--nds-grid-tone-red-fg); --fw-cp-tone-rule: var(--nds-grid-tone-red-rule); }
+
+/* ── states ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-cp-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 16px 14px;
+  color: var(--nds-text-2);
+}
+
+.fw-cp-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 36px 16px;
+  color: var(--nds-text-2);
+  text-align: center;
+}
+
+.fw-cp-empty svg {
+  inline-size: 22px;
+  block-size: 22px;
+}
+
+/* ── one chat: the record host and a thread fill the panel; the quiet dot pattern behind the bubbles, both themes ─────────────── */
+.fw-cp-chat {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fw-cp-chat > *,
+.fw-cp-chat > .fw-cp-record > * {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.fw-cp-record {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fw-cp .fw-rt-column {
+  block-size: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.fw-cp .fw-rt-feed {
+  background-color: var(--nds-surface-sunken);
+  background-image: radial-gradient(color-mix(in srgb, var(--nds-text) 6%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* the face and the coloured name as buttons (the profile; rt/card MessageRow, Bubble) */
+.fw-rt-avb,
+.fw-rt-name-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 50%;
+}
+
+.fw-rt-name-btn {
+  border-radius: 4px;
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+  text-align: start;
+}
+
+.fw-rt-avb:focus-visible,
+.fw-rt-name-btn:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 1px;
+}
+
+/* ── the floor door: bigger targets (rows 84, pictures 52, head buttons 48, round buttons 56) ──────────────────────────────────── */
+.fw-cp.is-floor .fw-cp-row {
+  min-block-size: 84px;
+}
+
+.fw-cp.is-floor .fw-cp-pic {
+  inline-size: 52px;
+  block-size: 52px;
+}
+
+.fw-cp.is-floor .fw-cp-head .nds-btn,
+.fw-cp.is-floor .fw-cp-hbtn {
+  min-block-size: 48px;
+  block-size: 48px;
+}
+
+.fw-cp.is-floor .fw-cp-hbtn.icon {
+  inline-size: 48px;
+}
+
+.fw-cp.is-floor .fw-rt-composer .fw-rt-cx-send.nds-btn,
+.fw-cp.is-floor .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn {
+  inline-size: 56px;
+  min-inline-size: 56px;
+  block-size: 56px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-cp-edge::after {
+    transition: none;
+  }
+}
