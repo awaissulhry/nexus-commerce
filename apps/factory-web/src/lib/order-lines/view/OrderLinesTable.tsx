@@ -455,7 +455,7 @@ function NotesButton({ row, words, notes }: { row: LineRow; words: LinesWords; n
 }
 
 /**
- * owr-s2-19 step 3 (prototype rec.js:376 `tr.lnote`): under the line, across its cells — "👁 On the order — the factory sees it" and the
+ * owr-s2-19 step 3 (prototype rec.js:376 `tr.lnote`): under the line, across its cells — the eye, "On the order — the factory sees it" and the
  * line's note (the customer and the factory both read it), or "—". Read only here: the line's note is written by the factory.
  */
 function NotesRow({ row, words, card }: { row: LineRow; words: LinesWords; card: boolean }) {
