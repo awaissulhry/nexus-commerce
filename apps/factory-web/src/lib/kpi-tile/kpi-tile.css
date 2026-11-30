@@ -1,0 +1,134 @@
+/*
+ * owr-b-13 13.3 (look S4 K3) — the design's counter tile (prototype css/v2.css:104-112, :600-602, :633, :1346, :1389, :398 / :404;
+ * css/q-portal.css:54-55). The tone comes from the tile's `fw-dept-tone-<tone>` class: `--fw-dept-bg|fg|rule` (lib/department, the DS
+ * grid tones = the design's `--t-bg|fg|rule`, v2.css:6-25) and `--fw-dept-solid` / `--fw-dept-icon` (lib/dept-solid, the design's
+ * `--t-solid`; the icon solid in light, the tone's words in dark, v2.css:108-109). The lift is the design's (v2.css:591-592) in the DS's
+ * shadow colour (`--nds-shadow-rgb` = the design's rgb(20 28 38)). DS tokens only, no raw colour.
+ */
+
+/* v2.css:104 `.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}` */
+.fw-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+/* v2.css:398 / :404 — a phone: two a row */
+@media (max-width: 719px) {
+  .fw-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* v2.css:1389 — six tiles on a middle width: three and three (the heavier selector wins over the phone's two, as in the design) */
+@media (min-width: 560px) and (max-width: 959px) {
+  .fw-kpis:has(> :nth-child(6):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* v2.css:105 + :602 + :1346 — the tile */
+.fw-kpi {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-14) var(--nds-space-16);
+  border: 1px solid var(--nds-border-subtle);
+  border-left: 4px solid var(--fw-dept-solid, var(--fw-dept-fg));
+  border-radius: var(--nds-radius-2xl); /* 12px */
+  background: var(--nds-surface);
+  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04);
+  color: var(--nds-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  /* v2.css:600 */
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.14s ease,
+    color 0.14s ease;
+}
+button.fw-kpi {
+  cursor: pointer;
+}
+/* v2.css:106 + :602 `button.kpi:hover` — a tile that only counts does not answer the mouse (q-order.css:71) */
+:is(button, a).fw-kpi:hover {
+  background: var(--nds-surface-hover);
+  box-shadow: 0 2px 4px rgb(var(--nds-shadow-rgb) / 0.06), 0 10px 24px rgb(var(--nds-shadow-rgb) / 0.1);
+  transform: translateY(-1px);
+}
+:is(button, a).fw-kpi:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+/* v2.css:107 — a pressed filter tile takes its tone's ground and rule */
+.fw-kpi[aria-pressed='true'] {
+  background: var(--fw-dept-bg);
+  border-color: var(--fw-dept-rule);
+  border-left-color: var(--fw-dept-solid, var(--fw-dept-fg));
+}
+/* v2.css:592 — the dark lift */
+.dark .fw-kpi {
+  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.25);
+}
+.dark :is(button, a).fw-kpi:hover {
+  box-shadow: 0 8px 24px rgb(var(--nds-shadow-rgb) / 0.4);
+}
+
+/* v2.css:108-110 + :602 — the icon tile: 40 px, corner 11, the tone's ground, its solid (dark: its words); the icon 18 px */
+.fw-kpi-ic {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-icon, var(--fw-dept-solid, var(--fw-dept-fg)));
+}
+.fw-kpi-ic > svg {
+  width: 18px;
+  height: 18px;
+}
+/* q-portal.css:54 `> span:last-child{min-width:0}` */
+.fw-kpi-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+/* v2.css:111 + :602 — the number: 26 px, bold, tight */
+.fw-kpi-n {
+  font-size: 26px;
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+/* v2.css:112 — the words UNDER the number */
+.fw-kpi-l {
+  margin-top: 3px;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm); /* 12px */
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* q-portal.css:54-55 — the portal: the number on one line; a narrow room, 12 px around and a 10 px gap */
+.fw-portal .fw-kpi-n {
+  white-space: nowrap;
+}
+@media (max-width: 519px) {
+  .fw-portal .fw-kpi {
+    padding: var(--nds-space-12);
+    gap: var(--nds-space-10);
+  }
+}
+
+/* v2.css:633 */
+@media (prefers-reduced-motion: reduce) {
+  .fw-kpi {
+    transition: none;
+  }
+}

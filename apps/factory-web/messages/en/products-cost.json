@@ -78,8 +78,10 @@
       "margin": "Margin",
       "against": "Against the target"
     },
-    "fromPieces_one": "from {count} piece",
-    "fromPieces_other": "from {count} pieces",
+    "step": {
+      "range": "{from} – {upTo}",
+      "open": "{from} and more"
+    },
     "costUnknown": "not known",
     "barLabel": "Margin {margin}, target {target} %",
     "share": "The margin is a share of the PRICE, not of the cost. The target is {target} %.",

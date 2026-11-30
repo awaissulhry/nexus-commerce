@@ -18,6 +18,7 @@ import {
   isPriceTab,
   kpiTilesOf,
   lineKey,
+  listTipOf,
   lockedGroupOf,
   mainActOf,
   mayBack,
@@ -25,7 +26,9 @@ import {
   mayTypeOwn,
   orderEqualOf,
   orderKey,
+  orderNameOf,
   oursHeldOf,
+  pieceNoOf,
   priceTyped,
   refusalToastOf,
   refusalWhyOf,
@@ -37,7 +40,7 @@ import {
   touchesPrices,
   type PricesDoor,
 } from './model'
-import type { PricesRead } from './schema'
+import type { PriceOrder, PricesRead } from './schema'
 import { fixedDepartments } from '../department/model'
 import { PriceCards } from './view/PriceCards'
 import { IdentityCell, ValueCell, type GridRow, type PricesContext } from './view/PriceCells'
@@ -53,7 +56,7 @@ const it_ = createTranslator('it', catalogueFor('it', NS, 'office'))
 const SEED = { id: 'party-c1', code: 'SEED', name: 'Seed Racing' }
 const order14 = ORDER_14('Your order 14', null)
 const [equalLine, unequalLine, openLine] = order14.lines
-const draft = DRAFT_21('Your order 21', null)
+const draft = DRAFT_21('', null) // owr-s4-10: the portal's draft carries no number
 const byHand = ORDER_15('SEED-SO-0110', SEED)
 
 describe('owr-s4-4 4.1 — a typed price (prototype sheetSetLine yprice / fprice)', () => {
@@ -81,7 +84,7 @@ describe('owr-s4-4 4.1 — a typed price (prototype sheetSetLine yprice / fprice
 })
 
 describe('owr-s4-4 4.1 — the factory price’s tag and the equal states', () => {
-  it('agreed · offered · by hand (office) / special (portal); a list price is "agreed" as drawn (its hover says the list); no price, no tag', () => {
+  it('agreed · offered · by hand (office) / special (portal); a list price has NO tag (owr-s4-10: it is no agreed price), its hover says the list; no price, no tag', () => {
     const word = (line: typeof equalLine, door: PricesDoor) => {
       const tag = factoryTagOf(line!, door)
       return tag ? en(tag.key) : null
@@ -91,9 +94,13 @@ describe('owr-s4-4 4.1 — the factory price’s tag and the equal states', () =
     expect(word(byHand.lines[0], 'office')).toBe('by hand')
     expect(word(byHand.lines[0], 'portal')).toBe('special')
     expect(word(openLine, 'office')).toBeNull()
+    // owr-s4-10 (the "agreed" bug: lines tagged "agreed" while the customer's Agreed prices page held 0 prices): moved pin, it was "agreed".
     const list = { ...equalLine!, factory: { ...equalLine!.factory, source: 'LIST' as const } }
-    expect(word(list, 'office')).toBe('agreed')
-    expect(en(factoryTagOf(list, 'office')!.tip)).toBe('From the price list: no agreed price yet.')
+    expect(word(list, 'office')).toBeNull()
+    expect(word(list, 'portal')).toBeNull()
+    expect(en(listTipOf(list)!)).toBe('From the price list: no agreed price yet.')
+    expect(listTipOf(equalLine!)).toBeNull()
+    expect(listTipOf({ ...list, factory: { ...list.factory, price: null } })).toBeNull()
     const hand = factoryTagOf(byHand.lines[0]!, 'office')!
     expect(en(hand.tip, { price: '€ 300' })).toBe('Typed by hand. The agreed price is € 300.')
   })
@@ -341,9 +348,70 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
     expect(isCardsRoom(1440)).toBe(false)
   })
 
+  it('owr-s4-10 (P1 bug): a line is "Piece n of m" by its place in the order, never its stored position (10, 20)', () => {
+    const tens: PriceOrder = { ...order14, lines: order14.lines.slice(0, 2).map((line, at) => ({ ...line, seq: (at + 1) * 10 })) }
+    expect(tens.lines.map((line) => pieceNoOf(tens, line))).toEqual([1, 2])
+    const second = sheetRowsOf([tens], new Set()).find((row) => row.key === lineKey(tens, tens.lines[1]!))! as GridRow
+    const identity = render(createElement(IdentityCell, { data: second, context: ctx('portal') } as unknown as Parameters<typeof IdentityCell>[0]))
+    expect(textOf(identity)).toBe('C Piece 2 of 2')
+    const what = textOf(cell(ctx('portal'), second, 'what'))
+    expect(what).toContain('Race suit 2')
+    expect(what).not.toContain('Race suit 20')
+    expect(csvOf([tens], 'portal', {}).split('\n')[2]).toContain(',Race suit 2,')
+  })
+
+  it('owr-s4-10 (P1, P7): an order is named by the read’s number; a draft "Draft"; the portal’s sent order "Your order" — never the office’s series', () => {
+    expect(orderNameOf({ kind: 'ORDER', number: 'Your order 14' }, 'portal', en)).toBe('Your order 14')
+    expect(orderNameOf({ kind: 'DRAFT', number: '' }, 'portal', en)).toBe('Draft')
+    expect(orderNameOf({ kind: 'SENT', number: '' }, 'portal', en)).toBe('Your order')
+    expect(orderNameOf({ kind: 'DRAFT', number: '' }, 'office', en)).toBe('Draft')
+    expect(orderNameOf({ kind: 'SENT', number: 'SEED-RQ-0001' }, 'office', en)).toBe('SEED-RQ-0001')
+    expect(orderNameOf({ kind: 'SENT', number: '' }, 'portal', it_)).toBe('Il vostro ordine')
+    expect(orderNameOf({ kind: 'DRAFT', number: '  ' }, 'portal', it_)).toBe('Bozza')
+    const p = render(createElement(IdentityCell, { data: rowOf(orderKey(draft)), context: ctx('portal') } as unknown as Parameters<typeof IdentityCell>[0]))
+    expect(textOf(p)).toContain('Draft')
+    expect(textOf(render(createElement(PriceCards, { orders: [draft], door: 'portal', t: en, locale: 'en', hrefOf: () => '/x' })))).toContain('Draft')
+  })
+
+  it('owr-s4-10 (P1 bug): a status code outside the nine life words is said in them — PARTLY_SHIPPED reads "Shipped", never the raw code', () => {
+    const partly = { ...order14, life: 'PARTLY_SHIPPED' }
+    const p = sheetRowsOf([partly], new Set()).find((row) => row.kind === 'P')! as GridRow
+    const html = cell(ctx('portal'), p, 'where')
+    expect(textOf(html)).toBe('Shipped')
+    expect(html).not.toContain('PARTLY_SHIPPED')
+  })
+
+  it('owr-s4-10: a factory price from the list shows no tag, only its price, with the list’s words on hover', () => {
+    const listed: PriceOrder = { ...order14, lines: [{ ...equalLine!, factory: { ...equalLine!.factory, source: 'LIST' } }] }
+    const html = cell(ctx('portal'), sheetRowsOf([listed], new Set()).find((row) => row.kind === 'C')! as GridRow, 'factoryPrice')
+    expect(textOf(html)).toBe('€ 520')
+    expect(html).toContain('title="From the price list: no agreed price yet."')
+  })
+
   it('Export: one line per order line, money as the server’s decimal strings', () => {
     const csv = csvOf([order14], 'office', { order: 'Order', customer: 'Customer' })
     expect(csv.split('\n')[0]).toBe('Order,Customer,subject,product,material,pieces,own,ownTotal,equal,factory,factoryTotal')
     expect(csv.split('\n')[2]).toBe('Your order 14,,Team suits 2027,Race suit 2,Kangaroo,1,480.00,480.00,NOT_EQUAL,520.00,520.00')
+  })
+})
+
+describe('owr-s4-10 — the sheet’s keys, toolbar and selection band (its source)', () => {
+  const source = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+
+  it('P6: while a cell edits, the grid keeps Enter / Tab / Esc — the typed price is handed in and a refusal says its words', () => {
+    expect(source).toContain('!params.editing && rendererOwnsKeyboard(params)')
+    expect(source).not.toContain('suppressKeyboardEvent: rendererOwnsKeyboard,')
+  })
+
+  it('P5-a: the selection is ONE band under the toolbar ("Find an order…" stays), Clear at its right end with the ×', () => {
+    expect(source).toContain('className="fw-prs-bulk"')
+    expect(source).not.toContain('{bulkBar ?? (')
+    expect(source.indexOf('{bulkBar}')).toBeGreaterThan(source.indexOf('</GridToolbar>'))
+    expect(source.indexOf('fw-prs-grow')).toBeLessThan(source.indexOf("{t('bulk.clear')}"))
+  })
+
+  it('P1: Customise and Export in the toolbar are words only; the foot\'s count is small and grey', () => {
+    expect(source).not.toContain('SlidersHorizontal')
+    expect(source).toContain('className="fw-prs-foot"')
   })
 })

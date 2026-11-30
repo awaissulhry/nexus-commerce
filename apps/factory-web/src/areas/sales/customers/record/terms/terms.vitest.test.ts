@@ -1064,12 +1064,14 @@ describe('ct-fx3 G-W02: a door lands under the record\'s sticky band (Z26; Peopl
   it('the answer line and the four sections land on the band\'s measured line; the rows land on the same line', () => {
     const css = readFileSync(new URL('../view/terms/terms.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(css).toContain('.fw-ctr { --fw-ctr-land: var(--fw-rcf-top, calc(var(--nds-space-48) + var(--nds-space-16))); }')
-    for (const id of ['answer', 'party-hold', 'party-commercial', 'party-requirements', 'party-identity']) expect(css, id).toMatch(new RegExp(`\\.fw-ctr > #${id}[,\\s][^}]*scroll-margin-top: var\\(--fw-ctr-land\\)`))
+    for (const id of ['answer', 'party-hold', 'party-commercial']) expect(css, id).toMatch(new RegExp(`\\.fw-ctr > #${id}[,\\s][^}]*scroll-margin-top: var\\(--fw-ctr-land\\)`))
+    // owr-s2-10b (O10): Requirements and Tax identity stand two-up inside .fw-sec-flow — the landing rule reaches them there
+    for (const id of ['party-requirements', 'party-identity']) expect(css, id).toMatch(new RegExp(`\\.fw-ctr > \\.fw-sec-flow > #${id}[,\\s][^}]*scroll-margin-top: var\\(--fw-ctr-land\\)`))
     expect(css).not.toContain('96px')
     expect(css.match(/scroll-margin-top: var\(--fw-ctr-land\)/g)).toHaveLength(4) // the five ids' one rule + the warning chip, rows, VIES row
     // the ids are the tab root's own children (a `>` rule reaches them)
     const tab = readFileSync(new URL('../view/terms/TermsTab.tsx', import.meta.url), 'utf8')
-    expect(tab).toMatch(/<div className="fw-pt fw-ctr">\s*<TermsAnswer [^>]*\/>\s*<HoldSection [^>]*\/>\s*<CommercialSection [^>]*\/>\s*<RequirementsSection [^>]*\/>\s*<IdentitySection [^>]*\/>/)
+    expect(tab).toMatch(/<div className="fw-pt fw-ctr">\s*<TermsAnswer [^>]*\/>\s*<HoldSection [^>]*\/>\s*<CommercialSection [^>]*\/>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?<div className="fw-sec-flow">\s*<RequirementsSection [^>]*\/>\s*<IdentitySection [^>]*\/>\s*<\/div>/)
   })
 })
 

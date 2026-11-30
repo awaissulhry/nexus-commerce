@@ -98,6 +98,7 @@ export const LINE_COLUMNS = {
   orderId: true,
   seq: true,
   kind: true,
+  feeKind: true, // owr-s2-9b (G3): the order read says a charge line's kind
   quoteLineId: true,
   styleId: true,
   styleRevisionId: true,
