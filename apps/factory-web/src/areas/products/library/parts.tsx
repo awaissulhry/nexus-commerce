@@ -1,22 +1,21 @@
 'use client'
 
-import { useEffect, type ReactElement, type ReactNode, type RefObject } from 'react'
-import Link from 'next/link'
-import { FileX, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
-import { Button, Kbd, Skeleton, Spinner } from '@nexus/ui/primitives'
+import type { ReactNode } from 'react'
+import { ShieldOff } from 'lucide-react'
+import { Banner, EmptyState } from '@nexus/ui/components'
+import { Button, Kbd, Spinner } from '@nexus/ui/primitives'
 import { EditModeBar, Modal } from '../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
-import { RecordFrame, useRecordFrame, type RecordFrameState } from '../../_shared/record-frame/RecordFrame'
+import type { WaitingLook } from '../../_shared/record-frame/pattern-m'
 import type { Notice } from './model'
 import './library.css'
 
 /**
  * The parts the product libraries draw (Materials & trims, Operations, Sizes & measurements), from design-system parts
  * only; nothing here fetches. A list draws a head row; a record sits on the shared record frame (owr-b-5c, D12: the design
- * band in the shell's band row, its link tabs first in the body).
+ * band in the shell's band row, its link tabs first in the body — the pattern-M parts of areas/_shared/record-frame/pattern-m.tsx, owr-b-19).
  */
 
 /** The libraries' catalogue plus the list frame's words (`lists`). */
@@ -127,80 +126,11 @@ function ListState({ problem, rows, filtered, forbidden, empty, onRetry, onClear
 /** Whether a list draws a state instead of rows (the same rule as ListState). */
 export const showsState = (problem: string | null, rows: readonly unknown[] | null): boolean => problem !== null || (rows !== null && rows.length === 0)
 
-export interface RecordTab {
-  id: string
-  label: ReactNode
-  count?: number | null
-}
-
 /**
- * A record's link tabs (`?tab=`; Owner L1: the tabs always in view), first in the body of the shared record frame (owr-b-5c, D12: they
- * left the record's own band, which the shared frame's design band replaced). One tab draws none.
+ * owr-b-19 (19.1): how a library record draws before it is read — on the shared pattern-M part (`RecordWaiting`,
+ * areas/_shared/record-frame/pattern-m.tsx), in the library's words (`record.state.<state>.*`) and classes.
  */
-export function RecordTabs({ tabs, active, tabHref }: { tabs: readonly RecordTab[]; active: string; tabHref: (tab: string) => string }): ReactElement | null {
-  const t = useT('library')
-  const items: TabItem[] = tabs.map((tab) => ({ id: tab.id, label: tab.label, count: tab.count ?? null, href: tabHref(tab.id) }))
-  if (items.length <= 1) return null
-  return <Tabs ariaLabel={t('record.tabsLabel')} tabs={items} active={active} size="sm" overflow="scroll" />
-}
-
-/**
- * owr-b-5c (D12, pattern M): a library record before it is read — loading, missing, refused or failed — on the shared record frame: the
- * design band (‹ back, a skeleton or the state's title; `design: true`, so the band never jumps once the record is read), no thread,
- * then the state in words in the body (the same words as before).
- */
-export function RecordWaiting({ recordType, back, state, problem, onRetry }: { recordType: string; back: { href: string; label: string }; state: 'loading' | 'error' | 'notFound' | 'forbidden'; problem?: string | null; onRetry?: () => void }): ReactElement {
-  const t = useT('library')
-  const title = t(`record.state.${state}.title`)
-  return (
-    <RecordFrame recordType={recordType} personId={null} thread={null} threadLabel={title} band={{ back: <Link href={back.href}>{back.label}</Link>, title: state === 'loading' ? <Skeleton width={240} height={22} /> : title, moreLabel: t('record.more'), design: true }}>
-      {state === 'loading' ? (
-        <Card padded aria-busy="true">
-          <p className="fw-lib-hint fw-lib-inline" role="status">
-            <Spinner size={14} /> {t('record.loading')}
-          </p>
-          <div className="fw-lib-skeleton">
-            {Array.from({ length: 6 }, (_, index) => (
-              <Skeleton key={index} height={22} />
-            ))}
-          </div>
-        </Card>
-      ) : (
-        <Card padded>
-          <EmptyState
-            icon={state === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
-            title={title}
-            description={state === 'error' && problem ? t(problem) : t(`record.state.${state}.body`)}
-            action={
-              state === 'error' ? (
-                <Button size="sm" onClick={onRetry}>
-                  {t('common.retry')}
-                </Button>
-              ) : (
-                <Button size="sm" asChild>
-                  <Link href={back.href}>{t('record.backToList')}</Link>
-                </Button>
-              )
-            }
-          />
-        </Card>
-      )}
-    </RecordFrame>
-  )
-}
-
-/**
- * owr-b-5c (pattern M; as the work order's, owr-b-5a): a record's own keys are read outside the shared frame, so a child of the frame
- * hands them the frame's doors — the page's `?` opens the frame's Keyboard window (`openKeys`; the band's ⋯ ends with its Keyboard line,
- * the record's `band.keys` listed first). Draws nothing.
- */
-export function FrameDoors({ into }: { into: RefObject<RecordFrameState | null> }): null {
-  const frame = useRecordFrame()
-  useEffect(() => {
-    into.current = frame
-  })
-  return null
-}
+export const LIBRARY_WAITING: WaitingLook = { ns: 'library', hint: 'fw-lib-hint fw-lib-inline', stack: 'fw-lib-skeleton', skeletonWidth: 240 }
 
 /** A list page's keys in one dialog (`?`): a `lists` key (`keys.open`) or the page's own words (a record's keys: the frame's Keyboard window). */
 export function KeysDialog({ keys, onClose }: { keys: ReadonlyArray<{ keys: readonly string[]; does: string }>; onClose: () => void }) {

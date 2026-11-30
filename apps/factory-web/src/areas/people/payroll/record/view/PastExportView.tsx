@@ -8,7 +8,7 @@ import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { TIME_ZONE } from '../../../_shared/model'
-import { PeopleWaiting, type Loaded, type Notice } from '../../../_shared/parts'
+import { PEOPLE_WAITING, type Loaded, type Notice } from '../../../_shared/parts'
 import type { ExportFile, ExportLink, ExportRecord } from '../../api'
 import { checkState, checkWords, isLatest, monthWords, orderedChecks, payrollHref, recordHref, rowCorrectHeld, type PayrollCan } from '../../model'
 import type { ExportDialogActions, ExportDialogs, PreviewState } from '../../view-model'
@@ -18,6 +18,7 @@ import { Numbers } from '../../view/PreviewStep'
 import { FileCard } from '../../view/SendStep'
 // ---- owr-b-6c (plan § 3 D12, pattern M): the past export on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { RecordWaiting, waitingOf } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 /** SCR-159-record — one past export's view model. */
@@ -79,7 +80,7 @@ function Past({ model, actions }: { model: PastExportModel; actions?: PastExport
   if (!record) {
     return (
       <div className="fw-pay">
-        <PeopleWaiting backHref={back} backLabel={t('record.back')} loaded={model.loaded} noun={t('record.noun')} recordType="PayrollExport" note={<PayrollNote />} onRetry={() => actions?.onRetry?.()} />
+        <RecordWaiting look={PEOPLE_WAITING} recordType="PayrollExport" back={{ href: back, label: t('record.back') }} {...waitingOf(model.loaded)} title={t('record.noun')} note={<PayrollNote />} onRetry={() => actions?.onRetry?.()} />
       </div>
     )
   }

@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import Link from 'next/link'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { CheckList as DsCheckList, type CheckItem } from '@nexus/ui/patterns/checklist/index'
@@ -8,6 +9,7 @@ import { StepUpModal, useDsWords } from '../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
+import type { WaitingLook } from '../../_shared/record-frame/pattern-m'
 import type { StepUpState } from './hooks'
 import type { LiveState, Notice } from './model'
 import './quality.css'
@@ -154,13 +156,6 @@ export function NoAccess({ title, body }: { title: string; body: string }) {
   )
 }
 
-export interface RecordTabItem {
-  id: string
-  label: string
-  /** Null draws nothing (unknown), 0 is an answer. */
-  count?: number | null
-}
-
 /** The title of a record page's state (a `quality` key): missing, refused, or its read failed (owr-b-6b: also the band's title then). */
 export function problemTitleOf(problem: string): string {
   return problem === 'problem.notFound' ? 'record.notFoundTitle' : problem === 'problem.forbidden' ? 'record.forbiddenTitle' : 'record.failedTitle'
@@ -208,6 +203,30 @@ export function RecordSkeleton() {
       </div>
     </div>
   )
+}
+
+/**
+ * owr-b-19 (19.1): how a Quality or Compliance record draws before it is read — on the shared pattern-M part (`RecordWaiting`,
+ * areas/_shared/record-frame/pattern-m.tsx; its state from the read's problem key): the band's title is the problem's (problemTitleOf), the
+ * body Quality's own card — the record's skeleton while read, else its problem with the way back (and Try again on a failed read).
+ */
+export const QUALITY_WAITING: WaitingLook = {
+  ns: 'quality',
+  titleOf: problemTitleOf,
+  card: ({ problem, back, onRetry }) =>
+    problem === null ? (
+      <RecordSkeleton />
+    ) : (
+      <RecordProblem
+        problem={problem}
+        back={
+          <Link className="fw-q-link" href={back.href}>
+            {back.label}
+          </Link>
+        }
+        onRetry={onRetry}
+      />
+    ),
 }
 
 /** A check's state (a gate, a release checklist, a duty): done, open, not needed, unknown, or a note to watch. */

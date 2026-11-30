@@ -7,6 +7,7 @@ import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BandSlotContext, type BandSlot } from '../../../../shell/office/band-slot'
 import { bandChatOf } from '../../../_shared/record-frame/model'
 import type { RecordBand, RecordFrameProps } from '../../../_shared/record-frame/RecordFrame'
+import { bandOf, linesOf, PRINT } from '../../../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import type { PartyRecordModel } from '../../../parties/_shared/model'
 import { countryName } from '../../../parties/_shared/model'
 import { bandHoldMoved, customerBandStatusOf, customerLetterOf, needChipsOf, type CustomerNeeds } from './band-status'
@@ -50,7 +51,6 @@ vi.mock('@nexus/ui/components', async (original) => {
 })
 
 const caseModel = (id: string): PartyRecordModel & { onHold?: boolean; needs?: CustomerNeeds } => designScreen.cases.find((item) => item.id === id)!.model as PartyRecordModel & { onHold?: boolean; needs?: CustomerNeeds }
-const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/sales/customers/c1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
 function page(id: string, options: { onHold?: boolean | null; slot?: BandSlot; locale?: 'en' | 'it'; hold?: boolean } = {}): { html: string; band: RecordBand } {
   seen.bands.length = 0
   const model = caseModel(id)
@@ -60,9 +60,6 @@ function page(id: string, options: { onHold?: boolean | null; slot?: BandSlot; l
   const html = render(options.slot ? createElement(BandSlotContext.Provider, { value: options.slot }, view) : view, options.locale ?? 'en')
   return { html, band: seen.bands.at(-1) as RecordBand }
 }
-/** The design band's own markup (from its row to the frame's body). */
-const bandOf = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
-const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
 const VIEW = readFileSync(new URL('./view/CustomerRecordView.tsx', import.meta.url), 'utf8')
 
 describe('owr-b-5a sample band 1 — the customer: the design band, its parts in the design\'s order', () => {

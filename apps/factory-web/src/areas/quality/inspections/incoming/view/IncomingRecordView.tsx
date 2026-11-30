@@ -12,7 +12,7 @@ import { dash, Facts, NoticeBanner, Section } from '../../../_shared/parts'
 // owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
-import { RecordTabs } from '../../../_shared/record-band'
+import { RecordTabs } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import type { StepUpState } from '../../../_shared/hooks'
 import type { Incoming } from '../../depth/api'
 import { decisionWords, labelIn, quantityWords, type DepthCan } from '../../depth/model'
@@ -119,7 +119,7 @@ function Record({ model, actions, stepUp }: { model: IncomingRecordModel; action
         design: true, // owr-b-6b (D12)
       }}
     >
-      <RecordTabs tabs={INCOMING_TABS.map((tab) => ({ id: tab, label: td(`incoming.tab.${tab}`) }))} active={model.tab} tabHref={(tab) => `${base}?tab=${tab}`} />
+      <RecordTabs ns="quality" tabs={INCOMING_TABS.map((tab) => ({ id: tab, label: td(`incoming.tab.${tab}`) }))} active={model.tab} tabHref={(tab) => `${base}?tab=${tab}`} />
       <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
       {inspection.status === 'OPEN' && <Banner tone="info" title={td('incoming.openOnFloor')} />}
       {model.tab === 'units' ? (

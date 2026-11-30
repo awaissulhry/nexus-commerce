@@ -9,7 +9,7 @@ import { dash, Facts, Section } from '../../../_shared/parts'
 // owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
-import { RecordTabs } from '../../../_shared/record-band'
+import { RecordTabs } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import type { StepUpState } from '../../../_shared/hooks'
 import type { Inline } from '../../depth/api'
 import { labelIn, otherStatusOf, type DepthCan } from '../../depth/model'
@@ -109,7 +109,7 @@ function Record({ model, actions, stepUp }: { model: InlineRecordModel; actions?
         design: true, // owr-b-6b (D12)
       }}
     >
-      <RecordTabs tabs={INLINE_TABS.map((tab) => ({ id: tab, label: td(`inline.tab.${tab}`) }))} active={model.tab} tabHref={(tab) => `${base}?tab=${tab}`} />
+      <RecordTabs ns="quality" tabs={INLINE_TABS.map((tab) => ({ id: tab, label: td(`inline.tab.${tab}`) }))} active={model.tab} tabHref={(tab) => `${base}?tab=${tab}`} />
       {check.status === 'OPEN' && <Banner tone="info" title={td(check.kind === 'FIRST_PIECE' ? 'inline.openFirstPiece' : 'inline.openOnLine')} />}
       {model.tab === 'check' ? (
         <div className="fw-q-stack">
