@@ -16,3 +16,51 @@
   font-weight: var(--nds-font-weight-bold);
   line-height: 1;
 }
+
+/* owr-s2-29 (look round 3, C-O9 tabs; prototype v2.css:115 `.tab .n` with the tab's tone: `--t-bg` / `--t-fg`, bold; q-order.css:25 `.qdot` 8 px,
+   the tone's solid step): a tab's count that needs you, as a chip of its tone after the words; no count: the small dot. The DS tab's own
+   grey pill stays for a count that needs nothing. Grid tone tokens (light and dark from the tokens). */
+.fw-cub-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-cub-tabn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--nds-space-20);
+  padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-full);
+  font-size: var(--nds-font-size-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+.fw-cub-tabdot {
+  flex: none;
+  width: var(--nds-space-8);
+  height: var(--nds-space-8);
+  border-radius: var(--nds-radius-full);
+}
+.fw-cub-tabn.is-red {
+  background: var(--nds-grid-tone-red-bg);
+  color: var(--nds-grid-tone-red-fg);
+}
+.fw-cub-tabn.is-blue {
+  background: var(--nds-grid-tone-blue-bg);
+  color: var(--nds-grid-tone-blue-fg);
+}
+.fw-cub-tabn.is-yellow {
+  background: var(--nds-grid-tone-yellow-bg);
+  color: var(--nds-grid-tone-yellow-fg);
+}
+.fw-cub-tabdot.is-red {
+  background: var(--nds-grid-tone-red-solid);
+}
+.fw-cub-tabdot.is-blue {
+  background: var(--nds-grid-tone-blue-solid);
+}
+.fw-cub-tabdot.is-yellow {
+  background: var(--nds-grid-tone-yellow-solid);
+}

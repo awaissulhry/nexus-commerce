@@ -1130,8 +1130,8 @@ const DEPTH_CAN = { ...RECORD_CAN, depth: true }
 type GlanceCode = 'MODA-DEMO' | 'MARCHIO-ESEMPIO' | 'PILOTA-DEMO'
 const glanceCase = (code: GlanceCode, glance: Read<Glance>, over: Partial<PartyRecordModel> = {}): CustomerCase => ({ ...record(code, { can: DEPTH_CAN, ...over }), depth: { glance } })
 // owr-s2-20: the window names the case's customer (Terms' cases are MARCHIO-ESEMPIO's, a customer of every company: the company line shows).
-const HOLD_PARTY = ((party: Party) => ({ name: party.tradeName ?? party.legalName, code: party.code, companyId: party.companyId }))(by('MARCHIO-ESEMPIO'))
-const holdModel = (over: Partial<HoldCardModel> = {}, can: DepthCan = ALL_CAN): HoldCardModel => ({ read: ready(HOLDS), can, status: 'ACTIVE', prefix: '/w/DEMO', dialog: null, companies: COMPANIES, party: HOLD_PARTY, ...over })
+const HOLD_PARTY = ((party: Party) => ({ name: party.tradeName ?? party.legalName, code: party.code }))(by('MARCHIO-ESEMPIO'))
+const holdModel = (over: Partial<HoldCardModel> = {}, can: DepthCan = ALL_CAN): HoldCardModel => ({ read: ready(HOLDS), can, status: 'ACTIVE', prefix: '/w/DEMO', dialog: null, party: HOLD_PARTY, ...over })
 const poModel = (over: { readonly read?: Read<CompanyTerms> } = {}, can: DepthCan = ALL_CAN): NonNullable<DepthCase['po']> => ({ read: ready(COMPANY_TERMS), can, ...over })
 const taxCase = (hold: Partial<HoldCardModel> = {}, po: { readonly read?: Read<CompanyTerms> } = {}, can: DepthCan = ALL_CAN, over: Partial<PartyRecordModel> = {}): CustomerCase => ({
   ...record('MARCHIO-ESEMPIO', { tab: 'terms', can: DEPTH_CAN, ...over }),
@@ -1443,10 +1443,9 @@ export const designScreen = defineDesignScreen<CustomerCase>({
     { id: 'w2b-324-tax-none', label: 'W2b Terms & requirements: not on hold, no history', model: taxCase({ read: ready(NO_HOLDS) }) },
     { id: 'w2b-324-tax-many', label: 'W2b Terms & requirements: two holds in force (the toggle says to release each)', model: taxCase({ read: ready(TWO_HOLDS) }) },
     // owr-s2-20 (the Owner's "One hold"; prototype rec.js:476-479): Put on hold… is the design's window — no reason to pick, the why optional.
-    { id: 'w2b-324-tax-place', label: 'Put on hold (owr-s2-20): the design\'s window — "Put <name> on hold?", "<code> · for new orders", the paragraph, the company (two companies), Why (if you want)', model: taxCase({ read: ready(NO_HOLDS), dialog: { kind: 'place', draft: { companyId: COMPANIES[0]!.id, words: 'Two invoices overdue (made-up).' }, ...dialogState } }) },
+    { id: 'w2b-324-tax-place', label: 'Put on hold (owr-s2-20; owr-s2-29: no company to pick, 520): the design\'s window — "Put <name> on hold?", "<code> · for new orders", the paragraph, Why (if you want)', model: taxCase({ read: ready(NO_HOLDS), dialog: { kind: 'place', draft: { companyId: COMPANIES[0]!.id, words: 'Two invoices overdue (made-up).' }, ...dialogState } }) },
     { id: 'w2b-324-tax-place-problem', label: 'Put on hold (owr-s2-20): nothing typed — Put on hold still sends ("No reason given")', model: taxCase({ read: ready(NO_HOLDS), dialog: { kind: 'place', draft: { companyId: null, words: '' }, busy: false, failed: null, tried: true } }) },
     { id: 'w2b-324-tax-place-refused', label: 'Put on hold refused (owr-s2-20): the customer is on hold there already', model: taxCase({ dialog: { kind: 'place', draft: { companyId: null, words: 'Again (made-up).' }, busy: false, failed: 'hold.refused.same', tried: true } }) },
-    { id: 'w2b-324-tax-release', label: 'W2b Release the hold, with why', model: taxCase({ dialog: { kind: 'release', hold: HOLDS.holds[0]!, draft: { holdId: HOLDS.holds[0]!.id, words: 'Answered and closed (made-up).' }, ...dialogState } }) },
     { id: 'w2b-324-tax-read-only', label: 'W2b Terms & requirements for a reader: Put on hold, Release and the switches held with why', model: taxCase({}, {}, READ_CAN, { can: { ...DEPTH_CAN, manage: false, block: false } }) },
     { id: 'w2b-324-tax-loading', label: 'W2b Terms & requirements: hold and PO number reading', model: taxCase({ read: LOADING }, { read: LOADING }) },
     { id: 'w2b-324-tax-error', label: "W2b Terms & requirements: hold and PO number couldn't be read", model: taxCase({ read: failedRead('problem.unavailable') }, { read: failedRead('problem.unavailable') }) },

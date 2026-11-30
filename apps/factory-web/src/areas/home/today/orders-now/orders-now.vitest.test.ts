@@ -6,6 +6,8 @@ import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { fixedDepartments } from '../../../../lib/department/model'
 import { departmentWordsFor } from '../../../../lib/department/words'
 import { latestChangesSchema } from '../../../../lib/change-log/api'
+import { actionKeyOf, whatWordKeyOf } from '../../../../lib/change-log/model' // owr-s2-29
+import { ORDER_LOG_ACTIONS } from '@nexus/factory-domain/sales/order-log/faces' // owr-s2-29
 
 describe('owb-of4 step 2 — Today’s six tiles are the Orders sheet’s, each a door to the sheet’s filter', () => {
   it('each tile’s door = the sheet filter id (the same six as the sheet, the same counts)', () => {
@@ -135,6 +137,26 @@ describe('owr-s2-5 step 1 — Today as the prototype (office.js:46, :51): a prob
     expect(list).toContain('<PeoplePicture')
     expect(list).toContain('<FromTo')
     expect(list).toContain("{who} · {lastChangeOrderOf(row, noNumber)} · <time")
+  })
+
+  // owr-s2-29 (look round 3, S2-21; pin moved: the bold "what" was the action's words — "Floor restriction changed", "Cancelled", "Changed
+  // on the floor" — and a change with no from → to drew "—"): the design's noun (office.js:51 `l.what`) and no "—" line.
+  it('owr-s2-29: what = the design\'s noun ("Status · Draft → Sent", "Basket · Packing → Ready to ship"); no from → to: no line at all', () => {
+    const list = readFileSync(new URL('./LastChanges.tsx', import.meta.url), 'utf8')
+    expect(list).toContain('{words.t(whatWordKeyOf(row.action))}')
+    expect(list).not.toContain('actionWordKeyOf')
+    expect(list).toContain("{row.from || row.to ? <FromTo row={row}")
+    expect(whatWordKeyOf('SENT')).toBe('what.SENT')
+    expect(whatWordKeyOf('orders.changePromise')).toBe(`what.${actionKeyOf('orders.changePromise')}`)
+    const en = JSON.parse(readFileSync(new URL('../../../../../messages/en/change-log.json', import.meta.url), 'utf8')) as { what: Record<string, string> }
+    const it_ = JSON.parse(readFileSync(new URL('../../../../../messages/it/change-log.json', import.meta.url), 'utf8')) as { what: Record<string, string> }
+    for (const key of ORDER_LOG_ACTIONS) {
+      expect(en.what[key], `en ${key}`).toBeTruthy()
+      expect(it_.what[key], `it ${key}`).toBeTruthy()
+    }
+    for (const key of ['SENT', 'CONFIRMED', 'CANCELLED', 'WITHDRAWN', 'SHIPPED', 'DELIVERED', 'AT_OUR_WAREHOUSE']) expect(en.what[key], key).toBe('Status')
+    expect([en.what.CHANGED_ON_FLOOR, en.what.PROMISE_MOVED, en.what.RESTRICTION_CHANGED, en.what.LABEL_RECEIVED, en.what.DESIGNER_GIVEN]).toEqual(['Basket', 'Promised date', 'Who sees it on the floor', 'Shipping label', 'Design'])
+    expect([it_.what.SENT, it_.what.CHANGED_ON_FLOOR]).toEqual(['Stato', 'Cesto'])
   })
 
   it('a row parses with its order; who is drawn from the face only — a department, never a worker’s name (the wall)', () => {

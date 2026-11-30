@@ -669,7 +669,8 @@ describe('third look R-3, item 3: the Thread door in the card\'s top row; nothin
 // ============================================================ cw fx8 — the fourth look: no dead space ============================================================
 
 describe('fourth look: the extra columns join ONE AT A TIME, each as soon as the room holds it', () => {
-  const BASE = ['picture', 'number', 'whereItIs', 'promised', 'customerUrgency', 'newMessages']
+  // owr-s2-29 (pin moved; prototype rec.js ordersGrid "WHAT · Subject"): Subject in Customer urgency's place, at its width (147): every sum below stays.
+  const BASE = ['picture', 'number', 'subject', 'whereItIs', 'promised', 'newMessages']
   const setAt = (width: number) => workSetOf(workJoinedOf(width))
   const whereAt = (width: number) => width - WORK_CARD_EDGES - workFixedOf(setAt(width))
 

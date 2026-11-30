@@ -49,16 +49,14 @@ import {
 // old parts; the Overview's own rules and tests say them (areas/sales/customers/record/overview/overview.vitest.test.ts).
 
 describe('the hold', () => {
-  // owr-s2-20 (pin moved: a placement asked a reason and words): the design's window asks no reason and its why is optional (200 at most);
-  // a release still says why (1 to 2000).
-  it('places with an optional why (200 at most, no reason to pick); releases with words', () => {
-    expect(holdDraftProblem({ words: '' }, 'place')).toBeNull()
-    expect(holdDraftProblem({ words: '  ' }, 'place')).toBeNull()
-    expect(holdDraftProblem({ words: 'x'.repeat(200) }, 'place')).toBeNull()
-    expect(holdDraftProblem({ words: 'x'.repeat(201) }, 'place')).toEqual({ key: 'problem.tooLong', params: { max: 200 } })
-    expect(holdDraftProblem({ words: '' }, 'release')).toEqual({ key: 'hold.problem.whyRelease' })
-    expect(holdDraftProblem({ words: 'x'.repeat(2001) }, 'release')).toEqual({ key: 'problem.tooLong', params: { max: 2000 } })
-    expect(holdDraftProblem({ words: 'A made-up answer.' }, 'release')).toBeNull()
+  // owr-s2-20 (pin moved: a placement asked a reason and words): the design's window asks no reason and its why is optional (200 at most).
+  // owr-s2-29 (pin moved: a release said why in its own window): the lift is ONE press (prototype rec.js:477), no window, no draft.
+  it('places with an optional why (200 at most, no reason to pick); the lift has no draft', () => {
+    expect(holdDraftProblem({ words: '' })).toBeNull()
+    expect(holdDraftProblem({ words: '  ' })).toBeNull()
+    expect(holdDraftProblem({ words: 'x'.repeat(200) })).toBeNull()
+    expect(holdDraftProblem({ words: 'x'.repeat(201) })).toEqual({ key: 'problem.tooLong', params: { max: 200 } })
+    expect(holdDraftProblem.length).toBe(1)
   })
 
   // F-CT-535 (ct-w2 W2.4): the Hold card's toggle went with the card (Terms & requirements' Hold section has none).
