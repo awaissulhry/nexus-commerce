@@ -742,7 +742,13 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    change its `callouts`) and `factory_style_callouts_problem` of `…_styles_libraries_w2b_guards` (a pin's `out` / `outAt`)),
    `…_owb_wf3_sent_line_guards` (walk fix owb-of-wf3, the Owner's "Follow the design" for "+" on a sent order; no schema folder of its
    own, its policy folder follows it: REDEFINES `factory_portal_order_request_line_guard` of `…_owr_wave2_guards` — on a SENT request
-   the office (factory_runtime) inserts a new line with no customer's own price and no price shown; it changes and removes none):
+   the office (factory_runtime) inserts a new line with no customer's own price and no price shown; it changes and removes none),
+   `…_owr_s2_file_ask_guards` (owr-s2-9b, S2 small wave, between its generated schema folder — CustomerFileAsk's acceptedAt /
+   acceptedById / askedAgainAt / askedAgainWhy / rounds, SalesFeeKind CHARGE — and its policy folder: REDEFINES
+   `factory_customer_file_ask_guard` of `…_owr_chat_rest_guards` word for word plus the customer's answer to the file that came: accepted
+   (when, an active portal person) or asked again (when, why 1 to 200), once, never both, only on an answered ask; the ask keeps its
+   answer and the next round is a NEW ask of the same order and words at `rounds` + 1 (one round for each asked-again round); the office
+   never writes the customer's answer; a portal session changes only withdrawnAt, those four columns, the version and updatedAt):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

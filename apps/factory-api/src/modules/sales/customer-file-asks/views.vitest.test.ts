@@ -28,6 +28,12 @@ const row = (over: Partial<PortalAskRow> = {}): PortalAskRow => ({
   withdrawnAt: null,
   version: 1,
   createdAt: new Date('2026-11-20T09:00:00.000Z'),
+  // owr-s2-9b: the round columns (a first round, neither accepted nor asked again)
+  acceptedAt: null,
+  acceptedById: null,
+  askedAgainAt: null,
+  askedAgainWhy: null,
+  rounds: 1,
   ...over,
 })
 
@@ -41,6 +47,7 @@ const facts = (over: Partial<PortalViewFacts> = {}): PortalViewFacts => ({
   ]),
   files: new Map([[FILE, 'Made-up finished suit.pdf']]),
   mayWithdraw: true,
+  whys: new Map(), // owr-s2-9b: no later round here
   today: '2026-11-30',
   ...over,
 })

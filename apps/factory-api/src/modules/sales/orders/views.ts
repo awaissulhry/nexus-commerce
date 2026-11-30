@@ -689,6 +689,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         id: line.id,
         seq: line.seq,
         kind: line.kind,
+        feeKind: line.feeKind, // owr-s2-9b (G3)
         quoteLineId: line.quoteLineId,
         styleId: line.styleId,
         style: style ? { code: style.code, name: style.name } : null,

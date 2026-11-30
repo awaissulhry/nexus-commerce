@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { officeWorld, type Json, type OfficeWorld } from '../orders/testing/office-world'
-import { FILE_NOT_OF_ORDER, FILE_NOT_SHARED } from './office'
+import { FILE_NOT_OF_ORDER, FILE_OTHER_CUSTOMER } from './office' // owr-s2-9b: FILE_NOT_SHARED's pin moved (the answer shares the file)
 
 /**
  * owr-s2-2 P10 (R5 P10) — the office's side of the customer's asks for a file, through the app's real routes on a throwaway PostgreSQL 17
@@ -17,6 +17,9 @@ import { FILE_NOT_OF_ORDER, FILE_NOT_SHARED } from './office'
  *           another order's file, an office-only file, a stale version, a withdrawn ask: refused in words; its log row on the order
  *   WALLS   another customer's role and the designer not on the order: not found; neither right: 403; no file right (Sales here
  *           holds no files.upload): may.answer false and the answer 403. The designer ON the order (files.upload) answers.
+ *   owr-s2-9b  an office-only file of THIS order answers the ask and is shared with THE ASK'S customer in the same command (files.upload,
+ *           lead 14's narrow rule; audited as files.setVisibility); a file shared with ANOTHER customer is refused in words; an
+ *           asked-again ask is refused ("answer its next round"); the list shows the next round with the customer's why (round 2).
  */
 
 vi.setConfig({ testTimeout: 120_000 })
@@ -24,7 +27,9 @@ vi.setConfig({ testTimeout: 120_000 })
 let w: OfficeWorld
 const PERSON = newId()
 const ASK = { open: newId(), other: newId(), withdrawn: newId(), onSo3: newId() }
-const FILE = { shared: newId(), officeOnly: newId(), otherOrder: newId() }
+const FILE = { shared: newId(), officeOnly: newId(), otherOrder: newId(), /* owr-s2-9b */ otherCustomer: newId() }
+// owr-s2-9b: an asked-again round 1 (answered with FILE.shared) and its round 2, on SEED-SO-0003.
+const ROUND = { first: newId(), second: newId() }
 
 beforeAll(async () => {
   w = await officeWorld('owr-s2-2-file-asks')
@@ -48,6 +53,18 @@ beforeAll(async () => {
     file(FILE.shared, w.ids.so1, ['OFFICE', 'PARTNER'], w.ids.p1, 'Made-up finished suit.pdf'),
     file(FILE.officeOnly, w.ids.so1, ['OFFICE'], null, 'Made-up office notes.pdf'),
     file(FILE.otherOrder, w.ids.so2, ['OFFICE', 'PARTNER'], w.ids.p1, 'Made-up other order.pdf'),
+    // owr-s2-9b: a file of SEED-SO-0001 shared with another customer (P4): never an answer to P1's ask.
+    file(FILE.otherCustomer, w.ids.so1, ['OFFICE', 'PARTNER'], w.ids.p4, 'Made-up other customer.pdf'),
+    {
+      sql: `INSERT INTO "CustomerFileAsk" (id, "tenantId", "companyId", "partyId", "recordType", "recordId", what, "askedById", "answeredFileId", "answeredAt", "answeredById", "askedAgainAt", "askedAgainWhy", rounds, version, "createdAt", "updatedAt")
+            VALUES ($1, $2, $3, $4, 'SalesOrder', $5, 'The mockup with the logo', $6, $7, now() - interval '50 minutes', $8, now() - interval '40 minutes', 'The logo is cut off on the left', 1, 3, now() - interval '1 hour', now() - interval '40 minutes')`,
+      values: [ROUND.first, w.tenant, w.ids.company, w.ids.p1, w.ids.so3, PERSON, FILE.shared, w.people.designer],
+    },
+    {
+      sql: `INSERT INTO "CustomerFileAsk" (id, "tenantId", "companyId", "partyId", "recordType", "recordId", what, "askedById", rounds, version, "createdAt", "updatedAt")
+            VALUES ($1, $2, $3, $4, 'SalesOrder', $5, 'The mockup with the logo', $6, 2, 1, now() - interval '40 minutes', now() - interval '40 minutes')`,
+      values: [ROUND.second, w.tenant, w.ids.company, w.ids.p1, w.ids.so3, PERSON],
+    },
     // The designer is on SEED-SO-0001 only.
     { sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED')`, values: [newId(), w.tenant, w.ids.so1, w.people.designer] },
   ])
@@ -78,15 +95,28 @@ describe('LIST', () => {
 describe('ANSWER', () => {
   const answer = (who: Parameters<OfficeWorld['post']>[0], askId: string, fileId: string, version = 1) => w.post(who, `/sales/customer-file-asks/${askId}/answer`, { fileId, version })
 
-  it('refuses another order\'s file, an office-only file and a stale version, in words', async () => {
+  it('refuses another order\'s file, a file shared with another customer and a stale version, in words', async () => {
     const other = await answer('designer', ASK.open, FILE.otherOrder)
     expect(other.statusCode).toBe(400)
     expect(other.json().error.message).toBe(FILE_NOT_OF_ORDER)
-    const officeOnly = await answer('designer', ASK.open, FILE.officeOnly)
-    expect(officeOnly.statusCode).toBe(400)
-    expect(officeOnly.json().error.message).toBe(FILE_NOT_SHARED)
+    // owr-s2-9b (moved pin: an office-only file is no longer refused — the answer shares it, below): another customer's file is.
+    const otherCustomer = await answer('designer', ASK.open, FILE.otherCustomer)
+    expect(otherCustomer.statusCode).toBe(400)
+    expect(otherCustomer.json().error.message).toBe(FILE_OTHER_CUSTOMER)
     expect((await answer('designer', ASK.open, FILE.shared, 7)).statusCode).toBe(409)
   })
+
+  it('owr-s2-9b: an office-only file of THIS order answers the ask and is shared with THE ASK\'S customer in the same command (files.upload)', async () => {
+    const done = await answer('designer', ASK.other, FILE.officeOnly)
+    expect(done.statusCode, done.body.slice(0, 300)).toBe(200)
+    expect(done.json().ask).toMatchObject({ id: ASK.other, state: 'ARRIVED', round: 1, again: null, accepted: null, answered: { file: { id: FILE.officeOnly } } })
+    const file = (await w.admin<Json>(`SELECT visibility::text[] AS visibility, "partyId" FROM "StoredFile" WHERE id = $1`, [FILE.officeOnly]))[0]!
+    expect(file).toEqual({ visibility: ['OFFICE', 'PARTNER'], partyId: w.ids.p1 })
+    const share = await w.admin<Json>(`SELECT after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordType" = 'StoredFile' AND "recordId" = $2 AND action = 'files.setVisibility'`, [w.tenant, FILE.officeOnly])
+    expect(share).toHaveLength(1)
+    expect(share[0]!.after).toMatchObject({ partyId: w.ids.p1, forAskId: ASK.other })
+  })
+
 
   it('a file of THIS order shared with THIS customer answers it: ARRIVED, once; the log row on the order', async () => {
     const done = await answer('designer', ASK.open, FILE.shared)
@@ -137,5 +167,18 @@ describe('owr-s2-2 web B\'s ask: the office order read gives each line its mater
       expect('material' in line, line.id).toBe(true)
       if (line.material !== null) expect(Object.keys(line.material).sort()).toEqual(['name', 'valueId'])
     }
+  })
+})
+
+// After WALLS (which pins the designer OFF SEED-SO-0003): the designer is put on it here.
+describe('owr-s2-9b: the customer asked again', () => {
+  it('an asked-again ask is refused ("answer its next round"); the list shows round 2 with the customer\'s why, round 1 left out', async () => {
+    await w.planted([{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED')`, values: [newId(), w.tenant, w.ids.so3, w.people.designer] }])
+    const refused = await w.post('designer', `/sales/customer-file-asks/${ROUND.first}/answer`, { fileId: FILE.shared, version: 3 })
+    expect(refused.statusCode).toBe(409)
+    expect(refused.json().error.message).toBe('The customer asked again: answer its next round.')
+    const asks = (await list('designer', w.ids.so3)).json().asks as Json[]
+    expect(asks.map((row) => row.id)).not.toContain(ROUND.first)
+    expect(asks.find((row) => row.id === ROUND.second)).toMatchObject({ state: 'OPEN', round: 2, again: { times: 1, why: 'The logo is cut off on the left' }, answered: null, accepted: null, may: { answer: true } })
   })
 })

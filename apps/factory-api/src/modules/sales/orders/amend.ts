@@ -92,7 +92,18 @@ export interface AmendBody {
    * an HTTP body: the amendment routes' contracts refuse unknown keys); a line it names is written with these two columns.
    */
   readonly linePrices?: Readonly<Record<string, { readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null }>> | undefined
+  /**
+   * owr-s2-9b G3 (walk 42 "Add a charge"; ./add-charge.ts only — never an HTTP body: the amendment routes' contracts refuse unknown
+   * keys): a new charge line (kind FEE, fee kind CHARGE) of `label` at `amount` (net on the order's basis, major units), priced with
+   * the order's VAT, one piece, named on the order's first goods line's product (a fee line names a product; its words are the label).
+   */
+  readonly charge?: { readonly label: string; readonly amount: string } | undefined
 }
+
+/** owr-s2-9b G3: the words of an order with no goods line (a charge names the order's first product). */
+export const CHARGE_NEEDS_A_LINE = 'An order with no lines takes no charge: add a line first.'
+/** owr-s2-9b G3: the new charge's id in a plan (before it is written). */
+const CHARGE_PLACEHOLDER = '00000000-0000-4000-8000-0000c4a26e00'
 
 /** The plan's words when nothing changes. */
 const NOTHING_CHANGES = 'Nothing changes: the order already looks like this.'
@@ -241,6 +252,19 @@ export interface AmendmentPlan {
   readonly header: { readonly customerRef: string | null; readonly requestedDate: BusinessDate | null }
   /** B-W2b-374 (XF3:02): the new lines' options by seq (already in their price), written with the lines. */
   readonly options?: ReadonlyMap<number, EntryOptions>
+  /** owr-s2-9b G3: the new charge line as it will be written (kind FEE, fee kind CHARGE); null: none. */
+  readonly charge?: {
+    readonly seq: number
+    readonly label: string
+    readonly unitPrice: string
+    readonly styleId: string
+    readonly colourwayId: string
+    readonly quantity: number
+    readonly netAmount: number
+    readonly vatAmount: number
+    readonly vatRatePct: string
+    readonly vatNature: string | null
+  } | null
 }
 
 /** B-OP-014: how an amendment treats a line left out that work orders make — the office's own amendment closes it short. */
@@ -410,7 +434,17 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   if (issues.length > 0) return issues
   drafts.sort((a, b) => a.seq - b.seq)
   const fixed = fees.map((line) => ({ seq: line.seq, unitPrice: priceText(line.unitPrice.toString()), quantity: line.quantity, costAmount: line.costAmount })) // B-OL-012
+  // owr-s2-9b G3: a new charge — one fixed row after every line (goods, fees, new), named on the first goods line's product.
+  const anchor = lines.find((line) => line.closedShortQuantity === null) ?? lines[0]
+  if (body.charge && !anchor) return [{ path: 'body', message: CHARGE_NEEDS_A_LINE }]
+  const chargeSeq = Math.max(0, ...facts.lines.map((line) => line.seq), ...drafts.map((draft) => draft.seq)) + 10
+  if (body.charge) fixed.push({ seq: chargeSeq, unitPrice: priceText(body.charge.amount), quantity: 1, costAmount: null })
   const priced = priceLines(priceBasisOf(order.taxMode), order.currency, treatmentOfStored(lines[0]!), drafts, fixed)
+  const chargePriced = body.charge ? priced.fixed?.find((row) => row.seq === chargeSeq) : undefined
+  const charge: AmendmentPlan['charge'] =
+    body.charge && anchor && chargePriced
+      ? { seq: chargeSeq, label: body.charge.label, unitPrice: priceText(body.charge.amount), styleId: anchor.styleId, colourwayId: anchor.colourwayId, quantity: chargePriced.quantity, netAmount: chargePriced.netAmount, vatAmount: chargePriced.vatAmount, vatRatePct: chargePriced.vatRatePct, vatNature: chargePriced.vatNature }
+      : null
   const header = {
     customerRef: body.customerRef === undefined ? order.customerRef : blankToNull(body.customerRef),
     requestedDate: body.requestedDate === undefined ? dayOrNull(order.requestedDate) : body.requestedDate,
@@ -425,11 +459,15 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     [
       ...priced.lines.map((line, index) => snapshotLine({ ...line, id: line.id ?? placeholderId(index), closedShortQuantity: line.id ? (closedOf.get(line.id) ?? null) : null })),
       /* B-OL-012: the charge lines as stored (no change in the diff) */ ...fees.map(lineSnapshot),
+      /* owr-s2-9b G3: the new charge (an ADDED line of the diff) */
+      ...(charge
+        ? [{ id: CHARGE_PLACEHOLDER, seq: charge.seq, kind: 'FEE' as const, styleId: charge.styleId, colourwayId: charge.colourwayId, description: charge.label, note: null, quantity: charge.quantity, unitPrice: charge.unitPrice, netAmount: charge.netAmount, vatRatePct: charge.vatRatePct, vatAmount: charge.vatAmount, closedShortQuantity: null, sizes: [] }]
+        : []),
     ],
   )
   const diff = amendmentDiff(before, after)
   if (diff.empty) return [{ path: 'body/lines', message: NOTHING_CHANGES }]
-  return { before, after, diff, priced, removed, closing, header, options }
+  return { before, after, diff, priced, removed, closing, header, options, charge }
 }
 
 /** The diff as answered: pieces and sizes for everyone with orders.view, prices only with the price grain. */
@@ -568,7 +606,7 @@ export async function amendInCommand(
     /** B-OP-014: a put-back of a change that closed these lines short reopens them (as Reopen lines does). */
     readonly reopen?: readonly string[]
   } = {} /* B-W2b-303: a split asks no re-acceptance */,
-): Promise<{ amendmentId: string; /* B-SA-042 */ changedLineIds: string[]; /* owb-of-f1a */ lineChanges: { change: LineChangeKind; lineId: string }[]; before: Map<string, Map<string, number>>; /* B-OP-012 */ workOrders: FollowedWorkOrders }> {
+): Promise<{ amendmentId: string; /* B-SA-042 */ changedLineIds: string[]; /* owb-of-f1a */ lineChanges: { change: LineChangeKind; lineId: string }[]; before: Map<string, Map<string, number>>; /* B-OP-012 */ workOrders: FollowedWorkOrders; /* owr-s2-9b G3 */ chargeLineId: string | null }> {
   const { tx, now } = tools
   // B-OL-004 (order lines plan D2): the reason typed, else the automatic words (stored as they are; the screen translates them).
   const reason = reasonOr('amend', body.reason)
@@ -674,8 +712,39 @@ export async function amendInCommand(
   }
   // B-W2b-374 (XF3:02): the new lines' options (the order is CONFIRMED, IN_PRODUCTION or READY: amendStateProblem).
   const optionLineIds = await writeEntryOptions(tools, order.partyId, optionsWritten)
+  // owr-s2-9b G3: the new charge line (FEE, CHARGE; one piece at its amount, the order's VAT; no sizes, no cost).
+  const chargeLineId = plan.charge ? newId() : null
+  if (plan.charge && chargeLineId) {
+    await tx.salesOrderLine.create({
+      data: {
+        id: chargeLineId,
+        companyId: order.companyId,
+        orderId: order.id,
+        partyId: order.partyId,
+        seq: plan.charge.seq,
+        kind: 'FEE',
+        feeKind: 'CHARGE',
+        styleId: plan.charge.styleId,
+        colourwayId: plan.charge.colourwayId,
+        description: plan.charge.label,
+        quantity: plan.charge.quantity,
+        unitPrice: plan.charge.unitPrice,
+        netAmount: plan.charge.netAmount,
+        vatRatePct: plan.charge.vatRatePct,
+        vatNature: plan.charge.vatNature,
+        vatAmount: plan.charge.vatAmount,
+        createdAt: now,
+        updatedAt: now,
+        createdById: actorId,
+      },
+      select: { id: true },
+    })
+  }
   // The snapshot after names the new lines by the ids they got.
-  const newIds = new Map(plan.priced.lines.flatMap((line, index) => (line.id === null ? [[placeholderId(index), finalIds[index]!] as const] : [])))
+  const newIds = new Map([
+    ...plan.priced.lines.flatMap((line, index) => (line.id === null ? [[placeholderId(index), finalIds[index]!] as const] : [])),
+    ...(chargeLineId ? [[CHARGE_PLACEHOLDER, chargeLineId] as const] : []), // owr-s2-9b G3
+  ])
   const after: OrderSnapshot = { header: plan.after.header, lines: plan.after.lines.map((line) => (newIds.has(line.id) ? { ...line, id: newIds.get(line.id)! } : line)) }
   // B-W2b-303: a split moves lines to new orders of the same customer and quote: the customer accepts nothing again; a put-back
   // restores what was accepted. B-OL-005 (order lines plan D3; 18 F10): else the office's tick, `askCustomer`; not said, only when
@@ -771,7 +840,7 @@ export async function amendInCommand(
   }
   // owb-of-f1a: each line's change by the id it has now (a new line: the id it got), for the office save's quiet lines.
   const lineChanges = plan.diff.lines.map((line) => ({ change: line.change, lineId: newIds.get(line.lineId) ?? line.lineId }))
-  return { amendmentId, changedLineIds, lineChanges, before, workOrders }
+  return { amendmentId, changedLineIds, lineChanges, before, workOrders, chargeLineId }
 }
 
 /** owb-of-f1a: the quiet line of each kind of line change (factory-domain threads/quiet-lines QUIET_LINE_KEYS). */
