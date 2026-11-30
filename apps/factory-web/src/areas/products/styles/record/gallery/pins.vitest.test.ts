@@ -128,7 +128,7 @@ describe('the pins window', () => {
     expect(html).toContain('aria-label="The words of pin 1"')
     expect(html).toContain('aria-label="Take pin 2 out"')
     expect(html).toContain('placeholder="What must the maker know here?"')
-    expect(html).toContain('maxlength="80"')
+    expect(html).toContain('maxLength="80"') // owr-s4-17 (moved pin): React 19 writes the prop's own name (prototype techpack.js:180 maxlength 80)
     expect(html).toContain('aria-label="Pin 1: Doppia cucitura sulla spalla. Drag it, or use the arrow keys, to move it."')
     // A pin taken out is not on the picture and not among the rows.
     expect(html).not.toContain('aria-label="The words of pin 3"')

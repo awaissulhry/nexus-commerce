@@ -5,9 +5,9 @@ import { Hand, Lock, MapPin, Plus, Undo2, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Input, SegmentedControl } from '@nexus/ui/primitives'
 import type { Callout } from '@nexus/factory-domain/product/images/rules'
-import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../../lib/i18n/provider'
-import { SectionCount, SectionMark } from '../../../../../../lib/record-sections/Kit'
+import { SectionCount } from '../../../../../../lib/record-sections/Kit'
+import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import type { PictureView } from '../api'
 import { pictureSrc } from '../gallery-model'
@@ -45,6 +45,9 @@ type Said = { key: string; params?: Record<string, string | number> }
  * (its number, its words, × "Take pin n out"), more than 7 → a warning that does not stop, "Taken out, and kept" with "Put back".
  * The foot has Close only: each change is saved at once (one PATCH of the picture: place, move, take out, put back), the words when
  * the field is left and on Close (no key lost). A new pin is kept when it has words (the database keeps none without).
+ * owr-s4-17 (BASE owr-b-18; prototype techpack.js:181 `modal wide` = 860 px, v2.css:408; the head's pink pin tile `micon t-pink`; the foot
+ * :189 `btn({ label:'Close', kind:'primary' })` alone): THE window frame at the design's 860, its head tile, no way-out button — Close is
+ * the act (Escape, the × and the backdrop still close it, and save the words being typed as Close does).
  */
 export function PinsWindow({ model, actions }: { model: PinsWindowModel; actions?: PinsWindowActions }) {
   return (
@@ -61,26 +64,20 @@ function Window({ model, actions }: { model: PinsWindowModel; actions?: PinsWind
     flush.current?.()
     actions?.onClose?.()
   }
-  const title = (
-    <span className="fw-pins-title">
-      <SectionMark icon={<MapPin size={16} />} tone="pink" /> {t('pins.title')}
-    </span>
-  )
   return (
-    <Modal
+    <WindowShell
       open
       onClose={close}
-      size="xl"
-      title={title}
+      width={860}
+      icon={MapPin}
+      tone="pink"
+      title={t('pins.title')}
       subtitle={t('pins.subtitle', { code: model.code, name: model.name })}
-      footer={
-        <Button size="sm" variant="primary" onClick={close}>
-          {t('pins.close')}
-        </Button>
-      }
+      leave={false}
+      act={{ words: t('pins.close'), onAct: close }}
     >
       <PinsPanel model={model} actions={actions} flushRef={flush} />
-    </Modal>
+    </WindowShell>
   )
 }
 

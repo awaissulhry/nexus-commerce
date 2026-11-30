@@ -110,10 +110,14 @@ describe('what each row allows', () => {
     expect(html.match(/aria-label="Add [^"]+ to the route"/g)).toBeNull()
   })
 
-  it('Add is held with words until a name is typed', () => {
-    const html = render(createElement(ManageDepartments, { model: view(), actions }))
-    expect(html).toContain('aria-disabled="true"')
-    expect(html).toContain('Type the name of the new department first.')
+  // owr-s4-17 (moved pin): since owr-s4-11 Add is the design's SOLID button (prototype prod.js:317 `btn({ act:'deptAdd', label:'Add' })`) and a
+  // press without a name says why (prod.js:338 `sayBad('Type the name of the new department first.')`, the test above) — only a running
+  // write holds it, with its words.
+  it('Add is held with words only while a write runs', () => {
+    const html = render(createElement(ManageDepartments, { model: view({ addHeld: { key: 'held.busy' } }), actions }))
+    const add = html.match(/<button[^>]*>(?:(?!<\/button>).)*Add<\/button>/s)?.[0] ?? ''
+    expect(add).toContain('aria-disabled="true"')
+    expect(add).toContain('aria-description="Working on it…"')
   })
 })
 

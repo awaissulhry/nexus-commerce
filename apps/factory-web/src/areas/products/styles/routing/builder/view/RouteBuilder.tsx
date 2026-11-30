@@ -109,7 +109,8 @@ export function RouteBuilder({ model, actions, manageSwitch, manageList }: Route
     <WindowShell
       open
       onClose={actions.onClose}
-      size="xl"
+      // owr-s4-17 (BASE owr-b-18): the design's width — prototype js/prod.js:324 `rbmodal` = 980 px (css/v2.css:993), not the DS xl 920
+      width={980}
       icon={Route}
       tone="orange"
       title={t(`builder.title.${model.mode}`)}
