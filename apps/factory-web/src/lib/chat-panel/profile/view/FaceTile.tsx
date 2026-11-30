@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Factory, Flag, Image as ImageIcon, Layers, MessageSquare, Package, Shirt, Tag, Users, type LucideIcon } from 'lucide-react'
 import type { GroupIcon } from '../../index'
 import type { ChatPicture, Face } from '../../model'
-import { faceLetters, faceToneClass } from '../model'
+import { faceLetters, faceToneClass, generalLetter } from '../model'
 import '../../../record-thread/parts/parts.css'
 import '../profile.css'
 
@@ -48,10 +48,11 @@ export function HeroPicture({ picture, photoUrl, orderPicture, px = 92 }: { read
       </span>
     )
   }
+  // owr-s1-11 (look cv-C4 b; prototype chat.js:26): General's picture is ONE letter, as in the list and the head.
   if (picture.kind === 'GENERAL') {
     return (
       <span className={`fw-cpp-cav${size}`} aria-hidden="true">
-        {picture.letters.slice(0, 2)}
+        {generalLetter(picture.letters)}
       </span>
     )
   }

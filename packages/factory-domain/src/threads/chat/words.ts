@@ -52,7 +52,8 @@ export const CHAT_REFUSALS = Object.freeze({
 export type ChatRefusalCode = keyof typeof CHAT_REFUSALS
 
 /** The words of a delete that came after the e-mail went out (the answer's `words`; the lead's settle keeps the short line). */
-export const MAILED_WORDS: ChatWords = Object.freeze({ en: 'The e-mail was sent already.', it: "L'e-mail è già stata inviata." })
+// owr-s1-11: "email", never "e-mail" (the word rule; the web's del.mailed since owr-s1-10b).
+export const MAILED_WORDS: ChatWords = Object.freeze({ en: 'The email was sent already.', it: "L'email è già stata inviata." })
 
 /**
  * The role slot of a hidden factory face (a factory person not given to the customer, a system or nameless author): the web draws

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { AtSign, Camera, Mic, Paperclip, Search, X, type LucideIcon } from 'lucide-react'
+import { Camera, Mic, Paperclip, Search, User, X, type LucideIcon } from 'lucide-react'
 import { Button, Select } from '@nexus/ui/primitives'
 import { useT } from '../../../i18n/provider'
 import { CHAT_PANEL_NS, type ChatDoor } from '../../door'
@@ -45,7 +45,8 @@ export interface ChatSearchActions {
   readonly onRetry?: () => void
 }
 
-const KIND_ICON: Readonly<Record<SearchKind, LucideIcon>> = { ALL: Search, PHOTO: Camera, FILE: Paperclip, VOICE: Mic, MENTIONS: AtSign }
+/** chat.js:13 KIND_F's icons: search · camera · paperclip · mic · user — owr-s1-11 (look r3 r24 r25): "@ You" is the person icon, never a second @. */
+const KIND_ICON: Readonly<Record<SearchKind, LucideIcon>> = { ALL: Search, PHOTO: Camera, FILE: Paperclip, VOICE: Mic, MENTIONS: User }
 
 export function ChatSearchView({ model, actions = {} }: { readonly model: ChatSearchModel; readonly actions?: ChatSearchActions }) {
   const t = useT(CHAT_SEARCH_NS)

@@ -51,10 +51,16 @@ export async function facesOf(client: Reader, reader: FaceReader, userIds: reado
   const linked = officeIds.length === 0 ? [] : unique((await client.worker.findMany({ where: { userId: { in: officeIds }, status: 'ACTIVE' }, select: { userId: true } })).map((worker) => worker.userId))
   const withOffice = new Set(linked.length === 0 ? [] : (await client.roleAssignment.findMany({ where: { userId: { in: linked }, ...liveAssignment(now), role: { audience: 'OFFICE' } }, select: { userId: true } })).map((row) => row.userId))
   const floorOnly = new Set(linked.filter((userId) => !withOffice.has(userId)))
-  // The office: a portal person's customer by name.
-  const customerIds = reader.door === 'OFFICE' ? unique(users.filter((user) => user.audience === 'PARTNER').map((user) => user.partyId)) : []
+  // A portal person's customer by name: the office, each one's; the portal, its own customer's only (owr-s1-11: "Buyer · Seed Racing" —
+  // the reader's own company, never another customer's: a person of another customer has no face at all on the portal).
+  const customerIds =
+    reader.door === 'OFFICE'
+      ? unique(users.filter((user) => user.audience === 'PARTNER').map((user) => user.partyId))
+      : reader.partyId && users.some((user) => user.audience === 'PARTNER' && user.partyId === reader.partyId)
+        ? unique([reader.partyId])
+        : []
   const customerNames = new Map(customerIds.length === 0 ? [] : (await client.party.findMany({ where: { id: { in: customerIds } }, select: { id: true, legalName: true, tradeName: true } })).map((party) => [party.id, partyNameOf(party)] as const))
-  const facing: FaceReader = reader.door === 'OFFICE' ? { ...reader, customerNames } : reader
+  const facing: FaceReader = { ...reader, customerNames }
   const numbers = new Map<string, number>()
   const numberOf = (key: string): number => {
     if (!numbers.has(key)) numbers.set(key, numbers.size + 1)
