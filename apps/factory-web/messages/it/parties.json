@@ -121,12 +121,18 @@
     "activate": "Attiva",
     "tab": {
       "work": "Lavori",
-      "quotes": "Preventivi e in arrivo",
+      "quotes": "In arrivo e richieste di prezzo",
       "overview": "Panoramica",
       "money": "Importi",
       "people": "Persone e indirizzi",
       "terms": "Condizioni e requisiti",
       "portal": "Impostazioni del portale"
+    },
+    "tabNeed": {
+      "late": "In ritardo o con un problema",
+      "yourTurn": "Tocca a te",
+      "check": "Serve il tuo intervento",
+      "onHold": "In blocco"
     },
     "side": {
       "contacts": "Contatti principali",

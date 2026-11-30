@@ -147,7 +147,7 @@
       "viesUnchecked": "VAT number not checked with VIES"
     },
     "hold": {
-      "none": "Not on hold: new orders go ahead.",
+      "none": "No hold. Orders start as usual.",
       "answer": {
         "every": "On hold since {date}, for every company ({reason}).",
         "with": "On hold since {date} with {company} ({reason}).",
@@ -165,7 +165,6 @@
       "placedOn": "Placed on {date} by {name}: “{words}”",
       "placedOnCheck": "Placed on {date} by a credit check: “{words}”",
       "part": "the holds",
-      "another": "Put on hold for another company…",
       "releasedFold": "Released before ({count})",
       "releasedInline": "Released before ({count}) ›",
       "hideReleased": "Hide the released holds",

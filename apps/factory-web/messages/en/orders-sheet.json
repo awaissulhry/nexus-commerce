@@ -44,7 +44,8 @@
     "priceMatch": "Price check",
     "priceMatchHint": "Our price beside the customer's, line by line, without VAT: Equal, Not equal or No customer price yet",
     "priceDiff": "Difference",
-    "priceDiffHint": "Our price minus the customer's: + we ask more, − we ask less"
+    "priceDiffHint": "Our price minus the customer's: + we ask more, − we ask less",
+    "subject": "Subject"
   },
   "door": {
     "order": "Open order {number} · its thread on the right",
@@ -674,7 +675,8 @@
       "pieces_other": "{pieces} pieces",
       "promised": "Promised {day}",
       "wanted": "Wanted for {day}",
-      "noDate": "No date yet"
+      "noDate": "No date yet",
+      "loading": "Loading the orders…"
     },
     "filters": "Show",
     "refused": {

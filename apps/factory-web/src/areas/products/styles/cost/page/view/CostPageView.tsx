@@ -147,10 +147,16 @@ export function CostPageView({ model, actions, ratesDoor, detail }: { model: Cos
           </>
         ) : (
           <>
-            <div className="fw-ct-pair">
-              {whatIf}
-              {rates}
-            </div>
+            {/* owr-s4-20b (look round 4 SP-16; prototype js/cost.js:91 `secGrid(what, rates)` — "no card stands beside an empty half"):
+                What if │ rates side by side; with no What if (no cost now: KS-01 has no colourway) the rates card takes the whole row. */}
+            {whatIf ? (
+              <div className="fw-ct-pair">
+                {whatIf}
+                {rates}
+              </div>
+            ) : (
+              rates
+            )}
             <KeptCard model={model.kept} />
           </>
         )}

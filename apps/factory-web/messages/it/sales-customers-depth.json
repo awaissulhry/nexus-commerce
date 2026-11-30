@@ -96,7 +96,8 @@
     "everyCompany": "Tutte le aziende",
     "placedBy": "{date} da {by}",
     "placedSystem": "{date} da un controllo del fido",
-    "release": "Sblocca…",
+    "release": "Togli il blocco",
+    "noWhy": "Nessun motivo indicato",
     "stops": "Finché un blocco è in vigore, i nuovi ordini di questo cliente attendono lo sblocco. Gli ordini in corso proseguono e si spediscono.",
     "waiting_one": "{count} preventivo accettato attende il suo ordine",
     "waiting_other": "{count} preventivi accettati attendono il loro ordine",
@@ -107,20 +108,10 @@
     "dialog": {
       "title": "Mettere {name} in blocco?",
       "sub": "{code} · per i nuovi ordini",
-      "body": "L’ufficio non avvia nuovi ordini per {name} e un ordine in arrivo mostra “Cliente in sospeso” prima della conferma. Gli ordini in corso proseguono e si spediscono. I preventivi mostrano un avviso. Il cliente non ne vede nulla. Sblocca… in Condizioni e requisiti lo toglie.",
-      "release": "Togli il blocco ({reason})",
-      "company": "Per",
-      "companyHint": "Un’azienda, o tutte le aziende del gruppo.",
+      "body": "L’ufficio non avvia nuovi ordini per {name} e un ordine in arrivo mostra “Cliente in sospeso” prima della conferma. Gli ordini in corso proseguono. Il cliente non ne vede nulla. Togli il blocco con un solo pulsante.",
       "why": "Perché (se vuoi)",
       "whyHint": "Per esempio: una fattura è aperta",
-      "noWhy": "Nessun motivo indicato",
-      "releaseWords": "Perché viene tolto",
-      "releaseHint": "Resta nella storia del blocco.",
-      "confirmPlace": "Metti in blocco",
-      "confirmRelease": "Sblocca"
-    },
-    "problem": {
-      "whyRelease": "Scrivi perché il blocco viene tolto."
+      "confirmPlace": "Metti in blocco"
     },
     "refused": {
       "same": "Questo cliente è già in blocco lì: prima togli quel blocco.",

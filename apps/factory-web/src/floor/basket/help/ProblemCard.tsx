@@ -9,6 +9,8 @@ import type { TickState } from '../../tasks/shared/view/TaskParts'
 import { answerCall, setCallSpot, uploadCallFile, type AnswerStep, type CallFlag, type HelpRead } from './api'
 import { measureVoice } from './media'
 import { answersCalls, mediaName } from './model'
+// owr-s5-19 step 2 (look rows W-14 (t), W-6, W-97 (1)): a floor window names the basket by its NAME ("B-0001J2"), never its card code.
+import { basketNameOf } from '../model'
 import { problemWords } from './view/HelpWindowView'
 import { MediaWindow } from './view/MediaWindow'
 import { ProblemCardView, type CardAction } from './view/ProblemCardView'
@@ -136,7 +138,7 @@ function OpenProblemCard({ read, flag, onChanged }: CardProps & { readonly flag:
         onAction={onAction}
       />
       <MediaWindow
-        open={media ? { kind: media, title: t(media === 'PHOTO' ? 'card.photoTitle' : 'card.voiceTitle', { code: read.basket.code }) } : null}
+        open={media ? { kind: media, title: t(media === 'PHOTO' ? 'card.photoTitle' : 'card.voiceTitle', { code: basketNameOf(read.basket.code) }) } : null}
         busy={busy}
         failed={failed}
         onPhoto={(blob) => void upload(blob, 'photo')}

@@ -21,7 +21,7 @@ import { StatusPill } from '../../../parties/_shared/view/parts'
 import { CARD_NEEDS_MAX, CARD_ROLES, customerActsOf, CUSTOMER_HIDDEN_COLUMNS, CUSTOMERS_LIST_NS, needsChipsOf, officeDataOf, WIDE_ONLY_COLUMNS, workChipsOf, type CustomerRights, type CustomersWorkModel } from './model'
 import { ChipsCell, factsState, MessagesHeader, NextPromiseCell, PictureCell, type CellWords } from './view/cells' // F-CL-202; F-CL-301: + MessagesHeader
 import { leanNeedsChipsOf, leanWorkChipsOf } from './lean' // owr-s2-10c step 2 (O8)
-import { LeanCardHead, LeanChips, LeanCustomerName, LeanPromiseCell } from './view/LeanCells' // owr-s2-10c step 2 (O8)
+import { LeanCardHead, LeanChips, LeanCustomerName, LeanMessagesCell, LeanPromiseCell } from './view/LeanCells' // owr-s2-10c step 2 (O8); owr-s2-29: + LeanMessagesCell
 import './list.css'
 
 /**
@@ -78,6 +78,9 @@ export const threadHref = (prefix: string, partyId: string): string => `${record
 export function customerColumnsOf(input: CustomerColumnsInput, c: Translate, l: Translate): CustomerColumns {
   const { prefix, unread } = input
   const lean = input.lean === true // owr-s2-10c step 2 (O8)
+  // owr-s2-29 (look round 3, C-O8; prototype rec.js custList: plain `<th>` heads): the design face has no column menu (no ⋮ on a head) —
+  // each column of the face says so itself (ListFrame has no opt-out; Customise stays the ONE place to show, hide and freeze).
+  const noMenu: Partial<ColDef<PartyRow>> = lean ? { suppressHeaderMenuButton: true } : {}
   const CustomerCell = ({ data }: ICellRendererParams<PartyRow>) => (data ? lean ? <LeanCustomerName row={data} prefix={prefix} c={c} /> : <CustomerName row={data} prefix={prefix} c={c} /> : null)
   const nameColumn: ColDef<PartyRow> = {
     colId: 'name',
@@ -88,8 +91,11 @@ export function customerColumnsOf(input: CustomerColumnsInput, c: Translate, l: 
     autoHeight: true, // a code, a status and the office chip may wrap to a third line: nothing is cut (settle T26)
     valueGetter: ({ data }) => (data ? partyName(data) : ''),
     cellRenderer: CustomerCell,
+    ...noMenu,
   }
-  const MessagesCell = ({ data }: ICellRendererParams<PartyRow>) => (data ? <LastMessageCell unread={unread?.[data.id]} href={threadHref(prefix, data.id)} record={partyName(data)} /> : null)
+  // owr-s2-29 (C-O8; prototype rec.js custList: `nm ? flag t-blue msg "n new" : "—"`): the design face says "2 new" as a blue chip, else "—".
+  const MessagesCell = ({ data }: ICellRendererParams<PartyRow>) =>
+    data ? lean ? <LeanMessagesCell unread={unread?.[data.id]} href={threadHref(prefix, data.id)} record={partyName(data)} c={c} /> : <LastMessageCell unread={unread?.[data.id]} href={threadHref(prefix, data.id)} record={partyName(data)} /> : null
   const messages: ColDef<PartyRow>[] = unread
     ? [
         {
@@ -149,15 +155,15 @@ export function customerColumnsOf(input: CustomerColumnsInput, c: Translate, l: 
     : []
   const workColumns: ColDef<PartyRow>[] = work
     ? [
-        { colId: 'needs', headerName: c('col.needs'), headerTooltip: c('col.needsHint'), sortable: false, flex: 2, minWidth: 220, autoHeight: true, valueGetter: ({ data }) => {
+        { colId: 'needs', headerName: c('col.needs'), headerTooltip: c('col.needsHint'), sortable: false, flex: 2, minWidth: 220, autoHeight: true, ...noMenu, valueGetter: ({ data }) => {
             const facts = data ? factsOf(data.id) : undefined
             return facts ? needsChipsOf(facts).reduce((sum, chip) => sum + chip.count, 0) : null
           },
           cellRenderer: NeedsCell,
         },
-        { colId: 'work', headerName: words.p('customers.tab.work'), headerTooltip: c('col.workHint'), sortable: false, flex: 2.24, minWidth: 240, autoHeight: true, valueGetter: ({ data }) => factsOf(data?.id ?? '')?.orders ?? null, cellRenderer: WorkCell },
-        { colId: 'nextPromise', headerName: c('col.nextPromise'), headerTooltip: c('col.nextPromiseHint'), sortable: false, width: 148, minWidth: 148, valueGetter: ({ data }) => factsOf(data?.id ?? '')?.nextPromise ?? null, cellRenderer: PromiseCell },
-        { colId: 'lastOrder', headerName: c('col.lastOrder'), sortable: false, width: 116, minWidth: 116, valueGetter: ({ data }) => factsOf(data?.id ?? '')?.lastOrderDate ?? null, cellRenderer: LastOrderCell },
+        { colId: 'work', headerName: words.p('customers.tab.work'), headerTooltip: c('col.workHint'), sortable: false, flex: 2.24, minWidth: 240, autoHeight: true, ...noMenu, valueGetter: ({ data }) => factsOf(data?.id ?? '')?.orders ?? null, cellRenderer: WorkCell },
+        { colId: 'nextPromise', headerName: c('col.nextPromise'), headerTooltip: c('col.nextPromiseHint'), sortable: false, width: 148, minWidth: 148, ...noMenu, valueGetter: ({ data }) => factsOf(data?.id ?? '')?.nextPromise ?? null, cellRenderer: PromiseCell },
+        { colId: 'lastOrder', headerName: c('col.lastOrder'), sortable: false, width: 116, minWidth: 116, ...noMenu, valueGetter: ({ data }) => factsOf(data?.id ?? '')?.lastOrderDate ?? null, cellRenderer: LastOrderCell },
       ]
     : []
   const card: Record<string, CardFieldOverride<PartyRow>> = {}
@@ -183,7 +189,7 @@ export function customerColumnsOf(input: CustomerColumnsInput, c: Translate, l: 
   return {
     beforeName,
     nameColumn,
-    leadingColumns: [...workColumns, ...(input.overdue ?? []), ...messages],
+    leadingColumns: [...workColumns, ...(input.overdue ?? []).map((column) => ({ ...column, ...noMenu })), ...messages], // owr-s2-29: Overdue too
     hiddenColumns: input.wide ? CUSTOMER_HIDDEN_COLUMNS : [...CUSTOMER_HIDDEN_COLUMNS, ...WIDE_ONLY_COLUMNS],
     card,
   }

@@ -181,13 +181,16 @@ describe('ONE Undo bar', () => {
     const many = draw(createElement(UndoBar, { model: { entry: { kind: 'move', groupIds: ['g1'], code: null, count: 3, from: null, to: deptOf(QUALITY, 'en'), toReady: false }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
     expect(many).toContain('3 baskets')
     expect(many).toContain('Undo')
-    const nobody = { kind: 'give' as const, code: 'B-0431', from: null, to: 'Person 2', assignment: { id: 'a1', version: 1 }, backTo: null }
+    // owr-s5-19 step 3 (W-97 (2), S5-13 (2)): moved to the new truth — a give's person is the letters + the first name (P fundoBar
+    // `pFace` + `name.split(' ')[0]`), so the made-up person is named as a site that names workers names one (a give needs a name).
+    const nobody = { kind: 'give' as const, code: 'B-0431', from: null, to: 'Petra Printer', assignment: { id: 'a1', version: 1 }, backTo: null }
     const give = draw(createElement(UndoBar, { model: { entry: nobody, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
-    expect(give).toContain('Person 2')
+    expect(give).toContain('<bdi>Petra</bdi>')
+    expect(give).toContain('>PP<')
     expect(give).toContain('>Undo<')
     expect(give).toContain('lucide-rotate-ccw')
     const over = draw(createElement(UndoBar, { model: { entry: { ...nobody, expired: true }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
-    expect(over).toContain('Person 2')
+    expect(over).toContain('<bdi>Petra</bdi>')
     expect(over).not.toContain('>Undo<')
     expect(over).toContain('aria-label="Close"')
   })

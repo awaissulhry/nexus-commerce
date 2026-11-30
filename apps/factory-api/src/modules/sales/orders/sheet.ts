@@ -20,7 +20,8 @@ import { holdsInForce } from '../../parties/holds/holds'
 import { mainPictureThumbnails } from '../../product/images/main-picture'
 import { piecesByOrderOf } from '../../shipping/shipments/orders-of'
 import { draftStillOpen, piecesOfLine, sheetLinesOf, shipToInUseOf } from '../portal-ordering/people'
-import { orderDepartmentsIn } from '../portal-orders/departments' // owb-of-wf2 (W5): the portal's ONE department rule
+import { orderDepartmentsIn, type OrderDepartment } from '../portal-orders/departments' // owb-of-wf2 (W5): the portal's ONE department rule
+import { requestDepartmentsIn } from '../portal-orders/request-departments' // owr-s2-26: the portal's rule for a Draft and Sent order's bar
 import { readDraftFiles, readLines, readPeople, type LineRow, type PersonRow } from '../portal-ordering/store'
 import { mayOn, officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
 import { ownOrdersOf } from './on-the-order'
@@ -53,7 +54,7 @@ import { dayOrNull, LEFT } from './store'
  *
  * owb-of-wf2 (walk fix W1–W5, the design's Sales › Orders): `withdrawn=true` under `all` adds the withdrawn rows (the toolbar's
  * Withdrawn chip; the design has no Withdrawn tab). `counts`: what each filter keeps, under the rows' own walls, `partyId` and `q`
- * (every tab says its count, also 0 and All). Each ORDER row says its `departments` (the portal's ONE rule) behind the order's
+ * (every tab says its count, also 0 and All). Each row says its `departments` (the portal's ONE rule; owr-s2-26: a REQUEST row too) behind the order's
  * production wall (production-read.ts orderProduction: orders.view or workorders.view over the order — orders.view.own alone needs
  * "Allow production"), and every row its `lastChange` (the order page's naming rule, views.ts lastChangeOf).
  */
@@ -239,8 +240,18 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   const designers = await withDesignerOf(client, page)
   const pictures = await picturesOf(client, actor, page, orderFacts.firstStyle, requestFacts.firstStyle)
   // owb-of-wf2 (W5): the department bar of the ORDER rows whose production the reader may read (the order page's wall).
-  const seesProduction = (row: OrderRowRead) => mayOn(context, ORDERS_VIEW, row) || mayOn(context, WORKORDERS_VIEW, row)
+  const seesProduction = (row: { readonly companyId: string; readonly partyId: string }) => mayOn(context, ORDERS_VIEW, row) || mayOn(context, WORKORDERS_VIEW, row)
   const departments = await orderDepartmentsIn(client, orderRows.filter(seesProduction).map((row) => ({ id: row.id, partyId: row.partyId, status: row.status })), serverClock.now())
+  // owr-s2-26 (look round 3, S2-4 / F; prototype ui.js deptBar `before`: every order draws its bar, grey before production): the bar of
+  // the REQUEST rows (a Draft or Sent order) — the portal's ONE rule for its own Draft and Sent rows (requestDepartmentsIn: its lines'
+  // route, every department TO_COME; null: no route), read per customer (each request's lines and products of ITS customer only: the
+  // brand wall), behind the same production wall as an ORDER row.
+  const requestDepartments = new Map<string, OrderDepartment[] | null>()
+  const barredRequests = requestRows.filter(seesProduction)
+  for (const partyId of unique(barredRequests.map((row) => row.partyId))) {
+    const bars = await requestDepartmentsIn(client, partyId, barredRequests.filter((row) => row.partyId === partyId).map((row) => row.id))
+    for (const [id, bar] of bars) requestDepartments.set(id, bar)
+  }
   const lastChanges = await lastChangesOf(client, page)
   return page.map((entry): BuiltRow => {
     const scope = { companyId: entry.row.companyId, partyId: entry.row.partyId }
@@ -328,7 +339,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       // are typed as a draft's by the office with orders.manage (the right the confirmed row's AMEND reads too).
       may: { confirm: open && mayManage, deleteDraft: row.status === 'DRAFT' && row.number === null && mayManage, editLines: open && mayManage ? 'DRAFT' : null },
       lines: facts.lines,
-      departments: null,
+      departments: requestDepartments.get(row.id) ?? null, // owr-s2-26: the request's bar (above)
       lastChange: lastChanges.get(row.id) ?? null,
     }
   })

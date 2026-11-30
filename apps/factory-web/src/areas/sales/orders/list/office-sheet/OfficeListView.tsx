@@ -142,7 +142,7 @@ function List(props: OfficeListViewProps) {
       {phone ? (
         <div className="fw-osh-phonecard">
           {tabs}
-          <SheetCards orders={props.orders} kind="office" t={t} locale={locale} onOpen={onOpen} department={department} />
+          <SheetCards orders={props.orders} kind="office" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} />
         </div>
       ) : (
         <GridSheet

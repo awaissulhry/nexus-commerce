@@ -221,8 +221,10 @@ export const homeView = output({
    * A HANDOVER line names no basket (bundleId and code null). owb-fl-lm8 (look row 1): `picture` — the basket's picture (its
    * order's, stamped for this site); null: none, or no basket. owr-s5-14: `call` — the line's help call (see forYouCallView); null on
    * a CHANGED_DESIGN or HANDOVER line. A CHANGED_DESIGN line's words come without the note's "The design changed:" prefix (the title says it).
+   * owr-s5-19 step 12 (look row W-82 (1); P/fplus.js:89 chgOpen): a CHANGED_DESIGN line's `noteId` — the note's own id, the one the floor's
+   * "Got it" marks on the device; the phone hides the line once it was got there (nothing comes back to the server). Absent on the others.
    */
-  forYou: z.array(output({ kind: z.enum(FOR_YOU_KINDS), bundleId: id().nullable(), code: z.string().nullable(), words: z.string(), at: instant(), picture: pictureView.nullable(), call: forYouCallView.nullable() })),
+  forYou: z.array(output({ kind: z.enum(FOR_YOU_KINDS), bundleId: id().nullable(), code: z.string().nullable(), words: z.string(), at: instant(), picture: pictureView.nullable(), call: forYouCallView.nullable(), noteId: id().nullable().optional() })),
   here: z.array(homeRowView),
   comingNext: z.array(homeRowView),
 })
