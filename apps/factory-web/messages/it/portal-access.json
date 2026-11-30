@@ -678,8 +678,8 @@
     },
     "asks": {
       "title": "Richieste che aspettano il cliente",
-      "info": "Ciò che il cliente deve rispondere o inviare: ciò che abbiamo chiesto e aspetta ancora. Una riga apre il suo record.",
-      "none": "Niente di ciò che abbiamo chiesto aspetta il cliente.",
+      "info": "Ciò che il cliente deve rispondere o inviare. La stessa lista di “Tocca al cliente” su ogni ordine.",
+      "none": "Niente aspetta il cliente.",
       "things_one": "{count} cosa",
       "things_other": "{count} cose",
       "open": "Apri {record}"

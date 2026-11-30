@@ -32,6 +32,8 @@ import type { PortalAccessActions, PortalAccessModel, PortalDialog, PortalNotice
 import { queryWithoutInvite } from './model' // F-CA-fx5 (walk W-11)
 import { PORTAL_PARTS, PortalAccessView, type PortalPart } from './view/PortalAccessView' // F-SA-274: + the parts
 import type { PortalFace } from './design' // owr-s2-10b step 2 (O9)
+import { pictureReader } from '../../../../lib/record-picture/api' // owr-s2-19 step 1: the waits' order pictures (the ONE batch read)
+import { ordersOfParty, readCustomerWaits, type CustomerWaitOrder } from './waits' // owr-s2-19 step 1 (O9)
 
 const SENTENCE: Readonly<Record<RowAction, string>> = {
   resend: 'stepUp.sentence.invite',
@@ -61,7 +63,8 @@ const SENTENCE: Readonly<Record<RowAction, string>> = {
 export function PortalAccess({ side, party, parts, face }: { side: PortalSide; party: { id: string; name: string; companyId: string | null }; parts?: readonly PortalPart[]; face?: PortalFace /* owr-s2-10b step 2 (O9) */ }) {
   // F-CA-102 (customer People & addresses, lane ca-; 13-backend §3; Z13): the container's state and acts live in usePortalAccess (below,
   // moved as is) so People & addresses opens the same windows in place; this mount draws them with the tab's view, as before.
-  const { model, actions } = usePortalAccess({ side, party, parts })
+  // owr-s2-19 step 1 (O9): the design face reads what waits on the customer (owr-s2-9c's read) for its "Asks that wait for the customer".
+  const { model, actions } = usePortalAccess({ side, party, parts, waits: face === 'design' && side === 'customers' })
   return <PortalAccessView parts={parts} model={model} actions={actions} face={face} />
 }
 
@@ -72,6 +75,8 @@ export interface PortalAccessInput {
   readonly parts?: readonly PortalPart[] | undefined
   /** F-CA-102: a mount that is not shown yet (People & addresses on another tab) reads and listens to nothing. Absent: on. */
   readonly enabled?: boolean | undefined
+  /** owr-s2-19 step 1 (O9): read what waits on the customer per open order (the customer's Portal settings, design face). Absent: no read. */
+  readonly waits?: boolean | undefined
 }
 
 /**
@@ -79,7 +84,7 @@ export interface PortalAccessInput {
  * mount draws them, R-B15), its live events, every change after a fresh code when asked, the dialogs' state. A mount draws `model`
  * with `actions` (PortalAccessView, or People & addresses' rows with PortalDialogs).
  */
-export function usePortalAccess({ side, party, parts, enabled }: PortalAccessInput): { model: PortalAccessModel; actions: PortalAccessActions } {
+export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits }: PortalAccessInput): { model: PortalAccessModel; actions: PortalAccessActions } {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const can = useMemo(() => partnerCan(session.permissions), [session.permissions])
@@ -88,6 +93,8 @@ export function usePortalAccess({ side, party, parts, enabled }: PortalAccessInp
   const [problem, setProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [requests, setRequests] = useState<{ items: RequestRow[] | null; problem: string | null }>({ items: null, problem: null })
+  const [waits, setWaits] = useState<{ orders: readonly CustomerWaitOrder[] | null; problem: string | null }>({ orders: null, problem: null }) // owr-s2-19
+  const pictures = useMemo(() => pictureReader(api), [api]) // owr-s2-19: the waits' order pictures
   const [selected, setSelected] = useState<string[]>([])
   const [selectedRequests, setSelectedRequests] = useState<string[]>([])
   const [showLeft, setShowLeft] = useState(false)
@@ -140,10 +147,23 @@ export function usePortalAccess({ side, party, parts, enabled }: PortalAccessInp
     }
   }, [api, can.view, party.id, prefix, on, drawsRequests])
 
+  // ── owr-s2-19 step 1 (O9): what waits on THIS customer, per open order — the server walls it (the customer first, then its orders as
+  // the orders list scopes them); only an answer for this party is drawn (ordersOfParty).
+  const loadWaits = useCallback(async () => {
+    if (!readsWaits || !on) return
+    try {
+      const answer = await readCustomerWaits(api, party.id)
+      setWaits({ orders: ordersOfParty(answer, party.id), problem: null })
+    } catch (error) {
+      setWaits({ orders: null, problem: partnerProblem(error) })
+    }
+  }, [api, party.id, readsWaits, on])
+
   useEffect(() => {
     void load()
     void loadRequests()
-  }, [load, loadRequests])
+    void loadWaits() // owr-s2-19
+  }, [load, loadRequests, loadWaits])
 
   const live = useLiveBus({
     onChange: (change) => {
@@ -155,13 +175,17 @@ export function usePortalAccess({ side, party, parts, enabled }: PortalAccessInp
           if (person) setSignedIn({ name: person.displayName, at: new Date().toISOString(), first: change.fields.firstSignIn === true })
         })
       }
-      if (change.type.startsWith('partner_task.') && change.fields.partyId === party.id) void loadRequests()
+      if (change.type.startsWith('partner_task.') && change.fields.partyId === party.id) {
+        void loadRequests()
+        void loadWaits() // owr-s2-19: a file we asked of the customer is one of its waits
+      }
       limits.onLive(change) // F-PR-07
     },
     onReconnect: () => {
       if (!on) return // F-CA-102
       void load()
       void loadRequests()
+      void loadWaits() // owr-s2-19
       limits.reloadAll() // F-PR-07
     },
   })
@@ -272,6 +296,7 @@ export function usePortalAccess({ side, party, parts, enabled }: PortalAccessInp
         requests: { ...requests, selected: selectedRequests },
         previewing,
         limits: limits.model, // F-PR-07
+        ...(readsWaits ? { waits: { ...waits, pictures } } : {}), // owr-s2-19 step 1 (O9)
     },
     actions: {
         onRetry: () => {
@@ -282,6 +307,11 @@ export function usePortalAccess({ side, party, parts, enabled }: PortalAccessInp
         onRetryRequests: () => {
           setRequests({ items: null, problem: null })
           void loadRequests()
+        },
+        // owr-s2-19 step 1: the waits' read again after it failed (its own Try again; the rest of the tab stays).
+        onRetryWaits: () => {
+          setWaits({ orders: null, problem: null })
+          void loadWaits()
         },
         onDialog: setDialog,
         onSelected: setSelected,
