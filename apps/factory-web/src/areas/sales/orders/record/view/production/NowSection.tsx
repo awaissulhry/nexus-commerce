@@ -99,7 +99,7 @@ export function NowSection({ order, model, actions }: { order: Order; model: Ord
     )
   }
   return (
-    <Section id="now" {...sectionMarkOf(model.flow, 'now')} title={t('productionTab.now.title')} asOf={read?.asOf ?? null} buttons={[...(askButton ? [askButton] : []), ...(rush ? [rush] : [])]} more={more} info={<p>{t('productionTab.now.infoBody')}</p>}>
+    <Section id="now" {...sectionMarkOf(model.flow, 'now')} title={t('productionTab.now.title')} asOf={model.flow ? null /* owr-s2-16: the design's head has no "Counts as of" */ : (read?.asOf ?? null)} buttons={[...(askButton ? [askButton] : []), ...(rush ? [rush] : [])]} more={more} info={<p>{t('productionTab.now.infoBody')}</p>}>
       {body}
       {health?.dialog ? <RaiseDialog model={health} actions={actions?.health} /> : null}
     </Section>

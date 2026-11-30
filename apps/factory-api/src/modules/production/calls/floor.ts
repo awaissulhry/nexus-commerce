@@ -11,6 +11,8 @@ import { actorOf, SYSTEM_ACTOR_ID, type FloorContext, type SystemContext } from 
 import { serverClock } from '../../../core/time'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
+// owr-s5-9: a floor voice note keeps its length (StoredFile.durationSeconds).
+import { keepVoiceLength } from '../../../platform/threads/floor/voice-length'
 import { reachesWorkOrder } from '../work-orders/scope'
 import { contextOf, floorOf, refuse } from './access'
 import { callPlaceOf, codeWordsOf, lockCall, readCall, scopeOfCall, typesOfSite, wordsOf, type CallRow } from './store'
@@ -25,7 +27,9 @@ import { callPlaceOf, codeWordsOf, lockCall, readCall, scopeOfCall, typesOfSite,
  *   POST /production/calls/:callId/files (+ /:fileId/complete)  a photo (image/…) or a voice note (audio/…, ≤ 2 min) on the
  *                                                          caller's OWN open call (sent from this device, or from the station of
  *                                                          its department pick): a PHOTO or AUDIO file of the HelpCall, shared
- *                                                          OFFICE + FLOOR at the call's site (the floor notes' pattern)
+ *                                                          OFFICE + FLOOR at the call's site (the floor notes' pattern); owr-s5-9:
+ *                                                          a voice note keeps its length (whole seconds, platform/threads/floor/
+ *                                                          voice-length.ts)
  *   POST /production/calls/:callId/spot                   { spot 0–8 }: where on the basket picture the problem is, on the
  *                                                          caller's own open call (HelpCall.spot; the guard keeps a closed
  *                                                          call's spot)
@@ -91,6 +95,7 @@ export interface CallFileBody {
   readonly contentType: string
   readonly sizeBytes: number
   readonly sha256: string
+  /** A voice note's length by the phone: required for a sound, ≤ 2 minutes; owr-s5-9: kept in whole seconds on its file. */
   readonly durationSeconds?: number | undefined
 }
 
@@ -107,7 +112,7 @@ export async function announceCallFile(request: FastifyRequest, callId: string, 
   const uploader = siteUploader(request, context.tenantId, scope, [FILES_UPLOAD, FILES_MANAGE])
   const already = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: 'HelpCall', recordId: call.id, kind: { in: ['PHOTO', 'AUDIO'] }, status: { notIn: ['DELETED'] } } }))
   if (already >= CALL_FILE_LIMITS.filesPerCall) refuse(SIGNAL_REFUSALS.TOO_MANY_FILES)
-  return requestUpload(
+  const answer = await requestUpload(
     processFiles(),
     uploader,
     {
@@ -124,6 +129,9 @@ export async function announceCallFile(request: FastifyRequest, callId: string, 
     },
     idempotencyKey,
   )
+  // owr-s5-9: a voice note keeps its length; a photo never takes one.
+  if (kind === 'AUDIO') await keepVoiceLength(uploader, answer.file, body.durationSeconds, idempotencyKey)
+  return answer
 }
 
 /** POST /production/calls/:callId/files/:fileId/complete: the file is on the call from its announce; this confirms the upload. */

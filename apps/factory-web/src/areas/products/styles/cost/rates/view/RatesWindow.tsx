@@ -6,6 +6,7 @@ import { Button, Input, Skeleton } from '@nexus/ui/primitives'
 import type { Department } from '../../../../../../lib/department/model'
 import { DeptChip } from '../../../../../../lib/department/view/DeptChip'
 import { useT } from '../../../../../../lib/i18n/provider'
+import { Note } from '../../../../../../lib/note/Note'
 import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell'
 import type { Words } from '../../now/model'
 import type { LeatherPercent } from '../model'
@@ -96,7 +97,10 @@ export function RatesWindow({ model, actions }: { model: RatesWindowModel; actio
         )}
         {model.state === 'ready' && (
           <>
-            <Banner tone="info" icon={<Info size={16} aria-hidden />} title={model.products === null ? t('rates.movesAll') : t('rates.movesN', { count: model.products })} />
+            {/* owr-s4-13 (look S4 K1): the design's note (lib/note; prototype js/cost.js:105 `<div class="note info">{info}<div class="body">…`) */}
+            <Note tone="info" icon={<Info />}>
+              {model.products === null ? t('rates.movesAll') : t('rates.movesN', { count: model.products })}
+            </Note>
             {!model.change && <p className="fw-ct-hint">{t('rates.readOnly')}</p>}
 
             <section className="fw-ct-crfield" aria-labelledby="fw-ct-rates-dept">
