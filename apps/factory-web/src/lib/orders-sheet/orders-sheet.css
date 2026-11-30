@@ -151,21 +151,54 @@
   display: inline-flex;
   flex: none;
 }
+/* owr-s2-3 (walk 113; prototype v2.css .covbtn / .covcam, q-portal.css .idc .covcam): the picture is ONE button; its camera is a small
+   round mark in the primary colour at the bottom right, shown while the mouse is on the row or the button, and when it has the focus;
+   a screen with no mouse shows it always. */
+.fw-osh-picbtn {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  color: inherit;
+  line-height: 0;
+  border-radius: var(--nds-radius-sm);
+  cursor: pointer;
+}
+.fw-osh-picbtn:hover {
+  box-shadow: 0 0 0 2px var(--nds-primary);
+}
+.fw-osh-picbtn:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
 .fw-osh-cam {
   position: absolute;
-  right: -3px;
-  bottom: -3px;
-  padding: 1px;
+  right: -5px;
+  bottom: -5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
   border-radius: var(--nds-radius-full);
-  background: var(--nds-surface);
-  color: var(--nds-text-2);
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+  box-shadow: 0 0 0 2px var(--nds-surface);
   opacity: 0;
   pointer-events: none;
 }
+.ag-row:hover .fw-osh-cam,
 .ag-row-hover .fw-osh-cam,
 .ag-row-focus .fw-osh-cam,
+.fw-osh-picbtn:hover .fw-osh-cam,
+.fw-osh-picbtn:focus-visible .fw-osh-cam,
 .fw-osh-card .fw-osh-cam {
   opacity: 1;
+}
+@media (hover: none) {
+  .fw-osh-cam {
+    opacity: 1;
+  }
 }
 .fw-osh-door {
   min-width: 0;
@@ -277,9 +310,26 @@
 }
 
 /* ---- toolbar and foot ---- */
+/* owr-s2-3 (walk 33; prototype v2.css .bulkbar): the selection's acts — one band across the card, under the toolbar, in the primary's
+   soft colour; "✓ n selected" first, Clear at the far end. */
+.fw-osh-bulk {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: var(--nds-space-6) var(--nds-space-12);
+  border-top: 1px solid var(--nds-border-subtle);
+  background: var(--nds-primary-soft);
+}
+.fw-osh-bulk > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .fw-osh-selcount {
-  color: var(--nds-text-2);
-  font-weight: var(--nds-font-weight-semibold);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-primary);
+  font-weight: var(--nds-font-weight-bold);
   white-space: nowrap;
 }
 .fw-osh-save {
@@ -423,8 +473,19 @@
   top: -7px;
   right: -7px;
   bottom: auto;
-  padding: 4px;
-  background: var(--nds-primary);
-  color: var(--nds-text-inverse);
-  box-shadow: 0 0 0 2px var(--nds-surface);
+  width: 22px;
+  height: 22px;
+}
+
+/* owr-s2-3 (P15): a chip in a group tone that is a door (the office cards' flag, as a button). */
+.fw-osh-flagbtn {
+  font-family: inherit;
+  cursor: pointer;
+}
+.fw-osh-flagbtn:hover {
+  filter: brightness(0.96);
+}
+.fw-osh-flagbtn:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 1px;
 }

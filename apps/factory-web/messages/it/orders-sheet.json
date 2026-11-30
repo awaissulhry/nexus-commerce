@@ -614,7 +614,8 @@
       "all_one": "Totali di {count} ordine",
       "all_other": "Totali di {count} ordini",
       "selected_one": "Totali di {count} ordine selezionato",
-      "selected_other": "Totali di {count} ordini selezionati"
+      "selected_other": "Totali di {count} ordini selezionati",
+      "head": "Totali"
     },
     "newRow": {
       "words": "Nuovo ordine",
@@ -637,7 +638,8 @@
     "addLineAfterConfirm": "Prima conferma l’ordine: poi un pezzo si aggiunge sull’ordine",
     "deleteDraft": "Elimina questa bozza ({number}): non è mai stata inviata",
     "picture": {
-      "choose": "L’immagine di {number}: scegline un’altra"
+      "choose": "L’immagine di {number}: cambiala",
+      "tip": "Cambia l’immagine dell’ordine"
     },
     "ask": {
       "asked": "Chiesto: {to}",
@@ -651,7 +653,8 @@
       "confirm": "Conferma",
       "send": "Invia…",
       "withdraw": "Ritirate questo ordine. Resta sotto “Ritirati”.",
-      "askCancel": "Chiedete alla fabbrica di annullare questo ordine"
+      "askCancel": "Chiedete alla fabbrica di annullare questo ordine",
+      "deleteDraft": "Eliminate questa bozza"
     },
     "held": {
       "confirmFirst": "Prima confermalo",
@@ -710,7 +713,9 @@
       "saving": "Salvataggio…",
       "saved": "Salvato",
       "asked": "Chiesto: cambia dopo il sì della fabbrica"
-    }
+    },
+    "bulkCount": "{words} · {count}",
+    "bulkNone": "Nessuno degli ordini scelti può farlo."
   },
   "office": {
     "chip": {
