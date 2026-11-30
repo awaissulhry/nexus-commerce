@@ -28,16 +28,19 @@
 --   D6  factory_portal_order_request_line_guard   REDEFINED from its newest body (…_order_start_guards, 202611250101; the later
 --                                                 …_owr_book_prices_guards adds its own trigger and leaves this one unchanged),
 --                                                 word for word but for the lines marked owr-b-8: while the request is SENT, an
---                                                 UPDATE that changes ONLY the customer's own price ("brandUnitPrice", with its
---                                                 version and "updatedAt") passes; every other column of the line stays frozen
+--                                                 UPDATE by the customer's portal (the partner role, factory_partner_runtime: the
+--                                                 role test of the other portal guards, current_user) that changes ONLY her own
+--                                                 price ("brandUnitPrice", with its version and "updatedAt") passes; the office
+--                                                 (factory_runtime) stays refused after Send, as before; every other column of
+--                                                 the line stays frozen
 --                                                 after Send, no line is added or removed, and the price is frozen again once the
 --                                                 request is ACCEPTED, REFUSED or WITHDRAWN. What is owed never moves: the price
 --                                                 shown, the pieces and the order are not touched (the factory's price is the
 --                                                 order's, made at Confirm). Every shape check still runs (its own price at least
---                                                 0, the version up by one). Both roles that write a draft line keep their grants
---                                                 (ownership/portal-sales.json: factory_runtime and factory_partner_runtime hold
---                                                 update on the whole row), so no grant opens; the API writes the column from the
---                                                 portal only (S4 PUT /portal/pricing/prices/own). Its trigger stays as it is.
+--                                                 0, the version up by one). No grant opens: the partner role already holds
+--                                                 update on the whole row (ownership/portal-sales.json); the API writes the
+--                                                 column from the portal (S4 PUT /portal/pricing/prices/own). Its trigger stays
+--                                                 as it is.
 --   Pins factory_style_image_guard               REDEFINED from its newest body (…_owr_chat_rest_guards, 202611290111, wave 1:
 --                                                 + 'view'), word for word but for the line marked owr-b-8: 'callouts' joins the
 --                                                 columns that still change on a picture of a revision that is not DRAFT (its
@@ -134,7 +137,8 @@ $$;
 -- =====================================================================================================================
 -- D6 — PortalOrderRequestLine (portal-sales.prisma): REDEFINES factory_portal_order_request_line_guard (…_order_start_guards,
 -- 202611250101: its newest), word for word but for the lines marked owr-b-8: while the request is SENT, the customer's own
--- price ("brandUnitPrice") alone still changes — an UPDATE of that column, with its version and "updatedAt", and nothing else.
+-- price ("brandUnitPrice") alone still changes, by the customer's portal only (the partner role) — an UPDATE of that column, with
+-- its version and "updatedAt", and nothing else. The office (factory_runtime) changes nothing on the line after Send, as before.
 -- A line is not added or removed after Send, no other column changes, and once the request is ACCEPTED, REFUSED or WITHDRAWN
 -- the price is frozen too. The checks below still run on the changed row (its own price at least 0, the version up by one).
 CREATE OR REPLACE FUNCTION "factory_portal_order_request_line_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -142,6 +146,7 @@ DECLARE
   request_id uuid;
   request_status text;
   own_price_columns CONSTANT text[] := ARRAY['brandUnitPrice', 'version', 'updatedAt']; -- owr-b-8 D6
+  partner CONSTANT boolean := current_user = 'factory_partner_runtime'; -- owr-b-8 D6: the customer's portal
 BEGIN
   IF TG_OP = 'UPDATE' AND NEW IS NOT DISTINCT FROM OLD THEN
     RETURN NULL;
@@ -154,11 +159,11 @@ BEGIN
     SELECT r."status"::text INTO request_status FROM "PortalOrderRequest" r WHERE r."tenantId" = NEW."tenantId" AND r."id" = request_id FOR SHARE;
   END IF;
   IF request_status IS NOT NULL AND request_status <> 'DRAFT'
-     -- owr-b-8 D6: on a SENT request the customer's own price alone may change (with its version and time).
-     AND NOT (TG_OP = 'UPDATE' AND request_status = 'SENT'
+     -- owr-b-8 D6: on a SENT request the customer's own price alone may change (with its version and time), by her portal only.
+     AND NOT (TG_OP = 'UPDATE' AND request_status = 'SENT' AND partner
               AND (to_jsonb(NEW) - own_price_columns) = (to_jsonb(OLD) - own_price_columns)) THEN
     -- owr-b-8 D6: the words say what still changes while it is SENT
-    RAISE EXCEPTION 'portal: the lines of order request % change only while it is a DRAFT (it is %); while it is SENT only the customer''s own price changes', request_id, request_status
+    RAISE EXCEPTION 'portal: the lines of order request % change only while it is a DRAFT (it is %); while it is SENT only the customer changes her own price, in her portal', request_id, request_status
       USING ERRCODE = 'check_violation';
   END IF;
   IF TG_OP = 'DELETE' THEN

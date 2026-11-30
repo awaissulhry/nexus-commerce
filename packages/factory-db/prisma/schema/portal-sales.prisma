@@ -226,8 +226,9 @@ model PortalOrderRequestLine {
   byPerson          Boolean  @default(false)
   /// The customer's own net unit price for the line, typed in the draft by a portal role that sees prices; at least 0. Null:
   /// not typed. Carried into the order's OrderBrandPrice on accept. owr-b-8 (D6, the Owner's yes; the line guard redefined by
-  /// …_owr_wave2_guards): the one column of the line that still changes while the request is SENT (her own layer: what is
-  /// owed never moves); frozen once the request is accepted, refused or withdrawn.
+  /// …_owr_wave2_guards): the one column of the line that still changes while the request is SENT, by the customer's portal
+  /// only (the partner role; the office stays refused after Send) — her own layer: what is owed never moves; frozen once the
+  /// request is accepted, refused or withdrawn.
   /// @grain price
   brandUnitPrice    Decimal? @db.Decimal(18, 6)
   // ── end B-CP-005

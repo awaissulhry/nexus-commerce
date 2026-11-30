@@ -24,8 +24,8 @@ import { migratedDatabase, type MigratedDatabase } from './testing/database'
  *     moved with its line by a split, never changed), the line held by its row (Restrict), the partner role's grants (no
  *     enteredById), the brand wall;
  *   - PortalOrderRequestLine: CATALOGUE · DESCRIBED · MADE_TO_MEASURE shapes, the customer's own price (owr-b-8 D6,
- *     …_owr_wave2_guards: the one column that still changes while SENT, frozen once accepted, refused or withdrawn; was frozen
- *     at Send), a by-person line keeps its people; OD s.1 (schema wave "order start 1/1", …_order_start_guards; addendum R1-R3): every
+ *     …_owr_wave2_guards: the one column that still changes while SENT, by the customer's portal only — the office stays
+ *     refused —, frozen once accepted, refused or withdrawn; was frozen at Send), a by-person line keeps its people; OD s.1 (schema wave "order start 1/1", …_order_start_guards; addendum R1-R3): every
  *     cell optional (a catalogue line's colourway, a described line's words, a made-to-measure line's garment type may
  *     wait), made to measure exactly when its sizing says so, its kind changes with its sizing; Send needs nothing (no line,
  *     no pieces: was "Send counts a line's pieces by its kind");
@@ -561,15 +561,17 @@ describe('the portal draft: line kinds, the parts sent later, Send', () => {
 
   // owr-b-8 D6 (the Owner's yes: "the customer may change her OWN price after Send — that one column"; …_owr_wave2_guards). Was
   // "freezes the customer's own price at Send with the rest of the line" (a SENT line's own price refused, LINES_DRAFT).
-  it("lets the customer's own price change while the request is SENT — that one column; the rest of the line stays frozen", async () => {
+  it("lets the customer's own price change while the request is SENT — that one column, by her portal only; the rest of the line stays frozen", async () => {
     const draft = await newDraft()
     const line = draftLine(draft, 1, { brandUnitPrice: '410.000000', unitPriceShown: '420.000000' })
     expect(await insert(p1(), 'PortalOrderRequestLine', line)).toBe(1)
     expect(await update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = 405, version = version + 1`)).toBe(1)
     expect(await insert(p1(), 'PortalOrderRequestSize', { id: randomUUID(), partyId: P1, lineId: line.id, size: '50', quantity: 3 })).toBe(1)
     expect(await send(draft)).toBe(1)
-    // NEW (D6): her own price changes after Send (and may be cleared), with its version; the shape check still runs.
+    // NEW (D6): her own price changes after Send, in her portal (the partner role), with its version; the shape check still runs.
     expect(await update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = 400, version = version + 1`)).toBe(1)
+    // The office (factory_runtime) changes nothing on a SENT line, her own price neither (refused, as before).
+    expect(await refusalOf(update(office(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = 401, version = version + 1`))).toMatch(LINES_DRAFT)
     expect(await refusalOf(update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = -1, version = version + 1`))).toMatch(LINE_WORDS)
     expect(await refusalOf(update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = 399, version = version + 2`))).toMatch(/its version goes up by one/)
     // Every other column stays frozen after Send — alone or beside the own price; what is owed never moves.
