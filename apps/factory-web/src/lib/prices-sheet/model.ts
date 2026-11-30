@@ -216,6 +216,29 @@ export function orderNameOf(order: Pick<PriceOrder, 'kind' | 'number'>, door: Pr
   return t(door === 'portal' && order.kind !== 'DRAFT' ? 'id.yourOrder' : 'id.draft')
 }
 
+/**
+ * owr-s4-14a (look S4 K11, P1 / P7 / P8 / P14): an order's picture, built from its lines (the read sends the lines' pictures; the order's
+ * own `picture` stays null — no server change): its first piece's picture with "+n" for the other pieces (prototype js/ui.js:14 `orderPic`:
+ * `itemPic(o.items[0], size, { more: o.items.length - 1 })`; the sheet's js/sheet.js:127 `orderPage(o, 30)`). The first line that has a
+ * picture gives it; no line with one: none (the placeholder). `count` = the order's lines (the part draws "+count − 1").
+ */
+export function orderPictureOf(order: Pick<PriceOrder, 'lines'>): { readonly url: string | null; readonly product: string; readonly count: number } {
+  const first = order.lines.find((line) => line.picture?.url) ?? null
+  return { url: first?.picture?.url ?? null, product: first?.product ?? '', count: order.lines.length }
+}
+
+/**
+ * owr-s4-14a (look S4 P14): a phone card's second line — the office's "subject · customer", only the parts that exist (an order with no
+ * subject reads "Seed Racing", never "· Seed Racing"); the portal's: the subject.
+ */
+export function cardSubOf(order: Pick<PriceOrder, 'subject' | 'customer'>, door: PricesDoor): string {
+  const parts = door === 'office' ? [order.subject, order.customer?.name ?? ''] : [order.subject]
+  return parts
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+    .join(' · ')
+}
+
 export type EqualState = { readonly kind: 'none' } | { readonly kind: 'equal' } | { readonly kind: 'notEqual'; readonly diff: string; readonly lower: boolean }
 
 /** A line: "✓ Equal", or "≠ € 40" (the difference for one piece; `lower` = the customer's price is the lower one), or nothing to compare. */

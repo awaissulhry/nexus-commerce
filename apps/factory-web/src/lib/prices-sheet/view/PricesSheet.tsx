@@ -327,11 +327,19 @@ function Sheet(props: PricesSheetProps) {
   const hiddenKey = [...hidden].sort().join(',')
   const columnDefs = useMemo(() => {
     const locked = lockedGroupOf(door)
+    // owr-s4-14a (look S4 K10, P1 / P5-a / P8; prototype css/v2.css:437-440): the column heads row reads PLAIN — the raised row, the words
+    // in the text colour — under every band (the agreed grid's heads, owr-s4-10 K8); only the strip above it wears the group's tone. Each
+    // group still draws its edge where it starts.
     const groupOf = (colId: string): { group: string; tone?: string } | undefined => {
       if (colId === 'identity') return { group: 'identity', tone: 'slate' }
       if (!(colId in COLUMN_GROUP)) return undefined
-      const group = COLUMN_GROUP[colId as PriceColumn]
-      return { group, tone: GROUP_TONE[group] }
+      return { group: COLUMN_GROUP[colId as PriceColumn], tone: 'slate' }
+    }
+    // The strip's band: its group's tint and a 2 px line in the group's solid tone under it (prototype css/v2.css:438 `.sheet thead
+    // tr.strip th{… background:var(--t-bg); color:var(--t-fg); border-bottom:2px solid var(--t-solid)}`), no edge on its left.
+    const bandClass = (group: PriceGroup | 'identity'): string[] => {
+      const tone = group === 'identity' ? 'slate' : GROUP_TONE[group]
+      return [...groupToneClasses(tone, false), 'fw-prs-band', `fw-prs-band-${tone}`]
     }
     const identity: ColDef<GridRow> = {
       colId: 'identity',
@@ -368,6 +376,8 @@ function Sheet(props: PricesSheetProps) {
         },
         editable: (params) => editableOf(params.data),
         cellEditor: 'agTextCellEditor',
+        // owr-s4-14a (K10; prototype css/v2.css:444 `.sheet th.num{text-align:right}`): a money head (and Pieces) ends where its numbers end.
+        headerClass: NUMBER_COLUMNS.has(id) ? 'nds-ag-head-num' : undefined,
         cellRenderer: ValueCell,
         cellRendererParams: { sheetColumn: id },
         tooltipValueGetter: (params) => {
@@ -387,11 +397,11 @@ function Sheet(props: PricesSheetProps) {
     }
     const shown = columns.filter((id) => !hidden.has(id))
     const bands: Array<ColGroupDef<GridRow>> = [
-      { groupId: 'identity-band', headerName: t(`strip.identity.${door}`), headerClass: groupToneClasses('slate'), children: [identity] },
+      { groupId: 'identity-band', headerName: t(`strip.identity.${door}`), headerClass: bandClass('identity'), children: [identity] },
       ...groupsOf(shown).map(({ group, columns: ids }: { group: PriceGroup; columns: PriceColumn[] }) => ({
         groupId: `${group}:${ids[0]}`,
         headerName: group === 'act' ? '' : t(`strip.${group}.${door}`),
-        headerClass: groupToneClasses(GROUP_TONE[group]),
+        headerClass: bandClass(group),
         headerGroupComponent: group === locked ? StripLockHead : undefined,
         children: ids.map(dataColumn),
       })),
@@ -514,7 +524,8 @@ function Sheet(props: PricesSheetProps) {
             <SelectionLabel>{t('toolbar.export')}</SelectionLabel>
           </Button>
           <span className="fw-prs-grow" />
-          <Button size="sm" variant="quiet" onClick={clear}>
+          {/* owr-s4-14a (P5-a): in the design's link blue (prices-sheet.css `.fw-prs-clear`; prototype js/ui.js:197 `btn sm ghost`) */}
+          <Button size="sm" variant="quiet" className="fw-prs-clear" onClick={clear}>
             <X size={14} aria-hidden /> {t('bulk.clear')}
           </Button>
         </GridSelectionActions>

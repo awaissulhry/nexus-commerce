@@ -248,8 +248,9 @@ describe('the tab\'s model (tab.ts) and the windows mounted in place', () => {
   it('the portal container is ONE hook moved out of PortalAccess.tsx (the body as is); the requests read only where they are drawn', () => {
     const portal = readFileSync(new URL('../../portal/PortalAccess.tsx', import.meta.url), 'utf8')
     // F-CA-229 (W2.5): the e-mail tags (contactEmails, onPeople) went with People's two cards.
-    expect(portal).toContain('export function usePortalAccess({ side, party, parts, enabled }: PortalAccessInput): { model: PortalAccessModel; actions: PortalAccessActions } {')
-    expect(portal).toContain('const { model, actions } = usePortalAccess({ side, party, parts })')
+    // owr-s2-19 (O9): the design face also reads the customer's waits (`waits`), only on the customers' Portal settings.
+    expect(portal).toContain('export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits }: PortalAccessInput): { model: PortalAccessModel; actions: PortalAccessActions } {')
+    expect(portal).toContain("const { model, actions } = usePortalAccess({ side, party, parts, waits: face === 'design' && side === 'customers' })")
     expect(portal).toContain('<PortalAccessView parts={parts} model={model} actions={actions} face={face} />') // owr-s2-10b (O9): the design's face
     expect(portal).not.toMatch(/contactEmails|onPeople/)
     expect(portal).toContain("const drawsRequests = (parts ?? PORTAL_PARTS).includes('requests')")

@@ -28,6 +28,7 @@ import { deptLooksOf } from '../../routing/route/model'
 import { whatIf, whatIfBaseOf, type WhatIfInput } from '../whatif/model'
 import { isMainLine } from '../../bom/materials-model'
 import { CostPageView, type CostPageModel } from './view/CostPageView'
+import { AGREED_PATH } from '../../../../finance/prices-by-customer/model'
 
 /**
  * owb-pd5b step 5.3 (S4) — the container of the product tab "Cost" (mounted by the tab's view, as the Route tab mounts its own): the
@@ -51,7 +52,7 @@ export function CostPage(props: CostPageProps): ReactElement | null {
   const { api, companyId, can } = useOfficeReach()
   if (!api) return <>{props.fallback ?? null}</>
   return (
-    <WithMessages namespaces={[CS_NS, 'products-cost']}>
+    <WithMessages namespaces={[CS_NS, 'products-cost', /* owr-s4-14a: the section kit's ⓘ (Price against cost) */ 'orders']}>
       <Page {...props} api={api} companyId={props.style.companyId ?? companyId} can={can} />
     </WithMessages>
   )
@@ -360,7 +361,9 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       tabs: { materials: recordHref('bom'), route: recordHref('routing') },
       keepHeld: pacMain ? keepHeldOf({ costNow: keepNow.costNow, kept: pacMain.kept, reason: '·', busy: keeping }) : !pricesOpen ? { key: 'keep.held.noGrains' } : price.status === 'reading' ? { key: 'keep.held.reading' } : { key: 'keep.held.noPrices' },
     },
-    price: { state: price.status, problem: price.status === 'failed' ? price.problem : null, targetPct: target, rows: pac?.rows ?? [], lowest: pac?.lowestPriceForTarget ?? null, money },
+    // owr-s4-14a (D3; prototype js/cost.js:69 `sbtn('go', 'office|pricelist', 'Agreed prices', 'tag')`): the door to Finance › Agreed
+    // prices, only for a person who may open it (its nav and its server: pricelists.view AND the price grain, agreed-prices officeDoorOf).
+    price: { state: price.status, problem: price.status === 'failed' ? price.problem : null, targetPct: target, rows: pac?.rows ?? [], lowest: pac?.lowestPriceForTarget ?? null, money, agreedHref: can('pricelists.view') && model.grains.price ? `${model.prefix}${AGREED_PATH}` : null },
     whatIf: cost ? { input, answer: whatIf(whatIfBaseOf(cost), input, Number(target)), targetPct: Number(target), partial: !cost.complete, money } : null,
     // owb-pd-lm5: the inline Keep row (prototype `ckeep`), whenever the cost now is known.
     keep:

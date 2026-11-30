@@ -1,10 +1,11 @@
 'use client'
 
 import type { ReactElement, ReactNode } from 'react'
-import { ArrowLeftRight, ArrowRight, Check, ChevronRight, Hand, Info, Layers, List, Lock, MoreHorizontal, Plus, Route, Search, SlidersHorizontal, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, ArrowRight, Check, ChevronRight, Hand, Info, Layers, List, Lock, MoreHorizontal, Plus, Route, Search, SlidersHorizontal, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
+import { Note } from '../../../../lib/note/Note'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
@@ -39,7 +40,7 @@ import {
   type StructureDraft,
   type Words,
 } from '../model'
-import { categoryWordOf, deptNamesOf, Lead, RouteSteps, summaryWordsOf, whenWordsOf } from './OrderStructuresView'
+import { categoryWordOf, deptNamesOf, Lead, RouteFlags, summaryWordsOf, whenWordsOf } from './OrderStructuresView'
 import '../order-structures.css'
 
 /**
@@ -145,7 +146,7 @@ function RoutePart({ model, draft, actions }: { model: StructureWindowModel; dra
           </Tag>
         </span>
       )}
-      <RouteSteps steps={steps} departments={model.departments} empty={<span className="fw-os-sub">{t('structure.stepsHint')}</span>} />
+      <RouteFlags big steps={steps} departments={model.departments} empty={<span className="fw-os-sub">{t('structure.stepsHint')}</span>} />
     </div>
   )
 }
@@ -194,12 +195,13 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
     >
       {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
       {model.manage ? null : (
-        <Banner tone="info" icon={<Lock size={16} aria-hidden />}>
+        // owr-s3-10 (owr-b-13 13.2; prototype rules.js:157 `.note.info`): the lock, "You read this structure." in bold, then the rest.
+        <Note tone="info" icon={<Lock aria-hidden />}>
           <Lead text={t('structure.readOnly')} lead={t('structure.readOnlyLead')} />
-        </Banner>
+        </Note>
       )}
       <Field label={t('structure.name')}>
-        <Input size="sm" value={draft.name} maxLength={STRUCTURE_NAME_MAX} placeholder={t('structure.nameHint')} disabled={dis} onChange={(event) => actions.onName(event.target.value)} />
+        <Input size="sm" fieldClassName="fw-os-inp" value={draft.name} maxLength={STRUCTURE_NAME_MAX} placeholder={t('structure.nameHint')} disabled={dis} onChange={(event) => actions.onName(event.target.value)} />
       </Field>
       <RoutePart model={model} draft={draft} actions={actions} />
       <div className="fw-os-part">
@@ -257,7 +259,7 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
         <span className="fw-os-sub">{t('structure.peopleHint')}</span>
       </div>
       <Field label={t('structure.note')}>
-        <Input size="sm" value={draft.note} maxLength={STRUCTURE_NOTE_MAX} placeholder={t('structure.noteHint')} disabled={dis} onChange={(event) => actions.onNote(event.target.value)} />
+        <Input size="sm" fieldClassName="fw-os-inp" value={draft.note} maxLength={STRUCTURE_NOTE_MAX} placeholder={t('structure.noteHint')} disabled={dis} onChange={(event) => actions.onNote(event.target.value)} />
       </Field>
       {row ? (
         <div className="fw-os-box">
@@ -404,18 +406,20 @@ export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions
           ) : null}
         </div>
       ) : (
-        <Banner tone="warning" title={t('rule.chooseStructure')}>
+        // owr-s3-10 (owr-b-13 13.2; prototype rules.js:142 `.note.warn`): the alert, "Choose a structure." in bold, then the rest.
+        <Note tone="warn" icon={<AlertTriangle aria-hidden />} lead={t('rule.chooseStructure')}>
           {t(model.manageStructures ? 'rule.makeOneFirst' : 'rule.managerMakes')}
-        </Banner>
+        </Note>
       )}
       {same ? (
-        <Banner tone="warning" title={t('rule.sameTitle', { n: same })}>
+        // rules.js:143 (`dup`): the same warn note.
+        <Note tone="warn" icon={<AlertTriangle aria-hidden />} lead={t('rule.sameTitle', { n: same })}>
           {t('rule.sameBody')}
-        </Banner>
+        </Note>
       ) : null}
       {chosen && !same ? <DoesNow model={model} /> : null}
       <Field label={t('rule.note')}>
-        <Input size="sm" value={draft.note} maxLength={RULE_NOTE_MAX} placeholder={t('rule.noteHint')} onChange={(event) => actions.onNote(event.target.value)} />
+        <Input size="sm" fieldClassName="fw-os-inp" value={draft.note} maxLength={RULE_NOTE_MAX} placeholder={t('rule.noteHint')} onChange={(event) => actions.onNote(event.target.value)} />
       </Field>
     </WindowShell>
   )
@@ -537,13 +541,17 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
       checked={draft.structureId === id}
       selected={draft.structureId === id}
       onChange={() => actions.onPick(id)}
+      className="fw-os-ochoice"
       title={
+        // owr-s3-10 (R-125; prototype rules.js oplan choices): the icon tile at the left of both lines — the name, the line under it.
         <span className="fw-os-choice">
           <span className="fw-os-choice-i">{id ? <Layers size={16} aria-hidden /> : <Route size={16} aria-hidden />}</span>
-          <b>{name}</b>
+          <span className="fw-os-choice-t">
+            <b>{name}</b>
+            <small>{sub}</small>
+          </span>
         </span>
       }
-      description={sub}
     />
   )
   return (
@@ -646,7 +654,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
             {choice(null, t('rules.normalWay'), t('rules.normalWayShort'))}
           </fieldset>
           <Field label={t('order.why')}>
-            <Input size="sm" value={draft.why} maxLength={ORDER_WHY_MAX} placeholder={t('order.whyHint')} onChange={(event) => actions.onWhy(event.target.value)} />
+            <Input size="sm" fieldClassName="fw-os-inp" value={draft.why} maxLength={ORDER_WHY_MAX} placeholder={t('order.whyHint')} onChange={(event) => actions.onWhy(event.target.value)} />
           </Field>
           {model.makeRule && read.order ? (
             <span className="fw-os-lock fw-os-sub">
