@@ -33,7 +33,9 @@ import {
   refusalOf,
   rowEnd,
   sideFlag,
+  generalLetter,
 } from './model'
+import { HeroPicture } from './view/FaceTile'
 
 /**
  * owr-s1-6 steps 6.2 + 6.3 — the CHAT INFO and a PERSON's profile (prototype chat.js:146-181; walks 18, 22, 23; look rows r16–r23): the
@@ -62,6 +64,12 @@ describe('the face: one person, one colour (the bubble’s)', () => {
     expect(faceName(HIDDEN, 'The factory')).toBe('The factory')
     expect(faceName({ name: null, hidden: false }, 'The factory')).toBe('The factory')
     expect(faceLetters({ letters: 'bb', hidden: false })).toBe('BB')
+  })
+  it('owr-s1-11 (look r3 r5 cv-C4 b; chat.js:26): General’s picture is ONE letter — in the list, the head and the info', () => {
+    expect(generalLetter('SA')).toBe('S')
+    expect(generalLetter(' sr')).toBe('S')
+    expect(generalLetter('')).toBe('')
+    expect(render(createElement(HeroPicture, { picture: { kind: 'GENERAL', letters: 'SA' } }))).toMatch(/aria-hidden="true">S<\/span>$/)
   })
   it('the sub line: role · company; the office’s own people say "Factory office"; a hidden face its factory only', () => {
     expect(faceSub(DEMO_PEOPLE.bianca, 'portal', 'en', 'Factory office')).toBe(`Buyer · ${BRAND_BETA.tradeName}`)
@@ -338,6 +346,17 @@ describe('the containers (server render: the first state; the doors through the 
   it('the info reads first ("Reading the chat info…"); with no chat it draws nothing', () => {
     expect(textOf(inPanel(createElement(ChatInfo, { door: 'portal', api, chat: { recordType: 'ChatGroup', recordId: 'g1' } })))).toContain('Reading the chat info…')
     expect(inPanel(createElement(ChatInfo, { door: 'portal', api }))).toBe('')
+  })
+  it('owr-s1-11 (look r16): reading and failed are the panel’s state lines (16 × 14, grey), Try again a button — never bare 12 px text', () => {
+    expect(inPanel(createElement(ChatInfo, { door: 'portal', api, chat: { recordType: 'ChatGroup', recordId: 'g1' } }))).toContain('<p class="fw-cpp-state" role="status">Reading the chat info…</p>')
+    const failed = html('info-not-found')
+    expect(failed).toContain('<div class="fw-cpp-state" role="alert"><span>')
+    for (const view of ['./view/ChatInfo.tsx', './view/PersonProfile.tsx']) {
+      const source = readFileSync(new URL(view, import.meta.url), 'utf8')
+      expect(source, view).not.toContain('fw-cpp-quiet fw-cpp-sec')
+      expect(source, view).toContain('<Button size="sm" onClick={() => actions.onReload?.()}>')
+    }
+    expect(readFileSync(new URL('./profile.css', import.meta.url), 'utf8')).toContain('.fw-cpp-state { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; padding: 16px 14px; color: var(--nds-text-2); }')
   })
   it('the profile reads first ("Reading the profile…")', () => {
     expect(textOf(inPanel(createElement(PersonProfile, { door: 'portal', api, personKey: 'u:1' })))).toContain('Reading the profile…')

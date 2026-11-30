@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, type DOMAttributes, type ReactNode, type Ref, type RefObject } from 'react'
+import { createContext, useLayoutEffect, useState, type DOMAttributes, type ReactNode, type Ref, type RefObject } from 'react'
 import { Mic, SendHorizontal, X } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../i18n/provider'
@@ -65,8 +65,12 @@ export interface ComposerBox {
 
 export function ComposerRow({ data, bar, fields, chips, plus, camera, mention, mic, recording, chip, box, send, length, lines, announce }: ComposerRowProps): ReactNode {
   const t = useT('record-thread-composer')
+  // owr-s1-11 (look r27): the composer's top place (ComposerTopContext), above the bar; empty, it takes no room (composer.css `:empty`).
+  const [atSlot, setAtSlot] = useState<HTMLDivElement | null>(null)
   return (
+    <ComposerTopContext.Provider value={atSlot}>
     <div className="fw-rt-composer" {...data}>
+      <div ref={setAtSlot} className="fw-rt-cx-atslot" />
       {bar}
       {fields}
       {chips}
@@ -103,8 +107,16 @@ export function ComposerRow({ data, bar, fields, chips, plus, camera, mention, m
         {announce}
       </p>
     </div>
+    </ComposerTopContext.Provider>
   )
 }
+
+/**
+ * owr-s1-11 (look r27; prototype chat.js:139 `.cd-comp`: the @ list first, then the bar, then the row): the composer's own place above its
+ * bar, the composer's whole width — a part the box draws there (the chat's @ list, rt/helpers) through a portal. Null outside
+ * a composer (a box alone keeps its part over itself). The row takes no mention: it only gives the place.
+ */
+export const ComposerTopContext = createContext<HTMLElement | null>(null)
 
 /** Closed, or no right to write: ONE line in place of the box — its icon, its words, what follows them (the office's Reopen). */
 export function ComposerHeld({ icon, children }: { icon: ReactNode; children: ReactNode }): ReactNode {

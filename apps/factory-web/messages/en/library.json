@@ -110,8 +110,6 @@
   },
   "keys": {
     "title": "Keyboard shortcuts",
-    "menu": "Keyboard shortcuts",
-    "help": "All shortcuts",
     "save": "Save the changes",
     "newColour": "New colour",
     "addSizes": "Add sizes"
