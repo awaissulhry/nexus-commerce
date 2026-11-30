@@ -39,7 +39,10 @@ import { sheetPartiesOf } from './sheet'
  *
  *   the factory price   DRAFT / SENT: the ONE price function, live (its leather, the pieces of its product + leather over the request,
  *                       R19 a — never `unitPriceShown`), with its source (AGREED · OFFER · LIST) and the agreed price + step behind it;
- *                       a described or made-to-measure line has none until Confirm. ORDER: the confirmed line's `unitPrice` (it never
+ *                       a described or made-to-measure line has none until Confirm. owb-of-wf4: OUR price typed by hand on the line
+ *                       (`handUnitPrice`, the office's act below) comes first, source HAND, with the live price behind it as its
+ *                       agreed one (an AGREED / OFFER price, else today's list price: the design knows no other kind); at the office door
+ *                       the line's version is `factory.version` (the version the office's act sends). ORDER: the confirmed line's `unitPrice` (it never
  *                       moves with a new agreed price) and its `priceSource` (AGREED · HAND; none: LIST) with the agreed price it knew.
  *   the own price       DRAFT / SENT: the request line's `brandUnitPrice`. ORDER: the line's row of `OrderBrandPrice` (its unit price;
  *                       a row given as a line total counts per piece).
@@ -179,12 +182,17 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
       lines: own.map((line) => {
         const answer = answers.get(line.id) ?? null
         const catalogueLine = listed.find((entry) => entry.id === line.id)
-        const factory = catalogueLine ? (factsOfLine(catalogue, catalogueLine.styleId, catalogueLine.colourwayId, answer?.unitPrice ?? null)?.priceNow ?? null) : null
-        const source = factory === null ? null : (answer?.source ?? null)
-        const agreed = source === 'AGREED' || source === 'OFFER' ? answer!.unitPrice : null
+        const live = catalogueLine ? (factsOfLine(catalogue, catalogueLine.styleId, catalogueLine.colourwayId, answer?.unitPrice ?? null)?.priceNow ?? null) : null
+        const liveSource = live === null ? null : (answer?.source ?? null)
+        const liveAgreed = liveSource === 'AGREED' || liveSource === 'OFFER' ? answer!.unitPrice : null
+        // owb-of-wf4: our price typed by hand first (HAND), the live price behind it ("Back to the agreed price" returns to it).
+        const hand = line.handUnitPrice === null ? null : line.handUnitPrice.toString()
+        const factory = hand ?? live
+        const source = hand !== null ? 'HAND' : liveSource
+        const agreed = hand !== null ? (liveAgreed ?? live) : liveAgreed
         const product = line.styleId ? (styles.get(line.styleId) ?? line.description ?? '') : (line.description ?? line.garmentType ?? '')
         const material = line.materialValueId ? (values.get(line.materialValueId) ?? null) : null
-        return lineOf({ lineId: line.id, seq: line.seq, product, material, pieces: piecesOfLine(line), own: text(line.brandUnitPrice), ownVersion: line.version, editable, why, factory: text(factory), source, agreed: text(agreed), step: agreed === null ? null : (steps.get(line.id) ?? null), factoryVersion: null, styleId: line.styleId, colourwayId: line.colourwayId, stage: null })
+        return lineOf({ lineId: line.id, seq: line.seq, product, material, pieces: piecesOfLine(line), own: text(line.brandUnitPrice), ownVersion: line.version, editable, why, factory: text(factory), source, agreed: text(agreed), step: liveAgreed === null ? null : (steps.get(line.id) ?? null), factoryVersion: scope.door === 'office' ? line.version : null, styleId: line.styleId, colourwayId: line.colourwayId, stage: null })
       }),
     })
   }
@@ -279,7 +287,7 @@ function lineOf(input: {
   source: 'AGREED' | 'OFFER' | 'HAND' | 'LIST' | null
   agreed: string | null
   step: string | null
-  /** An ORDER line's version (the office's price writes name it); null on a request line. */
+  /** The line's version the office's price writes name: an ORDER line's; owb-of-wf4: a request line's at the office door (null at the portal's). */
   factoryVersion: number | null
   styleId: string | null
   colourwayId: string | null

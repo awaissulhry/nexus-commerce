@@ -582,6 +582,28 @@ function acceptMapOf(lines: readonly LineRow[], people: readonly PersonRow[]): {
 }
 // ---- end B-CP-077
 
+/**
+ * owb-of-wf4 (walk fix, the Owner 2026-11-30 "Follow the design"): OUR price typed by hand on a request line (`handUnitPrice`, the
+ * office's Prices sheet, before Confirm) is the price the office typed for it — an ORDER takes it as the order line's price (the
+ * manual order prices a typed price HAND, with the agreed price it knows): a row made as it is takes it unless the body types its
+ * own (`body.lines`); a row mapped into ONE style line takes it there unless that line has its own; a row made into several lines
+ * keeps the body's (one typed price per made line is the window's). `carried`: what it took (the accept's audit, the price grain).
+ */
+function handPricesOf(read: readonly LineRow[], facts: readonly AcceptLineFacts[], body: AcceptBody): { readonly lines: { lineId: string; unitPrice: string }[]; readonly map: readonly AcceptMapEntry[]; readonly carried: { lineId: string; unitPrice: string }[] } {
+  const handOf = new Map(read.flatMap((line) => (line.handUnitPrice === null ? [] : [[line.id, priceText(line.handUnitPrice.toString())] as const])))
+  const mapped = new Set((body.map ?? []).map((entry) => entry.lineId))
+  const typed = new Set((body.lines ?? []).map((entry) => entry.lineId))
+  const lines = facts.filter((line) => handOf.has(line.id) && !mapped.has(line.id) && !typed.has(line.id) && completeLine(line)).map((line) => ({ lineId: line.id, unitPrice: handOf.get(line.id)! }))
+  const carried = [...lines]
+  const map = (body.map ?? []).map((entry) => {
+    const price = handOf.get(entry.lineId)
+    if (price === undefined || entry.into.length !== 1 || entry.into[0]!.unitPrice !== undefined) return entry
+    carried.push({ lineId: entry.lineId, unitPrice: price })
+    return { ...entry, into: [{ ...entry.into[0]!, unitPrice: price }] }
+  })
+  return { lines, map, carried }
+}
+
 /** S4-B1 (lean pick, words only): the customer's note reaches the office-only internal note labelled, never as the office's own. */
 const customerNoteWords = (number: string | null, note: string | null): string | null => (note ? `Customer's note (order request ${number ?? 'without a number'}): ${note}` : null)
 
@@ -595,7 +617,9 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
   const { tx, now } = tools
   // B-CP-077: the lines as they are now (a sent request's lines never change; read again inside the command), every kind by the map.
   const read = await readLines(tx, [current.id])
-  const plan = planOf({ number: current.number, as: body.as, lines: acceptFactsOf(read, await readPeople(tx, [current.id])), map: body.map ?? [], prices: body.lines ?? [] })
+  const facts = acceptFactsOf(read, await readPeople(tx, [current.id]))
+  const hand = body.as === 'ORDER' ? handPricesOf(read, facts, body) : { lines: [], map: body.map ?? [], carried: [] } // owb-of-wf4: an order takes our typed prices
+  const plan = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines] })
   await checkMapped(tx, current, plan.lines)
   const byId = new Map(read.map((line) => [line.id, line]))
   let lineMap: AcceptLineMapEntry[]
@@ -714,7 +738,7 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
     recordId: current.id,
     companyId: current.companyId,
     before: { status: 'SENT' },
-    after: { status: 'ACCEPTED', as: body.as, salesOrderId, quoteId, number: made.number, prices: markMoney('price', typed), lineMap: lineMap.map((entry) => ({ requestLineId: entry.requestLineId, requestSeq: entry.requestSeq, into: entry.into.map((line) => line.lineId) })), ...(ownColumns.uses > 0 ? { ownColumns } : {}) /* owb- po1.5 */ },
+    after: { status: 'ACCEPTED', as: body.as, salesOrderId, quoteId, number: made.number, prices: markMoney('price', typed), ...(hand.carried.length > 0 ? { handPrices: markMoney('price', hand.carried) } : {}) /* owb-of-wf4 */, lineMap: lineMap.map((entry) => ({ requestLineId: entry.requestLineId, requestSeq: entry.requestSeq, into: entry.into.map((line) => line.lineId) })), ...(ownColumns.uses > 0 ? { ownColumns } : {}) /* owb- po1.5 */ },
   })
   tools.emit({ type: 'portal_order_request.accepted', subject: current.id, companyId: current.companyId, payload: { requestId: current.id, number: current.number!, partyId: current.partyId, salesOrderId, quoteId } })
   return { as: body.as, salesOrderId, quoteId, number: made.number, dropped: made.dropped, warnings: made.warnings, lines: lineMap.map((entry) => ({ ...entry, into: entry.into.map((line) => ({ ...line })) })) /* B-CP-077: the answer's own copy (the contract's arrays) */, brandPrices: asMoney('price', brandPrices) /* B-CP-076: how many customer prices it carried, the price grain (contract) */ }
