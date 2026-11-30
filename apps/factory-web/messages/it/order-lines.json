@@ -132,7 +132,8 @@
     "agreedTag": "concordato",
     "none": "ancora nessun prezzo concordato",
     "noneTip": "Ancora nessun prezzo concordato. La fabbrica risponde con un prezzo.",
-    "materialTip": "Il prezzo concordato dipende dal materiale."
+    "materialTip": "Il prezzo concordato dipende dal materiale.",
+    "agreedTip": "Il prezzo concordato per il {year}. Va da solo nella griglia dei prezzi."
   },
   "chips": {
     "more_one": "Ancora {count}: {rest}",

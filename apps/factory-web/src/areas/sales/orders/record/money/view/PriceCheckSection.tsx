@@ -98,7 +98,7 @@ function Filled({ order, model, actions, check, stale, taking, problem, title, i
       </Button>
     ) : null,
     // owr-s2-7 step 2 (R3 § 1 C; prototype rec.js:681): Open Prices — Finance › Prices by customer (pricelists.view with the grain).
-    model.can.pricelists ? (
+    model.can.price && model.can.pricelists ? (
       <Button key="prices" size="sm" variant="quiet" asChild>
         <Link href={`${model.prefix}/finance/prices-by-customer`}>{t('priceCheck.card.openPrices')}</Link>
       </Button>

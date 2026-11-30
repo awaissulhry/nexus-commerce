@@ -114,3 +114,32 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* owr-s2-7 step 2 (prototype rec.js:209 `.reqrow`): the Price asks rows — the tag, the words (they wrap), Accept at the end. */
+.fw-qt-asks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.fw-qt-ask {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+
+.fw-qt-ask-i {
+  flex: none;
+  color: var(--nds-text-2);
+}
+
+.fw-qt-ask-t {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -132,7 +132,8 @@
     "agreedTag": "agreed",
     "none": "no agreed price yet",
     "noneTip": "No agreed price yet. The factory answers with a price.",
-    "materialTip": "The agreed price depends on the material."
+    "materialTip": "The agreed price depends on the material.",
+    "agreedTip": "The price agreed for {year}. It goes on the prices grid by itself."
   },
   "chips": {
     "more_one": "{count} more: {rest}",
