@@ -112,9 +112,16 @@ const employeeSchema = z.object({
   startDate: z.string(),
   /** Personal: sent only to someone with the personal right (absent otherwise). */
   phone: z.string().nullable().optional(),
+  /** owr-s3-14 (look B-25; prototype personBand `left`): LEFT once the leaver steps closed (the band's "left" flag); anything else reads as ACTIVE. */
+  status: z.enum(['ACTIVE', 'LEFT']).catch('ACTIVE'),
   version: z.number().int(),
 })
-export type EmployeeFacts = z.infer<typeof employeeSchema>
+/**
+ * owr-s3-14 (look B-25; prototype personBand `on loan`, teams.js:35 loanOf): the same answer carries the person's loans — only each loan's
+ * state is kept (no reason, no who), and the profile keeps one fact: a loan runs now. A missing or unknown list reads as none.
+ */
+const employeeRecordSchema = z.object({ employee: employeeSchema, loans: z.array(z.object({ state: z.string() })).catch([]) })
+export type EmployeeFacts = z.infer<typeof employeeSchema> & { readonly onLoan: boolean }
 
 /**
  * owb-ss-lm3e (prototype personBody "Can work in"): today's skills read of one person (people.skills.view). Only the NAMES of the skills
@@ -126,8 +133,10 @@ export const getEmployeeSkillNames = (api: ApiClient, employeeId: string, signal
     .get(`/people/employees/${seg(employeeId)}/skills`, { schema: skillsSchema, signal })
     .then((answer) => [...new Set(answer.levels.filter((level) => !level.removedAt).map((level) => level.skill.name))].sort((a, b) => a.localeCompare(b)))
 
-export const getEmployeeFacts = (api: ApiClient, employeeId: string, signal?: AbortSignal) =>
-  api.get(`/people/employees/${seg(employeeId)}`, { schema: z.object({ employee: employeeSchema }), signal }).then((answer) => answer.employee)
+export const getEmployeeFacts = (api: ApiClient, employeeId: string, signal?: AbortSignal): Promise<EmployeeFacts> =>
+  api
+    .get(`/people/employees/${seg(employeeId)}`, { schema: employeeRecordSchema, signal })
+    .then((answer) => ({ ...answer.employee, onLoan: answer.loans.some((loan) => loan.state === 'RUNNING') }))
 
 /**
  * owr-s3-5 step 4 (R6 B8; server owr-s3-4): a person's own facts as the profile's Facts rows — `GET /people/employees/:id/facts`
