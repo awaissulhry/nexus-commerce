@@ -441,6 +441,7 @@ function NewOrderContainer() {
     api,
     requestId: record?.request.id ?? draftId ?? null,
     enabled: allowed && !preview && can('portal.brandCustomers.view'),
+    preset: search?.get('forCustomer') ?? null, // owr-s2-7 (shared-asks 03:13): the brand customer page's New order
     ensure: () =>
       ensureDraft()
         .then((next) => next.request.id)

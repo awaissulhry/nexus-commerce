@@ -193,18 +193,32 @@ export interface DraftBookModel {
  * (`ensure`), then links it — an order belongs to ONE customer, a second pick moves it (S3's rule). A shut book: `closed` (the window
  * keeps its Ship to: nothing is lost).
  */
-export function useDraftBook(input: { readonly api: ApiClient; readonly requestId: string | null; readonly enabled: boolean; readonly ensure: () => Promise<string | null> }): { readonly model: DraftBookModel; readonly onPick: (customerId: string) => void } {
+export function useDraftBook(input: {
+  readonly api: ApiClient
+  readonly requestId: string | null
+  readonly enabled: boolean
+  readonly ensure: () => Promise<string | null>
+  /** owr-s2-7 (shared-asks 2026-11-30 03:13; prototype rec.js:153 ccNewOrder): `?forCustomer=<id>` — the brand customer page's New order. */
+  readonly preset?: string | null
+}): { readonly model: DraftBookModel; readonly onPick: (customerId: string) => void } {
   const { api, requestId, enabled, ensure } = input
   const book = useBookChoices({ api, enabled })
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<OrderBookModel['said']>(null)
+  // The customer the window was opened for: shown at once, linked as soon as the draft exists (a draft is made by typing, never by opening
+  // the window); a link the draft has already wins, and a customer the book does not offer (archived, another brand's id) is dropped.
+  const [pending, setPending] = useState<string | null>(input.preset && input.preset.trim() !== '' ? input.preset : null)
+  const [readFor, setReadFor] = useState<string | null>(null)
 
   const readValue = useCallback(
     (id: string | null, signal?: AbortSignal) => {
       if (!enabled || !id) return
       fetchForOrder(api, { recordType: 'PortalOrderRequest', recordId: id }, signal)
-        .then((read) => setValue(read.customer?.id ?? ''))
+        .then((read) => {
+          setValue(read.customer?.id ?? '')
+          setReadFor(id)
+        })
         .catch(() => undefined)
     },
     [api, enabled],
@@ -215,8 +229,18 @@ export function useDraftBook(input: { readonly api: ApiClient; readonly requestI
     return () => controller.abort()
   }, [readValue, requestId])
 
+  const link = useCallback(
+    async (customerId: string, id: string) => {
+      const answer = await linkOrder(api, customerId, { recordType: 'PortalOrderRequest', recordId: id })
+      setValue(answer.customer.id)
+      setSaid({ tone: 'success', key: 'book.linked', params: { name: answer.customer.name } })
+    },
+    [api],
+  )
+
   const onPick = useCallback(
     (customerId: string) => {
+      setPending(null)
       if (busy || customerId === '' || customerId === value) return
       setBusy(true)
       setSaid(null)
@@ -224,9 +248,7 @@ export function useDraftBook(input: { readonly api: ApiClient; readonly requestI
         try {
           const id = requestId ?? (await ensure())
           if (!id) return
-          const answer = await linkOrder(api, customerId, { recordType: 'PortalOrderRequest', recordId: id })
-          setValue(answer.customer.id)
-          setSaid({ tone: 'success', key: 'book.linked', params: { name: answer.customer.name } })
+          await link(customerId, id)
         } catch {
           setSaid({ tone: 'danger', key: 'book.linkFailed' })
         } finally {
@@ -234,9 +256,31 @@ export function useDraftBook(input: { readonly api: ApiClient; readonly requestI
         }
       })()
     },
-    [api, busy, value, requestId, ensure],
+    [busy, value, requestId, ensure, link],
   )
-  return { model: { state: book.state, value, choices: book.choices, manage: book.manage, busy, said }, onPick }
+
+  // The preset goes on the draft once: after the draft's own customer was read (none) and the book says who may link.
+  useEffect(() => {
+    if (pending === null || book.state === 'loading') return
+    if (book.state !== 'ready' || !book.manage || !book.choices.some((choice) => choice.id === pending)) {
+      setPending(null)
+      return
+    }
+    if (!requestId || readFor !== requestId || busy) return
+    if (value !== '') {
+      setPending(null)
+      return
+    }
+    const customerId = pending
+    setPending(null)
+    setBusy(true)
+    link(customerId, requestId)
+      .catch(() => setSaid({ tone: 'danger', key: 'book.linkFailed' }))
+      .finally(() => setBusy(false))
+  }, [pending, book.state, book.manage, book.choices, requestId, readFor, busy, value, link])
+
+  const shown = value !== '' ? value : pending !== null && book.choices.some((choice) => choice.id === pending) ? pending : ''
+  return { model: { state: book.state, value: shown, choices: book.choices, manage: book.manage, busy, said }, onPick }
 }
 
 /** owr-s2-7 step 1: the selected sheet rows the book may link — a confirmed order or a sent one (never a draft: core.js:647). */
