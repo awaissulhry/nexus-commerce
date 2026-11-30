@@ -40,9 +40,11 @@ describe('owb-of5 step 2: Restrict on the floor', () => {
     expect(restricted).toContain('Open it to the department')
     expect(restricted).toContain('The floor setting could not be saved')
   })
-  it('Order facts mounts it for the page, held to who may and to an order that is not final', () => {
+  it('Order facts: its head door, held to who may and to an order that is not final; On the floor is the sixth fact (owr-s2-16, pin moved)', () => {
     const facts = read('./FactsCard.tsx')
-    expect(facts).toContain('<FloorFact restricted={model.flow.restrict.now} may={model.flow.restrict.may && !readOnly && !isFinal(order)}')
+    expect(facts).toContain('const mayRestrict = restrict.may && !readOnly && !isFinal(order)')
+    expect(facts).toContain('{mayRestrict ? <RestrictDoor restricted={restrict.now !== null} busy={restrict.busy} onRestrict={actions?.flow?.onRestrict} /> : null}')
+    expect(facts).toContain("<dt>{f('floor.label')}</dt>")
   })
 })
 

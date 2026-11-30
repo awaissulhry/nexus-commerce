@@ -438,6 +438,24 @@
         "long": "Le parole di un costo hanno al massimo 120 caratteri.",
         "amount": "Scrivi l’importo del costo: un numero sopra 0. Uno sconto è un prezzo più basso sulla riga."
       }
-    }
+    },
+    "info": {
+      "where": "Dove si trova l’ordine ora. Sposta un cesto nella scheda Produzione.",
+      "asks": "Cosa aspetta una risposta, e il collegamento a ogni modifica.",
+      "people": "Le persone che lavorano a questo ordine. Sono nella sua chat.",
+      "dates": "Le date che contano per questo ordine.",
+      "linked": "I documenti che appartengono a questo ordine.",
+      "facts": "I dati fissi dell’ordine."
+    },
+    "steps": {
+      "list": "I passi fino alla spedizione",
+      "CONFIRMED": "Confermato",
+      "PRINTED": "Stampato",
+      "IN_PRODUCTION": "In produzione",
+      "QUALITY": "Controllo qualità",
+      "PACKED": "Imballato",
+      "SHIPPED": "Spedito"
+    },
+    "restrictShort": "Riserva"
   }
 }

@@ -438,6 +438,24 @@
         "long": "The words of a charge have at most 120 characters.",
         "amount": "Type the amount of the charge: a number above 0. A discount is a lower price on the line."
       }
-    }
+    },
+    "info": {
+      "where": "The order’s place now. Move a basket on the Production tab.",
+      "asks": "What waits for an answer, and the link to every change.",
+      "people": "The people who work on this order. They are in its chat.",
+      "dates": "The dates that count for this order.",
+      "linked": "The records that belong to this order.",
+      "facts": "The fixed facts of the order."
+    },
+    "steps": {
+      "list": "The steps to shipping",
+      "CONFIRMED": "Confirmed",
+      "PRINTED": "Printed",
+      "IN_PRODUCTION": "In production",
+      "QUALITY": "Quality check",
+      "PACKED": "Packed",
+      "SHIPPED": "Shipped"
+    },
+    "restrictShort": "Restrict"
   }
 }

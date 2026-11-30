@@ -73,10 +73,11 @@ describe('owr-s2-4 step 2 (O9): the six facts first, today\'s rows under "More f
   it('the pieces are the lines\' pieces; a charge line is not a piece', () => {
     expect(orderPiecesOf({ lines: [{ quantity: 8 }, { quantity: 4 }, { quantity: 1, feeKind: 'DEVELOPMENT' }] })).toBe(12)
   })
-  it('the card: Order · Customer · Pieces · Material · Delivery, then On the floor, then ONE More facts fold with today\'s rows', () => {
+  it('the card: Order · Customer · Pieces · Material · Delivery · On the floor (the design\'s two columns), then ONE More facts fold with today\'s rows', () => {
     const card = read('./FactsCard.tsx')
     const flow = card.slice(card.indexOf('if (model.flow) {'))
-    const order = ["f('owr.facts.order')", "f('owr.facts.customer')", "f('lm.facts.pieces')", "f('owr.facts.material')", "f('owr.facts.delivery')", '<FloorFact ', "<Disclosure className=\"fw-flow-morefacts\" summary={f('owr.facts.more')}>"].map((part) => flow.indexOf(part))
+    // owr-s2-16 (pin moved): On the floor is the sixth fact of the design's kv grid (its door is the head's Restrict on the floor).
+    const order = ['<dl className="fw-flow-kv">', "f('owr.facts.order')", "f('owr.facts.customer')", "f('lm.facts.pieces')", "f('owr.facts.material')", "f('owr.facts.delivery')", "f('floor.label')", "<Disclosure className=\"fw-flow-morefacts\" summary={f('owr.facts.more')}>"].map((part) => flow.indexOf(part))
     expect(order.every((at) => at > -1)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(flow).toContain('{today}')

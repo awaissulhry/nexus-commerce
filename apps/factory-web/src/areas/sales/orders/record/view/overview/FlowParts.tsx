@@ -1,10 +1,9 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, FileText, Hourglass, Image as ImageIcon, Lock, Plus, Send, Shirt, Users } from 'lucide-react'
+import { ArrowRight, Check, CheckCheck, Factory, FileText, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, Truck, Users } from 'lucide-react'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Banner } from '@nexus/ui/components'
-import { MilestoneTracker } from '@nexus/ui/components/MilestoneTracker/index' // owb-of-lm2: the order's five steps
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../../lib/i18n/provider'
@@ -15,6 +14,7 @@ import { DeptStrip } from '../../../../../../lib/department/view/DeptStrip'
 import type { Department } from '../../../../../../lib/department/model'
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview'
 import type { SectionTone } from '../../../../../../lib/record-sections/Kit' // owb-of-lm2
+import { InfoTip } from '../../../../../../lib/record-sections/Kit' // owr-s2-16: the card's ONE ⓘ
 import { useFlowWords } from '../../flow-words'
 import { useCellWords } from '../../../../../../lib/order-cells/words' // owb-of-lm2: the nine words of a life (L9)
 import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
@@ -79,7 +79,7 @@ export function NextBox({ life, act, facts, tone = 'slate', printsNot = false }:
 
 /**
  * owb-of-lm2 (LOOK MATCH; prototype ui.js lifeLine) — the order's five steps, Sent · Confirmed · In production · Shipped · Delivered,
- * each done, now or to come (the DS MilestoneTracker, across). The step words are the base's nine (`order-life`, L9: no second word
+ * each done, now or to come (owr-s2-16: the design's own dots, below). The step words are the base's nine (`order-life`, L9: no second word
  * map); "now" in production names the department (`stage`). A draft has none done; a withdrawn order draws no steps.
  */
 const LIFE_STEPS = ['SENT', 'CONFIRMED', 'IN_PRODUCTION', 'SHIPPED', 'DELIVERED'] as const
@@ -89,26 +89,86 @@ export function lifeStepsOf(life: OrderLife): { readonly id: (typeof LIFE_STEPS)
   if (at < -1) return []
   return LIFE_STEPS.map((step, index) => ({ id: step, state: index < at || (index === at && life === 'DELIVERED') ? 'done' : 'todo', current: index === at }))
 }
+// owr-s2-16 (look round 2 S2-12 "Step bar": prototype ui.js lifeLine, v2.css .lifeline): the design's five steps — a big round dot per step
+// (a tick when done; else the step's own icon: Sent mail · Confirmed tick · In production factory · Shipped truck · Delivered two ticks),
+// green when done, filled blue when now, the line between them green after a done step; the word, then Done · Now · To come (in
+// production: the department; ready: Ready to ship; at our warehouse: its words). Not the DS MilestoneTracker: it draws no step icon.
+const LIFE_STEP_ICON = { SENT: Mail, CONFIRMED: Check, IN_PRODUCTION: Factory, SHIPPED: Truck, DELIVERED: CheckCheck } as const
 export function LifeSteps({ life, stage }: { readonly life: OrderLife; /** The department the order is in now (production), in words. */ readonly stage?: string | null }) {
   const f = useFlowWords()
   const words = useCellWords()
   const shown = lifeStepsOf(life)
   if (shown.length === 0) return null
-  const steps = shown.map((step) => ({
-    id: step.id,
-    label: words.life(`life.${step.id}`),
-    state: step.state,
-    current: step.current,
-    note: step.current && life === 'IN_PRODUCTION' && stage ? stage : step.current && life !== step.id ? words.life(`life.${life}`) : null,
-  }))
+  const sub = (step: (typeof shown)[number]): string => {
+    if (step.state === 'done') return f('lm.steps.done')
+    if (!step.current) return f('lm.steps.todo')
+    if (step.id === 'IN_PRODUCTION' && life === 'IN_PRODUCTION' && stage) return stage
+    if (step.id !== life) return words.life(`life.${life}`)
+    return f('lm.steps.now')
+  }
   return (
-    <MilestoneTracker
-      className="fw-flow-life"
-      layout="horizontal"
-      steps={steps}
-      label={f('lm.steps.list')}
-      labels={{ list: f('lm.steps.list'), states: { done: f('lm.steps.done'), partly: f('lm.steps.done'), current: f('lm.steps.now'), todo: f('lm.steps.todo'), skipped: f('lm.steps.todo') } }}
-    />
+    <ol className="fw-flow-lifeline" aria-label={f('lm.steps.list')}>
+      {shown.map((step) => {
+        const Icon = step.state === 'done' ? Check : LIFE_STEP_ICON[step.id]
+        return (
+          <li key={step.id} className={step.state === 'done' ? 'is-done' : step.current ? 'is-now' : undefined} aria-current={step.current ? 'step' : undefined}>
+            <span className="fw-flow-lifeline-dot" aria-hidden="true">
+              <Icon size={16} />
+            </span>
+            <span className="fw-flow-lifeline-lab">{words.life(`life.${step.id}`)}</span>
+            <span className="fw-flow-lifeline-sub">{sub(step)}</span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/**
+ * owr-s2-16 (look round 2 S2-12 "Next dates"; prototype rec.js:414 stepsLine, v2.css:914 .steps2) — the six steps to shipping as small
+ * chips, two rows of three: Confirmed · Printed · In production · Quality check · Packed · Shipped, each done (green, a tick) or to come
+ * (an empty circle). From the order's life (and its printed work orders); a draft or sent order draws none.
+ */
+export const SHIP_STEPS = ['CONFIRMED', 'PRINTED', 'IN_PRODUCTION', 'QUALITY', 'PACKED', 'SHIPPED'] as const
+export function shipStepsOf(life: OrderLife, printed: boolean): { readonly id: (typeof SHIP_STEPS)[number]; readonly done: boolean }[] {
+  if (life === 'DRAFT' || life === 'SENT' || life === 'WITHDRAWN') return []
+  const after = (lives: readonly OrderLife[]) => lives.includes(life)
+  const made = after(['READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED'])
+  const done: Record<(typeof SHIP_STEPS)[number], boolean> = {
+    CONFIRMED: true,
+    PRINTED: printed || after(['IN_PRODUCTION', 'READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED']),
+    IN_PRODUCTION: after(['IN_PRODUCTION', 'READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED']),
+    QUALITY: made,
+    PACKED: made,
+    SHIPPED: after(['SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED']),
+  }
+  return SHIP_STEPS.map((id) => ({ id, done: done[id] }))
+}
+export function ShipSteps({ life, printed }: { readonly life: OrderLife; readonly printed: boolean }) {
+  const f = useFlowWords()
+  const steps = shipStepsOf(life, printed)
+  if (steps.length === 0) return null
+  return (
+    <ol className="fw-flow-steps2" aria-label={f('owr.steps.list')}>
+      {steps.map((step) => (
+        <li key={step.id} className={step.done ? 'is-done' : undefined}>
+          <span className="fw-flow-steps2-d" aria-hidden="true">
+            {step.done ? <Check size={10} /> : null}
+          </span>
+          <span>{f(`owr.steps.${step.id}`)}</span>
+          <span className="fw-flow-vh">{step.done ? f('lm.steps.done') : f('lm.steps.todo')}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** owr-s2-16 (look round 2 S2-12 "ⓘ: one on every card"; prototype rec.js sec() `info`): a card's ONE ⓘ, at the end of its head. */
+export function CardInfo({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+  return (
+    <span className="fw-flow-cardinfo">
+      <InfoTip section={title}>{children}</InfoTip>
+    </span>
   )
 }
 
@@ -210,6 +270,19 @@ export function FloorFact({ restricted, may, busy, problem, onRestrict }: { read
       ) : null}
       {problem ? <Banner tone="danger" title={problem === 'restrict.failed' ? f('floor.failed') : problem} /> : null}
     </div>
+  )
+}
+
+/**
+ * owr-s2-16 (look round 2 S2-12, S2-14; prototype rec.js:117 Order facts head, rec.js Problems & holds head): Restrict on the floor / Open
+ * it to the department as a head button (outlined, its icon). Drawn only for who may (orders.manage, not closed); held while it saves.
+ */
+export function RestrictDoor({ restricted, busy, onRestrict, short = false }: { readonly restricted: boolean; readonly busy: boolean; readonly onRestrict?: (restricted: boolean) => void; /** Problems & holds: the design's one word "Restrict". */ readonly short?: boolean }) {
+  const f = useFlowWords()
+  return (
+    <Button size="sm" variant="secondary" heldReason={busy ? f('floor.busy') : null} onClick={() => onRestrict?.(!restricted)}>
+      {restricted ? <Users size={14} aria-hidden /> : <Lock size={14} aria-hidden />} {restricted ? f('floor.lift') : short ? f('owr.restrictShort') : f('floor.restrict')}
+    </Button>
   )
 }
 
