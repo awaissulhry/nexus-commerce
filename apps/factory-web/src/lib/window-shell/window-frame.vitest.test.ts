@@ -57,6 +57,8 @@ const ROOM = ".nds-modal[role='dialog']:where(:not(.full, .detail, .xxl, .fw-flo
 /** The phone SHEET: the dialog under the backdrop, one step heavier than the DS sheet. */
 const SHEET = ".nds-modal[role='dialog'][aria-modal='true']:where(:not(.full, .detail, .xxl, .fw-floor-dialog, .nds-moresheet))"
 const PHONE = `@media (max-width: ${WINDOW_SHEET_BELOW - 1}px)`
+/** owr-b-14 (14.2): THE danger button (the DS's `.nds-btn.danger`), on every office and portal page. */
+const DANGER = '.nds-btn.danger'
 
 /** The declarations of the ONE rule with exactly this selector in this @media. */
 const ruleOf = (selector: string, at = ''): string => {
@@ -82,6 +84,9 @@ describe('owr-b-11 11.1 — the window frame reaches every office and portal win
       expect(rule.selector.startsWith(`${PAGE} `) || rule.selector.startsWith(`${PORTAL} `), rule.selector).toBe(true)
       // a window rule names the floor's window to leave it out — but the one rule of WindowShell's own `full` window (never on the floor)
       if (rule.selector.endsWith(".nds-modal[role='dialog'].fw-wsh-full")) continue
+      // owr-b-14 (14.2, pin moved): the danger button's two rules are no window rules — every office and portal danger button (a window's
+      // foot, a band, a page); the floor stays out by the page scope alone (no floor page draws the office or portal root, the test below).
+      if (rule.selector === `${PAGE} ${DANGER}` || rule.selector === `${PAGE} ${DANGER}:hover:not(:disabled)`) continue
       expect(rule.selector, rule.selector).toContain('.fw-floor-dialog')
     }
   })
@@ -223,5 +228,43 @@ describe('owr-b-11 11.1 — the design values (file:line in window-frame.css)', 
     const shadow = rulesText.match(/rgb\(var\(--nds-shadow-rgb\) \/ 0\.\d+\)/g)?.length ?? 0
     expect(every).toBe(3)
     expect(shadow).toBe(every)
+  })
+})
+
+// ---- owr-b-14 (14.2; BASE look B-11 "kit-wide, every danger button"): the design's danger red, white words, light AND dark ----
+describe('owr-b-14 14.2 — every office and portal danger button in the design\'s red with white words (v2.css:835, base.css:11/:34)', () => {
+  const tokens = source('../../../../../packages/ui/src/styles/tokens.css')
+  const primitives = uncommented(source('../../../../../packages/ui/src/styles/primitives.css'))
+
+  it('the button\'s two tokens point at the DS\'s own --nds-danger (#e5484d) and --nds-white, on the button, in the office and portal page scope', () => {
+    const danger = ruleOf(`${PAGE} ${DANGER}`)
+    expect(danger).toContain('--nds-danger-strong: var(--nds-danger);')
+    expect(danger).toContain('--nds-text-inverse: var(--nds-white);')
+    // nothing else: the DS rule keeps drawing the fill, the border and the words from these two tokens
+    expect(danger.split(';').filter((part) => part.trim()).length).toBe(2)
+    expect(primitives).toMatch(/\.nds-btn\.danger \{\s*background: var\(--nds-danger-strong\);\s*border-color: var\(--nds-danger-strong\);\s*color: var\(--nds-text-inverse\);/)
+  })
+
+  it('the values are the design\'s in BOTH themes: --nds-danger = #e5484d and the dark scope never changes it; --nds-white = #ffffff', () => {
+    expect(tokens).toContain('--nds-red-500: #e5484d;')
+    expect(tokens).toContain('--nds-danger: var(--nds-red-500);')
+    expect(tokens.match(/--nds-danger:/g)).toHaveLength(1) // one value, light and dark alike (as the design, base.css:34 leaves it)
+    expect(tokens.match(/--nds-white:/g)).toHaveLength(1)
+    expect(tokens).toContain('--nds-white: #ffffff;')
+    // the DS's own dark danger (salmon, dark words) is what the button no longer reads
+    expect(tokens).toContain('--nds-danger-strong: #f79289;')
+  })
+
+  it('hover: the design\'s fill does not change (base.css:132 loses to v2.css:835), so the DS\'s darkening is lifted, one step heavier', () => {
+    expect(ruleOf(`${PAGE} ${DANGER}:hover:not(:disabled)`)).toContain('filter: none;')
+    expect(primitives).toMatch(/\.nds-btn\.danger:hover \{\s*filter: brightness\(0\.92\);/)
+  })
+
+  it('scoped on the button, never re-pointed for the page: the strong red of notices, rules and icons stays the DS\'s', () => {
+    const rulesText = uncommented(css)
+    expect(rulesText.match(/--nds-danger-strong:/g)).toHaveLength(1)
+    for (const rule of rules) if (rule.body.includes('--nds-danger-strong')) expect(rule.selector).toBe(`${PAGE} ${DANGER}`)
+    // the floor keeps its own kit: no floor root in the scope
+    expect(PAGE).not.toContain('floor')
   })
 })

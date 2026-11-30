@@ -331,6 +331,13 @@
   border-color: var(--nds-danger-soft);
   background: var(--nds-danger-soft);
 }
+/* owr-s4-6 (C9; prototype cost.js:49): the leather chips at the line's end; the line wraps where the room is narrow (375 px). */
+.fw-ct-line:has(.fw-ct-line-chips) {
+  flex-wrap: wrap;
+}
+.fw-ct-line-chips {
+  margin-inline-start: auto;
+}
 .fw-ct-line-tile {
   flex: none;
   display: inline-grid;
@@ -413,14 +420,29 @@
 .fw-ct-add > span {
   min-width: 0;
 }
+/* owr-s4-11 (look SP-17; prototype cost.js the add row): the name takes the row (its whole placeholder in view), the kind 118 px beside
+   it, "€" beside a 100 px amount ("0.00"), then "Add a cost" with its own gap — each DS field fills its place (they hugged their
+   content: the name clipped, the kind floated, the amount shrank under the button) */
 .fw-ct-add-name {
-  flex: 3 1 16rem;
+  flex: 1 1 16rem;
 }
 .fw-ct-add-kind {
-  flex: 1 1 9rem;
+  flex: 0 0 118px;
 }
 .fw-ct-add-amount {
-  flex: 0 1 8rem;
+  flex: 0 0 auto;
+}
+.fw-ct-add > span > .nds-field,
+.fw-ct-add > span > .nds-select {
+  width: 100%;
+}
+.fw-ct-add-amount .nds-field-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-ct-add-amount .nds-field {
+  width: 100px;
 }
 .fw-ct-add-amount input {
   text-align: end;

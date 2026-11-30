@@ -21,7 +21,9 @@ const PARTS = {
   picture: ['cm-busy', 'cm-late-hold', 'cm-on-account', 'cm-nothing', 'cm-new', 'cm-two-currencies', 'cm-prices-margin', 'cm-stops', 'cm-elsewhere', 'cm-reminders-off'],
   reading: ['cm-reading-page', 'cm-reading-tab', 'cm-reading-sections'],
   failed: ['cm-failed-page', 'cm-failed-tab', 'cm-failed-invoices', 'cm-failed-payments', 'cm-failed-credit', 'cm-failed-statement', 'cm-failed-price', 'cm-failed-margin'],
-  rights: ['cm-no-payments', 'cm-role-owner', 'cm-role-finance', 'cm-role-sales', 'cm-role-readonly'],
+  rights: ['cm-no-payments', 'cm-role-owner', 'cm-role-finance'],
+  // owr-s2-10c (the design gives Sam no Money tab): the Money tab needs money.price — Sales and Read-only draw none (see below)
+  noTab: ['cm-role-sales', 'cm-role-readonly'],
   rooms: ['cm-room-343', 'cm-room-865', 'cm-room-1314'],
   windows: ['cm-win-door-reading', 'cm-win-door-held', 'cm-win-limit-change', 'cm-win-limit-set', 'cm-win-statement', 'cm-win-statement-send', 'cm-win-refund', 'cm-win-refund-move', 'cm-win-hold-place', 'cm-win-hold-release'],
 } as const
@@ -33,6 +35,7 @@ describe('F-CM T.1: the Money tab\'s gallery cases (SCR-033, ids cm-*)', () => {
 
   for (const locale of LOCALES) {
     for (const [part, ids] of Object.entries(PARTS)) {
+      if (part === 'noTab') continue
       it(`${locale} · ${part}: each case draws the Money tab with no key left on screen`, () => {
         for (const id of ids) {
           const html = draw(id, locale)
@@ -42,6 +45,16 @@ describe('F-CM T.1: the Money tab\'s gallery cases (SCR-033, ids cm-*)', () => {
       })
     }
   }
+
+  it('owr-s2-10c: Sales and Read-only (no money.price) draw NO Money tab, as the design gives Sam none — and no amount, no key', () => {
+    for (const locale of LOCALES) {
+      for (const id of PARTS.noTab) {
+        const html = draw(id, locale)
+        expect(html, id).not.toContain('class="fw-pt fw-om fw-cm"')
+        expect(leftKeys(html, KEYS), `${id} (${locale})`).toEqual([])
+      }
+    }
+  })
 
   it('the busy customer draws every section, each at its address (Z18)', () => {
     const html = draw('cm-busy')

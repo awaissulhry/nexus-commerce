@@ -100,6 +100,8 @@ export const manifest = defineManifest({
   'POST /sales/orders/designer': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   // owr-s2-9 G2 (walks 44, 50): "Ask <customer> to accept" — orders.manage over the order (the request through approvals-out's own ask).
   'POST /sales/orders/:orderId/ask-acceptance': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  // owr-s2-9b G3 (walk 42): "Add a charge" — orders.manage over the order; the handler asks the price grain too (who sees no price adds none).
+  'POST /sales/orders/:orderId/charges': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   // owr-s2-9 G1 (walk 88): the order's floor asks and the two steps — orders.view, or orders.view.own while on the order (the designer
   // on it); the handler asks sales (orders.manage) or the designer on the order for the two steps, and S5's own right for the answer.
   'GET /sales/orders/:orderId/floor-asks': ORDER_READ,
@@ -108,4 +110,7 @@ export const manifest = defineManifest({
   // owr-s2-1 O5b (Today › "Last changes"): the newest order-log lines across the orders the reader may see (orders.view, or
   // orders.view.own while on the order: ids in SQL); the office's faces, a floor worker never by name; no price in any value.
   'GET /sales/orders/latest-changes': ORDER_READ,
+  // owr-s2-9c (O9, S2 web's ask 07:27): what waits on ONE customer, per open order — orders.view, or orders.view.own (the designer's own
+  // orders); the handler finds the customer first (orders.view or parties.view over it, else 404) and scopes the orders as the list does.
+  'GET /sales/customers/:partyId/customer-waits': ORDER_READ,
 })

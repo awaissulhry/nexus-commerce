@@ -3,8 +3,9 @@ import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client
 
 /**
  * owb-pd5b step 5.3 (S4; brief owb-pd-server.md § Shape "pd3") — the Cost tab's own calls, with this web's own zod (checked against pd3
- * as landed by owb-pd8b: every field the page draws is read, a new one never breaks it): price against cost (every CUSTOMER price list
- * entry of the product against its cost, the target, the kept standard cost and the cost now; the answer is the view itself, no wrapper
+ * as landed by owb-pd8b: every field the page draws is read, a new one never breaks it): price against cost (every agreed or offered
+ * price of the product against its cost — owr-s4-12: never a price list entry, so no agreed price = no row, "No customer has an agreed
+ * price for this product yet." — the target, the kept standard cost and the cost now; the answer is the view itself, no wrapper
  * — the price, the cost AND the margin grain, else 403: the page does not ask then) and Keep
  * (ONE command: kept by the same person when the company allows it, else sent for approval to Finance — four eyes). EUR only.
  */
@@ -32,6 +33,11 @@ export const priceAgainstCost = z.object({
     }),
   ),
   lowestPriceForTarget: z.string().nullable(),
+  /**
+   * owr-s4-5 step 2 (C11): the standard the orders count with — KEPT (the kept version), else ROUGH (the rough standard of its kind,
+   * Products › Settings › Types), else none; `kind` names the type whose rough standard is in use. Optional: an older API sends none.
+   */
+  standard: z.object({ from: z.enum(['KEPT', 'ROUGH']).nullable(), amount: z.string().nullable(), kind: z.string(), fromTypeId: z.string().nullable() }).nullable().optional(),
 })
 export type PriceAgainstCost = z.infer<typeof priceAgainstCost>
 export type PriceAgainstCostRow = PriceAgainstCost['rows'][number]
@@ -39,6 +45,34 @@ export type PriceAgainstCostRow = PriceAgainstCost['rows'][number]
 /** `GET /costing/styles/:styleId/price-against-cost?revisionId=` (the price, the cost and the margin grain). */
 export function readPriceAgainstCost(api: ApiClient, styleId: string, revisionId: string, signal?: AbortSignal): Promise<PriceAgainstCost> {
   return api.get(`/costing/styles/${enc(styleId)}/price-against-cost`, { query: { revisionId }, schema: priceAgainstCost, signal })
+}
+
+// ---- owr-s4-6 (C9; prototype cost.js:46-49): the cost in each leather (owr-s4-5a + owr-s4-5 ROUGH) ---------------------------
+
+export const leatherCosts = z.object({
+  currency: z.string(),
+  baseSize: z.string().nullable(),
+  kept: z.object({ version: z.number().int(), keptAt: z.string() }).nullable(),
+  leathers: z.array(
+    z.object({
+      valueId: z.string(),
+      itemId: z.string().nullable(),
+      name: z.string(),
+      main: z.boolean(),
+      costNow: z.string().nullable(),
+      standard: z.string().nullable(),
+      /** KEPT / ROUGH, or WORKED_OUT and the like for another leather (a value this web does not know reads as the kept one). */
+      from: z.string().nullable(),
+      workedOut: z.boolean(),
+    }),
+  ),
+})
+export type LeatherCosts = z.infer<typeof leatherCosts>
+export type LeatherCost = LeatherCosts['leathers'][number]
+
+/** `GET /costing/styles/:styleId/leather-costs?revisionId=[&companyId]` (costing.view + the cost grain): one piece in each leather. */
+export function readLeatherCosts(api: ApiClient, styleId: string, revisionId: string, companyId: string | null, signal?: AbortSignal): Promise<LeatherCosts> {
+  return api.get(`/costing/styles/${enc(styleId)}/leather-costs`, { query: { revisionId, companyId: companyId ?? undefined }, schema: leatherCosts, signal })
 }
 
 export const keepAnswer = z.object({ mode: z.enum(['KEPT', 'SENT_FOR_APPROVAL']), costSheetId: z.string(), kept: kept.nullable() })

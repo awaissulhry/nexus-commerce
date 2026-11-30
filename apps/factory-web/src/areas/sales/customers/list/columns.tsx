@@ -20,6 +20,8 @@ import { partyName, recordHref, SIDES } from '../../../parties/_shared/model'
 import { StatusPill } from '../../../parties/_shared/view/parts'
 import { CARD_NEEDS_MAX, CARD_ROLES, customerActsOf, CUSTOMER_HIDDEN_COLUMNS, CUSTOMERS_LIST_NS, needsChipsOf, officeDataOf, WIDE_ONLY_COLUMNS, workChipsOf, type CustomerRights, type CustomersWorkModel } from './model'
 import { ChipsCell, factsState, MessagesHeader, NextPromiseCell, PictureCell, type CellWords } from './view/cells' // F-CL-202; F-CL-301: + MessagesHeader
+import { leanNeedsChipsOf, leanWorkChipsOf } from './lean' // owr-s2-10c step 2 (O8)
+import { LeanCardHead, LeanChips, LeanCustomerName, LeanPromiseCell } from './view/LeanCells' // owr-s2-10c step 2 (O8)
 import './list.css'
 
 /**
@@ -52,6 +54,12 @@ export interface CustomerColumnsInput {
   /** Design cases: the words of the other catalogues (default: the list's own translator). */
   readonly cellWords?: Omit<CellWords, 'c'> | null
   // ---- end F-CL-202
+  /**
+   * owr-s2-10c step 2 (O8; prototype rec.js custList): the design face (use-customers-depth `leanShown`) — the Customer cell with its round
+   * letter, the chips in the design's words and tones ("1 to confirm", "2 in production"), Next promise as a date with "Late", the header
+   * "New messages" in words, the phone card as the design's qcard. Absent: the cells as before.
+   */
+  readonly lean?: boolean
 }
 
 export interface CustomerColumns {
@@ -69,7 +77,8 @@ export const threadHref = (prefix: string, partyId: string): string => `${record
 /** The columns, pure (the words come in: `c` = customers-list, `l` = last-message). The hook below keeps them between renders. */
 export function customerColumnsOf(input: CustomerColumnsInput, c: Translate, l: Translate): CustomerColumns {
   const { prefix, unread } = input
-  const CustomerCell = ({ data }: ICellRendererParams<PartyRow>) => (data ? <CustomerName row={data} prefix={prefix} c={c} /> : null)
+  const lean = input.lean === true // owr-s2-10c step 2 (O8)
+  const CustomerCell = ({ data }: ICellRendererParams<PartyRow>) => (data ? lean ? <LeanCustomerName row={data} prefix={prefix} c={c} /> : <CustomerName row={data} prefix={prefix} c={c} /> : null)
   const nameColumn: ColDef<PartyRow> = {
     colId: 'name',
     headerName: c('col.customer'),
@@ -88,7 +97,8 @@ export function customerColumnsOf(input: CustomerColumnsInput, c: Translate, l: 
           headerName: l('column'),
           headerTooltip: c('col.messagesHint'),
           // F-CL-301 (walk W-2): the message mark for a header (the name was cut at 1440: "New messa…"); the name stays its words.
-          headerComponentParams: { innerHeaderComponent: MessagesHeader },
+          // owr-s2-10c step 2 (O8): the design face's five columns leave room for the words ("New messages", as the design).
+          ...(lean ? {} : { headerComponentParams: { innerHeaderComponent: MessagesHeader } }),
           suppressHeaderMenuButton: true,
           sortable: false,
           flex: 0.8,
@@ -109,16 +119,21 @@ export function customerColumnsOf(input: CustomerColumnsInput, c: Translate, l: 
   const NeedsCell = ({ data }: ICellRendererParams<PartyRow>) => {
     if (!data) return null
     const facts = factsOf(data.id)
+    // owr-s2-10c step 2 (O8): the design's chips, all of them, the count first; none: "—" (prototype `<span class="muted">—</span>`).
+    if (lean) return <>{stateOf(data.id) ?? (facts ? <LeanChips chips={leanNeedsChipsOf(facts)} prefix={prefix} partyId={data.id} c={c} p={words.p} empty={<span className="fw-cl-quiet">—</span>} /> : null)}</>
     return <>{stateOf(data.id) ?? (facts ? <ChipsCell chips={needsChipsOf(facts)} prefix={prefix} partyId={data.id} customer={partyName(data)} words={words} /> : null)}</>
   }
   const WorkCell = ({ data }: ICellRendererParams<PartyRow>) => {
     if (!data) return null
     const facts = factsOf(data.id)
+    // owr-s2-10c step 2 (O8): one chip per group in its tone ("2 in production"); none: "No order in work".
+    if (lean) return <>{stateOf(data.id) ?? (facts ? <LeanChips chips={leanWorkChipsOf(facts)} prefix={prefix} partyId={data.id} c={c} p={words.p} empty={<span className="fw-cl-quiet">{c('lean.noWork')}</span>} /> : null)}</>
     return <>{stateOf(data.id) ?? (facts ? <ChipsCell chips={workChipsOf(facts)} prefix={prefix} partyId={data.id} customer={partyName(data)} words={words} empty={<span className="fw-cl-quiet">{c('work.noOrder')}</span>} /> : null)}</>
   }
   const PromiseCell = ({ data }: ICellRendererParams<PartyRow>) => {
     if (!data) return null
     const facts = factsOf(data.id)
+    if (lean) return <>{stateOf(data.id) ?? (facts ? <LeanPromiseCell work={facts} today={today} locale={locale} c={c} /> : null)}</> // owr-s2-10c step 2 (O8)
     return <>{stateOf(data.id) ?? (facts ? <NextPromiseCell work={facts} today={today} locale={locale} words={words} /> : null)}</>
   }
   const LastOrderCell = ({ data }: ICellRendererParams<PartyRow>) => {
@@ -154,6 +169,16 @@ export function customerColumnsOf(input: CustomerColumnsInput, c: Translate, l: 
     card.work = { role: 'subtitle', draw: (row) => { const facts = factsOf(row.id); return facts && !stateOf(row.id) ? <ChipsCell chips={workChipsOf(facts)} prefix={prefix} partyId={row.id} customer={partyName(row)} words={words} lines={1} empty={<span className="fw-cl-quiet">{c('work.noOrder')}</span>} /> : null } }
     card.nextPromise = { role: 'subtitle', draw: (row) => { const facts = factsOf(row.id); return facts && facts.orders > 0 && !stateOf(row.id) ? <span className="fw-cl-card-promise">{c('col.nextPromise')} <NextPromiseCell work={facts} today={today} locale={locale} words={words} inline /></span> : null } }
   }
+  // ---- owr-s2-10c step 2 (O8; prototype rec.js custList `.qcards`): the design's card — the letter, the name, "n orders in work · next promise
+  // <date>", the arrow; under it the Needs us chips, all of them. Work, Next promise and the thread door are not on the design's card (the
+  // name line says them; the customer's page has Chat).
+  if (work && lean) {
+    card.name = { role: 'title', draw: (row) => <LeanCardHead row={row} work={factsOf(row.id)} today={today} locale={locale} c={c} /> }
+    card.needs = { role: 'subtitle', draw: (row) => { const facts = factsOf(row.id); return stateOf(row.id) ?? (facts ? <LeanChips chips={leanNeedsChipsOf(facts)} prefix={prefix} partyId={row.id} c={c} p={words.p} empty={null} /> : null) } }
+    card.work = { role: 'hidden' }
+    card.nextPromise = { role: 'hidden' }
+    card.messages = { role: 'hidden' }
+  }
   return {
     beforeName,
     nameColumn,
@@ -187,10 +212,10 @@ export function useCustomerColumns(input: CustomerColumnsInput): CustomerColumns
   const levels = useT('sales-orders-depth')
   const more = useT('home-tasks')
   const locale = useLocale()
-  const { prefix, unread, overdue, work, today, read, onPicture, wide } = input
+  const { prefix, unread, overdue, work, today, read, onPicture, wide, lean } = input
   return useMemo(
-    () => customerColumnsOf({ prefix, unread, overdue, work: work ?? null, today: today ?? '', locale, read: read ?? null, onPicture: onPicture ?? null, wide: wide === true, cellWords: { p, ord, sheet, levels, more } }, c, l),
-    [prefix, unread, overdue, work, today, locale, read, onPicture, wide, c, l, p, ord, sheet, levels, more],
+    () => customerColumnsOf({ prefix, unread, overdue, work: work ?? null, today: today ?? '', locale, read: read ?? null, onPicture: onPicture ?? null, wide: wide === true, cellWords: { p, ord, sheet, levels, more }, lean: lean === true /* owr-s2-10c */ }, c, l),
+    [prefix, unread, overdue, work, today, locale, read, onPicture, wide, lean, c, l, p, ord, sheet, levels, more],
   )
 }
 

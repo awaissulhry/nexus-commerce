@@ -1,5 +1,7 @@
 import { REQUEST_STATUS_WORDS, type RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
-import { definePartnerView, equalsTyped, holdsTyped, idsOf, type PartnerReader } from '../view'
+// owr-s2-9c (the portal series wall): the customer's own number of the order a request became ("#12"), never the office's RQ- series.
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
+import { definePartnerView, holdsTyped, idsOf, type PartnerReader } from '../view'
 // B-CP-071: a draft opens only to the people of the party who keep its drafts.
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
@@ -12,6 +14,9 @@ import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ord
  * either number. B-CP-071 (customer page plan D10): a DRAFT opens too — its thread from its first save — to the party's people who
  * keep drafts (portal.orderDrafts.edit over it), never to a colleague who does not; it is still never FOUND (the lookup and the
  * office index skip drafts: a draft has no number and is nobody's search result).
+ * owr-s2-9c (the portal series wall; owr-s2-9b finding): `ourRef` is NEVER the office's RQ- number — the customer's own number of the
+ * order the request became ("#12", customerRefOf), else null (D7: "Your order" until Confirm); the lookup finds a request by the
+ * customer's PO only (the RQ- number is not the customer's to type: it reads none).
  */
 export default definePartnerView({
   recordType: 'PortalOrderRequest',
@@ -20,18 +25,18 @@ export default definePartnerView({
   async read(client, ids, reader?: PartnerReader) {
     const rows = await client.portalOrderRequest.findMany({
       where: { id: { in: [...ids] } },
-      select: { id: true, companyId: true, partyId: true, number: true, customerRef: true, status: true, sentAt: true, createdAt: true },
+      select: { id: true, companyId: true, partyId: true, customerRef: true, status: true, sentAt: true, createdAt: true, salesOrder: { select: { customerSeq: true } } },
     })
     // B-CP-071: a draft for a reader who keeps the party's drafts only (no reader named: none).
     const opens = (row: (typeof rows)[number]) => row.status !== 'DRAFT' || (reader !== undefined && can(reader.actor, PORTAL_ORDER_DRAFTS_EDIT, { companyId: row.companyId, partyId: row.partyId }))
     return rows
       .filter(opens)
-      .map((row) => ({ id: row.id, companyId: row.companyId, theirRef: row.customerRef, ourRef: row.number, subtitle: REQUEST_STATUS_WORDS[row.status as RequestStatus].en, status: row.status, date: row.sentAt ?? row.createdAt, words: [] }))
+      .map((row) => ({ id: row.id, companyId: row.companyId, theirRef: row.customerRef, ourRef: customerRefOf('ORDER', row.salesOrder?.customerSeq ?? null), subtitle: REQUEST_STATUS_WORDS[row.status as RequestStatus].en, status: row.status, date: row.sentAt ?? row.createdAt, words: [] }))
   },
   async lookup(client, typed, take) {
     return idsOf(
       await client.portalOrderRequest.findMany({
-        where: { status: { not: 'DRAFT' }, OR: [{ number: equalsTyped(typed) }, { customerRef: holdsTyped(typed) }] },
+        where: { status: { not: 'DRAFT' }, customerRef: holdsTyped(typed) },
         select: { id: true },
         orderBy: { sentAt: 'desc' },
         take,

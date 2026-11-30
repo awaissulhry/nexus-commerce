@@ -219,6 +219,33 @@
     "rows_other": "{count} righe",
     "more": "Altro",
     "moreHeld": "Un filtro o una ricerca è attivo: toglilo per chiudere Altro.",
-    "task": "Aggiungi un’attività…"
+    "task": "Aggiungi un’attività…",
+    "strip": {
+      "customer": "Cliente",
+      "needs": "Da seguire",
+      "work": "Lavori",
+      "talk": "Messaggi"
+    },
+    "needs": {
+      "waitsForYes": "{count} in attesa di un sì",
+      "replies": "{count} da rispondere",
+      "urgent": "{count} urgenti per il cliente",
+      "top": "{count} priorità Massima",
+      "high": "{count} priorità Alta",
+      "deposit": "{count} in attesa di acconto"
+    },
+    "work": {
+      "NOT_SENT": "{count} in attesa della stampa",
+      "NOT_STARTED": "{count} stampati, non iniziati",
+      "IN_PRODUCTION": "{count} in produzione",
+      "READY": "{count} pronti da spedire",
+      "SHIPPED": "{count} spediti",
+      "DONE": "{count} consegnati"
+    },
+    "noWork": "Nessun ordine in lavoro",
+    "late": "In ritardo",
+    "cardInWork_one": "{count} ordine in lavoro",
+    "cardInWork_other": "{count} ordini in lavoro",
+    "cardPromise": "prossima promessa {date}"
   }
 }

@@ -472,11 +472,17 @@ export const OFFICE_DRAFT_WORDS = Object.freeze({
   /** od-ts t.6: a measurement sheet is not moved to the logos or the references (the office voice). */
   SHEET_STAYS: { it: 'Una scheda misure resta una scheda misure: toglila e aggiungi di nuovo il file come logo o riferimento.', en: 'A measurement sheet stays a measurement sheet: remove it and add the file again as a logo or a reference.' },
   // ---- owb-of-wf3 (the Owner 2026-11-30 "Follow the design": the office adds a piece to a SENT order; apps/factory-api requests.ts addSentLine)
-  /** A line added to a sent order comes without its sizes: they are typed in the Confirm window (a late detail, as SENT says). */
-  SENT_SIZES: { it: 'Su un ordine inviato le taglie si scrivono nella finestra di conferma.', en: 'On a sent order the sizes are typed in the Confirm window.' },
+  // owb-of-wf5: SENT_SIZES ("On a sent order the sizes are typed in the Confirm window.") is gone — the office types a sent line's sizes
+  // now (the line's own change, and its new line's sizes with it).
   /** The sent order was confirmed, refused, withdrawn or taken back meanwhile. */
   NOT_SENT: { it: 'Questo ordine non è più un ordine inviato: rileggilo.', en: 'This order is no longer a sent order: read it again.' },
   // ---- end owb-of-wf3
+  // ---- owb-of-wf5 (the Owner 2026-11-30 "Follow the design": the office edits a SENT order's cells and takes a line out; requests.ts)
+  /** The design's two cells of a sent order's head (prototype sheet.js `can`: its subject and wanted day); the rest is the Confirm window's. */
+  SENT_HEADER: { it: 'Su un ordine inviato l’ufficio cambia l’oggetto e la data desiderata; il resto si scrive nella finestra di conferma.', en: 'On a sent order the office changes its subject and its wanted day; the rest is typed in the Confirm window.' },
+  /** Never the last line (prototype oplus.js lineRemove 'last', app.js: its words). */
+  SENT_LAST_LINE: { it: 'Un ordine tiene una riga. Ritira l’ordine per fermarlo.', en: 'An order keeps one line. Withdraw the order to stop it.' },
+  // ---- end owb-of-wf5
 })
 // ---- end od-s s.2
 

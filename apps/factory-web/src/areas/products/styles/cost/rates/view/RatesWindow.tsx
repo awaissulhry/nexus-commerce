@@ -2,25 +2,23 @@
 
 import { Info, SlidersHorizontal } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, Skeleton, Toggle } from '@nexus/ui/primitives'
+import { Button, Input, Skeleton } from '@nexus/ui/primitives'
 import type { Department } from '../../../../../../lib/department/model'
 import { DeptChip } from '../../../../../../lib/department/view/DeptChip'
-import { Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell'
 import type { Words } from '../../now/model'
-import type { LeatherBasis } from '../api'
+import type { LeatherPercent } from '../model'
 import '../../now/cost.css'
 
 /**
  * owb-pd5b step 5.4 (S4; design plan § 5zh "The factory's rates"); owb-pd-lm6 (LOOK MATCH, prototype cost.js costModal) — ONE window
  * for every product: the orange head tile, "For every product · only the owner sees them", the line "A change moves the cost now of
  * N products …", ONE € field per department ("The cost of one minute of work, in each department (€)"), then three fields in one row:
- * Planned efficiency, % (the whole factory) · Overhead, % · the leathers (the prototype's "<leather>, % more than <reference>" has no
- * figure on the server: a leather's price is its own on the Materials tab, its yield is kept in Finance › Costing — said there, read
- * only). At the foot, calm: the company switch "One person may keep a cost" (the Owner's rule R59; with a reason; only for the person
- * who may change the costing settings). Read only without that right (Close only). What is typed stays when Save is refused; each
- * refused field says why.
+ * Planned efficiency, % (the whole factory) · Overhead, % · owr-s4-6 (C10; prototype cost.js:100, 109): each leather's "<leather>, % more
+ * than <reference>" — READ ONLY (plan.md § 2), worked out from the leathers' own prices against the product's main leather, with "The
+ * main material of a piece." (C8: the company switch "One person may keep a cost" moved to Products › Settings › Costing.) Read only
+ * without costing.rates.manage (Close only). What is typed stays when Save is refused; each refused field says why.
  */
 
 export interface RateRowModel {
@@ -35,10 +33,8 @@ export interface RateRowModel {
 export interface RatesWindowModel {
   readonly state: 'reading' | 'failed' | 'ready'
   readonly problem: string | null
-  /** costing.rates.manage: the fields and the switch. */
+  /** costing.rates.manage: the fields. */
   readonly change: boolean
-  /** owb-pd8b: the switch is a company's (its own costing settings): not shown for the whole factory. */
-  readonly keeper: boolean
   readonly rows: readonly RateRowModel[]
   /** The factory's planned efficiency as typed ('' while the departments differ and nothing is typed). */
   readonly eff: string
@@ -47,12 +43,10 @@ export interface RatesWindowModel {
   /** How many open products a change moves (null: not known). */
   readonly products: number | null
   readonly overhead: string
-  readonly oneKeeper: boolean
-  /** The switch as it is saved (a change asks for a reason). */
-  readonly oneKeeperSaved: boolean
-  readonly reason: string
-  readonly leathers: readonly LeatherBasis[]
-  /** Refused fields, by field key (`cpm.<id>`, `eff`, `overhead`, `reason`). */
+  /** owr-s4-6 (C10): the reference leather (the product's main one; null: no product, the rows carry no %) and every other leather. */
+  readonly reference: string | null
+  readonly leathers: readonly LeatherPercent[]
+  /** Refused fields, by field key (`cpm.<id>`, `eff`, `overhead`). */
   readonly problems: Readonly<Record<string, Words>>
   readonly held: Words | null
   readonly busy: boolean
@@ -64,8 +58,6 @@ export interface RatesWindowActions {
   readonly onCpm: (departmentId: string, text: string) => void
   readonly onEff: (text: string) => void
   readonly onOverhead: (text: string) => void
-  readonly onOneKeeper: (on: boolean) => void
-  readonly onReason: (text: string) => void
   readonly onSave: () => void
   readonly onClose: () => void
   readonly onRetry: () => void
@@ -157,41 +149,16 @@ export function RatesWindow({ model, actions }: { model: RatesWindowModel; actio
               ) : (
                 <p className="fw-ct-hint">{model.overhead ? t('rates.overheadIs', { pct: model.overhead }) : t('rates.noOverhead')}</p>
               )}
-              <section className="fw-ct-crfield" aria-labelledby="fw-ct-rates-leather">
-                <h3 id="fw-ct-rates-leather" className="fw-ct-crlabel">
-                  {t('rates.leathers')}
-                </h3>
-                {model.leathers.length === 0 ? (
-                  <p className="fw-ct-hint">{t('rates.noLeathers')}</p>
-                ) : (
-                  <ul className="fw-ct-list">
-                    {model.leathers.map((leather) => (
-                      <li key={leather.id}>
-                        <b>{leather.item.name}</b> · {t('rates.yield', { pct: Number(leather.expectedYieldPct) })}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <p className="fw-ct-hint">{t('rates.leathersWhere')}</p>
-              </section>
+              {/* owr-s4-6 (C10): each leather against the reference, read only — no field to type (plan.md § 2). */}
+              {model.leathers.map((leather) => (
+                <div key={leather.id} className="fw-ct-crfield">
+                  <span className="fw-ct-crlabel">{model.reference ? t(leather.pct !== null && leather.pct < 0 ? 'rates.leatherLess' : 'rates.leatherMore', { leather: leather.name, reference: model.reference }) : leather.name}</span>
+                  <span className="fw-ct-num">{leather.pct === null ? (model.reference ? t('rates.leatherNoPrice') : '—') : t('rates.leatherPct', { pct: Math.abs(leather.pct) })}</span>
+                  <small className="fw-ct-hint">{model.reference ? t('rates.leatherHint') : t('rates.leatherNoReference')}</small>
+                </div>
+              ))}
             </div>
 
-            {model.change && model.keeper && (
-              <section aria-labelledby="fw-ct-rates-keeper" className="fw-ct-body fw-ct-keeper">
-                <label className="fw-ct-name">
-                  <Toggle size="sm" checked={model.oneKeeper} onChange={actions.onOneKeeper} />
-                  <span id="fw-ct-rates-keeper">
-                    <b>{t('rates.oneKeeper')}</b>
-                  </span>
-                </label>
-                <p className="fw-ct-hint">{t(model.oneKeeper ? 'rates.oneKeeperOn' : 'rates.oneKeeperOff')}</p>
-                {model.oneKeeper !== model.oneKeeperSaved && (
-                  <Field label={t('rates.reason')} required error={problem('reason')}>
-                    <Textarea value={model.reason} rows={2} maxLength={200} onChange={(event) => actions.onReason(event.target.value)} />
-                  </Field>
-                )}
-              </section>
-            )}
             {model.saveProblem && <Banner tone="danger" title={say(model.saveProblem)} />}
           </>
         )}

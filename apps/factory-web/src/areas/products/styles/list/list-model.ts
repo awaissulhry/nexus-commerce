@@ -158,13 +158,19 @@ export function agreedText(range: { readonly low: string; readonly high: string;
   return Number(range.low) === Number(range.high) ? low : `${low} – ${moneyText(range.high, range.currency, locale)}`
 }
 
-/** Where the margin comes from: the kept standard cost, or a rough standard of its kind (margin grain). Null: no margin. */
+/**
+ * Where the margin comes from (margin grain): the kept standard cost; owr-s4-6 (owr-s4-5 step 2, C11): the rough standard of its kind
+ * (typed in Products › Settings › Types); else the middle of the kept costs of its kind. Null: no margin.
+ */
 export const marginHintKey = (row: Pick<ProductRow, 'marginPct' | 'marginFrom'>): string | null =>
-  row.marginPct == null ? null : row.marginFrom === 'KIND' ? 'list.margin.fromKind' : 'list.margin.fromKept'
+  row.marginPct == null ? null : row.marginFrom === 'ROUGH' ? 'list.margin.fromRough' : row.marginFrom === 'KIND' ? 'list.margin.fromKind' : 'list.margin.fromKept'
 
 /** "S–XXL, base L" / its one size / "Made to measure" / "—" (owb-pd-lm1: one line, as the prototype's Sizes column). */
+/** owr-s4-11 (look SP-1; prototype prodList "One size"): the codes a one-size scale names its only size with. */
+const ONE_SIZE = /^(one|one ?size|os)$/i
+
 export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'> & { readonly baseSize?: string | null }): ListWords | { text: string } {
-  if (row.sizes.length === 1) return { text: row.sizes[0]! }
+  if (row.sizes.length === 1) return ONE_SIZE.test(row.sizes[0]!.trim()) ? { key: 'list.oneSize' } : { text: row.sizes[0]! }
   if (row.sizes.length > 1) {
     const range = `${row.sizes[0]}–${row.sizes[row.sizes.length - 1]}`
     return row.baseSize ? { key: 'list.sizesBase', params: { range, base: row.baseSize } } : { text: range }

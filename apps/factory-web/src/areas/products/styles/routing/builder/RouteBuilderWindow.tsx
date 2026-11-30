@@ -171,7 +171,15 @@ export function RouteBuilderWindow({ api, open, departments, fixedParty = null, 
   }
 
   const saveTemplate = async () => {
-    if (templateHeldOf(state, templateName, templates.list, looks, templateBusy)) return
+    // owr-s4-11 (look SP-10, prototype rbSaveTpl sayBad): the button is solid; a press that cannot save says why under it.
+    const refused = templateHeldOf(state, templateName, templates.list, looks, templateBusy)
+    if (refused) {
+      if (!templateBusy) {
+        setTemplateDone(null)
+        setTemplateProblem(refused)
+      }
+      return
+    }
     setTemplateBusy(true)
     setTemplateProblem(null)
     setTemplateDone(null)
@@ -276,7 +284,9 @@ export function RouteBuilderWindow({ api, open, departments, fixedParty = null, 
     }
   }
   const addNew = async () => {
-    const refused = nameProblemOf(newName, looks, null)
+    if (manageBusy) return
+    // owr-s4-11 (look SP-11, prototype deptAdd): Add is solid; a press without a name says the design's words, a taken name its refusal.
+    const refused = newName.trim() ? nameProblemOf(newName, looks, null) : { key: 'manage.nameFirst' }
     if (refused) {
       setManageProblem(refused)
       return
@@ -292,7 +302,7 @@ export function RouteBuilderWindow({ api, open, departments, fixedParty = null, 
     rows: manageRowsOf(looks, fresh),
     drafts,
     newName,
-    addHeld: manageBusy ? { key: 'held.busy' } : newName.trim() ? nameProblemOf(newName, looks, null) : { key: 'manage.nameFirst' },
+    addHeld: manageBusy ? { key: 'held.busy' } : null,
     busy: manageBusy,
     problem: manageProblem,
     done: manageDone,
@@ -322,7 +332,6 @@ export function RouteBuilderWindow({ api, open, departments, fixedParty = null, 
         ? null
         : {
             name: templateName,
-            held: templateHeldOf(state, templateName, templates.list, looks, templateBusy),
             open: templates.list.filter((entry) => entry.status === 'OPEN'),
             closed: templates.list.filter((entry) => entry.status === 'CLOSED'),
             busy: templateBusy,
@@ -373,6 +382,7 @@ export function RouteBuilderWindow({ api, open, departments, fixedParty = null, 
         onTemplateName: (text) => {
           setTemplateName(text)
           setTemplateDone(null)
+          setTemplateProblem(null)
         },
         onSaveTemplate: () => void saveTemplate(),
         onTemplateOpen: (templateId, reopen) => void templateOpen(templateId, reopen),

@@ -17,7 +17,7 @@ import { bandPrimaryOf, draftOf, isWideTab, nextRevisionNumber, releaseHeld, rel
 import { revisionWords } from '../../list/list-model'
 import { StatusPill } from '../../list/view/StatusPill'
 // ---- owb-pd4 (step 4.2): the band by right, the Product sheet, the held tabs ----
-import { bandPictureOf, madeForOf, sheetHref } from '../product-model'
+import { bandPictureOf, madeForOf } from '../product-model'
 import { PRODUCT_NS, useProductWords } from '../product-words'
 import { HeldCompliance, RevisionsOnly } from './HeldTabs'
 // ---- end owb-pd4
@@ -30,6 +30,8 @@ import { TabBody } from './TabBody'
 // B-W2b-245: Versions & changes, Compare revisions, and the Release modal on B-W2b-231's gate.
 import { VersionsTab } from '../../versions/view/VersionsTab'
 import { CompareDialog } from '../../versions/view/CompareDialog'
+// owr-s4-6 (follow-up of owr-s4-8): the Versions & changes tab's count of open asks (design prodTabs).
+import { askedCountOf } from '../../versions/asks-model'
 import { ReleaseGateDialog } from '../../release/view/ReleaseGateDialog'
 // B-W2b-237: the depth's parts at their places (identity, side panel, the matrix's GTINs).
 import type { StyleDepthSlots } from '../overview/slots'
@@ -44,12 +46,12 @@ export type { StyleRecordViewModel, StyleRecordActions } from '../record-model'
 
 /**
  * SCR-041 … SCR-045 — the Style studio (design products.styles "Record: Style"; Owner L1: the tabs always in view), on RecordFrame
- * (B-TH-261; the rule of picture 38, the tabs of picture 39 / 08-tabs O-PRD-STY): the band in the shell's band row — ‹ Styles,
- * "<code> · <name>", ONE pill (the lifecycle), the revision in view (a scope picker: `[` / `]` step through the revisions), the
- * released one, the PPE tag, what the draft lacks, "Made from INQ-… — Open" for a draft a request made and the save words as the
- * band's details; the next step as the primary — Release revision N, held with the count of what blocks it (`r` opens the check
- * anyway) — the Thread button (⌘J) and ⋯ (Start revision N, Abandon the draft, Archive / Reactivate, Duplicate, the tech pack, the
- * samples, options and changes, Compare revisions, Copy code; the frame's ONE Keyboard line lists the page's keys too). The style's
+ * (B-TH-261; the rule of picture 38, the tabs of picture 39 / 08-tabs O-PRD-STY). owr-s4-6 (C4, the Owner's walk W12; prototype prod.js
+ * prodBand): the frame's DESIGN band — ‹ Products · picture · "CODE · name" · who it is for · the status chip, the revision chip,
+ * "n things before release", "Made from INQ-… — Open" and the save words · "Product sheet (PDF)" (downloads at once) + ONE main
+ * button (Release revision N, held with the count of what blocks it — `r` opens the check anyway; Start revision N; Take it back),
+ * and a small ⋯ with the old actions (the Owner, 2026-11-30 08:37: "Keep the ⋯ menu"); no Live; Chat only while the conversation lives
+ * in the dock (BASE owr-b-3, until S1's panel). The style's
  * thread is docked beside every tab (40 %; one third on the wide grids under 1600 px): a private-label style's with its brand only,
  * our own collection's notes only; Activity's tools are in the thread's "⋯" (R-ACT), loose files in its Files view. Tabs 11 → 9:
  * Overview & variants, Sizes & measurements, Materials (BOM), Operations, Cost, Tech pack, Compliance, Patterns, Versions & changes —
@@ -111,7 +113,7 @@ function StyleRecord({ model, actions, thread, printThread, fields, techPack, de
       <RecordFrame
         recordType="Style"
         personId={model.personId ?? null}
-        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={240} height={22} /> : t('record.title'), moreLabel: t('record.more') }}
+        band={{ design: true, noMore: true /* owr-s4-6 (W12): the same design band while it reads */, back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={240} height={22} /> : t('record.title') }}
         thread={null}
         threadLabel={t('record.dockLabel')}
       >
@@ -203,21 +205,27 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  // owb-pd-lm2 (look match A3, prototype prodTabs): the tabs by their names alone — no counts, no marks (the band says "n things before
-  // release"; the release check names each one).
-  const tabItems: TabItem[] = tabs.map((item) => ({ id: item, href: tabHref(item), label: t(`tab.${item}`) }))
+  // owb-pd-lm2 (look match A3, prototype prodTabs): the tabs by their names — no marks (the band says "n things before release"; the
+  // release check names each one). owr-s4-6 (follow-up of owr-s4-8; prototype prodTabs): Versions & changes carries the count of the
+  // open asks, its hint "A change is asked". The DS tab count has no tone (owr-b-7 toned the sub-sidebar count only): neutral, a PR note.
+  const asked = askedCountOf(model.asks)
+  const tabItems: TabItem[] = tabs.map((item) => ({
+    id: item,
+    href: tabHref(item),
+    label: item === 'versions' && asked ? <span title={to('versions.asks.tabHint')}>{t(`tab.${item}`)}</span> : t(`tab.${item}`),
+    count: item === 'versions' ? asked : undefined,
+  }))
   const things = revision?.status === 'DRAFT' && bom ? bom.issues.length : 0
   const revisionLine = revisionWords({ releasedRevision: released?.revision ?? null, draftRevision: draft?.revision ?? null })
 
   // owb-pd4 (step 4.2; design prodBand): "Product sheet" + ONE main button by right — Release revision n (product.bom.release), Start
   // revision n (product.styles.manage, or the designer's product.drafts.edit), Take it back (an archived product; product.styles.manage).
   const primaryKind = bandPrimaryOf(style, revision, model.can)
+  // owr-s4-6 (C4; design prod.js:180): the press downloads the PDF at once (no print view, no new tab).
   const primary = (
     <>
-      <Button size="sm" asChild>
-        <a href={sheetHref(model.prefix, style.id, model.revisionId)} target="_blank" rel="noopener">
-          <Download size={14} aria-hidden /> {to('band.sheet')}
-        </a>
+      <Button size="sm" onClick={() => actions?.onSheet?.()}>
+        <Download size={14} aria-hidden /> {to('band.sheet')}
       </Button>
       {primaryKind === 'release' && revision ? (
         <Button size="sm" variant="primary" heldReason={held ? t(held.key, held.params) : model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.({ kind: 'release' })} aria-keyshortcuts="r">
@@ -235,6 +243,8 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
     </>
   )
 
+  // owr-s4-6: the Owner, 2026-11-30 08:37 (OWNER-YES addendum) — "Keep the ⋯ menu": the design band keeps a small ⋯ with the old
+  // actions, wired as before (the band differs from the design here on purpose; look row SP-W12 "kept, why").
   // owb-pd4 (step 4.2): ⋯ keeps today's acts the person may do (S4 settle 6: the designer never abandons, duplicates or archives); Start
   // revision n and Take it back are the main button now (one path per act).
   const more: MenuItemDef[] = [
@@ -314,17 +324,20 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
         fields={fields /* B-TH-280 */}
         defaultWidth={isWideTab(tab) ? 'grid' : undefined /* F-SA-263 */}
         band={{
+          // owr-s4-6 (W12; BASE owr-b-3): the design band, no `chatInBand`; its ⋯ kept with the old actions (the Owner, 2026-11-30 08:37).
+          design: true,
           back: <Link href={`${model.prefix}/products/styles`}>{t('record.back')}</Link>,
           // owb-pd4 (step 4.2; design prodBand): the main design picture before the title (none: nothing drawn).
           picture: bandPicture ? <img className="fw-pd-bandpic" src={bandPicture} alt={to('band.picture', { code: style.code })} /> : null,
-          // owb-pd-lm2 (look match A3, prototype prodBand): "CODE · Name", who it is for in quiet words, the status chip with its icon,
-          // the revision chip ("Rev 1 released · Rev 2 draft") and, on a draft, "n things before release". Another revision opens from
-          // Versions & changes ([ and ] step through them).
+          // owb-pd-lm2 (look match A3, prototype prodBand): "CODE · Name", who it is for in quiet words (the design band's `ref`), the
+          // status chip with its icon, the revision chip ("Rev 1 released · Rev 2 draft") and, on a draft, "n things before release".
+          // Another revision opens from Versions & changes ([ and ] step through them).
           title: (
             <span className="fw-st-title">
-              {style.code} <span className="fw-st-title-name">· {style.name}</span> <span className="fw-st-ref">{say(madeForOf(style))}</span>
+              {style.code} <span className="fw-st-title-name">· {style.name}</span>
             </span>
           ),
+          ref: say(madeForOf(style)),
           status: <StatusPill status={style.status} label={t(`status.${style.status}`)} />,
           meta: (
             <span className="fw-st-meta">
@@ -346,8 +359,8 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
         }}
       >
         <div className="fw-st">
-          {/* owb-pd-wf1 (walk W11): the order page's tab strip — the DS Tabs `sm` with the factory TabLink; the open tab a blue word with
-              its bar under it (product.css gives the strip the height the order page's count pills give its own). */}
+          {/* owb-pd-wf1 (walk W11): the DS Tabs `sm` with the factory TabLink; owr-s4-11 (look T1): product.css draws it as the design — the
+              words 13.5 px, the grey base line, the open tab blue with its 3 px bar on the strip's bottom edge. */}
           <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabItems} active={tab} size="sm" overflow="scroll" linkAs={TabLink} />
           {/* B-TH-261: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
           <RecordNotices>

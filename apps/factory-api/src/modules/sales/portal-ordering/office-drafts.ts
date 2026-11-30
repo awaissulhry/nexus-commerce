@@ -21,13 +21,16 @@ import { officeAddLineWriter, officeDraftReader, officeDraftWriter, officeWriter
  *
  *   POST   /sales/order-requests                                   a new draft for a customer: {companyId, partyId, subject?, note?, …header}
  *   GET    /sales/order-requests/:id/draft                         the draft as the portal reads it (the same record), grain-filtered
- *   PATCH  /sales/order-requests/:id                               its header (subject, their PO, ship-to, date, the customer's message)
+ *   PATCH  /sales/order-requests/:id                               its header (subject, their PO, ship-to, date, the customer's message);
+ *                                                                   owb-of-wf5: on a SENT request its subject and wanted day only
  *   DELETE /sales/order-requests/:id?version=                      discarded — only a draft an office person started
  *   POST   /sales/order-requests/:id/custom-lines                  a product row (described or made to measure; its sizing, choices);
  *                                                                   owb-of-wf3: on a SENT request too (no sizes; the confirmed order's right)
  *   PUT    /sales/order-requests/:id/custom-lines/:lineId          a product row changed
  *   PUT    /sales/order-requests/:id/lines/:lineId                 a catalogue row's sizes, colour, note, sizing, choices
  *   DELETE /sales/order-requests/:id/lines/:lineId?version=        a row taken out (owb- po1.3: soft — its people and files stay)
+ *                                                                   owb-of-wf5: these three on a SENT request too (never its last
+ *                                                                   line; the confirmed order's right; requests.ts SENT branches)
  *   POST   /sales/order-requests/:id/lines/:lineId/copy            owb- po1.3: a row copied whole at the end (never its people or files)
  *   POST   /sales/order-requests/:id/lines/:lineId/put-back        owb- po1.3: a row taken out comes back as it was
  *   POST   /sales/order-requests/:id/lines/:lineId/people          people of a by-person row (naming a sheet: sales.measurements.view)
@@ -74,8 +77,9 @@ export async function officeDraftView(app: FastifyInstance, request: FastifyRequ
   return requestView(writer, row)
 }
 
+/** owb-of-wf5: a SENT request's subject and wanted day too (the design's two head cells), with the confirmed order's right. */
 export async function officeChangeHeader(app: FastifyInstance, request: FastifyRequest, requestId: string, body: HeaderBody & { readonly version: number }, idempotencyKey?: string) {
-  return changeHeader(await writerOf(app, request, requestId), requestId, body, idempotencyKey)
+  return changeHeader((await officeAddLineWriter(app, request, requestId)).writer, requestId, body, idempotencyKey)
 }
 
 export async function officeDiscard(files: () => FilesRuntime, app: FastifyInstance, request: FastifyRequest, requestId: string, version: number, idempotencyKey?: string) {
@@ -92,21 +96,30 @@ export async function officeAddCustomLine(app: FastifyInstance, request: Fastify
   return row.status === 'SENT' ? addSentLine(writer, row, body, idempotencyKey) : addCustomLine(writer, requestId, body, idempotencyKey)
 }
 
+/**
+ * owb-of-wf5 (the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, sheet.js `can` — the office edits a SENT
+ * order's cells as on a confirmed one): a product row changed on a draft or a SENT request, with the confirmed order's right on a SENT
+ * one (officeAddLineWriter, as "+"); never the customer's own price (the money wall, before).
+ */
 export async function officeChangeCustomLine(app: FastifyInstance, request: FastifyRequest, requestId: string, lineId: string, body: Parameters<typeof changeCustomLine>[3], idempotencyKey?: string) {
-  const writer = await writerOf(app, request, requestId)
+  const { writer } = await officeAddLineWriter(app, request, requestId)
   refuseOwnPrice(body, 'body')
   return changeCustomLine(writer, requestId, lineId, body, idempotencyKey)
 }
 
+/** owb-of-wf5: a catalogue row changed on a draft or a SENT request (as officeChangeCustomLine). */
 export async function officeChangeLine(app: FastifyInstance, request: FastifyRequest, requestId: string, lineId: string, body: Parameters<typeof changeLine>[3], idempotencyKey?: string) {
-  const writer = await writerOf(app, request, requestId)
+  const { writer } = await officeAddLineWriter(app, request, requestId)
   refuseOwnPrice(body, 'body')
   return changeLine(writer, requestId, lineId, body, idempotencyKey)
 }
 
-/** owb- po1.3: "Take out" is a soft remove (the row's people and files stay for "Put it back"). */
+/**
+ * owb- po1.3: "Take out" is a soft remove (the row's people and files stay for "Put it back"). owb-of-wf5 (prototype rec.js mayOut,
+ * oplus.js lineRemove: draft · sent, never the last line): on a SENT request too, with the confirmed order's right.
+ */
 export async function officeRemoveLine(app: FastifyInstance, request: FastifyRequest, requestId: string, lineId: string, version: number, idempotencyKey?: string) {
-  return removeLine(await writerOf(app, request, requestId), requestId, lineId, version, idempotencyKey)
+  return removeLine((await officeAddLineWriter(app, request, requestId)).writer, requestId, lineId, version, idempotencyKey)
 }
 
 /** owb- po1.3: a row copied (the customer's own price never: the office does not type it). */

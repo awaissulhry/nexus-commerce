@@ -143,6 +143,9 @@ export async function officeDraftReader(app: FastifyInstance, request: FastifyRe
  * over its company and customer). A SENT request: the confirmed order's right exactly (orders/moves.ts officeOrder(…, ORDERS_MANAGE)
  * → access.ts assertSees: seen with orders.view, or orders.view.own while the caller is on it — else "Order request not found." (404,
  * the brand wall: a customer out of reach is a wrong id); then orders.manage over it — else 403).
+ * owb-of-wf5 (canEditOrder again: the office edits a SENT order's cells and takes a line out, as on a confirmed one): the same writer
+ * for a line CHANGED or TAKEN OUT and for the subject or wanted day of a request (office-drafts.ts) — the same right on a draft and on
+ * a SENT request as for "+".
  */
 export async function officeAddLineWriter(app: FastifyInstance, request: FastifyRequest, requestId: string): Promise<{ readonly writer: DraftWriter; readonly row: RequestRow }> {
   const context = officeContextOf(request)

@@ -14,6 +14,7 @@ import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ord
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { piecesByKey, priceKeyOf, stepOf, yearFor, yearOfDay, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
@@ -39,7 +40,10 @@ import { sheetPartiesOf } from './sheet'
  *
  *   the factory price   DRAFT / SENT: the ONE price function, live (its leather, the pieces of its product + leather over the request,
  *                       R19 a — never `unitPriceShown`), with its source (AGREED · OFFER · LIST) and the agreed price + step behind it;
- *                       a described or made-to-measure line has none until Confirm. ORDER: the confirmed line's `unitPrice` (it never
+ *                       a described or made-to-measure line has none until Confirm. owb-of-wf4: OUR price typed by hand on the line
+ *                       (`handUnitPrice`, the office's act below) comes first, source HAND, with the live price behind it as its
+ *                       agreed one (an AGREED / OFFER price, else today's list price: the design knows no other kind); at the office door
+ *                       the line's version is `factory.version` (the version the office's act sends). ORDER: the confirmed line's `unitPrice` (it never
  *                       moves with a new agreed price) and its `priceSource` (AGREED · HAND; none: LIST) with the agreed price it knew.
  *   the own price       DRAFT / SENT: the request line's `brandUnitPrice`. ORDER: the line's row of `OrderBrandPrice` (its unit price;
  *                       a row given as a line total counts per piece).
@@ -49,6 +53,10 @@ import { sheetPartiesOf } from './sheet'
  *                                   every customer pricelists.view reaches, or the one named ("Customer not found." out of reach).
  *   ?tab=all|neq|open|eq&q=         the search narrows everything first; the tabs count the orders found; the list shows one tab;
  *                                   the KPIs count lines over every order found.
+ *   the order's number              owr-s4-10 (B-TH-303, fix-portal-numbers-1): the office reads its own series (SO-…, a request's
+ *                                   RQ-…); the portal reads ONLY the customer's own count — an order "Your order 14", a request none
+ *                                   (the page says "Your order" / "Draft") — never the company's series, which would tell how much the
+ *                                   others order. The search still finds a row by the office's number (as the portal's order list).
  *   notEqualCount(db, scope)        the lines whose own price is not the factory's (the red count) — the SAME build and compare as
  *                                   the reads. BASE's Finance › Prices badge (owr-b-4 `officePricesNotEqualCount`) and the portal's
  *                                   Prices count call it, through GET /pricing/prices/not-equal and /portal/pricing/prices/not-equal.
@@ -91,6 +99,8 @@ export interface BuiltOrder {
   readonly companyId: string
   readonly partyId: string
   readonly number: string
+  /** owr-s4-10: the office's own number (SO-…, RQ-…) — for the search only, never sent to the portal. */
+  readonly officeNumber: string
   readonly subject: string
   readonly life: string
   readonly version: number
@@ -124,7 +134,7 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
   })
   const orders = await db.salesOrder.findMany({
     where: { AND: [orderWhere, { status: { not: 'CANCELLED' } }] },
-    select: { id: true, companyId: true, partyId: true, number: true, customerRef: true, status: true, currency: true, version: true, updatedAt: true },
+    select: { id: true, companyId: true, partyId: true, number: true, customerSeq: true, customerRef: true, status: true, currency: true, version: true, updatedAt: true },
     orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
     take: 500,
   })
@@ -170,7 +180,8 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
       id: request.id,
       companyId: request.companyId,
       partyId: request.partyId,
-      number: request.number ?? '',
+      number: scope.door === 'portal' ? '' : (request.number ?? ''),
+      officeNumber: request.number ?? '',
       subject: request.subject?.trim() || request.customerRef?.trim() || '',
       life: request.status,
       version: request.version,
@@ -179,12 +190,17 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
       lines: own.map((line) => {
         const answer = answers.get(line.id) ?? null
         const catalogueLine = listed.find((entry) => entry.id === line.id)
-        const factory = catalogueLine ? (factsOfLine(catalogue, catalogueLine.styleId, catalogueLine.colourwayId, answer?.unitPrice ?? null)?.priceNow ?? null) : null
-        const source = factory === null ? null : (answer?.source ?? null)
-        const agreed = source === 'AGREED' || source === 'OFFER' ? answer!.unitPrice : null
+        const live = catalogueLine ? (factsOfLine(catalogue, catalogueLine.styleId, catalogueLine.colourwayId, answer?.unitPrice ?? null)?.priceNow ?? null) : null
+        const liveSource = live === null ? null : (answer?.source ?? null)
+        const liveAgreed = liveSource === 'AGREED' || liveSource === 'OFFER' ? answer!.unitPrice : null
+        // owb-of-wf4: our price typed by hand first (HAND), the live price behind it ("Back to the agreed price" returns to it).
+        const hand = line.handUnitPrice === null ? null : line.handUnitPrice.toString()
+        const factory = hand ?? live
+        const source = hand !== null ? 'HAND' : liveSource
+        const agreed = hand !== null ? (liveAgreed ?? live) : liveAgreed
         const product = line.styleId ? (styles.get(line.styleId) ?? line.description ?? '') : (line.description ?? line.garmentType ?? '')
         const material = line.materialValueId ? (values.get(line.materialValueId) ?? null) : null
-        return lineOf({ lineId: line.id, seq: line.seq, product, material, pieces: piecesOfLine(line), own: text(line.brandUnitPrice), ownVersion: line.version, editable, why, factory: text(factory), source, agreed: text(agreed), step: agreed === null ? null : (steps.get(line.id) ?? null), factoryVersion: null, styleId: line.styleId, colourwayId: line.colourwayId, stage: null })
+        return lineOf({ lineId: line.id, seq: line.seq, product, material, pieces: piecesOfLine(line), own: text(line.brandUnitPrice), ownVersion: line.version, editable, why, factory: text(factory), source, agreed: text(agreed), step: liveAgreed === null ? null : (steps.get(line.id) ?? null), factoryVersion: scope.door === 'office' ? line.version : null, styleId: line.styleId, colourwayId: line.colourwayId, stage: null })
       }),
     })
   }
@@ -199,7 +215,8 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
       id: order.id,
       companyId: order.companyId,
       partyId: order.partyId,
-      number: order.number,
+      number: scope.door === 'portal' ? (customerNumberOf('ORDER', order.customerSeq)?.words[scope.locale] ?? '') : order.number,
+      officeNumber: order.number,
       subject: order.customerRef?.trim() || '',
       life: order.status,
       version: order.version,
@@ -279,7 +296,7 @@ function lineOf(input: {
   source: 'AGREED' | 'OFFER' | 'HAND' | 'LIST' | null
   agreed: string | null
   step: string | null
-  /** An ORDER line's version (the office's price writes name it); null on a request line. */
+  /** The line's version the office's price writes name: an ORDER line's; owb-of-wf4: a request line's at the office door (null at the portal's). */
   factoryVersion: number | null
   styleId: string | null
   colourwayId: string | null
@@ -344,7 +361,7 @@ function orderViewOf(order: BuiltOrder): PriceOrderView {
 
 /** The sheet's answer from the built orders: searched, counted, one tab shown (see the module's head). */
 export function pricesViewOf(built: readonly BuiltOrder[], tab: PricesTab, q: string | undefined): PricesView {
-  const found = built.filter((order) => matchesSearch(q, [order.number, order.subject, order.customer?.name, order.customer?.code, ...order.lines.flatMap((line) => line.words)]))
+  const found = built.filter((order) => matchesSearch(q, [order.number, order.officeNumber, order.subject, order.customer?.name, order.customer?.code, ...order.lines.flatMap((line) => line.words)]))
   const totals = found.map((order) => orderTotals(order.lines.map((line) => line.compare)))
   const kpis = priceKpis(totals)
   const last = found.reduce<Date | null>((latest, order) => (latest === null || order.at > latest ? order.at : latest), null)

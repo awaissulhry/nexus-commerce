@@ -221,8 +221,11 @@ export const departmentPickedSchema = z.object({
 })
 export type DepartmentPicked = z.infer<typeof departmentPickedSchema>
 
-/** `POST /production/scans`'s answer as the dock reads it: `moved` = a second Done wrote a forward move (no scan, no pay). */
-const reportAnswerSchema = z.object({ scan: z.object({ id: z.string(), serverTime: z.string() }).nullable().optional(), replayed: z.boolean().optional(), moved: z.boolean().optional() })
+/**
+ * `POST /production/scans`'s answer as the dock reads it: `moved` = a second Done wrote a forward move (no scan, no pay). owr-s5-11:
+ * `movedGroupId` = that move's group (null or absent: no move); the Undo bar takes the Done back as that move.
+ */
+const reportAnswerSchema = z.object({ scan: z.object({ id: z.string(), serverTime: z.string() }).nullable().optional(), replayed: z.boolean().optional(), moved: z.boolean().optional(), movedGroupId: z.string().nullable().optional() })
 export type ReportAnswer = z.infer<typeof reportAnswerSchema>
 
 /** `POST /production/baskets/move` (fl2): how many moved, how many stay and why. */

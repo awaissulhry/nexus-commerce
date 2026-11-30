@@ -7,7 +7,7 @@ import { DAILY_ORDER_ACTIONS } from '@nexus/factory-domain/sales/orders/daily'
 import { MAX_REASON, ORDER_ACTIONS, SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 // B-TH-017: None / Part / All (rule C8).
 import { INVOICED_STATES } from '@nexus/factory-domain/sales/orders/invoiced'
-import { MAX_TEXT, SALES_LINE_KINDS, STORED_DEPOSIT_KINDS } from '@nexus/factory-domain/sales/quotes/quotes'
+import { MAX_TEXT, ORDER_FEE_KINDS, SALES_LINE_KINDS, STORED_DEPOSIT_KINDS } from '@nexus/factory-domain/sales/quotes/quotes' // owr-s2-9b: + ORDER_FEE_KINDS
 import { ORDER_SORTS } from './sort' // B-TH-057
 // B-TH-058 / B-TH-059: the office's priority levels, the customer's own urgency (read-only).
 import { SALES_ORDER_PRIORITY_LEVELS } from '@nexus/factory-domain/sales/orders-depth/rules'
@@ -75,6 +75,8 @@ const lineView = output({
   id: id(),
   seq: z.number().int(),
   kind: z.enum(SALES_LINE_KINDS),
+  /** owr-s2-9b (G3): what a FEE line charges for (DEVELOPMENT · SAMPLE · TOOLING · CHARGE — a CHARGE's words are its description); null on goods. */
+  feeKind: z.enum(ORDER_FEE_KINDS).nullable(),
   quoteLineId: id().nullable(),
   styleId: id(),
   style: output({ code: z.string(), name: z.string() }).nullable(),

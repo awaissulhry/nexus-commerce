@@ -18,7 +18,7 @@ import {
   raiseOpenHeld,
   raiseProblem,
 } from '../../../../../lib/production/health/model' // F-SA-235: the card moved to lib (one card)
-import { customerFactOf, doneFact, previewHeld, previewRecord, progressCell, progressTableOf, reportFirst } from './model'
+import { customerFactOf, previewHeld, previewRecord, progressCell, progressTableOf, reportFirst } from './model'
 
 /**
  * F-PR-05a — the work order record's band facts and Overview body (production plan §5; 06-tree A.4; B-PR-35's health): % done, the
@@ -33,10 +33,12 @@ const draw = (id: string, locale: 'it' | 'en' = 'en') => renderView(view, design
 const CUSTOMER = { id: '0190f0e2-6666-7000-8000-000000000001', code: 'ALPHA', name: 'Moto Demo S.r.l.' }
 
 describe('F-PR-05a — the band facts', () => {
-  it('% done = finished ÷ pieces (6 of 26 → 23 %); a draft is not released; a site that counts no finish says so', () => {
-    expect(doneFact(workOrder('IN_PROGRESS'))).toEqual({ key: 'band.done', params: { percent: 23 } })
-    expect(doneFact(workOrder('DRAFT'))).toEqual({ key: 'progress.notFrozen' })
-    expect(doneFact(workOrder('RELEASED'))).toEqual({ key: 'band.doneUnknown' })
+  // owr-b-14 (14.1, pin moved; BASE look B-9): "% done" left the band (the design's chips are ONE status + its flags, prototype
+  // rec.js:81) and its helper went with it; the size run says each step's "n of N".
+  it('owr-b-14: % done is no band fact any more — doneFact is gone, the size run counts every step', () => {
+    const model = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
+    expect(model).not.toContain('export function doneFact')
+    expect(readFileSync(new URL('../view/BandFacts.tsx', import.meta.url), 'utf8')).not.toContain('doneFact')
   })
 
   it('the customer fact: its one customer, a work order made before the one-customer rule, or none', () => {
@@ -191,14 +193,15 @@ describe('F-PR-05a — the screen (both languages) and PW-03', () => {
     }
   })
 
-  it('the band: customer (a link with parties.view), the sales order and its PO, % done; Report finished as the main step', () => {
+  it('the band: customer (a link with parties.view), the sales order and its PO (owr-b-14: no % done); Report finished as the main step', () => {
     const html = draw('band-facts')
     const text = textOf(html)
     expect(html).toContain(`/sales/customers/${CUSTOMER.id}`)
     expect(text).toContain('Moto Demo S.r.l.')
     expect(text).toContain('SO-DEMO-0042')
     expect(text).toContain('PO PO-ESEMPIO-7')
-    expect(text).toContain('23 % done')
+    expect(text).not.toContain('% done') // owr-b-14 (14.1, pin moved): the size run says it (Finished "n of N")
+    expect(text).toContain('Finished')
     expect(text).toMatch(/Report \d+ finished/)
     // Nothing released yet: the next step is the primary again.
     expect(textOf(draw('ready-to-complete'))).not.toMatch(/Report \d+ finished/)

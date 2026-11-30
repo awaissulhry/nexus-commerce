@@ -24,7 +24,7 @@ import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 // B-W2b-237: the depth's parts (identity in depth, the lifecycle, completeness, where-used).
 import type { StyleDepthSlots } from '../overview/slots'
 // ---- owb-pd4 (step 4.3): the Overview in the section kit ----
-import { bandPictureOf, howItIsMadeOf, madeForOf, overviewSectionsFor, sheetHref, sizesAnswerOf, whereUsedOf } from '../product-model'
+import { bandPictureOf, howItIsMadeOf, madeForOf, overviewSectionsFor, sizesAnswerOf, whereUsedOf } from '../product-model'
 import { useProductWords } from '../product-words'
 import { GallerySection } from '../gallery/view/GallerySection'
 import { VariantsTab } from './VariantsTab'
@@ -114,7 +114,7 @@ export function OverviewTab({ style, model, actions, depth }: { style: StyleView
   return (
     <div className="fw-pt fw-pd-ov">
       <ProductAnswer style={style} model={model} />
-      <DesignSection style={style} model={model} />
+      <DesignSection style={style} model={model} actions={actions} />
       <div className="fw-pt-pairs">
         <FactsSection style={style} model={model} actions={actions} />
         <SizesShort style={style} model={model} actions={actions} />
@@ -144,8 +144,11 @@ function ProductAnswer({ style, model }: { style: StyleView; model: StyleRecordV
   )
 }
 
-/** Design (owb-pd-lm2, A4): the A4 product sheet itself on a paper — the same page the print view draws; "Download the sheet" opens it. */
-function DesignSection({ style, model }: { style: StyleView; model: StyleRecordViewModel }) {
+/**
+ * Design (owb-pd-lm2, A4): the A4 product sheet itself on a paper — the same page the print view draws. owr-s4-6 (C4; prototype
+ * prod.js:86, 180): "Download the sheet" downloads the PDF at once, as the band's "Product sheet (PDF)".
+ */
+function DesignSection({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const { t } = useProductWords()
   const locale = useLocale()
   const part = model.gallery?.part
@@ -156,10 +159,8 @@ function DesignSection({ style, model }: { style: StyleView; model: StyleRecordV
     locale,
   })
   const download = (
-    <Button key="sheet" size="sm" asChild>
-      <a href={sheetHref(model.prefix, style.id, model.revisionId)} target="_blank" rel="noopener">
-        <Download size={14} aria-hidden /> {t('overview.design.download')}
-      </a>
+    <Button key="sheet" size="sm" onClick={() => actions?.onSheet?.()}>
+      <Download size={14} aria-hidden /> {t('overview.design.download')}
     </Button>
   )
   return (

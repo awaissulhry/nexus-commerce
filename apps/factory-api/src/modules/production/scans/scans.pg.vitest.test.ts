@@ -357,7 +357,10 @@ describe('a bundle through its operations (MES-069, MES-090): one tap, each oper
     const [event] = await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'production.scan_recorded' AND payload->>'scanId' = $1`, [scan.id])
     expect(event!.payload).toMatchObject({ workOrderId: WO.flow.id, kind: 'REPORT', operationSeq: 10, goodQuantity: 5, postedBy: 'FLOOR' })
     expect(keysOf(scan)).not.toContain('workerId')
-    await reported('cutter', scanBody(BN.flow[1]!, 5))
+    // owr-s5-11: a first Done writes its report and no move: the answer names no move group (a second Done's group: baskets/moves.pg).
+    const first = await report('cutter', scanBody(BN.flow[1]!, 5))
+    expect(first.statusCode, first.body).toBe(201)
+    expect(first.json()).toMatchObject({ scan: { kind: 'REPORT', bundleId: BN.flow[1]!.id }, replayed: false, moved: false, to: null, movedGroupId: null })
     await reported('cutter', scanBody(BN.flow[2]!, 2))
   })
 

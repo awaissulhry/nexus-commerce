@@ -995,7 +995,7 @@ export function recordCanOf(held: ReadonlySet<string>): PartyRecordModel['can'] 
     projects: held.has('threads.read'),
     projectsManage: held.has('projects.manage'),
     inquiries: held.has('sales.inquiries.view'),
-    money: held.has('money.price') || held.has('receivables.view') || held.has('sales.credit.view'),
+    money: held.has('money.price'), // owr-s2-10c: as the page (PartyRecord): the Money tab for the price grain only
     ordersManage: held.has('orders.manage'),
     tasks: held.has('tasks.manage'),
     workorders: held.has('workorders.view'),

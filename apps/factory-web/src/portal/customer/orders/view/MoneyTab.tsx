@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Banknote, BarChart3, Check, Clock, FileText, Hourglass, List, Send } from 'lucide-react'
 import { Banner, Field, KeyValue, MetricStrip, SummaryTable, type KeyValueItem, type Metric } from '@nexus/ui/components'
 import { Button, Input, Pill, RadioCard, SegmentedControl } from '@nexus/ui/primitives'
@@ -36,10 +36,6 @@ export interface NoticeWindowModel {
   tried: boolean
   busy: boolean
   failed: string | null
-  /** owb-f1d: the proof of payment chosen (its name; its id once uploaded — a retry sends the same file), or null. */
-  file?: { readonly name: string; readonly uploadedId: string | null } | null
-  /** owb-f1d: why no file can be attached (no upload right, offline, a preview), or null. */
-  fileHeld?: string | null
   /** owr-s2-6 (walk 53; P/rec.js moneyModal 'opaid'): "<step> · € …" (you paid this step) or "Another amount" (a part); absent: the step. */
   mode?: 'step' | 'part'
 }
@@ -325,12 +321,11 @@ function Invoices({ read, money, day, wide }: { read: MoneyRead; money: (minor: 
  * "I paid: tell the factory" — owr-s2-6 (walk 53; P/rec.js moneyModal 'opaid', moved on purpose: it was Amount · Paid on · How (free
  * text) · Note): the order's three figures, "<step> · € …" (You paid this step.) or "Another amount" (You paid a part.: then the amount),
  * "How was it paid?" (Bank transfer · Cash · Card · PayPal · Other), Date + "Your reference (if you want)", the foot line "This is a
- * notice…", Cancel · Tell the factory. A notice changes nothing owed: the factory records the payment. Kept (owb-f1d, the lead's F1): the
- * optional proof of payment.
+ * notice…", Cancel · Tell the factory. A notice changes nothing owed: the factory records the payment. owr-s2-17 (look M-53): no file
+ * block — the design's window has none.
  */
 function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { window: NoticeWindowModel; money: (minor: number) => string; stepLabel: (step: PlanStep) => string; totals: MoneyRead['totals']; order: string; actions?: OrderRecordActions }) {
   const page = usePageWords()
-  const picker = useRef<HTMLInputElement>(null) // owb-f1d
   const draft = window.draft
   const set = (patch: Partial<NoticeDraft>) => actions?.onNoticeDraft?.({ ...draft, ...patch })
   const problem = window.tried && window.problem ? page(window.problem) : null
@@ -408,36 +403,7 @@ function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { wi
           <Input value={draft.note} maxLength={200} placeholder={page('money.field.notePh')} onChange={(event) => set({ note: event.target.value })} />
         </Field>
       </div>
-      {/* owb-f1d: the customer's own proof of payment (optional) — today's portal upload on the order; the notice names it. */}
-      <Field label={page('money.field.file')} hint={page('money.file.hint')}>
-        <span className="fw-pord-filepick">
-          {window.file ? (
-            <>
-              <span className="fw-pord-strong">{window.file.name}</span>
-              <Button size="sm" variant="quiet" heldReason={window.busy ? page('money.file.busy') : null} onClick={() => actions?.onNoticeFile?.(null)}>
-                {page('money.file.remove')}
-              </Button>
-            </>
-          ) : (
-            <Button size="sm" variant="secondary" heldReason={window.fileHeld ?? null} onClick={() => picker.current?.click()}>
-              {page('money.file.choose')}
-            </Button>
-          )}
-          <input
-            ref={picker}
-            type="file"
-            className="fw-sr"
-            tabIndex={-1}
-            aria-hidden
-            accept="application/pdf,image/png,image/jpeg,image/webp"
-            onChange={(event) => {
-              const chosen = event.target.files?.[0] ?? null
-              event.target.value = ''
-              if (chosen) actions?.onNoticeFile?.(chosen)
-            }}
-          />
-        </span>
-      </Field>
+      {/* owr-s2-17 (look M-53; P/rec.js moneyModal 'opaid'): no file block — the design's window has none. */}
       <p className="fw-pord-quiet">{page('money.windowNote')}</p>
     </WindowShell>
   )

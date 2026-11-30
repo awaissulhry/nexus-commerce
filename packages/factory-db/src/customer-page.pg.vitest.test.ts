@@ -24,13 +24,15 @@ import { migratedDatabase, type MigratedDatabase } from './testing/database'
  *     moved with its line by a split, never changed), the line held by its row (Restrict), the partner role's grants (no
  *     enteredById), the brand wall;
  *   - PortalOrderRequestLine: CATALOGUE · DESCRIBED · MADE_TO_MEASURE shapes, the customer's own price (owr-b-8 D6,
- *     …_owr_wave2_guards: the one column that still changes while SENT, by the customer's portal only — the office stays
- *     refused —, frozen once accepted, refused or withdrawn; was frozen at Send), a by-person line keeps its people; OD s.1 (schema wave "order start 1/1", …_order_start_guards; addendum R1-R3): every
+ *     …_owr_wave2_guards: the one column the customer still changes while SENT, by her portal only — the office stays
+ *     refused (owb-of-wf5: the office changes a sent line's cells, never a price) —, frozen once accepted, refused or
+ *     withdrawn; was frozen at Send), a by-person line keeps its people; OD s.1 (schema wave "order start 1/1", …_order_start_guards; addendum R1-R3): every
  *     cell optional (a catalogue line's colourway, a described line's words, a made-to-measure line's garment type may
  *     wait), made to measure exactly when its sizing says so, its kind changes with its sizing; Send needs nothing (no line,
  *     no pieces: was "Send counts a line's pieces by its kind");
  *   - PortalOrderRequest: the parts sent later each once, who saved it last with when, the subject (OD s.1: 1 to 200 trimmed
- *     characters), all only while DRAFT (OD s.1: the office edits a draft too, Owner's yes 1a);
+ *     characters), all only while DRAFT (OD s.1: the office edits a draft too, Owner's yes 1a); owb-of-wf5 (…_owb_wf5_sent_edit_guards,
+ *     the Owner's "Follow the design"): the office also changes a SENT request's subject (and wanted day), the customer none;
  *   - PortalOrderRequestPerson: DRAFT only, on a by-person line of its own request, SIZE · SHEET · LATER, the sheet a
  *     MEASUREMENTS file of its own request (never Beta's), removed with its line; OD s.1: the office writes them too, and
  *     the floor reads none of them (WS-OD-7);
@@ -527,8 +529,11 @@ describe('the portal draft: line kinds, the parts sent later, Send', () => {
     expect(await admin(`SELECT kind::text AS kind, sizing::text AS sizing, "garmentType" FROM "PortalOrderRequestLine" WHERE id = $1::uuid`, [mtm.id])).toEqual([{ kind: 'MADE_TO_MEASURE', sizing: 'MADE_TO_MEASURE', garmentType: null }])
   })
 
-  // OD s.1 (addendum R2): the draft's subject, as a mail's — a draft column of both doors, frozen at Send.
-  it('keeps a subject of 1 to 200 trimmed characters or none, written by both doors while it is a DRAFT', async () => {
+  // OD s.1 (addendum R2): the draft's subject, as a mail's — a draft column of both doors, frozen at Send for the customer.
+  // owb-of-wf5 (the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, sheet.js `can` — the office types a sent
+  // order's subject): moved — the office changes it after Send too (was: refused, SENT_STYLES_ONLY); its shape still holds; the
+  // customer still changes nothing of it; any other head column of a sent request stays refused to the office.
+  it('keeps a subject of 1 to 200 trimmed characters or none, written by both doors while it is a DRAFT, by the office after Send', async () => {
     const draft = await newDraft()
     expect(await update(p1(), 'PortalOrderRequest', draft, `subject = $2, version = version + 1`, 'x'.repeat(200))).toBe(1)
     expect(await update(office(), 'PortalOrderRequest', draft, `subject = 'Custom motorcycle suit for our race team', version = version + 1`)).toBe(1)
@@ -537,8 +542,12 @@ describe('the portal draft: line kinds, the parts sent later, Send', () => {
     }
     expect(await send(draft)).toBe(1)
     expect(await refusalOf(update(p1(), 'PortalOrderRequest', draft, `subject = NULL, version = version + 1`))).toMatch(NOT_SENT_AGAIN)
-    expect(await refusalOf(update(office(), 'PortalOrderRequest', draft, `subject = NULL, version = version + 1`))).toMatch(SENT_STYLES_ONLY)
-    expect(await admin(`SELECT subject FROM "PortalOrderRequest" WHERE id = $1::uuid`, [draft])).toEqual([{ subject: 'Custom motorcycle suit for our race team' }])
+    for (const subject of [' Suits', '']) {
+      expect(await refusalOf(update(office(), 'PortalOrderRequest', draft, `subject = $2, version = version + 1`, subject)), JSON.stringify(subject)).toMatch(SUBJECT)
+    }
+    expect(await update(office(), 'PortalOrderRequest', draft, `subject = 'Custom motorcycle suits, two more', version = version + 1`)).toBe(1)
+    expect(await refusalOf(update(office(), 'PortalOrderRequest', draft, `note = 'Office words after the Send.', version = version + 1`))).toMatch(SENT_STYLES_ONLY)
+    expect(await admin(`SELECT subject FROM "PortalOrderRequest" WHERE id = $1::uuid`, [draft])).toEqual([{ subject: 'Custom motorcycle suits, two more' }])
   })
 
   it('WS-OD-11: names the parts sent later each once and who saved it last with when, both only while it is a DRAFT; the office edits a draft too', async () => {
@@ -570,7 +579,8 @@ describe('the portal draft: line kinds, the parts sent later, Send', () => {
     expect(await send(draft)).toBe(1)
     // NEW (D6): her own price changes after Send, in her portal (the partner role), with its version; the shape check still runs.
     expect(await update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = 400, version = version + 1`)).toBe(1)
-    // The office (factory_runtime) changes nothing on a SENT line, her own price neither (refused, as before).
+    // The office (factory_runtime) never changes her own price on a SENT line (refused, as before; owb-of-wf5: it changes a sent
+    // line's cells, never a price — its wall: apps/factory-api portal-ordering/sent-edits.pg).
     expect(await refusalOf(update(office(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = 401, version = version + 1`))).toMatch(LINES_DRAFT)
     expect(await refusalOf(update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = -1, version = version + 1`))).toMatch(LINE_WORDS)
     expect(await refusalOf(update(p1(), 'PortalOrderRequestLine', line.id as string, `"brandUnitPrice" = 399, version = version + 2`))).toMatch(/its version goes up by one/)
@@ -669,11 +679,14 @@ describe('the portal draft: line kinds, the parts sent later, Send', () => {
     expect(await refusalOf(update(office(), 'PortalOrderRequestLine', line.id as string, `choices = '[]'::jsonb, version = version + 1`))).toMatch(CHOICES)
     expect(await update(p1(), 'PortalOrderRequestLine', line.id as string, `choices = NULL, version = version + 1`)).toBe(1)
     expect(await update(p1(), 'PortalOrderRequestLine', line.id as string, `choices = $2::jsonb, version = version + 1`, JSON.stringify([leather]))).toBe(1)
-    // Frozen at Send with the rest of the line, for both doors.
+    // Frozen at Send for the customer. owb-of-wf5 (…_owb_wf5_sent_edit_guards; the Owner 2026-11-30 "Follow the design": the office edits
+    // a sent order's cells, its Material among them): moved — the office changes a sent line's choices (was: refused, LINES_DRAFT); their
+    // shape still holds.
     expect(await send(draft)).toBe(1)
-    expect(await refusalOf(update(office(), 'PortalOrderRequestLine', line.id as string, `choices = NULL, version = version + 1`))).toMatch(LINES_DRAFT)
+    expect(await refusalOf(update(office(), 'PortalOrderRequestLine', line.id as string, `choices = '[]'::jsonb, version = version + 1`))).toMatch(CHOICES)
+    expect(await update(office(), 'PortalOrderRequestLine', line.id as string, `choices = $2::jsonb, version = version + 1`, JSON.stringify([{ ...leather, picked: 'Kangaroo' }]))).toBe(1)
     expect(await refusalOf(update(p1(), 'PortalOrderRequestLine', line.id as string, `choices = $2::jsonb, version = version + 1`, JSON.stringify([protection])))).toMatch(LINES_DRAFT)
-    expect(await admin(`SELECT choices FROM "PortalOrderRequestLine" WHERE id = $1::uuid`, [line.id])).toEqual([{ choices: [leather] }])
+    expect(await admin(`SELECT choices FROM "PortalOrderRequestLine" WHERE id = $1::uuid`, [line.id])).toEqual([{ choices: [{ ...leather, picked: 'Kangaroo' }] }])
   })
 
   // WS-OD-11 (OD s.1 (1)-(2) of the request guard; 13-backend §1c): the office edits a DRAFT (its draft columns and the style

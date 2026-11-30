@@ -72,9 +72,9 @@ export const SEED_DEPARTMENTS = [
   { number: 4, name: 'Stitching', shortName: 'Stitching', it: 'Cucitura', ur: 'سلائی', kind: WorkCentreKind.SEWING, tone: 'cyan', icon: 'shirt', floorReady: true },
   { number: 5, name: 'Quality check', shortName: 'Quality', it: 'Controllo qualità', ur: 'کوالٹی چیک', kind: WorkCentreKind.INSPECTION, tone: 'purple', icon: 'shield-check', floorReady: true },
   { number: 6, name: 'Packing', shortName: 'Packing', it: 'Imballaggio', ur: 'پیکنگ', kind: WorkCentreKind.PACKING, tone: 'yellow', icon: 'package', floorReady: true },
-  { number: 7, name: 'Product design', shortName: 'Design', it: 'Progettazione prodotto', ur: 'پروڈکٹ ڈیزائن', kind: WorkCentreKind.FINISHING, tone: 'violet', icon: 'pen-tool', floorReady: false },
-  { number: 8, name: 'Injection molding', shortName: 'Molding', it: 'Stampaggio a iniezione', ur: 'انجیکشن مولڈنگ', kind: WorkCentreKind.ASSEMBLY, tone: 'slate', icon: 'cylinder', floorReady: false },
-  { number: 9, name: 'Assembly', shortName: 'Assembly', it: 'Assemblaggio', ur: 'اسمبلی', kind: WorkCentreKind.ASSEMBLY, tone: 'emerald', icon: 'puzzle', floorReady: false },
+  { number: 7, name: 'Product design', shortName: 'Design', it: 'Progettazione prodotto', ur: 'پروڈکٹ ڈیزائن', kind: WorkCentreKind.FINISHING, tone: 'indigo', icon: 'pen-tool', floorReady: false },
+  { number: 8, name: 'Injection molding', shortName: 'Molding', it: 'Stampaggio a iniezione', ur: 'انجیکشن مولڈنگ', kind: WorkCentreKind.ASSEMBLY, tone: 'brown', icon: 'cylinder', floorReady: false },
+  { number: 9, name: 'Assembly', shortName: 'Assembly', it: 'Assemblaggio', ur: 'اسمبلی', kind: WorkCentreKind.ASSEMBLY, tone: 'lime', icon: 'puzzle', floorReady: false },
 ] as const
 
 /** The seeded department number of a work-centre kind (factory-domain departmentOfKind's table); SUBCONTRACT: none. */

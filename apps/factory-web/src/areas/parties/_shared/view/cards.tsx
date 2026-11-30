@@ -107,6 +107,7 @@ export function PartyDialogs({ model, party, actions }: { model: PartyRecordMode
         side={side}
         open={dialog?.kind === 'block'}
         names={[partyName(party)]}
+        code={party.code /* owr-s2-18: the customer's hold window says "SEED-C1 · for new orders" */}
         busy={model.busy}
         problem={model.dialogProblem}
         onBlock={(reason) => actions?.onBlock?.(reason)}

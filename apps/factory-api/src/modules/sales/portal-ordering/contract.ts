@@ -129,6 +129,12 @@ const customLine = output({
   choices: z.array(choiceView).nullable(),
   /** owb- po1.3 (settle 4): the line's material in words — its "Material" choice's pick, else the colourway it names; null: none. */
   material: z.string().nullable(),
+  /**
+   * owr-s2-9b (S4's yes to walk 106 a): a line that names a product and its colour — today's price from the ONE price function (the
+   * agreed price of its product + leather before the list), as a catalogue line's `priceNow`; null: a garment type with no product
+   * ("no agreed price yet"), or no price known. The price grain only.
+   */
+  priceNow: money.price(z.string().nullable()).optional(),
   /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
   picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
   /** owr-s2-1 P11 c (D3 a): the line's FRONT and BACK pictures in its colour (the portal order record's `pictures`, by the same walls as `picture`: both doors read the same); null: none marked. */
@@ -280,6 +286,11 @@ const removedLine = output({ id: id(), seq: z.number().int(), words: z.string(),
 
 const requestBody = output({
   id: id(),
+  /**
+   * owr-s2-9c (the portal series wall): the office's RQ- number — the OFFICE door only. The portal reads null always (D7: a draft has no
+   * number, "Your order" until Confirm; a sent request is "Your order" too; the order it became names the customer's own number words
+   * in `salesOrder.number`). It was the RQ- series until owr-s2-9c.
+   */
   number: z.string().nullable(),
   status: z.enum(REQUEST_STATUSES),
   words,
@@ -396,6 +407,7 @@ export const listRequestsContract = defineContract({
       requests: z.array(
         output({
           id: id(),
+          /** owr-s2-9c (the portal series wall): the office's RQ- number in the office door; the portal reads null (D7; see `requestBody`). */
           number: z.string().nullable(),
           status: z.enum(REQUEST_STATUSES),
           words,
@@ -450,6 +462,9 @@ export const sendContract = defineContract({
   params: requestParams,
   body: input({ version }),
   // B-TH-041 (Owner decision 3): confirmBy is always null (no answer-time promise); kept until the portal's words drop it (B-TH-220).
+  // owr-s2-9c (the portal series wall): `number` is '' (the portal reads no RQ- series: "Your order" until Confirm, D7) and `words`
+  // name the customer's own PO only ("Order request sent — your PO PO-1. We confirm price, quantities and date with you."). A string
+  // still, so an older reader parses it.
   response: { 200: record.extend({ sent: output({ number: z.string(), confirmBy: z.null(), words }) }) },
 })
 export const withdrawContract = defineContract({ params: requestParams, body: input({ version }), response: { 200: record } })
@@ -791,6 +806,7 @@ export const officeListContract = defineContract({
       requests: z.array(
         output({
           id: id(),
+          /** owr-s2-9c (the portal series wall): the office's RQ- number in the office door; the portal reads null (D7; see `requestBody`). */
           number: z.string().nullable(),
           status: z.enum(REQUEST_STATUSES),
           source: z.enum(SOURCES),

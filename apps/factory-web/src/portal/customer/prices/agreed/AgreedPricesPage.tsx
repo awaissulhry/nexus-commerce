@@ -37,9 +37,12 @@ function Door() {
   return <Open />
 }
 
+/** owr-s4-10 (A11): before a read gives the year (the shut page, the wait) the title says the day's year (lead 68 § 7.6). */
+const dayYear = (): number => new Date().getFullYear()
+
 function Shut() {
   const t = useT(NS)
-  usePortalBand({ title: t('page.titleNoYear') })
+  usePortalBand({ title: t('page.title', { year: dayYear() }) })
   return (
     <div className="fw-agr-page">
       <PricesShut door="portal" />
@@ -49,7 +52,7 @@ function Shut() {
 
 function Waiting() {
   const t = useT(NS)
-  usePortalBand({ title: t('page.titleNoYear') })
+  usePortalBand({ title: t('page.title', { year: dayYear() }) })
   return (
     <div className="fw-agr-page">
       <p className="fw-agr-loading" role="status">
@@ -104,7 +107,7 @@ function Open() {
   const mayAsk = value?.may.ask ?? false
   // One object while the read's `may` stays the same (the grid draws its cells again when it changes).
   const may = useMemo(() => (hasValue ? portalMayOf({ may: { yes: mayYes, ask: mayAsk } }) : READ_ONLY), [hasValue, mayYes, mayAsk])
-  usePortalBand({ title: value ? t('page.title', { year: value.year }) : t('page.titleNoYear') })
+  usePortalBand({ title: t('page.title', { year: value ? value.year : dayYear() }) })
 
   const onAct = useCallback(
     async (act: AgreedAct): Promise<AgreedAnswer> => {

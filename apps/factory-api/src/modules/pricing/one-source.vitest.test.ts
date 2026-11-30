@@ -73,3 +73,27 @@ describe('one price source (owr-s4-1 step 1.5)', () => {
     expect(callersOf('priceChainOf', [API])).toContain('apps/factory-api/src/modules/sales/quotes/list-price.ts')
   })
 })
+
+/**
+ * owr-s4-12 — "agreed" means one thing: the readers that SAY "agreed" (the Products list's "Agreed price" column and its margin:
+ * agreedRangeOf; the Cost tab's "Price against cost" rows: agreedPricesOf) read the agreed prices (AgreedPrice, OFFER and AGREED)
+ * and never a price list — a customer's list is not an agreed price. (An order line still falls back to the list for its PRICE:
+ * the one price function above, unchanged.)
+ */
+describe('"agreed" means one thing (owr-s4-12)', () => {
+  const AGREED_READERS = ['apps/factory-api/src/modules/pricing/agreed-cells.ts', 'apps/factory-api/src/modules/costing/price-against-cost/read.ts'] as const
+
+  it('the agreed readers never read a price list, its entries or a customer\'s list', () => {
+    for (const file of AGREED_READERS) {
+      const text = code(readFileSync(join(ROOT, file), 'utf8'))
+      expect(text, file).not.toMatch(/\.priceList\w*\./)
+      expect(text, file).not.toMatch(/priceListId/)
+      expect(text, file).not.toMatch(/(?<![\w.])(priceFrom|priceChainOf)\(/)
+    }
+  })
+
+  it('they read the agreed prices — the wall is not empty by accident', () => {
+    expect(code(readFileSync(join(ROOT, AGREED_READERS[0]), 'utf8'))).toMatch(/\.agreedPrice\.findMany\(/)
+    expect(code(readFileSync(join(ROOT, AGREED_READERS[1]), 'utf8'))).toMatch(/agreedCellsOf\(/)
+  })
+})

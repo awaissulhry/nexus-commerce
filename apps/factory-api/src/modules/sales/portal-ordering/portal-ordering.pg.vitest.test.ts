@@ -239,10 +239,15 @@ describe('a draft and its send (SAL-074)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
   it('sends it as a numbered request in the office scope, then freezes it; it waits in Home › Approvals', async () => {
     const url = `/portal/order-requests/${requestA.id}`
     const sent = await ok(browsers.buyer, 'POST', `${url}/send`, { version: requestA.version })
-    expect(sent.request).toMatchObject({ status: 'SENT', number: expect.stringMatching(/^RQ-\d{4}$/) })
-    expect(sent.sent.words.en).toContain(`your PO PO-T-0001, our request ${sent.request.number}`)
-    const row = await one('SELECT "sentById", status FROM "PortalOrderRequest" WHERE id = $1', [requestA.id])
-    expect(row).toEqual({ sentById: userIds.buyer, status: 'SENT' })
+    // owr-s2-9c (the portal series wall; pins moved from `number` ^RQ-\d{4}$ and "our request RQ-…"): the portal reads NO office series —
+    // the request's `number` is null (D7: "Your order" until Confirm), the send's '' and its words name the customer's PO only; the row
+    // holds the RQ- number for the office.
+    expect(sent.request).toMatchObject({ status: 'SENT', number: null })
+    expect(sent.sent).toMatchObject({ number: '', words: { en: 'Order request sent — your PO PO-T-0001. We confirm price, quantities and date with you.' } })
+    expect(JSON.stringify(sent)).not.toMatch(/\b(SO|RQ|SH)-\d/)
+    const row = await one('SELECT "sentById", status, number FROM "PortalOrderRequest" WHERE id = $1', [requestA.id])
+    expect(row).toEqual({ sentById: userIds.buyer, status: 'SENT', number: expect.stringMatching(/^RQ-\d{4}$/) })
+    const officeNumber = row.number as string
     expect((await admin('SELECT 1 FROM "OutboxEvent" WHERE type = $1 AND subject = $2', ['portal_order_request.sent', requestA.id])).length).toBe(1)
     // Frozen: no line, no second send.
     expect((await call(browsers.buyer, 'POST', `${url}/lines`, { version: sent.request.version, lines: [{ styleId: jkt02, colourwayId: blk02, sizes: [{ size: '50', quantity: 1 }] }] })).status).toBe(409)
@@ -251,9 +256,13 @@ describe('a draft and its send (SAL-074)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
     // Home › Approvals: the office's source lists it (orders.manage acts).
     const caller = office()
     const answer = await SOURCES.PORTAL_ORDER_REQUEST({ caller, viewer: { actor: actorOf(caller.factoryContext!), personId: officeId, today: TODAY, now: h.clock.now() } })
-    expect(answer.candidates.map((candidate) => candidate.record.label)).toContain(requestA.number)
+    expect(answer.candidates.map((candidate) => candidate.record.label)).toContain(officeNumber)
     const listed = await listOfficeRequests(office(), { status: 'OPEN' })
-    expect(listed.requests.map((entry) => entry.number)).toContain(requestA.number)
+    expect(listed.requests.map((entry) => entry.number)).toContain(officeNumber)
+    // owr-s2-9c: the portal's own list names no series either (the office's list above does).
+    const portalList = await ok(browsers.buyer, 'GET', '/portal/order-requests?status=ALL')
+    expect(portalList.requests.find((entry: Json) => entry.id === requestA.id)).toMatchObject({ number: null })
+    expect(JSON.stringify(portalList)).not.toMatch(/\b(SO|RQ|SH)-\d/)
   })
 
   it('the office makes the order from it (prices again) and the customer reads ACCEPTED with the order', async () => {
@@ -263,10 +272,16 @@ describe('a draft and its send (SAL-074)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
     expect(view.request.lines[0]).toMatchObject({ unitPriceShown: '420.00', listPriceNow: '420.00', pieces: 7 })
     const accepted = await acceptRequest(office(), requestA.id, { version: view.request.version, as: 'ORDER' })
     expect(accepted.request.status).toBe('ACCEPTED')
-    const order = await one('SELECT number, status, "customerRef", "netAmount" FROM "SalesOrder" WHERE id = $1', [accepted.made.salesOrderId])
+    const order = await one('SELECT number, status, "customerRef", "netAmount", "customerSeq" FROM "SalesOrder" WHERE id = $1', [accepted.made.salesOrderId])
     expect(order).toMatchObject({ status: 'CONFIRMED', customerRef: 'PO-T-0001', netAmount: 294000 })
     const read = await ok(browsers.buyer, 'GET', `/portal/order-requests/${requestA.id}`)
-    expect(read.request).toMatchObject({ status: 'ACCEPTED', salesOrder: { id: accepted.made.salesOrderId, number: order.number } })
+    // owr-s2-9b (the portal series wall; pin moved from `number: order.number`, the SO- series): the order it became by the customer's
+    // own number words ("Your order N", else its PO); the office's own read keeps its series.
+    expect(read.request).toMatchObject({ status: 'ACCEPTED', salesOrder: { id: accepted.made.salesOrderId, number: order.customerSeq ? `Your order ${order.customerSeq}` : 'PO-T-0001' } })
+    expect(JSON.stringify(read.request.salesOrder)).not.toContain(order.number)
+    expect((await officeRequestView(office(), requestA.id)).request.salesOrder).toMatchObject({ number: order.number })
+    const list = await ok(browsers.buyer, 'GET', '/portal/order-requests?status=ALL')
+    expect(JSON.stringify(list.requests.map((entry: Json) => entry.salesOrder))).not.toMatch(/SO-\d/)
     // Decided once.
     await expect(refuseRequest(office(), requestA.id, { version: accepted.request.version, reason: 'Too late' })).rejects.toThrow(/already accepted/)
   })
@@ -293,7 +308,9 @@ describe('reorder (SAL-072)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const draft = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'REORDER', customerRef: 'PO-T-0002' }, 201)
     const copied = await ok(browsers.buyer, 'POST', `/portal/order-requests/${draft.request.id}/reorder`, { version: draft.request.version, orderId: so1 })
     expect(copied.added).toBe(plan.lines.filter((line: Json) => line.addable).length)
-    expect(copied.request.lines.every((line: Json) => line.source?.orderNumber === 'SEED-SO-0001')).toBe(true)
+    // owr-s2-9b (the portal series wall; pin moved from 'SEED-SO-0001'): each copied line's source names the customer's own number words.
+    expect(copied.request.lines.every((line: Json) => line.source && !/SEED-SO-\d/.test(line.source.orderNumber))).toBe(true)
+    expect(JSON.stringify(copied.request)).not.toMatch(/SEED-SO-\d/)
     // ---- B-TH-304 (pick A, plan §0.5): the catalogue door names the customer's OWN order number ("Your order N"), the same on the
     // list, the order's lines and every copied line's source — so the portal never needs the office's series.
     const own = (await ok(browsers.buyer, 'GET', '/portal/sales-orders?chip=ALL')).items.find((row: Json) => row.id === so1)?.yourNumber ?? null
@@ -652,6 +669,8 @@ describe('B-CP-076: "Your price" in the draft, frozen at Send, carried onto the 
     expect(read.request.lines.find((line: Json) => line.id === draft.black)).toMatchObject({ brandUnitPrice: '400.00', unitPriceShown: '410.00' })
     expect(read.request.lines.find((line: Json) => line.id === draft.red).brandUnitPrice).toBeNull()
     expect(read.request.customLines[0]).toMatchObject({ id: draft.described, brandUnitPrice: '395.50' })
+    // owr-s2-9b (walk 106 b, S4: plan.md keys agreed prices by product + material): a described line with no product has no price now.
+    expect(read.request.customLines[0].priceNow ?? null).toBeNull()
     const changed = await ok(browsers.buyer, 'PUT', `${draft.url}/lines/${draft.black}`, { version: read.request.version, brandUnitPrice: '401' })
     expect(changed.request.lines.find((line: Json) => line.id === draft.black).brandUnitPrice).toBe('401.00')
     expect(await priceOf(draft.black)).toBe('401.000000')
@@ -980,9 +999,10 @@ describe('od-ts: the office fills the customer’s draft — brand, money, style
     const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', {}, 201)
     expect(made.request).toMatchObject({ status: 'DRAFT', subject: null, lines: [], customLines: [], held: null, may: { send: true } })
     const sent = await ok(browsers.buyer, 'POST', `/portal/order-requests/${made.request.id}/send`, { version: made.request.version })
-    expect(sent.request).toMatchObject({ status: 'SENT', number: expect.stringMatching(/^RQ-\d{4}$/) })
-    expect(sent.sent.number).toBe(sent.request.number)
-    expect(await one('SELECT status, number, "sentById" FROM "PortalOrderRequest" WHERE id = $1', [made.request.id])).toEqual({ status: 'SENT', number: sent.request.number, sentById: userIds.buyer })
+    // owr-s2-9c (the portal series wall; pins moved from `number` ^RQ-\d{4}$): the portal reads none; the row holds the office's number.
+    expect(sent.request).toMatchObject({ status: 'SENT', number: null })
+    expect(sent.sent.number).toBe('')
+    expect(await one('SELECT status, number, "sentById" FROM "PortalOrderRequest" WHERE id = $1', [made.request.id])).toEqual({ status: 'SENT', number: expect.stringMatching(/^RQ-\d{4}$/), sentById: userIds.buyer })
     expect((await admin('SELECT 1 FROM "PortalOrderRequestLine" WHERE "requestId" = $1', [made.request.id])).length).toBe(0)
   })
 })
