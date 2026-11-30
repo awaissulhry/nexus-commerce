@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react' // B-W2b-340
+import type { DeliverToView } from './overview/use-deliver-to' // owr-s2-7
+import type { MockupPagesRead } from './overview/use-mockup-pages' // owr-s2-7 (check-view-boundaries)
 import type { StyleDetail, StyleRow, VersionsAnswer } from '../../quotes/api'
 import type { AmendmentsAnswer, CancelCheck, CancelReason, CloseLinesAnswer, CopyAnswer, DepositLinkAnswer, DepositReceived, Order, OrderWorkOrder, Schedule, SdiStatus, Settlement } from '../api'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules' // F-OP-107 (B2)
@@ -355,6 +357,10 @@ export interface OrderRecordModel {
   reviewBanner?: ReactNode
   /** B-TH-256: what points at the order (./links) — its complaints and returns, planning's open re-promises, the gates' refusals; absent: not read. */
   links?: LinksModel | null
+  /** owr-s2-7 step 1: "Deliver directly to …" — the brand's delivery name + address on this order (S3's copy); null or absent: no row. */
+  deliverTo?: DeliverToView | null
+  /** owr-s2-4 O7, owr-s2-7: the Overview mockup viewer's read (S3's placements + the drawn pages), made by the page; absent: the order's picture. */
+  mockupPages?: MockupPagesRead | null
   /** F-SA-230: ⋯ People — Assign supervisor… (production.brand.manage) and Ask the supervisor… (threads.post), with their open dialogs. */
   people?: { readonly mayAssign: boolean; readonly mayNote: boolean; readonly assign: AssignSupervisorModel | null; readonly note: NoteDialogModel | null }
   /** F-SA-232: the order's production read (OR1: stage, health, waiting, own pieces per line …); absent: not read here (a design case). */

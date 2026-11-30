@@ -1,14 +1,15 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Image as ImageIcon, MessageSquare, Mic, Package, Pause, Play } from 'lucide-react'
+import { Camera, Image as ImageIcon, MessageSquare, Mic, Package, Pause, Play } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
+import { Marked } from '../../../lib/chat-panel/search/view/HitRow'
 import { ChatPicture } from '../../../lib/chat-panel/view/ChatPicture'
 import { departmentToneClass } from '../../../lib/department/model'
 import type { Translate } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { ASK_TO_TONE } from '../../basket/help/model'
-import type { FloorChatFile, Mention } from '../api'
+import type { FloorChatFile, Mention, MessageKind } from '../api'
 import type { FloorListRow } from '../model'
 import { floorChat } from '../store'
 import '../../../lib/department/department.css'
@@ -26,6 +27,8 @@ import '../chat.css'
  *   MentionFlag   "@ Designer" / "@ Team leader" on a bubble, in the ask's colour (designer violet, team leader purple)
  *   PhotoBlock    a photo in a bubble (its short link), or the held tile while the file is checked
  *   VoiceBubble   a voice message: ONE round 56 px play button, the bars, its length; a stale link is read again, then it plays
+ *   HitThumb      owr-s5-8: a found photo's own picture, or the voice mark (prototype chat.js:89 hitRow)
+ *   HitWords      owr-s5-8: a found message's words with its kind's mark (prototype chat.js:90 hitRow)
  */
 
 export function ChatFace({ row }: { row: Pick<FloorListRow, 'title' | 'basket'> }) {
@@ -141,4 +144,51 @@ export function VoiceBubble({ file, t, onStale }: { file: FloorChatFile; t: Tran
       />
     </div>
   )
+}
+
+/**
+ * owr-s5-8 — a found photo or voice message's picture (prototype chat.js:89 hitRow `pic(…, 40)` / `.cav.vo`; on the floor 52, round:
+ * v2.css:642 `.fl .cd-row .pic`, `.fl .cav`): a photo its own picture from the short link the search gives (the camera mark while there
+ * is none — still checked, or a server before owr-s5-8 — or when the link no longer loads); a voice message the mic on success-soft.
+ */
+export function HitThumb({ kind, file }: { kind: 'PHOTO' | 'VOICE'; file: FloorChatFile | null }) {
+  const [broken, setBroken] = useState<string | null>(null)
+  if (kind === 'VOICE') {
+    return (
+      <span className="fw-cp-pic fw-fchat-pic is-voice" aria-hidden="true">
+        <Mic />
+      </span>
+    )
+  }
+  const src = file?.src && file.src !== broken ? file.src : null
+  return (
+    <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
+      {src ? <img src={src} alt="" decoding="async" onError={() => setBroken(src)} /> : <Camera />}
+    </span>
+  )
+}
+
+/**
+ * owr-s5-8 — a found message's words (prototype chat.js:90 hitRow, the floor door's words): a voice message the mic and "Voice" (the
+ * prototype adds its length, "· 0:06"; the store keeps no voice length, so none is said); a photo the camera and its words marked
+ * ("Photo" when it has none); words marked.
+ */
+export function HitWords({ kind, text, q, t }: { kind: MessageKind; text: string; q: string; t: Translate }) {
+  if (kind === 'VOICE') {
+    return (
+      <>
+        <Mic size={14} aria-hidden />
+        {t('find.voice')}
+      </>
+    )
+  }
+  if (kind === 'PHOTO') {
+    return (
+      <>
+        <Camera size={14} aria-hidden />
+        {text.trim() ? <Marked text={text} q={q} /> : t('row.photo')}
+      </>
+    )
+  }
+  return <Marked text={text} q={q} />
 }

@@ -513,7 +513,10 @@
     "pieceCount_one": "{n} piece",
     "pieceCount_other": "{n} pieces",
     "fileCount_one": "{count} file",
-    "fileCount_other": "{count} files"
+    "fileCount_other": "{count} files",
+    "forCustomer": "For your customer",
+    "forCustomerAria": "For which of your customers",
+    "forCustomerRead": "Only a colleague who keeps your customers changes it."
   },
   "review": {
     "title": "Review and send to the factory",
@@ -545,5 +548,9 @@
     "done": "Remake of your order {n}: its lines are on this order now.",
     "none": "We find no order {n} of yours. Check the number in the subject.",
     "failed": "Order {n} could not be copied now. Try again in a moment."
+  },
+  "book": {
+    "linked": "This order is for {name} now.",
+    "linkFailed": "The order was not linked. Try again in a moment."
   }
 }

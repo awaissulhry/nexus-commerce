@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeftRight, Equal, EqualNot, Lock, Minus, Tags } from 'lucide-react'
+import { ArrowLeftRight, Equal, EqualNot, Landmark, Lock, Minus, Tags } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
@@ -66,10 +66,9 @@ export function MatchTag({ match }: { match: PriceMatch | null }) {
 /**
  * owb-po-lm4 (LOOK MATCH; prototype rec.js `moneyTab` › Price check): the card in the design's section look — the tinted tile (yellow
  * while the prices differ, green when they agree), the count of lines that differ, ONE line of words, "Your prices…" for the Buyer and the
- * Admin. Its words and its window stay today's (the customer's own prices; Prices by customer + Agreed prices are OUT, plan § 6: no door
- * to a Prices page).
+ * Admin. Its words and its window stay today's (the customer's own prices); owr-s2-7: "Open Prices" now that Orders › Prices is built (S4).
  */
-export function PriceCheckSection({ model, actions }: { model: PriceCheckModel; actions?: PriceCheckActions }) {
+export function PriceCheckSection({ model, actions, pricesHref = null }: { model: PriceCheckModel; actions?: PriceCheckActions; /** owr-s2-7 step 2 (prototype rec.js:681): Orders › Prices — "Open Prices" (price holders); null: no door. */ pricesHref?: string | null }) {
   const words = useOrderWords()
   const { t } = words
   const check = model.check
@@ -80,6 +79,14 @@ export function PriceCheckSection({ model, actions }: { model: PriceCheckModel; 
         <Tags size={14} aria-hidden /> {t('priceCheck.edit')}
       </Button>
     ) : null
+  // owr-s2-7 step 2 (R3 § 1 C; prototype rec.js:681 — moved on purpose: "no door to a Prices page" while Prices was OUT): Open Prices.
+  const open = pricesHref ? (
+    <Button key="prices" asChild size="sm" variant="secondary">
+      <a href={pricesHref}>
+        <Landmark size={14} aria-hidden /> {t('priceCheck.openPrices')}
+      </a>
+    </Button>
+  ) : null
   return (
     <Section
       id="price-check"
@@ -88,7 +95,7 @@ export function PriceCheckSection({ model, actions }: { model: PriceCheckModel; 
       tone={card?.tone === 'danger' ? 'yellow' : card?.tone === 'success' ? 'emerald' : 'slate'}
       count={card?.key === 'priceCheck.differ' ? (card.count ?? null) : null}
       answer={card ? <b>{t(card.key, card.count !== undefined ? { count: card.count } : undefined)}</b> : undefined}
-      buttons={button ? [button] : []}
+      buttons={[button, open].filter((door) => door !== null)}
       wide={false}
     >
       {model.state === 'loading' ? (

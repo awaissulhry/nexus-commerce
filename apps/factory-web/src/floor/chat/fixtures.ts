@@ -14,7 +14,8 @@ import { FloorChatView, SHARED_NAMESPACES, type FloorChatViewModel } from './vie
  * owr-s5-3 step 4 — the floor chat in the design index (`/design/SCR-006-floor`, the floor door of S1's SCR-006 panel), made-up data
  * only (a demo site, invented basket codes and customer CODES, invented first names; pictures on example.com): the list, an empty
  * list, a basket's chat, a voice message, a photo, the @, the gate OFF, no network (a text waiting), search, Urdu right to left; the
- * rest: the recording strip (prototype chat.js:140), the search over every chat (:198), the pinned line (:204).
+ * rest: the recording strip (prototype chat.js:140), the search over every chat (:198), the pinned line (:204). owr-s5-8: a photo hit
+ * draws its photo, a voice hit the voice mark and "Voice" (chat.js:89-90 hitRow); a chat with older messages (read at the feed's top).
  */
 
 export const NOW = '2026-11-30T10:30:00.000Z'
@@ -67,16 +68,22 @@ function page(extra: Partial<FloorChatViewModel> = {}): FloorChatViewModel {
   return { state: 'ready', rows: ROWS, seen: SEEN, counted: COUNTED, mine: [], find: NO_FIND, search: null, chat: null, now: NOW, ...extra }
 }
 
-/** What owr-s5-7's search answers (made up): a message found as the server cuts it, newest first. */
+/** What owr-s5-7's search answers (made up): a message found as the server cuts it, newest first; owr-s5-8 `file` (a photo hit's photo). */
 export function result(n: number, extra: Partial<SearchResult> = {}): SearchResult {
-  return { key: BASKET_ID, messageId: uid(0xc000 + n), text: '', face: 'OFFICE', name: null, kind: 'TEXT', at: ago(60 - n), ...extra }
+  return { key: BASKET_ID, messageId: uid(0xc000 + n), text: '', face: 'OFFICE', name: null, kind: 'TEXT', at: ago(60 - n), file: null, ...extra }
 }
 
-/** The list's search "B-04": two chats by their name, two messages over every chat (a text on everybody, a photo on B-0405). */
+/** owr-s5-8: a photo hit's photo, as the search gives it (a short link on example.com). */
+export const HIT_PHOTO = { id: uid(0xf6), kind: 'PHOTO' as const, src: 'https://example.com/floor-chat/photo-2.jpg', expiresAt: ago(-1) }
+
+/** The list's search "B-04": two chats by their name, two messages over every chat (a text on everybody, a photo on B-0405 — drawn). */
 export const FOUND: SearchResult[] = [
-  result(20, { key: BASKET_ID, face: 'WORKER', name: 'Omar Demo', kind: 'PHOTO', text: 'B-0405 sleeves are on the table', at: ago(6) }),
+  result(20, { key: BASKET_ID, face: 'WORKER', name: 'Omar Demo', kind: 'PHOTO', text: 'B-0405 sleeves are on the table', at: ago(6), file: HIT_PHOTO }),
   result(21, { key: 'everybody', text: 'The zips for B-0405 come at two.', at: ago(12) }),
 ]
+
+/** owr-s5-8: Find in Voice in this chat — a voice message (the mark, "Voice"; no length: the store keeps none). */
+const FOUND_VOICE: SearchResult[] = [result(22, { face: 'WORKER', name: 'Omar Demo', kind: 'VOICE', at: ago(8) })]
 
 /** Search in this chat "thread": the two messages of TALK that hold it (the server's answer with `key`). */
 const FOUND_IN_CHAT: SearchResult[] = [
@@ -139,6 +146,9 @@ export const CASES = {
   listSearch: page({ find: { q: 'B-04', kind: 'ALL', from: null }, search: { for: searchKeyOf({ q: 'B-04', kind: 'ALL' }, null), state: 'ready', results: FOUND } }),
   listSearching: page({ find: { q: 'zips', kind: 'ALL', from: null }, search: { for: searchKeyOf({ q: 'zips', kind: 'ALL' }, null), state: 'reading', results: [] } }),
   listSearchOffline: page({ find: { q: 'B-04', kind: 'VOICE', from: null }, search: { for: searchKeyOf({ q: 'B-04', kind: 'VOICE' }, null), state: 'offline', results: [] } }),
+  // owr-s5-8: older messages exist above the newest page — no line about them; the feed reads them at its top (prototype holds all).
+  older: page({ chat: chat({ older: true }) }),
+  findVoice: page({ chat: chat({ find: { q: '', kind: 'VOICE', from: null }, search: { for: searchKeyOf({ q: '', kind: 'VOICE' }, BASKET_ID), state: 'ready', results: FOUND_VOICE } }) }),
 } satisfies Record<string, FloorChatViewModel>
 
 export const designScreen = defineDesignScreen<FloorChatCase>({
@@ -158,9 +168,11 @@ export const designScreen = defineDesignScreen<FloorChatCase>({
     { id: 'find', label: 'Search in this chat: "thread" (the server finds over the whole chat)', model: { view: CASES.find } },
     { id: 'recording', label: 'A voice message records: the strip in the row\'s place (red dot, Recording…, bars, ×, Send)', model: { view: CASES.recording }, note: 'Prototype chat.js:140. 2 taps: the microphone, then Send. × or Esc deletes it.' },
     { id: 'pinned', label: 'The pinned line under the head (the office pinned it); a tap goes to the message', model: { view: CASES.pinned } },
-    { id: 'list-search', label: 'Search over every chat: "B-04" — Chats · 2, Messages · 2', model: { view: CASES.listSearch }, note: 'Prototype chat.js:198 chatResults. A message found opens its chat at that message.' },
+    { id: 'list-search', label: 'Search over every chat: "B-04" — Chats · 2, Messages · 2 (the photo hit draws its photo)', model: { view: CASES.listSearch }, note: 'Prototype chat.js:198 chatResults, :89 hitRow. A message found opens its chat at that message (older ones are read first).' },
     { id: 'list-searching', label: 'Search over every chat: being asked', model: { view: CASES.listSearching } },
     { id: 'list-search-offline', label: 'Search over every chat with no network: the chats named still show; the messages need the network', model: { view: CASES.listSearchOffline } },
+    { id: 'find-voice', label: 'Search in this chat, Find in Voice: the voice mark and "Voice"', model: { view: CASES.findVoice }, note: 'Prototype chat.js:90 says "Voice · 0:06": the store keeps no voice length, so no length is said (owr-s5-8).' },
+    { id: 'older', label: 'A chat with older messages: no line about them; scrolling to the top reads them, the place stays', model: { view: CASES.older }, note: 'owr-s5-8: GET …/messages?before=. A jump to an old message reads older pages until it is there (at most 10).' },
     { id: 'gate-off', label: 'The gate OFF: a link from before says it is not on here (no tab, the basket keeps Notes)', model: { view: CASES.off } },
     { id: 'ur', label: 'Urdu: right to left — the list, the bubbles (mine on the left), the quote, the composer, the back chevron', model: { view: CASES.chat, ur: true } },
     { id: 'ur-recording', label: 'Urdu: the recording strip in the floor\'s words, right to left', model: { view: CASES.recording, ur: true } },

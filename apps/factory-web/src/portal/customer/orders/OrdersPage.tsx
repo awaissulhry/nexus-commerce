@@ -30,7 +30,7 @@ import { useOrderWords } from './words'
 // ---- owb-po7.2 + po7.3: the drafts bar, Send… (Review and send), Take it back, Delete the drafts, Withdrawn, the picture window.
 import { Banner } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives' // owb-po7b: the delete question's buttons · owb-po-lm2: Find an order…
-import { Plus, SlidersHorizontal } from 'lucide-react' // owr-s2-3 (P12): + New row · Customise
+import { ChevronRight, Landmark, Plus, SlidersHorizontal } from 'lucide-react' // owr-s2-3 (P12): + New row · Customise; owr-s2-7: Prices ›
 import type { PreferencesValue } from '@nexus/ui/patterns'
 import { PreferencesModal } from '../../../lib/i18n/ds-parts'
 import { pickedColumnsOf, pickedOfPreferences, preferencesOfPicked } from '../../../lib/orders-sheet/columns'
@@ -46,6 +46,8 @@ import { bulkDelete, bulkSend, discardDraft, fetchDraft, sendDraft, takeBack, wi
 import { askRequest, fetchOrder } from './api'
 import { draftsOf, listedRows, pageOf, pictureDoorOf, rowTitleOf, sentLineOf, withdrawnCount, type RowPage } from './sheet/model'
 import { DraftsBar, SentLine, SHEET_NS, WithdrawnChip } from './sheet/view/SheetParts'
+import { bookOrdersOf, linkMany, useBookChoices } from './book-doors' // owr-s2-7 step 1
+import { BookBulkSelect } from './view/BookBulk' // owr-s2-7 step 1
 // ---- owb-po7b (po7.1): S2's ONE sheet part, kind `portal` (no index.ts: imported from its files), through this page's adapter.
 import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
@@ -108,6 +110,9 @@ function ListContainer() {
   // B-TH-223: the requests are read whole (every state) and narrowed here; a reader without the orders' right reads none.
   const seesRequests = frame.me.permissions.includes('portal.salesOrders.view')
   const [requests, setRequests] = useState<{ state: 'loading' | 'error' | 'ready' | 'none'; rows: RequestRow[]; complete: boolean }>({ state: seesRequests ? 'loading' : 'none', rows: [], complete: true })
+  // owr-s2-7 step 1 (prototype sheet.js bulk "For your customer…"): the brand's own book — its own people only, never the office's preview.
+  const book = useBookChoices({ api, enabled: !frame.me.preview && frame.me.permissions.includes('portal.brandCustomers.view') })
+  const [bookBulk, setBookBulk] = useState<{ busy: boolean; said: { linked: number } | null }>({ busy: false, said: null })
 
   const [read, setRead] = useState<OrdersRead | null>(null)
   const [rows, setRows] = useState<OrderRow[]>([])
@@ -369,6 +374,8 @@ function ListContainer() {
   }
   const pageHref = (page: RowPage | null): string | null => (page ? (page.kind === 'order' ? `${frame.prefix}/orders/${encodeURIComponent(page.id)}` : `${frame.prefix}/orders/requests/${encodeURIComponent(page.id)}`) : null)
   const sentLine = sentLineOf(rows, sentIds)
+  // owr-s2-7 step 2 (prototype portal.js:128-133): "It is on your Prices page too" + Open Prices — a price holder only (My access's grain).
+  const sentPrices = frame.access?.role?.seesPrices === true && seesRequests ? `${frame.prefix}/prices` : null
 
   // ---- owb-po7b (po7.1): the sheet's own doors — a typed cell of a draft saved in place, the "New order" row makes a draft and opens
   // nothing, every number / chip / picture / bin a door, the bulk bar (Send… · Delete the drafts · Export). A delete always asks first.
@@ -603,7 +610,7 @@ function ListContainer() {
       {sentLine ? (
         <SentLine
           // owr-s2-6 (P16): "Open the order" — the ONE order just sent (its request page until the factory confirms, then the order's).
-          model={{ titles: sentLine.titles, takeBack: mayOrder && sentLine.takeBack.length > 0, busy: sentState.busy, refused: sentState.refused, open: sentLine.page ? (sentLine.page.kind === 'order' ? recordHref(frame.prefix, sentLine.page.id) : requestHref(frame.prefix, sentLine.page.id)) : null }}
+          model={{ titles: sentLine.titles, takeBack: mayOrder && sentLine.takeBack.length > 0, busy: sentState.busy, refused: sentState.refused, open: sentLine.page ? (sentLine.page.kind === 'order' ? recordHref(frame.prefix, sentLine.page.id) : requestHref(frame.prefix, sentLine.page.id)) : null, prices: sentPrices /* owr-s2-7 step 2 */ }}
           onTakeBack={() => void takeItBack(sentLine.takeBack)}
           onOk={() => {
             setSentIds([])
@@ -703,10 +710,40 @@ function ListContainer() {
             ...(mayDraft ? [{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts'), icon: 'trash-2', countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.delete ?? false).length, run: (keys: readonly string[]) => { const ids = keys.filter((key) => draftOf(key)); if (ids.length > 0) setAskDelete(ids) } }] : []),
             { id: 'export', words: ts('ordersSheet.export'), icon: 'download', run: () => void downloadAll() },
           ]}
+          // owr-s2-7 step 1: "For your customer…" — the selected confirmed and sent orders (never a draft) to ONE customer of the book.
+          {...(book.state === 'ready' && book.manage && book.choices.length > 0
+            ? {
+                bulkSlot: (keys: readonly string[]) => {
+                  const linkable = bookOrdersOf(rows, keys)
+                  return (
+                    <BookBulkSelect
+                      choices={book.choices}
+                      count={linkable.length}
+                      busy={bookBulk.busy}
+                      said={bookBulk.said}
+                      onPick={(customerId) => {
+                        setBookBulk({ busy: true, said: null })
+                        void linkMany(api, customerId, linkable).then((linked) => setBookBulk({ busy: false, said: { linked } }))
+                      }}
+                    />
+                  )
+                },
+              }
+            : {})}
           live={{ lastChange: read?.asOf ?? null, flashKeys: [] }}
           // owb-po-lm2 (prototype `sheetHTML`, S2's props #2129): Sheet | List on the tabs row; Find an order… and Export in the toolbar; the
           // office-ticked portal columns after Details (never a money column: the orders sheet has no price for anybody).
           filtersEnd={<ViewSwitch view={view} onPick={pickView} />}
+          // owr-s2-7 step 2 (prototype sheet.js:165): "Prices ›" before the autosave words — a price holder only (My access's grain).
+          toolbarAside={
+            sentPrices ? (
+              <Button asChild size="sm" variant="ghost">
+                <a href={sentPrices}>
+                  <Landmark size={14} aria-hidden /> {ts('ordersSheet.prices')} <ChevronRight size={14} aria-hidden />
+                </a>
+              </Button>
+            ) : null
+          }
           toolbar={
             <span className="fw-pos-acts">
               <Input

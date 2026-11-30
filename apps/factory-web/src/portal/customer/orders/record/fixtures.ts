@@ -41,6 +41,7 @@ import type { AskDialogModel } from '../view/AskDialog'
 // ---- F-CP-148 (the money wall, Owner O4): the customer's own price check on its order, seen as each of its people ----
 import type { PortalPriceCheck } from '../price-check'
 import type { PriceCheckModel } from '../view/PriceCheck'
+import { BOOK_OFF, type OrderBookModel } from '../book-doors' // owr-s2-7 step 1: For your customer
 // ---- end F-CP-148
 // ---- F-CP-158 (follow-up 12): the price check card's own states and its window; the thread's "Ask the factory designer" box ----
 import { priceDraftOf, priceDraftProblems } from '../price-check'
@@ -221,6 +222,9 @@ const DESIGNER_NAME = 'Giulia Esempio'
 // ---- end F-CP-158
 /** The Lines tab's price check card as the page holds it (the Buyer and the Admin write; Finance reads). */
 export const priceCheckOf = (over: Partial<PriceCheckModel> = {}): PriceCheckModel => ({ state: 'ready', check: ORDER_PRICE_CHECK, access: 'write', held: null, dialog: null, notice: null, ...over })
+// ---- owr-s2-7: the brand's own book on an order (made-up customers of the brand; never read in the office's preview)
+const S27_BOOK_LINKED: OrderBookModel = { state: 'ready', customer: { id: '00000000-0000-4000-8000-0000000000c1', name: 'Marco Milano' }, deliver: { name: 'Marco Milano', line: 'Via Esempio 12, 20100 Milano, Italy' }, manage: true, choices: null, busy: false, said: null }
+const S27_BOOK_PICK: OrderBookModel = { state: 'ready', customer: null, deliver: null, manage: true, choices: [{ id: '00000000-0000-4000-8000-0000000000c1', name: 'Marco Milano' }, { id: '00000000-0000-4000-8000-0000000000c2', name: 'Team Alfa Racing' }], busy: false, said: null }
 // ---- end F-CP-148
 const PAY_OPEN = { [MTM.deposits[0]!.id]: { held: null } }
 
@@ -452,7 +456,15 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'po6-money-told', label: 'owb-po6 · Money: the deposit says "You told the factory on …" (a notice waits; nothing owed changed)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: { ...PO6_MONEY, plan: PO6_MONEY.plan.map((step) => (step.id === 'deposit' ? { ...step, noticeOpen: true } : step)), notices: [{ id: 'n1', stepId: 'deposit', amount: 32400, paidOn: dayAt(-1), state: 'OPEN' }] } } }) }) },
     { id: 'lm4-money-settled', label: 'owb-po-lm4 · Money: settled — the deposit and the rest paid, the invoice paid', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: SETTLED_MONEY } }) }) },
     { id: 'lm4-money-empty', label: 'owb-po-lm4 · Money: no price yet (no plan, no invoice)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: { ...PO6_MONEY, totals: { order: 0, invoiced: 0, paid: 0, stillToPay: 0 }, addsUp: [], plan: [] } } }) }) },
-    { id: 'lm4-money-check', label: 'owb-po-lm4 · Money: with the customer’s own price check beside the invoices (two-up)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: PO6_MONEY }, priceCheck: priceCheckOf() }) }) },
+    // owr-s2-7 step 2 (prototype rec.js:681): the price holder's Price check has "Open Prices" (Orders › Prices, built by S4).
+    { id: 'lm4-money-check', label: 'owb-po-lm4 · Money: with the customer’s own price check beside the invoices (two-up) and "Open Prices"', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: PO6_MONEY }, priceCheck: priceCheckOf(), pricesHref: '/p/DEMO/prices' }) }) },
+    { id: 's27-money-check-no-door', label: 'owr-s2-7 · Money: the price check with no Prices door (pricesHref absent: no door, no dead button)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: PO6_MONEY }, priceCheck: priceCheckOf() }) }) },
+    // owr-s2-7 steps 1 + 2 (prototype crm.js orderCustFact, rec.js:110-115): the brand's own book on its order (made-up customers).
+    { id: 's27-book-linked', label: 'owr-s2-7 · Overview: For your customer (linked, the factory delivers directly); Linked records For your customer · Deliver directly to · Agreed prices; "Not equal to your price"', model: recordCase({ model: () => ({ book: S27_BOOK_LINKED, agreedHref: '/p/DEMO/agreed-prices', pricesHref: '/p/DEMO/prices', priceCheck: priceCheckOf() }) }) },
+    { id: 's27-book-pick', label: 'owr-s2-7 · Overview: not linked yet — the select "Not linked yet…" with the book’s customers (who keeps the book)', model: recordCase({ model: () => ({ book: S27_BOOK_PICK }), actions: { onBookPick: () => undefined } }) },
+    { id: 's27-book-read', label: 'owr-s2-7 · Overview: not linked, a person who may not keep the book — the words alone', model: recordCase({ model: () => ({ book: { ...S27_BOOK_PICK, manage: false, choices: null } }) }) },
+    { id: 's27-book-shut', label: 'owr-s2-7 · Overview: a shut book (the agreement not accepted, the office’s preview, no right) — no fact, no link row, no price door', model: recordCase({ model: () => ({ book: { ...BOOK_OFF, state: 'closed' } }) }) },
+    { id: 's27-equal', label: 'owr-s2-7 · Overview: "✓ Equal to your price"', model: recordCase({ model: () => ({ priceCheck: priceCheckOf({ check: { ...ORDER_PRICE_CHECK, total: { ...ORDER_PRICE_CHECK.total, priceMatch: 'EQUAL', priceDiff: 0, priceNotEqualLines: 0 } } }) }) }) },
     { id: 'lm4-money-loading', label: 'owb-po-lm4 · Money: reading', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'loading', read: null } }) }) },
     { id: 'lm4-money-error', label: 'owb-po-lm4 · Money: could not be read (Try again)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'error', read: null } }) }) },
     // ---- owb-po-lm3 (LOOK MATCH): the reads asked of the S1 lead, as the page draws them the day they come (made-up data).

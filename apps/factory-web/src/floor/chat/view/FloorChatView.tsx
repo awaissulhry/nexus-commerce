@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Camera, MessageSquare, MessagesSquare, Mic, Search } from 'lucide-react'
+import { MessageSquare, MessagesSquare, Search } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Marked } from '../../../lib/chat-panel/search/view/HitRow'
 import { ChatRow } from '../../../lib/chat-panel/view/ChatRow'
@@ -15,7 +15,7 @@ import { finding, listRowsOf, type ChatWords, type CountedMarks, type FindQuery,
 import { chatsNamed, listHitsOf, searchWritersOf, type ListHit, type ListSearch } from '../search'
 import { Conversation, type ConversationAction, type ConversationModel } from './Conversation'
 import { FindBar, SearchTold } from './FindBar'
-import { ChatFace } from './parts'
+import { ChatFace, HitThumb, HitWords } from './parts'
 import '../../../lib/chat-panel/chat-panel.css'
 import '../chat.css'
 
@@ -200,18 +200,15 @@ function ListResults({ rows, find, search, mine, words, onAction }: { rows: read
   )
 }
 
-/** One message found (prototype hitRow with the chat): the kind's mark or the chat's picture · the chat's name · the time · "Who: words". */
+/**
+ * One message found (prototype hitRow with the chat): the photo itself or the voice mark (owr-s5-8), else the chat's picture · the chat's
+ * name · the time · "Who: words" with the kind's mark.
+ */
 function HitLine({ hit, q, t, onOpen }: { hit: ListHit; q: string; t: ChatWords['t']; onOpen: () => void }) {
   return (
     <button type="button" className="fw-cp-row fw-fchat-hit" onClick={onOpen}>
-      {hit.kind === 'VOICE' ? (
-        <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
-          <Mic />
-        </span>
-      ) : hit.kind === 'PHOTO' ? (
-        <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
-          <Camera />
-        </span>
+      {hit.kind !== 'TEXT' ? (
+        <HitThumb kind={hit.kind} file={hit.file} />
       ) : hit.row ? (
         <ChatFace row={hit.row} />
       ) : (
@@ -227,19 +224,7 @@ function HitLine({ hit, q, t, onOpen }: { hit: ListHit; q: string; t: ChatWords[
         <span className="fw-cp-r2">
           <span className="fw-cp-ell fw-cp-prev">
             <b>{`${hit.first}: `}</b>
-            {hit.kind === 'VOICE' ? (
-              <>
-                <Mic size={14} aria-hidden />
-                {t('row.voice')}
-              </>
-            ) : hit.kind === 'PHOTO' ? (
-              <>
-                <Camera size={14} aria-hidden />
-                {hit.text.trim() ? <Marked text={hit.text} q={q} /> : t('row.photo')}
-              </>
-            ) : (
-              <Marked text={hit.text} q={q} />
-            )}
+            <HitWords kind={hit.kind} text={hit.text} q={q} t={t} />
           </span>
         </span>
       </span>

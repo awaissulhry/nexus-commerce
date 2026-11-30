@@ -1,9 +1,8 @@
 'use client'
 
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Camera, Clock, Mic, Package, Search } from 'lucide-react'
+import { Clock, Package, Search } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
-import { Marked } from '../../../lib/chat-panel/search/view/HitRow'
 import { MessageRow } from '../../../lib/record-thread/card/view/MessageRow'
 import { PanelPlaceContext, type PanelPlace } from '../../../lib/record-thread/head/panel-place'
 import { PanelHead } from '../../../lib/record-thread/head/view/PanelHead'
@@ -17,14 +16,14 @@ import { feedItemsOf, NO_FIND, rowModelOf, senderKeyOf, type ChatWords, type Fin
 import { listHitsOf, pinOf, searchWritersOf, type ListSearch } from '../search'
 import { Composer, type ComposerAction, type ComposerModel } from './Composer'
 import { FindBar, SearchTold } from './FindBar'
-import { ChatFace, MentionFlag, PhotoBlock, VoiceBubble } from './parts'
+import { ChatFace, HitThumb, HitWords, MentionFlag, PhotoBlock, VoiceBubble } from './parts'
 import '../../../lib/record-thread/feed/feed.css'
 
 export interface ConversationModel {
   readonly key: string
   readonly state: 'loading' | 'ready' | 'failed' | 'gone'
   readonly messages: readonly FloorMessage[]
-  /** The newest page only: older messages exist (the floor reads no further back). */
+  /** Older messages exist above the oldest read (owr-s5-8: the feed reads them at its top, `before` the oldest; prototype holds all). */
   readonly older: boolean
   readonly waiting: readonly WaitingText[]
   /** The ids this phone sent ("You" at a site that names nobody). */
@@ -49,6 +48,8 @@ export type ConversationAction =
   | { readonly type: 'retryFind' }
   | { readonly type: 'find'; readonly query: FindQuery | null }
   | { readonly type: 'jump'; readonly id: string }
+  /** owr-s5-8: the feed came to its top: read the page before the oldest message (one read at a time; none when nothing is older). */
+  | { readonly type: 'older' }
   | { readonly type: 'openBasket'; readonly code: string }
   /** A short link ran out before a tap: read the chat again. */
   | { readonly type: 'stale' }
@@ -61,7 +62,9 @@ export type ConversationAction =
  * chat; no close, no info: the floor's Chat is a page), then the feed (day lines, "n unread messages", the bubbles on the shared row:
  * mine on the end side, a run's first bubble with the face and the name; the @ flag, a photo, a voice message, a quote) and the composer;
  * or, with Search open, the search bar and what it finds. The pinned line (prototype :204 `cd-pin`) is S1's ONE pinned bar under the
- * head, with the floor's words: a tap goes to the message (one older than the newest page read: the chat stays at its end).
+ * head, with the floor's words: a tap goes to the message (owr-s5-8: one not read yet is read first, page by page — FloorChat).
+ * owr-s5-8: the feed holds the whole chat as the prototype does — at its top it reads the page before the oldest message, and the place
+ * on the screen stays where it was.
  * `row`: the chat's row of the list (title, sub, the basket); null while the list is not read or does not hold it.
  */
 export function Conversation({ model, row, words, onAction }: { model: ConversationModel; row: FloorListRow | null; words: ChatWords; onAction: (action: ConversationAction) => void }) {
@@ -118,26 +121,61 @@ function Pinned({ model, t, onAction }: { model: ConversationModel; t: ChatWords
   return <PinnedBar pins={pins} onJump={(id) => onAction({ type: 'jump', id })} />
 }
 
+/** owr-s5-8: the feed reads the page before its oldest message when it comes this near its top. */
+export const OLDER_AT_PX = 120
+
+/** What the feed drew last: its chat, its first message, its last item, and how far the bottom of the scroll was from where it stood. */
+export interface Drawn {
+  readonly key: string
+  readonly first: string | null
+  readonly last: string | null
+  readonly fromEnd: number
+}
+
+/**
+ * owr-s5-8 — where the feed stands after a draw: older messages came above (same chat, same last item, another first message) → the
+ * same place (the same distance from the end); another chat, a new last item, or the first draw → the end (the newest in view); else
+ * where it is (null).
+ */
+export function feedPlaceOf(was: Drawn | null, now: Omit<Drawn, 'fromEnd'>, scrollHeight: number): number | null {
+  if (was && was.key === now.key && was.last === now.last && was.first !== now.first && was.first !== null) return scrollHeight - was.fromEnd
+  if (!was || was.key !== now.key || was.last !== now.last) return scrollHeight
+  return null
+}
+
 function Feed({ model, words, onAction }: { model: ConversationModel; words: ChatWords; onAction: (action: ConversationAction) => void }) {
   const { t } = words
   const feed = useRef<HTMLDivElement>(null)
+  const drawn = useRef<Drawn | null>(null)
   const mine = useMemo(() => new Set(model.mine), [model.mine])
   const items = useMemo(() => feedItemsOf(model.messages, model.waiting, mine, model.since, words), [model.messages, model.waiting, mine, model.since, words])
   const quotedAt = useMemo(() => new Map(model.messages.map((message) => [message.id, message.at])), [model.messages])
+  const first = model.messages[0]?.id ?? null
+  const last = items.length > 0 ? items[items.length - 1]!.key : null
+  const readsOlder = model.older && model.state === 'ready'
 
-  // The newest at the bottom, in view: on opening and on each new message (prototype: the feed scrolled to its end).
+  // The newest at the bottom, in view: on opening and on each new message (prototype: the feed scrolled to its end). owr-s5-8: older
+  // messages read above keep the place where it was; a feed that does not fill its room (nothing to scroll up) reads the older now.
   useLayoutEffect(() => {
     const element = feed.current
-    if (element) element.scrollTop = element.scrollHeight
-  }, [items.length, model.key])
+    if (!element) return
+    const was = drawn.current
+    const place = feedPlaceOf(was, { key: model.key, first, last }, element.scrollHeight)
+    if (place !== null) element.scrollTop = place
+    drawn.current = { key: model.key, first, last, fromEnd: element.scrollHeight - element.scrollTop }
+    const fresh = !was || was.key !== model.key || was.first !== first
+    if (fresh && readsOlder && element.scrollHeight <= element.clientHeight) onAction({ type: 'older' })
+  }, [items, first, last, model.key, readsOlder, onAction])
+
+  const onScroll = () => {
+    const element = feed.current
+    if (!element) return
+    if (drawn.current) drawn.current = { ...drawn.current, fromEnd: element.scrollHeight - element.scrollTop }
+    if (readsOlder && element.scrollTop <= OLDER_AT_PX) onAction({ type: 'older' })
+  }
 
   return (
-    <div ref={feed} className="fw-fchat-feed" role="log" aria-label={t('feed.label')}>
-      {model.older ? (
-        <div className="fw-rt-pillrow">
-          <p className="fw-rt-pill fw-fchat-quiet">{t('feed.older')}</p>
-        </div>
-      ) : null}
+    <div ref={feed} className="fw-fchat-feed" role="log" aria-label={t('feed.label')} onScroll={onScroll}>
       {model.state === 'loading' ? (
         <p className="fw-cp-state" role="status">
           {t('feed.reading')}
@@ -210,8 +248,9 @@ function Feed({ model, words, onAction }: { model: ConversationModel; words: Cha
 
 /**
  * Search in this chat (prototype chat.js:204 `chatSearchBar('floor', [key], true)` + `chatResults(…, false)`, the floor's chips): words,
- * Find in All · Photos · Voice, from whom — the server finds over the whole chat (owr-s5-7 `key`), "From anybody" filters here. A hit:
- * the kind's mark or the writer's face · who · the time · the words marked; a tap goes to the message.
+ * Find in All · Photos · Voice, from whom — the server finds over the whole chat (owr-s5-7 `key`), "From anybody" filters here. A hit
+ * (prototype hitRow, the same parts as the list's — owr-s5-8): the photo itself or the voice mark, else the writer's face · who · the
+ * time · the words with the kind's mark; a tap goes to the message (read first when it is older than what the feed holds).
  */
 function FindView({ query, model, words, onAction }: { query: FindQuery; model: ConversationModel; words: ChatWords; onAction: (action: ConversationAction) => void }) {
   const { t } = words
@@ -235,14 +274,8 @@ function FindView({ query, model, words, onAction }: { query: FindQuery; model: 
             <p className="fw-fchat-sech">{t('find.found', { count: hits.length })}</p>
             {hits.map((hit) => (
               <button key={hit.messageId} type="button" className="fw-cp-row fw-fchat-hit" onClick={() => onAction({ type: 'jump', id: hit.messageId })}>
-                {hit.kind === 'VOICE' ? (
-                  <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
-                    <Mic />
-                  </span>
-                ) : hit.kind === 'PHOTO' ? (
-                  <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
-                    <Camera />
-                  </span>
+                {hit.kind !== 'TEXT' ? (
+                  <HitThumb kind={hit.kind} file={hit.file} />
                 ) : (
                   <Avatar name={!hit.own && hit.face === 'FLOOR' ? null : hit.who} px={40} tone={senderTone(senderKeyOf(hit.face, hit.name, hit.own))} />
                 )}
@@ -253,7 +286,7 @@ function FindView({ query, model, words, onAction }: { query: FindQuery; model: 
                   </span>
                   <span className="fw-cp-r2">
                     <span className="fw-cp-ell fw-cp-prev">
-                      {hit.kind === 'VOICE' ? t('row.voice') : hit.kind === 'PHOTO' && !hit.text.trim() ? t('row.photo') : <Marked text={hit.text} q={q} />}
+                      <HitWords kind={hit.kind} text={hit.text} q={q} t={t} />
                     </span>
                   </span>
                 </span>
