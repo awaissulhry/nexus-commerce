@@ -46,6 +46,13 @@ export type GoodsLineKind = (typeof GOODS_LINE_KINDS)[number]
 /** What a FEE line charges for (factory-db SalesFeeKind; SAL-181): development, sample and tooling fees. */
 export const SALES_FEE_KINDS = ['DEVELOPMENT', 'SAMPLE', 'TOOLING'] as const
 export type SalesFeeKind = (typeof SALES_FEE_KINDS)[number]
+/**
+ * owr-s2-9b (walk 42 "Add a charge"; factory-db SalesFeeKind CHARGE): an ORDER's fee line may also be an extra charge the office adds
+ * (its words are the line's description). Quotes and templates keep SALES_FEE_KINDS (a charge is never quoted); a read of an order's
+ * lines names ORDER_FEE_KINDS.
+ */
+export const ORDER_FEE_KINDS = [...SALES_FEE_KINDS, 'CHARGE'] as const
+export type OrderFeeKind = (typeof ORDER_FEE_KINDS)[number]
 /** A line of goods (a size grid or a made-to-measure unit), not a fee: what work orders, reorders and W1's copies handle. */
 export const isGoodsLine = <Line extends { readonly kind: string }>(line: Line): line is Line & { readonly kind: GoodsLineKind } =>
   (GOODS_LINE_KINDS as readonly string[]).includes(line.kind)

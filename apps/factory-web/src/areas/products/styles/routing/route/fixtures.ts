@@ -3,8 +3,9 @@ import type { RouteRouting, StyleRouteView } from './api'
 
 /**
  * owb-pd6 (S4) — made-up data for the route parts' tests: the nine departments of the seed (owb-b1 a.6) in the factory's ONE order
- * (design § 5u: Design · Pattern · Cutting · Molding · Patch & print · Stitching · Assembly · Quality · Packing), the six of today on
- * the floor, and a draft revision's routing in the pd2 shape (owb-pd-server.md § Shape) with one model and one customer route.
+ * (design § 5u: Design · Pattern · Cutting · Molding · Patch & print · Stitching · Assembly · Quality · Packing; owr-s4-6b D3: Design
+ * indigo, Molding brown, Assembly lime, the design's tones), the six of today on the floor, and a draft revision's routing in the pd2
+ * shape (owb-pd-server.md § Shape) with one model and one customer route.
  * Design-only: tests import it, nothing else.
  */
 
@@ -24,13 +25,13 @@ const row = (number: number, name: string, shortName: string, kind: string, tone
 })
 
 export const DEPT_ROWS: readonly DepartmentAnswer[] = Object.freeze([
-  row(7, 'Product design', 'Design', 'ASSEMBLY', 'violet', 'pen-tool', 1, false),
+  row(7, 'Product design', 'Design', 'ASSEMBLY', 'indigo', 'pen-tool', 1, false),
   row(1, 'Pattern', 'Pattern', 'CUTTING', 'blue', 'ruler', 2, true),
   row(2, 'Cutting', 'Cutting', 'CUTTING', 'orange', 'scissors', 3, true),
-  row(8, 'Injection molding', 'Molding', 'ASSEMBLY', 'slate', 'cylinder', 4, false),
+  row(8, 'Injection molding', 'Molding', 'ASSEMBLY', 'brown', 'cylinder', 4, false),
   row(3, 'Patchwork & printing', 'Patch & print', 'FINISHING', 'pink', 'layers', 5, true),
   row(4, 'Stitching', 'Stitching', 'SEWING', 'cyan', 'shirt', 6, true),
-  row(9, 'Assembly', 'Assembly', 'ASSEMBLY', 'emerald', 'puzzle', 7, false),
+  row(9, 'Assembly', 'Assembly', 'ASSEMBLY', 'lime', 'puzzle', 7, false),
   row(5, 'Quality check', 'Quality', 'INSPECTION', 'purple', 'shield-check', 8, true),
   row(6, 'Packing', 'Packing', 'PACKING', 'yellow', 'package', 9, true),
 ])

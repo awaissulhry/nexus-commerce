@@ -20,6 +20,9 @@ import { departmentWordsFor } from './words'
  * the seed's, every seeded icon id maps to a lucide icon and an unknown one draws a plain dot (never a crash), a tone the parts do not
  * know is slate, the server's answer becomes a department in the page's language, the route's step states, the strip's columns, and
  * the words in both languages. Made-up data only.
+ * owr-s4-6b (6.5; pins moved to the new truth, never loosened): the chip as the design's stageChip — tinted, a SOLID number dot, the
+ * short name, NO icon; the icons of the server's turn (boxes, pin, hand, flag); thirteen tones (indigo · brown · lime, D3) and the
+ * fixed table's 7 · 8 · 9 in them; the solid step from the DS token (lib/dept-solid). Written, not run (Owner rule).
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -29,8 +32,8 @@ const nine = fixedDepartments(en)
 afterEach(() => resetDepartments())
 
 describe('the model', () => {
-  it('the fixed table is the seed: 1 Pattern ruler blue … 9 Assembly puzzle emerald, in order', () => {
-    expect(FIXED_DEPARTMENTS.map(({ no, icon, tone }) => `${no} ${icon} ${tone}`)).toEqual(['1 ruler blue', '2 scissors orange', '3 layers pink', '4 shirt cyan', '5 shield-check purple', '6 package yellow', '7 pen-tool violet', '8 cylinder slate', '9 puzzle emerald'])
+  it('the fixed table is the seed\'s nine in the design\'s tones: 1 Pattern ruler blue … 7 Design indigo, 8 Molding brown, 9 Assembly lime', () => {
+    expect(FIXED_DEPARTMENTS.map(({ no, icon, tone }) => `${no} ${icon} ${tone}`)).toEqual(['1 ruler blue', '2 scissors orange', '3 layers pink', '4 shirt cyan', '5 shield-check purple', '6 package yellow', '7 pen-tool indigo', '8 cylinder brown', '9 puzzle lime'])
     expect(nine.map((dept) => dept.shortName)).toEqual(['Pattern', 'Cutting', 'Patch & print', 'Stitching', 'Quality', 'Packing', 'Design', 'Molding', 'Assembly'])
     expect(nine[2]).toMatchObject({ no: 3, name: 'Patchwork & printing', shortName: 'Patch & print', id: null })
     expect(fixedDepartments(departmentWordsFor('it'))[1]!.shortName).toBe('Taglio')
@@ -38,13 +41,21 @@ describe('the model', () => {
 
   it('every seeded icon id is a lucide icon; an unknown id (or an object key) is none — the part draws a plain dot', () => {
     for (const { icon } of FIXED_DEPARTMENTS) expect(departmentIconOf(icon), icon).toBe(DEPARTMENT_ICONS[icon])
-    for (const id of ['hand-stitch', '', null, undefined, 'toString', '__proto__']) expect(departmentIconOf(id), String(id)).toBeNull()
+    for (const id of ['hand-stitch', 'needle', '', null, undefined, 'toString', '__proto__']) expect(departmentIconOf(id), String(id)).toBeNull()
   })
 
-  it('a tone is one of the ten DS group tones; any other is slate (never a raw colour)', () => {
+  it('owr-s4-6b: the server\'s turn of seven (layers, boxes, pin, scissors, hand, ruler, flag) is drawn whole — none is a plain dot', () => {
+    for (const id of ['layers', 'boxes', 'pin', 'scissors', 'hand', 'ruler', 'flag']) expect(departmentIconOf(id), id).not.toBeNull()
+    expect(departmentIconOf('circle-dot'), 'an older new department keeps its icon').not.toBeNull()
+  })
+
+  it('a tone is one of the thirteen DS tones (the ten + indigo, brown, lime); any other is slate (never a raw colour)', () => {
+    expect(DEPARTMENT_TONES).toHaveLength(13)
     for (const tone of DEPARTMENT_TONES) expect(departmentToneOf(tone)).toBe(tone)
-    for (const tone of ['indigo', '#ff0000', '', null, undefined]) expect(departmentToneOf(tone), String(tone)).toBe('slate')
+    for (const tone of ['indigo', 'brown', 'lime']) expect(departmentToneOf(tone), tone).toBe(tone)
+    for (const tone of ['teal', 'Indigo', '#ff0000', '', null, undefined]) expect(departmentToneOf(tone), String(tone)).toBe('slate')
     expect(departmentToneClass('cyan')).toBe('fw-dept-tone-cyan')
+    expect(departmentToneClass('brown')).toBe('fw-dept-tone-brown')
   })
 
   it('the server\'s row in a language: the long name of the language, ONE short name, the Urdu name, closed; never a kind', () => {
@@ -52,7 +63,9 @@ describe('the model', () => {
     expect(departmentOfAnswer(row, 'en')).toEqual({ no: 3, tone: 'pink', icon: 'layers', name: 'Patchwork & printing', shortName: 'Patch & print', nameUr: 'پیچ ورک', id: 'd-3' })
     // owb-pd-lm17 (S5's G5): one of the fixed nine, named as the seed named it → the catalogue's short name in the page's language.
     expect(departmentOfAnswer(row, 'it')).toMatchObject({ name: 'Patchwork e stampa', shortName: 'Patch e stampa' })
-    expect(departmentOfAnswer({ ...row, nameI18n: null, shortName: null, tone: 'brown', status: 'CLOSED' }, 'it')).toEqual({ no: 3, tone: 'slate', icon: 'layers', name: 'Patchwork & printing', shortName: 'Patch e stampa', id: 'd-3', closed: true })
+    expect(departmentOfAnswer({ ...row, nameI18n: null, shortName: null, tone: 'teal', status: 'CLOSED' }, 'it')).toEqual({ no: 3, tone: 'slate', icon: 'layers', name: 'Patchwork & printing', shortName: 'Patch e stampa', id: 'd-3', closed: true })
+    // owr-b-8 (D9): the database holds brown; the chip draws it
+    expect(departmentOfAnswer({ ...row, tone: 'brown' }, 'en').tone).toBe('brown')
     expect(Object.keys(departmentOfAnswer(row, 'en'))).not.toContain('workCentreKind')
   })
 
@@ -95,22 +108,36 @@ describe('the model', () => {
 })
 
 describe('the parts', () => {
-  it('the chip: number dot, icon, ONE short name; the long name is the hint and is read after the short one', () => {
+  // owr-s4-6b (6.5; prototype ui.js:24-27 stageChip): was "number dot, icon, ONE short name" — the design's chip has no icon.
+  it('the chip: a SOLID number dot, ONE short name, NO icon; the long name is the hint and is read after the short one', () => {
     const html = render(createElement(DeptChip, { dept: nine[2]! }))
-    for (const part of ['fw-dept-chip fw-dept-tone-pink', 'title="Patchwork &amp; printing"', 'data-dept="3"', 'lucide-layers', '<span class="fw-dept-name">Patch &amp; print</span>']) expect(html, part).toContain(part)
+    for (const part of ['fw-dept-chip fw-dept-tone-pink', 'title="Patchwork &amp; printing"', 'data-dept="3"', '<span class="fw-dept-dot" aria-hidden="true">3</span>', '<span class="fw-dept-name">Patch &amp; print</span>']) expect(html, part).toContain(part)
+    expect(html).not.toContain('<svg')
+    expect(html).not.toContain('fw-dept-icon')
+    expect(html).not.toContain('fw-dept-plain')
     expect(textOf(html)).toBe('3 Department 3: Patch & print (Patchwork & printing)')
     // Short and long the same: no hint, nothing read twice.
     const cutting = render(createElement(DeptChip, { dept: nine[1]! }))
     expect(cutting).not.toContain('title=')
     expect(textOf(cutting)).toBe('2 Department 2: Cutting')
+    // The design's departments 7 · 8 · 9 in their own tones.
+    expect(render(createElement(DeptChip, { dept: nine[7]! }))).toContain('fw-dept-chip fw-dept-tone-brown')
   })
 
-  it('an unknown icon id draws a plain dot, never a crash', () => {
+  it('any icon id — known, unknown, none — draws the same chip: no icon, no plain dot, never a crash', () => {
     const odd: Department = { no: 12, tone: 'red', icon: 'hand-stitch', name: 'Hand embroidery', shortName: 'Embroidery', id: null }
-    const html = render(createElement(DeptChip, { dept: odd }))
-    expect(html).toContain('fw-dept-plain')
-    expect(html).not.toContain('<svg')
-    expect(textOf(html)).toContain('Embroidery')
+    for (const dept of [odd, { ...odd, icon: 'boxes' }, { ...odd, icon: '' }]) {
+      const html = render(createElement(DeptChip, { dept }))
+      expect(html, dept.icon).not.toContain('<svg')
+      expect(html, dept.icon).not.toContain('fw-dept-plain')
+      expect(textOf(html), dept.icon).toBe('12 Department 12: Embroidery (Hand embroidery)')
+    }
+  })
+
+  it('the chip loads the ONE solid table (lib/dept-solid): its dot draws the solid step with a white number', () => {
+    const chip = readFileSync(join(HERE, 'view/DeptChip.tsx'), 'utf8')
+    expect(chip).toContain("import '../../dept-solid/dept-solid.css'")
+    expect(chip).not.toContain('departmentIconOf')
   })
 
   it('the bar: an ordered list; done has a check, the current step is aria-current, every step says its state', () => {
@@ -186,5 +213,24 @@ describe('words and looks', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
     expect(css).toContain('@container fw-dept-strip (min-width: 480px)')
     expect(css).not.toContain('@media')
+  })
+
+  it('owr-s4-6b: the chip is the design\'s .chip (tinted, no ring, logical padding) and its dot the design\'s .dotn (solid, white number)', () => {
+    const css = readFileSync(join(HERE, 'department.css'), 'utf8')
+    const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)))
+    const chip = rule('.fw-dept-chip')
+    for (const part of ['gap: 0.5em;', 'min-height: 2em;', 'padding-block: 0.1667em;', 'padding-inline: 0.25em 0.8333em;', 'border: 1px solid transparent;', 'background: var(--fw-dept-bg);']) expect(chip, part).toContain(part)
+    expect(chip).not.toContain('box-shadow')
+    expect(chip).not.toMatch(/padding: /)
+    const dot = rule('.fw-dept-dot')
+    for (const part of ['background: var(--fw-dept-solid, var(--fw-dept-fg));', 'color: var(--fw-dept-on, var(--nds-surface));', 'font-weight: var(--nds-font-weight-extrabold);']) expect(dot, part).toContain(part)
+  })
+
+  it('owr-s4-6b: the solid table holds all thirteen tones from the DS token; dark keeps the design\'s solid (slate too)', () => {
+    const solid = readFileSync(join(HERE, '../dept-solid/dept-solid.css'), 'utf8')
+    for (const tone of DEPARTMENT_TONES) expect(solid, tone).toContain(`.fw-dept-tone-${tone} {\n  --fw-dept-solid: var(--nds-grid-tone-${tone}-solid);\n}`)
+    expect(solid).toContain(':root.dark .fw-dept-tone-slate {\n  --fw-dept-solid: var(--nds-grid-tone-slate-solid);\n}')
+    expect(solid.indexOf(':root.dark .fw-dept-tone-slate')).toBeGreaterThan(solid.indexOf(":root.dark [class*='fw-dept-tone-']"))
+    expect(solid).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
   })
 })

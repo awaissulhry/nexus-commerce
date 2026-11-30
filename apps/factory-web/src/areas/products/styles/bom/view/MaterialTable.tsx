@@ -9,7 +9,7 @@ import { decimalInput, decimalText, editText, moneyText } from '../../model'
 import type { StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
 import { moveSeq } from '../bom-model'
 import { customerHeld, depthHeld, lineRows, ready, type BomDepthActions, type BomDepthModel, type LineRow } from '../depth/model'
-import { isCeLine, onePieceWrite, qtyAt, stepOf, stepWrite, typedMaterial, unitsFor, wasteWrite, type costsOf, type LineFacts, type LineWrite } from '../materials-model'
+import { costWriteOf, customerPicksOf, isCeLine, onePieceWrite, qtyAt, stepOf, stepWrite, typedMaterial, unitsFor, waitWriteOf, wasteWrite, type costsOf, type LineFacts, type LineWrite } from '../materials-model'
 
 /**
  * owb-pd-lm15 (look match A6, prototype mat.js prodMaterialsTab "Material list") — ONE table of the revision's lines, in their grouped
@@ -19,7 +19,10 @@ import { isCeLine, onePieceWrite, qtyAt, stepOf, stepWrite, typedMaterial, units
  * (Esc puts it back); a released revision draws the same words as text. The material's name opens the line in depth (section, group,
  * sub-assembly, the customer that sends it, the workshop, its option, its alternates, its quantity's other fields); Alt+↑ / Alt+↓ move
  * a line. Under the table: "Add a material" — a name of the materials library (found as it is typed), for one piece and its unit.
- * The wait is the material's own (its source's) and the cost comes from the cost sheet: both are read here, changed at the material.
+ * owr-s4-6 (C6; prototype mat.js:40-46; lead 68 answer 2): "Wait, days" is typed in the row on a draft with product.materials.manage
+ * (the material's own lead time) and "Cost, one piece" with product.materials.cost and the cost grain, also on a released revision (the
+ * material's price per unit, its unit beside it, "€ x one piece" — the cost sheet's — under it). Both are the MATERIAL's: each tip says
+ * it changes for every product; never a per-line override (four eyes on Keep stays, pick I).
  */
 export function MaterialTable({ style, bom, model, depth, depthActions, actions, facts, costs, editable, sized }: { style: StyleView; bom: BomView; model: StyleRecordViewModel; depth: BomDepthModel; depthActions?: BomDepthActions; actions?: StyleRecordActions; facts: readonly LineFacts[]; costs: ReturnType<typeof costsOf>; editable: boolean; sized: boolean }) {
   const t = useT('products-bom-depth')
@@ -32,12 +35,42 @@ export function MaterialTable({ style, bom, model, depth, depthActions, actions,
   const base = bom.style.baseSize
   const supplyHeld = depthHeld(structure, depth.canManage, depth.offline, depth.busy)
   const shown = costs !== null
+  // owr-s4-6 (C6): who types the wait and the cost in the row; the cost cell reads each line's material (its price per unit, its version).
+  const waitTyped = editable && model.can.materialsManage === true
+  const costTyped = shown && model.can.materialsCost === true && style.status !== 'ARCHIVED'
+  const materialIds = costTyped ? [...new Set(bom.lines.map((line) => line.item.id))].join(',') : ''
+  const loadMaterial = useRef(actions?.onLoadMaterial)
+  loadMaterial.current = actions?.onLoadMaterial
+  const loaded = useRef(model.materials)
+  loaded.current = model.materials
+  useEffect(() => {
+    for (const id of materialIds ? materialIds.split(',') : []) if (!(id in loaded.current)) loadMaterial.current?.(id)
+  }, [materialIds])
+  // owr-s4-6 (C9; prototype mat.js:40): the main line says which leathers the customer picks from ("Kangaroo or Cowhide").
+  const picks = customerPicksOf(model.leathers?.status === 'ready' ? model.leathers.value : null, locale)
   const write = (lineId: string, plan: LineWrite) => {
     if (plan === null) return setProblem(null)
     if ('problem' in plan) return setProblem(t(plan.problem, plan.params))
     setProblem(null)
     if ('sizes' in plan) actions?.onLineSizes?.(lineId, plan.sizes)
     else void actions?.onEditLine?.(lineId, plan.input)
+  }
+  // owr-s4-6 (C6): a typed wait or price, as the material's write (refused in words: the old value stays).
+  const waitWrite = (line: BomLine, now: number | null, text: string) => {
+    const plan = waitWriteOf(text, now)
+    if (plan === null) return setProblem(null)
+    if ('problem' in plan) return setProblem(t(plan.problem, { name: line.item.name }))
+    const version = model.materials[line.item.id]?.version ?? line.item.version
+    if (version === undefined) return setProblem(tp('problem.write.moved'))
+    setProblem(null)
+    void actions?.onMaterialWait?.({ id: line.item.id, version }, plan.days)
+  }
+  const costWrite = (material: NonNullable<StyleRecordViewModel['materials'][string]>, text: string) => {
+    const plan = costWriteOf(text, material.standardCost == null ? null : String(material.standardCost))
+    if (plan === null) return setProblem(null)
+    if ('problem' in plan) return setProblem(t(plan.problem, { name: material.name }))
+    setProblem(null)
+    void actions?.onMaterialCost?.({ id: material.id, version: material.version }, plan.standardCost)
   }
   const move = (row: LineRow, delta: -1 | 1) => {
     const seq = moveSeq(bom.lines, row.id, delta)
@@ -104,6 +137,7 @@ export function MaterialTable({ style, bom, model, depth, depthActions, actions,
                         <span className="fw-pd-mt-sub">
                           {line.item.code} · {section}
                           {fact?.main ? ` · ${t('mat.list.mainWord')}` : ''}
+                          {fact?.main && picks ? ` · ${t('mat.list.picks', { names: picks })}` : ''}
                           {ce ? (
                             <span className="fw-pd-mt-ce">
                               <ShieldCheck size={12} aria-hidden /> {t('mat.list.ce')}
@@ -131,11 +165,46 @@ export function MaterialTable({ style, bom, model, depth, depthActions, actions,
                     <WhoBringsIt row={row} style={style} editable={editable} held={supplyHeld} depthActions={depthActions} onOpen={() => open(row)} />
                   </td>
                   <td className="is-num" data-label={t('mat.list.col.wait')}>
-                    {fact?.sentBy !== null && fact?.sentBy !== undefined ? <span className="fw-pd-mt-sub">—</span> : fact?.wait === null || fact?.wait === undefined ? <span className="fw-pd-mt-sub">—</span> : fact.wait}
+                    {fact?.sentBy !== null && fact?.sentBy !== undefined ? (
+                      <span className="fw-pd-mt-sub">—</span>
+                    ) : waitTyped ? (
+                      // owr-s4-6 (C6): the material's own wait, for every product that uses it.
+                      <Cell
+                        key={`l:${fact?.wait ?? ''}`}
+                        value={fact?.wait === null || fact?.wait === undefined ? '' : String(fact.wait)}
+                        label={t('mat.list.input.wait', { name })}
+                        title={t('mat.list.tip.wait', { name })}
+                        onCommit={(text) => waitWrite(line, fact?.wait ?? null, text)}
+                      />
+                    ) : fact?.wait === null || fact?.wait === undefined ? (
+                      <span className="fw-pd-mt-sub">—</span>
+                    ) : (
+                      fact.wait
+                    )}
                   </td>
                   {shown ? (
                     <td className="is-num" data-label={t('mat.list.col.cost')}>
-                      {fact?.sentBy !== null && fact?.sentBy !== undefined ? <span className="fw-pd-mt-sub">—</span> : amount !== null && costs ? <b>{moneyText(amount, costs.currency, locale)}</b> : <span className="fw-pd-mt-sub">—</span>}
+                      {fact?.sentBy !== null && fact?.sentBy !== undefined ? (
+                        <span className="fw-pd-mt-sub">—</span>
+                      ) : costTyped && model.materials[line.item.id] ? (
+                        // owr-s4-6 (C6; S4 lead answer 3): the material's price per unit; the line's € for one piece under it.
+                        <span className="fw-pd-mt-costin">
+                          <Cell
+                            key={`c:${model.materials[line.item.id]!.standardCost ?? ''}`}
+                            value={model.materials[line.item.id]!.standardCost == null ? '' : editText(String(model.materials[line.item.id]!.standardCost), locale)}
+                            prefix="€"
+                            suffix={t('mat.list.perUnit', { unit: tp(`uom.${model.materials[line.item.id]!.baseUom}`) })}
+                            label={t('mat.list.input.cost', { name })}
+                            title={t('mat.list.tip.cost', { name })}
+                            onCommit={(text) => costWrite(model.materials[line.item.id]!, text)}
+                          />
+                          <span className="fw-pd-mt-sub">{amount !== null && costs ? t('mat.list.onePiece', { amount: moneyText(amount, costs.currency, locale) }) : '—'}</span>
+                        </span>
+                      ) : amount !== null && costs ? (
+                        <b>{moneyText(amount, costs.currency, locale)}</b>
+                      ) : (
+                        <span className="fw-pd-mt-sub">—</span>
+                      )}
                     </td>
                   ) : null}
                   <td className="fw-pd-mt-x">
@@ -193,8 +262,8 @@ function WhoBringsIt({ row, style, editable, held, depthActions, onOpen }: { row
   )
 }
 
-/** A number typed in the list: saved when the field is left or Enter is pressed (Esc puts the value back). */
-function Cell({ value, label, onCommit }: { value: string; label: string; onCommit: (text: string) => void }) {
+/** A number typed in the list: saved when the field is left or Enter is pressed (Esc puts the value back). owr-s4-6: a unit mark and a tip. */
+function Cell({ value, label, onCommit, prefix, suffix, title }: { value: string; label: string; onCommit: (text: string) => void; prefix?: string; suffix?: string; title?: string }) {
   const [text, setText] = useState(value)
   const commit = () => {
     if (text.trim() !== value) onCommit(text)
@@ -205,6 +274,10 @@ function Cell({ value, label, onCommit }: { value: string; label: string; onComm
       className="fw-pd-mt-in"
       inputMode="decimal"
       aria-label={label}
+      title={title}
+      prefix={prefix}
+      suffix={suffix}
+      affix={prefix || suffix ? 'outside' : undefined}
       value={text}
       onChange={(event) => setText(event.target.value)}
       onBlur={commit}

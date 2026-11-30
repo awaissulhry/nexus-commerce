@@ -4,12 +4,13 @@ import type { ReactNode } from 'react'
 import { Lock, Mail } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../i18n/provider'
-import type { FileActWindow, FileActsState } from '../model'
+import type { DetailStep, FileActWindow, FileActsState } from '../model'
 
 /** F-OF-303: the doors every file window shares (the container's: use-file-acts). */
 export interface FileActActions {
   readonly onActChange?: (next: FileActWindow) => void
-  readonly onActFile?: (files: readonly File[]) => void
+  /** owr-s2-13 (M-59): an act of "Versions and details…", sent at once (a new version carries its file). */
+  readonly onActDetail?: (step: DetailStep, picked?: File) => void
   readonly onActSubmit?: () => void
   readonly onActClose?: () => void
 }

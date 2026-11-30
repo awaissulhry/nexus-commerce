@@ -7,7 +7,8 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
-import { priceAgainstCost } from './api'
+import { leatherCosts, priceAgainstCost } from './api'
+import { leatherChipsOf, leatherStandardOf, priceInLeatherOf } from './leathers'
 import {
   COST_PARTS,
   costOfOne,
@@ -22,13 +23,15 @@ import {
   marginBarOf,
   partOf,
   keepsAlone,
+  kindWord,
   priceAgainstCostOpen,
   refusalOf,
+  roughOf,
   topLineOf,
   type ComponentLine,
 } from './model'
 import { CostNowCard, type CostNowModel } from './view/CostNowCard'
-import { PriceCard } from './view/PriceCard'
+import { PriceCard, stepsOf } from './view/PriceCard'
 
 /**
  * owb-pd5b step 5.3 (S4; design plan § 5zh) — the Cost tab: the 9 categories in 4 parts (MATERIAL + LEATHER → Materials, LABOUR → Work,
@@ -219,8 +222,27 @@ describe('price against cost', () => {
     })
     const html = render(createElement(PriceCard, { model: { state: 'ready', problem: null, targetPct: answer.targetPct, rows: answer.rows, lowest: answer.lowestPriceForTarget, money: euro }, onRetry: () => undefined }))
     const text = textOf(html)
-    for (const part of ['Price against cost', 'Brand Alpha', 'from 50 pieces', 'keeps the target', 'under the target', 'The lowest price that keeps 35 %: €292.31.', 'The margin is a share of the PRICE']) expect(text, part).toContain(part)
+    // owr-s4-10 (D3, moved pins): the pieces as the design's quantity step ("50 and more", was "from 50 pieces"); the customer by its name only.
+    for (const part of ['Price against cost', 'Brand Alpha', '50 and more', '1 and more', 'keeps the target', 'under the target', 'The lowest price that keeps 35 %: €292.31.', 'The margin is a share of the PRICE']) expect(text, part).toContain(part)
+    expect(text).not.toContain('ALPHA')
+    expect(text).not.toContain('Against the target')
+    expect(html).toContain('aria-label="Against the target"')
     expect(html.match(/class="fw-ct-mbar"/g)?.length).toBe(2)
+  })
+
+  it('owr-s4-10 (D3): each row reads its quantity step as the design — "1 – 50", "51 – 100", "101 and more" — per customer and material', () => {
+    const row = (id: string, material: string | null, minQty: number) => ({ customer: { id, code: id.toUpperCase(), name: id }, material, minQty })
+    const rows = [row('seed', 'Cowhide', 1), row('seed', 'Cowhide', 51), row('seed', 'Cowhide', 101), row('volta', 'Cowhide', 1), row('volta', 'Cowhide', 21), row('seed', 'Kangaroo', 1)]
+    expect(stepsOf(rows)).toEqual([
+      { from: 1, upTo: 50 },
+      { from: 51, upTo: 100 },
+      { from: 101, upTo: null },
+      { from: 1, upTo: 20 },
+      { from: 21, upTo: null },
+      { from: 1, upTo: null },
+    ])
+    expect([words('en')['price.step.range'], words('en')['price.step.open']]).toEqual(['{from} – {upTo}', '{from} and more'])
+    expect([words('it')['price.step.range'], words('it')['price.step.open']]).toEqual(['{from} – {upTo}', '{from} e oltre'])
   })
 
   it('without the price or the cost grain the server refuses: the card says so plainly, no Try again', () => {
@@ -307,5 +329,60 @@ describe('words and looks', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
     expect(css).toContain('@container fw-ct (max-width: 560px)')
     expect(css).not.toContain('@media')
+  })
+})
+
+// owr-s4-6 (C11 + C9; prototype cost.js:46-49, 85-87): the rough standard of its kind on the answer line, and the cost "in <leather>".
+describe('the rough standard and the cost in each leather', () => {
+  const money = (amount: string) => `€${amount}`
+  it('none kept: "Standard cost € x for one piece · the rough standard of its kind." and the cost now against it', () => {
+    expect(roughOf({ from: 'ROUGH', amount: '160', kind: 'Race suit' })).toEqual({ amount: '160', kind: 'Race suit' })
+    expect(roughOf({ from: 'KEPT', amount: '190', kind: 'Race suit' })).toBeNull()
+    expect(roughOf({ from: null, amount: null, kind: 'suit' })).toBeNull()
+    expect(roughOf(undefined)).toBeNull()
+    expect(topLineOf({ kept: null, rough: { amount: '160', kind: 'Race suit' }, costNow: '170', rows: null, targetPct: '35' }, money)).toEqual([
+      { key: 'top.roughAmount', params: { amount: '€160' } },
+      { key: 'top.nowHigher', params: { amount: '€170', diff: '€10.00' } },
+    ])
+    // A kept version wins over the rough standard.
+    expect(topLineOf({ kept: { amount: '190', version: 1, keptAt: 'x' }, rough: { amount: '160', kind: 'Race suit' }, costNow: '190', rows: null, targetPct: '35' }, money)[0]).toEqual({ key: 'top.kept', params: { amount: '€190', version: 1 } })
+    expect(kindWord('Race suit')).toBe('race suit')
+    expect(kindWord('CE jacket')).toBe('CE jacket')
+  })
+  it('with several leathers the line names the leather; the chips only with more than one', () => {
+    expect(topLineOf({ kept: { amount: '190', version: 2, keptAt: 'x' }, leather: 'Kangaroo', costNow: '190', rows: null, targetPct: '35' }, money)[0]).toEqual({ key: 'top.keptIn', params: { amount: '€190', version: 2, leather: 'Kangaroo' } })
+    const costs = leatherCosts.parse({
+      currency: 'EUR',
+      baseSize: '52',
+      kept: { version: 2, keptAt: '2026-11-20T10:00:00Z' },
+      leathers: [
+        { valueId: 'v-cow', itemId: 'cow', name: 'Cowhide', main: true, costNow: '185.60', standard: '190.00', from: 'KEPT', workedOut: false },
+        { valueId: 'v-kan', itemId: 'kan', name: 'Kangaroo', main: false, costNow: '205.60', standard: '210.00', from: 'KEPT', workedOut: true },
+      ],
+    })
+    expect(leatherChipsOf(costs, null)?.picked.valueId).toBe('v-cow')
+    expect(leatherChipsOf(costs, 'v-kan')?.picked.name).toBe('Kangaroo')
+    expect(leatherChipsOf({ ...costs, leathers: costs.leathers.slice(0, 1) }, null)).toBeNull()
+    expect(leatherStandardOf(costs.leathers[1]!, costs, 'Race suit')).toEqual({ kept: { amount: '210.00', version: 2, keptAt: '2026-11-20T10:00:00Z' }, rough: null })
+    expect(leatherStandardOf({ ...costs.leathers[1]!, from: 'ROUGH', standard: '175.00' }, costs, 'Race suit')).toEqual({ kept: null, rough: { amount: '175.00', kind: 'Race suit' } })
+  })
+  it('Price against cost in another leather: the prices that name it, against its standard — the server\'s own rules (margin of the price)', () => {
+    const pac = priceAgainstCost.parse({
+      currency: 'EUR',
+      targetPct: '35',
+      costNow: '185.60',
+      kept: { amount: '190.00', version: 2, keptAt: '2026-11-20T10:00:00Z' },
+      rows: [
+        { customer: { id: 'c1', code: 'C1', name: 'Seed Racing' }, material: 'Cowhide', minQty: 1, price: '320.00', cost: '190.00', earned: '130.00', marginPct: '40.6', flag: 'OK' },
+        { customer: { id: 'c1', code: 'C1', name: 'Seed Racing' }, material: 'Kangaroo', minQty: 1, price: '300.00', cost: '190.00', earned: '110.00', marginPct: '36.7', flag: 'OK' },
+      ],
+      lowestPriceForTarget: '292.31',
+    })
+    const kangaroo = { valueId: 'v-kan', itemId: 'kan', name: 'Kangaroo', main: false, costNow: '205.60', standard: '210.00', from: 'KEPT', workedOut: true }
+    const shown = priceInLeatherOf(pac, kangaroo)
+    expect(shown.rows).toHaveLength(1)
+    expect(shown.rows[0]).toMatchObject({ material: 'Kangaroo', cost: '210.00', earned: '90.00', marginPct: '30.0', flag: 'UNDER_TARGET' })
+    expect(shown.costNow).toBe('205.60')
+    expect(shown.lowestPriceForTarget).toBe('323.08')
   })
 })

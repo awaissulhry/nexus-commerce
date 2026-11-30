@@ -21,7 +21,7 @@ import '../production-supervisor.css'
  */
 export function SupervisorFact(props: { fact: Fact; face: SupervisorFace; held: SupervisorHeld | null; onChange?: () => void; /** F-PR-22: "Ask" — the page's note dialog (its words and hold). */ ask?: AskProps }) {
   if (props.fact.kind === 'none') return null
-  return <WithMessages namespaces={[SUPERVISOR_NS]}>{props.face === 'row' ? <FactRow {...props} /> : <FactLine {...props} />}</WithMessages>
+  return <WithMessages namespaces={[SUPERVISOR_NS]}>{props.face === 'row' ? <FactRow {...props} /> : props.face === 'chip' ? <FactChip fact={props.fact} /> : <FactLine {...props} />}</WithMessages>
 }
 
 // ---- F-PR-22: the fact's "Ask" (17-web-r2 §1.1 "Supervisor Bea Esempio · this order [Change…] [Ask]"): the caller's note dialog. ----
@@ -93,6 +93,22 @@ function FactRow({ fact, held, onChange, ask }: FaceProps) {
   )
 }
 // ---- end F-OO-132
+
+// ---- owr-b-12 (12.4): the 'chip' face — the line face's words in ONE DS Tag with its icon, no door inside it (the work order band's ⋯
+// holds Change… and Ask); "no longer active" / "You muted this order" follow as their own tags, as on the line face. ----------------------
+function FactChip({ fact }: { readonly fact: Fact }) {
+  const t = useT(SUPERVISOR_NS)
+  if (fact.kind === 'none') return null
+  return (
+    <>
+      <Tag tone="neutral">
+        <UserCog size={11} aria-hidden /> {fact.kind === 'notSet' ? t('fact.notSet') : `${t('fact.label', { name: fact.name })} · ${t(`fact.from.${fact.from}`)}`}
+      </Tag>
+      <FactTags fact={fact} />
+    </>
+  )
+}
+// ---- end owr-b-12
 
 /** "no longer active"; "You muted this order" only to the supervisor himself. */
 function FactTags({ fact }: { fact: Fact }) {

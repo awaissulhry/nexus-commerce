@@ -213,8 +213,10 @@ export interface AssignSupervisorActions {
  * How the fact sits: 'line' — the work order band's inline fact (the icon, "Supervisor Bea Esempio · this order", Change…, Ask), the
  * work order pages' look, unchanged; 'row' — the value and the doors of a label-left row (the order Overview's People: its label
  * says "Supervisor", so no icon and no word; Change… only where the caller gives it, so Read-only sees none).
+ * owr-b-12 (12.4; the Owner, 2026-11-30: "the supervisor = a plain chip; Change… and Ask move into the ⋯"): 'chip' — the line face's
+ * words as ONE plain flag of the work order's design band (no door inside it; the page puts Change… and Ask in its ⋯).
  */
-export type SupervisorFace = 'line' | 'row'
+export type SupervisorFace = 'line' | 'row' | 'chip'
 
 /**
  * Why Change… is held, each in its own words of this catalogue (`held.<code>`): the reader may not set it (production.brand.manage);

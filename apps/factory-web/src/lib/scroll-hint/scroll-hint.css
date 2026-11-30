@@ -1,0 +1,94 @@
+/*
+ * owr-b-13 13.4 (look S4 K6) — the design's sideways-scroll hint (prototype css/v2.css:1380-1383 `.sheetmore`, js/app.js:323-326): a soft
+ * edge 30 px wide on the right of the scroll box and a round "›" on it, shown only while there is more to the right (`data-more`). The
+ * edge's shade is the DS's shadow colour (`--nds-shadow-rgb` = the design's rgb(20 28 38)); dark: the design's black at .4, written in
+ * the same DS colour (the nearest DS token). DS tokens only, no raw colour.
+ */
+.fw-shint {
+  position: relative; /* js/app.js:323: the edge's parent is positioned */
+  min-width: 0;
+}
+.fw-shint-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+/* v2.css:1381 `.sheetmore{position:absolute;right:0;width:30px;pointer-events:none;opacity:0;transition:opacity .15s ease;
+   background:linear-gradient(to left,rgb(20 28 38 / .14),transparent);z-index:6;border-radius:0 0 12px 0}` */
+.fw-shint-edge {
+  position: absolute;
+  right: 0;
+  z-index: 6;
+  width: 30px;
+  border-radius: 0 0 var(--nds-radius-2xl) 0;
+  background: linear-gradient(to left, rgb(var(--nds-shadow-rgb) / 0.14), transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+/* v2.css:1383 `html.dark .sheetmore{background:linear-gradient(to left,rgb(0 0 0 / .4),transparent)}` */
+.dark .fw-shint-edge {
+  background: linear-gradient(to left, rgb(var(--nds-shadow-rgb) / 0.4), transparent);
+}
+/* v2.css:1382 `.sheetmore.on{opacity:1}` */
+.fw-shint[data-more='true'] .fw-shint-edge {
+  opacity: 1;
+}
+
+/* the "›": a 32 px button centred on the edge (the circle's centre 16 px from the right, as the design's 5 px + 11), hidden — out of
+   the Tab order and the reading order too — while there is nothing more to the right */
+.fw-shint-more {
+  position: absolute;
+  right: 0;
+  z-index: 7;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nds-text);
+  font: inherit;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.15s ease,
+    visibility 0s linear 0.15s;
+}
+.fw-shint[data-more='true'] .fw-shint-more {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.15s ease;
+}
+/* v2.css:1382 `.sheetmore::after{content:'›';…;width:22px;height:22px;border-radius:50%;background:var(--nds-surface);color:var(--nds-text);
+   box-shadow:0 1px 4px rgb(20 28 38 / .28);display:grid;place-items:center;font-size:16px;font-weight:700;line-height:1}` */
+.fw-shint-more > span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--nds-radius-round);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  box-shadow: 0 1px 4px rgb(var(--nds-shadow-rgb) / 0.28);
+  font-size: 16px;
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1;
+}
+.fw-shint-more:focus-visible {
+  outline: none;
+}
+.fw-shint-more:focus-visible > span {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-shint-edge,
+  .fw-shint-more,
+  .fw-shint[data-more='true'] .fw-shint-more {
+    transition: none;
+  }
+}

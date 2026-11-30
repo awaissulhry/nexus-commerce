@@ -44,6 +44,12 @@ import { orderPicturePath, orderPictureSaver } from '../../../lib/record-picture
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture'
 import { bulkDelete, bulkSend, discardDraft, fetchDraft, sendDraft, takeBack, withdrawSent } from '../neworder/api'
 import { askRequest, fetchOrder } from './api'
+// owr-s2-13 (step 3; P/oplus.js coverModal): "Choose an image or a PDF…" on the sheet's picture window too — the order's file route (as the
+// order page), a draft's reference (the draft's own upload).
+import { announceOrderFile, completeOrderFile } from './api'
+import { portalDraftPort } from '../neworder/api'
+import { draftPictureUpload, type PictureUpload } from '../../../lib/record-picture/upload-ports'
+import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { draftsOf, listedRows, pageOf, pictureDoorOf, rowTitleOf, sentLineOf, withdrawnCount, type RowPage } from './sheet/model'
 import { DraftsBar, SentLine, SHEET_NS, WithdrawnChip } from './sheet/view/SheetParts'
 import { bookOrdersOf, linkMany, useBookChoices } from './book-doors' // owr-s2-7 step 1
@@ -370,6 +376,23 @@ function ListContainer() {
       }
     } catch (error) {
       setNotice(refusalWords(error))
+    }
+  }
+  // owr-s2-13 (step 3; P/oplus.js coverModal, walks 113 / 114): the picture window's upload port — a draft or sent order's reference (the
+  // draft's own upload: portal.orderDrafts.edit), a confirmed order's file (portal.upload + portal.comment, as the order page); none in a
+  // preview or offline. The new file is used at once; the sheet reads again after the save.
+  const mayUploadOrderFile = frame.me.permissions.includes('portal.upload') && frame.me.permissions.includes('portal.comment') && !frame.me.preview
+  const pictureUpload = (page: RowPage): PictureUpload | null => {
+    if (offline) return null
+    if (page.kind === 'request') return mayDraft ? draftPictureUpload(portalDraftPort(api), page.id) : null
+    if (!mayUploadOrderFile) return null
+    return async (file) => {
+      const bytes = await file.arrayBuffer()
+      const contentType = file.type || 'application/octet-stream'
+      const { file: announced, upload: target } = await announceOrderFile(api, page.id, { originalName: file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) })
+      await putToStore(target, new Blob([bytes], { type: contentType }))
+      const done = await completeOrderFile(api, page.id, announced.id)
+      return { fileId: done.id, name: file.name, kind: pictureKindOf({ type: contentType, name: file.name }), small: null }
     }
   }
   const pageHref = (page: RowPage | null): string | null => (page ? (page.kind === 'order' ? `${frame.prefix}/orders/${encodeURIComponent(page.id)}` : `${frame.prefix}/orders/requests/${encodeURIComponent(page.id)}`) : null)
@@ -835,6 +858,7 @@ function ListContainer() {
           now={{ fileId: picture.fileId, version: picture.version }}
           choices={picture.choices}
           save={orderPictureSaver(api, orderPicturePath('portal', picture.page.kind, picture.page.id))}
+          upload={pictureUpload(picture.page)}
           onSaved={() => void load()}
         />
       ) : null}

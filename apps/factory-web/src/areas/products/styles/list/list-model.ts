@@ -158,9 +158,12 @@ export function agreedText(range: { readonly low: string; readonly high: string;
   return Number(range.low) === Number(range.high) ? low : `${low} – ${moneyText(range.high, range.currency, locale)}`
 }
 
-/** Where the margin comes from: the kept standard cost, or a rough standard of its kind (margin grain). Null: no margin. */
+/**
+ * Where the margin comes from (margin grain): the kept standard cost; owr-s4-6 (owr-s4-5 step 2, C11): the rough standard of its kind
+ * (typed in Products › Settings › Types); else the middle of the kept costs of its kind. Null: no margin.
+ */
 export const marginHintKey = (row: Pick<ProductRow, 'marginPct' | 'marginFrom'>): string | null =>
-  row.marginPct == null ? null : row.marginFrom === 'KIND' ? 'list.margin.fromKind' : 'list.margin.fromKept'
+  row.marginPct == null ? null : row.marginFrom === 'ROUGH' ? 'list.margin.fromRough' : row.marginFrom === 'KIND' ? 'list.margin.fromKind' : 'list.margin.fromKept'
 
 /** "S–XXL, base L" / its one size / "Made to measure" / "—" (owb-pd-lm1: one line, as the prototype's Sizes column). */
 export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'> & { readonly baseSize?: string | null }): ListWords | { text: string } {

@@ -9,7 +9,8 @@ import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { DEPT_ROWS } from '../route/fixtures'
 import { deptLooksOf } from '../route/model'
-import { MANAGE_RIGHT, manageRowsOf, mayManage, nameProblemOf, renameOf, withDepartment } from './manage'
+import { orderDepartments } from './departments-api'
+import { MANAGE_RIGHT, manageRowsOf, mayManage, nameProblemOf, orderAfterMove, renameOf, withDepartment } from './manage'
 import { refusalOf } from './model'
 import { ManageDepartments, ManageSwitch, type ManageViewModel } from './view/ManageDepartments'
 
@@ -17,6 +18,8 @@ import { ManageDepartments, ManageSwitch, type ManageViewModel } from './view/Ma
  * owb-pd6 step 6.3 (S4; design plan § 5x) — Manage inside the route builder: the switch only for production.departments.manage, a floor
  * department (`floorReady`) has no rename and no lock ("on the floor"), a closed one opens again, the name rules (a name is needed,
  * the same name twice is refused, case not counted), and the server's refusals said in words. Written, not run (Owner rule).
+ * owr-s4-6b (6.5, D4): ↑ ↓ on every row (Alt + ↑ / Alt + ↓), one `PUT /production/departments/order` per move with every department
+ * once at its version, the answer taken as the list, a refusal said in words and the list read again; the icons of the server's turn.
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -26,7 +29,7 @@ const has = (locale: (typeof LOCALES)[number], key: string) => key in words(loca
 const read = (file: string) => readFileSync(join(HERE, file), 'utf8')
 
 const view = (over: Partial<ManageViewModel> = {}): ManageViewModel => ({ rows: manageRowsOf(looks, new Set()), drafts: {}, newName: '', addHeld: { key: 'manage.nameFirst' }, busy: false, problem: null, done: null, ...over })
-const actions = { onDraft: () => undefined, onRename: () => undefined, onLock: () => undefined, onNewName: () => undefined, onAddDepartment: () => undefined }
+const actions = { onDraft: () => undefined, onRename: () => undefined, onLock: () => undefined, onMove: () => undefined, onNewName: () => undefined, onAddDepartment: () => undefined }
 
 describe('who sees Manage', () => {
   it('only production.departments.manage: the designer and sales have no switch', () => {
@@ -134,8 +137,91 @@ describe('what is sent and kept', () => {
     expect(added.at(-1)!.id).toBe('dept-10')
   })
 
-  it('a department made here gets the server\'s icon circle-dot: the chip draws it (S4 settle 7)', () => {
-    expect(departmentIconOf('circle-dot')).not.toBeNull()
+  // owr-s4-6b (owr-s4-5 step 4, C2): was "the server's icon circle-dot" — a new department takes its icon by turn of seven now.
+  it('a department made here gets the server\'s icon of the turn (layers, boxes, pin, scissors, hand, ruler, flag): each is drawn', () => {
+    for (const icon of ['layers', 'boxes', 'pin', 'scissors', 'hand', 'ruler', 'flag', 'circle-dot']) expect(departmentIconOf(icon), icon).not.toBeNull()
+  })
+})
+
+describe('owr-s4-6b (D4): the factory\'s order — ↑ ↓ on every row, one PUT per move', () => {
+  it('↑ on every row but the first, ↓ on every row but the last (closed ones too: they keep a place)', () => {
+    const rows = manageRowsOf(looks, new Set())
+    expect(rows[0]).toMatchObject({ id: 'dept-7', up: false, down: true })
+    expect(rows.at(-1)).toMatchObject({ id: 'dept-6', up: true, down: false })
+    expect(rows.slice(1, -1).every((row) => row.up && row.down)).toBe(true)
+    const closed = manageRowsOf(deptLooksOf(DEPT_ROWS.map((row) => (row.id === 'dept-6' ? { ...row, status: 'CLOSED' as const } : row)), 'en'), new Set())
+    expect(closed.at(-1)).toMatchObject({ id: 'dept-6', closed: true, up: true, down: false })
+  })
+
+  it('a move sends the whole order: every department once (closed ones too), each at its version; the moved one a place up or down', () => {
+    const up = orderAfterMove(looks, 'dept-2', -1)!
+    expect(up.map((entry) => entry.id)).toEqual(['dept-7', 'dept-2', 'dept-1', 'dept-8', 'dept-3', 'dept-4', 'dept-9', 'dept-5', 'dept-6'])
+    expect(up.every((entry) => entry.version === 1)).toBe(true)
+    expect(new Set(up.map((entry) => entry.id)).size).toBe(DEPT_ROWS.length)
+    const down = orderAfterMove(looks, 'dept-7', 1)!
+    expect(down.slice(0, 2).map((entry) => entry.id)).toEqual(['dept-1', 'dept-7'])
+    // a row read without a version is sent at 1, as a rename is
+    const unversioned = deptLooksOf(DEPT_ROWS.map((row) => (row.id === 'dept-5' ? { ...row, version: undefined } : row)), 'en')
+    expect(orderAfterMove(unversioned, 'dept-5', 1)!.find((entry) => entry.id === 'dept-5')!.version).toBe(1)
+    const stale = deptLooksOf(DEPT_ROWS.map((row) => (row.id === 'dept-4' ? { ...row, version: 7 } : row)), 'en')
+    expect(orderAfterMove(stale, 'dept-3', 1)!.find((entry) => entry.id === 'dept-4')!.version).toBe(7)
+  })
+
+  it('nothing to send: the first up, the last down, an id no department has', () => {
+    expect(orderAfterMove(looks, 'dept-7', -1)).toBeNull()
+    expect(orderAfterMove(looks, 'dept-6', 1)).toBeNull()
+    expect(orderAfterMove(looks, 'dept-40', 1)).toBeNull()
+  })
+
+  it('PUT /production/departments/order { order } with its own key; the answer is the list again, by seq', async () => {
+    const calls: { method: string; path: string; init: { body?: unknown; idempotencyKey?: string } }[] = []
+    const answer = { departments: [{ ...DEPT_ROWS[0]!, seq: 20 }, { ...DEPT_ROWS[1]!, seq: 10 }] }
+    const api = {
+      request: async (method: string, path: string, init: { body?: unknown; idempotencyKey?: string; schema: { parse: (value: unknown) => unknown } }) => (calls.push({ method, path, init }), init.schema.parse(answer)),
+    } as unknown as Parameters<typeof orderDepartments>[0]
+    const order = orderAfterMove(looks, 'dept-1', -1)!
+    const rows = await orderDepartments(api, order)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ method: 'PUT', path: '/production/departments/order', init: { body: { order } } })
+    expect(calls[0]!.init.idempotencyKey).toBeTruthy()
+    expect(rows.map((row) => `${row.id} ${row.seq}`)).toEqual(['dept-1 10', 'dept-7 20'])
+  })
+
+  it('the window: ONE PUT per move with the answer as the list; a refusal in words, then the list read again', () => {
+    const window = read('RouteBuilderWindow.tsx')
+    expect(window).toContain('const order = orderAfterMove(looks, departmentId, delta)')
+    expect(window).toContain('const rows = await orderDepartments(api, order)')
+    expect(window).toContain('onDepartments(rows)')
+    expect(window).toContain('setManageProblem(refusalOf(error))')
+    expect(window).toContain('readDepartments(api).then(')
+    expect(window).toContain('onMove: (departmentId, delta) => void move(departmentId, delta),')
+  })
+
+  it('drawn: ↑ ↓ end every row, named for it; the first\'s ↑ and the last\'s ↓ are held; a write running holds them all', () => {
+    const html = render(createElement(ManageDepartments, { model: view(), actions }))
+    const tag = (markup: string, label: string) => markup.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? ''
+    expect(html.match(/aria-label="Move the department [^"]+ up"/g)?.length).toBe(DEPT_ROWS.length)
+    expect(html.match(/aria-label="Move the department [^"]+ down"/g)?.length).toBe(DEPT_ROWS.length)
+    expect(tag(html, 'Move the department Design up')).toContain('disabled')
+    expect(tag(html, 'Move the department Packing down')).toContain('disabled')
+    expect(tag(html, 'Move the department Design down')).not.toContain('disabled')
+    expect(tag(html, 'Move the department Cutting up')).toContain('data-fw-move="dept-2:-1"')
+    // in each row the arrows come after the lock, so they stand in one column (a floor department has no lock)
+    const designRow = html.split('<li ').find((chunk) => chunk.includes('data-fw-move="dept-7:-1"'))!
+    expect(designRow.indexOf('aria-label="Close the department Design"')).toBeGreaterThan(-1)
+    expect(designRow.indexOf('aria-label="Close the department Design"')).toBeLessThan(designRow.indexOf('aria-label="Move the department Design up"'))
+    const busy = render(createElement(ManageDepartments, { model: view({ busy: true }), actions }))
+    for (const name of ['Design', 'Cutting', 'Packing']) for (const way of ['up', 'down']) expect(tag(busy, `Move the department ${name} ${way}`), `${name} ${way}`).toContain('disabled')
+    expect(read('view/ManageDepartments.tsx')).toContain("if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return")
+  })
+
+  it('the server\'s order refusals in this web\'s words, in both languages; Alt + ↑ / Alt + ↓ in the ONE ⓘ', () => {
+    for (const code of ['ORDER_TWICE', 'ORDER_UNKNOWN', 'ORDER_MISSING']) {
+      expect(refusalOf({ kind: 'invalid', code: 'validation_failed', issues: [{ path: `refusal/${code}` }, { path: 'body/order/0194f0e2-1940-7000-8000-000000000d01' }] })).toEqual({ key: `refusal.${code}` })
+      for (const locale of LOCALES) expect(has(locale, `refusal.${code}`), `${locale} ${code}`).toBe(true)
+    }
+    for (const locale of LOCALES) for (const key of ['manage.upOf', 'manage.downOf', 'manage.done.moved', 'builder.keys.order']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
+    expect(read('view/RouteBuilder.tsx')).toContain("{manageSwitch ? <li>{t('builder.keys.order')}</li> : null}")
   })
 })
 

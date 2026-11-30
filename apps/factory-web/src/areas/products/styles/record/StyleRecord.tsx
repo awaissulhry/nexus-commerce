@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useToast } from '@nexus/ui/components'
 import { isApiError } from '../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -28,6 +29,9 @@ import {
   documentDownload,
   exportBom,
   findMaterials,
+  getLeathers,
+  productSheetPdf,
+  putLeathers,
   generateSkus,
   getBom,
   getCompliance,
@@ -62,6 +66,7 @@ import {
   type BomView,
   type CostDiffView,
   type CostSheetView,
+  type LeathersView,
   type MaterialView,
   type ProductRow,
   type RouteSummaryStep,
@@ -71,11 +76,12 @@ import {
   type StyleTypeChanges,
   type StyleView,
 } from '../api'
+import { setLeadTime, setStandardCost } from '../../materials/api' // owr-s4-6 (C6)
 import { useDuplicate } from '../duplicate/use-duplicate'
 import { EVERY_COMPANY, useSheetImport } from '../import/sheet-import'
 import { abilitiesOf, grainsOf, mayEditDraftParts, mayEditFacts, releasedOf, revisionInView, sha256Of, tabOf, type StyleTab } from '../model'
 // ---- owb-pd4 (steps 4.2–4.4): the Product sheet (`?sheet=1`), How it is made, Where it is used, the agreed prices ----
-import { isSheet, routeSummaryOf } from './product-model'
+import { isSheet, routeSummaryOf, sheetFileName } from './product-model'
 import { productSheetOf } from '../sheet/sheet-model'
 import { isMainLine } from '../bom/materials-model'
 import { ProductSheetView } from '../sheet/view/ProductSheetView'
@@ -86,7 +92,6 @@ import { StyleRecordView } from './view/StyleRecordView'
 import { usePieces } from './pieces/use-pieces'
 // B-W2b-238: Compliance › Material checks — blocked or unapproved materials of the revision in view.
 import { useStyleApprovals } from '../../materials/approval/use-style-approvals'
-import { listMaterials, type MaterialRow } from '../../materials/api'
 import { useStyleComposition } from '../compliance/composition'
 import { usePrepacks } from './prepacks/use-prepacks'
 import { useProtectors } from './protectors/use-protectors'
@@ -156,8 +161,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // owb-pd4 (steps 4.3, 4.4): the open order lines of the product; the product's own list row (its agreed price range).
   const [orders, setOrders] = useState<Part<StyleOrders>>({ status: 'idle' })
   const [agreed, setAgreed] = useState<Part<ProductRow | null>>({ status: 'idle' })
-  // owb-pd-lm15 (A6, prototype "Main material"): the leathers of the materials library, read once the Materials tab shows.
-  const [leathers, setLeathers] = useState<Part<readonly MaterialRow[]>>({ status: 'idle' })
+  // owr-s4-6 (C9; prototype mat.js:49 "Main material"): the product's leathers and the library's choices, read once the Materials tab shows.
+  const [leathers, setLeathers] = useState<Part<LeathersView>>({ status: 'idle' })
   const styleRef = useRef<StyleView | null>(null)
   const [bom, setBom] = useState<Part<BomView>>({ status: 'idle' })
   const bomRef = useRef<BomView | null>(null)
@@ -565,6 +570,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   /** After a BOM write: the routing (its version moved) and the cost read again; and the other way round. */
   const afterBom = () => {
     if (!revisionId) return
+    // owr-s4-6 (C9): a BOM write may move the main line; the server's main-line hook moves the main leather with it — read them again.
+    if (leathers.status === 'ready') getLeathers(api, styleId).then((value) => setLeathers({ status: 'ready', value })).catch(() => undefined)
     pieces.reload()
     protectors.reload()
     bomDepth.reload() // B-W2b-241
@@ -627,6 +634,27 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       .finally(() => setExporting(null))
   }
 
+  // owr-s4-6 (C4; design prod.js:180): the Product sheet (PDF) — downloaded at once ("Downloaded: <name>"; "The sheet could not be made.").
+  const { toast } = useToast()
+  const downloadSheet = () => {
+    const style = styleRef.current
+    if (!style) return
+    const name = sheetFileName(style.name)
+    productSheetPdf(api, style.id, revisionId)
+      .then((bytes) => {
+        const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
+        const anchor = document.createElement('a')
+        anchor.href = url
+        anchor.download = name
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        toast(t('notice.sheetDownloaded', { name }), 'success')
+      })
+      .catch(() => toast(t('notice.sheetFailed'), 'danger'))
+  }
+
   const loadWorkshops = () => {
     if (!can.workshops) return
     listWorkshops(api)
@@ -687,10 +715,10 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   useEffect(() => {
     if (!leathersWanted) return
     setLeathers({ status: 'loading' })
-    listMaterials(api, { kind: ['LEATHER'], status: 'ACTIVE', limit: 20 })
-      .then((page) => setLeathers({ status: 'ready', value: page.materials }))
+    getLeathers(api, styleId)
+      .then((value) => setLeathers({ status: 'ready', value }))
       .catch((error: unknown) => setLeathers({ status: 'error', problem: readProblem(error) }))
-  }, [api, leathersWanted])
+  }, [api, styleId, leathersWanted])
 
   const model: StyleRecordViewModel = {
     prefix,
@@ -955,6 +983,29 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
         onImportBom: bomImport.open,
         bomImport: bomImport.actions,
         onExportBom: exportFile,
+        onSheet: downloadSheet,
+        // owr-s4-6 (C6; lead 68 answer 2): Wait and Cost typed in the Materials row write the MATERIAL (every product that uses it); the
+        // line's wait comes back with the BOM, its cost with the cost sheet.
+        onMaterialWait: (material, days) =>
+          run(async () => {
+            const answer = await setLeadTime(api, material, days)
+            setMaterials((current) => ({ ...current, [answer.id]: answer }))
+            if (revisionId) getBom(api, styleId, revisionId).then(setBomValue).catch(() => undefined)
+          }, { key: 'notice.materialWaitSaved', tone: 'success', params: { name: materials[material.id]?.name ?? '' } }),
+        onMaterialCost: (material, standardCost) =>
+          run(async () => {
+            const answer = await setStandardCost(api, material, standardCost)
+            setMaterials((current) => ({ ...current, [answer.id]: answer }))
+            if (revisionId && can.costView) loadCost(revisionId)
+          }, { key: 'notice.materialCostSaved', tone: 'success', params: { name: materials[material.id]?.name ?? '' } }),
+        // owr-s4-6 (C9): the product's leathers, all at once; the cost of each leather follows (the cost read again).
+        onLeathers: (itemIds) =>
+          run(async () => {
+            const current = leathers.status === 'ready' ? leathers.value : null
+            if (!current) return
+            setLeathers({ status: 'ready', value: await putLeathers(api, styleId, current.version, itemIds) })
+            if (can.costView && revisionId) loadCost(revisionId)
+          }, { key: 'notice.leathersSaved', tone: 'success' }),
         onStep: (stepId, patch) => routingWrite((target) => updateStep(api, styleId, target, stepId, patch)),
         onCostCell: setCostCell,
         onUpload: ({ kind, language, number, file }) =>

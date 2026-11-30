@@ -10,6 +10,7 @@ import { pricedRefusalKey, type ThreadFile } from '../../../lib/record-thread/fi
 import { carriable, offeredTargets, openRefusal, queryReady, targetLabel, useOnRefusal } from '../../../lib/record-thread/files/use-on'
 import type { UseOnModel } from '../../../lib/record-thread/files/view/UseOnDialog'
 import { actHeld, visibilityTo, type ActItem, type FileActWindow } from '../../../lib/record-thread/files-view/model'
+import { detailWhyHeld, type DetailStep } from '../../../lib/record-thread/files-view/model' // owr-s2-13: Versions and details…
 import { officeOnly, readUseOnTargets, shareWithParty, useFileOn } from './api'
 import { addVersion, deleteDocument, renameFile, setVisibility } from './file-acts-api'
 import { refusalCode } from './state'
@@ -21,8 +22,10 @@ import { refusalCode } from './state'
  * (one path per job). The dock calls it for its record; the order's files container calls it for the order's own files.
  *
  * F-OF-303: the new windows — Who can see… (one file or the chosen ones; it also takes a file back), Rename…, Delete… (the WHOLE document,
- * every version, with a reason: D4 — the window's bulk "Delete N" opens it too, on every record), New version…, Mark as priced? — each at
- * the file's version, a refusal said in the window, one notice after, the files read again.
+ * every version, with a reason: D4 — the window's bulk "Delete N" opens it too, on every record) — each at the file's version, a refusal
+ * said in the window, one notice after, the files read again. owr-s2-13 (M-59; prototype files.js `fdoc`): "Versions and details…" — ONE
+ * window per file whose acts go at once with the same commands (a new version with its file and the name typed, who can see it, the
+ * price mark, the delete with its why); it follows the file to its new version and stays open, but after a delete.
  */
 
 /** A file the acts write to: its version (every act's lock), who sees it, its name, how many versions its document keeps. */
@@ -208,28 +211,26 @@ export function useFileActs(
   // ---- F-OF-303: the windows of one file or of the chosen files ----
   const [window, setWindow] = useState<FileActWindow | null>(null)
   const [problem, setProblem] = useState<{ readonly key: string; readonly params?: Readonly<Record<string, string>> } | null>(null)
-  const versionFile = useRef<File | null>(null)
 
   const itemsOf = (ids: readonly string[]): ActItem[] => latest.current.files.filter((file) => ids.includes(file.id)).map((file) => ({ id: file.id, name: file.name, version: file.version, visibility: file.visibility, versions: Math.max(1, file.versions), versionNo: file.versionNo }))
 
   /** Opens a window on these files (a file the read does not hold at a version is left out: no act without its fact). */
-  function openAct(kind: FileActWindow['kind'], ids: readonly string[], priced?: boolean): void {
+  function openAct(kind: FileActWindow['kind'], ids: readonly string[]): void {
     const items = itemsOf(ids)
     const first = items[0]
     if (!first) return
     setProblem(null)
-    versionFile.current = null
+    // owr-s2-13: Versions and details… on ONE file (the window reads the file from the order's read by its id).
+    if (kind === 'details') return setWindow({ kind, fileId: first.id, name: '', reason: '' })
     // Who can see: starts on the change the choice makes (all shared: take back; else share) — sharing only with a customer named here.
     if (kind === 'whoCanSee') return setWindow({ kind, items, to: items.every((item) => item.visibility.includes('PARTNER')) || !latest.current.party || !latest.current.partyId ? 'OFFICE' : 'CUSTOMER' })
     if (kind === 'delete') return setWindow({ kind, items, reason: '' })
     if (kind === 'rename') return setWindow({ kind, items: [first], name: first.name })
-    if (kind === 'newVersion') return setWindow({ kind, items: [first], file: null, keepName: true })
-    return setWindow({ kind: 'priced', items: [first], priced: priced ?? true })
   }
 
   const submitAct = async () => {
     const asked = window
-    if (!asked || busy || actHeld(asked)) return
+    if (!asked || asked.kind === 'details' || busy || actHeld(asked)) return
     const { notify, partyId: customerId } = latest.current
     setBusy(true)
     setProblem(null)
@@ -245,17 +246,52 @@ export function useFileActs(
         for (const item of asked.items) await deleteDocument(api, item.id, { version: item.version, reason: asked.reason.trim() })
         notify({ ns: 'record-thread-files-view', key: 'acts.done.deleted', params: { count: asked.items.length }, tone: 'success' })
         latest.current.onCleared?.()
-      } else if (asked.kind === 'newVersion') {
-        const file = versionFile.current
-        if (!file) return
-        const made = await addVersion(api, asked.items[0].id, file, asked.keepName ? asked.items[0].name : file.name)
-        notify(made.status === 'AVAILABLE' ? { ns: 'record-thread-files-view', key: 'acts.done.version', tone: 'success' } : { ns: 'record-thread-files-view', key: 'upload.heldTitle', params: { count: 1 }, tone: 'warning' })
       } else {
-        setWindow(null)
-        await markPriced(asked.items[0].id, asked.priced)
-        return
+        return // owr-s2-13: Versions and details… acts at once (detailAct), never through this foot
       }
       setWindow(null)
+    } catch (error) {
+      setProblem(actProblemOf(error))
+    } finally {
+      setBusy(false)
+      latest.current.reload()
+    }
+  }
+
+  /**
+   * owr-s2-13 (M-59; prototype files.js `fileVersion` · `fileSeeSet` · `filePriced` · `fileDelete`): an act of "Versions and details…", at once,
+   * at the file's version as the read holds it now: Add the version (the file chosen, the name typed — empty: the name it has), Office only
+   * / the customer (who can see it; a floor or a link it has stays), This file has prices (on or off), Delete the file (with its why: the
+   * whole document). A refusal is said in the window; after a new version the window follows the file to it; after a delete it closes.
+   */
+  const detailAct = async (step: DetailStep, picked?: File) => {
+    const asked = window
+    if (!asked || asked.kind !== 'details' || busy) return
+    const item = itemsOf([asked.fileId])[0]
+    if (!item) return
+    if (step === 'version' && !picked) return
+    if (step === 'delete' && detailWhyHeld(asked.reason)) return
+    const to = step === 'share' ? 'CUSTOMER' : 'OFFICE'
+    if ((step === 'share' || step === 'office') && (to === 'CUSTOMER') === item.visibility.includes('PARTNER')) return
+    const { notify, partyId: customerId } = latest.current
+    setBusy(true)
+    setProblem(null)
+    try {
+      if (step === 'version' && picked) {
+        const made = await addVersion(api, item.id, picked, asked.name.trim().slice(0, 120) || item.name)
+        notify(made.status === 'AVAILABLE' ? { ns: 'record-thread-files-view', key: 'acts.done.version', tone: 'success' } : { ns: 'record-thread-files-view', key: 'upload.heldTitle', params: { count: 1 }, tone: 'warning' })
+        setWindow((now) => (now?.kind === 'details' && now.fileId === item.id ? { ...now, fileId: made.id, name: '' } : now))
+      } else if (step === 'share' || step === 'office') {
+        await setVisibility(api, item, visibilityTo(item.visibility, to), customerId)
+        notify({ ns: 'record-thread-files-view', key: 'acts.done.saved', tone: 'success' })
+      } else if (step === 'priced' || step === 'unpriced') {
+        await setFilePriced(api, item.id, { priced: step === 'priced', version: item.version })
+        notify({ ns: 'record-files', key: step === 'priced' ? 'priced.marked' : 'priced.unmarked', tone: 'success' })
+      } else if (step === 'delete') {
+        await deleteDocument(api, item.id, { version: item.version, reason: asked.reason.trim() })
+        notify({ ns: 'record-thread-files-view', key: 'acts.done.deleted', params: { count: 1 }, tone: 'success' })
+        setWindow(null)
+      }
     } catch (error) {
       setProblem(actProblemOf(error))
     } finally {
@@ -287,15 +323,10 @@ export function useFileActs(
         setProblem(null)
         setWindow(next)
       },
-      /** New version…: the one file dropped or browsed (kept here: the window shows its name and size). */
-      onActFile: (files: readonly File[]) => {
-        const file = files[0] ?? null
-        versionFile.current = file
-        setWindow((now) => (now?.kind === 'newVersion' ? { ...now, file: file ? { name: file.name, sizeBytes: file.size } : null } : now))
-      },
       onActSubmit: () => void submitAct(),
+      /** owr-s2-13: an act of Versions and details… (at once). */
+      onActDetail: (step: DetailStep, picked?: File) => void detailAct(step, picked),
       onActClose: () => {
-        versionFile.current = null
         setProblem(null)
         setWindow(null)
       },

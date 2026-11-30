@@ -10,6 +10,20 @@ export const TIMING_KINDS = ['START', 'PAUSE', 'RESUME', 'HAND_BACK', 'PARTIAL']
 export type TimingKind = (typeof TIMING_KINDS)[number]
 export type TimingState = 'NOT_STARTED' | 'RUNNING' | 'PAUSED' | 'REPORTED'
 
+/**
+ * owr-s5-10 (lead 14's decision C) — the floor's copy of factory-domain production/events NO_REASON_PAUSE (a test pins the two equal;
+ * the events catalogue stays out of the tablet's bundle): the code the server writes for a Pause with no reason (the basket page's
+ * one tap). The paused clock says "No reason given" for it, never the code.
+ */
+export const NO_REASON_PAUSE = 'NO_REASON_GIVEN'
+
+/** What the paused clock says why: paused at clock-out, no reason given (the one-tap Pause), else the reason's own words (a row). */
+export function pauseWhyOf(timing: Pick<Timing, 'pausedAtClockOut' | 'pauseReasonCode'>): 'clockOut' | 'noReason' | 'row' | null {
+  if (timing.pausedAtClockOut) return 'clockOut'
+  if (timing.pauseReasonCode === NO_REASON_PAUSE) return 'noReason'
+  return timing.pauseReasonCode ? 'row' : null
+}
+
 export interface Timing {
   readonly state: TimingState
   /** The open work is the viewer's (at a station site: this station's). */

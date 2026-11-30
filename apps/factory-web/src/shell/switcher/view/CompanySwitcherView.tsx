@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, type MouseEvent } from 'react'
-import { Building2, ChevronDown, Search } from 'lucide-react'
+import { ChevronDown, Factory, Search } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { useT } from '../../../lib/i18n/provider'
 import type { Translate } from '../../../lib/i18n/messages'
@@ -81,7 +81,8 @@ export function CompanySwitcherView({ model, onNavigate, onSiteChange }: Company
         className="fw-switcher"
         label={
           <>
-            <Building2 size={15} aria-hidden />
+            {/* owr-b-12 (12.5 B-1; prototype ui.js:174 officeShell `chip-ctl` ic('factory') = lucide Factory): was a building. */}
+            <Factory size={15} aria-hidden />
             <span className="fw-switcher-name">{companyName}</span>
             {model.sites.length > 0 && <span className="fw-switcher-site">{siteName}</span>}
             <ChevronDown size={14} aria-hidden />

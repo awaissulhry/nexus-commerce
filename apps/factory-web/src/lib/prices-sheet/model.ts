@@ -171,17 +171,38 @@ export interface Tag {
 
 /**
  * The tag before the factory price (prototype sheet.js:108): "agreed" (from the agreed prices) · "offered" (an OFFER: waits for the
- * customer's yes; lead answer: shown "offered") · "by hand" (office) / "special" (portal) for a price typed on the line. owr-s4-4 (S4
- * lead: "the list-price tag as drawn"): a price from today's list carries the design's "agreed" too (the design knows no other kind); its
- * words on hover say where it comes from ("From the price list: no agreed price yet.").
+ * customer's yes; lead answer: shown "offered") · "by hand" (office) / "special" (portal) for a price typed on the line. owr-s4-10 (the
+ * "agreed" bug): a price from today's price list carries NO tag — it is not an agreed price (the customer's Agreed prices page may hold
+ * none), and the design draws no tag for it; its hover says where it comes from (`listTipOf`).
  */
 export function factoryTagOf(line: PriceLine, door: PricesDoor): Tag | null {
   const factory = line.factory
-  if (factory.price === null || factory.source === null) return null
-  if (factory.source === 'LIST') return { key: 'tag.agreed', tip: 'tag.tip.list', apart: false }
+  if (factory.price === null || factory.source === null || factory.source === 'LIST') return null
   if (factory.source === 'HAND') return { key: door === 'office' ? 'tag.byHand' : 'tag.special', tip: factory.agreed === null ? 'tag.tip.hand' : 'tag.tip.handAgreed', tipParams: factory.agreed === null ? undefined : { price: factory.agreed }, apart: true }
   if (factory.source === 'OFFER') return { key: 'tag.offered', tip: 'tag.tip.offered', apart: true }
   return { key: 'tag.agreed', tip: factory.step === null ? 'tag.tip.agreed' : 'tag.tip.agreedStep', tipParams: factory.step === null ? undefined : { step: factory.step }, apart: false }
+}
+
+/** owr-s4-10: the hover of a factory price from today's price list ("From the price list: no agreed price yet."); null for any other. */
+export const listTipOf = (line: PriceLine): string | null => (line.factory.price !== null && line.factory.source === 'LIST' ? 'tag.tip.list' : null)
+
+/**
+ * owr-s4-10 (P1 bug: "Piece 10 of 1"): a line's place in its order, 1 to n (prototype sheetIdentity "Piece ${i + 1} of n", sheetCell
+ * "Race suit ${i + 1}") — never the line's stored position (an order line's `seq` counts 10, 20, …).
+ */
+export function pieceNoOf(order: Pick<PriceOrder, 'lines'>, line: Pick<PriceLine, 'lineId' | 'seq'>): number {
+  const at = order.lines.findIndex((entry) => entry.lineId === line.lineId)
+  return at >= 0 ? at + 1 : line.seq
+}
+
+/**
+ * owr-s4-10 (P1, P7): what names an order in the sheet and its cards — the number the read gives (the portal reads the customer's own
+ * "Your order 14", never the office's series: B-TH-303); a draft has none ("Draft", as the orders sheet); a sent order on the portal is
+ * "Your order" before Confirm (owb-po-lm2d settle 3).
+ */
+export function orderNameOf(order: Pick<PriceOrder, 'kind' | 'number'>, door: PricesDoor, t: (key: string) => string): string {
+  if (order.number.trim() !== '') return order.number
+  return t(door === 'portal' && order.kind !== 'DRAFT' ? 'id.yourOrder' : 'id.draft')
 }
 
 export type EqualState = { readonly kind: 'none' } | { readonly kind: 'equal' } | { readonly kind: 'notEqual'; readonly diff: string; readonly lower: boolean }
@@ -431,7 +452,7 @@ export function csvOf(orders: readonly PriceOrder[], door: PricesDoor, head: Rea
   const lines = [columns.map((column) => csvCell(head[column] ?? column)).join(',')]
   for (const order of orders) {
     for (const line of order.lines) {
-      const cells: Array<string | number | null> = [order.number, ...(door === 'office' ? [order.customer?.name ?? ''] : []), order.subject, `${line.product} ${line.seq}`, line.material, line.pieces, line.own.price, line.own.total, line.equal, line.factory.price, line.factory.total]
+      const cells: Array<string | number | null> = [order.number, ...(door === 'office' ? [order.customer?.name ?? ''] : []), order.subject, `${line.product} ${pieceNoOf(order, line)}`, line.material, line.pieces, line.own.price, line.own.total, line.equal, line.factory.price, line.factory.total]
       lines.push(cells.map(csvCell).join(','))
     }
   }

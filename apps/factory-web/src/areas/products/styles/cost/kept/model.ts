@@ -1,4 +1,4 @@
-import { costOfOne, type Kept, type Words } from '../now/model'
+import { costOfOne, kindWord, type Kept, type Rough, type Words } from '../now/model'
 import type { VersionRecord, VersionRow } from '../versions/api'
 
 /**
@@ -59,10 +59,22 @@ export function keptRowsOf(rows: readonly VersionRow[], records: Readonly<Record
   })
 }
 
-/** The card's answer: "The orders count with version n: € x, kept <day>." / none kept: the rough standard of its kind. */
-export function keptAnswerOf(kept: Kept | null, money: (amount: string) => string, day: (iso: string) => string): Words {
-  return kept ? { key: 'kept.answer', params: { version: kept.version, amount: money(kept.amount), day: day(kept.keptAt) } } : { key: 'kept.none' }
+/**
+ * The card's answer: "The orders count with version n: € x, kept <day>." / none kept (owr-s4-6 C11; prototype cost.js:87): "No version
+ * is kept yet. The orders count with the rough standard of a <kind>: € x." / no rough standard either: it says so.
+ */
+export function keptAnswerOf(kept: Kept | null, money: (amount: string) => string, day: (iso: string) => string, rough: Rough | null = null): Words {
+  if (kept) return { key: 'kept.answer', params: { version: kept.version, amount: money(kept.amount), day: day(kept.keptAt) } }
+  return rough ? { key: 'kept.noneRough', params: { kind: kindWord(rough.kind), amount: money(rough.amount) } } : { key: 'kept.none' }
 }
+
+/** owr-s4-6 (C11; prototype cost.js:85 vrow '—'): the table's last row "Rough standard" — "in use" while no version is kept. */
+export interface RoughRow {
+  readonly amount: string
+  readonly kind: string
+  readonly inUse: boolean
+}
+export const roughRowOf = (rough: Rough | null, kept: Kept | null): RoughRow | null => (rough ? { amount: rough.amount, kind: kindWord(rough.kind), inUse: kept === null } : null)
 
 /** Versions sent for approval that wait for their yes (Keep with four eyes): their numbers. */
 export function waitingOf(rows: readonly VersionRow[]): number[] {
