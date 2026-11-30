@@ -312,8 +312,9 @@ a.fw-pcat-name:focus-visible {
 .fw-pprod-sizes { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 .fw-pprod-size { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 20px; padding: 0 var(--nds-space-6); border-radius: 5px; background: var(--nds-chrome-bg); color: var(--nds-text-inverse); font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); }
 
-/* Your orders with it: the row's picture (prod.js:80 `orderPic(o, 28)`) */
-.fw-pprod-rowpic { flex: none; width: 28px; height: 28px; border-radius: var(--nds-radius-sm); object-fit: contain; background: var(--nds-surface); border: 1px solid var(--nds-border-subtle); }
+/* Your orders with it: the ORDER's picture (prod.js:80 `orderPic(o, 28)`; owr-s4-19: the ONE picture part, its small "log" size at the
+   design's 28 px through the part's own size variable) */
+.fw-pprod-row .fw-rpic-log { --fw-rpic-size: 28px; }
 
 /* Ask the factory for a change (prod.js:137 `.holdrow` v2.css:934: the field takes the room, the button beside it at its foot, under it on a
    phone; `.mfield .inp` v2.css:854 40 px; the button the portal's 44 px) */
