@@ -5,7 +5,7 @@ import { Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Plus, Undo2, X
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import type { Room } from '../../window-shell/model'
-import { FIXED_COLUMNS, modelChoiceOf, modelGroupsOf, modeHeldOf, piecesOfRows, piecesTyped, priceHintOf, type LinePrices, type LineRow, type LinesLayout, type LinesMode, type ModelChoice, type ModelStyle, type NewDesignKind } from '../model'
+import { FIXED_COLUMNS, modelChoiceOf, modelGroupsOf, modeHeldOf, orderMaterialsOf, piecesOfRows, piecesTyped, priceHintOf, type LinePrices, type LineRow, type LinesLayout, type LinesMode, type ModelChoice, type ModelStyle, type NewDesignKind } from '../model'
 import { cleanOwnValue, ownValueText } from '../own-columns/rules'
 import { useCell, useHeldModel } from '../redraw'
 import type { OwnColumn, OwnValue, RemovedLine } from '../schema'
@@ -53,6 +53,9 @@ export interface OrderLinesModel {
   /** owb-po-lm2: the fixed columns' order — 'draft' (the New order window, the default) or 'record' (the order page: Line · Sizes · Pieces ·
    * Material, then Factory price · Line total · Your price when `prices.factory`). */
   readonly layout?: LinesLayout
+  /** owr-s2-12 (walk 106; prototype composeWin foot "5 pieces · about € 225 (1 line with no price yet)"): the order's sum in words (money
+   * only) and the lines with no price yet; absent or null: the pieces only. */
+  readonly sum?: { readonly words: string; readonly noPrice: number } | null
 }
 
 /** The keys the office says in its own words. */
@@ -77,6 +80,8 @@ export interface OrderLinesActions {
   readonly onMaterial?: (rowId: string, value: string) => void
   /** "Add the material…": the host opens the line's options with a Material option. */
   readonly onAddMaterial?: (rowId: string) => void
+  /** owr-s2-12 (walk 106): a line with no Material yet picks one of the materials this order names — the host adds the option, picked. */
+  readonly onMaterialNew?: (rowId: string, choice: { readonly topic: string; readonly options: readonly string[]; readonly picked: string }) => void
   /** The Sizes cell: the host opens the line's sizes (a size run, made to measure, people, a size file). */
   readonly onSizes?: (rowId: string) => void
   /** A typed total (null = not given yet), on leaving the cell. */
@@ -222,7 +227,23 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
         ) : null}
         {foot}
         <span className="fw-ol-grow" />
-        {model.rows.length > 0 ? <strong className="fw-ol-total">{t('total', { pieces: words.count(pieces) })}</strong> : null}
+        {model.rows.length > 0 ? (
+          (model.layout ?? 'draft') === 'draft' ? (
+            // owr-s2-12 (walk 106; moved on purpose: "N pieces in all"): "5 pieces · about € 225 (1 line with no price yet)".
+            <span className="fw-ol-total is-draft">
+              <strong>{t('totalDraft', { count: pieces, n: words.count(pieces) })}</strong>
+              {model.sum ? (
+                <>
+                  {' · '}
+                  {t('about')} <strong>{model.sum.words}</strong>
+                  {model.sum.noPrice > 0 ? <span className="fw-ol-quiet"> {t('noPrice', { count: model.sum.noPrice })}</span> : null}
+                </>
+              ) : null}
+            </span>
+          ) : (
+            <strong className="fw-ol-total">{t('total', { pieces: words.count(pieces) })}</strong>
+          )
+        ) : null}
       </div>
       {draft && model.removed.length > 0 && actions?.onPutBack ? (
         <ul className="fw-ol-removed" aria-label={t('removed.title')}>
@@ -434,18 +455,39 @@ function ModelCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow | null; se
   )
 }
 
+/** owr-s2-12: the Material select's last choice, "Add the material…" (never a material's own name). */
+const ADD_MATERIAL = 'fw:add-material'
+
 function MaterialCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: number }) {
   const { words, actions, lineHeld, draft, asks } = ctx
   const { t } = words
   const material = row.material
   if (material.how === 'NONE') {
     if (row.model.kind === 'TEXT' || row.model.kind === null) return <span className="fw-ol-quiet">{material.words ?? '—'}</span>
-    return draft ? (
-      <Button size="sm" variant="quiet" heldReason={lineHeld} onClick={() => actions?.onAddMaterial?.(row.id)}>
-        {material.words ?? t('material.add')}
-      </Button>
-    ) : (
-      <span>{material.words ?? '—'}</span>
+    if (!draft) return <span>{material.words ?? '—'}</span>
+    // owr-s2-12 (walk 106; prototype composeWin — moved on purpose: a "New: …" line had a button "Add the material…" only): a select like
+    // every line's — "Not decided yet", the materials this order already names, and "Add the material…" (the line's options window).
+    const known = orderMaterialsOf(ctx.model.rows)
+    return (
+      <Select
+        value=""
+        aria-label={t('material.aria', { seq })}
+        disabled={lineHeld !== null}
+        className="fw-ol-open"
+        onChange={(event) => {
+          const value = event.target.value
+          if (value === ADD_MATERIAL) actions?.onAddMaterial?.(row.id)
+          else if (value !== '' && known) actions?.onMaterialNew?.(row.id, { topic: known.topic, options: known.options, picked: value })
+        }}
+      >
+        <option value="">{material.words ?? t('material.open')}</option>
+        {(known?.options ?? []).map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+        <option value={ADD_MATERIAL}>{t('material.add')}</option>
+      </Select>
     )
   }
   if (!draft && !asks) return <span>{material.words ?? t('later')}</span>

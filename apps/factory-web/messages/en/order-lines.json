@@ -155,5 +155,10 @@
     "pieces_one": "{n} piece",
     "pieces_other": "{n} pieces",
     "mtm": "made to measure"
-  }
+  },
+  "totalDraft_one": "{n} piece",
+  "totalDraft_other": "{n} pieces",
+  "about": "about",
+  "noPrice_one": "({count} line with no price yet)",
+  "noPrice_other": "({count} lines with no price yet)"
 }

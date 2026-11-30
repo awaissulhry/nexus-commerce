@@ -155,5 +155,10 @@
     "pieces_one": "{n} pezzo",
     "pieces_other": "{n} pezzi",
     "mtm": "su misura"
-  }
+  },
+  "totalDraft_one": "{n} pezzo",
+  "totalDraft_other": "{n} pezzi",
+  "about": "circa",
+  "noPrice_one": "({count} riga ancora senza prezzo)",
+  "noPrice_other": "({count} righe ancora senza prezzo)"
 }

@@ -584,7 +584,9 @@ function NewOrderContainer() {
       })
       if (!current) return null
       const kind = fields.sizing === 'MADE_TO_MEASURE' ? 'MADE_TO_MEASURE' : 'DESCRIBED'
-      const next = await write(`row:new:${JSON.stringify(fields)}`, (version, key) => port.addCustomLine(current.request.id, { version, line: { kind, ...fields } }, key), onError)
+      // owr-s2-12 (walk 106; prototype composeWin `qn`: a line is at least one piece): a new line in the customer's words starts at 1 piece.
+      const startsAt = kind === 'DESCRIBED' && fields.quantity === undefined && fields.sizes === undefined && fields.byPerson !== true ? { quantity: 1 } : {}
+      const next = await write(`row:new:${JSON.stringify(fields)}`, (version, key) => port.addCustomLine(current.request.id, { version, line: { kind, ...startsAt, ...fields } }, key), onError)
       if (next) setPending(false)
       return next
     }
@@ -1141,6 +1143,8 @@ function NewOrderContainer() {
         return Number.isFinite(each) && row.pieces.count ? (total ?? 0) + each * row.pieces.count : total
       }, null)
     : null
+  // owr-s2-12 (walk 106): the lines with no price yet (neither your price nor an agreed one) — "(1 line with no price yet)".
+  const noPrice = prices ? lineRows.filter((row) => !Number.isFinite(Number(prices.byLine[row.id]?.own ?? prices.byLine[row.id]?.list ?? Number.NaN))).length : 0
   const od = request ? productRowsOf(request, locale) : []
   const ownFiles = request ? draftFilesOf(request) : null
   // owr-s2-12 (walk 107): the window's Still open — one row per FIELD; a new design with no mockup yet says so.
@@ -1351,6 +1355,7 @@ function NewOrderContainer() {
       columnsDoor: true,
       refusals,
       door: 'portal',
+      sum: sum !== null && request ? { words: words.price(sum.toFixed(2), request.currency) ?? sum.toFixed(2), noPrice } : null, // owr-s2-12 (walk 106)
     },
     files: {
       files: ownFiles ? [...ownFiles.logos, ...ownFiles.references].filter((file) => file.lineId === null) : [],
@@ -1481,6 +1486,11 @@ function NewOrderContainer() {
               void writeRow(rowId, { choices: choices.map((choice) => (choice.topic === row.material.topic ? { ...choice, picked: value === '' ? null : value } : choice)) })
             },
             onAddMaterial: (rowId) => setOptionsWin({ rowId, topic: dw.t('window.materialTopic'), typed: '', busy: false, failed: null }),
+            // owr-s2-12 (walk 106): a line with no Material picks one this order already names — its Material option, picked, in one write.
+            onMaterialNew: (rowId, choice) => {
+              const choices = rowOf(rowId)?.choices ?? []
+              void writeRow(rowId, { choices: [...choices.filter((entry) => entry.topic !== choice.topic), { topic: choice.topic, options: [...choice.options], picked: choice.picked }] })
+            },
             onSizes: openPieces,
             onPieces: (rowId, count) => {
               setLineRefusals(({ [rowId]: _drop, ...rest }) => rest)
