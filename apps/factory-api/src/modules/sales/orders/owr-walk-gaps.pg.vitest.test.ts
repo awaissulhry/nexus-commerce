@@ -87,7 +87,7 @@ beforeAll(async () => {
   await seedAndon({ db: database, namespace: NS })
   const so2 = await one<{ id: string; companyId: string; partyId: string }>(`SELECT id, "companyId", "partyId" FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0002'`, [tenant])
   Object.assign(S, { so2: so2.id, company: so2.companyId, party: so2.partyId })
-  const basket = await one<{ id: string; workOrderId: string; siteId: string; code: string }>(`SELECT b.id, b."workOrderId", b."siteId", b.code FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE w."tenantId" = $1 AND w.number = 'WO-0001' ORDER BY b.code LIMIT 1`, [tenant])
+  const basket = await one<{ id: string; workOrderId: string; siteId: string; code: string }>(`SELECT b.id, b."workOrderId", b."siteId", b.code FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE w."tenantId" = $1 AND w.number = 'SEED-WO-0001' ORDER BY b.code LIMIT 1`, [tenant])
   S.basketCode = basket.code
   const type = await one<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = 'ASK_LOGO'`, [tenant, basket.siteId])
   const station = await one<{ id: string }>(`SELECT id FROM "Station" WHERE "tenantId" = $1 AND "siteId" = $2 ORDER BY id LIMIT 1`, [tenant, basket.siteId])
@@ -213,8 +213,15 @@ describe('G3 (owr-s2-9b) Add a charge', () => {
     const before = await version()
     const refused = await post('sales', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee', amount: '40.00' })
     expect(refused.statusCode).toBe(403)
-    expect(refused.json().error.message).toBe(CHARGE_NEEDS_PRICES)
-    expect((await post('onlyOther', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee', amount: '40.00' })).statusCode).toBe(404)
+    // The platform's grain filter refuses a money field a reader may not see BEFORE the command (platform/auth/roles/grain-filter.ts).
+    expect(refused.json().error.message).toBe('This request sends money fields you may not see.')
+    // Without the amount the request passes the filter, and the command's own rule answers in its words — still before anything is written.
+    const bare = await post('sales', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee' })
+    expect(bare.statusCode).toBe(403)
+    expect(bare.json().error.message).toBe(CHARGE_NEEDS_PRICES)
+    // Another customer's role: with an amount the grain filter answers first (403, it says nothing of the order); without one the brand wall: 404.
+    expect((await post('onlyOther', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee', amount: '40.00' })).statusCode).toBe(403)
+    expect((await post('onlyOther', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee' })).statusCode).toBe(404)
     expect((await post('designer', `/sales/orders/${S.so2}/charges`, { version: before, label: 'Rush fee', amount: '40.00' })).statusCode).toBe(403)
     expect(await version()).toBe(before)
   })
@@ -242,9 +249,9 @@ describe('G3 (owr-s2-9b) Add a charge', () => {
     expect(await admin(`SELECT 1 FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND action = 'orders.addCharge'`, [tenant, S.so2])).toHaveLength(1)
     // The order read: feeKind for everyone on it; the amount only for the price grain.
     const priced = (await get('priced', `/sales/orders/${S.so2}`)).json()
-    expect((priced.lines as Json[]).find((row) => row.id === body.charge.lineId)).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE', description: 'Rush fee', netAmount: body.charge.amount })
+    expect((priced.order.lines as Json[]).find((row) => row.id === body.charge.lineId)).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE', description: 'Rush fee', netAmount: body.charge.amount })
     const plain = (await get('sales', `/sales/orders/${S.so2}`)).json()
-    const seen = (plain.lines as Json[]).find((row) => row.id === body.charge.lineId)
+    const seen = (plain.order.lines as Json[]).find((row) => row.id === body.charge.lineId)
     expect(seen).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE' })
     expect(seen?.netAmount ?? null).toBeNull()
   })

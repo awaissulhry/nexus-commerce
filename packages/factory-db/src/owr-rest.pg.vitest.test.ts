@@ -315,8 +315,16 @@ describe('ProductTypeProfile: the rough standard cost and small parts (owr-b-1 a
 
 describe('HelpCall: the office asks the customer (owr-b-1 a.3b; G1, walk 88)', () => {
   it('never on a new call, never by the floor; when and who both, once, while the call is open, after it was sent, by an office person', async () => {
-    const [, open] = andon.callIds
+    const [, seedOpen] = andon.callIds
     const [solved] = andon.callIds
+    // The andon seed's calls are sent on the seed calendar's day (after SEED_DAY: in the future of a test run), so no ask time is both after
+    // the send and not in the future. Lead 14 (2026-11-30): fix the test, not the seed — this test makes its own OPEN call, sent 2 hours ago
+    // (a copy of the seed's open call: new id and client event, SENT, nothing seen / on the way / escalated yet).
+    const [own] = await admin(
+      `INSERT INTO "HelpCall" SELECT (jsonb_populate_record(NULL::"HelpCall", to_jsonb(h) || jsonb_build_object('id', gen_random_uuid(), 'clientEventId', 'owr-ask-own-call', 'status', 'SENT', 'sentAt', now() - interval '2 hours', 'deviceTime', now() - interval '2 hours', 'seenAt', NULL, 'seenById', NULL, 'onTheWayAt', NULL, 'onTheWayById', NULL, 'escalatedAt', NULL, 'customerAskedAt', NULL, 'customerAskedById', NULL, 'version', 1, 'createdAt', now() - interval '2 hours', 'updatedAt', now() - interval '2 hours'))).* FROM "HelpCall" h WHERE h.id = $1::uuid RETURNING id`,
+      [seedOpen],
+    )
+    const open = String(own!.id)
     const ask = (scope: FactoryScope, id: string, at: string, by: string | null) =>
       run(scope, `UPDATE "HelpCall" SET "customerAskedAt" = $2::timestamptz, "customerAskedById" = $3::uuid WHERE id = $1::uuid`, id, at, by)
     const now = new Date().toISOString()
