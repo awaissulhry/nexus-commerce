@@ -131,6 +131,9 @@ const LABELS: Readonly<Record<string, Labeller>> = Object.freeze({
     return project ? `${project.number} ${project.name}` : null
   },
   // ---- end B-TH-066
+  // ---- owr-s1-1 (S1 THE CHAT): a chat group by its own name ("Sizes and fit": the chip, the bell, My tasks).
+  ChatGroup: async (client, id) => (await client.chatGroup.findUnique({ where: { id }, select: { name: true } }))?.name ?? null,
+  // ---- end owr-s1-1
 })
 
 /** B-TH-075: the record types with a label of their own (every thread type: labels-complete.pg.vitest.test.ts holds it). */

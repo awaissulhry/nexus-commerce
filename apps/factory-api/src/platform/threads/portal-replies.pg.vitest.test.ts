@@ -44,12 +44,14 @@ const T = seedUuid(NS, 'tenant')
 const companyA = seedUuid(NS, 'company:A')
 const partyA = seedUuid(NS, 'party:P1')
 const partyB = seedUuid(NS, 'party:P3')
-const OFFICE = { writer: newId(), reader: newId(), betaDesk: newId() } as const
+// owr-s1-1: + a stranger — an office writer NOT given to customer A (THE face rule); the writer is given to A (its pool) in beforeAll.
+const OFFICE = { writer: newId(), reader: newId(), betaDesk: newId(), stranger: newId() } as const
 const all = { companies: 'all', sites: 'all' } as const
 const SESSIONS: Record<keyof typeof OFFICE, SessionContext> = {
   writer: { audience: 'office', tenantId: T, actorId: OFFICE.writer, grants: [{ permissions: ['threads.read', 'threads.post', 'threads.manage', 'files.read'], ...all, parties: 'all' }] },
   reader: { audience: 'office', tenantId: T, actorId: OFFICE.reader, grants: [{ permissions: ['threads.read'], ...all, parties: 'all' }] },
   betaDesk: { audience: 'office', tenantId: T, actorId: OFFICE.betaDesk, grants: [{ permissions: ['threads.read', 'threads.post'], ...all, parties: [partyB] }] },
+  stranger: { audience: 'office', tenantId: T, actorId: OFFICE.stranger, grants: [{ permissions: ['threads.read', 'threads.post', 'threads.manage', 'files.read'], ...all, parties: 'all' }] },
 }
 
 let h: Harness
@@ -131,6 +133,8 @@ beforeAll(async () => {
     await admin('INSERT INTO "User" (id, "tenantId", email, "displayName", status, locale) VALUES ($1, $2, $3, $4, \'ACTIVE\', \'en\')', [OFFICE[person], T, `th044-${person}@example.com`, `Made-up ${person}`])
     await admin('INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, true, \'{}\'::uuid[], \'{}\'::uuid[], now() - interval \'30 days\')', [newId(), T, OFFICE[person], sales])
   }
+  // owr-s1-1 (THE face rule): the portal names a writer of ours only when given to the customer — the writer is given to A (its pool).
+  await admin('INSERT INTO "PartyOfficePerson" (id, "tenantId", "companyId", "partyId", "userId", "createdById") VALUES ($1, $2, $3, $4, $5, $5)', [newId(), T, companyA, partyA, OFFICE.writer])
   ids.aBuyer = await partnerPerson(people.aBuyer, partyA)
   ids.bBuyer = await partnerPerson(people.bBuyer, partyB)
   for (const who of Object.keys(people) as (keyof typeof people)[]) browsers[who] = await signedIn(people[who])
@@ -225,6 +229,24 @@ describe('B-TH-044: reply in the portal without e-mail', { timeout: SLOW_TEST_TI
     expect(added[0]).not.toContain(order.number)
   })
   // ---- end th-backend-g step 2
+
+  // ---- owr-s1-1 (S1 THE CHAT, THE face rule): a writer NOT given to the customer is never named — its portal thread, its mail.
+  it('owr-s1-1: a reply of an office person not given to customer A is "The factory" on A\'s portal thread and in its mail', async () => {
+    const order = orders[0]!
+    const mailsTo = (address: string) => h.ses.mails.filter((mail) => mail.templateKey === 'portal.notification' && mail.to.includes(address))
+    const made = await reply('stranger', 'SalesOrder', order.id, { body: 'Made-up: a word from someone not given to you.' })
+    const seen = await browsers.aBuyer.get(`/portal/threads/SalesOrder/${order.id}`)
+    expect(seen.status, JSON.stringify(seen.body)).toBe(200)
+    expect((seen.body.messages as Json[]).find((message) => message.id === made.message.id)).toMatchObject({ side: 'COMPANY', author: { name: null, hidden: true } })
+    expect(JSON.stringify(seen.body)).not.toContain('Made-up stranger')
+    const before = mailsTo(people.aBuyer).length
+    await partnerNews([made.message.id])
+    const added = mailsTo(people.aBuyer).slice(before).map((mail) => textOf(mail.raw))
+    expect(added).toHaveLength(1)
+    expect(added[0]).toContain('Made-up: a word from someone not given to you.')
+    expect(added[0]).not.toContain('Made-up stranger')
+  })
+  // ---- end owr-s1-1
 
   it('W08: without threads.post 403; a person limited to customer B finds A’s order not found and writes nothing', async () => {
     const order = orders[3]!

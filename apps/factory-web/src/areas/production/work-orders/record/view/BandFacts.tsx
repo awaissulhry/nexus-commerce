@@ -21,6 +21,8 @@ import { SupervisorFact } from '../../../../_shared/production-supervisor/view/S
  * reads with who the work waits on (the worst of its orders, B-PR-35). The due date, rush, batch and revision follow as before.
  * F-PR-21: the supervisor fact follows (by name: inside one record only; no customer order: none). Health and waiting on are tags in the band (the
  * band keeps ONE status pill, the record frame's rule); the Overview's Health card draws the shared chip with its why.
+ * owr-b-5a (plan § 3 D12, sample band 3): the facts are the design band's chips; the sales orders and their POs left them for the band's
+ * words (`ref`: its orders · its product, WorkOrderRecordView).
  */
 export function BandFacts({ workOrder, model, onChangeSupervisor, ask }: { workOrder: WorkOrder; model: WorkOrderRecordModel; /** F-PR-21 */ onChangeSupervisor?: () => void; /** F-PR-22: the fact's Ask (the note dialog). */ ask?: { readonly label: string; readonly held: string | null; readonly onAsk: () => void } }) {
   const t = useT('production')
@@ -29,7 +31,6 @@ export function BandFacts({ workOrder, model, onChangeSupervisor, ask }: { workO
   const done = doneFact(workOrder)
   const health = model.health ? bandHealthOf(model.health.orders, workOrder.daysLate) : null
   const waiting = model.health ? bandWaitingOf(model.health.orders) : null
-  const orders = workOrder.orders.filter((order, index) => workOrder.orders.findIndex((other) => other.id === order.id) === index)
   return (
     <>
       {fact.kind === 'customer' ? (
@@ -43,18 +44,6 @@ export function BandFacts({ workOrder, model, onChangeSupervisor, ask }: { workO
       ) : fact.kind === 'mixed' ? (
         <Tag tone="warning">{t('customer.mixed')}</Tag>
       ) : null}
-      {orders.map((order) => (
-        <span key={order.id} className="fw-pr-inline">
-          {model.can.orders ? (
-            <Link className="fw-pr-link" href={`${model.prefix}/sales/orders/${encodeURIComponent(order.id)}`}>
-              {order.number}
-            </Link>
-          ) : (
-            <span>{order.number}</span>
-          )}
-          {order.customerRef ? <span className="fw-pr-hint">{t('list.po', { po: order.customerRef })}</span> : null}
-        </span>
-      ))}
       <Tag tone="neutral">{t(done.key, done.params)}</Tag>
       {health === 'loading' || waiting === 'loading' ? (
         <span role="status" aria-label={t('common.loading')}>
