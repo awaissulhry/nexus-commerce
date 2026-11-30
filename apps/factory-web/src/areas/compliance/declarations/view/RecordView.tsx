@@ -11,11 +11,11 @@ import { formatPublicDocCode, publicDocCodeOf } from '@nexus/factory-domain/comp
 import { ConfirmPhraseField, DateField, EditModeBar, Modal, Textarea, Timeline, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { pdfViewerLabels } from '../../../../lib/pdf/labels'
 import { useT } from '../../../../lib/i18n/provider'
-import { CheckList, Section } from '../../../quality/_shared/parts'
+import { CheckList, QUALITY_WAITING, Section } from '../../../quality/_shared/parts'
 // owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
-import { RecordTabs, RecordWaiting } from '../../../quality/_shared/record-band'
+import { RecordTabs, RecordWaiting } from '../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import {
   checkHeld,
   editHeld,
@@ -66,9 +66,9 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
   const back = { href: `${model.prefix}/compliance/declarations`, label: t('record.back') }
   // owr-b-6b (D12, R1): before the document is read — no right, loading, failed or missing — the same design band (the way back, the
   // state's title) and today's state card in the body.
-  if (!model.can.view) return <RecordWaiting recordType="ComplianceDocument" back={back} problem="problem.forbidden" />
-  if (model.read.status === 'loading') return <RecordWaiting recordType="ComplianceDocument" back={back} />
-  if (model.read.status === 'error') return <RecordWaiting recordType="ComplianceDocument" back={back} problem={model.read.problem === 'problem.notFound' || model.read.problem === 'problem.forbidden' ? model.read.problem : 'problem.unavailable'} onRetry={actions?.onRetry} />
+  if (!model.can.view) return <RecordWaiting look={QUALITY_WAITING} recordType="ComplianceDocument" back={back} problem="problem.forbidden" />
+  if (model.read.status === 'loading') return <RecordWaiting look={QUALITY_WAITING} recordType="ComplianceDocument" back={back} />
+  if (model.read.status === 'error') return <RecordWaiting look={QUALITY_WAITING} recordType="ComplianceDocument" back={back} problem={model.read.problem === 'problem.notFound' || model.read.problem === 'problem.forbidden' ? model.read.problem : 'problem.unavailable'} onRetry={actions?.onRetry} />
   const record = model.read.value
   const { row } = record
   const tab = model.address.tab
@@ -152,7 +152,7 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
         design: true, // owr-b-6b (D12)
       }}
     >
-      <RecordTabs tabs={tabs} active={tab} tabHref={(id) => `${base}${recordAddressText({ tab: id as RecordTab, dialog: null, edit: false })}`} />
+      <RecordTabs ns="quality" tabs={tabs} active={tab} tabHref={(id) => `${base}${recordAddressText({ tab: id as RecordTab, dialog: null, edit: false })}`} />
       {!model.online && <Banner tone="warning" title={t('offline.title')}>{t('offline.body')}</Banner>}
       {model.notice && (
         <Banner

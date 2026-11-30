@@ -169,7 +169,11 @@ describe('owr-b-5c — pattern M source pins: the instruction’s own frame is g
     expect(parts).not.toContain('export function RecordFrame')
     expect(parts).not.toContain('export function RecordState')
     expect(parts).not.toContain('DetailHeader')
-    expect(parts).toContain('export function RecordWaiting')
+    // owr-b-19 (19.1, pin moved): the pre-read is the ONE pattern-M part (_shared/record-frame/pattern-m.tsx); the instruction keeps its look.
+    expect(parts).not.toContain('export function RecordWaiting')
+    expect(parts).toContain("export const INSTRUCTION_WAITING: WaitingLook = { ns: NS, hint: 'fw-wi-hint fw-wi-inline', stack: 'fw-wi-skeleton', skeletonWidth: 240 }")
+    expect(view).toContain("import { RecordWaiting } from '../../../../_shared/record-frame/pattern-m'")
+    expect(view).toContain('<RecordWaiting look={INSTRUCTION_WAITING} recordType="WorkInstruction" back={back}')
     const css = readFileSync(new URL('./instructions.css', import.meta.url), 'utf8')
     for (const gone of ['.fw-wi-band', '.fw-wi-facts {', '.fw-wi-meta', '.fw-wi-record']) expect(css, gone).not.toContain(gone)
     for (const locale of ['en', 'it'] as const) {

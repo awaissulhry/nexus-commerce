@@ -7,8 +7,8 @@ import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
 import { bandOf, bandRule, chipsOf, frameOf, inOrder, linesOf, mainOf, PANEL } from './_shared/band-testing'
-import { QualityMessages } from './_shared/parts'
-import { RecordWaiting } from './_shared/record-band'
+import { QUALITY_WAITING, QualityMessages } from './_shared/parts'
+import { RecordWaiting } from '../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M part
 import { designScreen as capaScreen } from './capa/record/fixtures'
 import { designScreen as complaintScreen } from './complaints/record/fixtures'
 import { designScreen as ncrScreen } from './ncr/record/fixtures'
@@ -241,14 +241,14 @@ describe('owr-b-6b — pattern M: the quality frame is gone, every moved page is
   it('the states before the read of the incoming and inline inspection draw the design band too (the containers wrap them)', () => {
     for (const problem of [null, 'problem.notFound', 'problem.forbidden', 'problem.unavailable']) {
       seen.bands.length = 0
-      const html = render(createElement(QualityMessages, null, createElement(RecordWaiting, { recordType: 'IncomingInspection', back: { href: '/w/DEMO/quality/inspections?kind=incoming', label: 'Inspections' }, problem })))
+      const html = render(createElement(QualityMessages, null, createElement(RecordWaiting, { look: QUALITY_WAITING, recordType: 'IncomingInspection', back: { href: '/w/DEMO/quality/inspections?kind=incoming', label: 'Inspections' }, problem })))
       expect((seen.bands.at(-1) as RecordBand).design, String(problem)).toBe(true)
       expect(html).toContain('class="fw-rcf-dband"')
       expect(frameOf(html)).not.toContain('nds-detailhdr')
     }
     for (const path of ['./inspections/record/InspectionRecord.tsx', './inspections/incoming/IncomingRecord.tsx', './inspections/inline/InlineRecord.tsx']) {
       const container = source(path)
-      expect(container, path).toContain('<RecordWaiting recordType=')
+      expect(container, path).toContain('<RecordWaiting look={QUALITY_WAITING} recordType=') // owr-b-19 (19.1, pin moved): the shared part, Quality's look
       expect(container, path).not.toMatch(/return <RecordProblem|return <RecordSkeleton/)
     }
   })

@@ -15,7 +15,7 @@ import { dash, Facts, NoticeBanner, Section } from '../../../_shared/parts'
 // owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
-import { RecordTabs } from '../../../_shared/record-band'
+import { RecordTabs } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import type { DefectBody, FinalCell, Inspection } from '../../api'
 import { AssignDialog } from '../../view/AssignDialog'
 import {
@@ -298,7 +298,7 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
         design: true, // owr-b-6b (D12)
       }}
     >
-      <RecordTabs tabs={(['checks', 'aql', 'measurements', 'defects', 'decision'] as const).map((tab) => ({ id: tab, label: DEPTH_TABS.has(tab) ? td(TAB_KEYS[tab]) : t(TAB_KEYS[tab]) }))} active={model.tab} tabHref={(tab) => `${base}?tab=${tab}`} />
+      <RecordTabs ns="quality" tabs={(['checks', 'aql', 'measurements', 'defects', 'decision'] as const).map((tab) => ({ id: tab, label: DEPTH_TABS.has(tab) ? td(TAB_KEYS[tab]) : t(TAB_KEYS[tab]) }))} active={model.tab} tabHref={(tab) => `${base}?tab=${tab}`} />
       <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
       {model.stale && (
         <Banner

@@ -252,6 +252,10 @@ describe('owr-b-6c — pattern M: the People pages on the shared frame, the area
     expect(parts).not.toMatch(/export interface RecordFrameProps\b/)
     expect(parts).not.toContain('DetailHeader')
     expect(source('./_shared/people.css')).not.toContain('.fw-pp-meta')
+    // owr-b-19 (19.1): the pre-read is the ONE pattern-M part (_shared/record-frame/pattern-m.tsx); People keeps its look, no copy.
+    expect(parts).not.toMatch(/export function PeopleWaiting\b/)
+    expect(parts).toContain("export const PEOPLE_WAITING: WaitingLook = { ns: 'people', keys: 'loaded', wrap: 'fw-pp', hint: 'fw-pp-hint', stack: 'fw-pp-stack tight' }")
+    for (const path of ['./employees/record/view/EmployeeRecordView.tsx', './payroll/record/view/PastExportView.tsx']) expect(source(path), path).toContain('<RecordWaiting look={PEOPLE_WAITING} recordType=')
   })
 
   it('the chips take the ONE flag class (band-chip.ts chipClassOf); no second chip part', () => {

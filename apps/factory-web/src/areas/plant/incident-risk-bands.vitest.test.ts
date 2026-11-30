@@ -204,7 +204,10 @@ describe('owr-b-6c — pattern M: the plant pages on the shared frame, the area\
     expect(parts).not.toMatch(/export function RecordFrame\b/)
     expect(parts).not.toMatch(/export interface RecordFrameProps\b/)
     expect(parts).not.toContain('DetailHeader')
-    expect(parts).toMatch(/export function FrameDoors\b/)
+    // owr-b-19 (19.1, pin moved): the doors and the pre-read are the ONE pattern-M parts (_shared/record-frame/pattern-m.tsx); Plant keeps its look.
+    expect(parts).not.toMatch(/export function (FrameDoors|PlantWaiting)\b/)
+    expect(parts).toContain("export const PLANT_WAITING: WaitingLook = { ns: 'plant', keys: 'loaded', wrap: 'fw-pl', hint: 'fw-pl-hint', stack: 'fw-pl-stack tight' }")
+    for (const path of ['./incidents/record/view/IncidentRecordView.tsx', './risk/record/view/RecordView.tsx']) expect(source(path), path).toMatch(/import \{ FrameDoors[^}]*\} from '\.\.\/\.\.\/\.\.\/\.\.\/_shared\/record-frame\/pattern-m'/)
     const css = source('./_shared/plant.css')
     expect(css).not.toContain('.fw-pl-band')
     expect(css).not.toContain('.fw-pl-meta')

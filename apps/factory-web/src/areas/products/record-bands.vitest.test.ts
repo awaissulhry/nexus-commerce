@@ -367,9 +367,15 @@ describe('owr-b-5c — pattern M: the five library records moved onto the shared
     expect(parts).not.toContain('export function RecordFrame')
     expect(parts).not.toContain('export function RecordState')
     expect(parts).not.toContain('DetailHeader')
-    expect(parts).toContain("from '../../_shared/record-frame/RecordFrame'")
-    expect(parts).toContain('export function RecordWaiting')
-    expect(parts).toContain('export function RecordTabs')
+    // owr-b-19 (19.1, pin moved): the pre-read, the tabs and the doors are the ONE pattern-M parts (_shared/record-frame/pattern-m.tsx);
+    // the library keeps only its look (its words and classes) — no copy of its own.
+    expect(parts).toContain("import type { WaitingLook } from '../../_shared/record-frame/pattern-m'")
+    expect(parts).toContain("export const LIBRARY_WAITING: WaitingLook = { ns: 'library', hint: 'fw-lib-hint fw-lib-inline', stack: 'fw-lib-skeleton', skeletonWidth: 240 }")
+    expect(parts).not.toMatch(/export function (RecordWaiting|RecordTabs|FrameDoors)\b/)
+    const shared = read('../_shared/record-frame/pattern-m.tsx')
+    expect(shared).toContain('export function RecordWaiting')
+    expect(shared).toContain('export function RecordTabs')
+    for (const path of views) expect(read(path), path).toContain("_shared/record-frame/pattern-m'")
     const css = read('./library/library.css')
     expect(css).not.toContain('.fw-lib-band')
     expect(css).not.toContain('.fw-lib-facts')

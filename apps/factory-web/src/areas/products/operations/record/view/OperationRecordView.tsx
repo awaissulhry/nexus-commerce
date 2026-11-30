@@ -14,7 +14,8 @@ import { editText, minutesText } from '../../../styles/model'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
 import { isPageKey, type LibraryCan, type Notice, type WriteProblem } from '../../../library/model'
-import { FrameDoors, LibraryMessages, NoticeBanner, ReadField, RecordTabs, RecordWaiting, SaveBar, SaveWords } from '../../../library/parts'
+import { LIBRARY_WAITING, LibraryMessages, NoticeBanner, ReadField, SaveBar, SaveWords } from '../../../library/parts'
+import { FrameDoors, RecordTabs, RecordWaiting } from '../../../../_shared/record-frame/pattern-m'
 import type { OperationInput, OperationView, WhereUsed } from '../../api'
 import { codeFrozen, createHeld, differenceText, minutesInput, namesOf, OPERATION_TABS, STATUS_TONE, updateHeld, type OperationDraft, type OperationTab } from '../../model'
 import { OperationFields } from '../../view/OperationsListView'
@@ -85,7 +86,7 @@ function Record({ model, actions }: { model: OperationRecordViewModel; actions?:
   const t = useT('library')
   const back = { href: `${model.prefix}/products/operations`, label: t('operation.back') }
   if (model.operation.status === 'ready') return <Ready operation={model.operation.value} model={model} actions={actions} />
-  return <RecordWaiting recordType="Operation" back={back} state={model.operation.status} problem={model.operation.status === 'error' ? model.operation.problem : null} onRetry={() => actions?.onRetry?.()} />
+  return <RecordWaiting look={LIBRARY_WAITING} recordType="Operation" back={back} state={model.operation.status} problem={model.operation.status === 'error' ? model.operation.problem : null} onRetry={() => actions?.onRetry?.()} />
 }
 
 function Ready({ operation, model, actions }: { operation: OperationView; model: OperationRecordViewModel; actions?: OperationRecordActions }) {
@@ -167,7 +168,7 @@ function Ready({ operation, model, actions }: { operation: OperationView; model:
       }}
     >
       <FrameDoors into={doors} />
-      <RecordTabs tabs={OPERATION_TABS.map((tab) => ({ id: tab, label: tab === 'machine' ? td('tab.machine') : t(`operation.tab.${tab}`), count: tab === 'whereused' ? operation.whereUsed.length : null }))} active={model.tab} tabHref={(tab) => `${href}?tab=${tab}`} />
+      <RecordTabs ns="library" tabs={OPERATION_TABS.map((tab) => ({ id: tab, label: tab === 'machine' ? td('tab.machine') : t(`operation.tab.${tab}`), count: tab === 'whereused' ? operation.whereUsed.length : null }))} active={model.tab} tabHref={(tab) => `${href}?tab=${tab}`} />
       {model.changed && (
         <Banner
           tone="info"

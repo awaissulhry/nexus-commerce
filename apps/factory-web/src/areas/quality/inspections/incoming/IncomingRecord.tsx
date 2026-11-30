@@ -6,7 +6,8 @@ import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { liveMatches, useLive, useRecordTab, useStepUp } from '../../_shared/hooks'
 import { failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../../_shared/model'
-import { RecordWaiting } from '../../_shared/record-band'
+import { RecordWaiting } from '../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
+import { QUALITY_WAITING } from '../../_shared/parts'
 import { PlaceHold, type PlaceHoldPrefill } from '../../holds/place/PlaceHold'
 import { getIncoming, type Incoming } from '../depth/api'
 import { depthCan } from '../depth/model'
@@ -69,9 +70,9 @@ function Container({ inspectionId }: { inspectionId: string }) {
   // owr-b-6b (D12, R1): before the record is read — no right, failed or missing, loading — the same design band (the way back, the
   // state's title) and today's state card in the body.
   const back = { href: `${prefix}/quality/inspections?kind=incoming`, label: t('record.back') }
-  if (!depth.incomingView) return <RecordWaiting recordType="IncomingInspection" back={back} problem="problem.forbidden" />
-  if (read.problem) return <RecordWaiting recordType="IncomingInspection" back={back} problem={read.problem} onRetry={() => void load()} />
-  if (!read.value) return <RecordWaiting recordType="IncomingInspection" back={back} />
+  if (!depth.incomingView) return <RecordWaiting look={QUALITY_WAITING} recordType="IncomingInspection" back={back} problem="problem.forbidden" />
+  if (read.problem) return <RecordWaiting look={QUALITY_WAITING} recordType="IncomingInspection" back={back} problem={read.problem} onRetry={() => void load()} />
+  if (!read.value) return <RecordWaiting look={QUALITY_WAITING} recordType="IncomingInspection" back={back} />
   const value = read.value
 
   return (

@@ -11,12 +11,13 @@ import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { EMPLOYEE_KINDS, type EmployeeRecord, type NextStep } from '../../../_shared/api'
 import { activityAction, activityChanges, hoursText, zonedInstant } from '../../../_shared/model'
-import { KindTag, languageText, LifecyclePill, NoticeBanner, PeopleMessages, PeoplePrivacyNote, PeopleWaiting, say, useWords, type Translate } from '../../../_shared/parts'
+import { KindTag, languageText, LifecyclePill, NoticeBanner, PEOPLE_WAITING, PeopleMessages, PeoplePrivacyNote, say, useWords, type Translate } from '../../../_shared/parts'
 import { EmployeeDialogs, AgencyField, LOCALE_CHOICES } from '../../view/EmployeeDialogs'
 import { LeaverCard } from '../../view/LeaversPanel'
 import { EMPLOYEE_TABS, type EditDraft, type EmployeeRecordActions, type EmployeeRecordModel } from '../../view-model'
 // ---- owr-b-6c (plan § 3 D12, pattern M): the employee on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { RecordWaiting, waitingOf } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 export type { EmployeeRecordActions, EmployeeRecordModel } from '../../view-model'
@@ -78,7 +79,7 @@ function RecordBody({ model, actions, skills, pay, safety }: { model: EmployeeRe
   const note = <PeoplePrivacyNote sight={model.sight} text={t(model.tab === 'attendance' ? 'privacy.recordAttendance' : model.tab === 'pay' ? 'privacy.recordPay' : model.tab === 'safety' ? 'privacy.recordSafety' : 'privacy.record')} />
   if (!employee || !value) {
     return (
-      <PeopleWaiting backHref={listHref} backLabel={t('record.back')} loaded={model.loaded} noun={t('record.noun')} recordType="Employee" note={note} onRetry={actions?.onRetry} />
+      <RecordWaiting look={PEOPLE_WAITING} recordType="Employee" back={{ href: listHref, label: t('record.back') }} {...waitingOf(model.loaded)} title={t('record.noun')} note={note} onRetry={actions?.onRetry} />
     )
   }
 
