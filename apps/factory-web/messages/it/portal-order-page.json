@@ -502,5 +502,30 @@
     },
     "refused": "La fabbrica non ha potuto accettarlo così: controllate il capo e riprovate.",
     "failed": "Non è stato inviato. Riprovate tra un momento."
+  },
+  "review": {
+    "title": "Controllate e chiedete alla fabbrica",
+    "changes_one": "{count} modifica",
+    "changes_other": "{count} modifiche",
+    "colWhat": "Riga · cosa",
+    "colBefore": "Prima",
+    "colAfter": "Dopo",
+    "colKind": "Che cos'è",
+    "what": "{name} {seq} · Pezzi",
+    "line": "Riga {seq}",
+    "anAsk": "una richiesta",
+    "why": "Perché (se volete)",
+    "whyPh": "Per esempio: il cliente ha aggiunto un pilota",
+    "noteLead": "La fabbrica ha confermato questo ordine.",
+    "note": "Pezzi, taglie e materiale cambiano quando la fabbrica dice sì. Il vostro prezzo, le vostre note e le vostre colonne si salvano subito.",
+    "send": "Chiedete alla fabbrica",
+    "discard": "Annulla le modifiche",
+    "undo": "Annulla l'ultima modifica",
+    "busy": "Stiamo chiedendo alla fabbrica…",
+    "reading": "Stiamo ancora leggendo cosa permette questo ordine…",
+    "rulesFailed": "Non si è potuto leggere cosa permette questo ordine. Chiudete e riprovate.",
+    "barLabel": "Modifiche non ancora chieste",
+    "notSaved_one": "{count} modifica non salvata",
+    "notSaved_other": "{count} modifiche non salvate"
   }
 }

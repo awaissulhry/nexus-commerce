@@ -56,6 +56,9 @@ export interface OrderLinesModel {
   /** owr-s2-12 (walk 106; prototype composeWin foot "5 pieces · about € 225 (1 line with no price yet)"): the order's sum in words (money
    * only) and the lines with no price yet; absent or null: the pieces only. */
   readonly sum?: { readonly words: string; readonly noPrice: number } | null
+  /** owr-s2-12 step 6 (walk 49; prototype rec.js — the changed cell in orange): a confirmed order's asks typed and not sent yet (line id →
+   * the pieces asked): the Pieces cell keeps the asked number and is marked; absent: none. */
+  readonly asked?: Readonly<Record<string, number>>
 }
 
 /** The keys the office says in its own words. */
@@ -330,7 +333,7 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
             )}
           </div>
         ) : (
-          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)} data-field="pieces">
+          <div key={id} role={card ? undefined : 'gridcell'} className={row && model.asked?.[row.id] !== undefined ? 'fw-ol-cell fw-ol-num is-asked' : 'fw-ol-cell fw-ol-num'} data-cell={cell(col++)} data-field="pieces">
             {label(t('col.pieces'))}
             {row ? <PiecesCell ctx={ctx} row={row} seq={seq} /> : <span className="fw-ol-quiet">—</span>}
           </div>
@@ -516,7 +519,9 @@ function MaterialCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: n
 function PiecesCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: number }) {
   const { words, actions, lineHeld, draft, asks } = ctx
   const { t } = words
-  const value = row.pieces.count === null ? '' : String(row.pieces.count)
+  // owr-s2-12 step 6 (walk 49): an ask typed and not sent yet keeps its number in the cell (marked orange: order-lines.css).
+  const asked = ctx.model.asked?.[row.id]
+  const value = asked !== undefined ? String(asked) : row.pieces.count === null ? '' : String(row.pieces.count)
   const field = useCell(value, (text) => {
     const typed = piecesTyped(text)
     if ('problem' in typed) {

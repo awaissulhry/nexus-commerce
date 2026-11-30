@@ -158,7 +158,7 @@ function OrderRoute({ id }: { id: string }) {
 
 // F-PR-13: the impact read before Send (change, cancel and the production asks), and the Ask dialog's own state.
 type ImpactPart = { state: 'loading' | 'error' | 'ready'; view: ImpactView | null }
-type ChangeState = { kind: 'change'; draft: ChangeDraft; busy: boolean; problem: string | null; discard: boolean; impact?: ImpactPart | null; /** pp-fx4 (W-05): Discard goes back to step 1, not out. */ discardTo?: 'what' }
+type ChangeState = { kind: 'change'; draft: ChangeDraft; busy: boolean; problem: string | null; discard: boolean; impact?: ImpactPart | null; /** pp-fx4 (W-05): Discard goes back to step 1, not out. */ discardTo?: 'what'; /** owr-s2-12 step 6 (walk 49): the Lines' asks in ONE window "Review and ask the factory" (no steps). */ review?: boolean; /** owr-s2-12: "Why (if you want)", under the asks in the change's note. */ why?: string }
 type CancelState = { kind: 'cancel'; draft: CancelDraft; busy: boolean; problem: string | null; impact?: ImpactPart | null }
 type AskState = {
   kind: 'ask'
@@ -709,8 +709,9 @@ function OrderContainer({ id }: { id: string }) {
 
   const sendChange = () => {
     if (dialog?.kind !== 'change' || !rules.read || dialog.busy) return
-    if (changeHeld(rules.read, dialog.draft, { ...facts, busy: dialog.busy }) || impactHeld(dialog.impact ?? null)) return // F-PR-13
-    const body = changeBodyOf(rules.read, dialog.draft)
+    const draft = changeDraftOf(dialog) // owr-s2-12 step 6: the why goes with the asks
+    if (changeHeld(rules.read, draft, { ...facts, busy: dialog.busy }) || impactHeld(dialog.impact ?? null)) return // F-PR-13
+    const body = changeBodyOf(rules.read, draft)
     setDialog({ ...dialog, busy: true, problem: null })
     askRequest(api, id, body, keyFor(body))
       .then(() => {
@@ -932,9 +933,20 @@ function OrderContainer({ id }: { id: string }) {
     ) as ChangeDraft['cells']
     const note = askNoteOf(lineAsks, lineRows, (ask) => pageT('lines.askLine', ask))
     writeKey.current = null
-    setDialog({ kind: 'change', draft: { ...EMPTY_CHANGE, cells, note, focusLine: lineAsks.order[0] ?? null }, busy: false, problem: null, discard: false })
+    // owr-s2-12 step 6 (walk 49; moved on purpose: the Ask window at its change step): ONE window, the same change request; Send still
+    // waits for what it means (the impact read below, once the rules are read).
+    setDialog({ kind: 'change', review: true, why: '', draft: { ...EMPTY_CHANGE, cells, note, step: 'review', focusLine: lineAsks.order[0] ?? null }, busy: false, problem: null, discard: false })
     void loadRules()
   }
+  const reviewing = dialog?.kind === 'change' && dialog.review === true
+  useEffect(() => {
+    if (dialog?.kind !== 'change' || !dialog.review || dialog.impact || !rules.read) return
+    const body = changeBodyOf(rules.read, dialog.draft)
+    readImpact('CHANGE', body, body.cells.length > 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewing, rules.read])
+  /** owr-s2-12 step 6: the change as it goes — the asks' note, then the why (if any). */
+  const changeDraftOf = (state: ChangeState): ChangeDraft => (state.review && state.why && state.why.trim() !== '' ? { ...state.draft, note: `${state.draft.note}\n${state.why.trim()}` } : state.draft)
   const saveOwnValue = (lineId: string, columnId: string, value: OwnValue['value'], version: number | null) => {
     ownPort
       .putValue({ line: { kind: 'ORDER_LINE', id: lineId }, columnId, value, ...(version !== null ? { version } : {}) })
@@ -1174,6 +1186,26 @@ function OrderContainer({ id }: { id: string }) {
 
   const dialogModel: OrderDialog | null = !record || !dialog
     ? null
+    : dialog.kind === 'change' && dialog.review
+      ? {
+          // owr-s2-12 step 6 (walk 49): "Your order 14 · Race suits 2027 · 1 change", Before → After, Why, Cancel · Discard · Ask the factory.
+          kind: 'review',
+          model: {
+            open: true,
+            subtitle: [orderNameOf(record.order, locale, t), record.order.subject ?? null, pageT('review.changes', { count: lineAsks.order.length })].filter((part): part is string => !!part && part.trim() !== '').join(' · '),
+            rows: lineAsks.order.flatMap((lineId) => {
+              const row = lineRows.find((entry) => entry.id === lineId)
+              const pieces = lineAsks.pieces[lineId]
+              return row && pieces !== undefined ? [{ id: lineId, what: pageT('review.what', { name: row.model.words ?? pageT('review.line', { seq: row.seq }), seq: row.seq }), before: String(row.pieces.count ?? 0), after: String(pieces) }] : []
+            }),
+            why: dialog.why ?? '',
+            held: rules.read
+              ? ((key: string | null) => (key ? t(key, { words: rules.read?.change.words[locale] ?? '' }) : null))(changeHeld(rules.read, changeDraftOf(dialog), { ...facts, busy: dialog.busy }) ?? impactHeld(dialog.impact ?? null))
+              : pageT(rules.state === 'error' ? 'review.rulesFailed' : 'review.reading'),
+            busy: dialog.busy,
+            problem: dialog.problem ? t(dialog.problem) : null,
+          },
+        }
     : dialog.kind === 'change'
       ? {
           kind: 'change',
@@ -1418,6 +1450,16 @@ function OrderContainer({ id }: { id: string }) {
         report: problemDialog.actions,
         // ---- end F-PR-24
         dialog: {
+          // owr-s2-12 step 6 (walk 49): Cancel keeps the asks in the table; Discard drops them; Ask the factory sends the change.
+          review: {
+            onWhy: (text) => setDialog((current) => (current?.kind === 'change' && current.review ? { ...current, why: text, problem: null } : current)),
+            onSend: sendChange,
+            onClose: () => setDialog((current) => (current?.kind === 'change' && current.busy ? current : null)),
+            onDiscard: () => {
+              setLineAsks(NO_ASKS)
+              setDialog(null)
+            },
+          },
           change: {
             onCells: (lineId, sizes) => setDialog((current) => (current?.kind === 'change' ? { ...current, problem: null, draft: { ...current.draft, cells: { ...current.draft.cells, [lineId]: sizes } } } : current)),
             onDate: (day) => setDialog((current) => (current?.kind === 'change' ? { ...current, draft: { ...current.draft, requestedDate: day } } : current)),
