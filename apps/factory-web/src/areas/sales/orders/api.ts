@@ -1166,7 +1166,7 @@ export type Amendment = z.infer<typeof amendmentSchema>
 
 // owr-s2-9w G2 (walks 44, 50; the server's walk-gaps-contract.ts askAcceptanceState, #2313): whether "Ask <customer> to accept" applies
 // now, else why not in the server's words (optional: an older answer has none — no button).
-export const askAcceptanceStateSchema = z.object({ may: z.boolean(), held: z.string().nullable() })
+export const askAcceptanceStateSchema = z.object({ may: z.boolean(), held: z.string().nullable(), /* owr-s2-16 (owr-s2-9c #2353): what holds it, as a code */ heldCode: z.enum(['closed', 'nothingSaved', 'accepted', 'waiting', 'noBuyer']).nullable().optional().catch(null) })
 export const amendmentsSchema = z.object({ orderId: z.string(), number: z.string(), reapprovalNeededAt: instant.nullable(), amendments: z.array(amendmentSchema), askAcceptance: askAcceptanceStateSchema.optional().catch(undefined) })
 export type AmendmentsAnswer = z.infer<typeof amendmentsSchema>
 

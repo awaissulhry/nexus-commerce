@@ -126,3 +126,17 @@ export function basketPageFor(deviceMode: string | null | undefined, read: ScanR
   if (!basketDeviceOn(deviceMode, stationMode) || read.kind !== 'label' || read.type !== 'bundle') return null
   return `/floor/basket/${encodeURIComponent(read.code)}`
 }
+
+/**
+ * owr-s5-12 (look row W-5; design walk 5, prototype B-0405): a free code on a device of the basket screens may be a basket's own number —
+ * typed under "No camera? Type the basket number", or read from a card whose number is no label code (the seed's SEED-BN-0002). It is
+ * asked as a basket first, by the same reader as a scanned card (the server's `GET /production/baskets/<code>` reads a label code and a
+ * plain basket number alike): found → the basket page; not found → Scan anything, as today (scan/basket-open.ts). The code to ask, or
+ * null: not a device of the basket screens, or no free code (a basket's label opens at once through basketPageFor; a badge, a cut
+ * ticket, a trolley's label and every other label keep their own readers).
+ */
+export function basketToAsk(deviceMode: string | null | undefined, read: ScanRead, stationMode?: FloorMode | null): string | null {
+  if (!basketDeviceOn(deviceMode, stationMode) || read.kind !== 'free' || read.cutTicket === true || read.trolley === true) return null
+  const code = read.code.trim().toUpperCase()
+  return code === '' ? null : code
+}

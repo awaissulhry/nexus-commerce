@@ -1,11 +1,12 @@
 'use client'
 
-import { Check, Download, FileText, ScanLine } from 'lucide-react'
+import { Check, Download, FileText, ScanLine, TriangleAlert } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, FilterChip } from '@nexus/ui/primitives'
 import { TECH_PACK_SECTIONS } from '@nexus/factory-domain/product/techpack/rules'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { Note } from '../../../../../lib/note/Note'
 import { READER_LOSES, READERS } from '../facts'
 import { LANGUAGES, makeHeld, NS, withSection, type MakeDraft, type TechPackCan } from '../model'
 
@@ -137,12 +138,15 @@ export function MakePdfBody({ model, actions }: { model: MakeDialogModel; action
             })}
           </div>
         </div>
+        {/* owr-s4-13 (look S4 K1): the design's two notes (lib/note; prototype js/techpack.js:216 warn, :217 info) */}
         {model.complete && model.complete.gaps > 0 ? (
-          <Banner tone="warning" title={t('techpack.face.pdf.complete', { done: model.complete.done, total: model.complete.total })}>
+          <Note tone="warn" icon={<TriangleAlert />} lead={t('techpack.face.pdf.complete', { done: model.complete.done, total: model.complete.total })}>
             {t('techpack.face.pdf.missing', { count: model.complete.gaps })}
-          </Banner>
+          </Note>
         ) : null}
-        <Banner tone="info" icon={<ScanLine size={16} aria-hidden />} title={t('techpack.face.pdf.scan')} />
+        <Note tone="info" icon={<ScanLine />}>
+          {t('techpack.face.pdf.scan')}
+        </Note>
         {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
       </div>
   )

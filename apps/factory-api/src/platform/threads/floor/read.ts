@@ -55,7 +55,8 @@ import {
  *                                         owr-s5-8 `?before=`: the page just before a message of this chat (older messages)
  *   GET /floor/chat/search?q=&kind=&key=  owr-s5-7 (prototype chat.js:93-104, :198, :204): the messages of the list's chats (or of
  *                                         the ONE chat `key` names, after its walls) with the words and of the kind, newest first;
- *                                         owr-s5-8: a photo hit carries its photo (`file`, the message view's short link)
+ *                                         owr-s5-8: a photo hit carries its photo (`file`, the message view's short link);
+ *                                         owr-s5-9: a voice hit its length (`seconds`), and every voice file of a message too
  * Every route asks the gate first (access.floorChatCaller). The floor role reads no thread, message or order: after the floor's
  * checks they are read through the tenant's system view, and nothing goes back but the floor's view: never a person id, a
  * customer's name, a price or an amount, a mail, an office note that is not for the floor.
@@ -69,6 +70,8 @@ export interface FileView {
   /** A presigned GET that lives 60 seconds (the file's own short link, served inline): only for an AVAILABLE file; else null. */
   readonly src: string | null
   readonly expiresAt: string | null
+  /** owr-s5-9: a voice note's length in whole seconds (StoredFile.durationSeconds); null for a photo and for a voice kept before it. */
+  readonly seconds: number | null
 }
 
 export interface QuoteView {
@@ -147,6 +150,8 @@ export interface SearchResultView {
   readonly at: string
   /** owr-s5-8: a PHOTO result's photo (the message view's file, its 60-second short link); null for TEXT and VOICE. */
   readonly file: FileView | null
+  /** owr-s5-9 (chat.js:90 "Voice · 0:06"): a VOICE result's length in whole seconds (its voice note's); null for TEXT, PHOTO and a voice kept before it. */
+  readonly seconds: number | null
 }
 
 // ---- messages as the floor reads them ------------------------------------------------------------------------------------------
@@ -227,14 +232,20 @@ async function linksOf(caller: CommandCaller, files: readonly StoredRow[]): Prom
 async function seenOf(caller: CommandCaller, context: FloorContext, rows: readonly MessageRow[]): Promise<Seen> {
   const fileIds = [...new Set(rows.flatMap((row) => row.attachmentFileIds))]
   const files = await caller.withClient(async (db: Reader) => ({
-    files: fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds }, status: { not: 'DELETED' }, kind: { in: ['PHOTO', 'AUDIO'] }, visibility: { has: 'FLOOR' } }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true } }),
+    // owr-s5-9: + durationSeconds (the floor role reads it: a voice note's length).
+    files: fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds }, status: { not: 'DELETED' }, kind: { in: ['PHOTO', 'AUDIO'] }, visibility: { has: 'FLOOR' } }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true, durationSeconds: true } }),
     namesWorkers: (await scanSubjectFor(db, context.siteId)) === 'WORKER',
   }))
   const links = await linksOf(caller, files.files)
   const ids = rows.map((row) => row.id)
   const erased = ids.length === 0 ? [] : await systemView(caller).withClient((db: Reader) => db.messageErasure.findMany({ where: { messageId: { in: ids } }, select: { messageId: true } }))
   return {
-    files: new Map(files.files.map((file) => [file.id, { id: file.id, kind: file.kind as 'PHOTO' | 'AUDIO', src: links.get(file.id)?.src ?? null, expiresAt: links.get(file.id)?.expiresAt ?? null }])),
+    files: new Map(
+      files.files.map((file) => [
+        file.id,
+        { id: file.id, kind: file.kind as 'PHOTO' | 'AUDIO', src: links.get(file.id)?.src ?? null, expiresAt: links.get(file.id)?.expiresAt ?? null, seconds: file.kind === 'AUDIO' ? (file.durationSeconds ?? null) : null },
+      ]),
+    ),
     erased: new Set(erased.map((row) => row.messageId)),
     namesWorkers: files.namesWorkers,
   }
@@ -553,7 +564,9 @@ export async function floorChatSearch(caller: CommandCaller, query: SearchQuery 
     const face = floorFaceOf(row, { actorId: context.actorId, namesWorkers: seen.namesWorkers })
     // owr-s5-8: a photo hit draws its photo (chat.js:89): the message's first photo the floor may see, as the message view gives it.
     const file = messageKind === 'PHOTO' ? (files.find((one) => one.kind === 'PHOTO') ?? null) : null
-    results.push({ key: scope.key, messageId: row.id, text: excerptAround(row.bodyText, q), ...face, kind: messageKind, at: toUtcIso(row.at), file })
+    // owr-s5-9: a voice hit says its length (chat.js:90 "Voice · 0:06"): its first voice note's, as the bubble gives it; none kept → null.
+    const seconds = messageKind === 'VOICE' ? (files.find((one) => one.kind === 'AUDIO')?.seconds ?? null) : null
+    results.push({ key: scope.key, messageId: row.id, text: excerptAround(row.bodyText, q), ...face, kind: messageKind, at: toUtcIso(row.at), file, seconds })
   }
   return { results }
 }
