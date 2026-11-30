@@ -481,7 +481,7 @@
     },
     "notOnFloor": {
       "title": "{type} label read",
-      "body": "Its card is not on the tablet yet. Ask the office."
+      "body": "Its card does not open on this device yet. Ask the office."
     },
     "noPermission": "You cannot open {type} here.",
     "noPermissionBody": "Your role at this station does not open them. Ask your team leader.",
@@ -496,10 +496,10 @@
       },
       "notFound": {
         "title": "Nothing found",
-        "body": "Nothing you may open on this tablet has this code."
+        "body": "Nothing you may open on this device has this code."
       },
       "badge": {
-        "title": "This badge does not open this tablet",
+        "title": "This badge does not open this device",
         "body": "The person signed in stays. Ask your team leader."
       }
     },
