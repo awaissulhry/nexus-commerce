@@ -30,7 +30,7 @@ import { designerAskedOf, designerBoxShows, designerChipShows, designerRefusalKe
 // owr-s1-5 (5.2 – 5.4): photos, files and voice notes through the thread's files route; the buyer's bin; the media port.
 import { chatPanelApiOf } from '../../../lib/chat-panel/api'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
-import { deleteRefusalKey, deleteScopeOf, doneKeyOf, excerptOf, MessageDeleteWindow, type DeleteFor } from '../../../lib/chat-panel/delete'
+import { deleteRefusalKey, deleteScopeOf, doneKeyOf, DONE_WORDS_MS, excerptOf, MessageDeleteWindow, type DeleteFor } from '../../../lib/chat-panel/delete'
 import { mayDelete, portalDeleteRight } from '../../../lib/record-thread/card/model'
 import { ThreadMediaContext } from '../../../lib/record-thread/card/use-thumbnails'
 import { timeOf } from '../../../lib/record-thread/parts/time'
@@ -85,6 +85,10 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const [deleting, setDeleting] = useState<string | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteProblem, setDeleteProblem] = useState<string | null>(null)
+  const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null) // owr-s1-14 (look r29)
+  useEffect(() => () => {
+    if (doneTimer.current) clearTimeout(doneTimer.current)
+  }, [])
   const mediaPort = useMemo(() => portalMediaPort(frame.api), [frame.api])
   const deleteRight = useMemo(() => portalDeleteRight(frame.me.permissions), [frame.me.permissions])
   const deleteWords = useMemo(() => createTranslator(locale, messagesFor(locale, ['chat-panel'])['chat-panel'] ?? {}), [locale])
@@ -363,7 +367,11 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     try {
       const answer = await chatPanelApiOf(frame.api, 'portal').deleteMessage(toDelete.id, forWhom)
       setDeleting(null)
-      setSaid(deleteWords(answer.mailed ? 'del.mailed' : doneKeyOf(forWhom)))
+      const done = deleteWords(answer.mailed ? 'del.mailed' : doneKeyOf(forWhom))
+      setSaid(done)
+      // owr-s1-14 (look r29; prototype ui.js:304 `toast`: gone after 2600 ms): the done words leave the bar by themselves.
+      if (doneTimer.current) clearTimeout(doneTimer.current)
+      doneTimer.current = setTimeout(() => setSaid((now) => (now === done ? null : now)), DONE_WORDS_MS)
       void load()
     } catch (error) {
       setDeleteProblem(deleteRefusalKey(error))

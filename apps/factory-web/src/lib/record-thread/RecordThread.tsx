@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Banner } from '@nexus/ui/components'
 import { useT } from '../i18n/provider'
 import { AttachmentLines, AttachmentTray, ClipMenu, FromRecordPicker } from './attachments/view/AttachmentTray'
@@ -179,6 +179,10 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
   const chatStart = useRef(actions.onChatStart)
   chatStart.current = actions.onChatStart
   const inPanel = place !== null
+  // owr-s1-14 (look r10; prototype chat.js:68 `chatFeed`: the chat draws its messages, the day lines and its own quiet lines — never the
+  // record's history steps): in the chat panel the feed leaves out the record's steps and changes ("2 steps by …", "… changed the record");
+  // the record page and every thread outside the panel keep them (the owb- design).
+  const panelFeed = useMemo(() => ({ ...model.feed, events: [] }), [model.feed])
   const recordKey = `${composer.context.recordType}:${composer.context.recordId ?? ''}`
   useEffect(() => {
     if (inPanel) chatStart.current?.()
@@ -222,7 +226,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
           </div>
         )}
         <Feed
-          model={model.feed}
+          model={place && model.feed.events.length > 0 ? panelFeed : model.feed}
           actions={{
             ...actions,
             onReply: (messageId) => {

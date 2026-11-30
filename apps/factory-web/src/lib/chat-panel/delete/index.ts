@@ -5,4 +5,4 @@
 export { GroupDeleteWindow, type DeleteGroup } from './GroupDeleteWindow'
 export { MessageDeleteWindow, type DeleteCard } from './MessageDeleteWindow'
 export { WhatItSaidWindow } from './WhatItSaidWindow'
-export { deleteRefusalKey, deleteScopeOf, doneKeyOf, excerptOf, groupRefusalKey, lineKeyOf, type DeleteFor, type DeleteScope } from './model'
+export { deleteRefusalKey, deleteScopeOf, doneKeyOf, DONE_WORDS_MS, excerptOf, groupRefusalKey, lineKeyOf, type DeleteFor, type DeleteScope } from './model'

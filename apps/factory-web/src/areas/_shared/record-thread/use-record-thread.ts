@@ -116,7 +116,8 @@ export interface RecordThreadBase {
   readonly loadFiles: () => Promise<void>
   readonly loadThread: () => Promise<void>
   readonly loadTimeline: () => Promise<void>
-  readonly notify: (notice: Notice | null) => void
+  /** owr-s1-14: also an update from the notice now (the delete's done words leave by themselves, only if still the same). */
+  readonly notify: (notice: Notice | null | ((now: Notice | null) => Notice | null)) => void
   /** B-TH-229: the reader's own new messages now (the Head's "2 new", the band's "Thread · 2 new"). */
   readonly newCount: number
   /** B-TH-229: the people (Change owner's list) — read, being read, or failed; and the read again. */

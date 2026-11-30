@@ -133,7 +133,8 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
       if (!element) return
       const box = element.querySelector<HTMLElement>('textarea:not([disabled])')
       const row = element.querySelector<HTMLElement>('.fw-cp-row, .fw-cp-tab[aria-selected="true"]')
-      if (box) return box.focus()
+      // owr-s1-14: never the writing field on a phone (a field in focus there pops the keyboard over the chat).
+      if (box && layout !== 'phone') return box.focus()
       if ((view.kind === 'list' && row) || tries > 40) return (row ?? element.querySelector<HTMLElement>('button') ?? element).focus()
       tries += 1
       frame = requestAnimationFrame(tryFocus)
@@ -142,6 +143,31 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
     return () => cancelAnimationFrame(frame)
     // Once per open (the container counts the opens).
   }, [focusSeq]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // owr-s1-14 (look r5; prototype app.js:76: with a chat on screen and the focus nowhere, the field `.cd-in` takes it): each chat that comes
+  // on screen — picked in the list, back from its info or its search — puts the writing field in focus, so a keyboard person types at once.
+  // Never while the focus is somewhere else (a field, a menu, a window); never on the floor (app.js:76 `door !== 'floor'`) and never on a
+  // phone (the keyboard would cover the chat).
+  const chatOnScreen = view.kind === 'chat' ? `${view.chat.type}:${view.chat.id}` : null
+  useEffect(() => {
+    if (!chatOnScreen || floor || layout === 'phone') return
+    let tries = 0
+    let frame = 0
+    const tryFocus = () => {
+      const element = aside.current
+      if (!element) return
+      const active = document.activeElement as HTMLElement | null
+      const elsewhere = active && active !== document.body && (!element.contains(active) || active.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]'))
+      if (elsewhere) return
+      const box = element.querySelector<HTMLElement>('textarea:not([disabled])')
+      if (box) return box.focus()
+      if (tries > 40) return
+      tries += 1
+      frame = requestAnimationFrame(tryFocus)
+    }
+    frame = requestAnimationFrame(tryFocus)
+    return () => cancelAnimationFrame(frame)
+  }, [chatOnScreen, floor, layout])
 
   // Esc closes the panel — not inside a field, a menu, a listbox or a window (those take their own Esc first).
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {

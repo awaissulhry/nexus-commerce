@@ -14,7 +14,7 @@
   inline-size: var(--fw-cpp-face, 24px);
   block-size: var(--fw-cpp-face, 24px);
   border-radius: 50%;
-  /* owr-s1-14 (prototype v2.css:67 `.av{border:1px solid var(--t-rule)}`): the tone's 1 px ring, as the bubble avatars wear it (parts.css). */
+  /* owr-s1-14 (prototype v2.css:67 `.av`: a 1 px border in the tone's rule): the tone's ring, as the bubble avatars wear it (parts.css). */
   border: 1px solid var(--fw-rt-tone-rule, var(--nds-border));
   box-sizing: border-box;
   background: var(--fw-rt-tone-bg, var(--nds-pill-neutral-bg));

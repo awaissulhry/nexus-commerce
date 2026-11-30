@@ -101,7 +101,8 @@ describe('item 6 — the delete card\'s face in the writer\'s colour (look r28: 
     expect(deleteCardTone(list, 'gone', NAMES)).toBe(senderTone(undefined))
   })
   it('both doors pass it: the portal thread and the office thread', () => {
-    expect(read('./thread/PortalThread.tsx')).toContain("tone: deleteCardTone(messages, toDelete.id, { you: partnerWords('you'), yourTeam: partnerWords('yourTeam'), company: frame.me.company.name })")
+    // owr-s1-14 (look cv-C1): + "The factory" for our writer the reader may not name (the same names as the thread's).
+    expect(read('./thread/PortalThread.tsx')).toContain("tone: deleteCardTone(messages, toDelete.id, { you: partnerWords('you'), yourTeam: partnerWords('yourTeam'), company: frame.me.company.name, factory: partnerWords('factory') /* owr-s1-14 cv-C1 */ })")
     const office = read('../../areas/_shared/record-thread/use-message-delete.tsx')
     expect(office).toContain('const tones = useMemo(() => tonesFor(base.server.messages.map((one) => senderKeyOf(one.author, one.authorHidden))), [base.server.messages])')
     expect(office).toContain('excerptOf({ body: message.body, files: message.attachments }), tone }')
@@ -129,5 +130,16 @@ describe('item 5 — after Reply and after a send the chat shows its newest mess
     expect(thread).toMatch(/setReplyTo\(messageId\)\s*setFailed\(null\)\s*setToNewest\(\(n\) => n \+ 1\)/)
     expect(thread).toMatch(/await load\(\)\s*setToNewest\(\(n\) => n \+ 1\) \/\/ owr-s1-10 \(item 5\)\s*return true/)
     expect(thread).toMatch(/await sendPortalFiles\(frame\.api, type, id, uploads\)\s*await load\(\)\s*setToNewest\(\(n\) => n \+ 1\)/)
+  })
+})
+
+// ---- owr-s1-14 (look r34; prototype v2.css:98 `.portal .band .acts .btn.primary{min-height:44px;font-size:15px;padding:0 20px}`) ---------------
+describe('owr-s1-14 — the band\'s big primary is the design\'s 44 px button on a PC too; the legal foot stays (law)', () => {
+  it('Invite a person (size lg) 44 px, 15 px words, 20 px sides', () => {
+    expect(read('./portal-shell.css')).toMatch(/\.fw-pband-buttons \.nds-btn\.primary\.lg \{\s*min-height: 44px;\s*padding-block: 0;\s*padding-inline: 20px;\s*font-size: var\(--nds-font-size-md\);\s*\}/)
+    expect(read('../customer/people/PeoplePage.tsx')).toContain("variant: 'primary', icon: <Plus size={16} aria-hidden />, onClick: people.openInvite, heldReason: people.inviteHeld, size: 'lg'")
+  })
+  it('kept, why: the company\'s legal block (c.c. art. 2250), the privacy notice and the terms under every portal page', () => {
+    expect(read('./view/PortalShellView.tsx')).toContain('<footer className="fw-pfoot">')
   })
 })

@@ -23,6 +23,9 @@ export const lineKeyOf = (scope: DeleteScope): string => (scope.forAll ? 'del.al
 /** The done words (a polite status): "Deleted for everyone." · "Deleted for you." */
 export const doneKeyOf = (forWhom: DeleteFor): string => (forWhom === 'EVERYONE' ? 'del.doneAll' : 'del.doneMe')
 
+/** owr-s1-14 (look r29; prototype ui.js:304 `toast`: it goes after 2600 ms): how long the done words stay on screen. */
+export const DONE_WORDS_MS = 2600
+
 /** The message in the window's card: its words, or "Voice message" / "Photo" for a note of files alone (a key of `chat-panel`). */
 export function excerptOf(message: { readonly body: string; readonly files: readonly { readonly contentType: string }[] }): { readonly text: string } | { readonly key: string } {
   const words = message.body.trim()
