@@ -27,7 +27,6 @@ import {
   orderEqualOf,
   orderKey,
   orderNameOf,
-  oursHeldOf,
   pieceNoOf,
   priceTyped,
   refusalToastOf,
@@ -150,19 +149,21 @@ describe('owr-s4-4 4.1 — columns, strip, who types where', () => {
     expect(en('col.factoryPrice.portal')).toBe('Factory price (each)')
   })
 
-  it('the customer types its own price where the read allows it; the office types ours on an ORDER line only; the undo arrow on a hand price', () => {
+  // owb-of-wf4 (the Owner 2026-11-30 "Follow the design": sheet.js:110 fprice `ed: !portal && money`, any life). Was: "the office types
+  // ours on an ORDER line only" — a DRAFT line refused ("Confirm the order first; then type our price.", gone with its words).
+  it('the customer types its own price where the read allows it; the office types ours on a line of any life; the undo arrow on a hand price', () => {
     expect(mayTypeOwn('portal', unequalLine!)).toBe(true)
     expect(mayTypeOwn('office', unequalLine!)).toBe(false)
     expect(mayTypeOwn('portal', { ...unequalLine!, own: { ...unequalLine!.own, editable: false } })).toBe(false)
-    expect(mayTypeOurs('office', order14, true)).toBe(true)
-    expect(mayTypeOurs('office', draft, true)).toBe(false)
-    expect(mayTypeOurs('office', order14, false)).toBe(false)
-    expect(mayTypeOurs('portal', order14, true)).toBe(false)
-    expect(oursHeldOf('office', draft, true)).toBe('confirmFirst')
-    expect(en('refused.confirmFirst')).toBe('Confirm the order first; then type our price.')
-    expect(mayBack('office', byHand, byHand.lines[0]!, true)).toBe(true)
-    expect(mayBack('office', order14, equalLine!, true)).toBe(false)
-    expect(mayBack('portal', byHand, byHand.lines[0]!, true)).toBe(false)
+    expect(mayTypeOurs('office', true)).toBe(true)
+    expect(mayTypeOurs('office', false)).toBe(false)
+    expect(mayTypeOurs('portal', true)).toBe(false)
+    expect(TOAST_KEYS).not.toContain('refused.confirmFirst')
+    expect(mayBack('office', byHand.lines[0]!, true)).toBe(true)
+    expect(mayBack('office', equalLine!, true)).toBe(false)
+    expect(mayBack('portal', byHand.lines[0]!, true)).toBe(false)
+    // a DRAFT / SENT line typed by hand (the request line's own price of ours): the same arrow
+    expect(mayBack('office', { ...draft.lines[0]!, factory: { ...draft.lines[0]!.factory, source: 'HAND', agreed: '300.00' } }, true)).toBe(true)
   })
 })
 

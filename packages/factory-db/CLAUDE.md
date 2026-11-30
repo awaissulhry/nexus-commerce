@@ -748,7 +748,11 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `factory_customer_file_ask_guard` of `…_owr_chat_rest_guards` word for word plus the customer's answer to the file that came: accepted
    (when, an active portal person) or asked again (when, why 1 to 200), once, never both, only on an answered ask; the ask keeps its
    answer and the next round is a NEW ask of the same order and words at `rounds` + 1 (one round for each asked-again round); the office
-   never writes the customer's answer; a portal session changes only withdrawnAt, those four columns, the version and updatedAt):
+   never writes the customer's answer; a portal session changes only withdrawnAt, those four columns, the version and updatedAt),
+   `…_owb_wf4_hand_price_guards` (walk fix owb-of-wf4, the Owner's "Follow the design" for our price on a sent order; between its
+   generated schema folder `…_owb_wf4_hand_price` (PortalOrderRequestLine.handUnitPrice) and its policy folder: REDEFINES
+   `factory_portal_order_request_line_guard` of `…_owb_wf3_sent_line_guards` — the customer's portal never writes our price; on a
+   SENT request the office changes that one column of a line; at least 0):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

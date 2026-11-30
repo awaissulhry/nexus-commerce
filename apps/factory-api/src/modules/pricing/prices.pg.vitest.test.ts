@@ -32,8 +32,9 @@ import { defaultStepId } from './sheet'
  *   tab counts · the ONE red count at both doors equals the read's · take the factory price: one DRAFT line, many ORDER lines (n back)
  *   · D6: the customer's own price on a SENT line saves, the factory price and totals stay; a stale version 409; a draft refused here
  *   (its own path) · the office's price on an ORDER line: HAND, audited, an amendment; a stale `factory.version` 409; "Back to the
- *   agreed price": AGREED with the live agreed price; a line with none: 409 · a DRAFT / SENT line typed by the office: 409 · a
- *   reprice never moves a confirmed line · customer B never sees A's orders (its count 0).
+ *   agreed price": AGREED with the live agreed price; a line with none: 409 · owb-of-wf4 (was: a DRAFT / SENT line typed by the office:
+ *   409): the office types our price on a DRAFT and a SENT line (HAND, the live price behind it, the customer reads it; Back: the live
+ *   price again) · a reprice never moves a confirmed line · customer B never sees A's orders (its count 0).
  *
  * Every name, number and price is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/pricing/prices`. Written, not run
  * (Owner rule: checks at the end).
@@ -324,8 +325,28 @@ describe('the Prices sheet\'s writes (owr-s4-2 steps 2.3–2.4)', { timeout: SLO
     expect((await no(owner, 'POST', `/pricing/prices/lines/${plainLine}/back`, { orderId: listOrder.id, version: plain.factory.version }, 409)).message).toBe(PRICES_WRITE_WORDS.noAgreed.en)
   })
 
-  it('a DRAFT or SENT line is never typed by the office: "Confirm the order first; then type our price."', async () => {
-    expect((await no(owner, 'PUT', `/pricing/prices/lines/${draft.lineId}`, { orderId: draft.id, price: '400', version: 1 }, 409)).message).toBe(PRICES_WRITE_WORDS.confirmFirst.en)
-    expect((await no(owner, 'POST', `/pricing/prices/lines/${sent.lineId}/back`, { orderId: sent.id, version: 1 }, 409)).message).toBe(PRICES_WRITE_WORDS.confirmFirst.en)
+  // owb-of-wf4 (walk fix, the Owner 2026-11-30 "Follow the design": prototype sheet.js:110 / rec.js:328, the office types our price on a
+  // line of any life). Was: 'a DRAFT or SENT line is never typed by the office: "Confirm the order first; then type our price."' (409).
+  it('the office types OUR price on a DRAFT and a SENT line: HAND with the live price behind it, the customer reads it; Back: the live price again', async () => {
+    const read = await ok(owner, 'GET', `/pricing/prices?partyId=${P1}`)
+    for (const request of [draft, sent]) {
+      const before = lineOf(read, request.id, request.lineId)
+      const head = (await admin<Json>(`SELECT status::text AS status, version FROM "PortalOrderRequest" WHERE id = $1`, [request.id]))[0]
+      expect(before.factory).toMatchObject({ price: '490', version: expect.any(Number) })
+      expect((await no(owner, 'PUT', `/pricing/prices/lines/${request.lineId}`, { orderId: request.id, price: '400', version: before.factory.version + 9 }, 409)).message).toBe(AGREED_WORDS.stale.en)
+      const { line } = await ok(owner, 'PUT', `/pricing/prices/lines/${request.lineId}`, { orderId: request.id, price: '400', version: before.factory.version })
+      expect([line.factory.price, line.factory.source, line.factory.agreed, line.factory.version]).toEqual(['400', 'HAND', '490', before.factory.version + 1])
+      expect([line.own.price, line.equal]).toEqual([before.own.price, 'NOT_EQUAL'])
+      expect((await admin<Json>(`SELECT "handUnitPrice"::text AS hand FROM "PortalOrderRequestLine" WHERE id = $1`, [request.lineId]))[0]!.hand).toBe('400.000000')
+      // The customer reads our price as the factory's ("special": HAND); the request stays as it was (status, version).
+      const theirs = lineOf(await ok(portal.buyer, 'GET', '/portal/pricing/prices'), request.id, request.lineId)
+      expect([theirs.factory.price, theirs.factory.source, theirs.own.price]).toEqual(['400', 'HAND', before.own.price])
+      expect((await admin<Json>(`SELECT status::text AS status, version FROM "PortalOrderRequest" WHERE id = $1`, [request.id]))[0]).toEqual(head)
+      // Back to the agreed price: our price goes, the live price again.
+      const back = (await ok(owner, 'POST', `/pricing/prices/lines/${request.lineId}/back`, { orderId: request.id, version: line.factory.version })).line
+      expect([back.factory.price, back.factory.source]).toEqual(['490', before.factory.source])
+      expect((await admin<Json>(`SELECT "handUnitPrice" AS hand FROM "PortalOrderRequestLine" WHERE id = $1`, [request.lineId]))[0]!.hand).toBeNull()
+    }
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'pricing.requestLinePrice'`, [T]))[0]!.n).toBe(4)
   })
 })
