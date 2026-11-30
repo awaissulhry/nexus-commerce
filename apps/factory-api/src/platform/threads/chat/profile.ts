@@ -17,7 +17,7 @@ import type { AttachmentView } from '../contract'
 import { partnerVisibleAttachments } from '../partner/service'
 import { visibleAttachments } from '../threads'
 import type { MediaKind } from './contract'
-import type { ConversationRow } from './conversations'
+import type { ChatRef, ConversationRow } from './conversations'
 import { asReader, chatKeyOf, chatReaderOf, chatRowsOf, chatThreadsOf, facesFor, factoryFace, inTenant, isHiddenKey, messageFacesOf, openChat, refOf, type ChatReader, type OpenedChat } from './chat-reader'
 
 /**
@@ -224,11 +224,26 @@ export async function personProfile(request: CommandCaller, personKey: string): 
   // The chats the reader may read (server A's chat list scope) that this person is in by name.
   const theirs = await inTenant(reader, (client) => chatsOfPerson(client, userId))
   const scope = await chatThreadsOf(reader, { max: PERSON_SCOPE_MAX })
-  const shared = scope.threads.filter((thread) => theirs.has(`${thread.recordType}:${thread.recordId}`)).slice(0, PERSON_CHATS_MAX)
+  const withMessage = scope.threads.filter((thread) => theirs.has(`${thread.recordType}:${thread.recordId}`)).map(refOf)
+  // owr-s1-14 (look r19 r21; prototype chat.js:174 `personProfile` over `chatThreads`, whose General is always listed — core.js:486: every
+  // person of the customer and the owner's pool are its people): a General the person is in that has no message yet is a chat too, when
+  // the reader may open it (the ONE chat's walls, `openChat`: parties.view on the office; the portal its own party's only).
+  const listed = new Set(withMessage.map((ref) => `${ref.recordType}:${ref.recordId}`))
+  const quiet: ChatRef[] = []
+  for (const key of theirs) {
+    if (!key.startsWith('Party:') || listed.has(key) || quiet.length >= PERSON_CHATS_MAX) continue
+    const partyId = key.slice('Party:'.length)
+    if (reader.door === 'portal' && partyId !== reader.partyId) continue
+    const opened = await openChat(reader, { type: 'Party', id: partyId }).catch(() => null)
+    if (opened) quiet.push({ recordType: 'Party', recordId: partyId, threadId: opened.threadId, lastMessageId: null })
+  }
+  // The portal's General first (its list's order, chat.js:33); the office's quiet Generals after the chats with a message (newest first).
+  const ordered = reader.door === 'portal' ? [...quiet, ...withMessage].sort((a, b) => Number(b.recordType === 'Party') - Number(a.recordType === 'Party')) : [...withMessage, ...quiet]
+  const shared = ordered.slice(0, PERSON_CHATS_MAX)
   // Met: a chat shared, a colleague (the office: another office person), the pool or the own party (the portal: the face names them).
   const colleague = reader.door === 'office' ? face.side === 'FACTORY' : true
   if (shared.length === 0 && !colleague) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
-  return { face, chats: await chatRowsOf(reader, shared.map(refOf)), mayFindMessages: true }
+  return { face, chats: await chatRowsOf(reader, shared), mayFindMessages: true }
 }
 
 /** The most chats the person card looks through (the search's cap). */

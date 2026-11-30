@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import { sheetFileName } from '@nexus/factory-domain/product/sheet/paper'
 import type { ApiClient } from '../../../../lib/api/client'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
@@ -174,7 +175,6 @@ describe('owr-s4-7 — the card "Tech pack" of the customer\'s own design', () =
     askHeld: null,
     tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
     agreedHref: `${PREFIX}/agreed-prices`,
-    sheetHref: `${PREFIX}/catalogue/s1/sheet`,
     techPacks: card,
   })
 
@@ -219,7 +219,11 @@ describe('owr-s4-7 — the card "Tech pack" of the customer\'s own design', () =
     for (const words of ['Newest', 'Superseded', 'Download', 'English', 'Italian', '9 parts']) expect(text).toContain(words)
     expect(text).not.toContain(detail.style.code)
     expect(text).not.toContain('Otto')
-    expect(text).not.toMatch(/€/)
+    // owr-s4-17 (moved pin): the page has the design's "Your price" card since owr-s4-14b (prototype prod.js:82 `sec({ title:'Your price' })`,
+    // "From € 410 for one piece") — the wall is the Tech pack card's: no price in it (its PDF never has one).
+    const techPack = html.slice(html.indexOf('id="pp-techpack"'), html.indexOf('id="pp-change"'))
+    expect(textOf(techPack)).toContain('Tech pack 1.3')
+    expect(textOf(techPack)).not.toMatch(/€/)
   })
   it('none yet: "No tech pack yet. The factory makes it when the design is ready."; the range: no card at all', () => {
     const detail = own()
@@ -257,7 +261,6 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     askHeld: null,
     tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
     agreedHref: `${PREFIX}/agreed-prices`,
-    sheetHref: `${PREFIX}/catalogue/s1/sheet`,
     techPacks: null,
     ...over,
   })
@@ -331,7 +334,7 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     expect(text).toContain('No change is asked.')
     expect(text).toContain('What must change?')
     expect(page).toContain('placeholder="For example: a wider collar"')
-    expect(page).toContain('maxlength="200"')
+    expect(page).toContain('maxLength="200"') // owr-s4-17 (moved pin): React 19 writes the prop's own name (prototype prod.js:137 maxlength 200)
     expect(text).toContain('Ask for the change')
     expect(text).not.toContain('Ask for a change')
     expect(page).not.toContain(`href="${PREFIX}/orders/new?styles=s1"`)
@@ -378,6 +381,71 @@ describe('owr-s4-14b item 10 — the list card as the design (prod.js:148-149)',
     expect(card).toContain('<Button className="fw-pcat-order"')
     expect(css).toContain('.fw-pcat-pcard-text .fw-pcat-name { color: var(--nds-text-link); }')
     expect(css).toMatch(/\.fw-pcat-pcard-foot \.nds-btn\.fw-pcat-order \{ height: auto; min-height: 44px;/)
+  })
+})
+
+// ---- owr-s4-18 (A12; Owner 2026-11-30 "remove every Print the design does not draw"; prototype prod.js:86 sbtn('prodSheet', …, 'Download the
+// sheet'), :180 prodSheet → saveBlob(…, '<Name>-product-sheet.pdf') + toast "Downloaded: <name>"). Moved from "opens the printable sheet
+// in a new tab" (`sheetHref` → /catalogue/<id>/sheet, Print or save as PDF): the button downloads the customer's sheet PDF at once, as the
+// office's does. Written, not run (Owner rule: checks at the end).
+describe('owr-s4-18 — "Download the sheet" downloads the PDF at once', () => {
+  const view = readFileSync(new URL('./view/ProductPageView.tsx', import.meta.url), 'utf8')
+  const container = readFileSync(new URL('./ProductPage.tsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
+  const draw = (onSheet?: () => void) =>
+    render(
+      createElement(ProductPageView, {
+        model: {
+          state: 'ready',
+          tab: 'overview',
+          page: portalProductOf(styleDetail(), [betaOrder], PREFIX, 'en'),
+          askHref: `${PREFIX}/orders/new?styles=s1`,
+          askHeld: null,
+          tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
+          agreedHref: null,
+          techPacks: null,
+        },
+        ...(onSheet ? { onSheet } : {}),
+      }),
+      'en',
+    )
+
+  it('a button, never a link to a printable page or a new tab; the model carries no sheet address', () => {
+    const html = draw(() => undefined)
+    expect(textOf(html)).toContain('Download the sheet')
+    expect(html).not.toContain('/sheet"')
+    expect(html).not.toContain('target="_blank"')
+    expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>).)*Download the sheet/s)
+    expect(view).not.toContain('sheetHref')
+    expect(view).toContain('onClick={() => onSheet?.()}')
+    expect(container).not.toContain('sheetHref')
+    expect(container).not.toContain('/sheet`')
+  })
+
+  it('fetch + blob: GET /portal/catalogue/:styleId/sheet.pdf, saved under the API\'s file name, "Downloaded: <name>"; a failure says so', () => {
+    expect(api).toContain('api.bytes(`/portal/catalogue/${encodeURIComponent(styleId)}/sheet.pdf`)')
+    expect(container).toContain('portalSheetPdf(api, styleId)')
+    expect(container).toContain('const name = sheetFileName(detail.style.name)')
+    expect(container).toContain("saveBytes(name, bytes, 'application/pdf')")
+    expect(container).toContain("toast(tp('design.downloaded', { name }), 'success')")
+    expect(container).toContain("toast(tp('design.downloadFailed'), 'danger')")
+    expect(container).toContain('onSheet={downloadSheet}')
+  })
+
+  it('the file name is the office\'s and the API\'s ONE rule (factory-domain sheetFileName): letters and digits, the rest one "-"', () => {
+    expect(sheetFileName('Race suit No. 8')).toBe('Race-suit-No-8-product-sheet.pdf')
+    expect(sheetFileName('   ')).toBe('product-sheet.pdf')
+  })
+
+  it('the toast words in en and it, the same as the office\'s', () => {
+    const flat = (value: unknown, at = ''): Record<string, unknown> =>
+      value && typeof value === 'object' ? Object.assign({}, ...Object.entries(value).map(([key, inner]) => flat(inner, at ? `${at}.${key}` : key))) : { [at]: value }
+    for (const locale of LOCALES) {
+      const words = { ...flat(CATALOGUE[locale]['portal-product'] ?? {}), ...(CATALOGUE[locale]['portal-product'] ?? {}) }
+      const office = { ...flat(CATALOGUE[locale]['products'] ?? {}), ...(CATALOGUE[locale]['products'] ?? {}) }
+      expect(words['design.downloaded'], locale).toBe(office['notice.sheetDownloaded'])
+      expect(words['design.downloadFailed'], locale).toBe(office['notice.sheetFailed'])
+    }
   })
 })
 

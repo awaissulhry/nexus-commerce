@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Lock, Plus } from 'lucide-react'
-import { Banner, type MenuItemDef } from '@nexus/ui/components'
+import { Banner, Card, KeyValue, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -35,7 +35,8 @@ export function RecordMessages({ children }: { children?: ReactNode }) {
 /**
  * SCR-114-record — an option group (design products.options rec "Option group"), on the shared record frame (owr-b-5c, plan
  * § 3 D12; prototype ui.js:164-168 bandHTML): the design band (‹ Options & rules · the code · its name as the ref · ONE pill
- * (its state) · options outside the certificate, its description and "kind · picks · company" as flags · the save words · the
+ * (its state) · options outside the certificate as a flag, only while there are some (owr-b-22a: its description and "kind · picks ·
+ * company" are the facts above the Options tab) · the save words · the
  * tab's ONE main · ⋯ Edit group, Archive / Restore, Copy code, the shell's Print, the Keyboard line with n · ⌘S first) and the
  * tabs Options (autosave per cell: code, name, the price surcharge with the price grain, a free-text value
  * and its length and pattern, outside the certificate), Rules (RuleBuilder; the set saved with the EditModeBar), Price &
@@ -69,7 +70,6 @@ function Ready({ group, model, actions }: { group: GroupRecord; model: GroupReco
   const t = useT('products-options')
   const tl = useT('library')
   const locale = useLocale()
-  const say = useSay()
   const href = `${model.prefix}/products/options/${group.id}`
   const archived = group.status === 'ARCHIVED'
   const held = manageHeld(group, model, t)
@@ -132,8 +132,9 @@ function Ready({ group, model, actions }: { group: GroupRecord; model: GroupReco
       threadLabel={`${group.code} · ${group.name}`}
       band={{
         back: <Link href={`${model.prefix}/products/options`}>{t('record.back')}</Link>,
-        // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (the state); outside the certificate, the
-        // description (one line, the whole words on hover) and today's one-line meta (kind · picks · company) as flags.
+        // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (the state).
+        // owr-b-22a (brief owr-b-22 B2, B3): + ONE STATE flag — the options outside the certificate (a problem), only while there are
+        // some. The description and "kind · picks · company" left the band: the group's facts above the Options tab (GroupFacts).
         title: group.code,
         ref: group.name,
         status: (
@@ -141,23 +142,12 @@ function Ready({ group, model, actions }: { group: GroupRecord; model: GroupReco
             {tl(`status.${group.status}`)}
           </Pill>
         ),
-        meta: (
-          <>
-            {group.outsideCertificate > 0 && (
-              <Tag tone="warning" className={chipClassOf('warning')}>
-                {t('record.outside', { count: group.outsideCertificate })}
-              </Tag>
-            )}
-            {group.description && (
-              <Tag tone="neutral" className={chipClassOf('neutral')} truncate title={group.description}>
-                {group.description}
-              </Tag>
-            )}
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {[t(`kind.${group.kind}`), t('record.picks', { picks: say(group.picks) }), group.companyId ? (model.companyName ?? t('record.ownCompany')) : t('list.everyCompany')].join(' · ')}
+        meta:
+          group.outsideCertificate > 0 ? (
+            <Tag tone="warning" className={chipClassOf('warning')}>
+              {t('record.outside', { count: group.outsideCertificate })}
             </Tag>
-          </>
-        ),
+          ) : undefined,
         save: <SaveWords state={model.save.state} at={model.save.at} />,
         primary: primary ? (
           <Button size="sm" variant="primary" heldReason={primary.held} onClick={primary.open} aria-keyshortcuts="n">
@@ -207,6 +197,7 @@ function Ready({ group, model, actions }: { group: GroupRecord; model: GroupReco
         <StylesTab group={group} model={model} actions={actions} />
       ) : (
         <>
+          <GroupFacts group={group} model={model} />
           {model.takes /* B-W2b-374: what a chosen value takes */}
           <OptionsTab group={group} model={model} actions={actions} />
         </>
@@ -214,5 +205,25 @@ function Ready({ group, model, actions }: { group: GroupRecord; model: GroupReco
       {dialog?.kind === 'edit' && <GroupFormDialog form={dialog.form} onDraft={actions?.onGroupDraft} onSave={actions?.onSaveGroup} onClose={() => actions?.onDialog?.(null)} />}
       <RecordDialogs group={group} model={model} actions={actions} />
     </RecordFrame>
+  )
+}
+
+// owr-b-22a (brief owr-b-22 B3): the group's facts that left the record band — its kind and picks, whom it is for and its description
+// (today's band words) — first in the body, above the Options tab (the group has no Overview of its own; the Edit group window changes them).
+function GroupFacts({ group, model }: { group: GroupRecord; model: GroupRecordModel }) {
+  const t = useT('products-options')
+  const say = useSay()
+  return (
+    <Card padded>
+      <KeyValue
+        dense
+        labelCase="sentence"
+        items={[
+          { label: t('group.kind'), value: [t(`kind.${group.kind}`), t('record.picks', { picks: say(group.picks) })].join(' · ') },
+          { label: t('group.company'), value: group.companyId ? (model.companyName ?? t('record.ownCompany')) : t('list.everyCompany') },
+          ...(group.description ? [{ label: t('group.description'), value: group.description }] : []),
+        ]}
+      />
+    </Card>
   )
 }

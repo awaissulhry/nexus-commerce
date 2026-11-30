@@ -6,6 +6,7 @@ import { faceOf, hiddenFace, type Face, type FacePerson, type FaceReader } from 
 import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { liveAssignment } from '../../auth/roles/access'
+import { ROLE_WORDS } from '../../../modules/sales/portal-orders/factory-people'
 import { systemCallerOf } from '../../files/files'
 
 /**
@@ -45,6 +46,10 @@ export async function facesOf(client: Reader, reader: FaceReader, userIds: reado
   const officeIds = users.filter((user) => user.audience !== 'PARTNER').map((user) => user.id)
   // A portal person's role: their live partner role's name (both languages: the template's own name).
   const roles = portalIds.length === 0 ? [] : await client.roleAssignment.findMany({ where: { userId: { in: portalIds }, ...liveAssignment(now), role: { audience: 'PARTNER' } }, select: { userId: true, role: { select: { name: true } } }, orderBy: [{ validFrom: 'asc' }, { id: 'asc' }] })
+  // owr-s1-14 (look r18; prototype chat.js:44 `listFace`: "Sales · Factory office"): an office person's role — their first live OFFICE
+  // role in S2's role words (the words the portal's factory people read, `ROLE_WORDS`); another role: its own name in both. None: the
+  // face rule's "The factory" (FACTORY_ROLE). Read only for the people the reader may name (the portal's own scope read nothing of these).
+  const officeRoles = officeIds.length === 0 ? [] : await client.roleAssignment.findMany({ where: { userId: { in: officeIds }, ...liveAssignment(now), role: { audience: 'OFFICE' } }, select: { userId: true, role: { select: { key: true, name: true } } }, orderBy: [{ validFrom: 'asc' }, { id: 'asc' }] })
   // The owner's pool of the portal reader's customer: the only factory names its people read.
   const pooled = new Set(reader.door === 'PORTAL' && reader.partyId && officeIds.length > 0 ? (await client.partyOfficePerson.findMany({ where: { partyId: reader.partyId, userId: { in: officeIds }, endedAt: null }, select: { userId: true } })).map((row) => row.userId) : [])
   // Never a floor person: a User linked to a floor Worker (Worker.userId) who holds no live office role works on the floor only.
@@ -69,12 +74,13 @@ export async function facesOf(client: Reader, reader: FaceReader, userIds: reado
   const faces = new Map<string, Face | null>()
   for (const user of users) {
     const role = roles.find((row) => row.userId === user.id)?.role.name
+    const officeRole = officeRoles.find((row) => row.userId === user.id)?.role
     const person: FacePerson = {
       userId: user.id,
       name: user.displayName,
       audience: user.audience === 'PARTNER' ? 'PARTNER' : 'OFFICE',
       partyId: user.partyId,
-      role: user.audience === 'PARTNER' ? (role ? { en: role, it: role } : null) : null,
+      role: user.audience === 'PARTNER' ? (role ? { en: role, it: role } : null) : officeRole ? (ROLE_WORDS[officeRole.key] ?? { en: officeRole.name, it: officeRole.name }) : null,
       pooled: pooled.has(user.id),
       floor: floorOnly.has(user.id),
     }

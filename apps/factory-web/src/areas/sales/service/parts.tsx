@@ -57,14 +57,10 @@ export function StatusPill({ status, flag = false }: { status: CaseStatus; flag?
   )
 }
 
-export function KindTag({ kind, flag = false }: { kind: CaseKind; flag?: boolean }) {
+// owr-b-22a (brief owr-b-22 B3): the kind left the record band (the Case tab's facts say it) — no band flag any more.
+export function KindTag({ kind }: { kind: CaseKind }) {
   const { t } = useWords()
-  const tone = kind === 'SAFETY' ? 'danger' : 'neutral'
-  return (
-    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
-      {t(`kind.${kind}`)}
-    </Tag>
-  )
+  return <Tag tone={kind === 'SAFETY' ? 'danger' : 'neutral'}>{t(`kind.${kind}`)}</Tag>
 }
 
 // owr-b-5b: as a band flag a normal or low priority is a plain chip (a neutral flag) with the same words.

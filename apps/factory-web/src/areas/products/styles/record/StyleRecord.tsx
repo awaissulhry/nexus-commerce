@@ -8,11 +8,9 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveChanges } from '../../../../record-panels/live'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 // ---- B-TH-261: the style's thread docked beside every tab (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 import { putToStore, storeUrl } from '../../../../record-panels/store'
 import { createTask, listAssignees, taskReadProblem } from '../../../../record-panels/tasks/api'
 import { checklistLines, type Assignable } from '../../../../record-panels/tasks/model'
@@ -80,10 +78,8 @@ import { setLeadTime, setStandardCost } from '../../materials/api' // owr-s4-6 (
 import { useDuplicate } from '../duplicate/use-duplicate'
 import { EVERY_COMPANY, useSheetImport } from '../import/sheet-import'
 import { abilitiesOf, grainsOf, mayEditDraftParts, mayEditFacts, releasedOf, revisionInView, sha256Of, tabOf, type StyleTab } from '../model'
-// ---- owb-pd4 (steps 4.2–4.4): the Product sheet (`?sheet=1`), How it is made, Where it is used, the agreed prices ----
-import { isSheet, routeSummaryOf, sheetFileName } from './product-model'
-import { productSheetOf } from '../sheet/sheet-model'
-import { ProductSheetView } from '../sheet/view/ProductSheetView'
+// ---- owb-pd4 (steps 4.2–4.4): the Product sheet (a PDF, owr-s4-6), How it is made, Where it is used, the agreed prices ----
+import { routeSummaryOf, sheetFileName } from './product-model'
 // ---- end owb-pd4
 import { readProblem, writeProblem } from '../problems'
 import type { BomViewMode, Loaded, Part, SaveState, StyleDialog, StyleNotice, StyleRecordViewModel } from './record-model'
@@ -149,8 +145,6 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const params = useSearchParams()
   const tab = tabOf(params?.get('tab'))
   const askedRevision = params?.get('rev') ?? null
-  // owb-pd4 (step 4.2): the Product sheet — this page for paper (`sheet=1`, opened in the Office's print view).
-  const sheet = isSheet(params)
   const prefix = pathname.replace(/\/products\/styles\/[^/]+\/?$/, '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
   const grains = useMemo(() => grainsOf(session.permissions), [session.permissions])
@@ -444,7 +438,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   piecesReload.current = pieces.reload
 
   // B-W2b-233: the Sizes & measurements tab's prepacks (the style's read) and protector placement (the BOM's), read while the tab is open.
-  const prepacks = usePrepacks({ api, styleId, loadKey: value ? `${value.id}:${value.version}` : null, enabled: tab === 'sizes' && can.view && !sheet, canManage: session.permissions.includes('product.prepacks.manage'), write: run })
+  const prepacks = usePrepacks({ api, styleId, loadKey: value ? `${value.id}:${value.version}` : null, enabled: tab === 'sizes' && can.view, canManage: session.permissions.includes('product.prepacks.manage'), write: run })
   // owb-pd5 (step 5.0; pd4s s.2): the protector placement reads with product.styles.view too (Sales reads the Sizes tab).
   const protectors = useProtectors({ api, styleId, revisionId, loadKey: versionKey, enabled: tab === 'sizes' && can.view, write: run })
   sizesReload.current = () => {
@@ -454,7 +448,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // B-W2b-236: the pictures (the style's read; changes with product.styles.manage, uploads also files.upload) and the
   // revision's pattern files (the BOM's read; changes with product.bom.manage), each read while its tab is open.
   const pictureStyle = useMemo(() => (value ? { id: value.id, companyId: value.companyId } : null), [value?.id, value?.companyId])
-  // owb-pd4 (step 4.2): read on every tab — the band's picture and the Product sheet's design pictures; the designer changes them on a
+  // owb-pd4 (step 4.2): read on every tab — the band's picture and the Overview's sheet preview; the designer changes them on a
   // draft too (S4 settle 6: the server checks the draft).
   const mayPictures = value ? mayEditFacts(value, can) : can.manage
   const gallery = useGallery({ api, style: pictureStyle, loadKey: value ? `${value.id}:${value.version}` : null, enabled: can.view, canManage: mayPictures && session.permissions.includes('files.upload'), canArrange: mayPictures, write: run })
@@ -531,13 +525,12 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     companyId,
     me: session.user.id,
     can: asksRights,
-    enabled: !sheet,
     loadKey: versionKey,
     onChanged: () => versions.reload(),
   })
   asksReload.current = asks.reload
   // owr-s4-14b item 14 (SP-22 / SP-23; prod.js:110): What changed — read while Versions & changes shows, again when a revision moves.
-  const history = useHistory({ api, styleId: value?.id ?? null, enabled: tab === 'versions' && !sheet, loadKey: versionKey })
+  const history = useHistory({ api, styleId: value?.id ?? null, enabled: tab === 'versions', loadKey: versionKey })
   const releasedNow = value ? releasedOf(value.revisions) : null
   const releaseOpen =
     dialog?.kind === 'release' && revision?.status === 'DRAFT' && can.bomView
@@ -671,7 +664,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // shows; the product's own list row (its agreed price range) while Overview shows, with the price grain. Each fails alone.
   const readsOrders = session.permissions.includes('orders.view') || session.permissions.includes('orders.view.own')
   // owb-pd5 (step 5.1): the Materials tab's "Open orders need" reads the same open lines.
-  const ordersWanted = readsOrders && !sheet && (tab === 'overview' || tab === 'sizes' || tab === 'bom')
+  const ordersWanted = readsOrders && (tab === 'overview' || tab === 'sizes' || tab === 'bom')
   const [ordersTick, setOrdersTick] = useState(0)
   useEffect(() => {
     if (!ordersWanted) return
@@ -702,7 +695,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       live = false
     }
   }, [api, styleId, releasedCheckId])
-  const agreedWanted = grains.price && !sheet && tab === 'overview' && value !== null
+  const agreedWanted = grains.price && tab === 'overview' && value !== null
   const valueCode = value?.code ?? null
   useEffect(() => {
     if (!agreedWanted || !valueCode) return
@@ -717,9 +710,9 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   }, [api, styleId, agreedWanted, valueCode])
   // ---- end owb-pd4
   // owr-s4-14b (look C4 / SP-4; design prod.js:81 Product facts "Materials", :142 the sheet's "Material"): the Overview reads the product's
-  // leathers too (GET …/leathers, product.styles.view — Sam reads it as well), and so does the print view, so Product facts, the sheet
-  // preview and the PDF name the same material (the leathers, the main one first; else the BOM's main line).
-  const leathersWanted = (sheet || tab === 'overview' || (can.bomView && tab === 'bom')) && leathers.status === 'idle'
+  // leathers too (GET …/leathers, product.styles.view — Sam reads it as well), so Product facts, the sheet preview and the PDF name the
+  // same material (the leathers, the main one first; else the BOM's main line).
+  const leathersWanted = (tab === 'overview' || (can.bomView && tab === 'bom')) && leathers.status === 'idle'
   useEffect(() => {
     if (!leathersWanted) return
     setLeathers({ status: 'loading' })
@@ -733,7 +726,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // same blockers the ONE count (list-model thingsBeforeRelease) counts on the gate summary; read again when the draft's BOM changes.
   const draftId = value?.revisions.find((entry) => entry.status === 'DRAFT')?.id ?? null
   const gateKey = `${versionKey ?? ''}:${bom.status === 'ready' ? bom.value.revision.version : ''}`
-  const gateWanted = can.bomView && !sheet && tab === 'overview' && draftId !== null
+  const gateWanted = can.bomView && tab === 'overview' && draftId !== null
   const [gateDetail, setGateDetail] = useState<Part<GateView>>({ status: 'idle' })
   useEffect(() => {
     if (!gateWanted || !draftId) return
@@ -828,44 +821,22 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const markets = useStyleMarkets({ api, style: value, tab, permissions: session.permissions, write: run, reloadStyle: () => void loadStyle() })
 
   // ---- B-TH-261: the docked thread beside every tab (its Head holds Activity's doors, R-ACT), with threads.read; the print view prints
-  // the thread with ThreadPrint (B-TH-280). Brand wall (W08, W12, W20, W25, W34): a private-label style's thread is its brand's only (Reply to
+  // the thread on paper no more (owr-s4-18: no print view). Brand wall (W08, W12, W20, W25, W34): a private-label style's thread is its brand's only (Reply to
   // that brand); our own collection has no party — office notes only, never shared with a customer.
   const record = value ? { type: 'Style', id: value.id, companyId: value.companyId, siteId: null } : null
   const title = value ? `${value.code} · ${value.name}` : ''
   const party = value?.brand ? { id: value.brand.id, name: value.brand.name } : null
   const thread =
-    value && record && can.thread ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.code} party={party} partyRole="customer" printHref={printHref(pathname, params?.toString() ?? '')} /> : null
-  const printThread = value && record && can.thread ? <ThreadPrint record={record} title={title} party={party} /> : null
+    value && record && can.thread ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.code} party={party} partyRole="customer" /> : null
   // ---- end B-TH-261
   // ---- B-TH-280: the style's custom fields at the end of its first tab (Overview & variants), as the old panels drew them above theirs.
   const fields = value && tab === 'overview' ? <RecordCustomFields record={{ type: 'Style', id: value.id }} title={value.code} /> : null
   // ---- end B-TH-280
 
-  // owb-pd4 (step 4.2): the Product sheet — the product for paper, no price (sheet-model.ts); the shell's print view draws its frame.
-  if (sheet) {
-    return (
-      <ProductSheetView
-        model={
-          value
-            ? productSheetOf({
-                style: value,
-                gallery: gallery.model.part.status === 'ready' ? gallery.model.part.value : null,
-                // owr-s4-15b (look SP-4 / C4): the main material by the server's ONE rule (the leathers read's `mainMaterial`), as the PDF.
-                materials: leathers.status === 'ready' ? leathers.value.mainMaterial : null,
-                company: factoryName,
-                locale,
-              })
-            : null
-        }
-      />
-    )
-  }
-
   return (
     <StyleRecordView
       model={model}
       thread={thread}
-      printThread={printThread}
       fields={fields /* B-TH-280 */}
       depth={
         depth.model && tab === 'overview'

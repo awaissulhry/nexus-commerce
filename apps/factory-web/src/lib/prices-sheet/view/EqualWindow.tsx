@@ -42,7 +42,9 @@ export function EqualWindow({ door, order, line, t, locale, orderHref, onTake, b
   return (
     <Modal
       open
-      size="sm"
+      // owr-s4-17: the design's width — prototype js/sheet.js:271-274 `modalShell(…)` with no `wide` = the default 560 px (css/base.css:219
+      // `var(--mw,560px)`; look shot S4/P3-a-pc-light-proto.png: 440 → 1000 at 1440) = the DS md, never sm 440
+      size="md"
       icon={Banknote}
       tone="emerald"
       onClose={onClose}

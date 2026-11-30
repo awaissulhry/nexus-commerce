@@ -5,7 +5,7 @@ import './product-sheet.css'
 
 /**
  * owb-pd-lm18 (look match A4, A7, A9; prototype prod.js prodSheetSvg: "ONE A4 page, for the screen and for the PDF. Never a price") —
- * the Product sheet page, drawn by both doors from words they resolved: the office (Overview's Design section and the print view) and
+ * the Product sheet page, drawn by both doors from words they resolved: the office (Overview's Design section) and
  * the customer's product page (no code, no revision). Name, the line under it, a rule, the pictures front and back with their captions
  * (or one quiet line when there is none), the facts in a column (small-capital labels), the foot. It fetches nothing and holds no money
  * field: what a door passes is all it shows.

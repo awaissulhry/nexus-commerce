@@ -14,9 +14,9 @@ import '../catalogue.css'
  * pop:style-detail (design portal.customer.catalogue "JKT-RACE": DetailModal, J / K next style, Esc closes, Enter adds to
  * order): the style's facts, its colours with the sizes each offers and the price per colour (price grain only), the PPE
  * category, standard and class. The size chart and the public declaration of conformity are not partner-readable yet: their
- * new-tab buttons are held with the reason (a gap). The style sheet opens in a new tab to print or save as PDF. B-TH-276: "Ask
- * about this style" opens New order with the subject and the style named in the message (held with the reason for a person who
- * may not send requests).
+ * new-tab buttons are held with the reason (a gap). B-TH-276: "Ask about this style" opens New order with the subject and the style
+ * named in the message (held with the reason for a person who may not send requests). owr-s4-18 (A13; prototype prod.js:146-150: no
+ * window, no sheet door): no sheet link here any more — the product page's "Download the sheet" downloads the PDF.
  */
 
 export interface StyleDetailModel {
@@ -28,7 +28,6 @@ export interface StyleDetailModel {
   ids: readonly string[]
   /** Why "Add to order" cannot act (a key), or null. */
   addHeld: string | null
-  sheetHref: string | null
   // ---- B-TH-276: "Ask about this style" — New order with the style carried in (a real link), and why it cannot open (a key).
   askHref?: string | null
   askHeld?: string | null
@@ -147,13 +146,6 @@ export function StyleDetailDialog({ model, actions }: { model: StyleDetailModel;
                 <Button size="sm" variant="secondary" heldReason={t('detail.docHeld')}>
                   {t('detail.publicDoc')}
                 </Button>
-                {model.sheetHref ? (
-                  <Button size="sm" variant="secondary" asChild>
-                    <a href={model.sheetHref} target="_blank" rel="noopener">
-                      {t('card.sheet')}
-                    </a>
-                  </Button>
-                ) : null}
               </div>
             </section>
           </div>

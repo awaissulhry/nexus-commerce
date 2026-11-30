@@ -145,7 +145,8 @@ describe('owr-s4-6b P6 — the customer\'s Products: TWO cards only', () => {
       const page = mainOf(render('cards', locale))
       expect(page.match(/fw-pcat-group-title/g)?.length, locale).toBe(2)
       expect(page).toContain(words(locale)('list.yours'))
-      expect(page).toContain(words(locale)('list.range'))
+      // owr-s4-17 (moved pin): the page is HTML — React writes the apostrophe of "The factory's range" as &#x27; (prototype prod.js:151)
+      expect(page).toContain(words(locale)('list.range').replace(/'/g, '&#x27;'))
       expect(page, locale).not.toContain('type="search"')
       expect(page, locale).not.toContain('aria-pressed')
       expect(page, locale).not.toMatch(/\b(?:list|newDesign)\.[a-zA-Z]+\b/)
@@ -194,7 +195,7 @@ describe('owr-s4-6b P8 — "A new design…" opens the design\'s window and send
       expect(html).toContain(w('newDesign.name'))
       expect(html).toContain(`placeholder="${w('newDesign.namePlaceholder')}"`)
       expect(html).toContain(`aria-label="${w('newDesign.nameLabel')}"`)
-      expect(html).toContain('maxlength="60"')
+      expect(html).toContain('maxLength="60"') // owr-s4-17 (moved pin): React 19 writes the prop's own name (prototype prod.js:157 maxlength 60)
       expect(html.match(/aria-pressed="(true|false)"/g)?.length).toBe(NEW_DESIGN_KINDS.length)
       expect(html.match(/aria-pressed="true"/g)?.length).toBe(1)
       for (const kind of NEW_DESIGN_KINDS) expect(html, `${locale} ${kind}`).toContain(w(`newDesign.kind.${kind}`))
@@ -213,10 +214,12 @@ describe('owr-s4-6b P8 — "A new design…" opens the design\'s window and send
     expect(newDesignHeld({ name: '   ' })).toBe('newDesign.nameFirst')
     expect(newDesignHeld({ name: 'Race suit 2027' })).toBeNull()
     const window = read('./view/NewDesignWindow.tsx')
-    // THE window frame at its default size (BASE's owr-b-11 sets every frame): no size of its own.
+    // THE window frame (BASE's owr-b-11 sets every frame), no DS size of its own. owr-s4-17 (moved pin, BASE owr-b-18): the design's own
+    // width — prototype prod.js:156 `modal paymodal` = 520 px (css/v2.css:852), was the frame's default md 560.
     const shell = window.slice(window.indexOf('<WindowShell'), window.indexOf('<NewDesignBody'))
     expect(shell).toContain('<WindowShell')
     expect(shell).not.toMatch(/^\s+size=/m)
+    expect(shell).toMatch(/^\s+width=\{520\}$/m)
     expect(window).toContain('icon={Shirt}')
     expect(window).toContain('tone="pink"')
     // owr-s4-11: "Ask the factory" is solid from the start (only a running ask holds it); the page refuses a press without a name.
@@ -286,5 +289,27 @@ describe('owr-s4-6b P9 — the product page\'s words as the design', () => {
     const css = read('./catalogue.css')
     expect(css).toMatch(/\.nds-pill\.fw-pprod-active \{\s*color: var\(--nds-grid-tone-emerald-fg\);\s*background: var\(--nds-grid-tone-emerald-bg\);/)
     expect(css).toMatch(/\.fw-pprod-bandpic \{\s*width: 36px;\s*height: 36px;/)
+  })
+})
+
+// owr-s4-18 (A13; Owner 2026-11-30 "remove every Print the design does not draw"; prototype prod.js:146-150 — a card opens the product
+// page, no window, no sheet door): the style window's sheet link (→ the printable page with Print) is gone; the page passes no sheet
+// address; a card still opens the product page, where "Download the sheet" downloads the PDF (product.vitest.test.ts).
+describe('owr-s4-18 — no sheet link on the customer\'s Products', () => {
+  it('the style window draws no sheet link, the page and the cases pass no sheet address', () => {
+    const dialog = readFileSync(new URL('./view/StyleDetailDialog.tsx', import.meta.url), 'utf8')
+    for (const gone of ['sheetHref', "t('card.sheet')", 'target="_blank"']) expect(dialog, gone).not.toContain(gone)
+    const page = readFileSync(new URL('./CataloguePage.tsx', import.meta.url), 'utf8')
+    expect(page).not.toContain('sheetHref')
+    expect(page).not.toContain('/sheet`')
+    expect(readFileSync(new URL('./fixtures.ts', import.meta.url), 'utf8')).not.toContain('/sheet`')
+  })
+
+  it('a card opens the product page (prod.js:146-150), never the style window or a sheet', () => {
+    const page = readFileSync(new URL('./CataloguePage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('onOpen: (id) => router.push(productHref(frame.prefix, id))')
+    const cards = readFileSync(new URL('./view/ProductGroups.tsx', import.meta.url), 'utf8')
+    expect(cards).not.toContain('/sheet')
+    expect(cards).not.toContain('target="_blank"')
   })
 })

@@ -4,12 +4,12 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, FileX, Send, ShieldOff, Undo2, XCircle } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
-import { formatDate, formatDateTime, formatTime } from '../../../../../lib/i18n/format'
+import { Button, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { formatDateTime, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Claim } from '../../api'
-import { actHeld, answerDraftOf, goodsDraftOf, KIND_TONE, otherActs, primaryAct, RECORD_TABS, say, sendDraftOf, STATUS_TONE, type ClaimAct, type ClaimDialog, type ClaimRecordActions, type ClaimRecordModel } from '../../model'
+import { actHeld, answerDraftOf, goodsDraftOf, otherActs, primaryAct, RECORD_TABS, say, sendDraftOf, STATUS_TONE, type ClaimAct, type ClaimDialog, type ClaimRecordActions, type ClaimRecordModel } from '../../model'
 import { ClaimDialogs } from './ClaimDialogs'
 import { ClaimTab } from './ClaimTab'
 import { CreditTab, GoodsTab } from './GoodsCreditTabs'
@@ -150,8 +150,7 @@ function Ready({ claim, model, actions, thread, printThread }: { claim: Claim; m
         band={{
           back: <Link href={`${model.prefix}/purchasing/claims`}>{t('record.back')}</Link>,
           // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 10; prototype ui.js bandHTML): the design band — ‹ Claims · the number · its supplier
-          // in plain words · ONE pill · the chips (the kind, "site · found at · created" — each the design's flag) · ONE main (Send / Send
-          // again / Return the goods / Answer / Close) · ⋯ (the other acts, the receipt, the order, Copy, the shell's Print inside).
+          // in plain words · ONE pill · ONE main (Send / Send again / Return the goods / Answer / Close) · ⋯ (the other acts, the receipt, the order, Copy, the shell's Print inside).
           title: <span className="fw-by-title">{claim.number}</span>,
           ref: claim.supplier.name,
           status: (
@@ -159,16 +158,8 @@ function Ready({ claim, model, actions, thread, printThread }: { claim: Claim; m
               {t(`status.${claim.status}`)}
             </Pill>
           ),
-          meta: (
-            <>
-              <Tag tone={KIND_TONE[claim.kind]} className={chipClassOf(KIND_TONE[claim.kind])}>
-                {t(`kind.${claim.kind}`)}
-              </Tag>
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {[claim.site.code, t(`foundAt.${claim.foundAt}`), t('record.created', { date: formatDate(claim.createdAt, place) })].join(' · ')}
-              </Tag>
-            </>
-          ),
+          // owr-b-22a (brief owr-b-22 B2, B3): ONE pill, no other chip — the kind, the site, where it was found and when it was made are no
+          // state: the Claim tab says them (Kind, Found at, Site, Created).
           primary:
             primary && Icon ? (
               <Button size="sm" variant="primary" heldReason={primaryHeld ? say(t, primaryHeld) : model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.(dialogFor(primary, claim))}>

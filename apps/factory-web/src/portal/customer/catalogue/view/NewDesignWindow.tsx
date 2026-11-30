@@ -10,14 +10,14 @@ import { NEW_DESIGN_KINDS, NEW_DESIGN_NAME_MAX, type NewDesignKind } from '../mo
 
 /**
  * owr-s4-6b (P8; prototype `prod.js:153-158` productModal 'pnew', the customer's side) — "A new design": ONE centred window (THE window
- * frame, lib/window-shell, at its default size; a sheet on a phone): a pink shirt tile, "A new design", "The factory makes a product of
+ * frame, lib/window-shell; a sheet on a phone): a pink shirt tile, "A new design", "The factory makes a product of
  * it. You can then order it."; "Its name" (60 characters, "For example: Race suit 2027, blue"), "Type" as six chips (Race suit ·
  * Jacket · Gloves · Hoodie · T-shirt · Molded part), one note on the mockup; the foot Cancel · "Ask the factory". Draws its model; the page sends it
  * through today's new-design path (CataloguePage). Words: `portal-product`.
  * owr-s4-11 (look SP-P8, prototype prod.js:156-159 + :165 prodNew): six types (Molded part too), the chips the design's 34 px pills
  * (catalogue.css), and "Ask the factory" SOLID from the start: a press without a name says why at the name field (the design's
- * `sayBad('Type the name of the product first.', 'pname')`); only a running ask holds it. The DS sizes are sm 440 · md 560: the frame's
- * default md is the nearest to the design's 520 (no size of its own).
+ * `sayBad('Type the name of the product first.', 'pname')`); only a running ask holds it.
+ * owr-s4-17 (BASE owr-b-18): the design's own width — prototype prod.js:156 `modal paymodal` = 520 px (css/v2.css:852), no DS size.
  */
 
 export interface NewDesignModel {
@@ -45,6 +45,7 @@ export function NewDesignWindow({ model, actions }: { model: NewDesignModel; act
     <WindowShell
       open
       onClose={() => actions?.onClose?.()}
+      width={520}
       icon={Shirt}
       tone="pink"
       title={t('newDesign.title')}

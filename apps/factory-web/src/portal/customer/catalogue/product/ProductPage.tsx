@@ -3,18 +3,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { CheckCheck, Plus, Shirt } from 'lucide-react'
+import { sheetFileName } from '@nexus/factory-domain/product/sheet/paper'
+import { useToast } from '@nexus/ui/components'
 import { Pill } from '@nexus/ui/primitives'
 import { isApiError } from '../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame } from '../../../shell/frame'
-import { useOffline } from '../../orders/hooks'
+import { saveBytes, useOffline } from '../../orders/hooks'
 import { newOrderHref } from '../../neworder/model'
 import { NotInAccess } from '../../neworder/view/parts'
 import { useOrderingWords } from '../../neworder/words'
 import { fetchStyle, type StyleDetail } from '../api'
 import { askStyleHeld, askStyleHref, NS, orderHeld } from '../model'
-import { fetchOrdersWith, fetchProductSizes, type PortalOrderRow, type PortalProductSizes } from './api'
+import { fetchOrdersWith, fetchProductSizes, portalSheetPdf, type PortalOrderRow, type PortalProductSizes } from './api'
 import { agreedPricesHref, bandPictureOf, portalProductOf, productHref, productTabOf, readStateOf, techPackCardOf } from './product-model'
 // owr-s4-7 (round 38 techPortalCard): the card "Tech pack" of the customer's OWN design.
 import { useTechPacks } from './use-tech-packs'
@@ -94,6 +96,20 @@ function ProductContainer({ styleId }: { styleId: string }) {
   const techPackCard = techPackCardOf(page, techPacks.read, techPacks.busyId, techPacks.failed, frame.me.permissions.includes('portal.samples.view'))
   const facts = { mayOrder, preview: frame.me.preview, offline }
   const orderHeldKey = orderHeld(facts)
+  // owr-s4-18 (A12; design prod.js:86, :180): "Download the sheet" downloads the customer's sheet PDF at once — the office's way (StyleRecord
+  // downloadSheet): the API's file, saved as "<Name>-product-sheet.pdf" (the name the API gives it), "Downloaded: <name>"; a failure says
+  // "The sheet could not be made." No printable page, no new tab.
+  const { toast } = useToast()
+  const downloadSheet = () => {
+    if (!detail) return
+    const name = sheetFileName(detail.style.name)
+    portalSheetPdf(api, styleId)
+      .then((bytes) => {
+        saveBytes(name, bytes, 'application/pdf')
+        toast(tp('design.downloaded', { name }), 'success')
+      })
+      .catch(() => toast(tp('design.downloadFailed'), 'danger'))
+  }
   // owr-s4-11 (look SP-P9 / SP-5 page, prototype prod.js:61-65 prodBand, portal): ‹ Products · the picture (36) · the name · "Your design"
   // (or "The factory's range") · the status chip · the big "+ Order it again…". The catalogue reads only ACTIVE products, so the chip
   // says Active (the design's emerald, as the office band's: owb-pd-wf2). The words are made here (the shell draws the band outside
@@ -141,10 +157,10 @@ function ProductContainer({ styleId }: { styleId: string }) {
         askHeld: askStyleHeld(facts),
         tabHrefs: { overview: productHref(frame.prefix, styleId, 'overview'), sizes: productHref(frame.prefix, styleId, 'sizes') },
         agreedHref: agreedPricesHref(frame.prefix, { seesPrices: detail?.seesPrices ?? false, readsOrders }),
-        sheetHref: `${frame.prefix}/catalogue/${encodeURIComponent(styleId)}/sheet`,
         techPacks: techPackCard,
       }}
       onRetry={() => setTick((n) => n + 1)}
+      onSheet={downloadSheet}
       onTechPackRetry={techPacks.retry}
       onTechPackDownload={techPacks.download}
       onAskChange={(href) => router.push(href)}

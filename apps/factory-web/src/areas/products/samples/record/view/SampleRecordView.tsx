@@ -4,10 +4,10 @@ import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { FileX, Gavel, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
 import type { RoundView } from '../../api'
-import { approvalHeld, isOpen, listHref, recordHref, RECORD_TABS, refusalPhrase, roundPhrase } from '../../model'
-import { DecisionTag, isPageKey, KindTag, NoticeLine, SamplesMessages, StagePill, useWords } from '../../parts'
+import { approvalHeld, isOpen, listHref, recordHref, RECORD_TABS, refusalPhrase } from '../../model'
+import { DecisionTag, isPageKey, NoticeLine, SamplesMessages, StagePill, useWords } from '../../parts'
 import { DecideDialog } from '../../view/DecideDialog'
 import { SwatchDialog } from '../../view/SwatchDialog' // F-PR-19
 import type { SampleRecordActions, SampleRecordModel } from '../view-model'
@@ -20,7 +20,6 @@ import { ShipmentsTab } from './ShipmentsTab'
 // ---- B-TH-262: the round on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
 
 export type { SampleRecordActions, SampleRecordModel } from '../view-model'
 
@@ -36,13 +35,15 @@ export type { SampleRecordActions, SampleRecordModel } from '../view-model'
  * new tab.
  * owr-b-5c (plan § 3 D12): the band is the design band — ‹ back · number · its style as the ref · ONE pill · the chips as flags · ONE
  * main · ⋯ (Print inside, the Keyboard line last); the page names its record, so its conversation opens in the office chat panel.
+ * owr-b-22a (brief owr-b-22): the chips = the stage pill + the decision once decided; type, round, customer and revision are the
+ * Request tab's facts.
  */
-// B-TH-262: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's), `printThread` what the print view
-// shows of it (ThreadPrint: the thread for paper, B-TH-280).
-export function SampleRecordView({ model, actions, thread, printThread }: { model: SampleRecordModel; actions?: SampleRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-262: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's). owr-s4-18: no print view, so no
+// `printThread`.
+export function SampleRecordView({ model, actions, thread }: { model: SampleRecordModel; actions?: SampleRecordActions; thread?: ReactNode }) {
   return (
     <SamplesMessages>
-      <Body model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Body model={model} actions={actions} thread={thread} />
     </SamplesMessages>
   )
 }
@@ -81,7 +82,7 @@ function Problem({ title, body, back, onRetry, icon }: { title: string; body: st
   )
 }
 
-function Body({ model, actions, thread, printThread }: { model: SampleRecordModel; actions?: SampleRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Body({ model, actions, thread }: { model: SampleRecordModel; actions?: SampleRecordActions; thread?: ReactNode }) {
   const { t, say } = useWords()
   const list = listHref(model.prefix)
   const back = (
@@ -178,32 +179,20 @@ function Body({ model, actions, thread, printThread }: { model: SampleRecordMode
         personId={model.me}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         defaultWidth={model.tab === 'fit' ? 'grid' : undefined /* F-SA-263 */}
         record={{ type: 'SampleRound', id: r.id } /* owr-b-5c (D12, R8): the page names its record (its OfficeRecordThread's) — its conversation lives in the office chat panel (the top bar's Chat), so the band draws no Chat */}
         band={{
           back: <Link href={list}>{t('record.back')}</Link>,
           // owr-b-5c (plan § 3 D12; prototype ui.js:164-168 bandHTML): the design band — ‹ Samples & prototypes · the number · its style in
-          // plain words · ONE pill (its stage) · the round's chips as the design's flags · ONE main (Decide…) · ⋯ (the moves, the style, its
-          // rounds, Copy number, Cancel round…, the shell's Print INSIDE it, the Keyboard line). No Chat, no picture (the design draws none).
+          // plain words · ONE pill (its stage) · its flag · ONE main (Decide…) · ⋯ (the moves, the style, its rounds, Copy number, Cancel
+          // round…). No Chat, no picture (the design draws none).
+          // owr-b-22a (brief owr-b-22 B2, B3, B6): the ONE stage pill + only a STATE flag — the decision, once decided (the list row's
+          // Decision column). The kind and round ("Fit · round 1", said once), for whom and the revision it is made from left the band:
+          // the Request tab's facts show them (RequestTab: Kind, For, the pinned revision).
           title: r.number,
           ref: r.style.code,
           status: <StagePill stage={r.stage} flag />,
-          meta: (
-            <>
-              <KindTag kind={r.kind} flag />
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {say(roundPhrase(r.kind, r.roundNo))}
-              </Tag>
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {r.party ? t('record.for', { customer: r.party.name }) : t('row.internal')}
-              </Tag>
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {t('record.pinned', { revision: r.revision.revision })}
-              </Tag>
-              {r.decision && <DecisionTag decision={r.decision} flag />}
-            </>
-          ),
+          meta: r.decision ? <DecisionTag decision={r.decision} flag /> : undefined,
           primary,
           more: menu,
           moreLabel: t('record.more'),

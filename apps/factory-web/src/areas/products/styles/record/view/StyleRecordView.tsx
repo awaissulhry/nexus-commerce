@@ -59,12 +59,11 @@ export type { StyleRecordViewModel, StyleRecordActions } from '../record-model'
  * offer the draft (or Start revision N). It draws one view model and fetches nothing (StyleRecord.tsx loads it).
  */
 // B-TH-261: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's; null: none for this person),
-// `printThread` what the print view shows of it (ThreadPrint: the thread for paper, B-TH-280).
+// owr-s4-18: no print view, so no `printThread`.
 export function StyleRecordView({
   model,
   actions,
   thread,
-  printThread,
   fields,
   techPack,
   depth,
@@ -73,7 +72,6 @@ export function StyleRecordView({
   model: StyleRecordViewModel
   actions?: StyleRecordActions
   thread?: ReactNode
-  printThread?: ReactNode
   /** B-TH-280: the style's custom fields (the container passes them on Overview & variants only). */
   fields?: ReactNode
   /** B-W2b-243: the Tech pack tab's body (the container mounts it while the tab is open). */
@@ -85,7 +83,7 @@ export function StyleRecordView({
 }) {
   return (
     <WithMessages namespaces={['products', /* owb-pd4 */ PRODUCT_NS, 'orders', 'records', 'lists', 'products-prepacks', /* B-W2b-243 */ 'products-techpack', /* B-W2b-261 */ 'products-samples', /* B-W2b-242 */ 'products-options', /* B-W2b-244 */ 'products-changes', /* B-W2b-237 */ 'products-styles-depth', /* B-W2b-245 */ 'products-versions', /* B-W2b-283 */ 'products-followups-w2b4']}>
-      <StyleRecord model={model} actions={actions} thread={thread} printThread={printThread} fields={fields} techPack={techPack} depth={depth} costSheets={costSheets} />
+      <StyleRecord model={model} actions={actions} thread={thread} fields={fields} techPack={techPack} depth={depth} costSheets={costSheets} />
     </WithMessages>
   )
 }
@@ -94,14 +92,13 @@ interface BodyProps {
   model: StyleRecordViewModel
   actions?: StyleRecordActions
   thread?: ReactNode
-  printThread?: ReactNode
   fields?: ReactNode // B-TH-280
   techPack?: ReactNode
   depth?: StyleDepthSlots
   costSheets?: ReactNode
 }
 
-function StyleRecord({ model, actions, thread, printThread, fields, techPack, depth, costSheets }: BodyProps) {
+function StyleRecord({ model, actions, thread, fields, techPack, depth, costSheets }: BodyProps) {
   const t = useT('products')
   const listHref = `${model.prefix}/products/styles`
   const loaded = model.style
@@ -153,10 +150,10 @@ function StyleRecord({ model, actions, thread, printThread, fields, techPack, de
       </RecordFrame>
     )
   }
-  return <ReadyRecord style={loaded.value} model={model} actions={actions} thread={thread} printThread={printThread} fields={fields} techPack={techPack} depth={depth} costSheets={costSheets} />
+  return <ReadyRecord style={loaded.value} model={model} actions={actions} thread={thread} fields={fields} techPack={techPack} depth={depth} costSheets={costSheets} />
 }
 
-function ReadyRecord({ style, model, actions, thread, printThread, fields, techPack, depth, costSheets }: BodyProps & { style: StyleView }) {
+function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, costSheets }: BodyProps & { style: StyleView }) {
   const t = useT('products')
   // B-W2b-261: the band's links to the style's sample rounds.
   const ts = useT('products-samples')
@@ -344,11 +341,11 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         fields={fields /* B-TH-280 */}
         defaultWidth={isWideTab(tab) ? 'grid' : undefined /* F-SA-263 */}
         band={{
-          // owr-s4-6 (W12; BASE owr-b-3): the design band, no `chatInBand`; its ⋯ kept with the old actions (the Owner, 2026-11-30 08:37).
+          // owr-s4-6 (W12; BASE owr-b-3): the design band, no chat button of the band's own; its ⋯ kept with the old actions (the Owner,
+          // 2026-11-30 08:37).
           design: true,
           back: <Link href={`${model.prefix}/products/styles`}>{t('record.back')}</Link>,
           // owb-pd4 (step 4.2; design prodBand): the main design picture before the title. owr-s4-14b (look SP-3; design prod.js:64
