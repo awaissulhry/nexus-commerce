@@ -72,7 +72,7 @@ const one = async (sql: string, values: unknown[]): Promise<Json> => (await h.db
 const S = { so2: '', so2Seq: 0, jkt01: '', jkt01Blk: '', jkt02: '', jkt02Blk: '' }
 
 beforeAll(async () => {
-  h = await startHarness('owr_s2_2_portal_ordering')
+  h = await startHarness('s22_portal_ordering') // a test database label holds at most 20 characters (factory-db testing/database.ts)
   h.clock.set(new Date())
   usePortalOptions({ answerFloorMs: 0 })
   await seedCore({ db: h.database, namespace: NS })

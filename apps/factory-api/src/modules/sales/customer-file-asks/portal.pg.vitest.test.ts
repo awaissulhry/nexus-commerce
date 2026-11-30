@@ -76,7 +76,7 @@ async function ok(browser: Browser, method: 'GET' | 'POST', url: string, body?: 
 const A = { so: '', draft: '' }
 
 beforeAll(async () => {
-  h = await startHarness('owr_s2_2_portal_file_asks')
+  h = await startHarness('s22_portal_fileasks') // a test database label holds at most 20 characters (factory-db testing/database.ts)
   h.clock.set(new Date())
   usePortalOptions({ answerFloorMs: 0 })
   await seedCore({ db: h.database, namespace: NS })
