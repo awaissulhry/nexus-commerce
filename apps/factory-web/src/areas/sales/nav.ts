@@ -20,6 +20,8 @@ export const officeArea: OfficeAreaNav = {
     label: 'shell:nav.sales.area',
     href: '/sales',
     icon: Handshake,
+    // owr-b-4 (R2 C1; prototype ui.js railHTML: the Sales icon carries Incoming's number): the rail's Sales = Incoming's count.
+    badge: 'sales.incoming.waiting',
     phone: 'tab',
     sections: [
       {
@@ -32,7 +34,8 @@ export const officeArea: OfficeAreaNav = {
         // allowed row, Customers.
         items: [
           // SCR-038 / SCR-039 (B-W1-25): orders from accepted quotes, the board by state, the order studio with the deposit.
-          { id: 'sales-orders', label: 'shell:nav.sales.orders', href: '/sales/orders', icon: ClipboardList, permission: 'orders.view' },
+          // owr-b-4 (prototype pageCount 'orders'): its number = the sheet's "all" the reader sees (shell/office/use-nav-counts.ts).
+          { id: 'sales-orders', label: 'shell:nav.sales.orders', href: '/sales/orders', icon: ClipboardList, permission: 'orders.view', badge: 'sales.orders.all' },
           // SCR-105 (B-W2b-322): requests and RFQs from mail, phone, a fair or the office, until they become a quote.
           // B-TH-216 (threads plan TH-1b): Inquiries renamed Incoming — every request of every customer on one page, same place;
           // the production manager reads it too (B-TH-014: sales.inquiries.view). The old address redirects (shell/nav/renamed.ts).
