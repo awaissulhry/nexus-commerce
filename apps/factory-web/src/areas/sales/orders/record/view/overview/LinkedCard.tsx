@@ -54,8 +54,10 @@ export function LinkedCard({ order, model, actions }: { order: Order; model: Ord
   })
   const label = (kind: LinkedRow['kind']) => t(`overview.linked.${kind}`)
   const f = useFlowWords() // owb-of5
+  // owr-s2-7 (prototype rec.js:113 `n:links.length`): the head's count holds the Deliver directly and Agreed prices rows too.
+  const bookRows = (model.deliverTo ? 1 : 0) + (model.can.price && model.can.pricelists ? 1 : 0)
   return (
-    <OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const, count: view.rows.length } : {}) /* owb-of-lm2 (prototype rec.js "Linked records") */}>
+    <OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const, count: view.rows.length + bookRows } : {}) /* owb-of-lm2 (prototype rec.js "Linked records") */}>
       <RowList label={t('overview.linked.title')}>
         {view.rows.map((row) =>
           row.held ? (
