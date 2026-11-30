@@ -7,7 +7,6 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { pickerReasons, type PickerReason } from '../../../_shared/reasons/api'
 import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
@@ -463,7 +462,7 @@ function RecordContainer({ receiptId }: { receiptId: string }) {
   const dailyModel: ReceiptDailyModel = { can: dCan, discrepancies, reasons, dialog: daily, busy: dailyBusy, problem: dailyProblem, notice: dailyNotice, open: openId, photos, ddtStep, uploading }
   const model: ReceiptRecordModel = { prefix, can, tab, receipt, lots, live, personId: session.user.id, changed, notice, notes: null, busy, dialog, dialogProblem, timeZone: TIME_ZONE, daily: dailyModel }
   // B-TH-264: the receipt's ONE thread, docked beside every tab — its supplier is the only party it may reach ("Request from
-  // supplier" and the discrepancy report write their mails in it). The print view prints the thread with ThreadPrint (B-TH-280).
+  // supplier" and the discrepancy report write their mails in it).
   const receiptRef = value ? { type: 'GoodsReceipt', id: value.id, companyId: value.companyId, siteId: value.siteId } : null
 
   return (
@@ -501,7 +500,6 @@ function RecordContainer({ receiptId }: { receiptId: string }) {
           />
         ) : null
       }
-      printThread={value && receiptRef ? <ThreadPrint record={receiptRef} title={`${value.number} · ${value.supplier.name}`} partyRole="supplier" /> : null}
       actions={{
         onRetry: () => void load(),
         onReload: () => void load(),

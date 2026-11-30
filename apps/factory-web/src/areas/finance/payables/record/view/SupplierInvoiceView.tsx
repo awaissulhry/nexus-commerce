@@ -36,16 +36,16 @@ const MATCH_FLAG: ReadonlySet<SupplierInvoice['matchStatus']> = new Set<Supplier
  * tools in its "⋯", R-ACT), the tabs 5 → 3: Lines (mapped to PO lines, autosave per cell), Match (MatchPanel), Approval & payment
  * (who approves and why it waits, then when and how it is paid). Every banner in the ONE notice of the body column.
  */
-// B-TH-268: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function SupplierInvoiceView({ model, actions, thread, printThread, depth }: { model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; printThread?: ReactNode; /** B-W2b-425: the area check, dual approval and the payment batch. */ depth?: SupplierInvoiceDepth }) {
+// B-TH-268: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function SupplierInvoiceView({ model, actions, thread, depth }: { model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; /** B-W2b-425: the area check, dual approval and the payment batch. */ depth?: SupplierInvoiceDepth }) {
   return (
     <WithMessages namespaces={[PAYABLES_NAMESPACE, 'lists', 'records']}>
-      <Record model={model} actions={actions} thread={thread} printThread={printThread} depth={depth} />
+      <Record model={model} actions={actions} thread={thread} depth={depth} />
     </WithMessages>
   )
 }
 
-function Record({ model, actions, thread, printThread, depth }: { model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; printThread?: ReactNode; depth?: SupplierInvoiceDepth }) {
+function Record({ model, actions, thread, depth }: { model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; depth?: SupplierInvoiceDepth }) {
   const t = useT(PAYABLES_NAMESPACE)
   const listHref = `${model.prefix}/finance/payables`
   // B-TH-268: no right, loading, a failed read and not found inside the frame, with no thread.
@@ -95,10 +95,10 @@ function Record({ model, actions, thread, printThread, depth }: { model: Supplie
       </>,
     )
   }
-  return <Ready invoice={loaded.value} model={model} actions={actions} thread={thread} printThread={printThread} depth={depth} />
+  return <Ready invoice={loaded.value} model={model} actions={actions} thread={thread} depth={depth} />
 }
 
-function Ready({ invoice, model, actions, thread, printThread, depth }: { invoice: SupplierInvoice; model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; printThread?: ReactNode; depth?: SupplierInvoiceDepth }) {
+function Ready({ invoice, model, actions, thread, depth }: { invoice: SupplierInvoice; model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; depth?: SupplierInvoiceDepth }) {
   const t = useT(PAYABLES_NAMESPACE)
   const locale = useLocale()
   const recordHref = `${model.prefix}/finance/payables/${invoice.id}`
@@ -194,7 +194,6 @@ function Ready({ invoice, model, actions, thread, printThread, depth }: { invoic
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'SupplierInvoice', id: invoice.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel (the top bar's Chat), so the band draws no Chat */}
         band={{
           back: <Link href={`${model.prefix}/finance/payables`}>{t('record.back')}</Link>,

@@ -44,16 +44,16 @@ export interface WorkerRecordActions {
  * badge code and a reset PIN are shown ONCE (the API keeps hashes). Badge, PIN and roles ask for a fresh code; nobody manages their
  * own. Fetches nothing (WorkerRecord.tsx reads the API).
  */
-// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function WorkerRecordView({ model, actions, thread, printThread }: { model: WorkerRecordModel; actions?: WorkerRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function WorkerRecordView({ model, actions, thread }: { model: WorkerRecordModel; actions?: WorkerRecordActions; thread?: ReactNode }) {
   return (
     <AdminMessages>
-      <WorkerRecord model={model} actions={actions} thread={thread} printThread={printThread} />
+      <WorkerRecord model={model} actions={actions} thread={thread} />
     </AdminMessages>
   )
 }
 
-function WorkerRecord({ model, actions, thread, printThread }: { model: WorkerRecordModel; actions?: WorkerRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function WorkerRecord({ model, actions, thread }: { model: WorkerRecordModel; actions?: WorkerRecordActions; thread?: ReactNode }) {
   const t = useT('admin')
   const href = (path: string) => adminHref(model.prefix, path)
   const back = { href: `${href('/users')}?audience=floor`, label: t('nav.users') }
@@ -106,7 +106,6 @@ function WorkerRecord({ model, actions, thread, printThread }: { model: WorkerRe
       <RecordFrame
         {...frame}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Worker', id: worker.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,

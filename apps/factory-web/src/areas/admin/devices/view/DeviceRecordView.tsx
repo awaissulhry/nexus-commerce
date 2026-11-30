@@ -39,16 +39,16 @@ export interface DeviceRecordActions {
  * its line or person, changed while nobody is signed in) and Status (last seen, app version, "in use" — never who — a new enrolment
  * code for a replaced tablet, Revoke in the danger zone). Every banner in the ONE notice of the body column. The Printer tab is W1.
  */
-// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows.
-export function DeviceRecordView({ model, actions, thread, printThread }: { model: DeviceRecordModel; actions?: DeviceRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function DeviceRecordView({ model, actions, thread }: { model: DeviceRecordModel; actions?: DeviceRecordActions; thread?: ReactNode }) {
   return (
     <AdminMessages>
-      <DeviceRecord model={model} actions={actions} thread={thread} printThread={printThread} />
+      <DeviceRecord model={model} actions={actions} thread={thread} />
     </AdminMessages>
   )
 }
 
-function DeviceRecord({ model, actions, thread, printThread }: { model: DeviceRecordModel; actions?: DeviceRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function DeviceRecord({ model, actions, thread }: { model: DeviceRecordModel; actions?: DeviceRecordActions; thread?: ReactNode }) {
   const t = useT('admin')
   const locale = useLocale()
   const href = (path: string) => adminHref(model.prefix, path)
@@ -87,7 +87,6 @@ function DeviceRecord({ model, actions, thread, printThread }: { model: DeviceRe
       <RecordFrame
         {...frame}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Device', id: device.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: backLink,
