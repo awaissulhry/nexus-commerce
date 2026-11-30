@@ -291,7 +291,7 @@
       "people": "People & addresses"
     },
     "moneyOpen": "Money is open",
-    "flagOpen": "{state} · {amount} open",
+    "openTail": "{amount} open",
     "archive": "Archive",
     "newOrder": "New order",
     "received": "Payment received…",

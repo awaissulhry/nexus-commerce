@@ -372,10 +372,12 @@ describe('owb-of-wf2 — the office\u2019s N row and the P row\u2019s "+"', () =
     expect(words.part.newRow['subject']).toBeUndefined()
   })
 
-  it('W5: "+" on the office\u2019s draft and confirmed order (draft page · Lines tab), held on a Sent order it may confirm; the customer\u2019s on its draft only', () => {
+  // owb-of-wf3 (moved pin; the Owner 2026-11-30 "Follow the design": core.js:496 canEditOrder): was "held on a Sent order it may confirm"
+  // ('held', aria-disabled, "Confirm the order first: then a piece is added on the order") — the office's Sent order takes its "+" now.
+  it('W5: "+" on the office\u2019s draft, Sent and confirmed order (draft page · Lines tab) it may change; the customer\u2019s on its draft only', () => {
     expect(addLineOf(DRAFT, 'office')).toBe('go')
     expect(addLineOf(CONFIRMED_ASKED, 'office')).toBe('go')
-    expect(addLineOf(SENT_TEXT, 'office')).toBe('held')
+    expect(addLineOf(SENT_TEXT, 'office')).toBe('go')
     expect(addLineOf({ ...SENT_TEXT, may: { ...SENT_TEXT.may, confirm: false } }, 'office')).toBeNull()
     expect(addLineOf(IN_PRODUCTION, 'office')).toBeNull()
     expect(addLineOf({ ...DRAFT, life: 'WITHDRAWN' }, 'office')).toBeNull()
@@ -384,15 +386,20 @@ describe('owb-of-wf2 — the office\u2019s N row and the P row\u2019s "+"', () =
     expect(addLineOf(CONFIRMED_ASKED, 'portal')).toBeNull()
   })
 
-  it('W5: the P row draws the "+" after the dots — a door on a confirmed order, held with why on a Sent order, none in production', () => {
+  // owb-of-wf3 (moved pin): was "held with why on a Sent order" (aria-disabled + aria-description) — an active door now, as on a confirmed one.
+  it('W5: the P row draws the "+" after the dots — a door on a confirmed order and on a Sent order, none in production', () => {
     const confirmed = pRow({ ...CONFIRMED_ASKED, departments: [{ no: 1, state: 'later' }, { no: 2, state: 'later' }] })
     expect(confirmed).toContain('aria-label="Add a piece to SO-2026-0101"')
     expect(confirmed.indexOf('fw-osh-dots')).toBeLessThan(confirmed.indexOf('Add a piece to'))
     expect(confirmed).not.toContain('aria-disabled')
     const sent = pRow(SENT_TEXT)
     expect(sent).toContain('aria-label="Add a piece to RQ-0042"')
-    expect(sent).toContain('aria-disabled="true"')
-    expect(sent).toContain('aria-description="Confirm the order first: then a piece is added on the order"')
+    expect(sent).toContain('title="Add a piece to RQ-0042"')
+    expect(sent).not.toContain('aria-disabled')
+    expect(sent).not.toContain('aria-description')
+    expect(sent).not.toContain('Confirm the order first')
+    // a Sent order this reader may not confirm (no orders.manage over it): no "+" at all
+    expect(pRow({ ...SENT_TEXT, may: { ...SENT_TEXT.may, confirm: false } })).not.toContain('Add a piece to')
     expect(pRow(IN_PRODUCTION)).not.toContain('Add a piece to')
     expect(pRow(SENT_TEXT, 'portal')).not.toContain('Add a piece to')
   })

@@ -330,15 +330,16 @@ export function mainActOf(order: OrdersSheetOrder, kind: SheetKind): { readonly 
 
 /**
  * owb-of-wf2 (walk fix W5; prototype sheet.js sheetIdentity + core.js canEditOrder): the P row's "+" (Add a piece). The customer: on
- * its draft (as before). The office: on a draft and on a confirmed order it may change (`editLines` DRAFT / AMEND: the draft page, the
- * order's Lines tab); on a Sent order it may confirm the "+" stands HELD with its reason — the office adds a piece after Confirm
- * (the server takes no office line on a Sent request: od-s s.2). Else none.
+ * its draft (as before; its server takes no line on a sent order). The office: on a draft and on a confirmed order it may change
+ * (`editLines` DRAFT / AMEND: its Lines tab). owb-of-wf3 (the Owner 2026-11-30 "Follow the design": core.js:496
+ * canEditOrder, the office adds to a draft, a sent or a confirmed order): and on a Sent order it may confirm — the same right
+ * (orders.manage over it) the server's add-a-line on a sent order asks; the door is its Lines tab. Else none.
  */
-export function addLineOf(order: Pick<OrdersSheetOrder, 'life' | 'may'>, kind: SheetKind): 'go' | 'held' | null {
+export function addLineOf(order: Pick<OrdersSheetOrder, 'life' | 'may'>, kind: SheetKind): 'go' | null {
   if (order.life === 'WITHDRAWN') return null
   if (kind === 'portal') return order.may.editLines === 'DRAFT' ? 'go' : null
   if (order.may.editLines === 'DRAFT' || order.may.editLines === 'AMEND') return 'go'
-  return order.life === 'SENT' && order.may.confirm ? 'held' : null
+  return order.life === 'SENT' && order.may.confirm ? 'go' : null
 }
 
 /**

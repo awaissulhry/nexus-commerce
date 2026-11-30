@@ -481,7 +481,8 @@ describe('owb-po-lm2d: the New order window', () => {
     const win = source('./view/DraftWindow.tsx')
     expect(win).toContain('const savedLine = <SavedLine words={model.saved} done={model.savedDone === true} />')
     expect(win).toContain('{done ? <Check size={12} aria-hidden /> : null}')
-    expect(win).toContain('subtitle={editing ? headLine : undefined}') // owb-po-lm2e: the saved line and "Drafts n" (moved on purpose)
+    // owb-po-lm2e: the saved line and "Drafts n" (moved on purpose); owr-s2-12 (moved pin, owb-of-wf3): once sent the head says "Your order".
+    expect(win).toContain("subtitle={editing ? headLine : sent ? t('window.yourOrder') : undefined}")
     expect(win).toMatch(/\{model\.open && small \? \(\s*<div className="fw-odw-bar" role="dialog" aria-label=\{t\('window\.smallLabel'\)\}>/)
     expect(win).toMatch(/aria-label=\{t\('window\.openSmall'\)\} onClick=\{\(\) => setSmall\(false\)\}/)
     expect(win).toMatch(/aria-label=\{t\('window\.closeSmall'\)\}[^>]*onClick=\{actions\.onClose\}/)
@@ -524,7 +525,8 @@ describe('owb-po-lm2e: the New order window, final round', () => {
 
   it('the Picture is a dashed box (a 92 px tile, "Picture" under it); the bin sits at the right, just before "Save and close"', () => {
     const win = source('./view/DraftWindow.tsx')
-    expect(win).toMatch(/<span className="fw-odw-pictile" aria-hidden>\s*<ImageIcon size=\{20\} \/>/)
+    // owr-s2-12 (walk 106; moved pin, owb-of-wf3): the tile holds the order's picture (the design of the first line until a file is chosen).
+    expect(win).toMatch(/<span className="fw-odw-pictile" aria-hidden>\s*<OrderPic picture=\{model\.pictureRecord \?\? null\} words=\{model\.title\} \/>/)
     expect(win).toMatch(/<span className="fw-odw-bin">\s*<Button size="sm" aria-label=\{t\('window\.delete'\)\}/)
     const css = source('./order-draft.css')
     expect(css).toMatch(/\.fw-odw-top \.fw-odw-pic\.nds-btn \{[^}]*border: 1px dashed var\(--nds-border-strong\);/)

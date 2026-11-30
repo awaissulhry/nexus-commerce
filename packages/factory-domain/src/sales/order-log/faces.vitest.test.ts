@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTION_FACES, ACTION_ICONS, actionFaceOf, CUSTOMER_ALLOWED_ACTIONS, CUSTOMER_OWN_ROWS_ONLY, customerMayRead, floorFaceOf, ORDER_LOG_ACTIONS, PICTURE_SET_ACTION, whoFaceOf, type LogActorRow } from './faces'
+import { ACTION_FACES, ACTION_ICONS, actionFaceOf, CUSTOMER_ALLOWED_ACTIONS, CUSTOMER_OWN_ROWS_ONLY, customerMayRead, floorFaceOf, ORDER_LOG_ACTIONS, PICTURE_SET_ACTION, SENT_LINE_ADDED_ACTION, whoFaceOf, type LogActorRow } from './faces'
 
 /** owb- (order workflow, b2.4): who each door sees on a log row, and the customer's ALLOW-list. Made-up names only. */
 const ALPHA = 'party-brand-alpha'
@@ -99,5 +99,17 @@ describe('the customer\'s ALLOW-list (never a hide-list)', () => {
     expect(customerMayRead({ action: 'portalOrdering.removeLine', audience: 'PARTNER', actorPartyId: BETA }, ALPHA)).toBe(false)
     expect(customerMayRead({ action: 'orders.changePromise', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(true)
     expect(customerMayRead({ action: 'orders.priority', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
+  })
+
+  // owb-of-wf3 (the Owner 2026-11-30 "Follow the design": the office adds a piece to a SENT order; prototype P_WHAT "Line added").
+  it('a line the office added to a SENT order is the customer\'s news: "Lines added", "The factory", never a name; the draft rows stay own-only', () => {
+    expect(SENT_LINE_ADDED_ACTION).toBe('portalOrdering.addSentLine')
+    expect(actionFaceOf(SENT_LINE_ADDED_ACTION)).toEqual({ key: 'LINES_ADDED', icon: 'list-plus' })
+    expect(CUSTOMER_ALLOWED_ACTIONS.has(SENT_LINE_ADDED_ACTION)).toBe(true)
+    expect(CUSTOMER_OWN_ROWS_ONLY.has(SENT_LINE_ADDED_ACTION)).toBe(false)
+    expect(customerMayRead({ action: SENT_LINE_ADDED_ACTION, audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(true)
+    expect(whoFaceOf({ audience: 'OFFICE', actorId: 'sam', actorName: 'Sam Sales' }, 'portal', { workerNamesOpen: false, viewerPartyId: ALPHA })).toEqual({ face: 'THE_FACTORY', name: null, departmentNo: null })
+    // the factory's own lines on a DRAFT stay inside (unchanged)
+    expect(customerMayRead({ action: 'portalOrdering.addCustomLine', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
   })
 })

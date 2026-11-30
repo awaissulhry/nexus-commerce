@@ -13,8 +13,8 @@ import { BasketScanView } from '../scan/view/BasketScanView'
 import { FloorFrameView } from './view/FloorFrameView'
 
 /**
- * owb-fl-lm1 (look match; P/floor.js floorApp) — the phone's floor frame: which pages the bar holds for a worker and a team leader (no
- * Chat: pick C), which page a path marks, Back, where the phone frame stands at all (a PHONE of the basket world; never a tablet,
+ * owb-fl-lm1 (look match; P/floor.js floorApp) — the phone's floor frame: which pages the bar holds for a worker and a team leader (owr-s5-3:
+ * no Chat while the site's floor chat is OFF; Chat before Me, with the device's unread, while it is ON), which page a path marks, Back, where the phone frame stands at all (a PHONE of the basket world; never a tablet,
  * sign-in or the notice), and the head drawn in both languages: the department's pill, the person's letters, the language, the bar.
  */
 
@@ -36,7 +36,7 @@ describe('the phone frame stands on a device of the basket world only', () => {
   })
 })
 
-describe('the bar: Baskets · Scan · Me for a worker, Baskets · Board · Scan · Me for a team leader, never Chat', () => {
+describe('the bar: Baskets · Scan · Me for a worker, Baskets · Board · Scan · Me for a team leader, no Chat while the gate is OFF', () => {
   it('a worker: the bar and the tab row; Chains in the tab row only when the device stands on a chain', () => {
     const nav = phoneNavOf({ leader: false, onChain: false, path: '/floor', from: null })
     expect(nav.bar).toEqual(['home', 'scan', 'me'])
@@ -51,7 +51,24 @@ describe('the bar: Baskets · Scan · Me for a worker, Baskets · Board · Scan 
     expect(nav.bar).toEqual(['home', 'board', 'scan', 'me'])
     expect(nav.tabs).toEqual(['home', 'board', 'scan', 'chains', 'me'])
     expect(nav.current).toBe('board')
+    // owr-s5-3: the site's floor chat not ON (not read yet, or OFF) — no chat tab, today's bar.
     expect([...nav.bar, ...nav.tabs]).not.toContain('chat')
+    expect(phoneNavOf({ leader: true, onChain: false, path: '/floor/board', from: null, chat: null }).tabs).not.toContain('chat')
+    expect(nav.chatUnread).toBeUndefined()
+  })
+
+  it('owr-s5-3: the gate ON — Chat before Me in the bar and the tab row (P/floor.js:112), with the device\'s unread', () => {
+    const worker = phoneNavOf({ leader: false, onChain: false, path: '/floor', from: null, chat: 0 })
+    expect(worker.bar).toEqual(['home', 'scan', 'chat', 'me'])
+    expect(worker.tabs).toEqual(['home', 'scan', 'chat', 'me'])
+    expect(worker.chatUnread).toBe(0)
+    const leader = phoneNavOf({ leader: true, onChain: false, path: '/floor/chat', from: null, chat: 3 })
+    expect(leader.bar).toEqual(['home', 'board', 'scan', 'chat', 'me'])
+    expect(leader.tabs).toEqual(['home', 'board', 'scan', 'chains', 'chat', 'me'])
+    expect(leader).toMatchObject({ current: 'chat', back: false, chatUnread: 3 })
+    // A worker still has no Board (prototype isWorker); a chat open keeps the tab marked.
+    expect(phoneNavOf({ leader: false, onChain: false, path: '/floor/chat?key=everybody', from: null, chat: 1 })).toMatchObject({ current: 'chat', back: false })
+    expect(phoneNavOf({ leader: false, onChain: false, path: '/floor/chat', from: null, chat: 1 }).tabs).not.toContain('board')
   })
 
   it('a basket page marks the page it came from and shows Back there; another page shows Back and marks none', () => {
@@ -68,7 +85,7 @@ describe('the bar: Baskets · Scan · Me for a worker, Baskets · Board · Scan 
 describe('the Undo bar (row 24): not on Me, Scan and Chains; at the foot above the dock and the bar', () => {
   it('stands on the homes, the Board and a basket; never on Me, Scan or Chains', () => {
     expect(['/floor', '/floor/board', '/floor/basket/B-0405'].every(undoShownOn)).toBe(true)
-    expect(['/floor/me', '/floor/scan', '/floor/chains'].some(undoShownOn)).toBe(false)
+    expect(['/floor/me', '/floor/scan', '/floor/chains', /* owr-s5-3, P/fsteps.js fundoBar */ '/floor/chat'].some(undoShownOn)).toBe(false)
   })
 })
 
@@ -92,6 +109,20 @@ describe('the head and the bar drawn', () => {
       expect(html).not.toMatch(/(?:^|[\s>"])(?:nav|frame|dept)\.[a-zA-Z]+/)
     })
   }
+
+  it('owr-s5-3: the gate ON — the Chat tab in both languages, its number drawn and said; 0 draws no number', () => {
+    for (const locale of LOCALES) {
+      const on = { ...signedInFrame('tile.baskets'), phone: { nav: phoneNavOf({ leader: false, onChain: false, path: '/floor', from: null, chat: 4 }), person: 'w-1' } }
+      const html = renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket', 'floor-chat']) }, createElement(FloorFrameView, { frame: on }, 'job')))
+      expect(html).toContain(`>${CATALOGUE[locale]['floor']!['nav.chat']!}<`)
+      // ONE red number for the floor's tabs (owr-s5-4's `.fw-fnb`, P/floor.js `.nb`): the Chat tab's in the tab row and the bar.
+      expect(html.match(/class="fw-fnb fw-dept-tone-red"/g)).toHaveLength(2)
+      expect(html).toContain('>4<')
+      expect(html).not.toMatch(/(?:^|[\s>"])tab\.new/)
+    }
+    const quiet = { ...signedInFrame('tile.baskets'), phone: { nav: phoneNavOf({ leader: false, onChain: false, path: '/floor', from: null, chat: 0 }), person: 'w-1' } }
+    expect(renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket', 'floor-chat']) }, createElement(FloorFrameView, { frame: quiet }, 'job')))).not.toContain('fw-fnb')
+  })
 
   it('no department yet: the pill says to pick one; a leader\'s bar holds the Board; a basket page shows Back', () => {
     const none = draw('en')

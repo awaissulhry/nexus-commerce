@@ -39,6 +39,9 @@ import type { Locale } from './locales'
 import { useLocale, useReader } from './provider'
 import type { WindowTone } from '../window-shell/model'
 import { WindowTitle } from '../window-shell/view/WindowTitle'
+// owr-b-11 (11.1): the design's window frame for every office and portal window (both shells load this module, so the rules are
+// on the page for a DS window a screen opens itself too); the floor's windows are left out by the rules themselves.
+import '../window-shell/window-frame.css'
 
 /**
  * The design system's speaking parts in the person's language, wired once (B-W2b-18). Each export here IS the DS part —
@@ -88,6 +91,9 @@ function own<T extends object>(words: T, given: Partial<T> | undefined | null): 
  * icon) and its `tone` (one of the DS group tones, default slate) — the design's tinted icon tile then stands left of its name
  * (lib/window-shell/view/WindowTitle). Without `icon` the window draws as before. The floor's windows name none (the design's floor
  * windows have no tile).
+ * owr-b-11 (design `prototype/css/v2.css:848-861`): in the office and the portal the window wears the design's frame (name 17 px, the
+ * door's body size, the grey foot, the blurred scrim, the phone's bottom sheet with its buttons stacked) — lib/window-shell/window-frame.css,
+ * by CSS alone: the props, `sheet` and `className` pass to the DS Modal untouched, so a floor window (`fw-floor-dialog`) draws as before.
  */
 export type ModalProps = ComponentPropsWithoutRef<typeof DsModal> & { readonly icon?: LucideIcon | null; readonly tone?: WindowTone }
 export const Modal = ({ icon, tone, title, ...props }: ModalProps) => (

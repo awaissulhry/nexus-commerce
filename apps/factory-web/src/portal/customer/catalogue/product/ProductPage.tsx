@@ -13,7 +13,9 @@ import { useOrderingWords } from '../../neworder/words'
 import { fetchStyle, type StyleDetail } from '../api'
 import { askStyleHeld, askStyleHref, NS, orderHeld } from '../model'
 import { fetchOrdersWith, fetchProductSizes, type PortalOrderRow, type PortalProductSizes } from './api'
-import { PRODUCT_TABS, portalProductOf, productHref, productTabOf, readStateOf } from './product-model'
+import { PRODUCT_TABS, portalProductOf, productHref, productTabOf, readStateOf, techPackCardOf } from './product-model'
+// owr-s4-7 (round 38 techPortalCard): the card "Tech pack" of the customer's OWN design.
+import { useTechPacks } from './use-tech-packs'
 import { PRODUCT_NS, ProductPageView, type ProductPageModel } from './view/ProductPageView'
 
 /**
@@ -82,6 +84,10 @@ function ProductContainer({ styleId }: { styleId: string }) {
   }, [allowed, read, tick])
 
   const page = detail ? portalProductOf(detail, readsOrders ? (orders ?? []) : null, frame.prefix, locale, sizes) : null
+  // owr-s4-7: the tech packs are read only for the customer's own design (the factory's range: no read, no card); Download asks the
+  // right of the brand copies (portal.samples.view, server Q8).
+  const techPacks = useTechPacks({ api, styleId, own: allowed && state === 'ready' && page?.family === 'OWN', name: page?.name ?? '' })
+  const techPackCard = techPackCardOf(page, techPacks.read, techPacks.busyId, techPacks.failed, frame.me.permissions.includes('portal.samples.view'))
   const facts = { mayOrder, preview: frame.me.preview, offline }
   const orderHeldKey = orderHeld(facts)
   usePortalBand(
@@ -109,8 +115,11 @@ function ProductContainer({ styleId }: { styleId: string }) {
         askHref: askStyleHref(frame.prefix, styleId),
         askHeld: askStyleHeld(facts),
         sheetHref: `${frame.prefix}/catalogue/${encodeURIComponent(styleId)}/sheet`,
+        techPacks: techPackCard,
       }}
       onRetry={() => setTick((n) => n + 1)}
+      onTechPackRetry={techPacks.retry}
+      onTechPackDownload={techPacks.download}
     />
   )
 }

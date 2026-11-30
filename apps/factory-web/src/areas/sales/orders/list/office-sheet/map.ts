@@ -21,8 +21,11 @@ export function pageOf(prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>
   return `${prefix}/sales/orders/${encodeURIComponent(record.id)}${tab ? `?tab=${tab}` : ''}`
 }
 
-/** owb-of-wf2 (W5): where the row's "+" (Add a piece) leads — a draft's own page; a confirmed order's Lines tab (the office's amendment). */
-export const addLinePageOf = (prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>): string => (record.kind === 'ORDER' ? pageOf(prefix, record, 'lines') : pageOf(prefix, record))
+/**
+ * owb-of-wf2 (W5): where the row's "+" (Add a piece) leads — a confirmed order's Lines tab (the office's amendment). owb-of-wf3: a draft's
+ * and a Sent order's Lines tab too (their page's `&tab=lines`, the draft form, where "Add a line" is; their Overview only reads).
+ */
+export const addLinePageOf = (prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>): string => (record.kind === 'ORDER' ? pageOf(prefix, record, 'lines') : `${pageOf(prefix, record)}&tab=lines`)
 
 /** The office's own window targets (the part hands them back through `onOpen`). */
 export type OfficeWindow = 'asks' | 'print' | 'printAgain' | 'ship'
