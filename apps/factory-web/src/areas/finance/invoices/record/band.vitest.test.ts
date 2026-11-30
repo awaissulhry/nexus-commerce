@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuItemDef } from '@nexus/ui/components'
+import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BandSlotContext, type BandSlot } from '../../../../shell/office/band-slot'
-import { bandChatOf } from '../../../_shared/record-frame/model'
+import { bandChatOf, chatTargetOf } from '../../../_shared/record-frame/model'
 import type { RecordBand, RecordFrameProps } from '../../../_shared/record-frame/RecordFrame'
 import { TD04_ISSUED } from '../daily/demo/fixtures'
 import { designScreen } from './fixtures'
@@ -14,18 +15,20 @@ import { InvoiceRecordView } from './view/InvoiceRecordView'
 /**
  * owr-b-5a (plan § 3 D12 "the design band + ⋯ only where a page has more actions (Print inside); you see 3 sample bands first"; R2 § 1g,
  * § 2g, § 3 F3) — sample band 2, the INVOICE (the design never drew it; it follows the band's rule): ‹ Invoices · the number (a draft:
- * "Draft · <type>") · its customer in plain words · ONE pill · the chips (type, paid / late, deadlines, issue day, orders) · ONE main
+ * "Draft · <type>") · its customer in plain words · ONE pill · the chips (type, paid / late, deadlines; owr-b-12: the issue day and the
+ * orders left them for the body) · ONE main
  * (the next step by state; an issued credit note's Refund while no step is due) · ⋯ (the files, credit / debit note, Refund, Delete a
  * draft, Copy the number, the shell's Print INSIDE it, the Keyboard line). No Chat drawn for it (the design draws none), no Live.
  */
 
-const seen = vi.hoisted(() => ({ bands: [] as unknown[] }))
+const seen = vi.hoisted(() => ({ bands: [] as unknown[], records: [] as unknown[] }))
 vi.mock('../../../_shared/record-frame/RecordFrame', async (original) => {
   const actual = await original<typeof import('../../../_shared/record-frame/RecordFrame')>()
   return {
     ...actual,
     RecordFrame: (props: RecordFrameProps) => {
       seen.bands.push(props.band)
+      seen.records.push(props.record) // owr-b-12 (12.3): the record the page names
       return createElement(actual.RecordFrame, props)
     },
   }
@@ -51,6 +54,7 @@ const recordOf = (id: string): InvoiceRecordModel => (designScreen.cases.find((i
 const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/finance/invoices/i1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
 function page(model: InvoiceRecordModel, slot?: BandSlot): { html: string; band: RecordBand } {
   seen.bands.length = 0
+  seen.records.length = 0
   const view = createElement(InvoiceRecordView, { model, thread: createElement('div', { className: 'stand-in-thread' }, 'messages') })
   const html = render(slot ? createElement(BandSlotContext.Provider, { value: slot }, view) : view)
   return { html, band: seen.bands.at(-1) as RecordBand }
@@ -58,7 +62,11 @@ function page(model: InvoiceRecordModel, slot?: BandSlot): { html: string; band:
 const bandOf = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
 const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
 /** The band's ONE main button: its words (from the main's place to the ⋯). */
-const mainOf = (band: string): string => textOf(band.slice(band.indexOf('class="fw-rcf-primary"'), band.indexOf('class="menu-stand-in"')))
+const mainOf = (band: string): string => {
+  // whole tags only: from the end of the main's opening tag to the start of the ⋯ stand-in's tag (textOf reads whole tags)
+  const from = band.indexOf('>', band.indexOf('class="fw-rcf-primary"')) + 1
+  return textOf(band.slice(from, band.lastIndexOf('<', band.indexOf('class="menu-stand-in"')))).trim()
+}
 const DELIVERED = recordOf('thread-docked')
 const NAME = DELIVERED.invoice.status === 'ready' ? DELIVERED.invoice.value.party.legalName : ''
 
@@ -144,5 +152,47 @@ describe('owr-b-5a sample band 2 — nothing lost: every act of today\'s band in
     const view = readFileSync(new URL('./view/InvoiceRecordView.tsx', import.meta.url), 'utf8')
     expect(view).not.toContain('<span className="fw-fin-actions">')
     expect(view).toContain('const refundMain = refundable && !primary')
+  })
+})
+
+describe('owr-b-12 (12.3; BASE look B-8) — the invoice band: no Chat, ONE row (ONE status + its flags), no picture', () => {
+  it('the page names its record (as the work order): with the office chat panel the conversation lives there, so the band draws no Chat', () => {
+    page(DELIVERED)
+    const id = DELIVERED.invoice.status === 'ready' ? DELIVERED.invoice.value.id : ''
+    expect(seen.records.at(-1)).toEqual({ type: 'Invoice', id })
+    // The frame's rule: a named record + the panel → the panel; there Chat leaves a band without `chatInBand`.
+    expect(chatTargetOf('panel', { door: true, record: true })).toBe('panel')
+    expect(bandChatOf({ chatInBand: false, toPanel: true })).toBe(false)
+    expect(readFileSync(new URL('./view/InvoiceRecordView.tsx', import.meta.url), 'utf8')).toContain("record={{ type: 'Invoice', id: invoice.id }")
+  })
+
+  it('"Issued <date>" and the order links left the chips: after the ONE pill only flags (Tags), the customer the only link', () => {
+    const band = bandOf(page(DELIVERED).html)
+    const chips = band.slice(band.indexOf('class="fw-rcf-dchips"'), band.indexOf('class="fw-rcf-dacts"'))
+    expect(chips).not.toContain('fw-fin-hint')
+    expect(chips).not.toContain('fw-fin-link')
+    expect(chips).not.toContain('<a ')
+    expect(textOf(chips)).not.toMatch(/\bIssued\b/)
+    expect(textOf(chips)).not.toMatch(/\bOrder\b/)
+    expect(textOf(band)).not.toContain('SO-2026-0088')
+    expect(chips.match(/class="nds-pill /g)).toHaveLength(1)
+    // Everything after the pill is a flag (a DS Tag): type · paid / late · the deadlines — no plain words, no link, no button.
+    const classes = [...chips.matchAll(/<(?:span|a|button)\b[^>]*?class="([^"]*)"/g)].map((match) => match[1]!)
+    expect(classes.filter((name) => !/^nds-(pill|tag) /.test(name))).toEqual([])
+  })
+
+  it('the orders stand in the body with the invoice\'s other facts (Lines & VAT\'s "Orders"); the issue day is in the body already', () => {
+    const { html } = page(DELIVERED)
+    const body = html.slice(html.search(/class="fw-rcf[ "]/))
+    expect(textOf(body)).toContain('Orders')
+    expect(textOf(body)).toContain('SO-2026-0088')
+    expect(textOf(body)).toMatch(/Issued .*: it cannot change/) // lines.issuedBanner
+    const lines = readFileSync(new URL('./view/LinesTab.tsx', import.meta.url), 'utf8')
+    expect(lines).toContain("{ label: t('lines.orders'), value: <InvoiceOrders orders={related?.orders ?? []} prefix={model.prefix} canOpen={model.can.viewOrders} /> }")
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].finance!['lines.orders'], locale).toBeTruthy()
+  })
+
+  it('no picture: the design draws no invoice page (the Owner, 2026-11-30: no original design → left out)', () => {
+    expect(page(DELIVERED).band.picture).toBeUndefined()
   })
 })

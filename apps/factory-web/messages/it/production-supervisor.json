@@ -9,7 +9,8 @@
     "inactive": "non più attivo",
     "muted": "Hai silenziato questo ordine",
     "mutedHint": "Un ordine silenziato resta silenziato: i suoi messaggi ti arrivano di nuovo solo quando riattivi le notifiche nella sua conversazione.",
-    "change": "Cambia…"
+    "change": "Cambia…",
+    "changeLine": "Cambia il supervisore…"
   },
   "mark": {
     "ME": "Io",

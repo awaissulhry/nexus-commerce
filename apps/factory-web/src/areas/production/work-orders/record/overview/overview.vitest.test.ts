@@ -9,8 +9,6 @@ import { FINISHED, NOTHING_TO_FINISH } from '../../daily/demo/fixtures'
 import { designScreen, healthView, MILESTONES } from '../fixtures'
 import { gateRowsOf, waitingGates } from '../gates/model'
 import {
-  bandHealthOf,
-  bandWaitingOf,
   clearHeld,
   healthInputOf,
   healthOrdersOf,
@@ -19,7 +17,6 @@ import {
   raiseHeld,
   raiseOpenHeld,
   raiseProblem,
-  type HealthPart,
 } from '../../../../../lib/production/health/model' // F-SA-235: the card moved to lib (one card)
 import { customerFactOf, doneFact, previewHeld, previewRecord, progressCell, progressTableOf, reportFirst } from './model'
 
@@ -34,7 +31,6 @@ import { customerFactOf, doneFact, previewHeld, previewRecord, progressCell, pro
 const view = designScreen.view as ComponentType<{ model: unknown }>
 const draw = (id: string, locale: 'it' | 'en' = 'en') => renderView(view, designScreen.cases.find((item) => item.id === id)!.model, locale)
 const CUSTOMER = { id: '0190f0e2-6666-7000-8000-000000000001', code: 'ALPHA', name: 'Moto Demo S.r.l.' }
-const part = (value: ReturnType<typeof healthView> | null, problem: string | null = null, orderId = value?.orderId ?? 'o-1'): HealthPart => ({ orderId, number: value?.number ?? 'SO-X', read: { value, problem } })
 
 describe('F-PR-05a — the band facts', () => {
   it('% done = finished ÷ pieces (6 of 26 → 23 %); a draft is not released; a site that counts no finish says so', () => {
@@ -132,22 +128,17 @@ describe('F-PR-05a — Health and Raise to At risk (B-PR-35)', () => {
     expect(healthInputOf(healthView({ kept: false, computed: null, health: null }), null).computed).toBeUndefined()
   })
 
-  it('the band: the worst order the customer reads, loading while read, not known when every read failed; none without an order', () => {
-    expect(bandHealthOf([], 0)).toBeNull()
-    expect(bandHealthOf([part(null)], 0)).toBe('loading')
-    expect(bandHealthOf([part(null, 'error.offline')], 0)).toEqual({ computed: undefined })
-    const worst = bandHealthOf([part(healthView({ orderId: 'a' })), part(healthView({ orderId: 'b', computed: 'LATE', health: 'LATE' }))], 2)
-    expect(worst).toMatchObject({ computed: 'LATE', daysLate: 2 })
-  })
-
-  it('waiting on across orders: the customer first, then supplier, workshop, us; since the earliest', () => {
-    const waiting = bandWaitingOf([
-      part(healthView({ orderId: 'a', waitingOn: 'US', waitingSince: '2026-10-20T08:00:00Z' })),
-      part(healthView({ orderId: 'b', waitingOn: 'BRAND', waitingSince: '2026-10-27T08:00:00Z' })),
-      part(healthView({ orderId: 'c', waitingOn: 'BRAND', waitingSince: '2026-10-26T08:00:00Z' })),
-    ])
-    expect(waiting).toEqual({ who: 'BRAND', since: '2026-10-26T08:00:00Z' })
-    expect(bandWaitingOf([part(healthView({ waitingOn: null, waitingSince: null }))])).toEqual({ who: undefined })
+  // owr-b-12 (12.4, pins moved; BASE look B-9): the band's health and waiting-on chips went to the Overview, whose Health card draws both
+  // (its pill and who it waits on, per order); the band's helpers (bandHealthOf, bandWaitingOf) went with them.
+  it('owr-b-12: health and waiting on leave the band for the Overview\'s Health card', () => {
+    const facts = readFileSync(new URL('../view/BandFacts.tsx', import.meta.url), 'utf8')
+    for (const gone of ['bandHealthOf', 'bandWaitingOf', 'HealthTag', 'WaitingTag']) expect(facts, gone).not.toContain(gone)
+    const card = readFileSync(new URL('../../../../../lib/production/health/view/HealthCard.tsx', import.meta.url), 'utf8')
+    expect(card).toContain('<HealthPill face="office" {...healthInputOf(view, daysLate)} explain={false} />')
+    expect(card).toContain('{view.waitingOn && <WaitingOnPill face="office" who={view.waitingOn} since={view.waitingSince} />}')
+    const lib = readFileSync(new URL('../../../../../lib/production/health/model.ts', import.meta.url), 'utf8')
+    expect(lib).not.toContain('export function bandHealthOf')
+    expect(lib).not.toContain('export function bandWaitingOf')
   })
 
   it('Raise to At risk: held without the right, before the order is followed, when late or at risk already; a reason and a one-line note', () => {

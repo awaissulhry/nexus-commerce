@@ -1,4 +1,4 @@
-import { ClipboardList, Contact, FileText, Handshake, Inbox, LifeBuoy, Settings, Tags, Undo2 } from 'lucide-react'
+import { Briefcase, ClipboardList, Contact, FileText, Inbox, LifeBuoy, Settings, Tags, Undo2 } from 'lucide-react'
 import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 // B-W2b-348: the Reports section's icon.
 import { BarChart3 } from 'lucide-react'
@@ -19,7 +19,8 @@ export const officeArea: OfficeAreaNav = {
     id: 'sales',
     label: 'shell:nav.sales.area',
     href: '/sales',
-    icon: Handshake,
+    // owr-b-12 (12.5 B-3; prototype ui.js:117 Sales icon 'brief' = the sprite's briefcase, lucide Briefcase): was a handshake.
+    icon: Briefcase,
     // owr-b-4 (R2 C1; prototype ui.js railHTML: the Sales icon carries Incoming's number): the rail's Sales = Incoming's count.
     badge: 'sales.incoming.waiting',
     phone: 'tab',
