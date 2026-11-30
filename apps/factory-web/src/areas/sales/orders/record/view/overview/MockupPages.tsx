@@ -125,8 +125,9 @@ function Pages({ orderId, companyId, pages, drawn, placements, mayPlace, onPlace
 /**
  * owr-s2-16 (look round 2 S2-11; prototype ui.js mockModal) — "Open big": the line's design page in a wide window. Head: the file tile, its
  * name, "A4 page · front and back". Body: the whole page, at 100 % to 300 % (it scrolls when bigger). Foot: ‹ i of n › between the lines'
- * pages (several lines only), then − zoom + · Whole page · Download (the order files' route; a refusal said in the window). The DS window
- * size xxl (the design's 1180 px is BASE's frame to set).
+ * pages (several lines only), then − zoom + · Whole page · Download (the order files' route; a refusal said in the window).
+ * owr-s2-24: the design's 1180 (`prototype/js/ui.js:247` `.modal.wide.mkmodal`, v2.css:733) through owr-b-18's `width` — on the DS size
+ * xl, as window-width.css leaves an xxl (table) window in its own room; a phone keeps the bottom sheet.
  */
 const ZOOMS = [1, 1.5, 2, 2.5, 3] as const
 function BigPage({ pages, index, onIndex, shown, code, waiting, download, onClose }: { readonly pages: readonly MockPage[]; readonly index: number; readonly onIndex: (index: number) => void; /** The page drawn (the current one), null while it draws. */ readonly shown: ComponentProps<typeof PageThumb>['drawn']; readonly code: ComponentProps<typeof PageThumb>['code']; readonly waiting: string; readonly download?: MockupPagesRead['download']; readonly onClose: () => void }): ReactElement {
@@ -147,7 +148,8 @@ function BigPage({ pages, index, onIndex, shown, code, waiting, download, onClos
       tone="red"
       title={page.name}
       subtitle={f('owr.mock.bigSub', { size: pageSizeWordsOf(shown, f) })}
-      size="xxl"
+      size="xl"
+      width={1180}
       className="fw-mkv-big"
       footer={
         <div className="fw-mkv-bigfoot">

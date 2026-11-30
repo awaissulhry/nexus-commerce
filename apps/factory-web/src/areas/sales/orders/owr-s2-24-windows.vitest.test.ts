@@ -153,3 +153,25 @@ describe('owr-s2-24 step 3 — the design’s 860 (`.modal.wide`, modalShell(…
     expect(css).toMatch(/\.fw-osp-asks-order \{\n\s+display: flex;\n\s+align-items: flex-start;\n\s+gap: var\(--nds-space-12\);/)
   })
 })
+
+describe('owr-s2-24 step 4 — the design’s 1180 (`.modal.wide.mkmodal`)', () => {
+  it('1180 is one of the design widths', () => {
+    expect(WINDOW_WIDTHS).toContain(1180)
+  })
+
+  it('Place the scan code (ui.js:254 qrModal): 1180; Close plain beside the print act, Close the primary alone without one (ui.js:262)', () => {
+    const text = source('./record/print/place/view/PlaceScanCodeView.tsx')
+    expect(text).toMatch(/<WindowShell [^\n]*size="xl" width=\{1180\b/)
+    expect(text).toContain("const act = printAct ?? { words: t('place.close'), onAct: actions.onClose }")
+    expect(text).toContain("leave={printAct ? t('place.close') : false}")
+  })
+
+  it('Open big — the mockup (ui.js:247 mockModal): 1180 on the DS size xl (window-width.css leaves an xxl window in its own room)', () => {
+    const text = source('./record/view/overview/MockupPages.tsx')
+    const big = text.slice(text.indexOf('function BigPage('))
+    expect(big).toMatch(/size="xl"\n\s+width=\{1180\}/)
+    expect(big).not.toContain('xxl')
+    // window-width.css: the 1180 rule skips a full, detail or xxl window — the reason the size moved off xxl
+    expect(source('../../../lib/window-shell/window-width.css')).toContain(".nds-modal[role='dialog'].fw-win-w1180:not(.full, .detail, .xxl)")
+  })
+})
