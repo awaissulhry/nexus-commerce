@@ -533,7 +533,7 @@ describe('owr-s1-1: a factory writer not given to the customer is "The factory" 
     expect(answer.status, JSON.stringify(answer.body)).toBe(201)
     expect(answer.body.message.replyTo).toMatchObject({ id: written.hidden, authorName: null, authorHidden: true })
     const again = await thread(buyer, 'SalesOrder', order, '?limit=200')
-    expect((again.body.messages as Json[]).find((message) => message.id === answer.body.message.id).replyTo).toEqual(answer.body.message.replyTo)
+    expect((again.body.messages as Json[]).find((message) => message.id === answer.body.message.id)?.replyTo).toEqual(answer.body.message.replyTo)
     // A system message of ours (a quiet line, the factory's message) is "The factory" too.
     const system = (again.body.messages as Json[]).filter((message) => message.side === 'COMPANY' && message.author.name === null)
     for (const message of system) expect(message.author.hidden).toBe(true)

@@ -107,6 +107,7 @@ describe('postFactoryMessage (S2\'s G1 "Ask the customer")', { timeout: SLOW_TES
     expect(row.unread).toBe(unreadBefore + 1)
     // The portal's news, as the worker's fan-out makes it from the event: the customer's readers are told, as of a reply in the portal.
     const [event] = await admin(`SELECT * FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'thread.message_posted' AND payload->>'messageId' = $2`, [world.tenantId, made.messageId])
+    if (!event) throw new Error('owr-s1-1: no thread.message_posted event for the factory message')
     const envelope = { eventId: event.id, type: event.type, version: event.version, context: event.context, tenantId: event.tenantId, companyId: event.companyId, siteId: event.siteId, subject: event.subject, correlationId: event.correlationId, causationId: event.causationId, source: event.source, occurredAt: new Date(event.occurredAt).toISOString(), payload: event.payload }
     await partnerFanOut(callerFor(h.database, systemContext(world.tenantId, `owr-fm-${newId()}`)), envelope as never, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
     const told = await admin<{ userId: string; messageKey: string; partyId: string }>(`SELECT "userId", "messageKey", "partyId" FROM "Notification" WHERE "tenantId" = $1 AND anchor = $2`, [world.tenantId, `message:${made.messageId}`])
