@@ -16,6 +16,8 @@ import { Button } from '@nexus/ui/primitives'
 import { OrderLinesTable } from '../../../lib/order-lines'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
 import { portalDraftPort, sendDraft } from '../neworder/api'
+import { fetchColleagues } from '../neworder/api' // owr-s2-6 (P6): who may order, named to the Designer
+import { whoMayOrder } from '../neworder/model'
 import { CustomerRequestRecordPage } from '../requests/RequestPage'
 import { NS } from './model'
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
@@ -26,6 +28,7 @@ import { RequestOrderView, type RequestOrderViewModel } from './view/RequestOrde
 import { useOffline } from './hooks'
 import { useRequestLines } from './request-lines' // owb-f1d
 import { useLocale } from '../../../lib/i18n/provider' // owb-f1d
+import { textCardOf } from '../../../lib/order-draft/written' // owr-s2-6 (P3): the ONE model of both doors
 
 /**
  * `/p/<party>/orders/requests/<id>` (owb-po5.2, lead settle 2): ONE route for both kinds of request. A Draft or Sent order (a
@@ -125,6 +128,24 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   }
 
   const held = preview ? t('held.preview') : offline ? t('held.offline') : null
+  // ---- owr-s2-6 (P6; plan.md wins over R5): the customer's Designer presses "Review and send…" too (the design's band: ONE primary for
+  // everyone, P/rec.js:79); the window then says who sends it (P/sheet.js sendModal: "Ask Bianca Brand."), its Send waiting.
+  const noSend = shown?.primary === 'send' && !shown.may.send && !preview
+  const [orderers, setOrderers] = useState<string[] | null>(null)
+  useEffect(() => {
+    if (!noSend || orderers !== null) return
+    const admins = (frame.access?.admins ?? []).map((admin) => admin.displayName)
+    if (!can('portal.colleagues.view')) {
+      setOrderers(whoMayOrder(null, frame.me.user.id, admins))
+      return
+    }
+    fetchColleagues(api)
+      .then((answer) => setOrderers(whoMayOrder(answer.people, answer.me, admins)))
+      .catch(() => setOrderers(whoMayOrder(null, frame.me.user.id, admins)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noSend, orderers, api])
+  const noSendWords = noSend ? (orderers && orderers.length > 0 ? t('send.noSend', { names: orderers.join(', ') }) : t('send.noSendNone')) : null
+  // ---- end owr-s2-6
   // owb-f1d (lead F1 item 2): a Draft's lines change in place — A's ONE table through the draft's port; the New order window stays a door.
   const locale = useLocale()
   const draftPort = useMemo(() => portalDraftPort(api), [api])
@@ -144,7 +165,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   })
   const primary =
     shown?.primary === 'send'
-      ? { id: 'send', label: t('band.send'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: <Send size={16} aria-hidden />, heldReason: held ?? (shown.may.send ? null : t('held.mayOrder')), onClick: () => setReview({ busy: false }) }
+      ? { id: 'send', label: t('band.send'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: <Send size={16} aria-hidden />, heldReason: held /* owr-s2-6 (P6): pressable for the Designer too */, onClick: () => setReview({ busy: false }) }
       : shown?.primary === 'takeBack'
         ? { id: 'take-back', label: t('band.takeBack'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: <Undo2 size={16} aria-hidden />, heldReason: held ?? (takingBack ? t('held.busy') : shown.may.takeBack ? null : t('held.takeBack')), onClick: () => void takeBack() }
         : null
@@ -176,6 +197,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     notice,
     // A's New order window still opens on this address (its ?draft=); the order band's own window comes with it.
     draftHref: shown?.status === 'DRAFT' ? `${frame.prefix}/orders/new?draft=${encodeURIComponent(id)}` : null,
+    // owr-s2-6 (P3, P/ui.js orderTextCard): the order as the customer wrote it — the office's ONE card model, read from the draft.
+    written: record ? textCardOf(record.request) : null,
     // owb-po6.1 + owb-f1d: the ONE lines table — a Draft changes here in place (owb-f1d) and in the order window (A's, still a door);
     // a sent order reads ("take it back to change it": the table's own words). The Your price column only for a price holder.
     lines:
@@ -210,7 +233,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       ) : null}
       {record && shown && review ? (
         <ReviewSendWindow
-          model={{ open: true, drafts: [reviewDraftOf(record, shown.title)], currency: record.request.currency, note: '', noteDoor: false, held: held ?? (shown.may.send ? null : t('held.mayOrder')), busy: review.busy, results: null }}
+          model={{ open: true, drafts: [reviewDraftOf(record, shown.title)], currency: record.request.currency, note: '', noteDoor: false, held: held ?? noSendWords, busy: review.busy, results: null }}
           actions={{ onClose: () => setReview(null), onSend: () => void send() }}
         />
       ) : null}

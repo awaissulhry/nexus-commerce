@@ -62,7 +62,7 @@ import { useOrderingWords } from './words'
 import { DRAFT_NS, useDraftWords } from '../../../lib/order-draft/words'
 // ---- F-CP-150 (customer page plan C5, D9–D11): the draft order page — its conversation docked, who may send, who changed it.
 import { fetchColleagues } from './api'
-import { draftDiscardHeld, draftSendHeld, draftTitleOf, mayOf, whoMayOrder } from './model'
+import { draftDiscardHeld, draftSendHeld, draftTitleOf, mayOf, noSendOf, whoMayOrder } from './model'
 // ---- end F-CP-150
 // ---- F-CP-151 (B-CP-072; D14): the draft's files — announced, PUT to the store, completed; taken out by their version.
 import { useT } from '../../../lib/i18n/provider'
@@ -241,6 +241,8 @@ function NewOrderContainer() {
   const [problem, setProblem] = useState<string | null>(null)
   const [stale, setStale] = useState(false)
   const [notice, setNotice] = useState<{ lines: string[]; undo: DraftLine | null } | null>(null)
+  // owr-s2-6 (P6): what the last press of Send said to a colleague who may not order (who sends it); null: nothing said.
+  const [noSendSaid, setNoSendSaid] = useState<string | null>(null)
   const [sent, setSent] = useState<SentInfo | null>(null)
   const [busy, setBusy] = useState(false)
   const [reorder, setReorder] = useState<ReorderState>(NO_REORDER)
@@ -919,7 +921,13 @@ function NewOrderContainer() {
     if (!current || busy) return
     if (!(await flush())) return
     const now = recordRef.current!
-    if (draftSendHeld(now.request, { preview, offline, busy: false }, orderers ?? [])) return // F-CP-150; od-w1.2: only an invalid value holds it
+    if (draftSendHeld(now.request, { preview, offline, busy: false })) return // F-CP-150; od-w1.2: only an invalid value holds it
+    // owr-s2-6 (P6; plan.md wins over R5): a colleague who may not order presses a live Send — the window says who sends it, nothing goes.
+    const noSend = noSendOf(now.request, orderers ?? [])
+    if (noSend) {
+      setNoSendSaid(t(noSend.key, noSend.names !== undefined ? { names: noSend.names } : undefined))
+      return
+    }
     setBusy(true)
     try {
       const answer = await enqueue(() => {
@@ -1086,10 +1094,10 @@ function NewOrderContainer() {
   // ---- end F-CP-151
 
   // ── the band ────────────────────────────────────────────────────────────────────────────────────────────────────────
-  // F-CP-150: held, never hidden — a Designer reads the names of who may order; Discard… held for a colleague who neither orders
-  // nor started the draft.
-  const sendHeldNow = record ? draftSendHeld(record.request, { preview, offline, busy: busy || saving.length > 0 }, orderers ?? []) : ({ key: 'held.busy' } as { key: string; count?: number; names?: string })
-  const sendWords = sendHeldNow ? t(sendHeldNow.key, sendHeldNow.count !== undefined ? { count: sendHeldNow.count } : sendHeldNow.names !== undefined ? { names: sendHeldNow.names } : undefined) : null
+  // F-CP-150: held, never hidden; Discard… held for a colleague who neither orders nor started the draft. owr-s2-6 (P6): a Designer's
+  // Send is NOT held — its press says the names of who may order (`noSendOf`, the window's line).
+  const sendHeldNow = record ? draftSendHeld(record.request, { preview, offline, busy: busy || saving.length > 0 }) : ({ key: 'held.busy' } as { key: string; count?: number })
+  const sendWords = sendHeldNow ? t(sendHeldNow.key, sendHeldNow.count !== undefined ? { count: sendHeldNow.count } : undefined) : null
   const discardKey = record ? draftDiscardHeld(record.request, { preview, offline, busy: false }) : held
   const discardWords = discardKey ? t(discardKey) : null
   const title = record ? draftTitleOf(record.request, dw.t, locale, words.day) : null // od-w1.2 (R2): the subject first
@@ -1156,7 +1164,9 @@ function NewOrderContainer() {
         }
       : problem
         ? { tone: 'danger', title: t(problem) }
-        : notice
+        : noSendSaid
+          ? { tone: 'info', title: noSendSaid, action: { words: dw.t('notice.hide'), run: 'dismiss' } } // owr-s2-6 (P6): the press's words
+          : notice
           ? { tone: 'success', title: notice.lines[0] ?? '', action: notice.undo ? { words: dw.t('notice.undo'), run: 'undo' } : { words: dw.t('notice.hide'), run: 'dismiss' } }
           : null
   const otherDrafts = drafts.value.filter((row) => row.id !== request?.id && row.status === 'DRAFT')
@@ -1438,7 +1448,12 @@ function NewOrderContainer() {
             element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
             ;(element instanceof HTMLInputElement ? element : element?.querySelector<HTMLElement>('input, select, button'))?.focus({ preventScroll: true })
           },
-          onBanner: (run) => (run === 'reload' ? void read() : run === 'undo' ? void undo() : setNotice(null)),
+          onBanner: (run) => {
+            if (run === 'reload') return void read()
+            if (run === 'undo') return void undo()
+            setNotice(null)
+            setNoSendSaid(null) // owr-s2-6 (P6)
+          },
           onOpenOrder: () => {
             const href = windowModel.sent?.openHref ?? windowModel.end?.openHref
             if (href) router.push(href)
