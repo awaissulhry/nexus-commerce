@@ -23,6 +23,17 @@
   background: var(--nds-surface);
   box-shadow: var(--nds-shadow-card);
 }
+/* owr-s4-10 (A7, A11, P13): the shut page as the design's lockPage — its sentence on ONE line, the card's air above and below */
+.fw-agr-shut .nds-empty {
+  padding: var(--nds-space-48) var(--nds-space-12);
+}
+.fw-agr-shut .nds-empty .d {
+  max-width: none;
+}
+/* owr-s4-10 (A7, P13): the page's head where the shell draws no band row (a person with no Finance page): on top of the page */
+.fw-agr-band {
+  min-width: 0;
+}
 .fw-agr-note .fw-agr-notebody {
   display: inline-flex;
   flex-wrap: wrap;
@@ -84,6 +95,14 @@
 .fw-agr {
   min-width: 0;
 }
+/* owr-s4-10 (A13, K5): a card is exactly its rows' height — AG keeps a 150 px body in auto-height mode for its overlay, which left a
+   blank band under the last ("add") row of a customer with no product (as list-frame.css and bom-depth.css). */
+.fw-agr .ag-root-wrapper {
+  --ag-auto-height-min-body-height: 0px;
+}
+.fw-agr .ag-layout-auto-height .ag-grid-scrolling-rows {
+  min-height: 0;
+}
 .fw-agr-who,
 .fw-agr-chips,
 .fw-agr-baracts,
@@ -118,6 +137,11 @@
 }
 .fw-agr-selcount {
   font-weight: var(--nds-font-weight-semibold);
+}
+/* owr-s4-10 (A1, A8): the foot's counts small and grey, as the design's (prototype .sheetfoot) */
+.fw-agr-foot {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
 }
 .fw-agr-lock {
   display: inline-flex;

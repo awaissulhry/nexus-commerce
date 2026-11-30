@@ -132,7 +132,9 @@
     "hide": "Hide the pieces",
     "open": "Open the order",
     "piece": "Piece {seq} of {count}",
-    "picture": "The picture of piece {seq}"
+    "picture": "The picture of piece {seq}",
+    "draft": "Draft",
+    "yourOrder": "Your order"
   },
   "cell": {
     "noSubject": "No subject yet",

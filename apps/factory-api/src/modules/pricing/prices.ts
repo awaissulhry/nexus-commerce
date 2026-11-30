@@ -14,6 +14,7 @@ import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ord
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { piecesByKey, priceKeyOf, stepOf, yearFor, yearOfDay, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
@@ -52,6 +53,10 @@ import { sheetPartiesOf } from './sheet'
  *                                   every customer pricelists.view reaches, or the one named ("Customer not found." out of reach).
  *   ?tab=all|neq|open|eq&q=         the search narrows everything first; the tabs count the orders found; the list shows one tab;
  *                                   the KPIs count lines over every order found.
+ *   the order's number              owr-s4-10 (B-TH-303, fix-portal-numbers-1): the office reads its own series (SO-…, a request's
+ *                                   RQ-…); the portal reads ONLY the customer's own count — an order "Your order 14", a request none
+ *                                   (the page says "Your order" / "Draft") — never the company's series, which would tell how much the
+ *                                   others order. The search still finds a row by the office's number (as the portal's order list).
  *   notEqualCount(db, scope)        the lines whose own price is not the factory's (the red count) — the SAME build and compare as
  *                                   the reads. BASE's Finance › Prices badge (owr-b-4 `officePricesNotEqualCount`) and the portal's
  *                                   Prices count call it, through GET /pricing/prices/not-equal and /portal/pricing/prices/not-equal.
@@ -94,6 +99,8 @@ export interface BuiltOrder {
   readonly companyId: string
   readonly partyId: string
   readonly number: string
+  /** owr-s4-10: the office's own number (SO-…, RQ-…) — for the search only, never sent to the portal. */
+  readonly officeNumber: string
   readonly subject: string
   readonly life: string
   readonly version: number
@@ -127,7 +134,7 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
   })
   const orders = await db.salesOrder.findMany({
     where: { AND: [orderWhere, { status: { not: 'CANCELLED' } }] },
-    select: { id: true, companyId: true, partyId: true, number: true, customerRef: true, status: true, currency: true, version: true, updatedAt: true },
+    select: { id: true, companyId: true, partyId: true, number: true, customerSeq: true, customerRef: true, status: true, currency: true, version: true, updatedAt: true },
     orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
     take: 500,
   })
@@ -173,7 +180,8 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
       id: request.id,
       companyId: request.companyId,
       partyId: request.partyId,
-      number: request.number ?? '',
+      number: scope.door === 'portal' ? '' : (request.number ?? ''),
+      officeNumber: request.number ?? '',
       subject: request.subject?.trim() || request.customerRef?.trim() || '',
       life: request.status,
       version: request.version,
@@ -207,7 +215,8 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
       id: order.id,
       companyId: order.companyId,
       partyId: order.partyId,
-      number: order.number,
+      number: scope.door === 'portal' ? (customerNumberOf('ORDER', order.customerSeq)?.words[scope.locale] ?? '') : order.number,
+      officeNumber: order.number,
       subject: order.customerRef?.trim() || '',
       life: order.status,
       version: order.version,
@@ -352,7 +361,7 @@ function orderViewOf(order: BuiltOrder): PriceOrderView {
 
 /** The sheet's answer from the built orders: searched, counted, one tab shown (see the module's head). */
 export function pricesViewOf(built: readonly BuiltOrder[], tab: PricesTab, q: string | undefined): PricesView {
-  const found = built.filter((order) => matchesSearch(q, [order.number, order.subject, order.customer?.name, order.customer?.code, ...order.lines.flatMap((line) => line.words)]))
+  const found = built.filter((order) => matchesSearch(q, [order.number, order.officeNumber, order.subject, order.customer?.name, order.customer?.code, ...order.lines.flatMap((line) => line.words)]))
   const totals = found.map((order) => orderTotals(order.lines.map((line) => line.compare)))
   const kpis = priceKpis(totals)
   const last = found.reduce<Date | null>((latest, order) => (latest === null || order.at > latest ? order.at : latest), null)

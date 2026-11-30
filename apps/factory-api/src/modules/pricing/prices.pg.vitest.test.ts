@@ -193,7 +193,8 @@ describe('the two Prices reads (owr-s4-2 step 2.3)', { timeout: SLOW_TEST_TIMEOU
       expect([line.equal, line.diff, line.material]).toEqual([null, null, 'Cowhide'])
     }
     expect(orderOf(read, draft.id)).toMatchObject({ kind: 'DRAFT', life: 'DRAFT' })
-    expect(orderOf(read, sent.id)).toMatchObject({ kind: 'SENT', life: 'SENT', number: 'PR-OWR-0001' })
+    // owr-s4-10 (moved pin, it was 'PR-OWR-0001'): the portal never reads the company's series — a request has no number there.
+    expect(orderOf(read, sent.id)).toMatchObject({ kind: 'SENT', life: 'SENT', number: '' })
     expect(lineOf(read, draft.id, draft.lineId).factory.total).toBe('2000')
   })
 
@@ -232,6 +233,20 @@ describe('the two Prices reads (owr-s4-2 step 2.3)', { timeout: SLOW_TEST_TIMEOU
     expect(lineOf(office, draft.id, draft.lineId).own).toMatchObject({ editable: false, why: expect.any(String) })
     // The search narrows by product, number or customer.
     expect((await ok(portal.buyer, 'GET', '/portal/pricing/prices?q=PR-OWR-0001')).orders.map((order: Json) => order.id)).toEqual([sent.id])
+  })
+
+  it('owr-s4-10 (B-TH-303): the portal names an order by the customer\'s own count, never the office\'s series; the office keeps its numbers; the search still finds both', async () => {
+    const [row] = await admin<{ number: string; seq: number | null }>(`SELECT number, "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1`, [listOrder.id])
+    const read = await ok(portal.buyer, 'GET', '/portal/pricing/prices')
+    const words: string = orderOf(read, listOrder.id).number
+    if (row!.seq === null) expect(words).toBe('')
+    else expect(words.endsWith(` ${row!.seq}`) && !words.includes(row!.number)).toBe(true)
+    expect(JSON.stringify(read)).not.toContain(row!.number)
+    expect(JSON.stringify(read)).not.toContain('PR-OWR-0001')
+    const office = await ok(owner, 'GET', `/pricing/prices?partyId=${P1}`)
+    expect(orderOf(office, listOrder.id).number).toBe(row!.number)
+    expect(orderOf(office, sent.id).number).toBe('PR-OWR-0001')
+    expect((await ok(portal.buyer, 'GET', `/portal/pricing/prices?q=${encodeURIComponent(row!.number)}`)).orders.map((order: Json) => order.id)).toEqual([listOrder.id])
   })
 
   it('customer B never sees customer A\'s orders: its read and its count hold none', async () => {

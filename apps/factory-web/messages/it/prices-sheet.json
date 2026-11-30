@@ -132,7 +132,9 @@
     "hide": "Nascondi i pezzi",
     "open": "Apri l'ordine",
     "piece": "Pezzo {seq} di {count}",
-    "picture": "La foto del pezzo {seq}"
+    "picture": "La foto del pezzo {seq}",
+    "draft": "Bozza",
+    "yourOrder": "Il vostro ordine"
   },
   "cell": {
     "noSubject": "Ancora senza oggetto",
