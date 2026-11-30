@@ -6,7 +6,7 @@ import { ArrowLeft, Bell, LogOut, Mail, Monitor, Moon, Printer, Search, Sun, Use
 import { Banner, Menu, SearchTrigger, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
-import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
+import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
 import { Button, Kbd, ToolbarButton } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
@@ -110,6 +110,12 @@ export interface OfficeShellViewModel {
    * company and site switcher and the search (the phone top bar has neither), then the areas the phone bar does not hold.
    */
   phoneMenu?: boolean
+  /**
+   * owr-b-9 (O13): the person menu's page rows (office-nav `personMenuPages`: Today's Approvals and My tasks for a person whose rail
+   * holds no row for them — the Factory designer, whose rail is Design + Products; the bell opens Notifications). Labels are message
+   * keys. Absent or empty: none (everyone else reaches them under Today).
+   */
+  menuPages?: readonly AreaNavItem[]
   /** Badge counts by key (`approvals.waiting`); W0 has none. */
   counts?: Readonly<Record<string, number>>
   /** Open the palette at once (design fixtures). */
@@ -322,8 +328,15 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         ...(phone.places.length > 0 ? [{ id: 'sep-places', separator: true }] : []),
       ]
     : []
+  // owr-b-9 (O13): Approvals and My tasks for a person whose rail holds no row for them (the designer), before the profile.
+  const pageRows: MenuItemDef[] = (model.menuPages ?? []).map((page) => {
+    const Icon = page.icon
+    return { id: `page-${page.id}`, label: named(page.label), ...(Icon ? { icon: <Icon size={15} aria-hidden /> } : {}), href: toHref(page.href) }
+  })
   const personItems: MenuItemDef[] = [
     ...phoneRows,
+    ...pageRows,
+    ...(pageRows.length > 0 ? [{ id: 'sep-pages', separator: true }] : []),
     { id: 'profile', label: t('topbar.profile'), description: model.user.email, icon: <UserRound size={15} aria-hidden />, href: toHref('/me') },
     // B-W2b-F58: the local test server's mailbox (its FAKE mail, readable), only where the API keeps one.
     ...(model.localMailbox ? [{ id: 'local-mailbox', label: t('topbar.localMailbox'), description: t('topbar.localMailboxHint'), icon: <Mail size={15} aria-hidden />, href: toHref('/me/mailbox') }] : []),

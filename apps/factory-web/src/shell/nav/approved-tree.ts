@@ -7,7 +7,7 @@
  *
  *  - OFFICE: the rail areas (the tree's `order`; owr-b-2, the Owner's pick E: the order workflow design's seven first — Today 1,
  *    Sales 2, Products 3, Production 4, Finance 5, People 6, Warehouse 7 with its Shipping heading — then Planning 8, Purchasing
- *    9, Quality 10, Compliance 11, Plant 12 right above Admin 13), their groups
+ *    9, Quality 10, Compliance 11, Plant 12 right above Admin 13; owr-b-9 (O13): + the design's Design 0 on top), their groups
  *    and pages. `href` is the page's built address; `early` and `deferred` name a page the build ships outside its tree
  *    wave and why. owb- (order workflow, base settle 7): the lane's new office pages are declared here with wave `owb`,
  *    `href: null` and `deferred` naming the session that builds each; that session's land sets the address (one line) and
@@ -45,6 +45,26 @@ export interface TreeArea {
 }
 
 export const OFFICE: readonly TreeArea[] = [
+  // owr-b-9 (O13; the Owner, 2026-11-30: "follow the design"; prototype ui.js OFFICE_NAV): the order workflow design's Design area,
+  // above Today, with its one page, the Design desk (moved from Today; its address stays). The designer's and the Owner's
+  // (orders.view.own); the designer's rail is Design + Products (office-nav `forDesigner`).
+  {
+    id: 'design',
+    order: 0,
+    title: 'Design',
+    titleIt: 'Design',
+    groups: [
+      {
+        label: 'Main',
+        labelIt: 'Principali',
+        hideLabel: true,
+        pages: [
+          // owb-: Design desk (/home/design-desk), the Factory designer's page (was Today's second page).
+          { id: 'design.desk', title: 'Design desk', titleIt: 'Scrivania design', wave: 'owb', href: '/home/design-desk' },
+        ],
+      },
+    ],
+  },
   {
     id: 'home',
     order: 1,
@@ -58,8 +78,7 @@ export const OFFICE: readonly TreeArea[] = [
         hideLabel: true,
         pages: [
           { id: 'home.today', title: 'Today', titleIt: 'Oggi', wave: 'W1', href: '/home/today' },
-          // owb-: Design desk (/home/design-desk), the Factory designer's page.
-          { id: 'home.designDesk', title: 'Design desk', titleIt: 'Scrivania design', wave: 'owb', href: '/home/design-desk' },
+          // owr-b-9 (O13): the Design desk moved to the Design area (above).
           { id: 'home.approvals', title: 'Approvals', titleIt: 'Approvazioni', wave: 'W1', href: '/home/approvals' },
           // W2a: B-W2a-40 My tasks (SCR-233) and Notifications (SCR-005).
           { id: 'home.tasks', title: 'My tasks', titleIt: 'Le mie attività', wave: 'W2a', href: '/home/tasks' },

@@ -198,3 +198,19 @@ describe('owr-b-3 W12 — a LIST head is its title (no Live, no Print, no Chat, 
   })
 })
 
+
+// ── owr-b-9 (O13; the Owner, 2026-11-30: "follow the design"): the designer's rail is Design + Products — her Approvals and My tasks ──
+describe('owr-b-9: the person menu holds Approvals and My tasks for a person whose rail has no Today (the designer)', () => {
+  it('the rows come from office-nav personMenuPages, after the phone rows and before the profile, each a real link; the shell passes them', () => {
+    const items = view.slice(view.indexOf('const personItems: MenuItemDef[] = ['), view.indexOf('// ---- end owr-b-3', view.indexOf('const personItems')))
+    expect(items.indexOf('...phoneRows')).toBeLessThan(items.indexOf('...pageRows'))
+    expect(items.indexOf('...pageRows')).toBeLessThan(items.indexOf("id: 'profile'"))
+    expect(view).toContain('const pageRows: MenuItemDef[] = (model.menuPages ?? []).map((page) => {')
+    expect(view).toContain('label: named(page.label)')
+    expect(view).toContain('href: toHref(page.href)')
+    const shell = readFileSync(new URL('./OfficeShell.tsx', import.meta.url), 'utf8')
+    expect(shell).toContain('personMenuPages(permissionCheck(session.permissions), nav)')
+    expect(shell).toContain('menuPages, // owr-b-9')
+  })
+})
+// ── end owr-b-9 ──

@@ -19,8 +19,12 @@
       "dashboards": "Dashboards",
       "reports": "Reports",
       "alerts": "Alerts",
-      "kpis": "KPI library",
-      "designDesk": "Design desk"
+      "kpis": "KPI library"
+    },
+    "design": {
+      "area": "Design",
+      "main": "Main",
+      "desk": "Design desk"
     },
     "products": {
       "area": "Products",

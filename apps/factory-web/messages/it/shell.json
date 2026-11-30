@@ -19,8 +19,12 @@
       "dashboards": "Cruscotti",
       "reports": "Report",
       "alerts": "Avvisi",
-      "kpis": "Indicatori",
-      "designDesk": "Scrivania design"
+      "kpis": "Indicatori"
+    },
+    "design": {
+      "area": "Design",
+      "main": "Principali",
+      "desk": "Scrivania design"
     },
     "products": {
       "area": "Prodotti",

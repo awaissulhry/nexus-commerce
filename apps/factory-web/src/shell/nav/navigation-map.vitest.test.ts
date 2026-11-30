@@ -45,7 +45,8 @@ const shipped = (page: TreePage) => page.href !== null && !page.deferred
 const owner = officeNavFor(permissionCheck(templateOf('owner')!.permissions))
 // owb- (base settle 7): the address of each tree page the order workflow declared (deferred) before it was built.
 const DECLARED_BY_ID: Readonly<Record<string, string>> = {
-  'home.designDesk': '/home/design-desk',
+  // owr-b-9 (O13): the Design desk's tree page moved from Today (home.designDesk) to the design's Design area.
+  'design.desk': '/home/design-desk',
   'warehouse.readyToShip': '/warehouse/ready-to-ship',
   'warehouse.ourWarehouses': '/warehouse/our-warehouses',
   'production.baskets': '/production/baskets',
@@ -69,7 +70,8 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     // People is W2b: B-W2b-55 ships its first page (Employees); its other rows show once their pages are built. owr-b-2 (the Owner's
     // pick E): the order workflow design's seven come first (People 6th), so Compliance sits right above Plant and Admin.
     expect(OFFICE_NAV.areas.map((area) => area.id).slice(-3)).toEqual(['compliance', 'plant', 'admin'])
-    expect(OFFICE_NAV.areas.map((area) => area.id).slice(0, 7)).toEqual(['home', 'sales', 'products', 'production', 'finance', 'people', 'warehouse'])
+    // owr-b-9 (O13): the design's Design area on top (the designer's and the Owner's).
+    expect(OFFICE_NAV.areas.map((area) => area.id).slice(0, 8)).toEqual(['design', 'home', 'sales', 'products', 'production', 'finance', 'people', 'warehouse'])
   })
 
   for (const locale of LOCALES) {
@@ -389,9 +391,16 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/sales/reports',
       '/sales/settings',
     ])
+    // owr-b-9 (O13; the design's Dina): the Factory designer's rail is Design + Products, her start the Design desk; the Owner's rail
+    // opens with Design (the desk's right, orders.view.own), the warehouse and sales roles have none (no orders.view.own).
+    const designer = officeNavFor(permissionCheck(templateOf('designer')!.permissions))
+    expect(designer.areas.map((area) => area.id)).toEqual(['design', 'products'])
+    expect(rows(designer).filter((row) => !row.href.startsWith('/products/')).map((row) => row.href)).toEqual(['/home/design-desk'])
+    expect(owner.areas[0]?.id).toBe('design')
+    for (const nav of [warehouse, sales]) expect(nav.areas.map((area) => area.id)).not.toContain('design')
     // A role's rows keep the full map's order.
     const order = rows(OFFICE_NAV).map((row) => row.href)
-    for (const nav of [warehouse, sales]) {
+    for (const nav of [warehouse, sales, designer]) {
       const mine = rows(nav).map((row) => order.indexOf(row.href))
       expect(mine).toEqual([...mine].sort((a, b) => a - b))
     }

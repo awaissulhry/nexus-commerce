@@ -45,8 +45,12 @@ describe('the phone bar: Today · Orders · Baskets · Shipping, four fixed page
     // Without the right of a tab's page, its tab is gone; the others keep their order.
     const owner = rolePermissions('owner')
     expect(tabsOf(owner.filter((right) => right !== 'orders.view' && right !== 'shipping.view'))).toEqual(['today', 'baskets'])
-    // The Factory designer's rights (home.view, orders.view.own, …): Today only — she opens neither Orders, the Baskets board nor Shipping.
-    expect(tabsOf(['home.view', 'files.read', 'threads.read', 'parties.view', 'orders.view.own', 'sales.samples.view', 'product.styles.view', 'product.bom.view'])).toEqual(['today'])
+    // The Factory designer's rights (home.view, orders.view.own, …): owr-b-9 (O13) — her rail is Design + Products, so she opens none of
+    // the four (no Today either); her bar is her own `tab` area, Design (the Design desk), and Products is a person-menu row.
+    const designer = ['home.view', 'files.read', 'threads.read', 'parties.view', 'orders.view.own', 'sales.samples.view', 'product.styles.view', 'product.bom.view']
+    expect(tabsOf(designer)).toEqual(['design'])
+    expect(bottomBarLayout(phoneBarOf(navOf(designer)).bar, '/home/design-desk').current).toBe('design')
+    expect(phoneBarOf(navOf(designer)).places.map((place) => place.id)).toEqual(['products'])
   })
 
   it('the current tab is the page\'s (a record under it too); a page of another area lights none', () => {

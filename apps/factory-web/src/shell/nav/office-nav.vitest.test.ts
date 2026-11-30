@@ -8,16 +8,19 @@ import { navPages, navPermissions, OFFICE_NAV, officeAreaDeclarations, officeCru
 import { DECLARED_PAGES, navLabelKeys, OFFICE_PAGES } from './office-nav' // owb- (base settle 7)
 import { ALSO_NEEDS, builtRowsOnly } from './office-nav' // owr-b-2
 import { firstOfficePage, isOfficeDesigner } from './office-nav' // owb-of-lm15
+import { DESIGNER_AREAS, PERSON_MENU_ROWS, personMenuPages } from './office-nav' // owr-b-9
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 
 const ids = (nav: typeof OFFICE_NAV) => nav.areas.map((area) => [area.id, (area.sections ?? []).flatMap((s) => s.items.map((i) => i.id))])
 const en = createScopedTranslator('en', messagesFor('en', ['shell']), 'shell')
 
 describe('the Office navigation (PLT-160: one declaration per area)', () => {
-  it('finds every areas/<area>/nav.ts by itself and orders them as the main sidebar (Home — "Today" — first, Admin last)', () => {
+  it('finds every areas/<area>/nav.ts by itself and orders them as the main sidebar (the design\'s Design, then Home — "Today" —, Admin last)', () => {
     // owr-b-2 (the Owner's pick E): the 13 areas kept; the order workflow design's seven first, in its order — Today · Sales ·
     // Products · Production · Finance · People · Warehouse (the design's Shipping, a heading in it) — then the other areas.
+    // owr-b-9 (O13): + the design's Design area on top (order 0: the Design desk, for the designer and the Owner).
     expect(officeAreaDeclarations().map((d) => [d.order, d.area.id])).toEqual([
+      [0, 'design'],
       [1, 'home'],
       [2, 'sales'],
       [3, 'products'],
@@ -151,7 +154,7 @@ describe('labels, crumbs, palette pages and the phone bar come from the same man
     expect(nav.areas.map((area) => area.label)).toEqual(['Today', 'Sales', 'Purchasing', 'Admin'])
     expect(nav.areas[3]?.sections?.map((s) => s.label)).toEqual(['Main', 'Organisation', 'Access', 'Platform', 'Data'])
     const it = translateNav(OFFICE_NAV, createScopedTranslator('it', messagesFor('it', ['shell']), 'shell'))
-    expect(it.areas.map((area) => area.label)).toEqual(['Oggi', 'Vendite', 'Prodotti', 'Produzione', 'Amministrazione', 'Persone', 'Magazzino', 'Pianificazione', 'Acquisti', 'Qualità', 'Conformità', 'Stabilimento', 'Sistema'])
+    expect(it.areas.map((area) => area.label)).toEqual([/* owr-b-9 */ 'Design', 'Oggi', 'Vendite', 'Prodotti', 'Produzione', 'Amministrazione', 'Persone', 'Magazzino', 'Pianificazione', 'Acquisti', 'Qualità', 'Conformità', 'Stabilimento', 'Sistema'])
     expect(JSON.stringify(nav)).not.toContain('shell:')
   })
 
@@ -189,7 +192,8 @@ describe('labels, crumbs, palette pages and the phone bar come from the same man
 // ── owb- order workflow (base settle 7): declared-not-built rows; all nine built and flipped (lead's end PR, 2026-11-28) ──
 describe('owb-: the order workflow\'s nine rows, declared before their pages, show now that every page is built', () => {
   const FLIPPED: Record<string, [string, string, string]> = {
-    'home-design-desk': ['home', 'home-top', 'orders.view.own'],
+    // owr-b-9 (O13): moved from Today to the design's Design area (its address and right stay).
+    'design-desk': ['design', 'design-main', 'orders.view.own'],
     // owr-b-2 (pick E): moved up from Outbound under Warehouse's Shipping heading (the design's Shipping area).
     'warehouse-ready-to-ship': ['warehouse', 'warehouse-shipping-group', 'shipping.view'],
     'warehouse-our-warehouses': ['warehouse', 'warehouse-shipping-group', 'shipping.view'],
@@ -215,8 +219,8 @@ describe('owb-: the order workflow\'s nine rows, declared before their pages, sh
 
   it('each row shows for its permission and its words exist in en and it', () => {
     const sees = (permissions: string[]) => officeNavFor(permissionCheck(permissions)).areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items.map((item) => item.id)))
-    expect(sees(['home.view', 'orders.view.own'])).toContain('home-design-desk')
-    expect(sees(['home.view'])).not.toContain('home-design-desk')
+    expect(sees(['home.view', 'orders.view.own'])).toContain('design-desk')
+    expect(sees(['home.view'])).not.toContain('design-desk')
     expect(sees(['roles.assign'])).toEqual(['people-by-customer'])
     expect(sees(['workorders.view'])).toEqual(expect.arrayContaining(['production-baskets', 'production-chains', 'production-teams', 'production-order-structures']))
     const it = createScopedTranslator('it', messagesFor('it', ['shell']), 'shell')
@@ -231,31 +235,67 @@ describe('owb-: the order workflow\'s nine rows, declared before their pages, sh
 // ── end owb- ──
 
 // ── owb-of-lm15 (LOOK MATCH, prototype office.js officeApp; lead 88 YES 2026-11-28 18:30): the Factory designer's menu ──
-describe('owb-of-lm15: the designer\'s menu is the prototype\'s — the Design desk first, no Today, no Sales › Orders, no Purchasing', () => {
+// owr-b-9 (O13; the Owner, 2026-11-30: "follow the design"; prototype ui.js OFFICE_NAV): pins moved — her rail is the design's, Design +
+// Products; Today, Sales and every other area she opens with the designer's own rights leave it; Approvals and My tasks are person-menu
+// rows, Notifications the bell.
+describe('owb-of-lm15 → owr-b-9: the designer\'s rail is the design\'s — Design + Products; the Design desk is her start', () => {
   const rowsOf = (permissions: readonly string[]) => officeNavFor(permissionCheck([...permissions])).areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items.map((item) => item.id)))
   const areasOf = (permissions: readonly string[]) => officeNavFor(permissionCheck([...permissions])).areas.map((area) => area.id)
   const designer = templateOf('designer')!.permissions
 
-  it('the designer: the Design desk is her start page; Today, Sales › Orders and the Purchasing door are gone', () => {
+  it('the designer: Design and Products only, in that order; the Design desk is her start page; no Today, no Sales, no Purchasing', () => {
     expect(isOfficeDesigner(permissionCheck([...designer]))).toBe(true)
-    expect(rowsOf(designer)).toContain('home-design-desk')
+    expect(areasOf(designer)).toEqual(['design', 'products'])
+    expect(rowsOf(designer)).toContain('design-desk')
     expect(rowsOf(designer)).not.toContain('home-today')
+    expect(rowsOf(designer)).not.toContain('home-approvals')
     expect(rowsOf(designer)).not.toContain('sales-orders')
-    expect(areasOf(designer)).not.toContain('purchasing')
+    expect(rowsOf(designer)).not.toContain('sales-customers')
+    expect(rowsOf(designer).filter((id) => !id.startsWith('products-'))).toEqual(['design-desk'])
     expect(firstOfficePage(officeNavFor(permissionCheck([...designer])))).toBe('/home/design-desk')
+    // Today's own address (the brand link, /home) opens her start page too: her rail has no Today.
+    expect(firstOfficePage(officeNavFor(permissionCheck([...designer])), { areaId: 'home' })).toBe('/home/design-desk')
+    const en = createScopedTranslator('en', messagesFor('en', ['shell']), 'shell')
+    expect(translateNav(officeNavFor(permissionCheck([...designer])), en).areas.map((area) => area.label)).toEqual(['Design', 'Products'])
   })
 
-  it('every other person keeps the same menu: the owner and sales keep Today and Sales › Orders; parties.view alone keeps Suppliers', () => {
+  it('her Approvals and My tasks are person-menu rows (the bell opens Notifications); nobody whose rail holds them gets the rows', () => {
+    expect(personMenuPages(permissionCheck([...designer]), officeNavFor(permissionCheck([...designer]))).map((page) => page.href)).toEqual(['/home/approvals', '/home/tasks'])
+    expect(PERSON_MENU_ROWS).toEqual(['home-approvals', 'home-tasks'])
+    for (const role of ['owner', 'sales', 'read_only', 'warehouse'] as const) {
+      const permissions = permissionCheck([...templateOf(role)!.permissions])
+      expect(personMenuPages(permissions, officeNavFor(permissions)), role).toEqual([])
+    }
+    // Without home.view no row: the person menu offers nothing the person may not open.
+    const noHome = permissionCheck(designer.filter((right) => right !== 'home.view'))
+    expect(personMenuPages(noHome, officeNavFor(noHome))).toEqual([])
+    // The bell is every home.view holder's (OfficeShell: useBell(…, home.view)); the designer holds it.
+    expect(designer).toContain('home.view')
+  })
+
+  it('every other person keeps their areas: the owner and sales keep Today and Sales › Orders; the owner\'s rail opens with Design, yet starts on Today', () => {
     for (const role of ['owner', 'sales'] as const) {
       const permissions = templateOf(role)!.permissions
       expect(isOfficeDesigner(permissionCheck([...permissions])), role).toBe(false)
       expect(rowsOf(permissions), role).toEqual(expect.arrayContaining(['home-today', 'sales-orders']))
     }
+    const owner = officeNavFor(permissionCheck([...templateOf('owner')!.permissions]))
+    expect(owner.areas.slice(0, 2).map((area) => area.id)).toEqual(['design', 'home'])
+    expect(firstOfficePage(owner)).toBe('/home/today')
+    // Sales holds no orders.view.own: no Design area (the desk's existing right decides).
+    expect(areasOf(templateOf('sales')!.permissions)).not.toContain('design')
     expect(rowsOf(['parties.view'])).toContain('purchasing-suppliers')
-    // a designer who also holds purchasing.view keeps Purchasing
+  })
+
+  it('a right given BEYOND the designer\'s own keeps its area: purchasing.view keeps Purchasing, "Allow production" keeps Production', () => {
     expect(areasOf([...designer, 'purchasing.view'])).toContain('purchasing')
+    expect(areasOf([...designer, ...templateOf('extra_allow_production')!.permissions])).toContain('production')
+    // Her own rights never keep an area: Today, Sales › Customers (parties.view) and Production's calls stay out.
+    expect(areasOf(designer).filter((id) => !DESIGNER_AREAS.has(id))).toEqual([])
+    expect([...DESIGNER_AREAS]).toEqual(['design', 'products'])
   })
 })
+// ── end owb-of-lm15 / owr-b-9 ──
 
 // ── owr- order workflow, the rest (owr-b-2; base settle 7): the rest's declared-not-built rows, and the office price gate ──
 describe('owr-: the rest\'s three office rows are declared, not shown — Prices by customer, Agreed prices (the money gate), Tell the office', () => {
@@ -322,10 +362,12 @@ describe('owr-: the office menu, pick E — the 13 areas, the design\'s seven fi
   const owner = translateNav(officeNavFor(permissionCheck(templateOf('owner')!.permissions)), en)
 
   it('the rail: Today · Sales · Products · Production · Finance · People · Warehouse, then Planning … Admin; nothing lost (13 areas)', () => {
-    expect(owner.areas.map((area) => area.label)).toEqual(['Today', 'Sales', 'Products', 'Production', 'Finance', 'People', 'Warehouse', 'Planning', 'Purchasing', 'Quality', 'Compliance', 'Plant', 'Admin'])
-    expect(OFFICE_NAV.areas).toHaveLength(13)
-    // "Today" is the Home area's word; its address stays.
-    expect(OFFICE_NAV.areas[0]).toMatchObject({ id: 'home', href: '/home' })
+    // owr-b-9 (O13): the design's Design area on top (the Owner holds the desk's right).
+    expect(owner.areas.map((area) => area.label)).toEqual(['Design', 'Today', 'Sales', 'Products', 'Production', 'Finance', 'People', 'Warehouse', 'Planning', 'Purchasing', 'Quality', 'Compliance', 'Plant', 'Admin'])
+    expect(OFFICE_NAV.areas).toHaveLength(14)
+    // "Today" is the Home area's word; its address stays. Design's own address is its one page, the Design desk.
+    expect(OFFICE_NAV.areas[1]).toMatchObject({ id: 'home', href: '/home' })
+    expect(OFFICE_NAV.areas[0]).toMatchObject({ id: 'design', href: '/home/design-desk' })
   })
 
   it('Warehouse\'s Shipping heading holds Ready to ship and Our warehouses, right after Main; Warehouse keeps the rest (Shipments in Outbound)', () => {
