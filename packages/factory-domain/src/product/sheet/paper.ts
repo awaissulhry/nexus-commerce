@@ -16,6 +16,10 @@ import type { PpeCategory, ProductType } from '../styles/rules'
  *              yet") · REVISION (office only: "Rev 2 released · Rev 3 draft")
  *   foot       "<company> · no price on this page"
  *   fileName   "<Name>-product-sheet.pdf" (letters and digits, the rest one "-")
+ *
+ * owr-s4-15b (look round 3 SP-4 "the page's sheet and the PDF are not the same paper"; design prod.js:142-143 ONE paper): the rows come
+ * from ONE facts function, `sheetFactsOf` — the PDF says its parts in English (`sheetPaper`), the office page's preview says the SAME
+ * parts in the page's language (web sheet-model). And the MATERIAL and the leather check read ONE rule, `mainMaterialNamesOf` (below).
  */
 
 export type SheetDoor = 'office' | 'portal'
@@ -42,6 +46,7 @@ export const SHEET_WORDS = Object.freeze({
   factoryRange: 'The factory’s range',
   yourDesign: 'Your design',
   madeToMeasure: 'Made to measure',
+  oneSize: 'One size',
   notChosen: 'Not chosen yet',
   fabric: 'Fabric',
   noRevision: 'No revision yet',
@@ -96,18 +101,6 @@ export function standardWord(standard: string | null): string | null {
   return match ? match[1]!.replace(/\s+/g, ' ').toUpperCase() : standard === null || standard.trim() === '' ? null : standard.trim()
 }
 
-export function protectionWord(facts: Pick<SheetFacts, 'ppeClass' | 'ppeStandard'>): string {
-  const ppeClass = facts.ppeClass?.trim() ?? ''
-  if (ppeClass === '') return SHEET_WORDS.notChosen
-  const standard = standardWord(facts.ppeStandard)
-  return standard === null ? `CE class ${ppeClass}` : `CE class ${ppeClass} · ${standard}`
-}
-
-export function revisionWord(facts: Pick<SheetFacts, 'released' | 'draft'>): string {
-  const parts = [facts.released !== null ? `Rev ${facts.released} released` : '', facts.draft !== null ? `Rev ${facts.draft} draft` : ''].filter((part) => part !== '')
-  return parts.length === 0 ? SHEET_WORDS.noRevision : parts.join(' · ')
-}
-
 /** A picture the sheet may take: its view (FRONT · BACK · DETAIL; none: a picture of no view) and whether it is the main one. */
 export interface SheetPictureFacts {
   readonly id: string
@@ -136,20 +129,150 @@ export function sheetFileName(name: string): string {
   return stem === '' ? 'product-sheet.pdf' : `${stem}-product-sheet.pdf`
 }
 
-export function sheetPaper(facts: SheetFacts, door: SheetDoor): SheetPaper {
+// ---- owr-s4-15b: ONE facts function for the page and the PDF ------------------------------------------------------------------------
+
+/** One part of a row's value: a plain text (a name, the sizes, the standard), or one of the sheet's words — each reader says it. */
+export type SheetPart =
+  | { readonly text: string }
+  | { readonly word: 'kind'; readonly kind: ProductType }
+  | { readonly word: 'madeFor'; readonly customer: string }
+  | { readonly word: 'ceClass'; readonly ppeClass: string }
+  | { readonly word: 'released' | 'draft'; readonly revision: number }
+  | { readonly word: 'ourRange' | 'factoryRange' | 'yourDesign' | 'madeToMeasure' | 'oneSize' | 'noSizes' | 'noMaterial' | 'fabric' | 'noClass' | 'noRevision' }
+
+export const SHEET_LABELS = ['type', 'family', 'sizes', 'material', 'protection', 'revision'] as const
+export type SheetLabel = (typeof SHEET_LABELS)[number]
+
+/** A row of the sheet: its label and its parts, joined by " · " ("CE class AA · EN 17092", "Rev 1 released · Rev 2 draft"). */
+export interface SheetFact {
+  readonly label: SheetLabel
+  readonly parts: readonly SheetPart[]
+}
+
+/**
+ * THE rows of the sheet (see the file's head), for both readers — values as the design (prod.js:142): TYPE the product type's name, else
+ * the kind (C4: the list, the Overview, the sheet, the PDF and the Tech pack cover say the same — `typeWordOf`); SIZES "50 · 52 · 54";
+ * MATERIAL the main material's names (`mainMaterialNamesOf`); PROTECTION "CE class AA · EN 17092" (the standard without its part and
+ * edition, `standardWord`); REVISION "Rev 1 released · Rev 2 draft".
+ */
+export function sheetFactsOf(facts: SheetFacts, door: SheetDoor): SheetFact[] {
   const portal = door === 'portal'
   const protective = isProtective(facts)
-  const family = facts.customerName !== null ? (portal ? SHEET_WORDS.yourDesign : `Made for ${facts.customerName}`) : portal ? SHEET_WORDS.factoryRange : SHEET_WORDS.ourRange
-  const sizes = facts.madeToMeasure ? SHEET_WORDS.madeToMeasure : facts.sizes.length > 0 ? facts.sizes.join(' · ') : SHEET_WORDS.notChosen
-  const material = facts.materials.length > 0 ? facts.materials.join(' · ') : protective ? SHEET_WORDS.notChosen : SHEET_WORDS.fabric
-  const rows: SheetRow[] = [
-    { label: SHEET_WORDS.type, value: facts.typeName ?? TYPE_WORDS[facts.productType] },
-    { label: SHEET_WORDS.family, value: family },
-    { label: SHEET_WORDS.sizes, value: sizes },
-    { label: SHEET_WORDS.material, value: material },
-    ...(protective ? [{ label: SHEET_WORDS.protection, value: protectionWord(facts) }] : []),
-    ...(portal ? [] : [{ label: SHEET_WORDS.revision, value: revisionWord(facts) }]),
+  const family: SheetPart =
+    facts.customerName !== null ? (portal ? { word: 'yourDesign' } : { word: 'madeFor', customer: facts.customerName }) : portal ? { word: 'factoryRange' } : { word: 'ourRange' }
+  const sizes: SheetPart = facts.madeToMeasure
+    ? { word: 'madeToMeasure' }
+    : facts.sizes.length === 1 && isOneSize(facts.sizes[0]!)
+      ? { word: 'oneSize' }
+      : facts.sizes.length > 0
+        ? { text: facts.sizes.join(' · ') }
+        : { word: 'noSizes' }
+  const material: SheetPart = facts.materials.length > 0 ? { text: facts.materials.join(' · ') } : protective ? { word: 'noMaterial' } : { word: 'fabric' }
+  const ppeClass = facts.ppeClass?.trim() ?? ''
+  const standard = standardWord(facts.ppeStandard)
+  const protection: SheetPart[] = ppeClass === '' ? [{ word: 'noClass' }] : [{ word: 'ceClass', ppeClass }, ...(standard === null ? [] : [{ text: standard }])]
+  const revisions: SheetPart[] = [
+    ...(facts.released !== null ? [{ word: 'released' as const, revision: facts.released }] : []),
+    ...(facts.draft !== null ? [{ word: 'draft' as const, revision: facts.draft }] : []),
   ]
+  return [
+    { label: 'type', parts: [typeWordOf(facts)] },
+    { label: 'family', parts: [family] },
+    { label: 'sizes', parts: [sizes] },
+    { label: 'material', parts: [material] },
+    ...(protective ? [{ label: 'protection' as const, parts: protection }] : []),
+    ...(portal ? [] : [{ label: 'revision' as const, parts: revisions.length > 0 ? revisions : [{ word: 'noRevision' as const }] }]),
+  ]
+}
+
+/**
+ * C4 (owr-s4-15b; design prod.js:243 PROD_SIZES.part = ['One size'], prodList "One size"): the codes a one-size scale names its only size
+ * with ("ONE", "OS", "One size") — every screen and the PDF say the design's words "One size" for it, never the code.
+ */
+export const ONE_SIZE = /^(one|one ?size|os)$/i
+export const isOneSize = (code: string): boolean => ONE_SIZE.test(code.trim())
+
+/** C4 (owr-s4-15b): THE type word of a product — its product type's name ("Molded part"), else its kind (design core.js KIND_WORD). */
+export const typeWordOf = (facts: Pick<SheetFacts, 'productType' | 'typeName'>): SheetPart => (facts.typeName?.trim() ? { text: facts.typeName.trim() } : { word: 'kind', kind: facts.productType })
+
+/** A part in the PDF's English words. */
+export function englishPart(part: SheetPart): string {
+  if ('text' in part) return part.text
+  switch (part.word) {
+    case 'kind':
+      return TYPE_WORDS[part.kind]
+    case 'madeFor':
+      return `Made for ${part.customer}`
+    case 'ceClass':
+      return `CE class ${part.ppeClass}`
+    case 'released':
+      return `Rev ${part.revision} released`
+    case 'draft':
+      return `Rev ${part.revision} draft`
+    case 'ourRange':
+      return SHEET_WORDS.ourRange
+    case 'factoryRange':
+      return SHEET_WORDS.factoryRange
+    case 'yourDesign':
+      return SHEET_WORDS.yourDesign
+    case 'madeToMeasure':
+      return SHEET_WORDS.madeToMeasure
+    case 'oneSize':
+      return SHEET_WORDS.oneSize
+    case 'fabric':
+      return SHEET_WORDS.fabric
+    case 'noRevision':
+      return SHEET_WORDS.noRevision
+    case 'noSizes':
+    case 'noMaterial':
+    case 'noClass':
+      return SHEET_WORDS.notChosen
+  }
+}
+
+// ---- owr-s4-15b: THE main material, and the leather check ---------------------------------------------------------------------------
+
+/** A material line of the revision as the main-material rule reads it: its material's name and kind, and the main mark. */
+export interface MainMaterialLine {
+  readonly name: string
+  readonly kind: string
+  readonly isMain: boolean
+}
+
+/**
+ * owr-s4-15b (look round 3 SP-7 / W80 / C4: "Ready for release" on the band while Materials said "No leather is chosen yet"; the Overview
+ * and the sheet "Not chosen yet" while the Tech pack cover named "Seed cowhide 1.2 mm") — THE product's main material by name, ONE rule for
+ * every place that names it or counts it: the release gate's leather check (`lacksLeather`), Materials (its head and Main material), the
+ * Overview's Product facts, the page's sheet and its PDF, the portal's Sizes, the Tech pack cover and care label (design prod.js:81, :142,
+ * techpack.js:79-80 read ONE `p.leathers`):
+ *   1. the product's leathers — the rows of its leather group (the names the customer picks from on an order line, the main one first)
+ *   2. else the main line's material (the line the customer's leather hangs on, whatever its kind)
+ *   3. else the leather lines of the material list, in its order — a leather line names its leather (the design's main line of a
+ *      protective product IS its leather line, mat.js:20 `main: i === 0 && PROTECTIVE && /leather/`)
+ * Each name once, trimmed. Empty: no material is chosen.
+ */
+export function mainMaterialNamesOf(leathers: readonly { readonly name: string }[], lines: readonly MainMaterialLine[]): string[] {
+  const once = (names: readonly string[]): string[] => [...new Set(names.map((name) => name.trim()).filter((name) => name !== ''))]
+  const rows = once(leathers.map((leather) => leather.name))
+  if (rows.length > 0) return rows
+  const main = once(lines.filter((line) => line.isMain).map((line) => line.name))
+  if (main.length > 0) return main.slice(0, 1)
+  return once(lines.filter((line) => line.kind === 'LEATHER').map((line) => line.name))
+}
+
+/** The release gate's own words for the leather check (the screens say it in their words: "No material is chosen", mat.js:49). */
+export const NO_LEATHER_MESSAGE = 'No leather is chosen yet: the product cannot be released. Put its leather in the material list, or choose it in Materials › Main material.'
+
+/**
+ * The leather check (design prod.js:35 prodGaps "No material is chosen" for a PROTECTIVE kind; mat.js:49 "No leather is chosen yet: the
+ * product cannot be released."): a protective product (isProtective: suit, jacket, gloves, or a style made as PPE — the same test that
+ * makes the sheet say "Not chosen yet" instead of "Fabric") whose main material (`mainMaterialNamesOf`) is not chosen. The release gate
+ * holds a draft with it (one "thing before release" on the list, the band and the Overview); Materials says it on a draft.
+ */
+export const lacksLeather = (facts: Pick<SheetFacts, 'productType' | 'ppeCategory'>, names: readonly string[]): boolean => isProtective(facts) && names.length === 0
+
+export function sheetPaper(facts: SheetFacts, door: SheetDoor): SheetPaper {
+  const rows: SheetRow[] = sheetFactsOf(facts, door).map((fact) => ({ label: SHEET_WORDS[fact.label], value: fact.parts.map(englishPart).join(' · ') }))
   const noPrice = SHEET_WORDS.noPrice
   return {
     title: facts.name,

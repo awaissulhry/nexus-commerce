@@ -632,10 +632,13 @@ describe('B-W2b-88: steps side by side and the operation a BOM line names', () =
     // Release revision 1, then a new revision from it keeps the group and the line's step.
     let bom = (await ok('companyA', 'GET', bomUrl())).bom
     expect(bom.issues).toEqual([])
+    // owr-s4-15b (the release gate's leather check, design prod.js:35): a jacket is released with its leather — a protector alone is
+    // "No material is chosen". The leather line names no step.
+    bom = (await ok('companyA', 'POST', `${bomUrl()}/lines`, { version: bom.revision.version, itemId: leather, uom: 'FT2', qty: '40', placement: 'Shell (made up)', itemColourId: seedId('product:item-colour:leather:BLK') }, 201)).bom
     await ok('companyA', 'POST', `${revisionUrl(style, draft)}/release`, { version: bom.revision.version })
     bom = (await ok('companyA', 'POST', `${revisionUrl(style, draft)}/copy`, { changeNote: 'Second (made up).' }, 201)).bom
     const second = bom.revision.id
-    expect(bom.lines.map((entry: Json) => entry.routingStep?.seq ?? null)).toEqual([30])
+    expect(bom.lines.map((entry: Json) => entry.routingStep?.seq ?? null)).toEqual([30, null])
     expect(groups(await getRouting(style, second, 'companyA')).map((entry: Json[]) => entry[2])).toEqual([null, 1, 1, null])
 
     // Steps of the released revision copied after the second's: the copied group is 2, never the kept group 1.
@@ -646,9 +649,9 @@ describe('B-W2b-88: steps side by side and the operation a BOM line names', () =
 
     // A copied style: with the routing, its line keeps the step; without it, the line names none.
     const both = await ok('companyA', 'POST', `/product/styles/${style}/duplicate`, { code: 'RT-PAR-02', name: 'Copy with routing (made up)', parts: ['BOM', 'ROUTING'], fromRevisionId: draft }, 201)
-    expect((await ok('companyA', 'GET', `${revisionUrl(both.style.id, both.revision.id)}/bom`)).bom.lines.map((entry: Json) => entry.routingStep?.seq ?? null)).toEqual([30])
+    expect((await ok('companyA', 'GET', `${revisionUrl(both.style.id, both.revision.id)}/bom`)).bom.lines.map((entry: Json) => entry.routingStep?.seq ?? null)).toEqual([30, null])
     expect((await getRouting(both.style.id, both.revision.id, 'companyA')).steps.map((step: Json) => step.parallelGroup)).toEqual([null, 1, 1, null])
     const bomOnly = await ok('companyA', 'POST', `/product/styles/${style}/duplicate`, { code: 'RT-PAR-03', name: 'Copy without routing (made up)', parts: ['BOM'], fromRevisionId: draft }, 201)
-    expect((await ok('companyA', 'GET', `${revisionUrl(bomOnly.style.id, bomOnly.revision.id)}/bom`)).bom.lines.map((entry: Json) => entry.routingStep)).toEqual([null])
+    expect((await ok('companyA', 'GET', `${revisionUrl(bomOnly.style.id, bomOnly.revision.id)}/bom`)).bom.lines.map((entry: Json) => entry.routingStep)).toEqual([null, null])
   })
 })
