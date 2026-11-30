@@ -15,7 +15,6 @@ import { shipByLookup } from '../queue/promise'
 import { cutOffToday, siteDaysOf } from '../queue/site-day'
 // B-OP-070 (order page N6, "ship together"): the same customer's other orders, each with its verdict against the asked one.
 import { joinProblems, joinShipmentOf, joinVerdict, type JoinVerdict } from '@nexus/factory-domain/shipping/shipments'
-import { holdWordsAt } from '../../parties/holds/stops'
 import { joinOrderOf, joinOrdersOf, type JoinOrderRow } from './orders-of'
 import type { FactoryClient } from '@nexus/factory-db'
 
@@ -194,7 +193,8 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
 /**
  * B-OP-070 (order page N6, "ship together"): may another order of the customer ship with the asked one — joinProblems
  * against a new shipment of the asked order from its site (the one asked, else that of its first ready garment): another
- * delivery address, another site, another currency, a customer hold (B-OP-047: the hold of several orders is gone).
+ * delivery address, another site, another currency (B-OP-047: the hold of several orders is gone; owr-s2-21: the customer's account
+ * hold no longer stops a ship-together either — a customer hold stops only new orders).
  */
 async function shipsWithReader(
   client: FactoryClient,
@@ -205,8 +205,7 @@ async function shipsWithReader(
   const own = groups.find((group) => group.salesOrderId === asked.id)
   const from = siteId ?? own?.cells[0]?.siteId ?? null
   const site = from ? await client.site.findUnique({ where: { id: from }, select: { companyId: true } }) : null
-  const customerHold = await holdWordsAt(client, { partyId: asked.partyId, companyId: asked.companyId }, 'SHIPMENT')
-  const shipment = joinShipmentOf(joinOrderOf(asked), { number: null, status: 'DRAFT', siteId: from ?? '', siteCompanyId: site?.companyId ?? asked.companyId, customerHold })
+  const shipment = joinShipmentOf(joinOrderOf(asked), { number: null, status: 'DRAFT', siteId: from ?? '', siteCompanyId: site?.companyId ?? asked.companyId })
   const others = await joinOrdersOf(client, groups.map((group) => group.salesOrderId).filter((id) => id !== asked.id))
   return (salesOrderId, siteIds) => {
     if (salesOrderId === asked.id) return null

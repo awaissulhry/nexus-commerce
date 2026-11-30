@@ -207,7 +207,7 @@ describe('hold and release a shipment (LOG-017)', () => {
   })
 })
 
-describe("the system's holds: the balance before shipping (FIN-079; owb-: no longer a hold) and the account on hold (LQ1:01)", () => {
+describe("the system's holds: the balance before shipping (FIN-079; owb-: no longer a hold) and the account on hold (LQ1:01; owr-s2-21: no longer a hold)", () => {
   // owb- (order workflow, S3 ss1 step 1.4; settle L2, R39 (a)): flipped, same strictness — the balance before shipping is no longer a
   // hold: the system places none while it is open (a payment due is a warning when the goods leave: ../warehouse-leg/warehouse-leg.pg),
   // and lifts an old system BALANCE_UNPAID hold with its words; a person's own balance hold stays until a person releases it.
@@ -245,16 +245,26 @@ describe("the system's holds: the balance before shipping (FIN-079; owb-: no lon
     await asOwner(() => admin(`UPDATE "SalesOrderMilestone" SET status = 'WAIVED', "statusNote" = 'Test' WHERE id = $1`, [ids.milestone2]))
   })
 
-  it("holds a shipment drafted before the customer's account hold, and lifts it with the account hold", async () => {
+  // owr-s2-21 (pin moved: the system held a shipment drafted before the customer's account hold, as OTHER, and lifted it with the account
+  // hold) — the Owner, 2026-11-30 13:02, "Follow the design": a customer hold stops only new orders; running orders go on and ship.
+  it("places no hold on a running shipment for the customer's account hold, and lifts an old account-hold hold in its words", async () => {
     const party = (await admin<{ partyId: string }>(`SELECT "partyId" FROM "SalesOrder" WHERE id = $1`, [shippingA.quality.production.salesOrderId]))[0]!.partyId
     ids.party = party
     ids.partyHold = newId()
     await asOwner(() => admin(`INSERT INTO "PartyHold" (id, "tenantId", "partyId", "companyId", reason, words, "placedAt") VALUES ($1, $2, $3, $4, 'LEGAL', 'A made-up legal matter.', now())`, [ids.partyHold, A.tenant, party, A.companyA]))
     await systemHoldsHandler().handle({ eventId: newId(), type: 'party.hold_placed', payload: { partyId: party } } as never, { caller: system() } as never)
-    const held = await holdsOf(ids.s1)
-    expect(held.reasons).toEqual(['OTHER'])
-    expect(held.holds.find((row: Json) => row.inForce).words).toMatch(/account is on hold \(a legal matter\)/)
-    await asOwner(() => admin(`UPDATE "PartyHold" SET "releasedAt" = now(), "releaseWords" = 'Settled.' WHERE id = $1`, [ids.partyHold]))
+    const free = await holdsOf(ids.s1)
+    expect(free.reasons).toEqual([])
+    expect(free.held).toBe(false)
+    expect(await syncSystemHolds(system(), [ids.s1])).toEqual({ placed: 0, lifted: 0 })
+    // An old OTHER hold the system placed for the account hold before the change (made-up fact, past the API): the sync lifts it, in its words.
+    const old = newId()
+    await asOwner(() => admin(`INSERT INTO "ShipmentHold" (id, "tenantId", "siteId", "partyId", "shipmentId", reason, words, "placedAt") SELECT $1, s."tenantId", s."siteId", s."partyId", s.id, 'OTHER', 'Seed: an old account-hold hold.', now() - interval '1 hour' FROM "Shipment" s WHERE s.id = $2`, [old, ids.s1]))
+    expect(await syncSystemHolds(system(), [ids.s1])).toEqual({ placed: 0, lifted: 1 })
+    expect((await holdsOf(ids.s1)).holds.find((row: Json) => row.id === old)).toMatchObject({ inForce: false, releasedBySystem: true, releaseWords: "A customer's account hold no longer holds a shipment: only new orders wait, running orders ship." })
+    expect((await holdsOf(ids.s1)).held).toBe(false)
+    // op-fx2: a hold is released with when, by whom and why, all three.
+    await asOwner(() => admin(`UPDATE "PartyHold" SET "releasedAt" = now(), "releasedById" = $2, "releaseWords" = 'Settled.' WHERE id = $1`, [ids.partyHold, newId()]))
     await systemHoldsHandler().handle({ eventId: newId(), type: 'party.hold_released', payload: { partyId: party } } as never, { caller: system() } as never)
     expect((await holdsOf(ids.s1)).held).toBe(false)
   })

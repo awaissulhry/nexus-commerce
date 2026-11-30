@@ -761,7 +761,17 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    2026-11-30 for "Work again"; no schema folder of its own, its policy folder follows it: REDEFINES
    `factory_operation_scan_timing_check` of `…_floor_work_w2b_guards` — a START at a reported step passes when the bundle's newest
    counting BACK move has the reason REDO, went back to that step or an earlier one, and is not older than the report; MISTAKE, OTHER,
-   the move's Undo and a newer report keep the refusal):
+   the move's Undo and a newer report keep the refusal), `…_owr_s2_portal_no_guards` (owr-s2-22, "Your order n" of a sent portal
+   order; between its generated schema folder — PortalOrderRequest.customerSeq and its unique index per company and customer — and
+   its policy folder: NEW `factory_portal_order_request_customer_seq` (none on a draft; the first Send gives the next of the
+   customer's ONE series with its orders; never changed) and `factory_sales_order_customer_seq_give` (SalesOrder_customer_seq
+   recreated on it, Inquiry and Quote keep `factory_customer_seq_give`: the next also counts the requests; an order made naming the
+   number of its customer's request that has no order yet keeps it — Confirm, or the quote that request became); REDEFINES
+   `factory_portal_order_request_guard` of `…_owb_wf5_sent_edit_guards` — customerSeq joins the Send's columns; numbers the requests
+   sent before it once), `…_production_help_call_ask_to_guards` (owr-s5-15, look row W-19, lead 14's yes: between the generated
+   schema folder — enum HelpCallAskTo and the nullable HelpCall.askTo — and the policy folder: NEW `factory_help_call_ask_to_check`
+   (trigger HelpCall_ask_to, BEFORE UPDATE OF "askTo": the person a floor ask goes to is set when the call is sent, never changed,
+   cleared or filled later; null = by the ask's code)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

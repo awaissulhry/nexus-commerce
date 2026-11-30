@@ -85,7 +85,8 @@ export type UndoEntry =
 export type DoneEntry = Extract<UndoEntry, { readonly kind: 'done' }>
 
 export interface UndoState {
-  readonly entry: (UndoEntry & { readonly id: number; readonly personId: string }) | null
+  /** owr-s5-17: `at` — when it was put (ms): the bar's short floating line stands a moment after it (frame/view/FloatLine). */
+  readonly entry: (UndoEntry & { readonly id: number; readonly personId: string; readonly at?: number }) | null
   readonly busy: boolean
   /**
    * What the last Undo said: somebody moved it after you, or it failed; owb-fl-f1c: `kept` the Undo is saved on this phone (it goes
@@ -129,7 +130,7 @@ export class UndoStore {
    */
   readonly put = (personId: string, entry: UndoEntry): void => {
     const id = this.next++
-    this.set({ ...this.state, entry: { ...entry, id, personId }, busy: false, said: null })
+    this.set({ ...this.state, entry: { ...entry, id, personId, at: Date.now() }, busy: false, said: null })
     if ((entry.kind === 'give' && entry.backTo === null) || entry.kind === 'done') setTimeout(() => this.expire(id), GIVE_UNDO_MS)
   }
 

@@ -16,6 +16,8 @@ import type { HomeChain } from '../../chains/model'
 import { Ticks } from '../../tasks/shared/view/TaskParts'
 import type { TeamCardModel } from '../team-card'
 import { groupTitleOf, orderDayOf, TEAM_FILTERS, type OrderGroup, type TeamFilter } from '../model'
+// owr-s5-17 (look row W-82 (4)): a basket's shown name is "B-0001J1" (the paper's), never its card code.
+import { basketNameOf } from '../../basket/model'
 import { FloorEmpty, LeadRow, SectionHead, ToneChip, type RowLook } from './parts'
 // owr-s5-6 (F3; P/fplus.js handCard): the note's topic chips (each its icon and the window's word) and its Voice chip.
 import { HAND_ICON, HAND_NS, handTopicsOf, type HandIcon } from '../handover'
@@ -234,7 +236,7 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
                 ) : null}
               </div>
               {rows.map((look) => (
-                <LeadRow key={look.key} look={look} now={model.readAt} stepLabel={tb('stepBar.changeLabel', { code: look.code })} readyWord={tb('state.READY')} onOpen={() => onAction({ type: 'open', code: look.code })} onStep={() => onAction({ type: 'step', code: look.code })} />
+                <LeadRow key={look.key} look={look} now={model.readAt} stepLabel={tb('stepBar.changeLabel', { code: basketNameOf(look.code) })} readyWord={tb('state.READY')} onOpen={() => onAction({ type: 'open', code: look.code })} onStep={() => onAction({ type: 'step', code: look.code })} />
               ))}
             </section>
           ))}
@@ -300,7 +302,7 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
                 <span className="fw-ld-who-holds">
                   {person.holds ? (
                     <ToneChip tone={person.holds.tone}>
-                      <bdi>{person.holds.code}</bdi>
+                      <bdi>{basketNameOf(person.holds.code)}</bdi>
                     </ToneChip>
                   ) : (
                     <ToneChip tone="emerald" icon={<Check />}>

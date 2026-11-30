@@ -5,6 +5,7 @@ import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section 
 import Link from 'next/link'
 import { FileCheck2, Send } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
+import { Banner } from '@nexus/ui/components' // owr-s2-16b: the design door's refusal
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { Order } from '../../../api'
@@ -14,7 +15,7 @@ import { revisionToAskOf } from '../../revised-order-ask'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OC-101 (L6): the Production kit, in place
 import { AGREEMENT_TONE, agreementOf, SIGNED_TONE, signedCheckOf, type AgreementState } from '../agreement'
 import './changes.css'
-import { SendDesignDoor } from '../../view/overview/FlowParts' // owb-of7 step 2: Send the design for approval (Customer's agreement)
+import { SendDesignDoor } from '../../view/overview/FlowParts' // owb-of7 step 2; owr-s2-16b: its bare button in the head
 import { askAcceptanceDoorOf } from '../ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
 import { useFlowWords } from '../../flow-words' // owr-s2-9w G2
 
@@ -92,11 +93,10 @@ export function AgreementSection({ order, model, actions }: { order: Order; mode
       <p>{t('changesTab.agreement.info')}</p>
     </>
   )
+  if (model.flow) return <DesignAgreement order={order} model={model} actions={actions} state={state} title={title} info={info} askButton={buttons?.[0] ?? null} answer={answer} />
   return (
     <Section id="confirmation" {...sectionMarkOf(model.flow, 'confirmation')} title={title} answer={answer} info={info} buttons={buttons}>
       <div className="fw-oc-ag">
-        {/* owb-of7 step 2 (design § 5l: "Customer's agreement … Send the design for a yes"): the same door as Overview's. */}
-        {model.flow ? <SendDesignDoor design={model.flow.design} onSend={actions?.flow?.onSendDesign} /> : null}
         <TheirYes order={order} model={model} actions={actions} />
         <ConfirmationCard order={order} model={model.depth} actions={actions?.depth} prefix={model.prefix} />
       </div>
@@ -179,5 +179,74 @@ function TheirYes({ order, model, actions }: { order: Order; model: OrderRecordM
         </div>
       )}
     </div>
+  )
+}
+
+// ---- owr-s2-16b (look round 2 M-48 "Customer's agreement"; prototype rec.js:578-585 agreementOf, :592 the card) ----------------------
+/**
+ * The design face: ONE chip and ONE sentence ("Agreed · The customer and you agree on this order." · "Waits for the customer to accept ·
+ * You changed the order. The customer is asked to accept it." · "Not confirmed yet · You did not confirm the order yet."; a design that
+ * waits: "The design waits for approval · … The design still waits for the customer's approval."), the head's doors (Ask <customer> to
+ * accept · Send the design for approval), then THEIR ORDER | OUR CONFIRMATION side by side. Kept under them (working doors, never lost):
+ * the confirmation's own card (Open · Send version N… · ⋯: the legal paper) and, while a revision's yes was never asked, its Ask door.
+ * The states the design has no words for (said no, never asked, cancelled) keep today's chip and sentence.
+ */
+function DesignAgreement({ order, model, actions, state, title, info, askButton, answer }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; state: AgreementState; title: string; info: ReactNode; askButton: ReactNode; answer: ReactNode }) {
+  const t = useT('orders')
+  const f = useFlowWords()
+  const locale = useLocale()
+  const flow = model.flow!
+  const designWaits = flow.design.state === 'WAITS'
+  const confirmed = order.status !== 'PENDING_APPROVAL' && order.status !== 'CANCELLED'
+  const face: { tag: string; tone: 'success' | 'warning' | 'neutral' | 'info'; sentence: string } | null =
+    state.kind === 'waiting'
+      ? { tag: f('owr.agree.tag.waiting'), tone: 'warning', sentence: f('owr.agree.waiting') }
+      : state.kind === 'afterApproval'
+        ? { tag: f('owr.agree.tag.notConfirmed'), tone: 'neutral', sentence: f('owr.agree.notConfirmed') }
+        : state.kind === 'agreed' || state.kind === 'sendNew' || state.kind === 'notSent'
+          ? designWaits
+            ? { tag: f('owr.agree.tag.design'), tone: 'info', sentence: `${f('owr.agree.agreed')} ${f('owr.agree.designWaits')}` }
+            : { tag: f('owr.agree.tag.agreed'), tone: 'success', sentence: f('owr.agree.agreed') }
+          : null
+  const said = face ? (
+    <>
+      <Tag tone={face.tone}>{face.tag}</Tag> {face.sentence}
+    </>
+  ) : (
+    answer
+  )
+  // The head's doors: Ask <customer> to accept (G2) · Send the design for approval (the same door as Overview's).
+  const send = flow.design.may ? <SendDesignDoor key="send-design" design={flow.design} onSend={actions?.flow?.onSendDesign} bare /> : null
+  const portal = order.chain.portalOrder ?? null
+  const quote = order.chain.quote
+  const theirs = portal
+    ? portal.sentBy
+      ? f('owr.agree.sentBy', { name: portal.sentBy, date: portal.sentAt ? formatDateTime(portal.sentAt, { locale }) : '' })
+      : f('owr.agree.sent', { number: portal.number ?? '', date: portal.sentAt ? formatDateTime(portal.sentAt, { locale }) : '' })
+    : quote
+      ? t('changesTab.agreement.accepted', { quote: t('docs.versionValue', { number: quote.number, revision: quote.revision }) })
+      : model.madeFrom
+        ? t('docs.fromRequest.title', { number: model.madeFrom.number })
+        : t('docs.noQuote.title')
+  const confirmation = model.depth?.confirmation?.value ?? null
+  const ours = !confirmed ? f('owr.agree.notYet') : confirmation?.sentAt && confirmation.sentVersion !== null ? f('owr.agree.sentVersion', { version: confirmation.sentVersion, date: formatDate(confirmation.sentAt, { locale }) }) : f('owr.agree.confirmed')
+  return (
+    <Section id="confirmation" {...sectionMarkOf(model.flow, 'confirmation')} title={title} answer={said} info={info} buttons={[askButton, send].filter((door) => door !== null)}>
+      {flow.design.problem ? <Banner tone="danger" title={flow.design.problem === 'design.failed' ? f('design.failed') : flow.design.problem} /> : null}
+      <dl className="fw-flow-kv">
+        <div>
+          <dt>{f('owr.agree.theirs')}</dt>
+          <dd>{theirs}</dd>
+        </div>
+        <div>
+          <dt>{f('owr.agree.ours')}</dt>
+          <dd>{ours}</dd>
+        </div>
+      </dl>
+      <div className="fw-oc-ag">
+        {state.kind === 'notAsked' ? <TheirYes order={order} model={model} actions={actions} /> : null}
+        <ConfirmationCard order={order} model={model.depth} actions={actions?.depth} prefix={model.prefix} />
+      </div>
+    </Section>
   )
 }

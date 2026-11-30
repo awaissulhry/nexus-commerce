@@ -2,9 +2,12 @@
 
 import { ArrowRight, RotateCcw, UserRound, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
+import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
+import { FloatLine, useFloatShown } from '../../../frame/view/FloatLine'
 import { BASKET_NS, BasketPic } from '../../parts'
 import { DockChip } from '../../dock/BasketDock'
+import { basketNameOf } from '../../model'
 import type { UndoEntry, UndoSaid } from '../store'
 import '../../basket.css'
 
@@ -20,11 +23,32 @@ import '../../basket.css'
  * (`RotateCcw`, P `rotate-ccw`, the Steps window's Back). owr-s5-10 step 2 (P/core.js:575 done() → remember(b), fsteps.js:113
  * fundoBar): a worker's Done has the same bar as a move — the basket, from → to, Undo — until its Undo time is over; then only the cross.
  * View only: the floor app runs the Undo.
+ * owr-s5-17 (look rows W-92 (2), W-14 (2); P/fsteps.js:159 move → toast "B-0405 → Quality", P/app.js:194 done → toast "B-0405 →
+ * Stitching", P/fplus.js:229 give → toast "B-0405 → Tilde"): with each new change, the short floating line at the top says it for 2.6 s
+ * (frame/view/FloatLine) — the basket's name → where it went (the department's short name, Ready to ship, or who has it now); kept on
+ * the phone, it says so. On whichever floor page the bar stands (a Done goes home: the line goes on there for the rest of its time).
  */
 export interface UndoBarModel {
   readonly entry: UndoEntry | null
   readonly busy: boolean
   readonly said: UndoSaid | null
+  /** owr-s5-17: when the entry was put (ms); null or absent: no floating line. */
+  readonly at?: number | null
+}
+
+/**
+ * owr-s5-17 — the floating line's words for a change (P toast): "B-0405 → Quality", "3 baskets → Quality", "B-0405 is ready to ship",
+ * "B-0405 → Tilde Lead" (a give), "B-0405: moved on to Stitching" (a second Done), "B-0405: saved on this phone. …" (kept on the
+ * phone); null when it names no place (a step with no department).
+ */
+export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
+  const name = entry.code ? basketNameOf(entry.code) : tb('undo.baskets', { count: entry.kind === 'move' ? entry.count : 1 })
+  if (entry.kind === 'give') return tb('homePage.flash.done', { code: name, dept: entry.to })
+  if (entry.kind === 'move' ? (entry.kept?.length ?? 0) > 0 : Boolean(entry.kept)) return tb('homePage.flash.saved', { code: name })
+  if (entry.toReady) return tb('homePage.flash.ready', { code: name })
+  if (!entry.to) return null
+  if (entry.kind === 'done' && entry.groupId) return tb('homePage.flash.moved', { code: name, dept: entry.to.shortName })
+  return tb('homePage.flash.done', { code: name, dept: entry.to.shortName })
 }
 
 export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarModel; readonly onUndo: () => void; readonly onClose: () => void }) {
@@ -32,8 +56,12 @@ export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarMod
   const { entry } = model
   // owr-s5-2: a give nobody held has Undo too, while its Undo time lasts (the store marks it `expired` after); owr-s5-10: a Done the same.
   const canUndo = entry !== null && (entry.kind === 'move' || (entry.kind === 'give' && entry.backTo !== null) || entry.expired !== true)
+  // owr-s5-17: the short floating line while the change is new (P toast, 2.6 s).
+  const floating = useFloatShown(entry ? (model.at ?? null) : null)
+  const floatWords = floating && entry ? undoFloatWords(entry, tb) : null
   return (
     <div className="fw-bk-undo" role="status" aria-label={tb('undo.label')}>
+      {floatWords ? <FloatLine words={floatWords} /> : null}
       {entry?.pic && entry.code ? (
         <span className="fw-bk-undo-pic">
           <BasketPic id={entry.pic.id} code={entry.code} label={entry.pic.label} picture={entry.pic.picture} size="line" now={entry.pic.at} />
@@ -41,7 +69,8 @@ export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarMod
       ) : null}
       {entry ? (
         <span className="fw-bk-undo-what">
-          <bdi className="fw-bk-code">{entry.kind === 'move' ? (entry.code ?? tb('undo.baskets', { count: entry.count })) : entry.code}</bdi>
+          {/* owr-s5-17 (look row W-82 (4)): the basket's name "B-0001J1" (the paper's), never its card code */}
+          <bdi className="fw-bk-code">{entry.kind === 'move' ? (entry.code ? basketNameOf(entry.code) : tb('undo.baskets', { count: entry.count })) : basketNameOf(entry.code)}</bdi>
           <span className="fw-bk-undo-way">
             {entry.kind !== 'give' ? (
               <>

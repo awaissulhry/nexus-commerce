@@ -1,26 +1,29 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { FileX, MoreHorizontal, Plus, ShieldOff, ShieldPlus } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, Tabs } from '@nexus/ui/components'
+import { FileX, Plus, ShieldOff, ShieldPlus } from 'lucide-react'
+import { Banner, Card, EmptyState, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { DueCell } from '@nexus/ui/components/DueCell/index'
-import { DetailHeader } from '@nexus/ui/patterns'
-import { Button, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
-import { AsOf, useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { isListKey } from '../../../../../list-frame/model'
 import { dvrHref, newVersionHeld, planPrintHref, RECORD_TABS, roleSheetsHref, versionNo, type RecordTab } from '../../model'
 import type { RiskRecordActions, RiskRecordModel } from '../../view-model'
 import '../../risk.css'
 import { MeasureDialog, MoveDialog } from '../../view/MeasureParts'
-import { InForcePill, KeysModal, RISK_NAMESPACES, StepUpDialog, useDay, useWords } from '../../view/parts'
+import { InForcePill, PAGE_KEYS, RISK_NAMESPACES, StepUpDialog, useDay, useWords } from '../../view/parts'
 import { NewSheetDialog } from '../../view/SheetCard'
 import { VersionDialog } from '../../view/VersionDialog'
 import { PlanTab } from './PlanTab'
 import { EditAssessmentDialog, SignDialog, WithdrawDialog } from './RecordDialogs'
 import { RolesTab } from './RolesTab'
 import { VersionsTab } from './VersionsTab'
+// ---- owr-b-6c (plan § 3 D12, pattern M): the assessment on the shared record frame (the design band in the shell's band row) ----
+import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { FrameDoors } from '../../../_shared/parts'
 
 export type { RiskRecordActions, RiskRecordModel } from '../../view-model'
 
@@ -43,10 +46,11 @@ function Record({ model, actions }: { model: RiskRecordModel; actions?: RiskReco
   const t = useWords()
   const ds = useDsWords()
   const day = useDay()
-  const [keysOpen, setKeysOpen] = useState(model.keysOpen ?? false)
+  // owr-b-6c (pattern M): the shared frame's doors — `?` and the plan tab's help open the frame's ONE Keyboard window.
+  const frameDoors = useRef<RecordFrameState | null>(null)
   const { address } = model
   const record = model.record.status === 'ready' ? model.record.value : null
-  const dialogOpen = !!address.add || !!address.sign || !!address.withdraw || !!model.move || !!model.measure || keysOpen || (address.mode === 'edit' && !!address.sheet)
+  const dialogOpen = !!address.add || !!address.sign || !!address.withdraw || !!model.move || !!model.measure || (address.mode === 'edit' && !!address.sheet)
   const measureHeld = !record ? t('common.reading') : record.may.manage ? null : t('held.manage')
 
   useEffect(() => {
@@ -59,48 +63,50 @@ function Record({ model, actions }: { model: RiskRecordModel; actions?: RiskReco
       }
       if (event.key === '?') {
         event.preventDefault()
-        setKeysOpen(true)
+        frameDoors.current?.openKeys?.()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const back = <Link href={`${model.prefix}/plant/risk`}>{t('record.back')}</Link>
+  // owr-b-6c (plan § 3 D12, pattern M; brief owr-b-6 § 5 row 36): the assessment moves onto the shared record frame — its band in the
+  // shell's band row (the design band, prototype ui.js:164-168 bandHTML), its tabs and body below. The states before the read draw the
+  // same design band (‹ Risk assessment, the record's word or a Skeleton) with today's card.
+  const back = <Link href={`${model.prefix}/plant/risk`}>{t('band.label')}</Link>
   if (!model.can.view || model.record.status !== 'ready') {
     const status = model.record.status
     const problem = status === 'error' ? model.record.problem : null
     const forbidden = !model.can.view || problem === 'problem.forbidden'
     return (
-      <div className="fw-rk">
-        <div className="fw-rk-record-band">
-          <DetailHeader backAsChild backLabel={back} title={status === 'loading' && model.can.view ? <Skeleton width={260} height={22} /> : t('record.noun')} />
+      <RecordFrame recordType="RiskAssessment" personId={null} thread={null} threadLabel={t('record.noun')} band={{ back, title: status === 'loading' && model.can.view ? <Skeleton width={260} height={22} /> : t('record.noun'), moreLabel: t('band.more'), design: true }}>
+        <div className="fw-rk">
+          <Card padded aria-busy={status === 'loading'}>
+            {status === 'loading' && model.can.view ? (
+              <p className="fw-rk-muted" role="status">
+                <Spinner size={14} /> {t('record.loading')}
+              </p>
+            ) : (
+              <EmptyState
+                icon={forbidden ? <ShieldOff size={22} aria-hidden /> : <FileX size={22} aria-hidden />}
+                title={forbidden ? t('access.title') : problem === 'problem.notFound' ? t('record.notFound') : t('record.failed')}
+                description={forbidden ? t('access.body') : problem === 'problem.notFound' ? t('record.notFoundBody') : t(problem ?? 'problem.read')}
+                action={
+                  forbidden || problem === 'problem.notFound' ? (
+                    <Button size="sm" asChild>
+                      <Link href={`${model.prefix}/plant/risk`}>{t('record.back')}</Link>
+                    </Button>
+                  ) : (
+                    <Button size="sm" onClick={() => actions?.onRetry?.()}>
+                      {t('common.retry')}
+                    </Button>
+                  )
+                }
+              />
+            )}
+          </Card>
         </div>
-        <Card padded aria-busy={status === 'loading'}>
-          {status === 'loading' && model.can.view ? (
-            <p className="fw-rk-muted" role="status">
-              <Spinner size={14} /> {t('record.loading')}
-            </p>
-          ) : (
-            <EmptyState
-              icon={forbidden ? <ShieldOff size={22} aria-hidden /> : <FileX size={22} aria-hidden />}
-              title={forbidden ? t('access.title') : problem === 'problem.notFound' ? t('record.notFound') : t('record.failed')}
-              description={forbidden ? t('access.body') : problem === 'problem.notFound' ? t('record.notFoundBody') : t(problem ?? 'problem.read')}
-              action={
-                forbidden || problem === 'problem.notFound' ? (
-                  <Button size="sm" asChild>
-                    <Link href={`${model.prefix}/plant/risk`}>{t('record.back')}</Link>
-                  </Button>
-                ) : (
-                  <Button size="sm" onClick={() => actions?.onRetry?.()}>
-                    {t('common.retry')}
-                  </Button>
-                )
-              }
-            />
-          )}
-        </Card>
-      </div>
+      </RecordFrame>
     )
   }
 
@@ -111,82 +117,90 @@ function Record({ model, actions }: { model: RiskRecordModel; actions?: RiskReco
   const waiting = value.versions.find((version) => version.status === 'AWAITING_SIGNATURES') ?? null
   const tabs = RECORD_TABS.map((id) => ({ id, label: t(`tab.${id}`), count: id === 'plan' ? value.plan.open : id === 'versions' ? value.versions.length : id === 'roles' ? a.roles : null }))
   const sheetIds = model.sheets.status === 'ready' ? model.sheets.value.roleSheets.map((row) => row.id) : []
+  // ONE main (R6): New DVR version (today's primary). Add measure (`c`, today the button beside it) is the ⋯'s TOP line, held with its
+  // reason as its description; then today's lines: the frozen PDF, the plan and the role sheets to print, the assessment's facts. The
+  // page's own keys line left: its keys are `band.keys` (the frame's ONE Keyboard line lists them first; Esc is the frame's own line).
+  const more: MenuItemDef[] = [
+    { id: 'measure', label: t('band.addMeasure'), icon: <Plus size={14} aria-hidden />, disabled: measureHeld !== null, ...(measureHeld ? { description: measureHeld } : {}), onSelect: () => actions?.onAddress?.({ add: 'measure' }) },
+    { id: 'pdf', label: t('record.openInForce'), description: inForce ? versionNo(inForce) : t('version.noneSigned'), disabled: !inForce, onSelect: () => inForce && window.open(dvrHref(model.prefix, a.id, inForce.id), '_blank', 'noopener') },
+    { id: 'plan', label: t('band.printPlan'), description: t('band.printPlanHint'), onSelect: () => window.open(planPrintHref(model.prefix, { assessments: [a.id] }), '_blank', 'noopener') },
+    { id: 'sheets', label: t('band.printSheets'), description: t('band.printSheetsHint'), disabled: sheetIds.length === 0, onSelect: () => window.open(roleSheetsHref(model.prefix, sheetIds), '_blank', 'noopener') },
+    { id: 'edit', label: t('editAssessment.title'), description: value.may.manage ? t('editAssessment.hint') : t('held.manage'), disabled: !value.may.manage, onSelect: () => actions?.onAddress?.({ add: 'edit' }) },
+  ]
 
   return (
-    <div className="fw-rk">
-      <div className="fw-rk-record-band">
-        <DetailHeader
-          backAsChild
-          backLabel={back}
-          title={a.name}
-          actions={
-            <span className="fw-rk-actions">
-              <Button size="sm" aria-keyshortcuts="c" heldReason={measureHeld} onClick={() => actions?.onAddress?.({ add: 'measure' })}>
-                <Plus size={14} aria-hidden /> {t('band.addMeasure')}
-              </Button>
-              <Button size="sm" variant="primary" heldReason={versionHeld ? t(versionHeld) : null} onClick={() => actions?.onAddress?.({ add: 'version' })}>
-                <ShieldPlus size={14} aria-hidden /> {t('band.newVersion')}
-              </Button>
-              <Menu
-                label={<MoreHorizontal size={16} aria-hidden />}
-                align="right"
-                triggerProps={{ 'aria-label': t('band.more') }}
-                items={[
-                  { id: 'pdf', label: t('record.openInForce'), description: inForce ? versionNo(inForce) : t('version.noneSigned'), disabled: !inForce, onSelect: () => inForce && window.open(dvrHref(model.prefix, a.id, inForce.id), '_blank', 'noopener') },
-                  { id: 'plan', label: t('band.printPlan'), description: t('band.printPlanHint'), onSelect: () => window.open(planPrintHref(model.prefix, { assessments: [a.id] }), '_blank', 'noopener') },
-                  { id: 'sheets', label: t('band.printSheets'), description: t('band.printSheetsHint'), disabled: sheetIds.length === 0, onSelect: () => window.open(roleSheetsHref(model.prefix, sheetIds), '_blank', 'noopener') },
-                  { id: 'edit', label: t('editAssessment.title'), description: value.may.manage ? t('editAssessment.hint') : t('held.manage'), disabled: !value.may.manage, onSelect: () => actions?.onAddress?.({ add: 'edit' }) },
-                  { id: 'keys', label: t('keys.title'), onSelect: () => setKeysOpen(true) },
-                ]}
-              />
-            </span>
-          }
-        />
-        <div className="fw-rk-meta">
-          <span className="fw-rk-row">
-            <span className="fw-rk-muted">{a.site.name}</span>
-            <InForcePill version={inForce} />
-            {waiting && <Pill tone="warning">{t('version.waitingPill', { version: versionNo(waiting), count: waiting.missing.length })}</Pill>}
-            <span className="fw-rk-row">
-              <span className="fw-rk-muted">{t('review.label')}</span>
-              <DueCell value={a.nextReviewOn} today={model.today} formatDate={(iso) => day(iso)} labels={{ ...ds.dueCell, validUntil: (text) => t('due.on', { date: text }), none: t('review.none') }} />
-            </span>
-          </span>
-          <span className="fw-rk-status" role="status">
-            {model.readAt ? <AsOf at={model.readAt} /> : null}
-          </span>
-        </div>
+    <RecordFrame
+      recordType="RiskAssessment"
+      personId={null}
+      thread={null /* an assessment has no conversation of its own */}
+      threadLabel={a.name}
+      band={{
+        back,
+        // ‹ Risk assessment · its name · ONE pill (the version in force) · the chips (the site · a version waiting (was a second pill, R3) ·
+        // the next review with its due words), each the design's flag in its own tone · New DVR version · ⋯ (Add measure first, the shell's
+        // Print INSIDE it, the Keyboard line). The as-of word left the band (W12).
+        title: a.name,
+        status: <InForcePill version={inForce} flag />,
+        meta: (
+          <>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {a.site.name}
+            </Tag>
+            {waiting && (
+              <Tag tone="warning" className={chipClassOf('warning')}>
+                {t('version.waitingPill', { version: versionNo(waiting), count: waiting.missing.length })}
+              </Tag>
+            )}
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {t('review.label')} <DueCell value={a.nextReviewOn} today={model.today} formatDate={(iso) => day(iso)} labels={{ ...ds.dueCell, validUntil: (text) => t('due.on', { date: text }), none: t('review.none') }} />
+            </Tag>
+          </>
+        ),
+        primary: (
+          <Button size="sm" variant="primary" heldReason={versionHeld ? t(versionHeld) : null} onClick={() => actions?.onAddress?.({ add: 'version' })}>
+            <ShieldPlus size={14} aria-hidden /> {t('band.newVersion')}
+          </Button>
+        ),
+        more,
+        moreLabel: t('band.more'),
+        keys: PAGE_KEYS(t)
+          .filter((entry) => !entry.keys.includes('Esc'))
+          .map((entry) => ({ keys: entry.keys, label: entry.does })),
+        design: true,
+      }}
+    >
+      <FrameDoors into={frameDoors} />
+      <div className="fw-rk">
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={address.tab} onChange={(id) => actions?.onAddress?.({ tab: id as RecordTab, sheet: null, measure: null })} size="sm" overflow="scroll" />
+
+        {model.notice && (
+          <Banner
+            tone={model.notice.tone}
+            title={t(model.notice.key, model.notice.params)}
+            action={
+              <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
+                {t('common.close')}
+              </Button>
+            }
+          />
+        )}
+        {a.note && <p className="fw-rk-muted">{a.note}</p>}
+
+        <div role="tabpanel" aria-label={t(`tab.${address.tab}`)}>
+          {address.tab === 'versions' && <VersionsTab model={model} record={value} actions={actions} />}
+          {address.tab === 'plan' && <PlanTab model={model} record={value} actions={actions} onHelp={() => frameDoors.current?.openKeys?.()} />}
+          {address.tab === 'roles' && <RolesTab model={model} record={value} actions={actions} />}
+        </div>
+
+        {model.measure && <MeasureDialog frame={model} state={model.measure} assessments={[a]} actions={actions} />}
+        {model.move && <MoveDialog state={model.move} actions={actions} />}
+        {model.version && <VersionDialog frame={model} state={model.version} assessments={[a]} fixed actions={actions} />}
+        {model.sign && <SignDialog model={model} record={value} state={model.sign} actions={actions} />}
+        {model.withdraw && <WithdrawDialog record={value} state={model.withdraw} actions={actions} />}
+        {model.edit && <EditAssessmentDialog model={model} record={value} state={model.edit} actions={actions} />}
+        {model.newSheet && <NewSheetDialog frame={model} state={model.newSheet} sites={[{ id: a.siteId, name: a.site.name }]} actions={actions} />}
+        {model.stepUp && <StepUpDialog state={model.stepUp} onSubmit={actions?.onStepUpSubmit} onCancel={actions?.onStepUpCancel} />}
       </div>
-
-      {model.notice && (
-        <Banner
-          tone={model.notice.tone}
-          title={t(model.notice.key, model.notice.params)}
-          action={
-            <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
-              {t('common.close')}
-            </Button>
-          }
-        />
-      )}
-      {a.note && <p className="fw-rk-muted">{a.note}</p>}
-
-      <div role="tabpanel" aria-label={t(`tab.${address.tab}`)}>
-        {address.tab === 'versions' && <VersionsTab model={model} record={value} actions={actions} />}
-        {address.tab === 'plan' && <PlanTab model={model} record={value} actions={actions} onHelp={() => setKeysOpen(true)} />}
-        {address.tab === 'roles' && <RolesTab model={model} record={value} actions={actions} />}
-      </div>
-
-      {model.measure && <MeasureDialog frame={model} state={model.measure} assessments={[a]} actions={actions} />}
-      {model.move && <MoveDialog state={model.move} actions={actions} />}
-      {model.version && <VersionDialog frame={model} state={model.version} assessments={[a]} fixed actions={actions} />}
-      {model.sign && <SignDialog model={model} record={value} state={model.sign} actions={actions} />}
-      {model.withdraw && <WithdrawDialog record={value} state={model.withdraw} actions={actions} />}
-      {model.edit && <EditAssessmentDialog model={model} record={value} state={model.edit} actions={actions} />}
-      {model.newSheet && <NewSheetDialog frame={model} state={model.newSheet} sites={[{ id: a.siteId, name: a.site.name }]} actions={actions} />}
-      {model.stepUp && <StepUpDialog state={model.stepUp} onSubmit={actions?.onStepUpSubmit} onCancel={actions?.onStepUpCancel} />}
-      {keysOpen && <KeysModal onClose={() => setKeysOpen(false)} />}
-    </div>
+    </RecordFrame>
   )
 }

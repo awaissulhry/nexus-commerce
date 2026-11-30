@@ -38,6 +38,8 @@ export interface CallFlag {
   readonly escalated: boolean
   /** The place on the picture (0..8, three by three), only where the wave kept `HelpCall.spot`; absent: no place to show. */
   readonly spot?: number | null
+  /** owr-s5-15 (W-19 (2)): who answers an ask — the person the worker picked, else by its code; absent or null: by the code. */
+  readonly to?: 'DESIGNER' | 'TEAM_LEADER' | null
 }
 
 /** What the four tiles, the red card and the ask card read of the basket. fl5 passes its parsed read as it is. */
@@ -82,9 +84,12 @@ const raisedSchema = z.object({
 })
 export type Raised = z.infer<typeof raisedSchema>
 
-/** What a raise sends, online and queued alike (the station and the person are the phone's session). */
-export function raisePayload(typeId: string, read: Pick<HelpRead, 'basket'>): Record<string, unknown> {
-  return { typeId, bundleId: read.basket.id, workOrderId: read.basket.workOrderId }
+/**
+ * What a raise sends, online and queued alike (the station and the person are the phone's session). owr-s5-15 (lead 14's yes, W-19 (2);
+ * P help window): an ask names whom the worker PICKED (`askTo`: Designer · Team leader), kept on the call once; none: by its code.
+ */
+export function raisePayload(typeId: string, read: Pick<HelpRead, 'basket'>, askTo?: 'DESIGNER' | 'TEAM_LEADER'): Record<string, unknown> {
+  return { typeId, bundleId: read.basket.id, workOrderId: read.basket.workOrderId, ...(askTo ? { askTo } : {}) }
 }
 
 /** One tap tells it: the office's answer at once, or the same action kept on the phone under the same id. */

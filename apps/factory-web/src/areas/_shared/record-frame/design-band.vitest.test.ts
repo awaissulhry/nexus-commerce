@@ -76,7 +76,9 @@ describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
     // owr-b-3 (pin moved): `doorsOnPage` — the design band draws none of those doors itself.
     expect(read('../../sales/orders/draft/view/OfficeDraftView.tsx')).toContain('...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name }')
     const overview = read('../../sales/orders/draft/view/DraftOverview.tsx')
-    expect(overview).toContain('aside={<BandDoorsRow />')
+    // owr-s2-16b (pin moved): Order facts' head holds Print and the Keyboard window, then the card's ONE ⓘ (prototype rec.js:117).
+    expect(overview).toContain('<BandDoorsRow /> {/* owb-of-lm20: Print and the Keyboard window, out of the band */}')
+    expect(overview.indexOf("<CardInfo title={f('lm.draft.facts')}>")).toBeGreaterThan(overview.indexOf('<BandDoorsRow /> {/* owb-of-lm20'))
     expect(overview).toContain('aside={<BandLive />')
   })
 })

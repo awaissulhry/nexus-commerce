@@ -35,21 +35,23 @@ export interface RatesDoorProps {
   readonly onSaved?: () => void
   /** owr-s4-6 (C10): the product's main leather (its material id), the reference of the leathers' % — absent: no product (Settings). */
   readonly reference?: string | null
+  /** owr-s4-15c (SP-13): opened from a product's Cost tab — a null `reference` then means the product has no main leather yet. */
+  readonly fromProduct?: boolean
 }
 
-export function RatesDoor({ companyId, onSaved, reference = null }: RatesDoorProps): ReactElement | null {
+export function RatesDoor({ companyId, onSaved, reference = null, fromProduct = false }: RatesDoorProps): ReactElement | null {
   const { api, can } = useOfficeReach()
   if (!api) return null
   return (
     <WithMessages namespaces={['products-cost']}>
-      <Door api={api} change={mayChangeRates(can)} companyId={companyId} onSaved={onSaved} reference={reference} />
+      <Door api={api} change={mayChangeRates(can)} companyId={companyId} onSaved={onSaved} reference={reference} fromProduct={fromProduct} />
     </WithMessages>
   )
 }
 
 type Loaded = { status: 'reading' } | { status: 'failed'; problem: string } | { status: 'ready'; departments: readonly DepartmentAnswer[]; rates: RateRow[]; settings: CostingSettings; leathers: readonly MaterialRow[]; products: number | null }
 
-function Door({ api, change, companyId, onSaved, reference }: { api: ApiClient; change: boolean; companyId: string | null; onSaved?: () => void; reference: string | null }): ReactElement {
+function Door({ api, change, companyId, onSaved, reference, fromProduct }: { api: ApiClient; change: boolean; companyId: string | null; onSaved?: () => void; reference: string | null; fromProduct: boolean }): ReactElement {
   const t = useT('products-cost')
   const locale = useLocale()
   const { toast } = useToast()
@@ -145,6 +147,8 @@ function Door({ api, change, companyId, onSaved, reference }: { api: ApiClient; 
     products: loaded.status === 'ready' ? loaded.products : null,
     overhead: draft.overhead,
     reference: percents.reference,
+    // owr-s4-15c (SP-13): from a product's Cost tab with no main leather known — never from Settings (no product at all).
+    noMainLeather: fromProduct && reference === null,
     leathers: percents.rows,
     problems,
     held: ratesHeldOf(problems, writes, busy),

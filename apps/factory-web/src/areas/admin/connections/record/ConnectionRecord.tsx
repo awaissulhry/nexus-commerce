@@ -116,7 +116,7 @@ export function ConnectionRecord({ accountId }: { accountId: string }) {
   return (
     <ConnectionRecordView
       model={{ prefix, tab, account, problem: account ? null : problem, companyName, can: { manage: held.has('integrations.manage') }, calls, failedOnly, inbound, inboundStatus, confirm, busy, dialogProblem, notice, now, personId: session.user.id /* B-TH-269 */ }}
-      test={tester.model ? <ConnectionTest model={tester.model} actions={tester.actions} /> : undefined}
+      tester={tester.model ? { model: tester.model, actions: tester.actions } : undefined /* owr-b-6a (D12): Test the band's main, Reconnect a ⋯ line, the answer window once */}
       testCard={tester.model ? <ConnectionTest model={tester.model} actions={tester.actions} place="card" /> : undefined}
       thread={thread}
       printThread={printThread}

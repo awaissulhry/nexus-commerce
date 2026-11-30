@@ -10,7 +10,7 @@ import { Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
 import type { ForYouItem, ForYouKind } from '../../api'
 import { askerOf, forYouActsOf, forYouChipOf, forYouWordsOf, isCallCard, type ForYouChip } from '../../for-you'
 import { HELP2_NAMESPACE } from '../../help/words'
-import { opensBasket } from '../../model'
+import { basketNameOf, opensBasket } from '../../model'
 import { BASKET_NS } from '../../parts'
 import { floorDayTime } from '../../../format'
 import { HomeSection } from './HomeSection'
@@ -130,7 +130,7 @@ export function ForYouList({
                 </span>
                 {chipsOf?.(item) ?? null}
                 <span className="fw-fy-words">
-                  {item.code ? <bdi className="fw-bk-code">{item.code}</bdi> : null}
+                  {item.code ? <bdi className="fw-bk-code">{basketNameOf(item.code)}</bdi> : null}
                   {item.code && words ? ' · ' : null}
                   {words ? <bdi>{words}</bdi> : null}
                 </span>
@@ -191,7 +191,7 @@ function CallCard({ item, picture, onOpen, onAnswer, pending }: { readonly item:
   return (
     <div className={`fw-fy fw-fy-call ${departmentToneClass(look.tone)}`} data-wrap="true" data-kind={item.kind}>
       {problem && item.code ? (
-        <button type="button" className="fw-fy-pic fw-fy-picbtn" aria-label={tb('homePage.openBasket', { code: item.code })} onClick={() => onOpen(item)}>
+        <button type="button" className="fw-fy-pic fw-fy-picbtn" aria-label={tb('homePage.openBasket', { code: basketNameOf(item.code) })} onClick={() => onOpen(item)}>
           {face}
         </button>
       ) : (
@@ -200,13 +200,13 @@ function CallCard({ item, picture, onOpen, onAnswer, pending }: { readonly item:
       <span className="fw-fy-text">
         {problem ? (
           <span className="fw-fy-title">
-            {item.code ? <bdi>{item.code}</bdi> : null}
+            {item.code ? <bdi>{basketNameOf(item.code)}</bdi> : null}
             {item.code && words ? ' · ' : null}
             {words ? <bdi>{words}</bdi> : null}
           </span>
         ) : (
           <>
-            {item.code ? <bdi className="fw-fy-title fw-bk-code">{item.code}</bdi> : null}
+            {item.code ? <bdi className="fw-fy-title fw-bk-code">{basketNameOf(item.code)}</bdi> : null}
             {words ? <bdi className="fw-fy-ask">{words}</bdi> : null}
           </>
         )}

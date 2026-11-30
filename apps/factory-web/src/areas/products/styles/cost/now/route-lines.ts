@@ -1,9 +1,8 @@
 import type { Department } from '../../../../../lib/department/model'
 import type { DeptLook } from '../../routing/route/model'
-import { rateInUse, settingsInForce, type DeptRate } from '../rates/model'
-import type { CostingSettings } from '../rates/api'
+import { rateInUse, type DeptRate } from '../rates/model'
 import type { LeatherCosts } from './api'
-import type { Words } from './model'
+import { overheadWordsOf, type OverheadFacts, type Words } from './model'
 
 /**
  * owr-s4-14c (look round 2 SP-13, SP-15; prototype js/cost.js:61 the Work lines `flag t-<tone>`, :89-90 the rates card's answer, :100 the
@@ -37,6 +36,20 @@ export function lineDepartmentOf(line: { readonly category: string; readonly sou
 }
 
 /**
+ * owr-s4-15c (look round 3 SP-15 c; prototype js/cost.js:61 `W.map(…)`, W = the route's steps in their order): the Work lines in the
+ * route's order — a LABOUR line costed by its routing step takes its step's place in the route; a line of no step (a piece rate) after
+ * them, each group in the order it came (was: by amount, the biggest first).
+ */
+export function inRouteOrder<Line extends { readonly sourceRecordType: string | null; readonly sourceRecordId: string | null }>(lines: readonly Line[], stepIds: readonly string[]): Line[] {
+  const at = new Map(stepIds.map((stepId, index) => [stepId, index]))
+  const place = (line: Line): number => (line.sourceRecordType === 'RoutingOperation' && line.sourceRecordId !== null ? (at.get(line.sourceRecordId) ?? stepIds.length) : stepIds.length)
+  return lines
+    .map((line, index) => ({ line, index }))
+    .sort((a, b) => place(a.line) - place(b.line) || a.index - b.index)
+    .map((entry) => entry.line)
+}
+
+/**
  * The reference leather of the rates window (owr-s4-6 C10, S4 lead answer 5): the product's main leather as the cost in each leather
  * names it (`main`), else the main line of the material list when it is a leather (the record's read), else none.
  */
@@ -46,11 +59,14 @@ export function referenceLeatherOf(costs: LeatherCosts | null, mainLineLeather: 
 
 /**
  * "The factory's rates" card's ONE sentence (prototype cost.js:90): "One minute costs **€ 0.04 to € 0.08** on this route · efficiency
- * **70 %** · overhead **60 %** on the materials and the work." — the cost of one minute of the route's departments (each its own rate,
- * else its kind's), their planned efficiency (one, or the lowest and the highest), the overhead in force. Words of `products-cost`
- * (`ratesCard.*`); `money` writes an amount. Null: nothing to say (no route step with a department).
+ * **70 %** · overhead **60 %** on the work." — the cost of one minute of the route's departments (each its own rate, else its kind's),
+ * their planned efficiency (one, or the lowest and the highest), the overhead. Words of `products-cost` (`ratesCard.*`); `money` writes
+ * an amount. Null: nothing to say (no route step with a department).
+ * owr-s4-15c (look round 3 SP-15 b): the overhead is the one the live cost counts (now/model overheadOf — the SAME read as the sheet's
+ * Overhead line), never the costing settings' percent alone (it said "no overhead" while an overhead rule charged 25 %). `undefined`:
+ * the live cost is not read — the sentence says nothing of the overhead (never a made-up figure); null: no overhead line.
  */
-export function routeRatesWordsOf(input: { readonly routeDepartments: readonly string[]; readonly rows: readonly DeptRate[]; readonly settings: CostingSettings | null }, money: (amount: string) => string): Words[] | null {
+export function routeRatesWordsOf(input: { readonly routeDepartments: readonly string[]; readonly rows: readonly DeptRate[]; readonly overhead?: OverheadFacts | null }, money: (amount: string) => string): Words[] | null {
   const ids = new Set(input.routeDepartments)
   if (ids.size === 0) return null
   const rates = input.rows.filter((row) => ids.has(row.departmentId)).map(rateInUse)
@@ -68,7 +84,6 @@ export function routeRatesWordsOf(input: { readonly routeDepartments: readonly s
     const high = Math.max(...effs)
     words.push(low === high ? { key: 'ratesCard.eff', params: { pct: low } } : { key: 'ratesCard.effRange', params: { low, high } })
   }
-  const row = input.settings ? settingsInForce(input.settings).row : null
-  words.push(row && Number(row.overheadPct) > 0 ? { key: 'ratesCard.overhead', params: { pct: Number(row.overheadPct) } } : { key: 'ratesCard.noOverhead' })
+  if (input.overhead !== undefined) words.push(overheadWordsOf(input.overhead, 'card', money))
   return words
 }

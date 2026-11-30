@@ -302,3 +302,29 @@ describe('owr-s4-14c — the rates window as the design', () => {
     expect(words('en')['rates.overhead']).toBe('Overhead, % on the materials and the work')
   })
 })
+
+// owr-s4-15c (look round 3 SP-13; prototype js/cost.js:107-109, css/q-office.css:46 `.qo-cr3 .inp{max-width:140px}`)
+describe('owr-s4-15c — the rates window, look round 3', () => {
+  const view = () => readFileSync(join(HERE, 'view/RatesWindow.tsx'), 'utf8')
+  const door = () => readFileSync(join(HERE, 'RatesDoor.tsx'), 'utf8')
+
+  it('opened from the Cost tab of a product with no main leather: the leathers say so and where to choose it — never "open the rates from its Cost tab"', () => {
+    expect(view()).toContain("{model.reference ? t('rates.leatherHint') : model.noMainLeather ? t('rates.leatherNoMain') : t('rates.leatherNoReference')}")
+    // the Cost tab says it opens the window from a product; Settings (no product) does not, so its words stay
+    expect(readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')).toMatch(/<RatesDoor[\s\S]*?\n\s+fromProduct\n[\s\S]*?\/>/)
+    expect(readFileSync(join(HERE, '../../../settings/view/CostingCard.tsx'), 'utf8')).not.toContain('fromProduct')
+    // only when the reference itself is not known (a main leather past the window's leather list is not "no main leather")
+    expect(door()).toContain('noMainLeather: fromProduct && reference === null,')
+    expect(door()).toContain('export function RatesDoor({ companyId, onSaved, reference = null, fromProduct = false }: RatesDoorProps)')
+    for (const locale of LOCALES) expect(has(locale, 'rates.leatherNoMain'), locale).toBe(true)
+    expect(words('en')['rates.leatherNoMain']).toBe('This product has no main leather yet: choose it on its Materials tab, then the % shows here.')
+    // the leathers stay read only (plan.md § 2)
+    expect(view()).not.toMatch(/onLeather|<Input[^>]*leather/)
+  })
+
+  it('the planned efficiency and the overhead fields are 140 px wide (the design), never the column\'s width', () => {
+    expect(view().match(/fieldClassName="fw-ct-in140"/g)).toHaveLength(2)
+    const css = readFileSync(join(HERE, '../now/cost.css'), 'utf8')
+    expect(css).toContain('.fw-ct-in140 {\n  max-width: 140px;\n}')
+  })
+})

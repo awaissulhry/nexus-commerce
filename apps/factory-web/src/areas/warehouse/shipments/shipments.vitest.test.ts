@@ -449,7 +449,8 @@ describe('F-OP-130 — the shipment record names every order, groups its lines b
     expect(joinHeld({ allowed: false, why: 'SO-1 goes to Bologna.' })).toEqual({ key: 'shipOrders.cannotJoin', detail: null })
     for (const locale of LOCALES) {
       const words = CATALOGUE[locale]['warehouse-shipments-depth'] ?? {}
-      for (const code of ['CUSTOMER', 'COMPANY', 'SITE', 'SHIP_TO', 'CURRENCY', 'TAX_MODE', 'INCOTERM', 'BILL_TO_VAT', 'ORDER_STATE', 'SHIPMENT_STATE', 'CUSTOMER_HOLD']) expect(words[`shipOrders.why.${code}`], `${locale} ${code}`).toBeTruthy()
+      for (const code of ['CUSTOMER', 'COMPANY', 'SITE', 'SHIP_TO', 'CURRENCY', 'TAX_MODE', 'INCOTERM', 'BILL_TO_VAT', 'ORDER_STATE', 'SHIPMENT_STATE']) expect(words[`shipOrders.why.${code}`], `${locale} ${code}`).toBeTruthy()
+      expect(words['shipOrders.why.CUSTOMER_HOLD'], `${locale} CUSTOMER_HOLD`).toBeUndefined() // owr-s3-12: the code is gone, so is its word
     }
     for (const locale of LOCALES) {
       const words = CATALOGUE[locale]['warehouse-shipments-depth'] ?? {}
@@ -506,15 +507,15 @@ describe("F-OP-131 — the driver's sheet names each order the shipment carries,
 // ── F-OP-121 (order page plan N6): New shipment from the order page — this order, the customer's others beside it ─────────────────
 describe('F-OP-121: New shipment with the same customer’s other orders (ship together)', () => {
   const held = { ...SECOND_READY, salesOrderId: 'other-held', number: 'SO-2026-0095', shipsWith: { allowed: false, code: 'SITE' as const, why: 'SO-2026-0095 waits at another site.' } }
-  const off = { ...SECOND_READY, salesOrderId: 'other-off', number: 'SO-2026-0096', shipsWith: { allowed: false, code: 'CUSTOMER_HOLD' as const, why: 'BRAND-ALPHA is on hold.' } } // B-OP-047
+  const off = { ...SECOND_READY, salesOrderId: 'other-off', number: 'SO-2026-0096', shipsWith: { allowed: false, code: 'CURRENCY' as const, why: 'SO-2026-0096 is in USD, this shipment in EUR: one shipment is in one currency.' } } // B-OP-047; owr-s3-12: was CUSTOMER_HOLD (gone)
   const free = { ...SECOND_READY, salesOrderId: 'other-free', number: 'SO-2026-0097', shipsWith: { allowed: true, code: null, why: null } }
   const first = { ...SECOND_READY, salesOrderId: 'first', number: 'SO-2026-0090', shipsWith: null }
   const model = { orders: [first, held, off, free], salesOrderId: 'first', together: true, others: ['other-free'] }
 
-  it('offers the other orders held with their reason (another site, a hold on the customer), never the order itself', () => {
+  it('offers the other orders held with their reason (another site, another currency), never the order itself', () => {
     expect(togetherRows(model).map((row) => [row.order.salesOrderId, row.held?.key ?? null])).toEqual([
       ['other-held', 'shipOrders.why.SITE'],
-      ['other-off', 'shipOrders.why.CUSTOMER_HOLD'],
+      ['other-off', 'shipOrders.why.CURRENCY'],
       ['other-free', null],
     ])
     // Not from the order page: no other orders offered.

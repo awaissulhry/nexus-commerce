@@ -1,11 +1,11 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Bookmark, MoreHorizontal, Printer, Trash2 } from 'lucide-react'
-import { Banner, Card, EmptyState, KeyValue, Menu, type TabItem } from '@nexus/ui/components'
+import { Bookmark, FileX, Printer, ShieldOff, Trash2 } from 'lucide-react'
+import { Banner, Card, EmptyState, KeyValue, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button } from '@nexus/ui/primitives'
+import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate, formatDateTime, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -14,7 +14,7 @@ import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import type { CutRow, HideRecord } from '../../../../_shared/stock/api'
 import { convertArea, decimalValue, lotWaitKey, movesHref, otherAreaUnit, quantity } from '../../../../_shared/stock/model'
 import { CrViPill, HideStatePill, QualityPill } from '../../../../_shared/stock/parts'
-import { AreaBar, LotsMessages, MovesTable, PartState, RecordFrame, useWords } from '../../../lots/shared/parts'
+import { AreaBar, LotsMessages, MovesTable, PartState, useWords } from '../../../lots/shared/parts'
 import { HIDE_TABS, nextStepKey, tagHeldKey, type HideRecordActions, type HideRecordModel, type HideTab } from '../../model'
 import { PrintTagsDialog } from '../../print/PrintTagsDialog'
 import { holdOfHide, holdReasonWords, reserveSelectionHeld, scrapSelectionHeld } from '../../../lots/shared/daily'
@@ -24,6 +24,8 @@ import { WriteOffDialog } from '../../../stock/daily/WriteOffDialog'
 import { PhotoLightbox } from '../../photos/view/PhotoLightbox'
 import { DefectsTab } from './DefectsTab'
 import { GradeTab } from './GradeTab'
+// ---- owr-b-6a (plan § 3 D12, pattern M): the hide on the shared record frame (the design band in the shell's band row) ----
+import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 
 export type { HideRecordActions, HideRecordModel } from '../../model'
 
@@ -69,82 +71,117 @@ function HideRecordBody({ model, actions }: { model: HideRecordModel; actions?: 
     count: tab === 'cuts' && value ? value.cuts.length : tab === 'grade' ? (model.grading?.measures.value?.measures.length ?? null) : tab === 'defects' && hide ? (model.photos?.state.byHide[hide.id]?.length ?? null) : null,
   }))
 
+  // owr-b-6a (plan § 3 D12, pattern M): the hide moves onto the shared record frame — its band in the shell's band row (the design band of
+  // prototype ui.js:164-168), its tabs and body below. The states before the read draw the same design band with today's state card.
+  if (model.record.status !== 'ready' || !hide || !value) {
+    const loaded = model.record
+    return (
+      <Waiting listHref={listHref} title={loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('hd.record.name')}>
+        {loaded.status === 'loading' ? (
+          <Card padded aria-busy="true">
+            <p className="fw-wl-hint" role="status">
+              <Spinner size={14} /> {t('rec.loading')}
+            </p>
+            <div className="fw-wl-stack tight">
+              {Array.from({ length: 6 }, (_, index) => (
+                <Skeleton key={index} height={22} />
+              ))}
+            </div>
+          </Card>
+        ) : (
+          <Card padded>
+            <EmptyState
+              icon={loaded.status === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
+              title={t(loaded.status === 'error' ? 'rec.failed' : loaded.status === 'forbidden' ? 'rec.forbidden' : 'hd.record.notFound')}
+              description={loaded.status === 'error' ? t(`stock:${loaded.problem}`) : loaded.status === 'forbidden' ? t('rec.forbiddenBody') : t('hd.record.notFoundBody')}
+              action={
+                loaded.status === 'error' ? (
+                  <Button size="sm" onClick={actions?.onRetry}>
+                    {t('rec.retry')}
+                  </Button>
+                ) : (
+                  <Button size="sm" asChild>
+                    <Link href={listHref}>{t('hd.record.backToList')}</Link>
+                  </Button>
+                )
+              }
+            />
+          </Card>
+        )}
+      </Waiting>
+    )
+  }
+
+  // ONE main (R7): Reserve to a work order — the first act that is not a print and not danger; Print tag (a paper) and Scrap (danger)
+  // are the TOP lines of the ⋯, each held with its reason in words, then today's lines (the lot, the moves, Copy the tag).
+  const more: MenuItemDef[] = [
+    { id: 'printTag', label: t('hd.printTag'), icon: <Printer size={15} aria-hidden />, disabled: tagHeld !== null, ...(tagHeld ? { description: tagHeld } : {}), onSelect: () => actions?.print?.onOpen?.([hide.id]) },
+    { id: 'scrap', label: t('hd.daily.scrapOne'), icon: <Trash2 size={15} aria-hidden />, tone: 'danger', disabled: scrapHeld !== null, ...(scrapHeld ? { description: t(scrapHeld) } : {}), onSelect: () => actions?.onScrap?.() },
+    { id: 'lot', label: t('hd.openLot', { code: hide.lot.code }), href: lotHref },
+    { id: 'moves', label: t('hd.openMoves'), href: keyHref },
+    { id: 'copy', label: t('hd.record.copyTag'), onSelect: () => void navigator.clipboard?.writeText(hide.code).catch(() => undefined) },
+  ]
+
   return (
     <RecordFrame
-      backHref={listHref}
-      backLabel={t('hd.back')}
-      loaded={model.record}
-      kind="hd"
-      onRetry={actions?.onRetry}
-      tabs={tabs}
-      tab={model.tab}
-      tabsLabel={t('hd.record.tabsLabel')}
-      title={
-        hide ? (
-          <span className="fw-wl-title">
-            {t('hd.record.title', { code: hide.code })} <span className="fw-wl-title-sub">· {[`${hide.item.code} ${hide.item.name}`, hide.colour?.name].filter(Boolean).join(' · ')}</span>
-          </span>
-        ) : null
-      }
-      actions={
-        hide ? (
-          <span className="fw-st-actions">
-            <Button size="sm" heldReason={tagHeld} onClick={() => actions?.print?.onOpen?.([hide.id])}>
-              <Printer size={14} aria-hidden /> {t('hd.printTag')}
-            </Button>
-            <Button size="sm" heldReason={reserveHeld ? t(reserveHeld) : null} onClick={() => actions?.onReserve?.()}>
-              <Bookmark size={14} aria-hidden /> {t('hd.daily.reserveOne')}
-            </Button>
-            <Button size="sm" variant="danger-outline" heldReason={scrapHeld ? t(scrapHeld) : null} onClick={() => actions?.onScrap?.()}>
-              <Trash2 size={14} aria-hidden /> {t('hd.daily.scrapOne')}
-            </Button>
-            <Menu
-              label={<MoreHorizontal size={16} aria-label={t('rec.more')} />}
-              align="right"
-              triggerProps={{ 'aria-label': t('rec.more') }}
-              items={[
-                { id: 'lot', label: t('hd.openLot', { code: hide.lot.code }), href: lotHref },
-                { id: 'moves', label: t('hd.openMoves'), href: keyHref },
-                { id: 'copy', label: t('hd.record.copyTag'), onSelect: () => void navigator.clipboard?.writeText(hide.code).catch(() => undefined) },
-              ]}
-            />
-          </span>
-        ) : null
-      }
-      meta={
-        hide ? (
+      recordType="Hide"
+      personId={null}
+      thread={null /* a hide has no conversation of its own */}
+      threadLabel={t('hd.record.name')}
+      band={{
+        back: <Link href={listHref}>{t('hd.back')}</Link>,
+        // ‹ Hides · "Hide <tag>" · "article · colour" in plain words · ONE pill (its state) · the chips (its lot's quality as a chip, R3;
+        // when it came), outlined in their own tone · Reserve · ⋯ (the shell's Print INSIDE it, the Keyboard line). No Live word (W12).
+        title: <span className="fw-wl-title">{t('hd.record.title', { code: hide.code })}</span>,
+        ref: [`${hide.item.code} ${hide.item.name}`, hide.colour?.name].filter(Boolean).join(' · '),
+        status: <HideStatePill state={hide.state} flag />,
+        meta: (
           <>
-            <HideStatePill state={hide.state} />
-            <QualityPill status={hide.lot.qualityStatus} />
-            <span className="fw-wl-hint">{hide.receivedAt ? t('hd.record.received', { date: formatDate(hide.receivedAt, place) }) : ''}</span>
+            <QualityPill status={hide.lot.qualityStatus} chip />
+            {hide.receivedAt && <span className="fw-wl-hint">{t('hd.record.received', { date: formatDate(hide.receivedAt, place) })}</span>}
           </>
-        ) : null
-      }
-      status={
-        <>
-          {model.asOf ? `${t('stock:live.updated', { time: formatTime(model.asOf, place) })} · ` : null}
-          {t(`stock:live.${model.live}`)}
-        </>
-      }
+        ),
+        primary: (
+          <Button size="sm" heldReason={reserveHeld ? t(reserveHeld) : null} onClick={() => actions?.onReserve?.()}>
+            <Bookmark size={14} aria-hidden /> {t('hd.daily.reserveOne')}
+          </Button>
+        ),
+        more,
+        moreLabel: t('rec.more'),
+        design: true,
+      }}
     >
-      {hide && (hide.state === 'CONSUMED' || hide.state === 'SCRAPPED') && <Banner tone="info" title={t(hide.state === 'CONSUMED' ? 'hd.record.consumed' : 'hd.record.scrapped')}>{t('hd.record.readOnly')}</Banner>}
-      {value && (
-        <div className="fw-wl-stack">
-          {model.tab === 'overview' && <Overview value={value} model={model} lotHref={lotHref} />}
-          {model.tab === 'grade' && model.grading && <GradeTab model={model.grading} actions={actions?.grading} timeZone={model.timeZone} />}
-          {model.tab === 'defects' && model.grading && <DefectsTab model={model.grading} photos={model.photos ?? null} actions={actions?.grading} photoActions={actions?.photos} timeZone={model.timeZone} />}
-          {model.tab === 'cuts' && <Cuts value={value} model={model} />}
-          {model.tab === 'moves' && (
-            <PartState value={model.moves} label={t('hd.tab.moves')} onRetry={actions?.onRetryMoves}>
-              {(moves) => <MovesTable moves={moves} prefix={model.prefix} label={t('hd.movesLabel', { code: value.hide.code })} keyHref={keyHref} onMore={actions?.onMoreMoves} />}
-            </PartState>
-          )}
-        </div>
-      )}
-      {model.print && hide && <PrintTagsDialog dialog={model.print} hides={[hide]} actions={actions?.print} />}
-      {model.reserve && <ReserveDialog model={model.reserve} actions={actions?.reserve} />}
-      {model.writeOff && <WriteOffDialog model={model.writeOff} actions={actions?.writeOff} />}
-      <PhotoLightbox model={model.photos?.lightbox ?? null} timeZone={model.timeZone} actions={actions?.photos} />
+      <div className="fw-st">
+        <Tabs ariaLabel={t('hd.record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
+        {hide && (hide.state === 'CONSUMED' || hide.state === 'SCRAPPED') && <Banner tone="info" title={t(hide.state === 'CONSUMED' ? 'hd.record.consumed' : 'hd.record.scrapped')}>{t('hd.record.readOnly')}</Banner>}
+        {value && (
+          <div className="fw-wl-stack">
+            {model.tab === 'overview' && <Overview value={value} model={model} lotHref={lotHref} />}
+            {model.tab === 'grade' && model.grading && <GradeTab model={model.grading} actions={actions?.grading} timeZone={model.timeZone} />}
+            {model.tab === 'defects' && model.grading && <DefectsTab model={model.grading} photos={model.photos ?? null} actions={actions?.grading} photoActions={actions?.photos} timeZone={model.timeZone} />}
+            {model.tab === 'cuts' && <Cuts value={value} model={model} />}
+            {model.tab === 'moves' && (
+              <PartState value={model.moves} label={t('hd.tab.moves')} onRetry={actions?.onRetryMoves}>
+                {(moves) => <MovesTable moves={moves} prefix={model.prefix} label={t('hd.movesLabel', { code: value.hide.code })} keyHref={keyHref} onMore={actions?.onMoreMoves} />}
+              </PartState>
+            )}
+          </div>
+        )}
+        {model.print && hide && <PrintTagsDialog dialog={model.print} hides={[hide]} actions={actions?.print} />}
+        {model.reserve && <ReserveDialog model={model.reserve} actions={actions?.reserve} />}
+        {model.writeOff && <WriteOffDialog model={model.writeOff} actions={actions?.writeOff} />}
+        <PhotoLightbox model={model.photos?.lightbox ?? null} timeZone={model.timeZone} actions={actions?.photos} />
+      </div>
+    </RecordFrame>
+  )
+}
+
+/** owr-b-6a (pattern M): the page's states before the hide is read (loading, not found, failed, no right) — the design band, no thread. */
+function Waiting({ listHref, title, children }: { listHref: string; title: ReactNode; children: ReactNode }) {
+  const t = useWords()
+  return (
+    <RecordFrame recordType="Hide" personId={null} thread={null} threadLabel={t('hd.record.name')} band={{ back: <Link href={listHref}>{t('hd.back')}</Link>, title, moreLabel: t('rec.more'), design: true }}>
+      <div className="fw-st">{children}</div>
     </RecordFrame>
   )
 }

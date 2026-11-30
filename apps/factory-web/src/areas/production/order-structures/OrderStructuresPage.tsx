@@ -155,8 +155,16 @@ function OrderStructuresContainer() {
   const readChoices = () => {
     if (!teams) {
       setTeams(undefined)
-      getTeamsBoard(api, scope.siteId)
-        .then((board) => setTeams(board.teams.map((team) => ({ id: team.id, name: team.name, picture: team.picture }))))
+      // owr-s3-10c: the board is read per site (its API names one); with "All sites" chosen every site of the scope is read and the teams
+      // are put together (it said "The teams could not be read." while All sites was chosen). A site that fails adds none.
+      const sites = scope.siteId ? [scope.siteId] : scope.sites.map((site) => site.id)
+      Promise.all(sites.map((siteId) => getTeamsBoard(api, siteId).then((board) => board.teams, () => null)))
+        .then((lists) => {
+          if (lists.length > 0 && lists.every((list) => list === null)) return setTeams(null)
+          const byId = new Map<string, { id: string; name: string; picture: StructureRow['teams'][number]['picture'] }>()
+          for (const team of lists.flatMap((list) => list ?? [])) if (!byId.has(team.id)) byId.set(team.id, { id: team.id, name: team.name, picture: team.picture })
+          setTeams([...byId.values()])
+        })
         .catch(() => setTeams(null))
     }
     if (!people) {

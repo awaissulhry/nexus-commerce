@@ -102,13 +102,6 @@ p.fw-ct-hint[role='status'] {
 }
 
 /* ---- the record ---- */
-.fw-ct-band {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
 .fw-ct-body {
   display: flex;
   flex-direction: column;

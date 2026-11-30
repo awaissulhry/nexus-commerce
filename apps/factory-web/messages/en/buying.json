@@ -1392,7 +1392,6 @@
       "value": "Value"
     },
     "reverse": {
-      "button": "Reverse…",
       "menu": "Reverse the receipt…",
       "title": "Reverse receipt {number}",
       "confirm": "Reverse the receipt",

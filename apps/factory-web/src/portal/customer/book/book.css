@@ -1231,3 +1231,13 @@ a.fw-bk-linkrow:hover {
 .fw-bk-win .fw-bk-grid2 .nds-field {
   min-height: 40px;
 }
+
+/* ── owr-s3-8f: the last re-shoot (main 8307af87c4; C-6, C-7, C-16) ── */
+/* the warning above what is open in the field's size (design `.mfield` 12.5px → `.paywarn`) */
+.fw-bk-win .fw-bk-warn {
+  font-size: var(--nds-font-size-sm-plus);
+}
+/* the date 40 high like the note beside it (design `.mfield .inp{min-height:40px}`; the DS date field is a button) */
+.fw-bk-win .fw-bk-grid2 .nds-datefield .nds-listbox-btn {
+  min-height: 40px;
+}

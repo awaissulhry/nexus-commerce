@@ -1,6 +1,6 @@
 'use client'
 
-import { Landmark, Tag } from 'lucide-react'
+import { Banknote, Tag } from 'lucide-react'
 import { Note } from '../../note/Note'
 import { useT } from '../../i18n/provider'
 import { NS, type AgreedDoor } from '../model'
@@ -10,12 +10,13 @@ import { NS, type AgreedDoor } from '../model'
  * a material, for each quantity step." in bold, the door's sentence, and the ghost button to the door's other price page (office
  * "Prices by customer", portal "Prices"). owr-s4-13 (look S4 K1): the design's NOTE (lib/note; prototype js/sheet.js:266
  * `<div class="note info">{tag}<div class="body"><span class="b">…</span> … {ghost button, bank}</div></div>`) — ONE paragraph, the door
- * inline after the words; never the DS Banner.
+ * inline after the words; never the DS Banner. owr-s4-15a (look S4 K1, A1 / A8 / A14): the door's icon is the design's `bank` — a banknote
+ * (prototype index.html:65 `i-bank`: a rect 20 × 12 and a circle = lucide Banknote), never a bank building.
  */
 export function AgreedNote({ door, pricesHref }: { door: AgreedDoor; pricesHref: string }) {
   const t = useT(NS)
   return (
-    <Note tone="info" icon={<Tag />} lead={t('note.title')} door={{ label: t(`note.prices.${door}`), icon: <Landmark />, href: pricesHref }}>
+    <Note tone="info" icon={<Tag />} lead={t('note.title')} door={{ label: t(`note.prices.${door}`), icon: <Banknote />, href: pricesHref }}>
       {t(`note.body.${door}`)}
     </Note>
   )

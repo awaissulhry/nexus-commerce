@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, Calendar, Camera, Check, CircleAlert, CloudOff, Hand, Image as ImageIcon, Layers, Lock, Maximize2, MessageSquare, Package, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
+import { ArrowRight, Calendar, Camera, Check, CircleAlert, CloudOff, Hand, Hourglass, Image as ImageIcon, Layers, Lock, Maximize2, MessageSquare, Package, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -20,7 +20,7 @@ import { useFloorChatOn } from '../../../chat/store' // owr-s5-3
 import { ChatTile } from '../../../chat/view/parts' // owr-s5-3
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
-import { readyOf, type BasketView, type StepBarModel, type StepBarStep } from '../../model'
+import { basketNameOf, readyOf, type BasketView, type StepBarModel, type StepBarStep } from '../../model'
 import { BASKET_NS, BasketPic, RowFlags, StateFlag, StepName } from '../../parts'
 import { WorkerMark } from '../../row-words'
 import { LeaderRow, StepsWindow } from '../../steps'
@@ -28,6 +28,10 @@ import { StepBar } from './StepBar'
 // owr-s5-6 (F2, F5): another team's basket — ONE "Help: take it"; the head's "Restricted" chip.
 import { helpTakeHeld, takesToHelp } from '../../help-take'
 import { RestrictedFlag } from '../../hold-flags'
+// owr-s5-15: "Ask the team leader" on a locked basket is ONE tap; the yellow "Asked" chip in its place.
+import { lockFootOf } from '../../access'
+// owr-s5-17 (look row W-82 (3)): the design window = the instructions screen as the floor's window (no second copy of it).
+import { FloorInstructions } from '../../../tasks/instructions/Instructions'
 import '../../team-take.css'
 import '../../basket.css'
 
@@ -51,6 +55,9 @@ import '../../basket.css'
  * on the left, the rest on the right — on one screen. A worker in another department sees the basket's number only, "This basket is in
  * another department." and Take it here in the department's colour (P: `maySeeBasket`); a lock says why and "Ask the team leader".
  * The ONE next action is the dock in the frame's foot. View only.
+ * owr-s5-17 (look row W-82 (3); P/fplus.js:117, P/floor.js:62 `modal sheet|…`): "See the design" (the yellow note) and "Design page"
+ * (the head) open the design as a WINDOW over this page — the instructions screen for this basket at its step, drawn in the floor's
+ * one window (640 px on a tablet or a PC, a sheet on a phone) with Close — never the instructions page. The taps stay one.
  */
 
 export interface BasketPageViewModel {
@@ -77,10 +84,17 @@ export interface BasketPageViewModel {
   readonly qc: QcCardModel | null
   readonly stepsOpen: boolean
   readonly askOpen: boolean
+  /**
+   * owr-s5-17 (look row W-82 (3)): the design window open over the page — the basket's code and the step it is at (the instructions
+   * screen as a window); null or absent: closed.
+   */
+  readonly design?: { readonly code: string; readonly operationId: string | null } | null
   /** The quality photo being taken (its step's code). */
   readonly photo: { readonly code: string; readonly words: string } | null
   readonly online: boolean
   readonly timeZone?: string
+  /** owr-s5-15: this page sent the locked basket's one-tap ask (the "Asked" chip until the read says it too). */
+  readonly accessAsked?: boolean
 }
 
 export type BasketPageAction =
@@ -88,6 +102,8 @@ export type BasketPageAction =
   | { readonly type: 'qc'; readonly action: QcAction }
   | { readonly type: 'retry' }
   | { readonly type: 'designPage' }
+  // owr-s5-17: the design window's Close.
+  | { readonly type: 'closeDesign' }
   | { readonly type: 'closeSteps' }
   | { readonly type: 'closeAsk' }
   | { readonly type: 'photoTaken'; readonly photo: Blob }
@@ -95,6 +111,8 @@ export type BasketPageAction =
   | { readonly type: 'changed' }
   // owr-s5-6 (F2): "Help: take it" on another team's basket.
   | { readonly type: 'helpTake' }
+  // owr-s5-15: the ONE tap "Ask the team leader" on a locked basket (P/floor.js:53).
+  | { readonly type: 'askAccess' }
 
 export function BasketPageView({ model, onAction, onFrame }: { readonly model: BasketPageViewModel; readonly onAction: (action: BasketPageAction) => void; readonly onFrame?: (action: FrameAction) => void }) {
   const tb = useT(BASKET_NS)
@@ -131,7 +149,9 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   const bar = model.bar
   const stateWord = tb(`state.${ready ? 'READY' : view.work.state}`)
   const stepWords = bar && bar.at !== null && bar.now ? `${tb('page.readStep', { at: bar.at, total: bar.total, now: stepWord(bar.now) })}${bar.next ? ` ${tb('page.readNext', { next: stepWord(bar.next) })}` : ''}` : ''
-  const readText = () => tb('page.readAloud', { code: view.basket.code, state: stateWord, step: stepWords })
+  // owr-s5-17 (look row W-82 (4)): the basket's NAME ("B-0001J1", the paper's) in the head and in what Listen says, never the card code.
+  const name = basketNameOf(view.basket.code)
+  const readText = () => tb('page.readAloud', { code: name, state: stateWord, step: stepWords })
   const designWord = tb('page.designPage')
 
   return (
@@ -142,8 +162,8 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         </span>
         <div className="fw-bk-head-text">
           <div className="fw-bk-head-top">
-            <h1 className="fw-bk-id" data-long={view.basket.code.length > 8 || undefined}>
-              <bdi>{view.basket.code}</bdi>
+            <h1 className="fw-bk-id" data-long={name.length > 8 || undefined}>
+              <bdi>{name}</bdi>
             </h1>
             {/* Listen: the round speaker of P (its words stay for the screen reader). */}
             <span className="fw-bk-listen">
@@ -220,6 +240,9 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
       </div>
       {model.stepsReady && model.stepsOpen ? <StepsWindow open onClose={() => onAction({ type: 'closeSteps' })} view={view} leader={model.leader} onChanged={changed} /> : null}
       {model.helpReady ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
+      {/* owr-s5-17 (look row W-82 (3); P/fplus.js:117 + P/floor.js:62 → `modal sheet|…`, P/office.js:172 "Design page · …" + Close):
+          "See the design" and "Design page" open the design as the floor's window over this page. */}
+      {model.design ? <FloorInstructions window={{ code: model.design.code, operationId: model.design.operationId, title: designWord, closeLabel: tb('steps.close'), onClose: () => onAction({ type: 'closeDesign' }) }} /> : null}
       <Modal open={model.photo !== null} onClose={() => onAction({ type: 'photoCancel' })} title={model.photo ? tb('qc.photo', { words: model.photo.words }) : tb('qc.title')} size="md" sheet className="fw-floor-dialog">
         {model.photo ? <HidePhoto label={tb('qc.take')} heldReason={model.online ? null : tb('qc.photoOffline')} onCapture={(photo) => onAction({ type: 'photoTaken', photo: photo.photo })} onCancel={() => onAction({ type: 'photoCancel' })} /> : null}
       </Modal>
@@ -235,6 +258,9 @@ const DESIGN_LONG = 14
  * owr-s5-6 (F2; R44 (a); P/floor.js floorBasket `other`): ANOTHER TEAM's basket (amber, the route mark) — its number, "This basket is with
  * another team.", the basket's team chip, then ONE big button in this department's colour: the hand, "Help: take it" and the department's
  * pill. A RESTRICTED basket stays as it was (the lock and "Ask the team leader": need to know).
+ * owr-s5-15 (P/floor.js:53; P/core.js:388): on a RESTRICTED basket "Ask the team leader" is ONE tap — it sends the ask "Let me work on
+ * this basket" to the team leader (no window, no pick: 3 taps → 1), and the button's place shows the yellow "Asked" chip while it waits;
+ * the team leader's Answered gives the basket, and it opens. A site with no such ask (or switched off) opens the Ask window as before.
  */
 function Locked({ model, read, restricted, onAction }: { readonly model: BasketPageViewModel; readonly read: BasketRead; readonly restricted: 'RESTRICTED' | 'OTHER_TEAM'; readonly onAction: (action: BasketPageAction) => void }) {
   const tb = useT(BASKET_NS)
@@ -246,12 +272,14 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
   const here = model.dock.here
   const heldWhy = helpTakeHeld({ busy: model.dock.busy, online: model.online, departmentId: read.here?.departmentId ?? null })
   const held = heldWhy === 'busy' ? tb('homePage.loading') : heldWhy === 'offline' ? tb('dock.needsNetwork') : heldWhy === 'noDepartment' ? tb('lock.pickDepartment') : null
+  // owr-s5-15: what a RESTRICTED lock's foot draws — the "Asked" chip, the one-tap button, or (no such ask at the site) the Ask window.
+  const foot = lockFootOf(read, model.accessAsked === true)
   return (
     <section className="fw-bk-card fw-bk-lock" data-tone={restricted === 'OTHER_TEAM' ? 'warning' : undefined} role="status">
       {restricted === 'OTHER_TEAM' ? <Route className="fw-bk-lock-icon" aria-hidden="true" /> : <Lock className="fw-bk-lock-icon" aria-hidden="true" />}
       {read.basket ? (
         <p className="fw-bk-lock-id">
-          <bdi>{read.basket.code}</bdi>
+          <bdi>{basketNameOf(read.basket.code)}</bdi>
         </p>
       ) : null}
       <h1 className="fw-bk-lock-title">{tb(`lock.${restricted}`)}</h1>
@@ -271,12 +299,30 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
           {model.dock.problem}
         </p>
       ) : null}
-      {!other && model.helpReady && help ? (
+      {foot === 'asked' ? (
+        <span className={`fw-bk-flag fw-bk-flag-tone fw-bk-asked ${departmentToneClass('yellow')}`}>
+          <span aria-hidden="true">
+            <Hourglass />
+          </span>
+          {fw('lock.asked')}
+        </span>
+      ) : null}
+      {foot === 'oneTap' && help ? (
+        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} heldReason={model.dock.busy ? tb('homePage.loading') : null} onClick={() => onAction({ type: 'askAccess' })}>
+          {fw('lock.askLeader')}
+        </FloorButton>
+      ) : null}
+      {foot === 'window' && model.helpReady && help ? (
         <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
           {fw('lock.askLeader')}
         </FloorButton>
       ) : null}
-      {!other && model.helpReady && help ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
+      {foot !== null && model.dock.problem ? (
+        <p role="alert" className="fw-bk-dock-note" data-tone="danger">
+          {model.dock.problem}
+        </p>
+      ) : null}
+      {foot === 'window' && model.helpReady && help ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
     </section>
   )
 }
@@ -302,7 +348,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
     <section className="fw-bk-card fw-bk-lock" data-tone="warning" role="status">
       <Route className="fw-bk-lock-icon" aria-hidden="true" />
       <p className="fw-bk-lock-id">
-        <bdi>{view.basket.code}</bdi>
+        <bdi>{basketNameOf(view.basket.code)}</bdi>
       </p>
       <h1 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : tb('elsewhere.offRouteNoNext')) : tb('elsewhere.title')}</h1>
       {!offRoute && bar?.now ? <StepName dept={bar.now.dept} name={bar.now.name} /> : null}

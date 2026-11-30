@@ -278,12 +278,18 @@
         "TOGETHER": "Insieme ad altri ordini",
         "ALONE": "Da solo, nella sua scatola",
         "NONE": "Non ancora scelta"
-      }
+      },
+      "notDecided": "Non ancora deciso"
     },
     "lines": {
       "sizes": "Taglie",
       "sizesOpen": "Cambia le taglie di {line}",
-      "total": "totale"
+      "total": "totale",
+      "material": "Materiale",
+      "notDecided": "Non ancora deciso",
+      "notDecidedFlag": "Materiale: non deciso",
+      "agreed": "concordato",
+      "byHand": "a mano"
     },
     "mock": {
       "openBig": "Apri il mockup in grande",
@@ -364,7 +370,32 @@
     "money": {
       "takingOut": "Il pagamento viene tolto…",
       "takingOutHint": "Viene tolto tra 6 secondi. Annulla, e non viene tolto nulla.",
-      "undo": "Annulla"
+      "undo": "Annulla",
+      "notSettled": "Non ancora saldato.",
+      "stepsLeft_one": "Manca {count} pagamento.",
+      "stepsLeft_other": "Mancano {count} pagamenti.",
+      "settled": "Saldato.",
+      "nothingLeft": "Non resta niente da pagare.",
+      "addsUp": "Come si arriva al totale",
+      "plan": {
+        "all": "Un solo piano: tutto con l’ordine.",
+        "none": "Un solo piano: tutto {when}. Nessun acconto.",
+        "split": "Un solo piano: {pct} % con l’ordine, il resto {when}.",
+        "when": {
+          "BEFORE_SHIPPING": "prima della spedizione",
+          "ON_DELIVERY": "alla consegna",
+          "ON_INVOICE": "con la fattura"
+        }
+      },
+      "margin": {
+        "noPrice": "Nessun prezzo da confrontare.",
+        "pct": "margine {pct}",
+        "target": "l’obiettivo è {pct}",
+        "floor": "il minimo è {pct}",
+        "underTarget": "sotto l’obiettivo",
+        "underFloor": "sotto il minimo",
+        "counted": "Come si calcola"
+      }
     },
     "confirm": {
       "promiseNote": "Prometti questo giorno. Il cliente lo vede. Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull’ordine: scheda Produzione, “Cambia la promessa…”."
@@ -456,7 +487,8 @@
       "people": "Le persone che lavorano a questo ordine. Sono nella sua chat.",
       "dates": "Le date che contano per questo ordine.",
       "linked": "I documenti che appartengono a questo ordine.",
-      "facts": "I dati fissi dell’ordine."
+      "facts": "I dati fissi dell’ordine.",
+      "custom": "I vostri campi in più per un ordine. Arrivano più avanti."
     },
     "steps": {
       "list": "I passi fino alla spedizione",
@@ -495,6 +527,40 @@
       "onCustomer": "In attesa di {customer}",
       "still": "Ancora da fare",
       "production": "Produzione"
+    },
+    "agree": {
+      "tag": {
+        "waiting": "Attende che il cliente accetti",
+        "notConfirmed": "Non ancora confermato",
+        "design": "Il design attende l’approvazione",
+        "agreed": "D’accordo"
+      },
+      "waiting": "Hai cambiato l’ordine. Al cliente si chiede di accettarlo.",
+      "notConfirmed": "Non hai ancora confermato l’ordine.",
+      "agreed": "Il cliente e voi siete d’accordo su questo ordine.",
+      "designWaits": "Il design attende ancora l’approvazione del cliente.",
+      "theirs": "Il loro ordine",
+      "ours": "La nostra conferma",
+      "sentBy": "Inviato da {name} · {date}",
+      "sent": "{number} inviato · {date}",
+      "notYet": "Non ancora confermato",
+      "sentVersion": "Versione {version} inviata · {date}",
+      "confirmed": "Confermato"
+    },
+    "peopleCard": "Persone",
+    "custom": {
+      "title": "Campi personalizzati",
+      "none": "Ancora nessun campo personalizzato."
+    },
+    "make": {
+      "design": "Il design:",
+      "state": {
+        "NONE": "Non inviato per l’approvazione",
+        "APPROVED": "Approvato dal cliente",
+        "WAITS": "Attende l’approvazione del cliente",
+        "CHANGE": "Il cliente chiede una modifica"
+      },
+      "chat": "Modifica del design: apri la chat"
     }
   }
 }

@@ -92,6 +92,8 @@ interface Facts {
   readonly newest?: number | null
   readonly toAnswer?: number
   readonly openQuotes?: number
+  /** owr-s2-21: a hold in force the reader may read (the red "On hold" chip). */
+  readonly onHold?: boolean
 }
 
 const PHASES: readonly OrderPhase[] = ['NOT_SENT', 'NOT_STARTED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DONE', 'CANCELLED']
@@ -114,6 +116,7 @@ function workOf(code: string, facts: Facts): CustomerWork {
     lastOrderDate: facts.last ?? null,
     newestOrder: facts.newest ? { id: oid(facts.newest), number: `SEED-SO-${String(facts.newest).padStart(4, '0')}` } : null,
     beforeOrder: { ...(facts.toAnswer !== undefined ? { toAnswer: facts.toAnswer } : {}), ...(facts.openQuotes !== undefined ? { openQuotes: facts.openQuotes } : {}) },
+    onHold: facts.onHold ?? false, // owr-s2-21
   }
 }
 
@@ -123,7 +126,7 @@ const BUSY_FACTS: readonly CustomerWork[] = [
   workOf('SEED-C3', { phases: { NOT_SENT: 1, IN_PRODUCTION: 3, READY: 2, SHIPPED: 1, DONE: 12 }, replies: 2, high: 1, next: '2026-11-26', last: '2026-11-18', newest: 31 }),
   workOf('SEED-C10', { phases: { IN_PRODUCTION: 1, READY: 1, DONE: 3 }, requests: 1, replies: 1, high: 1, next: '2026-11-30', last: '2026-11-10', newest: 44 }),
   workOf('SEED-C7', { phases: { NOT_STARTED: 1, IN_PRODUCTION: 2, SHIPPED: 1, DONE: 8 }, requests: 1, late: 2, next: '2026-12-02', last: '2026-11-04', newest: 18 }),
-  workOf('SEED-C8', { phases: { IN_PRODUCTION: 1, DONE: 6 }, late: 1, next: null, last: '2026-10-01', newest: 7 }),
+  workOf('SEED-C8', { phases: { IN_PRODUCTION: 1, DONE: 6 }, late: 1, next: null, last: '2026-10-01', newest: 7, onHold: true }), // owr-s2-21: on hold, its running order ships
   workOf('SEED-C5', { phases: { NOT_SENT: 1, IN_PRODUCTION: 1, READY: 1, DONE: 2 }, waitsForYes: 1, top: 1, next: '2026-12-01', last: '2026-11-19', newest: 52 }),
   workOf('SEED-R3', { phases: { READY: 1, DONE: 1 }, next: '2026-11-27', last: '2026-11-02', newest: 60 }),
   workOf('SEED-C6', { phases: { IN_PRODUCTION: 2, SHIPPED: 1, DONE: 20 }, next: '2026-12-04', last: '2026-11-12', newest: 61 }),

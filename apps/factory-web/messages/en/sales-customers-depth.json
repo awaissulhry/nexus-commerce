@@ -74,7 +74,7 @@
     "onHold": "On hold",
     "since": "Since {date}, by {by}",
     "sinceSystem": "Since {date}, by a credit check",
-    "holdStops": "New orders and shipments wait; new quotes show a warning.",
+    "holdStops": "New orders wait; running orders ship; new quotes show a warning.",
     "openHold": "Open the hold"
   },
   "team": {
@@ -97,7 +97,7 @@
     "placedBy": "{date} by {by}",
     "placedSystem": "{date} by a credit check",
     "release": "Release…",
-    "stops": "While a hold is in force, new orders and shipments of this customer wait until it is released.",
+    "stops": "While a hold is in force, new orders of this customer wait until it is released. Running orders go on and ship.",
     "waiting_one": "{count} accepted quote waits for its order",
     "waiting_other": "{count} accepted quotes wait for their order",
     "quoteRev": "{number} rev. {revision}",
@@ -107,7 +107,7 @@
     "dialog": {
       "title": "Put {name} on hold?",
       "sub": "{code} · for new orders",
-      "body": "The office starts no new order for {name}, and an incoming order says “Customer on hold” before you confirm it. Running orders go on, but their shipments wait. Quotes show a warning. The customer reads nothing of it. Release… on Terms & requirements lifts it.",
+      "body": "The office starts no new order for {name}, and an incoming order says “Customer on hold” before you confirm it. Running orders go on and ship. Quotes show a warning. The customer reads nothing of it. Release… on Terms & requirements lifts it.",
       "release": "Release the hold ({reason})",
       "company": "For",
       "companyHint": "One company, or every company of the group.",

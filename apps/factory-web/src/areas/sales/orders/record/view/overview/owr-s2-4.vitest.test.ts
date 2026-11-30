@@ -103,7 +103,8 @@ describe('owr-s2-4 step 3 (O10): ONE Sizes cell per line (prototype rec.js lines
   it('the table: one Sizes column on the real page, the per-size editor after a press (its first box focused) or with a change', () => {
     const table = read('../lines/StyleTable.tsx')
     expect(table).toContain('const oneSizes = !!model.flow && perSize === null && !cardChangedOf(card, ctx.draft)')
-    expect(table).toContain('const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes)')
+    // owr-s2-16b (pin moved): + the design's Material column on the real page (prototype rec.js:378).
+    expect(table).toContain('const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes, !!model.flow /* owr-s2-16b: the design\'s Material column */)')
     expect(table).toContain("if (column.key === 'sizes') return <SizesCell key=\"sizes\" row={row} card={card} ctx={ctx} mtm={mtm} onOpen={onPerSize} />")
     expect(table).toContain('onPerSize={() => setPerSize(row.key)}')
     for (const key of ['owr.lines.sizes', 'owr.lines.sizesOpen']) has(key)

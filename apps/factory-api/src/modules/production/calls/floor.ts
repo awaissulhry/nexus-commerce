@@ -206,7 +206,7 @@ export async function basketCalls(caller: CommandCaller, code: string): Promise<
       where: { bundleId: bundle.id },
       orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
       take: BASKET_CALLS_MAX,
-      select: { id: true, status: true, sentAt: true, escalatedAt: true, solvedAt: true, resolutionNote: true, spot: true, type: { select: { code: true } } },
+      select: { id: true, status: true, sentAt: true, escalatedAt: true, solvedAt: true, resolutionNote: true, spot: true, askTo: true, type: { select: { code: true } } },
     })
     const ids = rows.map((row) => row.id)
     const files = ids.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'HelpCall', recordId: { in: ids }, kind: { in: ['PHOTO', 'AUDIO'] }, status: 'AVAILABLE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, kind: true } })
@@ -218,7 +218,8 @@ export async function basketCalls(caller: CommandCaller, code: string): Promise<
           id: row.id,
           typeCode: row.type.code,
           group: floorGroupOf(row.type.code),
-          to: askTo(row.type.code),
+          // owr-s5-15 (W-19 (2)): the person the worker picked, else by the code.
+          to: askTo(row.type.code, row.askTo),
           state: row.status as CallStatus,
           open,
           sentAt: row.sentAt.toISOString(),

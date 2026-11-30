@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { at, inShell, LOCATIONS, NOW, PREFIX, ROLE_PERMISSIONS, TIME_ZONE, type RoleCase } from '../../../_shared/stock/fixtures'
+import { at, inShell, LOCATIONS, PREFIX, ROLE_PERMISSIONS, TIME_ZONE, type RoleCase } from '../../../_shared/stock/fixtures'
 import { NORTH_ALL, overviewOf } from '../demo/fixtures'
 import { locationsCan, type RecordTab } from '../model'
 import { LocationRecordView, type LocationRecordModel } from './view/LocationRecordView'
@@ -25,7 +25,6 @@ function base(role: RoleCase, locationId: string, over: Partial<LocationRecordMo
       stock: { value: can.stock ? overviewOf(can.cost) : null, problem: null },
       tab,
       includeInside: false,
-      asOf: NOW,
       live: 'live',
       updates: 0,
       timeZone: TIME_ZONE,

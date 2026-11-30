@@ -2,7 +2,8 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, CalendarDays, Check, ChevronRight, FileText, Link2, Route, Users } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Link2, Route, SlidersHorizontal, Users } from 'lucide-react'
+import { materialWords } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s2-16b: the ONE sheet's material words (colour + picked choices)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -15,7 +16,9 @@ import { productRowsOf, rowLabelOf, stillOpenEntries, type ProductRow } from '..
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { useFlowWords } from '../../record/flow-words'
-import { LinesWhere, WhereHero } from '../../record/view/overview/FlowParts'
+import { CardInfo, LinesWhere, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ
+import type { RequestBand } from '../../record/band/api' // owr-s2-16b: the request's followers (O14)
+import { RequestPeople } from './RequestPeople' // owr-s2-16b: the People card lists them
 import { BandDoorsRow, BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20
 import './draft-overview.css'
 
@@ -47,9 +50,23 @@ export interface DraftOverviewProps {
   readonly confirm: { readonly held: string | null; readonly onOpen: () => void } | null
   /** The Lines tab's address (the draft form: every write). */
   readonly linesHref: string
+  /** owr-s2-16b: the Changes tab's address (Asks & changes › All changes); absent: no door. */
+  readonly changesHref?: string
+  /** owr-s2-16b (O14): the request's followers (the band's read); null: not read — no People card. */
+  readonly people?: NonNullable<RequestBand['people']> | null
 }
 
-export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref }: DraftOverviewProps): ReactNode {
+/** owr-s2-16b (prototype rec.js:118 Material, the ONE sheet's words): each row's material once (its colour, then each picked choice); null: not decided yet. */
+export function draftMaterialsOf(rows: readonly Pick<ProductRow, 'colour' | 'choices'>[]): (string | null)[] {
+  const out: (string | null)[] = []
+  for (const row of rows) {
+    const words = materialWords(row.colour, row.choices)
+    if (!out.includes(words)) out.push(words)
+  }
+  return out
+}
+
+export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null }: DraftOverviewProps): ReactNode {
   const { t } = useDraftWords()
   const f = useFlowWords()
   const cells = useCellWords()
@@ -64,6 +81,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
     { label: f('lm.facts.promised'), value: '—' },
     { label: f('lm.facts.open'), value: String(count) },
   ]
+  const materials = draftMaterialsOf(rows) // owr-s2-16b
   const lines = rows.map((row) => ({ id: row.id, name: [rowLabelOf(row, t), row.colour].filter(Boolean).join(' · '), pieces: rowPiecesOf(row), picture: null }))
   return (
     <Overview>
@@ -97,6 +115,19 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
           count={count}
           title={f('lm.draft.asks')}
           answer={waitsOnUs > 0 ? <b>{f('lm.asks.yours', { count: waitsOnUs })}</b> : count > 0 ? null : f('lm.asks.nothing')}
+          aside={
+            <>
+              {/* owr-s2-16b (look round 2 S2-17; prototype rec.js:107): "All changes" and the card's ⓘ in its head. */}
+              {changesHref ? (
+                <Button size="sm" variant="secondary" asChild>
+                  <Link href={changesHref}>
+                    <Clock size={14} aria-hidden /> {f('lm.asks.all')}
+                  </Link>
+                </Button>
+              ) : null}
+              <CardInfo title={f('lm.draft.asks')}>{f('owr.info.asks')}</CardInfo>
+            </>
+          }
         >
           {confirm ? (
             <div className="fw-dov-group">
@@ -128,7 +159,13 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             </div>
           ) : null}
         </OverviewCard>
-        <OverviewCard icon={<CalendarDays aria-hidden />} tone="emerald" title={f('lm.draft.dates')} answer={f('lm.dates.none')}>
+        {/* owr-s2-16b (look round 2 S2-17; prototype rec.js:104): People — the request's followers (office people and the customer's own). */}
+        {people ? (
+          <OverviewCard icon={<Users aria-hidden />} tone="blue" count={people.length || null} title={f('owr.peopleCard')} answer={people.length > 0 ? null : f('lm.people.nobody')} aside={<CardInfo title={f('owr.peopleCard')}>{f('owr.info.people')}</CardInfo>}>
+            {people.length > 0 ? <RequestPeople people={people} /> : null}
+          </OverviewCard>
+        ) : null}
+        <OverviewCard icon={<CalendarDays aria-hidden />} tone="emerald" title={f('lm.draft.dates')} answer={f('lm.dates.none')} aside={<CardInfo title={f('lm.draft.dates')}>{f('owr.info.dates')}</CardInfo>}>
           <dl className="fw-dov-kv">
             <div>
               <dt>{f('lm.draft.wanted')}</dt>
@@ -141,7 +178,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
           </dl>
         </OverviewCard>
         {customer ? (
-          <OverviewCard icon={<Link2 aria-hidden />} tone="violet" count={1} title={f('lm.draft.linked')}>
+          <OverviewCard icon={<Link2 aria-hidden />} tone="violet" count={1} title={f('lm.draft.linked')} aside={<CardInfo title={f('lm.draft.linked')}>{f('owr.info.linked')}</CardInfo>}>
             <Link className="fw-dov-link" href={`${prefix}/sales/customers/${encodeURIComponent(customer.id)}`}>
               <Users size={14} aria-hidden />
               <span className="fw-dov-grow">
@@ -151,21 +188,44 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             </Link>
           </OverviewCard>
         ) : null}
-        <OverviewCard icon={<FileText aria-hidden />} tone="slate" title={f('lm.draft.facts')} aside={<BandDoorsRow /> /* owb-of-lm20: Print and the Keyboard window, out of the band */}>
-          <dl className="fw-dov-kv">
+        {/* owr-s2-16b (look round 2 S2-17; prototype rec.js:117-118): the six facts in the design's two columns — Order · Customer · Pieces ·
+            Material · Delivery · On the floor — and the card's ⓘ; the customer's PO kept after them (their words, a real fact of the order).
+            No Restrict on the floor here: a Draft / Sent order is not on the floor yet. */}
+        <OverviewCard
+          icon={<FileText aria-hidden />}
+          tone="slate"
+          title={f('lm.draft.facts')}
+          aside={
+            <>
+              <BandDoorsRow /> {/* owb-of-lm20: Print and the Keyboard window, out of the band */}
+              <CardInfo title={f('lm.draft.facts')}>{f('owr.info.facts')}</CardInfo>
+            </>
+          }
+        >
+          <dl className="fw-flow-kv">
             <div>
               <dt>{f('lm.draft.order')}</dt>
               <dd>{number ?? cells.life('life.DRAFT')}</dd>
             </div>
-            {customer ? (
-              <div>
-                <dt>{f('lm.draft.customer')}</dt>
-                <dd>{customer.name}</dd>
-              </div>
-            ) : null}
+            <div>
+              <dt>{f('lm.draft.customer')}</dt>
+              <dd>{customer ? customer.name : '—'}</dd>
+            </div>
             <div>
               <dt>{f('lm.facts.pieces')}</dt>
               <dd>{record.request.summary.pieces}</dd>
+            </div>
+            <div>
+              <dt>{f('owr.facts.material')}</dt>
+              <dd>{materials.length > 0 ? materials.map((words) => words ?? f('owr.facts.notDecided')).join(' · ') : '—'}</dd>
+            </div>
+            <div>
+              <dt>{f('owr.facts.delivery')}</dt>
+              <dd>{f('owr.facts.way.NONE')}</dd>
+            </div>
+            <div>
+              <dt>{f('floor.label')}</dt>
+              <dd>{f('floor.open')}</dd>
             </div>
             {record.request.customerRef ? (
               <div>
@@ -175,6 +235,8 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             ) : null}
           </dl>
         </OverviewCard>
+        {/* owr-s2-16b (prototype rec.js:119): Custom fields — the design's own card; no custom field exists for an order yet. */}
+        <OverviewCard icon={<SlidersHorizontal aria-hidden />} tone="slate" title={f('owr.custom.title')} answer={f('owr.custom.none')} aside={<CardInfo title={f('owr.custom.title')}>{f('owr.info.custom')}</CardInfo>} />
       </OverviewFlow>
     </Overview>
   )
