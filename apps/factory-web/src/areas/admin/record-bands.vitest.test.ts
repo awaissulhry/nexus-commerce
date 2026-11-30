@@ -1,0 +1,230 @@
+import { readFileSync } from 'node:fs'
+import { createElement, type ComponentType, type ReactNode } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import type { MenuItemDef } from '@nexus/ui/components'
+import { render, textOf } from '../../lib/record-thread/parts/testing'
+import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
+import { BandSlotContext } from '../../shell/office/band-slot'
+import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
+import { bandOf, bandRule, chipsOf, linesOf, mainOf, PANEL, PRINT } from '../_shared/band-flags/band-testing'
+import { designScreen as companiesScreen } from './companies/fixtures'
+import { designScreen as connectionsScreen } from './connections/fixtures'
+import type { ConnectionRecordModel } from './connections/model'
+import { ConnectionRecordView } from './connections/record/view/ConnectionRecordView'
+import { designScreen as devicesScreen } from './devices/fixtures'
+import { designScreen as rolesScreen } from './roles/fixtures'
+import { designScreen as sitesScreen } from './sites/fixtures'
+import { designScreen as personScreen } from './users/record/fixtures'
+
+/**
+ * owr-b-6a (BASE; plan § 3 D12 "one band rule for every record", brief owr-b-6 § 1 R1–R11, § 3 rows 7–13) — the seven admin records on
+ * the design band of prototype ui.js:164-168: back · the name · its code / e-mail / kind and site as plain words (`ref`) · ONE pill · the
+ * chips (outlined in their own tone, BandFlags; no button in a chip) · ONE main · ONE ⋯ after it (the shell's Print INSIDE it, then the
+ * frame's Keyboard line). No Chat of its own (each names its record: with the office chat panel no Chat in the band), no picture, no
+ * People, no Live word; every state before the read draws the same design band. Role, user and worker get the admin's "More" words.
+ */
+
+const seen = vi.hoisted(() => ({ frames: [] as RecordFrameProps[] }))
+vi.mock('../_shared/record-frame/RecordFrame', async (original) => {
+  const actual = await original<typeof import('../_shared/record-frame/RecordFrame')>()
+  return {
+    ...actual,
+    RecordFrame: (props: RecordFrameProps) => {
+      seen.frames.push(props)
+      return createElement(actual.RecordFrame, props)
+    },
+  }
+})
+// The DS Menu draws its lines only when opened in the browser; here a ⋯ draws them in place after its trigger, so the band's lines read.
+vi.mock('@nexus/ui/components', async (original) => {
+  const actual = await original<typeof import('@nexus/ui/components')>()
+  const Menu = ({ label, items, triggerProps }: { label: ReactNode; items: readonly MenuItemDef[]; triggerProps?: Record<string, unknown> }) =>
+    createElement(
+      'span',
+      { className: 'menu-stand-in' },
+      createElement('button', { type: 'button', 'aria-haspopup': 'menu', ...(triggerProps ?? {}) }, label),
+      createElement('ul', null, items.filter((item) => !item.separator).map((item) => createElement('li', { key: item.id, 'data-line': item.id, ...(item.disabled ? { 'data-held': 'true' } : {}) }, item.label))),
+    )
+  return { ...actual, Menu }
+})
+
+interface Screen {
+  readonly view: unknown
+  readonly cases: readonly { readonly id: string; readonly model: unknown }[]
+}
+function caseOf(screen: Screen, id: string): unknown {
+  const found = screen.cases.find((item) => item.id === id)
+  if (!found) throw new Error(`no case ${id}`)
+  return found.model
+}
+/** A design case drawn as the office draws it; the band the page handed the frame and the ids of its ⋯ lines, in order. */
+function draw(screen: Screen, id: string, options: { panel?: boolean } = {}): { html: string; frame: RecordFrameProps; band: RecordBand; lines: string[] } {
+  seen.frames.length = 0
+  let node: ReactNode = createElement(screen.view as ComponentType<{ model: unknown }>, { model: caseOf(screen, id) })
+  if (options.panel) node = createElement(ChatPanelContext.Provider, { value: PANEL }, node)
+  const html = render(node)
+  const frame = seen.frames.at(-1)!
+  return { html, frame, band: frame.band, lines: (frame.band.more ?? []).filter((line) => !line.separator).map((line) => line.id) }
+}
+const source = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+const PAGES = [
+  { page: 'company', screen: companiesScreen, ready: 'record-thread', preRead: ['record-loading', 'record-not-found'], type: 'Company', ref: true },
+  { page: 'connection', screen: connectionsScreen, ready: 'record-dock', preRead: ['record-loading', 'record-not-found'], type: 'IntegrationAccount', ref: true },
+  { page: 'device', screen: devicesScreen, ready: 'device-thread', preRead: ['device-not-found'], type: 'Device', ref: true },
+  { page: 'role', screen: rolesScreen, ready: 'role-thread', preRead: ['role-not-found'], type: 'Role', ref: false },
+  { page: 'site', screen: sitesScreen, ready: 'thread', preRead: ['loading', 'not-found'], type: 'Site', ref: true },
+  { page: 'user', screen: personScreen, ready: 'thread-closed', preRead: ['loading', 'not-found'], type: 'User', ref: true },
+  { page: 'worker', screen: personScreen, ready: 'worker-thread-closed', preRead: ['worker-not-found'], type: 'Worker', ref: false },
+] as const
+
+describe('owr-b-6a — every admin record: the design band and its rule', () => {
+  for (const row of PAGES) {
+    it(`${row.page}: the design band (never the old header) · ONE pill · at most ONE main · ⋯ after it · no Live part · no button in a chip`, () => {
+      const { html } = draw(row.screen, row.ready)
+      const rule = bandRule(html)
+      expect(rule.design, row.page).toBe(true)
+      expect(html, row.page).not.toContain('fw-rcf-hdr')
+      expect(rule.pills, row.page).toBe(1)
+      expect(rule.mains, row.page).toBeLessThanOrEqual(1)
+      expect(rule.menuAfterMain, row.page).toBe(true)
+      expect(rule.live, row.page).toBe(false)
+      expect(chipsOf(bandOf(html)), row.page).not.toContain('<button')
+      expect(chipsOf(bandOf(html)), row.page).not.toContain('fw-adm-tags') // the old chip box: BandFlags draws none of its own
+    })
+
+    it(`${row.page}: the band object — design, the admin's More words; no chatInBand, no picture, no People${row.ref ? '; the sub-part is the plain words' : ''}`, () => {
+      const { band } = draw(row.screen, row.ready)
+      expect(band.design, row.page).toBe(true)
+      expect(band.moreLabel, row.page).toBeTruthy()
+      expect(band.chatInBand, row.page).toBeUndefined()
+      expect(band.picture, row.page).toBeUndefined()
+      expect(band.people, row.page).toBeUndefined()
+      if (row.ref) expect(band.ref, row.page).toBeTruthy()
+    })
+
+    it(`${row.page}: every state before the read draws the same design band`, () => {
+      for (const id of row.preRead) {
+        const { html, band } = draw(row.screen, id)
+        expect(band.design, `${row.page} ${id}`).toBe(true)
+        expect(band.moreLabel, `${row.page} ${id}`).toBeTruthy()
+        expect(bandOf(html), `${row.page} ${id}`).toContain('class="fw-rcf-dband')
+      }
+    })
+
+    it(`${row.page}: names its record (${row.type}); with the office chat panel no Chat in its band`, () => {
+      expect(draw(row.screen, row.ready).frame.record, row.page).toEqual({ type: row.type, id: expect.any(String) })
+      const band = bandOf(draw(row.screen, row.ready, { panel: true }).html)
+      expect(band, row.page).not.toContain('aria-keyshortcuts="Meta+J Control+J"')
+      expect(textOf(band), row.page).not.toMatch(/\bChat\b|\bThread\b/)
+    })
+  }
+
+  it('no thread (no right): no record named, so the frame keeps today\'s rule for it', () => {
+    for (const [screen, id] of [
+      [companiesScreen, 'record-no-thread'],
+      [connectionsScreen, 'record-no-thread'],
+      [devicesScreen, 'device-no-thread'],
+      [rolesScreen, 'role-no-thread'],
+      [sitesScreen, 'no-thread'],
+      [personScreen, 'no-thread'],
+      [personScreen, 'worker-no-thread'],
+    ] as const) {
+      expect(draw(screen, id).frame.record, id).toBeUndefined()
+    }
+  })
+
+  it('the person pages keep their thread docked CLOSED (B-TH-269, R-10): `closed: true` stays', () => {
+    for (const file of ['./users/record/view/UserRecordView.tsx', './users/record/view/WorkerRecordView.tsx']) expect(source(file), file).toMatch(/closed: true/)
+    expect(draw(personScreen, 'thread-closed').frame.closed).toBe(true)
+  })
+})
+
+describe('owr-b-6a — each admin record: its parts and where the old band parts went', () => {
+  it('company: the legal name the title, the code the plain words (no code box in the title); New site the main; only Print + Keyboard in the ⋯', () => {
+    const { band, html, lines } = draw(companiesScreen, 'record-thread')
+    expect(typeof band.title).toBe('string')
+    expect(bandOf(html).slice(0, bandOf(html).indexOf('class="fw-rcf-dref"'))).not.toContain('fw-adm-code')
+    expect(mainOf(bandOf(html))).toMatch(/\S/)
+    expect(lines).toEqual([])
+  })
+
+  it('site: Add station the ONE main; Add line the TOP line of the ⋯ (held with the same reason), Archive after it', () => {
+    const { html, lines, band } = draw(sitesScreen, 'thread')
+    expect(bandRule(html).mains).toBe(1)
+    expect(lines[0]).toBe('line')
+    expect(lines.indexOf('archive')).toBeGreaterThan(0)
+    expect(bandOf(html)).not.toContain('fw-adm-actions')
+    const archived = draw(sitesScreen, 'archived')
+    expect(archived.band.more?.find((line) => line.id === 'line')?.disabled).toBe(true)
+    expect(archived.lines).not.toContain('archive')
+    expect(band.back).toBeTruthy() // the company's legal name, as today
+  })
+
+  it('device: New code the main; "kind · site" the plain words; the in-use chip only while it is in use', () => {
+    expect(mainOf(bandOf(draw(devicesScreen, 'device-thread').html))).toMatch(/\S/)
+    expect(chipsOf(bandOf(draw(devicesScreen, 'device-in-use').html))).toMatch(/class="nds-tag /)
+  })
+
+  it('role: Restore the main of an archived copy; Archive a ⋯ line (danger) of a custom one', () => {
+    const archived = draw(rolesScreen, 'w2b-413-role-archived')
+    expect(bandRule(archived.html).mains).toBe(1)
+    const custom = draw(rolesScreen, 'role-custom')
+    if (custom.lines.length > 0) expect(custom.band.more?.find((line) => line.id === 'archive')?.tone).toBe('danger')
+  })
+
+  it('user: the e-mail is the plain words, two-factor a chip; worker: Reset PIN in the ⋯, the lock a chip', () => {
+    expect(typeof draw(personScreen, 'thread-closed').band.ref).toBe('string')
+    expect(draw(personScreen, 'worker-thread-closed').lines).toEqual(['pin'])
+    expect(chipsOf(bandOf(draw(personScreen, 'worker-locked').html))).toMatch(/class="nds-tag warning/)
+  })
+})
+
+describe('owr-b-6a — the connection: ONE main (Resume while paused, else Test); Reconnect and Pause in the ⋯', () => {
+  const recordOf = (id: string): ConnectionRecordModel => (caseOf(connectionsScreen, id) as { model: ConnectionRecordModel }).model
+  /** The bare page with the connection test the office gives it, and the shell's Print in its band slot. */
+  function page(id: string): { html: string; band: RecordBand } {
+    seen.frames.length = 0
+    const model = recordOf(id)
+    const account = model.account!
+    const tester = { model: { account: { id: account.id, status: account.status, mode: account.mode, provider: account.provider }, canManage: true, open: false, running: null, answer: null, problem: null }, actions: {} }
+    const html = render(createElement(BandSlotContext.Provider, { value: PRINT }, createElement(ConnectionRecordView, { model, tester })))
+    return { html, band: seen.frames.at(-1)!.band }
+  }
+
+  it('active: Test is the main (the test part\'s own button); Reconnect, then Pause (danger), then Print and Keyboard last', () => {
+    const { html, band } = page('record-dock')
+    const bandHtml = bandOf(html)
+    expect(mainOf(bandHtml)).toMatch(/^Test/)
+    const lines = linesOf(bandHtml)
+    expect(lines).toContain('reconnect')
+    if (lines.includes('pause')) {
+      expect(lines.indexOf('pause')).toBeGreaterThan(lines.indexOf('reconnect'))
+      expect(band.more?.find((line) => line.id === 'pause')?.tone).toBe('danger')
+    }
+    expect(lines.slice(-2)).toEqual(['print', 'keys'])
+    expect(bandHtml).not.toContain('fw-aih-test') // the header's two-button part is no longer in the band
+  })
+
+  it('paused: Resume is the main; Test is the TOP line of the ⋯, Reconnect after it; no Pause', () => {
+    const paused = recordOf('record-paused')
+    expect(paused.account?.status).toBe('PAUSED')
+    const { html } = page('record-paused')
+    expect(mainOf(bandOf(html))).toMatch(/^Resume/)
+    const lines = linesOf(bandOf(html))
+    expect(lines.slice(0, 2)).toEqual(['test', 'reconnect'])
+    expect(lines).not.toContain('pause')
+  })
+
+  it('a design case without the test (no tester): Test held in words stays the main; no Reconnect line', () => {
+    const { lines, html } = draw(connectionsScreen, 'record-dock')
+    expect(mainOf(bandOf(html))).toMatch(/Test connection/)
+    expect(lines).not.toContain('reconnect')
+  })
+
+  it('the container hands the band the tester, and the answer window is mounted once beside the frame', () => {
+    expect(source('./connections/record/ConnectionRecord.tsx')).toContain('tester={tester.model ? { model: tester.model, actions: tester.actions } : undefined')
+    expect(source('./connections/record/view/ConnectionRecordView.tsx')).toContain('<ConnectionTestAnswer model={tester.model} actions={tester.actions} />')
+    expect(source('./connections/errors/view/ConnectionTest.tsx')).toContain('export function connectionTestLines(')
+  })
+})

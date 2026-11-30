@@ -15,8 +15,6 @@ export const bandOf = (html: string): string => {
 }
 /** The ⋯ lines' ids, in order (the Menu stand-in draws `data-line` per line; separators left out). */
 export const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
-/** The held ⋯ lines' ids. */
-export const heldLinesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)" data-held="true"/g)].map((match) => match[1]!)
 /** The band's ONE main button: its words (from the main's place to the ⋯; '' when there is none). */
 export const mainOf = (band: string): string => {
   const at = band.indexOf('class="fw-rcf-primary"')
