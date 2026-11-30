@@ -24,7 +24,8 @@ import { ensureThread } from './threads'
  */
 
 export interface QuietLine {
-  readonly record: { readonly type: 'SalesOrder' | 'PortalOrderRequest'; readonly id: string }
+  // owr-s1-2: + a chat group (its people added and taken out).
+  readonly record: { readonly type: 'SalesOrder' | 'PortalOrderRequest' | 'ChatGroup'; readonly id: string }
   readonly eventKey: QuietLineKey
   readonly eventArgs: QuietArgs
   /** Which side caused it; absent: read from `actorId`'s audience (a portal person: the customer; anyone else: the factory). */

@@ -57,6 +57,14 @@
       "pieces_other": ", {count} pieces",
       "count_one": " · {count} change",
       "count_other": " · {count} changes"
+    },
+    "personAdded": {
+      "FACTORY": "The factory added {whom}",
+      "CUSTOMER": "Your team added {whom}"
+    },
+    "personTakenOut": {
+      "FACTORY": "The factory removed {whom}",
+      "CUSTOMER": "Your team removed {whom}"
     }
   }
 }
