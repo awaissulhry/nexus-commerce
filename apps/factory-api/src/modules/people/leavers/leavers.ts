@@ -135,7 +135,10 @@ export async function leavingPreview(caller: CommandCaller, employeeId: string, 
 const MANAGE_WORDS = 'Leaver steps of this site are kept by a role that keeps them.'
 
 /** POST /people/employees/:employeeId/leaving: the case OPEN with its steps; a last day already past settles at once. */
-export async function startLeaving(caller: CommandCaller, employeeId: string, body: { readonly lastWorkingDay: BusinessDate; readonly exitVisit?: boolean | undefined; readonly ppeReturn?: boolean | undefined }, idempotencyKey?: string) {
+// owr-s3-4 (R6 B7): "Take the person out" (People › Factory structure, the person's window) starts THESE leaver steps — the HR steps
+// of ending employment stay; the unit membership ends when the case closes (closeCase → endMembership). The window names no day: a
+// body without `lastWorkingDay` takes today (Europe/Rome, the command's clock).
+export async function startLeaving(caller: CommandCaller, employeeId: string, body: { readonly lastWorkingDay?: BusinessDate | undefined; readonly exitVisit?: boolean | undefined; readonly ppeReturn?: boolean | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = isUuid(employeeId) ? await caller.withClient((client) => readEmployee(client, employeeId)) : null
   if (!known) throw new NotFoundError('Employee not found.')
@@ -144,15 +147,16 @@ export async function startLeaving(caller: CommandCaller, employeeId: string, bo
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'people.startLeaving', idempotencyKey, input: { employeeId, ...body } }, async (tools) => {
     const { tx, now } = tools
+    const lastWorkingDay: BusinessDate = body.lastWorkingDay ?? todayOf(now) // owr-s3-4 (B7)
     const employee = (await lockEmployee(tx, employeeId))!
     const leaving = (await tx.leaverCase.count({ where: { employeeId, status: 'OPEN' } })) > 0
-    refusalOf(startRefusal({ status: employee.status, leaving, startDate: dayOf(employee.startDate), lastWorkingDay: body.lastWorkingDay, today: todayOf(now) }))
-    const facts = await factsOf(tx, employee, body.lastWorkingDay, now)
-    const steps = leaverStepsFor(facts, { exitVisit: body.exitVisit ?? false, ppeReturn: body.ppeReturn ?? false }, body.lastWorkingDay)
+    refusalOf(startRefusal({ status: employee.status, leaving, startDate: dayOf(employee.startDate), lastWorkingDay: lastWorkingDay, today: todayOf(now) }))
+    const facts = await factsOf(tx, employee, lastWorkingDay, now)
+    const steps = leaverStepsFor(facts, { exitVisit: body.exitVisit ?? false, ppeReturn: body.ppeReturn ?? false }, lastWorkingDay)
     const startedById = actorIdOf(tools.context)!
-    await tx.leaverCase.create({ data: { id, employeeId, lastWorkingDay: dateOf(body.lastWorkingDay), status: 'OPEN', startedAt: now, startedById, createdAt: now, updatedAt: now, createdById: startedById }, select: { id: true } })
+    await tx.leaverCase.create({ data: { id, employeeId, lastWorkingDay: dateOf(lastWorkingDay), status: 'OPEN', startedAt: now, startedById, createdAt: now, updatedAt: now, createdById: startedById }, select: { id: true } })
     await tx.leaverStep.createMany({ data: steps.map((step) => ({ id: newId(), caseId: id, kind: step.kind, seq: step.seq, automatic: step.automatic, dueOn: step.dueOn === null ? null : dateOf(step.dueOn), status: 'OPEN' as const, createdAt: now, updatedAt: now, createdById: startedById })) })
-    tools.audit({ action: 'people.startLeaving', recordType: 'Employee', recordId: employee.id, companyId: employee.companyId, siteId: employee.siteId, after: { caseId: id, lastWorkingDay: body.lastWorkingDay, steps: steps.map((step) => step.kind), openTasks: facts.openTasks, openMaintenanceJobs: facts.openMaintenanceJobs } })
+    tools.audit({ action: 'people.startLeaving', recordType: 'Employee', recordId: employee.id, companyId: employee.companyId, siteId: employee.siteId, after: { caseId: id, lastWorkingDay: lastWorkingDay, steps: steps.map((step) => step.kind), openTasks: facts.openTasks, openMaintenanceJobs: facts.openMaintenanceJobs } })
     tools.emit({ type: 'leaver.started', subject: id, companyId: employee.companyId, siteId: employee.siteId, payload: { caseId: id, employeeId: employee.id, steps: steps.map((step) => step.kind), by: 'OFFICE' } })
     await settleCase(tools, id)
     return { leaver: await viewOf(tx, id) }
