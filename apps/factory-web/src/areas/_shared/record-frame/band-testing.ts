@@ -5,7 +5,7 @@ import type { BandSlot } from '../../../shell/office/band-slot'
 /**
  * owr-b-6a (BASE; plan § 3 D12; moved here in 6a.7 from the deleted areas/_shared/band-flags) — the record-band tests' reading kit (the
  * harness of owr-b-5a's band test, areas/finance/invoices/record/band.vitest.test.ts): the design band's html, its parts, its ONE main,
- * its ⋯ lines (with the DS Menu's stand-in, `data-line`), the chips' flag classes (band-chip.ts), the shell's Print slot and a chat-panel
+ * its ⋯ lines (with the DS Menu's stand-in, `data-line`), the chips' flag classes (band-chip.ts), the shell's band slot and a chat-panel
  * stand-in. Test-only: no page imports it.
  */
 
@@ -39,7 +39,7 @@ export const inOrder = (text: string, parts: readonly string[]): boolean => {
   return at.every((index) => index >= 0) && at.every((index, n) => n === 0 || index > at[n - 1]!)
 }
 /** The design band's rule, read off the html: the band, never the old DetailHeader; ONE pill; at most ONE main; the ⋯ (when the band has one:
- * none without acts and without the shell's Print) after the main; no Live part. */
+ * none without the page's own lines — owr-b-21: no Print, no Keyboard line) after the main; no Live part. */
 export const bandRule = (html: string): { design: boolean; oldHeader: boolean; pills: number; mains: number; menus: number; menuAfterMain: boolean; live: boolean } => {
   const band = bandOf(html)
   const mainAt = band.indexOf('class="fw-rcf-primary"')
@@ -54,7 +54,10 @@ export const bandRule = (html: string): { design: boolean; oldHeader: boolean; p
     live: band.includes('fw-rcf-live'),
   }
 }
-/** The shell's Print, as the office shell's band slot gives it (the design band draws it INSIDE its ⋯). */
-export const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/record?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
+/**
+ * The office shell's band slot as it gives it now. owr-b-21 (the Owner, 2026-11-30: no Print, as the design): the slot holds no Print any
+ * more (the frame's ⋯ has no Print and no Keyboard line); the name stays so the band tests keep their one import.
+ */
+export const PRINT: BandSlot = { element: null, claim: () => () => undefined }
 /** The office's chat panel, as S1's panel provides it (chat-target.vitest.test.ts): with it a named record's Chat leaves the band. */
 export const PANEL: ChatPanel = { open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' }

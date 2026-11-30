@@ -299,21 +299,20 @@ export function bandSlotsOf(band: { readonly [Slot in BandSlot]?: unknown }): re
 
 // ---- owr-b-3 (F1; plan § 3 D12, R2 F1; the Owner's walk W12): the design band's doors ----------------------------------------------
 /**
- * What the design band (`design`) draws of the band's doors. The page's own ⋯ items and the shell's Print are ACTIONS: the band has a ⋯
- * only when it holds one — the page's items, then Print INSIDE it, then the frame's ONE Keyboard line; with none there is no ⋯ (the page
- * reaches the Keyboard window through `useRecordFrame().openKeys`). A page that places these doors on its own body (`doorsOnPage`: the
- * order and Draft/Sent pages' Overview, BandDoors), or whose design band has no ⋯ at all (`noMore`: the product page, whose paper is its
- * Product sheet (PDF)), gets none of them. W12: the band never shows a Live word or dot — the shell's `status` is only the "updates
- * paused" notice, drawn after the chips while updates are lost. Today's band (no `design`) is not this rule (its ⋯ always, Print button).
+ * What the design band (`design`) draws of the band's doors. The page's own ⋯ items are its ACTIONS: the band has a ⋯ only when the page
+ * gives it lines, and the ⋯ holds exactly those lines. owr-b-21 (the Owner, 2026-11-30; the design draws no ⋯, no Print and no Keyboard
+ * line in any band, prototype ui.js:164-168; key hints in ONE ⓘ): the frame adds no Print and no "Keyboard" line — the Keyboard window
+ * stays behind the page's `?` key (`useRecordFrame().openKeys`). A page that places its doors on its own body (`doorsOnPage`: the order
+ * and Draft/Sent pages' Overview, BandDoors), or whose design band has no ⋯ at all (`noMore`), gets none. W12: the band never shows a
+ * Live word or dot — the shell's `status` is only the "updates paused" notice, drawn after the chips while updates are lost.
  */
 export interface DesignDoors {
   readonly menu: boolean
-  readonly print: 'menu' | 'none'
 }
 
-export function designDoorsOf(input: { readonly doorsOnPage: boolean; readonly noMore: boolean; readonly more: number; readonly print: boolean }): DesignDoors {
-  if (input.doorsOnPage || input.noMore) return { menu: false, print: 'none' }
-  return { menu: input.more > 0 || input.print, print: input.print ? 'menu' : 'none' }
+export function designDoorsOf(input: { readonly doorsOnPage: boolean; readonly noMore: boolean; readonly more: number }): DesignDoors {
+  if (input.doorsOnPage || input.noMore) return { menu: false }
+  return { menu: input.more > 0 }
 }
 
 /**

@@ -44,7 +44,7 @@ export interface ChatPanel {
 
 export const ChatPanelContext = createContext<ChatPanel | null>(null)
 
-/** The office's chat panel, or null where there is none (the slot's stub, a window page, the print view, a design case, the portal). */
+/** The office's chat panel, or null where there is none (the slot's stub, a window page, a design case, the portal). */
 export function useChatPanel(): ChatPanel | null {
   return useContext(ChatPanelContext)
 }
