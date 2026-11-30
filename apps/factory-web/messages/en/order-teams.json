@@ -52,8 +52,7 @@
     "note": {
       "together": "Every team sees every basket. Each team keeps its name and its people. The leader of the team in charge answers for the order.",
       "split": "Each team makes its own baskets: the first team takes the first baskets, and so on. The leader of the team in charge answers for the order.",
-      "sharedAtPrint": "The baskets were shared at print: the shares stay. Teams that work together can still be added or taken off.",
-      "noTeam": "This order will have no team: every worker sees its baskets."
+      "sharedAtPrint": "The baskets were shared at print: the shares stay. Teams that work together can still be added or taken off."
     },
     "empty": "Add a team below. With no team, every worker sees the baskets of this order.",
     "add": "Add a team",
@@ -74,6 +73,7 @@
     "held": {
       "unchanged": "Nothing changed yet.",
       "addTeam": "Add a team first.",
+      "addTeamOrOut": "Add a team first. Or press “Take every team out”.",
       "shareZero": "Each team needs one basket or more: take a team off, or give it baskets.",
       "notAddUp": "The baskets do not add up: {given} of {planned} are given.",
       "sharedAtPrint": "The baskets were shared at print: the shares stay.",
@@ -92,11 +92,11 @@
     "load_other": "{count} baskets in work"
   },
   "mark": {
-    "OVER_LIMIT": "Over its limit",
-    "NO_NEW_ORDERS": "Takes no new order",
-    "MISSING_TODAY": "People missing today",
+    "OVER_LIMIT": "over its limit",
+    "NO_NEW_ORDERS": "takes no new order",
+    "MISSING_TODAY": "people missing today",
     "MISSING_TODAY_n": "{count} missing today",
-    "LATE": "Late",
+    "LATE": "late",
     "LATE_n": "{count} late"
   },
   "ask": {
