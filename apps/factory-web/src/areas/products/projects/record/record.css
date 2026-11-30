@@ -95,29 +95,7 @@
   }
 }
 
-/* ── the band ──────────────────────────────────────────────────────────────────────────────────────────────────── */
-.fw-prjr-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fw-prjr-title-name {
-  font-weight: var(--nds-font-weight-normal);
-}
-
-.fw-prjr-meta-item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-4);
-  min-width: 0;
-  color: var(--nds-text-2);
-}
-
-.fw-prjr-meta-item a {
-  color: var(--nds-text-link);
-}
+/* owr-b-24: the project's band is the shared record frame's design band (record-frame.css); its own title and meta rules went. */
 
 /* ── the side column's sections ──────────────────────────────────────────────────────────────────────────────── */
 .fw-prjr-section {

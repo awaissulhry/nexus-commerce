@@ -294,9 +294,10 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   modules/product/projects, B-TH-066 … B-TH-072): `api.ts` (every office call, zod written here: the contract lives in the API),
   `model.ts` + `parts.tsx` (shared: rights, addresses, status and target words, refusals from `refusal/<CODE>`), the list
   `/products/projects?view=&party=|office=1&lead=&season=&target=&q=&new=1&link=<Type>:<id>` (SCR-700, `ProjectsPage.tsx`,
-  `list-model.ts`; every cell a door; never Close in bulk), the project page `/products/projects/<id>` (SCR-701, `record/`: its own
-  `ProjectFrame` — the thread ~2/3 left, the side column right, `?details=open` below 1280 px; `/records/Project/<id>` redirects
-  there), `record/people/` (SCR-701-people), `record/linked/` (SCR-701-linked; `use-in-project.ts` = the thread head's "In
+  `list-model.ts`; every cell a door; never Close in bulk), the project page `/products/projects/<id>` (SCR-701, `record/`: the
+  shared RecordFrame's design band with `ownBody` around its own `ProjectBody` — the thread ~2/3 left, the side column right,
+  `?details=open` below 1280 px from the band's ⋯ › Details; `ProjectFrame` is the generic record page's; `/records/Project/<id>`
+  redirects there), `record/people/` (SCR-701-people), `record/linked/` (SCR-701-linked; `use-in-project.ts` = the thread head's "In
   project" chip, read by DockedOfficeThread), `record/news/` (linked news, asked only: `kinds=linked`), `add-to/` (bulk "Add to
   project" on Styles and Samples, SCR-701-addto). One catalogue per part: `products-projects` (shared + list),
   `products-projects-record`, `-people`, `-linked`. Today's My projects is `areas/home/today/projects/` (SCR-029-projects),
