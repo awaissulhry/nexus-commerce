@@ -5,6 +5,7 @@ import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useT } from '../../lib/i18n/provider'
 import { useFloor } from '../FloorApp'
 import { fetchTeam, giveBasket, type BasketTeam } from '../basket/api'
+import { basketNameOf } from '../basket/model' // owr-s5-17 (W-82 (4)): the window names the basket "B-0001J1"
 import { BASKET_NS } from '../basket/parts'
 import { undoStore } from '../basket/undo/store'
 import { giveBasketsOf, givePeopleOf, holderOf, holdsToneOf, namesNoWorkers, personLabel } from './give'
@@ -105,7 +106,7 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged }: { re
     <GiveWindowView
       model={{
         open,
-        title: from.kind === 'basket' ? tl('give.title', { code: from.code }) : tb('give.titlePerson', { name: personOf ? personLabel(personOf, team!.people.indexOf(personOf), words) : '' }),
+        title: from.kind === 'basket' ? tl('give.title', { code: basketNameOf(from.code) }) : tb('give.titlePerson', { name: personOf ? personLabel(personOf, team!.people.indexOf(personOf), words) : '' }),
         state,
         people: team && from.kind === 'basket' ? givePeopleOf(team, from.bundleId, words).map((person) => ({ ...person, holdsTone: holdsToneOf(team, person.key, locale) })) : null,
         baskets: team && from.kind === 'person' ? giveBasketsOf(team, from.key, locale) : null,

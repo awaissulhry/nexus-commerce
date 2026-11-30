@@ -9,7 +9,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
 import { GiveWindow } from '../../leader/GiveWindow'
 import { setFirst, tellLate, type LATE_DAYS, type LateReason } from '../api'
-import type { BasketView } from '../model'
+import { basketNameOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
 import { LateWindow } from './LateWindow'
 import '../basket.css'
@@ -47,7 +47,7 @@ export function LeaderRow({ view, onChanged }: { readonly view: BasketView; read
     }
     if (sent.kept) {
       feedback('success')
-      return setSaid(tb('homePage.flash.saved', { code: basket.code }))
+      return setSaid(tb('homePage.flash.saved', { code: basketNameOf(basket.code) }))
     }
     const answer = sent.answer
     if (!answer.ok) {
@@ -72,7 +72,7 @@ export function LeaderRow({ view, onChanged }: { readonly view: BasketView; read
     if (sent.kept) {
       feedback('success')
       setLate(null)
-      return setSaid(tb('homePage.flash.saved', { code: basket.code }))
+      return setSaid(tb('homePage.flash.saved', { code: basketNameOf(basket.code) }))
     }
     const answer = sent.answer
     if (!answer.ok) {

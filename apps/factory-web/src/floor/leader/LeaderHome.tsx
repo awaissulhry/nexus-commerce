@@ -275,7 +275,8 @@ export function LeaderHome() {
         return setSteps({ kind: 'code', code: action.code, orderBaskets: team ? teamOrderCountOf(team, { code: action.code }) : null })
       case 'changeAll': {
         const group = groups.find((one) => one.key === action.key)
-        return group ? setSteps({ kind: 'order', salesOrderId: group.order.salesOrderId, label: group.order.customerCode, number: group.order.number ?? null, codes: group.order.baskets.map((row) => row.code) }) : undefined
+        // owr-s5-17 (look row W-94 (4)): the window's head shows the order's picture and name, as the group's head reads them.
+        return group ? setSteps({ kind: 'order', salesOrderId: group.order.salesOrderId, label: group.order.customerCode, number: group.order.number ?? null, subject: group.order.subject ?? null, picture: group.order.picture, codes: group.order.baskets.map((row) => row.code) }) : undefined
       }
       case 'seen':
         return mark(action.item)

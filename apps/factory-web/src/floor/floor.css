@@ -336,6 +336,47 @@
   gap: var(--nds-density-target-gap);
 }
 
+/* ── the short floating line (frame/view/FloatLine) ───────────────────────────────────────────────────────────────── */
+/* owr-s5-17 (look rows W-92 (2), W-14 (2); P base.css `#toast{position:fixed;left:50%;width:max-content;max-width:min(560px,calc(100vw -
+   24px));background:<dark>;color:<light>;border-radius:10px;box-shadow:var(--nds-shadow-menu);transition:opacity .15s}`, v2.css:610
+   `border-radius:12px;padding:11px 16px;font-weight:600`, v2.css:1170–1171 on the floor `top:76px` under the top bar, `font-size:16px`):
+   after a move or a Done, a short dark line centred under the floor's top bar — never over the dock or the bottom bar — by tokens
+   only; it fades in, stands 2.6 s (FLOAT_MS) and goes; nothing to tap. */
+.fw-float {
+  position: fixed;
+  inset-block-start: calc(env(safe-area-inset-top, 0px) + 76px);
+  inset-inline: 0;
+  z-index: var(--nds-z-toast);
+  width: max-content;
+  max-width: min(560px, calc(100vw - 24px));
+  margin: 0 auto;
+  padding: 11px var(--nds-space-16);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-tip-bg);
+  color: var(--nds-tip-fg);
+  box-shadow: var(--nds-shadow-menu);
+  font-size: 16px;
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: fw-float-in 0.15s ease-out;
+}
+@keyframes fw-float-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fw-float {
+    animation: none;
+  }
+}
+
 /* ── the worker notice ────────────────────────────────────────────────────────────────────────────────────────────── */
 .fw-floor-notice-reader {
   display: flex;
