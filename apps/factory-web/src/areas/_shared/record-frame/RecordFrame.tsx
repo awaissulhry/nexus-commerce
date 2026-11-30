@@ -123,12 +123,6 @@ export interface RecordFrameProps {
    */
   readonly dockTab?: string
   // ---- end F-SA-263
-  /**
-   * @deprecated — read by nobody since owr-b-21; S2's owr-s2-25 removes the last passes. The print view went (the Owner, 2026-11-30: the
-   * design has no Print), so the frame draws nothing of it. owr-b-25 took every pass outside `areas/sales` out; the prop stays only so
-   * S2's sales pages compile until owr-s2-25 lands, then it goes (with `record-thread/ThreadPrint.tsx` and `record-thread/print/`).
-   */
-  readonly printThread?: ReactNode
   /** The record's body: its tabs, its one notice, the tab's content. */
   readonly children: ReactNode
   // ---- B-TH-269 (R-10; 08-tabs: User and Worker threads never dock open): the thread docks CLOSED on arrival; the band's Thread
