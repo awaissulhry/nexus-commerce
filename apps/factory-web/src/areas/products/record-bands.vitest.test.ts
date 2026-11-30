@@ -502,7 +502,25 @@ describe('owr-b-22a — what left each band is in the page’s body (B3), said o
     const styles = fill('library', 'sizes.list.styles', { count: scale.styleCount })
     expect(chipText(html)).not.toContain(sizes)
     expect(chipText(html)).not.toContain(styles)
-    expect(inBody(html, `${sizes} · ${scale.codes[0]}–${scale.codes.at(-1)} · ${styles}`)).toBe(true)
+    // owr-b-28 (28.4; look B-14f, B6; pin moved): while the lock line says "n styles use this scale …", the hint leaves its style count out.
+    expect(inBody(html, `${sizes} · ${scale.codes[0]}–${scale.codes.at(-1)}`)).toBe(true)
+    expect(inBody(html, `${sizes} · ${scale.codes[0]}–${scale.codes.at(-1)} · ${styles}`)).toBe(false)
+    expect(inBody(html, fill('library', 'scale.held.order', { count: scale.styleCount }))).toBe(true)
+    // A reader (no lock line: their held reason is the right): the hint says the style count itself.
+    const reader = page(byName('size scale'), 'sizes-quality').html
+    expect(inBody(reader, `${sizes} · ${scale.codes[0]}–${scale.codes.at(-1)} · ${styles}`)).toBe(true)
+    expect(inBody(reader, fill('library', 'scale.held.order', { count: scale.styleCount }))).toBe(false)
+  })
+
+  it('owr-b-28 (28.4; look B-14f, B6): the size scale says its style count ONCE on the Sizes tab — in the hint or in the lock line, never both', () => {
+    for (const id of ['sizes', 'sizes-quality']) {
+      const { html, model } = page(byName('size scale'), id)
+      const scale = (model.scale as Model).value as { styleCount: number }
+      const styles = fill('library', 'sizes.list.styles', { count: scale.styleCount })
+      const said = textOf(bodyOf(html)).split(styles).length - 1
+      expect(said, id).toBe(1)
+    }
+    expect(read('./sizes/record/view/ScaleRecordView.tsx')).toContain("...(lockLine ? [] : [t('sizes.list.styles', { count: scale.styleCount })])")
   })
 
   it('the measurement template: "Made-to-measure on" says what it is (never a lone "On" / "Off"); product type and company head the Points tab', () => {
