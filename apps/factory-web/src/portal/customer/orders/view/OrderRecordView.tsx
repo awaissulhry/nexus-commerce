@@ -42,6 +42,7 @@ import type { NoticeWindowModel } from './MoneyTab' // owb-po6.2
 import type { FilesActs, FilesActsModel, PortalFilesSide } from '../files-tab' // owb-po-lm4
 import '../orders.css'
 import type { PriceCheckActions, PriceCheckModel } from './PriceCheck' // F-CP-143
+import { ClaimWindow, type ClaimWindowActions, type ClaimWindowModel } from './ClaimWindow' // owr-s2-6 (P7)
 
 /**
  * SCR-184 › one order (design portal.customer.orders rec "Order"; B-TH-275, picture 22; pp-w1: Overview, Lines, Shipments, Files).
@@ -138,8 +139,10 @@ export interface OrderRecordViewModel {
   lineAsks?: LineAsks  /** owb-po6.2: the money read (price grain; `hidden`: not built yet or refused — the round-1 cards) and the "I paid" window. */
   money?: { state: 'loading' | 'error' | 'ready' | 'hidden'; read: MoneyRead | null }
   noticeWindow?: NoticeWindowModel | null
-  /** owb-po6.3: "Report a complaint or a return…" (today's returns flow with this order; null: not part of the access). */
-  reportHref?: string | null
+  /** owb-po6.3 + owr-s2-6 (P7): "Report a complaint or a return…" is drawn (the returns' reading right); absent or false: not drawn. */
+  claimDoor?: boolean
+  /** owr-s2-6 (P7; P/ship.js claimModal): the window "Report a complaint or a return", open; absent or null: closed. */
+  claim?: ClaimWindowModel | null
   /** owb-po6.3: the shipment whose label is being sent, and why "Send the shipping label" waits (a preview, offline, no upload right). */
   labelBusy?: string | null
   labelHeld?: string | null
@@ -191,6 +194,9 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   // F-PR-12a: the order's production read again; the hold banner's "Ask a question" (the order's docked conversation).
   onRetryProduction?: () => void
   onAsk?: () => void
+  /** owr-s2-6 (P7): Complaints & returns › "Report a complaint or a return…" opens the order's window; its acts. */
+  onClaim?: () => void
+  claim?: ClaimWindowActions
   // F-PR-24: Report a problem on this order; its dialog.
   onReportProblem?: () => void
   report?: ReportProblemActions
@@ -291,6 +297,8 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
         {dialog?.kind === 'photo' ? <QualityPhotoDialog model={dialog.model} onIndex={actions?.dialog?.photo?.onIndex} onClose={actions?.dialog?.photo?.onClose} onRetry={actions?.dialog?.photo?.onRetry} /> : null}
         {/* F-PR-24 */}
         {model.report ? <ReportProblemDialog model={model.report} actions={actions?.report} /> : null}
+        {/* owr-s2-6 (P7): Report a complaint or a return — the order's own window */}
+        {model.claim ? <ClaimWindow model={model.claim} actions={actions?.claim ?? { onClose: () => undefined }} /> : null}
       </div>
     </PortalRecordFrame>
   )

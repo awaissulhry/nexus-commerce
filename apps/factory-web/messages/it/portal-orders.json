@@ -17,7 +17,8 @@
     "hide": "Nascondi",
     "changeSent": "La vostra richiesta di modifica è stata inviata. Rispondiamo qui e via e-mail.",
     "cancelSent": "La vostra richiesta di annullamento è stata inviata. Rispondiamo qui e via e-mail.",
-    "withdrawn": "La vostra richiesta è stata ritirata."
+    "withdrawn": "La vostra richiesta è stata ritirata.",
+    "claimSent": "Inviato: la fabbrica lo ha. Vi risponde qui e nella chat dell'ordine."
   },
   "noAccess": {
     "title": "Questa pagina non fa parte del vostro accesso",

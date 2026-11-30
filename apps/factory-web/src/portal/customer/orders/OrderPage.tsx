@@ -117,6 +117,10 @@ import { announceOrderFile, announceShipmentFile, completeOrderFile, completeShi
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { pageBuilt } from '../../shell/nav/portal-nav'
 // ---- end owb-po6.3
+// ---- owr-s2-6 (P7): "Report a complaint or a return" — the order's window on the Returns page's commands
+import { fetchReturnable, reportComplaint, requestReturn, type ComplaintBody, type ReturnableItem, type ReturnableRead, type ReturnRequestBody } from '../returns/api'
+import type { ClaimKind, ClaimWindowModel } from './view/ClaimWindow'
+// ---- end owr-s2-6
 // B-W2b-374: the lines' options and artwork.
 import { PortalLineOptions } from './options/PortalLineOptions'
 import { usePortalPriceCheck } from './use-price-check' // F-CP-143: the customer's own price check (a price holder's)
@@ -1058,7 +1062,81 @@ function OrderContainer({ id }: { id: string }) {
       setLabelBusy(null)
     }
   }
-  const reportHref = can('portal.returns.view') && pageBuilt('returns') ? `${frame.prefix}/returns?start=CHOOSE&order=${encodeURIComponent(id)}` : null
+  // ── owr-s2-6 (P7; P/ship.js claimModal): "Report a complaint or a return" — the order's own window (it was a link to the Returns
+  // page), on the same commands (POST /portal/complaints, POST /portal/returns); the same door's rule (the returns' reading right).
+  const claimDoor = can('portal.returns.view') && pageBuilt('returns')
+  type ClaimState = { kind: ClaimKind; pieceKey: string; reasonCode: string; text: string; busy: boolean; failed: string | null; read: Part<ReturnableRead> }
+  const [claim, setClaim] = useState<ClaimState | null>(null)
+  const loadClaimPieces = () => {
+    setClaim((now) => (now ? { ...now, read: { state: 'loading', read: now.read.read } } : now))
+    fetchReturnable(api, id)
+      .then((read) => setClaim((now) => (now ? { ...now, read: { state: 'ready', read } } : now)))
+      .catch(() => setClaim((now) => (now ? { ...now, read: { state: 'error', read: now.read.read } } : now)))
+  }
+  const openClaim = () => {
+    writeKey.current = null
+    setClaim({ kind: 'COMPLAINT', pieceKey: '', reasonCode: '', text: '', busy: false, failed: null, read: { state: 'loading', read: null } })
+    loadClaimPieces()
+  }
+  /** The pieces of THIS order a complaint may name (received) or a return may send back (still returnable). */
+  const claimPiecesOf = (state: ClaimState): ReturnableItem[] =>
+    (state.read.read?.items ?? []).filter((item) => (item.order === null || item.order.id === id) && (state.kind === 'RETURN' ? item.canReturn > 0 : item.received > 0))
+  /** The piece chosen: the only one, or the one picked. */
+  const claimPieceOf = (state: ClaimState): ReturnableItem | null => {
+    const rows = claimPiecesOf(state)
+    return rows.length === 1 ? rows[0]! : (rows.find((item) => item.key === state.pieceKey) ?? null)
+  }
+  const claimHeld = (state: ClaimState): string | null => {
+    if (preview) return t('held.preview')
+    if (!can('portal.returns.request')) return pageT('claim.held.mayRequest')
+    if (offline) return t('held.offline')
+    if (state.busy) return t('held.busy')
+    if (state.read.state !== 'ready') return pageT('claim.held.reading')
+    if (claimPiecesOf(state).length === 0) return pageT('claim.held.nothing')
+    if (!claimPieceOf(state)) return pageT('claim.held.piece')
+    if (state.kind === 'RETURN' && !state.reasonCode) return pageT('claim.held.reason')
+    if (!state.text.trim()) return pageT('claim.held.text')
+    return null
+  }
+  const sendClaim = () => {
+    if (!claim || claimHeld(claim)) return
+    const item = claimPieceOf(claim)
+    if (!item) return
+    const words = claim.text.trim()
+    setClaim({ ...claim, busy: true, failed: null })
+    let written: Promise<unknown>
+    if (claim.kind === 'COMPLAINT') {
+      const body: ComplaintBody = { description: words, salesOrderLineId: item.salesOrderLineId, size: item.size }
+      written = reportComplaint(api, body, keyFor(body))
+    } else {
+      const body: ReturnRequestBody = { lines: [{ invoiceLineId: item.invoiceLineId, salesOrderLineId: item.salesOrderLineId, size: item.size, quantity: 1, reasonCode: claim.reasonCode, reasonNote: words }] }
+      written = requestReturn(api, body, keyFor(body))
+    }
+    written
+      .then(() => {
+        writeKey.current = null
+        setClaim(null)
+        setNotice({ tone: 'success', key: 'notice.claimSent' })
+        void loadShipments()
+      })
+      .catch((error: unknown) => setClaim((now) => (now ? { ...now, busy: false, failed: pageT(isApiError(error) && (error.kind === 'invalid' || error.kind === 'conflict') ? 'claim.refused' : 'claim.failed') } : now)))
+  }
+  const claimModel: ClaimWindowModel | null =
+    claim && record
+      ? {
+          open: true,
+          title: record.order.subject ? `${orderNameOf(record.order, locale, t)} · ${record.order.subject}` : orderNameOf(record.order, locale, t),
+          kind: claim.kind,
+          pieces: { state: claim.read.state, rows: claimPiecesOf(claim).map((item) => ({ key: item.key, words: [item.description, item.size ? pageT('claim.size', { size: item.size }) : null].filter(Boolean).join(' · ') })) },
+          pieceKey: claimPieceOf(claim)?.key ?? '',
+          reasons: (claim.read.read?.reasons ?? []).map((reason) => ({ code: reason.code, words: reason.words[locale] })),
+          reasonCode: claim.reasonCode,
+          text: claim.text,
+          held: claimHeld(claim),
+          busy: claim.busy,
+          failed: claim.failed,
+        }
+      : null
 
   // ── owb-po5: the picture of the order and All changes ───────────────────────────────────────────────────────────────
   const [pictureOpen, setPictureOpen] = useState(false)
@@ -1235,7 +1313,8 @@ function OrderContainer({ id }: { id: string }) {
         lineAsks, // owb-po6.1
         money: seesMoney ? money : { state: 'hidden', read: null }, // owb-po6.2
         noticeWindow: noticeWindow ? { ...noticeWindow, fileHeld: noticeFileHeld } : null, // owb-f1d: the proof's held words
-        reportHref, // owb-po6.3
+        claimDoor, // owb-po6.3 + owr-s2-6 (P7)
+        claim: claimModel, // owr-s2-6 (P7)
         labelBusy,
         labelHeld,
       }}
@@ -1309,6 +1388,17 @@ function OrderContainer({ id }: { id: string }) {
         onReport: openReport,
         onPhoto: showPhoto,
         // ---- end F-PR-12c
+        // ---- owr-s2-6 (P7): Report a complaint or a return — the order's window
+        onClaim: openClaim,
+        claim: {
+          onKind: (kind) => setClaim((now) => (now && !now.busy ? { ...now, kind, pieceKey: '', failed: null } : now)),
+          onPiece: (key) => setClaim((now) => (now ? { ...now, pieceKey: key, failed: null } : now)),
+          onReason: (code) => setClaim((now) => (now ? { ...now, reasonCode: code, failed: null } : now)),
+          onText: (text) => setClaim((now) => (now ? { ...now, text, failed: null } : now)),
+          onSend: sendClaim,
+          onRetry: loadClaimPieces,
+          onClose: () => setClaim((now) => (now?.busy ? now : null)),
+        },
         // ---- F-PR-24
         onReportProblem: openProblem,
         report: problemDialog.actions,

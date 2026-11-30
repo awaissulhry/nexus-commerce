@@ -17,7 +17,8 @@
     "hide": "Hide",
     "changeSent": "Your change request was sent. We answer here and by e-mail.",
     "cancelSent": "Your cancel request was sent. We answer here and by e-mail.",
-    "withdrawn": "Your request was withdrawn."
+    "withdrawn": "Your request was withdrawn.",
+    "claimSent": "Sent: the factory has it. It answers here and in the order's chat."
   },
   "noAccess": {
     "title": "This page is not part of your access",

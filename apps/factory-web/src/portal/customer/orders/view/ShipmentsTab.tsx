@@ -55,7 +55,7 @@ function ShipmentsBody({ model, record, read, actions }: { model: OrderRecordVie
       </AnswerLine>
       <WhereEvery where={where} />
       <Shipments model={model} record={record} read={read} actions={actions} />
-      <Claims model={model} read={read} where={where} />
+      <Claims model={model} read={read} where={where} onClaim={actions?.onClaim} />
       {record.seesPrices ? (
         <NextLink className="fw-pord-linkrow" href={recordHref(model.prefix, record.order.id, 'money')} prefetch={false}>
           <Banknote size={15} aria-hidden />
@@ -286,18 +286,19 @@ function WarehouseNote({ shipment, model, actions }: { shipment: ShipmentRead; m
 
 const CLAIM_ICON = { COMPLAINT: AlertTriangle, RETURN: Undo2 } as const
 
-/** Complaints & returns: "Report a complaint or a return…" once something left the factory; each case with its state. */
-function Claims({ model, read, where }: { model: OrderRecordViewModel; read: ShipmentsRead; where: Where }) {
+/**
+ * Complaints & returns: "Report a complaint or a return…" once something left the factory; each case with its state. owr-s2-6 (P7;
+ * P/ship.js claimModal): the button opens the order's own window (it was a link to the Returns page).
+ */
+function Claims({ model, read, where, onClaim }: { model: OrderRecordViewModel; read: ShipmentsRead; where: Where; onClaim?: () => void }) {
   const words = useOrderWords()
   const page = usePageWords()
   const claims: readonly ShipmentClaim[] = read.claims ?? []
   const report: ReactNode[] =
-    model.reportHref && where.left > 0
+    model.claimDoor && where.left > 0
       ? [
-          <Button key="report" asChild size="sm" variant="secondary">
-            <a href={model.reportHref}>
-              <AlertTriangle size={14} aria-hidden /> {page('shipments.report')}
-            </a>
+          <Button key="report" size="sm" variant="secondary" onClick={() => onClaim?.()}>
+            <AlertTriangle size={14} aria-hidden /> {page('shipments.report')}
           </Button>,
         ]
       : []

@@ -11,6 +11,7 @@ import { pairOf, WhereLook, type WhereLookModel } from './view/overview/LookWher
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
 import { OverviewTab } from './view/OverviewTab'
 import { WrittenLook } from './view/overview/LookCards'
+import { ClaimWindowBody, CLAIM_TEXT_MAX, type ClaimWindowModel } from './view/ClaimWindow'
 import { textCardOf } from '../../../lib/order-draft/written'
 import { textCardOf as officeTextCardOf } from '../../../areas/sales/orders/record/band/model'
 
@@ -171,5 +172,60 @@ describe('P3 — "The order as it was written" on the customer’s order page: t
     const html = render(createElement(WrittenLook, { card: textCardOf(written)! }))
     expect(html.match(/\b(SO|RQ|SH)-\d{4}-\d+/)).toBeNull()
     expect(scanText(html, BRAND_BETA)).toEqual([])
+  })
+})
+
+// ── P7 (coverage 2026-11-30; look C-P7): "Report a complaint or a return" — the order's WINDOW (was a link), the same commands ───────
+describe('P7 — "Report a complaint or a return": the order’s window on the Returns page’s commands (P/ship.js claimModal)', () => {
+  const claimModel = (over: Partial<ClaimWindowModel> = {}): ClaimWindowModel => ({
+    open: true,
+    title: 'Your order 4 · Race suits 2027',
+    kind: 'COMPLAINT',
+    pieces: { state: 'ready', rows: [{ key: 'k-1', words: 'Race suit · size 52' }] },
+    pieceKey: 'k-1',
+    reasons: [{ code: 'FIT', words: 'Does not fit' }],
+    reasonCode: '',
+    text: '',
+    held: null,
+    busy: false,
+    failed: null,
+    ...over,
+  })
+  const drawClaim = (over: Partial<ClaimWindowModel> = {}, locale: 'en' | 'it' = 'en') => textOf(render(createElement(ClaimWindowBody, { model: claimModel(over), actions: { onClose: () => undefined } }), locale))
+
+  it('the design’s face: A complaint / A return with their words, "What is wrong? Say which piece." — one piece: no piece question', () => {
+    const text = drawClaim()
+    for (const words of ['A complaint', 'Something is wrong with a piece or a parcel.', 'A return', 'You send a piece back to the factory.', 'What is wrong? Say which piece.']) expect(text, words).toContain(words)
+    expect(text).not.toContain('Which piece?')
+    expect(text).not.toContain('Why does it go back?') // a complaint asks no reason
+    expect(drawClaim({}, 'it')).toContain('Un reclamo')
+    expect(CLAIM_TEXT_MAX).toBe(300)
+  })
+
+  it('kept beside the design (the server’s rules): several pieces ask "Which piece?"; a return asks its reason from the factory’s list', () => {
+    const many = drawClaim({ pieces: { state: 'ready', rows: [{ key: 'k-1', words: 'Race suit · size 52' }, { key: 'k-2', words: 'Gloves · size M' }] }, pieceKey: '' })
+    expect(many).toContain('Which piece?')
+    expect(many).toContain('Gloves · size M')
+    const back = drawClaim({ kind: 'RETURN' })
+    expect(back).toContain('Why does it go back?')
+    expect(back).toContain('Does not fit')
+    expect(drawClaim({ pieces: { state: 'error', rows: [] } })).toContain('The pieces of this order could not be read.')
+  })
+
+  it('the door opens the window (no link to the Returns page); Tell the factory sends today’s commands, and the claims are read again', () => {
+    const tab = readFileSync(new URL('./view/ShipmentsTab.tsx', import.meta.url), 'utf8')
+    expect(tab).toContain("<Button key=\"report\" size=\"sm\" variant=\"secondary\" onClick={() => onClaim?.()}>")
+    expect(tab).not.toContain('model.reportHref')
+    const page = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('written = reportComplaint(api, body, keyFor(body))')
+    expect(page).toContain('written = requestReturn(api, body, keyFor(body))')
+    expect(page).not.toContain('/returns?start=CHOOSE')
+    expect(page).toContain("setNotice({ tone: 'success', key: 'notice.claimSent' })")
+  })
+
+  it('wall: the window names only this customer’s order (its own number), never an office series or another brand', () => {
+    const html = render(createElement(ClaimWindowBody, { model: claimModel({ title: 'Your order 4' }), actions: { onClose: () => undefined } }))
+    expect(html.match(/\b(SO|RQ|SH)-\d{4}-\d+/)).toBeNull()
+    expect(scanText(html, BRAND_ALPHA)).toEqual([])
   })
 })

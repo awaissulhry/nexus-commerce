@@ -257,7 +257,7 @@ const CONFIRMED = orderRecord(
     milestones: RECORD.milestones.map((milestone) => (milestone.key === 'REQUESTED' || milestone.key === 'CONFIRMED' ? milestone : { ...milestone, state: 'TODO' as const, date: null, current: false })),
   },
 )
-const REPORT = { reportHref: `${PREFIX}/returns?start=CHOOSE&order=${encodeURIComponent(RECORD.order.id)}` }
+const REPORT = { claimDoor: true } // owr-s2-6 (P7): the door opens the order's window
 const DELIVERED = orderRecord({ status: 'DELIVERED', words: CUSTOMER_STATUS_WORDS.DELIVERED })
 const CLAIMS = [
   { id: '0190f0e2-1910-7000-8000-000000000961', kind: 'COMPLAINT' as const, words: 'La manica sinistra della giacca 2 è corta', at: at(-20), by: 'YOU' as const, state: 'OPEN' as const },
