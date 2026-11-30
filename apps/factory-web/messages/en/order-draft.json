@@ -192,13 +192,6 @@
     "DECIDED": "Decided",
     "MISSING": "Missing"
   },
-  "add": {
-    "from": "Add from:",
-    "product": "Add a product",
-    "catalogue": "catalogue",
-    "pastOrder": "a past order",
-    "sheet": "a sheet"
-  },
   "cell": {
     "catalogue": "Catalogue",
     "files_other": "{count} files",
@@ -540,5 +533,13 @@
     "sentMany_other": "{count} orders are with the factory.",
     "refusedMany_one": "{count} order was not sent:",
     "refusedMany_other": "{count} orders were not sent:"
+  },
+  "remake": {
+    "card": "Remake of {order}",
+    "linked": "It is linked. Your lines below are used.",
+    "from": "The products, the sizes and the mockup come from that order.",
+    "done": "Remake of your order {n}: its lines are on this order now.",
+    "none": "We find no order {n} of yours. Check the number in the subject.",
+    "failed": "Order {n} could not be copied now. Try again in a moment."
   }
 }

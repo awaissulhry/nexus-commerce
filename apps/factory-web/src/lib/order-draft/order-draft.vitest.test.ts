@@ -145,8 +145,12 @@ describe('od-fx8 — the walk of the shared part (W-01, W-09, W-10, W-15, W-21, 
     expect(savedByWords({ ...at, lastEditedBy: null }, td('en'), { time, day, today: '2026-11-12' })).toBe('Draft saved 10:40')
   })
 
-  it('W-01: "Add from" says its three ways in words (it, en)', () => {
-    for (const locale of ['it', 'en'] as const) for (const key of ['add.from', 'add.catalogue', 'add.pastOrder', 'add.sheet']) expect(td(locale)(key), `${key} ${locale}`).not.toBe(key)
+  // owr-s2-12 P4 (moved on purpose — was W-01 "Add from says its three ways"): the row went; "Remake of order N" says what it did.
+  it('P4: the remake says what it did, in words (it, en); the "Add from" words are gone', () => {
+    for (const locale of ['it', 'en'] as const) {
+      for (const key of ['remake.card', 'remake.linked', 'remake.from', 'remake.done', 'remake.none', 'remake.failed']) expect(td(locale)(key), `${key} ${locale}`).not.toBe(key)
+      for (const key of ['add.from', 'add.catalogue', 'add.pastOrder', 'add.sheet']) expect(td(locale)(key), `${key} ${locale}`).toBe(key)
+    }
   })
 
   it('W-25: ONE name for a product — the customer’s words, else the style’s name (its code beside it in the table)', () => {

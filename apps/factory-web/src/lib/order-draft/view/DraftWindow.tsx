@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronRight, CircleCheck, FileText, Image as ImageIcon, Info, Mail, Maximize2, Paperclip, Plus, Send, Trash2, X } from 'lucide-react'
+import { Check, ChevronRight, CircleCheck, FileText, Image as ImageIcon, Info, Mail, Maximize2, Paperclip, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../i18n/ds-parts'
@@ -50,6 +50,9 @@ export interface DraftWindowModel {
   /** owr-s2-12 (walks 105 + 106): the draft as the picture batch reads it — the window's tile, its summary and the Sent card draw the
    * order's picture (the chosen file, else the design of the first line); absent or null: the image mark. */
   readonly pictureRecord?: { readonly recordId: string; readonly read: ReadPictures | null } | null
+  /** owr-s2-12 P4 (prototype composeWin `cmp-remake`): the order this draft remakes ("Your order 13") and whether its lines are here yet;
+   * absent or null: not a remake. */
+  readonly remake?: { readonly order: string; readonly linked: boolean } | null
   readonly header: HeaderDraft
   readonly headerErrors: Partial<Record<HeaderField, string>>
   readonly shipTo: readonly ShipToOption[]
@@ -99,9 +102,7 @@ export interface DraftWindowActions {
 }
 
 export interface DraftWindowSlots {
-  /** The host's doors beside "Add a line" (the portal's "Add from: catalogue · a past order · a sheet"). */
-  readonly addFrom?: ReactNode
-  /** The host's panels under the lines (a past order, a sheet). */
+  /** The host's panels under the lines (a past order, a sheet). owr-s2-12 P4: the "Add from" doors beside "Add a line" went. */
   readonly panels?: ReactNode
 }
 
@@ -356,6 +357,16 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
             </div>
           </section>
           </Card>
+          {model.remake ? (
+            // owr-s2-12 P4 (prototype composeWin `cmp-remake`): "↶ Remake of Your order 13" — linked; where its lines come from.
+            <div className="fw-odw-remake" role="note">
+              <Undo2 size={16} aria-hidden />
+              <span className="fw-odw-remake-words">
+                <strong>{t('remake.card', { order: model.remake.order })}</strong>
+                <small>{t(model.remake.linked ? 'remake.linked' : 'remake.from')}</small>
+              </span>
+            </div>
+          ) : null}
           <Card padded>
           <section className="fw-odw-sec" id="od-products" tabIndex={-1} aria-labelledby="odw-lines">
             {/* owb-po-lm2d (prototype `composeWin`): "Lines [n] Only if you want…" and the own columns' door ("Columns · 3…" / "Add a column…") at the head's right. */}
@@ -368,7 +379,7 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
               <span className="fw-odw-grow" />
               <OrderLinesColumnsDoor model={model.lines} actions={actions.lines} />
             </div>
-            <OrderLinesTable model={model.lines} actions={actions.lines} foot={slots?.addFrom} columnsDoor="host" />
+            <OrderLinesTable model={model.lines} actions={actions.lines} columnsDoor="host" />
             {slots?.panels}
           </section>
           </Card>

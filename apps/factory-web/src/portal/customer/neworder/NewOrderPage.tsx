@@ -61,7 +61,7 @@ import { NotInAccess } from './view/parts'
 import { useOrderingWords } from './words'
 import { DRAFT_NS, useDraftWords } from '../../../lib/order-draft/words'
 // ---- F-CP-150 (customer page plan C5, D9–D11): the draft order page — its conversation docked, who may send, who changed it.
-import { fetchColleagues } from './api'
+import { fetchColleagues, remakeInto } from './api'
 import { draftDiscardHeld, draftSendHeld, draftTitleOf, mayOf, noSendOf, whoMayOrder } from './model'
 // ---- end F-CP-150
 // ---- F-CP-151 (B-CP-072; D14): the draft's files — announced, PUT to the store, completed; taken out by their version.
@@ -89,7 +89,7 @@ import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/
 // the order, the after-Send state. The window is the shared part's (lib/order-draft/view/DraftWindow); the commands stay here.
 import { recordSchema } from './api'
 import { DraftWindow, type DraftWindowModel } from '../../../lib/order-draft/view/DraftWindow'
-import { draftSavedWords, shipToOptions, stillOpenFieldsOf } from '../../../lib/order-draft/model'
+import { draftSavedWords, remakeNumberOf, shipToOptions, stillOpenFieldsOf } from '../../../lib/order-draft/model'
 import { lineRowsOfDraft, modelFields, nextLineFields, ownColumnsOfRecord, piecesOfRows, type LinePrices, type ModelStyle, type NewDesignKind } from '../../../lib/order-lines/model'
 import { ownColumnsPort } from '../../../lib/order-lines/api'
 import type { OwnColumn, OwnValue } from '../../../lib/order-lines/schema'
@@ -97,13 +97,12 @@ import { OwnColumnsWindow } from '../../../lib/order-lines/own-columns/OwnColumn
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture'
-import { Button } from '@nexus/ui/primitives'
 import { NewAddressDialog, StylePickerDialog } from './view/Dialogs'
 import { ReorderPanel } from './view/ReorderPanel'
 import { UploadPanel } from './view/UploadPanel'
 import { OptionsWindow, PiecesWindow, RowFilesWindow } from '../../../lib/order-draft/view/RowWindows'
 import { PersonDialog } from '../../../lib/order-draft/view/PeopleRoster'
-import { closedOf, draftRowWords, reorderHeldKey } from './model'
+import { closedOf, draftRowWords } from './model'
 // ---- end owb-po3
 
 /**
@@ -977,14 +976,20 @@ function NewOrderContainer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, record?.request.id, way, stylesParam.join(','), reorderParam])
 
-  /** "Add from: catalogue · a past order · a sheet": the window or the panel opens; nothing is made until the first Add. */
-  const chooseWay = (next: Way) => {
-    if (next === 'reorder' && !mayOrder) return // F-CP-150 (D11): held with why on the page
-    if (next === 'pick') {
-      openPicker()
-      return
-    }
-    router.replace(newOrderHref(frame.prefix, { draft: recordRef.current?.request.id ?? null, way: next }), { scroll: false })
+  /**
+   * owr-s2-12 P4 (R5 P4, the server's owr-s2-2 contract; prototype core.js:499 remakeOfDraft, portal.js:95 — moved on purpose: the "Add
+   * from: catalogue · a past order · a sheet" row went): "Remake of order 13" in the Subject links that order of the customer's own and
+   * copies it with today's past-order copy, once the Subject is left. A number the customer has no order for says so; nothing changes.
+   */
+  const remakeIfNamed = async () => {
+    const current = recordRef.current
+    if (!current || current.request.status !== 'DRAFT' || !mayOrder) return
+    const number = remakeNumberOf(current.request.subject ?? headerRef.current.subject)
+    if (number === null || current.request.remakeOf?.yourNumber.seq === number) return
+    const answer = await write(`remake:${number}`, (version, key) => remakeInto(api, current.request.id, { version, yourNumber: number }, key), (kind) => {
+      setNotice({ lines: [dw.t(kind === 'not_found' ? 'remake.none' : 'remake.failed', { n: number })], undo: null })
+    })
+    if (answer) setNotice({ lines: [dw.t('remake.done', { n: number, count: answer.added })], undo: null })
   }
 
   // ── live: read again when the tab comes back (typed work is never overwritten) ──────────────────────────────────────
@@ -1233,7 +1238,6 @@ function NewOrderContainer() {
   const close = () => {
     void flush().finally(() => router.push(`${frame.prefix}/orders`))
   }
-  const reorderHeld = reorderHeldKey(mayOrder)
   // The windows' and panels' actions (as the page form gave them; the window stacks the windows over itself).
   const piecesActions = {
     onMode: (mode: PiecesMode) => setPiecesWin((now) => (now ? { ...now, mode, typed: true, failed: null } : now)),
@@ -1337,6 +1341,8 @@ function NewOrderContainer() {
     picture: request ? { chosen: (request.picture?.fileId ?? null) !== null, held: heldWords } : null,
     // owr-s2-12 (walks 105 + 106): the order's picture in the window's tile, its summary and the Sent card (the portal's batch read).
     pictureRecord: request ? { recordId: request.id, read: pictures } : sent ? { recordId: sent.requestId, read: pictures } : null,
+    // owr-s2-12 P4: the order this draft remakes (by the customer's own number), and whether its lines are here already.
+    remake: request?.remakeOf ? { order: request.remakeOf.yourNumber.words[locale === 'it' ? 'it' : 'en'], linked: lineRows.length > 0 } : null,
     header,
     headerErrors,
     shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),
@@ -1380,18 +1386,6 @@ function NewOrderContainer() {
     end,
   }
 
-  const addFrom = (
-    <span className="fw-pno-addfrom">
-      <span className="fw-pno-quiet">{dw.t('add.from')}</span>
-      <span className="fw-pno-addways">
-        {(['pick', 'reorder', 'upload'] as const).map((way) => (
-          <Button key={way} size="sm" variant="quiet" heldReason={way === 'reorder' && reorderHeld ? t(reorderHeld) : heldWords} onClick={() => chooseWay(way)}>
-            {dw.t(way === 'pick' ? 'add.catalogue' : way === 'reorder' ? 'add.pastOrder' : 'add.sheet')}
-          </Button>
-        ))}
-      </span>
-    </span>
-  )
   const panels = (
     <>
       {way === 'reorder' && mayOrder ? <ReorderPanel model={{ ...reorder, currency: request?.currency ?? 'EUR', writeHeld: heldWords }} actions={reorderActions} /> : null}
@@ -1420,7 +1414,7 @@ function NewOrderContainer() {
     <>
       <DraftWindow
         model={windowModel}
-        slots={{ addFrom, panels }}
+        slots={{ panels }}
         actions={{
           onClose: close,
           onSend: () => void send(),
@@ -1434,7 +1428,7 @@ function NewOrderContainer() {
               void saveHeader(field)
             }, TYPING_PAUSE_MS)
           },
-          onHeaderLeave: (field) => void saveHeader(field),
+          onHeaderLeave: (field) => void saveHeader(field).then((ok) => (ok && field === 'subject' ? remakeIfNamed() : undefined)), // owr-s2-12 P4
           ...(addAddressHeld === null ? { onAddAddress: () => setAddress({ draft: EMPTY_ADDRESS, showProblems: false, busy: false, failed: null, refused: {} }) } : {}),
           onPicture: () => setPictureOpen(true),
           onOpenDraft: (id) => router.push(newOrderHref(frame.prefix, { draft: id })),

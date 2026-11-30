@@ -439,7 +439,6 @@
     "sendHeldNone": "Only a colleague who may order sends it: ask your admin.",
     "discard": "Discard…",
     "discardHeld": "Only the colleague who started this draft, or one who may send orders, discards it.",
-    "reorderHeld": "Only colleagues who may order copy a past order: ask your admin.",
     "price": {
       "cell": "Your price for line {seq}",
       "total": "Total",

@@ -605,3 +605,21 @@
 .nds-modal-f:has(> .fw-wsh-more .fw-odw-only) > .grow { display: none; }
 .fw-wsh-more:has(.fw-odw-only) { display: flex; flex: 1 1 auto; align-items: center; gap: var(--nds-space-8); min-width: 0; }
 .fw-odw-bin { margin-left: auto; display: inline-flex; }
+
+/* ── owr-s2-12 (walk 112; prototype composeWin foot on a phone — moved on purpose: Send, Save and close, then the words and the bin):
+   "Send to the factory" full width on top; under it ONE row — "Only a subject is needed.", the bin, "Save and close" ── */
+@media (max-width: 719px) {
+  .nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-f { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-f > :last-child { order: -1; flex: 1 0 100%; }
+  .nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-f > :last-child .nds-btn,
+  .nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-f > .nds-btn:last-child { width: 100%; }
+  .nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-f > .fw-wsh-more { flex: 1 1 auto; justify-content: flex-start; }
+  .nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-f > .nds-btn:not(:last-child),
+  .nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-f > .nds-tooltip:not(:last-child) > .nds-btn { width: auto; }
+}
+
+/* ── owr-s2-12 P4 (prototype composeWin `cmp-remake`): "Remake of Your order 13" under the Subject — linked, and where its lines come from ── */
+.fw-odw-remake { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-left: 3px solid var(--nds-primary); border-radius: var(--nds-radius-lg); background: var(--nds-primary-soft); color: var(--nds-text); }
+.fw-odw-remake-words { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.fw-odw-remake-words strong { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); overflow-wrap: anywhere; }
+.fw-odw-remake-words small { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }

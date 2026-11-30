@@ -192,13 +192,6 @@
     "DECIDED": "Deciso",
     "MISSING": "Manca"
   },
-  "add": {
-    "from": "Aggiungi da:",
-    "product": "Aggiungi un prodotto",
-    "catalogue": "catalogo",
-    "pastOrder": "un ordine passato",
-    "sheet": "un foglio"
-  },
   "cell": {
     "catalogue": "Catalogo",
     "files_other": "{count} file",
@@ -540,5 +533,13 @@
     "sentMany_other": "{count} ordini sono alla fabbrica.",
     "refusedMany_one": "{count} ordine non è stato inviato:",
     "refusedMany_other": "{count} ordini non sono stati inviati:"
+  },
+  "remake": {
+    "card": "Rifacimento di {order}",
+    "linked": "È collegato. Si usano le vostre righe qui sotto.",
+    "from": "I prodotti, le taglie e il mockup vengono da quell'ordine.",
+    "done": "Rifacimento del vostro ordine {n}: ora le sue righe sono su questo ordine.",
+    "none": "Non troviamo un vostro ordine {n}. Controllate il numero nell'oggetto.",
+    "failed": "Ora non si è potuto copiare l'ordine {n}. Riprovate tra poco."
   }
 }

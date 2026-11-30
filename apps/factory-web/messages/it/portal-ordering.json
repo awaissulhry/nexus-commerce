@@ -439,7 +439,6 @@
     "sendHeldNone": "La invia solo un collega che può ordinare: chiedete al vostro amministratore.",
     "discard": "Elimina…",
     "discardHeld": "La elimina solo il collega che ha iniziato questa bozza o chi può inviare ordini.",
-    "reorderHeld": "Copiare un ordine passato spetta ai colleghi che possono ordinare: chiedete al vostro amministratore.",
     "price": {
       "cell": "Il vostro prezzo per la riga {seq}",
       "total": "Totale",
