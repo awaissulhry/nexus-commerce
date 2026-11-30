@@ -1,26 +1,36 @@
 import type { BusinessDate } from '../../core/time'
-import { priceFrom, type ChainLevel, type ListPrice } from '../pricelists/pricelists'
+import { listPriceText, priceFrom, type ChainLevel, type ListPrice } from '../pricelists/pricelists'
 
 /**
  * THE ONE PRICE FUNCTION (owr- order workflow, the rest: plan.md § 1 group 1 "ONE price function, so every screen shows the same
- * price", § 8 risk 3; R3 § 3 B, decisions 1 (a), 2 (a), 4 (a); common rules § 5 "the money wall").
+ * price", § 8 risk 3; R3 § 3 B, decisions 1 (a), 2 (a), 4 (a); common rules § 5 "the money wall"). owr-b-2 wrote the stub (name,
+ * ask, sources, answer); owr-s4-1 wrote the body. Never a second price source: every reader asks here (the API's
+ * A/modules/pricing reads the rows and asks this function).
  *
- *   ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
- *   │ STUB (owr-b-2). owr-s4-1 replaces the body; never a second price source. The name, the ask, the sources and the     │
- *   │ answer below are final: every reader codes against them (S4 swaps the six readers in owr-s4-1).                     │
- *   └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ * The unit price of a product for a customer:
  *
- * The unit price of a product for a customer: the AGREED price first — the customer's agreed price for that product in that
- * leather for the year of `day`, at the quantity step `orderQuantity` reaches (R19 a: all pieces of that product and leather in
- * the order) — else the factory's OFFER not answered yet (S4 lead's answer 2: it prices drafts and SENT lines, marked "offered"),
- * else today's customer price list chain (the fallback: the colourway's own entry, else the style's, else the list it falls back
- * to; sales/pricelists priceFrom). Pure: the API reads the chain (A/modules/sales/pricelists/store priceChainOf) and the
- * customer's agreed prices, and asks here. Drafts and sent orders read it live; a confirmed line never moves, an invoice never
- * moves (R16 a: the reader's rule, not this function's).
+ *   1. AGREED / OFFER  the customer's agreed price for that product in that leather (R19 a: the key is product + leather), at the
+ *                      quantity step that `orderQuantity` reaches — ALL pieces of that product and leather in one order or request,
+ *                      summed by the caller with `piecesByKey` — for the year of `day`; a key with no price in that year takes the
+ *                      latest EARLIER year that has one (lead 68 answer 6: no cliff on 1 January; no automatic copy). The step is
+ *                      the last whose first quantity is at most the pieces; the first step also holds fewer pieces (the design's
+ *                      first step starts at 1, prototype core.js tierOf); the last step is open. A step with no price for the key
+ *                      is no agreed price (the list then). The factory's OFFER that waits for the customer's yes prices too and
+ *                      says so (S4 lead answer 2; prototype "offered"): source OFFER.
+ *   2. LIST            else today's customer price list chain, unchanged (the colourway's own entry, else the style's, else the list
+ *                      it falls back to; sales/pricelists priceFrom). Each reader passes the chain it builds TODAY (S4 lead answer
+ *                      8): the portal's (portal-ordering catalogue partyListOf, by the assignment of the day) or the orders' (quotes
+ *                      list-price chainForQuote, by the company terms).
+ *   3. null            neither ("no agreed price yet": a price holder sets it, or types the line's price).
  *
- * TODAY (the stub) the body is today's list-price chain, unchanged: `priceFrom(sources.listChain, styleId, colourwayId)`, the
- * same price the portal catalogue and the quote lines read now; `sources.agreed`, `materialValueId` and `orderQuantity` are not
- * read yet. Money: Decimal(18,6) text, the list's rounding; the caller shows it only with the price grain.
+ * No leather chosen (materialValueId null): no agreed price (the agreed price is per leather), the list. An agreed price replaces
+ * the base unit price AND the leather option's own price effect (lead 68 answer 7: the leather is in the key); size surcharges,
+ * the other options and the minimum quantities stay as the caller adds them today. EUR only (the caller's currency).
+ *
+ * Pure: the API reads the chain and the customer's agreed prices and steps (only the asking customer's: the brand wall is the
+ * reader's — this function never sees another customer's rows) and asks here. Drafts and sent orders read it live; a confirmed
+ * line never moves, an invoice never moves (R16 a: the readers' rule, not this function's). Money: Decimal(18,6) text, the list's
+ * rounding (listPriceText); the caller shows it only with the price grain.
  */
 
 /** Where a unit price came from. */
@@ -56,12 +66,25 @@ export interface AgreedPriceFact {
   readonly state: 'OFFER' | 'AGREED'
 }
 
+/** owr-s4-1: one quantity step of the customer's year (AgreedPriceStep): every step, also one with no price for this product. */
+export interface AgreedStepFact {
+  readonly year: number
+  /** The step holds from this many pieces up to the next step's first quantity − 1 (the last step: open). */
+  readonly fromQuantity: number
+}
+
 /** What the price is read from (the API reads both for the customer and the day). */
 export interface AgreedOrListPriceSources {
   /** The customer's price list chain on `day` (API sales/pricelists/store priceChainOf): the fallback. */
   readonly listChain: readonly ChainLevel[]
   /** The customer's agreed and offered prices (owr-s4-1 reads them; empty until then). */
   readonly agreed: readonly AgreedPriceFact[]
+  /**
+   * owr-s4-1: the customer's quantity steps of each year it has prices in — every step, so a step with no price for a product falls
+   * back to the list instead of taking a lower step's price. Absent: the steps the facts themselves name (of every product of that
+   * year), which is the same when every step has a price.
+   */
+  readonly steps?: readonly AgreedStepFact[]
 }
 
 /** The answer: the unit price and where it came from. */
@@ -73,11 +96,75 @@ export interface UnitPrice {
   readonly list: ListPrice | null
 }
 
+/** An agreed or offered price as `pick` takes it. */
+export interface AgreedPick {
+  readonly unitPrice: string
+  readonly source: 'AGREED' | 'OFFER'
+}
+
+/** The year of a business day ("2027-03-01" → 2027). */
+export const yearOfDay = (day: BusinessDate): number => Number.parseInt(day.slice(0, 4), 10)
+
+/** The key of an agreed price (R19 a): product + leather; no leather = ''. */
+export const priceKeyOf = (styleId: string, materialValueId: string | null): string => `${styleId}|${materialValueId ?? ''}`
+
+/** R19 a: the pieces of ALL lines of one order or request per key (product + leather), summed; a line without pieces adds 0. */
+export function piecesByKey(lines: readonly { readonly styleId: string; readonly materialValueId: string | null; readonly pieces: number }[]): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const line of lines) {
+    const key = priceKeyOf(line.styleId, line.materialValueId)
+    out.set(key, (out.get(key) ?? 0) + (Number.isFinite(line.pieces) && line.pieces > 0 ? Math.trunc(line.pieces) : 0))
+  }
+  return out
+}
+
+/**
+ * The step `pieces` falls in: the last step whose first quantity is at most `pieces` (the last step is open); fewer pieces than the
+ * first step's first quantity take the first step (the design's first step starts at 1: prototype tierOf). null without steps.
+ */
+export function stepOf<Step extends { readonly fromQuantity: number }>(steps: readonly Step[], pieces: number): Step | null {
+  const sorted = [...steps].sort((a, b) => a.fromQuantity - b.fromQuantity)
+  if (sorted.length === 0) return null
+  let found = sorted[0]!
+  for (const step of sorted) if (step.fromQuantity <= pieces) found = step
+  return found
+}
+
+/** The year whose prices hold on a day for one key: the day's year, else the latest earlier year among `years`; null: none. */
+export function yearFor(years: Iterable<number>, dayYear: number): number | null {
+  let found: number | null = null
+  for (const year of years) if (year <= dayYear && (found === null || year > found)) found = year
+  return found
+}
+
+/** The agreed or offered price of `ask` (see the module comment, 1), or null. */
+export function agreedPriceOf(ask: AgreedOrListPriceAsk, agreed: readonly AgreedPriceFact[], steps?: readonly AgreedStepFact[]): AgreedPick | null {
+  if (ask.materialValueId === null) return null
+  const ofKey = agreed.filter((fact) => fact.styleId === ask.styleId && fact.materialValueId === ask.materialValueId)
+  const year = yearFor(
+    ofKey.map((fact) => fact.year),
+    yearOfDay(ask.day),
+  )
+  if (year === null) return null
+  const given = (steps ?? []).filter((step) => step.year === year)
+  // Without the year's steps: the steps its facts name (every product of that year), once each.
+  const yearSteps = given.length > 0 ? given : [...new Set(agreed.filter((fact) => fact.year === year).map((fact) => fact.fromQuantity))].map((fromQuantity) => ({ year, fromQuantity }))
+  const step = stepOf(yearSteps, ask.orderQuantity)
+  if (step === null) return null
+  const fact = ofKey.find((candidate) => candidate.year === year && candidate.fromQuantity === step.fromQuantity)
+  return fact ? { unitPrice: listPriceText(fact.unitPrice), source: fact.state } : null
+}
+
+/** Agreed (or offered) first, the list after it, else null. */
+export function pick(agreed: AgreedPick | null, list: ListPrice | null): UnitPrice | null {
+  if (agreed) return { unitPrice: agreed.unitPrice, source: agreed.source, list: null }
+  return list ? { unitPrice: list.unitPrice, source: 'LIST', list } : null
+}
+
 /**
  * The unit price of `ask` from `sources`, or null when nothing prices it ("no agreed price yet": a price holder sets it).
- * STUB: today's list chain (see the module comment). owr-s4-1 replaces the body; never a second price source.
+ * The agreed (or offered) price first, today's list chain as the fallback (see the module comment); never a second price source.
  */
 export function agreedOrListPrice(ask: AgreedOrListPriceAsk, sources: AgreedOrListPriceSources): UnitPrice | null {
-  const list = priceFrom(sources.listChain, ask.styleId, ask.colourwayId)
-  return list ? { unitPrice: list.unitPrice, source: 'LIST', list } : null
+  return pick(agreedPriceOf(ask, sources.agreed, sources.steps), priceFrom(sources.listChain, ask.styleId, ask.colourwayId))
 }
