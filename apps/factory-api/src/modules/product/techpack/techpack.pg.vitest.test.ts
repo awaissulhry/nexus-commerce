@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
-import { keysOf, partnerForbiddenKey } from '@nexus/factory-domain/product/techpack/rules'
+import { keysOf, partnerForbiddenKey, TECH_PACK_SECTIONS } from '@nexus/factory-domain/product/techpack/rules'
 import { readTechPackCode } from '@nexus/factory-domain/product/techpack/scan'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -28,6 +28,12 @@ import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
  * (DRAFT: pictures, a page with callouts, a pattern file, a draft spec, protectors per pocket) and SEED-JKT-02 (released, its
  * certificate and production control tests). Every code and name is made up. Run with
  * `node scripts/factory/run-pg-tests.mjs modules/product/techpack`.
+ *
+ * owr-s4-7s (round 38) moved these pins to the new truth: no cost for ANY reader (the office's cost grain neither); eleven parts
+ * (ARTWORK third, PROTECTION before LABELS); a workshop gets no office note; the customer no factory code and of the route only the
+ * names of the steps; a held part says "Not in your access."; the PDF's head "For: <reader>"; the make answers its label "N.x" and
+ * its pages; a private-label Customer copy names its brand by itself (no more 400); the designer's 403 says the design's words.
+ * Written, not run (Owner rule: checks at the end).
  */
 
 let h: Harness
@@ -38,7 +44,7 @@ const idOf = (key: string): string => seedUuid(NS, key)
 const T = idOf('tenant')
 const companyA = idOf('company:A')
 
-const MANAGER = ['product.bom.view', 'product.routing.view', 'product.styles.view', 'compliance.certificates.view', 'product.techpacks.make', 'money.cost', 'audit.read'] as Permission[]
+const MANAGER = ['product.bom.view', 'product.routing.view', 'product.styles.view', 'product.styles.manage', 'compliance.certificates.view', 'product.techpacks.make', 'money.cost', 'audit.read'] as Permission[]
 const grant = (permissions: Permission[]): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
 const office = (permissions: Permission[]): SessionContext => ({ audience: 'office', tenantId: T, actorId: newId(), grants: [grant(permissions)] })
 const SESSIONS: Record<string, SessionContext> = {
@@ -105,11 +111,16 @@ afterAll(async () => {
 }, 60_000)
 
 describe('the live tech pack (PRD-130, PRD-134, PRD-136, PRD-147)', () => {
-  it('shows the revision section by section for the office, with the costs of the cost grain', async () => {
+  it('shows the revision part by part for the office, eleven parts, and NO cost even with the cost grain', async () => {
     const { techPack } = await ok('manager', 'GET', `${base()}?companyId=${companyA}&language=en`)
-    expect(techPack).toMatchObject({ audience: 'INTERNAL', language: 'en', style: { code: 'SEED-JKT-01', privateLabel: true, brand: { code: 'SEED-C1' } }, revision: { revision: 1, status: 'DRAFT' }, leftOut: [] })
+    expect(techPack).toMatchObject({ audience: 'INTERNAL', language: 'en', style: { code: 'SEED-JKT-01', privateLabel: true, brand: { code: 'SEED-C1' } }, revision: { revision: 1, status: 'DRAFT' }, leftOut: [{ kind: 'MONEY' }] })
     expect(techPack.banner).toMatch(/draft/)
+    expect(techPack.sections.map((entry: Json) => entry.section)).toEqual([...TECH_PACK_SECTIONS])
     expect(techPack.sections.every((entry: Json) => entry.allowed && entry.included)).toBe(true)
+    expect([...keysOf(techPack)].filter((key) => key === 'unitCost' || key === 'lineCost')).toEqual([])
+    // owr-s4-7s: the logo rows' part, and every picture says its view (FRONT · BACK · DETAIL, or none).
+    expect(Array.isArray(techPack.artwork)).toBe(true)
+    for (const picture of techPack.sketches) expect(picture).toHaveProperty('view')
     // Sketches: the style's pictures (not the pages); the page with its callouts is construction's.
     expect(techPack.sketches.length).toBeGreaterThan(0)
     expect(techPack.construction.pages[0].callouts.length).toBe(2)
@@ -118,10 +129,12 @@ describe('the live tech pack (PRD-130, PRD-134, PRD-136, PRD-147)', () => {
     expect(techPack.construction.steps.length).toBeGreaterThan(0)
     expect(techPack.construction.steps.some((step: Json) => step.instruction !== null)).toBe(true)
     expect(techPack.construction.steps[0]).toHaveProperty('standardMinutes')
-    // The BOM by section; a cost on the lines whose material has a standard cost.
+    // The BOM by section; never a cost (owr-s4-7s: the design forbids it on the tab).
     expect(techPack.bom.lines).toBeGreaterThan(0)
     const lines = techPack.bom.sections.flatMap((section: Json) => section.lines)
-    expect(lines.some((line: Json) => typeof line.unitCost === 'string')).toBe(true)
+    expect(lines.some((line: Json) => 'unitCost' in line || 'lineCost' in line)).toBe(false)
+    // Each step says its department.
+    for (const step of techPack.construction.steps) expect(step).toHaveProperty('department')
     expect(techPack.sizeSpec).toMatchObject({ status: 'DRAFT', approved: false, baseSize: '52' })
     expect(techPack.protection.placements.map((entry: Json) => entry.pocket)).toEqual(['SHOULDER', 'ELBOW', 'BACK'])
     expect(techPack.protection.classification.category).toBe('CATEGORY_II')
@@ -134,15 +147,27 @@ describe('the live tech pack (PRD-130, PRD-134, PRD-136, PRD-147)', () => {
     for (const audience of ['SUBCONTRACTOR', 'BRAND']) {
       const { techPack } = await ok('manager', 'GET', `${base()}?companyId=${companyA}&audience=${audience}`)
       expect([...keysOf(techPack)].filter(partnerForbiddenKey)).toEqual([])
-      expect(techPack.leftOut.map((entry: Json) => entry.kind)).toEqual(expect.arrayContaining(['MONEY', 'MINUTES', 'SUPPLIERS']))
+      expect(techPack.leftOut.map((entry: Json) => entry.kind)).toEqual(expect.arrayContaining(['MONEY', 'MINUTES', 'SUPPLIERS', 'INTERNAL_NOTES']))
       expect(techPack.versions).toEqual([])
+      expect(techPack.revision).not.toHaveProperty('changeNote')
     }
+    // owr-s4-7s: a workshop reads the brand as its code; the customer gets no factory code and of the route the step names only.
+    const workshopCopy = (await ok('manager', 'GET', `${base()}?companyId=${companyA}&audience=SUBCONTRACTOR`)).techPack
+    expect(workshopCopy.style.brand).toEqual({ code: 'SEED-C1' })
+    const customerCopy = (await ok('manager', 'GET', `${base()}?companyId=${companyA}&audience=BRAND`)).techPack
+    expect(customerCopy.style).not.toHaveProperty('code')
+    for (const step of customerCopy.construction.steps) expect(Object.keys(step).every((key) => ['seq', 'name', 'department'].includes(key))).toBe(true)
+    expect(customerCopy.construction).toMatchObject({ pages: [], patterns: [] })
+    // Brand B's product is not found (the brand wall: a person of another brand only).
+    const otherBrand: SessionContext = { audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: MANAGER, companies: 'all', sites: 'all', parties: [newId()] }] }
+    SESSIONS.otherBrand = otherBrand
+    await no('otherBrand', 'GET', base(), undefined, 404)
   })
 
   it('shows a section the caller may not see as not allowed, and no cost without the grain', async () => {
     const { techPack } = await ok('viewer', 'GET', `${base()}?companyId=${companyA}`)
     expect(techPack.construction).toBeNull()
-    expect(techPack.sections.find((entry: Json) => entry.section === 'CONSTRUCTION')).toMatchObject({ allowed: false, why: expect.stringMatching(/it needs the right to see the routing/) })
+    expect(techPack.sections.find((entry: Json) => entry.section === 'CONSTRUCTION')).toMatchObject({ allowed: false, why: 'Not in your access.' })
     expect([techPack.protection, techPack.compliance]).toEqual([null, null])
     expect(techPack.bom.sections.flatMap((section: Json) => section.lines).some((line: Json) => 'unitCost' in line)).toBe(false)
     // Who may not read the BOM does not read the tech pack.
@@ -165,7 +190,8 @@ describe('the tech pack PDF (PRD-131, PRD-133) and its QR (PRD-138)', () => {
 
   it('keeps a subcontractor copy as a generated document, with the QR code on every page and no money or supplier', async () => {
     const answer = await ok('manager', 'POST', `${base()}/pdf`, { audience: 'SUBCONTRACTOR', language: 'it', partyId: workshop, companyId: companyA }, 201)
-    expect(answer.pdf).toMatchObject({ made: true, version: { version: 1, audience: 'SUBCONTRACTOR', language: 'it' } })
+    expect(answer.pdf).toMatchObject({ made: true, label: '1.0', version: { version: 1, audience: 'SUBCONTRACTOR', language: 'it' } })
+    expect(answer.pdf.pages).toBeGreaterThan(1)
     expect(answer.pdf.address).toMatch(/\/tech-pack\/[0-9A-Z]{10}$/)
     firstCode = readTechPackCode(answer.pdf.address)!
     firstId = answer.pdf.version.id
@@ -181,20 +207,29 @@ describe('the tech pack PDF (PRD-131, PRD-133) and its QR (PRD-138)', () => {
     const pages = (response.rawPayload.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length
     expect(pages).toBeGreaterThan(1)
     expect(text.split(row.number).length - 1).toBe(pages)
-    expect(text).toMatch(/Copia per il terzista/)
+    expect(answer.pdf.pages).toBe(pages)
+    // owr-s4-7s: the design's head on every page (Italian headings): "Per: Laboratorio", "Versione 1.0".
+    expect(text.split('Per: Laboratorio').length - 1).toBe(pages)
+    expect(text.split('Versione 1.0').length - 1).toBe(pages)
+    expect(text.split('Nessun prezzo e nessun costo in nessuna pagina.').length - 1).toBe(pages)
+    expect(text).not.toMatch(/€/)
     const suppliers = await admin<{ name: string }>(`SELECT DISTINCT p."legalName" AS name FROM "BomLine" l JOIN "Party" p ON p.id = l."supplierId" WHERE l."revisionId" = $1`, [rev1])
     for (const supplier of suppliers) expect(text).not.toContain(supplier.name)
     const events = await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'style.tech_pack_made' AND subject = $1`, [jacket])
     expect(events.map((event) => event.payload)).toEqual([expect.objectContaining({ generatedDocumentId: firstId, version: 1, audience: 'SUBCONTRACTOR', language: 'it', revision: 1 })])
     const audit = await one<Json>(`SELECT after FROM "AuditLog" WHERE action = 'product.techpack.make' AND "recordId" = $1`, [rev1])
-    expect(audit.after).toMatchObject({ generatedDocumentId: firstId, audience: 'SUBCONTRACTOR', partyId: workshop })
+    expect(audit.after).toMatchObject({ generatedDocumentId: firstId, audience: 'SUBCONTRACTOR', partyId: workshop, label: '1.0', pages })
+    // Nothing ticked: the workshop's default parts (no Compliance, no What changed).
+    expect(audit.after.sections).not.toContain('COMPLIANCE')
+    expect(audit.after.sections).not.toContain('REVISION_LOG')
   })
 
   it('makes no new version when nothing it says changed; another audience is its own version', async () => {
     const again = await ok('manager', 'POST', `${base()}/pdf`, { audience: 'SUBCONTRACTOR', language: 'it', partyId: workshop, companyId: companyA }, 200)
-    expect(again.pdf).toMatchObject({ made: false, version: { id: firstId, version: 1 } })
+    expect(again.pdf).toMatchObject({ made: false, label: '1.0', version: { id: firstId, version: 1 } })
+    expect(again.pdf.pages).toBeGreaterThan(1)
     const internal = await ok('manager', 'POST', `${base()}/pdf`, { audience: 'INTERNAL', language: 'en', companyId: companyA }, 201)
-    expect(internal.pdf.version).toMatchObject({ version: 2, audience: 'INTERNAL', language: 'en' })
+    expect(internal.pdf).toMatchObject({ label: '1.1', version: { version: 2, audience: 'INTERNAL', language: 'en' } })
     const { versions } = await ok('viewer', 'GET', `${base()}/versions`)
     expect(versions.map((entry: Json) => [entry.version, entry.audience])).toEqual([
       [2, 'INTERNAL'],
@@ -202,16 +237,31 @@ describe('the tech pack PDF (PRD-131, PRD-133) and its QR (PRD-138)', () => {
     ])
   })
 
-  it('refuses a brand copy of a private-label style for another brand or without one, a section not the caller’s, and a maker without the right', async () => {
+  it('names a private-label Customer copy\'s brand by itself; refuses another brand, a tenant-wide copy without its company, a maker without the right (words) and an archived product', async () => {
     const other = await no('manager', 'POST', `${base()}/pdf`, { audience: 'BRAND', language: 'en', partyId: otherCustomer, companyId: companyA }, 400)
     expect(other.issues).toEqual([{ path: 'body/partyId', message: expect.stringMatching(/another brand's private-label style/) }])
-    const none = await no('manager', 'POST', `${base()}/pdf`, { audience: 'BRAND', language: 'en', companyId: companyA }, 400)
-    expect(none.issues[0].message).toMatch(/say the brand/)
+    // owr-s4-7s: the design has no party pick — the Customer copy of a private label is for its brand (language en by default).
+    const own = await ok('manager', 'POST', `${base()}/pdf`, { audience: 'BRAND', companyId: companyA }, 201)
+    expect(own.pdf).toMatchObject({ label: '1.2', version: { version: 3, audience: 'BRAND', language: 'en' } })
+    const ownAudit = await one<Json>(`SELECT after FROM "AuditLog" WHERE action = 'product.techpack.make' AND after->>'generatedDocumentId' = $1`, [own.pdf.version.id])
+    expect(ownAudit.after).toMatchObject({ partyId: brand })
+    expect(ownAudit.after.sections).not.toContain('CONSTRUCTION')
     const tenantWide = await no('manager', 'POST', `${base()}/pdf`, { audience: 'INTERNAL' }, 400)
     expect(tenantWide.issues).toEqual([{ path: 'body/companyId', message: expect.stringMatching(/every company's/) }])
-    await no('viewer', 'POST', `${base()}/pdf`, { audience: 'INTERNAL', companyId: companyA }, 403)
+    const viewer = await no('viewer', 'POST', `${base()}/pdf`, { audience: 'INTERNAL', companyId: companyA }, 403)
+    expect(viewer.message).toBe('Only the production manager or the owner makes a PDF.')
     const brandCopy = await ok('manager', 'POST', `${base()}/pdf`, { audience: 'BRAND', language: 'en', partyId: brand, companyId: companyA, sections: ['COVER', 'BOM', 'SIZE_SPEC'] }, 201)
-    expect(brandCopy.pdf.version).toMatchObject({ version: 3, audience: 'BRAND' })
+    expect(brandCopy.pdf).toMatchObject({ label: '1.3', version: { version: 4, audience: 'BRAND' } })
+    // An archived product: no new PDF (the PDFs made are kept).
+    const [was] = await admin<{ status: string }>(`SELECT status::text AS status FROM "Style" WHERE id = $1`, [jacket2])
+    await admin(`UPDATE "Style" SET status = 'ARCHIVED' WHERE id = $1`, [jacket2])
+    try {
+      const archived = await no('manager', 'POST', `/product/styles/${jacket2}/revisions/${jacket2Rev}/tech-pack/pdf`, { audience: 'INTERNAL', companyId: companyA }, 409)
+      expect(archived.message).toBe('This product is archived. No new PDF is made of it.')
+      expect(archived.issues[0].path).toBe('refusal/ARCHIVED')
+    } finally {
+      await admin(`UPDATE "Style" SET status = $2::"StyleStatus" WHERE id = $1`, [jacket2, was!.status])
+    }
   })
 
   it('says a scanned page is the newest of a draft, and that a newer version exists once the revision changed', async () => {
@@ -220,12 +270,42 @@ describe('the tech pack PDF (PRD-131, PRD-133) and its QR (PRD-138)', () => {
     // The draft changes (a BOM line's placement), and the workshop gets a new copy: the old page says so.
     await admin(`UPDATE "BomLine" SET placement = 'Body (changed)' WHERE "revisionId" = $1 AND seq = (SELECT min(seq) FROM "BomLine" WHERE "revisionId" = $1)`, [rev1])
     const second = await ok('manager', 'POST', `${base()}/pdf`, { audience: 'SUBCONTRACTOR', language: 'it', partyId: workshop, companyId: companyA }, 201)
-    expect(second.pdf.version.version).toBe(4)
+    expect(second.pdf).toMatchObject({ label: '1.4', version: { version: 5 } })
     const scanned = await ok('sales', 'GET', `/product/tech-packs/scan/${firstCode.toLowerCase()}`)
-    expect(scanned.scan).toMatchObject({ state: 'NEWER_VERSION', newer: { version: 4, revision: 1 } })
-    expect(scanned.scan.words).toMatch(/version 4/)
+    expect(scanned.scan).toMatchObject({ state: 'NEWER_VERSION', newer: { version: 5, revision: 1 } })
+    expect(scanned.scan.words).toMatch(/version 5/)
     // An unknown code, or no code at all, is not found.
     await no('sales', 'GET', '/product/tech-packs/scan/0000000000', undefined, 404)
     await no('sales', 'GET', '/product/tech-packs/scan/not-a-code', undefined, 404)
+  })
+
+  it('lists every PDF of the style newest first — N.x, Superseded, Draft revision, parts — and what changed since each reader\'s newest (owr-s4-7s)', async () => {
+    const before = await ok('viewer', 'GET', `/product/styles/${jacket}/tech-pack/pdfs`)
+    expect(before.pdfs.map((pdf: Json) => [pdf.label, pdf.audience, pdf.language, pdf.superseded, pdf.draft])).toEqual([
+      ['1.4', 'SUBCONTRACTOR', 'it', false, true],
+      ['1.3', 'BRAND', 'en', false, true],
+      ['1.2', 'BRAND', 'en', true, true],
+      ['1.1', 'INTERNAL', 'en', false, true],
+      ['1.0', 'SUBCONTRACTOR', 'it', true, true],
+    ])
+    expect(before.pdfs.find((pdf: Json) => pdf.label === '1.3').parts).toBe(3)
+    expect(before.changes.map((entry: Json) => [entry.audience, entry.since, entry.count])).toEqual([
+      ['SUBCONTRACTOR', '1.4', 0],
+      ['BRAND', '1.3', 0],
+      ['INTERNAL', '1.1', 0],
+    ])
+    // A logo row added after the PDFs: one change for every reader ("Logo added"); a PDF itself is never a change.
+    await ok('manager', 'POST', `/product/styles/${jacket}/artwork`, {}, 201)
+    const after = await ok('viewer', 'GET', `/product/styles/${jacket}/tech-pack/pdfs`)
+    expect(after.changes.map((entry: Json) => [entry.audience, entry.count, entry.lines.map((line: Json) => line.text)])).toEqual([
+      ['SUBCONTRACTOR', 1, ['Logo added']],
+      ['BRAND', 1, ['Logo added']],
+      ['INTERNAL', 1, ['Logo added']],
+    ])
+    // Never an amount in it.
+    expect(JSON.stringify(after)).not.toMatch(/cost|price|€/i)
+    // Who may not read the BOM reads no PDF list; brand B's style is not found.
+    await no('sales', 'GET', `/product/styles/${jacket}/tech-pack/pdfs`, undefined, 403)
+    await no('otherBrand', 'GET', `/product/styles/${jacket}/tech-pack/pdfs`, undefined, 404)
   })
 })
