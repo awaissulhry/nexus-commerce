@@ -187,6 +187,12 @@ button.fw-cp-headb:focus-visible,
   color: var(--nds-text-2);
 }
 
+.fw-cp-hlock {
+  margin-inline-start: 6px;
+  vertical-align: -1px;
+  color: var(--nds-text-2);
+}
+
 .fw-cp-pickx {
   flex: none;
   display: grid;

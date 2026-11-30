@@ -81,6 +81,8 @@ export interface PickRows {
   readonly items: readonly MenuItemDef[]
   readonly extra: ReactNode
   readonly note: string | null
+  /** The picked thread is office only (a work order's notes): the head shows a lock by its title (never told by colour alone). */
+  readonly office: boolean
 }
 
 export const PickRowsContext = createContext<PickRows | null>(null)

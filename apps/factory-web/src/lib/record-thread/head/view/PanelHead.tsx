@@ -1,7 +1,7 @@
 'use client'
 
 import type { MouseEvent, ReactNode } from 'react'
-import { ChevronLeft, MoreVertical, Search, ShoppingBag, X } from 'lucide-react'
+import { ChevronLeft, Lock, MoreVertical, Search, ShoppingBag, X } from 'lucide-react'
 import { Menu } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../i18n/provider'
@@ -17,26 +17,29 @@ const PANEL_NS = 'chat-panel'
  * the thread's own tools (`tools`: Search · Files · ⓘ · ⋮ on the office, ⓘ on the portal) · Open the order (ShoppingBag, orders only)
  * · close (X). Buttons 32 high. `line` (closed · done · offline) replaces the sub while it says one of those. Null outside the panel.
  */
-export function PanelHead({ tools, line }: { tools?: ReactNode; line?: ReactNode }) {
+export function PanelHead({ tools, line, lock = false }: { tools?: ReactNode; line?: ReactNode; lock?: boolean }) {
   const place = usePanelPlace()
   if (!place) return null
   return (
     <WithMessages namespaces={[PANEL_NS]}>
-      <Head place={place} tools={tools} line={line} />
+      <Head place={place} tools={tools} line={line} lock={lock} />
     </WithMessages>
   )
 }
 
 const isPlainClick = (event: MouseEvent<HTMLAnchorElement>) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
-function Head({ place, tools, line }: { place: PanelPlace; tools?: ReactNode; line?: ReactNode }) {
+function Head({ place, tools, line, lock }: { place: PanelPlace; tools?: ReactNode; line?: ReactNode; lock: boolean }) {
   const t = useT(PANEL_NS)
   const form = place.door === 'portal' ? 'portal' : 'office'
   const block = (
     <>
       <span className="fw-cp-hpic">{place.picture}</span>
       <span className="fw-cp-ht">
-        <span className="fw-cp-htitle">{place.title}</span>
+        <span className="fw-cp-htitle">
+          {place.title}
+          {lock ? <Lock size={13} className="fw-cp-hlock" aria-hidden /> : null}
+        </span>
         {line ? <span className="fw-cp-hsub is-line">{line}</span> : place.sub ? <span className="fw-cp-hsub">{place.sub}</span> : null}
       </span>
     </>

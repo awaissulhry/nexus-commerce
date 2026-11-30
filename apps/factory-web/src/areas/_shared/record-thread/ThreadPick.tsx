@@ -164,6 +164,7 @@ function PanelPickRows<V extends string>({ choices, picked, onPick, note, extra,
       }),
       extra,
       note,
+      office: picked.tone === 'office',
     }
   }, [choices, picked, onPick, note, extra, t])
   return <PickRowsContext.Provider value={value}>{children}</PickRowsContext.Provider>

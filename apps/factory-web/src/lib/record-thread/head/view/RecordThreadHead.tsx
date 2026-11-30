@@ -153,7 +153,7 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
     )
     return (
       <>
-        <PanelHead tools={tools} line={panelLine} />
+        <PanelHead tools={tools} line={panelLine} lock={pickRows?.office ?? false} />
         {pickRows && (pickRows.extra || pickRows.note) ? (
           <div className="fw-cp-pickx">
             {pickRows.extra ? <div className="fw-thread-pick-extra">{pickRows.extra}</div> : null}
