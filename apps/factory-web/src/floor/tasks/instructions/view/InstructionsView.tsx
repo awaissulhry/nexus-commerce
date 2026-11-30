@@ -391,7 +391,9 @@ export function windowActions(step: InstructionsStep, actions: FloorActions | nu
   if (step.kind === 'problem') return actions ?? [close]
   if (step.kind === 'open' && main) return [close, main]
   if (step.kind === 'sent') return [close, { ...actions![0]!, variant: 'primary' }]
-  return [{ ...close, variant: 'primary' }]
+  // owr-s5-19 step 13 (b) (look row W-82 (3); P/office.js:172 the floor's design window: `<button class="btn">Close</button>`): Close alone
+  // is the plain button, never the strong one.
+  return [close]
 }
 
 function ScanProblemLine({ problem, t, floor }: { problem: ScanProblem; t: Translate; floor: Translate }) {

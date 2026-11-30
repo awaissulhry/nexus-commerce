@@ -187,6 +187,8 @@ export function readProblem(error: unknown): string {
   if (error.kind === 'forbidden') return 'verProblem.read.forbidden'
   if (error.kind === 'not_found') return 'verProblem.read.notFound'
   if (error.kind === 'invalid') return 'verProblem.read.invalid'
+  // owr-s4-20b (look round 4 SP-16): a 429 is a rate limit, not "the factory can't be reached" — its own words.
+  if (error.kind === 'rate_limited') return 'verProblem.read.rateLimited'
   return 'verProblem.read.unavailable'
 }
 
@@ -200,6 +202,7 @@ export function writeProblem(error: unknown, known: readonly string[] = KNOWN_RE
   if (error.kind === 'step_up') return { key: 'verProblem.write.stepUp', reload: false }
   if (error.kind === 'not_found') return { key: 'verProblem.write.notFound', reload: true }
   if (error.kind === 'invalid') return { key: 'verProblem.write.invalid', reload: false }
+  if (error.kind === 'rate_limited') return { key: 'verProblem.write.rateLimited', reload: false } // owr-s4-20b (the 429 words)
   return { key: 'verProblem.write.unavailable', reload: false }
 }
 

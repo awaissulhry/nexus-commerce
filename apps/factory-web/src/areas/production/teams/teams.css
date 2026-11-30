@@ -264,24 +264,38 @@
   flex-wrap: wrap;
   gap: var(--nds-space-6);
 }
+/* owr-s3-16 (v2.css:1115 `.tm-rows{display:grid;gap:6px}`, :1119 `.tm-add{display:grid;gap:6px;max-height:232px;overflow:auto}`): the
+   rows and the "Add a team" cards stand 6 px apart */
 .fw-tm-rows,
 .fw-tm-cands {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-8);
+  gap: var(--nds-space-6);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* owr-s3-16 (v2.css:1115 `.tm-row{…gap:8px 10px;padding:8px 10px;border:1.5px solid var(--nds-border);border-radius:12px;background:
+   var(--nds-surface)}`, teams.js:88 `uPic(t, 38)` + `<b class="ell">`): a team's row is the design's box — a 1.5 px line, corner 12 —
+   with its 38 px picture and its name in bold */
 .fw-tm-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--nds-space-10);
-  padding: var(--nds-space-10);
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-md);
+  gap: var(--nds-space-8) var(--nds-space-10);
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border: 1.5px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface);
+}
+.fw-tm-row > .fw-ppic {
+  width: 38px;
+  height: 38px;
+  font-size: calc(38px * 0.38);
+}
+.fw-tm-row .fw-tm-row-name,
+.fw-tm-cand .fw-tm-row-name {
+  font-weight: var(--nds-font-weight-bold);
 }
 /* owr-s3-15 (D12; v2.css:1115 `.tm-row.boss{border-color:var(--nds-primary);background:var(--nds-primary-soft)}`): the team in charge
    wears the primary's line and soft ground — with one team too */
@@ -340,25 +354,8 @@
   flex-wrap: wrap;
   gap: var(--nds-space-4);
 }
-/* owr-s3-15 (D12; teams.js:84 `flag t-emerald` + check; v2.css:77-78 `.flag{…gap:4px;padding:1px 8px;border-radius:999px;font-size:
-   11.5px;font-weight:700;background:var(--t-bg);color:var(--t-fg);border:1px solid var(--t-rule)…} .flag .ic{width:12px;height:12px}`):
-   "worked for this customer" — the emerald flag with its check */
-.fw-tm-flag {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-4);
-  padding: 1px var(--nds-space-8);
-  border: 1px solid var(--nds-grid-tone-emerald-rule);
-  border-radius: var(--nds-radius-pill);
-  background: var(--nds-grid-tone-emerald-bg);
-  color: var(--nds-grid-tone-emerald-fg);
-  font-size: var(--nds-font-size-xs-plus);
-  font-weight: var(--nds-font-weight-bold);
-  white-space: nowrap;
-}
-.fw-tm-flag > svg {
-  flex: none;
-}
+/* owr-s3-16 (teams.js:84; v2.css:77-79 `.flag`): the marks are the base's band chip (areas/_shared/record-frame/band-chip — the ONE
+   drawing of the design's flag), set on a DS Tag by view/TeamFactsLine; this sheet draws no flag of its own */
 .fw-tm-sum {
   display: flex;
   flex-wrap: wrap;
@@ -387,32 +384,52 @@
   flex-direction: column;
   gap: var(--nds-space-8);
 }
+/* owr-s3-16 (teams.js:96 `<div class="b">Add a team</div>`, :108 `<div class="b">To which team</div>`; v2.css:35 `.b{font-weight:600}`
+   at the window body's 13 px): the windows' small heading */
 .fw-tm-h3 {
   margin: 0;
-  font-size: var(--nds-font-size-sm);
+  font-size: var(--nds-font-size-base);
   font-weight: var(--nds-font-weight-semibold);
 }
+/* owr-s3-16 (v2.css:856 `.choice{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:1.5px solid
+   var(--nds-border);border-radius:12px;background:var(--nds-surface)…} .choice:hover{border-color:var(--nds-border-strong)}`, :1119
+   `.tm-add .choice{padding:8px 12px}`, teams.js:96 `uPic(t, 34)`): an "Add a team" card is the design's choice card — a 1.5 px line,
+   corner 12, its 34 px picture, 12 px before the words; over it the line goes strong */
 .fw-tm-cand {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--nds-space-10);
+  gap: var(--nds-space-12);
   width: 100%;
-  padding: var(--nds-space-8) var(--nds-space-10);
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-md);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1.5px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface);
   color: var(--nds-text);
   font: inherit;
   text-align: start;
   cursor: pointer;
 }
-.fw-tm-cand:hover {
-  background: var(--nds-surface-hover);
+.fw-tm-cand > .fw-ppic {
+  width: 34px;
+  height: 34px;
+  font-size: calc(34px * 0.38);
 }
+.fw-tm-cand:hover {
+  border-color: var(--nds-border-strong);
+}
+/* the ring stands inside the card: the list scrolls in its own box on a PC, and a ring outside would be cut at its edge */
 .fw-tm-cand:focus-visible {
   outline: 2px solid var(--nds-text-link);
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+/* owr-s3-16 (v2.css:1119 `.tm-add{…max-height:232px;overflow:auto}`, q-office.css:57 on a phone `{max-height:none;overflow:visible}`):
+   a long list of teams to add scrolls in its own box on a PC; on a phone it is as long as it is */
+@media (min-width: 720px) {
+  .fw-tm-cands {
+    max-height: 232px;
+    overflow: auto;
+  }
 }
 .fw-tm-field {
   display: flex;

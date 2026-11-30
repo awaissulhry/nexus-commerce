@@ -79,12 +79,19 @@ export function OrderPicture({ order, label, size }: { order: Pick<PriceOrder, '
  * The order's life, as the orders sheet draws it (the nine words). owr-s4-10 (P1 bug: a raw "PARTLY_SHIPPED"): any other status code goes
  * through the domain's life words (PARTLY_SHIPPED → Shipped, READY → Ready to ship…); the read sends no shipped pieces, so a partly
  * shipped order shows its life word without the "n of m" note. A code the domain does not know stays as text.
+ * owr-s4-20a (look S4 K18, P1 / P8 / P5-a): the chip at the design's size — the `md` StateChip (its 13 px mark), 12 px / 24 px in the
+ * office and 13 px / 26 px on the portal, as the department chip beside it (prototype ui.js:30 lifeChip0 → css/v2.css:70 `.chip`, :77
+ * `.d-comfortable .chip`; prices-sheet.css `.fw-prs-life`), never the 11 px in-cell `sm` chip. The door says which size.
  */
-export function LifeChip({ life }: { life: string }) {
-  if ((ORDER_LIFE as readonly string[]).includes(life)) return <StateChip life={life as OrderLife} />
-  const answer = lifeOfStatus(life as OrderStatusCode) as ReturnType<typeof lifeOfStatus> | undefined
-  if (!answer) return <span className="fw-prs-muted">{life}</span>
-  return <StateChip life={answer.life} note={answer.note?.kind === 'PARTLY_SHIPPED' ? null : answer.note} />
+export function LifeChip({ life, door }: { life: string; door: PricesDoor }) {
+  const known = (ORDER_LIFE as readonly string[]).includes(life)
+  const answer = known ? null : (lifeOfStatus(life as OrderStatusCode) as ReturnType<typeof lifeOfStatus> | undefined)
+  if (!known && !answer) return <span className="fw-prs-muted">{life}</span>
+  return (
+    <span className="fw-prs-life" data-door={door}>
+      {answer ? <StateChip life={answer.life} note={answer.note?.kind === 'PARTLY_SHIPPED' ? null : answer.note} size="md" /> : <StateChip life={life as OrderLife} size="md" />}
+    </span>
+  )
 }
 
 /** "✓ Equal" (emerald) · "≠ € 40" (red; a button when it opens the window). */
@@ -181,7 +188,7 @@ function OrderCell({ column, order, ctx }: { column: PriceColumn; order: PriceOr
     case 'pieces':
       return <b className="fw-prs-num">{order.totals.pieces}</b>
     case 'where':
-      return <LifeChip life={order.life} />
+      return <LifeChip life={order.life} door={ctx.door} />
     case 'ownTotal':
       return order.totals.own === null ? dash() : <b className="fw-prs-num">{euroWords(order.totals.own, locale)}</b>
     case 'factoryTotal':

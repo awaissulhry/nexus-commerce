@@ -246,6 +246,31 @@
 .fw-me-logto {
   font-weight: var(--nds-font-weight-bold);
 }
+/* owr-s5-19 step 5 (look rows W-84 (3), F6; P css v2 `.fromto`, `.fromto .from`, `.fromto .ic`, v2.css:1169 rtl): "Working → Paused" — where
+   it came from in the muted colour, the small arrow (mirrored in Urdu), where it went in bold; a basket's line wears its picture part. */
+.fw-me-logto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-me-logfrom {
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-normal);
+}
+.fw-me-logto > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--nds-text-2);
+}
+[dir='rtl'] .fw-me-logto > svg {
+  transform: scaleX(-1);
+}
+.fw-me-logpic {
+  display: inline-flex;
+  flex: none;
+}
 .fw-me-logcode {
   color: var(--nds-text-2);
   font-family: var(--nds-font-mono);

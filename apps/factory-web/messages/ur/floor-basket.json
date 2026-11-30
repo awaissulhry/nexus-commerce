@@ -62,6 +62,7 @@
     "unavailable": "ٹوکری پڑھی نہیں جا سکی۔",
     "retry": "دوبارہ کوشش کریں",
     "designPage": "ڈیزائن کا صفحہ",
+    "designTitle": "ڈیزائن کا صفحہ · {name}",
     "readAloud": "ٹوکری {code}۔ {state}۔ {step}",
     "readStep": "مرحلہ {at} از {total}: {now}۔",
     "readNext": "اگلا: {next}۔"

@@ -14,6 +14,8 @@ import { RouteEditorFoot, RouteEditorView, type RouteEditorAction, type RouteEdi
 import { BACK_WHY, READY_KEY, type BackWhy, type Choice, type ManyRow, type StepRow } from '../model'
 // owr-s5-17 (look row W-82 (4)): a basket's shown name is "B-0001J1" (the paper's), never its card code.
 import { basketNameOf } from '../../model'
+// owr-s5-19 step 6 (look row W-94 (1)): a Choose row says what the basket is and its pieces as every basket row does (row-words).
+import { BasketSub, subLineOf, usePiecesWord } from '../../row-words'
 import '../../basket.css'
 
 /**
@@ -52,7 +54,20 @@ export interface StepsWindowModel {
   /** Many baskets: the rows (departments + Ready to ship), the baskets and the choice. */
   readonly many: {
     readonly rows: readonly ManyRow[]
-    readonly baskets: readonly { readonly bundleId: string; readonly code: string; readonly here: Department | null; readonly chosen: boolean }[]
+    /**
+     * owr-s5-19 step 6 (W-94 (1); P fwrow): each basket with what its Choose row draws — `label` what it is, `pieces` (null: one
+     * garment), `picture` + `held` its picture (none: the picture part's shirt mark). Absent: none named.
+     */
+    readonly baskets: readonly {
+      readonly bundleId: string
+      readonly code: string
+      readonly here: Department | null
+      readonly chosen: boolean
+      readonly label?: string | null
+      readonly pieces?: number | null
+      readonly picture?: RowPicture | null
+      readonly held?: { readonly url: string; readonly expiresAt: string } | null
+    }[]
     readonly choice: Choice
     readonly at: readonly { readonly id: string; readonly dept: Department | null; readonly count: number }[]
     readonly chosen: number
@@ -244,8 +259,16 @@ function OneRows({ model, rows, offRoute, onAction }: { readonly model: StepsWin
   )
 }
 
+/**
+ * Many baskets: Which baskets? · the Choose list · the steps. owr-s5-19 step 6 (look row W-94; P/fsteps.js fstepsModal `fwrow` +
+ * `sRow({ state: ids.length && n === ids.length ? 'now' : 'later' })`): (1) a Choose row is the basket's picture (40 px; none: the shirt
+ * mark), its NAME in bold and under it "label · n pieces", its step's chip and the tick; (2) the step where ALL the chosen baskets are is
+ * filled in its department's colour with "n here" — it is where they are (no button: a tap there moves nothing), as one basket's
+ * "It is here".
+ */
 function ManyRows({ many, busy, onAction }: { readonly many: NonNullable<StepsWindowModel['many']>; readonly busy: boolean; readonly onAction: (action: StepsWindowAction) => void }) {
   const tb = useT(BASKET_NS)
+  const piecesWord = usePiecesWord()
   const held = busy ? tb('homePage.loading') : many.chosen === 0 ? tb('steps.pickFirst') : null
   const choice = many.choice
   return (
@@ -273,7 +296,10 @@ function ManyRows({ many, busy, onAction }: { readonly many: NonNullable<StepsWi
         <div className="fw-bk-card fw-bk-who" role="group" aria-label={tb('steps.choose')}>
           {many.baskets.map((basket) => (
             <button key={basket.bundleId} type="button" className="fw-bk-wrow" aria-pressed={basket.chosen} onClick={() => onAction({ type: 'tick', bundleId: basket.bundleId })}>
-              <bdi className="fw-bk-code">{basketNameOf(basket.code)}</bdi>
+              <span className="fw-bk-wrow-pic" aria-hidden="true">
+                <RecordPicture source="basket" recordId={basket.bundleId} number={basketNameOf(basket.code)} picture={basket.picture ?? null} held={basket.held ?? null} size="line" />
+              </span>
+              <ChooseWords name={basketNameOf(basket.code)} label={basket.label ?? null} pieces={basket.pieces ?? null} piecesWord={piecesWord} />
               <span className={`fw-bk-chip ${rowTone(basket.here, basket.here === null)}`} data-tone="dept">
                 {basket.here ? (
                   <>
@@ -294,6 +320,17 @@ function ManyRows({ many, busy, onAction }: { readonly many: NonNullable<StepsWi
       <ul className="fw-bk-srows">
         {many.rows.map((row) => {
           const ready = row.key === READY_KEY
+          if (many.chosen > 0 && row.here === many.chosen) {
+            return (
+              <li key={row.key} className={`fw-bk-srow is-now ${rowTone(row.dept, ready)}`} aria-current="step">
+                <StepDot dept={row.dept} ready={ready} />
+                <RowWords dept={row.dept} name={row.name} ready={ready} />
+                <span className="fw-bk-chip" data-tone="dept">
+                  {tb('steps.hereCount', { count: row.here })}
+                </span>
+              </li>
+            )
+          }
           return (
             <li key={row.key}>
               <button type="button" className={`fw-bk-srow ${rowTone(row.dept, ready)}`} aria-disabled={held ? true : undefined} aria-description={held ?? undefined} onClick={held ? undefined : () => onAction({ type: 'row', key: row.key })}>
@@ -310,6 +347,17 @@ function ManyRows({ many, busy, onAction }: { readonly many: NonNullable<StepsWi
         })}
       </ul>
     </>
+  )
+}
+
+/** owr-s5-19 step 6: a Choose row's words — the basket's name in bold over "Knee sliders · 40 pieces" (P fwrow `.fw-2`). */
+function ChooseWords({ name, label, pieces, piecesWord }: { readonly name: string; readonly label: string | null; readonly pieces: number | null; readonly piecesWord: (count: number) => string }) {
+  const sub = subLineOf({ label, pieces }, piecesWord)
+  return (
+    <span className="fw-bk-wrow-t">
+      <bdi className="fw-bk-code">{name}</bdi>
+      {sub ? <BasketSub sub={sub} /> : null}
+    </span>
   )
 }
 

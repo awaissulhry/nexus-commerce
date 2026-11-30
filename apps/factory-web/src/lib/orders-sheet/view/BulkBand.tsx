@@ -8,6 +8,7 @@ import { useT } from '../../i18n/provider'
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetProps } from '../model'
 import { SHEET_NS } from '../rows'
+import '../orders-sheet.css' // owr-s2-26: the band's own look (a held act greyed as the design) wherever the band stands
 
 /**
  * owr-s2-3 (walk 33; prototype sheet.js sheetBulk + bulkBar) → owr-s2-15 (look round 2, C-O6 / C-P2: the design's ONE band in the Sheet
@@ -15,6 +16,7 @@ import { SHEET_NS } from '../rows'
  * ONE band across the card under the toolbar — "✓ n selected", each act with how many of the selected it takes ("Restrict on the floor
  * · 1"; none: held, greyed, it says why), the door's own control (the portal's "For your customer…"), Clear at the end. Nothing selected:
  * no band. The words are the part's (`orders-sheet`); the host wraps its messages.
+ * owr-s2-26 (look round 3, C-O6; prototype v2.css:842): a held act is greyed at the design's .45 (orders-sheet.css `.fw-osh-bulk`).
  */
 export function BulkBand({ selected, bulk, slot, onClear }: { selected: readonly string[]; bulk: OrdersSheetProps['bulk']; slot?: ReactNode; onClear: () => void }) {
   const t = useT(SHEET_NS)

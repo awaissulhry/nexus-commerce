@@ -37,6 +37,7 @@ import {
   moveTargetsOf,
   newUnitDraftOf,
   newUnitParentOf,
+  offeredTonesOf,
   openOrdersOf,
   personBodyOf,
   personDraftOf,
@@ -242,7 +243,8 @@ describe('8.2 the windows — merge, close, the picture, the profile, the person
 
   it('A new unit: a team or another unit, under its parent, a colour of its own; a unit\'s body keeps its own kind word', () => {
     const draft = newUnitDraftOf({ siteId: 'site-a1', parentId: 'u-floor', takesOrders: false, count: 7 })
-    expect(draft).toMatchObject({ id: null, parentId: 'u-floor', picture: { kind: 'LETTERS', colour: 'red' } }) // the 8th of the 10 tones
+    // owr-s3-16 (D10): this pin MOVED with the list — the 8th of the design's ten is its amber, the DS yellow (org.js:27, :185)
+    expect(draft).toMatchObject({ id: null, parentId: 'u-floor', picture: { kind: 'LETTERS', colour: 'yellow' } })
     expect(unitBodyOf({ ...draft, name: 'Floor C', kindWord: 'Group' })).toMatchObject({ name: 'Floor C', kindWord: 'Group', takesOrders: false, maxBaskets: null })
   })
 
@@ -633,7 +635,8 @@ describe('owr-s3-10b: New unit — the kind choice, the solid colours, "Group", 
 
   it('a colour is a 24 px round swatch of its solid tone (no letters); the chosen ringed in the primary', () => {
     expect(source('./view/PicturePicker.tsx')).toContain('className={`fw-fs-swatch t-${tone}`} aria-pressed={picture.colour === tone}')
-    for (const tone of ['slate', 'purple', 'emerald', 'pink', 'orange', 'blue', 'yellow', 'red', 'violet', 'cyan']) expect(css, tone).toContain(`.fw-fs-swatch.t-${tone} { background: var(--nds-grid-tone-${tone}-solid); }`)
+    // owr-s3-16 (D10): the design's ten, and violet for a unit that still holds it
+    for (const tone of ['emerald', 'orange', 'pink', 'purple', 'blue', 'red', 'cyan', 'yellow', 'slate', 'indigo', 'violet']) expect(css, tone).toContain(`.fw-fs-swatch.t-${tone} { background: var(--nds-grid-tone-${tone}-solid); }`)
     expect(css).toMatch(/\.fw-fs-swatch\[aria-pressed='true'\] \{\s*box-shadow: 0 0 0 2px var\(--nds-primary\);/)
   })
 
@@ -832,10 +835,12 @@ describe('owr-s3-15: Edit the profile / A new unit as the design', () => {
   })
 
   it('D8 — v2.css:802: the pills are pressed in the primary\'s soft ground, line and words (never the solid fill), ONE rule with the kind choice', () => {
-    expect(windows.match(/className="fw-fs-pill" aria-pressed=/g)).toHaveLength(8)
-    // the unit window draws no solid pressed button any more (the merge window's leader pick is another window)
+    // owr-s3-16: this pin MOVED — 8 pills in the unit window + the Merge window's 2 ("Who leads it"), which joined the same rule
+    expect(windows.match(/className="fw-fs-pill" aria-pressed=/g)).toHaveLength(10)
     const unit = windows.slice(windows.indexOf('export function UnitWindow('), windows.indexOf('// ── Move ──'))
-    expect(unit).not.toContain(' active={')
+    expect(unit.match(/className="fw-fs-pill" aria-pressed=/g)).toHaveLength(8)
+    // no window of the structure draws the solid pressed button any more
+    expect(windows).not.toContain(' active={')
     expect(css).toMatch(/\.fw-fs-pill\.nds-btn\[aria-pressed='true'\],\s*\.fw-fs-kinds \.fw-fs-kind\.nds-btn\[aria-pressed='true'\] \{\s*background: var\(--nds-primary-soft\);\s*border-color: var\(--nds-primary\);\s*color: var\(--nds-primary\);/)
     // the office's pressed FILTER chip (shell/base.css, owr-b-17) is another part: this sheet never re-points its three variables
     expect(css).not.toContain('--nds-fchip-on-')
@@ -913,5 +918,92 @@ describe('owr-s3-15: the section ⓘ is named in words ("About …"), never the 
     expect(source('../../../lib/record-sections/Kit.tsx')).toContain("triggerLabel={t('productionTab.info', { section })}")
     expect(source('./StructurePage.tsx')).toMatch(/<WithMessages namespaces=\{\[STRUCTURE_NS, BOARD_NS, [^\]]*'orders'\]\}>/)
     for (const locale of LOCALES) expect(CATALOGUE[locale]['orders']?.['productionTab.info'], locale).toContain('{section}')
+  })
+})
+
+// ---- owr-s3-16 (look re-shoot 3: D10, the calendar icon; the "seen, left" list of owr-s3-15 — the small headings, the Merge window's
+// pills, the phone's small buttons). Written, not run by the builder (the lead runs the checks). ----
+describe('owr-s3-16 (D10; org.js:27 PIC_BG, :218): the colour dots are the design\'s ten in the design\'s order', () => {
+  const picker = source('./view/PicturePicker.tsx')
+  const css = source('./structure.css')
+
+  it('the picker draws the offered tones: the ten, and a colour the unit still holds from before as one more dot (the current pick)', () => {
+    expect(picker).toContain('{offeredTonesOf(picture.colour).map((tone) => (')
+    expect(picker).not.toContain('PICTURE_TONES.map(')
+    expect(offeredTonesOf('blue')).toEqual(['emerald', 'orange', 'pink', 'purple', 'blue', 'red', 'cyan', 'yellow', 'slate', 'indigo'])
+    expect(offeredTonesOf('violet')).toEqual(['emerald', 'orange', 'pink', 'purple', 'blue', 'red', 'cyan', 'yellow', 'slate', 'indigo', 'violet'])
+    expect(css).toContain('.fw-fs-swatch.t-indigo { background: var(--nds-grid-tone-indigo-solid); }')
+  })
+
+  it('a stored violet stays the unit\'s colour through Edit the profile until another dot is pressed; indigo can be picked and is sent', () => {
+    const kept = pictureDraftOf({ kind: 'LETTERS', icon: null, colour: 'violet', letters: 'TL' }, 'slate')
+    expect(kept.colour).toBe('violet')
+    expect(pickColour(kept, 'violet')).toEqual(kept)
+    expect(pickColour(kept, 'indigo').colour).toBe('indigo')
+    expect(pickColour(kept, 'gold')).toBe(kept)
+    expect(unitBodyOf({ ...unitDraftOf(LIA_RECORD), picture: pickColour(kept, 'indigo') })).toMatchObject({ pictureColour: 'indigo' })
+    expect(unitBodyOf({ ...unitDraftOf(LIA_RECORD), picture: kept })).toMatchObject({ pictureColour: 'violet' })
+  })
+
+  it('a new unit\'s first colour walks the same list (org.js:185): the 1st is the design\'s teal (emerald), the 10th indigo, the 11th the 1st again', () => {
+    const first = (count: number) => newUnitDraftOf({ siteId: 's', parentId: null, takesOrders: true, count }).picture.colour
+    expect([0, 1, 8, 9, 10].map(first)).toEqual(['emerald', 'orange', 'slate', 'indigo', 'emerald'])
+  })
+
+  it('every dot has its name for a screen reader, en + it (indigo is new)', () => {
+    for (const locale of LOCALES) for (const tone of offeredTonesOf('violet')) expect(CATALOGUE[locale]['factory-structure']?.[`tone.${tone}`], `${locale} ${tone}`).toBeTruthy()
+    expect(CATALOGUE.en['factory-structure']?.['tone.indigo']).toBe('Indigo')
+    expect(CATALOGUE.it['factory-structure']?.['tone.indigo']).toBe('Indaco')
+  })
+})
+
+describe('owr-s3-16 (org.js:164-165 `ic(\'calendar\')`, index.html:60 `i-calendar`): the plain calendar', () => {
+  it('Lend… and the "on loan" flag wear lucide\'s Calendar, never the one with days', () => {
+    const view = source('./view/PersonProfileView.tsx')
+    expect(view).toContain("<Calendar size={14} aria-hidden />\n          {t('person.lend')}")
+    expect(view).toContain("<Calendar size={12} aria-hidden /> {t('person.onLoanTag')}")
+    expect(view).not.toContain('CalendarDays')
+  })
+})
+
+describe('owr-s3-16 (v2.css:35 `.b`): the windows\' small headings are 13 px semibold; a field\'s label keeps its own class', () => {
+  const windows = source('./view/StructureWindows.tsx')
+  const css = source('./structure.css')
+
+  it('the unit window (org.js:216, :221-225), the person\'s (org.js:252) and the Merge window (org.js:239, :241)', () => {
+    for (const key of ['unit.picture', 'unit.leaderLabel', 'unit.standIn', 'unit.worksFor', 'glance.newOrders', 'facts.speaks', 'merge.leader']) expect(windows, key).toContain(`<span className="fw-fs-b">{t('${key}')}</span>`)
+    expect(windows).toContain("<legend className=\"fw-fs-b\">{t('merge.keep')}</legend>")
+    expect(windows.match(/className="fw-fs-b"/g)).toHaveLength(8)
+    expect(css).toMatch(/\.fw-fs-b \{\s*font-size: var\(--nds-font-size-base\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text\);/)
+  })
+
+  it('the field labels that shared the class are as they were: 12 px medium', () => {
+    for (const key of ['person.name', 'person.role', 'add.unit']) expect(windows, key).toContain(`<span className="fw-fs-label">{t('${key}')}</span>`)
+    expect(windows).toContain('<span className="fw-fs-label" aria-hidden>\n                    {t(\'unit.standInUntil\')}')
+    expect(css).toMatch(/\.fw-fs-label \{\s*font-size: var\(--nds-font-size-sm\);\s*font-weight: var\(--nds-font-weight-medium\);\s*\}/)
+  })
+})
+
+describe('owr-s3-16 (org.js:241): the Merge window\'s "Who leads it" wears the pill of the unit window', () => {
+  const windows = source('./view/StructureWindows.tsx')
+
+  it('the SAME class and so the same pressed rule (never a second face), with the person\'s 20 px face; "Nobody yet" last', () => {
+    const merge = windows.slice(windows.indexOf("<span className=\"fw-fs-b\">{t('merge.leader')}</span>"), windows.indexOf("<Banner tone=\"info\" title={t(team ? 'merge.movesTeam' : 'merge.movesUnit'"))
+    expect(merge).toContain('<Button key={leader.employeeId} size="sm" className="fw-fs-pill" aria-pressed={draft.leaderId === leader.employeeId} onClick={() => actions.onLeader(leader.employeeId)}>')
+    expect(merge).toContain("<PeoplePicture source={{ name: leader.name, who: 'person' }} size=\"sm\" nameBeside />")
+    expect(merge).toContain('<Button size="sm" className="fw-fs-pill" aria-pressed={draft.leaderId === null} onClick={() => actions.onLeader(null)}>\n          {t(\'unit.nobody\')}')
+    // ONE pressed rule in the sheet for the pills (owr-s3-15 D8): the selector list is as it was, nothing new for the Merge window
+    const css = source('./structure.css')
+    expect(css.match(/\.fw-fs-pill\.nds-btn\[aria-pressed='true'\]/g)).toHaveLength(1)
+  })
+})
+
+describe('owr-s3-16 (q-office.css:61 `.oemodal .mbody .btn.sm{min-height:40px}`): on a phone the windows\' other small buttons are 40 high', () => {
+  it('"Add your own fact" (the unit\'s and the person\'s window) and "A new role…" carry `fw-fs-sbtn`; no "Your own picture…" (the Owner\'s pick K)', () => {
+    const windows = source('./view/StructureWindows.tsx')
+    expect(windows.match(/<Button size="sm" asChild className="fw-fs-sbtn">/g)).toHaveLength(3)
+    expect(windows).not.toContain('<Button size="sm" asChild>')
+    expect(source('./structure.css')).toMatch(/@media \(max-width: 719px\) \{\s*\.nds-btn\.sm\.fw-fs-sbtn \{\s*height: 40px;/)
+    expect(source('./view/PicturePicker.tsx')).not.toMatch(/type="file"|<img/)
   })
 })

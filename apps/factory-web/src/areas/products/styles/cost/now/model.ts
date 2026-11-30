@@ -203,6 +203,11 @@ export function roughOf(standard: { readonly from: string | null; readonly amoun
  * The line on top (design § 5zh; prototype cost.js:48): "Standard cost € 190 for one piece · version 1" (owr-s4-6 C11: or "· the rough
  * standard of its kind" with its amount; C9: "in <leather>" when the product has several) · "Cost now € 185.60: € 4.40 lower" · "n of m
  * agreed prices are under the target of t %". `money` writes an amount in the page's language.
+ * owr-s4-20b (look round 4 SP-15 i, bug; prototype js/cost.js:48 and :86-87 read ONE `last`): the line and "Standard cost, kept" say ONE
+ * state. The card lists the versions with their yes (kept/model keptVersionsOf); the standard the orders count with is the server's
+ * (price against cost `kept`: the FROZEN standard Keep leaves — a version approved without Keep leaves none, as the seed's). So with
+ * kept versions in the table and none in force, the line says the card's words "No kept version counts today, …" (`top.notInForce`),
+ * never "No standard cost is kept yet" above two kept versions. `shownKept`: how many kept versions the card lists (absent: none).
  */
 export function topLineOf(
   input: {
@@ -210,6 +215,8 @@ export function topLineOf(
     readonly kept: Kept | null | undefined
     /** owr-s4-6 (C11): the rough standard of its kind, when none is kept; absent or null: none. */
     readonly rough?: Rough | null
+    /** owr-s4-20b (SP-15 i): the kept versions "Standard cost, kept" lists — the same number its own answer reads (keptAnswerOf). */
+    readonly shownKept?: number
     /** owr-s4-6 (C9): the leather the line speaks of (the product has several); absent or null: no leather named. */
     readonly leather?: string | null
     readonly costNow: string | null
@@ -225,7 +232,7 @@ export function topLineOf(
   if (input.kept !== undefined) {
     if (input.kept) words.push(leather ? { key: 'top.keptIn', params: { amount: money(input.kept.amount), version: input.kept.version, leather } } : { key: 'top.kept', params: { amount: money(input.kept.amount), version: input.kept.version } })
     else if (rough) words.push(leather ? { key: 'top.roughAmountIn', params: { amount: money(rough.amount), leather } } : { key: 'top.roughAmount', params: { amount: money(rough.amount) } })
-    else words.push({ key: 'top.rough' })
+    else words.push({ key: (input.shownKept ?? 0) > 0 ? 'top.notInForce' : 'top.rough' })
   }
   // The cost now against the standard the orders count with: the kept one, else the rough one (the prototype's std).
   const standard = input.kept ? input.kept.amount : rough ? rough.amount : null
@@ -344,15 +351,23 @@ export function nowReadOf(problem: string): { readonly state: 'empty' | 'failed'
       return { state: 'failed', problem: 'problem.notFound' }
     case 'verProblem.read.invalid':
       return { state: 'failed', problem: 'problem.invalid' }
+    // owr-s4-20b (look round 4 SP-16, the 429 words): a rate limit is no server fault — its own words.
+    case 'verProblem.read.rateLimited':
+      return { state: 'failed', problem: 'problem.rateLimited' }
     default:
       return { state: 'failed', problem: 'problem.unavailable' }
   }
 }
 
-/** A failed call as a `problem.*` key of `products-cost` (the API's kind, never its English). */
+/**
+ * A failed call as a `problem.*` key of `products-cost` (the API's kind, never its English). owr-s4-20b (look round 4 SP-13 b, SP-16):
+ * a 429 (`rate_limited`) says "Too many requests: wait a moment, then try again." — never "Something went wrong on the server".
+ */
 export function problemKeyOf(error: unknown): string {
   if (isNoColourway(error)) return 'problem.noColourway' // owr-s4-15c (SP-16)
   switch ((error as { kind?: string } | null)?.kind) {
+    case 'rate_limited':
+      return 'problem.rateLimited'
     case 'forbidden':
     case 'step_up':
       return 'problem.forbidden'

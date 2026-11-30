@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowRightLeft, CalendarDays, FileText, ImageIcon, Layers, Lock, Pencil, Route, ShieldCheck, UserCheck, X } from 'lucide-react'
+import { AlertTriangle, ArrowRightLeft, Calendar, FileText, ImageIcon, Layers, Lock, Pencil, Route, ShieldCheck, UserCheck, X } from 'lucide-react'
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
@@ -111,7 +111,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
     if (model.lend)
       bandActs.push(
         <Button key="lend" size="sm" onClick={() => actions?.onLend?.()}>
-          <CalendarDays size={14} aria-hidden />
+          <Calendar size={14} aria-hidden />
           {t('person.lend')}
         </Button>,
       )
@@ -139,7 +139,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
               <>
                 {flagsOn.onLoan ? (
                   <Tag tone="info" className={chipClassOf('info')}>
-                    <CalendarDays size={12} aria-hidden /> {t('person.onLoanTag')}
+                    <Calendar size={12} aria-hidden /> {t('person.onLoanTag')}
                   </Tag>
                 ) : null}
                 {flagsOn.left ? (

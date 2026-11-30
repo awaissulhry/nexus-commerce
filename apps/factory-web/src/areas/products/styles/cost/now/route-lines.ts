@@ -1,7 +1,7 @@
 import type { Department } from '../../../../../lib/department/model'
 import type { DeptLook } from '../../routing/route/model'
 import { rateInUse, type DeptRate } from '../rates/model'
-import type { LeatherCosts } from './api'
+import type { LeathersView } from '../../api'
 import { overheadWordsOf, type OverheadFacts, type Words } from './model'
 
 /**
@@ -49,12 +49,32 @@ export function inRouteOrder<Line extends { readonly sourceRecordType: string | 
     .map((entry) => entry.line)
 }
 
+/** owr-s4-20b: the reference leather of the rates window — its material (null: not known here, the window finds it by name) and name. */
+export interface ReferenceLeather {
+  readonly itemId: string | null
+  readonly name: string
+}
+
 /**
- * The reference leather of the rates window (owr-s4-6 C10, S4 lead answer 5): the product's main leather as the cost in each leather
- * names it (`main`), else the main line of the material list when it is a leather (the record's read), else none.
+ * The reference leather of the rates window (owr-s4-6 C10, S4 lead answer 5: the product's main leather, 0 %). owr-s4-20b (look round 4
+ * SP-13 a, bug; prototype js/cost.js:98 `ref`, :109 "<leather> against <ref>"): THE main material by the ONE rule of owr-s4-15b — the
+ * leathers read's `mainMaterial` (factory-domain product/sheet/paper mainMaterialNamesOf: the product's leathers, else the main line's
+ * material, else the leather lines), the one the Overview, the sheet, the release gate and the Tech pack read — its first name. Was a
+ * second rule (the cost in each leather's `main`, else a main line of kind LEATHER) that missed JKT-01 and JKT-02 (their leather line is
+ * not marked main), so the window said "no main leather yet" while their Materials tabs showed it pressed.
+ * Its material: the leather row of that name (rule 1), else the material list's line of that name (rules 2, 3) — a line of another kind
+ * is no leather (null: the product has no main leather); not on the list read here: the window finds the leather by its name.
+ * undefined: the leathers read is not there (yet) — nothing is said; null: no main leather.
  */
-export function referenceLeatherOf(costs: LeatherCosts | null, mainLineLeather: string | null): string | null {
-  return costs?.leathers.find((row) => row.main && row.itemId)?.itemId ?? mainLineLeather
+export function referenceLeatherOf(leathers: Pick<LeathersView, 'mainMaterial' | 'leathers'> | null | undefined, lines: readonly { readonly item: { readonly id: string; readonly name: string; readonly kind: string } }[]): ReferenceLeather | null | undefined {
+  if (!leathers) return undefined
+  const name = leathers.mainMaterial.map((entry) => entry.trim()).find((entry) => entry !== '')
+  if (!name) return null
+  const row = leathers.leathers.find((entry) => entry.name.trim() === name)
+  if (row) return { itemId: row.itemId, name }
+  const line = lines.find((entry) => entry.item.name.trim() === name)
+  if (line) return line.item.kind === 'LEATHER' ? { itemId: line.item.id, name } : null
+  return { itemId: null, name }
 }
 
 /**

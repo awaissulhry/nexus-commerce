@@ -677,3 +677,56 @@ describe('owr-s3-15: the section ⓘ is named in words ("About …"), never the 
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['orders']?.['productionTab.info'], locale).toContain('{section}')
   })
 })
+
+// ---- owr-s3-16 (look re-shoot 3, D4 on W2-6; prototype js/rules.js:155 `ends`, :167-168; BASE's window foot place `before`, #2416 owr-b-23) ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-16 (D4; rules.js:168): an open structure\'s foot reads Close this structure · Copy ‖ New rule with it… · Cancel · Save the structure', () => {
+  const windows = source('./view/Windows.tsx')
+  const css = source('./order-structures.css')
+  const structure = windows.slice(windows.indexOf('export function StructureWindow('), windows.indexOf('// ── one rule ──'))
+
+  it('Close this structure · Copy stand at the foot\'s left (`more`); New rule with it… on the right BEFORE the way out (`before`)', () => {
+    expect(structure).toContain("      more={closeCopy('fw-os-foot-pc')}\n      before={newRule('fw-os-foot-pc')}\n    >")
+    // the left group holds the two only: the rule door left it
+    const closeCopy = structure.slice(structure.indexOf('const closeCopy = '), structure.indexOf('const newRule = '))
+    expect(closeCopy).toContain("{t('structure.close')}")
+    expect(closeCopy).toContain("{t('structure.copy')}")
+    expect(closeCopy).not.toContain('structure.newRule')
+    expect(closeCopy).toContain('row && model.manage ? (')
+    const newRule = structure.slice(structure.indexOf('const newRule = '), structure.indexOf('const teamsById'))
+    expect(newRule).toContain('row && model.write ? (')
+    expect(newRule).toContain('<Button size="sm" className={place} onClick={actions.onNewRule}>')
+    // who may not change it sees no left group; who may not write rules no rule door (rules.js:168 `old && may`, `ruleMay() && old`)
+    expect(newRule).toContain(') : undefined')
+    expect(closeCopy).toContain(') : undefined')
+    // the frame draws the place (BASE's part, used as it is)
+    expect(source('../../../lib/window-shell/view/WindowShell.tsx')).toContain('return <Fragment key="before">{before}</Fragment>')
+    // the fixtures still show both readers: the production manager and sales
+    expect(windowsScreen.cases.filter((item) => item.id === 'structure-manager' || item.id === 'structure-sales')).toHaveLength(2)
+  })
+
+  it('on a phone the foot holds Save and Cancel only: the three stand at the END of the body in one row that wraps (rules.js:155, :167; q-office.css:128)', () => {
+    expect(structure).toContain('{row && (model.manage || model.write) ? (\n        <div className="fw-os-mend">\n          {closeCopy()}\n          {newRule()}\n        </div>\n      ) : null}\n    </WindowShell>')
+    // ONE place shows at a time: the foot's on a PC, the body's on a phone
+    expect(css).toMatch(/\.fw-os-mend \{\s*display: none;\s*\}\s*@media \(max-width: 719px\) \{\s*\.nds-btn\.fw-os-foot-pc,\s*\.fw-wsh-more:has\(> \.fw-os-foot-pc\) \{\s*display: none;\s*\}\s*\.fw-os-mend \{\s*display: flex;\s*flex-wrap: wrap;\s*gap: var\(--nds-space-8\);\s*margin-top: var\(--nds-space-14\);\s*padding-top: var\(--nds-space-12\);\s*border-top: 1px solid var\(--nds-border-subtle\);/)
+    expect(css).toMatch(/\.fw-os-mend > \.nds-btn\.sm \{\s*height: 44px;/)
+    // the phone breakpoint is the frame's own (the foot stacks there)
+    expect(source('../../../lib/window-shell/window-shell.css')).toContain('@media (max-width: 719px) {\n  .nds-modal.fw-wsh > .nds-modal-f { flex-direction: column-reverse; align-items: stretch; }')
+    // a new structure has neither place
+    expect(structure).toContain('row && model.manage ? (')
+    expect(structure).not.toContain('more={row && (model.manage || model.write) ? more : undefined}')
+  })
+
+  it('tokens only in the sheet', () => {
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
+  })
+})
+
+describe('owr-s3-16: the customer\'s part "How its orders are handled" names its ⓘ in words wherever it is mounted', () => {
+  it('the part loads the `orders` words the kit\'s ⓘ speaks itself (as the order\'s part), not only through its host\'s tab', () => {
+    expect(source('./parts/CustomerStructurePart.tsx')).toContain("<WithMessages namespaces={[ORDER_STRUCTURES_NS, 'orders']}>")
+    expect(source('./parts/OrderStructurePart.tsx')).toContain("<WithMessages namespaces={[ORDER_STRUCTURES_NS, 'orders']}>")
+    expect(source('./view/Parts.tsx')).toContain("info={t('customer.info')}")
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['orders']?.['productionTab.info'], locale).toContain('{section}')
+  })
+})

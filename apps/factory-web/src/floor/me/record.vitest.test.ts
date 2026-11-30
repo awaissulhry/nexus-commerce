@@ -53,25 +53,27 @@ describe('the rows: this person\'s last 12 on this phone', () => {
     ])
   })
 
-  it('what it was and where it went, by the phone\'s kinds (P\'s words: Basket · Problem · Photo · Quality check · Undone …)', () => {
-    expect(recordWhatOf('production.scan.start', {})).toEqual({ what: 'basket', to: 'working' })
-    expect(recordWhatOf('production.scan.resume', {})).toEqual({ what: 'basket', to: 'working' })
-    expect(recordWhatOf('production.scan.pause', {})).toEqual({ what: 'basket', to: 'paused' })
-    expect(recordWhatOf('production.scan.report', {})).toEqual({ what: 'basket', to: 'done' })
-    expect(recordWhatOf('production.baskets.move', {})).toEqual({ what: 'moved', to: null })
-    expect(recordWhatOf('production.baskets.moveUndo', {})).toEqual({ what: 'undone', to: null })
-    expect(recordWhatOf('production.scan.undo', {})).toEqual({ what: 'undone', to: null })
-    expect(recordWhatOf('production.baskets.flag', {})).toEqual({ what: 'first', to: null })
-    expect(recordWhatOf('production.baskets.late', {})).toEqual({ what: 'late', to: null })
-    expect(recordWhatOf('production.checklist.tick', {})).toEqual({ what: 'quality', to: null })
-    expect(recordWhatOf('production.floorNote.post', {})).toEqual({ what: 'photo', to: null })
-    expect(recordWhatOf('andon.call.send', {})).toEqual({ what: 'problem', to: 'told' })
-    expect(recordWhatOf('andon.call.answer', { step: 'SOLVED' })).toEqual({ what: 'problem', to: 'solved' })
-    expect(recordWhatOf('andon.call.answer', { step: 'ON_THE_WAY' })).toEqual({ what: 'problem', to: null })
-    expect(recordWhatOf('production.team.ask', {})).toEqual({ what: 'teamAsk', to: null })
-    expect(recordWhatOf('production.team.missing', {})).toEqual({ what: 'teamMissing', to: null })
-    expect(recordWhatOf('floor.suggestion', {})).toEqual({ what: 'tell', to: null })
-    expect(recordWhatOf('production.cut.log', {})).toEqual({ what: 'other', to: null })
+  // owr-s5-19 step 5 (W-84 (3), F6; P/core.js:573–574): moved to the new truth — each kind also says where it came from when it says
+  // both (a start Waiting → Working, a resume Paused → Working, a pause "Paused" Working → Paused); a Done keeps only where it went.
+  it('what it was, where it came from and where it went, by the phone\'s kinds (P\'s words: Basket · Paused · Problem · Photo · Quality check · Undone …)', () => {
+    expect(recordWhatOf('production.scan.start', {})).toEqual({ what: 'basket', from: 'waiting', to: 'working' })
+    expect(recordWhatOf('production.scan.resume', {})).toEqual({ what: 'basket', from: 'paused', to: 'working' })
+    expect(recordWhatOf('production.scan.pause', {})).toEqual({ what: 'paused', from: 'working', to: 'paused' })
+    expect(recordWhatOf('production.scan.report', {})).toEqual({ what: 'basket', from: null, to: 'done' })
+    expect(recordWhatOf('production.baskets.move', {})).toEqual({ what: 'moved', from: null, to: null })
+    expect(recordWhatOf('production.baskets.moveUndo', {})).toEqual({ what: 'undone', from: null, to: null })
+    expect(recordWhatOf('production.scan.undo', {})).toEqual({ what: 'undone', from: null, to: null })
+    expect(recordWhatOf('production.baskets.flag', {})).toEqual({ what: 'first', from: null, to: null })
+    expect(recordWhatOf('production.baskets.late', {})).toEqual({ what: 'late', from: null, to: null })
+    expect(recordWhatOf('production.checklist.tick', {})).toEqual({ what: 'quality', from: null, to: null })
+    expect(recordWhatOf('production.floorNote.post', {})).toEqual({ what: 'photo', from: null, to: null })
+    expect(recordWhatOf('andon.call.send', {})).toEqual({ what: 'problem', from: null, to: 'told' })
+    expect(recordWhatOf('andon.call.answer', { step: 'SOLVED' })).toEqual({ what: 'problem', from: null, to: 'solved' })
+    expect(recordWhatOf('andon.call.answer', { step: 'ON_THE_WAY' })).toEqual({ what: 'problem', from: null, to: null })
+    expect(recordWhatOf('production.team.ask', {})).toEqual({ what: 'teamAsk', from: null, to: null })
+    expect(recordWhatOf('production.team.missing', {})).toEqual({ what: 'teamMissing', from: null, to: null })
+    expect(recordWhatOf('floor.suggestion', {})).toEqual({ what: 'tell', from: null, to: null })
+    expect(recordWhatOf('production.cut.log', {})).toEqual({ what: 'other', from: null, to: null })
   })
 
   it('the basket\'s code when the action names one; none for a move by ids, a suggestion, a team ask', () => {
@@ -86,7 +88,8 @@ describe('the words of My record', () => {
     it(`every word in ${locale}, and in Urdu (the drafts); "Open my record" is gone (a row opens nothing)`, () => {
       const words = CATALOGUE[locale]['floor-help2']!
       for (const what of RECORD_WHATS) expect(words[`me.rec.what.${what}`], what).toBeTruthy()
-      for (const to of ['working', 'paused', 'done', 'told', 'solved']) expect(words[`me.rec.to.${to}`], to).toBeTruthy()
+      // owr-s5-19: + Waiting (a start's from)
+      for (const to of ['waiting', 'working', 'paused', 'done', 'told', 'solved']) expect(words[`me.rec.to.${to}`], to).toBeTruthy()
       expect(words['me.rec.onPhone']).toBeTruthy()
       expect(words['me.rec.atOffice']).toBeTruthy()
       expect(words['me.recordOpen']).toBeUndefined()
@@ -100,6 +103,9 @@ describe('the words of My record', () => {
     expect(ur['me.rec.what.undone']).toBe('واپس لیا')
     expect(ur['me.rec.what.teamAsk']).toBe('ٹیم نے مدد مانگی')
     expect(ur['me.rec.to.working']).toBe('کام جاری')
+    // owr-s5-19: P/floor.js LOGW 'Paused', P/core.js:116 W.waiting
+    expect(ur['me.rec.what.paused']).toBe('رکا ہوا')
+    expect(ur['me.rec.to.waiting']).toBe('انتظار')
     expect(ur['me.rec.to.told']).toBe('بتا دیا')
     expect(ur['me.rec.onPhone']).toBe('اس فون میں')
     expect(ur['me.rec.atOffice']).toBe('دفتر میں')

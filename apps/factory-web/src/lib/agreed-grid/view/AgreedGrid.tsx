@@ -16,9 +16,7 @@ import {
   SelectionLabel,
   gridGeometry,
   groupToneClasses,
-  groupToneHeaderClasses,
   rendererOwnsKeyboard,
-  withGroupHeaderClass,
   type CellClassParams,
   type ColDef,
   type ColGroupDef,
@@ -265,13 +263,10 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const stepBusyKey = [...stepBusy].join(',')
   const columnDefs = useMemo(() => {
     // owr-s4-10 (K8, A1 / A8): only the strip's band is violet; the step heads under it read plain, as the product's and the orders'
-    // heads (the design's white heads row: "1 – [50] pieces ×" in black words), each band still drawing its edge.
-    const groupOf = (colId: string): { group: string; tone?: string } | undefined => {
-      if (colId === 'product') return { group: 'product', tone: 'slate' }
-      if (colId.startsWith('step:')) return { group: 'steps', tone: 'slate' }
-      if (colId === 'lines') return { group: 'orders', tone: 'slate' }
-      return undefined
-    }
+    // heads (the design's white heads row: "1 – [50] pieces ×" in black words). owr-s4-20a (look S4 K13 b): the heads row wears NO tone
+    // at all — the DS head itself, `--nds-surface-raised` (#f7f9fb light / #1f2c3d dark) with the 11.5 px / 700 words, as the design's
+    // (prototype css/v2.css:437 `.sheet thead th{font-size:11.5px;font-weight:700;background:var(--nds-surface-raised)}`) — never the
+    // slate strip's tint (#f1f5f9); only the strip's bands are tinted (bandClass, below).
     const productWidth = narrow ? WIDTHS.productNarrow : WIDTHS.product
     const product: ColDef<GridRow> = {
       colId: 'product',
@@ -323,7 +318,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
       { groupId: 'steps-band', headerName: t('strip.steps'), headerClass: bandClass('violet'), headerGroupComponent: StripHead, headerGroupComponentParams: { lock: door === 'portal' }, children: stepColumns },
       { groupId: 'orders-band', headerName: t('strip.orders'), headerClass: bandClass('slate'), children: [lines] },
     ]
-    return withGroupHeaderClass<GridRow>(bands, (params) => groupToneHeaderClasses(params, groupOf))
+    return bands
     // `stepBusyKey` stands for `stepBusy` (a new Set on every render): the heads are drawn again only when a step's wait changes.
   }, [steps, door, may.price, t, narrow, stepBusyKey, onStepUpTo, onStepOut])
 

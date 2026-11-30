@@ -50,6 +50,23 @@ export type MyDayCounts = NonNullable<z.infer<typeof myDaySchema>['counts']>
 
 export const readMyDay = (api: ApiClient): Promise<TaskOutcome<z.infer<typeof myDaySchema>>> => floorRead(api, MY_DAY_PATH, { schema: myDaySchema })
 
+/**
+ * owr-s5-19 step 5 (look row W-84 (2); P/floor.js floorMe `day`: the numbers stand with no network): ONE kept My day per person on this
+ * phone (page memory only, as the profile below; never another person's) — Me opened without the network draws the last numbers read,
+ * never a made-up zero (nothing read yet: the tiles without a number, as before).
+ */
+let keptDay: { readonly person: string; readonly counts: MyDayCounts | null } | null = null
+
+/** The last My day read for this person on this visit, or null. */
+export const keptDayOf = (person: string | null): MyDayCounts | null => (person && keptDay?.person === person ? keptDay.counts : null)
+
+/** Read My day again and keep it for this person. */
+export async function wantMyDay(api: ApiClient, person: string): Promise<TaskOutcome<z.infer<typeof myDaySchema>>> {
+  const answer = await readMyDay(api)
+  if (answer.ok) keptDay = { person, counts: answer.value.counts }
+  return answer
+}
+
 // owb-fl-lm1: ONE kept profile per person on this phone (page memory only): Me draws it at once, the floor head takes the team badge.
 let kept: { readonly person: string; readonly profile: FloorProfile } | null = null
 
