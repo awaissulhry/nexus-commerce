@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Lock, Pin } from 'lucide-react'
+import { Flag, Lock } from 'lucide-react'
 import { useT } from '../../../i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { barState, barWords, type BarPin } from '../pins-bar'
@@ -50,7 +50,8 @@ function Bar({ pins, onJump }: { pins: readonly BarPin[]; onJump?: ((messageId: 
           ))}
         </span>
       )}
-      <Pin size={15} className="fw-rt-pinicon" aria-hidden />
+      {/* owr-s1-17 (S5's ask 2026-11-30 12:11; prototype chat.js:124 + :204 `ic('flag')`): the pinned line's mark is a FLAG at every door. */}
+      <Flag size={15} className="fw-rt-pinicon" aria-hidden />
       <span className="fw-rt-pintext">
         {who !== null && <b>{who}: </b>}
         {what}
