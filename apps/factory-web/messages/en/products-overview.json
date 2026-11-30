@@ -12,20 +12,6 @@
       "body": "The CE class and the label are on the Overview's Product facts."
     }
   },
-  "revisions": {
-    "title": "Revisions",
-    "answer_one": "{count} revision. A released revision is frozen: a change goes into the next one.",
-    "answer_other": "{count} revisions. A released revision is frozen: a change goes into the next one.",
-    "none": "No revision yet.",
-    "info": "Every revision of this product. Orders use the released one.",
-    "col": {
-      "revision": "Revision",
-      "state": "State",
-      "when": "Since"
-    },
-    "rev": "Revision {revision}",
-    "held": "Comparing two revisions and their changes needs the materials right."
-  },
   "sheet": {
     "subtitle": "{code} · product sheet",
     "type": "Type",
@@ -229,6 +215,48 @@
     "more": {
       "answer": "The pattern files, and each pattern piece with its material, grade, grain and sizes.",
       "info": "The pattern files of each revision and size range, and the pattern pieces in full: how many of each, the material line it is cut from, the lowest hide grade, the grain and the sizes. Closed to keep the page short."
+    }
+  },
+  "versions": {
+    "answer": "A released revision is frozen. A change goes into the next revision.",
+    "noRevision": "No revision yet.",
+    "revisions": {
+      "title": "Revisions",
+      "info": "Every revision of this product. Orders use the released one.",
+      "rev": "Revision {revision}"
+    },
+    "flag": {
+      "DRAFT": "Draft",
+      "RELEASED": "Released",
+      "OBSOLETE": "Replaced"
+    },
+    "asks": {
+      "title": "Changes asked",
+      "info": "What people ask to change. A change goes into the next revision.",
+      "none": "No change is asked.",
+      "held": "The changes asked are not in your role.",
+      "failed": "The changes asked could not be read.",
+      "retry": "Try again",
+      "state": {
+        "open": "Open",
+        "done": "Done",
+        "rejected": "Rejected"
+      },
+      "markDone": "Mark as done",
+      "markDoneOf": "Mark as done: {text}",
+      "ownHeld": "You asked for this change: another person marks it as done (four eyes).",
+      "field": "What must change?",
+      "placeholder": "For example: a wider collar",
+      "ask": "Ask for the change",
+      "empty": "Write what must change first.",
+      "long": "Write at most 200 characters.",
+      "asked": "The change is asked.",
+      "marked": "Done.",
+      "newest": "Only the newest {count} are shown here."
+    },
+    "more": {
+      "answer": "Compare revisions, each revision in full, the change requests and change orders, and the orders on older revisions.",
+      "info": "Compare two revisions part by part; each revision with why it changed, who released it and what was made from it; the change requests and change orders of this product; the open quotes and orders that still use an older revision. Closed to keep the page short."
     }
   }
 }

@@ -12,20 +12,6 @@
       "body": "La classe CE e l'etichetta sono nei Dati del prodotto della Panoramica."
     }
   },
-  "revisions": {
-    "title": "Revisioni",
-    "answer_one": "{count} revisione. Una revisione rilasciata è bloccata: una modifica va nella successiva.",
-    "answer_other": "{count} revisioni. Una revisione rilasciata è bloccata: una modifica va nella successiva.",
-    "none": "Ancora nessuna revisione.",
-    "info": "Ogni revisione di questo prodotto. Gli ordini usano quella rilasciata.",
-    "col": {
-      "revision": "Revisione",
-      "state": "Stato",
-      "when": "Dal"
-    },
-    "rev": "Revisione {revision}",
-    "held": "Confrontare due revisioni e le loro modifiche richiede il permesso sui materiali."
-  },
   "sheet": {
     "subtitle": "{code} · scheda prodotto",
     "type": "Tipo",
@@ -229,6 +215,48 @@
     "more": {
       "answer": "I file del cartamodello e ogni pezzo con il materiale, la scelta, il verso e le taglie.",
       "info": "I file del cartamodello di ogni revisione e serie di taglie, e i pezzi del cartamodello per intero: quanti di ciascuno, la riga di materiale da cui si taglia, la scelta minima della pelle, il verso e le taglie. Chiusa per tenere la pagina corta."
+    }
+  },
+  "versions": {
+    "answer": "Una revisione rilasciata è bloccata. Una modifica va nella revisione successiva.",
+    "noRevision": "Ancora nessuna revisione.",
+    "revisions": {
+      "title": "Revisioni",
+      "info": "Ogni revisione di questo prodotto. Gli ordini usano quella rilasciata.",
+      "rev": "Revisione {revision}"
+    },
+    "flag": {
+      "DRAFT": "Bozza",
+      "RELEASED": "Rilasciata",
+      "OBSOLETE": "Sostituita"
+    },
+    "asks": {
+      "title": "Modifiche chieste",
+      "info": "Che cosa le persone chiedono di cambiare. Una modifica va nella revisione successiva.",
+      "none": "Nessuna modifica chiesta.",
+      "held": "Le modifiche chieste non sono nel tuo ruolo.",
+      "failed": "Non è stato possibile leggere le modifiche chieste.",
+      "retry": "Riprova",
+      "state": {
+        "open": "Aperta",
+        "done": "Fatta",
+        "rejected": "Rifiutata"
+      },
+      "markDone": "Segna come fatta",
+      "markDoneOf": "Segna come fatta: {text}",
+      "ownHeld": "Hai chiesto tu questa modifica: un’altra persona la segna come fatta (quattro occhi).",
+      "field": "Che cosa deve cambiare?",
+      "placeholder": "Per esempio: un collo più largo",
+      "ask": "Chiedi la modifica",
+      "empty": "Scrivi prima che cosa deve cambiare.",
+      "long": "Scrivi al massimo 200 caratteri.",
+      "asked": "La modifica è chiesta.",
+      "marked": "Fatto.",
+      "newest": "Qui si vedono solo le {count} più recenti."
+    },
+    "more": {
+      "answer": "Il confronto delle revisioni, ogni revisione per intero, le richieste e gli ordini di modifica, e gli ordini su revisioni più vecchie.",
+      "info": "Confronta due revisioni parte per parte; ogni revisione con il perché della modifica, chi l’ha rilasciata e che cosa ne è stato fatto; le richieste e gli ordini di modifica di questo prodotto; i preventivi e gli ordini aperti che usano ancora una revisione più vecchia. Chiusa per tenere la pagina corta."
     }
   }
 }

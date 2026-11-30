@@ -42,3 +42,13 @@ a.fw-pd-row:focus-visible { outline: 2px solid var(--nds-primary); outline-offse
 /* ---- owr-s4-8 (G4; prototype prod.js: the Compliance, Patterns and Versions & changes faces) ---- */
 /* Pattern pieces: one chip per piece ("Front ×2"), the size chip's look, as a plain list */
 .fw-pd-pieces { margin: 0; padding: 0; list-style: none; }
+/* A row of Revisions and of Changes asked (prototype `reqrow payrow`): icon, the words with a small line under them, the flag, a door */
+.fw-pd-reqs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.fw-pd-req { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); min-width: 0; }
+.fw-pd-req > svg { flex: none; color: var(--nds-text-2); }
+.fw-pd-req-text { flex: 1 1 12rem; min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); color: var(--nds-text); overflow-wrap: anywhere; }
+.fw-pd-req-text small { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+/* "What must change?" → "Ask for the change": the field takes the room, the button beside it (under it on a phone) */
+.fw-pd-ask { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-8) var(--nds-space-12); min-width: 0; }
+.fw-pd-ask-field { flex: 1 1 16rem; min-width: 0; }
+.fw-pd-said { margin: 0; display: inline-flex; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }

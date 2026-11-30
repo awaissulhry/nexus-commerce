@@ -399,8 +399,9 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
             // B-W2b-245: Versions & changes (revisions, Compare revisions, change requests and orders, orders on older revisions).
             <VersionsTab style={style} model={model.versions} record={model} actions={actions?.versions} recordActions={actions} />
           ) : tab === 'versions' ? (
-            // owb-pd4 (step 4.2): a reader without the BOM's right (sales) reads the revisions from the product's own read.
-            <RevisionsOnly style={style} />
+            // owb-pd4 (step 4.2): a reader without the BOM's right (sales) reads the revisions from the product's own read; owr-s4-8: and asks
+            // for a change there (walk 66).
+            <RevisionsOnly style={style} model={model} actions={actions} />
           ) : tab === 'compliance' && !model.can.complianceTab ? (
             // owb-pd4 (step 4.2): a reader without the tab's right (the designer; owb-b-f1d: Sales reads it with product.compliance.view) — the tab says why.
             <HeldCompliance />
