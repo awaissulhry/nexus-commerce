@@ -1470,3 +1470,24 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(en(draftRefusalOf('forbidden', 'office').key)).toBe(OFFICE_DRAFT_WORDS.DISCARD_HELD.en)
   })
 })
+
+// ---- owr-s4-25 (look S4 round 5 part 3, P8): the office "+" stays whole in its cell; the C badge without fill ---------------------
+describe('owr-s4-25 — the order cell keeps its act whole; the C badge has no fill', () => {
+  const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+  // a rule that starts its line (`.fw-prs-badge {` is also the end of `… > .fw-prs-badge {`)
+  const ruleOf = (selector: string): string => {
+    const at = css.indexOf(`\n${selector} {`)
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+  }
+  it('the dots give way first, then the name ends in "…"; the "+" and the bin never shrink (round 5 part 3: the "+" showed 0.5 of 16 px)', () => {
+    const name = ruleOf('.fw-prs-id.fw-prs-id-order > .fw-prs-door')
+    for (const part of ['flex: 0 0.001 auto;', 'min-width: 0;', 'overflow: hidden;', 'text-overflow: ellipsis;']) expect(name, part).toContain(part)
+    expect(ruleOf('.fw-prs-id > .fw-osh-dots')).toContain('flex: 0 1 54px;')
+    expect(ruleOf('.fw-prs-id > .fw-osh-dots')).toContain('min-width: 0;')
+    expect(ruleOf('.fw-prs-id > .nds-btn.sm.icon.fw-prs-add')).toContain('flex: none;')
+  })
+  it('the C row\'s badge is transparent (css/v2.css:461 `.rb.c`); the P badge keeps its fill', () => {
+    expect(ruleOf('.fw-prs-badge.is-line')).toContain('background: transparent;')
+    expect(ruleOf('.fw-prs-badge')).toContain('background: var(--nds-surface-sunken);')
+  })
+})
