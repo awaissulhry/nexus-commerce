@@ -17,7 +17,7 @@ import { TimingPanel } from './view/TimingPanel'
  */
 
 const PAUSED: Timing = { ...NOT_STARTED, state: 'PAUSED', mine: true, startedAt: '2026-11-30T08:00:00.000Z', secondsBefore: 600, pausedAt: '2026-11-30T08:10:00.000Z', actions: ['RESUME', 'PARTIAL', 'HAND_BACK'] }
-const BREAK: PickerReason = { id: 'BREAK', list: 'PAUSE', code: 'BREAK', labelIt: 'Pausa caffè', labelEn: 'Coffee break', labelI18n: {}, icon: 'clock', colour: '#059669', photo: null, needsDetail: false }
+const BREAK: PickerReason = { id: 'BREAK', list: 'PAUSE', code: 'BREAK', labelIt: 'Pausa caffè', labelEn: 'Coffee break', labelI18n: {}, icon: 'clock', colour: '#059669', photo: null, needsDetail: false, sortOrder: 1 }
 
 const draw = (timing: Timing, locale: (typeof LOCALES)[number], reasons: readonly PickerReason[] = []) =>
   renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-scans']) }, createElement(TimingPanel, { timing, skewMs: 0, reasons })))
