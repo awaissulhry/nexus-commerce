@@ -498,7 +498,7 @@
 }
 
 /* ── owb-ss-lm3a (look match): the page head line, the answer line, the tools, the card's leader row, a section, the privacy line ── */
-/* owr-s3-14 (BASE look B-25): the band itself is the record frame's design band (`.fw-rcf-d*`, PageBand); a page's line stays here */
+/* owr-s3-14 (BASE look B-25): the band itself is the record frame's design band (its own classes, used by PageBand); a page's line stays here */
 .fw-fs-pband-meta {
   display: inline-flex;
   flex-wrap: wrap;
