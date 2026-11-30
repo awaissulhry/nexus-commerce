@@ -18,8 +18,9 @@ import type { OrderWords } from './words'
  */
 
 // B-W2b-194: `newOrder` = the New order page's address for a person who may order (else null: no button).
-// pg-w2 (Z8): ONE export — "Download (Excel)" of the group shown, written by the server; Export this view (CSV) and Print left.
-export function listBandOf(input: { words: OrderWords; asOf: string | null; newOrder?: string | null; /* B-TH-246 */ onDownloadAll?: (() => void) | null; downloading?: boolean }): PortalBand {
+// owr-s2-15 (look round 2, S2-3; prototype portalApp: "Orders" + "+ New order" and nothing else): no ⋯ — the file of the orders is the
+// sheet toolbar's Export and the bulk band's Export (both views), never a second door in the band.
+export function listBandOf(input: { words: OrderWords; asOf: string | null; newOrder?: string | null }): PortalBand {
   const { t } = input.words
   return {
     // owb-po-lm2 (look match, prototype `portalApp`): the band says "Orders" and its ONE "New order" — no "Updated" pill (the sheet's foot
@@ -29,10 +30,6 @@ export function listBandOf(input: { words: OrderWords; asOf: string | null; newO
     // owb-po-lm2d (prototype `portalApp`): "+ New order" — its plus icon; owb-po-lm6b: the design's big button (DS `lg`), in the band on a
     // phone too (the design's phone band, no floating bar).
     actions: input.newOrder ? [{ id: 'new-order', label: t('band.newOrder'), variant: 'primary', size: 'lg', phone: 'band', href: input.newOrder, icon: createElement(Plus, { size: 16, 'aria-hidden': true }) }] : [],
-    more: [
-      // B-TH-246 (SHEET-G10, Owner decision 13): the group's rows with the portal columns, written by the server in the customer's scope.
-      ...(input.onDownloadAll ? [{ id: 'download-all', label: input.downloading ? t('band.downloading') : t('band.downloadAll'), description: t('band.downloadAllHint'), disabled: !!input.downloading, onSelect: () => input.onDownloadAll?.() }] : []),
-    ],
     keys: [
       { keys: ['/'], words: t('keys.search') },
       { keys: ['↵'], words: t('keys.open') },

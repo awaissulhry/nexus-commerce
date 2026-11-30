@@ -16,7 +16,8 @@
       "moved": "{code}: passato a {dept}",
       "ready": "{code} è pronto da spedire",
       "saved": "{code}: salvato su questo telefono. Parte quando torna la rete."
-    }
+    },
+    "openBasket": "Apri il cesto {code}"
   },
   "item": {
     "CHANGED_DESIGN": "Il disegno è cambiato",

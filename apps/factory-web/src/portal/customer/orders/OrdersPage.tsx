@@ -12,20 +12,17 @@ import { downloadSheet, fetchSheet } from './api'
 import { sheetFileName } from './model'
 import { saveBytes } from './hooks'
 import { listBandOf } from './band'
-import { NAV_KEY, NS, opens, portalCellText, portalColumnLabel, portalColumnsOf, recordHref, rowHref } from './model'
-// pg-w2 (portal grid plan § 3): the groups of the band, the rows of a group, the address.
-import { groupOfAddress, groupQuery, holdsOrders, listRowsOf, sheetChipOf } from './list-view-model'
+import { NAV_KEY, NS, opens, portalCellText, portalColumnLabel, portalColumnsOf, recordHref } from './model'
+// pg-w2 (portal grid plan § 3): the address's group (the Home's doors), the search.
+import { groupOfAddress, groupQuery, sheetChipOf } from './list-view-model'
 import type { CustomerGroup } from '../../../lib/order-groups/groups'
 import { useOffline } from './hooks'
-import { OrdersListView } from './view/OrdersListView'
-// B-TH-230: the New messages column — one read of the rows shown (the portal's own client: its party's shared messages only).
-import { readUnreadWith } from '../../../lib/last-message-cell/api'
-import { useUnread } from '../../../lib/last-message-cell/use-unread'
-import { threadOf } from './model'
+// owr-s2-15 (look round 2, C-P2): the List as the design — the Sheet's card and rows, the plain table (no groups band, no own search).
+import { PortalListView } from './view/PortalListView'
 // pg-w2 (D4): the customer's own orders' pictures (the walled partner read; one batch per page).
 import { pictureReader } from '../../../lib/record-picture/api'
 import type { ReadPictures } from '../../../lib/record-picture/cache' // owb-po-f4b
-import { NotInAccess } from './view/parts'
+import { NotInAccess, ReadFailed } from './view/parts'
 import { useOrderWords } from './words'
 // ---- owb-po7.2 + po7.3: the drafts bar, Send… (Review and send), Take it back, Delete the drafts, Withdrawn, the picture window.
 import { Banner } from '@nexus/ui/components'
@@ -50,14 +47,14 @@ import { announceOrderFile, completeOrderFile } from './api'
 import { portalDraftPort } from '../neworder/api'
 import { draftPictureUpload, type PictureUpload } from '../../../lib/record-picture/upload-ports'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
-import { draftsOf, listedRows, pageOf, pictureDoorOf, rowTitleOf, sentLineOf, withdrawnCount, type RowPage } from './sheet/model'
+import { draftsOf, pageOf, pictureDoorOf, rowTitleOf, sentLineOf, waitChipsOf, withdrawnCount, type RowPage } from './sheet/model'
 import { DraftsBar, SentLine, SHEET_NS, WithdrawnChip } from './sheet/view/SheetParts'
 import { bookOrdersOf, linkMany, useBookChoices } from './book-doors' // owr-s2-7 step 1
 import { BookBulkSelect } from './view/BookBulk' // owr-s2-7 step 1
 // ---- owb-po7b (po7.1): S2's ONE sheet part, kind `portal` (no index.ts: imported from its files), through this page's adapter.
 import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
-import { askCellsOf, onePieceCellOf, parseTarget, piecesOf, sizesFromText } from '../../../lib/orders-sheet/rows'
+import { askCellsOf, lastChangeOf, onePieceCellOf, parseTarget, piecesOf, sizesFromText } from '../../../lib/orders-sheet/rows'
 import type { SheetColumnId, SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
 import { inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_COLUMNS_KEY, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, type PortalSheetFilter } from './sheet/adapter'
 import { requestHref } from '../requests/model' // owb-po-f4b: a request row's page
@@ -71,8 +68,8 @@ import { addCustomLine, changeCustomLine, changeHeader, changeLine, createDraft 
  * own sheet (GET /portal/sales-orders/sheet) for the group of the address (`?chip=<GROUP>`, none: everything open) and its search
  * (pages of 50 by `offset`) — its answer also carries the band's numbers, counted by the server — and the customer's requests (GET
  * /portal/inquiries, every state, up to 200: the group and the search narrow them here). Fills the band (Updated, New order, ⋯
- * Download (Excel)), tells of changes on the live channel without moving the rows ("N updates · Show"; a request's event reads the
- * requests again), and keeps what was loaded when the connection is gone. No print view, no CSV, no "On the way" any more (Z8, D7).
+ * Download (Excel)), reads a request again when the live channel says it moved (owr-s2-15: the design's List has no "N updates · Show"
+ * line; the old List view keeps it for the gallery only), and keeps what was loaded when the connection is gone. No print view, no CSV, no "On the way" any more (Z8, D7).
  */
 export function CustomerOrdersPage() {
   return (
@@ -112,7 +109,6 @@ function ListContainer() {
   const offline = useOffline()
   const group: CustomerGroup | null = groupOfAddress(search?.get('chip'))
   const q = search?.get('q') ?? ''
-  const orders = holdsOrders(group)
   // B-TH-223: the requests are read whole (every state) and narrowed here; a reader without the orders' right reads none.
   const seesRequests = frame.me.permissions.includes('portal.salesOrders.view')
   const [requests, setRequests] = useState<{ state: 'loading' | 'error' | 'ready' | 'none'; rows: RequestRow[]; complete: boolean }>({ state: seesRequests ? 'loading' : 'none', rows: [], complete: true })
@@ -123,7 +119,6 @@ function ListContainer() {
   const [read, setRead] = useState<OrdersRead | null>(null)
   const [rows, setRows] = useState<OrderRow[]>([])
   const [state, setState] = useState<'loading' | 'error' | 'ready' | 'forbidden'>('loading')
-  const [updates, setUpdates] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
   const reading = useRef<AbortController | null>(null)
   // owb-po7b: Sheet (the default) or List (`?view=list` keeps it); the sheet's filter tab reads today's chips (All · In work · Shipped ·
@@ -137,8 +132,9 @@ function ListContainer() {
   }, [chipParam])
   const sheetMode = view === 'sheet'
   // owb-po-lm2d: the Sheet reads every row once (ALL) and its tabs filter them here — the counts and the rows follow ONE rule.
-  const chipNow = sheetMode ? 'ALL' : sheetChipOf(group)
-  const ordersNow = sheetMode || orders
+  // owr-s2-15 (look round 2, C-P2; prototype portal.js: the List keeps the Sheet's card and tabs): the List reads the same rows.
+  const chipNow = 'ALL'
+  const ordersNow = true
 
   const load = useCallback(async () => {
     reading.current?.abort()
@@ -153,7 +149,6 @@ function ListContainer() {
       setRead(next)
       setRows(ordersNow ? next.items : [])
       setState('ready')
-      setUpdates(0)
     } catch (error) {
       if (control.signal.aborted) return
       setState(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error')
@@ -190,12 +185,10 @@ function ListContainer() {
 
   usePortalLive({
     onChange: (change) => {
-      if (read?.live.events.includes(change.type)) setUpdates((count) => count + 1)
       // B-TH-223: a request of this customer moved (our answer, a quote, its order): its row reads again in place.
       if (change.type.startsWith('inquiry.')) void loadRequests()
     },
     onReconnect: () => {
-      setUpdates((count) => count + 1)
       void loadRequests()
     },
   })
@@ -214,7 +207,6 @@ function ListContainer() {
   }
 
   const go = (nextGroup: CustomerGroup | null, nextQ: string) => router.replace(`${pathname}${groupQuery(nextGroup, nextQ)}`, { scroll: false })
-  const shownRows = listRowsOf(group, q, requests.state === 'ready' ? requests.rows : [], rows, locale)
 
   // B-W2b-194: New order (a person who may order, not in a preview).
   const newOrder = frame.me.permissions.includes('portal.orderRequests.manage') && !frame.me.preview ? `${frame.prefix}/orders/new` : null
@@ -235,20 +227,9 @@ function ListContainer() {
     }
   }
   // ── end B-TH-246 ──
-  usePortalBand(state === 'forbidden' ? { title: t('list.title') } : listBandOf({ words, asOf: read?.asOf ?? null, newOrder, ...(orders ? { onDownloadAll: () => void downloadAll() } : {}), downloading /* B-TH-246 */ }))
-
-  const [loadedAt, setLoadedAt] = useState<string | null>(null)
-  useEffect(() => {
-    if (read) setLoadedAt(read.asOf)
-  }, [read])
-
-  // ---- B-TH-230: the person's own new messages on the rows shown (threads.read; ONE POST /threads/unread of ≤ 200), again live ----
-  const readsThreads = frame.me.permissions.includes('threads.read')
-  const [unreadTick, setUnreadTick] = useState(0)
-  usePortalLive({ onChange: (change) => (change.type.startsWith('thread.') || change.type === 'partner_notification.created' ? setUnreadTick((tick) => tick + 1) : undefined), onReconnect: () => setUnreadTick((tick) => tick + 1) }, readsThreads)
-  const unreadRows = useMemo(() => shownRows.flatMap((row) => { const thread = threadOf(row); return thread ? [{ recordType: thread.recordType, id: row.id }] : [] }), [shownRows])
-  const unread = useUnread(readsThreads ? readUnreadWith(api) : null, unreadRows, unreadTick)
-  // ---- end B-TH-230
+  // owr-s2-15 (look round 2, S2-3; prototype portalApp: "Orders" + "+ New order", no ⋯): the band holds no "Download (Excel)" — the file
+  // is the toolbar's Export (the Sheet) and the bulk band's Export (both views).
+  usePortalBand(state === 'forbidden' ? { title: t('list.title') } : listBandOf({ words, asOf: read?.asOf ?? null, newOrder }))
   // pg-w2 (D4): one picture reader for the page (the shared picture part batches the rows' asks; a 404 before the route: no picture).
   const pictures = useMemo(() => pictureReader(api), [api])
   // owb-po-f4b: the Sheet's picture read never asks for a request written like an e-mail (its row has no picture of its own).
@@ -573,12 +554,17 @@ function ListContainer() {
   // ---- end owb-po7b
   const above = (
     <>
-      {/* owb-po-lm2: in the Sheet the switch sits on the tabs row (the part's filtersEnd); the List keeps it here. */}
-      {sheetMode ? null : (
-        <span className="fw-pos-bar">
-          <ViewSwitch view={view} onPick={pickView} />
-        </span>
-      )}
+      {/* owr-s2-15 (C-P2): the switch sits on the tabs row in both views (the part's filtersEnd); the failed reads are said here, once. */}
+      {downloadFailed ? <Banner tone="danger" title={t('sheet.downloadFailed')} action={<Button size="sm" onClick={() => void downloadAll()}>{t('state.retry')}</Button>} /> : null}
+      {requests.state === 'error' ? (
+        <ReadFailed
+          title={t('list.requestsFailed')}
+          onRetry={() => {
+            setRequests((current) => ({ ...current, state: 'loading' }))
+            void loadRequests()
+          }}
+        />
+      ) : null}
       {askDelete ? (
         <Banner
           tone="warning"
@@ -659,61 +645,44 @@ function ListContainer() {
 
   if (state === 'forbidden') return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
 
-  const list = (
-    <OrdersListView
-      model={{
-        state: state === 'loading' && !read ? 'loading' : state === 'error' ? 'error' : 'ready',
-        read,
-        rows: listedRows(rows, showWithdrawn), // owb-po7.2: drafts sit in the drafts bar; withdrawn rows behind their chip
-        requests,
-        group,
-        q,
-        prefix: frame.prefix,
-        updates,
-        offlineSince: offline ? loadedAt : null,
-        more: read && orders && rows.length < read.count ? { loading: loadingMore } : null,
-        // B-W2b-194: the empty state's New order (only who may order: G1-B11).
-        newOrderHref: newOrder,
-        unread: readsThreads ? unread : null, // B-TH-230
-        downloadFailed, // B-TH-246
-        pictures,
-      }}
-      actions={{
-        onGroup: (next) => go(next, q),
-        onSearch: (next) => go(group, next),
-        onClearSearch: () => go(group, ''),
-        onOpen: (row) => {
-          const href = rowHref(frame.prefix, row)
-          if (href) router.push(href)
-        },
-        onRetry: () => {
-          setState('loading')
-          void load()
-        },
-        onShowUpdates: () => void load(),
-        onMore: () => void more(),
-        onRetryRequests: () => {
-          setRequests((current) => ({ ...current, state: 'loading' }))
-          void loadRequests()
-        },
-        onDownloadAll: () => void downloadAll(), // B-TH-246: Try again
-        // owb-po7.3: the picture window here; a "Waits · news" chip opens the chat, the design or the order.
-        onPicture: (order) => void openPicture(order),
-        onWait: (order, chip) => {
-          const href = pageHref(pageOf(order))
-          if (href) router.push(chip.door === 'chat' ? `${href}?thread=open` : href)
-        },
-      }}
-      above={above}
-    />
-  )
   // owb-po7b (po7.1): the Sheet — S2's ONE part, kind `portal`, fed by this page's adapter; no price column for anybody. The office-ticked
   // portal columns and "Download (Excel)" stay (the List shows the columns; the band and Export keep the file).
   // owb-po-f4b: the requests written like an e-mail come first, as the List shows them (the group, the search, the one that needs you on
   // top); the tabs count them with the rest (ONE rule).
   const sheetCtx = { locale: locale === 'it' ? ('it' as const) : ('en' as const), t: ts, ownColumns: read?.ownColumns ?? [], mayAsk: frame.me.permissions.includes('portal.salesOrders.ask') && !frame.me.preview, mayOrder }
-  const allSheetOrders = sheetMode ? [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)] : []
+  // owr-s2-15 (C-P2): the List shows the same rows (and the same tabs) as the Sheet.
+  const allSheetOrders = [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)]
   const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))
+  // owb-po-lm2 (prototype `filterTabs`): each tab with its count, tinted as the prototype's — the Sheet's and the List's.
+  const sheetTabs = { items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), tone: SHEET_TAB_TONE[id], count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length })), active: sheetFilter, onPick: (id: string) => (isPortalSheetFilter(id) ? setSheetFilter(id) : undefined) }
+  // owr-s2-3 (walk 33; prototype sheet.js sheetBulk): "Send the drafts · 2…" and "Delete the drafts · 2" count the drafts picked — the
+  // Sheet's and the List's ONE band (owr-s2-15, prototype portal.js `sheetBulk('portal', list)` above the List's table).
+  const sheetBulk = [
+    ...(mayOrder ? [{ id: 'send', words: ts('ordersSheet.sendDrafts'), icon: 'send', primary: true, ellipsis: true, countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.send ?? false).length, run: (keys: readonly string[]) => void openReview(keys) }] : []),
+    ...(mayDraft ? [{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts'), icon: 'trash-2', countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.delete ?? false).length, run: (keys: readonly string[]) => { const ids = keys.filter((key) => draftOf(key)); if (ids.length > 0) setAskDelete(ids) } }] : []),
+    { id: 'export', words: ts('ordersSheet.export'), icon: 'download', run: () => void downloadAll() },
+  ]
+  // owr-s2-7 step 1: "For your customer…" — the selected confirmed and sent orders (never a draft) to ONE customer of the book.
+  const sheetBulkSlot =
+    book.state === 'ready' && book.manage && book.choices.length > 0
+      ? (keys: readonly string[]) => {
+          const linkable = bookOrdersOf(rows, keys)
+          return (
+            <BookBulkSelect
+              choices={book.choices}
+              count={linkable.length}
+              busy={bookBulk.busy}
+              said={bookBulk.said}
+              onPick={(customerId) => {
+                setBookBulk({ busy: true, said: null })
+                void linkMany(api, customerId, linkable).then((linked) => setBookBulk({ busy: false, said: { linked } }))
+              }}
+            />
+          )
+        }
+      : null
+  // owr-s2-15 (look round 2, S2-4 foot; prototype sheet.js:162): "last change" = the newest line the customer reads of the rows read.
+  const lastChange = lastChangeOf(rows.map((row) => row.lastNews?.at))
   const sheet = (
     <div className="fw-pos-top">
       {above}
@@ -722,38 +691,13 @@ function ListContainer() {
           kind="portal"
           orders={sheetOrders}
           columns={sheetColumns}
-          // owb-po-lm2 (prototype `filterTabs`): each tab with its count (the server's own chip counts), tinted as the prototype's.
-          filters={{ items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), tone: SHEET_TAB_TONE[id], count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length })), active: sheetFilter, onPick: (id) => (isPortalSheetFilter(id) ? setSheetFilter(id) : undefined) }}
+          filters={sheetTabs}
           onCommit={commitSheet}
           onOpen={openTarget}
           {...(mayDraft ? { onNewOrder: (seed: { column: string; value: string }) => newOrderFromSheet(seed) } : {})}
-          // owr-s2-3 (walk 33; prototype sheet.js sheetBulk): "Send the drafts · 2…" and "Delete the drafts · 2" count the drafts picked.
-          bulk={[
-            ...(mayOrder ? [{ id: 'send', words: ts('ordersSheet.sendDrafts'), icon: 'send', primary: true, ellipsis: true, countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.send ?? false).length, run: (keys: readonly string[]) => void openReview(keys) }] : []),
-            ...(mayDraft ? [{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts'), icon: 'trash-2', countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.delete ?? false).length, run: (keys: readonly string[]) => { const ids = keys.filter((key) => draftOf(key)); if (ids.length > 0) setAskDelete(ids) } }] : []),
-            { id: 'export', words: ts('ordersSheet.export'), icon: 'download', run: () => void downloadAll() },
-          ]}
-          // owr-s2-7 step 1: "For your customer…" — the selected confirmed and sent orders (never a draft) to ONE customer of the book.
-          {...(book.state === 'ready' && book.manage && book.choices.length > 0
-            ? {
-                bulkSlot: (keys: readonly string[]) => {
-                  const linkable = bookOrdersOf(rows, keys)
-                  return (
-                    <BookBulkSelect
-                      choices={book.choices}
-                      count={linkable.length}
-                      busy={bookBulk.busy}
-                      said={bookBulk.said}
-                      onPick={(customerId) => {
-                        setBookBulk({ busy: true, said: null })
-                        void linkMany(api, customerId, linkable).then((linked) => setBookBulk({ busy: false, said: { linked } }))
-                      }}
-                    />
-                  )
-                },
-              }
-            : {})}
-          live={{ lastChange: read?.asOf ?? null, flashKeys: [] }}
+          bulk={sheetBulk}
+          {...(sheetBulkSlot ? { bulkSlot: sheetBulkSlot } : {})}
+          live={{ lastChange, flashKeys: [] }}
           // owb-po-lm2 (prototype `sheetHTML`, S2's props #2129): Sheet | List on the tabs row; Find an order… and Export in the toolbar; the
           // office-ticked portal columns after Details (never a money column: the orders sheet has no price for anybody).
           filtersEnd={<ViewSwitch view={view} onPick={pickView} />}
@@ -809,6 +753,37 @@ function ListContainer() {
           error={state === 'error' ? ts('ordersSheet.failed') : null}
         />
       </SheetPicturesProvider>
+      {read && rows.length < read.count ? (
+        <span className="fw-pos-bar">
+          <Button size="sm" heldReason={loadingMore ? ts('ordersSheet.busy') : heldOffline} onClick={() => void more()}>
+            {ts('ordersSheet.showMore')}
+          </Button>
+        </span>
+      ) : null}
+    </div>
+  )
+  // owr-s2-15 (look round 2, C-P2; prototype portal.js portalOrders, the List): the same card — the tabs with Sheet · List, the bulk band —
+  // then the plain table of the design's six columns; the drafts bar and the line after Send above it, as in the Sheet.
+  const list = (
+    <div className="fw-pos-top">
+      {above}
+      <SheetPicturesProvider value={{ read: sheetPictures, sourceOf: (record) => (record.kind === 'REQUEST' ? 'customerRequest' : 'customerOrder') }}>
+        <PortalListView
+          orders={sheetOrders}
+          factsOf={(key) => {
+            const row = rows.find((entry) => entry.id === key)
+            return { lastNews: row?.lastNews ?? null, late: row ? waitChipsOf(row.waits).some((chip) => chip.kind === 'LATE') : false }
+          }}
+          filters={sheetTabs}
+          filtersEnd={<ViewSwitch view={view} onPick={pickView} />}
+          bulk={sheetBulk}
+          {...(sheetBulkSlot ? { bulkSlot: sheetBulkSlot } : {})}
+          lateWord={ts('ordersSheet.waits.LATE')}
+          loading={state === 'loading' && !read}
+          onOpen={openTarget}
+        />
+      </SheetPicturesProvider>
+      {state === 'error' ? <Banner tone="danger" title={ts('ordersSheet.failed')} /> : null}
       {read && rows.length < read.count ? (
         <span className="fw-pos-bar">
           <Button size="sm" heldReason={loadingMore ? ts('ordersSheet.busy') : heldOffline} onClick={() => void more()}>

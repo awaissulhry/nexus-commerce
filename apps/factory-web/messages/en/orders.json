@@ -549,7 +549,13 @@
     "addColourGo": "Add the colour",
     "addColourNone": "Every colour of this style is on the order already.",
     "addColourCopy": "Copy the sizes of",
-    "addColourEmpty": "Nothing: an empty row"
+    "addColourEmpty": "Nothing: an empty row",
+    "design": {
+      "pieces": "Pieces",
+      "lines": "Lines",
+      "charges": "Charges",
+      "total": "Total"
+    }
   },
   "orderFacts": {
     "ref": {

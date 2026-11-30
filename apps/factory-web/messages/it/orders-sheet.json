@@ -587,8 +587,7 @@
   "searchShort": "Cerca ordini",
   "part": {
     "head": {
-      "order": "Ordine",
-      "yours": "Il vostro ordine"
+      "order": "Ordine"
     },
     "group": {
       "orders": "Ordini",
@@ -626,7 +625,8 @@
     },
     "line": {
       "of": "Pezzo {seq} di {count}",
-      "picture": "L’immagine del pezzo {seq}"
+      "picture": "L’immagine del pezzo {seq}",
+      "noPicture": "Ancora nessuna immagine del pezzo {seq}"
     },
     "noNumber": "Bozza",
     "lines": {
@@ -672,7 +672,9 @@
       "label": "Ordini",
       "pieces_one": "{pieces} pezzo",
       "pieces_other": "{pieces} pezzi",
-      "promised": "Promesso il {day}"
+      "promised": "Promesso il {day}",
+      "wanted": "Voluto per il {day}",
+      "noDate": "Ancora nessuna data"
     },
     "filters": "Mostra",
     "refused": {
