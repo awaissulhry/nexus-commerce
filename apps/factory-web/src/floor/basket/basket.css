@@ -1167,9 +1167,12 @@ button.fw-bk-stepbar:focus-visible {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-md);
 }
+/* owr-s5-23 step 5 (look W-90 (h); P fplus.js:162 / fsteps.js:67, 88-89 `<div class="b">`, v2.css:35 `.b{font-weight:600}`, v2.css:413
+   `#modal-root{font-size:var(--d-body)}` = 18 px on the floor): a floor window's section heading ('How many days late?', 'Why?', 'Which
+   baskets?', the route editor's two) at the floor's body size, 18 px — it was the label size, 16 */
 .fw-bk-fs-b {
   margin: 0;
-  font-size: var(--nds-density-font-label);
+  font-size: var(--nds-density-font-body);
   font-weight: var(--nds-font-weight-semibold);
 }
 .fw-bk-srows {
@@ -1604,10 +1607,16 @@ button.fw-bk-srow[aria-disabled='true'] {
 .fw-bk-lead > .nds-floor-btn {
   min-width: 0;
 }
-/* Will be late: the days as four tiles, the number big over "day" / "days" (P `.acts2.c4 .fbtn2 .fnum`) */
-.fw-bk-late {
+/* Will be late: the days as four tiles, the number big over "day" / "days" (P `.acts2.c4 .fbtn2 .fnum`).
+   owr-s5-23 step 5 (look W-90 (h): P ≈41 px from the day tiles to 'Why?' / real ≈27; P v2.css:851 `.mbody{gap:14px}`, fplus.js:163
+   `<div class="b" style="margin-top:14px">Why?`): the window's parts 14 px apart and 'Why?' 14 px more before it. One class above the
+   floor window body's own gap (floor.css `.fw-floor-dialog-body`), whatever the order the two files load in. */
+.fw-floor-dialog-body.fw-bk-late {
   display: grid;
-  gap: var(--nds-space-12);
+  gap: var(--nds-space-14);
+}
+.fw-bk-late > .fw-bk-fs-b ~ .fw-bk-fs-b {
+  margin-top: var(--nds-space-14);
 }
 .fw-bk-days {
   display: grid;

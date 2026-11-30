@@ -119,3 +119,26 @@ describe('step 4 — Steps › Choose: the rows in ONE card, the basket\'s name 
     expect(css).not.toMatch(/\.fw-bk-wrow-t[^{]*\{[^}]*font-size/)
   })
 })
+
+describe('step 5 — the section headings of the Will be late and Handover note windows at P\'s size (W-90 (h))', () => {
+  const basket = src('./basket/basket.css')
+  const hand = src('./leader/handover.css')
+
+  it('a floor window\'s section heading is the floor body size (P `.b` in `#modal-root{font-size:var(--d-body)}` = 18 px), semibold', () => {
+    expect(basket).toContain('.fw-bk-fs-b {\n  margin: 0;\n  font-size: var(--nds-density-font-body);\n  font-weight: var(--nds-font-weight-semibold);\n}')
+    expect(basket).not.toMatch(/\.fw-bk-fs-b \{[^}]*--nds-density-font-label/)
+    expect(src('./basket/leader/LateWindow.tsx')).toContain('<p className="fw-bk-fs-b">{tb(\'late.howLate\')}</p>')
+    expect(src('./basket/leader/LateWindow.tsx')).toContain('<p className="fw-bk-fs-b">{tb(\'late.why\')}</p>')
+  })
+
+  it('Will be late: its parts 14 px apart (P `.mbody{gap:14px}`) and \'Why?\' 14 px more before it (P `style="margin-top:14px"`)', () => {
+    expect(basket).toContain('.fw-floor-dialog-body.fw-bk-late {\n  display: grid;\n  gap: var(--nds-space-14);\n}')
+    expect(basket).toContain('.fw-bk-late > .fw-bk-fs-b ~ .fw-bk-fs-b {\n  margin-top: var(--nds-space-14);\n}')
+    expect(src('./basket/leader/LateWindow.tsx')).toContain('<div className="fw-floor-dialog-body fw-bk-late">')
+  })
+
+  it('the handover window\'s heading is the same: 18 px, semibold (it was bold)', () => {
+    expect(hand).toContain('.fw-hand-what {\n  margin: 0;\n  font-size: var(--nds-density-font-body);\n  font-weight: var(--nds-font-weight-semibold);\n}')
+    expect(src('./leader/view/HandoverWindowView.tsx')).toContain('<p className="fw-hand-what">{t(\'what\')}</p>')
+  })
+})
