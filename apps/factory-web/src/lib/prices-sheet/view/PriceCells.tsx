@@ -155,8 +155,8 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
         {steps.length > 0 && <DeptDots steps={steps} department={ctx.department} />}
         {/* owr-s4-21 (prototype js/sheet.js:127 `canEditOrder … ibtn('sheetAddLine', o.id, 'plus', 'Add a piece to this order', 'ghost')`,
             css/v2.css:458 `.idc .ibtn{width:26px;height:26px}`, base.css:141 `.ibtn.ghost`): the office's "+" after the name and the bar,
-            on an ORDER whose lines may still change (`mayAddPiece`) — a door to S2's `?tab=lines&add=1` (the order's Lines tab and "Add
-            a line" once). Not at the portal, not on a request row, not on a phone card (oplus.js:59). Its words are its name and its tip. */}
+            on a CONFIRMED order (`mayAddPiece`, core.js:496 canEditOrder) — a door to S2's `?tab=lines&add=1` (the order's Lines tab and
+            "Add a line" once). Not at the portal, not on a request row, not on a phone card (oplus.js:59). Its words are its name and its tip. */}
         {addPiece && (
           <Button asChild size="sm" variant="quiet" className="icon fw-prs-add">
             <Link href={addPieceHrefOf(ctx.hrefOf(order))} title={t('id.addPiece')} aria-label={t('id.addPiece')}>

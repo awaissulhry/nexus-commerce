@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
-import { LINE_CHANGE_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { ApiError } from '../api/errors'
 import { CATALOGUE, catalogueFor, createTranslator } from '../i18n/messages'
 import { render, textOf } from '../record-thread/parts/testing'
 import { DRAFT_21, EMPTY_PRICES, OFFICE_PRICES, ORDER_14, ORDER_15, PORTAL_PRICES } from './fixtures'
 import { euroWords } from './decimal-sum'
 import {
+  ADD_PIECE_STATUS,
   ADD_PIECE_TERMS,
   GROUP_TONE,
   NS,
@@ -952,17 +952,15 @@ describe('owr-s4-20d — K17 the order’s department bar on the P row', () => {
     expect(cells).toContain("import { DeptDots } from '../../orders-sheet/view/DeptDots'")
   })
 
-  // owr-s4-21 moved (the office's "+", prototype js/sheet.js:127 `<span class="grow"></span>${deptBar(o)}${canEditOrder(o, door) ? ibtn(…) : ''}`):
-  // an office ORDER row whose lines may still change (order 14 is IN_PRODUCTION; this ctx's office holds orders.manage) draws the grow
-  // before its "+" even with no bar; the portal and every request row keep no grow (the row as before)
-  it('none on a request row (Sent, Draft), on an order the read sends none for, on a line row; no grow either, except before the office’s "+" (owr-s4-21)', () => {
+  // owr-s4-21: every row here is a request or an IN_PRODUCTION order — no "+" either (core.js:496 canEditOrder: of the orders, only a
+  // CONFIRMED one), so no grow; the CONFIRMED order's grow before its "+" is pinned in the owr-s4-21 describe
+  it('none on a request row (Sent, Draft), on an order the read sends none for, on a line row; no grow either (the row as before), no "+" (owr-s4-21)', () => {
     for (const door of ['portal', 'office'] as const) {
       for (const order of [sent, { ...draft, departments: route() }, order14, { ...inWork, departments: null }, { ...inWork, departments: [] }]) {
         const html = pRow(door, order)
-        const plus = door === 'office' && order.kind === 'ORDER'
         expect(html, `${door} ${order.id}`).not.toContain('fw-osh-dots')
-        expect(html.includes('<span class="fw-prs-grow" aria-hidden="true"></span>'), `${door} ${order.id} grow`).toBe(plus)
-        expect(html.includes('fw-prs-add'), `${door} ${order.id} +`).toBe(plus)
+        expect(html, `${door} ${order.id}`).not.toContain('fw-prs-grow')
+        expect(html, `${door} ${order.id}`).not.toContain('fw-prs-add')
       }
       const line = rowsOf(inWork).find((row) => row.kind === 'C')!
       expect(identity(door, line)).not.toContain('fw-osh-dots')
@@ -1032,20 +1030,21 @@ describe('owr-s4-21 — the office’s "+", the C-row department chip, the ≠ w
   const confirmed = ORDER_15('SEED-SO-0110', SEED) // CONFIRMED
   const officeDraft = DRAFT_21('SEED-REQ-0021', SEED)
   const officeSent: PriceOrder = { ...officeDraft, kind: 'SENT', id: 'req-22', life: 'SENT' }
-  const PLUS_HREF = 'href="/w/seed/sales/orders/so-0107?tab=lines&amp;add=1"'
+  const PLUS_HREF = 'href="/w/seed/sales/orders/so-0110?tab=lines&amp;add=1"'
 
-  it('the rule: the office, an ORDER row, its lines may still change (the domain’s ONE set: Confirmed · In production · Ready), orders.manage', () => {
-    expect(LINE_CHANGE_STATUSES).toEqual(['CONFIRMED', 'IN_PRODUCTION', 'READY'])
-    for (const life of ['CONFIRMED', 'IN_PRODUCTION', 'READY']) expect(mayAddPiece({ kind: 'ORDER', life }, 'office', { confirm: true }), life).toBe(true)
-    // once anything shipped, the lines are fixed; a final order never changes; an order still waiting for its approval is not confirmed
-    for (const life of ['PENDING_APPROVAL', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED', 'SOMETHING_ELSE']) expect(mayAddPiece({ kind: 'ORDER', life }, 'office', { confirm: true }), life).toBe(false)
+  it('the rule (core.js:496 canEditOrder): the office, an ORDER row only while CONFIRMED, orders.manage', () => {
+    expect(ADD_PIECE_STATUS).toBe('CONFIRMED')
+    expect(mayAddPiece({ kind: 'ORDER', life: 'CONFIRMED' }, 'office', { confirm: true })).toBe(true)
+    // the design: of the orders only a confirmed one — never In production, never Ready (though the order page may still amend them);
+    // never once anything shipped, a final order, an order still waiting for its approval
+    for (const life of ['IN_PRODUCTION', 'READY', 'PENDING_APPROVAL', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED', 'SOMETHING_ELSE']) expect(mayAddPiece({ kind: 'ORDER', life }, 'office', { confirm: true }), life).toBe(false)
     // never a request row (Draft, Sent), whatever its life says
     for (const kind of ['DRAFT', 'SENT'] as const) for (const life of ['DRAFT', 'SENT', 'CONFIRMED']) expect(mayAddPiece({ kind, life }, 'office', { confirm: true }), `${kind} ${life}`).toBe(false)
     // never at the portal; never for an office person without orders.manage (the right the order page's "Add a line" asks)
     expect(mayAddPiece({ kind: 'ORDER', life: 'CONFIRMED' }, 'portal', { confirm: true })).toBe(false)
     expect(mayAddPiece({ kind: 'ORDER', life: 'CONFIRMED' }, 'office', { confirm: false })).toBe(false)
-    expect(mayAddPiece(office14, 'office', ctx('office').acts)).toBe(true)
-    expect(mayAddPiece(confirmed, 'office', ctx('office').acts)).toBe(true)
+    expect(mayAddPiece(office14, 'office', ctx('office').acts)).toBe(false) // IN_PRODUCTION
+    expect(mayAddPiece(confirmed, 'office', ctx('office').acts)).toBe(true) // CONFIRMED
   })
 
   it('where it goes: the order’s own page with S2’s door terms, `?tab=lines&add=1` exactly (owr-s2-27 lines-add-door.ts)', () => {
@@ -1058,9 +1057,9 @@ describe('owr-s4-21 — the office’s "+", the C-row department chip, the ≠ w
     expect(cells).toContain('<Link href={addPieceHrefOf(ctx.hrefOf(order))} title={t(\'id.addPiece\')} aria-label={t(\'id.addPiece\')}>')
   })
 
-  it('the office P row: the "+" after the name and the bar — a DS quiet icon link, its words its name and its tip, in English and Italian', () => {
-    const inWork: PriceOrder = { ...office14, departments: [{ no: 1, state: 'DONE' }, { no: 4, state: 'NOW' }] }
-    const html = identity(ctx('office'), inWork)
+  it('the office P row of a CONFIRMED order: the "+" after the name and the bar — a DS quiet icon link, its words its name and its tip, in English and Italian', () => {
+    const withBar: PriceOrder = { ...confirmed, departments: [{ no: 1, state: 'NOW' }, { no: 4, state: 'TO_COME' }] }
+    const html = identity(ctx('office'), withBar)
     expect(html.match(/fw-prs-add/g)).toHaveLength(1)
     expect(html).toMatch(/<a [^>]*class="nds-btn quiet sm icon fw-prs-add"[^>]*>/)
     expect(html).toContain(PLUS_HREF)
@@ -1083,7 +1082,7 @@ describe('owr-s4-21 — the office’s "+", the C-row department chip, the ≠ w
     expect(bare).not.toContain('fw-osh-dots')
     expect(bare.indexOf('fw-prs-add')).toBeGreaterThan(bare.indexOf('class="fw-prs-grow"'))
     // Italian
-    const italian = identity(ctx('office', { t: it_, locale: 'it' }), office14)
+    const italian = identity(ctx('office', { t: it_, locale: 'it' }), confirmed)
     expect(italian).toContain('title="Aggiungi un pezzo a questo ordine"')
     expect(italian).toContain('aria-label="Aggiungi un pezzo a questo ordine"')
     expect(en('id.addPiece')).toBe('Add a piece to this order')
@@ -1091,37 +1090,39 @@ describe('owr-s4-21 — the office’s "+", the C-row department chip, the ≠ w
   })
 
   it('keyboard: the "+" is a link (Tab reaches it, Enter opens it), and the grid leaves a door’s keys to it', () => {
-    expect(identity(ctx('office'), office14)).toMatch(/<a [^>]*href="[^"]+"[^>]*class="nds-btn quiet sm icon fw-prs-add"|<a [^>]*class="nds-btn quiet sm icon fw-prs-add"[^>]*href="[^"]+"/)
+    expect(identity(ctx('office'), confirmed)).toMatch(/<a [^>]*href="[^"]+"[^>]*class="nds-btn quiet sm icon fw-prs-add"|<a [^>]*class="nds-btn quiet sm icon fw-prs-add"[^>]*href="[^"]+"/)
     expect(sheet).toContain('suppressKeyboardEvent: (params: { readonly editing: boolean; readonly event: KeyboardEvent }) => !params.editing && rendererOwnsKeyboard(params),')
   })
 
-  it('none at the portal, none on a request row (Draft, Sent), none once the lines are fixed, none without orders.manage', () => {
+  it('none at the portal, none on a request row (Draft, Sent: left out, no door), none past Confirmed (In production, Ready, …), none without orders.manage', () => {
     // the portal, even for a reader whose acts would say yes
-    expect(identity(ctx('portal'), office14)).not.toContain('fw-prs-add')
-    expect(identity(ctx('portal', { acts: { send: true, confirm: true, withdraw: true, askCancel: true } }), office14)).not.toContain('fw-prs-add')
+    expect(identity(ctx('portal'), confirmed)).not.toContain('fw-prs-add')
+    expect(identity(ctx('portal', { acts: { send: true, confirm: true, withdraw: true, askCancel: true } }), confirmed)).not.toContain('fw-prs-add')
     for (const order of [officeDraft, officeSent]) {
       const html = identity(ctx('office'), order)
       expect(html, order.id).not.toContain('fw-prs-add')
       expect(html, order.id).not.toContain('tab=lines')
       expect(html, order.id).not.toContain('fw-prs-grow')
     }
-    for (const life of ['PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'PENDING_APPROVAL']) {
-      const html = identity(ctx('office'), { ...office14, life })
+    for (const life of ['IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'PENDING_APPROVAL']) {
+      const html = identity(ctx('office'), { ...confirmed, life })
       expect(html, life).not.toContain('fw-prs-add')
       expect(html, life).not.toContain('fw-prs-grow')
     }
-    const reader = identity(ctx('office', { acts: { send: false, confirm: false, withdraw: false, askCancel: false } }), office14)
+    // order 14 itself (IN_PRODUCTION): none
+    expect(identity(ctx('office'), office14)).not.toContain('fw-prs-add')
+    const reader = identity(ctx('office', { acts: { send: false, confirm: false, withdraw: false, askCancel: false } }), confirmed)
     expect(reader).not.toContain('fw-prs-add')
     expect(reader).not.toContain('fw-prs-grow')
     // a line row never has one
-    const line = sheetRowsOf([office14], new Set()).find((row) => row.kind === 'C')! as GridRow
+    const line = sheetRowsOf([confirmed], new Set()).find((row) => row.kind === 'C')! as GridRow
     expect(render(createElement(IdentityCell, { data: line, context: ctx('office') } as unknown as Parameters<typeof IdentityCell>[0]))).not.toContain('fw-prs-add')
   })
 
   it('none on a phone card (oplus.js:59), at both doors', () => {
     for (const door of ['portal', 'office'] as const) {
       const html = render(createElement(PriceCards, { orders: [office14, confirmed], door, t: en, locale: 'en', hrefOf: (order: { id: string }) => `/w/seed/sales/orders/${order.id}` }))
-      expect(html, door).toContain('SEED-SO-0107')
+      expect(html, door).toContain('SEED-SO-0110')
       expect(html, door).not.toContain('fw-prs-add')
       expect(html, door).not.toContain('tab=lines')
     }
