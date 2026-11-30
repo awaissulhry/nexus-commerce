@@ -6,7 +6,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/conte
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
 import { printAgain, printSheet, printStartPreview, readPlacements, type Placement, type PrintPreview, type SheetCard } from './api'
-import { againBodyOf, againCardsOf, againFormOf, againFormOnlyOf, againHeldOf, againPagesOf, againPagesWith, mayPrintOf, PRINT_NS, toggledIn, type AgainForm, type AgainPage } from './model'
+import { againBodyOf, againCardsOf, againFormOf, againFormOnlyOf, againHeldOf, againPagesOf, againPagesWith, mayPrintOf, measurementKey, pageKey, PRINT_NS, toggledIn, type AgainForm, type AgainPage } from './model'
 import { savedOf } from './place/model'
 import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
 import { PrintSheet } from './sheet/PrintSheet'
@@ -26,6 +26,10 @@ import { PrintAgainView, type AgainPageView, type PrintAgainViewModel } from './
  * owb-ss-lm2b (look match; prototype reprint.js): also reads the saved places (`GET …/placements`), each design page's print number (the
  * current sheet's pages), "Printed again before" (the preview's `printedAgain`), draws each page small with its code, and opens Place the
  * scan code at a piece ("Move the code"). Opened from the order while the floor says a page is lost, the reason is "Lost" already.
+ *
+ * owr-s3-6 (COVERAGE O3; prototype reprint.js `pagesOf`): a piece's MEASUREMENT page is offered too (for a reader of measurements: the
+ * preview sends it to them only), with its own key, its own print number and its own saved place; it prints with `kind: 'MEASUREMENTS'`;
+ * "Move the code" opens Place the scan code on that page.
  */
 export interface PrintAgainWindowProps {
   readonly open: boolean
@@ -38,7 +42,7 @@ export interface PrintAgainWindowProps {
    * owb-ss4b (optional; every mount before keeps working): "Print this page again…" from Place the scan code — only this page ticked, no
    * card. Absent: from the order, everything offered is ticked.
    */
-  readonly pageOnly?: { readonly salesOrderLineId: string; readonly page: number } | null
+  readonly pageOnly?: { readonly salesOrderLineId: string; readonly page: number; /* owr-s3-6: the measurement page */ readonly kind?: 'DESIGN' | 'MEASUREMENTS' } | null
 }
 
 /**
@@ -75,7 +79,9 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
   const [before, setBefore] = useState<PrintPreview['printedAgain']>([])
   const [printNos, setPrintNos] = useState<ReadonlyMap<string, number>>(new Map())
   const [placements, setPlacements] = useState<readonly Placement[]>([])
-  const [placing, setPlacing] = useState<string | null>(null)
+  // owr-s3-6 (COVERAGE O3): the code's saved places on the measurement pages (their own rows).
+  const [measurePlacements, setMeasurePlacements] = useState<readonly Placement[]>([])
+  const [placing, setPlacing] = useState<{ readonly salesOrderLineId: string; readonly kind: 'DESIGN' | 'MEASUREMENTS' } | null>(null)
 
   useEffect(() => {
     let live = true
@@ -91,7 +97,8 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
       .then((sheet) => {
         if (!live) return
         setCards(againCardsOf(sheet.cards))
-        setPrintNos(new Map(sheet.pages.filter((page) => page.kind !== 'MEASUREMENTS').map((page) => [`${page.salesOrderLineId}:${page.page}`, page.printNo])))
+        // owr-s3-6: each page's print number by its own key (a measurement page counts on its own: the server's print numbers per kind).
+        setPrintNos(new Map(sheet.pages.map((page) => [page.kind === 'MEASUREMENTS' ? measurementKey(page.salesOrderLineId) : pageKey(page.salesOrderLineId, page.page), page.printNo])))
       })
       .catch(() => {
         if (!live) return
@@ -106,7 +113,10 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
 
   const loadPlaces = useCallback(() => {
     readPlacements(api, orderId)
-      .then((answer) => setPlacements(answer.placements))
+      .then((answer) => {
+        setPlacements(answer.placements)
+        setMeasurePlacements(answer.measurementPlacements)
+      })
       .catch(() => undefined)
   }, [api, orderId])
   useEffect(() => loadPlaces(), [loadPlaces])
@@ -117,9 +127,9 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
     () =>
       (pages ?? []).map((page) => {
         const value = drawn.get(drawKeyOf(page))
-        return { ...page, drawn: value && value !== 'failed' ? value : null, drawFailed: value === 'failed', saved: savedOf(placements, page.salesOrderLineId, page.fileId, page.page), printNo: printNos.get(`${page.salesOrderLineId}:${page.page}`) ?? 1 }
+        return { ...page, drawn: value && value !== 'failed' ? value : null, drawFailed: value === 'failed', saved: savedOf(page.kind === 'MEASUREMENTS' ? measurePlacements : placements, page.salesOrderLineId, page.fileId, page.page), printNo: printNos.get(page.key) ?? 1 }
       }),
-    [pages, drawn, placements, printNos],
+    [pages, drawn, placements, measurePlacements, printNos],
   )
 
   // From the order: every page and every card offered is ticked, once both are read.
@@ -184,7 +194,7 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
           onTickCard: (bundleId) => setForm((current) => ({ ...current, cards: toggledIn(current.cards, bundleId) })),
           onAllCards: (all) => setForm((current) => ({ ...current, cards: new Set(all ? (cards ?? []).map((card) => card.bundleId) : []) })),
           onPrint: () => void print(),
-          onPlace: (salesOrderLineId) => setPlacing(salesOrderLineId),
+          onPlace: (salesOrderLineId, kind) => setPlacing({ salesOrderLineId, kind }),
         }}
       />
       {placing ? (
@@ -195,7 +205,8 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
           }}
           companyId={companyId}
           orderId={orderId}
-          atPiece={placing}
+          atPiece={placing.salesOrderLineId}
+          atPage={placing.kind}
           back="again"
         />
       ) : null}

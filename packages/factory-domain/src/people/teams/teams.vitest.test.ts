@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { areaProblems, dayBefore, endLoanRefusal, loanProblems, loanStateOf, loansOverlap, movePlan, orgTreeOf, teamProblems } from './rules'
+import { areaProblems, dayBefore, endLoanRefusal, loanProblems, loanReasonOf, loanStateOf, loansOverlap, movePlan, NO_REASON_GIVEN, orgTreeOf, teamProblems } from './rules'
 
 const at = (iso: string) => new Date(iso)
 
@@ -25,7 +25,12 @@ describe('loans to another line (MES-210)', () => {
 
   it('a loan has a reason, ends after it starts, lasts at most 31 days and goes to another line', () => {
     expect(loanProblems({ ...loan, reason: 'Peak on line 2', fromLineId: 'l1', toLineId: 'l2' })).toEqual([])
-    expect(loanProblems({ startsAt: loan.endsAt, endsAt: loan.startsAt, reason: ' ', fromLineId: 'l1', toLineId: 'l1' }).map((problem) => problem.path)).toEqual(['endsAt', 'reason', 'toLineId'])
+    // owr-s3-4 (R6 B5): an empty reason is no problem any more (the API stores "No reason given"); a too long one still is.
+    expect(loanProblems({ startsAt: loan.endsAt, endsAt: loan.startsAt, reason: ' ', fromLineId: 'l1', toLineId: 'l1' }).map((problem) => problem.path)).toEqual(['endsAt', 'toLineId'])
+    expect(loanProblems({ ...loan, reason: 'x'.repeat(301), fromLineId: 'l1', toLineId: 'l2' }).map((problem) => problem.path)).toEqual(['reason'])
+    expect(loanReasonOf('  ')).toBe(NO_REASON_GIVEN)
+    expect(loanReasonOf(undefined)).toBe('No reason given')
+    expect(loanReasonOf(' Peak on line 2 ')).toBe('Peak on line 2')
     expect(loanProblems({ startsAt: at('2026-11-01T00:00:00Z'), endsAt: at('2026-12-05T00:00:00Z'), reason: 'x', fromLineId: null, toLineId: 'l2' }).map((problem) => problem.path)).toEqual(['endsAt'])
   })
 

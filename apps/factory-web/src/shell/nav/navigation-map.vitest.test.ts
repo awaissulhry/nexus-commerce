@@ -665,7 +665,6 @@ describe('the floor tiles and the scan router (floor/model.ts, floor/tasks/route
       myday: 'floor.work', // GET /people/myday (B-W2b-68)
       training: 'floor.work', // GET /safety/floor/training/sessions, /safety/floor/ppe/items (B-W2b-145)
       instructions: 'production.scan', // GET /production/instructions/floor/operation (B-W2b-232 on B-W2b-214)
-      baskets: 'production.scan', // GET /production/baskets/home (owb-fl5)
       help: 'floor.work', // GET /production/calls/station (B-W2b-70)
       incident: 'floor.work', // GET /safety/floor/incidents/start (B-W2b-137)
       lineview: 'floor.lead', // the team leader's Line view (B-W2b-70)
@@ -683,14 +682,14 @@ describe('the floor tiles and the scan router (floor/model.ts, floor/tasks/route
       // B-W2b-105: In-line inspection at the inspection bench (tile family Quality, after Final inspection).
       // B-W2b-121: Fabric cutting at the cutting table, after Cut a hide (tile family Cutting).
       // B-W2b-232: Spec & instructions at every station mode but the warehouse (tile family Work, before Call for help).
-      // owb-fl5: Baskets after Spec & instructions at the production stations (on the More page: the first page stays as it was).
-      cutting: ['mywork', 'operation', 'cut', 'fabriccut', 'bundles', 'machine', 'clock', 'training', 'instructions', 'baskets', 'help', 'incident', 'lineview', 'scan'],
-      sewing: ['mywork', 'operation', 'machine', 'clock', 'myday', 'training', 'instructions', 'baskets', 'help', 'incident', 'lineview', 'scan'],
+      // owr-s5-4: no Baskets tile (owb-fl5's) — a production station's tablet opens the basket home itself.
+      cutting: ['mywork', 'operation', 'cut', 'fabriccut', 'bundles', 'machine', 'clock', 'training', 'instructions', 'help', 'incident', 'lineview', 'scan'],
+      sewing: ['mywork', 'operation', 'machine', 'clock', 'myday', 'training', 'instructions', 'help', 'incident', 'lineview', 'scan'],
       // B-W2b-F50: at the packing bench Operation after Garment labels and Pack (Owner answer 2026-11-15 to B-W2b-437's question 1).
-      packing: ['mywork', 'labels', 'pack', 'operation', 'machine', 'clock', 'training', 'instructions', 'baskets', 'help', 'incident', 'lineview', 'scan'],
+      packing: ['mywork', 'labels', 'pack', 'operation', 'machine', 'clock', 'training', 'instructions', 'help', 'incident', 'lineview', 'scan'],
       // B-W2b-115: Incoming inspection at the inspection bench (tile family Quality, before Final inspection).
       // B-W2b-203: at the bench Operation after the inspection tiles (Owner answer 2026-11-09 to B-W2b-151's question 1).
-      inspection: ['mywork', 'incoming', 'final', 'inline', 'operation', 'machine', 'clock', 'training', 'instructions', 'baskets', 'help', 'incident', 'lineview', 'scan'],
+      inspection: ['mywork', 'incoming', 'final', 'inline', 'operation', 'machine', 'clock', 'training', 'instructions', 'help', 'incident', 'lineview', 'scan'],
       // B-W2b-308: My work (the task inbox) at the warehouse. B-W2b-310: Count after Pick & issue.
       // B-W2b-F37: Pick & issue after Receive, before Move & put away (the tree's order; Owner 2026-11-13).
       warehouse: ['mywork', 'receive', 'pick', 'move', 'count', 'returnsin', 'kits', 'machine', 'clock', 'training', 'help', 'incident', 'lineview', 'scan'],

@@ -304,11 +304,14 @@ export interface LeatherCost {
 
 /**
  * One leather's cost now and standard (see the header). `costNow`: the product's cost now (with the main leather); `own`: the
- * leather's own cost in the same size (null: not known); `kept`: the kept standard (the main leather's; null: none).
+ * leather's own cost in the same size (null: not known); `kept`: the product's standard (the main leather's; null: none) and
+ * `from` where it comes from — owr-s4-5 step 2: the kept standard (KEPT, the default), else the rough standard of its kind (ROUGH,
+ * costing/keep/standard standardFrom); another leather's = that standard + its own cost, worked out either way.
  */
-export function leatherCostOf(input: { readonly main: boolean; readonly costNow: string | null; readonly own: string | null; readonly kept: string | null }): LeatherCost {
-  if (input.main) return { costNow: input.costNow, standard: input.kept, from: input.kept === null ? null : 'KEPT', workedOut: false }
+export function leatherCostOf(input: { readonly main: boolean; readonly costNow: string | null; readonly own: string | null; readonly kept: string | null; readonly from?: LeatherCostFrom | null }): LeatherCost {
+  const from = input.kept === null ? null : (input.from ?? 'KEPT')
+  if (input.main) return { costNow: input.costNow, standard: input.kept, from, workedOut: false }
   const costNow = input.costNow === null || input.own === null ? null : six(new Dec(input.costNow).plus(input.own))
   if (input.kept === null || input.own === null) return { costNow, standard: null, from: null, workedOut: false }
-  return { costNow, standard: six(new Dec(input.kept).plus(input.own)), from: 'KEPT', workedOut: true }
+  return { costNow, standard: six(new Dec(input.kept).plus(input.own)), from, workedOut: true }
 }

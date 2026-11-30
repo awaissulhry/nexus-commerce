@@ -11,6 +11,8 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { useActiveTabInView } from '../../../shell/view/active-tab'
 import { usePageWords } from '../page-words'
 import { quietLineOf, type RequestFrame, type RequestTab, type requestFilesOf } from '../request-record'
+import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-6 (P3)
+import { WrittenLook } from './overview/LookCards'
 import '../orders.css'
 
 /**
@@ -37,6 +39,8 @@ export interface RequestOrderViewModel {
   draftHref: string | null
   /** owb-po6.1: the ONE lines table (the page builds it); absent: round 1's line. */
   lines?: ReactNode
+  /** owr-s2-6 (P3; P/ui.js orderTextCard): "The order as it was written" (`textCardOf` of the draft); null or absent: no card. */
+  written?: TextCard | null
 }
 
 export interface RequestOrderActions {
@@ -126,6 +130,7 @@ export function RequestOrderView({ model, actions }: { model: RequestOrderViewMo
           </OverviewCard>
         </Overview>
       ) : null}
+      {model.tab === 'overview' && model.written ? <WrittenLook card={model.written} /> : null}
       {model.tab === 'lines'
         ? (model.lines ?? (
             <Card padded>

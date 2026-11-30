@@ -4,7 +4,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
 import { PEOPLE_LOANS_MANAGE } from '@nexus/factory-domain/people/teams/permissions'
-import { endLoanRefusal, loanProblems, loanStateOf, loansOverlap } from '@nexus/factory-domain/people/teams/rules'
+import { endLoanRefusal, loanProblems, loanReasonOf, loanStateOf, loansOverlap } from '@nexus/factory-domain/people/teams/rules'
 import { UNIT_REFUSALS } from '@nexus/factory-domain/people/units/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorIdOf, assertMay, assertMayWrite, assertVersion, officeOf, problemsError, refuse, scopeOf, todayOf } from '../employees/access'
@@ -94,7 +94,8 @@ export interface CreateLoanBody {
   readonly toTeamId?: string | null | undefined
   readonly startsAt: string
   readonly endsAt: string
-  readonly reason: string
+  /** owr-s3-4 (R6 B5): not needed — none or blank is stored as "No reason given". */
+  readonly reason?: string | undefined
 }
 
 /** POST /people/loans. */
@@ -114,7 +115,8 @@ export async function createLoan(caller: CommandCaller, body: CreateLoanBody, id
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.people.loan', ${tenantId}::uuid, ${body.employeeId}::uuid), 0))`
     const person = (await tx.employee.findUnique({ where: { id: body.employeeId }, select: { id: true, companyId: true, siteId: true, status: true, homeLineId: true } }))!
     if (person.status !== 'ACTIVE') refuse('LEFT', 'This person has left: they are lent to no line.', 'employeeId')
-    const problems = loanProblems({ startsAt, endsAt, reason: body.reason, fromLineId: person.homeLineId, toLineId: body.toLineId })
+    const reason = loanReasonOf(body.reason) // owr-s3-4 (B5): "No reason given" when none was typed
+    const problems = loanProblems({ startsAt, endsAt, reason, fromLineId: person.homeLineId, toLineId: body.toLineId })
     if (problems.length > 0) throw problemsError(problems, 'The loan is not valid.')
     const line = await tx.line.findUnique({ where: { id: body.toLineId }, select: { siteId: true, status: true, code: true } })
     if (!line || line.siteId !== person.siteId) refuse('LINE_NOT_OF_SITE', "A loan is to another line of the person's own site.", 'toLineId')
@@ -131,10 +133,10 @@ export async function createLoan(caller: CommandCaller, body: CreateLoanBody, id
     const clash = others.find((other) => loansOverlap(other, { startsAt, endsAt }))
     if (clash) refuse('LOAN_OVERLAP', `The person is already lent from ${toUtcIso(clash.startsAt)} to ${toUtcIso(clash.endsAt)}: one loan at a time.`, 'startsAt')
     await tx.lineLoan.create({
-      data: { id, siteId: person.siteId, employeeId: person.id, fromLineId: person.homeLineId, toLineId: body.toLineId, toTeamId: body.toTeamId ?? null, startsAt, endsAt, reason: body.reason.trim(), createdAt: now, updatedAt: now, createdById: actorIdOf(tools.context) },
+      data: { id, siteId: person.siteId, employeeId: person.id, fromLineId: person.homeLineId, toLineId: body.toLineId, toTeamId: body.toTeamId ?? null, startsAt, endsAt, reason, createdAt: now, updatedAt: now, createdById: actorIdOf(tools.context) },
       select: { id: true },
     })
-    tools.audit({ action: 'people.lendToLine', recordType: 'Employee', recordId: person.id, companyId: person.companyId, siteId: person.siteId, after: { loanId: id, fromLineId: person.homeLineId, toLineId: body.toLineId, toTeamId: body.toTeamId ?? null, startsAt: toUtcIso(startsAt), endsAt: toUtcIso(endsAt), reason: body.reason.trim() } })
+    tools.audit({ action: 'people.lendToLine', recordType: 'Employee', recordId: person.id, companyId: person.companyId, siteId: person.siteId, after: { loanId: id, fromLineId: person.homeLineId, toLineId: body.toLineId, toTeamId: body.toTeamId ?? null, startsAt: toUtcIso(startsAt), endsAt: toUtcIso(endsAt), reason } })
     tools.emit({ type: 'line_loan.changed', subject: id, companyId: person.companyId, siteId: person.siteId, payload: { loanId: id, employeeId: person.id, toLineId: body.toLineId, toTeamId: body.toTeamId ?? null, change: 'MADE' } })
     const [view] = await loanViews(tx, [(await readLoan(tx, id))!], now)
     return { loan: view! }

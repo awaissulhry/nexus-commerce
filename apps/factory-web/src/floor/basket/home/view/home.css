@@ -417,11 +417,12 @@ button.fw-fy {
   stroke-width: 3;
 }
 
-/* ── a PC: the cards side by side ─────────────────────────────────────────────────────────────────────────────────────── */
+/* ── a tablet and a PC: the cards side by side — owr-s5-4 (R6 D8; design § 6 "Tablet: two columns"; P css v2 `.fbaskets` round 36:
+   auto-fit, "one card alone takes the row: no empty space on the right") — a tablet of 834 px draws two columns ─────────── */
 @container nds-floor-frame (min-width: 760px) {
   .fw-bkc-list,
   .fw-fy-list {
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   }
 }
 /* ── a phone: a lower Scan button, smaller numbers ────────────────────────────────────────────────────────────────────── */

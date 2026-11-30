@@ -1,0 +1,68 @@
+import type { BasketCard } from '../../../../../lib/production/baskets-board'
+import type { Department } from '../../../../../lib/department/model'
+
+/**
+ * owr-s2-4 step 4 (O11, M-3; prototype rec.js productionTab) — Production now and Baskets as the design says them, pure. Every word comes
+ * from a record: S5's baskets (their department, "Step k of n", the worker the office read names), the production read's next stage.
+ */
+
+type Baskets = readonly { readonly card: BasketCard; readonly dept: Department | null }[] | null
+
+/** Statuses before the factory's yes: production is not followed yet. */
+const BEFORE: readonly string[] = ['DRAFT', 'PENDING_APPROVAL']
+
+export type NowSentence =
+  | { readonly kind: 'before' }
+  | { readonly kind: 'noBasket' }
+  | { readonly kind: 'allReady' }
+  | { readonly kind: 'lead'; readonly dept: string; readonly next: string | null }
+  | { readonly kind: 'none' }
+
+/**
+ * The sentence of Production now: before the yes "Not followed yet"; confirmed with no basket "No basket yet. Print and start the work";
+ * every basket ready "Every piece is ready."; else the department of the basket furthest behind (the least of its steps done) → the next
+ * stage the production read names. Baskets not read (null): no sentence (never "Not followed yet" on an order in production, M-3).
+ */
+export function nowSentenceOf(input: { readonly status: string; readonly baskets: Baskets; readonly next: string | null }): NowSentence {
+  if (BEFORE.includes(input.status)) return { kind: 'before' }
+  if (input.baskets === null) return { kind: 'none' }
+  if (input.baskets.length === 0) return input.status === 'CONFIRMED' ? { kind: 'noBasket' } : { kind: 'none' }
+  const open = input.baskets.filter((entry) => entry.dept !== null)
+  if (open.length === 0) return { kind: 'allReady' }
+  const share = (entry: (typeof open)[number]) => (entry.card.progress && entry.card.progress.total > 0 ? entry.card.progress.done / entry.card.progress.total : 0)
+  const lead = open.reduce((a, b) => (share(b) < share(a) ? b : a))
+  return { kind: 'lead', dept: lead.dept!.shortName, next: input.next }
+}
+
+/** "Ready k of n": the baskets past their last department (the board's Ready to ship: no department) of all; null when none is read. */
+export function readyOfBaskets(baskets: Baskets): { readonly ready: number; readonly of: number } | null {
+  if (!baskets || baskets.length === 0) return null
+  return { ready: baskets.filter((entry) => entry.dept === null).length, of: baskets.length }
+}
+
+/** "On it:" the workers S5's office read names on the open baskets, once each, in the board's order (none named: none drawn). */
+export function onItOf(baskets: Baskets): string[] {
+  return [...new Set((baskets ?? []).filter((entry) => entry.dept !== null).map((entry) => entry.card.worker?.name ?? null).filter((name): name is string => !!name))]
+}
+
+/** "How far": the share of the steps done (0–100) and the words' numbers — "Step k of n" (k = the step it is at) or "All n steps done". */
+export function howFarOf(card: Pick<BasketCard, 'progress' | 'state'>, ready: boolean): { readonly pct: number | null; readonly words: { readonly kind: 'step'; readonly k: number; readonly n: number } | { readonly kind: 'done'; readonly n: number } | null } {
+  const progress = card.progress && card.progress.total > 0 ? card.progress : null
+  if (!progress) return { pct: ready ? 100 : null, words: null }
+  const done = Math.min(progress.done, progress.total)
+  if (ready || done >= progress.total) return { pct: 100, words: { kind: 'done', n: progress.total } }
+  return { pct: Math.round((done / progress.total) * 100), words: { kind: 'step', k: done + 1, n: progress.total } }
+}
+
+/**
+ * The Baskets section's answer (prototype productionTab › Baskets): before the yes "Not followed yet."; no basket "No basket yet. n lines
+ * wait for a basket: …" (the lines named); baskets late "n baskets wait for a decision"-like words for the late ones; else none.
+ */
+export type BasketsAnswer = { readonly kind: 'before' } | { readonly kind: 'none'; readonly lines: readonly string[] } | { readonly kind: 'late'; readonly count: number } | { readonly kind: 'quiet' }
+
+export function basketsAnswerOf(input: { readonly status: string; readonly baskets: NonNullable<Baskets>; readonly lines: readonly string[] }): BasketsAnswer {
+  if (BEFORE.includes(input.status)) return { kind: 'before' }
+  if (input.baskets.length === 0) return { kind: 'none', lines: input.lines }
+  const late = input.baskets.filter((entry) => !!entry.card.late).length
+  return late > 0 ? { kind: 'late', count: late } : { kind: 'quiet' }
+}

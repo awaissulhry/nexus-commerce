@@ -32,33 +32,62 @@
   gap: var(--nds-space-6);
   min-width: 0;
 }
-.fw-opic-choices {
+.fw-opic-files {
   display: grid;
   gap: var(--nds-space-8);
   min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
-.fw-opic-option {
+/* owr-s2-11 (M-115; design `covup`): "Choose an image or a PDF…" — a row that opens the file picker (its input stays reachable by Tab). */
+.fw-opic-pick {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--nds-space-10);
   min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px dashed var(--nds-border-strong);
+  border-radius: var(--nds-radius-lg);
+  color: var(--nds-text-2);
+  cursor: pointer;
 }
-.fw-opic-option-name {
+.fw-opic-pick:focus-within {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-opic-pick.is-held {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.fw-opic-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.fw-opic-pick-words,
+.fw-opic-row-words {
+  display: grid;
+  flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.fw-opic-now-tag {
-  flex: none;
-  padding: 0 var(--nds-space-6);
-  border-radius: var(--nds-radius-pill);
-  box-shadow: inset 0 0 0 1px var(--nds-border-strong);
+.fw-opic-pick-words strong {
+  color: var(--nds-text);
+}
+.fw-opic-pick-words small,
+.fw-opic-row-words small {
   color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-semibold);
-  white-space: nowrap;
+}
+/* owr-s2-11 (design `covrow`): one file of the order — its picture, its name and kind, then "Use as the picture" or "The picture now". */
+.fw-opic-row {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-6) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
 }
 .fw-opic-status {
   margin: 0;

@@ -4,6 +4,7 @@ import {
   closeUnitContract,
   createUnitContract,
   employeeHistoryContract,
+  personFactsContract,
   mergeUnitsContract,
   moveUnitContract,
   readyMadeApplyContract,
@@ -16,7 +17,7 @@ import {
 import { employeeHistory, unitHistory } from './history'
 import { manifest } from './manifest'
 import { mergeUnits } from './merge'
-import { structure, unitRecord } from './read'
+import { personFacts, structure, unitRecord } from './read'
 import { applyReadyMade, previewReadyMade } from './ready-made'
 import { closeUnit, createUnit, moveUnit, updateUnit } from './units'
 
@@ -30,6 +31,8 @@ export default defineRoutes('people.units', manifest, async (app) => {
   app.get('/people/units/:unitId', { schema: unitRecordContract }, async (request) => unitRecord(request, request.params.unitId))
   app.get('/people/units/:unitId/history', { schema: unitHistoryContract }, async (request) => unitHistory(request, request.params.unitId))
   app.get('/people/employees/:employeeId/history', { schema: employeeHistoryContract }, async (request) => employeeHistory(request, request.params.employeeId))
+  // owr-s3-4 (R6 B8): a person's own facts.
+  app.get('/people/employees/:employeeId/facts', { schema: personFactsContract }, async (request) => personFacts(request, request.params.employeeId))
   app.post('/people/units', { schema: createUnitContract }, async (request, reply) => {
     const { replayed, ...answer } = await createUnit(request, request.body, idempotencyKeyFrom(request))
     return reply.code(replayed ? 200 : 201).send(answer)

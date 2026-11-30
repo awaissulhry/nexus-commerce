@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type Ref } from 'react'
-import { ArrowUpRight, BellRing, Check, Clock, Factory, FileQuestion, Globe, Inbox, MoreHorizontal, RotateCcw, Upload, User, Users } from 'lucide-react'
+import { ArrowUpRight, BellRing, Check, Clock, Factory, FileQuestion, Globe, Inbox, MoreHorizontal, Plus, RotateCcw, Upload, User, Users } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { dayWords } from '../../day' // fx5w (W-11): the app's day words
@@ -219,8 +219,9 @@ export function AskButton({ state, onAsk }: { state: AsksState; onAsk?: (() => v
   const t = useT(ASKS_NS)
   if (!state.can.ask || state.can.readOnly) return null
   return (
-    <Button size="sm" variant="primary" heldReason={state.can.closed ? t('band.closed') : null} onClick={() => onAsk?.()}>
-      <FileQuestion size={14} aria-hidden /> {t('band.ask')}
+    // owr-s2-11 (M-59; prototype files.js "+ Ask for a file…": a plain section button — the page's ONE filled button is its main act).
+    <Button size="sm" variant="secondary" heldReason={state.can.closed ? t('band.closed') : null} onClick={() => onAsk?.()}>
+      <Plus size={14} aria-hidden /> {t('band.ask')}
     </Button>
   )
 }

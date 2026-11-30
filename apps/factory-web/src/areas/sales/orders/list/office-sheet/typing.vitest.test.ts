@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CONFIRMED_ROW, DRAFT_ROW, HELD_ROW, PRODUCTION_ROW, SENT_ROW, TEXT_ROW, readLine } from './fixtures'
-import { commitRouteOf, confirmPlanOf, deletePlanOf, orderKeyOf, patchRow, restrictPlanOf, rowOfKey, sizesFromText } from './map'
+import { commitRouteOf, confirmPlanOf, orderKeyOf, patchRow, restrictPlanOf, rowOfKey, sizesFromText } from './map'
 import { changedKeysOf, sheetTouches } from './use-office-sheet'
 import { stagedHistoryOf } from './windows/ReviewChangeWindow'
 import { pictureChoicesOf } from './windows/SheetPictureWindow'
@@ -90,8 +90,8 @@ describe('owb-of3 step 3 — bulk acts skip what they cannot do and say how many
     expect(confirmPlanOf([{ ...SENT_ROW, customerOnHold: true }], [orderKeyOf(SENT_ROW)]).held).toBe(1)
   })
 
-  it('Delete the drafts takes drafts only; Restrict takes confirmed orders not restricted yet', () => {
-    expect(deletePlanOf(rows, all)).toMatchObject({ go: [DRAFT_ROW], other: 5 })
+  // owb-of-wf2 (O6): "Delete the drafts" left the bulk bar (the design's office bar); a draft is deleted one by one, from its row's bin.
+  it('Restrict takes confirmed orders not restricted yet', () => {
     expect(restrictPlanOf(rows, all).go.map((row) => row.id)).toEqual(['order-1', 'order-2'])
     expect(restrictPlanOf([{ ...CONFIRMED_ROW, restricted: true }], [orderKeyOf(CONFIRMED_ROW)]).go).toEqual([])
   })

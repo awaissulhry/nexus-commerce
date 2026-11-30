@@ -12,3 +12,10 @@
   align-items: center;
   gap: var(--nds-space-6);
 }
+/* owr-s2-5 (O4, O6): a floor card's line — the basket's number in mono (the prototype's `.mono`), then the order and the time. */
+.fw-desk-sub {
+  overflow-wrap: anywhere;
+}
+.fw-desk-code {
+  font-family: var(--nds-font-mono);
+}

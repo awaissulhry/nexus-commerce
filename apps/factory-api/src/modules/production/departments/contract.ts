@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { createDepartmentBody, departmentMoveBody, updateDepartmentBody } from '@nexus/factory-domain/production/departments/contracts'
+import { createDepartmentBody, departmentMoveBody, departmentOrderBody, updateDepartmentBody } from '@nexus/factory-domain/production/departments/contracts'
 
 /** owb- (b3.3): GET /production/departments — the Shapes of owb-b23.md (ordered by seq). */
 export const departmentView = output({
@@ -10,7 +10,7 @@ export const departmentView = output({
   shortName: z.string(),
   /** Names per language (the floor's Urdu among them, marked draft until a reader checks it); {} when none. */
   nameI18n: z.record(z.string(), z.string()),
-  /** One of the 10 grid tones (slate, purple, emerald, pink, orange, blue, yellow, red, violet, cyan). */
+  /** One of the grid tones (slate, purple, emerald, pink, orange, blue, yellow, red, violet, cyan; BASE wave 2 D9: indigo, brown, lime). */
   tone: z.string(),
   /** A lucide icon id (kebab case); the web chip maps it. */
   icon: z.string(),
@@ -31,3 +31,5 @@ const department = input({ departmentId: id() })
 export const createDepartmentContract = defineContract({ body: createDepartmentBody, response: { 201: oneDepartment } })
 export const updateDepartmentContract = defineContract({ params: department, body: updateDepartmentBody, response: { 200: oneDepartment } })
 export const moveDepartmentContract = defineContract({ params: department, body: departmentMoveBody, response: { 200: oneDepartment } })
+/** owr-s4-5 step 4 (D4): PUT /production/departments/order — the whole list again, by seq. */
+export const orderDepartmentsContract = defineContract({ body: departmentOrderBody, response: { 200: output({ departments: z.array(departmentView) }) } })

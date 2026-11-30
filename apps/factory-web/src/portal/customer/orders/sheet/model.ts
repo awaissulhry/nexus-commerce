@@ -40,11 +40,13 @@ export const rowTitleOf = (row: Pick<OrderRow, 'subject' | 'customerRef'>): stri
 
 /**
  * The line after Send: the orders just sent and which of them may still be taken back (the factory has not confirmed: the row is
- * still a REQUEST and the server says `may.takeBack`). Gone when none of them is in the read any more as a request.
+ * still a REQUEST and the server says `may.takeBack`). Gone when none of them is in the read any more as a request. owr-s2-6 (P16,
+ * prototype portal.js `sentBanner`): ONE order sent — its page, for "Open the order" (several: none, as the design's line).
  */
-export function sentLineOf(rows: readonly OrderRow[], sentIds: readonly string[]): { readonly ids: readonly string[]; readonly titles: readonly (string | null)[]; readonly takeBack: readonly string[] } | null {
+export function sentLineOf(rows: readonly OrderRow[], sentIds: readonly string[]): { readonly ids: readonly string[]; readonly titles: readonly (string | null)[]; readonly takeBack: readonly string[]; readonly page: RowPage | null } | null {
   const sent = rows.filter((row) => sentIds.includes(row.id))
   if (sentIds.length === 0) return null
+  const one = sentIds.length === 1 ? (sent.find((row) => row.id === sentIds[0]) ?? null) : null
   return {
     ids: sentIds,
     titles: sentIds.map((id) => {
@@ -52,6 +54,7 @@ export function sentLineOf(rows: readonly OrderRow[], sentIds: readonly string[]
       return row ? rowTitleOf(row) : null
     }),
     takeBack: sent.filter((row) => row.kind === 'REQUEST' && (row.may?.takeBack ?? false)).map((row) => row.id),
+    page: one ? pageOf(one) : null,
   }
 }
 

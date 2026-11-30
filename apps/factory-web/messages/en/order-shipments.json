@@ -161,7 +161,7 @@
       "ddt": "Next: issue the DDT ›",
       "labels": "Next: buy the labels ›",
       "hand": "Next: hand it over ›",
-      "ddtBlocked": "The DDT cannot be issued: the company has no {missing} yet. Choose “This shipment travels without a DDT…” in ⋯, then hand it over.",
+      "ddtBlocked": "The DDT cannot be issued: the company has no {missing} yet. Choose “This shipment travels without a DDT…” in the shipment’s More actions menu, then hand it over.",
       "ddtMissing": {
         "legalName": "legal name",
         "address": "registered office",
@@ -566,7 +566,8 @@
     "onHold": "On hold",
     "open": "Open shipment {number}",
     "pack": "Pack it…",
-    "plan": "Open the plan…"
+    "plan": "Open the plan…",
+    "ship": "Ship it"
   },
   "note": {
     "waits": "It waits at {place} for the customer’s label.",

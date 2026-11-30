@@ -189,7 +189,7 @@
       "info": {
         "what": "Hold: stops this customer's new orders and shipments — for one company or for every company — with a reason people read on the quote, the order and the shipment. Quotes go on with a warning; invoices and payments go on.",
         "release": "Releasing a hold makes no order by itself: the accepted quotes that waited are made into orders from Quotes › Accepted, order waits.",
-        "block": "Block… in the record's ⋯ is a different stop (the whole record). A credit limit is Money's."
+        "block": "More actions › Block… on the record is a different stop (the whole record). A credit limit is Money's."
       }
     },
     "com": {
@@ -312,7 +312,7 @@
     "more": "More for {section}",
     "copyLink": "Copy link to {section}",
     "copyRowLink": "Copy link to this row",
-    "keys": "Keys: Tab moves from row to row · Enter opens the row's ⋯ · Esc closes a menu or a window.",
+    "keys": "Keys: Tab moves from row to row · Enter opens the row's Actions menu · Esc closes a menu or a window.",
     "win": {
       "listByColleague": "The price list is given by a colleague who keeps price lists.",
       "terms": {

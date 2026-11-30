@@ -1,0 +1,27 @@
+{
+  "title": "Nota di passaggio turno",
+  "what": "Cosa deve sapere il turno successivo?",
+  "topic": {
+    "PROBLEMS": "Problemi",
+    "HALF_DONE_BUNDLES": "A metà",
+    "MACHINES": "Macchine",
+    "MATERIAL": "Materiale",
+    "QUALITY": "Qualità",
+    "OTHER": "Altro"
+  },
+  "voice": "Voce",
+  "few": "Poche parole",
+  "save": "Salva la nota",
+  "saved": "Salvata. Il prossimo caposquadra la vede per prima.",
+  "savedHere": "Salvata su questo telefono: parte quando torna la rete.",
+  "held": {
+    "empty": "Scegli un argomento o scrivi poche parole.",
+    "long": "Al massimo {count} lettere.",
+    "voiceOffline": "Una nota vocale ha bisogno della rete.",
+    "busy": "Salvataggio…"
+  },
+  "failed": "Non è stato possibile salvare la nota. Riprova.",
+  "voiceFailed": "La nota è salvata. La nota vocale non è partita: riprova.",
+  "play": "Ascolta la nota vocale",
+  "playFailed": "Non è stato possibile ascoltare la nota vocale."
+}

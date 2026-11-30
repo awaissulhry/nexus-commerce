@@ -24,7 +24,7 @@ const model = (day: MeModel['day']): MeModel => ({
   settings: { large: false, sound: true },
   online: true,
   waiting: 0,
-  recorded: 0,
+  record: [],
   jobs: [],
   day,
 })

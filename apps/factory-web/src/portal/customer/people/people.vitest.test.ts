@@ -11,7 +11,8 @@ import { PORTAL_AREAS, portalNavFor } from '../../shell/nav/portal-nav'
 import { designScreen as accountScreen } from '../account/fixtures'
 import { fetchFactoryPeople } from './api'
 import { designScreen } from './fixtures'
-import { factoryRowsOf } from './model'
+import { factoryRowsOf, lettersOf, roleToneOf, roleWordsOf, whatOf } from './model'
+import { ChangePersonBody } from './view/ChangePersonWindow'
 
 /**
  * owb-po4.3 — People › Your people (order workflow plan § 5 "Customer portal"; design `portalTeam`): the customer's own people from
@@ -33,24 +34,82 @@ describe('owb-po4.3 — Your people', () => {
     for (const kind of ['SUPPLIER', 'SUBCONTRACTOR', 'GUEST'] as const) expect(portalNavFor({ can: () => true, kinds: [kind] }).areas.map((area) => area.id), kind).not.toContain('people')
   })
 
-  it('draws the team cards: each person, the role and what the role does; the factory’s people for the brand; the wall in one line', () => {
+  // owr-s1-7 step 7.3 (R5 P17; design `portalTeam`, look row r34): the wide colleagues table moved to the design's table + the Change window.
+  it('draws the design: People of your company + count — avatar · Person · Role chip · What this person does · Change (the admin)', () => {
     const html = drawPeople('admin')
     expect(html).toContain('People of your company')
-    // "What this person does" is a column of the team's grid (drawn in the browser, not in a static render): the column and its words.
-    const section = readFileSync(new URL('../../shared/account/view/ColleaguesSection.tsx', import.meta.url), 'utf8')
-    expect(section).toContain("if (does) list.push({ colId: 'does', headerName: t('users.col.does')")
-    expect(readFileSync(new URL('./view/PeopleView.tsx', import.meta.url), 'utf8')).toContain("title={t('people.ours')} does />")
-    expect(CATALOGUE.en['portal-account']!['users.col.does']).toBe('What this person does')
-    expect(CATALOGUE.it['portal-account']!['users.col.does']).toBeTruthy()
+    expect(html).toContain('<table class="fw-ppeople-table">')
+    for (const head of ['>Person<', '>Role<', '>What this person does<']) expect(html, head).toContain(head)
+    // the role chip in its group tone; what the role does (the design's words); an admin's own role
+    expect(html).toMatch(/class="fw-ppeople-role fw-ppeople-t-emerald">Buyer</)
+    expect(html).toContain('Orders, sees prices')
+    expect(html).toMatch(/class="fw-ppeople-role fw-ppeople-t-cyan">Admin</)
+    expect(html).toContain('Everything, manages the people')
+    // a person not active says so beside the name
+    expect(html).toContain('Paused')
+    expect(html).toContain('Invited')
+    // Change: in the table and in the phone cards, named for the person
+    expect(html).toContain('aria-label="Change Luca Bianchi"')
+    expect(html.match(/>Change</g)?.length).toBe(10)
+    expect(html).toContain('class="fw-ppeople-cards"')
+    // the wide columns are in the Change window now: no e-mail, no last sign-in, no ⋯ in the table
+    expect(html).not.toContain('luca@brand-alpha.example')
+    expect(html).not.toContain('aria-label="Row actions')
+    // the factory's people as cards + count, the lock line; the tinted wall note
     expect(html).toContain('Factory people for your brand')
     expect(html).toContain('Sam Esempio')
     expect(html).toContain('Sales for your brand')
+    expect(html).toContain('The factory owner decides who works for your brand. You pick from these people for a group or for an order.')
     expect(html).toContain('Nobody of another customer sees them.')
     const it_ = drawPeople('admin', 'it')
     expect(it_).toContain('Le persone della vostra azienda')
     expect(it_).toContain('Le persone della fabbrica per il vostro marchio')
     expect(it_).toContain('Vendite per il vostro marchio')
+    expect(it_).toContain('Modificate')
     expect(it_).not.toContain('Factory people for your brand')
+  })
+
+  it('a colleague (not the admin): no Change, "Your admin is …"; the band says "Invite a person" with its plus', () => {
+    const html = drawPeople('colleague')
+    expect(html).not.toContain('aria-label="Change ')
+    expect(html).toContain('Your admin is Anna Esempio')
+    expect(drawPeople('admin')).toContain('Invite a person')
+    expect(drawPeople('admin', 'it')).toContain('Invitate una persona')
+  })
+
+  it('the Change window holds what the wide table showed and every act of the old ⋯, each held with why (never hidden)', () => {
+    const pageOf = (id: string) => {
+      const built = designScreen.cases.find((item) => item.id === id)!.model('en')
+      if (built.page.kind !== 'people') throw new Error('not the people page')
+      return built.page.model
+    }
+    const body = (id: string, locale: 'en' | 'it' = 'en') => {
+      const model = pageOf(id)
+      const row = model.colleagues.rows.find((one) => one.id === model.change)!
+      return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['portal', 'portal-account']) }, createElement(ChangePersonBody, { row, colleagues: model.colleagues })))
+    }
+    const luca = body('change')
+    expect(luca).toContain('luca@brand-alpha.example')
+    expect(luca).toContain('Kit 2027')
+    for (const act of ['Change role', 'Send the invitation again', 'Withdraw the invitation', 'Pause access', 'Give access back', 'Add to a project', 'Deactivate']) expect(luca, act).toContain(act)
+    // an active colleague: the invitation acts are held, with why
+    expect(luca).toContain('Only for a colleague whose invitation is still open.')
+    expect(luca.match(/aria-disabled="true"/g)?.length).toBeGreaterThanOrEqual(2)
+    const sara = body('change-invited')
+    expect(sara).toContain('Invited')
+    // yourself: every act held
+    const me = body('change-yourself')
+    expect(me.match(/aria-disabled="true"/g)?.length).toBe(7)
+    expect(me).toContain('You cannot change your own access')
+    // an act closes the window and opens today's pop-up (the same handlers as the old row ⋯)
+    const view = readFileSync(new URL('./view/PeopleView.tsx', import.meta.url), 'utf8')
+    expect(view).toMatch(/actions\?\.onCloseChange\?\.\(\)\s*runAct\(act, row, actions\?\.colleagues\)/)
+    expect(view).toContain("if (act === 'role') colleagues?.onChangeRole?.(row)")
+  })
+
+  it('the shared colleagues list stays for the supplier’s profile (untouched); Your people no longer draws it', () => {
+    expect(readFileSync(new URL('../../supplier/profile/view/ProfileView.tsx', import.meta.url), 'utf8')).toContain('ColleaguesSection')
+    expect(readFileSync(new URL('./view/PeopleView.tsx', import.meta.url), 'utf8')).not.toContain('<ColleaguesSection')
   })
 
   it('no factory card without the read (not built yet, or it failed); a read that answered with nobody says so', () => {
@@ -93,10 +152,29 @@ describe('owb-po4.3 — Your people', () => {
   })
 
   it('the words: every Your people key in both languages, the portal’s "voi" in Italian', () => {
-    const keys = ['people.title', 'people.ours', 'people.factory.title', 'people.factory.who', 'people.factory.none', 'people.wall', 'people.closed', 'people.moved', 'people.open', 'users.col.does']
+    const keys = ['people.title', 'people.ours', 'people.factory.title', 'people.factory.none', 'people.factory.lock', 'people.wall', 'people.closed', 'people.moved', 'people.open', 'people.invite', 'people.change', 'people.changeOf', 'people.close', 'people.acts', 'people.whatAdmin', 'people.col.person', 'people.col.role', 'people.col.what', 'people.what.customer-buyer', 'people.what.customer-designer', 'people.what.customer-finance', 'people.what.customer-quality', 'people.what.customer-production', 'people.what.customer-viewer', 'people.what.customer-admin']
     for (const locale of ['it', 'en'] as const) expect(keys.filter((key) => !(key in (CATALOGUE[locale]['portal-account'] ?? {}))), locale).toEqual([])
     expect(CATALOGUE.it['portal-account']?.['people.title']).toBe('Le vostre persone')
     expect(CATALOGUE.it.portal?.['nav.people']).toBe('Persone')
+  })
+})
+
+describe('owr-s1-7 — the table’s pure parts', () => {
+  it('the role chip: its tone, "Buyer · Admin" for an admin on another role; what the person does; letters', () => {
+    expect(roleToneOf('customer-buyer')).toBe('emerald')
+    expect(roleToneOf('customer-designer')).toBe('pink')
+    expect(roleToneOf('customer-finance')).toBe('blue')
+    expect(roleToneOf(null)).toBe('slate')
+    const names: Readonly<Record<string, string>> = { 'customer-buyer': 'Buyer', 'customer-admin': 'Admin' }
+    const name = (key: string) => names[key] ?? key
+    expect(roleWordsOf({ roleKey: 'customer-buyer', roleName: null, admin: true }, name, 'Admin')).toBe('Buyer · Admin')
+    expect(roleWordsOf({ roleKey: 'customer-admin', roleName: null, admin: true }, name, 'Admin')).toBe('Admin')
+    expect(roleWordsOf({ roleKey: null, roleName: 'Custom role', admin: false }, name, 'Admin')).toBe('Custom role')
+    expect(whatOf({ roleKey: 'customer-buyer', admin: true })).toEqual({ key: 'people.what.customer-buyer', admin: true })
+    expect(whatOf({ roleKey: 'customer-admin', admin: true })).toEqual({ key: 'people.what.customer-admin', admin: false })
+    expect(whatOf({ roleKey: 'supplier-orders', admin: false })).toBeNull()
+    expect(lettersOf('Bianca Brand')).toBe('BB')
+    expect(lettersOf('dario')).toBe('D')
   })
 })
 

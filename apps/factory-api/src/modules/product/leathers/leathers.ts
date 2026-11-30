@@ -277,6 +277,29 @@ export async function setLeathers(caller: CommandCaller, styleId: string, body: 
   return result
 }
 
+/**
+ * owr-s4-5 (the owr-s4-5a open item 2, "a BOM main-material change updates the leather effects"): inside a BOM write that moved
+ * the main material of the product's NEWEST revision (bom/lines.ts: a line marked main, or the main line's material changed), the
+ * product's own leather group follows in the same command — the new main material is the main leather (added when it is not one
+ * yet; the old main leather stays a choice), the offer's default is it, every other leather's BOM_REPLACE effect targets it and
+ * the old main leather gets its own effect (writeLeathers, as the PUT does). Nothing when the product has no own ACTIVE leather
+ * group offered, the revision written is not the newest, or the PUT would refuse the set (a material no ACTIVE leather of the
+ * product's company: the next PUT says why). Answers how many rows changed.
+ */
+export async function followMainLine(tools: CommandTools, styleId: string, revisionId: string): Promise<number> {
+  const { tx } = tools
+  const state = await leatherStateOf(tx, styleId)
+  const groupOf = state.groupOf
+  if (!groupOf || !groupOf.own || groupOf.group.status !== 'ACTIVE' || groupOf.offer?.status !== 'ACTIVE') return 0
+  if (state.revision === null || state.revision.id !== revisionId || state.mainItemId === null) return 0
+  const others = state.values.flatMap((value) => (value.status === 'ACTIVE' && value.itemId !== null ? [value.itemId] : []))
+  const itemIds = [...new Set([state.mainItemId, ...others])]
+  await lockMaterials(tx, itemIds)
+  const items = new Map<string, WantedItem>((await tx.item.findMany({ where: { id: { in: itemIds } }, select: ITEM_HEAD })).map((item) => [item.id, item]))
+  if (leathersRefusal({ itemIds, revisionStatus: state.revision.status, mainItemId: state.mainItemId, items, companyId: state.style.companyId, shared: false })) return 0
+  return writeLeathers(tools, state, itemIds.map((itemId) => items.get(itemId)!), state.mainItemId)
+}
+
 /** Steps 2–5 of the command (see `setLeathers`); answers how many rows changed. */
 async function writeLeathers(tools: CommandTools, state: LeatherState, wanted: readonly WantedItem[], mainItemId: string): Promise<number> {
   const { tx, now } = tools

@@ -42,6 +42,10 @@ import type { NoticeWindowModel } from './MoneyTab' // owb-po6.2
 import type { FilesActs, FilesActsModel, PortalFilesSide } from '../files-tab' // owb-po-lm4
 import '../orders.css'
 import type { PriceCheckActions, PriceCheckModel } from './PriceCheck' // F-CP-143
+import { ClaimWindow, type ClaimWindowActions, type ClaimWindowModel } from './ClaimWindow' // owr-s2-6 (P7)
+import { AsksChangesWindow } from './AsksChangesWindow' // owr-s2-6 (walks 7 + 119)
+import type { ReadOrderLog } from '../../../../lib/change-log/api'
+import { asksOf } from './OverviewTab'
 
 /**
  * SCR-184 › one order (design portal.customer.orders rec "Order"; B-TH-275, picture 22; pp-w1: Overview, Lines, Shipments, Files).
@@ -78,7 +82,7 @@ export interface OrderRecordViewModel {
   notice: { tone: 'success' | 'info' | 'warning' | 'danger'; key: string; params?: Readonly<Record<string, string | number>> } | null
   /** The revised order that waits (B-W2b-184's REVISED_ORDER request); `noAccess`: the person cannot read approvals. */
   revision: { state: 'loading' | 'error' | 'ready' | 'noAccess'; page: ApprovalPage | null }
-  /** Why "Review and confirm" cannot open (words), or null. */
+  /** Why "Accept the new order" (the re-confirm window) cannot open (words), or null. */
   reconfirmHeld: string | null
   /** Production progress (C1); `hidden`: the account does not share it (404) — the section is not drawn. */
   progress: { state: 'loading' | 'error' | 'ready' | 'hidden'; read: ProgressRead | null }
@@ -138,8 +142,12 @@ export interface OrderRecordViewModel {
   lineAsks?: LineAsks  /** owb-po6.2: the money read (price grain; `hidden`: not built yet or refused — the round-1 cards) and the "I paid" window. */
   money?: { state: 'loading' | 'error' | 'ready' | 'hidden'; read: MoneyRead | null }
   noticeWindow?: NoticeWindowModel | null
-  /** owb-po6.3: "Report a complaint or a return…" (today's returns flow with this order; null: not part of the access). */
-  reportHref?: string | null
+  /** owb-po6.3 + owr-s2-6 (P7): "Report a complaint or a return…" is drawn (the returns' reading right); absent or false: not drawn. */
+  claimDoor?: boolean
+  /** owr-s2-6 (P7; P/ship.js claimModal): the window "Report a complaint or a return", open; absent or null: closed. */
+  claim?: ClaimWindowModel | null
+  /** owr-s2-6 (walks 7 + 119; P/rec.js changesWindow): "Asks & changes" open — the ONE log's port, and whether its foot asks. */
+  changes?: { readonly open: boolean; readonly log: ReadOrderLog | null; readonly ask: boolean } | null
   /** owb-po6.3: the shipment whose label is being sent, and why "Send the shipping label" waits (a preview, offline, no upload right). */
   labelBusy?: string | null
   labelHeld?: string | null
@@ -183,6 +191,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onNotify?: (stepId: string) => void
   onNoticeDraft?: (draft: NoticeDraft) => void
   onNoticeSend?: () => void
+  /** owr-s2-6 (walk 53): "<step> · € …" (this step) or "Another amount" (a part). */
+  onNoticeMode?: (mode: 'step' | 'part') => void
   onNoticeClose?: () => void
   /** owb-f1d: the proof of payment chosen (null: removed). */
   onNoticeFile?: (file: File | null) => void
@@ -191,6 +201,12 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   // F-PR-12a: the order's production read again; the hold banner's "Ask a question" (the order's docked conversation).
   onRetryProduction?: () => void
   onAsk?: () => void
+  /** owr-s2-6 (P7): Complaints & returns › "Report a complaint or a return…" opens the order's window; its acts. */
+  onClaim?: () => void
+  /** owr-s2-6 (walks 7 + 119): "Asks & changes" closes; its foot's "Ask for a change…" opens the Ask. */
+  onChangesClose?: () => void
+  onAskChange?: () => void
+  claim?: ClaimWindowActions
   // F-PR-24: Report a problem on this order; its dialog.
   onReportProblem?: () => void
   report?: ReportProblemActions
@@ -291,6 +307,17 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
         {dialog?.kind === 'photo' ? <QualityPhotoDialog model={dialog.model} onIndex={actions?.dialog?.photo?.onIndex} onClose={actions?.dialog?.photo?.onClose} onRetry={actions?.dialog?.photo?.onRetry} /> : null}
         {/* F-PR-24 */}
         {model.report ? <ReportProblemDialog model={model.report} actions={actions?.report} /> : null}
+        {/* owr-s2-6 (walks 7 + 119): "Asks & changes" — the Overview's Waiting, Can it still change?, Your agreement, What changed */}
+        {model.changes?.open ? (
+          <AsksChangesWindow
+            model={{ open: true, title: [orderNameOf(record.order, locale, t), record.order.subject ?? ''].filter(Boolean).join(' · '), record, ...asksOf(model, record, words), items: model.requests.items, log: model.changes.log, ask: model.changes.ask }}
+            actions={actions}
+            onClose={() => actions?.onChangesClose?.()}
+            {...(actions?.onAskChange ? { onAsk: actions.onAskChange } : {})}
+          />
+        ) : null}
+        {/* owr-s2-6 (P7): Report a complaint or a return — the order's own window */}
+        {model.claim ? <ClaimWindow model={model.claim} actions={actions?.claim ?? { onClose: () => undefined }} /> : null}
       </div>
     </PortalRecordFrame>
   )
