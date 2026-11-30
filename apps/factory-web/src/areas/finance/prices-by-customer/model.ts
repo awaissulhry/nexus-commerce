@@ -25,8 +25,14 @@ export function officeOrderHref(prefix: string, order: Pick<PriceOrder, 'kind' |
   return `${prefix}/sales/orders/new?draft=${encodeURIComponent(order.id)}${act === 'confirm' ? '&confirm=1' : ''}`
 }
 
-/** The act column's rights in the office: Confirm with orders.manage (S2's office sheet `manage`); the customer's acts never. */
-export const officeActsOf = (permissions: readonly string[]): ActMay => ({ send: false, confirm: permissions.includes('orders.manage'), withdraw: false, askCancel: false })
+/**
+ * The act column's rights in the office: Confirm with orders.manage (S2's office sheet `manage`); the customer's acts never. owr-s4-23: the
+ * draft row's bin with the same orders.manage — S2's office sheet `may.deleteDraft` and today's office delete (officeDiscard) ask it.
+ */
+export const officeActsOf = (permissions: readonly string[]): ActMay => {
+  const manage = permissions.includes('orders.manage')
+  return { send: false, confirm: manage, withdraw: false, askCancel: false, deleteDraft: manage }
+}
 
 /** The ghost button "Agreed prices 2027" (owr-s4-3's page under the same company). */
 export const AGREED_PATH = '/finance/agreed-prices'
