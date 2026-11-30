@@ -3,6 +3,7 @@ import { startWithLastColumns } from '../own-columns/carry' // owb-po-lms3: a ne
 // owb-po-lms2: the lines' small pictures — the portal order record's read and rule (lms1, B-SA-046d's shape).
 import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../product/images/small-pictures'
 import { systemCallerOf as linePictureCaller } from '../../../platform/files/files'
+import { linePairsFor } from '../portal-orders/line-pictures' // owr-s2-1 P11 c: the front + back pair (the portal's walled read)
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -328,6 +329,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const addresses = await shipToAddresses(writer)
   const views = listed.map((line) => lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices))
   const linePictures = await linePicturesOf(writer, row.partyId, [...listed, ...custom]) // owb-po-lms2
+  // owr-s2-1 P11 c (D3 a): each line's front + back pair in its colour, by the same walls (both doors read the same).
+  const linePairs = await linePairsFor((work) => writer.inTenant(work), linePictureCaller(writer.request)(writer.tenantId), row.partyId, [...listed, ...custom])
   // end B-CP-005
   // B-CP-072: its files (the party's own, partner scope) by part; on live, files wait for the virus scanner (the e-mail way).
   const stored = await writer.scoped((client) => readDraftFiles(client, [row.id], lines.map((line) => line.id)))
@@ -382,7 +385,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       salesOrder: outcome.salesOrder,
       quote: outcome.quote,
       version: row.version,
-      lines: views.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null })), // owb-po-lms2: + picture
+      lines: views.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
       summary: { lines: totals.lines, pieces: totals.pieces, net: asMoney('price', totals.net) },
       problems,
       // od-s s.4 (addendum R1): only an invalid value holds the Send; a missing one is information (Still open, the Confirm asks it).
@@ -399,7 +402,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       ownColumns, // owb- po1.4
       picture, // owb- po1.5
       // ---- B-CP-075
-      customLines: customViews.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null })), // owb-po-lms2: + picture
+      customLines: customViews.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
       laterParts: [...row.laterParts],
       // od-s s.2 (W2): the portal names only its own people (never an office name); the office names whoever saved it.
       lastEditedBy: writer.door === 'portal' ? editedBy : savedBy.name,
