@@ -78,7 +78,10 @@ describe('the card draws the prototype\'s table', () => {
   const model: KeptCardModel = {
     state: 'ready',
     answer: { key: 'kept.answer', params: { version: newest.sheetVersion, amount: '€190.00', day: '20 Nov 2026' } },
-    rows: keptRowsOf(rows, { [newest.id]: demoRecord(newest) }, null),
+    // owr-s4-17 (moved model): the answer says the orders count with the newest kept version, so that version is the one in force (the
+    // card's own `kept`). Since owr-s4-11 a table with none in force marks NO row "in use" (prototype js/cost.js:85-87: "in use" is the
+    // version the answer names, `last`); the model passed none and still asked for "in use".
+    rows: keptRowsOf(rows, { [newest.id]: demoRecord(newest) }, { amount: '190.00', version: newest.sheetVersion, keptAt: newest.approvedAt! }),
     waiting: [4],
     money,
     day: () => '20 Nov 2026',

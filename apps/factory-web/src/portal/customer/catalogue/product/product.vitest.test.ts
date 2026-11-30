@@ -8,7 +8,7 @@ import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../../lib/testing/two-brands'
 import { styleDetail } from '../../neworder/design-data'
 import { fetchOrdersWith, fetchTechPacks, type PortalOrderRow, type PortalProductSizes, type PortalTechPackRow } from './api'
-import { agreedPricesHref, changeHrefOf, materialOf, measuresOf, newestPacksFirst, pictureOf, portalProductOf, productHref, productTabOf, readStateOf, sheetPicturesOf, sizesAnswerOf, techPackAnswerOf, techPackCardOf, techPackFileName, techPackReadOf } from './product-model'
+import { agreedPricesHref, changeHrefOf, keptOrders, materialOf, measuresOf, newestPacksFirst, orderCountOf, pictureOf, portalProductOf, productHref, productTabOf, readStateOf, sheetPicturesOf, sizesAnswerOf, techPackAnswerOf, techPackCardOf, techPackFileName, techPackReadOf } from './product-model'
 import { ProductPageView, type ProductPageModel } from './view/ProductPageView'
 
 /**
@@ -219,7 +219,11 @@ describe('owr-s4-7 — the card "Tech pack" of the customer\'s own design', () =
     for (const words of ['Newest', 'Superseded', 'Download', 'English', 'Italian', '9 parts']) expect(text).toContain(words)
     expect(text).not.toContain(detail.style.code)
     expect(text).not.toContain('Otto')
-    expect(text).not.toMatch(/€/)
+    // owr-s4-17 (moved pin): the page has the design's "Your price" card since owr-s4-14b (prototype prod.js:82 `sec({ title:'Your price' })`,
+    // "From € 410 for one piece") — the wall is the Tech pack card's: no price in it (its PDF never has one).
+    const techPack = html.slice(html.indexOf('id="pp-techpack"'), html.indexOf('id="pp-change"'))
+    expect(textOf(techPack)).toContain('Tech pack 1.3')
+    expect(textOf(techPack)).not.toMatch(/€/)
   })
   it('none yet: "No tech pack yet. The factory makes it when the design is ready."; the range: no card at all', () => {
     const detail = own()
@@ -331,7 +335,7 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     expect(text).toContain('No change is asked.')
     expect(text).toContain('What must change?')
     expect(page).toContain('placeholder="For example: a wider collar"')
-    expect(page).toContain('maxlength="200"')
+    expect(page).toContain('maxLength="200"') // owr-s4-17 (moved pin): React 19 writes the prop's own name (prototype prod.js:137 maxlength 200)
     expect(text).toContain('Ask for the change')
     expect(text).not.toContain('Ask for a change')
     expect(page).not.toContain(`href="${PREFIX}/orders/new?styles=s1"`)
@@ -378,5 +382,27 @@ describe('owr-s4-14b item 10 — the list card as the design (prod.js:148-149)',
     expect(card).toContain('<Button className="fw-pcat-order"')
     expect(css).toContain('.fw-pcat-pcard-text .fw-pcat-name { color: var(--nds-text-link); }')
     expect(css).toMatch(/\.fw-pcat-pcard-foot \.nds-btn\.fw-pcat-order \{ height: auto; min-height: 44px;/)
+  })
+})
+
+// owr-s4-15b (look round 3 SP-5 / W67: the card said "in 4 orders", the page "5 orders of yours" — it counted the cancelled one; design
+// prod.js:36 `prodOrders` leaves a gone order out, :148 the card and :85 the page count the SAME list): ONE count.
+describe('owr-s4-15b — the card and the page say ONE count of the customer\'s orders', () => {
+  const cancelled: PortalOrderRow = { ...betaOrder, id: `${BRAND_BETA.ids.order}-x`, yourNumber: { seq: 9, words: { it: 'Il vostro ordine 9', en: 'Your order 9' } }, words: { it: 'Annullato', en: 'Cancelled' }, status: 'CANCELLED' }
+  it('a cancelled order is left out of the rows and the count; the count is the card\'s own (the catalogue\'s `orders`) when it is sent', () => {
+    expect(keptOrders([{ ...betaOrder, status: 'IN_PRODUCTION' }, cancelled]).map((row) => row.id)).toEqual([BRAND_BETA.ids.order])
+    expect(orderCountOf(4, [betaOrder])).toBe(4)
+    expect(orderCountOf(undefined, [betaOrder])).toBe(1)
+    const page = portalProductOf(styleDetail(), [betaOrder, cancelled], PREFIX, 'en')
+    expect(page.orders!.map((row) => row.number)).not.toContain('Your order 9')
+    expect(page.orderCount).toBe(styleDetail().style.orders ?? 1)
+    expect(portalProductOf(styleDetail(), null, PREFIX, 'en').orderCount).toBeNull()
+  })
+  it('the answer line and the card\'s count badge read THE count, never the rows\' length', () => {
+    const view = readFileSync(new URL('./view/ProductPageView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("page.orderCount ? t('overview.answer.orders', { count: page.orderCount }) : ''")
+    expect(view).toContain('count={page.orderCount || null}')
+    expect(view).not.toContain("t('overview.answer.orders', { count: page.orders.length })")
+    expect(readFileSync(new URL('./api.ts', import.meta.url), 'utf8')).toContain('status: z.string().optional()')
   })
 })

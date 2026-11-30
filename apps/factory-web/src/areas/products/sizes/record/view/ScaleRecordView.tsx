@@ -76,7 +76,8 @@ export interface ScaleRecordActions {
 /**
  * SCR-049 — a size scale (design products.sizes "Record: Size scale"), on the shared record frame (owr-b-5c, plan § 3 D12;
  * prototype ui.js:164-168 bandHTML): the design band (‹ Sizes & measurements · the code · its name as the ref · ONE pill (its
- * state) · how many sizes, "order fixed" and "range · n styles" as flags · the save words · Add sizes as the ONE main · ⋯
+ * state) · "order fixed" as a flag while styles use it (owr-b-22a: "n sizes · range · n styles" heads the Sizes tab) · the save
+ * words · Add sizes as the ONE main · ⋯
  * Rename, Archive / Reactivate, Copy code, the shell's Print, the Keyboard line with n first) and the tabs Sizes (in order, each with its label and its body measures per point — what the PPE label
  * prints and against which a made-to-measure rider is checked; the order and a used size's code stay once styles use
  * them, said before the click), Measurement points (the points its sizes measure, in their units, and where a size
@@ -150,8 +151,9 @@ function Ready({ scale, model, actions }: { scale: ScaleView; model: ScaleRecord
       threadLabel={`${scale.code} · ${scale.name}`}
       band={{
         back: <Link href={`${model.prefix}/products/sizes`}>{t('scale.back')}</Link>,
-        // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (the state); how many sizes, "order fixed" and
-        // today's one-line meta (range · n styles) as flags.
+        // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (the state).
+        // owr-b-22a (brief owr-b-22 B2, B3): + ONE STATE flag — "order fixed by its styles" (a lock), only while styles use the scale.
+        // How many sizes, the range and how many styles left the band: one line at the head of the Sizes tab (the tabs count them too).
         title: scale.code,
         ref: scale.name,
         status: (
@@ -159,21 +161,12 @@ function Ready({ scale, model, actions }: { scale: ScaleView; model: ScaleRecord
             {t(`status.${scale.status}`)}
           </Pill>
         ),
-        meta: (
-          <>
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {t('sizes.list.sizeCount', { count: scale.codes.length })}
+        meta:
+          scale.styleCount > 0 ? (
+            <Tag tone="info" className={chipClassOf('info')}>
+              {t('scale.orderFixedTag')}
             </Tag>
-            {scale.styleCount > 0 && (
-              <Tag tone="info" className={chipClassOf('info')}>
-                {t('scale.orderFixedTag')}
-              </Tag>
-            )}
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {[rangeText(scale.codes), t('sizes.list.styles', { count: scale.styleCount })].join(' · ')}
-            </Tag>
-          </>
-        ),
+          ) : undefined,
         save: <SaveWords state={model.save.state} at={model.save.at} />,
         primary: (
           <Button size="sm" variant="primary" heldReason={addHeld} onClick={() => actions?.onDialog?.({ kind: 'add' })} aria-keyshortcuts="n">
@@ -234,6 +227,8 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
   return (
     <Card header={t('scale.sizes.title')} description={t('scale.sizes.intro')}>
       <div className="fw-lib-stack">
+        {/* owr-b-22a (brief owr-b-22 B3): the scale's facts that left the record band — how many sizes, the range, how many styles. */}
+        <p className="fw-lib-hint">{[t('sizes.list.sizeCount', { count: scale.codes.length }), rangeText(scale.codes), t('sizes.list.styles', { count: scale.styleCount })].join(' · ')}</p>
         {orderHeld === 'scale.held.order' && <p className="fw-lib-hint">{t('scale.held.order', { count: scale.styleCount })}</p>}
         <div className="fw-lib-scroll">
           <table className="fw-lib-measures" aria-label={t('scale.sizes.title')}>

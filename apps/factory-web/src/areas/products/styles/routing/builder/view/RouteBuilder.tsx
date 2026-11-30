@@ -109,7 +109,8 @@ export function RouteBuilder({ model, actions, manageSwitch, manageList }: Route
     <WindowShell
       open
       onClose={actions.onClose}
-      size="xl"
+      // owr-s4-17 (BASE owr-b-18): the design's width — prototype js/prod.js:324 `rbmodal` = 980 px (css/v2.css:993), not the DS xl 920
+      width={980}
       icon={Route}
       tone="orange"
       title={t(`builder.title.${model.mode}`)}
@@ -250,17 +251,21 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
                     <DeptFlag dept={step.dept} no={step.no} />
                     <b className={step.dept ? 'fw-rb-name' : 'fw-rb-name fw-rb-old'}>{stepName(step)}</b>
                     <span className="fw-rb-grow" />
-                    <Input
-                      size="sm"
-                      fieldClassName="fw-rb-min"
-                      inputMode="decimal"
-                      value={step.minutes}
-                      aria-label={t('builder.minutesOf', { no: step.no, name: stepName(step) })}
-                      aria-invalid={step.minutesBad || undefined}
-                      onChange={(event) => actions.onMinutes(index, event.target.value)}
-                      suffix={t('builder.min')}
-                      affix="outside"
-                    />
+                    {/* owr-s4-15b (S3 look W2-6b re-shoot; prototype css/v2.css:1334 `.rb-plan .rb-min{display:none}` "a structure has steps,
+                        no minutes: the minutes are the product's"): a structure's route has NO minutes field on a step; every other mode keeps it. */}
+                    {model.mode === 'structure' ? null : (
+                      <Input
+                        size="sm"
+                        fieldClassName="fw-rb-min"
+                        inputMode="decimal"
+                        value={step.minutes}
+                        aria-label={t('builder.minutesOf', { no: step.no, name: stepName(step) })}
+                        aria-invalid={step.minutesBad || undefined}
+                        onChange={(event) => actions.onMinutes(index, event.target.value)}
+                        suffix={t('builder.min')}
+                        affix="outside"
+                      />
+                    )}
                   </span>
                 )
               }}

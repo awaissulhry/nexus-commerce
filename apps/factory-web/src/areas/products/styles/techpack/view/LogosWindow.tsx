@@ -5,9 +5,9 @@ import { Plus, Tag as TagIcon, Undo2, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { ARTWORK_LIMITS, ARTWORK_METHODS } from '@nexus/factory-domain/product/techpack/artwork'
-import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { PartReading, Quiet } from '../../../../../lib/record-sections/Kit'
+import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { PictureView } from '../../record/gallery/api'
 import { pictureSrc } from '../../record/gallery/gallery-model'
 import { PinStage } from '../../record/gallery/view/PinStage'
@@ -48,31 +48,31 @@ export function mmOf(typed: string): number | null | undefined {
  * "Logo A", "Not complete" while it lacks a name, a place or a size, × "Take logo A out" — and six fields: What · Where · Width, mm ·
  * Height, mm · How (Print · Patch · Embroidery) · Colour reference; "Add a logo" + its line; "Taken out, and kept" + Put back; foot Close.
  * Each change is saved at once (text on blur; the place, the way and a size on change). It draws one model and fetches nothing.
+ * owr-s4-17 (BASE owr-b-18; prototype techpack.js:201 `modal wide` = 860 px, v2.css:408; the head's violet tag tile `micon t-violet`; the
+ * foot :206 `btn({ label:'Close', kind:'primary' })` alone): THE window frame at the design's 860, its head tile, no way-out button —
+ * Close is the act (Escape, the × and the backdrop still close it). The act first leaves the field being typed in (its blur saves it), so
+ * ⌘ Enter loses no words, as a click on Close.
  */
 export function LogosWindow({ model, code, name, pictures, actions }: { model: LogosModel; code: string; name: string; pictures: { front: PictureView | null; back: PictureView | null }; actions?: LogosActions }) {
   const t = useT(NS)
+  const close = () => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    actions?.onClose?.()
+  }
   return (
-    <Modal
+    <WindowShell
       open
       onClose={() => actions?.onClose?.()}
-      size="xl"
-      title={
-        <span className="fw-tf-wtitle">
-          <span className="fw-sec-tile fw-sec-tone-violet" aria-hidden="true">
-            <TagIcon />
-          </span>
-          {t('techpack.face.logos.title')}
-        </span>
-      }
+      width={860}
+      icon={TagIcon}
+      tone="violet"
+      title={t('techpack.face.logos.title')}
       subtitle={t('techpack.face.logos.sub', { code, name })}
-      footer={
-        <Button variant="primary" onClick={() => actions?.onClose?.()}>
-          {t('techpack.face.logos.close')}
-        </Button>
-      }
+      leave={false}
+      act={{ words: t('techpack.face.logos.close'), onAct: close }}
     >
       <LogosBody model={model} pictures={pictures} actions={actions} />
-    </Modal>
+    </WindowShell>
   )
 }
 

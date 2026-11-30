@@ -343,7 +343,9 @@ describe('the window draws its model', () => {
     expect(source).not.toContain('GripVertical')
     const html = render(createElement(RouteBuilderBody, { model: view(leather()), actions }))
     expect(html.match(/<li class="fw-rb-dept"/g)?.length).toBe(9)
-    const deptRows = html.split('<li class="fw-rb-dept"').slice(1).map((row) => textOf(row.slice(0, row.indexOf('</li>'))))
+    // owr-s4-17 (moved pin): a palette row is draggable (`<li class="fw-rb-dept" draggable="true">`, prototype prod.js:318 `class="rb-dept" draggable="true"`) —
+    // the row's words start after its opening tag
+    const deptRows = html.split('<li class="fw-rb-dept"').slice(1).map((row) => textOf(row.slice(row.indexOf('>') + 1, row.indexOf('</li>'))))
     const newTags = deptRows.filter((text) => text.includes('new'))
     expect(newTags.map((text) => text.split('new')[0]!.trim())).toEqual(['Design', 'Molding', 'Assembly'])
     // the ready-made save: only a running save holds it; a press that cannot save says why under it (the design's sayBad)
@@ -435,6 +437,17 @@ describe('the window draws its model', () => {
     expect(textOf(render(createElement(RouteBuilderBody, { model: view(structure, { total: '40' }), actions })))).not.toContain('minutes for one piece')
     // product mode stays as it is
     expect(textOf(render(createElement(RouteBuilderBody, { model: view(leather(), { total: null }), actions })))).toContain('No minutes typed yet.')
+  })
+
+  // owr-s4-15b (S3 look W2-6b re-shoot; prototype css/v2.css:1334 `.rb-plan .rb-min{display:none}`): no minutes field on a structure's step.
+  it('owr-s4-15b (W2-6b): a structure\'s route has NO minutes field on any step; product mode keeps one per step', () => {
+    const structure = startBuilder('structure', [{ departmentId: 'dept-1', minutes: null }, { departmentId: 'dept-6', minutes: '12' }])
+    const plan = render(createElement(RouteBuilderBody, { model: view(structure), actions }))
+    expect(plan).not.toContain('fw-rb-min')
+    expect(plan).not.toMatch(/inputmode="decimal"/i) // React 19 writes inputMode: match either case
+    const product = render(createElement(RouteBuilderBody, { model: view(leather()), actions }))
+    expect(product.match(/fw-rb-min/g)?.length).toBe(leather().steps.length)
+    expect(readFileSync(new URL('./view/RouteBuilder.tsx', import.meta.url), 'utf8')).toContain("{model.mode === 'structure' ? null : (")
   })
 
   it('owr-s4-14c (W2-6b; prototype prod.js:240 DEPTS): a structure\'s route lists the departments in the flow\'s order; product mode keeps the factory\'s order', () => {

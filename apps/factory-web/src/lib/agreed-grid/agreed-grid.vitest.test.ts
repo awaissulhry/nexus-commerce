@@ -297,7 +297,7 @@ describe('owr-s4-3 3.1 — what each door may do in a cell', () => {
   it('the office with the price right types the price: "€" and a field named for its step, the offer chip "waits for yes"', () => {
     const html = priceCell(context('office', OFFICE), jacket, 'c1-s1')
     expect(html).toContain('aria-label="Price for 1 – 50 pieces"')
-    expect(html).toContain('inputmode="decimal"')
+    expect(html).toContain('inputMode="decimal"') // owr-s4-17 (moved pin): React 19 writes the prop's own name (prototype js/sheet.js:248 `inputmode="decimal"`)
     expect(textOf(html)).toContain('waits for yes')
   })
 

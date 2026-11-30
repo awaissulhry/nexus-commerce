@@ -232,8 +232,7 @@ function ReadyOrder({ order, model, actions, thread, printThread, fields, invoic
         band={{
           back: <Link href={`${model.prefix}/purchasing/orders`}>{t('po.record.back')}</Link>,
           // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 8; prototype ui.js bandHTML): the design band — ‹ Purchase orders · the number · its
-          // supplier in plain words · ONE pill · the chips (revision, Sample order, what it buys for, "site · currency · contact" — each the
-          // design's flag) · ONE main (Receive goods / Send / Review / Send a new link, its variant kept) · ⋯ (today's lines, Print inside).
+          // supplier in plain words · ONE pill · the revision (owr-b-22a, below; the design's flag) · ONE main (Receive goods / Send / Review / Send a new link, its variant kept) · ⋯ (today's lines, Print inside).
           title: <span className="fw-by-title">{order.number}</span>,
           ref: order.supplier.name,
           status: (
@@ -241,29 +240,14 @@ function ReadyOrder({ order, model, actions, thread, printThread, fields, invoic
               {t(`poStatus.${order.status}`)}
             </Pill>
           ),
-          meta: (
-            <>
-              {order.revision > 1 && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
-                  {t('po.record.revision', { revision: order.revision })}
-                </Tag>
-              )}
-              {/* B-W2b-347: a PO of type Sample says so and what it buys for (not counted in production spend). */}
-              {order.sample && (
-                <Tag tone="info" className={chipClassOf('info')}>
-                  {t('po.record.sampleOrder')}
-                </Tag>
-              )}
-              {order.sample?.style && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
-                  {t(order.sample.round ? 'po.record.sampleForRound' : 'po.record.sampleFor', { style: `${order.sample.style.code} ${order.sample.style.name}`, round: order.sample.round?.number ?? '' })}
-                </Tag>
-              )}
+          // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + the revision from 2 (a version word, as the list row says it); a sample order and
+          // what it buys for, the site, the currency and the contact are no state — they are the Lines tab's Details.
+          meta:
+            order.revision > 1 ? (
               <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {[`${order.site.code} · ${order.site.name}`, order.currency, order.contact ? order.contact.name : null].filter(Boolean).join(' · ')}
+                {t('po.record.revision', { revision: order.revision })}
               </Tag>
-            </>
-          ),
+            ) : undefined,
           primary,
           more,
           moreLabel: t('record.more'),
