@@ -572,11 +572,11 @@ describe('owr-s3-4: a structure’s own route — the STRUCTURE / RULE levels of
 
   it('the route is kept with the structure: As the product says by default, its own steps, refused in words', async () => {
     const plain = await newStructure('Made-up plain way')
-    expect(plain.route).toEqual({ kind: 'PRODUCT', templateId: null, templateName: null, templateClosed: false, steps: [] })
+    expect(plain.route).toEqual({ kind: 'PRODUCT', template: null, steps: [] })
     const departments = await departmentsWithWork()
     if (departments.length === 0) return
     const own = await ok('manager', 'POST', '/production/order-structures', { name: `Own route ${run}`, teamIds: [], peopleUserIds: [], route: { kind: 'OWN', steps: departments.map((departmentId, index) => ({ departmentId, minutes: index === 0 ? '12.5' : null })) } }, 201)
-    expect(own.route).toMatchObject({ kind: 'OWN', templateId: null, steps: departments.map((departmentId, index) => ({ seq: index + 1, departmentId })) })
+    expect(own.route).toMatchObject({ kind: 'OWN', template: null, steps: departments.map((departmentId, index) => ({ seq: index + 1, departmentId })) })
     expect(own.route.steps[0].minutes).toMatch(/^12\.5/)
     const audit = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'OrderStructure' AND "recordId" = $1`, [own.id])
     expect(audit[0]!.after.route).toMatchObject({ kind: 'OWN', steps: departments.map((departmentId) => ({ departmentId })) })
@@ -631,16 +631,17 @@ describe('owr-s3-4: a structure’s own route — the STRUCTURE / RULE levels of
     // The same orders, another structure: a NEW rule would be refused (same orders), so try CHANGING the rule.
     const listed = await ok('sales', 'GET', '/production/structure-rules')
     const rule = (listed.rules as Json[]).find((row) => row.structure?.id === before.id || row.structureId === before.id)
-    const changed = await ok('sales', 'POST', '/production/structure-rules/preview', { ruleId: rule?.id, partyId: T.party, category: 'JACKET', structureId: next.id })
-    expect(changed.takes.orders.map((order: Json) => order.id)).toContain(orderId)
-    expect(changed.changes.orders.find((order: Json) => order.id === orderId)).toMatchObject({ from: { id: before.id }, to: { id: next.id } })
+    const changed = await ok('sales', 'GET', `/production/structure-rules/preview?ruleId=${rule?.id}&partyId=${T.party}&category=JACKET&structureId=${next.id}`)
+    expect(changed.fits.orders.map((order: Json) => order.id)).toContain(orderId)
+    expect(changed.fits.lines).toBeGreaterThanOrEqual(1)
+    expect(changed.changes.find((line: Json) => line.orderId === orderId)).toMatchObject({ orderNumber: expect.stringMatching(/^T-SO-/), lineId: expect.any(String), label: expect.any(String), from: { structureId: before.id, name: before.name }, to: { structureId: next.id, name: next.name } })
     // A new rule for any customer's gloves takes no jacket order.
-    const gloves = await ok('sales', 'POST', '/production/structure-rules/preview', { partyId: null, category: 'GLOVES', structureId: next.id })
-    expect(gloves.takes.orders.map((order: Json) => order.id)).not.toContain(orderId)
+    const gloves = await ok('sales', 'GET', `/production/structure-rules/preview?category=GLOVES&structureId=${next.id}`)
+    expect(gloves.fits.orders.map((order: Json) => order.id)).not.toContain(orderId)
     expect(gloves.place).toBeGreaterThanOrEqual(1)
     // Reads only: no rule written; the production manager (no rules right) and the floor have no answer.
     expect(await admin(`SELECT count(*)::int AS n FROM "OrderStructureRule" WHERE "closedAt" IS NULL`)).toEqual(rulesBefore)
-    expect((await call('manager', 'POST', '/production/structure-rules/preview', { partyId: null, category: null, structureId: next.id })).statusCode).toBe(403)
-    expect((await call('floor', 'POST', '/production/structure-rules/preview', { partyId: null, category: null, structureId: next.id })).statusCode).toBeGreaterThanOrEqual(401)
+    expect((await call('manager', 'GET', `/production/structure-rules/preview?structureId=${next.id}`)).statusCode).toBe(403)
+    expect((await call('floor', 'GET', `/production/structure-rules/preview?structureId=${next.id}`)).statusCode).toBeGreaterThanOrEqual(401)
   })
 })

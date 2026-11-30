@@ -55,5 +55,5 @@ export default defineRoutes('production.structures', manifest, async (app) => {
 
   app.get('/production/customers/:partyId/structure-rules', { schema: customerRulesContract }, async (request) => customerRules(request, request.params.partyId))
   // owr-s3-4 (G5, walk 122): the new-rule window's "what it does now" (reads only).
-  app.post('/production/structure-rules/preview', { schema: rulePreviewContract }, async (request) => previewRule(request, request.body))
+  app.get('/production/structure-rules/preview', { schema: rulePreviewContract }, async (request) => previewRule(request, request.query))
 })

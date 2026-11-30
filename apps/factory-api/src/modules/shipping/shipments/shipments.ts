@@ -25,6 +25,7 @@ import { freightView } from './freight'
 import { assertNotOnHold } from '../../parties/holds/stops'
 // owb- (order workflow, S3 ss1 step 1.2): our warehouse first.
 import { legOf, planLegInCommand, refusedLeg, warehouseDestinationOf } from '../warehouse-leg/store'
+import { leavingWarningsOf } from '../warehouse-leg/payment' // owr-s3-4: paymentDue on the shipment read
 
 /**
  * The office's shipments (B-W1-46; LOG-001, LOG-002, LOG-039, GAP-002; A2 SCR-066, SCR-067): plan a DRAFT shipment
@@ -66,6 +67,8 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     // immediate invoice travelled instead).
     origin: evidence?.origin ?? 'NEXUS',
     externalDdt: evidence?.externalDdtNumber && evidence.externalDdtDate ? { number: evidence.externalDdtNumber, date: evidence.externalDdtDate.toISOString().slice(0, 10) } : null,
+    // owr-s3-4 (W2's ask f): the yellow line of the shipment window before Ship it — the same rule Ship it warns with.
+    paymentDue: shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? (await leavingWarningsOf(db, shipment, { toOurWarehouse: (await legOf(db, shipment.id)) !== null })).length > 0 : false,
   }
 }
 

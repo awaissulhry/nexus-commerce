@@ -32,5 +32,5 @@ export const manifest = defineManifest({
   'DELETE /production/orders/:orderId/structure': rules,
   'GET /production/customers/:partyId/structure-rules': either,
   // owr-s3-4 (G5, walk 122): what a new (or changed) rule does now — the open orders it takes, the ones that change (reads only).
-  'POST /production/structure-rules/preview': rules,
+  'GET /production/structure-rules/preview': rules,
 })

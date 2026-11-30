@@ -57,9 +57,8 @@ const ROUTE_WORDS = Object.freeze({
 /** A structure's route as the rows show it (none read: "As the product says"). */
 const routeView = (route: StructureRoute | undefined) => ({
   kind: (route?.kind ?? 'PRODUCT') as StructureRouteKind,
-  templateId: route?.templateId ?? null,
-  templateName: route?.templateName ?? null,
-  templateClosed: route?.templateClosed ?? false,
+  // W2's shape (shared-asks 02:32 b): the ready-made route named, or null.
+  template: route?.templateId ? { id: route.templateId, name: route.templateName ?? '', closed: route.templateClosed } : null,
   steps: (route?.steps ?? []).map((step) => ({ seq: step.seq, departmentId: step.departmentId, minutes: step.minutes })),
 })
 

@@ -28,10 +28,8 @@ export const structureRouteIn = z.discriminatedUnion('kind', [
 ])
 const structureRouteOut = output({
   kind: z.enum(ROUTE_KINDS),
-  templateId: id().nullable(),
-  templateName: z.string().nullable(),
-  /** The ready-made route was closed since it was named (it stays named; the screen says so). */
-  templateClosed: z.boolean(),
+  /** The ready-made route (TEMPLATE), or null; `closed`: closed since it was named (it stays named; the screen says so). */
+  template: output({ id: id(), name: z.string(), closed: z.boolean() }).nullable(),
   /** The steps it has now (the ready-made route's or its own), in order; none: "As the product says". */
   steps: z.array(output({ seq: z.number().int(), departmentId: id(), minutes: z.string().nullable() })),
 })
@@ -247,23 +245,24 @@ export const customerRulesContract = defineContract({
   response: { 200: output({ rules: z.array(ruleRowOut), may: output({ write: z.boolean() }) }) },
 })
 
-// ---- owr-s3-4 step 5 (G5, walk 122): "what the new rule does now" -------------------------------------------------------------
-const orderRef = output({ id: id(), number: z.string() })
-const structureRef = output({ id: id(), name: z.string() }).nullable()
+// ---- owr-s3-4 step 5 (G5, walk 122): "what the new rule does now" (W2's shape, shared-asks 02:32 c) ----------------------------
+const structureSide = output({ structureId: id().nullable(), name: z.string().nullable() })
 export const rulePreviewContract = defineContract({
-  body: input({
+  querystring: input({
     /** The rule being changed (its place is kept); none: a NEW rule, placed where it would be made (rulePlace). */
     ruleId: id().optional(),
-    partyId: id().nullable(),
-    category: z.enum(STRUCTURE_CATEGORIES).nullable(),
+    /** None: any customer. */
+    partyId: id().optional(),
+    /** None: any category. */
+    category: z.enum(STRUCTURE_CATEGORIES).optional(),
     structureId: id(),
   }),
   response: {
     200: output({
-      /** The open orders not printed yet that the rule would give their structure (count, and the first ones). */
-      takes: output({ count: z.number().int(), orders: z.array(orderRef) }),
-      /** The ones of them whose structure CHANGES (from → to; null: the normal way). */
-      changes: output({ count: z.number().int(), orders: z.array(output({ id: id(), number: z.string(), from: structureRef, to: structureRef })) }),
+      /** The open orders not started yet that the rule would give their structure: orders, lines, the first orders named. */
+      fits: output({ count: z.number().int(), lines: z.number().int(), orders: z.array(output({ id: id(), number: z.string() })) }),
+      /** Each line whose structure CHANGES (from → to; structureId and name null: the normal way), the first ones. */
+      changes: z.array(output({ orderId: id(), orderNumber: z.string(), lineId: id(), label: z.string(), from: structureSide, to: structureSide })),
       /** Where the rule would stand on the list (1 first). */
       place: z.number().int(),
     }),

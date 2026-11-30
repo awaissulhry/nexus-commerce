@@ -358,6 +358,8 @@ describe('1.2 our warehouse first: planned, the transfer, arrived, the label, th
     const version = await versionOf(ids.leg)
     // owr-s3-4 (R6 B3): the legs read says the payment is due BEFORE the press (the row's yellow line).
     expect((await legsOf())[0]!.paymentDue).toBe(true)
+    // W2's ask f: the shipment read says it too — but this one goes on from OUR warehouse, so its own read is false (Send on warns).
+    expect((await ok('warehouse', 'GET', `/shipping/shipments/${ids.leg}`)).shipment.paymentDue).toBe(false)
     const warned = await refused('warehouse', 'POST', `/shipping/shipments/${ids.leg}/forward`, { version, carrier: 'Seed Van', trackingNumber: 'SEED-TRK-1' }, 409)
     expect(warned.issues.map((issue: Json) => issue.path)).toEqual(['warning/PAYMENT_DUE_AT_SHIP'])
     expect((await legRow(ids.leg))!.forwardedAt).toBeNull()
@@ -422,6 +424,8 @@ describe('1.4 a payment due before shipping is a warning when the goods leave to
   it('ship with an open before-shipping step: 409 with the list; with overrides SHIPPED and its own audit row keeps passedWarnings', async () => {
     const balance = await openBalance()
     await ok('warehouse', 'POST', `/shipping/shipments/${ids.straight}/ddt`, { carrier: { name: 'Seed Express' } }, 201)
+    // W2's ask f (owr-s3-4): the shipment read says the payment is due BEFORE Ship it (packed, straight to the customer).
+    expect((await ok('warehouse', 'GET', `/shipping/shipments/${ids.straight}`)).shipment.paymentDue).toBe(true)
     const version = await versionOf(ids.straight)
     const warned = await refused('warehouse', 'POST', `/shipping/shipments/${ids.straight}/ship`, { version }, 409)
     expect(warned).toMatchObject({ code: 'conflict' })
