@@ -11,7 +11,9 @@ import { ProductSheetPage } from '../../../../../lib/product-sheet/ProductSheetP
 import { Loading, ReadFailed } from '../../../neworder/view/parts'
 import { useOrderingWords } from '../../../neworder/words'
 import { NS, ppeWords, typeKey } from '../../model'
-import type { PortalMeasures, PortalProductPage, ProductTab } from '../product-model'
+import type { PortalMeasures, PortalProductPage, ProductTab, TechPackCard as TechPackCardModel } from '../product-model'
+// owr-s4-7 (round 38 techPortalCard): the card "Tech pack" of the customer's OWN design.
+import { TechPackCard } from './TechPackCard'
 import '../../catalogue.css'
 
 /** The page's own words (owb-pd4, S4 settle 10: new words in a new catalogue). */
@@ -26,6 +28,14 @@ export interface ProductPageModel {
   askHeld: string | null
   /** The product's sheet (today's tab:style-sheet), a new tab. */
   sheetHref: string
+  /** owr-s4-7: the card "Tech pack" — only on the customer's OWN design; null (or absent): no card (the range, a 404). */
+  techPacks?: TechPackCardModel | null
+}
+
+/** owr-s4-7: what the card "Tech pack" asks of its container. */
+export interface TechPackHandlers {
+  onTechPackRetry?: () => void
+  onTechPackDownload?: (id: string) => void
 }
 
 /**
@@ -35,22 +45,22 @@ export interface ProductPageModel {
  * cost, a revision, a route or the factory's product code; another customer's product never reaches it (the read answers 404). It
  * draws one model and fetches nothing (ProductPage.tsx reads).
  */
-export function ProductPageView({ model, onRetry }: { model: ProductPageModel; onRetry?: () => void }) {
+export function ProductPageView({ model, onRetry, ...handlers }: { model: ProductPageModel; onRetry?: () => void } & TechPackHandlers) {
   return (
     <WithMessages namespaces={[NS, PRODUCT_NS, 'orders', 'ds-words']}>
-      <Body model={model} onRetry={onRetry} />
+      <Body model={model} onRetry={onRetry} {...handlers} />
     </WithMessages>
   )
 }
 
-function Body({ model, onRetry }: { model: ProductPageModel; onRetry?: () => void }) {
+function Body({ model, onRetry, ...handlers }: { model: ProductPageModel; onRetry?: () => void } & TechPackHandlers) {
   const t = useT(PRODUCT_NS)
   if (model.state === 'loading') return <Loading rows={4} />
   if (model.state !== 'ready' || !model.page) return <ReadFailed title={t(model.state === 'missing' ? 'state.missing' : 'state.failed')} onRetry={model.state === 'error' ? onRetry : undefined} />
-  return <div className="fw-pt fw-pprod">{model.tab === 'sizes' ? <SizesTab page={model.page} /> : <OverviewTab model={model} page={model.page} />}</div>
+  return <div className="fw-pt fw-pprod">{model.tab === 'sizes' ? <SizesTab page={model.page} /> : <OverviewTab model={model} page={model.page} {...handlers} />}</div>
 }
 
-function OverviewTab({ model, page }: { model: ProductPageModel; page: PortalProductPage }) {
+function OverviewTab({ model, page, onTechPackRetry, onTechPackDownload }: { model: ProductPageModel; page: PortalProductPage } & TechPackHandlers) {
   const t = useT(PRODUCT_NS)
   const words = useOrderingWords()
   // owb-pd-lm18 (look match A9, prototype prodBody portal "Design" + prodSheetSvg door portal): the same A4 page the office draws
@@ -151,9 +161,8 @@ function OverviewTab({ model, page }: { model: ProductPageModel; page: PortalPro
           </Section>
         ) : null}
       </div>
-      {/* owb-pd7 (web B, only if design round 38 is done): the "Tech pack" card of the customer's OWN design goes HERE — after Your
-          orders with it, before Ask for a change (prototype prodBody: techPortalCard, then prodChanges); web B adds its part in this
-          folder and one line at this spot. */}
+      {/* owr-s4-7 (round 38 techPortalCard, prototype prodBody: after Your orders with it, before Ask for a change): the customer's OWN design only. */}
+      {model.techPacks ? <TechPackCard card={model.techPacks} onRetry={onTechPackRetry} onDownload={onTechPackDownload} /> : null}
       <Section
         id="pp-change"
         icon={<ArrowLeftRight />}

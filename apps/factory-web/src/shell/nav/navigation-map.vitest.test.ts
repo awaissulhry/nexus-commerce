@@ -521,7 +521,10 @@ describe('the palette finds every page by its name, in Italian and English', () 
     it(`${locale}: each of the Owner's pages and My profile comes first for its own name`, () => {
       const t = shellT(locale)
       const pages = palettePages(owner).map((page) => ({ ...page, label: t(page.label), area: t(page.area) }))
-      expect(pages).toHaveLength(rows(OFFICE_NAV).length + FRAME_PAGES.length)
+      // owr-s4-4b: the palette holds the rows the Owner's role sees. Without the price grain that is every row but the two price
+      // rows (Finance › Prices by customer and Agreed prices; pinned in "the Owner sees every row"), so the count is the Owner's rows.
+      expect(pages).toHaveLength(rows(owner).length + FRAME_PAGES.length)
+      expect(rows(owner).length).toBe(rows(OFFICE_NAV).length - 2)
       for (const page of pages) {
         expect(page.label, page.id).not.toMatch(/^(shell:|nav\.|topbar\.)/)
         const found = matchPages(pages, page.label)

@@ -59,6 +59,30 @@
       "title": "Taglie",
       "range": "Taglie {range}.",
       "info": "Le taglie di questo prodotto. Taglie e misure contiene la tabella taglie e come misurare."
+    },
+    "techPack": {
+      "title": "Scheda tecnica",
+      "info": "La scheda tecnica del vostro modello, come la fabbrica l’ha preparata per voi: le immagini, i loghi, i materiali e le taglie. Non ha prezzi.",
+      "newestBefore": "La più recente è la",
+      "version": "versione {version}",
+      "newestAfter": ". Lavorate dalla più recente.",
+      "none": "Ancora nessuna scheda tecnica. La fabbrica la prepara quando il modello è pronto.",
+      "row": "Scheda tecnica {label}",
+      "language": {
+        "en": "Inglese",
+        "it": "Italiano"
+      },
+      "parts_one": "{count} parte",
+      "parts_other": "{count} parti",
+      "newestTag": "La più recente",
+      "superseded": "Superata",
+      "download": "Scarica",
+      "downloadOf": "Scarica la scheda tecnica {label}",
+      "downloadHeld": "Scaricare non fa parte del vostro accesso.",
+      "busy": "Attendete: una scheda tecnica si sta scaricando.",
+      "downloadFailed": "Non è stato possibile scaricare il PDF. Riprovate.",
+      "failed": "Non è stato possibile leggere le schede tecniche.",
+      "retry": "Riprova"
     }
   },
   "sizes": {

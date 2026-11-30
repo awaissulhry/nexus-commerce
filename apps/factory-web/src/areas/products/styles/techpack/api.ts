@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { scanView, techPackPdfView, techPackView, versionsView, type ScanView, type TechPackPdfView, type TechPackView } from '@nexus/factory-domain/product/techpack/contracts'
+import { artworkRowView, artworkView, scanView, stylePdfsView, techPackPdfView, techPackView, versionsView, type ArtworkPatchBody, type ArtworkView, type ScanView, type StylePdfsView, type TechPackPdfView, type TechPackView } from '@nexus/factory-domain/product/techpack/contracts'
 import type { TechPackAudience, TechPackLanguage, TechPackSection } from '@nexus/factory-domain/product/techpack/rules'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 
@@ -17,11 +17,18 @@ import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
  *                                                         so the window reads the bytes)
  *   GET  /product/tech-packs/scan/:code                     a printed page's QR: which version it is, and whether a newer
  *                                                         one exists
+ *   GET  /product/styles/:id/tech-pack/pdfs                 owr-s4-7s: every PDF of the style (label N.x, Superseded, Draft
+ *                                                         revision, parts, who) and what changed since each reader's newest
+ *   GET|POST|PATCH /product/styles/:id/artwork[/:id[/take-out|put-back]]   owr-s4-7s: the logo rows (Logos and artwork); a write
+ *                                                         answers the row and the whole list again
  *
  * A tenant-wide style's copy is the page's company's (`companyId`).
  */
 
-export type { ScanView, TechPackPdfView, TechPackView }
+export type { ArtworkPatchBody, ArtworkView, ScanView, StylePdfsView, TechPackPdfView, TechPackView }
+export type StylePdf = StylePdfsView['pdfs'][number]
+export type PdfChanges = StylePdfsView['changes'][number]
+export type ArtworkRow = ArtworkView['rows'][number]
 export type TechPackVersion = z.infer<typeof versionsView>['versions'][number]
 export type TechPackBomLine = NonNullable<TechPackView['bom']>['sections'][number]['lines'][number]
 export type TechPackPicture = NonNullable<TechPackView['sketches']>[number]
@@ -54,8 +61,7 @@ export interface MakePdfInput {
   audience: TechPackAudience
   language: TechPackLanguage
   sections: readonly TechPackSection[]
-  /** The party a partner copy is for (printed on the cover); a private-label style's brand copy names its brand. */
-  partyId: string | null
+  /** owr-s4-7 (round 38: no party pick): a private-label style's Customer copy names its brand by itself, on the server. */
   companyId: string | null
 }
 
@@ -64,7 +70,7 @@ const made = z.object({ pdf: techPackPdfView })
 export function makeTechPackPdf(api: ApiClient, styleId: string, revisionId: string, input: MakePdfInput): Promise<TechPackPdfView> {
   return api
     .post(`${base(styleId, revisionId)}/pdf`, {
-      body: { audience: input.audience, language: input.language, sections: [...input.sections], ...(input.partyId ? { partyId: input.partyId } : {}), ...(input.companyId ? { companyId: input.companyId } : {}) },
+      body: { audience: input.audience, language: input.language, sections: [...input.sections], ...(input.companyId ? { companyId: input.companyId } : {}) },
       schema: made,
       idempotencyKey: newIdempotencyKey(),
     })
@@ -86,13 +92,27 @@ export function scanTechPack(api: ApiClient, code: string, signal?: AbortSignal)
   return api.get(`/product/tech-packs/scan/${enc(code)}`, { schema: scanned, signal }).then((answer) => answer.scan)
 }
 
-/** A party a partner copy may be for (parties.view): a workshop or supplier for the subcontractor copy, a customer or brand for the brand copy. */
-const partyRow = z.object({ id: z.string(), code: z.string(), legalName: z.string(), tradeName: z.string().nullable() })
-export type CopyPartyRow = z.infer<typeof partyRow>
-const partyPage = z.object({ parties: z.array(partyRow) })
+// ---- owr-s4-7s: every PDF of the style, and the logo rows --------------------------------------------------------------------
 
-export function listCopyParties(api: ApiClient, audience: Exclude<TechPackAudience, 'INTERNAL'>, companyId: string | null): Promise<CopyPartyRow[]> {
-  return api
-    .get('/parties', { query: { role: audience === 'BRAND' ? 'CUSTOMER,BRAND' : 'SUBCONTRACTOR,SUPPLIER', status: 'ACTIVE', companyId: companyId ?? undefined, limit: 200 }, schema: partyPage })
-    .then((answer) => answer.parties)
+export function listStylePdfs(api: ApiClient, styleId: string, signal?: AbortSignal): Promise<StylePdfsView> {
+  return api.get(`/product/styles/${enc(styleId)}/tech-pack/pdfs`, { schema: stylePdfsView, signal })
+}
+
+const artworkBase = (styleId: string) => `/product/styles/${enc(styleId)}/artwork`
+const written = z.object({ row: artworkRowView, artwork: artworkView })
+
+export function readArtwork(api: ApiClient, styleId: string, signal?: AbortSignal): Promise<ArtworkView> {
+  return api.get(artworkBase(styleId), { schema: artworkView, signal })
+}
+
+export function addArtwork(api: ApiClient, styleId: string): Promise<ArtworkView> {
+  return api.post(artworkBase(styleId), { body: {}, schema: written, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.artwork)
+}
+
+export function patchArtwork(api: ApiClient, styleId: string, artworkId: string, body: ArtworkPatchBody): Promise<ArtworkView> {
+  return api.request('PATCH', `${artworkBase(styleId)}/${enc(artworkId)}`, { body, schema: written, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.artwork)
+}
+
+export function moveArtwork(api: ApiClient, styleId: string, artworkId: string, to: 'take-out' | 'put-back', version: number): Promise<ArtworkView> {
+  return api.post(`${artworkBase(styleId)}/${enc(artworkId)}/${to}`, { body: { version }, schema: written, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.artwork)
 }

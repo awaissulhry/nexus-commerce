@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
-import { ChevronLeft, ChevronRight, ImageOff, Lock, MoreHorizontal, Plus, Star, Trash2, WifiOff } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { ChevronLeft, ChevronRight, ImageOff, Lock, MoreHorizontal, Plus, Star, WifiOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input, Pill, SegmentedControl, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
-import { PICTURE_KINDS, type PictureKind } from '@nexus/factory-domain/product/images/rules'
+import { calloutIn, PICTURE_KINDS, type PictureKind } from '@nexus/factory-domain/product/images/rules'
 import { FileDropzone, Modal } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
@@ -12,12 +12,9 @@ import { WithMessages } from '../../../../../../record-panels/i18n'
 import type { PictureView, StylePicturesView } from '../api'
 import {
   activeColourways,
-  addCallout,
   CAPTION_MAX,
-  calloutsToSend,
   captionToSend,
   draftRevisions,
-  draftsOf,
   fileProblem,
   galleryHeld,
   NO_GALLERY,
@@ -26,11 +23,13 @@ import {
   pictureOf,
   pictureSrc,
   pictureWhere,
-  type CalloutDraft,
   type GalleryActions,
   type GalleryModel,
   type PictureTarget,
 } from '../gallery-model'
+// owr-s4-7 (round 38): Callouts… opens the ONE pins editor; the viewer draws the picture with its pins the same way.
+import { PinsWindow } from './PinsWindow'
+import { PinStage } from './PinStage'
 import '../gallery.css'
 
 const NS = 'products-gallery'
@@ -157,7 +156,8 @@ function PictureCard({ picture, index, total, held, busy, actions }: { picture: 
     { id: 'main', label: t('gallery.menu.main'), disabled: !!why || picture.isMain, description: picture.isMain ? t('gallery.menu.isMain') : why, onSelect: () => actions?.onMain?.(picture.id) },
     { id: 'earlier', label: t('gallery.menu.earlier'), disabled: !!why || index === 0, description: index === 0 ? t('gallery.menu.first') : why, onSelect: () => actions?.onMove?.(picture.id, index - 1) },
     { id: 'later', label: t('gallery.menu.later'), disabled: !!why || index === total - 1, description: index === total - 1 ? t('gallery.menu.last') : why, onSelect: () => actions?.onMove?.(picture.id, index + 1) },
-    { id: 'callouts', label: t('gallery.menu.callouts'), disabled: !!why || !!frozenWhy, description: frozenWhy ?? why, onSelect: () => actions?.onDialog?.({ kind: 'callouts', pictureId: picture.id }) },
+    // owr-s4-7 (round 38, R72 a; BASE wave 2): the pins change at any time, on a released revision's picture too.
+    { id: 'callouts', label: t('gallery.menu.callouts'), disabled: !!why, description: why, onSelect: () => actions?.onDialog?.({ kind: 'callouts', pictureId: picture.id }) },
     { id: 'edit', label: t('gallery.menu.edit'), disabled: !!why || !!frozenWhy, description: frozenWhy ?? why, onSelect: () => actions?.onDialog?.({ kind: 'edit', pictureId: picture.id }) },
     { id: 'remove', label: t('gallery.menu.remove'), tone: 'danger', disabled: !!why || !!frozenWhy, description: frozenWhy ?? why, onSelect: () => actions?.onDialog?.({ kind: 'remove', pictureId: picture.id }) },
   ]
@@ -172,7 +172,7 @@ function PictureCard({ picture, index, total, held, busy, actions }: { picture: 
             <ImageOff size={22} aria-hidden /> {t(picture.file.status === 'AVAILABLE' ? 'gallery.noLook' : 'gallery.notAvailable')}
           </span>
         )}
-        {picture.callouts.length > 0 && <span className="fw-gal-badge">{t('gallery.calloutCount', { count: picture.callouts.length })}</span>}
+        {picture.callouts.filter(calloutIn).length > 0 && <span className="fw-gal-badge">{t('gallery.calloutCount', { count: picture.callouts.filter(calloutIn).length })}</span>}
       </button>
       <div className="fw-gal-meta">
         <div className="fw-gal-row">
@@ -211,7 +211,7 @@ function GalleryDialogs({ view, model, actions, uploadHeld }: { view: StylePictu
   const picture = pictureOf(view, dialog.pictureId)
   if (!picture) return null
   if (dialog.kind === 'view') return <Viewer view={view} picture={picture} actions={actions} onClose={close} />
-  if (dialog.kind === 'callouts') return <CalloutsDialog picture={picture} busy={model.busy} actions={actions} onClose={close} />
+  if (dialog.kind === 'callouts') return <GalleryPins view={view} picture={picture} model={model} actions={actions} onClose={close} />
   if (dialog.kind === 'edit') return <EditDialog view={view} picture={picture} busy={model.busy} actions={actions} onClose={close} />
   return <RemoveDialog view={view} picture={picture} busy={model.busy} actions={actions} onClose={close} />
 }
@@ -346,36 +346,6 @@ function AddDialog({ view, model, actions, uploadHeld, onClose }: { view: StyleP
   )
 }
 
-/** The picture whole, with its numbered callouts on it (a picture of the tenant's own store; never cropped). */
-function PictureWithCallouts({ picture, callouts, onPlace, placeLabel }: { picture: PictureView; callouts: readonly { n: number; x: string; y: string }[]; onPlace?: (x: number, y: number) => void; placeLabel?: string }) {
-  const t = useT(NS)
-  const src = pictureSrc(picture)
-  const [failedSrc, setFailedSrc] = useState<string | null>(null)
-  if (!src || failedSrc === src) {
-    return (
-      <p className="fw-gal-none is-large">
-        <ImageOff size={24} aria-hidden /> {t(picture.file.status === 'AVAILABLE' ? 'gallery.noLook' : 'gallery.notAvailable')}
-      </p>
-    )
-  }
-  const place = (event: ReactMouseEvent<HTMLImageElement>) => {
-    const box = event.currentTarget.getBoundingClientRect()
-    if (box.width > 0 && box.height > 0) onPlace?.((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height)
-  }
-  return (
-    <div className="fw-gal-stage">
-      <div className="fw-gal-canvas">
-        <img className={onPlace ? 'fw-gal-full is-placing' : 'fw-gal-full'} src={src} alt={picture.caption ?? picture.file.name} onClick={onPlace ? place : undefined} title={placeLabel} onError={() => setFailedSrc(src)} />
-        {callouts.map((callout) => (
-          <span key={callout.n} className="fw-gal-pin" style={{ left: `${Number(callout.x) * 100}%`, top: `${Number(callout.y) * 100}%` }} aria-hidden>
-            {callout.n}
-          </span>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 function Viewer({ view, picture, actions, onClose }: { view: StylePicturesView; picture: PictureView; actions?: GalleryActions; onClose: () => void }) {
   const t = useT(NS)
   const list = ordered(view)
@@ -425,14 +395,25 @@ function Viewer({ view, picture, actions, onClose }: { view: StylePicturesView; 
           {where.colourway && <Tag tone="info">{where.colourway}</Tag>}
           {where.revision !== null && <Tag tone="info">{t('gallery.revision', { revision: where.revision })}</Tag>}
         </div>
-        <PictureWithCallouts picture={picture} callouts={picture.callouts} />
-        {picture.callouts.length > 0 && (
+        <PinStage
+          className="fw-gal-viewstage"
+          src={pictureSrc(picture)}
+          alt={picture.caption ?? picture.file.name}
+          pins={picture.callouts.filter(calloutIn).map((callout) => ({ key: `pin-${callout.n}`, n: callout.n, x: Number(callout.x) * 100, y: Number(callout.y) * 100, text: callout.text }))}
+          empty={
+            <span className="fw-gal-none">
+              <ImageOff size={24} aria-hidden /> {t(picture.file.status === 'AVAILABLE' ? 'gallery.noLook' : 'gallery.notAvailable')}
+            </span>
+          }
+        />
+        {picture.callouts.some(calloutIn) && (
           <ol className="fw-gal-callouts" aria-label={t('gallery.callouts.list')}>
-            {[...picture.callouts]
+            {picture.callouts
+              .filter(calloutIn)
               .sort((a, b) => a.n - b.n)
               .map((callout) => (
                 <li key={callout.n}>
-                  <span className="fw-gal-pin is-static" aria-hidden>
+                  <span className="fw-pins-no" aria-hidden>
                     {callout.n}
                   </span>
                   <span>{t('gallery.callouts.item', { n: callout.n, text: callout.text })}</span>
@@ -447,63 +428,21 @@ function Viewer({ view, picture, actions, onClose }: { view: StylePicturesView; 
   )
 }
 
-function CalloutsDialog({ picture, busy, actions, onClose }: { picture: PictureView; busy: boolean; actions?: GalleryActions; onClose: () => void }) {
+/**
+ * owr-s4-7 — Callouts… opens the ONE pins editor (brief § 7.4): the front and the back when the picture is one of them (this picture on
+ * its side), else this picture alone; the gallery's held words say why nothing changes.
+ */
+function GalleryPins({ view, picture, model, actions, onClose }: { view: StylePicturesView; picture: PictureView; model: GalleryModel; actions?: GalleryActions; onClose: () => void }) {
   const t = useT(NS)
-  const [drafts, setDrafts] = useState<CalloutDraft[]>(() => draftsOf(picture.callouts))
-  const { callouts, problems } = calloutsToSend(drafts)
-  const count = Object.keys(problems).length
-  const set = (index: number, change: Partial<CalloutDraft>) => setDrafts(drafts.map((draft, at) => (at === index ? { ...draft, ...change } : draft)))
-  const preview = drafts.flatMap((draft, index) => (problems[index] === 'gallery.callouts.place' ? [] : [{ n: draft.n, x: callouts[index]!.x, y: callouts[index]!.y }]))
+  const [pictureId, setPictureId] = useState(picture.id)
+  const side = (wanted: 'FRONT' | 'BACK') => (picture.view === wanted ? picture : ordered(view).find((entry) => entry.view === wanted))
+  const pictures = picture.view === 'FRONT' || picture.view === 'BACK' ? [side('FRONT'), side('BACK')].filter((entry): entry is PictureView => !!entry) : [picture]
+  const held = galleryHeld(model, view, 'arrange')
   return (
-    <Modal
-      open
-      onClose={onClose}
-      size="xl"
-      title={t('gallery.callouts.title', { name: picture.caption ?? picture.file.name })}
-      subtitle={t('gallery.callouts.subtitle')}
-      footer={
-        <>
-          <Button size="sm" variant="quiet" onClick={onClose}>
-            {t('gallery.cancel')}
-          </Button>
-          <Button size="sm" variant="primary" heldReason={count > 0 ? t('gallery.callouts.held', { count }) : busy ? t('gallery.held.busy') : null} onClick={() => actions?.onSave?.(picture.id, { callouts })}>
-            {t('gallery.callouts.save', { count: drafts.length })}
-          </Button>
-        </>
-      }
-    >
-      <div className="fw-gal-editor">
-        <PictureWithCallouts picture={picture} callouts={preview} onPlace={(x, y) => setDrafts(addCallout(drafts, x, y))} placeLabel={t('gallery.callouts.clickHint')} />
-        <div className="fw-gal-stack">
-          <Button size="sm" onClick={() => setDrafts(addCallout(drafts))} heldReason={drafts.length >= 60 ? t('gallery.callouts.full') : null}>
-            <Plus size={14} aria-hidden /> {t('gallery.callouts.add')}
-          </Button>
-          {drafts.length === 0 && <p className="fw-gal-hint">{t('gallery.callouts.none')}</p>}
-          <ol className="fw-gal-callout-rows">
-            {drafts.map((draft, index) => (
-              <li key={`${draft.n}-${index}`} className="fw-gal-callout-row">
-                <span className="fw-gal-pin is-static" aria-hidden>
-                  {draft.n}
-                </span>
-                {/* An empty text only holds Save (with the count); a text typed and refused says why at once. */}
-                <Field label={t('gallery.callouts.textLabel', { n: draft.n })} error={problems[index] && problems[index] !== 'gallery.callouts.place' && draft.text.trim() !== '' ? t(problems[index]!) : undefined}>
-                  <Input size="sm" value={draft.text} maxLength={501} onChange={(event) => set(index, { text: event.target.value })} />
-                </Field>
-                <Field label={t('gallery.callouts.x')} error={problems[index] === 'gallery.callouts.place' ? t('gallery.callouts.place') : undefined}>
-                  <Input size="sm" inputMode="decimal" value={draft.x} onChange={(event) => set(index, { x: event.target.value })} />
-                </Field>
-                <Field label={t('gallery.callouts.y')}>
-                  <Input size="sm" inputMode="decimal" value={draft.y} onChange={(event) => set(index, { y: event.target.value })} />
-                </Field>
-                <Button size="sm" variant="quiet" aria-label={t('gallery.callouts.remove', { n: draft.n })} onClick={() => setDrafts(drafts.filter((_, at) => at !== index))}>
-                  <Trash2 size={14} aria-hidden />
-                </Button>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </div>
-    </Modal>
+    <PinsWindow
+      model={{ pictures: pictures.map((entry) => pictureOf(view, entry.id) ?? entry), pictureId, code: view.style.code, name: view.style.name, held: held ? t(held) : null, busy: model.busy }}
+      actions={{ onPicture: setPictureId, onSend: (id, callouts) => actions?.onPins?.(id, callouts), onClose }}
+    />
   )
 }
 

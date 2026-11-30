@@ -102,14 +102,9 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
       <span className="fw-osh-grow" />
       {/* owb-of-lm24: the door's departments as the small dot strip (prototype sheetIdentity); owb-of-wf2: both doors pass them */}
       {order.departments && <DeptDots steps={order.departments} department={ctx.department} />}
-      {/* owb-of-wf2 (W5): "+" where the order may take a piece; the office's Sent order: held with why (after Confirm) */}
+      {/* owb-of-wf2 (W5): "+" where the order may take a piece; owb-of-wf3: the office's Sent order too (the design's canEditOrder) */}
       {addLine === 'go' && (
         <Button size="sm" variant="quiet" aria-label={t('part.addLine', { number })} title={t('part.addLine', { number })} onClick={() => ctx.onOpen(targetOf('addLine', order.key))}>
-          <Plus size={14} aria-hidden />
-        </Button>
-      )}
-      {addLine === 'held' && (
-        <Button size="sm" variant="quiet" aria-label={t('part.addLine', { number })} heldReason={t('part.addLineAfterConfirm')}>
           <Plus size={14} aria-hidden />
         </Button>
       )}

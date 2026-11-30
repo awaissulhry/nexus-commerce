@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../lib/api/errors'
 import { lookPages, looksProblem } from './gallery-model'
 import { designScreen as picturesScreen } from '../record/gallery/fixtures'
-import { addCallout, calloutsToSend, captionToSend, draftsOf, fileProblem, galleryHeld, galleryProblem, movedOrder, NO_GALLERY, pictureSrc } from '../record/gallery/gallery-model'
+import { captionToSend, fileProblem, galleryHeld, galleryProblem, movedOrder, NO_GALLERY, pictureSrc } from '../record/gallery/gallery-model'
+// owr-s4-7 (round 38): Callouts… is the ONE pins editor; its rules are pins-model.ts (record/gallery/pins.vitest.test.ts holds them all).
+import { addPin, calloutsToSend, pinsOf } from '../record/gallery/pins-model'
 import { designScreen as patternsScreen } from '../record/files-w2b/fixtures'
 import { kindsOpen, noteToSend, NO_PATTERNS, patternsHeld, patternsProblem, rowHeld, sizesWords } from '../record/files-w2b/patterns-model'
 import { PatternTypeError } from '../record/files-w2b/api'
@@ -53,22 +55,21 @@ describe('Sketches and pictures (SCR-304)', () => {
     expect(movedOrder(view, ids[0]!, 0)).toBeNull()
   })
 
-  it('edits callouts in percent and sends decimal shares; a callout without text or place says why', () => {
-    const drafts = draftsOf([{ n: 2, x: '0.33', y: '0.58', text: 'Doppia impuntura' }, { n: 1, x: '0.5', y: '0.2405', text: 'Collo' }])
-    expect(drafts.map((draft) => [draft.n, draft.x, draft.y])).toEqual([
-      [1, '50', '24.1'],
-      [2, '33', '58'],
+  // owr-s4-7 (moved to the new truth): the typed-percent callouts editor is gone; the pins editor reads the shares as percent, sends
+  // shares with at most 4 decimals, and never sends a new pin without words (the database keeps none).
+  it('reads callouts as pins in percent and sends decimal shares; a new pin without words is not sent', () => {
+    const pins = pinsOf([{ n: 2, x: '0.33', y: '0.58', text: 'Doppia impuntura' }, { n: 1, x: '0.5', y: '0.2405', text: 'Collo' }])
+    expect(pins.map((pin) => [pin.n, pin.x, pin.y])).toEqual([
+      [1, 50, 24.1],
+      [2, 33, 58],
     ])
-    const added = addCallout(drafts, 0.123456, 1.2)
-    expect(added.at(-1)).toEqual({ n: 3, x: '12.3', y: '100', text: '' })
-    const { callouts, problems } = calloutsToSend([...added.slice(0, 2), { ...added[2]!, text: 'Zip' }, { n: 4, x: 'abc', y: '10', text: '' }])
-    expect(callouts.slice(0, 3)).toEqual([
+    const added = addPin(pins, 12.3456, 120)
+    if (!('pins' in added)) throw new Error('refused')
+    expect(added.added).toMatchObject({ n: 3, x: 12.3, y: 97, text: '', draft: true })
+    expect(calloutsToSend(added.pins)).toEqual([
       { n: 1, x: '0.5', y: '0.241', text: 'Collo' },
       { n: 2, x: '0.33', y: '0.58', text: 'Doppia impuntura' },
-      { n: 3, x: '0.123', y: '1', text: 'Zip' },
     ])
-    expect(problems).toEqual({ 3: 'gallery.callouts.place' })
-    expect(calloutsToSend([{ n: 1, x: '10', y: '10', text: ' ' }]).problems).toEqual({ 0: 'gallery.callouts.textProblem' })
   })
 
   it('checks a caption and a picture file, shows a store address through /api, and says a refusal in our words', () => {

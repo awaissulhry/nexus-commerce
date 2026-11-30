@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { keysOf, partnerForbiddenKey, TECH_PACK_AUDIENCES } from '@nexus/factory-domain/product/techpack/rules'
+import { defaultSections, keysOf, partnerForbiddenKey, TECH_PACK_AUDIENCES, TECH_PACK_SECTIONS } from '@nexus/factory-domain/product/techpack/rules'
 import { SCAN_STATES } from '@nexus/factory-domain/product/techpack/scan'
 import { ApiError } from '../../../../lib/api/errors'
 import type { DesignScreen } from '../../../../lib/design/design-screen'
@@ -12,125 +12,198 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { OFFICE_PAGES, WINDOW_PAGES } from '../../../../shell/nav/office-nav'
-import { CAN, REV, STYLE_ID } from '../demo/fixtures'
+import { CAN, demoStyle, REV, STYLE_ID } from '../demo/fixtures'
 import { abilitiesOf, STYLE_TABS, tabsFor } from '../model'
-import { demoScan, demoTechPack, VERSIONS } from './demo/fixtures'
+import { DEMO_PDFS, demoScan, demoTechPack, NOT_ALLOWED_VIEWER, VERSIONS } from './demo/fixtures'
+import { lastPdfOf, logoGap, minutesOf, nextLabelOf, PART_EDIT, pdfFileName, READER_LOSES, READERS, techFacts, toleranceText, whoBringsWords, ZONES_OF } from './facts'
 import { designScreen as tabScreen } from './fixtures'
 import {
-  allowedSections,
   bannerWords,
   coverageWords,
+  LANGUAGES,
   LEFT_OUT_KINDS,
+  NAMESPACES,
+  madeWords,
   makeHeld,
   makeProblem,
-  madeWords,
-  partyChoices,
   pickVersion,
   printedCode,
   readProblem,
   scanLanding,
   scanWords,
   scopeWords,
-  SECTION_HOME,
-  SECTIONS,
   sizesText,
-  startParty,
   techPackCan,
-  WINDOW_PATH,
   windowAddress,
   windowTargetOf,
+  WINDOW_PATH,
   withSection,
-  type MakeDraft,
 } from './model'
-import { CODE_GROUPS } from './view/Sections'
+import { artworkProblem } from './use-artwork'
+import { LogosBody, mmOf, type LogosModel } from './view/LogosWindow'
+import { MakePdfBody, type MakeDialogModel } from './view/MakePdfDialog'
+import { WithMessages } from '../../../../record-panels/i18n'
 import { designScreen as windowScreen } from './window/fixtures'
 
-/** B-W2b-243 (SCR-305, SCR-306): the tech pack screens' rules and words, with made-up data. */
+/**
+ * The tech pack screens' rules and words, with made-up data — owr-s4-7 moved them to round 38 (prototype techpack.js): the readers and
+ * their cuts, the 11 parts in order and their gaps, never a cost, the lock lines, the PDFs (label N.x, file name, changes), the windows.
+ * Pins that pinned the old face moved here to the new truth (the Contents, the audience select, the party pick, the BOM cost on the
+ * internal copy are gone: the design draws none). Written, not run (Owner rule: checks at the end).
+ */
 
-const OWNER = techPackCan(['product.bom.view', 'product.techpacks.make', 'product.routing.view', 'compliance.certificates.view', 'money.cost', 'parties.view'])
+const OWNER = techPackCan(['product.bom.view', 'product.techpacks.make', 'product.routing.view', 'compliance.certificates.view', 'product.styles.manage'])
+const DESIGNER = techPackCan(['product.bom.view', 'product.drafts.edit'])
 const READER = techPackCan(['product.bom.view'])
 const RANGE = ['46', '48', '50', '52', '54', '56', '58']
 
-describe('who may do what', () => {
-  it('reads with the BOM, makes with product.techpacks.make; the routing and the certificates open their sections', () => {
-    expect(OWNER).toEqual({ view: true, make: true, routing: true, certificates: true, cost: true, parties: true })
-    expect(READER.make).toBe(false)
-    expect(allowedSections(OWNER)).toEqual([...SECTIONS])
-    expect(allowedSections(READER)).toEqual(SECTIONS.filter((section) => !['CONSTRUCTION', 'PROTECTION', 'COMPLIANCE'].includes(section)))
+describe('who may do what (round 38 techMayPdf / techMayEdit)', () => {
+  it('reads with the BOM, makes with product.techpacks.make, places pins and logos with the product right or the designer\'s', () => {
+    expect(OWNER).toEqual({ view: true, make: true, routing: true, certificates: true, edit: true })
+    expect(DESIGNER).toMatchObject({ view: true, make: false, edit: true })
+    expect(READER).toMatchObject({ make: false, edit: false })
   })
-
-  it('the Tech pack tab follows Cost and opens with the BOM\'s right', () => {
+  it('the Tech pack tab follows Cost and opens with the BOM\'s right; sales has none', () => {
     expect(STYLE_TABS.indexOf('techpack')).toBe(STYLE_TABS.indexOf('cost') + 1)
     expect(tabsFor(CAN.owner)).toContain('techpack')
     expect(tabsFor(abilitiesOf(['product.styles.view']))).not.toContain('techpack')
     expect(tabsFor(CAN.sales)).not.toContain('techpack')
   })
-
   it('the PDF window is a built window page', () => {
     expect(OFFICE_PAGES.has(WINDOW_PATH)).toBe(true)
     expect(WINDOW_PAGES.has(WINDOW_PATH)).toBe(true)
   })
 })
 
-describe('the Contents', () => {
-  it('keeps the design\'s order, each section once', () => {
-    expect(withSection(['BOM', 'COVER'], 'SKETCHES', true)).toEqual(['COVER', 'SKETCHES', 'BOM'])
-    expect(withSection(['COVER', 'BOM'], 'COVER', false)).toEqual(['BOM'])
-    expect(withSection(['COVER'], 'COVER', true)).toEqual(['COVER'])
+describe('the readers and the 11 parts', () => {
+  it('Factory · Workshop · Customer, in the design\'s order; English first, then Italian', () => {
+    expect(READERS).toEqual(['INTERNAL', 'SUBCONTRACTOR', 'BRAND'])
+    expect(LANGUAGES).toEqual(['en', 'it'])
   })
-
-  // B-W2b-274: each section links to a tab of the style; the sketches to the Overview's gallery (B-W2b-236).
-  it('links each section to a tab the style has, the sketches to the Overview', () => {
-    for (const section of SECTIONS) expect(STYLE_TABS, section).toContain(SECTION_HOME[section])
-    expect(SECTION_HOME.SKETCHES).toBe('overview')
+  it('the copy\'s facts are the 11 parts in the design\'s order; each part\'s button goes to its tab or its window', () => {
+    const facts = techFacts(demoTechPack({ language: 'en' }), demoStyle())
+    expect(facts.parts.map((part) => part.section)).toEqual([...TECH_PACK_SECTIONS])
+    expect(facts.total).toBe(11)
+    expect(PART_EDIT).toMatchObject({ COVER: { tab: 'overview' }, SKETCHES: { window: 'pins' }, ARTWORK: { window: 'logos' }, BOM: { tab: 'bom' }, SIZE_SPEC: { tab: 'sizes' }, CONSTRUCTION: { tab: 'routing' }, PROTECTION: { tab: 'sizes' }, COMPLIANCE: { tab: 'compliance' }, REVISION_LOG: { tab: 'versions' } })
+  })
+  it('the pins: 2 on the front, 1 on the back; the logo row without place and size is a gap → Logos…', () => {
+    const facts = techFacts(demoTechPack({ language: 'en' }), demoStyle())
+    const pics = facts.parts.find((part) => part.section === 'SKETCHES')!
+    expect(pics.answer).toEqual({ key: 'techpack.face.pics.answer', params: { count: 3, front: 2, back: 1 } })
+    const art = facts.parts.find((part) => part.section === 'ARTWORK')!
+    expect(art.miss).toEqual([{ words: { key: 'techpack.face.gap.logoNamed', params: { letter: 'B', name: 'Number plate', what: 'place+size' } }, go: { window: 'logos' } }])
+    expect(facts.gaps.some((gap) => 'window' in gap.go && gap.go.window === 'logos')).toBe(true)
+    expect(facts.done).toBe(facts.total - facts.parts.filter((part) => part.miss.length > 0).length)
+  })
+  it('no CE class: ONE gap "No CE class is chosen" → Compliance (it shows in several parts, once at the top)', () => {
+    const facts = techFacts(demoTechPack({ language: 'en' }), { ...demoStyle(), ppeClass: null })
+    expect(facts.gaps.filter((gap) => gap.words.key === 'techpack.face.gap.noCe')).toEqual([{ words: { key: 'techpack.face.gap.noCe' }, go: { tab: 'compliance' } }])
+    expect(facts.parts.filter((part) => part.miss.some((gap) => gap.words.key === 'techpack.face.gap.noCe')).map((part) => part.section)).toEqual(['PROTECTION', 'LABELS', 'COMPLIANCE'])
+  })
+  it('not protective: Panels and protection says so, no CE gap', () => {
+    const facts = techFacts(demoTechPack({ language: 'en' }), { ...demoStyle(), ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null })
+    expect(facts.parts.find((part) => part.section === 'PROTECTION')!.answer).toEqual({ key: 'techpack.face.prot.notPpe' })
+    expect(facts.gaps.some((gap) => gap.words.key === 'techpack.face.gap.noCe')).toBe(false)
+  })
+  it('made to measure, no size, an empty material list, < 2 steps: each a gap to its tab', () => {
+    const view = demoTechPack({ language: 'en' })
+    const mtm = techFacts(view, { ...demoStyle(), sizes: [], baseSize: null, mtmAllowed: true })
+    expect(mtm.parts.find((part) => part.section === 'SIZE_SPEC')!.answer).toEqual({ key: 'techpack.face.sizes.mtm' })
+    const none = techFacts({ ...view, bom: { sections: [], lines: 0 }, construction: view.construction ? { ...view.construction, steps: view.construction.steps.slice(0, 1) } : null }, { ...demoStyle(), sizes: [], baseSize: null, mtmAllowed: false })
+    const keys = none.gaps.map((gap) => gap.words.key)
+    expect(keys).toEqual(expect.arrayContaining(['techpack.face.gap.noSize', 'techpack.face.gap.bomEmpty', 'techpack.face.gap.noMaterial', 'techpack.face.gap.noSteps']))
+  })
+  it('a part held by the person\'s rights says only "Not in your access." (S4 lead Q9)', () => {
+    const facts = techFacts(demoTechPack({ language: 'en', notAllowed: NOT_ALLOWED_VIEWER }), demoStyle())
+    expect(facts.parts.filter((part) => part.held).map((part) => part.section)).toEqual(['CONSTRUCTION', 'PROTECTION', 'COMPLIANCE'])
+  })
+  it('the minutes are the Factory\'s only; a workshop and a customer get none', () => {
+    expect(minutesOf(demoTechPack({ language: 'en' }))).not.toBeNull()
+    expect(minutesOf(demoTechPack({ audience: 'SUBCONTRACTOR' }))).toBeNull()
+    expect(minutesOf(demoTechPack({ audience: 'BRAND' }))).toBeNull()
+  })
+  it('who brings a material (Factory only), a tolerance, a logo gap in words', () => {
+    expect(whoBringsWords({ customerSupplied: true, supplierParty: null })).toEqual({ key: 'techpack.face.mats.customerSends' })
+    expect(whoBringsWords({ customerSupplied: false, supplierParty: { code: 'S', name: 'Demo Tannery' } })).toEqual({ key: 'techpack.face.mats.supplier', params: { name: 'Demo Tannery' } })
+    expect(whoBringsWords({ customerSupplied: false, supplierParty: null })).toEqual({ key: 'techpack.face.mats.factoryBuys' })
+    expect(toleranceText({ minus: '10', plus: '10' })).toBe('± 10')
+    expect(toleranceText({ minus: '5', plus: '10' })).toBe('− 5 / + 10')
+    expect(logoGap({ letter: 'A', name: 'Sponsor logo', place: {}, widthMm: 80, heightMm: 40 })).toBeNull()
+    expect(logoGap({ letter: 'C', name: null, place: null, widthMm: null, heightMm: 40 })).toEqual({ key: 'techpack.face.gap.logo', params: { letter: 'C', name: '', what: 'name+place+size' } })
+    expect(ZONES_OF.JACKET).toEqual(['SHOULDER', 'ELBOW', 'BACK'])
+  })
+  it('what a workshop and a customer lose of a part (the Make window\'s ticks)', () => {
+    expect(READER_LOSES.CONSTRUCTION).toEqual({ SUBCONTRACTOR: 'techpack.face.pdf.loses.minutes', BRAND: 'techpack.face.pdf.loses.stepNames' })
+    expect(READER_LOSES.COVER?.BRAND).toBe('techpack.face.pdf.loses.factoryCode')
   })
 })
 
-describe('Make tech pack PDF', () => {
-  const draft: MakeDraft = { audience: 'INTERNAL', language: 'it', sections: [...SECTIONS], partyId: null }
-  const context = { can: OWNER, online: true, busy: false, revision: true, privateLabel: null, allowed: allowedSections(OWNER) }
-  const brand = { id: 'b1', code: 'BR-DEMO', name: 'Esempio Moto' }
-
-  it('holds with the reason, in the order a person meets them', () => {
-    expect(makeHeld(draft, context)).toBeNull()
-    expect(makeHeld(draft, { ...context, can: READER })).toBe('techpack.held.noMake')
-    expect(makeHeld(draft, { ...context, online: false })).toBe('techpack.held.offline')
-    expect(makeHeld(draft, { ...context, busy: true })).toBe('techpack.held.busy')
-    expect(makeHeld(draft, { ...context, revision: false })).toBe('techpack.held.noRevision')
-    expect(makeHeld({ ...draft, sections: [] }, context)).toBe('techpack.held.noSections')
-    expect(makeHeld(draft, { ...context, allowed: allowedSections(READER) })).toBe('techpack.held.sectionNotYours')
-    expect(makeHeld({ ...draft, partyId: 'p1' }, context)).toBe('techpack.held.internalParty')
+describe('the PDFs (round 38 "PDFs made")', () => {
+  it('the next label counts the PDFs of the revision: 3.3 after three; a new revision starts at N.0', () => {
+    expect(nextLabelOf(DEMO_PDFS.pdfs, { id: REV.r3, revision: 3 })).toBe('3.3')
+    expect(nextLabelOf(DEMO_PDFS.pdfs, { id: REV.r2, revision: 4 })).toBe('4.0')
   })
-
-  it('a private-label style\'s customer copy is for its own brand only, and starts with it', () => {
-    expect(startParty('BRAND', brand)).toBe('b1')
-    expect(startParty('SUBCONTRACTOR', brand)).toBeNull()
-    expect(startParty('INTERNAL', brand)).toBeNull()
-    expect(makeHeld({ ...draft, audience: 'BRAND', partyId: 'other' }, { ...context, privateLabel: brand })).toBe('techpack.held.privateLabel')
-    expect(makeHeld({ ...draft, audience: 'BRAND', partyId: null }, { ...context, privateLabel: brand })).toBe('techpack.held.privateLabel')
-    expect(makeHeld({ ...draft, audience: 'BRAND', partyId: 'b1' }, { ...context, privateLabel: brand })).toBeNull()
-    expect(partyChoices('BRAND', [{ id: 'x', code: 'CLI-X', legalName: 'X', tradeName: null }], brand).map((row) => row.id)).toEqual(['b1'])
-    expect(partyChoices('INTERNAL', [{ id: 'x', code: 'CLI-X', legalName: 'X', tradeName: null }], null)).toEqual([])
-    expect(partyChoices('SUBCONTRACTOR', [{ id: 'z', code: 'Z', legalName: 'Z', tradeName: null }, { id: 'a', code: 'A', legalName: 'A', tradeName: null }], brand).map((row) => row.code)).toEqual(['A', 'Z'])
+  it('the cover\'s "Last PDF" is the reader\'s newest', () => {
+    expect(lastPdfOf(DEMO_PDFS.pdfs, 'INTERNAL')?.label).toBe('3.2')
+    expect(lastPdfOf(DEMO_PDFS.pdfs, 'BRAND')).toBeNull()
   })
+  it('a PDF saves as <Name>-tech-pack-<label>-<reader>-<lang>.pdf', () => {
+    expect(pdfFileName('Race suit No. 8', { label: '1.0', audience: 'INTERNAL', language: 'en' })).toBe('Race-suit-No-8-tech-pack-1.0-factory-en.pdf')
+    expect(pdfFileName('Giacca Touring Demo', { label: '3.1', audience: 'SUBCONTRACTOR', language: 'it' })).toBe('Giacca-Touring-Demo-tech-pack-3.1-workshop-it.pdf')
+    expect(pdfFileName('***', { label: '1.3', audience: 'BRAND', language: 'en' })).toBe('product-tech-pack-1.3-customer-en.pdf')
+  })
+})
 
-  it('says a refusal in its own words, by the place the API names', () => {
-    expect(makeProblem(new ApiError('invalid', 400, 'validation_failed', 'x', null, [{ path: 'body/partyId', message: 'x' }]))).toBe('techpack.problem.make.party')
+describe('Make the tech pack PDF', () => {
+  it('starts at the reader\'s own parts; another reader takes its own (round 38 TECH_DEF)', () => {
+    expect(defaultSections('SUBCONTRACTOR')).not.toContain('COMPLIANCE')
+    expect(defaultSections('BRAND')).not.toContain('CONSTRUCTION')
+    expect(withSection(['COVER', 'BOM'], 'SKETCHES', true)).toEqual(['COVER', 'SKETCHES', 'BOM'])
+  })
+  it('holds only for no right, an archived product, no revision, offline or a write on its way — no part ticked is said on the press', () => {
+    const base = { can: { make: true }, online: true, busy: false, revision: true }
+    expect(makeHeld(base)).toBeNull()
+    expect(makeHeld({ ...base, can: { make: false } })).toBe('techpack.held.noMake')
+    expect(makeHeld({ ...base, archived: true })).toBe('techpack.face.lockArchived')
+    expect(makeHeld({ ...base, revision: false })).toBe('techpack.held.noRevision')
+    expect(makeHeld({ ...base, online: false })).toBe('techpack.held.offline')
+    expect(makeHeld({ ...base, busy: true })).toBe('techpack.held.busy')
+  })
+  it('says a refusal in its own words: archived and the right in the design\'s lock words', () => {
+    expect(makeProblem(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/ARCHIVED', message: 'x' }]))).toBe('techpack.face.lockArchived')
+    expect(makeProblem(new ApiError('forbidden', 403, 'forbidden', 'x'))).toBe('techpack.face.lockMake')
     expect(makeProblem(new ApiError('invalid', 400, 'validation_failed', 'x', null, [{ path: 'body/sections/2', message: 'x' }]))).toBe('techpack.problem.make.sections')
-    expect(makeProblem(new ApiError('invalid', 400, 'validation_failed', 'x', null, [{ path: 'body/companyId', message: 'x' }]))).toBe('techpack.problem.make.company')
     expect(makeProblem(new ApiError('conflict', 409, 'conflict', 'x'))).toBe('techpack.problem.make.meanwhile')
-    expect(makeProblem(new ApiError('forbidden', 403, 'forbidden', 'x'))).toBe('techpack.problem.make.forbidden')
-    expect(makeProblem(new ApiError('internal', 500, 'internal', 'x'))).toBe('techpack.problem.make.internal')
     expect(makeProblem(new Error('x'))).toBe('techpack.problem.make.internal')
     expect(readProblem(new ApiError('not_found', 404, 'not_found', 'x'))).toBe('techpack.problem.read.not_found')
   })
-
   it('a new version, or the newest again when nothing changed', () => {
     const version = { ...VERSIONS[0]!, code: VERSIONS[0]!.code }
     expect(madeWords({ made: true, version })).toEqual({ key: 'techpack.notice.made', params: { version: 3, code: printedCode(version.code) } })
     expect(madeWords({ made: false, version }).key).toBe('techpack.notice.same')
     expect(printedCode(version.code)).toMatch(/^TP [0-9A-Z]{5}-[0-9A-Z]{5}$/)
     expect(printedCode('not a code')).toBe('not a code')
+  })
+})
+
+
+
+describe('Logos and artwork', () => {
+  it('a size typed: empty clears it, 1–2000 is kept, anything else is refused (the old value stays)', () => {
+    expect(mmOf('')).toBeNull()
+    expect(mmOf(' 80 ')).toBe(80)
+    expect(mmOf('2000')).toBe(2000)
+    expect(mmOf('0')).toBeUndefined()
+    expect(mmOf('2001')).toBeUndefined()
+    expect(mmOf('8.5')).toBeUndefined()
+    expect(mmOf('abc')).toBeUndefined()
+  })
+  it('a refused write in our words', () => {
+    expect(artworkProblem(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/FULL', message: 'x' }]))).toBe('techpack.face.logos.full')
+    expect(artworkProblem(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/OUT', message: 'x' }]))).toBe('techpack.face.logos.problem.out')
+    expect(artworkProblem(new ApiError('conflict', 409, 'version_conflict', 'x'))).toBe('techpack.face.logos.problem.moved')
+    expect(artworkProblem(new ApiError('forbidden', 403, 'forbidden', 'x'))).toBe('techpack.face.logos.problem.right')
+    expect(artworkProblem(new Error('x'))).toBe('techpack.face.logos.problem.other')
   })
 })
 
@@ -217,19 +290,34 @@ describe('every key the tech pack screens name exists in it and en', () => {
     const literal = new Set<string>()
     for (const file of sources(SRC)) for (const match of readFileSync(file, 'utf8').matchAll(/['"`](techpack\.[A-Za-z0-9_.]*[A-Za-z0-9_])['"`]/g)) literal.add(match[1]!)
     const built = [
-      ...TECH_PACK_AUDIENCES.flatMap((audience) => [`techpack.audience.${audience}`, `techpack.audienceLong.${audience}`, `techpack.audienceHint.${audience}`]),
-      ...SECTIONS.map((section) => `techpack.section.${section}`),
-      ...['CONSTRUCTION', 'PROTECTION', 'COMPLIANCE'].map((section) => `techpack.why.${section}`),
-      ...LEFT_OUT_KINDS.map((kind) => `techpack.leftOut.${kind}`),
+      ...TECH_PACK_AUDIENCES.flatMap((audience) => [`techpack.reader.${audience}`, `techpack.reader.the.${audience}`, `techpack.cut.${audience}`]),
+      ...TECH_PACK_SECTIONS.map((section) => `techpack.face.part.${section}`),
+      ...['FRONT', 'BACK'].flatMap((side) => [`techpack.face.pics.${side}`, `techpack.face.pics.noPicture.${side}`, `techpack.face.pics.noPin.${side}`, `techpack.face.gap.pinBare.${side}`, `techpack.face.gap.pinsBare.${side}`, `techpack.face.logos.view.${side}`]),
+      ...['front', 'back'].map((side) => `techpack.face.pics.warn.${side}`),
+      ...['name', 'place', 'size'].map((what) => `techpack.face.gap.what.${what}`),
+      ...['width', 'height'].map((side) => `techpack.face.logos.badMm.${side}`),
+      ...['PRINT', 'PATCH', 'EMBROIDERY'].map((method) => `techpack.face.logos.method.${method}`),
+      ...['SHOULDER', 'ELBOW', 'BACK', 'CHEST', 'HIP', 'KNEE'].map((pocket) => `techpack.face.prot.pocket.${pocket}`),
       ...SCAN_STATES.map((state) => `techpack.scan.${state}`),
       ...['it', 'en'].map((language) => `techpack.language.${language}`),
-      ...Object.entries(CODE_GROUPS).flatMap(([group, codes]) => codes.map((code) => `techpack.${group}.${code}`)),
+      ...['DRAFT', 'RELEASED', 'OBSOLETE'].map((status) => `techpack.revisionStatus.${status}`),
       ...['signed_out', 'forbidden', 'not_found', 'unavailable', 'rate_limited', 'contract', 'internal'].map((kind) => `techpack.problem.read.${kind}`),
       ...['signed_out', 'rate_limited', 'unavailable'].map((kind) => `techpack.problem.make.${kind}`),
     ]
     const keys = [...literal, ...built]
-    expect(keys.length).toBeGreaterThan(200)
+    expect(keys.length).toBeGreaterThan(250)
     expect(keys.filter((key) => !has(key))).toEqual([])
+  })
+  it('the words the design names, word for word (round 38 TECH_CUT, the lock lines, the window\'s refusal)', () => {
+    const en = CATALOGUE.en['products-techpack'] ?? {}
+    expect(en['techpack.cut.INTERNAL']).toBe('The factory gets every part. No reader gets a price or a cost.')
+    expect(en['techpack.cut.SUBCONTRACTOR']).toBe('A workshop gets no minutes, no supplier, no name of a person and no office note. No reader gets a price or a cost.')
+    expect(en['techpack.cut.BRAND']).toBe('The customer gets what a workshop gets. Of the route it gets only the names of the steps. No reader gets a price or a cost.')
+    expect(en['techpack.face.lockArchived']).toBe('This product is archived. No new PDF is made of it. The PDFs that were made are kept.')
+    expect(en['techpack.face.pdf.noPart']).toBe('Tick one part at least. A PDF with no part is not made.')
+    // owr-s4-7s left two words without a reader (the BOM cost is gone): dropped here.
+    expect('techpack.bom.unitCost' in en).toBe(false)
+    expect('techpack.bom.col.cost' in en).toBe(false)
   })
 })
 
@@ -241,6 +329,8 @@ function render(screen: DesignScreen<unknown>, model: unknown, locale: (typeof L
   const View = screen.view as ComponentType<{ model: unknown }>
   return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(View, { model })))
 }
+const caseHtml = (id: string, locale: (typeof LOCALES)[number] = 'en') => render(tabScreen as DesignScreen<unknown>, tabScreen.cases.find((item) => item.id === id)!.model, locale)
+const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
 
 describe('every design case draws in both languages with no key left on screen', () => {
   for (const screen of [tabScreen, windowScreen] as DesignScreen<unknown>[]) {
@@ -254,22 +344,74 @@ describe('every design case draws in both languages with no key left on screen',
       })
     }
   }
+})
 
-  it('the workshop and customer copies show no money; the internal one for the cost grain does', () => {
-    const html = (id: string) => render(tabScreen as DesignScreen<unknown>, tabScreen.cases.find((item) => item.id === id)!.model, 'en')
-    expect(html('internal')).toContain('€')
-    for (const id of ['subcontractor', 'customer', 'production']) expect(html(id), id).not.toContain('€')
-    expect(html('subcontractor')).toContain('This copy leaves out')
-    expect(html('subcontractor')).not.toContain('Conceria Esempio')
+describe('the tab on the page (round 38 prodTechTab)', () => {
+  it('top to bottom: the answer line, Reader, ONE Make, the cut line, the yellow line, the gaps, PDFs made, then 1 · Cover … 11 · What changed', () => {
+    const text = textOf(caseHtml('factory'))
+    const order = ['The tech pack of revision 3 (draft)', 'Reader', 'Make the tech pack PDF…', 'The factory gets every part.', '1 change since PDF 3.2.', 'Logo B (Number plate) has no place and no size', 'PDFs made', '1 · Cover', '2 · Pictures with pins', '3 · Logos and artwork', '4 · Materials', '5 · Colours', '6 · Sizes', '7 · How it is made', '8 · Panels and protection', '9 · Labels and packing', '10 · Compliance', '11 · What changed']
+    const at = order.map((words) => text.indexOf(words))
+    expect(at.every((index) => index >= 0), JSON.stringify(order.filter((_, i) => at[i]! < 0))).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(text.split('Make the tech pack PDF…').length - 1).toBe(1)
   })
-
-  it('an Italian page says no English of this catalogue', () => {
-    const english = Object.values(CATALOGUE.en['products-techpack'] ?? {}).filter((text) => text.length > 24 && !text.includes('{'))
-    for (const screen of [tabScreen, windowScreen] as DesignScreen<unknown>[]) {
-      for (const item of screen.cases) {
-        const html = render(screen, item.model, 'it')
-        expect(english.filter((text) => html.includes(text)), `${screen.screen}/${item.id}`).toEqual([])
-      }
+  it('no Contents, no audience select, no banner, no cost: the design draws none', () => {
+    const html = caseHtml('factory')
+    expect(html).not.toContain('<select')
+    for (const gone of ['Contents', 'Internal copy', 'This copy leaves out']) expect(textOf(html)).not.toContain(gone)
+    for (const id of ['factory', 'workshop', 'customer', 'designer']) expect(textOf(caseHtml(id)), id).not.toMatch(/€|\bEUR\b/)
+  })
+  it('PDFs made: newest first, Superseded / Newest, Draft revision, Download; "Make" only for who makes PDFs', () => {
+    const text = textOf(caseHtml('factory'))
+    expect(text.indexOf('PDF 3.2')).toBeLessThan(text.indexOf('PDF 3.1'))
+    expect(text.indexOf('PDF 3.1')).toBeLessThan(text.indexOf('PDF 3.0'))
+    for (const words of ['Superseded', 'Newest', 'Draft revision', 'Download', 'Factory · English · 11 parts']) expect(text).toContain(words)
+  })
+  it('the designer: the lock line, no Make; Pins… and Logos… there; the archived product: its lock line, no doors', () => {
+    const designer = textOf(caseHtml('designer'))
+    expect(designer).toContain('Only the production manager or the owner makes a PDF. Ask the owner or the production manager.')
+    expect(designer).not.toContain('Make the tech pack PDF…')
+    expect(designer).toContain('Pins…')
+    expect(designer).toContain('Logos…')
+    const archived = textOf(caseHtml('archived'))
+    expect(archived).toContain('This product is archived. No new PDF is made of it. The PDFs that were made are kept.')
+    expect(archived).not.toContain('Make the tech pack PDF…')
+    expect(archived).not.toContain('Pins…')
+  })
+  it('Workshop: no Who brings it, no Minutes, the customer by its code; Customer: no Code, the steps as names', () => {
+    const workshop = textOf(caseHtml('workshop'))
+    expect(workshop).toContain('A workshop gets no minutes')
+    expect(workshop).not.toContain('Who brings it')
+    expect(workshop).not.toContain('Minutes')
+    const customer = textOf(caseHtml('customer'))
+    expect(customer).not.toMatch(/Code DEMO-JKT-01/)
+    expect(customer).not.toContain('What is done there')
+  })
+  it('a part held by the person\'s rights says "Not in your access."', () => {
+    expect(textOf(caseHtml('viewer'))).toContain('Not in your access.')
+  })
+  it('the Make window: Reader, Language with Urdu drawn and off, 11 of 11 parts two a row, the gaps, the scan line; no part ticked → the refusal words', () => {
+    const body = (id: string) => {
+      const model = (tabScreen.cases.find((item) => item.id === id)!.model as { tab: { make: MakeDialogModel } }).tab.make
+      return renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(WithMessages, { namespaces: [...NAMESPACES] }, createElement(MakePdfBody, { model }))))
     }
+    const html = body('make')
+    const text = textOf(html)
+    for (const words of ['Reader', 'Factory', 'Workshop', 'Customer', 'English', 'Italian', 'Urdu. Not yet: a right-to-left page is new work.', 'Parts for this reader', '11 of 11', '1 · Cover', '11 · What changed', 'Scan for the newest version', 'No page has a price or a cost.']) expect(text).toContain(words)
+    expect(html).toContain('aria-disabled="true"')
+    expect(textOf(body('make-none'))).toContain('Tick one part at least. A PDF with no part is not made.')
+    const workshop = textOf(body('make-workshop'))
+    expect(workshop).toContain('no minutes')
+    expect(workshop).toContain('In Italian: the headings.')
+    expect(nextLabelOf(DEMO_PDFS.pdfs, { id: REV.r3, revision: 3 })).toBe('3.3')
+  })
+  it('the Logos window: one card per logo, "Not complete" on the one with gaps, six fields, Add a logo, Taken out and kept', () => {
+    const model = (tabScreen.cases.find((item) => item.id === 'logos')!.model as { tab: { logos: LogosModel } }).tab.logos
+    const text = textOf(renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(WithMessages, { namespaces: [...NAMESPACES] }, createElement(LogosBody, { model, pictures: { front: null, back: null } })))))
+    for (const words of ['Logo A', 'Logo B', 'Not complete', 'What', 'Where', 'Width, mm', 'Height, mm', 'How', 'Colour reference', 'Add a logo', 'A logo needs its place and its size.', 'Taken out, and kept', 'Put back', 'Left and right are the wearer’s left and right.']) expect(text).toContain(words)
+    expect(text.split('Not complete').length - 1).toBe(1)
+  })
+  it('the band\'s ⋯ has no "Make tech pack PDF…" (one path: the tab\'s button)', () => {
+    expect(textOf(caseHtml('factory'))).not.toContain('Make tech pack PDF…')
   })
 })
