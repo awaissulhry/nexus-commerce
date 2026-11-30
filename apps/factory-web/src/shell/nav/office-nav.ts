@@ -1,11 +1,14 @@
 import { areaNavForPerson, findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem, type AreaNavSection } from '@nexus/ui/patterns/shell/index'
+// owr-b-9 (O13): the designer's own rights decide which areas leave her rail.
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 
 /**
  * The Office navigation (A2 §1.1, PLT-160): ONE declaration per area, `src/areas/<area>/nav.ts`, exporting
  * `officeArea = { order, area }` (the design system's `AreaNavArea`). This file finds them by itself (no central list
  * to edit), orders them by `order` (the approved tree's area order — owr-b-2, the Owner's pick E: the 13 areas kept, the order
- * workflow design's seven first in its order and words: Today (the Home area), Sales, Products, Production, Finance, People,
- * Warehouse (its "Shipping" heading holds Ready to ship and Our warehouses); then Planning, Purchasing, Quality, Compliance,
+ * workflow design's first in its order and words; owr-b-9 (O13, O14; the Owner 2026-11-30 "follow the design"): + its Design and
+ * Shipping areas — Design (the Design desk; the designer and the Owner), Today (the Home area), Sales, Products, Production, Finance,
+ * People, Shipping (Ready to ship, Our warehouses); then Warehouse (the stock pages), Planning, Purchasing, Quality, Compliance,
  * Plant, Admin), and gives the shell:
  *  - `officeNavFor(can)` — only what this person may open (`areaNavForPerson`: a row with a permission they lack is
  *    gone, a section or area left empty goes with it; a row without a permission is shown to everyone in the office);
@@ -16,7 +19,7 @@ import { areaNavForPerson, findAreaNavPlace, type AreaNav, type AreaNavArea, typ
  */
 
 export interface OfficeAreaNav {
-  /** The area's place in the main sidebar, top to bottom: the approved tree's area `order` (Admin 13, at the foot). */
+  /** The area's place in the main sidebar, top to bottom: the approved tree's area `order` (Design 0 on top, Admin 14 at the foot). */
   order: number
   area: AreaNavArea
   /**
@@ -77,23 +80,62 @@ function withAlsoOpens(nav: AreaNav, can: (permission: string) => boolean): Area
 /**
  * owb-of-lm15 (LOOK MATCH, prototype office.js officeApp; lead 88 YES 2026-11-28 18:30): the office Factory designer — orders.view.own
  * without orders.view — has the prototype's menu: the Design desk is her start (no Today), no Sales › Orders list (her order pages open
- * from the desk and its links: the read walls them, not the menu), no Purchasing door. Every other person's menu stays the same.
+ * from the desk and its links: the read walls them, not the menu). Every other person's menu stays the same.
+ * owr-b-9 (O13; the Owner, 2026-11-30: "follow the design"; prototype ui.js `OFFICE_NAV`, Dina): her rail is the design's — Design and
+ * Products, nothing else. Every other area she opens with the designer's own rights leaves her rail (Today, Sales › Customers,
+ * Production's calls…); the pages stay hers by address and by their links (no right changes). Her Approvals and My tasks are rows of
+ * the person menu (`personMenuPages`), her Notifications the bell. An area that a right given to her BEYOND the designer's opens (an
+ * extra right such as "Allow production", a tenant's own wider copy of the role) keeps its door, as lm15 kept Purchasing for a
+ * designer who holds purchasing.view.
  */
 export const isOfficeDesigner = (can: (permission: string) => boolean): boolean => can('orders.view.own') && !can('orders.view')
-/** The rows the designer's menu leaves out (Sales › Orders goes with its alsoOpens, gone from areas/sales/nav.ts). */
+/** owr-b-9: the designer's rail — the design's two areas. */
+export const DESIGNER_AREAS: ReadonlySet<string> = new Set(['design', 'products'])
+/** The rows the designer's menu leaves out, in an area she keeps (Sales › Orders goes with its alsoOpens, gone from areas/sales/nav.ts). */
 export const DESIGNER_HIDDEN_ROWS: ReadonlySet<string> = new Set(['home-today'])
-/** The areas the designer's menu leaves out unless she holds the area's own reading right. */
-export const DESIGNER_HIDDEN_AREAS: Readonly<Record<string, string>> = Object.freeze({ purchasing: 'purchasing.view' })
+/** owr-b-9: the designer's own rights (the role template): an area opened only by these leaves her rail. */
+const DESIGNER_OWN_RIGHTS: ReadonlySet<string> = new Set<string>(templateOf('designer')?.permissions ?? [])
 
-function forDesigner(nav: AreaNav, can: (permission: string) => boolean): AreaNav {
+/** `keepAreas` (owr-b-9, `officePlacesFor`): leave her areas in — where her pages sit — and drop only the hidden rows. */
+function forDesigner(nav: AreaNav, can: (permission: string) => boolean, keepAreas = false): AreaNav {
   if (!isOfficeDesigner(can)) return nav
-  const areas = nav.areas.filter((area) => !(area.id in DESIGNER_HIDDEN_AREAS && !can(DESIGNER_HIDDEN_AREAS[area.id]!)))
+  const beyond = (permission: string): boolean => !DESIGNER_OWN_RIGHTS.has(permission) && can(permission)
+  const opensBeyond = (item: AreaNavItem): boolean => (item.permission !== undefined && beyond(item.permission)) || (ALSO_OPENS[item.id] ?? []).some(beyond) || (item.children ?? []).some(opensBeyond)
+  const areas = keepAreas ? nav.areas : nav.areas.filter((area) => DESIGNER_AREAS.has(area.id) || (area.sections ?? []).some((section) => section.items.some(opensBeyond)))
   return { ...nav, areas: areas.map((area) => (area.sections ? { ...area, sections: area.sections.map((section) => ({ ...section, items: section.items.filter((item) => !DESIGNER_HIDDEN_ROWS.has(item.id)) })) } : area)) }
+}
+
+/**
+ * owr-b-9 (O13): the person menu's page rows — Today's Approvals and My tasks, for a person who may open them while their rail holds
+ * no row for them (the Factory designer: her rail is Design + Products). Notifications is the bell's (the top bar's bell opens it for
+ * whoever holds home.view). Everyone whose rail holds Today's rows gets none: one path to each page.
+ */
+export const PERSON_MENU_ROWS: readonly string[] = Object.freeze(['home-approvals', 'home-tasks'])
+
+/** owr-b-9: the person-menu page rows for this person (`nav` = their navigation, `officeNavFor`); labels are message keys. */
+export function personMenuPages(can: (permission: string) => boolean, nav: AreaNav, all: AreaNav = OFFICE_NAV): AreaNavItem[] {
+  const shown = new Set(nav.areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items.map((item) => item.id))))
+  const rows = all.areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items))
+  return PERSON_MENU_ROWS.flatMap((id) => {
+    const row = rows.find((item) => item.id === id)
+    return row && !shown.has(id) && (!row.permission || can(row.permission)) ? [row] : []
+  })
 }
 
 /** The Office navigation this person may open. */
 export function officeNavFor(can: (permission: string) => boolean, nav: AreaNav = OFFICE_NAV): AreaNav {
   return areaNavForPerson(withAlsoOpens(withAlsoNeeds(forDesigner(nav, can), can), can), { can })
+}
+
+/**
+ * owr-b-9 (O13): where this person's pages SIT — the shell's head (the page's title), crumbs and pages button — as opposed to what their
+ * rail shows (`officeNavFor`). The same for everyone but the Factory designer: her rail is Design + Products, yet a page she reaches
+ * from the person menu, the bell or a link (Approvals, My tasks, Notifications, an order from the desk) keeps its own head and place
+ * (Today › Approvals …), never a bare page. Null when it is the rail's navigation (the shell then uses that one).
+ */
+export function officePlacesFor(can: (permission: string) => boolean, nav: AreaNav = OFFICE_NAV): AreaNav | null {
+  if (!isOfficeDesigner(can)) return null
+  return areaNavForPerson(withAlsoOpens(withAlsoNeeds(forDesigner(nav, can, true), can), can), { can })
 }
 
 /** The manifest with every label (and screen-reader name) drawn by `t`. Ids, addresses and icons stay. */
@@ -171,7 +213,7 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   // B-W2b-434: Dashboards (SCR-031 / SCR-103) and Present in its own window (SCR-490).
   '/home/dashboards',
   '/home/dashboards/present',
-  // owb- S2 (of7): Home › Design desk (flipped from DECLARED_PAGES at the lead's end PR).
+  // owb- S2 (of7): the Design desk (flipped from DECLARED_PAGES at the lead's end PR); owr-b-9: in the Design area, same address.
   '/home/design-desk',
   '/records/[type]/[id]',
   '/sales/customers',
@@ -658,9 +700,16 @@ export const FRAME_PAGES: ReadonlyArray<{ id: string; label: string; area: strin
 ])
 
 /**
+ * owr-b-9 (O13): the office's own start area. The design's Design area sits above Today in the rail (the Owner holds both), yet the
+ * Owner starts on Today, as in the prototype; the designer, whose rail has no Today, starts on the Design desk.
+ */
+const START_AREA = 'home'
+
+/**
  * The page an office entry opens (`/w/<company>`, an area's own address, the brand link, a new session): the first
- * row in the navigation's order this person may open whose page is built — inside `areaId` first when one is given —
- * else My profile (W0 builds one area page, Home › Mail to sort; a person with no role opens no row).
+ * row in the navigation's order this person may open whose page is built — inside `areaId` first when one is given, then
+ * inside Today (owr-b-9: `START_AREA`) — else My profile (W0 builds one area page, Home › Mail to sort; a person with no role
+ * opens no row).
  */
 export function firstOfficePage(nav: AreaNav, options: { areaId?: string; built?: ReadonlySet<string> } = {}): string {
   const built = options.built ?? OFFICE_PAGES
@@ -676,7 +725,7 @@ export function firstOfficePage(nav: AreaNav, options: { areaId?: string; built?
     return undefined
   }
   const own = options.areaId ? firstIn(nav.areas.filter((area) => area.id === options.areaId)) : undefined
-  return own ?? firstIn(nav.areas) ?? PROFILE_PAGE
+  return own ?? firstIn(nav.areas.filter((area) => area.id === START_AREA)) ?? firstIn(nav.areas) ?? PROFILE_PAGE
 }
 
 export interface Crumb {
