@@ -80,6 +80,7 @@ function CustomerMoneyReads({ party, prefix, money, priceDiffer, glance, onPick,
     reminders: reads.reminders,
     summary: reads.summary,
     shipped: reads.shipped,
+    worth: reads.worth, // owr-s2-32 (C-O10c): the green line and Balance's In work · Delivered · Orders
     glance,
     openOrders: money?.orders?.items ?? null,
     priceDiffer,

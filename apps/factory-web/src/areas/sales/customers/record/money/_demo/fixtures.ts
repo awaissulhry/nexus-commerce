@@ -28,7 +28,7 @@ import type { CustomerReturn } from '../../../money/api'
 import { MONEY_OPEN_ITEMS, MONEY_OPEN_REFUNDS, MONEY_ORDER_SUMMARY, MONEY_TAB_TODAY, OVERDUE_ROWS } from '../../../money/_demo/fixtures'
 import { CustomerMoneyTab, type LazyParts } from '../../view/money/CustomerMoneyTab'
 import { AccountWindowsView } from '../AccountWindowsView'
-import type { CreditBalanceRead } from '../api'
+import type { CreditBalanceRead, OrderWorth } from '../api' // owr-s2-32: + the orders' worth
 import type { DocumentsRead } from '../documents'
 import { moneyTabCanOf, partFailed, partReady, READING, type MoneyTabInput, type Part } from '../model'
 import type { PaymentsRead } from '../received'
@@ -58,7 +58,7 @@ export type CmRole = (typeof CM_ROLES)[number]
 export const cmHeld = (role: CmRole): readonly string[] => grantOf(templateOf(role)!, { allCompanies: true, companyIds: [], siteIds: [], partyIds: [] }).permissions
 
 // ── the server's money wall, as the API applies it: no amount without the price grain ──
-const AMOUNT_KEYS = new Set(['amount', 'openAmount', 'open', 'overdue', 'buckets', 'netTotal', 'vatTotal', 'grossTotal', 'paidAmount', 'creditedAmount', 'allocated', 'unallocated', 'refunded', 'amountDue', 'interestAmount', 'limit', 'used', 'available', 'overLimitBy', 'openOrders', 'openInvoices', 'creditTotal', 'unplacedAmount', 'refundedAmount', 'refundableAmount', 'openNow'])
+const AMOUNT_KEYS = new Set(['amount', 'openAmount', 'open', 'overdue', 'buckets', 'netTotal', 'vatTotal', 'grossTotal', 'paidAmount', 'creditedAmount', 'allocated', 'unallocated', 'refunded', 'amountDue', 'interestAmount', 'limit', 'used', 'available', 'overLimitBy', 'openOrders', 'openInvoices', 'creditTotal', 'unplacedAmount', 'refundedAmount', 'refundableAmount', 'openNow', 'linesNotEqual' /* owr-s2-32: the price grain's count */])
 function stripAmounts<T>(value: T): T {
   if (Array.isArray(value)) return value.map((item) => stripAmounts(item)) as T
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([key]) => !AMOUNT_KEYS.has(key)).map(([key, item]) => [key, key === 'usedPct' ? null : stripAmounts(item)])) as T
@@ -107,6 +107,8 @@ const marginsOf = (over: { pct: string; value: number; cost: number | null; belo
   byCustomer: [{ party: { id: moda.id, name: NAME }, orders: over.orders, value: over.value, estimateCost: over.cost, marginPct: over.pct }],
 })
 const MARGIN_OK = marginsOf({ pct: '41.2000', value: 4_120_000, cost: 2_422_560, below: 0, orders: 5 })
+// owr-s2-32 (C-O10c; prototype rec.js:223): the orders' worth — 3 in work (€ 2,720.00), 2 delivered (€ 1,040.00), 1 line not equal.
+const WORTH: OrderWorth = { orders: 5, currencies: [{ currency: 'EUR', inWork: { orders: 3, amount: 272_000 }, delivered: { orders: 2, amount: 104_000 } }], linesNotEqual: 1 }
 const RETURNS: readonly CustomerReturn[] = [
   { id: uid('a2a2', 1), number: 'RMA-2026-0007', companyId: COMPANY.id, status: 'CLOSED', units: 2, requestedAt: '2026-10-20T09:00:00.000Z', late: false, creditTotal: 61000, currency: 'EUR' },
   { id: uid('a2a2', 2), number: 'RMA-2026-0003', companyId: COMPANY.id, status: 'CLOSED', units: 1, requestedAt: '2026-05-12T09:00:00.000Z', late: false, creditTotal: 30500, currency: 'EUR' },
@@ -146,6 +148,7 @@ export function cmTabOf(model: CmCaseModel): { readonly input: MoneyTabInput; re
     reminders: partReady([REMINDER_WAITING, REMINDER_SENT]),
     summary: partReady(MONEY_ORDER_SUMMARY),
     shipped: partReady(null),
+    worth: partReady(WORTH), // owr-s2-32
     glance,
     openOrders: null,
     priceDiffer: 2,
@@ -165,6 +168,7 @@ export function cmTabOf(model: CmCaseModel): { readonly input: MoneyTabInput; re
     reminders: can.receivables ? wall(ready.reminders) : null,
     summary: can.orders ? ready.summary : null,
     shipped: can.invoices ? ready.shipped : null,
+    worth: can.orders ? wall(ready.worth ?? null) : null, // owr-s2-32
     glance: ready.glance?.status === 'ready' && !can.price ? { status: 'ready', value: withoutPrices(ready.glance.value) } : ready.glance,
     returns: ready.returns ? { ...ready.returns, rows: can.price ? ready.returns.rows : stripAmounts(ready.returns.rows) } : null,
   }
@@ -289,7 +293,7 @@ export function CmMoneyDesign({ cm }: { cm: CmCaseModel }): ReactNode {
 // ── the cases (ids `cm-*`; the labels say what each shows) ──
 const twoCurrencyItems: OpenItem[] = [...MONEY_OPEN_ITEMS.slice(0, 2), openItem(31, { number: 'FT-2026-00061', docType: 'TD01', currency: 'CHF', dueDate: '2026-10-15', amount: 280000, openAmount: 280000 })]
 const reading: Partial<MoneyTabInput> = { ageing: READING, ageingElsewhere: READING, openItems: READING }
-const readingTab: Partial<MoneyTabInput> = { refunds: READING, stops: READING, reminders: READING, summary: READING, shipped: READING, glance: { status: 'loading' } }
+const readingTab: Partial<MoneyTabInput> = { refunds: READING, stops: READING, reminders: READING, summary: READING, shipped: READING, worth: READING /* owr-s2-32 */, glance: { status: 'loading' } }
 const readingLazy: Partial<LazyParts> = { documents: READING, payments: READING, credit: READING, refundsMade: READING, creditRow: READING, terms: READING, trust: READING, settings: READING, priceRows: READING, margin: READING }
 const FAIL = 'problem.read.unavailable'
 
@@ -324,7 +328,7 @@ export const CM_CASES: readonly { readonly id: string; readonly label: string; r
     label: 'cm · A new customer: no order yet (no limit, nothing to state)',
     cm: {
       role: 'owner',
-      input: { ageing: partReady([]), openItems: partReady({ items: [], creditBalance: [] }), refunds: partReady({ ...MONEY_OPEN_REFUNDS, counts: { refundsDue: 0, creditNotesToRefund: 0 }, refundsDue: [] }), stops: partReady([]), reminders: partReady([]), summary: partReady({ ...MONEY_ORDER_SUMMARY, all: { ...MONEY_ORDER_SUMMARY.all, orders: { count: 0, filter: null }, invoiced: { NONE: { count: 0, filter: null }, PART: { count: 0, filter: null }, ALL: { count: 0, filter: null } } } }), glance: { status: 'ready', value: glanceOf('PILOTA-DEMO', { party: glanceOf('MODA-DEMO').party }) }, priceDiffer: null, priceMissing: null, returns: null },
+      input: { ageing: partReady([]), openItems: partReady({ items: [], creditBalance: [] }), refunds: partReady({ ...MONEY_OPEN_REFUNDS, counts: { refundsDue: 0, creditNotesToRefund: 0 }, refundsDue: [] }), stops: partReady([]), reminders: partReady([]), summary: partReady({ ...MONEY_ORDER_SUMMARY, all: { ...MONEY_ORDER_SUMMARY.all, orders: { count: 0, filter: null }, invoiced: { NONE: { count: 0, filter: null }, PART: { count: 0, filter: null }, ALL: { count: 0, filter: null } } } }), glance: { status: 'ready', value: glanceOf('PILOTA-DEMO', { party: glanceOf('MODA-DEMO').party }) }, priceDiffer: null, priceMissing: null, returns: null, worth: partReady({ orders: 0, currencies: [], linesNotEqual: 0 }) /* owr-s2-32 */ },
       lazy: { documents: partReady({ rows: [], next: null }), payments: partReady({ rows: [], next: null }), credit: null, refundsMade: partReady([]), creditRow: partReady(null), margin: partReady(marginsOf({ pct: '0', value: 0, cost: null, below: 0, orders: 0 })) },
     },
   },
@@ -333,7 +337,7 @@ export const CM_CASES: readonly { readonly id: string; readonly label: string; r
     label: 'cm · Two currencies: EUR and CHF, never added (one answer line per currency)',
     cm: {
       role: 'owner',
-      input: { ageing: partReady([ageing(), ageing({ currency: 'CHF', open: 280000, overdue: 280000, buckets: { NOT_DUE: 0, D1_30: 280000, D31_60: 0, D61_90: 0, OVER_90: 0 }, invoices: 1, oldestDueDate: '2026-10-15', daysLate: 16 })]), openItems: partReady({ items: twoCurrencyItems, creditBalance: [] }) },
+      input: { ageing: partReady([ageing(), ageing({ currency: 'CHF', open: 280000, overdue: 280000, buckets: { NOT_DUE: 0, D1_30: 280000, D31_60: 0, D61_90: 0, OVER_90: 0 }, invoices: 1, oldestDueDate: '2026-10-15', daysLate: 16 })]), openItems: partReady({ items: twoCurrencyItems, creditBalance: [] }), worth: partReady({ ...WORTH, orders: 6, currencies: [{ currency: 'CHF', inWork: { orders: 0, amount: 0 }, delivered: { orders: 1, amount: 280_000 } }, ...WORTH.currencies] }) /* owr-s2-32 */ },
       lazy: { margin: partReady(marginsOf({ pct: '40.1000', value: 3_200_000, cost: 1_916_800, below: 0, orders: 4, currency: null })) },
     },
   },
@@ -356,10 +360,10 @@ export const CM_CASES: readonly { readonly id: string; readonly label: string; r
   { id: 'cm-reminders-off', label: 'cm · Reminders switched off for this company (said once)', cm: { role: 'owner', lazy: { settings: partReady(SWITCH_OFF as ReceivablesSettings) } } },
   // Each read reading, each read failed.
   { id: 'cm-reading-page', label: 'cm · Reading: the page\'s money (ageing, open items)', cm: { role: 'owner', input: reading } },
-  { id: 'cm-reading-tab', label: 'cm · Reading: the tab\'s first reads (refunds, stops, reminders, orders, shipped) and the glance', cm: { role: 'owner', input: readingTab } },
+  { id: 'cm-reading-tab', label: 'cm · Reading: the tab\'s first reads (refunds, stops, reminders, orders, shipped, the orders\' worth) and the glance', cm: { role: 'owner', input: readingTab } },
   { id: 'cm-reading-sections', label: 'cm · Reading: the sections read when reached (invoices, payments, credit, terms, reminders, prices, margin)', cm: { role: 'owner', lazy: readingLazy } },
   { id: 'cm-failed-page', label: 'cm · Failed: the page\'s money (Try again)', cm: { role: 'owner', input: { ageing: partFailed(FAIL), openItems: partFailed(FAIL) } } },
-  { id: 'cm-failed-tab', label: 'cm · Failed: the tab\'s first reads (each part says what it could not read)', cm: { role: 'owner', input: { refunds: partFailed(FAIL), stops: partFailed(FAIL), reminders: partFailed(FAIL), summary: partFailed(FAIL), shipped: partFailed(FAIL) } } },
+  { id: 'cm-failed-tab', label: 'cm · Failed: the tab\'s first reads (each part says what it could not read)', cm: { role: 'owner', input: { refunds: partFailed(FAIL), stops: partFailed(FAIL), reminders: partFailed(FAIL), summary: partFailed(FAIL), shipped: partFailed(FAIL), worth: partFailed(FAIL) /* owr-s2-32 */ } } },
   { id: 'cm-failed-invoices', label: 'cm · Failed: Invoices & credit notes', cm: { role: 'owner', lazy: { documents: partFailed(FAIL) } } },
   { id: 'cm-failed-payments', label: 'cm · Failed: Payments & refunds', cm: { role: 'owner', lazy: { payments: partFailed(FAIL), credit: partFailed(FAIL), refundsMade: partFailed(FAIL) } } },
   { id: 'cm-failed-credit', label: 'cm · Failed: Credit & terms', cm: { role: 'owner', lazy: { creditRow: partFailed(FAIL), terms: partFailed(FAIL) } } },

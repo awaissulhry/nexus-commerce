@@ -2,26 +2,21 @@ import { AGEING_BUCKETS, type AgeingBucket, type AgeingRow } from '../../../../f
 import type { Tone } from '../../../orders/model'
 import { word, type MoneyWord } from '../../../orders/record/money/word'
 import { currenciesOf, daysLateOf, isFailed, isReading, type MoneyTabInput } from './model'
+import type { OrderWorth } from './api' // owr-s2-32 (C-O10c): the worth read's rows
 
 /**
- * F-CM-102 (customer page › MONEY tab, 10-design §4; 18-lead-settles Z3, Z20) — the tab's ONE answer, above the sections (the shared
- * `MoneyAnswer`): where the money with this customer stands, ONE sentence per currency, fixed order, only what is true, at most FOUR
- * parts of six:
+ * F-CM-102 → owr-s2-32 (C-O10c; prototype rec.js:223 answerLine('bank', 'emerald', …)) — the tab's ONE answer, above the sections: the
+ * design's green line, what this customer's orders are worth (the order-worth read: GET /sales/customers/:partyId/order-worth):
  *
- *   1 owes        owes {amount} on {n} invoices                  (the ageing: receivables.view)
- *   2 late        {amount} late, oldest {n} days                 (the ageing: INVOICES only)
- *   3 deposits    {amount} in deposits asked[, {n} late since {day}]   (open items: payments.view) — a late DEPOSIT is said HERE in its
- *                 own words, never inside the late amount, and never dropped
- *   4 on account  {amount} on account                            (open items' credit balance: payments.view)
- *   5 give back   {amount} to give back                          (refunds due + credit notes with money left: payments.view)
- *   6 standing    on hold ({reason})[, over the credit limit by {amount}]   (the glance; "over" needs sales.credit.view)
+ *   "Orders in work: € 2,720. Delivered: € 1,040. 1 line not equal to the customer’s own price."
  *
- * More than four true: the calm ones step back — on account, then to give back, then deposits with none late. Without the price grain
- * the same parts in words (their own keys: never an amount dropped out of a sentence). A part whose read is not in is LEFT OUT (never
- * "0"); a failed read adds the order tab's own line "Part of the money could not be read…". Nothing true: "Nothing open with {customer}."
- * Two currencies: one sentence each (never added); part 6 only in the first. Under it, quiet: "With {company}." when the reader reaches
- * more than one company, and "{customer} also owes {company}: …" with its door (the same customer's rows in the other companies).
- * Tone: danger = a late invoice, a late deposit, on hold or over the limit · warning = something open · info = nothing open.
+ * one line per currency (the customer's own first; never added across currencies), the lines not equal only on the first and only when
+ * some are. Without the price grain the same sentences in words ("3 orders": never an amount). The read not in: "Reading the money…";
+ * a failed read adds the order tab's own line "Part of the money could not be read…". Under it, quiet: "With {company}." when the
+ * reader reaches more than one company, and "{customer} also owes {company}: …" with its door (the same customer's rows in the other
+ * companies). The colour (owr-s2-10c: never a green line while money is late or waits): danger = a late invoice, a late deposit, on
+ * hold or over the limit · warning = something open · info (the design's emerald) = nothing open. What is open, late or held is said
+ * once, in Balance ("What needs you", the figures): the line no longer repeats it (owr-s2-32: the design's words).
  *
  * Every word of the customer's own catalogue is a `cm.*` key; a reused word names its catalogue (`orders:…`, `sales-customers-depth:…`).
  */
@@ -124,12 +119,20 @@ export function standingOf(input: MoneyTabInput): Standing | null {
   return { holdReason: hold?.reason ?? null, holdSince: hold?.placedAt ?? null, over, overBy: over && input.can.price && typeof credit?.overLimitBy === 'number' ? credit.overLimitBy : null, currency: credit?.currency ?? null }
 }
 
-type PartId = 'owes' | 'late' | 'deposits' | 'onAccount' | 'giveBack' | 'standing'
+/**
+ * One sentence of the green line, as the design draws it ("Orders in work: <b>€ 2,720</b>."): the words before, the part said in bold,
+ * the words after; the view ends it with a full stop.
+ */
+export interface WorthPart {
+  readonly lead: MoneyWord | null
+  readonly strong: MoneyWord
+  readonly tail: MoneyWord | null
+}
 
-/** One currency's sentence: its code (said only when there are two or more) and its parts in order. */
+/** One currency's line: its code (said only when there are two or more) and its sentences in order. */
 export interface AnswerLine {
   readonly currency: string | null
-  readonly parts: readonly MoneyWord[]
+  readonly parts: readonly WorthPart[]
 }
 
 /** "Seed Customer One also owes Seed Company B: 2 invoices, 1 late" and its door (that company's own page of this customer). */
@@ -140,12 +143,12 @@ export interface AlsoOwes {
 }
 
 export interface CustomerAnswer {
+  /** The colour of the line: the money's state (never a green line while money is late or waits). */
   readonly tone: Tone
-  /** The page's reads are not in yet: one line "Reading the money…", no answer. */
+  /** The worth read is not in yet: one line "Reading the money…". */
   readonly reading: boolean
+  /** The green line: one per currency (none without the worth read's right). */
   readonly lines: readonly AnswerLine[]
-  /** "Nothing open with {customer}." (when nothing is true). */
-  readonly nothing: MoneyWord | null
   /** "With {company}." — the reader reaches more than one company. */
   readonly company: MoneyWord | null
   /** The same customer owes another company the reader reaches. */
@@ -156,83 +159,72 @@ export interface CustomerAnswer {
   readonly wall: readonly MoneyWord[]
 }
 
-/** Calm parts step back in this order when more than four are true (never owes, late, a late deposit, the standing). */
-const STEP_BACK: readonly PartId[] = ['onAccount', 'giveBack', 'deposits']
+/** In work or delivered: the amount with the price grain, else how many orders (never an amount without it). The line and Balance's. */
+export function worthSaid(figure: { readonly orders: number; readonly amount?: number | undefined }, price: boolean): MoneyWord {
+  return price && typeof figure.amount === 'number' ? word('cm.amount', { money: { amount: figure.amount } }) : word('cm.balance.orders', { params: { count: figure.orders } })
+}
 
-function partsOf(figures: CurrencyFigures, standing: Standing | null, input: MoneyTabInput): MoneyWord[] {
+/**
+ * owr-s2-32 (C-O10c; prototype rec.js:223): the design's green line from the worth read — per currency (the customer's own first, never
+ * added across), "Orders in work: € … Delivered: € …", and on the first line "N lines not equal to the customer's own price" when some
+ * are (the price grain). No order yet: the customer's own currency at zero, as the design says it. Not read, or no right: no line.
+ */
+export function worthLinesOf(input: MoneyTabInput): AnswerLine[] {
+  const value = input.worth?.value ?? null
+  const rows = worthRowsOf(input)
+  if (!value || !rows) return []
   const price = input.can.price
-  const parts: { id: PartId; said: MoneyWord; late?: boolean }[] = []
-  if (input.ageing?.value && figures.openInvoices > 0)
-    parts.push({ id: 'owes', said: price && figures.open !== null ? word('cm.answer.owes', { params: { count: figures.openInvoices }, money: { amount: figures.open } }) : word('cm.answer.owesWords', { params: { count: figures.openInvoices } }) })
-  if (input.ageing?.value && figures.oldestDays > 0) {
-    const days = { count: figures.oldestDays }
-    parts.push({
-      id: 'late',
-      said:
-        price && figures.late !== null
-          ? word('cm.answer.late', { params: days, money: { amount: figures.late } })
-          : figures.lateInvoices !== null && figures.lateInvoices > 0
-            ? word('cm.answer.lateWords', { params: days, words: { invoices: word('cm.answer.invoicesLate', { params: { count: figures.lateInvoices } }) } })
-            : word('cm.answer.lateSome', { params: days }),
-    })
-  }
-  if (input.can.payments && input.openItems?.value && figures.requests > 0) {
-    const asked = price && figures.deposits !== null ? word('cm.answer.deposits', { money: { amount: figures.deposits } }) : word('cm.answer.depositsWords', { params: { count: figures.requests } })
-    const late = figures.requestsLate > 0 && figures.lateSince ? word('cm.answer.lateSince', { params: { count: figures.requestsLate }, days: { date: figures.lateSince } }) : null
-    parts.push({ id: 'deposits', said: late ? word('cm.answer.pair', { words: { first: asked, second: late } }) : asked, late: !!late })
-  }
-  if (input.can.payments && input.openItems?.value && figures.onAccount)
-    parts.push({ id: 'onAccount', said: price && figures.onAccountAmount !== null ? word('cm.answer.onAccount', { money: { amount: figures.onAccountAmount } }) : word('cm.answer.onAccountWords') })
-  if (input.can.payments && input.refunds?.value && figures.toGiveBack > 0)
-    parts.push({ id: 'giveBack', said: price && figures.giveBack !== null ? word('cm.answer.giveBack', { money: { amount: figures.giveBack } }) : word('cm.answer.refundsWords', { params: { count: figures.toGiveBack } }) })
-  if (standing) {
-    const hold = standing.holdReason ? word('cm.answer.onHold', { words: { reason: word(`sales-customers-depth:reason.${standing.holdReason}`) } }) : null
-    const over = standing.over ? (standing.overBy !== null ? word('cm.answer.overBy', { money: { amount: standing.overBy } }) : word('cm.answer.over')) : null
-    const said = hold && over ? word('cm.answer.pair', { words: { first: hold, second: over } }) : (hold ?? over)
-    if (said) parts.push({ id: 'standing', said })
-  }
-  let kept = parts
-  for (const id of STEP_BACK) if (kept.length > 4) kept = kept.filter((part) => part.id !== id || (id === 'deposits' && part.late))
-  return kept.map((part) => part.said)
+  return rows.map((row, index) => {
+    const parts: WorthPart[] = [
+      { lead: word('cm.answer.inWork'), strong: worthSaid(row.inWork, price), tail: null },
+      { lead: word('cm.answer.delivered'), strong: worthSaid(row.delivered, price), tail: null },
+    ]
+    const notEqual = index === 0 && price && typeof value.linesNotEqual === 'number' ? value.linesNotEqual : 0
+    if (notEqual > 0) parts.push({ lead: null, strong: word('cm.answer.notEqual', { params: { count: notEqual } }), tail: word('cm.answer.notEqualTail') })
+    return { currency: rows.length > 1 ? row.currency : null, parts }
+  })
+}
+
+/** One currency's worth (the read's row). */
+export type WorthRow = OrderWorth['currencies'][number]
+
+/**
+ * The worth read's rows in the order they are said: the customer's own currency first, then by code (never added across). No order
+ * yet: the customer's own currency at zero, as the design says it. Not read (or no right): null.
+ */
+export function worthRowsOf(input: MoneyTabInput): WorthRow[] | null {
+  const value = input.worth?.value ?? null
+  if (!value) return null
+  const own = input.party.currency ?? 'EUR'
+  const rows: WorthRow[] = value.currencies.length > 0 ? [...value.currencies] : [{ currency: own, inWork: { orders: 0, amount: 0 }, delivered: { orders: 0, amount: 0 } }]
+  const order = currenciesOf(rows.map((row) => row.currency), own)
+  return order.flatMap((currency) => rows.filter((row) => row.currency === currency).slice(0, 1))
 }
 
 /** The tab's answer line (pure). */
 export function moneyAnswerOf(input: MoneyTabInput): CustomerAnswer {
   const wall = input.can.price ? [] : [word('orders:moneyTab.head.wallPrice')]
   const core = [input.ageing, input.openItems]
-  const failed = [...core, input.refunds, input.ageingElsewhere].some((part) => isFailed(part)) || input.glance?.status === 'error' ? word('orders:moneyTab.head.partFailed') : null
+  const failed = [...core, input.refunds, input.ageingElsewhere, input.worth ?? null].some((part) => isFailed(part)) || input.glance?.status === 'error' ? word('orders:moneyTab.head.partFailed') : null
   const company = input.companies > 1 && input.company ? word('cm.answer.with', { params: { company: input.company.name } }) : null
-  if (core.some((part) => isReading(part))) return { tone: 'info', reading: true, lines: [], nothing: null, company: null, elsewhere: [], failed: null, wall }
+  const reading = isReading(input.worth ?? null)
+  const lines = worthLinesOf(input)
+  // The colour waits for the page's reads (the ageing, the open items): a late invoice or deposit, on hold or over the limit is red.
+  if (core.some((part) => isReading(part))) return { tone: 'info', reading, lines, company: null, elsewhere: [], failed, wall }
   const figures = figuresOf(input)
-  // A late invoice's amount needs the ageing; its credit standing the glance — both said once, on the first sentence.
-  const standing = standingOf(input)
-  const all = figures.length > 0 ? figures : []
-  const lines: AnswerLine[] = []
-  all.forEach((entry, index) => {
-    const parts = partsOf(entry, index === 0 ? standing : null, input)
-    if (parts.length > 0) lines.push({ currency: all.length > 1 ? entry.currency : null, parts })
-  })
-  // The standing alone (nothing owed in any currency): its own sentence.
-  if (lines.length === 0 && standing) {
-    const parts = partsOf({ ...EMPTY_FIGURES, currency: standing.currency ?? input.party.currency ?? 'EUR' }, standing, input)
-    if (parts.length > 0) lines.push({ currency: null, parts })
-  }
   const late = figures.some(anyLate)
-  const bad = !!standing
+  const bad = !!standingOf(input)
   const open = figures.some(anyOpen)
   return {
     tone: late || bad ? 'danger' : open ? 'warning' : 'info',
-    reading: false,
+    reading,
     lines,
-    nothing: lines.length === 0 ? word('cm.answer.nothing', { params: { customer: input.party.name } }) : null,
     company,
     elsewhere: alsoOwesOf(input),
     failed,
     wall,
   }
 }
-
-const EMPTY_FIGURES: CurrencyFigures = { currency: '', openInvoices: 0, open: null, late: null, lateInvoices: 0, oldestDays: 0, buckets: null, requests: 0, deposits: null, requestsLate: 0, lateSince: null, onAccount: false, onAccountAmount: null, toGiveBack: 0, giveBack: null }
 
 /**
  * "Also owes another company": the ageing of THIS customer in the other companies the reader reaches (the page's ageing read without
