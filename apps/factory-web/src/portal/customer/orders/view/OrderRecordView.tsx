@@ -44,6 +44,7 @@ import type { NoticeWindowModel } from './MoneyTab' // owb-po6.2
 import type { FilesActs, FilesActsModel, PortalFilesSide } from '../files-tab' // owb-po-lm4
 import '../orders.css'
 import type { PriceCheckActions, PriceCheckModel } from './PriceCheck' // F-CP-143
+import { AskChangeWindow, type AskChangeWindowActions, type AskChangeWindowModel } from './AskChangeWindow'
 import { ClaimWindow, type ClaimWindowActions, type ClaimWindowModel } from './ClaimWindow' // owr-s2-6 (P7)
 import { AsksChangesWindow } from './AsksChangesWindow' // owr-s2-6 (walks 7 + 119)
 import type { ReadOrderLog } from '../../../../lib/change-log/api'
@@ -158,6 +159,8 @@ export interface OrderRecordViewModel {
   claim?: ClaimWindowModel | null
   /** owr-s2-6 (walks 7 + 119; P/rec.js changesWindow): "Asks & changes" open — the ONE log's port, and whether its foot asks. */
   changes?: { readonly open: boolean; readonly log: ReadOrderLog | null; readonly ask: boolean } | null
+  /** owr-s2-17 (look S2-6; P/app.js `askchg`): the band's "Ask for a change…" window (three doors), open; absent or null: closed. */
+  askChange?: AskChangeWindowModel | null
   /** owb-po6.3: the shipment whose label is being sent, and why "Send the shipping label" waits (a preview, offline, no upload right). */
   labelBusy?: string | null
   labelHeld?: string | null
@@ -204,8 +207,6 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   /** owr-s2-6 (walk 53): "<step> · € …" (this step) or "Another amount" (a part). */
   onNoticeMode?: (mode: 'step' | 'part') => void
   onNoticeClose?: () => void
-  /** owb-f1d: the proof of payment chosen (null: removed). */
-  onNoticeFile?: (file: File | null) => void
   /** owb-po6.3: the label file picked for a shipment at the factory's warehouse: uploaded on the shipment, then sent. */
   onSendLabel?: (shipmentId: string, file: File) => void
   // F-PR-12a: the order's production read again; the hold banner's "Ask a question" (the order's docked conversation).
@@ -217,6 +218,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onChangesClose?: () => void
   onAskChange?: () => void
   claim?: ClaimWindowActions
+  /** owr-s2-17: the "Ask for a change" window's doors. */
+  askChange?: AskChangeWindowActions
   // F-PR-24: Report a problem on this order; its dialog.
   onReportProblem?: () => void
   report?: ReportProblemActions
@@ -331,6 +334,8 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
             {...(actions?.onAskChange ? { onAsk: actions.onAskChange } : {})}
           />
         ) : null}
+        {/* owr-s2-17 (look S2-6): the band's "Ask for a change…" — the design's three doors */}
+        {model.askChange?.open ? <AskChangeWindow model={model.askChange} actions={actions?.askChange ?? { onClose: () => undefined }} /> : null}
         {/* owr-s2-6 (P7): Report a complaint or a return — the order's own window */}
         {model.claim ? <ClaimWindow model={model.claim} actions={actions?.claim ?? { onClose: () => undefined }} /> : null}
       </div>

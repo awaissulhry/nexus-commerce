@@ -12,7 +12,6 @@
     "some": "Columns · {n}…",
     "none": "Add a column…"
   },
-  "total": "{pieces} pieces in all",
   "removed": {
     "title": "Lines taken out",
     "line": "Line {seq} is taken out: {words}.",

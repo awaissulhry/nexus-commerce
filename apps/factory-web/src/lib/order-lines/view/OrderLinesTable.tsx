@@ -1,7 +1,7 @@
 'use client'
 
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
-import { Check, Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Plus, Undo2, X } from 'lucide-react'
+import { Check, Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Info, Plus, Undo2, X } from 'lucide-react'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import type { Room } from '../../window-shell/model'
@@ -67,6 +67,13 @@ export interface OrderLinesModel {
    * sent order reads (the portal's).
    */
   readonly sentAdds?: boolean
+  /**
+   * owr-s2-17 (S1's look round 09:4x: the order page's Lines cut at the right at a 974 px page; prototype rec.js linesTab "THE TABLE
+   * FOLLOWS ITS ROOM": `data-stackw` = the columns' least widths, fitTables) — 'least': the table turns into one card a line as soon as
+   * its room is narrower than its columns' least widths (never cut, never a hidden sideways scroll); absent: cards only in a phone-sized
+   * room (the New order window keeps its table).
+   */
+  readonly stack?: 'least'
 }
 
 /** The keys the office says in its own words. owb-of-wf3: + 'mode.sentAdds' (the office's only). */
@@ -78,9 +85,11 @@ export const COLUMN_MIN_REM: Readonly<Record<string, number>> = { model: 11, mat
 /** The grid's columns: the line mark, each head at its least width (the model 2 shares, the rest 1), the row's buttons. */
 export function gridStyleOf(heads: ReadonlyArray<{ readonly min: number }>): CSSProperties {
   const tracks = heads.map((head, index) => `minmax(${head.min}rem, ${index === 0 ? 2 : 1}fr)`).join(' ')
-  const least = 2.75 + 5 + heads.reduce((sum, head) => sum + head.min, 0)
-  return { '--fw-ol-template': `2.75rem ${tracks} 5rem`, '--fw-ol-least': `${least}rem` } as CSSProperties
+  return { '--fw-ol-template': `2.75rem ${tracks} 5rem`, '--fw-ol-least': `${leastRemOf(heads)}rem` } as CSSProperties
 }
+
+/** owr-s2-17: the table's least width in rem — the line mark, each column at its least, the row's buttons. */
+export const leastRemOf = (heads: ReadonlyArray<{ readonly min: number }>): number => 2.75 + 5 + heads.reduce((sum, head) => sum + head.min, 0)
 
 export type AskField = 'model' | 'material' | 'pieces'
 
@@ -118,6 +127,12 @@ export interface OrderLinesActions {
  */
 export const LINES_CARDS_BELOW = 520
 export const linesRoomOf = (width: number): Room => (width > 0 && width < LINES_CARDS_BELOW ? 'narrow' : 'wide')
+
+/** owr-s2-17 (`stack: 'least'`): cards below the columns' least widths (1 rem = 16 px), and always in a phone-sized room; 0 = not measured. */
+export const stackRoomOf = (width: number, leastRem: number): Room => (width > 0 && width < Math.max(LINES_CARDS_BELOW, leastRem * 16) ? 'narrow' : 'wide')
+
+/** The room's width as measured (a module's own function: `useRoomWidth` measures again only when it changes). */
+const widthOf = (width: number): number => width
 
 /** The arrow keys: ← → in a row, ↑ ↓ between rows (a text field keeps ← → for its caret; a list keeps ↑ ↓ for its choices). */
 function moveInGrid(event: KeyboardEvent<HTMLDivElement>) {
@@ -163,8 +178,7 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   const model = useHeldModel(given)
   const words = useDoorWords(model.door)
   const { t } = words
-  const measured = useRoomWidth(linesRoomOf, 'wide')
-  const room = model.room ?? measured.value
+  const measured = useRoomWidth(widthOf, 0)
   const asks = model.mode === 'confirmed' && actions?.onAsk !== undefined
   const modeHeld = modeHeldOf(model.mode, asks)
   const lineHeld = model.writeHeld ?? (modeHeld ? t(modeHeld) : null)
@@ -181,6 +195,8 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
     ...model.columns.map((column) => ({ words: column.name, num: false, min: COLUMN_MIN_REM.other })),
     ...(model.prices ? [...(factory ? [{ words: t('col.factory'), num: true, min: COLUMN_MIN_REM.other }, { words: t('col.lineTotal'), num: true, min: COLUMN_MIN_REM.other }] : []), { words: t('col.price'), num: true, min: COLUMN_MIN_REM.other }] : []),
   ]
+  // owr-s2-17: the room — given (the design index, the tests), else measured: by the columns' least widths (`stack`), else a phone's.
+  const room = model.room ?? (model.stack === 'least' ? stackRoomOf(measured.value, leastRemOf(heads)) : linesRoomOf(measured.value))
   const pieces = piecesOfRows(model.rows)
   const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft, asks }
   // owb-of-wf3: the new line's row of a sent order writes as a draft's (its Model saves it); the saved lines keep `ctx` (they read).
@@ -189,7 +205,10 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
     <section ref={measured.ref} className={`fw-ol fw-ol-${room}`} aria-label={t('title')}>
       {modeHeld ? <p className="fw-ol-mode">{t(sentAdds ? 'mode.sentAdds' : modeHeld)}</p> : null}
       {model.rows.length === 0 && !model.pending ? (
-        <p className="fw-ol-quiet">{t('empty')}</p>
+        // owr-s2-17 (look S2-5; P/portal.js composeWin `cmp-none`): "ⓘ No line yet. …" — the info mark before the words.
+        <p className="fw-ol-quiet fw-ol-none">
+          <Info size={14} aria-hidden /> {t('empty')}
+        </p>
       ) : room === 'narrow' ? (
         <ul className="fw-ol-cards" aria-label={t('title')}>
           {model.rows.map((row, index) => (
@@ -256,9 +275,8 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
                 </>
               ) : null}
             </span>
-          ) : (
-            <strong className="fw-ol-total">{t('total', { pieces: words.count(pieces) })}</strong>
-          )
+          ) : // owr-s2-17 (look M-49 / M-109; prototype rec.js linesTab): the order page's card says its pieces in its head — no "N pieces in all".
+          null
         ) : null}
       </div>
       {draft && model.removed.length > 0 && actions?.onPutBack ? (

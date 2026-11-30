@@ -824,6 +824,17 @@ export const askFactoryForFile = (api: ApiClient, orderId: string, body: { what:
   api.post(`/portal/sales-orders/${encodeURIComponent(orderId)}/file-asks`, { body: { ...body }, schema: fileAskAnswer, idempotencyKey })
 export const withdrawFileAsk = (api: ApiClient, askId: string, body: { version: number }, idempotencyKey: string = newIdempotencyKey()) =>
   api.post(`/portal/file-asks/${encodeURIComponent(askId)}/withdraw`, { body: { ...body }, schema: fileAskAnswer, idempotencyKey })
+/**
+ * owr-s2-17 (the server's owr-s2-9b contract customer-file-asks/contract.ts; prototype files.js:28 `fileAccept` / `fask|<order>|<ask>`):
+ * "Accept" — POST /portal/file-asks/:askId/accept { version } → { ask } (ACCEPTED: the ask is closed) · "Ask again…" — POST
+ * /portal/file-asks/:askId/ask-again { version, why 1–200 } → 201 { ask (the next round, OPEN), earlier (ASKED_AGAIN: it keeps its file) }.
+ * The customer's OWN arrived ask only (another customer's: 404; not arrived: 409).
+ */
+export const ASK_AGAIN_WHY_MAX = 200
+export const acceptFileAsk = (api: ApiClient, askId: string, body: { version: number }, idempotencyKey: string = newIdempotencyKey()) =>
+  api.post(`/portal/file-asks/${encodeURIComponent(askId)}/accept`, { body: { ...body }, schema: fileAskAnswer, idempotencyKey })
+export const askFileAgain = (api: ApiClient, askId: string, body: { version: number; why: string }, idempotencyKey: string = newIdempotencyKey()) =>
+  api.post(`/portal/file-asks/${encodeURIComponent(askId)}/ask-again`, { body: { ...body }, schema: fileAskAnswer.passthrough(), idempotencyKey })
 
 /** GET /portal/sales-orders/:orderId/files — the customer's own shared files of the order (another customer's: "not found"). */
 export const fetchOrderFiles = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<PortalOrderFiles> => api.get(`/portal/sales-orders/${encodeURIComponent(orderId)}/files`, { schema: orderFilesSchema, signal })

@@ -2,9 +2,10 @@
 
 import { AlertTriangle, Check, Undo2 } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Input, RadioCard, Select } from '@nexus/ui/primitives'
+import { Input, Select } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { usePageWords } from '../page-words'
+import './order-tabs.css'
 import { Loading, ReadFailed } from './parts'
 
 /**
@@ -72,27 +73,27 @@ export function ClaimWindow({ model, actions }: { model: ClaimWindowModel; actio
 /** The window's body (exported for the tests: a server render draws no dialog). */
 export function ClaimWindowBody({ model, actions }: { model: ClaimWindowModel; actions: ClaimWindowActions }) {
   const t = usePageWords()
+  // owr-s2-17 (look C-P7; P/ship.js claimModal `.choice` + v2.css:856-858): the icon tile on the LEFT (filled when picked), the title and
+  // its small line, the radio on the RIGHT — the design's choice card (the DS RadioCard puts its radio first).
   const choice = (kind: ClaimKind, icon: typeof AlertTriangle) => {
     const Icon = icon
+    const on = model.kind === kind
     return (
-      <RadioCard
-        name="claim-kind"
-        value={kind}
-        checked={model.kind === kind}
-        selected={model.kind === kind}
-        onChange={() => actions.onKind?.(kind)}
-        title={
-          <>
-            <Icon size={16} aria-hidden /> {t(`claim.kind.${kind}.title`)}
-          </>
-        }
-        description={t(`claim.kind.${kind}.hint`)}
-      />
+      <label className={`fw-pord-choice${on ? ' is-on' : ''}`} data-kind={kind}>
+        <span className="fw-pord-choice-i" aria-hidden="true">
+          <Icon size={17} />
+        </span>
+        <span className="fw-pord-choice-t">
+          <b>{t(`claim.kind.${kind}.title`)}</b>
+          <span>{t(`claim.kind.${kind}.hint`)}</span>
+        </span>
+        <input type="radio" className="fw-pord-choice-r" name="claim-kind" value={kind} checked={on} onChange={() => actions.onKind?.(kind)} />
+      </label>
     )
   }
   return (
     <div className="fw-pord-stack">
-      <div className="fw-pord-stack" role="radiogroup" aria-label={t('claim.what')}>
+      <div className="fw-pord-choices" role="radiogroup" aria-label={t('claim.what')}>
         {choice('COMPLAINT', AlertTriangle)}
         {choice('RETURN', Undo2)}
       </div>

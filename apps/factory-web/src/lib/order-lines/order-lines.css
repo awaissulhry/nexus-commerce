@@ -89,3 +89,6 @@
 
 /* owr-s2-12 step 6 (walk 49; prototype rec.js): a confirmed order's Pieces typed and not asked yet — the cell in orange */
 .fw-ol-cell.is-asked input { border-color: var(--nds-warning); background: var(--nds-amber-soft); color: var(--nds-amber-text); }
+/* owr-s2-17 (P/portal.js composeWin `.s2e.cmp-none`): the empty table's line with its info mark before the words. */
+.fw-ol-none { display: flex; align-items: flex-start; gap: var(--nds-space-6); }
+.fw-ol-none > svg { flex: none; margin-top: 2px; }

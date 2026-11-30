@@ -13,6 +13,8 @@ export interface OrderChangeLogProps {
   readonly departmentsApi?: ApiClient | null
   /** The record a picture value belongs to (its batch read). */
   readonly picture?: ChangeLogModel['picture']
+  /** owr-s2-17 (look M-7): the design's kind chips over the rows; absent: none. */
+  readonly kinds?: boolean
 }
 
 /**
@@ -20,8 +22,8 @@ export interface OrderChangeLogProps {
  * around the view. Office: S2's Changes tab · portal: S1's "All changes" window · floor: S5's basket (its own read, the floor face).
  * Not a view: it holds the reads; view/ChangeLog draws.
  */
-export function OrderChangeLog({ read, departmentsApi = null, picture = null }: OrderChangeLogProps) {
+export function OrderChangeLog({ read, departmentsApi = null, picture = null, kinds = false }: OrderChangeLogProps) {
   const { state, onMore, onRetry } = useChangeLog(read)
   const { departments } = useDepartments(departmentsApi)
-  return <ChangeLog model={{ rows: state.rows, status: state.status, more: state.more, departments, picture }} actions={{ onMore, onRetry }} />
+  return <ChangeLog model={{ rows: state.rows, status: state.status, more: state.more, departments, picture, kinds }} actions={{ onMore, onRetry }} />
 }

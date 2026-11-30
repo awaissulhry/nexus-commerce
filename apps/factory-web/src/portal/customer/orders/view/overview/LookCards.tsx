@@ -547,7 +547,7 @@ export function WrittenLook({ card, remake = null }: { card: TextCard; remake?: 
           : []
       }
     >
-      {card.text ? <p className="fw-plk-written">{card.text}</p> : null}
+      {card.text ? <p className="fw-plk-written">{card.text}</p> : card.lines.length === 0 ? <p className="fw-plk-sub">{t('look.written.noText') /* owr-s2-17 (C-P3; P/ui.js orderTextCard) */}</p> : null}
       {card.lines.length > 0 ? (
         <ul className="fw-plk-written-lines" aria-label={t('look.written.lines')}>
           {card.lines.map((line) => (

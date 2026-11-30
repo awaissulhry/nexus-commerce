@@ -185,7 +185,6 @@
       "paidOn": "Data",
       "method": "Come avete pagato?",
       "note": "Il vostro riferimento (se volete)",
-      "file": "Prova del pagamento (facoltativa)",
       "notePh": "Riferimento bancario…"
     },
     "send": "Avvisate la fabbrica",
@@ -297,14 +296,6 @@
       "OPEN": "Aperta"
     },
     "toldShort": "Lo avete comunicato alla fabbrica",
-    "file": {
-      "hint": "Una ricevuta della banca o il PDF del bonifico. Viene condivisa con la fabbrica su questo ordine.",
-      "choose": "Allegate un file…",
-      "remove": "Togliete",
-      "busy": "Invio in corso…",
-      "checking": "Il file è ancora in controllo. Riprovate tra un momento, oppure toglietelo e inviate l'avviso senza.",
-      "mayUpload": "Per allegare un file serve il permesso di caricare file."
-    },
     "mode": {
       "label": "Cosa avete pagato",
       "step": "Avete pagato questa rata.",
@@ -482,7 +473,22 @@
       "cancel": "Annullate questa richiesta",
       "cancelling": "Stiamo annullando la richiesta…",
       "cancelled": "La richiesta è annullata.",
-      "cancelFailed": "La richiesta non è stata annullata. Riprovate tra poco."
+      "cancelFailed": "La richiesta non è stata annullata. Riprovate tra poco.",
+      "accept": "Accettate",
+      "again": "Chiedete di nuovo…",
+      "accepted": "Accettato. La richiesta è chiusa.",
+      "acceptFailed": "Non è stato accettato. Riprovate tra un momento.",
+      "againDone": "Chiesto di nuovo. Il primo file resta come versione.",
+      "accepting": "Accettazione…"
+    },
+    "again": {
+      "title": "Chiedete di nuovo",
+      "why": "Perché? Cosa deve essere diverso?",
+      "whyPh": "Per esempio: il logo è tagliato a sinistra",
+      "needWhy": "Dite perché chiedete di nuovo.",
+      "note": "La fabbrica legge queste parole. Il file arrivato resta come versione.",
+      "act": "Chiedete di nuovo",
+      "failed": "Non è partito. Riprovate tra un momento."
     }
   },
   "look": {
@@ -546,5 +552,21 @@
     "barLabel": "Modifiche non ancora chieste",
     "notSaved_one": "{count} modifica non salvata",
     "notSaved_other": "{count} modifiche non salvate"
+  },
+  "askChange": {
+    "title": "Chiedete una modifica",
+    "lead": "La fabbrica ha confermato questo ordine. Quindi una modifica è una richiesta: la fabbrica dice sì o no. Prima non cambia nulla.",
+    "line": {
+      "title": "Cambiate una riga",
+      "hint": "Pezzi, materiale o taglie. Scrivete il nuovo valore nel foglio."
+    },
+    "question": {
+      "title": "Fate una domanda",
+      "hint": "Scrivete alla fabbrica nella chat di questo ordine."
+    },
+    "cancel": {
+      "title": "Chiedete di annullare l’ordine",
+      "hint": "La fabbrica risponde. Fino ad allora l’ordine resta com’è."
+    }
   }
 }

@@ -144,7 +144,9 @@ export function linesAnswerOf(record: OrderRecord, words: OrderWords): { readonl
   const lines = shownLinesOf(record.lines)
   const pieces = lines.reduce((sum, line) => sum + line.quantity, 0)
   const charges = chargesOf(record.lines).length
-  const gross = record.seesPrices && typeof record.order.grossAmount === 'number' ? words.money(record.order.grossAmount, record.order.currency) : null
+  // owr-s2-17 (look M-49 / M-109; P/rec.js linesTab head "total € 560"): the sum of the lines and the charges, as the Totals card.
+  const sum = lines.reduce((total, line) => total + (typeof line.netAmount === 'number' ? line.netAmount : 0), 0) + chargesOf(record.lines).reduce((total, charge) => total + (charge.amount ?? 0), 0)
+  const gross = record.seesPrices ? words.money(sum, record.order.currency) : null
   return {
     pieces: t('look.lines.pieces', { count: pieces }),
     rest: [t('look.lines.lines', { count: lines.length }), t('look.lines.charges', { count: charges })].join(' · '),
