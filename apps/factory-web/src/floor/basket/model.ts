@@ -190,6 +190,10 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
   if (view.hold) return { kind: 'hold', hold: view.hold.kind, words: view.hold.words }
   if (view.work.state !== 'WORKING') {
     if (designPending) return { kind: 'sawDesign' }
+    // owr-s5-17 (F; lead 14's pick, server unchanged): another person's PAUSED work — the server refuses Start to everyone else, a team
+    // leader too (factory-domain production/terminal/rules timingRefusal OPEN_BY_OTHER): no Start there (no dead button). Pause and Done
+    // do not stand on paused work; the leader's row (Give to…, Do this first, Will be late) stays on the page.
+    if (view.work.state === 'PAUSED' && !view.work.mine) return { kind: 'none' }
     return view.can.start ? { kind: 'start' } : { kind: 'none' }
   }
   if (!view.can.done) return { kind: 'none' }
