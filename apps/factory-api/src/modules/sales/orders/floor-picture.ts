@@ -18,6 +18,18 @@ import type { Reader } from './log'
  *                                                     once, with an audit row; a file already on another site's floor, or one
  *                                                     that may never reach a floor, is left as it is (null)
  * The office's own picture reads stay ./picture-set and product/images/small-pictures.
+ *
+ * owr-s3-18 — the stamp never fails a print. It flags ONLY a file the database takes on that floor; any other file is left as it
+ * is (null, no audit row) and the caller's command goes on. The floor of that site then shows no order picture (the shirt mark),
+ * as for an order with no picture chosen. Before, the update was refused and the whole "Print and start the work" rolled back
+ * (409 in the guard's words, at every try) for:
+ *   - a picture "of the whole factory" (StoredFile.companyId null: ./picture-set and factory_order_picture_check allow it) —
+ *     factory_stored_file_guard: "shared with a floor, so it belongs to that site's company"
+ *     (…_customer_page_guards/migration.sql, the floorSiteId + companyId check);
+ *   - a file of another company than the site's — the key StoredFile_tenantId_companyId_floorSiteId_fkey (…_files_storage);
+ *   - a superseded version (a newer version of the picture's file was added; the order still names the old one) —
+ *     factory_stored_file_guard: "a superseded version: it is never shared more widely".
+ * No guard is widened: the office chooses the current version, or a file of the order's company, as the picture.
  */
 
 /** Body data and money never reach a floor. */
@@ -51,13 +63,18 @@ export async function floorOrderPicture(db: Reader, input: { readonly salesOrder
 
 /** Shares the order's chosen picture with the floor of `siteId`, inside the caller's command (see the file's head). */
 export async function stampOrderPictureForFloor(tools: Pick<CommandTools, 'tx' | 'audit'>, input: { readonly salesOrderId: string; readonly siteId: string; readonly reason: string }): Promise<string | null> {
-  const order = await tools.tx.salesOrder.findUnique({ where: { id: input.salesOrderId }, select: { pictureFileId: true, companyId: true } })
+  const order = await tools.tx.salesOrder.findUnique({ where: { id: input.salesOrderId }, select: { pictureFileId: true } })
   if (!order?.pictureFileId) return null
-  const file = await tools.tx.storedFile.findUnique({ where: { id: order.pictureFileId }, select: { ...PICTURE_FILE, companyId: true } })
+  const file = await tools.tx.storedFile.findUnique({ where: { id: order.pictureFileId }, select: { ...PICTURE_FILE, companyId: true, supersededAt: true } })
   if (!file || !mayReachFloor(file)) return null
   if (file.visibility.includes('FLOOR')) return file.floorSiteId === input.siteId ? file.id : null
+  // owr-s3-18: only a file the database takes on this floor (see the file's head) — the current version of a file of the SITE's
+  // own company. A picture of the whole factory, of another company or a superseded version is left as it is: no flag, no audit row.
+  if (file.companyId === null || file.supersededAt !== null) return null
+  const site = await tools.tx.site.findUnique({ where: { id: input.siteId }, select: { companyId: true } })
+  if (!site || site.companyId !== file.companyId) return null
   const visibility = [...file.visibility, 'FLOOR' as const]
   await tools.tx.storedFile.update({ where: { id: file.id }, data: { visibility, floorSiteId: input.siteId, version: { increment: 1 } }, select: { id: true } })
-  tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId ?? order.companyId, before: { visibility: file.visibility, floorSiteId: null }, after: { visibility, floorSiteId: input.siteId }, reason: input.reason })
+  tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { visibility: file.visibility, floorSiteId: null }, after: { visibility, floorSiteId: input.siteId }, reason: input.reason })
   return file.id
 }
