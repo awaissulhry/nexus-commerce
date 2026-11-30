@@ -485,7 +485,7 @@
     "runs_other": "Si applica a {count}",
     "notOn_one": "Non su {count}: il motivo è accanto",
     "notOn_other": "Non su {count}: il motivo è accanto a ognuno",
-    "cancelOne": "Si annulla un ordine alla volta (⋯ sulla sua riga): ognuno mostra cosa ferma.",
+    "cancelOne": "Si annulla un ordine alla volta (menu Altro sulla sua riga): ognuno mostra cosa ferma.",
     "many": {
       "title": {
         "ready_one": "Segna {count} ordine come pronto",

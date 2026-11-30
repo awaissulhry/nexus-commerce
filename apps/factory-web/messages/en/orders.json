@@ -3419,7 +3419,7 @@
       "count_one": "{count} document",
       "count_other": "{count} documents",
       "part": "the invoices' amounts",
-      "info": "Every bill of this order — goods invoices, deposit invoices and credit notes — where it stands and what is still to pay. Each ⋯ opens Finance's own window. An issued invoice never changes: a credit note corrects it.",
+      "info": "Every bill of this order — goods invoices, deposit invoices and credit notes — where it stands and what is still to pay. The More menu on each row opens Finance's own window. An issued invoice never changes: a credit note corrects it.",
       "keys": "Keys: Tab moves from row to row · Enter opens the number.",
       "shipped": "Invoice shipped goods…",
       "col": {

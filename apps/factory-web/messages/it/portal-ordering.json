@@ -329,7 +329,7 @@
     "problems_one": "{count} problema da risolvere — Mostrami",
     "problems_other": "{count} problemi da risolvere — Mostrami",
     "mayNotOrder": "Solo i colleghi che possono ordinare iniziano un ordine: chiedete al vostro amministratore.",
-    "mayNotAsk": "Solo i colleghi che possono inviare richieste chiedono di un modello da qui: usate “Fate una domanda” nel menu ⋯."
+    "mayNotAsk": "Solo i colleghi che possono inviare richieste chiedono di un modello da qui: usate “Fate una domanda” nel menu Altre azioni."
   },
   "refusal": {
     "conflict": "Qualcuno ha cambiato questa bozza nello stesso momento: rileggetela e riprovate.",
