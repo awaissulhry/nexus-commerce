@@ -116,8 +116,6 @@ describe('Me draws the list (P/floor.js logRow)', () => {
     department: null,
     languageName: 'English',
     settings: { large: false, sound: true },
-    online: true,
-    waiting: 0,
     record,
     locale: 'en',
     jobs: [],
