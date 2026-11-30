@@ -13,6 +13,9 @@ import { PhotoSavedLine } from './basket/photo/PhotoTile'
 import { floorChainSchema } from './chains/api'
 import { lotNameOf } from './chains/model'
 import { profileSchema } from './me/api'
+import { myRecordOf } from './me/record'
+import { keptSentOf, sentEntryOf, type SentEntry } from './me/sent-log'
+import { onlineFirst } from './queue/online-first'
 import { leaderShownOf } from './me/model'
 import { BASKET_ID, chatRow, NOW } from './chat/fixtures'
 import { chatTitleOf, departmentWordsOf, floorFaceWordsOf, listRowsOf, NO_FIND, rowModelOf, type ChatWords } from './chat/model'
@@ -347,5 +350,39 @@ describe('step 13 — after Use photo the Photo window closes and the floating l
     expect(tile).not.toContain("{t('photo.saved')}\n            </TaskLine>")
     expect(tile).toContain("{t('photo.offline')}")
     expect(tile).toContain('const line = <PhotoSavedLine at={savedAt} />')
+  })
+})
+
+describe('step 14 — My record: the last 12 actions of this person on this device, sent ones too, "✓✓ At the office" (F6)', () => {
+  const sentAt = (minutes: number) => new Date(Date.parse('2026-11-30T10:00:00.000Z') - minutes * 60_000)
+  const entry = (id: string, minutes: number, workerId = 'w-1', kind = 'production.scan.report'): SentEntry => sentEntryOf(kind, { code: CODE, good: 1 }, id, workerId, sentAt(minutes))
+
+  it('an action that went at once keeps only its words (kind, the basket\'s code, an answer\'s step, when, whose)', () => {
+    expect(sentEntryOf('andon.call.answer', { code: CODE, step: 'SOLVED', note: 'made up', workerId: 'x' }, 'e-1', 'w-1', sentAt(0))).toEqual({ id: 'e-1', kind: 'andon.call.answer', code: CODE, step: 'SOLVED', occurredAt: sentAt(0).toISOString(), workerId: 'w-1' })
+  })
+
+  it('the device keeps each person\'s newest 12, once each', () => {
+    const many = Array.from({ length: 15 }, (_, n) => entry(`e-${n}`, n))
+    const kept = keptSentOf([...many, entry('e-0', 0), entry('o-1', 1, 'w-2')])
+    expect(kept.filter((one) => one.workerId === 'w-1').map((one) => one.id)).toEqual(Array.from({ length: 12 }, (_, n) => `e-${n}`))
+    expect(kept.filter((one) => one.workerId === 'w-2')).toHaveLength(1)
+  })
+
+  it('My record: the sent ones "At the office" beside what waits on the phone, newest first, never another person\'s, never twice', () => {
+    const waiting = { clientEventId: 'q-1', kind: 'production.scan.pause' as const, payload: { code: CODE }, occurredAt: sentAt(5).toISOString(), workerId: 'w-1', state: 'waiting' as const, refusal: null }
+    const rows = myRecordOf([waiting], 'w-1', [entry('s-1', 1), entry('s-2', 10), entry('q-1', 5), entry('o-1', 0, 'w-2')])
+    expect(rows.map((row) => [row.id, row.ticks])).toEqual([['s-1', 'office'], ['q-1', 'phone'], ['s-2', 'office']])
+    expect(rows[0]).toMatchObject({ what: 'basket', to: 'done', code: CODE, refusal: null })
+    expect(myRecordOf([], 'w-1', Array.from({ length: 20 }, (_, n) => entry(`e-${n}`, n)))).toHaveLength(12)
+    expect(myRecordOf([], null, [entry('s-1', 1)])).toEqual([])
+  })
+
+  it('the online-first path keeps an action the office took at once (remember), never one it refused or one kept in the queue', async () => {
+    const remembered: string[] = []
+    const queue = { enqueue: async () => { throw new Error('not queued') }, remember: (kind: string) => void remembered.push(kind) }
+    await onlineFirst(queue as never, { online: true, kind: 'production.scan.report', payload: { code: CODE }, attempt: async () => ({ ok: true as const }) })
+    await onlineFirst(queue as never, { online: true, kind: 'production.scan.start', payload: { code: CODE }, attempt: async () => ({ ok: false as const, problem: { kind: 'refused' } }) })
+    expect(remembered).toEqual(['production.scan.report'])
+    expect(src('./me/Me.tsx')).toContain('record: myRecordOf(queueSnapshot.items, me.worker.id, sent),')
   })
 })
