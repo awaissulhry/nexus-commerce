@@ -134,7 +134,8 @@
     "piece": "Piece {seq} of {count}",
     "picture": "The picture of piece {seq}",
     "draft": "Draft",
-    "yourOrder": "Your order"
+    "yourOrder": "Your order",
+    "addPiece": "Add a piece to this order"
   },
   "cell": {
     "noSubject": "No subject yet",
