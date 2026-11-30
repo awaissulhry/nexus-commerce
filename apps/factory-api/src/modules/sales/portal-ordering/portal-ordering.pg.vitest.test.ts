@@ -660,6 +660,8 @@ describe('B-CP-076: "Your price" in the draft, frozen at Send, carried onto the 
     expect(read.request.lines.find((line: Json) => line.id === draft.black)).toMatchObject({ brandUnitPrice: '400.00', unitPriceShown: '410.00' })
     expect(read.request.lines.find((line: Json) => line.id === draft.red).brandUnitPrice).toBeNull()
     expect(read.request.customLines[0]).toMatchObject({ id: draft.described, brandUnitPrice: '395.50' })
+    // owr-s2-9b (walk 106 b, S4: plan.md keys agreed prices by product + material): a described line with no product has no price now.
+    expect(read.request.customLines[0].priceNow ?? null).toBeNull()
     const changed = await ok(browsers.buyer, 'PUT', `${draft.url}/lines/${draft.black}`, { version: read.request.version, brandUnitPrice: '401' })
     expect(changed.request.lines.find((line: Json) => line.id === draft.black).brandUnitPrice).toBe('401.00')
     expect(await priceOf(draft.black)).toBe('401.000000')
