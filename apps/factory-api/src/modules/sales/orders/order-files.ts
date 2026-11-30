@@ -37,6 +37,7 @@ import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
 import { inquiryOfOrder } from '../inquiries/quote'
 import { techPackOf } from '../inquiries/views'
+import { officeFileAskView } from '../customer-file-asks/contract' // owr-s2-2 P10
 // B-OF-033 (order files tab): the order's asks for files, sent with its files (modules/sales/file-asks/read.ts).
 import { serverClock } from '../../../core/time'
 import { askView, customerAskView, orderAsksOf } from '../file-asks/read'
@@ -806,6 +807,11 @@ export const orderFilesContract = defineContract({
       asksLeftOut: z.number().int(),
       customerAsks: z.array(customerAskView),
       // ---- end B-OF-033
+      /**
+       * owr-s2-2 P10: the customer's asks to the factory for a file on this order ("Uploads it: we"): OPEN and ARRIVED, oldest first
+       * (withdrawn ones left out) — customer-file-asks/contract.ts officeFileAskView; `may.answer` = "Upload for this ask…".
+       */
+      fromCustomer: z.array(officeFileAskView).optional(),
     }),
   },
 })

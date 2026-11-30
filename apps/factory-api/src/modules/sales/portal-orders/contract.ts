@@ -190,6 +190,17 @@ export const recordContract = defineContract({
         design: z.enum(['WAITING_YOU', 'HELP']).nullable().optional(),
         /** owb-po-lms1: the past order this one remakes (a reorder's), by the customer's own number; null: none. */
         remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
+        /**
+         * owr-s2-2 (web C's ask, P3 on a confirmed order): the customer's own Draft/Sent order this order was confirmed from (its
+         * PortalOrderRequest id, the party's own; the newest decided one); null: none (a quote's order, one the office typed).
+         */
+        requestId: id().nullable().optional(),
+        /**
+         * owr-s2-2 (web C's ask, P5 the design approval window): the design approval (ARTWORK or PROOF on the order or one of its
+         * lines, OPEN, of this customer) that waits for this person's yes — its id, the oldest first; null: none, or the person does
+         * not read approvals (portal.approvals.view). Never an office series.
+         */
+        designApproval: output({ requestId: id() }).nullable().optional(),
         /** owb-po-lms1: the ship way of its shipments (design § 7): ALONE · TOGETHER (with another order of yours) · WAREHOUSE (our warehouse first); null: no shipment yet. */
         delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional(),
         // pp-s s.1 (O3-W1): the office's series (a count across every customer) is never in the customer's order: its own

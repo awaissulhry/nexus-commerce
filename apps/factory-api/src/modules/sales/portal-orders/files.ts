@@ -231,8 +231,12 @@ export const portalOrderFilesContract = defineContract({
        * owb-po-lms1: what is asked of a file on the order: FACTORY = the factory's open asks to this customer (its UPLOAD_DOCUMENT
        * tasks), named by the customer's own reference; `lateDays` 0 when not late.
        */
-      asks: z.array(output({ id: id(), from: z.enum(['FACTORY', 'YOU']), words, dueOn: z.string().nullable(), lateDays: notMoney(z.number().int()), state: z.enum(['OPEN', 'ARRIVED']) })).optional(),
-      /** owb-po-lms1: add a file (portal.upload), ask the factory for one (not built: false), download all as one zip. */
+      // owr-s2-2 P10: + YOU = the customer's own asks to the factory (CustomerFileAsk: OPEN, or ARRIVED with its file; withdrawn ones
+      // left out), `words` its own words in both languages; and for those rows only: `version`, who asked (`askedBy`: YOU or a
+      // COLLEAGUE by name), the file that answered it (`file`; null while open, or when the content wall keeps it out) and `mayWithdraw`
+      // ("Cancel this ask"). The full shape: GET …/file-asks (customer-file-asks/contract.ts).
+      asks: z.array(output({ id: id(), from: z.enum(['FACTORY', 'YOU']), words, dueOn: z.string().nullable(), lateDays: notMoney(z.number().int()), state: z.enum(['OPEN', 'ARRIVED']), version: z.number().int().optional(), askedBy: output({ who: z.enum(['YOU', 'COLLEAGUE']), name: z.string().nullable() }).optional(), file: output({ id: id(), name: z.string() }).nullable().optional(), mayWithdraw: z.boolean().optional() })).optional(),
+      /** owb-po-lms1: add a file (portal.upload), ask the factory for one (owr-s2-2 P10: built — portal.upload on an order still going), download all as one zip. */
       may: output({ add: z.boolean(), ask: z.boolean(), zip: z.boolean() }).optional(),
     }),
   },
