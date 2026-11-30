@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createElement as h, Fragment } from 'react'
 import { Info, Minus } from 'lucide-react'
 import { describe, expect, it, vi } from 'vitest'
@@ -6,13 +8,13 @@ import { Modal as DsModal } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../i18n/ds-parts'
 import { render } from '../record-thread/parts/testing'
-import { classWithWidth, WINDOW_SHEET_BELOW, WINDOW_WIDTHS, windowWidthClass } from './model'
+import { classWithWidth, WINDOW_SHEET_BELOW, WINDOW_WIDTHS, windowFootOf, windowFootShown, windowWidthClass } from './model'
 import { WindowShell } from './view/WindowShell'
 
 /**
  * owr-b-18 — the window frame's design options, every one OPT-IN (a window that passes none draws as today): 18.1 the design's window
  * widths (`width`: 520 · 760 · 780 · 860 · 880 · 980 · 1180; prototype css/base.css:219 + each window's `--mw`); 18.2 a state chip in
- * the head (`headChip`; prototype js/ship.js:181).
+ * the head (`headChip`; prototype js/ship.js:181); 18.3 a foot with no way-out button (`leave={false}`; prototype js/ship.js:186).
  */
 
 // The DS Modal opens only in a browser (null until hydrated, then a portal: packages/ui Modal.tsx), so a static render is ''. Here it
@@ -159,6 +161,83 @@ describe('owr-b-18 18.2 — a state chip in the head', () => {
     expect(ds.indexOf('<div className="nds-modal-hl">')).toBeLessThan(ds.indexOf('nds-modal-h-actions'))
     expect(ds.indexOf('nds-modal-h-actions')).toBeLessThan(ds.indexOf('className="nds-modal-x"'))
     expect(source('../../../../../packages/ui/src/styles/components.css')).toMatch(/\.nds-modal-hl \{\s*flex: 1;\s*min-width: 0;/)
+  })
+})
+
+describe('owr-b-18 18.3 — a foot with no way-out button (opt-in: `leave={false}`)', () => {
+  const footOf = (html: string): string => (html.includes('<div class="nds-modal-f">') ? html.slice(html.indexOf('<div class="nds-modal-f">')) : '')
+
+  it('the foot\'s parts: `leaveButton: false` leaves Cancel / Close out; absent or true: today\'s parts', () => {
+    expect(windowFootOf({ acts: true, more: false, leaveButton: false })).toEqual({ leave: 'cancel', parts: ['grow', 'act'] })
+    expect(windowFootOf({ acts: true, more: true, leaveButton: false }).parts).toEqual(['more', 'grow', 'act'])
+    expect(windowFootOf({ acts: false, more: false, leaveButton: false }).parts).toEqual(['grow'])
+    expect(windowFootOf({ acts: true, more: false, leaveButton: true })).toEqual(windowFootOf({ acts: true, more: false }))
+    expect(windowFootOf({ acts: false, more: true, leaveButton: true })).toEqual(windowFootOf({ acts: false, more: true }))
+    // a foot with nothing to press is not drawn; every foot of today has its way out, so it is
+    expect(windowFootShown(windowFootOf({ acts: false, more: false, leaveButton: false }))).toBe(false)
+    expect(windowFootShown(windowFootOf({ acts: false, more: true, leaveButton: false }))).toBe(true)
+    expect(windowFootShown(windowFootOf({ acts: false, more: false }))).toBe(true)
+    expect(windowFootShown(windowFootOf({ acts: true, more: false }))).toBe(true)
+  })
+
+  it('a draft shipment (ship.js:186): its act alone in the foot, no Cancel — and the DS still gets onClose (its × and Escape)', () => {
+    const html = render(h(WindowShell, { open: true, onClose: close, title: 'Shipment SH-0101', width: 760, leave: false, act: { words: 'Ship it now', onAct: ship } }, BODY))
+    const foot = footOf(html)
+    expect(foot).toContain('Ship it now')
+    expect(foot).not.toMatch(/>Cancel<|>Close</)
+    expect(foot.match(/<button/g)).toHaveLength(1)
+    expect(lastHanded().onClose).toBe(close)
+    expect(html).toContain('class="nds-modal-x"')
+  })
+
+  it('a delivered shipment: Close alone, given as the act (the design\'s primary Close); the way out\'s own words still work beside an act', () => {
+    const delivered = footOf(render(h(WindowShell, { open: true, onClose: close, title: 'Shipment SH-0101', leave: false, act: { words: 'Close', onAct: close } }, BODY)))
+    expect(delivered.match(/<button/g)).toHaveLength(1)
+    expect(delivered).toMatch(/<button[^>]*class="nds-btn primary sm"[^>]*>Close<\/button>/)
+    // a shipment that left: Close + its act, as today (`leave` words)
+    const shipped = footOf(render(h(WindowShell, { open: true, onClose: close, title: 'Shipment SH-0101', leave: 'Close', act: { words: 'Mark delivered', onAct: ship } }, BODY)))
+    expect(shipped.indexOf('>Close<')).toBeGreaterThan(-1)
+    expect(shipped.indexOf('>Close<')).toBeLessThan(shipped.indexOf('Mark delivered'))
+  })
+
+  it('nothing to press: no foot at all (the design draws no empty foot) — the window still closes by its × and Escape', () => {
+    const html = render(h(WindowShell, { open: true, onClose: close, title: 'The picture of the order', leave: false }, BODY))
+    expect(html).not.toContain('nds-modal-f')
+    expect(lastHanded().footer).toBeUndefined()
+    expect(lastHanded().onClose).toBe(close)
+    expect(html).toContain('class="nds-modal-x"')
+  })
+
+  it('never a window with no way out: the DS Modal draws the × on every window, its Escape and backdrop call onClose, and no factory stylesheet hides the × or the head', () => {
+    const ds = source('../../../../../packages/ui/src/components/Modal.tsx')
+    expect(ds).toContain('<button type="button" className="nds-modal-x" onClick={onClose} aria-label={words.close}>')
+    // a held close keeps the × in its place and says why (and Escape / the backdrop wait), as Cancel did with `heldReason`
+    expect(ds).toContain('<button type="button" className="nds-modal-x" aria-label={words.close} aria-disabled aria-description={closeHeld}>')
+    expect(ds).toContain("if (event.key === 'Escape' && !gridEscape.owns(event)) { event.preventDefault(); if (!closeHeldRef.current) closeRef.current() }")
+    expect(ds).toContain('onClick={(e) => { if (backdropPress.clickCloses(e.target === e.currentTarget) && !closeHeld) onClose() }}')
+    const root = fileURLToPath(new URL('../../', import.meta.url))
+    const sheets: string[] = []
+    const walk = (folder: string): void => {
+      for (const name of readdirSync(folder)) {
+        const path = join(folder, name)
+        if (statSync(path).isDirectory()) walk(path)
+        else if (name.endsWith('.css')) sheets.push(path)
+      }
+    }
+    walk(root)
+    expect(sheets.length).toBeGreaterThan(20)
+    for (const sheet of sheets) {
+      for (const rule of uncommented(readFileSync(sheet, 'utf8')).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (/nds-modal-(x|h)\b(?!-)/.test(rule[1]!)) expect(rule[2], `${sheet} ${rule[1]!.trim()}`).not.toMatch(/display:\s*none|visibility:\s*hidden/)
+      }
+    }
+  })
+
+  it('the frame reads `leave={false}` as "no foot button" only: every other window keeps Cancel / Close and its own words', () => {
+    const view = source('./view/WindowShell.tsx')
+    expect(view).toContain('leaveButton: leave !== false')
+    expect(view).toContain('{leave ?? t(foot.leave)}')
+    expect(view).toContain("readonly leave?: string | false")
   })
 })
 

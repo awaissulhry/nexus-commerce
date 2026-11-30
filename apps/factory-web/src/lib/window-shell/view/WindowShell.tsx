@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 import { Info, Minus, type LucideIcon } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../i18n/ds-parts'
-import { actHeldOf, windowFootOf, windowKeyOf, type WindowTone, type WindowWidth } from '../model'
+import { actHeldOf, windowFootOf, windowFootShown, windowKeyOf, type WindowTone, type WindowWidth } from '../model'
 import { useWindowWords } from '../words'
 import '../room.css'
 import '../window-shell.css'
@@ -74,8 +74,13 @@ export interface WindowShellProps {
   readonly headChip?: ReactNode
   /** owb-of-lm6: a minimise button in the head (the host keeps what is typed and draws the window small). Absent: none. */
   readonly onMinimise?: () => void
-  /** owb-of-lm6: the way out's own words instead of Cancel / Close ("Save and close"); it still calls `onClose`. */
-  readonly leave?: string
+  /**
+   * owb-of-lm6: the way out's own words instead of Cancel / Close ("Save and close"); it still calls `onClose`.
+   * owr-b-18 (18.3; prototype js/ship.js:186): `false` — no way-out button in the foot, the design's feet that hold their acts only (a
+   * draft shipment: Mark as packed · Ship it now; a delivered one: Close alone, given as the act). Escape, the head's ×, the backdrop and
+   * the phone sheet's pull still close the window (the DS Modal's own, `onClose`); a foot left with nothing to press is not drawn.
+   */
+  readonly leave?: string | false
   /** Why the window cannot close now (while an act runs): the X, Escape and the backdrop wait and say why. */
   readonly closeHeld?: string | null
   /** The body: it scrolls between the name and the foot. */
@@ -85,7 +90,7 @@ export interface WindowShellProps {
 export function WindowShell({ open, onClose, title, subtitle, act = null, more, size = 'md', width, closeHeld = null, headChip, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
   const t = useWindowWords()
   const body = useRef<HTMLDivElement>(null)
-  const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null })
+  const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null, leaveButton: leave !== false })
   const held = act ? actHeldOf(act, t('busy')) : null
 
   // ⌘ Enter anywhere in THIS window (its body or its foot) does the act; a window opened over it keeps the key (its own target).
@@ -143,7 +148,7 @@ export function WindowShell({ open, onClose, title, subtitle, act = null, more, 
     </>
   ) : (chip ?? undefined)
   return (
-    <Modal open={open} onClose={onClose} icon={icon} tone={tone} title={title} subtitle={subtitle} size={size} width={width} className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'} headerActions={headActions} sheet closeHeld={closeHeld} footer={<>{parts}</>}>
+    <Modal open={open} onClose={onClose} icon={icon} tone={tone} title={title} subtitle={subtitle} size={size} width={width} className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'} headerActions={headActions} sheet closeHeld={closeHeld} footer={windowFootShown(foot) ? <>{parts}</> : undefined}>
       <div ref={body} className="fw-wsh-body">
         {children}
       </div>

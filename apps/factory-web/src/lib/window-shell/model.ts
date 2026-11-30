@@ -35,14 +35,25 @@ export interface WindowFoot {
   readonly parts: readonly FootPart[]
 }
 
-/** The foot of a window from what it has: an act or not, other doors or not. */
-export function windowFootOf(input: { readonly acts: boolean; readonly more: boolean }): WindowFoot {
+/**
+ * The foot of a window from what it has: an act or not, other doors or not.
+ * owr-b-18 (18.3; prototype js/ship.js:186): `leaveButton: false` leaves the way-out button (Cancel / Close) out of the foot — the
+ * design's feet that hold their acts only; the window still closes by Escape, the head's × and the backdrop (the DS Modal's own).
+ * Absent or true: the foot as before.
+ */
+export function windowFootOf(input: { readonly acts: boolean; readonly more: boolean; readonly leaveButton?: boolean }): WindowFoot {
   const leave: WindowLeave = input.acts ? 'cancel' : 'close'
   const parts: FootPart[] = []
   if (input.more) parts.push('more')
-  parts.push('grow', 'leave')
+  parts.push('grow')
+  if (input.leaveButton !== false) parts.push('leave')
   if (input.acts) parts.push('act')
   return { leave, parts }
+}
+
+/** owr-b-18 (18.3): a foot with something to press is drawn; one left with only its gap is not (the design draws no empty foot). */
+export function windowFootShown(foot: WindowFoot): boolean {
+  return foot.parts.some((part) => part !== 'grow')
 }
 
 // ── owr-b-18 (18.1) the design's window widths (window-width.css holds the same numbers; a test pins them equal) ──────────────────

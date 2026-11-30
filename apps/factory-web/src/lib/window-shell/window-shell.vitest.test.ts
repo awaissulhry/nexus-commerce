@@ -29,7 +29,8 @@ describe('owb-b5 w5.3: the window — its foot', () => {
 
   it('the foot is FIXED: the buttons go to the DS footer (outside the scrolling body), never into the body', () => {
     const view = source('./view/WindowShell.tsx')
-    expect(view).toContain('footer={<>{parts}</>}')
+    // owr-b-18 (18.3, pin moved): a foot with nothing to press (no way out by choice, no act, no other door) is not drawn
+    expect(view).toContain('footer={windowFootShown(foot) ? <>{parts}</> : undefined}')
     expect(view).toContain('<div ref={body} className="fw-wsh-body">')
     // The DS draws the body as the part that scrolls and the foot as the part that does not shrink.
     const ds = source('../../../../../packages/ui/src/styles/components.css')
@@ -126,6 +127,7 @@ describe('owb-b5 w5.3: the frame\'s own words and its lab', () => {
 
   it('the lab draws one open window per case: acts, only shows, held, running, danger, the room', () => {
     expect(designScreen.screen).toBe('SCR-owb-window-shell')
-    expect(designScreen.cases.map((item) => item.id)).toEqual(['act', 'show', 'held', 'busy', 'danger', 'room'])
+    // owr-b-18 (pin moved): + the design's options (a design width, the head chip, no way-out button in the foot)
+    expect(designScreen.cases.map((item) => item.id)).toEqual(['act', 'show', 'held', 'busy', 'danger', 'room', 'design'])
   })
 })
