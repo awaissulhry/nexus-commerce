@@ -10,6 +10,9 @@
 .fw-tf-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-10) var(--nds-space-16); }
 .fw-tf-reader { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-10); min-width: 0; }
 .fw-tf-pills { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-6); }
+/* owr-s4-11 (TP-1): the Reader pills as the design's `.pchip` (v2.css:696, q-tech.css:9 `.qt-reader .pchip{padding:0 13px}`): 30 high,
+   12.5 px, weight 600 — the DS chip's own colours (pressed = the DS's pressed tint) */
+.fw-tf-reader .fw-tf-pills .nds-fchip { height: 30px; padding: 0 13px; font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); }
 .fw-tf-lab { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); }
 .fw-tf-cut { margin: 0; display: flex; align-items: flex-start; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
 .fw-tf-cut > svg { flex: none; margin-top: 2px; }
@@ -38,6 +41,21 @@
 .fw-tf-small { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); overflow-wrap: anywhere; }
 .fw-tf-nowrap { white-space: nowrap; }
 .fw-tf-grow { flex: 1 1 auto; }
+
+/* ── the parts' facts (1 Cover, 9 Labels and packing) as the design's `.kv` (v2.css:883): as many columns of 170 px as the room holds,
+   small UPPERCASE bold labels, the value semibold; two columns in a narrow room (v2.css:893) ── */
+.fw-tf-kv.nds-kv { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--nds-space-10) var(--nds-space-18, 18px); }
+.fw-tf-kv.nds-kv dt { font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); }
+.fw-tf-kv.nds-kv dd { margin-top: var(--nds-space-2); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
+
+/* ── a part's table as the design's `table.lt2` (v2.css:888) on a wide screen: the head 11.5 px bold over a line, rows 8 / 10 apart, no
+   line under the last row (a phone keeps the DS's stacked rows) ── */
+@media (min-width: 761px) {
+  .fw-tf .nds-summary-table { font-size: var(--nds-font-size-base); }
+  .fw-tf .nds-summary-table th { padding: 7px 10px; font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); border-bottom-color: var(--nds-border); white-space: nowrap; }
+  .fw-tf .nds-summary-table td { padding: 8px 10px; }
+  .fw-tf .nds-summary-table tbody tr:last-child td { border-bottom: 0; }
+}
 
 /* ── 1 the cover: the small picture beside the facts ── */
 .fw-tf-cover { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--nds-space-16); align-items: start; }
@@ -70,6 +88,11 @@
 /* a narrow room: the two pictures one under the other; on a phone a picture takes the full width, its list comes under it */
 @container pt (max-width: 899px) {
   .fw-tf-pics { grid-template-columns: minmax(0, 1fr); }
+}
+/* owr-s4-11 (TP-16, design v2.css:893 + q-order.css:77 twins at 653 px): the facts two a row; a pill 44 high, round, for a finger */
+@container pt (max-width: 653px) {
+  .fw-tf-kv.nds-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fw-tf-reader .fw-tf-pills .nds-fchip { min-height: 44px; border-radius: 22px; }
 }
 @container pt (max-width: 559px) {
   .fw-tf-fig, .fw-tf-cover { grid-template-columns: minmax(0, 1fr); }
@@ -107,13 +130,18 @@
 .fw-tf-tick[aria-pressed='true'] { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
 .fw-tf-tick:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-tf-tick-t { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; font-size: var(--nds-font-size-sm); }
+/* owr-s4-11 (TP-9-a): the part's name bold, as the design's `.qt-tick b` */
+.fw-tf-tick-t b { font-weight: var(--nds-font-weight-bold); }
 .fw-tf-tick-t small { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 .fw-tf-box { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--nds-border-strong); background: var(--nds-surface); }
 .fw-tf-tick[aria-pressed='true'] .fw-tf-box { background: var(--nds-primary); border-color: var(--nds-primary); color: var(--nds-text-inverse); }
 @container tfw (max-width: 479px) {
   .fw-tf-ticks { grid-template-columns: minmax(0, 1fr); }
 }
-/* a phone: everything to tap in these windows is 44 px or more */
+/* owr-s4-11 (TP-9-a): the window's Reader and Language pills as the design's `.mfield .pchip` (v2.css:854): 34 high, round */
+.fw-tf-win .fw-tf-pills .nds-fchip { height: 34px; padding: 0 13px; border-radius: 17px; font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); }
+/* a phone: everything to tap in these windows is 44 px or more (q-tech.css:100: a pill 44 high, corner 22) */
 @media (max-width: 719px) {
   .fw-tf-win button, .fw-tf-win input, .fw-tf-win select { min-height: 44px; }
+  .fw-tf-win .fw-tf-pills .nds-fchip { height: 44px; border-radius: 22px; }
 }
