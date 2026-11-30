@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openDockedChat } from './_harness/ui' // owb-of-lm22
+import { openRecordChat } from './_harness/ui' // owb-of-lm22 → owr-s1-4: the record's chat opens in the ONE chat panel
 import { openBandChat } from './_harness/portal-chat' // owb-po-f4b: the ONE helper for a portal record's band Chat
 import { BRAND_ALPHA } from '../../src/lib/testing/two-brands'
 import { seen, type Flow } from './_harness/flow'
@@ -9,6 +9,11 @@ import { chooseFromMenu, day, routerActivity } from './_harness/ui'
 import { startsWith, words } from './_harness/words'
 
 /**
+ * owr-s1-4 (moved to the new truth, never loosened; the stage id kept): the order page's conversation lives in the ONE chat panel — the
+ * frame portals its thread into the panel's record host: ONE card in the PANEL, its head the panel's ONE row (back · picture + title ·
+ * the thread's tools · Open the order · close), the pick a "Chat of" group at the top of the head's ⋮; widths by the panel's edge —
+ * 400 by default, ← ×20 stops at 760 (or where the page would go under 600 at 1440), → ×20 at 320, a double click 400; at 375 the panel
+ * lies over the page, full width, and its back arrow goes to the list (no `?thread=open` view). Everything else as before.
  * F-OP-218 — UI golden flow TH-8: THE ORDER PAGE'S DOCK (order page plan N4; 11-dock §0–§7, §10; review RC1–RC5, D1–D11). Runs right
  * after 07-order (stages.ts AFTER_STAGES) or alone on a fresh stack (`--stages th8-dock`): it makes its own world once — the seeded P1
  * as Brand Alpha with its portal buyer (two-brands.ts), an order for A, A's message in its order's conversation (the portal's screens),
@@ -32,11 +37,11 @@ import { startsWith, words } from './_harness/words'
 const OD = words('orders')
 const RT = words('record-thread')
 const BOX = words('record-thread-composer')
-const FRAME = words('record-frame')
 const HEAD = words('record-thread-head')
 const CARD = words('record-thread-card') // tw- T.3: a bubble's menu (Answer in its thread)
 const DS = words('ds-words')
 const RTP = words('record-thread-partner') // pt-w2 W2.4: the portal box's own words (the partner face's)
+const CHAT = words('chat-panel') // owr-s1-4: the ONE chat panel's words (its head, its edge)
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A catalogue sentence's words before its first placeholder (pass the key's raw text: `words(ns)(key)` keeps its placeholders). */
@@ -54,15 +59,17 @@ const DOCK_REF = 'T-TH8-DOCK-PO-0001'
 
 type Made = { id: string; number: string }
 
-/** The office record frame's dock, its ONE card and its bands. */
-const dockOf = (page: Page): Locator => page.locator('.fw-rcf.has-thread > aside.fw-rcf-dock')
-const cardOf = (page: Page): Locator => dockOf(page).locator('section.fw-rt-column.is-docked')
-/** tw- T.3 (W2.1, Z4, P0-B4): the pick is the head's title — ONE menu named "<Which thread>: <the picked thread>", one label per thread. */
-const pickOf = (page: Page): Locator => cardOf(page).locator('.fw-rth-title button.fw-thread-pick-title')
-/** tw- fx2 (G-21): the title is the thread's record label; the name keeps the picked row's long label ("<label>: <record> · <long>"). */
-const pickedName = (long: string) => new RegExp(`^${escape(OD('record.dock.label'))}: (?:.+ · )?${escape(long)}$`)
+/** owr-s1-4: the ONE chat panel, the record host the frame portals the page's thread into, its ONE card and its bands. */
+const dockOf = (page: Page): Locator => page.locator('aside.fw-cp')
+const cardOf = (page: Page): Locator => dockOf(page).locator('.fw-cp-record section.fw-rt-column.is-docked')
+/** owr-s1-4 (lead 68: the pick is a "Chat of" group at the top of the ⋮): the panel head's ⋮ holds the pick's rows. */
+const pickOf = (page: Page): Locator => cardOf(page).locator('.fw-cp-head').getByRole('button', { name: HEAD('more.label'), exact: true })
+/** The picked thread: its "Chat of" row is the checked one (the menu closes again with Esc). */
 async function expectPicked(page: Page, long: string, timeout = 30_000): Promise<void> {
-  await expect(pickOf(page)).toHaveAttribute('aria-label', pickedName(long), { timeout })
+  await seen(pickOf(page), timeout)
+  await pickOf(page).click()
+  await expect(page.getByRole('menuitemcheckbox', { name: new RegExp(`^(?:✓\\s*)?${escape(long)}`), checked: true })).toBeVisible({ timeout })
+  await page.keyboard.press('Escape')
 }
 /** A message of All of <Customer> (tw- W2.5: the thread's own bubble, read only). */
 const allItem = (page: Page, words: string): Locator => cardOf(page).locator('article.fw-aoc-item').filter({ hasText: words })
@@ -79,14 +86,16 @@ async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: n
   return box!
 }
 
-/** The card: ONE head row (its title the pick, a line under it), no band above it, its foot (or box) inside the viewport. */
+/** The card: ONE head row (the panel's: back · title · tools · close; the pick in its ⋮), no band above it, its foot (or box) inside the viewport. */
 async function expectCard(page: Page, where: string, kind: 'thread' | 'all'): Promise<void> {
   const card = cardOf(page)
   await expect(card, where).toHaveCount(1)
   await expect(card.locator('.fw-rt-top'), `${where}: no pick band (tw- W2.1)`).toHaveCount(0)
-  const head = kind === 'all' ? feedHead(page) : card.locator('.fw-rth').first()
+  await expect(page.locator('aside.fw-rcf-dock'), `${where}: no dock beside the page (owr-s1-4)`).toHaveCount(0)
+  const head = card.locator('.fw-cp-head').first()
   await seen(head)
-  await seen(head.locator('.fw-thread-pick'))
+  await seen(head.getByRole('button', { name: CHAT('office.back'), exact: true }))
+  await seen(head.getByRole('button', { name: CHAT('office.close'), exact: true }))
   const height = Math.round((await boxOf(head)).height)
   expect(height, `${where}: the Head is ONE row of two lines (56 px, P0-B1)`).toBeGreaterThanOrEqual(44)
   expect(height, `${where}: the Head is ONE row of two lines (56 px, P0-B1)`).toBeLessThanOrEqual(72)
@@ -101,6 +110,27 @@ async function expectCard(page: Page, where: string, kind: 'thread' | 'all'): Pr
 }
 
 /** The body scrolls on its own: its overflow is the card's (auto, contained) and a wheel over it never moves the page. */
+/**
+ * owr-s1-4: the panel's width by its edge (a separator in the Tab order): 400 by default; ← ×20 stops at 760 or where the page would go
+ * under 600; → ×20 at 320; a double click gives 400. The page beside it keeps at least 600 px at 1440.
+ */
+async function expectWidths(page: Page, where: string): Promise<void> {
+  const panel = dockOf(page)
+  const edge = panel.getByRole('separator', { name: CHAT('office.edge'), exact: true })
+  const pageBox = () => boxOf(page.locator('.fw-office-page'))
+  expect(Math.round((await boxOf(panel)).width), `${where}: 400 by default`).toBe(400)
+  await edge.focus()
+  for (let step = 0; step < 20; step += 1) await page.keyboard.press('ArrowLeft')
+  const wide = Math.round((await boxOf(panel)).width)
+  expect(wide, `${where}: ← stops at 760 or where the page keeps 600`).toBeLessThanOrEqual(760)
+  expect(Math.round((await pageBox()).width), `${where}: the page keeps 600`).toBeGreaterThanOrEqual(600)
+  await expect(edge).toHaveAttribute('aria-valuenow', String(wide))
+  for (let step = 0; step < 20; step += 1) await page.keyboard.press('ArrowRight')
+  expect(Math.round((await boxOf(panel)).width), `${where}: → stops at 320`).toBe(320)
+  await edge.dblclick()
+  expect(Math.round((await boxOf(panel)).width), `${where}: a double click gives 400`).toBe(400)
+}
+
 async function expectBodyScrolls(page: Page, where: string, kind: 'thread' | 'all'): Promise<void> {
   // op-fx11: F-OP-304 (#1753, walk #12) renamed the dock card's scroller .fw-rt-body → .fw-rt-scroll (.fw-rt-body is a message's words).
   const body = kind === 'all' ? cardOf(page).locator('.fw-rt-scroll') : cardOf(page).locator('.fw-rt-feed')
@@ -109,7 +139,7 @@ async function expectBodyScrolls(page: Page, where: string, kind: 'thread' | 'al
   expect(style.overflowY, `${where}: the body scrolls`).toMatch(/auto|scroll/)
   const pageTop = () =>
     page.evaluate(() => {
-      for (let node: HTMLElement | null = document.querySelector<HTMLElement>('.fw-rcf')?.parentElement ?? null; node; node = node.parentElement) {
+      for (let node: HTMLElement | null = document.querySelector<HTMLElement>('.fw-rcf')?.parentElement ?? null; node; node = node.parentElement) { // the page's own scroller (the panel scrolls apart)
         if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node.scrollTop
       }
       return document.scrollingElement?.scrollTop ?? 0
@@ -166,33 +196,35 @@ export default defineStage({
       await flow.settle()
     })
 
-    // owb-of-lm22: every arrival docks the chat closed (owb-of-lm16); the person opens it with the band's Chat, then the dock is read.
+    // owb-of-lm22 → owr-s1-4: every arrival has the chat closed; the person opens it with the band's Chat — the panel, at every width.
     const go = async (search = '') => {
       await sales.go(`/sales/orders/${order.id}${search}`)
-      if ((page.viewportSize()?.width ?? 1440) >= 1280) await openDockedChat(page)
+      await openRecordChat(page)
     }
 
-    await flow.step('1 · every scope in ONE card: the pick as the Head’s title, the body that scrolls alone, the foot in view (40 %, a third)', async () => {
+    await flow.step('1 · every scope in ONE card in the panel: the pick in the head’s ⋮, the body that scrolls alone, the foot in view (400, 320 – 760 by the edge)', async () => {
       await page.setViewportSize({ width: 1440, height: 900 })
       await go('?tab=overview')
       await seen(pickOf(page), 60_000)
-      await expectCard(page, 'This order · 40 %', 'thread')
+      await expectCard(page, 'This order · 400', 'thread')
+      await expectWidths(page, 'This order · 1440')
       await expectBodyScrolls(page, 'This order', 'thread')
       await pick(page, OD('record.dock.general', { customer }))
-      await expectCard(page, 'General · 40 %', 'thread')
+      await expectCard(page, 'General · 400', 'thread')
       await seen(cardOf(page).getByText(GENERAL_NOTE))
       await pick(page, OD('record.dock.all', { customer }))
-      await expectCard(page, 'All of · 40 %', 'all')
-      await expect(feedHead(page).locator('.fw-rth-line')).toContainText(lead(HEAD('allOf.line_other'))) // "Read only · N threads"
+      await expectCard(page, 'All of · 400', 'all')
+      await expect(feedHead(page).locator('.fw-cp-hsub')).toContainText(lead(HEAD('allOf.line_other'))) // "Read only · N threads" (the panel head's sub line)
       await expect(cardOf(page).locator('.fw-rt-foot')).toContainText(`${OD('record.dock.readOnly')}. ${OD('record.dock.writeIn')}`)
       await seen(allItem(page, FROM_ALPHA), 60_000)
       await expectBodyScrolls(page, 'All of', 'all')
       await flow.shot(page, 'dock-all-forty')
-      // Lines: a third under 1600 px (a grid tab), the same card.
+      // Lines: the same panel and width beside the grid tab (no per-tab width any more); the page keeps 600.
       await go('?tab=lines&thread=all')
-      await expectCard(page, 'All of · a third (Lines)', 'all')
+      await expectCard(page, 'All of · Lines', 'all')
       await pick(page, OD('record.dock.order'))
-      await expectCard(page, 'This order · a third (Lines)', 'thread')
+      await expectCard(page, 'This order · Lines', 'thread')
+      expect(Math.round((await boxOf(page.locator('.fw-office-page'))).width), 'Lines keeps 600 beside the panel').toBeGreaterThanOrEqual(600)
       await flow.shot(page, 'dock-order-third')
     })
 
@@ -241,7 +273,7 @@ export default defineStage({
         test.info().annotations.push({ type: 'not here', description: 'Changing the lines is held on this order (its state): the scope across the door is held by the unit tests of F-OP-210' })
       }
       await page.reload()
-      await openDockedChat(page) // owb-of-lm22: a reload arrives closed too (owb-of-lm16)
+      await openRecordChat(page) // owb-of-lm22 → owr-s1-4: a reload arrives with the panel closed too
       await seen(feedHead(page), 60_000)
       await expectPicked(page, OD('record.dock.all', { customer }))
       // An arrival from outside (the list) has no scope: This order.
@@ -250,7 +282,7 @@ export default defineStage({
       await page.getByRole('button', { name: order.number, exact: true }).first().click()
       await page.waitForURL(new RegExp(`/sales/orders/${order.id}`))
       await expect(page).not.toHaveURL(/[?&]thread=/)
-      await openDockedChat(page) // owb-of-lm22
+      await openRecordChat(page) // owb-of-lm22 → owr-s1-4
       await expectPicked(page, OD('record.dock.order'), 60_000)
     })
 
@@ -302,7 +334,7 @@ export default defineStage({
       await page.keyboard.press('Escape')
     })
 
-    await flow.step('5 · the keyboard walk of All of; light and dark; the phone (375: the full-width view, ← Back)', async () => {
+    await flow.step('5 · the keyboard walk of All of; light and dark; the phone (375: the panel over the page, back to the list)', async () => {
       await go('?tab=overview&thread=all')
       // tw- T.3 (W2.5): the messages are the thread's bubbles (oldest at the top); J / K walk them, one tab stop.
       const lines = cardOf(page).locator('article.fw-aoc-item')
@@ -321,23 +353,29 @@ export default defineStage({
       await flow.shot(page, 'dock-all-dark')
       await page.emulateMedia({ colorScheme: 'light' })
 
-      // The phone: the scope in the address keeps the full-width view open (the same card, ← Back above it); Back gives the body;
-      // the band's Thread button opens the view again on the scope the frame kept (F-OP-209).
+      // owr-s1-4 — the phone: the panel lies over the page, the full width (no edge), the same card; its back arrow goes to the list
+      // (no full-width `?thread=open` view any more); the order's row opens the same card again, on the scope the page kept.
       await page.setViewportSize({ width: 375, height: 812 })
-      await seen(page.locator('.fw-rcf[data-view="thread"]'), 30_000)
+      await seen(page.locator('aside.fw-cp.is-phone'), 30_000)
+      await expect(dockOf(page).getByRole('separator')).toHaveCount(0)
+      expect(Math.round((await boxOf(dockOf(page))).width), 'the panel is the full width at 375').toBe(375)
+      await expect(page.locator('.fw-rcf[data-view="thread"]')).toHaveCount(0)
       await expectCard(page, 'All of · 375', 'all')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no sideways scroll at 375').toBeLessThanOrEqual(375)
       await flow.shot(page, 'dock-all-phone')
-      await page.getByRole('button', { name: startsWith(FRAME('thread.back')) }).first().click()
-      await seen(page.locator('.fw-rcf[data-view="body"]'), 30_000)
-      await page.getByRole('button', { name: startsWith(FRAME('thread.button')) }).first().click()
-      await seen(page.locator('.fw-rcf[data-view="thread"]'), 30_000)
+      await cardOf(page).getByRole('button', { name: CHAT('office.back'), exact: true }).click()
+      await seen(dockOf(page).getByRole('tablist', { name: CHAT('list.show'), exact: true }), 30_000)
+      await dockOf(page).locator(`button.fw-cp-row[data-chat="SalesOrder:${order.id}"]`).click()
+      await seen(feedHead(page), 30_000)
       await expect(page).toHaveURL(/[?&]thread=all/)
-      await seen(feedHead(page))
       await page.setViewportSize({ width: 1440, height: 900 })
-      // The ⋮ never folds away on All of (D6); tw- T.0: the width is its ⋮ › Width, as in the record thread's head.
+      // The ⋮ never folds away on All of (D6); in the panel it has no Width rows (the edge is the width) — the pick's rows lead it.
       await go('?tab=overview&thread=all')
       await expect(feedHead(page).getByRole('button', { name: HEAD('width.label'), exact: true })).toHaveCount(0)
-      await chooseFromMenu(feedHead(page).getByRole('button', { name: HEAD('more.label'), exact: true }), page.getByRole('menuitem', { name: startsWith(HEAD('width.reset')) }))
+      await feedHead(page).getByRole('button', { name: HEAD('more.label'), exact: true }).click()
+      await expect(page.getByRole('menuitem', { name: startsWith(HEAD('width.reset')) })).toHaveCount(0)
+      await seen(page.getByRole('menuitemcheckbox', { name: new RegExp(`^(?:✓\\s*)?${escape(OD('record.dock.all', { customer }))}`), checked: true }))
+      await page.keyboard.press('Escape')
     })
 
     await flow.step('6 · pt-t (S.6): customer A answers our message in its Chat panel with a quote; the office reads the reply with that quote', async () => {

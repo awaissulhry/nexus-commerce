@@ -189,7 +189,7 @@ describe('every design case draws in both languages with no key or placeholder l
     }
     const full = render(ppvScreen as unknown as DesignScreen<unknown>, ppvScreen.cases.find((entry) => entry.id === 'finance')!.model, 'en')
     // The grid's cells draw in the browser; the section's total draws on the server.
-    expect(full).toContain('Total +€44.00 (5 lines)')
+    expect(full).toContain('Total +€ 44 (5 lines)')
   })
 
   it('the closed Status reads Closed; the waits banner says so', () => {

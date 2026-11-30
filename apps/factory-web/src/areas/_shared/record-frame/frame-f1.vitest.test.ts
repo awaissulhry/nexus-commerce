@@ -147,12 +147,16 @@ describe('owr-b-3 F1: the chat target (`dock │ panel`)', () => {
   const PANEL = { chatTarget: 'panel' as const, record: ORDER }
   const frameSource = (from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)))
 
-  it('the default is the dock; owr-s1-4 flips FRAME_CHAT_TARGET once; the frame reads it as its default', () => {
-    expect(FRAME_CHAT_TARGET).toBe('dock')
+  it('owr-s1-4 flipped FRAME_CHAT_TARGET once to the panel; the frame reads it as its default', () => {
+    // owr-s1-4 (moved pin): the panel carries every dock door, so the default is the panel.
+    expect(FRAME_CHAT_TARGET).toBe('panel')
     expect(source).toContain('chatTarget = FRAME_CHAT_TARGET /* owr-b-3 */')
     expect(source).toContain('readonly chatTarget?: FrameChatTarget')
-    // With a panel in the shell but the default target: the dock, as today.
-    expect(frame(baseBand, { props: { record: ORDER }, chat: chatPanel() }).match(/<aside/g)).toHaveLength(1)
+    // With a panel in the shell and the default target: no dock — the conversation lives in the panel.
+    expect(frame(baseBand, { props: { record: ORDER }, chat: chatPanel() })).not.toContain('<aside')
+    expect(frame(baseBand, { props: { record: ORDER }, chat: chatPanel() })).toContain('class="fw-rcf is-panel"')
+    // Without a panel (no office shell: a window page, the print view, a unit render): the default still draws today's dock.
+    expect(frame(baseBand, { props: { record: ORDER } }).match(/<aside/g)).toHaveLength(1)
   })
 
   it('the panel only with a chat-panel context AND the page\'s record; else the dock', () => {
@@ -166,8 +170,9 @@ describe('owr-b-3 F1: the chat target (`dock │ panel`)', () => {
   it('item 6 — NO panel context (the slot\'s stub, a window page, the print view, a design case, a unit render): today\'s dock, node for node', () => {
     expect(frame(baseBand, { props: PANEL })).toBe(frame(baseBand, { props: { record: ORDER } }))
     expect(frame(baseBand, { props: PANEL })).toContain('class="fw-rcf has-thread is-hidden"')
-    const stub = readFileSync(new URL('../../../shell/office/chat/OfficeChatPanel.tsx', import.meta.url), 'utf8')
-    expect(stub).toContain('return <>{children}</>') // the stub provides no context
+    // owr-s1-4 (moved pin): S1's host provides no context without a signed-in session (a design case, a unit render).
+    const host = readFileSync(new URL('../chat-panel/OfficeChatPanel.tsx', import.meta.url), 'utf8')
+    expect(host).toContain('if (!session) return <>{children}</>')
     // Never a portal on the server render: the portal waits for `mounted` (set in an effect, which a server render never runs).
     expect(source).toContain('const [mounted, setMounted] = useState(false)')
     expect(source).toContain('useEffect(() => setMounted(true), [])')

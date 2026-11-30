@@ -71,5 +71,5 @@ export type FrameChatTarget = 'dock' | 'panel'
  * door of the dock (office notes, approvals, Discuss, files, pins, drafts, done) and that moves the dock's pins (th8-dock,
  * record-frame/chat-closed, the tw- DOM pins) to the new truth. Until then: `dock`.
  */
-export const FRAME_CHAT_TARGET: FrameChatTarget = 'dock'
+export const FRAME_CHAT_TARGET: FrameChatTarget = 'panel' // owr-s1-4: the panel carries every dock door (notes, approvals, Discuss, files, pins, drafts, done)
 // ---- end owr-b-3
