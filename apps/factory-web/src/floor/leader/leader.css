@@ -274,6 +274,20 @@
     flex: 1 0 100%;
   }
 }
+/* owr-s5-20 step 6 (look S5-10 (2); P q-floor.css:28 V3-29 `@container dev (min-width:720px) { .og-h { min-height: 56px } .og-h > .grow
+   { flex: 1 1 250px } .og-h > .fbtn2.inl { flex: 1 1 auto } }`): on a tablet and a PC the group head is one height, the order's name takes
+   its room and "Change all" goes under it as a FULL-WIDTH button when the card is narrow (the tablet's two columns), never a small one */
+@container nds-floor-frame (min-width: 720px) {
+  .fw-ld-group-head {
+    min-height: 56px;
+  }
+  .fw-ld-group-name {
+    flex: 1 1 250px;
+  }
+  .fw-ld-group-all.nds-floor-btn {
+    flex: 1 1 auto;
+  }
+}
 
 /* a basket row: the department's colour on the edge, the step on the right as a tinted block */
 .fw-ld-row {

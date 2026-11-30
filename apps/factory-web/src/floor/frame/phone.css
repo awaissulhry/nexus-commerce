@@ -134,17 +134,36 @@
 }
 
 /* ── the tab row of a PC (760 px or more) ─────────────────────────────────────────────────────────────────────────────── */
+/* owr-s5-20 step 6 (look S5-10 (1), S5-11 (1); P q-floor.css:33-34 V3-21 "the six pages of a tablet are ONE row": `.fl-nav{flex-wrap:nowrap;
+   overflow-x:auto} .fl-nav button{flex:none;white-space:nowrap}`, under 900 px gap 6 and padding 0 12): Baskets · Baskets board · Scan ·
+   Chains · Chat · Me on ONE row at 834, never a second line; a row still too wide scrolls in its own box */
 .fw-ftabs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
   gap: var(--nds-space-8);
   padding-bottom: var(--nds-space-8);
 }
 .fw-ftabs .fw-ftab {
+  flex: none;
   min-height: 56px;
   padding: 0 var(--nds-space-20);
   border-width: 2px;
   font-weight: var(--nds-font-weight-bold);
+  white-space: nowrap;
+}
+.fw-ftabs .fw-ftab .nds-floor-btn-label {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+@container nds-floor-frame (max-width: 899.98px) {
+  .fw-ftabs {
+    gap: var(--nds-space-6);
+  }
+  .fw-ftabs .fw-ftab {
+    gap: var(--nds-space-8);
+    padding: 0 var(--nds-space-12);
+  }
 }
 .fw-ftabs .fw-ftab[aria-current='page'] {
   border-color: var(--fw-dept-fg, var(--nds-primary));

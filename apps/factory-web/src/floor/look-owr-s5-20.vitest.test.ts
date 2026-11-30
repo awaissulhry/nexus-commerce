@@ -152,3 +152,26 @@ describe('step 5 — after a Problem, the short floating line "The team leader a
     expect(window).toContain("{group === 'ASK' ? <AskedLine at={askedAt} /> : null}")
   })
 })
+
+describe('step 6 — the tablet (834): the tab row stays ONE row; "Change all" a full-width button (S5-10 (1), (2), S5-11 (1))', () => {
+  const phone = src('./frame/phone.css')
+  const leader = src('./leader/leader.css')
+
+  it('the six pages on one row (P q-floor.css:33 V3-21): no wrap, each tab its own width, its words on one line; a row too wide scrolls', () => {
+    expect(phone).toContain('.fw-ftabs {\n  display: flex;\n  flex-wrap: nowrap;\n  overflow-x: auto;')
+    expect(phone).not.toMatch(/\.fw-ftabs \{[^}]*flex-wrap: wrap;/)
+    expect(phone).toMatch(/\.fw-ftabs \.fw-ftab \{\n {2}flex: none;\n {2}min-height: 56px;[^}]*white-space: nowrap;/)
+    expect(phone).toContain('.fw-ftabs .fw-ftab .nds-floor-btn-label {\n  overflow-wrap: normal;\n  white-space: nowrap;')
+  })
+
+  it('under 900 px the tabs draw closer (P q-floor.css:34: gap 6, padding 0 12) — still 56 high, nothing under 48', () => {
+    expect(phone).toContain('@container nds-floor-frame (max-width: 899.98px) {\n  .fw-ftabs {\n    gap: var(--nds-space-6);\n  }\n  .fw-ftabs .fw-ftab {\n    gap: var(--nds-space-8);\n    padding: 0 var(--nds-space-12);')
+  })
+
+  it('a tablet or a PC (P q-floor.css:28 V3-29): the head one height, the name its room, "Change all" grows to the full width under it', () => {
+    expect(leader).toContain('@container nds-floor-frame (min-width: 720px) {\n  .fw-ld-group-head {\n    min-height: 56px;\n  }\n  .fw-ld-group-name {\n    flex: 1 1 250px;\n  }\n  .fw-ld-group-all.nds-floor-btn {\n    flex: 1 1 auto;\n  }\n}')
+    // the phone keeps its own full-width rule
+    expect(leader).toContain('@container nds-floor-frame (max-width: 719.98px) {\n  .fw-ld-group-all.nds-floor-btn {\n    flex: 1 0 100%;')
+    expect(src('./leader/view/LeaderHomeView.tsx')).toContain('<FloorButton size="md" variant="secondary" className="fw-ld-group-all" icon={<Route />}')
+  })
+})
