@@ -210,8 +210,11 @@ describe('the forms say only what the API accepts', () => {
 
 describe('the list: saved filters, rows and the CSV', () => {
   it('each saved filter is one API filter; the status chips are saved filters (owb-pd-lm1)', () => {
-    expect(viewQuery('waiting')).toEqual({ status: 'OPEN', draftRevision: true })
-    expect(viewQuery('drafts')).toEqual({ status: 'DRAFT' })
+    // owr-s4-14b (look SP-2; design prod.js:48): Drafts = the drafts with things before release, Ready for release = the drafts
+    // without — disjoint (the server reads each draft's release gate); never "a draft revision waits" (an active product's Rev 2 too).
+    expect(viewQuery('waiting')).toEqual({ status: 'DRAFT', ready: true })
+    expect(viewQuery('drafts')).toEqual({ status: 'DRAFT', ready: false })
+    expect(viewQuery('waiting').ready).not.toBe(viewQuery('drafts').ready)
     expect(viewQuery('open')).toEqual({ status: 'OPEN' })
     expect(CHIP_VIEWS.every((view) => (STYLE_VIEWS as readonly string[]).includes(view))).toBe(true)
   })

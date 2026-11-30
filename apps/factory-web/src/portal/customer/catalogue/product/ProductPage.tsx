@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { CheckCheck, Plus, Shirt } from 'lucide-react'
 import { Pill } from '@nexus/ui/primitives'
 import { isApiError } from '../../../../lib/api/errors'
@@ -15,7 +15,7 @@ import { useOrderingWords } from '../../neworder/words'
 import { fetchStyle, type StyleDetail } from '../api'
 import { askStyleHeld, askStyleHref, NS, orderHeld } from '../model'
 import { fetchOrdersWith, fetchProductSizes, type PortalOrderRow, type PortalProductSizes } from './api'
-import { bandPictureOf, PRODUCT_TABS, portalProductOf, productHref, productTabOf, readStateOf, techPackCardOf } from './product-model'
+import { agreedPricesHref, bandPictureOf, portalProductOf, productHref, productTabOf, readStateOf, techPackCardOf } from './product-model'
 // owr-s4-7 (round 38 techPortalCard): the card "Tech pack" of the customer's OWN design.
 import { useTechPacks } from './use-tech-packs'
 import { PRODUCT_NS, ProductPageView, type ProductPageModel } from './view/ProductPageView'
@@ -24,8 +24,9 @@ import { PRODUCT_NS, ProductPageView, type ProductPageModel } from './view/Produ
  * `/p/<party>/catalogue/<styleId>?tab=overview|sizes` — owb-pd4 step 4.5 (gap G9): the customer's product page. A customer with the
  * catalogue (portal.catalogue.view) reads its own design or a product of the range priced for it (GET /portal/catalogue/:styleId: the
  * brand wall is the API's — another customer's product answers 404 and the page says "not in your catalogue"); with
- * portal.salesOrders.view also its own orders that name it. The band holds the two tabs, "Ask for a change" and "Order it"
- * (portal.orderRequests.manage; held with why).
+ * portal.salesOrders.view also its own orders that name it. The band holds "Order it again…" (portal.orderRequests.manage; held with
+ * why); owr-s4-14b (item 10; design prod.js:112 `recTabs` in the page): the two tabs stand on the page under the band, and "Ask for the
+ * change" is the Overview's inline field (New order's request with the product and the typed words).
  */
 export function CustomerProductPage({ styleId }: { styleId: string }) {
   return (
@@ -39,6 +40,7 @@ function ProductContainer({ styleId }: { styleId: string }) {
   const frame = usePortalFrame()
   const api = usePortalApi()
   const params = useSearchParams()
+  const router = useRouter()
   const locale = useLocale()
   const words = useOrderingWords()
   const tp = useT(PRODUCT_NS)
@@ -119,9 +121,8 @@ function ProductContainer({ styleId }: { styleId: string }) {
                 ),
               }
             : null,
-          tabs: page
-            ? { items: PRODUCT_TABS.map((id) => ({ id, label: tp(`tab.${id}`), href: productHref(frame.prefix, styleId, id) })), active: tab, label: tp('tab.label') }
-            : null,
+          // owr-s4-14b (item 10; design prod.js:112): no tabs in the band — they stand on the page under it (ProductPageView).
+          tabs: null,
           actions: page
             ? [{ id: 'order', label: tp('band.order'), variant: 'primary', size: 'lg', icon: <Plus size={14} aria-hidden />, heldReason: orderHeldKey ? words.t(orderHeldKey) : null, ...(orderHeldKey ? {} : { href: newOrderHref(frame.prefix, { way: 'pick', styles: [styleId] }) }) }]
             : [],
@@ -138,12 +139,15 @@ function ProductContainer({ styleId }: { styleId: string }) {
         page,
         askHref: askStyleHref(frame.prefix, styleId),
         askHeld: askStyleHeld(facts),
+        tabHrefs: { overview: productHref(frame.prefix, styleId, 'overview'), sizes: productHref(frame.prefix, styleId, 'sizes') },
+        agreedHref: agreedPricesHref(frame.prefix, { seesPrices: detail?.seesPrices ?? false, readsOrders }),
         sheetHref: `${frame.prefix}/catalogue/${encodeURIComponent(styleId)}/sheet`,
         techPacks: techPackCard,
       }}
       onRetry={() => setTick((n) => n + 1)}
       onTechPackRetry={techPacks.retry}
       onTechPackDownload={techPacks.download}
+      onAskChange={(href) => router.push(href)}
     />
   )
 }

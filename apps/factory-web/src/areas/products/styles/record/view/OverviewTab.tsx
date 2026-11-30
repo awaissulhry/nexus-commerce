@@ -2,19 +2,23 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, ChevronRight, CircleCheck, CircleX, Download, FileText, Image as ImageIcon, Layers, Pencil, Route as RouteIcon, Ruler, Shirt, ShoppingBag, Tag } from 'lucide-react'
+import { Check, ChevronRight, Download, FileText, Image as ImageIcon, Layers, Pencil, Route as RouteIcon, Ruler, Shirt, ShoppingBag, Tag, TriangleAlert } from 'lucide-react'
 import { Disclosure, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { EditModeBar, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
-import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
+import { lifeChipOf } from '../../../../../lib/order-cells/model'
+import { useCellWords } from '../../../../../lib/order-cells/words'
 import type { StylePatch, StyleView } from '../../api'
 import { countryName, countryOptions } from '../../../../parties/_shared/model'
 import { PpeFields, settlePpe, type PpeValue } from '../../forms'
-import { complianceAfterRelease, decimalText, draftOf, issueHash, issueTab, issueWords, mayEditFacts, releasedOf, revisionChips, revisionInView, VARIANTS_ANCHOR } from '../../model'
-import { agreedText, revisionWords } from '../../list/list-model'
+import { decimalText, draftOf, mayEditFacts, releasedOf, revisionChips, VARIANTS_ANCHOR } from '../../model'
+import { agreedText, revisionWords, thingsBeforeRelease } from '../../list/list-model'
+import { isProtective } from '@nexus/factory-domain/product/sheet/paper'
+import { useSay } from '../../release/words'
+import { gateItemKey } from '../overview/model'
 import { isMainLine } from '../../bom/materials-model'
 import { productSheetOf } from '../../sheet/sheet-model'
 import { SheetPage } from '../../sheet/view/ProductSheetView'
@@ -24,7 +28,7 @@ import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 // B-W2b-237: the depth's parts (identity in depth, the lifecycle, completeness, where-used).
 import type { StyleDepthSlots } from '../overview/slots'
 // ---- owb-pd4 (step 4.3): the Overview in the section kit ----
-import { bandPictureOf, howItIsMadeOf, madeForOf, overviewSectionsFor, sizesAnswerOf, whereUsedOf } from '../product-model'
+import { bandPictureOf, beforeReleaseRows, howItIsMadeOf, madeForOf, materialWordsOf, overviewSectionsFor, sizesAnswerOf, whereUsedOf } from '../product-model'
 import { useProductWords } from '../product-words'
 import { GallerySection } from '../gallery/view/GallerySection'
 import { VariantsTab } from './VariantsTab'
@@ -120,7 +124,7 @@ export function OverviewTab({ style, model, actions, depth }: { style: StyleView
         <SizesShort style={style} model={model} actions={actions} />
       </div>
       <div className="fw-pt-pairs">
-        <ReleaseSection style={style} model={model} actions={actions} gate={depth?.gate} />
+        <ReleaseSection style={style} model={model} />
         <PricesSection model={model} />
       </div>
       <MadeSection model={model} />
@@ -130,15 +134,23 @@ export function OverviewTab({ style, model, actions, depth }: { style: StyleView
   )
 }
 
+/** owr-s4-14b (look C4 / SP-4; design prod.js:81, :142): the material as the PDF names it — the leathers, else the BOM's main line. */
+const materialOf = (model: StyleRecordViewModel): string | null =>
+  materialWordsOf(model.leathers?.status === 'ready' ? model.leathers.value : null, model.bom.status === 'ready' ? (model.bom.value.lines.find(isMainLine)?.item.name ?? null) : null)
+
 /** The answer line: the state, the revisions, the orders — one sentence before every section (design answerLine). */
 function ProductAnswer({ style, model }: { style: StyleView; model: StyleRecordViewModel }) {
   const { t, tp } = useProductWords()
   const revisions = revisionChips({ releasedRevision: releasedOf(style.revisions)?.revision ?? null, draftRevision: draftOf(style.revisions)?.revision ?? null })
   const orders = model.orders?.status === 'ready' ? model.orders.value.totals.openOrders : null
-  const things = draftOf(style.revisions) && model.bom.status === 'ready' ? model.bom.value.issues.length : 0
+  // owr-s4-14b (look C4; design prod.js:85 `answerLine('shirt', PROD_ST[prodState(p)][0], <b>PROD_ST[…][1].</b> …)`, :15 PROD_ST): the
+  // line wears the state's tone — a draft neutral slate, a draft with nothing open violet "Ready for release.", active emerald, archived
+  // slate (never yellow or blue); "nothing open" is the ONE count (list-model thingsBeforeRelease).
+  const open = draftOf(style.revisions) ? thingsBeforeRelease(model.gateSummary?.status === 'ready' ? model.gateSummary.value : null) : null
+  const ready = style.status === 'DRAFT' && open === 0
   return (
-    <AnswerLine icon={<Shirt size={16} />} tone={style.status === 'ACTIVE' ? 'emerald' : style.status === 'ARCHIVED' ? 'slate' : things > 0 ? 'yellow' : 'blue'}>
-      <b>{tp(`status.${style.status}`)}.</b> {revisions.length ? `${revisions.map((chip) => tp(`list.rev.${chip.kind}`, { revision: chip.revision })).join(' · ')}.` : t('overview.answer.noRevision')}{' '}
+    <AnswerLine icon={<Shirt size={16} />} tone={style.status === 'ACTIVE' ? 'emerald' : ready ? 'violet' : 'slate'}>
+      <b>{ready ? tp('list.readyToRelease') : tp(`status.${style.status}`)}.</b> {revisions.length ? `${revisions.map((chip) => tp(`list.rev.${chip.kind}`, { revision: chip.revision })).join(' · ')}.` : t('overview.answer.noRevision')}{' '}
       {orders === null ? '' : orders > 0 ? t('overview.answer.inOrders', { count: orders }) : t('overview.answer.noOrders')}
     </AnswerLine>
   )
@@ -152,10 +164,12 @@ function DesignSection({ style, model, actions }: { style: StyleView; model: Sty
   const { t } = useProductWords()
   const locale = useLocale()
   const part = model.gallery?.part
+  // owr-s4-14b (look SP-4; design prod.js:142): the same six facts as the PDF — the material as the PDF names it (the leathers, else the
+  // BOM's main line; the row is always there), the pictures by the domain's ONE rule.
   const sheet = productSheetOf({
     style,
     gallery: part?.status === 'ready' ? part.value : null,
-    material: model.bom.status === 'ready' ? (model.bom.value.lines.find(isMainLine)?.item.name ?? null) : null,
+    material: materialOf(model),
     locale,
   })
   const download = (
@@ -190,31 +204,29 @@ function FactsSection({ style, model, actions }: { style: StyleView; model: Styl
         ]
       : []
   // owb-pd-lm2 (look match A4, prototype prodBody "Product facts"): Code, Name, Type, Family, Materials, Protection, Revision — the
-  // rest of the facts (season, numbering, customs, SKUs, description) stand in Variants and markets below.
-  const main = model.bom.status === 'ready' ? (model.bom.value.lines.find(isMainLine)?.item.name ?? null) : undefined
+  // rest of the facts (season, numbering, customs, SKUs, description) stand in Variants and markets below. owr-s4-14b (look C4; design
+  // prod.js:81 kv([...]) and v2.css:883 `.kv` — as many 170 px columns as fit, labels in small capitals): the design's grid
+  // (`fw-pd-kv`, three columns at this width), MATERIALS always (the leathers, else the main line; else "Not chosen yet" for a
+  // protective product, "Fabric" for another — every reader, Sam too: the leathers read is product.styles.view), and no sentence over
+  // the facts (the design has none; who may change them sees "Change").
+  const main = materialOf(model)
+  const protective = isProtective(style)
   const ppe = style.ppeCategory !== 'NOT_PPE'
   const revision = revisionWords({ releasedRevision: releasedOf(style.revisions)?.revision ?? null, draftRevision: draftOf(style.revisions)?.revision ?? null })
+  const reading = model.leathers?.status === 'loading' && main === null
   return (
-    <Section
-      id="pd-facts"
-      icon={<FileText />}
-      tone="slate"
-      title={t('overview.facts.title')}
-      answer={style.status === 'ARCHIVED' ? tp('identity.readArchived') : may ? undefined : t('overview.facts.readOnly')}
-      buttons={buttons}
-      info={<p>{t('overview.facts.info')}</p>}
-    >
+    <Section id="pd-facts" icon={<FileText />} tone="slate" title={t('overview.facts.title')} buttons={buttons} info={<p>{t('overview.facts.info')}</p>}>
       {editing ? (
         <IdentityForm style={style} model={model} actions={actions} onDone={() => setEditing(false)} />
       ) : (
         <KeyValue
-          columns={2}
+          className="fw-pd-kv"
           items={[
             { label: tp('identity.code'), value: <span className="fw-st-mono">{style.code}</span> },
             { label: tp('identity.name'), value: style.name },
             { label: t('sheet.type'), value: tp(`productType.${style.productType}`) },
             { label: t('sheet.family'), value: say(madeForOf(style)) },
-            ...(main === undefined ? [] : [{ label: t('overview.facts.materials'), value: main ?? <span className="fw-st-hint">{t(ppe ? 'overview.facts.notChosen' : 'overview.facts.none')}</span> }]),
+            { label: t('overview.facts.materials'), value: main ?? (reading ? '…' : <span className="fw-st-hint">{t(protective ? 'overview.facts.notChosen' : 'sheet.fabric')}</span>) },
             ...(ppe ? [{ label: t('sheet.protection'), value: style.ppeClass ? t('overview.facts.ceClass', { class: style.ppeClass }) : <span className="fw-st-hint">{t('overview.facts.noClass')}</span> }] : []),
             { label: t('sheet.revisionLabel'), value: revision.length ? revision.map(say).join(' · ') : t('overview.answer.noRevision') },
           ]}
@@ -224,7 +236,12 @@ function FactsSection({ style, model, actions }: { style: StyleView; model: Styl
   )
 }
 
-/** Sizes (owb-pd-lm2, A4): the answer (its first sentence bold), How it is sized (Made to measure │ In sizes), the sizes with the base marked. */
+/**
+ * Sizes (owb-pd-lm2, A4): the answer (its first sentence bold), How it is sized (Made to measure │ In sizes), the sizes with the base
+ * marked. owr-s4-14b (look C4; design prod.js:77 `mfield` "Sizes (the base size is marked)" with a chip per size, "L · base"; v2.css:854
+ * `.mfield .pchip{height:34px;padding:0 13px;border-radius:17px}`, :697 pressed = primary-soft fill + primary border): the label above
+ * the sizes and each size a round chip, pressed (the product is made in it).
+ */
 function SizesShort({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const { t } = useProductWords()
   const answer = sizesAnswerOf(style)
@@ -232,105 +249,88 @@ function SizesShort({ style, model, actions }: { style: StyleView; model: StyleR
     <Section id="pd-sizes" icon={<Ruler />} tone="blue" count={style.sizes.length || null} title={t('sizes.title')} answer={boldFirst(t(answer.key, answer.params))} info={<p>{t('sizes.info')}</p>}>
       <SizedChips style={style} model={model} actions={actions} />
       {style.sizes.length > 0 ? (
-        <span className="fw-pd-sizes" aria-label={t('sizes.title')}>
-          {style.sizes.map((size) => (
-            <span key={size} className={size === style.baseSize ? 'fw-pd-size is-base' : 'fw-pd-size'}>
-              {size === style.baseSize ? t('sizes.baseMark', { size }) : size}
-            </span>
-          ))}
-        </span>
+        <div className="fw-pd-field">
+          <span className="fw-pt-label" id="fw-pd-marked">
+            {t('sizes.marked')}
+          </span>
+          <span className="fw-pd-sizes" role="list" aria-labelledby="fw-pd-marked">
+            {style.sizes.map((size) => (
+              <span key={size} role="listitem" className={size === style.baseSize ? 'fw-pd-size is-base' : 'fw-pd-size'}>
+                {size === style.baseSize ? t('sizes.baseMark', { size }) : size}
+              </span>
+            ))}
+          </span>
+        </div>
       ) : null}
     </Section>
   )
 }
 
-/** Before release: what the draft still needs (the release check), the completeness, the product's warnings; or why there is nothing to do. */
-function ReleaseSection({ style, model, actions, gate }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; gate?: ReactNode }) {
+/**
+ * Before release — owr-s4-14b (look C4; design prod.js:84 `sec({ title:'Before release', icon:'check', tone:gaps.length ? 'yellow' :
+ * 'emerald', n:gaps.length || null, answer: … })` with one `reqrow` per gap, v2.css:884 `.reqrow`): the count badge, ONE sentence and
+ * one warning row per thing, the tile yellow while things are open. The count is the ONE count (list-model thingsBeforeRelease) of the
+ * gate summary — the band and the list say the same number; the rows are the draft's gate blockers (product.bom.view; "Show me" kept:
+ * it lands on the place to fix, nothing is lost); a reader without the BOM reads the first thing and how many more. The completeness
+ * score, the warnings and the "Open the check" button are not here (the design has none): the band's "Release revision n" opens the
+ * check, which keeps the score and every warning.
+ */
+function ReleaseSection({ style, model }: { style: StyleView; model: StyleRecordViewModel }) {
   const { t, tp } = useProductWords()
-  const revision = revisionInView(style.revisions, model.revisionId)
+  const say = useSay()
+  const td = useT('products-styles-depth')
   const draft = draftOf(style.revisions)
   const released = releasedOf(style.revisions)
-  const bom = model.bom.status === 'ready' ? model.bom.value : null
-  const routing = model.routing.status === 'ready' ? model.routing.value : null
-  const compliance = model.compliance.status === 'ready' ? model.compliance.value : null
-  const after = complianceAfterRelease(compliance)
-  const tabHref = (tab: string) => `${model.prefix}/products/styles/${style.id}?tab=${tab}${model.revisionId ? `&rev=${model.revisionId}` : ''}`
-  const fixHref = `${tabHref('overview')}#${VARIANTS_ANCHOR}`
+  const summary = model.gateSummary?.status === 'ready' ? model.gateSummary.value : null
+  const count = draft ? thingsBeforeRelease(summary) : null
   const answer =
-    style.status === 'ARCHIVED'
-      ? t('overview.release.archived')
-      : !revision
-        ? tp('check.noRevision')
-        : revision.status !== 'DRAFT'
-          ? tp(revision.status === 'RELEASED' ? 'check.released' : 'check.obsolete', { revision: revision.revision })
-          : bom
-            ? bom.issues.length > 0
-              ? t('overview.release.things', { count: bom.issues.length })
-              : tp('check.ready', { revision: revision.revision })
-            : undefined
-  const open =
-    revision?.status === 'DRAFT' && model.can.bomView ? (
-      <Button key="open" size="sm" onClick={() => actions?.onDialog?.({ kind: 'release' })} aria-keyshortcuts="r">
-        {tp('check.open')}
-      </Button>
-    ) : null
+    style.status === 'ARCHIVED' ? (
+      t('overview.release.archived')
+    ) : !draft ? (
+      released ? t('overview.release.released', { revision: released.revision }) : tp('check.noRevision')
+    ) : count === null ? undefined : count > 0 ? (
+      <b>{t('overview.release.things', { count })}</b>
+    ) : (
+      boldFirst(t('overview.release.ready'))
+    )
+  const gate = model.gateDetail?.status === 'ready' ? model.gateDetail.value : null
+  const facts = { bom: model.bom.status === 'ready' ? model.bom.value : null, routing: model.routing.status === 'ready' ? model.routing.value : null }
   let body: ReactNode = null
-  if (revision?.status === 'DRAFT') {
-    if (!model.can.bomView) body = <Quiet>{tp('check.noBomView')}</Quiet>
-    else if (model.bom.status === 'error') body = <PartFailed part={t('overview.release.title')} problem={model.bom.problem} onRetry={actions?.onReload} />
-    else if (!bom) body = <PartReading rows={2} />
-    else if (bom.issues.length === 0)
+  if (style.status !== 'ARCHIVED' && draft && count !== null && count > 0) {
+    if (gate && gate.revision.id === draft.id) {
+      const rows = beforeReleaseRows(gate, facts, { prefix: model.prefix, styleId: style.id })
       body = (
-        <p className="fw-st-inline fw-st-ok">
-          <CircleCheck size={14} aria-hidden /> {tp('check.ready', { revision: revision.revision })}
-        </p>
-      )
-    else
-      body = (
-        <ul className="fw-st-checklist">
-          {bom.issues.slice(0, 4).map((issue, index) => {
-            const words = issueWords(issue, bom, routing)
-            return (
-              <li key={`${issue.code}-${index}`} className="fw-st-check is-blocked">
-                <CircleX size={14} aria-hidden />
-                <span>{tp(words.key, words.params)}</span>
-                <Link className="fw-st-link" href={`${tabHref(issueTab(issue))}${issueHash(issue) /* B-TH-261 */}`}>
+        <ul className="fw-pd-reqs">
+          {rows.map((row, index) => (
+            <li key={index} className="fw-pd-req">
+              <TriangleAlert size={15} aria-hidden />
+              <span className="fw-pd-req-text">{say(row.words)}</span>
+              {row.href ? (
+                <Link className="fw-st-link" href={row.href}>
                   {tp('check.showMe')}
                 </Link>
-              </li>
-            )
-          })}
-          {bom.issues.length > 4 && <li className="fw-st-hint">{tp('check.more', { count: bom.issues.length - 4 })}</li>}
-        </ul>
-      )
-  }
-  return (
-    <Section id="pd-release" icon={<Check />} tone={revision?.status === 'DRAFT' && bom && bom.issues.length > 0 ? 'yellow' : 'emerald'} count={revision?.status === 'DRAFT' && bom ? bom.issues.length : null} title={t('overview.release.title')} answer={answer} buttons={open ? [open] : []} info={<p>{t('overview.release.info')}</p>}>
-      {gate /* B-W2b-237: the completeness % */}
-      {body}
-      {style.warnings.length > 0 && (
-        <ul className="fw-st-list">
-          {style.warnings.map((warning) => (
-            <li key={warning.code}>
-              {tp(`warning.${warning.code}`)}{' '}
-              {!['NO_PPE_STANDARD', 'NO_PPE_CLASS', 'NO_MEASUREMENT_TEMPLATE'].includes(warning.code) && (
-                <Link className="fw-st-link" href={fixHref}>
-                  {tp('warning.fix')}
-                </Link>
-              )}
+              ) : null}
             </li>
           ))}
         </ul>
-      )}
-      {revision?.status === 'DRAFT' && after.length > 0 && (
-        <p className="fw-st-hint">
-          {tp('check.complianceAfter', { count: after.length })}{' '}
-          <Link className="fw-st-link" href={tabHref('compliance')}>
-            {tp('check.seeCompliance')}
-          </Link>
-        </p>
-      )}
-      {draft && released && <p className="fw-st-hint">{tp('check.inUse', { released: released.revision, draft: draft.revision })}</p>}
+      )
+    } else if (model.gateDetail?.status === 'loading') body = <PartReading rows={2} />
+    else if (summary?.first) {
+      // A reader without the BOM (the gate's detail is product.bom.view): the first thing by its name, and how many more.
+      body = (
+        <ul className="fw-pd-reqs">
+          <li className="fw-pd-req">
+            <TriangleAlert size={15} aria-hidden />
+            <span className="fw-pd-req-text">{td(gateItemKey(summary.first.code))}</span>
+          </li>
+          {count > 1 ? <li className="fw-st-hint">{t('overview.release.more', { count: count - 1 })}</li> : null}
+        </ul>
+      )
+    }
+  }
+  return (
+    <Section id="pd-release" icon={<Check />} tone={count !== null && count > 0 ? 'yellow' : 'emerald'} count={count || null} title={t('overview.release.title')} answer={answer} info={<p>{t('overview.release.info')}</p>}>
+      {body}
     </Section>
   )
 }
@@ -398,13 +398,23 @@ function MadeSection({ model }: { model: StyleRecordViewModel }) {
   )
 }
 
-/** Where it is used (owb-pd-lm2, A4): one row per open order — its picture, number · customer, its state and pieces, a chevron — as the prototype. */
+/**
+ * Where it is used (owb-pd-lm2, A4): one row per open order — its picture, number · customer, its state and pieces, a chevron — as the
+ * prototype. owr-s4-14b (look C4; design prod.js:80 `linkrow`: `<b>num</b> · subject <small>lifeWords</small>`, answer '' when orders
+ * exist): the state in small text under the line (no chip), no lead sentence (the count is the section's badge, the pieces stand in
+ * each row); a reader of her own orders only reads "No open order of yours …" (never that none has it).
+ */
 function UsedSection({ model, actions }: { model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const { t } = useProductWords()
+  const words = useCellWords()
   const part = model.orders
   const rows = part?.status === 'ready' ? whereUsedOf(part.value.lines) : []
   const shown = rows.slice(0, 6)
   const picture = bandPictureOf(model.gallery?.part.status === 'ready' ? model.gallery.part.value : null)
+  const lifeWords = (life: (typeof rows)[number]['life']) => {
+    const word = lifeChipOf({ life }).word
+    return words.life(word.key, word.params)
+  }
   return (
     <Section
       id="pd-used"
@@ -412,7 +422,7 @@ function UsedSection({ model, actions }: { model: StyleRecordViewModel; actions?
       tone="orange"
       count={rows.length || null}
       title={t('overview.used.title')}
-      answer={part?.status === 'ready' ? (rows.length ? t('overview.used.answer', { count: rows.length, pieces: part.value.totals.openPieces }) : t('overview.used.none')) : undefined}
+      answer={part?.status === 'ready' && rows.length === 0 ? t(model.can.ordersAll === false ? 'overview.used.noneOwn' : 'overview.used.none') : undefined}
       info={<p>{t('overview.used.info')}</p>}
     >
       {!part || part.status === 'idle' || part.status === 'loading' ? (
@@ -431,7 +441,7 @@ function UsedSection({ model, actions }: { model: StyleRecordViewModel; actions?
                       <b>{row.orderNumber}</b> · {row.customer ?? t('overview.used.noCustomer')}
                     </span>
                     <span className="fw-pd-rowsub">
-                      <StateChip life={row.life} /> {t('overview.used.pieces', { count: row.pieces })}
+                      {lifeWords(row.life)} · {t('overview.used.pieces', { count: row.pieces })}
                     </span>
                   </span>
                   {model.ordersOpen ? <ChevronRight size={16} aria-hidden /> : null}
