@@ -32,6 +32,8 @@ import { orderIdsOfShipments } from '../../shipping/shipments/orders-of' // B-OP
 import { designerHelpsOf } from '../orders/designer-helps'
 import { linePairsFor } from './line-pictures'
 import { remakesOf } from './remakes'
+// owr-s2-23 (S4's ask): the list rows' picture by the ONE order picture rule (POST /portal/sales-orders/pictures).
+import { orderPictures } from './pictures'
 import {
   dayOf,
   dayOrNull,
@@ -40,6 +42,7 @@ import {
   lastPromiseMoves,
   namesOf,
   orderHistory,
+  orderSubjects,
   readDeposits,
   readLines,
   readOrders,
@@ -66,8 +69,10 @@ import {
  *                                         counts; search by their PO, our number or a style; sorted by promise date. pg-s1:
  *                                         no office series in a row (an order's and a request's `number` null, the next
  *                                         shipment named by its order: `parcel`), a row's "Needs your answer" (`needsYou`),
- *                                         and a number alone searches their own number exactly ("12" is "Your order 12")
- *   GET /portal/sales-orders/:orderId     the order: the six steps with their days, the promise and every move in their
+ *                                         and a number alone searches their own number exactly ("12" is "Your order 12").
+ *                                         owr-s2-23: an ORDER row's subject (the order record's), and with pictures=true
+ *                                         each row's picture (./pictures.ts, the ONE order picture rule)
+ *   GET /portal/sales-orders/:orderId    the order: the six steps with their days, the promise and every move in their
  *                                         words, the facts agreed, the deposits, the lines and sizes with what is open
  * Reads only: the partner's rows in its party's scope, then (for its own orders only) the tenant's names, audit rows and
  * settings in the office scope. Never an office person, never a cost, never the office's typed reason.
@@ -144,8 +149,31 @@ export interface ListQuery {
   readonly chip: OrderChip
   readonly q?: string | undefined
   readonly progress: 'true' | 'false'
+  /** owr-s2-23: each row of the page with its picture (absent: no picture asked — the sheet's file, an older web). */
+  readonly pictures?: 'true' | 'false' | undefined
   readonly limit: number
   readonly offset: number
+}
+
+/** owr-s2-23: a list row's picture (contract `row.picture`): the small preview's address and the distinct styles; null: none. */
+type RowPicture = { readonly small: { readonly url: string; readonly expiresAt: string } | null; readonly styleCount: number }
+
+/**
+ * owr-s2-23 (S4's ask; design prod.js:80 `orderPic(o, 28)` in "Your orders with it"): each row of the page gets its picture from
+ * the ONE order picture rule — ./pictures.ts orderPictures, the answer of POST /portal/sales-orders/pictures for the same ids (the
+ * partner read finds the party's own rows only; the chosen picture first, else the first goods line's; the content wall; never a
+ * file id). A row the rule finds nothing for: null. At most PICTURES_MAX rows (the list's own limit is 200).
+ */
+async function withPictures(app: FastifyInstance, request: FastifyRequest, rows: readonly { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string; picture?: RowPicture | null | undefined }[], now: Date): Promise<void> {
+  if (rows.length === 0) return
+  const orderIds = rows.filter((row) => row.kind === 'ORDER').map((row) => row.id)
+  const requestIds = rows.filter((row) => row.kind === 'REQUEST').map((row) => row.id)
+  const { pictures } = await orderPictures(app, request, { orderIds, requestIds }, now)
+  const byId = new Map(pictures.map((picture) => [picture.id, picture]))
+  for (const row of rows) {
+    const picture = byId.get(row.id)
+    row.picture = picture ? { small: picture.small, styleCount: picture.styleCount } : null
+  }
 }
 
 /** GET /portal/sales-orders: the page of the chip and search (see the module's head). */
@@ -175,7 +203,9 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     const shipped = await shippedPieces(client, shipments.filter((row) => hasLeft(row.status)).map((row) => row.id))
     const tracking = await readTracking(client, shown.filter((row) => isOnTheWay(row.status)).map((row) => row.id))
     const requests = await sentRequests(client, companyId)
-    return { orders, lines, shipments: shown, shipped, tracking, requests }
+    // owr-s2-23 (S4's ask): each order's subject, the order record's ONE rule (the partner scope: the party's own requests only).
+    const subjects = await orderSubjects(client, ids)
+    return { orders, lines, shipments: shown, shipped, tracking, requests, subjects }
   })
   const since = new Date(now.getTime() - DATE_MOVED_DAYS * 86_400_000)
   const q = query.q?.trim() ?? ''
@@ -218,7 +248,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
         kind: 'ORDER' as const,
         id: order.id,
         customerRef: order.customerRef,
-        subject: null as string | null, // pg-fx4: a request's only
+        subject: read.subjects.get(order.id)?.subject ?? null, // owr-s2-23: the order's own subject (pg-fx4: was a request's only)
         number: null,
         yourNumber: customerNumberOf('ORDER', order.customerSeq),
         orderedOn: dayOf(order.orderDate),
@@ -272,7 +302,8 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
   const searched = [...orderRows, ...requestRows].filter(found)
   const inChipRows = searched.filter((entry) => inChip(query.chip, entry.row.status, entry.row.movedLately))
   inChipRows.sort((a, b) => a.sortKey.localeCompare(b.sortKey) || (a.officeNumber ?? '').localeCompare(b.officeNumber ?? ''))
-  const page = inChipRows.slice(query.offset, query.offset + query.limit).map((entry) => entry.row)
+  // owr-s2-23: a row of the page may carry its picture (pictures=true, below); a draft row of the sheet never asks for one.
+  const page: ((typeof inChipRows)[number]['row'] & { picture?: RowPicture | null })[] = inChipRows.slice(query.offset, query.offset + query.limit).map((entry) => entry.row)
   if (query.progress === 'true' && tenant.shared) {
     for (const row of page.slice(0, PROGRESS_ROWS)) {
       if (row.kind !== 'ORDER' || !isStillToShip(row.status)) continue
@@ -280,6 +311,8 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       row.progressPercent = (await progressFor(reader, row.id, lines, now)).view.percent
     }
   }
+  // owr-s2-23 (S4's ask; design prod.js:80): each row of the page with its picture, by the ONE order picture rule (./pictures.ts).
+  if (query.pictures === 'true') await withPictures(app, request, page, now)
   return {
     answer: {
       asOf: toUtcIso(now),
@@ -340,8 +373,9 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     const ownColumns = (await ownColumnsOf(client, { orderIds: [order.id] })).get(order.id) ?? NO_OWN_COLUMNS
     // owb- po2 (S1 lead add): the subject of the request it was confirmed from (partner-readable; none: null).
     // owr-s2-2 (web C's ask): + its id — the customer's own Draft/Sent order it was confirmed from (the partner read: the party's own).
-    const fromRequest = await client.portalOrderRequest.findFirst({ where: { salesOrderId: order.id }, select: { id: true, subject: true }, orderBy: [{ decidedAt: 'desc' }, { id: 'asc' }] })
-    return { lines, shipments, shipped, deposits, profiles, sent, ownColumns, subject: fromRequest?.subject ?? null, requestId: fromRequest?.id ?? null }
+    // owr-s2-23: the ONE rule the list's ORDER rows say too (store.ts orderSubjects).
+    const fromRequest = (await orderSubjects(client, [order.id])).get(order.id)
+    return { lines, shipments, shipped, deposits, profiles, sent, ownColumns, subject: fromRequest?.subject ?? null, requestId: fromRequest?.requestId ?? null }
   })
   // owb- po1.5: its chosen picture (a file shared with the party: its type; none chosen: the first line's design).
   const picture = await pictureOf((work) => request.withClient(work), order.pictureFileId, order.pictureSetAt)

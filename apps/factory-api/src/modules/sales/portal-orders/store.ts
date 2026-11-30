@@ -197,6 +197,20 @@ export async function requestSends(db: Reader, orderIds: readonly string[]): Pro
   return new Map(rows.flatMap((row) => (row.salesOrderId && row.sentAt ? [[row.salesOrderId, row.sentAt] as const] : [])))
 }
 
+/**
+ * owb- po2 (S1 lead add) → owr-s2-23 (S4's ask, ONE rule for the record and the list): each order's subject — the customer's own words,
+ * the subject of the Draft/Sent order (portal order request) it was confirmed from, the newest decided first — and that request's id.
+ * Read in the partner's own scope (the subject is partner-readable; row-level security: the party's own requests only). An order
+ * with no such request (made in the office) is absent.
+ */
+export async function orderSubjects(db: Reader, orderIds: readonly string[]): Promise<Map<string, { readonly requestId: string; readonly subject: string | null }>> {
+  if (orderIds.length === 0) return new Map()
+  const rows = await db.portalOrderRequest.findMany({ where: { salesOrderId: { in: [...orderIds] } }, select: { id: true, salesOrderId: true, subject: true }, orderBy: [{ decidedAt: 'desc' }, { id: 'asc' }] })
+  const subjects = new Map<string, { readonly requestId: string; readonly subject: string | null }>()
+  for (const row of rows) if (row.salesOrderId && !subjects.has(row.salesOrderId)) subjects.set(row.salesOrderId, { requestId: row.id, subject: row.subject })
+  return subjects
+}
+
 /** The party's SENT portal requests with no order yet (the list's "Requested"), with their pieces. */
 export async function sentRequests(db: Reader, companyId: string) {
   const requests = await db.portalOrderRequest.findMany({
