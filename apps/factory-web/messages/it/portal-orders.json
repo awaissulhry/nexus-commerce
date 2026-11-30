@@ -32,9 +32,6 @@
     "change": "Chiedete una modifica…",
     "pay": "Paga l’acconto",
     "newOrder": "Nuovo ordine",
-    "downloadAll": "Scarica (Excel)",
-    "downloading": "Preparazione del file…",
-    "downloadAllHint": "Gli ordini del gruppo mostrato, con le vostre colonne, in un unico file Excel.",
     "back": "Ordini"
   },
   "keys": {

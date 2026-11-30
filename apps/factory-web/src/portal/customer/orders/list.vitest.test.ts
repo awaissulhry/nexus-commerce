@@ -284,7 +284,7 @@ describe('pg-t: the words, EN + IT, "voi", no raw key', () => {
   it('the host\'s new words and the shared parts\' customer words in both languages; Italian says "voi"', () => {
     for (const locale of LOCALES) {
       const t = createTranslator(locale, CATALOGUE[locale][NS] ?? {})
-      for (const key of ['list.yourPo', 'list.emptyBodyView', 'list.clearSearch', 'col.picture', 'col.whereItIs', 'col.promised', 'col.pieces', 'band.downloadAll', 'band.downloadAllHint', 'list.searchHint', 'list.clear', 'row.open', 'row.shipments', 'row.openRequest']) expect(t(key, { ref: 'X' }), `${locale} ${key}`).not.toBe(key)
+      for (const key of ['list.yourPo', 'list.emptyBodyView', 'list.clearSearch', 'col.picture', 'col.whereItIs', 'col.promised', 'col.pieces', 'list.searchHint', 'list.clear', 'row.open', 'row.shipments', 'row.openRequest']) expect(t(key, { ref: 'X' }), `${locale} ${key}`).not.toBe(key)
       const w = createTranslator(locale, CATALOGUE[locale]['order-list'] ?? {})
       for (const key of ['group.REQUESTS', 'group.CLOSED_REQUESTS', 'band.label', 'band.groups', 'band.open', 'band.openCount', 'band.groupTip', 'band.groupOnTip', 'band.sum', 'mark.needsYou', 'promise.was', 'promise.asked', 'promise.wanted', 'shipped.asked', 'shipped.tip', 'shipped.parcel']) expect(w(`customer.${key}`, { group: 'X', date: 'd', count: 2, name: 'n', order: 1, n: 1 }), `${locale} ${key}`).not.toBe(`customer.${key}`)
     }
@@ -373,7 +373,10 @@ describe('pg-t: Download (Excel) is the one export, of the group shown', () => {
   it('the page asks the server\'s file with the group\'s own chip and the search; none under Closed requests', () => {
     const page = readFileSync(new URL('./OrdersPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("downloadSheet(api, { chip: sheetChipOf(group), q, format: 'XLSX'")
-    expect(page).toContain('...(orders ? { onDownloadAll: () => void downloadAll() } : {})')
+    // owr-s2-15 (moved pin; look round 2 S2-3, prototype portalApp has no ⋯): was the band's ⋯ "Download (Excel)" — the file is the
+    // toolbar's Export and the bulk band's Export (both views)
+    expect(page).toContain("{ id: 'export', words: ts('ordersSheet.export'), icon: 'download', run: () => void downloadAll() }")
+    expect(page).not.toContain('onDownloadAll')
     expect(page).not.toMatch(/listCsv|saveText|print=1|OrdersPrintView|fetchInTransit/)
     expect(ordersRead('OPEN').items.length).toBeGreaterThan(0)
   })

@@ -32,9 +32,6 @@
     "change": "Ask for a change…",
     "pay": "Pay the deposit",
     "newOrder": "New order",
-    "downloadAll": "Download (Excel)",
-    "downloading": "Preparing the file…",
-    "downloadAllHint": "The orders of the group shown, with your columns, in one Excel file.",
     "back": "Orders"
   },
   "keys": {
