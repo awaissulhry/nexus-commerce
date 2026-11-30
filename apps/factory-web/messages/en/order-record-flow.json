@@ -282,7 +282,8 @@
     },
     "lines": {
       "sizes": "Sizes",
-      "sizesOpen": "Change the sizes of {line}"
+      "sizesOpen": "Change the sizes of {line}",
+      "total": "total"
     },
     "mock": {
       "openBig": "Open the mockup big",

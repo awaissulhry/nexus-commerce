@@ -282,7 +282,8 @@
     },
     "lines": {
       "sizes": "Taglie",
-      "sizesOpen": "Cambia le taglie di {line}"
+      "sizesOpen": "Cambia le taglie di {line}",
+      "total": "totale"
     },
     "mock": {
       "openBig": "Apri il mockup in grande",
