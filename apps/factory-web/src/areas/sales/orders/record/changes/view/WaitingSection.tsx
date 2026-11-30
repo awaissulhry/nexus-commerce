@@ -18,6 +18,9 @@ import { YesDoorView } from '../../../depth/view/DepthBand'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { orderWaitingOf, readOf, rowWordsOf } from '../../overview/model'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OC-101 (L6): the Production kit, in place
+import { SectionCount } from '../../../../../../lib/record-sections/Kit' // owr-s2-16: a group's count chip
+import { Factory } from 'lucide-react' // owr-s2-16: the head's Production door
+import { useFlowWords } from '../../flow-words' // owr-s2-16
 import { AnswerDoor, RowAge, StillDoorView, WaitingDoorView } from '../../view/RequestsSection' // the rows' doors, shared with Overview
 import { dayTimeOf, WAITING_ALIASES } from '../layout'
 import { askWordsOf, stillGroupsOf, type StillGroup } from '../model'
@@ -81,6 +84,15 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
     </>
   )
   // walk 13: "As of 10:44" today (the picture's), the day only on another day.
+  // owr-s2-16 (look round 2 M-48; prototype rec.js changesTab "Waiting" acts): the head's door to Production (holds and dates live there).
+  const f = useFlowWords()
+  const productionDoor = (
+    <Button size="sm" variant="secondary" asChild>
+      <TabLink href={`${tabHref(`${model.prefix}/sales/orders/${order.id}`, 'production', search)}${pointer ? `#${pointer}` : ''}`}>
+        <Factory size={14} aria-hidden /> {f('owr.waiting.production')}
+      </TabLink>
+    </Button>
+  )
   const stamp = asOf ? <span className="fw-pt-asof">{t('changesTab.waiting.asOf', { when: dayTimeOf(asOf, asOf, locale).today ? dayTimeOf(asOf, asOf, locale).time : when(asOf) })}</span> : null
   // F-OC-105: the two cards that went into Waiting keep their addresses (the band's "Open", Overview's "N more on Changes ›", the
   // dock's change lines): an element at its top; Still to do's own group carries #still-to-do when it is drawn.
@@ -140,21 +152,22 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
           {mine > 0 ? (
             <>
               {' '}
-              <Tag tone="warning">{t('changesTab.waiting.mine', { count: mine })}</Tag>
+              {/* owr-s2-16 (look round 2 M-48; prototype rec.js waitingGroups): "1 is your turn." in bold words, not a chip. */}
+              {model.flow ? <b>{t('changesTab.waiting.mine', { count: mine })}.</b> : <Tag tone="warning">{t('changesTab.waiting.mine', { count: mine })}</Tag>}
             </>
           ) : null}
         </>
       }
       info={info}
-      more={stamp}
+      more={model.flow ? productionDoor : stamp}
     >
       {aliases(waiting.card.still.length > 0)}
-      <div className="fw-oc-groups">
+      <div className={model.flow ? 'fw-oc-groups is-flow' : 'fw-oc-groups'}>
         {noticesRow}
         {onUs.length > 0 && (
           <div className="fw-oc-grp" role="group" aria-labelledby="fw-oc-g-us">
             <div className="fw-oc-grp-h">
-              <h3 id="fw-oc-g-us">{t('waiting.onUs', { count: onUs.length })}</h3>
+              <h3 id="fw-oc-g-us">{model.flow ? <GroupHead words={f('owr.waiting.onUs')} count={onUs.length} /> : t('waiting.onUs', { count: onUs.length })}</h3>
             </div>
             {onUs.map(rowOf)}
           </div>
@@ -162,7 +175,7 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
         {onCustomer.length > 0 && (
           <div className="fw-oc-grp" role="group" aria-labelledby="fw-oc-g-customer">
             <div className="fw-oc-grp-h">
-              <h3 id="fw-oc-g-customer">{t('waiting.onCustomer', { count: onCustomer.length, customer })}</h3>
+              <h3 id="fw-oc-g-customer">{model.flow ? <GroupHead words={f('owr.waiting.onCustomer', { customer })} count={onCustomer.length} /> : t('waiting.onCustomer', { count: onCustomer.length, customer })}</h3>
               {/* F-OC-103: ask, see and take back what we asked them — the dock's Approvals window (partners.approvals.ask only). */}
               {model.can.askCustomer && frame?.openDoor ? (
                 <>
@@ -180,7 +193,7 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
         {waiting.card.still.length > 0 && (
           <div className="fw-oc-grp" role="group" aria-labelledby="fw-oc-g-still" id="still-to-do" tabIndex={-1}>
             <div className="fw-oc-grp-h">
-              <h3 id="fw-oc-g-still">{t('overview.requests.still', { count: waiting.card.still.length })}</h3>
+              <h3 id="fw-oc-g-still">{model.flow ? <GroupHead words={f('owr.waiting.still')} count={waiting.card.still.length} /> : t('overview.requests.still', { count: waiting.card.still.length })}</h3>
             </div>
             {stillGroupsOf(waiting.card.still, model.requests?.value ?? []).map((group) => (
               <StillGroupView key={`${group.requestId ?? 'office'}:${group.revision ?? ''}:${group.since}`} group={group} order={order} model={model} actions={actions} asOf={asOf} when={when} />
@@ -189,14 +202,23 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
         )}
       </div>
       {leftOut > 0 ? <p className="fw-pt-quiet">{t('changes.still.leftOut', { count: leftOut })}</p> : null}
-      {none.length > 0 || pointerLink ? (
+      {none.length > 0 || (pointerLink && !model.flow) ? (
         <p className="fw-pt-quiet fw-oc-foot">
           {none.join(' ')}
-          {none.length > 0 && pointerLink ? ' · ' : null}
-          {pointerLink}
+          {none.length > 0 && pointerLink && !model.flow ? ' · ' : null}
+          {model.flow ? null : pointerLink}
         </p>
       ) : null}
     </Section>
+  )
+}
+
+/** owr-s2-16 (look round 2 M-48; prototype rec.js waitingGroups `.fg-h`): a group's head — its words in capitals, then its count chip. */
+function GroupHead({ words, count }: { words: string; count: number }) {
+  return (
+    <span className="fw-oc-grp-t">
+      {words} <SectionCount count={count} />
+    </span>
   )
 }
 
@@ -250,7 +272,7 @@ function WaitingItemRow({ item, order, model, actions, asOf, when }: { item: Wai
   // ---- end F-OC-103
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   return (
-    <div className="fw-oc-row" id={item.anchor ?? undefined} tabIndex={item.anchor ? -1 : undefined}>
+    <div className={item.mine && model.flow ? 'fw-oc-row is-mine' : 'fw-oc-row'} id={item.anchor ?? undefined} tabIndex={item.anchor ? -1 : undefined}>
       <div className="fw-oc-row-h">
         <b>{words}</b>
         {approval && <Pill tone="warning">{ra(`status.${approval.status}`)}</Pill>}
@@ -264,7 +286,7 @@ function WaitingItemRow({ item, order, model, actions, asOf, when }: { item: Wai
         ))}
       </div>
       <div className="fw-oc-row-m">
-        {item.mine && <Tag tone="warning">{a('customerRequest.next.state.yourTurn')}</Tag>}
+        {item.mine ? model.flow ? <span className="fw-oc-turn">{a('customerRequest.next.state.yourTurn')}</span> : <Tag tone="warning">{a('customerRequest.next.state.yourTurn')}</Tag> : null}
         {item.who && <span>{t(item.who.key, item.who.params)}</span>}
         <RowAge since={row.since} asOf={asOf} />
       </div>

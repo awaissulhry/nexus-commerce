@@ -38,7 +38,7 @@ import type { PlainStage } from '../../../../../../lib/production/model'
 import { handDoorOf, handRowOf, type HandDoor, type HandRow } from '../../overview/where'
 // ---- end F-MS-102
 import { MockupPages } from './MockupPages' // owr-s2-4 step 1 (O7): the mockup viewer
-import { LinesWhere, WhereHero } from './FlowParts' // owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
+import { CardInfo, LinesWhere, WhereHero } from './FlowParts' // owr-s2-16: CardInfo · owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
 import { lifeOfOrder } from '../../band/model' // owb-of5: the order's life (L9)
 import { useSayHand } from './StageByHandDialog' // F-MS-103: the door's words (F-SC-W2: the dialogs are the page's, OrderDialogs)
 import { stagePicksOf } from '../../overview/where' // F-SC-W3: the steps of the stages open the stage dialog
@@ -227,6 +227,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
               </TabLink>
             </Button>
           ) : null}
+          <CardInfo title={t('overview.where')}>{f('owr.info.where')}</CardInfo>
         </>
       }
     >

@@ -1,8 +1,7 @@
 /* owr-s2-4 step 4 (M-46; prototype rec.js prodModal 'promise' .paymodal): the design's "Change the promise" window — 520 wide, the
-   calendar tile beside the name, the two fields side by side (one under the other on a phone). Tokens only. */
+   calendar tile beside the name (owr-s2-16: the shared window title's tile), the two fields side by side (one under the other on a
+   phone). Tokens only. */
 .nds-modal.md.fw-promise-win { width: min(520px, calc(100vw - 2 * var(--nds-space-24))); }
-.fw-promise-title { display: inline-flex; align-items: center; gap: var(--nds-space-10); }
-.fw-promise-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: var(--nds-radius-2xl); background: var(--nds-grid-tone-emerald-bg); color: var(--nds-grid-tone-emerald-fg); }
 .fw-promise-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-12); }
 @media (max-width: 719px) {
   .fw-promise-two { grid-template-columns: minmax(0, 1fr); }

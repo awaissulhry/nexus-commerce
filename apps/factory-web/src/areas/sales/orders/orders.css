@@ -640,3 +640,10 @@ fieldset.fw-so-colours {
 }
 /* ---- end F-OP-307 */
 
+
+/* owr-s2-16 (look round 2 S2-18; prototype office.js:109 `.empty` with the lock): "This order is with sales." — the lock in a blue circle,
+   the sentence bold, when she sees it under it; centred in its card. Tokens only. */
+.fw-so-withsales { display: flex; flex-direction: column; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-32) var(--nds-space-16); text-align: center; }
+.fw-so-withsales-i { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: var(--nds-primary-soft); color: var(--nds-primary); }
+.fw-so-withsales-t { margin: var(--nds-space-8) 0 0; font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
+.fw-so-withsales-s { margin: 0; color: var(--nds-text-2); }

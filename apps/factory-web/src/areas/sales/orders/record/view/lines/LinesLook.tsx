@@ -21,7 +21,7 @@ import { ChargeAdd } from './ChargeAdd' // owr-s2-9w G3: the design's add row un
  * the lines the two cards side by side: Charges ("No extra charge." or each charge) | Totals (the sums for who sees prices; for sales
  * "12 pieces. You change pieces, sizes and notes; prices are set by someone who sees them."). Draws its props; fetches nothing.
  */
-export function LinesAnswer({ order, head, writes, held, busy, mayPromise, promiseHeld = null, onAdd, onPromise, more }: { readonly order: Order; readonly head: HeadFigures; /** who may change lines (Add a line) */ readonly writes: boolean; readonly held: string | null; readonly busy: string | null; /** who may change the promise (the date is a door) */ readonly mayPromise: boolean; /** why the date cannot change now (words), else null */ readonly promiseHeld?: string | null; readonly onAdd?: () => void; readonly onPromise?: () => void; /** the tab's ⋯ (LinesHead's menu), at the end */ readonly more?: ReactNode }) {
+export function LinesAnswer({ order, head, writes, held, busy, mayPromise, promiseHeld = null, onAdd, onPromise, more, total = null }: { /** owr-s2-16 (prototype rec.js linesTab answer "· total € 1,080."): the total before VAT in words, price readers only */ readonly total?: string | null; readonly order: Order; readonly head: HeadFigures; /** who may change lines (Add a line) */ readonly writes: boolean; readonly held: string | null; readonly busy: string | null; /** who may change the promise (the date is a door) */ readonly mayPromise: boolean; /** why the date cannot change now (words), else null */ readonly promiseHeld?: string | null; readonly onAdd?: () => void; readonly onPromise?: () => void; /** the tab's ⋯ (LinesHead's menu), at the end */ readonly more?: ReactNode }) {
   const t = useT('orders')
   const f = useFlowWords()
   const locale = useLocale()
@@ -53,10 +53,25 @@ export function LinesAnswer({ order, head, writes, held, busy, mayPromise, promi
           ) : (
             <b>{date}</b>
           )}
+          {total ? (
+            <>
+              {' · '}
+              {f('owr.lines.total')} <b>{total}</b>
+            </>
+          ) : null}
           .
         </>
       ) : (
-        <>{f('lm.lines.noPromise')}.</>
+        <>
+          {f('lm.lines.noPromise')}
+          {total ? (
+            <>
+              {' · '}
+              {f('owr.lines.total')} <b>{total}</b>
+            </>
+          ) : null}
+          .
+        </>
       )}
       {late ? (
         <>
