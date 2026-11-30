@@ -94,6 +94,10 @@
 
 /* owr-s2-12 step 6 (walk 49; prototype rec.js): a confirmed order's Pieces typed and not asked yet — the cell in orange */
 .fw-ol-cell.is-asked input { border-color: var(--nds-warning); background: var(--nds-amber-soft); color: var(--nds-amber-text); }
+/* owr-s2-31 (look M-109; prototype rec.js linesTab `.cin.le.on`): with `confirmedFields` an asked Material keeps its select in orange too;
+   made to measure (no run to type over) reads in a field's box, its words from the left. Only the opt-in host draws these. */
+.fw-ol-cell.is-asked select { border-color: var(--nds-warning); background: var(--nds-amber-soft); color: var(--nds-amber-text); }
+.fw-ol-fieldbox.is-text { justify-content: flex-start; max-width: none; color: var(--nds-text); }
 /* owr-s2-17 (P/portal.js composeWin `.s2e.cmp-none`): the empty table's line with its info mark before the words. */
 .fw-ol-none { display: flex; align-items: flex-start; gap: var(--nds-space-6); }
 .fw-ol-none > svg { flex: none; margin-top: 2px; }
