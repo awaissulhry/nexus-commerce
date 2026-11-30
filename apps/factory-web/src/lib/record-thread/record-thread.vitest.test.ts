@@ -278,3 +278,14 @@ describe('F-OP-201 / tw- W2.1 — the one card: the pick as the head’s title i
   })
 })
 // ── end F-OP-201
+
+// ---- owr-s1-13 (look r17, r20, cv-C1; prototype v2.css:67 `.av{… border:1px solid var(--t-rule)}`): a person's tile wears its tone's ring --
+describe('owr-s1-13: the tile’s tone is bg + fg + rule, as the design draws it', () => {
+  it('every person tone sets its rule; the run tile and the exact sizes wear it as a 1 px ring, the size kept (border-box)', () => {
+    const css = readFileSync(new URL('./parts/parts.css', import.meta.url), 'utf8')
+    for (const tone of ['slate', 'purple', 'emerald', 'pink', 'orange', 'blue', 'cyan']) {
+      expect(css, tone).toMatch(new RegExp(`\\.fw-rt-tone-${tone} \\{[^}]*--fw-rt-tone-rule: var\\(--nds-grid-tone-${tone}-rule\\);`))
+    }
+    expect(css).toMatch(/\.fw-rt-av\.is-run,\s*\.fw-rt-av\.is-px \{\s*box-sizing: border-box;\s*border: 1px solid var\(--fw-rt-tone-rule, var\(--nds-border\)\);\s*\}/)
+  })
+})

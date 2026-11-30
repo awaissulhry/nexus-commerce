@@ -11,7 +11,7 @@ import { QuoteBlock } from '../card/view/QuoteBlock'
 
 /**
  * owr-s1-4 step 4.2 (design § 5d; prototype chat.js chatConversation :121-124, headBtn :118) — a thread in the chat panel: its head joins
- * the panel's head as ONE row (back · picture + title + sub · Search · Files · ⓘ · ⋮ · Open the order · close), no Width rows, the pick
+ * the panel's head as ONE row (back · picture + title + sub · Search · ⋮ · Open the order · close; owr-s1-13: Files and ⓘ are ⋮ rows), no Width rows, the pick
  * as a "Chat of" group at the top of the ⋮, closed / done / offline / a View in the sub line; the partner head the same row (owr-s1-11: no ⓘ).
  * Outside the panel every head is today's (head.vitest, partner.vitest).
  */
@@ -33,16 +33,20 @@ const PICK: PickRows = { heading: 'Chat of', items: [{ id: 'pick-order', label: 
 const inPanel = (node: ReactNode, at: PanelPlace = place(), pick: PickRows | null = null) => render(createElement(PanelPlaceContext.Provider, { value: at }, createElement(PickRowsContext.Provider, { value: pick }, node)))
 
 describe('the office head in the panel: ONE row', () => {
-  it('back · the picture + title + sub · Search · Files · ⓘ · ⋮ · Open the order · close — in that order', () => {
+  // owr-s1-13 (look r8, moved): the design's head (chat.js :121-124) has no Files and no ⓘ — the title was cut to "S." beside them. Both
+  // are rows of the ⋮ at every width; the ⋮ stays (it carries the dock's doors).
+  it('back · the picture + title + sub · Search · ⋮ · Open the order · close — in that order; no Files or ⓘ button', () => {
     // owr-s1-10b: the head is given its Search and Files (demoHead has neither, so Files was never drawn), and the title is read where
     // it is drawn (`fw-cp-htitle`), not in the row's own aria-label at the start.
     const html = inPanel(createElement(RecordThreadHead, { model: demoHead({ width: null, files: { count: 4 }, search: { open: false, query: '', state: 'idle', hits: [], total: 0, words: [] } }) }))
     expect(html.match(/class="fw-cp-head is-chat"/g)).toHaveLength(1)
     expect(html).not.toContain('class="fw-rth-titleblock"')
-    const order = ['Back to the chats', 'class="fw-cp-htitle">SEED-SO-0107 · Race suits 2027', 'Seed Racing · Confirmed', 'Search in the thread', 'fw-rth-files', 'fw-rth-keys', 'fw-rth-menu', 'Open the order', 'Close the chat']
+    const order = ['Back to the chats', 'class="fw-cp-htitle">SEED-SO-0107 · Race suits 2027', 'Seed Racing · Confirmed', 'Search in the thread', 'fw-rth-menu', 'Open the order', 'Close the chat']
     const at = order.map((bit) => html.indexOf(bit))
     expect(at.every((value) => value > -1), JSON.stringify(at)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(html).not.toContain('fw-rth-files')
+    expect(html).not.toContain('fw-rth-keys')
   })
   it('no Width rows (the frame hands width null; the edge is the width)', () => {
     const html = inPanel(createElement(RecordThreadHead, { model: demoHead({ width: null }) }))
@@ -58,12 +62,18 @@ describe('the office head in the panel: ONE row', () => {
     expect(textOf(closed)).toContain('Alex Demo')
     expect(textOf(closed)).not.toContain('Seed Racing · Confirmed')
   })
-  it('under 400 px Files and ⓘ move into the ⋮', () => {
+  // owr-s1-13 (look r8, moved): at every width now, not only under 400 px (the design's head has neither).
+  it('Files and ⓘ are rows of the ⋮ at every width (wide and narrow)', () => {
     // owr-s1-10b: with Files given (demoHead has none), so "no Files button" says it moved, not that it was never there.
-    const html = inPanel(createElement(RecordThreadHead, { model: demoHead({ width: null, files: { count: 4 } }) }), place({ narrow: true }))
-    expect(html).not.toContain('fw-rth-files')
-    expect(html).not.toContain('fw-rth-keys')
-    expect(html).toContain('fw-rth-menu')
+    for (const narrow of [false, true]) {
+      const html = inPanel(createElement(RecordThreadHead, { model: demoHead({ width: null, files: { count: 4 } }) }), place({ narrow }))
+      expect(html).not.toContain('fw-rth-files')
+      expect(html).not.toContain('fw-rth-keys')
+      expect(html).toContain('fw-rth-menu')
+    }
+    const source = readFileSync(new URL('./view/RecordThreadHead.tsx', import.meta.url), 'utf8')
+    expect(source).toContain("{ id: 'keys', label: t('keys.title'), icon: <Info size={15} aria-hidden />, onSelect: () => setKeysOpen((open) => !open) }")
+    expect(source).toContain('{keysOpen ? <div className="fw-rt-door fw-cp-keys">{keyList}</div> : null}')
   })
   it('the pick: a "Chat of" group at the top of the ⋮; its quieter note under the head', () => {
     const rows = withPickRows(PICK, [{ id: 'task', label: 'Add a task' }])
@@ -75,7 +85,8 @@ describe('the office head in the panel: ONE row', () => {
   it('an office-only pick (a work order\'s notes) keeps its lock by the title', () => {
     expect(inPanel(createElement(RecordThreadHead, { model: demoHead({ width: null }) }), place(), { ...PICK, office: true })).toContain('fw-cp-hlock')
   })
-  it('the panel keys live in the ONE ⓘ (source: the head adds PanelKeyRows to its key list)', () => {
+  // owr-s1-13 (moved): the design's chat head has no ⓘ — the key list (the head's keys + the panel's) opens from the ⋮'s Keys row.
+  it('the panel keys live in the key list the ⋮ opens (source: the head adds PanelKeyRows to its key list)', () => {
     const source = readFileSync(new URL('./view/RecordThreadHead.tsx', import.meta.url), 'utf8')
     expect(source).toContain('<PanelKeyRows door={panelPlace.door} />') // owr-s1-10b: the head's panel place is `panelPlace` (owr-s1-4)
   })

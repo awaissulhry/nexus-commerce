@@ -51,6 +51,7 @@ import { namesPriceRefused } from '../../../lib/record-thread/send-check/model'
 import { refusalCode } from './state'
 import { aboutRefOf, bodyWithAbout } from '../../../lib/record-thread/composer/model' // F-SA-265 (Discuss)
 import { afterRead, applyNewest, applyOlder, checkProblemOf, EMPTY_SERVER, readStatusOf, replyRefusal, sendReason, stepUpOf, uploadReason, type ServerThread, type Work } from './state'
+import { untouchedStart } from './state' // owr-s1-13
 // B-TH-229: the person's own read mark (B-TH-027).
 import { markThreadRead } from './api'
 import { readMarker } from './state'
@@ -155,6 +156,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const [peopleState, setPeopleState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [contacts, setContacts] = useState<Contact[]>([])
   const [work, setWork] = useState<Work>(() => EMPTY_WORK())
+  // owr-s1-13: the column said it stands in the chat panel (onChatStart): Discard starts the box there again on "Customer sees it".
+  const inChat = useRef(false)
   const [sending, setSending] = useState(false)
   // owr-s1-5 (5.5): an order with several open work orders — the floor note waits for "Which work order?".
   const [floorPick, setFloorPick] = useState<{ readonly options: readonly WorkOrderChoice[]; readonly body: string; readonly attachments: readonly string[] } | null>(null)
@@ -1107,6 +1110,13 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     },
     onFloorPickCancel: () => setFloorPick(null),
     // ---- end owr-s1-5
+    // owr-s1-13 (look r8; prototype core.js defaultUI `thread:'customer'`): the column stands in the chat panel — a box nobody has
+    // touched yet (Office note, no words, no files, no reply, no About, no amount) starts on the design's "Customer sees it": the portal
+    // when it is offered (startDraft). A kept or server draft, Reply and Discuss keep theirs.
+    onChatStart: () => {
+      inChat.current = true
+      setWork((now) => (untouchedStart(now) ? { ...now, draft: startDraft(context, { chat: true }) } : now))
+    },
     onReopen: async () => {
       if (!server.thread) return
       try {
@@ -1274,7 +1284,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }
 
   discardRef.current = () => {
-    setWork((now) => ({ ...EMPTY_WORK(startDraft(context)), outbox: now.outbox }))
+    setWork((now) => ({ ...EMPTY_WORK(startDraft(context, { chat: inChat.current } /* owr-s1-13 */)), outbox: now.outbox }))
     forgetDraft()
     // B-TH-287: Discard is the person's word: the server's draft goes too.
     if (can.post) void discardServerDraft(api, key).catch(() => undefined)
