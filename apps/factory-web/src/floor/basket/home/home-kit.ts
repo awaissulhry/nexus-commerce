@@ -6,8 +6,9 @@ import type { Department } from '../../../lib/department/model'
 import { useFloor } from '../../FloorApp'
 import { useDepartmentPickWith } from '../../frame/phone-head'
 import { homeTiles, modeOf } from '../../model'
+import { basketOpenFor } from '../../scan/basket-open'
 import { readScan } from '../../scan/scan-model'
-import { basketPageFor, TASK_ROUTES, taskForScan } from '../../tasks/routes'
+import { TASK_ROUTES, taskForScan } from '../../tasks/routes'
 import { cabinetOfScan, CABINET_PATH } from '../../tasks/sds/model'
 import { seenKeyOf, SEEN_KINDS, seenStore, type SeenItem } from './seen'
 import type { DepartmentPickAction, DepartmentPickModel } from './view/DepartmentPick'
@@ -36,8 +37,9 @@ export function useBasketScan(): { readonly refused: boolean; readonly scan: (co
     if (cabinet) return store.openWith(CABINET_PATH, cabinet)
     const scanned = readScan(code, me.scanTag)
     const mode = modeOf(me.device.station, me.device.mode)
-    const page = basketPageFor(me.device.mode, scanned, mode)
-    if (page) return store.openWith(page, scanned.code)
+    // owr-s5-12 (W-5): one reader of a basket's code (scan/basket-open.ts): its label at once, a typed basket number asked first.
+    const basket = await basketOpenFor(store.api, me.device.mode, scanned, mode)
+    if (basket) return store.openWith(basket.page, basket.code)
     const tiles = homeTiles(mode, me.permissions, me.notice.blocksScans, me.device.mode)
     const task = taskForScan(mode, scanned, tiles, me.permissions, me.notice.blocksScans)
     if (task) return store.openWith(TASK_ROUTES[task], scanned.code)

@@ -1,8 +1,9 @@
 'use client'
 
-import { Check, ChevronLeft, CircleAlert, Ellipsis, Lock, MapPin, RotateCcw, Route, X } from 'lucide-react'
+import { Check, ChevronLeft, CircleAlert, Ellipsis, Lock, MapPin, Package, RotateCcw, Route, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department } from '../../../../lib/department/model'
+import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import type { RowPicture } from '../../../../lib/record-picture/model'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { Modal } from '../../../../lib/i18n/ds-parts'
@@ -310,7 +311,11 @@ function ManyRows({ many, busy, onAction }: { readonly many: NonNullable<StepsWi
   )
 }
 
-/** A move back asks one thing: why (P: the yellow line with where it goes, three tiles, Back). */
+/**
+ * A move back asks one thing: why (P: the yellow line with where it goes, three tiles, Back). owr-s5-12 (look rows W-6 (3), W-93 (2);
+ * P/fsteps.js:59 `.fnews.t-yellow` + `stageChip(to, { lg })`): the line in the DS yellow tone, its words bold, the step as the large
+ * department chip (lib/department DeptChip: its number in a filled circle; Ready to ship: the box in the emerald circle).
+ */
 function WhyBack({ to, busy, onAction }: { readonly to: NonNullable<StepsWindowModel['whyTo']>; readonly busy: boolean; readonly onAction: (action: StepsWindowAction) => void }) {
   const tb = useT(BASKET_NS)
   const fw = useFloorWords(BASKET_NS)
@@ -318,18 +323,23 @@ function WhyBack({ to, busy, onAction }: { readonly to: NonNullable<StepsWindowM
   const icon = { REDO: <RotateCcw className="fw-bk-mirror" />, MISTAKE: <X />, OTHER: <Ellipsis /> } as const
   return (
     <>
-      <div className="fw-bk-news" data-tone="warning">
+      <div className="fw-bk-news" data-tone="yellow">
         <RotateCcw className="fw-bk-mirror" aria-hidden="true" />
         <span className="fw-bk-news-t">{tb('steps.whyBack')}</span>
-        <span className={`fw-bk-chip ${rowTone(to.dept, to.ready)}`} data-tone="dept">
-          {to.ready ? tb('state.READY') : to.dept ? (
-            <>
-              <b>{to.dept.no}</b> {to.dept.shortName}
-            </>
-          ) : (
-            <bdi>{to.name}</bdi>
-          )}
-        </span>
+        {to.ready ? (
+          <span className={`fw-dept-chip ${rowTone(null, true)}`}>
+            <span className="fw-dept-dot" aria-hidden="true">
+              <Package />
+            </span>
+            <span className="fw-dept-name">{tb('state.READY')}</span>
+          </span>
+        ) : to.dept ? (
+          <DeptChip dept={to.dept} />
+        ) : (
+          <span className={`fw-dept-chip ${rowTone(null, false)}`}>
+            <bdi className="fw-dept-name">{to.name}</bdi>
+          </span>
+        )}
       </div>
       <div className="fw-bk-tiles3" role="group" aria-label={tb('steps.whyBack')}>
         {BACK_WHY.map((why) => (

@@ -4,7 +4,7 @@ import type { CommandTools } from '../../../../core/command'
 import { stationBlock } from '../../../plant/checks'
 import { runningBlockOf, runningStretchOf } from '../../offstandard/store'
 import { hasAcknowledgedNotice } from '../../settings/subject'
-import { timedEvent } from '../../terminal/timing'
+import { timedEvent } from '../../terminal/timed-event'
 import { employeesOf, readMembers, readOperationRows, readRow } from '../../terminal/store'
 import type { ScanHeader } from '../store'
 

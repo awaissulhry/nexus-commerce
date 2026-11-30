@@ -13,8 +13,9 @@ import { StateChip } from '../../order-cells/view/StateChip'
 import { lifeOfStatus, type OrderStatusCode } from '../../order-cells/model'
 import { DeptChip } from '../../department/view/DeptChip'
 import type { Department } from '../../department/model'
+import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { absAmount, euroWords } from '../decimal-sum'
-import { equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayBack, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, pieceNoOf, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
+import { equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayBack, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, pieceNoOf, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
 
 /**
@@ -50,12 +51,34 @@ type CellParams = ICellRendererParams<GridRow, unknown, PricesContext>
 const muted = (words: string) => <span className="fw-prs-muted">{words}</span>
 const dash = () => muted('—')
 
-/** A picture of an order (the cards' 64 px, the window's 84 px): its file, else the garment mark. */
+/** A picture of an order in the ≠ window (84 px): its file, else the garment mark. owr-s4-14a: the cards draw OrderPicture. */
 export function PricePicture({ url, size, label }: { url: string | null; size: number; label: string }) {
   return (
     <span className="fw-prs-pic" style={{ '--fw-prs-pic': `${size}px` } as CSSProperties} role="img" aria-label={label}>
       {url ? <img src={url} alt="" /> : <Shirt size={Math.round(size / 2.4)} aria-hidden />}
     </span>
+  )
+}
+
+/**
+ * owr-s4-14a (look S4 K11, P1 / P7 / P8 / P14) — an order's picture as the design draws it: its first piece's picture with "+n" for the
+ * other pieces in the corner (prototype js/ui.js:14 `orderPic`, css/v2.css:63 `.pic .more`), built from the order's lines (`orderPictureOf`;
+ * the read sends each line's picture, never the order's). ONE picture part with "+N": lib/record-picture's RecordPicture (the orders
+ * sheet's, the band's, Home's), given the line's address it already holds — nothing is read. The sheet's row: 30 px (`log`, js/sheet.js:127
+ * `orderPage(o, 30)`); a phone card: 64 px (`board`, js/sheet.js:237 `orderPic(o, 64)`).
+ */
+export function OrderPicture({ order, label, size }: { order: Pick<PriceOrder, 'id' | 'lines'>; label: string; size: 'log' | 'board' }) {
+  const picture = orderPictureOf(order)
+  return (
+    <RecordPicture
+      source="order"
+      recordId={order.id}
+      number={label}
+      picture={picture.url ? { styleId: '', styleCode: '', styleName: picture.product, fileId: null, small: true } : null}
+      styleCount={picture.count}
+      held={picture.url ? { url: picture.url, expiresAt: '' } : null}
+      size={size}
+    />
   )
 }
 
@@ -118,7 +141,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
           {shut ? <ChevronRight size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
         </button>
         <span className="fw-prs-badge">P</span>
-        <Thumbnail src={order.picture?.url ?? null} alt={name} hoverPreview={false} />
+        <OrderPicture order={order} label={name} size="log" />
         <Link href={ctx.hrefOf(order)} className="fw-prs-door fw-prs-strong" title={t('id.open')}>
           {name}
         </Link>

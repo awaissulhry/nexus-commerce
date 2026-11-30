@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useEffect, useState } from 'react'
-import { BarChart3, Camera, ChevronDown, ChevronRight, Hourglass, Plus, Trash2, X } from 'lucide-react'
+import { BarChart3, Camera, Check, ChevronDown, ChevronRight, Hourglass, Plus, Send, Shirt, Trash2, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import type { ICellRendererParams } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
@@ -16,7 +16,7 @@ import { useSheetPictures } from '../pictures'
 import { DeptDots } from './DeptDots'
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
-import { addLineOf, askOf, detailsOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, sideActOf, targetOf, workNowOf, type SheetAct, type SheetRow } from '../rows'
+import { addLineOf, askOf, detailsOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, pieceShowsWhere, sideActOf, targetOf, workNowOf, type SheetAct, type SheetRow } from '../rows'
 
 /** What every cell of the sheet reads (AG's grid context, set again when it changes). */
 export interface SheetContext {
@@ -73,9 +73,10 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
         <span className="fw-osh-badge is-line" aria-hidden>
           C
         </span>
-        {line?.picture ? <LinePicture url={line.picture.url} alt={t('part.line.picture', { seq: row.index + 1 })} /> : null}
+        {/* owr-s2-15 (look round 2, S2-4; prototype sheet.js:128): C · the piece's picture · "Piece n of m" — every piece row has its
+            picture place (no picture yet: the calm mark), and no product code (the code is the Subject · product cell's) */}
+        <LinePicture url={line?.picture?.url ?? null} alt={t('part.line.picture', { seq: row.index + 1 })} none={t('part.line.noPicture', { seq: row.index + 1 })} />
         <span className="fw-osh-muted">{t('part.line.of', { seq: row.index + 1, count: order.lines.length })}</span>
-        {line?.product && <span className="fw-osh-code">{line.product.code}</span>}
       </span>
     )
   }
@@ -142,12 +143,20 @@ export function OrderPictureButton({ order, number, onOpen, t, size = 'cell' }: 
 
 /**
  * owb-of-lm24 (S1's ask; prototype sheet.js sheetIdentity, the C row's 30 px picture) — a line's small picture after its C. The address
- * is the door's (already one the browser opens); a file that does not answer draws nothing (the row as before), never a broken image.
+ * is the door's (already one the browser opens). owr-s2-15 (look round 2: the prototype draws a picture on every piece row): no address
+ * (the office read sends none yet: shared-ask to the S2 server) or a file that does not answer draws the calm "no picture" mark in the
+ * same 30 px place, never a broken image.
  */
-function LinePicture({ url, alt }: { url: string; alt: string }) {
+function LinePicture({ url, alt, none }: { url: string | null; alt: string; none: string }) {
   const [broken, setBroken] = useState(false)
   useEffect(() => setBroken(false), [url])
-  if (broken) return null
+  if (!url || broken) {
+    return (
+      <span className="fw-osh-linepic is-none" role="img" aria-label={none} title={none}>
+        <Shirt size={14} aria-hidden />
+      </span>
+    )
+  }
   return (
     <span className="fw-osh-linepic">
       <img src={url} alt={alt} loading="lazy" onError={() => setBroken(true)} />
@@ -156,6 +165,17 @@ function LinePicture({ url, alt }: { url: string; alt: string }) {
 }
 
 // ---- the value cells --------------------------------------------------------------------------------------------------------
+
+/**
+ * owr-s2-3 (step 4) → owr-s2-15 (look round 2, S2-2 / S2-4; prototype ui.js lifeChip0, both doors): "Where it is" — an order in production
+ * shows the department its work is in now ("3 Patch & print", the department's tone), every other order its life word. ONE chip for the
+ * P row, its piece rows and the phone card, in both doors.
+ */
+export function WhereChip({ order, department }: { order: OrdersSheetOrder; department: (no: number) => Department | null }) {
+  const now = workNowOf(order)
+  const dept = now !== null ? department(now) : null
+  return dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} />
+}
 
 /** owr-s2-3 (P14; prototype sheet.js `askc`): the asked value beside the official one — "⌛ new value"; its tip says it waits for a yes. */
 function AskMark({ to, t }: { to: string; t: Translate }) {
@@ -254,8 +274,11 @@ export function ActButtons({ order, kind, t, onOpen }: { order: OrdersSheetOrder
   const SideIcon = side ? (ACT_ICON[side] ?? X) : null
   return (
     <span className="fw-osh-acts">
+      {/* owr-s2-15 (prototype sheet.js:91): "✈ Send…" · "✓ Confirm" · "Open ›" */}
       <Button size="sm" variant={main.primary ? 'primary' : 'quiet'} onClick={() => onOpen(targetOf(main.act, order.key))}>
+        {main.act === 'send' ? <Send size={14} aria-hidden /> : main.act === 'confirm' ? <Check size={14} aria-hidden /> : null}
         {t(`part.act.${main.act}`)}
+        {main.act === 'open' ? <ChevronRight size={14} aria-hidden /> : null}
       </Button>
       {side && SideIcon && (
         <Button size="sm" variant="quiet" aria-label={t(`part.act.${side}`)} title={t(`part.act.${side}`)} onClick={() => onOpen(targetOf(side, order.key))}>
@@ -323,19 +346,14 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
             —
           </span>
         )
-      case 'where': {
-        // owr-s2-3 (step 4, wf2's left difference; prototype ui.js lifeChip: an order in production shows the department its work is in,
-        // "3 Patch & print" in the department's tone): the office's chip; the customer keeps the life word (its portal level may be
-        // "Status" only, which the sheet read does not carry).
-        const now = ctx.kind === 'office' ? workNowOf(order) : null
-        const dept = now !== null ? ctx.department(now) : null
+      case 'where':
+        // owr-s2-3 (step 4) → owr-s2-15: the department now (both doors), else the life word; On hold beside it (the office's read).
         return (
           <button type="button" className="fw-osh-door fw-osh-cellrow" onClick={() => ctx.onOpen(targetOf('open', order.key))} aria-label={t('part.open', { number: order.number ?? t('part.noNumber') })}>
-            {dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} />}
+            <WhereChip order={order} department={ctx.department} />
             {order.where?.held && <Pill tone="warning">{t('part.onHold')}</Pill>}
           </button>
         )
-      }
       case 'news':
         return <ChipRow chips={order.chips} onOpen={ctx.onOpen} t={t} />
       case 'material': {
@@ -408,6 +426,16 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
       )
     case 'details':
       return <DetailChips own={line.own} t={t} />
+    case 'where':
+      // owr-s2-15 (look round 2, S2-4; prototype sheet.js:105): a piece of an order in the work says where it is (the order's chip, a door
+      // to the order); before the print and after it left: "—".
+      return pieceShowsWhere(order) ? (
+        <button type="button" className="fw-osh-door fw-osh-cellrow" onClick={() => ctx.onOpen(targetOf('open', order.key))} aria-label={t('part.open', { number: order.number ?? t('part.noNumber') })}>
+          <WhereChip order={order} department={ctx.department} />
+        </button>
+      ) : (
+        <span className="fw-osh-muted">—</span>
+      )
     default:
       return null
   }

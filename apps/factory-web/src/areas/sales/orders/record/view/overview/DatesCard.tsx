@@ -17,6 +17,8 @@ import { useSearchParams } from 'next/navigation'
 import { tabHref } from '../../../../../_shared/record-frame/address'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import './dates.css' // F-OO-141: the card's own rows
+import { CardInfo, ShipSteps } from './FlowParts' // owr-s2-16: the card's ⓘ, the six steps to shipping
+import { lifeOfOrder } from '../../band/model' // owr-s2-16: the order's life (the steps to shipping)
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's
 // ---- F-OO-143: the new date the customer refused (the ONE waiting list's DATE row) and Decide… (the ONE promise dialog) ----
 import type { WaitingState } from '../../overview/model'
@@ -146,12 +148,46 @@ function Dates({ order, model, actions, waiting }: { order: Order; model: OrderR
             answer: (order.daysLate ?? 0) > 0 ? <b>{f('lm.dates.late')}</b> : promise ? <>{f('lm.dates.promised')} <b>{day(promise.date)}</b>.</> : f('lm.dates.none'),
           }
         : {})}
-      aside={model.flow ? null : 
+      aside={model.flow ? <CardInfo title={t('overview.dates.title')}>{f('owr.info.dates')}</CardInfo> /* owr-s2-16: the card's ⓘ */ : 
         <TabLink className="fw-so-link fw-so-hint" href={`${tabHref(`${model.prefix}/sales/orders/${order.id}`, 'production', search)}#dates`}>
           {t('overview.dates.all')}
         </TabLink>
       /* owb-of-lm2 */}
     >
+      {model.flow ? (
+        // owr-s2-16 (look round 2 S2-12 "Next dates"; prototype rec.js:105 datesRows + stepsLine): the design's face — Wanted for · Promised
+        // in two columns (capital labels), a refused new date with its Decide… (the ONE waiting list, rare), then the six steps to shipping
+        // once the order is confirmed. The promise changes on Production › Dates & plan (its head), the wanted day on the sheet / Lines.
+        <>
+          <dl className="fw-flow-kv">
+            <div>
+              <dt>{f('lm.draft.wanted')}</dt>
+              <dd>{order.requestedDate ? day(order.requestedDate) : <span className="fw-so-hint">{f('lm.draft.notGiven')}</span>}</dd>
+            </div>
+            <div>
+              <dt>{f('lm.facts.promised')}</dt>
+              <dd>{promise ? day(promise.date) : <span className="fw-so-hint">{f('lm.draft.promisedLater')}</span>}</dd>
+            </div>
+          </dl>
+          {refused.length > 0 ? (
+            <ul className="fw-so-dates-rows" aria-label={t('doors.ownDates')}>
+              {refused.map((row) => (
+                <li key={row.key} className="fw-so-ov-row">
+                  <span className="fw-so-dates-wide fw-so-dates-warn">{[t('waiting.repromise', { customer }), age(row.age)].filter(Boolean).join(' · ')}</span>
+                  {!readOnly && (
+                    <span className="fw-so-ov-doors">
+                      <Button size="sm" variant="quiet" heldReason={busy ?? (promiseWait ? t(promiseWait.key, promiseWait.params) : null)} onClick={() => actions?.onDialog?.(decideDialogOf(row))}>
+                        {t('dates.decide')}
+                      </Button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <ShipSteps life={lifeOfOrder(order, model.flow.legs).life} printed={order.chain.workOrders.length > 0} />
+        </>
+      ) : (
       <div className="fw-so-dates-grid">
         {/* F-OP-104: the order's own dates, each changed in place; F-OO-141: the promise first, what the plan says under it. */}
         <ul className="fw-so-dates-rows" aria-label={t('doors.ownDates')}>
@@ -275,6 +311,7 @@ function Dates({ order, model, actions, waiting }: { order: Order; model: OrderR
           </ul>
         ) : null}
       </div>
+      )}
       {/* F-PT-202: Planning's own gate dialogs are mounted ONCE for the page (OrderRecordView): this card opens them (gateActs). */}
     </OverviewCard>
   )

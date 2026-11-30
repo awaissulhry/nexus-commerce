@@ -482,7 +482,7 @@
     },
     "notOnFloor": {
       "title": "Etichetta {type} letta",
-      "body": "La sua scheda non è ancora sul tablet. Chiedi all'ufficio."
+      "body": "La sua scheda non si apre ancora su questo dispositivo. Chiedi all'ufficio."
     },
     "noPermission": "Qui non puoi aprire {type}.",
     "noPermissionBody": "Il tuo ruolo a questa postazione non le apre. Chiedi al tuo capoturno.",
@@ -497,10 +497,10 @@
       },
       "notFound": {
         "title": "Niente trovato",
-        "body": "Niente di ciò che puoi aprire su questo tablet ha questo codice."
+        "body": "Niente di ciò che puoi aprire su questo dispositivo ha questo codice."
       },
       "badge": {
-        "title": "Questo badge non apre questo tablet",
+        "title": "Questo badge non apre questo dispositivo",
         "body": "La persona dentro resta. Chiedi al tuo capoturno."
       }
     },

@@ -8,7 +8,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { teamPictureOf, type BasketTeam, type ForYouItem } from '../../basket/api'
 import { DepartmentButton, DepartmentPickWindow, type DepartmentPickAction, type DepartmentPickModel } from '../../basket/home/view/DepartmentPick'
-import { ForYouList, handoverTimeOf } from '../../basket/home/view/ForYouList'
+import { ForYouList, handoverTimeOf, type ForYouPending } from '../../basket/home/view/ForYouList'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
@@ -89,6 +89,10 @@ export interface LeaderHomeViewModel {
   readonly handoverSaid?: { readonly words: string; readonly tone: 'success' | 'danger' } | null
   /** owr-s5-6 (F3): why the note's Voice cannot play now (no network); null: it can. */
   readonly voiceHeld?: string | null
+  /** owr-s5-14 (W-83, W-19): the person answers calls — For you's waiting problems and asks carry their buttons. */
+  readonly answers?: boolean
+  /** owr-s5-14: the answer saved on this phone (its line's buttons are held, its ticks under them); null: none. */
+  readonly pending?: ForYouPending | null
 }
 
 export type LeaderHomeAction =
@@ -109,6 +113,8 @@ export type LeaderHomeAction =
   // owb-fl-lm4: − / + on People missing today; Ask the office for help (opens its window).
   | { readonly type: 'missing'; readonly step: -1 | 1 }
   | { readonly type: 'askOpen' }
+  // owr-s5-14 (W-83, W-19; P/fplus.js fCallCards, P/fsteps.js fAskCards): On my way · Solved, I take it · Answered on a For you line.
+  | { readonly type: 'answer'; readonly item: ForYouItem; readonly step: 'ON_THE_WAY' | 'SOLVED' }
   | DepartmentPickAction
 
 /** owr-s5-6 (F3; P/fplus.js HAND_T): each handover topic's icon. */
@@ -176,6 +182,9 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
         locale={model.locale}
         onOpen={(item) => onAction({ type: 'open', code: item.code!, item })}
         onSeen={(item) => onAction({ type: 'seen', item })}
+        // owr-s5-14 (W-83, W-19): the waiting problems and asks as the prototype's cards, answered right here.
+        onAnswer={model.answers ? (item, step) => onAction({ type: 'answer', item, step }) : undefined}
+        pending={model.pending ?? null}
         // owr-s5-6 (F3; P/fplus.js handCard 'new'): the new note's topic chips and Voice, as on the Team part.
         chipsOf={(item) => (item.kind === 'HANDOVER' && model.team?.handover ? <HandChips note={model.team.handover} voiceHeld={model.voiceHeld ?? null} onPlay={() => onAction({ type: 'playVoice' })} /> : null)}
         // owb-fl-lm8 (look rows 1, 17): the line's basket picture (the team read sends it).

@@ -263,7 +263,8 @@ describe('F-SA-237 — the order files body: groups by source, who can see each 
     const thread = readFileSync(new URL('../../../areas/_shared/record-thread/DockedOfficeThread.tsx', import.meta.url), 'utf8')
     expect(thread).toContain("order: key.type === 'SalesOrder' ? orderFiles.model : null,")
     const tab = readFileSync(new URL('../../../areas/sales/orders/record/view/FilesTab.tsx', import.meta.url), 'utf8')
-    expect(tab).toContain('<OrderFilesBody model={files}')
+    // owr-s2-16 (pin moved to owr-s2-13's truth, #2329): the order body, with the order's subject for Add a file's second line.
+    expect(tab).toContain('<OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null }}')
   })
 })
 // ---- end F-SA-237

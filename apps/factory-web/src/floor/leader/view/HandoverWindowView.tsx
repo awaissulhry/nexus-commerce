@@ -46,7 +46,7 @@ const ICONS: Readonly<Record<HandIcon, typeof TriangleAlert>> = { alert: Triangl
 export function HandoverWindowView({ open, draft, step, online, onAction }: { readonly open: boolean; readonly draft: HandDraft; readonly step: HandStep; readonly online: boolean; readonly onAction: (action: HandAction) => void }) {
   const t = useT(HAND_NS)
   return (
-    <Modal open={open} onClose={() => onAction({ type: 'close' })} title={t('title')} size="lg" sheet className="fw-floor-dialog fw-hand-win" closeHeld={step.busy ? t('held.busy') : null}>
+    <Modal open={open} onClose={() => onAction({ type: 'close' })} title={t('title')} size="lg" sheet className="fw-floor-dialog" closeHeld={step.busy ? t('held.busy') : null}>
       <HandoverBody draft={draft} step={step} online={online} onAction={onAction} />
     </Modal>
   )
