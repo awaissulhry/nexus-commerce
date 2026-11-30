@@ -562,6 +562,7 @@ describe('owr-s4-14a — the Price against cost card head (D3)', () => {
 
 // ---- owr-s4-15c (look round 3 SP-13, SP-15, SP-16; prototype js/cost.js:61-62, :73-76, :80-82, :90, css/q-office.css:44, css/v2.css:1234-1239) --
 describe('owr-s4-15c — the Cost tab, look round 3 (bugs first)', () => {
+  const looks = deptLooksOf(DEPT_ROWS, 'en')
   const read = (file: string) => readFileSync(join(HERE, file), 'utf8')
   const money = (amount: string | null | undefined) => (amount == null ? '—' : `€${amount}`)
   const NO_COLOURWAY = new ApiError('not_found', 404, 'not_found', 'The style has no active colourway to cost.', null, [{ path: 'refusal/NO_COLOURWAY', message: 'The style has no active colourway to cost.' }])
