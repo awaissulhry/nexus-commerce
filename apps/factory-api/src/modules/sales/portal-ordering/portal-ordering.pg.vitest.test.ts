@@ -275,10 +275,20 @@ describe('a draft and its send (SAL-074)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
 describe('reorder (SAL-072)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('copies a past order at today\'s prices, naming the differences, and the office refuses it in words', async () => {
     const past = await ok(browsers.buyer, 'GET', '/portal/reorder/orders')
-    expect(past.orders.map((order: Json) => order.number)).toContain('SEED-SO-0001')
     const so1 = await orderId('SEED-SO-0001')
+    // owr-s2-9 (the portal series wall; pin moved from `number` = 'SEED-SO-0001'): the list never names the office's series — `number`
+    // is the customer's own number words; the search finds the customer's own number, never the series.
+    expect(past.orders.map((order: Json) => order.id)).toContain(so1)
+    expect(JSON.stringify(past.orders)).not.toMatch(/SEED-SO-\d/)
+    const ownSeq = past.orders.find((order: Json) => order.id === so1)?.yourNumber?.seq
+    if (ownSeq) {
+      expect(past.orders.find((order: Json) => order.id === so1).number).toBe(`Your order ${ownSeq}`)
+      expect((await ok(browsers.buyer, 'GET', `/portal/reorder/orders?q=${ownSeq}`)).orders.map((order: Json) => order.id)).toContain(so1)
+    }
+    expect((await ok(browsers.buyer, 'GET', '/portal/reorder/orders?q=SEED-SO-0001')).orders).toEqual([])
     const plan = await ok(browsers.buyer, 'GET', `/portal/reorder/orders/${so1}`)
     expect(plan.lines.length).toBeGreaterThan(0)
+    expect(JSON.stringify(plan.order)).not.toMatch(/SEED-SO-\d/) // owr-s2-9: the past order's own read neither
     for (const line of plan.lines) expect(line).toHaveProperty('unitPriceThen')
     const draft = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'REORDER', customerRef: 'PO-T-0002' }, 201)
     const copied = await ok(browsers.buyer, 'POST', `/portal/order-requests/${draft.request.id}/reorder`, { version: draft.request.version, orderId: so1 })

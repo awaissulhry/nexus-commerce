@@ -514,6 +514,8 @@ export const moveDraftFileContract = defineContract({ params: fileParams, body: 
 
 // ---- reorder -----------------------------------------------------------------------------------------------------------
 
+// owr-s2-9 (the portal series wall): `number` = the customer's OWN number words ("Your order 12"), else its PO — never the office's SO-
+// series (it was until owr-s2-9); `q` finds the customer's own number exactly ("12", "#12") or a PO.
 export const pastOrdersContract = defineContract({
   querystring: input({ q: z.string().trim().max(80).optional() }),
   response: { 200: output({ orders: z.array(output({ id: id(), number: z.string(), yourNumber, customerRef: z.string().nullable(), orderDate: day.nullable(), lines: z.number().int(), pieces: z.number().int() })) }) },
