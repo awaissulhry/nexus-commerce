@@ -206,7 +206,9 @@
     "moved": "Qualcuno ha spostato questo cesto dopo di te. Il tuo passo resta com'è.",
     "failed": "L'annullamento non è andato a buon fine.",
     "kept": "Annullamento salvato su questo telefono. Parte quando torna la rete.",
-    "waiting": "Questo spostamento aspetta ancora su questo telefono. Annulla funziona quando è partito."
+    "waiting": "Questo spostamento aspetta ancora su questo telefono. Annulla funziona quando è partito.",
+    "late": "Troppo tardi per annullare. Dai il cesto alla persona giusta.",
+    "notYours": "Solo il telefono che ha dato il cesto può annullarlo."
   },
   "give": {
     "whom": "A chi lo dai?",

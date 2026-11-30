@@ -19,6 +19,8 @@ export const manifest = defineManifest({
   'POST /production/dispatch/assignments': { audiences: ['office', 'floor'], permission: 'production.dispatch.manage', scope: 'record' },
   'POST /production/dispatch/assignments/:assignmentId/reassign': { audiences: ['office', 'floor'], permission: 'production.dispatch.manage', scope: 'record' },
   'POST /production/dispatch/assignments/:assignmentId/remove': { audiences: ['office'], permission: 'production.dispatch.manage', scope: 'record' },
+  // owr-s5-2 step 2 (D11 line 3): the floor device takes back the give it just made (a basket given to a person who held none).
+  'POST /production/dispatch/assignments/:assignmentId/take-back': { audiences: ['floor'], permission: 'production.baskets.takeBackOwn', scope: 'record' },
   'POST /production/dispatch/moves': { audiences: ['office'], permission: 'production.dispatch.manage', scope: 'record' },
   'GET /production/dispatch/mine': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   // B-W2b-71 (COL-036): the open messages on the tablet's work orders; read in the system view after the floor's checks.

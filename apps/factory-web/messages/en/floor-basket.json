@@ -206,7 +206,9 @@
     "moved": "Somebody moved this basket after you. Your step stays as it is.",
     "failed": "Undo did not go through.",
     "kept": "Undo saved on this phone. It goes when the network is back.",
-    "waiting": "This move still waits on this phone. Undo works once it has gone."
+    "waiting": "This move still waits on this phone. Undo works once it has gone.",
+    "late": "Too late to undo. Give the basket to the right person.",
+    "notYours": "Only the phone that gave the basket can undo it."
   },
   "give": {
     "whom": "Give it to whom?",
