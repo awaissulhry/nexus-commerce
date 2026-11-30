@@ -1,0 +1,174 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { FILE_ASK_ACTION, FILE_ASK_WITHDRAW_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
+import { contentWalledFor } from '../../../platform/files/content-wall'
+import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
+import { partnerOrder, portalReader, type PortalReader } from '../portal-orders/access'
+import type { FileAskRecord, PortalFileAskView } from './contract'
+import { ASK_NOT_FOUND, LISTED_WHERE, PORTAL_ASK_COLUMNS, portalIdsOf, portalViewOf, stateOf, type PortalAskRow } from './views'
+
+/**
+ * owr-s2-2 P10 (R5 P10; prototype files.js:52-55, 78-79, 90): "Ask the factory for a file…" in the portal — on one of the customer's
+ * OWN orders (a confirmed order, or a Draft / Sent order):
+ *
+ *   POST /portal/sales-orders/:orderId/file-asks        ask (which file, due day) on a confirmed order still going
+ *   POST /portal/order-requests/:requestId/file-asks    ask on a Draft or Sent order
+ *   GET  the same two paths                             the record's asks: OPEN and ARRIVED, oldest first, and whether the person may ask
+ *   POST /portal/file-asks/:askId/withdraw              "Cancel this ask": an OPEN ask of the customer's own, at the version read
+ *
+ * Walls: the record is read in the PARTNER scope first (row-level security by party; another customer's order, or an order of another
+ * company, is "Order not found." — the words of an unknown id); the ask is written in the partner scope (its role inserts and withdraws
+ * only, BASE's guard the last word: the order's party and company, an active portal person of the party). Asking and withdrawing need
+ * portal.upload over the order (the person who may add files), never in an office preview. The answer's file is named only when the
+ * portal may open it (the content wall); who in the office answered is never read. No office series anywhere. ONE command each, with an
+ * audit row on the ask and one on its order (the ONE log, faces.ts ALLOW-list: both doors read "File asked" / "File ask cancelled").
+ */
+
+const CLOSED_ORDERS: ReadonlySet<string> = new Set(['CLOSED', 'CANCELLED'])
+const OPEN_REQUESTS: ReadonlySet<string> = new Set(['DRAFT', 'SENT'])
+
+export const PAST_DUE_WORDS = 'The due day is in the past. Pick today or a later day.'
+export const ORDER_CLOSED_WORDS = 'This order is closed: it takes no more files.'
+export const REQUEST_CLOSED_WORDS = 'This order is no longer a draft or sent: ask on the confirmed order.'
+
+interface AskRecord {
+  readonly recordType: FileAskRecord
+  readonly recordId: string
+  readonly companyId: string
+  readonly partyId: string
+  /** Whether the record still takes asks (an order still going; a Draft or Sent order). */
+  readonly open: boolean
+  readonly closedWords: string
+}
+
+const asDay = (day: string): Date => new Date(`${day}T00:00:00.000Z`)
+
+/** The confirmed order of the party (partner read first: else 404). */
+async function orderRecord(request: FastifyRequest, reader: PortalReader, orderId: string): Promise<AskRecord> {
+  const order = await partnerOrder(request, reader, orderId)
+  return { recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, partyId: order.partyId, open: !CLOSED_ORDERS.has(order.status), closedWords: ORDER_CLOSED_WORDS }
+}
+
+/** The Draft or Sent order of the party in the portal's company (partner read first: else 404). */
+async function requestRecord(request: FastifyRequest, reader: PortalReader, requestId: string): Promise<AskRecord> {
+  const row = isUuid(requestId) ? await request.withClient((client) => client.portalOrderRequest.findFirst({ where: { id: requestId, companyId: reader.session.company.id }, select: { id: true, companyId: true, partyId: true, status: true } })) : null
+  if (!row) throw new NotFoundError('Order not found.')
+  return { recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, partyId: row.partyId, open: OPEN_REQUESTS.has(row.status), closedWords: REQUEST_CLOSED_WORDS }
+}
+
+/** May this person ask and withdraw on the record (portal.upload over it, never a preview). */
+const mayAskOn = (reader: PortalReader, record: Pick<AskRecord, 'companyId' | 'partyId'>): boolean => !reader.session.preview && can(reader.actor, PORTAL_UPLOAD, { companyId: record.companyId, partyId: record.partyId })
+
+/** The portal views of these rows of the party (names and files read in the tenant's scope, this party's only). */
+export async function portalViewsOf(request: FastifyRequest, reader: PortalReader, rows: readonly PortalAskRow[], record: Pick<AskRecord, 'companyId' | 'partyId'>, now: Date): Promise<PortalFileAskView[]> {
+  if (rows.length === 0) return []
+  const partyId = reader.session.partyId
+  const ids = portalIdsOf(rows)
+  // The answered files the portal may open: shared with the party (its partner read), then the content wall.
+  const shared = ids.files.length > 0 ? await request.withClient((client) => client.storedFile.findMany({ where: { id: { in: ids.files }, status: 'AVAILABLE', visibility: { has: 'PARTNER' }, ...(reader.seesPrices ? {} : { priced: false }) }, select: { id: true, originalName: true } })) : []
+  const { people, walled } = await reader.inTenant(async (client) => ({
+    people: await client.user.findMany({ where: { id: { in: ids.people } }, select: { id: true, displayName: true, audience: true, partyId: true } }),
+    walled: shared.length > 0 ? await contentWalledFor(client, partyId, shared.map((file) => file.id)) : new Set<string>(),
+  }))
+  const facts = {
+    readerId: reader.session.userId,
+    partyId,
+    people: new Map(people.map((person) => [person.id, person])),
+    files: new Map(shared.filter((file) => !walled.has(file.id)).map((file) => [file.id, file.originalName])),
+    mayWithdraw: mayAskOn(reader, record),
+    today: businessDate(now),
+  }
+  return rows.map((row) => portalViewOf(row, facts))
+}
+
+/** The record's listed asks (partner read: the party's own rows) and whether the person may ask. */
+async function listOf(request: FastifyRequest, reader: PortalReader, record: AskRecord, now: Date) {
+  const rows = await request.withClient((client) => client.customerFileAsk.findMany({ where: LISTED_WHERE(record), select: PORTAL_ASK_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
+  return { asks: await portalViewsOf(request, reader, rows, record, now), may: { ask: record.open && mayAskOn(reader, record) } }
+}
+
+/** GET /portal/sales-orders/:orderId/file-asks */
+export async function asksOfOrder(app: FastifyInstance, request: FastifyRequest, orderId: string) {
+  const reader = portalReader(app, request)
+  return listOf(request, reader, await orderRecord(request, reader, orderId), appClock(app).now())
+}
+
+/** GET /portal/order-requests/:requestId/file-asks */
+export async function asksOfRequest(app: FastifyInstance, request: FastifyRequest, requestId: string) {
+  const reader = portalReader(app, request)
+  return listOf(request, reader, await requestRecord(request, reader, requestId), appClock(app).now())
+}
+
+/** POST /portal/sales-orders/:orderId/file-asks */
+export async function askOnOrder(app: FastifyInstance, request: FastifyRequest, orderId: string, body: AskBody, idempotencyKey?: string) {
+  const reader = portalReader(app, request)
+  return ask(app, request, reader, await orderRecord(request, reader, orderId), body, idempotencyKey)
+}
+
+/** POST /portal/order-requests/:requestId/file-asks */
+export async function askOnRequest(app: FastifyInstance, request: FastifyRequest, requestId: string, body: AskBody, idempotencyKey?: string) {
+  const reader = portalReader(app, request)
+  return ask(app, request, reader, await requestRecord(request, reader, requestId), body, idempotencyKey)
+}
+
+interface AskBody {
+  readonly what: string
+  readonly dueOn?: string | null | undefined
+}
+
+/** The ask itself: ONE command in the partner scope (the guard checks the order's party and company and the asker). */
+async function ask(app: FastifyInstance, request: FastifyRequest, reader: PortalReader, record: AskRecord, body: AskBody, idempotencyKey: string | undefined): Promise<{ ask: PortalFileAskView }> {
+  if (reader.session.preview) throw new ForbiddenError('A preview reads only.')
+  if (!mayAskOn(reader, record)) throw new ForbiddenError('You may not ask for files on this order.')
+  if (!record.open) throw new InvalidStateError(record.closedWords)
+  const now = appClock(app).now()
+  const dueOn = body.dueOn ?? null
+  if (dueOn !== null && dueOn < businessDate(now)) throw new ValidationError(PAST_DUE_WORDS, [{ path: 'body/dueOn', message: PAST_DUE_WORDS }])
+  const id = newId()
+  await commandOn(app, request, { name: 'portal.customerFileAsk.ask', idempotencyKey, input: { recordType: record.recordType, recordId: record.recordId, what: body.what, dueOn } }, async (tools) => {
+    await tools.tx.customerFileAsk.create({
+      data: { id, companyId: record.companyId, partyId: record.partyId, recordType: record.recordType, recordId: record.recordId, what: body.what, dueOn: dueOn === null ? null : asDay(dueOn), askedById: reader.session.userId, createdAt: tools.now, updatedAt: tools.now },
+      select: { id: true },
+    })
+    tools.audit({ action: 'portal.customerFileAsk.ask', recordType: 'CustomerFileAsk', recordId: id, companyId: record.companyId, after: { recordType: record.recordType, recordId: record.recordId, what: body.what, dueOn } })
+    // The ONE log's row on the order (the customer's own words; both doors read it).
+    tools.audit({ action: FILE_ASK_ACTION, recordType: record.recordType, recordId: record.recordId, companyId: record.companyId, after: { askId: id, what: body.what, dueOn } })
+    return null
+  })
+  return { ask: await oneAsk(request, reader, record, id, now) }
+}
+
+/** One ask of the party, as the portal shows it (after a write). */
+async function oneAsk(request: FastifyRequest, reader: PortalReader, record: Pick<AskRecord, 'companyId' | 'partyId'>, askId: string, now: Date): Promise<PortalFileAskView> {
+  const row = await request.withClient((client) => client.customerFileAsk.findFirst({ where: { id: askId }, select: PORTAL_ASK_COLUMNS }))
+  if (!row) throw new NotFoundError(ASK_NOT_FOUND)
+  return (await portalViewsOf(request, reader, [row], record, now))[0]!
+}
+
+/** POST /portal/file-asks/:askId/withdraw — an OPEN ask of the party's own, at the version read. */
+export async function withdrawAsk(app: FastifyInstance, request: FastifyRequest, askId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<{ ask: PortalFileAskView }> {
+  const reader = portalReader(app, request)
+  if (reader.session.preview) throw new ForbiddenError('A preview reads only.')
+  // The partner read: the party's own asks only (another customer's is as unknown as a wrong id), of the portal's company.
+  const row = isUuid(askId) ? await request.withClient((client) => client.customerFileAsk.findFirst({ where: { id: askId }, select: PORTAL_ASK_COLUMNS })) : null
+  if (!row || row.companyId !== reader.session.company.id) throw new NotFoundError(ASK_NOT_FOUND)
+  const record = { companyId: row.companyId ?? reader.session.company.id, partyId: row.partyId }
+  if (!mayAskOn(reader, record)) throw new ForbiddenError('You may not cancel asks on this order.')
+  const state = stateOf(row)
+  if (state === 'ARRIVED') throw new InvalidStateError('The factory sent the file for this ask: it can no longer be cancelled.')
+  if (state === 'WITHDRAWN') throw new InvalidStateError('This ask was cancelled already.')
+  if (row.version !== body.version) throw new ConflictError(`This ask changed since you read it (now version ${row.version}). Read it again.`)
+  const now = appClock(app).now()
+  await commandOn(app, request, { name: 'portal.customerFileAsk.withdraw', idempotencyKey, input: { askId, version: body.version } }, async (tools) => {
+    const done = await tools.tx.customerFileAsk.updateMany({ where: { id: row.id, version: body.version, answeredAt: null, withdrawnAt: null }, data: { withdrawnAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
+    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.')
+    tools.audit({ action: 'portal.customerFileAsk.withdraw', recordType: 'CustomerFileAsk', recordId: row.id, companyId: row.companyId, before: { state: 'OPEN' }, after: { state: 'WITHDRAWN', withdrawnAt: toUtcIso(tools.now) } })
+    tools.audit({ action: FILE_ASK_WITHDRAW_ACTION, recordType: row.recordType, recordId: row.recordId, companyId: row.companyId, after: { askId: row.id, what: row.what } })
+    return null
+  })
+  return { ask: await oneAsk(request, reader, record, row.id, now) }
+}
