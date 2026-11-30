@@ -8,6 +8,11 @@ import { floorAsks } from './asks' // B-OF-034
 import { myDayContract, profileContract, suggestionContract, suggestionVoiceCompleteContract, suggestionVoiceContract } from './contract'
 import { myDay, myProfile } from './profile'
 import { announceSuggestionVoice, completeSuggestionVoice, tellOffice } from './suggestions'
+// owr-s5-1 (lane owr-, S5): the floor chat (platform/threads/floor).
+import { floorChatFileCompleteContract, floorChatFileContract, floorChatListContract, floorChatMessagesContract, floorChatPostContract, floorChatStateContract } from '../../../platform/threads/floor/contract'
+import { floorChatOn } from '../../../platform/threads/floor/access'
+import { floorChatList, floorChatMessages } from '../../../platform/threads/floor/read'
+import { announceChatFile, completeChatFile, postFloorChat } from '../../../platform/threads/floor/write'
 
 /**
  * A comment or a photo from the floor (B-W2b-47; MES-101, COL-017): the tiles and the reminder, a file announced and
@@ -43,4 +48,22 @@ export default defineRoutes('production.floornotes', manifest, async (app) => {
 
   // owb-fl-lm8: My day's three numbers (counts only, no money, no PIN).
   app.get('/floor/me/day', { schema: myDayContract }, async (request) => myDay(request))
+
+  // ---- owr-s5-1 (lane owr-, S5): the floor chat — its state (never refused), the list, a chat's messages, a message, a photo or voice ----
+  app.get('/floor/chat/state', { schema: floorChatStateContract }, async (request) => ({ on: await floorChatOn(request) }))
+
+  app.get('/floor/chat', { schema: floorChatListContract }, async (request) => floorChatList(request))
+
+  app.get('/floor/chat/:key/messages', { schema: floorChatMessagesContract }, async (request) => floorChatMessages(request, request.params.key, request.query))
+
+  app.post('/floor/chat/:key/messages', { schema: floorChatPostContract }, async (request, reply) => {
+    const answer = await postFloorChat(request, request.params.key, request.body)
+    const { replayed, ...rest } = answer
+    return reply.code(replayed ? 200 : 201).send(rest)
+  })
+
+  app.post('/floor/chat/:key/files', { schema: floorChatFileContract }, async (request, reply) => reply.code(201).send(await announceChatFile(request, request.params.key, request.body, idempotencyKeyFrom(request))))
+
+  app.post('/floor/chat/:key/files/:fileId/complete', { schema: floorChatFileCompleteContract }, async (request) => completeChatFile(request, request.params.key, request.params.fileId, idempotencyKeyFrom(request)))
+  // ---- end owr-s5-1 ----
 })
