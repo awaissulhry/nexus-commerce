@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { ArrowLeft, Info, MoreHorizontal } from 'lucide-react'
@@ -19,11 +19,14 @@ import './record.css'
  * B-TH-249 — the project's own frame (PROJ.record-F01; O-PRD-PROJ-REC, the generic record page grown). A record page docks its
  * thread at 40 % on the right and hides it behind a button below 1280 px (RecordFrame); a project is the other way round: its
  * thread IS the page. So this frame keeps RecordFrame's band — in the shell's band row through the band slot, the DS dense
- * DetailHeader with the same look, ONE status pill, the ⋯ only with the page's own lines, a phone's details behind a button — and
+ * DetailHeader with the same look, ONE status pill, the ⋯ ending with "Keyboard" (PR-14), a phone's details behind a button — and
  * lays the body out as the thread ~2/3 on the left (sticky under the band, its own scroll, the box at its foot) and the side column
  * ~1/3 on the right (Details, People, Linked, news, Tasks, Files). Below 1280 px the thread takes the width and the side column
  * opens from the band's "Details" as a full-width view (`?details=open`; Back returns to the thread at its place); on a phone the
  * button is an "i". No tabs; one thread per page; no page max-width.
+ * owr-b-24 (D12 row 40): the PROJECT page now draws the shared RecordFrame's design band (`ownBody`) around the same body — the body and
+ * its details view are `ProjectBody` + `useProjectDetails` below, ONE copy for both pages. `ProjectFrame` itself (its band) stays for the
+ * generic record page (record-summary GenericRecordView), unchanged.
  *
  * owr-s4-20c (look round 4, PR-A2; the Owner's rule of 30 Nov for every record band, BASE owr-b-21: no Print and no Keyboard line in
  * the ⋯; prototype ui.js:164-168 bandHTML, rec.js:80 — the design draws no key window on a record): the ⋯ holds only the page's own
@@ -73,31 +76,34 @@ function scrollerOf(element: HTMLElement | null): HTMLElement | null {
   return null
 }
 
-export function ProjectFrame(props: ProjectFrameProps) {
-  return (
-    <WithMessages namespaces={[FRAME_NS, RECORD_NS]}>
-      <Frame {...props} />
-    </WithMessages>
-  )
+// ---- owr-b-24: the details view and the body, lifted out of the frame (the project page's band is the shared RecordFrame's now) ------
+/** The details view's state: whether the side column replaces the thread (below 1280 px), and the ways in and out. */
+export interface ProjectDetails {
+  /** The side column open as a full-width view: `?details=open`, or a design case's `detailsOpen`. */
+  readonly open: boolean
+  /** The side column stands beside the thread (from 1280 px): there is no view to open. Before mounting: true (the PC page). */
+  readonly beside: boolean
+  /** The side column's id (the band's Details button controls it). */
+  readonly sideId: string
+  /** The body's element: its scroll is kept while the view is open and given back on the way out. */
+  readonly root: RefObject<HTMLDivElement | null>
+  readonly openDetails: () => void
+  readonly closeDetails: () => void
 }
 
-function Frame({ band, thread, threadLabel, notices, side, sideLabel, children, detailsOpen = false }: ProjectFrameProps) {
-  const t = useT(FRAME_NS)
-  const tr = useT(RECORD_NS)
-  const slot = useBandSlot()
+/**
+ * The details view below 1280 px: opened on the browser's history (`?details=open`), so Back closes it and the thread comes back at
+ * its place; from 1280 px the side column stands beside the thread, so an open view closes by itself. `detailsOpen`: a design case's.
+ */
+export function useProjectDetails(detailsOpen = false): ProjectDetails {
   const pathname = usePathname()
   const params = useSearchParams()
   const root = useRef<HTMLDivElement>(null)
   const sideId = useId()
   const scrollKept = useRef<number | null>(null)
+  const [beside, setBeside] = useState(true)
   const open = detailsOpen || params?.get(DETAILS_PARAM) === 'open'
-  const hasSide = side !== null
-  const hasThread = thread !== null
 
-  // The band row of the shell: claimed while this project is on screen (before paint: no flash of the crumbs).
-  useLayoutEffect(() => slot.claim(), [slot.claim])
-
-  // The details view (below 1280 px): opened on the browser's history, so Back closes it and the thread comes back at its place.
   const openDetails = useCallback(() => {
     scrollKept.current = scrollerOf(root.current)?.scrollTop ?? null
     const next = new URLSearchParams(window.location.search)
@@ -131,6 +137,41 @@ function Frame({ band, thread, threadLabel, notices, side, sideLabel, children, 
     wide.addEventListener('change', onChange)
     return () => wide.removeEventListener('change', onChange)
   }, [open, detailsOpen, closeDetails])
+  // owr-b-24: whether the side column stands beside the thread now (the project band's ⋯ offers Details only while it does not).
+  useEffect(() => {
+    const wide = window.matchMedia(`(min-width: ${SIDE_FROM}px)`)
+    const onChange = () => setBeside(wide.matches)
+    onChange()
+    wide.addEventListener('change', onChange)
+    return () => wide.removeEventListener('change', onChange)
+  }, [])
+
+  return { open, beside, sideId, root, openDetails, closeDetails }
+}
+
+export interface ProjectBodyProps {
+  readonly details: ProjectDetails
+  /** The thread, the page's main column; null where there is none (reading, not found, a problem: `children` then). */
+  readonly thread: ReactNode | null
+  readonly threadLabel: string
+  /** Above the thread in its column: the closed banner, one notice. */
+  readonly notices?: ReactNode
+  /** The side column; null where there is none. */
+  readonly side: ReactNode | null
+  readonly sideLabel: string
+  /** The page without a thread (reading, not found, a problem). */
+  readonly children?: ReactNode
+}
+
+/**
+ * The project's body: the thread ~2/3 on the left (sticky under the band, its own scroll, the box at its foot), the side column ~1/3 on
+ * the right; below 1280 px the thread, or the side column as a full-width view with its way back. Without a thread: `children` alone.
+ */
+export function ProjectBody({ details, thread, threadLabel, notices, side, sideLabel, children }: ProjectBodyProps) {
+  const tr = useT(RECORD_NS)
+  const { root, open, sideId, closeDetails } = details
+  const hasSide = side !== null
+  const hasThread = thread !== null
 
   // The thread column's top and height: under the sticky band, down to the window's foot (above a phone's bottom bar).
   useLayoutEffect(() => {
@@ -155,7 +196,52 @@ function Frame({ band, thread, threadLabel, notices, side, sideLabel, children, 
       observer?.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [hasThread])
+  }, [hasThread, root])
+
+  return !hasThread ? (
+    <div className="fw-prjr-alone">{children}</div>
+  ) : (
+    <div ref={root} className={`fw-prjr${hasSide ? ' has-side' : ''}`} data-view={open ? 'details' : 'thread'}>
+      <div className="fw-prjr-main">
+        {notices}
+        <section className="fw-prjr-thread" aria-label={threadLabel}>
+          {thread}
+        </section>
+      </div>
+      {hasSide && (
+        <aside id={sideId} className="fw-prjr-side" aria-label={sideLabel}>
+          {open && (
+            <div className="fw-prjr-back">
+              <Button size="sm" variant="quiet" onClick={closeDetails}>
+                <ArrowLeft size={14} aria-hidden /> {tr('frame.backToThread')}
+              </Button>
+            </div>
+          )}
+          {side}
+        </aside>
+      )}
+    </div>
+  )
+}
+// ---- end owr-b-24
+
+export function ProjectFrame(props: ProjectFrameProps) {
+  return (
+    <WithMessages namespaces={[FRAME_NS, RECORD_NS]}>
+      <Frame {...props} />
+    </WithMessages>
+  )
+}
+
+function Frame({ band, thread, threadLabel, notices, side, sideLabel, children, detailsOpen = false }: ProjectFrameProps) {
+  const t = useT(FRAME_NS)
+  const slot = useBandSlot()
+  const details = useProjectDetails(detailsOpen) // owr-b-24: the details view, shared with the project page's body
+  const { open, sideId, openDetails, closeDetails } = details
+  const hasSide = side !== null
+
+  // The band row of the shell: claimed while this project is on screen (before paint: no flash of the crumbs).
+  useLayoutEffect(() => slot.claim(), [slot.claim])
 
   const detailsButton = hasSide ? (
     <Button
@@ -197,36 +283,12 @@ function Frame({ band, thread, threadLabel, notices, side, sideLabel, children, 
     />
   )
 
-  const body =
-    !hasThread ? (
-      <div className="fw-prjr-alone">{children}</div>
-    ) : (
-      <div ref={root} className={`fw-prjr${hasSide ? ' has-side' : ''}`} data-view={open ? 'details' : 'thread'}>
-        <div className="fw-prjr-main">
-          {notices}
-          <section className="fw-prjr-thread" aria-label={threadLabel}>
-            {thread}
-          </section>
-        </div>
-        {hasSide && (
-          <aside id={sideId} className="fw-prjr-side" aria-label={sideLabel}>
-            {open && (
-              <div className="fw-prjr-back">
-                <Button size="sm" variant="quiet" onClick={closeDetails}>
-                  <ArrowLeft size={14} aria-hidden /> {tr('frame.backToThread')}
-                </Button>
-              </div>
-            )}
-            {side}
-          </aside>
-        )}
-      </div>
-    )
-
   return (
     <>
       {slot.element ? createPortal(header, slot.element) : <div className="fw-rcf-band">{header}</div>}
-      {body}
+      <ProjectBody details={details} thread={thread} threadLabel={threadLabel} notices={notices} side={side} sideLabel={sideLabel}>
+        {children}
+      </ProjectBody>
     </>
   )
 }
