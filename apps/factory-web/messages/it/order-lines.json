@@ -34,6 +34,11 @@
   "takeOut": "Togliete la riga {seq}",
   "dropPending": "Togliete la nuova riga",
   "openBig": "Aprite il mockup della riga {seq}",
+  "notes": {
+    "show": "Note di questa riga",
+    "hide": "Nascondete le note di questa riga",
+    "onOrder": "Sull’ordine — la fabbrica la vede"
+  },
   "sizes": {
     "mtm": "Su misura",
     "mtmPeople_one": "Su misura · {count} persona",

@@ -98,6 +98,12 @@ export interface LineRow {
    * file big (the portal order page: the line's `mockup.fileId`) — the picture is a button to the host's `onOpenBig`. Absent: a picture.
    */
   readonly opensBig?: boolean
+  /**
+   * owr-s2-19 step 3 (look M-49; prototype rec.js:375-376 `leNote`): the line's note on the order, read only here — the notes icon "Notes of
+   * this line" toggles a row under the line ("On the order — the factory sees it" and the note, or "—"); open at first when it holds a
+   * note. null: no note yet; absent: the host has no notes (no icon).
+   */
+  readonly note?: string | null
 }
 
 /** The fixed columns' order: the New order window's (Model · Material · Sizes · Pieces, `composeWin`) or the order page's (Line · Sizes ·

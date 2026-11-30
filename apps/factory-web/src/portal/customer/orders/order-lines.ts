@@ -46,6 +46,9 @@ export function orderLineRowsOf(record: Pick<OrderRecord, 'lines'> & { readonly 
       picture: line.picture?.small ? { url: line.picture.small.url } : null,
       // owr-s2-19 step 2 ("Open big", owr-s2-9c): the line's design file the customer may open — its picture opens it big.
       opensBig: Boolean(line.mockup?.fileId),
+      // owr-s2-19 step 3 (look M-49, P/rec.js:375-376): the line's note on the order — the notes icon on every line, its row open when it
+      // holds a note; an older answer without the field: no icon.
+      ...(line.note !== undefined ? { note: line.note } : {}),
     }
   })
 }

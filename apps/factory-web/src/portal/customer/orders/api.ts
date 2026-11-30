@@ -282,6 +282,9 @@ export const orderLineSchema = z.object({
   // owr-s2-19 step 2 (owr-s2-9c #2353, "Open big"): + `fileId` — that same file (the customer's own, shared, past the content wall): the
   // page opens it big in the ONE file viewer through GET /files/:fileId (+ …/download), the files' own walls. Absent: no "Open big".
   mockup: z.object({ name: z.string(), pages: z.number().int().min(1), fileId: z.string().optional() }).nullable().optional().catch(undefined),
+  // owr-s2-19 step 3 (owr-s2-9c, look M-49; P/rec.js:376 "On the order — the factory sees it"): the line's note on the order (the
+  // customer and the factory both read it; never the order's office note). null: none; absent: an older answer (no notes icon).
+  note: z.string().nullable().optional().catch(undefined),
   // owr-s2-6 (P11 c, D3 a; owr-s2-1's contract `linePair`): the line's FRONT and BACK pictures in its colour (BASE's StyleImage.view:
   // the colourway's own first, else the product's), small previews only, each null when none is marked so; null or absent: neither
   // (the viewer keeps the one `picture`).

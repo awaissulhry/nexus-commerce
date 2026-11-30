@@ -97,3 +97,9 @@
 .fw-ol-pic.is-big { box-sizing: border-box; padding: 0; font: inherit; cursor: zoom-in; }
 .fw-ol-pic.is-big:hover { border-color: var(--nds-primary); }
 .fw-ol-pic.is-big:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+/* owr-s2-19 step 3 (prototype rec.js:376 `tr.lnote` + v2.css:903 `.lnotes`): a line's notes under it, across its cells (the picture's track
+   left free); in a card across the whole card. The head small and semibold with its eye icon, the note itself in body text. */
+.fw-ol-notes { grid-column: 2 / -1; display: grid; gap: var(--nds-space-3); min-width: 0; padding: var(--nds-space-2) 0 var(--nds-space-8); }
+.fw-ol-card .fw-ol-notes { grid-column: 1 / -1; padding: 0; }
+.fw-ol-notes-h { display: inline-flex; align-items: center; gap: var(--nds-space-5); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); }
+.fw-ol-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--nds-text); }

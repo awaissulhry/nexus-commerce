@@ -1,7 +1,7 @@
 'use client'
 
-import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
-import { Check, Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Info, Plus, Undo2, X } from 'lucide-react'
+import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Check, Columns3, Copy, Eye, FileText, Hourglass, Image as ImageIcon, Info, MessageSquare, Plus, Undo2, X } from 'lucide-react'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import type { Room } from '../../window-shell/model'
@@ -200,7 +200,13 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   // owr-s2-17: the room — given (the design index, the tests), else measured: by the columns' least widths (`stack`), else a phone's.
   const room = model.room ?? (model.stack === 'least' ? stackRoomOf(measured.value, leastRemOf(heads)) : linesRoomOf(measured.value))
   const pieces = piecesOfRows(model.rows)
-  const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft, asks }
+  // owr-s2-19 step 3 (P/rec.js:375 `leNote`): which lines show their notes row — a line that holds a note opens at first; the icon toggles.
+  const [notesShown, setNotesShown] = useState<Readonly<Record<string, boolean>>>({})
+  const notes: RowNotes = {
+    open: (row) => notesShown[row.id] ?? Boolean(row.note),
+    toggle: (rowId, open) => setNotesShown((current) => ({ ...current, [rowId]: !open })),
+  }
+  const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft, asks, notes }
   // owb-of-wf3: the new line's row of a sent order writes as a draft's (its Model saves it); the saved lines keep `ctx` (they read).
   const pendingCtx: RowContext = sentAdds ? { ...ctx, lineHeld: model.writeHeld, draft: true } : ctx
   return (
@@ -297,6 +303,12 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   )
 }
 
+/** owr-s2-19 step 3: a line's notes row — shown or not, and the icon's toggle. */
+interface RowNotes {
+  readonly open: (row: LineRow) => boolean
+  readonly toggle: (rowId: string, open: boolean) => void
+}
+
 interface RowContext {
   readonly words: LinesWords
   readonly model: OrderLinesModel
@@ -307,6 +319,7 @@ interface RowContext {
   readonly ownHeld: string | null
   readonly draft: boolean
   readonly asks: boolean
+  readonly notes: RowNotes
 }
 
 /** One line's cells: a grid row's cells, or a card's labelled fields (`card`). */
@@ -393,6 +406,7 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
         </div>
       ) : null}
       <div role={card ? undefined : 'gridcell'} className="fw-ol-acts" data-cell={cell(col++)}>
+        {row && row.note !== undefined ? <NotesButton row={row} words={words} notes={ctx.notes} /> : null}
         {draft && row ? (
           <>
             {actions?.onCopy ? (
@@ -410,7 +424,37 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
           </Button>
         ) : null}
       </div>
+      {row && row.note !== undefined && ctx.notes.open(row) ? <NotesRow row={row} words={words} card={card} /> : null}
     </>
+  )
+}
+
+/**
+ * owr-s2-19 step 3 (look M-49; prototype rec.js:375 `ibtn('leNote', …, 'msg', open ? 'Hide the notes of this line' : 'Notes of this line',
+ * 'ghost')`): the line's notes icon, first of the row's buttons; it says whether its row is open.
+ */
+function NotesButton({ row, words, notes }: { row: LineRow; words: LinesWords; notes: RowNotes }) {
+  const open = notes.open(row)
+  const name = words.t(open ? 'notes.hide' : 'notes.show')
+  return (
+    <Button size="sm" variant="quiet" aria-label={name} title={name} aria-expanded={open} aria-controls={`line-notes-${row.id}`} onClick={() => notes.toggle(row.id, open)}>
+      <MessageSquare size={14} aria-hidden />
+    </Button>
+  )
+}
+
+/**
+ * owr-s2-19 step 3 (prototype rec.js:376 `tr.lnote`): under the line, across its cells — "👁 On the order — the factory sees it" and the
+ * line's note (the customer and the factory both read it), or "—". Read only here: the line's note is written by the factory.
+ */
+function NotesRow({ row, words, card }: { row: LineRow; words: LinesWords; card: boolean }) {
+  return (
+    <div role={card ? undefined : 'gridcell'} id={`line-notes-${row.id}`} className="fw-ol-notes">
+      <span className="fw-ol-notes-h">
+        <Eye size={14} aria-hidden /> {words.t('notes.onOrder')}
+      </span>
+      {row.note ? <p className="fw-ol-note">{row.note}</p> : <p className="fw-ol-note fw-ol-quiet">—</p>}
+    </div>
   )
 }
 
