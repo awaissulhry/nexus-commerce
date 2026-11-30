@@ -24,7 +24,8 @@
       "kind": {
         "vector": "vector",
         "picture": "picture",
-        "document": "document"
+        "document": "document",
+        "mockup": "mockup"
       }
     },
     "line": {
@@ -284,7 +285,10 @@
     "message": "Message",
     "messageHint": "The customer reads it. Office notes go in the thread.",
     "nothing": "Nothing is required. Write what you know: the draft saves as you type.",
-    "subject": "Subject"
+    "subject": "Subject",
+    "isPicture": "the picture of the order",
+    "usePicture": "Use {name} as the picture of the order",
+    "pictureNow": "This is the picture of the order now. Everybody sees it."
   },
   "opt": {
     "add": "Add an option",
