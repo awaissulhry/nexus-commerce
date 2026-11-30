@@ -14,6 +14,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { materialsOf } from '../sheet/sheet'
 import { millimetres, portalSizesFor, protectorZones } from './sizes'
 
 /**
@@ -123,7 +124,8 @@ describe('GET /portal/catalogue/:styleId/sizes (portalSizesFor)', () => {
   it("the newest RELEASED revision only: a draft revision's numbers never appear", async () => {
     // Revision 1 is still a DRAFT: the range and the base size, no point, no protector.
     const before = await read(P1, jkt01)
-    expect(before!.answer).toEqual({ mode: 'SIZES', sizes: ['50', '52', '54'], baseSize: '52', points: [], protectors: [] })
+    // owr-s4-14b (item 10): no released revision → no material name either.
+    expect(before!.answer).toEqual({ mode: 'SIZES', sizes: ['50', '52', '54'], baseSize: '52', points: [], protectors: [], materials: [] })
 
     // Released (as only time does it here): its live spec in millimetres, how to measure, its protectors.
     await replica(`UPDATE "StyleRevision" SET status = 'RELEASED', "releasedAt" = now(), "releasedById" = $2 WHERE id = $1`, [sizes.jacket.revisionId, user])
@@ -141,6 +143,12 @@ describe('GET /portal/catalogue/:styleId/sizes (portalSizesFor)', () => {
       { zone: 'ELBOW', level: 'LEVEL_1' },
       { zone: 'BACK', level: 'LEVEL_1' },
     ])
+
+    // owr-s4-14b (item 10; design prod.js:81 portal "Materials"): the released revision's material names — the SAME rule the customer's
+    // product sheet PDF prints (product/sheet materialsOf), names only (strings, never an id, code or price).
+    const names = await database.withScope({ audience: 'office', tenantId: tenant, actorId: user }, (client) => materialsOf(client, jkt01, sizes.jacket.revisionId))
+    expect(released.materials).toEqual(names)
+    expect(released.materials.every((name) => typeof name === 'string' && !name.includes('€'))).toBe(true)
 
     // A later DRAFT revision (planted beside it) changes nothing the customer reads.
     await replica(

@@ -5,6 +5,7 @@ import type { PpeValue, RangeValue } from '../forms'
 import { moneyText, type Grains, type StyleAbilities, type StyleListView } from '../model'
 // B-W2b-237 (SCR-343): the release column's completeness and Set season.
 import type { ListGate, SeasonResult } from './depth/model'
+import type { GateSummaryRow } from '../record/overview/api'
 // B-TH-251: "Add to project" (the bulk bar's button and its dialog).
 import type { AddToListPart, AddToProjectActions, AddToRecord } from '../../projects/add-to/model'
 
@@ -56,11 +57,16 @@ export function withTypeChoice(filters: StyleFilters, choice: string): StyleFilt
 /** The status chip of a product: its tone and icon (prototype PROD_ST: active ✓✓ green, draft a file, archived a lock).
  *  owb-pd-wf2 (W10): the DS success pill is blue in this theme, so Active also takes the grid's emerald tone (`emerald`), as the
  *  order sheet's life chips do (owr-s2-5); the tone stays `success` for its meaning. */
-export const STATUS_LOOK: Record<StyleRow['status'], { tone: 'success' | 'neutral'; icon: 'checks' | 'file' | 'lock'; emerald?: true }> = {
+export type StatusLook = { tone: 'success' | 'neutral'; icon: 'checks' | 'check' | 'file' | 'lock'; emerald?: true; violet?: true }
+export const STATUS_LOOK: Record<StyleRow['status'], StatusLook> = {
   ACTIVE: { tone: 'success', icon: 'checks', emerald: true },
   DRAFT: { tone: 'neutral', icon: 'file' },
   ARCHIVED: { tone: 'neutral', icon: 'lock' },
 }
+/** owr-s4-14b (look SP-1 a; prototype prod.js:15 PROD_ST.ready = ['violet', 'Ready for release', 'check'], :37 a draft with no gap): a
+ *  DRAFT product with nothing before release (the ONE count is 0) wears ONE violet "✓ Ready for release" chip, on the list, the phone
+ *  card and the band. */
+export const READY_LOOK: StatusLook = { tone: 'neutral', icon: 'check', violet: true }
 /** "Rev 1 released · Rev 2 draft" — plain words, as the prototype's revision column and band chip. */
 export function revisionWords(row: Pick<StyleRow, 'releasedRevision' | 'draftRevision'>): ListWords[] {
   return [
@@ -196,11 +202,20 @@ export function pictureSrcOf(looks: LooksState | undefined, styleId: string): st
   }
 }
 
-/** "n things before release": the blockers of a product's open draft, from the release gate's summary (null: no draft, or not read yet). */
-export function thingsBefore(row: Pick<ProductRow, 'id' | 'draftRevision'>, gate: ListGate | undefined): number | null {
-  const summary = gate?.byStyle[row.id]
-  if (row.draftRevision === null || !summary || !summary.checked || summary.revision?.status !== 'DRAFT') return null
+/**
+ * owr-s4-14b (look SP-1 c / C4; design prod.js:35 prodGaps, read by :52 the list, :64 the band, :84 the Overview): THE ONE count of "n
+ * things before release" — the list, the band and the Overview each read it, never a count of their own. It is the release gate's
+ * blockers of the newest draft (the gate summary): what holds the release (a warning never does: the domain's `releasable` = no
+ * blocker), so 0 = "Ready for release" (the server's list filter reads the same gate). Null: no draft checked, or not read yet.
+ */
+export function thingsBeforeRelease(summary: Pick<GateSummaryRow, 'checked' | 'blockers' | 'revision'> | null | undefined): number | null {
+  if (!summary || !summary.checked || summary.revision?.status !== 'DRAFT') return null
   return summary.blockers
+}
+
+/** "n things before release" of a list row: the ONE count above, of its gate summary (null: no draft, or not read yet). */
+export function thingsBefore(row: Pick<ProductRow, 'id' | 'draftRevision'>, gate: ListGate | undefined): number | null {
+  return row.draftRevision === null ? null : thingsBeforeRelease(gate?.byStyle[row.id])
 }
 
 /** One card of the phone list (under 720 px; 375 px with no sideways scroll): money only with its grain. */

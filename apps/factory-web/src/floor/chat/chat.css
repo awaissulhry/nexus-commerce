@@ -153,12 +153,15 @@
   block-size: 24px;
 }
 
+/* owr-s5-16 (look S5-3b; P css v2 :694 `.cd-sech`): the result heads in capitals — "CHATS · 1", "MESSAGES · 1", "FOUND · 2" */
 .fw-fchat-sech {
   margin: 0;
-  padding: 10px 14px 4px;
+  padding: 8px 12px 4px;
   color: var(--nds-text-2);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .fw-fchat-pick {
@@ -397,6 +400,16 @@
   min-inline-size: 56px;
   block-size: 56px;
   border-radius: 50%;
+}
+
+/* owr-s5-16 (look S5-3a; P css v2 :644 `.fl .rbtn .ic{width:24px;height:24px}`, :548 `.rbtn.send,.rbtn.mic` the primary ground and
+   its own text colour — in dark, as in the shots, the light blue with the dark icon): the floor's round buttons — camera, @, the
+   microphone, Send and the recording strip's × and Send — draw their icons at 24 px (S1's composer draws 18) */
+.fw-fchat .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn svg,
+.fw-fchat .fw-rt-composer .fw-rt-cx-send.nds-btn svg,
+.fw-fchat .fw-rt-voicebar .fw-rt-roundbtn.nds-btn svg {
+  inline-size: 24px;
+  block-size: 24px;
 }
 
 /* the recording strip in the row's place (prototype chat.js:140 `.cd-rec`, `.fl .cd-rec` 17 px; S1's strip: is-floor round buttons 56) */

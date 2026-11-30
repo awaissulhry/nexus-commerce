@@ -9,7 +9,7 @@ import { DateField } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { isPageKey } from '../../../../quality/_shared/hooks'
-import { CheckList, dash, Freshness, NoticeBanner, RecordProblem, RecordSkeleton, Section } from '../../../../quality/_shared/parts'
+import { CheckList, dash, NoticeBanner, RecordProblem, RecordSkeleton, Section } from '../../../../quality/_shared/parts'
 import type { CertificateDetail, Coverage, MaterialOption, StyleFacts, StyleOption } from '../../api'
 import {
   acceptsCoverage,
@@ -48,6 +48,7 @@ import { BodiesDialog } from '../../bodies/view/BodiesDialog'
 // ---- B-TH-267: the certificate on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
 
 export interface CertificateRecordActions {
   onDialog?: (dialog: RecordDialog | null) => void
@@ -92,11 +93,12 @@ export interface CertificateRecordActions {
 
 /**
  * SCR-051 the certificate record (design compliance.certificates "Record: Certificate"), on RecordFrame (B-TH-267; the rule of
- * picture 38, the tabs of 08-tabs O-CMP-CERT): the band in the shell's band row (‹ Certificates, "<number> · <standard> · class X",
- * ONE status pill; the validity in words, the holder, the notified body and the model in its details; the next step as the primary —
- * Register… on a draft (held with the first open check), Check a garment on a valid one, Reinstate… on a suspended one —; the
- * Thread button ⌘J, the frame's; ⋯ Mark suspended…, Mark withdrawn…, Renew, The PDF and files, Copy number, its Keyboard line), the
- * docked thread beside every tab (Activity's tools in its "⋯", R-ACT), the tabs 5 → 3: Coverage (what it covers per style: colourway ×
+ * picture 38, the tabs of 08-tabs O-CMP-CERT): the DESIGN band in the shell's band row (owr-b-6b, D12; prototype ui.js:164-168 bandHTML:
+ * ‹ Certificates · the number · "<standard> · class X" in plain words · ONE status pill · the chips: the validity in words, the holder,
+ * the notified body, the model · ONE main, the next step — Register… on a draft (held with the first open check), Check a garment on a
+ * valid one, Reinstate… on a suspended one — · ⋯ Mark suspended…, Mark withdrawn…, Check a garment (unless it is the main), Renew, The
+ * PDF and files, Copy number, the shell's Print, its Keyboard line; no Live word), the thread in the office's chat panel (the page
+ * names its record: no Chat in this band; docked where there is no panel), the tabs 5 → 3: Coverage (what it covers per style: colourway ×
  * size, made-to-measure, the parts it covers; what it blocks when it lapses), Renewals, Notified body & PDF (the body, then the
  * certificate's PDF on its own hash route and status gate — R-2 — and its retention). Fetches nothing: CertificateRecord.tsx does.
  */
@@ -119,7 +121,7 @@ function Record({ model, actions, thread, printThread }: { model: CertificateRec
       <RecordFrame
         recordType="Certificate"
         personId={model.personId ?? null}
-        band={{ back: <Link href={back.href}>{back.label}</Link>, title: model.can.view && !model.detail.problem ? <Skeleton width={260} height={22} /> : t('record.name'), moreLabel: t('record.more') }}
+        band={{ back: <Link href={back.href}>{back.label}</Link>, title: model.can.view && !model.detail.problem ? <Skeleton width={260} height={22} /> : t('record.name'), moreLabel: t('record.more'), design: true /* owr-b-6b (R1): the band never jumps */ }}
         thread={null}
         threadLabel={t('record.dockLabel')}
       >
@@ -207,8 +209,9 @@ function Ready({ certificate, model, actions, thread, printThread, back }: { cer
   const more: MenuItemDef[] = [
     ...(certificate.status === 'VALID' ? [{ id: 'suspend', label: t('action.suspend'), onSelect: () => actions?.onDialog?.({ kind: 'status', move: 'suspend' }), ...held(can.manage) }] : []),
     ...(certificate.nextStatuses.includes('WITHDRAWN') ? [{ id: 'withdraw', label: t('action.withdraw'), tone: 'danger' as const, onSelect: () => actions?.onDialog?.({ kind: 'status', move: 'withdraw' }), ...held(can.manage) }] : []),
-    ...(certificate.status === 'SUSPENDED' ? [{ id: 'reinstate', label: t('action.reinstate'), onSelect: () => actions?.onDialog?.({ kind: 'status', move: 'reinstate' }), ...held(can.manage) }] : []),
-    ...(certificate.status !== 'DRAFT' ? [{ id: 'check', label: t('check.open'), onSelect: () => actions?.onDialog?.({ kind: 'check' }) }] : []),
+    // owr-b-6b (R6): a line that is the same act as the main is left out while it is the main — Reinstate… (the main of a suspended one)
+    // and Check a garment (the main of a valid, expired or withdrawn one): Check stays a line only beside Reinstate.
+    ...(certificate.status === 'SUSPENDED' ? [{ id: 'check', label: t('check.open'), onSelect: () => actions?.onDialog?.({ kind: 'check' }) }] : []),
     ...(certificate.status === 'VALID' || certificate.status === 'SUSPENDED' ? [{ id: 'renew', label: t('row.renew'), href: certificateHref(model.prefix, certificate.id, 'tab=renewals&act=renew'), ...held(can.manage) }] : []),
     // B-TH-267: the PDF and files are on Notified body & PDF.
     { id: 'files', label: t('action.files'), href: certificateHref(model.prefix, certificate.id, 'tab=body') },
@@ -217,24 +220,25 @@ function Ready({ certificate, model, actions, thread, printThread, back }: { cer
   // TH-6 part B (PR-14): the record's own keys, listed first in the frame's ONE Keyboard window (⌘J and the thread's keys are the frame's).
   const keys = [{ keys: ['k'], label: t('keys.check') }, ...(certificate.status === 'DRAFT' ? [{ keys: ['r'], label: t('keys.register') }] : [])]
 
-  const title = (
-    <span className="fw-ce-title">
-      {certificate.number}{' '}
-      <span className="fw-ce-title-sub fw-ce-hide-phone">
-        · {certificate.standard}
-        {certificate.ppeClass ? ` · ${t(kindOf(certificate.standard) === 'PROTECTOR' ? 'list.level' : 'list.class', { class: certificate.ppeClass })}` : ''}
-      </span>
-    </span>
-  )
-  // B-TH-267: ONE status pill in the band; the validity in words, the holder, the body, the model and the freshness in its details.
+  // owr-b-6b (R2): the number is the title; "<standard> · class X" its plain words after it.
+  const ref = certificate.ppeClass ? `${certificate.standard} · ${t(kindOf(certificate.standard) === 'PROTECTOR' ? 'list.level' : 'list.class', { class: certificate.ppeClass })}` : certificate.standard
+  // B-TH-267: ONE status pill in the band. owr-b-6b (R4): the validity in words, the holder, the body and the model as the design's chips,
+  // each outlined in its own tone (band-chip.ts); the freshness left the band (W12).
   const meta = (
-    <span className="fw-q-tags">
-      <LeftTag certificate={certificate} today={model.today} />
-      <span>{t(`holder.${holder.kind}`)}: {dash(holder.name)}</span>
-      <span>· {t('record.bodyMeta', { number: certificate.notifiedBodyNumber, name: certificate.notifiedBodyName })}</span>
-      {certificate.modelReference && <span>· {t('record.modelMeta', { model: certificate.modelReference })}</span>}
-      <Freshness asOf={model.asOf} live={model.live} />
-    </span>
+    <>
+      <LeftTag certificate={certificate} today={model.today} flag />
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {t(`holder.${holder.kind}`)}: {dash(holder.name)}
+      </Tag>
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {t('record.bodyMeta', { number: certificate.notifiedBodyNumber, name: certificate.notifiedBodyName })}
+      </Tag>
+      {certificate.modelReference && (
+        <Tag tone="neutral" className={chipClassOf('neutral')}>
+          {t('record.modelMeta', { model: certificate.modelReference })}
+        </Tag>
+      )}
+    </>
   )
 
   const body = (() => {
@@ -263,15 +267,18 @@ function Ready({ certificate, model, actions, thread, printThread, back }: { cer
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'Certificate', id: certificate.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,
-          title,
-          status: <StatusPill status={certificate.status} />,
+          title: certificate.number,
+          ref,
+          status: <StatusPill status={certificate.status} flag />,
           meta,
           primary,
           more,
           moreLabel: t('record.more'),
           keys,
+          design: true, // owr-b-6b (D12)
         }}
       >
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />

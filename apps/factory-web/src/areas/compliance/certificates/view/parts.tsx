@@ -8,6 +8,7 @@ import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { QualityMessages } from '../../../quality/_shared/parts'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import type { CertificateStatus, GateResult } from '../api'
 import { GATE_STOPS, leftOf, STATUS_TONE, type FieldProblem, type Left } from '../model'
 import '../certificates.css'
@@ -37,10 +38,11 @@ export function useDay() {
   return (date: string | null | undefined): string => (date ? formatDate(`${date}T12:00:00Z`, { locale }) : '—')
 }
 
-export function StatusPill({ status }: { status: CertificateStatus }) {
+// owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
+export function StatusPill({ status, flag = false }: { status: CertificateStatus; flag?: boolean }) {
   const t = useT('certificates')
   return (
-    <Pill tone={STATUS_TONE[status]} dot>
+    <Pill tone={STATUS_TONE[status]} dot className={flag ? chipClassOf(STATUS_TONE[status]) : undefined}>
       {t(`status.${status}`)}
     </Pill>
   )
@@ -68,11 +70,22 @@ export function useLeftWords() {
   }
 }
 
-export function LeftTag({ certificate, today }: { certificate: { status: CertificateStatus; validFrom: string; validTo: string }; today: string | null }) {
+export function LeftTag({ certificate, today, flag = false }: { certificate: { status: CertificateStatus; validFrom: string; validTo: string }; today: string | null; flag?: boolean }) {
   const words = useLeftWords()
-  if (!today) return <span className="fw-q-hint">—</span>
+  if (!today)
+    return flag ? (
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        —
+      </Tag>
+    ) : (
+      <span className="fw-q-hint">—</span>
+    )
   const left = leftOf(certificate, today)
-  return <Tag tone={left.tone}>{words(left)}</Tag>
+  return (
+    <Tag tone={left.tone} className={flag ? chipClassOf(left.tone) : undefined}>
+      {words(left)}
+    </Tag>
+  )
 }
 
 /** The certificate gate in one sentence, where it acts and what "covered" means (design ce-explainer, collapsible). */

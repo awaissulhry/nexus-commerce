@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
  * `.pchip[aria-pressed="true"]`; the portal's primary = the teal of `.brand`, `css/base.css:52-53`), never the DS FilterChip's blue. The DS
  * chip reads `--nds-fchip-on-*` (packages/ui read only); the portal re-points them where its primary is set. jsdom draws no `:has()` and
  * resolves no custom property chain, so the rule is read as text (as owr-b-10's window-accent test reads the accent).
+ * owr-b-17 17.1: the office re-points the same three on its own chips (shell/base.css, scoped to `.fw-office`): this pin moved with it.
  */
 const css = readFileSync(new URL('./portal-shell.css', import.meta.url), 'utf8')
 const ds = (path: string): string => readFileSync(new URL(`../../../../../packages/ui/src/${path}`, import.meta.url), 'utf8')
@@ -45,7 +46,7 @@ describe('owr-b-11 11.3 — the portal’s pressed chip takes the portal’s pri
     expect(css.indexOf(SELECTORS)).toBeGreaterThan(css.indexOf(':root:has(.fw-portal) .dark,\n.dark:has(.fw-portal)'))
   })
 
-  it('the office keeps the DS chip: no other factory stylesheet re-points the chip', () => {
+  it('no other factory stylesheet re-points the chip but the office kit file (owr-b-17 17.1: the office’s own navy ring, office only)', () => {
     const src = fileURLToPath(new URL('../../', import.meta.url))
     const sheets: string[] = []
     const walk = (folder: string): void => {
@@ -56,7 +57,7 @@ describe('owr-b-11 11.3 — the portal’s pressed chip takes the portal’s pri
       }
     }
     walk(src)
-    expect(sheets).toEqual(['portal/shell/portal-shell.css'])
+    expect(sheets.sort()).toEqual(['portal/shell/portal-shell.css', 'shell/base.css'])
   })
 
   it('DS tokens only: no raw colour in the chip rule', () => {

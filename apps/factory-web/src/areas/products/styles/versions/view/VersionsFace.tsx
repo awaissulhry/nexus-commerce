@@ -10,6 +10,7 @@ import type { StyleView } from '../../api'
 import { draftOf, releasedOf } from '../../model'
 import { useProductWords } from '../../record/product-words'
 import { REVISION_FLAG_TONE, type Read, type RevisionLine } from '../model'
+import { shortDay } from '../history-model'
 import { VERSIONS_NS } from '../../release/model'
 import { useT } from '../../../../../lib/i18n/provider'
 
@@ -32,7 +33,7 @@ export function VersionsAnswer({ style }: { style: StyleView }) {
 export function RevisionsSection({ lines, onRetry }: { lines: Read<readonly RevisionLine[]>; onRetry?: () => void }) {
   const { t } = useProductWords()
   const tv = useT(VERSIONS_NS)
-  const { say, day } = useWords()
+  const { say, locale } = useWords()
   const rows = lines.status === 'ready' ? lines.value : []
   return (
     <Section id="pd-vr-revisions" icon={<History />} tone="blue" count={rows.length || null} title={t('versions.revisions.title')} info={<p>{t('versions.revisions.info')}</p>}>
@@ -57,7 +58,8 @@ export function RevisionsSection({ lines, onRetry }: { lines: Read<readonly Revi
               {row.status === 'DRAFT' ? <FileText size={14} aria-hidden /> : <Check size={14} aria-hidden />}
               <span className="fw-pd-req-text">
                 <b>{t('versions.revisions.rev', { revision: row.revision })}</b>
-                <small>{[row.who === null ? null : 'name' in row.who ? row.who.name : say(row.who), day(row.at), row.note].filter(Boolean).join(' · ')}</small>
+                {/* owr-s4-14b (SP-22 / SP-23; prod.js:109 `fmtT(r.t).slice(0, 5)`): the day as the design, "17/10". */}
+                <small>{[row.who === null ? null : 'name' in row.who ? row.who.name : say(row.who), shortDay(row.at, locale), row.note].filter(Boolean).join(' · ')}</small>
               </span>
               <Pill tone={REVISION_FLAG_TONE[row.status]}>{t(`versions.flag.${row.status}`)}</Pill>
             </li>

@@ -184,7 +184,9 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
   return {
     kind: 'working',
     main: atQuality ? 'passed' : view.next.operationId === null ? 'packed' : 'done',
-    pause: view.work.mine,
+    // owr-s5-16 (look W-6; P/fplus.js:134 floorDock — Pause beside Done whoever has it open): the team leader pauses another's work
+    // too (the server writes it for that person: terminal/timing.ts); a worker keeps Pause on their own work only.
+    pause: view.work.mine || leader,
     held: atQuality && !(quality?.complete ?? false),
     back: atQuality && view.can.moveBack ? previousStepOf(view) : null,
   }

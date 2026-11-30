@@ -176,6 +176,13 @@ export interface PartyBandOptions {
   readonly more?: readonly MenuItemDef[]
   /** Check VIES sits in ⋯ for every status (the primary is the side's own). */
   readonly viesInMore?: boolean
+  /**
+   * owr-s2-20 (the Owner, 2026-11-30 "One hold": the customer's menu item opens the SAME Hold as the Terms tab, the separate Block goes):
+   * false — no Block line (a customer is never blocked any more; one already blocked keeps Unblock and its held Archive: a way out).
+   */
+  readonly block?: boolean
+  /** owr-s2-20: the side's ONE hold line ("Put on hold…"), first in ⋯ where Block stood. */
+  readonly hold?: MenuItemDef
 }
 
 /**
@@ -211,7 +218,8 @@ export function usePartyBand(model: PartyRecordModel, party: Party, actions?: Pa
 
   const menu: MenuItemDef[] = [
     ...(viesInMenu ? [{ id: 'vies', label: t('vies.checkNow'), onSelect: () => actions?.onCheckVies?.(), disabled: !!viesHeld, description: viesHeld ?? undefined }] : []),
-    ...(party.status === 'ACTIVE' ? [{ id: 'block', label: t('row.block'), onSelect: () => open({ kind: 'block' }), disabled: !can.block, description: can.block ? undefined : t('held.block') }] : []),
+    ...(options.hold ? [options.hold] : []), // owr-s2-20: the customer's ONE hold
+    ...(party.status === 'ACTIVE' && options.block !== false ? [{ id: 'block', label: t('row.block'), onSelect: () => open({ kind: 'block' }), disabled: !can.block, description: can.block ? undefined : t('held.block') }] : []),
     ...(party.status === 'BLOCKED'
       ? [{ id: 'unblock', label: t('row.unblock'), onSelect: () => actions?.onUnblock?.(), disabled: !can.block, description: can.block ? undefined : t('held.block') }]
       : []),
