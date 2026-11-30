@@ -26,6 +26,7 @@ const later = (colId: string, headerName: string): ColDef<OrderRow> => ({ colId,
 const SHEET: ColDef<OrderRow>[] = [
   { colId: 'picture', headerName: 'Picture' },
   { colId: 'number', headerName: 'Number', context: { exportWith: [{ key: 'customerRef', label: 'Customer PO' }] } },
+  later('subject', 'Subject'), // owr-s2-29: the sheet's Subject (opt-in on Sales › Orders; the Work tab's base set)
   { colId: 'brand', headerName: 'Brand' },
   { colId: 'status', headerName: 'Status' },
   later('whereItIs', 'Where it is'),
@@ -52,10 +53,11 @@ const labels = (columns: readonly ColDef<OrderRow>[]) => Object.fromEntries(pref
 describe('F-CW-103: wide by the room the tab really has (S11)', () => {
   it('closing the thread adds columns: 6 beside the thread at 1440, 8 at 1920, 9 with it closed at 1440, 13 at 1920', () => {
     expect([865, 1185, 1314, 1794].map((width) => onScreen(sheetFor(workRoomOf(width))).filter((id) => id !== 'more').length)).toEqual([6, 8, 9, 13])
-    expect(onScreen(sheetFor('base'))).toEqual(['picture', 'number', 'whereItIs', 'promised', 'customerUrgency', 'newMessages', 'more'])
-    expect(onScreen(sheetFor('wide'))).toEqual(['picture', 'number', 'whereItIs', 'promised', 'customerUrgency', 'waitingOn', 'deposit', 'newMessages', 'more'])
-    expect(onScreen(sheetFor('wider'))).toEqual(['picture', 'number', 'whereItIs', 'promised', 'customerUrgency', 'waitingOn', 'deposit', 'shipped', 'newMessages', 'more'])
-    expect(onScreen(sheetFor('widest'))).toEqual(['picture', 'number', 'whereItIs', 'promised', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor', 'newMessages', 'more'])
+    // owr-s2-29 (pins moved; prototype rec.js ordersGrid "WHAT · Subject"): Subject in Customer urgency's place, at its width.
+    expect(onScreen(sheetFor('base'))).toEqual(['picture', 'number', 'subject', 'whereItIs', 'promised', 'newMessages', 'more'])
+    expect(onScreen(sheetFor('wide'))).toEqual(['picture', 'number', 'subject', 'whereItIs', 'promised', 'waitingOn', 'deposit', 'newMessages', 'more'])
+    expect(onScreen(sheetFor('wider'))).toEqual(['picture', 'number', 'subject', 'whereItIs', 'promised', 'waitingOn', 'deposit', 'shipped', 'newMessages', 'more'])
+    expect(onScreen(sheetFor('widest'))).toEqual(['picture', 'number', 'subject', 'whereItIs', 'promised', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor', 'newMessages', 'more'])
     // Waiting on us / Late beside the thread: Waiting on in the place of Customer urgency and New messages.
     expect(onScreen(sheetFor('base', 'us'))).toEqual(['picture', 'number', 'whereItIs', 'promised', 'waitingOn', 'more'])
   })
@@ -84,7 +86,7 @@ describe('F-CW-103: wide by the room the tab really has (S11)', () => {
 describe('F-CW-103: Customise tells the truth for the Work tab\'s set (S12; A1-B1)', () => {
   it('what is on screen is ticked; the tab\'s wider columns are ticked and named so; every other column is offered unticked', () => {
     const base = sheetFor('base')
-    expect(ticked(base)).toEqual(['picture', 'number', 'whereItIs', 'promised', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor', 'newMessages', 'more'])
+    expect(ticked(base)).toEqual(['picture', 'number', 'subject', 'whereItIs', 'promised', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor', 'newMessages', 'more']) // owr-s2-29: Subject ticked, Customer urgency offered
     // Before: Where it is and Waiting on were unticked while on screen, Brand and Status ticked while never shown.
     expect(ticked(base)).not.toContain('brand')
     expect(ticked(base)).not.toContain('status')
@@ -129,7 +131,7 @@ describe('F-CW-103: Customise tells the truth for the Work tab\'s set (S12; A1-B
     expect(workLaterOf(WORK_SETS.base)).toEqual({ waitingOn: 'wider', deposit: 'wider', shipped: 'wider', priority: 'wider', units: 'wider', orderDate: 'wider', supervisor: 'wider' })
     expect(workLaterOf(WORK_SETS.wider)).toEqual({ priority: 'wider', units: 'wider', orderDate: 'wider', supervisor: 'wider' })
     expect(workLaterOf(WORK_SETS.widest)).toEqual({})
-    expect(workLaterOf(WAITING_SET)).toMatchObject({ customerUrgency: 'wider', newMessages: 'wider' })
+    expect(workLaterOf(WAITING_SET)).toMatchObject({ subject: 'wider', newMessages: 'wider' }) // owr-s2-29
     expect(MONEY_PRESET.later).toEqual({ picture: 'wider', promised: 'wider', paid: 'wider' }) // F-CW-104: they return from the `wide` room
     const frame = readFileSync(new URL('../../../../list-frame/tools/model.ts', import.meta.url), 'utf8')
     expect(frame).toContain("export const isOptIn = (column: ColDef<unknown>): boolean => contextOf(column).optIn === true")
@@ -141,7 +143,7 @@ describe('F-CW-103: Customise tells the truth for the Work tab\'s set (S12; A1-B
     const now = preferencesOf(tools, undefined)
     // Untick Promised.
     const without = layoutOfPreferences(tools, { ...now, visibleColumns: now.visibleColumns.filter((id) => id !== 'promised') })
-    expect(onScreen(applyLayout(base, without))).toEqual(['picture', 'number', 'whereItIs', 'customerUrgency', 'newMessages', 'more'])
+    expect(onScreen(applyLayout(base, without))).toEqual(['picture', 'number', 'subject', 'whereItIs', 'newMessages', 'more'])
     // Tick Status (offered unticked): it shows; the columns that wait for a wider sheet stay off this narrow one.
     const withStatus = layoutOfPreferences(tools, { ...now, visibleColumns: [...now.visibleColumns, 'status'] })
     const shown = onScreen(applyLayout(base, withStatus))

@@ -203,11 +203,14 @@ export type WorkRoom = 'base' | 'wide' | 'wider' | 'widest'
 export const workRoomOf = (width: number | null | undefined): WorkRoom => workRoomOfJoined(workJoinedOf(width))
 
 /** The row's own order on screen (the sheet's other columns follow in their own order; ⋯ last). */
-export const WORK_ORDER: readonly string[] = Object.freeze(['picture', 'number', 'whereItIs', 'promised', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor', 'newMessages'])
+// owr-s2-29 (look round 3, C-O10a; prototype rec.js ordersGrid: Picture · order | Subject | Where it is | Promised | Urgency | New messages
+// under ORDER · WHAT · WORK · TALK): Subject stands after the number, in the base set in Customer urgency's place and at its width (the
+// rooms and their sums stay as they were); Customer urgency stays in Customise (the design's grid has no such column).
+export const WORK_ORDER: readonly string[] = Object.freeze(['picture', 'number', 'subject', 'whereItIs', 'promised', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor', 'newMessages'])
 /** What each wider room adds: Waiting on · Deposit, then Shipped, then Priority · Pieces · Ordered · Supervisor. Status waits in Customise (it is chip 1). */
 export const WORK_ADDS: Readonly<Record<Exclude<WorkRoom, 'base'>, readonly string[]>> = Object.freeze({ wide: Object.freeze(['waitingOn', 'deposit']), wider: Object.freeze(['shipped']), widest: Object.freeze(['priority', 'units', 'orderDate', 'supervisor']) })
-const BASE_SET: readonly string[] = Object.freeze(['picture', 'number', 'whereItIs', 'promised', 'customerUrgency', 'newMessages'])
-/** The columns of each room: Picture · Number · Where it is · Promised · Customer urgency · New messages, then each room's adds. */
+const BASE_SET: readonly string[] = Object.freeze(['picture', 'number', 'subject', 'whereItIs', 'promised', 'newMessages'])
+/** The columns of each room: Picture · Number · Subject · Where it is · Promised · New messages (owr-s2-29), then each room's adds. */
 export const WORK_SETS: Readonly<Record<WorkRoom, readonly string[]>> = Object.freeze({
   base: BASE_SET,
   wide: Object.freeze([...BASE_SET, ...WORK_ADDS.wide]),
@@ -231,7 +234,7 @@ export const WAITING_SET: readonly string[] = Object.freeze(['picture', 'number'
  * stands on ONE line: the cell was three lines of text in a 49 px row. The 40 px come from Where it is in the widest room (it has
  * 304 px there at 1792); that room starts later for it (WORK_ROOMS below), so Where it is never falls under its 275 px.
  */
-export const WORK_MIN: Readonly<Record<string, number>> = Object.freeze({ picture: 58, number: 150, whereItIs: 220, promised: 98, customerUrgency: 147, newMessages: 44, waitingOn: 178, deposit: 136, shipped: 104, priority: 112, units: 96, orderDate: 144 /* cw fx6 (re-walk R-5) */, supervisor: 130, status: 196 })
+export const WORK_MIN: Readonly<Record<string, number>> = Object.freeze({ picture: 58, number: 150, subject: 147 /* owr-s2-29: Customer urgency's width; one line, cut with … */, whereItIs: 220, promised: 98, customerUrgency: 147, newMessages: 44, waitingOn: 178, deposit: 136, shipped: 104, priority: 112, units: 96, orderDate: 144 /* cw fx6 (re-walk R-5) */, supervisor: 130, status: 196 })
 /** cw fx5: the side padding of the set's narrow columns (the grid's own is 14 px): the picture in its middle; Where it is, the date and the Deposit pill closer to their edges. */
 export const WORK_PAD: Readonly<Record<string, 'tight' | 'snug'>> = Object.freeze({ picture: 'tight', whereItIs: 'snug', promised: 'snug', deposit: 'snug', orderDate: 'snug' /* cw fx6 (R-5) */ })
 /** cw fx5 (walk W-5, W-14): no menu button in the header of a narrow fixed column — "Promised" / "Promesso" whole beside its sort mark (Picture, New messages and ⋯ have none already). */

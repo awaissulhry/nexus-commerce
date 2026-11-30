@@ -160,7 +160,7 @@ describe('F-SA-276: the four views (no tabs inside the tab)', () => {
   // Customer urgency · New messages beside the open thread; Status waits (it is chip 1); wider rooms ADD columns.
   it('the columns of each view: the room\'s set on every view; Waiting on us / Late beside the dock show Waiting on; ⋯ always; Customer and Status never at first', () => {
     const base = workPreset('all', null)
-    expect(base.shown).toEqual(['picture', 'number', 'whereItIs', 'promised', 'customerUrgency', 'newMessages'])
+    expect(base.shown).toEqual(['picture', 'number', 'subject', 'whereItIs', 'promised', 'newMessages']) // owr-s2-29: Subject in Customer urgency's place
     expect(workPreset('IN_PRODUCTION', null)).toBe(base) // one preset object per room (the sheet's columns are rebuilt only on a real change)
     expect(workPreset('open', null)).toBe(base)
     expect(workPreset('open', 'us').shown).toEqual([...WAITING_SET])
@@ -192,10 +192,10 @@ describe('F-SA-276: the four views (no tabs inside the tab)', () => {
     expect((['base', 'wide', 'wider', 'widest'] as const).map((room) => workPreset('all', null, false, room).dense)).toEqual([true, true, true, true])
   })
   it('F-CW-102: the set\'s own order on screen, its honest widths, and every column but Where it is at its own width (no stretched date)', () => {
-    expect(WORK_ORDER).toEqual(['picture', 'number', 'whereItIs', 'promised', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor', 'newMessages'])
+    expect(WORK_ORDER).toEqual(['picture', 'number', 'subject', 'whereItIs', 'promised', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor', 'newMessages']) // owr-s2-29: + Subject
     // The sheet draws the host's set in the host's order; its other columns follow in their own order; ⋯ stays last.
     const sheet = ['picture', 'number', 'brand', 'status', 'whereItIs', 'newMessages', 'deposit', 'promised', 'waitingOn', 'customerUrgency', 'more'].map((colId) => ({ colId }))
-    expect(orderedByPreset(sheet, workPreset('all', null)).map((column) => column.colId)).toEqual(['picture', 'number', 'whereItIs', 'promised', 'customerUrgency', 'waitingOn', 'deposit', 'newMessages', 'brand', 'status', 'more'])
+    expect(orderedByPreset(sheet, workPreset('all', null)).map((column) => column.colId)).toEqual(['picture', 'number', 'whereItIs', 'promised', 'customerUrgency', 'waitingOn', 'deposit', 'newMessages', 'brand', 'status', 'more']) // owr-s2-29: this sheet has no Subject; Customer urgency keeps its place in the order
     expect(orderedByPreset(sheet, null).map((column) => column.colId)).toEqual(sheet.map((column) => column.colId))
     // The honest widths: a seed's number, the longest status words (Status in Customise), the picture's 36 px with the cell's padding.
     // cw fx5 (walk W-5, W-6; 30-walk §6.2): the narrow fixed columns at the design's widths (Picture 58 · Promised 98 · New messages 44).
@@ -271,11 +271,12 @@ describe('F-SA-276: the waiting strip (F-CW-101: the band\'s six chips — the s
   // the orders in work (every phase but Delivered and Cancelled), a red chip when an order is late; null while the board is read.
   it('the Work tab counts the orders in work (byPhase, not Delivered or Cancelled), red when one is late; null while read or without byPhase', () => {
     const byPhase = [{ phase: 'NOT_SENT', count: 1 }, { phase: 'NOT_STARTED', count: 2 }, { phase: 'IN_PRODUCTION', count: 3 }, { phase: 'READY', count: 1 }, { phase: 'SHIPPED', count: 1 }, { phase: 'DONE', count: 9 }, { phase: 'CANCELLED', count: 4 }]
-    const boardOf = (late: number, phases: unknown = byPhase) => ({ status: 'ready' as const, value: { byStatus: [], byPhase: phases, tiles: [{ key: 'late', count: late, filter: {} }] } as never })
+    const boardOf = (late: number, phases: unknown = byPhase) => // null: an older answer without byPhase
+      ({ status: 'ready' as const, value: { byStatus: [], byPhase: phases, tiles: [{ key: 'late', count: late, filter: {} }] } as never })
     expect(workAttention(reads())).toEqual({ count: null, attention: false })
     expect(workAttention(reads({ board: boardOf(0) }))).toEqual({ count: 8, attention: false })
     expect(workAttention(reads({ board: boardOf(2) }))).toEqual({ count: 8, attention: true })
-    expect(workAttention(reads({ board: boardOf(0, undefined) }))).toEqual({ count: null, attention: false }) // an older answer: no guess
+    expect(workAttention(reads({ board: boardOf(0, null) }))).toEqual({ count: null, attention: false }) // an older answer: no guess
     // requests and replies no longer make the count (they are the strip's tiles)
     expect(workAttention(reads({ requests: { status: 'ready', value: { items: [], open: 2, countered: 0 } }, replies: { status: 'ready', value: { rows: [], count: 3, complete: true } } }))).toEqual({ count: null, attention: false })
   })
