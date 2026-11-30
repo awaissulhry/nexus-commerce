@@ -186,7 +186,9 @@
       "lineTakenOut": "{who} took out a line",
       "ownColumnAdded": "{who} added one of the customer's columns",
       "promiseSet": "{who} set the promised date",
-      "fileShared": "{who} shared a file"
+      "fileShared": "{who} shared a file",
+      "personAdded": "{who} added {whom}",
+      "personTakenOut": "{who} removed {whom}"
     },
     "side": {
       "CUSTOMER": "The customer",
