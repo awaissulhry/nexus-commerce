@@ -70,7 +70,7 @@ describe('what Save sends: only what changed', () => {
     expect(draft.cpm['dept-2']).toBe('0.62')
     expect(draft.cpm['dept-6']).toBe('')
     expect(draft).toMatchObject({ eff: '', overhead: '12', oneKeeper: false, reason: '' })
-    expect(draftProblems(rows, draft, SETTINGS)).toEqual({})
+    expect(draftProblems(rows, draft)).toEqual({})
     expect(writesOf(rows, draft, SETTINGS, 'company-1', '2026-11-28')).toEqual([])
     expect(ratesHeldOf({}, [], false)).toEqual({ key: 'rates.held.same' })
   })
