@@ -425,6 +425,19 @@
     "accept": {
       "ask": "Chiedi a {customer} di accettare",
       "noBuyer": "Il cliente non ha un compratore con un’e-mail: aggiungine uno sul cliente (il ruolo Ordini)."
+    },
+    "charge": {
+      "info": "Costi in più, come un supplemento urgenza o un logo speciale. Solo chi vede i prezzi legge gli importi.",
+      "label": "Per che cosa è il costo",
+      "labelHint": "Per esempio: supplemento urgenza",
+      "amount": "L’importo del costo",
+      "amountHint": "0",
+      "add": "Aggiungi un costo",
+      "problem": {
+        "label": "Scrivi per che cosa è il costo.",
+        "long": "Le parole di un costo hanno al massimo 120 caratteri.",
+        "amount": "Scrivi l’importo del costo: un numero sopra 0. Uno sconto è un prezzo più basso sulla riga."
+      }
     }
   }
 }

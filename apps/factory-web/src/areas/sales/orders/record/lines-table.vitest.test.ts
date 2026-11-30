@@ -148,7 +148,7 @@ describe('F-OL-01 (d): a row\'s money (price readers), the head, closed lines, m
     expect(headOf(production, more)).toEqual({ pieces: 16, piecesWas: 14, lines: 2, charges: 0 })
     const fee: Order = { ...production, lines: [...production.lines, { ...production.lines[0]!, id: 'fee', seq: 90, kind: 'FEE', feeKind: 'DEVELOPMENT', netAmount: 48000, sizes: [], quantity: 1 }] }
     expect(headOf(fee, EMPTY_HISTORY.draft).charges).toBe(1)
-    expect(chargesOf(fee)).toEqual([{ id: 'fee', kind: 'DEVELOPMENT', forStyle: 'DEMO-JKT-01', amount: 48000 }])
+    expect(chargesOf(fee)).toEqual([{ id: 'fee', kind: 'DEVELOPMENT', forStyle: 'DEMO-JKT-01', amount: 48000, label: null }]) // owr-s2-9w G3: + label (a CHARGE's own words; null for the quote's kinds)
   })
 
   it('a closed line: "10 ordered · 9 to make · 1 cancelled"; a made-to-measure unit: "1 unit · base size 52"; notes and files', () => {

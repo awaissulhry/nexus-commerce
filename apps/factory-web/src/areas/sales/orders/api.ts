@@ -1186,6 +1186,17 @@ export function askOrderAcceptance(api: ApiClient, orderId: string, version: num
 }
 // ---- end owr-s2-9w G2
 
+// ---- owr-s2-9w G3 (walk 42; prototype rec.js:356 chargeAdd): "Add a charge" — a name and an amount (net, the order's currency, a
+// decimal text "40.00") → a charge line of the order through the ONE amendment path. POST /sales/orders/:orderId/charges
+// { version, label, amount } (orders.manage AND the price grain; the server's walk-gaps-contract.ts addChargeContract, its route from
+// owr-s2-9b). The answer's amount is the price grain's own (minor units).
+const addChargeAnswerSchema = z.object({ orderId: z.string(), version: z.number().int(), charge: z.object({ lineId: z.string(), seq: z.number().int(), label: z.string(), amount: z.number().int() }) })
+export type AddChargeAnswer = z.infer<typeof addChargeAnswerSchema>
+export function addOrderCharge(api: ApiClient, orderId: string, body: { readonly version: number; readonly label: string; readonly amount: string }): Promise<AddChargeAnswer> {
+  return api.post(`${orderPath(orderId)}/charges`, { body, schema: addChargeAnswerSchema, idempotencyKey: newIdempotencyKey() })
+}
+// ---- end owr-s2-9w G3
+
 export const amendPreviewSchema = z.object({
   ok: z.boolean(),
   revision: z.number(),

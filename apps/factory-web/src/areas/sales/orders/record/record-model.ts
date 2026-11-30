@@ -63,6 +63,7 @@ import type { ShortageLine } from '../../../purchasing/requests/ask/model' // F-
 import type { OrderFlowActions, OrderFlowModel } from './band/model' // owb-of5: the design band and the Overview's new parts
 import type { FloorAsksActions, FloorAsksModel } from './production/floor-asks' // owr-s2-9w G1
 import type { AskAcceptanceView } from './changes/ask-acceptance' // owr-s2-9w G2
+import type { AddChargeActions, AddChargeModel } from './lines-charge' // owr-s2-9w G3
 
 /** F-OS-204: a notice's words — the order page's catalogue, or the Shipments tab's own (`order-shipments`, L11). */
 export type NoticeWords = Phrase & { readonly ns?: 'order-shipments' }
@@ -336,6 +337,8 @@ export interface OrderRecordModel {
   amendments: Part<AmendmentsAnswer> | null
   /** owr-s2-9w G2 (walks 44, 50): whether "Ask <customer> to accept" applies now, else why not (use-ask-acceptance); null / absent: no button. */
   askAcceptance?: AskAcceptanceView | null
+  /** owr-s2-9w G3 (walk 42): Lines › Charges "Add a charge" — its row (use-add-charge); null / absent: not live (today's Charges card). */
+  addCharge?: AddChargeModel | null
   /** Styles the Changes tab names that the order no longer holds (their codes). */
   changeStyles: Record<string, StyleDetail | null | undefined>
   /** The cancel dialog's impact check: null until read. */
@@ -580,6 +583,8 @@ export interface OrderRecordActions {
   floorAsks?: FloorAsksActions
   /** owr-s2-9w G2: "Ask <customer> to accept" (Changes › Customer's agreement) — asks at once through the page's one write. */
   onAskAcceptance?: () => void
+  /** owr-s2-9w G3: "Add a charge" — what is typed, and the add through the page's one write. */
+  addCharge?: AddChargeActions
   /** F-PT-401 (L6): "What we make it to" came into view — its style reads start. */
   onSpecsSeen?: () => void
   /** F-PT-401: read one style again (its row's Try again). */

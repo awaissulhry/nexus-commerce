@@ -93,6 +93,8 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
     return () => window.removeEventListener('keydown', onKey)
   }, [reader.writes])
   const addColourCard = tab?.addColour ? cards.find((card) => card.styleId === tab.addColour!.styleId) : undefined
+  // owr-s2-9w G3: "Add a charge" (null: not live yet — today's Charges card, unchanged).
+  const addCharge = model.addCharge ?? null
   // ---- owb-of6 step 0 (of5 step 3; the seam S1 po3 → S2): the read face of Lines is S1's ONE lines table — after shipping ("It left the
   // factory. A change now is a return.") and for a reader who may not change lines (the designer reads); no price on it for anybody (its
   // `prices` null). Who may change a confirmed order keeps today's editor: the save bar and Review and save with its ONE tick.
@@ -105,7 +107,7 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
           <OrderLinesTable model={{ rows: orderLineRowsOf(order), mode: oneMode, columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: false, door: 'office' }} />
         </Card>
         {model.flow ? (
-          <LinesFoot order={order} pieces={headOf(order, draft).pieces} prices={reader.prices} readOnly charges={<ChargesBlock order={order} reader={reader} bare />} totals={cards.length > 0 ? <TotalsBlock order={order} rows={totals} basis={basis} bare /> : null} />
+          <LinesFoot order={order} pieces={headOf(order, draft).pieces} prices={reader.prices} readOnly charges={<ChargesBlock order={order} reader={reader} bare fromQuote={!addCharge} />} totals={cards.length > 0 ? <TotalsBlock order={order} rows={totals} basis={basis} bare /> : null} addCharge={addCharge} addActions={actions?.addCharge} />
         ) : (
           <>
             <ChargesBlock order={order} reader={reader} />
@@ -140,7 +142,7 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
       )}
       {/* owb-of-lm4 (LOOK MATCH; prototype rec.js linesTab): on the real page the two cards under the lines, side by side — Charges | Totals. */}
       {model.flow ? (
-        <LinesFoot order={order} pieces={headOf(order, draft).pieces} prices={reader.prices} charges={<ChargesBlock order={order} reader={reader} bare />} totals={cards.length > 0 ? <TotalsBlock order={order} rows={totals} basis={basis} bare /> : null} />
+        <LinesFoot order={order} pieces={headOf(order, draft).pieces} prices={reader.prices} charges={<ChargesBlock order={order} reader={reader} bare fromQuote={!addCharge} />} totals={cards.length > 0 ? <TotalsBlock order={order} rows={totals} basis={basis} bare /> : null} addCharge={addCharge} addActions={actions?.addCharge} />
       ) : (
         <>
           <ChargesBlock order={order} reader={reader} />
