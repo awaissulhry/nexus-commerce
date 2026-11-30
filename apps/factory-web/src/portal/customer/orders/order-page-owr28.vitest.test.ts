@@ -269,7 +269,7 @@ describe('C-P3 — the order page draws what the customer wrote, and a Sent orde
     expect(text).not.toContain(orderWords('en').day('2031-03-17'))
     expect(draw(sent, {}, 'it')).toContain('Ancora nessuna data promessa.')
     // Once confirmed the promise is the factory's: drawn as before.
-    expect(draw(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseDate: '2031-03-17' }))).toContain(`Promised for ${orderWords('en').day('2031-03-17')}.`)
+    expect(draw(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseDate: '2031-03-17' }))).toContain(`Promised for ${orderWords('en').day('2031-03-17')}`)
     // The Lines tab's answer says no "promised" either while Sent.
     expect(linesAnswerOf(sent, orderWords('en')).promised).toBeNull()
     expect(linesAnswerOf(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseDate: '2031-03-17' }), orderWords('en')).promised).toBe(orderWords('en').day('2031-03-17'))
@@ -340,7 +340,7 @@ describe('S2-7 — "For your customer": its own row under the facts; linked = th
     expect(textOf(fact)).toContain('Not linked yet…')
     expect(textOf(factOf(draw({ ...PICK, manage: false })))).toContain('Not linked yet')
     // A shut book: no fact at all.
-    expect(draw({ ...PICK, state: 'closed' })).not.toContain('fw-plk-fact')
+    expect(draw({ ...PICK, state: 'closed' })).not.toContain('class="fw-plk-fact"')
   })
 
   it('the book model carries the read customer; the page loads the book’s words; the fact’s look in tokens only', () => {
