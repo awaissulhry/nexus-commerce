@@ -96,9 +96,9 @@ describe('owr-b-5c — the work instruction on the design band (D12, pattern M)'
     const { html, model } = page('steps-draft')
     const chips = chipsOf(bandOf(html))
     expect(chips.match(/class="nds-pill /g)).toHaveLength(1)
-    // Every chip the design's flag in a design tone (owr-b-12's chipClassOf: customer-band.css `.fw-cub-chip.is-<tone>`).
+    // Every chip the design's flag in a design tone (owr-b-12's chipClassOf: band-chip.css `.fw-band-chip.is-<tone>`).
     const classes = [...chips.matchAll(/class="(nds-(?:pill|tag) [^"]*)"/g)].map((match) => match[1]!)
-    expect(classes.filter((name) => !/\bfw-cub-chip is-(emerald|red|blue|yellow|slate)\b/.test(name)), classes.join(' | ')).toEqual([])
+    expect(classes.filter((name) => !/\bfw-band-chip is-(emerald|red|blue|yellow|slate)\b/.test(name)), classes.join(' | ')).toEqual([])
     expect(chips).not.toContain('<button')
     expect(chips).not.toContain('<a ')
     const text = textOf(chips)

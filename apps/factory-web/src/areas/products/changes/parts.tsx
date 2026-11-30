@@ -8,7 +8,7 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { LiveState } from '../../../shell/live/use-live'
 import { NAMESPACES, NS, ORDER_TONE, PRIORITY_TONE, REQUEST_TONE, type ChangeKind, type ChangeOrderStatus, type ChangePriority, type ChangeRequestStatus, type Notice, type Phrase } from './model'
-import { chipClassOf } from '../../sales/customers/record/view/CustomerBandParts' // owr-b-5c: `flag` — the record band's chip as the design's flag
+import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5c: `flag` — the record band's chip as the design's flag
 import './changes.css'
 
 /** The page's catalogues (`products-changes`, the list frame's `lists`) around a view. */

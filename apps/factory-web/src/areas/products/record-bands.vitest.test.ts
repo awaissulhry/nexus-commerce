@@ -255,8 +255,8 @@ describe('owr-b-5c — the Products records on the design band (D12)', () => {
         expect(chips.match(/class="nds-pill /g)).toHaveLength(1)
         const classes = [...chips.matchAll(/class="(nds-(?:pill|tag) [^"]*)"/g)].map((match) => match[1]!)
         expect(classes.length).toBeGreaterThanOrEqual(2) // the status and at least one chip
-        // Every DS chip carries the customer sample's flag class in a design tone (customer-band.css `.fw-cub-chip.is-<tone>`).
-        expect(classes.filter((name) => !/\bfw-cub-chip is-(emerald|red|blue|yellow|slate)\b/.test(name)), classes.join(' | ')).toEqual([])
+        // Every DS chip carries the customer sample's flag class in a design tone (band-chip.css `.fw-band-chip.is-<tone>`).
+        expect(classes.filter((name) => !/\bfw-band-chip is-(emerald|red|blue|yellow|slate)\b/.test(name)), classes.join(' | ')).toEqual([])
         expect(chips).not.toContain('<button')
         expect(chips).not.toContain('<a ')
       })
