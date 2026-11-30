@@ -11,6 +11,7 @@ import type { OrderingWords } from '../neworder/words'
  * search of its own: the frame's search answers it).
  * owr-s4-11 (look SP-5 / W67, prototype prodCatalogue's head): no "Updated hh:mm" pill (the design's head is "Products" and its big
  * primary alone); `startSize` 'lg' = the design's big band button.
+ * owr-s4-19 (A13): no "J K" key — it walked the style window, which went (a card opens the product page).
  */
 export function catalogueBandOf(input: {
   words: OrderingWords
@@ -34,7 +35,6 @@ export function catalogueBandOf(input: {
     more: [],
     keys: [
       { keys: ['↵'], words: t('keys.openStyle') },
-      { keys: ['J', 'K'], words: t('keys.nextStyle') },
       { keys: ['Esc'], words: t('keys.close') },
     ],
   }
