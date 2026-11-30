@@ -1,19 +1,26 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { WithMessages } from '../../../record-panels/i18n'
-import { useT } from '../../i18n/provider'
+import type { Locale } from '../../i18n/locales'
+import { createTranslator, messagesFor } from '../../i18n/messages'
+import { useLocale, useT } from '../../i18n/provider'
+import { ChatMentionContext, type ChatMentions } from '../../record-thread/helpers/view/MentionInput'
 import { dayOf } from '../../record-thread/parts/time'
-import { CHAT_PANEL_NS } from '../door'
-import type { ChatPanelApi, ChatSlotProps } from '../index'
+import { CHAT_PANEL_NS, formOf, type ChatDoor } from '../door'
+import type { ChatPanelApi, ChatPeople, ChatSlotProps } from '../index'
 import { titleOf, type ChatKey, type ConversationRow } from '../model'
 import { useChatNav } from '../nav'
+import { askChatInfo, onPeopleChanged } from '../profile/bus'
+import { CHAT_PROFILE_NS, chatKeyText, sameChat } from '../profile/model'
 import { askJump } from './jump-ask'
+import { mentionChipsOf, mentionFacesOf, mentionPeopleOf } from './mentions'
 import { CHAT_SEARCH_NS, fromOptions, NO_SEARCH, SEARCH_NAMESPACES, type SearchCriteria, type SearchHit, type SearchKind } from './model'
 import { useListSearch, useSearchRun, type SearchRun } from './use-chat-search'
 import { ChatSearchView } from './view/ChatSearch'
 import { hitTitle } from './view/HitRow'
 import { MentionBadgeView } from './view/MentionBadge'
+import { MentionAtButton, MentionChips, MentionEmpty, MentionNote, MentionOption } from './view/MentionPicker'
 
 /**
  * owr-s1-7 — the CONTAINERS of web A's search slots (cp/slots.ts → ./index.ts; props `ChatSlotProps = { door, chat?, api }`):
@@ -143,4 +150,79 @@ export function MentionBadge({ row, door }: MentionBadgeProps) {
       <MentionBadgeView mentioned door={door} />
     </WithMessages>
   )
+}
+
+// ── the chat's @ (step 7.2) ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The catalogues the @'s parts read (each part brings them: the host's own catalogues may not hold them). */
+const MENTION_NAMESPACES: readonly string[] = [CHAT_SEARCH_NS, CHAT_PROFILE_NS]
+
+export interface MentionPickerProps extends ChatSlotProps {
+  /** Bump to read the chat's people again (the panel's re-read: a live thread change, a reconnect). */
+  readonly refresh?: number
+  readonly children?: ReactNode
+}
+
+/**
+ * owr-s1-7b step 7.2 — web A's slot `MentionPicker` (cp/slots.ts): around the chat panel, it reads the people of the chat the panel shows
+ * (THE people read, `api.people`; again on `peopleChanged` and the panel's re-read) and hands the panel's threads their ChatMentions
+ * (rt/helpers/view/MentionInput): the people a message the customer reads may name — `mentionable` only, never the writer, never a
+ * hidden face — and the parts that draw them: the round @, a person's row, "Nobody else is in this chat yet.", the lock note (its "Add
+ * the person first." opens the chat's info with Add people, only when the read's `may.addPeople`), the "You mention:" chips. No chat
+ * (the list, a closed panel, the floor) or a failed read: nothing — the box keeps today's mentions (office notes only).
+ */
+export function MentionPicker({ door, chat, api, refresh = 0, children }: MentionPickerProps) {
+  const locale = useLocale()
+  const key = chat ? chatKeyText(chat) : null
+  const [read, setRead] = useState<{ readonly key: string; readonly answer: ChatPeople } | null>(null)
+  const [tick, setTick] = useState(0)
+  const apiRef = useRef(api)
+  apiRef.current = api
+  const chatRef = useRef(chat)
+  chatRef.current = chat
+
+  // Add / Take out in the chat info: the people read again.
+  useEffect(() => onPeopleChanged((changed) => (sameChat(changed, chatRef.current) ? setTick((n) => n + 1) : undefined)), [])
+  useEffect(() => {
+    const now = chatRef.current
+    if (!key || !now) return
+    const control = new AbortController()
+    apiRef.current
+      .people(now, control.signal)
+      .then((answer) => setRead({ key, answer }))
+      .catch(() => undefined)
+    return () => control.abort()
+  }, [key, refresh, tick])
+
+  const value = useMemo<ChatMentions | null>(() => {
+    const now = chatRef.current
+    if (!key || !now || !read || read.key !== key) return null
+    return chatMentionsOf({ door, chat: now, answer: read.answer, locale })
+  }, [key, read, door, locale])
+
+  return <ChatMentionContext.Provider value={value}>{children}</ChatMentionContext.Provider>
+}
+
+/**
+ * The ChatMentions of one chat's people read: its `mentionable` people (mentions.ts) and the parts that draw them, each part with its own
+ * catalogues; "Add the person first." only with the read's `may.addPeople` (it asks the panel for the chat's info with Add people open).
+ */
+export function chatMentionsOf({ door, chat, answer, locale }: { readonly door: ChatDoor; readonly chat: ChatKey; readonly answer: ChatPeople; readonly locale: Locale }): ChatMentions {
+  const faces = mentionFacesOf(answer.people)
+  const words = createTranslator(locale, messagesFor(locale, [CHAT_SEARCH_NS])[CHAT_SEARCH_NS] ?? {})
+  const wrap = (node: ReactNode) => <WithMessages namespaces={MENTION_NAMESPACES}>{node}</WithMessages>
+  const addFirst = answer.may.addPeople ? () => askChatInfo(chat, { add: true, opened: true }) : null
+  return {
+    chat: { recordType: chat.recordType, recordId: chat.recordId },
+    people: mentionPeopleOf(faces),
+    button: ({ pressed, onPress }) => wrap(<MentionAtButton door={door} pressed={pressed} onPress={onPress} />),
+    option: (person) => {
+      const face = faces.find((one) => one.userId === person.id)
+      return face ? wrap(<MentionOption face={face} door={door} />) : person.name
+    },
+    listLabel: words(`at.${formOf(door)}.button`),
+    empty: wrap(<MentionEmpty />),
+    foot: wrap(<MentionNote door={door} onAddFirst={addFirst} />),
+    chips: ({ people: named, onDrop }) => wrap(<MentionChips door={door} people={mentionChipsOf(named, faces)} onDrop={onDrop} />),
+  }
 }

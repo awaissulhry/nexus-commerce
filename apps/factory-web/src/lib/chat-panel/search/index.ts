@@ -1,9 +1,6 @@
-import type { ReactElement } from 'react'
-import type { ChatSlotProps } from '../index'
-
 // web B: owr-s1-7 — the search slot, built (owr-s1-4's stub body replaced; cp/slots.ts re-exports ChatSearch, MentionBadge,
-// MentionPicker, SEARCH_BUILT, useChatSearchOpen). `MentionPicker` (the composer's @ list) is step 7.2: it lands with the rt/ changes
-// after owr-s1-5 (the S1 lead's order); until then it draws nothing and the composer keeps today's mentions (office notes).
+// MentionPicker, SEARCH_BUILT, useChatSearchOpen). owr-s1-7b: `MentionPicker` — the composer's @ — is built: the hosts put it around
+// the panel (office areas/_shared/chat-panel/OfficeChatPanel.tsx, portal pc/PortalChatPanel.tsx), the boxes read it (rt/ MentionInput).
 
 /**
  * owr-s1-7 — search and mentions (prototype chat.js `chatSearchBar`, `chatResults`, the row's yellow @). `ChatSearch` draws under the list
@@ -13,15 +10,12 @@ import type { ChatSlotProps } from '../index'
  */
 export const SEARCH_BUILT: boolean = true
 
-export { ChatSearch, MentionBadge, type ChatSearchProps, type MentionBadgeProps } from './containers'
+export { chatMentionsOf, ChatSearch, MentionBadge, MentionPicker, type ChatSearchProps, type MentionBadgeProps, type MentionPickerProps } from './containers'
 export { clearListSearch, searchFrom, setListSearch, useChatSearchOpen, useListSearch, useSearchRun } from './use-chat-search'
 export { askJump, takeJump, useJumpAsk, type JumpAsk } from './jump-ask'
 export { CHAT_SEARCH_NS, markOf, queryOf, searchable, searchOpen, SEARCH_NAMESPACES, type FromPick, type SearchCriteria, type SearchKind } from './model'
 export { ChatSearchView, type ChatSearchActions, type ChatSearchModel } from './view/ChatSearch'
 export { HitRow, type HitRowModel } from './view/HitRow'
 export { MentionBadgeView } from './view/MentionBadge'
-
-/** Step 7.2 (after owr-s1-5): the composer's @ list. Draws nothing until then (no door to nothing). */
-export function MentionPicker(_props: ChatSlotProps): ReactElement | null {
-  return null
-}
+export { mentionChipsOf, mentionFacesOf, mentionPeopleOf, type MentionFace } from './mentions'
+export { MentionAtButton, MentionChips, MentionEmpty, MentionNote, MentionOption } from './view/MentionPicker'
