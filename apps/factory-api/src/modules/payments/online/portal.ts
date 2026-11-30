@@ -18,7 +18,8 @@ import { statementData } from '../../receivables/statement'
 import { openInvoices } from '../../receivables/store'
 import { processPayments } from './runtime'
 import { startIntent, type PayerOrigin, type StartedPayment } from './start'
-import { cardOffer, INTENT_COLUMNS, intentView, paymentAccountFor, readIntent, type IntentRow, type Reader } from './store'
+import { cardOffer, depositLabelOf, INTENT_COLUMNS, intentView, paymentAccountFor, readIntent, type IntentRow, type Reader } from './store'
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
 
 /**
  * Invoices and payment in the customer portal (B-W2b-185; FIN-118, FIN-123; design portal.customer.documents "To pay" with
@@ -74,10 +75,11 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
     const deposits = []
     for (const row of requests) {
       const allocated = (await db.paymentAllocation.aggregate({ where: { depositRequestId: row.id }, _sum: { amount: true } }))._sum.amount ?? 0
-      const order = row.orderId ? await db.salesOrder.findUnique({ where: { id: row.orderId }, select: { number: true } }) : null
+      // owr-s3-11 (plan § 5 walls): the order as the customer knows it (its own number, its PO), never the office's number.
+      const order = row.orderId ? await db.salesOrder.findUnique({ where: { id: row.orderId }, select: { customerSeq: true, customerRef: true } }) : null
       const version = row.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: row.quoteVersionId }, select: { revision: true, quote: { select: { number: true } } } }) : null
       const quoteDocument = version ? `${version.quote.number} v${version.revision}` : null
-      if (row.amount - allocated > 0) deposits.push({ ...row, open: row.amount - allocated, orderNumber: order?.number ?? null, quoteDocument })
+      if (row.amount - allocated > 0) deposits.push({ ...row, open: row.amount - allocated, order, quoteDocument })
     }
     const ids = [...invoices.map((row) => row.id), ...deposits.map((row) => row.id)]
     const intents = ids.length === 0 ? [] : await db.paymentIntent.findMany({ where: { OR: [{ invoiceId: { in: ids } }, { depositRequestId: { in: ids } }] }, select: INTENT_COLUMNS })
@@ -120,12 +122,12 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
     const dueDate = businessDate(row.dueDate, 'UTC')
     const daysLate = Math.max(0, daysBetween(dueDate, today))
     add(row.currency, row.open, daysLate > 0)
-    const of = row.orderNumber ?? row.quoteDocument
     const intent = read.intents.get(row.id)
     return {
       depositRequestId: row.id,
-      label: { it: of ? `Acconto per ${row.orderNumber ? "l'ordine" : "l'offerta"} ${of}` : 'Acconto', en: of ? `Deposit for ${row.orderNumber ? 'order' : 'quote'} ${of}` : 'Deposit' },
-      orderNumber: row.orderNumber,
+      label: depositLabelOf(row.order, row.quoteDocument),
+      // owr-s3-11: the customer's own reference of the order ("#12"; its PO when it has none), never the office series.
+      orderNumber: row.order ? (customerRefOf('ORDER', row.order.customerSeq) ?? row.order.customerRef) : null,
       quoteDocument: row.quoteDocument,
       dueDate,
       daysLate,
