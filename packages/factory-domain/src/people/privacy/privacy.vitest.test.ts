@@ -4,10 +4,10 @@ import { ROLE_TEMPLATES } from '../../auth/roles/templates'
 import { EVENT_CATALOGUE } from '../../events/catalogue'
 import { AUTOMATED_DECISIONS, informationPackDue, peopleDataFacts, personDecidesProblems, purposesInOrder } from './decisions'
 import { figureRoleKeysProblems, figureRolesChangeOf, openReasonProblems, personFigureAccess, sightWords } from './figures'
-import { gateClosedWords, gateDriftNotes, gateOpen, gateReadiness, leadsChangeOf, leadsChangeProblems, switchOffProblems, switchOnProblems, type GateFacts } from './gate'
+import { GATE_LAW, GATE_PURPOSE_WORDS, gateClosedWords, gateDriftNotes, gateOpen, gateReadiness, leadsChangeOf, leadsChangeProblems, switchOffProblems, switchOnProblems, type GateFacts } from './gate'
 import { groupShown, maskSmallGroups, minimumGroupChangeOf, minimumGroupOf, minimumGroupProblems, personKeyProblems, TOO_FEW_WORDS } from './groups'
 import { PEOPLE_FIGURES_VIEW, PEOPLE_PRIVACY_MANAGE, PEOPLE_PRIVACY_VIEW } from './permissions'
-import { columnsForPurpose, gateFor, GATE_PURPOSES, PEOPLE_DATA_PURPOSES, purposeUseProblems } from './purposes'
+import { columnsForPurpose, gateFor, GATE_PURPOSES, PEOPLE_DATA_PURPOSES, purposeUseProblems, takesBodyBasis } from './purposes'
 
 /**
  * Privacy of people data (B-W2b-27): the purpose tags (PLT-209, PLT-207), the legal gate per site and purpose
@@ -31,9 +31,11 @@ const facts = (patch: Partial<GateFacts> = {}): GateFacts => ({
 const paths = (issues: readonly { path: string }[]) => issues.map((issue) => issue.path)
 
 describe('purpose tags (PLT-209, PLT-207)', () => {
-  it('are the six purposes of the ownership files; only attendance and performance have a gate of their own', () => {
+  it('are the six purposes of the ownership files; only attendance and performance have a gate of their own (owr-s5-1a: FLOOR_CHAT is a gate with no data purpose)', () => {
     expect([...PEOPLE_DATA_PURPOSES]).toEqual(['EMPLOYMENT', 'ATTENDANCE', 'PERFORMANCE', 'PAY', 'SAFETY', 'PRODUCTION'])
-    expect([...GATE_PURPOSES]).toEqual(['ATTENDANCE', 'PERFORMANCE'])
+    expect([...GATE_PURPOSES]).toEqual(['ATTENDANCE', 'PERFORMANCE', 'FLOOR_CHAT'])
+    // no data purpose points at the floor chat's gate: it opens a tool, never a read of one person's figures
+    expect(PEOPLE_DATA_PURPOSES.map((purpose) => gateFor(purpose))).not.toContain('FLOOR_CHAT')
     expect(PEOPLE_DATA_PURPOSES.map((purpose) => [purpose, gateFor(purpose)])).toEqual([
       ['EMPLOYMENT', null],
       ['ATTENDANCE', 'ATTENDANCE'],
@@ -94,6 +96,27 @@ describe('the legal gate per site and purpose (Statuto art. 4)', () => {
     const opinion = facts({ purpose: 'PERFORMANCE', siteBasis: { kind: 'NOT_REQUIRED', reference: 'Opinion' } })
     expect(paths(switchOnProblems({ facts: opinion, basisCoversLeads: true, reason: 'ok go' }))).toEqual(['body/basisCoversLeads'])
     expect(paths(switchOnProblems({ facts: perf, leadsSeeFigures: true, reason: 'ok go' }))).toEqual(['body/leadsSeeFigures'])
+  })
+
+  it('owr-s5-1a FLOOR_CHAT (D13: the floor chat, OFF per site): switched on like attendance — the notice, the DPIA, a typed basis with its reference and a reason; never leads; its own law, words and closed words', () => {
+    const chat = facts({ purpose: 'FLOOR_CHAT', siteBasis: null })
+    expect(takesBodyBasis('FLOOR_CHAT')).toBe(true)
+    expect(takesBodyBasis('ATTENDANCE')).toBe(true)
+    expect(takesBodyBasis('PERFORMANCE')).toBe(false)
+    expect(gateReadiness(chat)).toEqual({ canSwitchOn: true, missing: [], notes: [] })
+    expect(gateReadiness(facts({ purpose: 'FLOOR_CHAT', workerNotice: null, dpia: null })).missing.map((entry) => entry.code)).toEqual(['WORKER_NOTICE', 'DPIA'])
+    expect(switchOnProblems({ facts: chat, basis: { kind: 'NOT_REQUIRED', reference: 'Counsel opinion 2026-12-01' }, reason: 'The floor chat starts at A1.' })).toEqual([])
+    const noBasis = switchOnProblems({ facts: chat, reason: 'The floor chat starts at A1.' })
+    expect(paths(noBasis)).toEqual(['body/basis/kind', 'body/basis/reference'])
+    expect(noBasis[0]!.message).toMatch(/^Choose the basis kept for the floor chat/)
+    const leads = switchOnProblems({ facts: chat, basis: { kind: 'NOT_REQUIRED', reference: 'Opinion' }, basisCoversLeads: true, reason: 'ok go' })
+    expect(paths(leads)).toEqual(['body/basisCoversLeads'])
+    expect(leads[0]!.message).toMatch(/the floor chat has no such choice here/)
+    expect(GATE_LAW.FLOOR_CHAT).toMatch(/Statuto dei Lavoratori art\. 4/)
+    expect(GATE_PURPOSE_WORDS.FLOOR_CHAT).toMatch(/^the floor chat/)
+    expect(gateClosedWords('FLOOR_CHAT')).toMatch(/^The floor chat is switched off at this site/)
+    // attendance keeps its own words
+    expect(switchOnProblems({ facts: facts(), reason: 'ok go' })[0]!.message).toMatch(/^Choose the basis kept for attendance/)
   })
 
   it('a switch-on with nothing on record is refused with every missing item', () => {

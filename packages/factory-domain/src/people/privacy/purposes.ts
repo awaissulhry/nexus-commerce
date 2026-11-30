@@ -28,9 +28,21 @@ import type { Issue } from '../../core/errors'
 export const PEOPLE_DATA_PURPOSES = ['EMPLOYMENT', 'ATTENDANCE', 'PERFORMANCE', 'PAY', 'SAFETY', 'PRODUCTION'] as const
 export type PeopleDataPurpose = (typeof PEOPLE_DATA_PURPOSES)[number]
 
-/** The purposes that need a legal gate per site (factory-db enum PeoplePurpose; plan §12 "two purposes in one gate"). */
-export const GATE_PURPOSES = ['ATTENDANCE', 'PERFORMANCE'] as const
+/**
+ * The purposes that need a legal gate per site (factory-db enum PeoplePurpose; plan §12 "two purposes in one gate").
+ * owr-s5-1a (lane owr-, D13; the floor chat is built OFF per site): FLOOR_CHAT switches the floor chat on at a site ("Floor ·
+ * everybody" and one chat per basket: the workers' messages, photos and voice notes) after its own worker notice and impact
+ * assessment (Statuto dei Lavoratori art. 4; GDPR arts. 13, 35). It is a gate without a data purpose of its own: it opens a tool,
+ * never a read of one person's figures (no PURPOSE_RULES row points at it).
+ */
+export const GATE_PURPOSES = ['ATTENDANCE', 'PERFORMANCE', 'FLOOR_CHAT'] as const
 export type GatePurpose = (typeof GATE_PURPOSES)[number]
+
+/**
+ * Whether switching a purpose on records a basis typed in the switch-on (counsel's opinion or an agreement, with its reference):
+ * ATTENDANCE and FLOOR_CHAT. PERFORMANCE takes the site's recorded legal basis (Production › Settings) instead.
+ */
+export const takesBodyBasis = (purpose: GatePurpose): boolean => purpose !== 'PERFORMANCE'
 
 export const isPeopleDataPurpose = (value: unknown): value is PeopleDataPurpose => (PEOPLE_DATA_PURPOSES as readonly unknown[]).includes(value)
 export const isGatePurpose = (value: unknown): value is GatePurpose => (GATE_PURPOSES as readonly unknown[]).includes(value)
