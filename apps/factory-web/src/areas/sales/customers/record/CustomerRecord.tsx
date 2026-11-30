@@ -49,7 +49,9 @@ import { useCustomersWork } from '../list/use-customers-work'
 // F-CA-118 (customer page › People & addresses, lane ca-; 13-backend §5.3): the tab's container (reads only on People), its view, its
 // notices in the record's ONE notice area, the tab's count from the party read.
 import { usePeopleTab } from './people/use-people-tab'
-import { peopleBadge as peopleBadgeOf } from './people/answer'
+import { peopleTabBadgeOf } from './people/answer' // owr-s2-32 step 3: the tab's badge = the people count + the address mark
+import { usePeopleCount } from './people/use-people-count' // owr-s2-32 step 3
+import { peopleCan } from './people/model' // owr-s2-32 step 3: the portal right of the count's read
 import { PeopleTab } from './view/people/PeopleTab'
 import { PeopleNotices } from './view/people/PeopleNotices'
 import { useCustomerPrivacy } from '../depth/CustomerDepth'
@@ -229,7 +231,8 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   const people = usePeopleTab({ partyId, party: record.party, model: record.model, actions: record.actions, reload: record.reload, privacy: privacy.state.read, openPrivacy: privacy.state.onOpen /* F-CA-224 */, retryPrivacy: privacy.state.onRetry, enabled: tab === 'people' }) // F-CA-204: Riders read the riders and profiles, no longer the glance
   // owb-of7 step 3: "Factory people" — who of the factory is given to this customer, read while People shows (owb-of-f1c: the one-customer
   // read, sales too); the door to People by customer only for who keeps it (owner / admin).
-  const factoryPeople = useFactoryPeople(api, partyId, tab === 'people', mayKeepPeopleByCustomer(session.permissions))
+  // owr-s2-32 step 3: read on every tab — the People & addresses tab counts the factory's people too (as its answer line).
+  const factoryPeople = useFactoryPeople(api, partyId, true, mayKeepPeopleByCustomer(session.permissions))
   const peopleTab =
     named && record.party && tab === 'people' ? (
       <PeopleTab
@@ -246,7 +249,9 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
       />
     ) : null
   const peopleNotice = <PeopleNotices notices={{ ...people.notices, depth: privacy.notice, onDismissDepth: privacy.onDismissNotice } /* F-CA-224: + the personal-data windows' notice */} />
-  const peopleBadge = record.party ? peopleBadgeOf(record.party) : null
+  // owr-s2-32 step 3 (look C-O9 / C-O12; prototype rec.js:187 "People & addresses 7"): the tab counts its people on every tab.
+  const peopleCount = usePeopleCount(api, record.party, peopleCan(session.permissions).portal, factoryPeople?.people ?? null)
+  const peopleBadge = record.party ? peopleTabBadgeOf(record.party, peopleCount) : null
   const recordModel = people.contactDraft ? { ...record.model, contactDraft: people.contactDraft } : record.model
   // F-CA-118: end
   // F-CT-405 (customer page › Terms & requirements, lane ct-; 13-backend §6.3; Z5): the tab's container, built on every tab (it reads only

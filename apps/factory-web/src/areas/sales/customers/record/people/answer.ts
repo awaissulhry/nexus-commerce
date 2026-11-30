@@ -193,6 +193,15 @@ export function peopleBadge(party: Pick<Party, 'addresses'>): { readonly count: 
   return count > 0 ? { count, attention: true } : null
 }
 
+/**
+ * owr-s2-32 step 3 (look C-O9 / C-O12; prototype rec.js:187 custTabsOf "People & addresses 7") — the tab's badge: the NUMBER is the people
+ * (faces.ts peopleCountOf: the customer's and the factory's, as the tab's answer line; none or not known yet: no count), the yellow MARK
+ * still says an address waits for our check (peopleBadge above, F-CA-119 Z4).
+ */
+export function peopleTabBadgeOf(party: Pick<Party, 'addresses'>, count: number | null | undefined): { readonly count: number | null | undefined; readonly attention: boolean } {
+  return { count, attention: peopleBadge(party) !== null }
+}
+
 // ---- F-CA-218 (ca-w2 W2.4; 10-design §5.4; Z8): Personal data — the summary and ONLY what needs a look ----------------------------
 
 export type PrivacyException = 'basis' | 'objected' | 'erased'

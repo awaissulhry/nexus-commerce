@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render } from '../../../../../lib/record-thread/parts/testing'
-import { facesOf, faceCountsOf } from './faces'
+import { facesOf, faceCountsOf, peopleCountOf } from './faces' // owr-s2-32 step 3: + peopleCountOf
 import type { PersonRow } from './people'
 import { PeopleFaces, PeopleLine } from '../view/people/PeopleFaces'
 
@@ -116,5 +116,34 @@ describe('owr-s2-18 — look round 2 (S2-23 / C-O12; prototype rec.js:232): the 
     const css = readFileSync(new URL('../view/people/people.css', import.meta.url), 'utf8')
     expect(css).toContain('.fw-ca > .fw-ca-more :is(#people-facts, #people),')
     expect(css).toContain('.fw-ca > div :is(#addresses, #riders) { scroll-margin-top: var(--fw-ca-land); }')
+  })
+})
+
+// ---- owr-s2-32 step 3 (look C-O9 / C-O12; prototype rec.js:187 custTabsOf "People & addresses" + pickList(c).length || null) -------------
+describe('owr-s2-32 step 3 — the People & addresses tab counts its people, as the tab’s answer line', () => {
+  const contact = (id: string, over: Record<string, unknown> = {}) => ({ id, name: `Person ${id}`, email: `${id}@example.com`, phone: null, roles: [], language: null, status: 'ACTIVE', version: 1, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', ...over })
+  const person = (id: string, email: string, over: Record<string, unknown> = {}) => ({ id, displayName: `Portal ${id}`, email, status: 'ACTIVE', roleName: null, accessUntil: null, invitation: null, ...over })
+  type Input = Parameters<typeof peopleCountOf>[0]
+  it('the customer’s active people + the factory’s given to the customer; a contact and a portal person with one e-mail count once', () => {
+    const input = {
+      contacts: [contact('1'), contact('2'), contact('3', { status: 'ARCHIVED' })],
+      portal: [person('u1', '1@example.com'), person('u2', 'only@example.com')],
+      factory: [{ userId: 'f1', name: 'Sam Example' }],
+    } as unknown as Input
+    expect(peopleCountOf(input)).toBe(4) // 1 (joined) + 2 + the portal-only person + Sam; the archived contact counts not
+  })
+  it('none: no count (a zero is not shown); no portal read (no right, or it failed): the contacts alone', () => {
+    expect(peopleCountOf({ contacts: [], portal: null, factory: null } as unknown as Input)).toBeNull()
+    expect(peopleCountOf({ contacts: [contact('1'), contact('2')], portal: null, factory: null } as unknown as Input)).toBe(2)
+  })
+  it('the record counts on EVERY tab: the portal people in ONE read per customer (partners.view), the factory people on every tab', () => {
+    const record = readFileSync(new URL('../CustomerRecord.tsx', import.meta.url), 'utf8')
+    expect(record).toContain('const factoryPeople = useFactoryPeople(api, partyId, true, mayKeepPeopleByCustomer(session.permissions))')
+    expect(record).toContain('usePeopleCount(api, record.party, peopleCan(session.permissions).portal, factoryPeople?.people ?? null)')
+    expect(record).toContain('peopleTabBadgeOf(record.party, peopleCount)')
+    const hook = readFileSync(new URL('./use-people-count.ts', import.meta.url), 'utf8')
+    expect(hook).toContain('getPortalAccess(api, partyId)')
+    expect(hook).toContain('if (!partyId || !mayPortal) return')
+    expect(hook).not.toContain('useLiveBus')
   })
 })

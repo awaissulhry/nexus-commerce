@@ -49,7 +49,8 @@ import type { RequirementsModel } from '../depth/view/RequirementsTab'
 // party, rights, portal and personal data (made-up), today's riders and personal-data cards under it until ca-w2.
 import { PeopleTab } from './view/people/PeopleTab'
 import { PEOPLE_TAB_START, peopleTabModel } from './people/tab'
-import { peopleBadge as peopleBadgeOf } from './people/answer'
+import { peopleTabBadgeOf } from './people/answer' // owr-s2-32 step 3: the tab's badge = the people count + the address mark
+import { peopleCountOf } from './people/faces' // owr-s2-32 step 3
 import { readyRead as peopleReady, type PeopleCan, type Read as PeopleRead } from './people/model'
 import type { RidersView } from './people/api' // F-CA-205
 import type { PortalAccessModel } from '../portal/model'
@@ -1119,7 +1120,7 @@ function CustomerDesign({ model }: { model: CustomerCase }) {
       WithMessages,
       { namespaces: DEPTH_NAMESPACES },
       // B-TH-260: the customer's docked thread (Activity and Documents went to it), with threads.read.
-      createElement(CustomerRecordView, { model: record, thread: party ? (shipmentLine && record.can.threads ? createElement(ShipmentLineThread, { party }) /* cw T.1 */ : partyThread(party, 'customers', record.can)) : null, termsTab /* F-CT-408 */, termsNotice /* F-CT-408 */, money, overviewTab /* F-CO-103 */, peopleTab /* F-CA-120 */, peopleBadge: party ? peopleBadgeOf(party) : null /* F-CA-120 */, work: work && party ? createElement(WithMessages, { namespaces: ['orders'] /* F-CW-101: as the live Work tab loads them */ }, createElement(WorkDesign, { work, party })) : null /* F-SA-276 */, workCount: work ? { count: 5, attention: true } : null, priceDiffer: priceDiffer ?? null /* F-CP-141 */, quotesIncoming /* cq W3 */, moneyTab /* F-CM-104 */, onHold: onHold ?? null /* owr-b-5a */, needs: needs ?? null /* owr-b-5a */, ...(record.can.manage ? { onPutOnHold: () => undefined } : {}) /* owr-s2-20: the band's "Put on hold…" (the page: who holds parties.hold) */ }),
+      createElement(CustomerRecordView, { model: record, thread: party ? (shipmentLine && record.can.threads ? createElement(ShipmentLineThread, { party }) /* cw T.1 */ : partyThread(party, 'customers', record.can)) : null, termsTab /* F-CT-408 */, termsNotice /* F-CT-408 */, money, overviewTab /* F-CO-103 */, peopleTab /* F-CA-120 */, peopleBadge: party ? peopleTabBadgeOf(party, peopleCountOf({ contacts: party.contacts, portal: null, factory: null })) : null /* F-CA-120; owr-s2-32 step 3: the people count (the case's contacts) */, work: work && party ? createElement(WithMessages, { namespaces: ['orders'] /* F-CW-101: as the live Work tab loads them */ }, createElement(WorkDesign, { work, party })) : null /* F-SA-276 */, workCount: work ? { count: 5, attention: true } : null, priceDiffer: priceDiffer ?? null /* F-CP-141 */, quotesIncoming /* cq W3 */, moneyTab /* F-CM-104 */, onHold: onHold ?? null /* owr-b-5a */, needs: needs ?? null /* owr-b-5a */, ...(record.can.manage ? { onPutOnHold: () => undefined } : {}) /* owr-s2-20: the band's "Put on hold…" (the page: who holds parties.hold) */ }),
     ),
   )
 }

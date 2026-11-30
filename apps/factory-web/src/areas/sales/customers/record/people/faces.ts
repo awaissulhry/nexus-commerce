@@ -1,4 +1,4 @@
-import type { PersonRow } from './people'
+import { peopleRows, type PeopleInput, type PersonRow } from './people' // owr-s2-32 step 3: + peopleRows, PeopleInput (the tab's count)
 
 /**
  * owr-s2-10 step 2 (O12; prototype rec.js custBody people `.ppl`): ONE People section of faces — the customer's people and the factory's
@@ -33,6 +33,20 @@ export function facesOf(rows: readonly PersonRow[], factory: readonly { readonly
   const office = (factory ?? []).map((person): PersonFace => ({ key: `f-${person.userId}`, side: 'factory', name: person.name, role: null, email: null, portal: null }))
   return [...customer, ...office]
 }
+
+/**
+ * owr-s2-32 step 3 (look C-O9 / C-O12; prototype rec.js:187 custTabsOf — "People & addresses" + `pickList(c).length || null`) — the
+ * tab's count: every face the tab's answer line counts, the customer's people and the factory's added up (ONE number for one thing);
+ * none: null (a zero is not shown). The same join as the tab (peopleRows: a contact and a portal person with one e-mail are one).
+ */
+export function peopleCountOf(input: { readonly contacts: PeopleInput['contacts']; readonly portal: PeopleInput['portal']; readonly factory: readonly { readonly userId: string; readonly name: string }[] | null }): number | null {
+  const rows = peopleRows({ contacts: input.contacts, portal: input.portal, privacy: null, mails: NO_MAILS, usage: null, approverId: null, now: COUNT_NOW })
+  const count = facesOf(rows, input.factory).length
+  return count > 0 ? count : null
+}
+const NO_MAILS: PeopleInput['mails'] = new Map()
+/** The count reads no time-bound fact (the end of access, an expired invitation): any instant joins the rows the same. */
+const COUNT_NOW = '1970-01-01T00:00:00.000Z'
 
 /** How many of each side (the section's line: "4 people of the customer, 3 of the factory work for this customer."). */
 export const faceCountsOf = (faces: readonly PersonFace[]): { readonly customer: number; readonly factory: number } => ({

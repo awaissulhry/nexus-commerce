@@ -84,7 +84,7 @@ export function CustomerRecordView({
   // F-CA-119 (customer page › People & addresses, lane ca-; 13-backend §5.4; Z4, Z15): the tab (drawn by the container or a design case),
   // its count (the addresses waiting for our check; null: none) and its notices in the record's ONE notice area.
   peopleTab?: ReactNode
-  peopleBadge?: { readonly count: number; readonly attention: boolean } | null
+  peopleBadge?: { readonly count: number | null | undefined; readonly attention: boolean } | null // owr-s2-32 step 3: count = the people
   peopleNotice?: ReactNode
   // F-CA-119: end
   /** F-SA-276: the Work tab (the waiting strip and the Orders sheet locked to the customer, drawn by the container). */
@@ -143,7 +143,7 @@ interface CustomerProps {
   onAddTask?: (() => void) | undefined
   taskDialog?: ReactNode
   peopleTab?: ReactNode // F-CA-119
-  peopleBadge?: { readonly count: number; readonly attention: boolean } | null | undefined // F-CA-119
+  peopleBadge?: { readonly count: number | null | undefined; readonly attention: boolean } | null | undefined // F-CA-119; owr-s2-32 step 3: count = the people
   peopleNotice?: ReactNode // F-CA-119
   work?: ReactNode // F-SA-276
   workCount?: { readonly count: number | null; readonly attention: boolean } | null | undefined
@@ -257,7 +257,8 @@ function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 *
   // red dot while the customer is on hold; no small icon before the words any more. A count that needs nothing stays the DS grey pill.
   // F-CM-104 (Z11): Money counts the late invoices and the late deposit requests (null while reading; none: no chip).
   // Work counts the orders in work (owr-s2-29; use-customer-work workAttention), red when one is late.
-  // F-CA-119 (Z4): People counts the addresses waiting for our check only (from the party read); none: no chip.
+  // owr-s2-32 step 3 (look C-O9 / C-O12; prototype rec.js:187 "People & addresses 7"): People counts its people (the customer's and the
+  // factory's, as the tab's answer line); F-CA-119 (Z4): the yellow mark while an address waits for our check.
   // F-CQ-302: Incoming & price asks counts what waits on us there.
   const countOf = (id: RecordTab): number | null | undefined => (id === 'people' ? (peopleBadge?.count ?? undefined) : id === 'work' ? (workCount?.count ?? null) : id === 'quotes' ? quotesCount : id === 'money' ? moneyCount : undefined)
   const needOf = (id: RecordTab): { readonly tone: TabNeedTone; readonly tip: string } | null =>
