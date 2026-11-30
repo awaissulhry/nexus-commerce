@@ -127,6 +127,59 @@ describe('owr-s4-14c — the card\'s head as the design', () => {
   })
 })
 
+// owr-s4-20b (look round 4 SP-15 g, BUG at 390: "Versio / n 2", "Work + overhead" over "Other", "Total" over the why; prototype
+// js/cost.js:85 `vrow` (td.lname, data-l on each figure, td.cwhy), :88 `<table class="lt2 cstk" data-stackw="760">`, js/app.js:328 (stack
+// under 760 px of the table's wrap, narrow under 520), css/v2.css:1242-1245 `table.cstk.stack`)
+describe('owr-s4-20b — on a phone each kept version is a small card (SP-15 g)', () => {
+  const rows = demoRows({ v3: 'approved' })
+  const newest = keptVersionsOf(rows)[0]!
+  const model: KeptCardModel = {
+    state: 'ready',
+    answer: { key: 'kept.answer', params: { version: newest.sheetVersion, amount: '€190.00', day: '20 Nov 2026' } },
+    rows: keptRowsOf(rows, { [newest.id]: demoRecord(newest) }, { amount: '190.00', version: newest.sheetVersion, keptAt: newest.approvedAt! }),
+    waiting: [],
+    rough: { amount: '160', kind: 'race suit', inUse: false },
+    money,
+    day: () => '20 Nov 2026',
+  }
+  const css = () => readFileSync(join(HERE, '../now/cost.css'), 'utf8')
+
+  it('the table sits in its OWN room (the design measures the table\'s wrap, not the tab); the version cell and the why are marked for the card', () => {
+    const html = render(createElement(KeptCard, { model }))
+    expect(html).toContain('<div class="fw-ct-scroll fw-ct-keptroom"><table class="fw-ct-table fw-ct-kept"')
+    // one version cell per kept version + the rough standard's row, each the card's first line
+    expect(html.match(/<td class="fw-ct-vname">/g)).toHaveLength(model.rows.length + 1)
+    expect(html.match(/<td class="fw-ct-why">/g)).toHaveLength(model.rows.length + 1)
+    // every figure says its label (the card draws it over the figure): Kept · By · Materials · Work + overhead · Other · Total
+    for (const label of ['Kept', 'By', 'Materials', 'Work + overhead', 'Other', 'Total']) expect(html.match(new RegExp(`data-label="${label.replace('+', '\\+')}"`, 'g')), label).toHaveLength(model.rows.length + 1)
+  })
+
+  it('under 760 px of its room: no head, the table a block, each version ONE grid of three a row (two under 520 px), the version and the why the whole line', () => {
+    const sheet = css()
+    expect(sheet).toContain('.fw-ct-keptroom {\n  container: fw-ct-kept / inline-size;\n}')
+    const stack = sheet.slice(sheet.indexOf('@container fw-ct-kept (max-width: 759px) {'))
+    expect(stack.length).toBeGreaterThan(0)
+    // the cause of the overlap: grid rows inside a table box — the table and its body are blocks now
+    expect(stack).toContain('.fw-ct-table.fw-ct-kept,\n  .fw-ct-table.fw-ct-kept tbody {\n    display: block;\n    width: 100%;\n    min-width: 0;\n  }')
+    expect(stack).toContain('.fw-ct-table.fw-ct-kept thead {\n    display: none;\n  }')
+    expect(stack).toContain('.fw-ct-table.fw-ct-kept tr {\n    display: grid;\n    grid-template-columns: repeat(3, minmax(0, 1fr));\n    gap: var(--nds-space-8) var(--nds-space-12);\n    padding: var(--nds-space-10) var(--nds-space-4);\n    border-bottom: 1px solid var(--nds-border-subtle);\n  }')
+    expect(stack).toContain('.fw-ct-table.fw-ct-kept tr:last-child {\n    border-bottom: 0;\n  }')
+    expect(stack).toContain('.fw-ct-table.fw-ct-kept td {\n    display: block;\n    min-width: 0;\n    padding: 0;\n    border: 0;\n    text-align: start;\n    background: transparent;\n  }')
+    expect(stack).toContain('.fw-ct-table.fw-ct-kept td.fw-ct-vname,\n  .fw-ct-table.fw-ct-kept td.fw-ct-why {\n    grid-column: 1 / -1;\n  }')
+    expect(stack).toContain('.fw-ct-table.fw-ct-kept td:empty {\n    display: none;\n  }')
+    // the label over its figure: small, bold, muted (v2.css:1245 `td[data-l]::before{display:block;font-size:11.5px;font-weight:700;color:var(--nds-text-2)}`)
+    expect(stack).toContain('.fw-ct-table.fw-ct-kept td[data-label]::before {\n    content: attr(data-label);\n    display: block;\n    margin-bottom: var(--nds-space-2);\n    color: var(--nds-text-2);\n    font-size: var(--nds-font-size-xs);\n    font-weight: var(--nds-font-weight-bold);\n  }')
+    // the row in use: tinted, round corners (v2.css:1245 `tr.cbase{border-radius:8px;background:var(--nds-primary-soft)}`)
+    expect(stack).toContain('.fw-ct-table.fw-ct-kept .fw-ct-inuse {\n    border-radius: var(--nds-radius-lg);\n    background: var(--nds-primary-soft);\n  }')
+    expect(sheet).toContain('@container fw-ct-kept (max-width: 519px) {\n  .fw-ct-table.fw-ct-kept tr {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n}')
+    // moved: the tab's 560 px 2-column cards of this table are gone (they printed "Versio / n 2")
+    expect(sheet).not.toContain('@container fw-ct (max-width: 560px) {\n  .fw-ct-kept {\n    min-width: 0;\n  }')
+    // the PC table keeps its columns and its width
+    expect(sheet).toContain('.fw-ct-kept {\n  min-width: 46rem;\n}')
+    expect(sheet).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
+  })
+})
+
 describe('words', () => {
   it('every key the kept table names exists in both languages', () => {
     const sources = ['model.ts', 'view/KeptCard.tsx'].map((file) => readFileSync(join(HERE, file), 'utf8')).join('\n')
