@@ -1451,23 +1451,40 @@ button.fw-bk-srow[aria-disabled='true'] {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--nds-space-8);
 }
-/* Choose: one row per basket with its tick (P `.fwho .fwrow`) */
-.fw-bk-who {
-  gap: var(--nds-space-6);
-  padding: var(--nds-space-8);
+/* Choose: one row per basket with its tick (P `.fwho .fwrow`).
+   owr-s5-23 step 4 (look W-94 (1b); P v2.css:1154-1155 `.fwho{gap:0;padding:4px 14px}`, `.fwrow{min-height:64px;padding:8px 0;border:0;
+   border-top:1px solid var(--nds-border-subtle);background:none;font-size:17px}`, `.fwrow:first-child{border-top:0}`, q-floor.css:74 under
+   380 px `gap:10px`): the rows in ONE card split by a thin line — no row boxed, the chosen one unframed (only its tick filled, below) —
+   and the row at 17 px, so the basket's NAME (`fw-bk-code`: mono, bold) is P's size. Why owr-s5-19 step 6 did not show it: it changed
+   the row's parts only; the row kept its own box (2 px line, round, filled; the chosen one framed blue on blue) and set no size, so it
+   took the window's base size (≈ 13 px). The card's rule is one class above `.fw-bk-card` (whatever the file order or a container
+   rule says). */
+.fw-bk-card.fw-bk-who {
+  gap: 0;
+  padding: var(--nds-space-4) var(--nds-space-14);
 }
 .fw-bk-wrow {
   display: flex;
   align-items: center;
   gap: var(--nds-space-12);
-  min-height: 3.5rem;
-  padding: var(--nds-space-4) var(--nds-space-10);
-  border: 2px solid var(--nds-border);
-  border-radius: var(--nds-radius-3xl);
-  background: var(--nds-surface);
+  width: 100%;
+  min-height: 4rem;
+  padding: var(--nds-space-8) 0;
+  border: 0;
+  border-top: 1px solid var(--nds-border-subtle);
+  background: none;
   color: var(--nds-text);
   font: inherit;
+  font-size: 17px;
   cursor: pointer;
+}
+.fw-bk-wrow:first-child {
+  border-top: 0;
+}
+@media (max-width: 379.98px) {
+  .fw-bk-wrow {
+    gap: var(--nds-space-10);
+  }
 }
 /* owr-s5-19 step 6 (look row W-94 (1); P/fsteps.js fwrow `basketPic(b, 40)` + `.grow.fw-2`, v2.css:1194 `.fw-2{display:grid;gap:1px}`): a
    Choose row — the basket's picture (40 px; none: the shirt mark), its name in bold over "label · n pieces" at the reading start, the
@@ -1482,10 +1499,6 @@ button.fw-bk-srow[aria-disabled='true'] {
   gap: 1px;
   min-width: 0;
   text-align: start;
-}
-.fw-bk-wrow[aria-pressed='true'] {
-  border-color: var(--nds-primary);
-  background: var(--nds-primary-soft);
 }
 .fw-bk-wrow:focus-visible {
   outline: var(--nds-density-focus-w) solid var(--nds-primary);

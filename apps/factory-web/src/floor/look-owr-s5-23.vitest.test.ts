@@ -90,3 +90,32 @@ describe('step 3 — a basket\'s name in the chat list row, the chat head and a 
     expect(html).toContain('<b class="fw-cp-ell">Floor · everybody</b>')
   })
 })
+
+describe('step 4 — Steps › Choose: the rows in ONE card, the basket\'s name bold at P\'s 17 px (W-94 (1b))', () => {
+  const css = src('./basket/basket.css')
+  const view = src('./basket/steps/view/StepsWindowView.tsx')
+
+  it('the card (P `.fwho{gap:0;padding:4px 14px}`) one class above `.fw-bk-card`, whatever the order of the rules', () => {
+    expect(css).toContain('.fw-bk-card.fw-bk-who {\n  gap: 0;\n  padding: var(--nds-space-4) var(--nds-space-14);\n}')
+    expect(view).toContain('<div className="fw-bk-card fw-bk-who" role="group" aria-label={tb(\'steps.choose\')}>')
+  })
+
+  it('a row is a line in the card (P `.fwrow`): no box, a thin line above all but the first, 64 px high, 17 px words', () => {
+    expect(css).toContain(
+      '.fw-bk-wrow {\n  display: flex;\n  align-items: center;\n  gap: var(--nds-space-12);\n  width: 100%;\n  min-height: 4rem;\n  padding: var(--nds-space-8) 0;\n  border: 0;\n  border-top: 1px solid var(--nds-border-subtle);\n  background: none;\n  color: var(--nds-text);\n  font: inherit;\n  font-size: 17px;\n  cursor: pointer;\n}',
+    )
+    expect(css).toContain('.fw-bk-wrow:first-child {\n  border-top: 0;\n}')
+    expect(css).toContain('@media (max-width: 379.98px) {\n  .fw-bk-wrow {\n    gap: var(--nds-space-10);\n  }\n}')
+  })
+
+  it('the chosen row is not framed: only its tick fills (P `.fwrow[aria-pressed="true"] .tk`)', () => {
+    expect(css).not.toMatch(/\.fw-bk-wrow\[aria-pressed='true'\] \{/)
+    expect(css).toContain(".fw-bk-wrow[aria-pressed='true'] .fw-bk-tk {\n  border-color: var(--nds-primary);\n  background: var(--nds-primary);")
+  })
+
+  it('the name takes the row\'s 17 px in the floor\'s basket face: mono and bold (`fw-bk-code`, as P `<b class="mono">`)', () => {
+    expect(css).toContain('.fw-bk-code {\n  font-family: var(--nds-font-mono);\n  font-weight: var(--nds-font-weight-bold);\n}')
+    expect(view).toContain('<bdi className="fw-bk-code">{name}</bdi>')
+    expect(css).not.toMatch(/\.fw-bk-wrow-t[^{]*\{[^}]*font-size/)
+  })
+})
