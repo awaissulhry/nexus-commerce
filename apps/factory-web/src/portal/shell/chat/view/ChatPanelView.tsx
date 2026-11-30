@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
-import { DESIGN_CHAT_API } from '../../../../lib/chat-panel/fixtures'
+import { DESIGN_CHAT_API } from '../../../../lib/chat-panel/design-api'
 import type { ConversationRow, ListState } from '../../../../lib/chat-panel/model'
 import type { ChatNav } from '../../../../lib/chat-panel/nav'
 import type { ChatView } from '../../../../lib/chat-panel/state'

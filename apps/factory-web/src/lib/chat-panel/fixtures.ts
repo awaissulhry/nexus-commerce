@@ -1,7 +1,9 @@
 import { defineDesignScreen } from '../design/design-screen'
-import type { ChatPanelApi } from './index'
+import { DESIGN_CHAT_API } from './design-api'
 import type { ConversationRow, ListState } from './model'
 import { PanelCase, type PanelCaseModel } from './view/PanelCase'
+
+export { DESIGN_CHAT_API } from './design-api'
 
 /**
  * SCR-006-panel — THE ONE CHAT PANEL (owr-s1-4; design § 5d, § 5e, § 5t; prototype chat.js `chatDock`): the list (office: newest first;
@@ -9,27 +11,6 @@ import { PanelCase, type PanelCaseModel } from './view/PanelCase'
  * failed, empty), one chat (a stand-in conversation under the panel's ONE head row), the floor door (bigger targets, no tabs, no close).
  * Made-up data: Brand Alpha, Seed Racing, the design kit's people; never a real customer. Light / dark and 375 / 1440 from the frame.
  */
-
-/** A design case reads nothing: every route refuses (the slots that would call one are web B's, not built yet). */
-const refuse = () => Promise.reject(new Error('design case: no API'))
-export const DESIGN_CHAT_API: ChatPanelApi = {
-  door: 'office',
-  conversations: refuse,
-  count: refuse,
-  people: refuse,
-  pickList: refuse,
-  createGroup: refuse,
-  updateGroup: refuse,
-  deleteGroup: refuse,
-  addPerson: refuse,
-  removePerson: refuse,
-  deleteMessage: refuse,
-  search: refuse,
-  thumbnails: refuse,
-  info: refuse,
-  media: refuse,
-  person: refuse,
-}
 
 const NOW = Date.now()
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString()
