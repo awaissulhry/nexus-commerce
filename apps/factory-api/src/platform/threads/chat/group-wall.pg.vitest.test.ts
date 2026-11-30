@@ -208,6 +208,19 @@ describe('GW-4: the portal (brand wall + group wall)', () => {
     // An office note never reaches the portal: the buyer reads the thread, not the note.
     expect(buyer.body).not.toContain('the new size chart is in this group')
   })
+  // owr-s1-2 (the wall before any group write opens): a group's file for a PORTAL reader too — its people and the buyer only.
+  it('owr-s1-2: a portal person of A outside the group (no portal.chatGroups.manage) neither lists nor opens a group file; the buyer does', async () => {
+    const listed = await get('viewerA', `/files?recordType=ChatGroup&recordId=${seeded.sizes}`)
+    expect(listed.statusCode, listed.body).toBe(200)
+    expect(listed.json().files).toEqual([])
+    expect(listed.body).not.toContain('size chart')
+    expect((await get('viewerA', `/files/${seeded.file}`)).statusCode).toBe(404)
+    expect((await get('viewerA', `/files/${seeded.file}/download`)).statusCode).toBe(404)
+    const buyer = await get('buyerA', `/files/${seeded.file}`)
+    expect(buyer.statusCode, buyer.body).toBe(200)
+    expect(buyer.body).toContain('Made-up size chart.pdf')
+    expect((await get('buyerA', `/files?recordType=ChatGroup&recordId=${seeded.sizes}`)).json().files.map((file: Json) => file.id)).toContain(seeded.file)
+  })
 })
 
 describe('GW-5: a deleted group', () => {

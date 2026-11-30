@@ -58,6 +58,14 @@
       "count_one": " · {count} change",
       "count_other": " · {count} changes"
     },
+    "personAdded": {
+      "FACTORY": "The factory added {whom}",
+      "CUSTOMER": "Your team added {whom}"
+    },
+    "personTakenOut": {
+      "FACTORY": "The factory removed {whom}",
+      "CUSTOMER": "Your team removed {whom}"
+    },
     "whom": {
       "you": "you",
       "factory": "a factory person"

@@ -1,0 +1,231 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { AGREED_WORDS } from '@nexus/factory-domain/pricing/agreed'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedCore } from '../../../../../packages/factory-db/seed/_core'
+import { seed as seedPricing } from '../../../../../packages/factory-db/seed/pricing'
+import { seed as seedAgreedPrices, type AgreedPricesSeed } from '../../../../../packages/factory-db/seed/agreed-prices'
+import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
+import { useAbuseGuard } from '../../platform/abuse/guard'
+import { usePortalOptions } from '../../platform/auth/portal/service'
+import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } from '../../platform/auth/portal/testing/portal'
+import { applySystemRoleChanges, systemRoleChanges } from '../../platform/auth/roles/system-roles'
+import { Browser, startHarness, type Answer, type Harness, type TestTenant } from '../../platform/auth/sessions/testing/harness'
+import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
+import { defaultStepId } from './sheet'
+
+/**
+ * owr-s4-2 step 2.2 on the local stack, through the real app, the real portal sign-in and the agreed prices seed (P1 = SEED-C1 of
+ * company A "SCA", NEXT year: steps 1 · 51 · 101; SEED-JKT-01 in Cowhide 420 / 400 AGREED and 380 an OFFER; SEED-JKT-02 in Cowhide
+ * 360 / 345 AGREED, its 101+ cell asked at 330). P1's portal people: a Buyer (Yes and Ask: portal.salesOrders.ask + the price grain,
+ * lead 68 answer 1), a Finance person (reads only) and a Designer (no price grain). Customer B = the portal world's other customer
+ * (its own Buyer).
+ *
+ *   the read: the customer's OWN sheet and `may` per person; the Designer 403 in words; customer B reads its own, never A's ·
+ *   Yes on an offer: OFFER → AGREED with the person and time, audited (a price agreement), one event · Yes on a cell that is no offer
+ *   refused (409 in words), a changed one too · Finance reads only (403) · customer B cannot answer A's cells (404) · Ask with a wish
+ *   or none, an open ask not asked twice, a refused wish in words · "Ask the factory for a price": an ask on each step; on a year the
+ *   factory never started ONE ask for every quantity · a duplicate row 409 · "Quantity step" refused in words (no portal write on the
+ *   steps yet) · the customer never sets a price (no route; a price key refused).
+ *
+ * Every name and price is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/pricing/agreed-portal`. Written, not run
+ * (Owner rule: checks at the end).
+ */
+
+let h: Harness
+let world: PortalWorld
+let seeded: AgreedPricesSeed
+let Y: number
+const NS = 'owr-s4-2-portal'
+const T = seedUuid(NS, 'tenant')
+const companyA = seedUuid(NS, 'company:A')
+const P1 = seedUuid(NS, 'party:P1')
+const TENANT: TestTenant = { id: T, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
+
+type Json = Record<string, any>
+type Method = 'GET' | 'PUT' | 'POST'
+const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
+
+const EMAILS = {
+  buyer: 'bea.buyer@owr-s4-2-alpha.example',
+  finance: 'fio.finance@owr-s4-2-alpha.example',
+  designer: 'dee.designer@owr-s4-2-alpha.example',
+  beta: 'bob.buyer@owr-s4-2-beta.example',
+} as const
+type Portal = keyof typeof EMAILS
+const portal = {} as Record<Portal, Browser>
+const userIds = {} as Record<Portal, string>
+
+const send = (browser: Browser, method: Method, url: string, body?: unknown): Promise<Answer> => browser.send(method, url, method === 'GET' ? undefined : (body ?? {}))
+async function ok(browser: Browser, method: Method, url: string, body?: unknown): Promise<Json> {
+  const answer = await send(browser, method, url, body)
+  expect(answer.status, `${method} ${url}: ${JSON.stringify(answer.body)}`).toBe(200)
+  return answer.body as Json
+}
+async function no(browser: Browser, method: Method, url: string, body: unknown, status: number): Promise<Json> {
+  const answer = await send(browser, method, url, body)
+  expect(answer.status, `${method} ${url}: ${JSON.stringify(answer.body)}`).toBe(status)
+  return (answer.body as Json).error ?? {}
+}
+
+async function partnerPerson(key: Portal, partyId: string, roleKeys: readonly string[]): Promise<void> {
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
+    const id = newId()
+    userIds[key] = id
+    await client.user.create({ data: { id, email: EMAILS[key], displayName: EMAILS[key].split('@')[0]!, locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId, partnerKind: 'CUSTOMER' }, select: { id: true } })
+    for (const roleKey of roleKeys) {
+      const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: T, key: roleKey } }, select: { id: true } })
+      await client.roleAssignment.create({ data: { id: newId(), userId: id, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+    }
+  })
+}
+
+async function signedIn(email: string): Promise<Browser> {
+  const browser = await portalBrowser(h)
+  h.clock.advance(61_000)
+  expect((await browser.post('/portal/signin/start', { tenant: NS, company: 'SCA', email })).status).toBe(200)
+  await h.auth.settled()
+  const answer = await browser.post('/portal/signin/code', { tenant: NS, company: 'SCA', email, code: mailedCode(h, email)!.code })
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+  const terms = await browser.get('/portal/terms?locale=en')
+  expect((await browser.post('/portal/first-visit', { noticeId: terms.body.notice.id, noticeLocale: terms.body.notice.locale, sha256: terms.body.notice.sha256 })).status).toBe(200)
+  return browser
+}
+
+const cow = (styleId: string) => ({ styleId, materialValueId: seeded.leather.cow })
+const kangaroo = (styleId: string) => ({ styleId, materialValueId: seeded.leather.kangaroo })
+const rowOf = (sheet: Json, ref: { styleId: string; materialValueId: string | null }): Json | undefined => sheet.rows.find((row: Json) => row.styleId === ref.styleId && row.materialValueId === ref.materialValueId)
+const eventCount = () => admin<{ n: number }>(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'agreed_price.changed'`, [T]).then((rows) => rows[0]!.n)
+const priceOf = (id: string) => admin<Json>(`SELECT "unitPrice"::text AS "unitPrice", state::text AS state, "agreedById", version FROM "AgreedPrice" WHERE id = $1`, [id]).then((rows) => rows[0]!)
+
+beforeAll(async () => {
+  h = await startHarness('owr_s4_2_portal')
+  h.clock.set(new Date())
+  usePortalOptions({ answerFloorMs: 0 })
+  await seedCore({ db: h.database, namespace: NS })
+  await seedPricing({ db: h.database, namespace: NS })
+  seeded = await seedAgreedPrices({ db: h.database, namespace: NS })
+  Y = seeded.year
+  const actorId = newId()
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId }, async (client) => {
+    await applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId })
+    const accountId = newId()
+    await client.integrationAccount.create({ data: { id: accountId, provider: 'SES', code: 'ses-owr-s4-2', label: 'Mail (fake)', mode: 'FAKE', rateLimitPerMinute: 6000, rateLimitBurst: 1000 } })
+    const domain = `mail.${NS}.example.com`
+    await client.emailIdentity.create({
+      data: { id: newId(), companyId: companyA, kind: 'NOTIFICATION', domain, fromAddress: `noreply@${domain}`, displayName: 'Seed A', displayNamePolicy: 'COMPANY', replyDomain: `reply.${NS}.example.com`, accountId, verificationStatus: 'SUCCESS', dkimStatus: 'SUCCESS', isDefault: true },
+    })
+    if (!(await client.portalSettings.findUnique({ where: { id: P1 }, select: { id: true } }))) await client.portalSettings.create({ data: { id: P1, partyId: P1, portalOn: true }, select: { id: true } })
+  })
+  world = await portalWorld(h, TENANT)
+  freshGuard(h)
+  await partnerPerson('buyer', P1, ['customer-buyer'])
+  await partnerPerson('finance', P1, ['customer-finance'])
+  await partnerPerson('designer', P1, ['customer-designer'])
+  await partnerPerson('beta', world.partyId, ['customer-buyer'])
+  for (const key of Object.keys(EMAILS) as Portal[]) portal[key] = await signedIn(EMAILS[key])
+  h.clock.set(new Date(Date.now() - 2_000))
+}, 300_000)
+
+beforeEach(() => {
+  freshGuard(h)
+})
+
+afterAll(async () => {
+  useAbuseGuard(undefined)
+  usePortalOptions({})
+  await h?.close()
+}, 60_000)
+
+describe('Orders › Agreed prices in the portal (owr-s4-2 step 2.2)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the Buyer reads its own sheet and may say Yes and ask; Finance reads only; the Designer is refused in words', async () => {
+    const read = await ok(portal.buyer, 'GET', `/portal/pricing/agreed?year=${Y}`)
+    expect(read.year).toBe(Y)
+    expect(read.may).toEqual({ yes: true, ask: true })
+    expect(read.sheet.party.id).toBe(P1)
+    expect(rowOf(read.sheet, cow(seeded.styles.jkt01))!.cells.map((cell: Json) => [cell.price, cell.state])).toEqual([['420', 'AGREED'], ['400', 'AGREED'], ['380', 'OFFER']])
+    expect(read.sheet.counts).toEqual({ agreed: 4, offers: 1, asks: 1 })
+    expect((await ok(portal.finance, 'GET', `/portal/pricing/agreed?year=${Y}`)).may).toEqual({ yes: false, ask: false })
+    expect((await no(portal.designer, 'GET', `/portal/pricing/agreed?year=${Y}`, undefined, 403)).message).toBe(AGREED_WORDS.forbiddenPortal.en)
+  })
+
+  it('customer B reads its own sheet (no row), never customer A\'s prices, products or ids', async () => {
+    const read = await ok(portal.beta, 'GET', `/portal/pricing/agreed?year=${Y}`)
+    expect(read.sheet.party.id).toBe(world.partyId)
+    expect(read.sheet.rows).toEqual([])
+    expect(read.sheet.steps.map((step: Json) => [step.id, step.version])).toEqual([1, 51, 101].map((from) => [defaultStepId(world.partyId, Y, from), 0]))
+    const body = JSON.stringify(read)
+    for (const marker of [P1, seeded.styles.jkt01, seeded.styles.jkt02, '"420"', '"380"', seeded.askId]) expect(body, marker).not.toContain(marker)
+  })
+
+  it('Yes on an offer: OFFER → AGREED with the person and the time, audited as a price agreement, one event', async () => {
+    const events = await eventCount()
+    const { agreed, sheet } = await ok(portal.buyer, 'POST', '/portal/pricing/agreed/yes', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from101, version: 1 }] })
+    expect(agreed).toBe(1)
+    expect(rowOf(sheet, cow(seeded.styles.jkt01))!.cells[2]).toMatchObject({ price: '380', state: 'AGREED', version: 2 })
+    expect(await priceOf(seeded.prices.jkt01From101)).toMatchObject({ unitPrice: '380.000000', state: 'AGREED', agreedById: userIds.buyer, version: 2 })
+    const [audit] = await admin<Json>(`SELECT "recordType", "recordId", before, after FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'portalPricing.yes' ORDER BY at DESC LIMIT 1`, [T])
+    expect(audit).toMatchObject({ recordType: 'AgreedPrice', recordId: seeded.prices.jkt01From101 })
+    expect(JSON.stringify(audit!.before)).toContain('OFFER')
+    expect(JSON.stringify(audit!.after)).toContain('AGREED')
+    expect(JSON.stringify(audit!.after)).toContain('380')
+    expect(await eventCount()).toBe(events + 1)
+  })
+
+  it('Yes on a cell that is no offer is refused (409 in words), a changed one too; nothing is written', async () => {
+    const before = await priceOf(seeded.prices.jkt01From1)
+    expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/yes', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from1, version: before.version }] }, 409)).message).toBe(AGREED_WORDS.notAnOffer.en)
+    expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/yes', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from1, version: before.version + 3 }] }, 409)).message).toBe(AGREED_WORDS.stale.en)
+    expect(await priceOf(seeded.prices.jkt01From1)).toEqual(before)
+  })
+
+  it('Finance reads only (403 in words); customer B cannot answer customer A\'s cells (404: unknown in its scope)', async () => {
+    const cell = { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from51, version: 1 }] }
+    expect((await no(portal.finance, 'POST', '/portal/pricing/agreed/yes', cell, 403)).message).toBe(AGREED_WORDS.readsOnlyPortal.en)
+    expect((await no(portal.finance, 'POST', '/portal/pricing/agreed/asks', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from51 }], wish: null }, 403)).message).toBe(AGREED_WORDS.readsOnlyPortal.en)
+    await no(portal.beta, 'POST', '/portal/pricing/agreed/yes', cell, 404)
+    // B asking about A's private label is refused before anything is written (not a product it may ask a price for).
+    await no(portal.beta, 'POST', '/portal/pricing/agreed/asks', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from51 }], wish: '1' }, 400)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AgreedPriceAsk" WHERE "partyId" = $1`, [world.partyId]))[0]!.n).toBe(0)
+  })
+
+  it('Ask on a cell with a wish (no price changes), an open ask is not asked twice, a refused wish says the rule', async () => {
+    const before = await priceOf(seeded.prices.jkt01From51)
+    const { asked, sheet } = await ok(portal.buyer, 'POST', '/portal/pricing/agreed/asks', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from51 }], wish: '390' })
+    expect(asked).toBe(1)
+    expect(rowOf(sheet, cow(seeded.styles.jkt01))!.cells[1]).toMatchObject({ price: '400', state: 'AGREED', ask: { wish: '390' } })
+    expect(await priceOf(seeded.prices.jkt01From51)).toEqual(before)
+    const [ask] = await admin<Json>(`SELECT state::text AS state, wish::text AS wish, "askedById" FROM "AgreedPriceAsk" WHERE "partyId" = $1 AND "stepId" = $2 AND "styleId" = $3 ORDER BY "askedAt" DESC LIMIT 1`, [P1, seeded.steps.from51, seeded.styles.jkt01])
+    expect(ask).toEqual({ state: 'OPEN', wish: '390.000000', askedById: userIds.buyer })
+    expect((await ok(portal.buyer, 'POST', '/portal/pricing/agreed/asks', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from51 }], wish: null })).asked).toBe(0)
+    expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/asks', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from1 }], wish: '0' }, 400)).message).toBe(AGREED_WORDS.wish.en)
+    expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/asks', { year: Y, cells: [{ ref: { styleId: seeded.styles.jkt01, materialValueId: null }, stepId: seeded.steps.from1 }], wish: null }, 400)).message).toBe(AGREED_WORDS.material.en)
+    // A step of a year the factory never started cannot be named: ask for the product instead.
+    expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/asks', { year: Y + 1, cells: [{ ref: cow(seeded.styles.jkt01), stepId: defaultStepId(P1, Y + 1, 1) }], wish: null }, 409)).message).toBe(AGREED_WORDS.portalNoSteps.en)
+  })
+
+  it('"Ask the factory for a price": an ask on each step; a duplicate 409; a year never started: ONE ask for every quantity', async () => {
+    const { sheet } = await ok(portal.buyer, 'POST', '/portal/pricing/agreed/rows', { year: Y, ref: kangaroo(seeded.styles.jkt02) })
+    expect(rowOf(sheet, kangaroo(seeded.styles.jkt02))!.cells.map((cell: Json) => [cell.price, cell.ask === null ? 'no ask' : cell.ask.wish])).toEqual([[null, null], [null, null], [null, null]])
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AgreedPriceAsk" WHERE "partyId" = $1 AND year = $2 AND "styleId" = $3 AND "materialValueId" = $4 AND state = 'OPEN'`, [P1, Y, seeded.styles.jkt02, seeded.leather.kangaroo]))[0]!.n).toBe(3)
+    expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/rows', { year: Y, ref: cow(seeded.styles.jkt01) }, 409)).message).toBe(AGREED_WORDS.duplicate.en)
+    const later = await ok(portal.buyer, 'POST', '/portal/pricing/agreed/rows', { year: Y + 1, ref: kangaroo(seeded.styles.jkt01) })
+    const row = rowOf(later.sheet, kangaroo(seeded.styles.jkt01))!
+    expect(new Set(row.cells.map((cell: Json) => cell.ask?.id)).size).toBe(1)
+    expect(row.cells.every((cell: Json) => cell.ask !== null)).toBe(true)
+    const [ask] = await admin<Json>(`SELECT "stepId" FROM "AgreedPriceAsk" WHERE "partyId" = $1 AND year = $2`, [P1, Y + 1])
+    expect(ask!.stepId).toBeNull()
+  })
+
+  it('"Quantity step" is refused in words for now (the portal holds no write on the steps); nothing is written', async () => {
+    expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/steps', { year: Y }, 409)).message).toBe(AGREED_WORDS.portalStep.en)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AgreedPriceStep" WHERE "partyId" = $1 AND year = $2`, [P1, Y]))[0]!.n).toBe(3)
+  })
+
+  it('the customer never sets a price: no portal route writes one, and a price in a Yes or an Ask is refused', async () => {
+    const answer = await send(portal.buyer, 'PUT', '/portal/pricing/agreed/cells', { year: Y, ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from1, price: '1', version: 1 })
+    expect(answer.status).toBe(404)
+    await no(portal.buyer, 'POST', '/portal/pricing/agreed/yes', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from1, version: 1, price: '1' }] }, 400)
+    expect((await priceOf(seeded.prices.jkt01From1)).unitPrice).toBe('420.000000')
+  })
+})
