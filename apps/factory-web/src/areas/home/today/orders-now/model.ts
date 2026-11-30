@@ -1,10 +1,8 @@
 import type { SheetFilter, SheetRowRead, SheetTiles } from '../../../sales/orders/list/office-sheet/api'
 import { TILES } from '../../../sales/orders/list/office-sheet/map'
 import { departmentNoOf } from '../../../../lib/orders-sheet/rows'
-import { whoViewOf, type LatestChange } from '../../../../lib/change-log/model'
+import { shortWhenOf, whoViewOf, type LatestChange } from '../../../../lib/change-log/model'
 import { departmentByNo, type Department } from '../../../../lib/department/model'
-import { DEFAULT_TIME_ZONE, formatTime } from '../../../../lib/i18n/format'
-import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 
 /**
  * owb-of4 step 2 — Today re-faced (design § 5zk, § 5zl: "the same counter tile as Orders and Today"), pure: the six tiles of the
@@ -152,11 +150,8 @@ export function lastChangeFaceOf(row: Pick<LatestChange, 'who'>, departments: re
 /** The order a row belongs to, as "who · order no · time" says it: its number; a Draft never sent has none ("Draft"). */
 export const lastChangeOrderOf = (row: Pick<LatestChange, 'order'>, noNumber: string): string => row.order.number ?? noNumber
 
-/** The prototype's short time of a change ("26/11 07:40", fmtT): day/month and the 24-hour time, in the site's zone. */
-export function shortWhenOf(at: string, locale: Locale, timeZone: string = DEFAULT_TIME_ZONE): string {
-  const day = new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone, day: '2-digit', month: '2-digit' }).format(new Date(at))
-  return `${day} ${formatTime(at, { locale, timeZone })}`
-}
+/** The prototype's short time of a change ("26/11 07:40"): owr-s2-3 moved it into the change log's part (both doors use it). */
+export { shortWhenOf }
 
 // ---- owb-of-lm11 (lead 88 YES: Today = the prototype's parts ONLY) ---------------------------------------------------------------------
 
