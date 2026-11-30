@@ -352,12 +352,13 @@ export const OFFICE: readonly TreeArea[] = [
         labelIt: 'Principali',
         hideLabel: true,
         pages: [
+          // owb-: Factory structure (/people/structure), People by customer (/people/by-customer). owr-b-9 (O15; the Owner, 2026-11-30:
+          // "follow the design"): the design's two first, in its order; the rest in today's order.
+          { id: 'people.structure', title: 'Factory structure', titleIt: 'Struttura della fabbrica', wave: 'owb', href: '/people/structure' },
+          { id: 'people.byCustomer', title: 'People by customer', titleIt: 'Persone per cliente', wave: 'owb', href: '/people/by-customer' },
           { id: 'people.employees', title: 'Employees', titleIt: 'Dipendenti', wave: 'W2b', href: '/people/employees' },
           { id: 'people.attendance', title: 'Attendance', titleIt: 'Presenze', wave: 'W2b', href: '/people/attendance' },
           { id: 'people.shifts', title: 'Shifts', titleIt: 'Turni', wave: 'W2b', href: '/people/shifts' },
-          // owb-: Factory structure (/people/structure), People by customer (/people/by-customer).
-          { id: 'people.structure', title: 'Factory structure', titleIt: 'Struttura della fabbrica', wave: 'owb', href: '/people/structure' },
-          { id: 'people.byCustomer', title: 'People by customer', titleIt: 'Persone per cliente', wave: 'owb', href: '/people/by-customer' },
         ],
       },
       // B-W2b-65: Skills & training (SCR-160) and People settings (SCR-265).

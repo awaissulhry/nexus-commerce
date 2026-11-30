@@ -412,5 +412,12 @@ describe('owr-: the office menu as the design — Design, Today · Sales · Prod
   it('Production keeps the design\'s four first (owb-fl-lm9), so the design\'s order holds inside the areas it shares', () => {
     expect(owner.areas.find((area) => area.id === 'production')!.sections![0]!.items.slice(0, 4).map((item) => item.label)).toEqual(['Baskets board', 'Teams', 'Order structures', 'Chains'])
   })
+
+  it('People opens with the design\'s two — Factory structure, People by customer (O15) — then the rest in today\'s order', () => {
+    const people = owner.areas.find((area) => area.id === 'people')!
+    expect(people.sections![0]!.items.map((item) => item.label)).toEqual(['Factory structure', 'People by customer', 'Employees', 'Attendance', 'Shifts'])
+    // Sales reads the structure only (people.structure.view): its People is the design's first page.
+    expect(firstOfficePage(officeNavFor(permissionCheck(templateOf('sales')!.permissions)), { areaId: 'people' })).toBe('/people/structure')
+  })
 })
 // ── end owr- ──
