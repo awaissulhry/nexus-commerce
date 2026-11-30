@@ -15,7 +15,7 @@ import { contextOf, findRevision } from '../../product/bom/store'
 import { companyFor, readStyleFor } from '../store'
 // owr-s4-1 (step 1.2): the agreed prices of the one price function.
 import { agreedCellsOf } from '../../pricing/agreed-cells'
-import { costNowOf, keptOf, targetOf } from './store'
+import { costNowOf, standardOf, targetOf } from './store'
 
 /**
  * owb-pd3 step 3.1 (S4; design plan § 5zh "Price against cost"; brief owb-pd-server.md § Shape "pd3") — GET
@@ -28,6 +28,8 @@ import { costNowOf, keptOf, targetOf } from './store'
  * target (SalesSettings.marginFloorPct), and the lowest price that keeps the target. EUR only (R58 a): a list in another currency
  * keeps its rows without a cost. Who: costing.view over the style's company (the brand wall: another customer's private-label
  * product is not found), and the price, cost and margin grains (403 in words otherwise); the lists through pricelists.view.
+ * owr-s4-5 step 2: + `standard` — the standard the orders count with (store standardOf: KEPT → ROUGH, the rough standard of its kind
+ * → null) and its kind; the rows' cost is unchanged (kept, else the cost now).
  */
 
 type Reader = FactoryClient | CommandTx
@@ -128,7 +130,9 @@ export async function priceAgainstCost(caller: CommandCaller, styleId: string, q
     const revision = await findRevision(db, styleId, query.revisionId)
     const euro = company.id !== null && company.currency === PRICE_AGAINST_COST_CURRENCY
     const now = euro ? await costNowOf(db, style, revision, { id: company.id!, currency: company.currency }, day) : null
-    const kept = euro ? await keptOf(db, styleId, company.id!, day, style.baseSize ?? style.sizes[0] ?? null) : null
+    // owr-s4-5 step 2: the standard (kept → rough → none); the kept one is the same keptOf as before.
+    const standard = company.id !== null ? await standardOf(db, styleId, { id: company.id, currency: company.currency }, day, style.baseSize ?? style.sizes[0] ?? null) : null
+    const kept = euro ? (standard?.kept ?? null) : null
     const targetPct = company.id !== null ? await targetOf(db, company.id) : '0'
     const costNow = now?.total ?? null
     const basis = kept?.amount ?? costNow
@@ -153,6 +157,13 @@ export async function priceAgainstCost(caller: CommandCaller, styleId: string, q
         }
       }),
       lowestPriceForTarget: asMoney('cost', floorPriceOf(basis, targetPct)),
+      // EUR only (R58 a): another currency's company has the kind, no figure.
+      standard: {
+        from: euro ? (standard?.from ?? null) : null,
+        amount: asMoney('cost', euro ? (standard?.amount ?? null) : null),
+        kind: standard?.kind ?? '',
+        fromTypeId: euro ? (standard?.fromTypeId ?? null) : null,
+      },
     }
   })
 }

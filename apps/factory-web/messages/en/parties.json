@@ -384,14 +384,14 @@
         "nextPromise": "next promise {date}"
       },
       "quiet": {
-        "archived": "Read only until it is reactivated (⋯ › Reactivate).",
+        "archived": "Read only until it is reactivated (More actions › Reactivate).",
         "blocked": "No new quotes, orders or shipments.",
         "prospect": "Activate it to take orders.",
         "lastOrder": "Last order {date}"
       },
       "strip": {
         "label": "What stops {customer}",
-        "unblock": "Unblock it from the ⋯ menu above.",
+        "unblock": "Unblock it from the More actions menu above.",
         "hold": "On hold — {reason} · {company}",
         "overLimit": "Over the credit limit: over by {amount} of a {limit} limit",
         "invoicesLate": "Invoices are late",
@@ -1102,7 +1102,7 @@
     "changed": "Someone else changed this record at {time}. Your unsaved changes are kept.",
     "reload": "Reload",
     "blockedReason": "Reason: {reason}",
-    "archivedBanner": "Archived: read only until it is reactivated (⋯ › Reactivate).",
+    "archivedBanner": "Archived: read only until it is reactivated (More actions › Reactivate).",
     "readOnly": "You can view, not change: your role does not manage customers and suppliers.",
     "dockLabelOf": "Thread of {name}",
     "startProject": "Start a project…",

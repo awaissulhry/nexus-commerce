@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -8,7 +9,7 @@ import { CUSTOMER_ORDER_STATUSES } from '@nexus/factory-domain/sales/portal-orde
 import { LOCALES, type Locale } from '../i18n/locales'
 import { CATALOGUE, catalogueFor, createTranslator } from '../i18n/messages'
 import { I18nProvider, ReaderProvider } from '../i18n/provider'
-import { LIFE_ICON, LIFE_LINE, LIFE_TONE, lifeChipOf, lifeNotePhrase, lifeOfStatus, NOTE_FORM, type OrderStatusCode } from './model'
+import { LIFE_EMERALD, LIFE_ICON, LIFE_LINE, LIFE_TONE, lifeChipClassOf, lifeChipOf, lifeNotePhrase, lifeOfStatus, NOTE_FORM, type OrderStatusCode } from './model'
 import { StateChip } from './view/StateChip'
 import { ORDER_LIFE_NS } from './words'
 
@@ -29,7 +30,7 @@ describe('the chip model: every life → its word, icon and tone', () => {
     expect(LIFE_TONE).toEqual({ DRAFT: 'neutral', SENT: 'info', CONFIRMED: 'success', IN_PRODUCTION: 'info', READY_TO_SHIP: 'success', SHIPPED: 'success', AT_OUR_WAREHOUSE: 'neutral', DELIVERED: 'success', WITHDRAWN: 'danger' })
     expect(new Set(ORDER_LIFE.map((each) => LIFE_ICON[each])).size).toBe(9) // one icon each: never colour alone
     expect([...LIFE_LINE].sort()).toEqual(['CONFIRMED', 'DRAFT', 'SENT', 'WITHDRAWN'])
-    for (const each of ORDER_LIFE) expect(lifeChipOf({ life: each, note: null }), each).toMatchObject({ life: each, tone: LIFE_TONE[each], mark: LIFE_ICON[each], line: LIFE_LINE.has(each) })
+    for (const each of ORDER_LIFE) expect(lifeChipOf({ life: each, note: null }), each).toMatchObject({ life: each, tone: LIFE_TONE[each], mark: LIFE_ICON[each], line: LIFE_LINE.has(each), emerald: LIFE_EMERALD.has(each) })
   })
 
   it('a note is the word (Cancelled, Refused, Confirmed: waits for the print, Printed) or a tail after a dot (40 of 114, A quote, Waits for approval)', () => {
@@ -86,7 +87,8 @@ describe('the chip drawn', () => {
     expect(sent).toContain('lucide-mail')
     expect(text(sent)).toBe('Sent')
     const partly = draw(createElement(StateChip, { life: 'SHIPPED', note: { kind: 'PARTLY_SHIPPED', shipped: 40, total: 114 } as LifeNote }))
-    expect(partly).toContain('nds-pill success fw-sheet-st"')
+    // owr-s2-5 (R6 D2, pin moved): Shipped is the design's emerald (`is-emerald`), never the DS success blue alone
+    expect(partly).toContain('nds-pill success fw-sheet-st is-emerald"')
     expect(text(partly)).toBe('Shipped · 40 of 114')
     expect(text(draw(createElement(StateChip, { life: 'CONFIRMED', note: { kind: 'WAITS_FOR_PRINT' } })))).toBe('Confirmed: waits for the print')
     expect(text(draw(createElement(StateChip, { life: 'WITHDRAWN', note: { kind: 'CANCELLED' } }), 'office', 'it'))).toBe('Annullato')
@@ -109,13 +111,14 @@ describe('the chip drawn', () => {
   it('owb-of-lm24: `size: md` is the portal Home card\'s bigger chip (the DS Pill md, mark 13 px); absent or sm is today\'s markup', () => {
     const today = draw(createElement(StateChip, { life: 'CONFIRMED' }))
     expect(draw(createElement(StateChip, { life: 'CONFIRMED', size: 'sm' }))).toBe(today)
-    expect(today).toContain('class="nds-pill success fw-sheet-st is-line"')
+    // owr-s2-5 (R6 D2, pin moved): Confirmed is outlined in the design's emerald (`chip line t-emerald`)
+    expect(today).toContain('class="nds-pill success fw-sheet-st is-line is-emerald"')
     expect(today).toContain('width="11"')
     const md = draw(createElement(StateChip, { life: 'CONFIRMED', size: 'md' }))
-    expect(md).toContain('class="nds-pill success md fw-sheet-st is-line"')
+    expect(md).toContain('class="nds-pill success md fw-sheet-st is-line is-emerald"')
     expect(md).toContain('width="13"')
     expect(text(md)).toBe('Confirmed')
-    expect(draw(createElement(StateChip, { status: 'READY', size: 'md' }))).toContain('nds-pill success md fw-sheet-st')
+    expect(draw(createElement(StateChip, { status: 'READY', size: 'md' }))).toContain('nds-pill success md fw-sheet-st is-emerald"')
     expect(draw(createElement(StateChip, { chip: { words: 'Ready', tone: 'info', mark: LIFE_ICON.READY_TO_SHIP }, size: 'md' }))).toContain('nds-pill info md fw-sheet-st')
   })
 
@@ -138,5 +141,27 @@ describe('the words', () => {
     }
     expect(ORDER_LIFE.map((each) => life('en')(`life.${each}`))).toEqual(['Draft', 'Sent', 'Confirmed', 'In production', 'Ready to ship', 'Shipped', 'At our warehouse', 'Delivered', 'Withdrawn'])
     expect(life('en')('note.PARTLY_SHIPPED', { shipped: 40, total: 114 })).toBe('40 of 114 shipped')
+  })
+})
+
+describe('owr-s2-5 step 5 — R6 D2: the design\'s emerald lives (prototype ui.js lifeChip), never the DS success blue', () => {
+  it('Confirmed, Ready to ship, Shipped and Delivered are emerald; the others keep their DS tone; the tone (the meaning) stays success', () => {
+    expect([...LIFE_EMERALD].sort()).toEqual(['CONFIRMED', 'DELIVERED', 'READY_TO_SHIP', 'SHIPPED'])
+    for (const each of LIFE_EMERALD) expect(LIFE_TONE[each], each).toBe('success')
+    expect(ORDER_LIFE.filter((each) => lifeChipOf({ life: each }).emerald).sort()).toEqual([...LIFE_EMERALD].sort())
+    expect(lifeChipClassOf({ line: true, emerald: true })).toBe('fw-sheet-st is-line is-emerald')
+    expect(lifeChipClassOf({ line: false, emerald: true })).toBe('fw-sheet-st is-emerald')
+    expect(lifeChipClassOf({ line: true, emerald: false })).toBe('fw-sheet-st is-line')
+    expect(draw(createElement(StateChip, { life: 'SENT' }))).not.toContain('is-emerald')
+    expect(draw(createElement(StateChip, { life: 'DELIVERED' }))).toContain('fw-sheet-st is-emerald"')
+  })
+  it('the emerald is the grid\'s tokens (light + dark), the outlined one keeps the surface and the emerald rule; no raw colour', () => {
+    const css = readFileSync(new URL('./order-cells.css', import.meta.url), 'utf8')
+    const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)))
+    expect(rule('.nds-pill.fw-sheet-st.is-emerald')).toContain('color: var(--nds-grid-tone-emerald-fg)')
+    expect(rule('.nds-pill.fw-sheet-st.is-emerald')).toContain('background: var(--nds-grid-tone-emerald-bg)')
+    expect(rule('.nds-pill.fw-sheet-st.is-line.is-emerald')).toContain('box-shadow: inset 0 0 0 1px var(--nds-grid-tone-emerald-rule)')
+    expect(rule('.nds-pill.fw-sheet-st.is-line.is-emerald')).toContain('background: var(--nds-surface)')
+    expect(css.slice(css.indexOf('owr-s2-5 step 5'))).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i)
   })
 })

@@ -1,5 +1,5 @@
 import { ruleFor, ruleLive, type StructureRuleFacts } from '@nexus/factory-domain/production/structures/rules'
-import type { OrderStructure, RuleRow, StructureRow, StructureFrom } from './api'
+import type { OrderStructure, RulePreview, RuleRow, StructureRoute, StructureRouteBody, StructureRow, StructureFrom } from './api'
 
 /**
  * owb-ss8 (S3 web B; design plan § 5zj C ORDER STRUCTURES; prototype rules.js) — Production › Order structures and the order's and the
@@ -125,18 +125,63 @@ export interface StructureDraft {
   readonly id: string | null
   readonly version: number
   readonly name: string
+  /** owr-s3-5 (R6 B6): "1 · The route" — as the product says, a ready-made route, or its own (the route builder). */
+  readonly route: RouteDraft
   /** The first team is in charge when several work together. */
   readonly teamIds: readonly string[]
   readonly peopleIds: readonly string[]
   readonly note: string
 }
 
+/** A step of a structure's route as drafted: the department, and the minutes as typed (decimal text; null: not typed). */
+export interface RouteStepDraft {
+  readonly departmentId: string
+  readonly minutes: string | null
+}
+
+/** The route as drafted (prototype planModal: As the product says · a ready-made route · Its own route). */
+export type RouteDraft = { readonly kind: 'PRODUCT' } | { readonly kind: 'TEMPLATE'; readonly templateId: string; readonly name: string; readonly steps: readonly RouteStepDraft[] } | { readonly kind: 'OWN'; readonly steps: readonly RouteStepDraft[] }
+
+export const AS_PRODUCT: RouteDraft = Object.freeze({ kind: 'PRODUCT' })
+
+/** The draft of a structure's route as read (absent from an older server: as the product says). */
+export function routeDraftOf(route: StructureRoute | undefined): RouteDraft {
+  if (!route || route.kind === 'PRODUCT') return AS_PRODUCT
+  if (route.kind === 'TEMPLATE' && route.template) return { kind: 'TEMPLATE', templateId: route.template.id, name: route.template.name, steps: route.steps }
+  return { kind: 'OWN', steps: route.steps }
+}
+
+/** The route as a structure write sends it. */
+export function routeBodyOf(route: RouteDraft): StructureRouteBody {
+  if (route.kind === 'PRODUCT') return { kind: 'PRODUCT' }
+  if (route.kind === 'TEMPLATE') return { kind: 'TEMPLATE', templateId: route.templateId }
+  return { kind: 'OWN', steps: route.steps.map((step) => ({ departmentId: step.departmentId, ...(step.minutes ? { minutes: step.minutes } : {}) })) }
+}
+
+/** Which chip of "1 · The route" is pressed: As the product says, one ready-made route, or Its own route. */
+export const routeChipOf = (route: RouteDraft): 'PRODUCT' | 'OWN' | `TEMPLATE:${string}` => (route.kind === 'TEMPLATE' ? `TEMPLATE:${route.templateId}` : route.kind)
+
+/**
+ * The route in a structure's summary (prototype planSum): its steps' names ("Cutting → Sewing → Packing") when every department is named,
+ * else a ready-made route's name, else "its own route · n steps"; as the product says: "route as the product says".
+ */
+export function routeWordsOf(route: StructureRoute | undefined, nameOf?: (departmentId: string) => string | null): Words {
+  if (!route || route.kind === 'PRODUCT' || route.steps.length === 0) return words('sum.route')
+  const names = nameOf ? route.steps.map((step) => nameOf(step.departmentId)) : []
+  if (names.length > 0 && names.every((name): name is string => !!name)) return words('sum.steps', { steps: names.join(' → ') })
+  if (route.kind === 'TEMPLATE' && route.template) return words('sum.template', { name: route.template.name })
+  return words('sum.own', { count: route.steps.length })
+}
+
+/** The steps of the route as drafted (none: each line follows its product's route). */
+export const routeStepsOf = (route: RouteDraft): readonly RouteStepDraft[] => (route.kind === 'PRODUCT' ? [] : route.steps)
+
 export const STRUCTURE_NAME_MAX = 60
 export const STRUCTURE_NOTE_MAX = 140
 
-export const newStructureDraftOf = (): StructureDraft => ({ id: null, version: 0, name: '', teamIds: [], peopleIds: [], note: '' })
+export const newStructureDraftOf = (): StructureDraft => ({ id: null, version: 0, name: '', route: AS_PRODUCT, teamIds: [], peopleIds: [], note: '' })
 export function structureDraftOf(row: StructureRow, copy = false): StructureDraft {
-  return { id: copy ? null : row.id, version: copy ? 0 : row.version, name: row.name, teamIds: row.teams.map((team) => team.id), peopleIds: row.people.map((person) => person.userId), note: row.note ?? '' }
+  return { id: copy ? null : row.id, version: copy ? 0 : row.version, name: row.name, route: routeDraftOf(row.route), teamIds: row.teams.map((team) => team.id), peopleIds: row.people.map((person) => person.userId), note: row.note ?? '' }
 }
 
 const toggle = (list: readonly string[], id: string): readonly string[] => (list.includes(id) ? list.filter((each) => each !== id) : [...list, id])
@@ -158,9 +203,30 @@ export function structureHeldOf(draft: StructureDraft, others: readonly Structur
   return draft.note.trim().length > STRUCTURE_NOTE_MAX ? words('held.long', { count: STRUCTURE_NOTE_MAX }) : null
 }
 
-export function structureBodyOf(draft: StructureDraft): { name: string; teamIds: string[]; peopleUserIds: string[]; note?: string } {
+export function structureBodyOf(draft: StructureDraft): { name: string; teamIds: string[]; peopleUserIds: string[]; note?: string; route: StructureRouteBody } {
   const note = draft.note.trim()
-  return { name: draft.name.trim(), teamIds: [...draft.teamIds], peopleUserIds: [...draft.peopleIds], ...(note ? { note } : {}) }
+  return { name: draft.name.trim(), teamIds: [...draft.teamIds], peopleUserIds: [...draft.peopleIds], ...(note ? { note } : {}), route: routeBodyOf(draft.route) }
+}
+
+// ── "What this rule does now" (owr-s3-5 step 3; walk 122, PL-walks G5; prototype rules.js ruleModal) ─────────────────────────────
+
+/** How many changed lines the window lists before "and n more" (the prototype's 5). */
+export const PREVIEW_ROWS = 5
+
+/**
+ * The preview as the window says it: the open orders it fits (the first four numbers, "…" after), the lines that change their structure
+ * (the first five; a null name is the normal way), and how many more. Null: not read yet (or no structure chosen).
+ */
+export function previewOf(preview: RulePreview | null | undefined): { readonly fits: number; readonly lines: number; readonly orders: readonly string[]; readonly moreOrders: boolean; readonly changes: RulePreview['changes']; readonly moreChanges: number } | null {
+  if (!preview) return null
+  return {
+    fits: preview.fits.count,
+    lines: preview.fits.lines,
+    orders: preview.fits.orders.slice(0, 4).map((order) => order.number),
+    moreOrders: preview.fits.count > 4,
+    changes: preview.changes.slice(0, PREVIEW_ROWS),
+    moreChanges: Math.max(0, preview.changes.length - PREVIEW_ROWS),
+  }
 }
 
 // ── the page's head ──────────────────────────────────────────────────────────────────────────────────────────────────────────

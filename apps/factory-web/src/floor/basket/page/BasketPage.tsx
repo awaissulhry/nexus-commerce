@@ -8,17 +8,21 @@ import { useT } from '../../../lib/i18n/provider'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { gateOf, gotItHere, markGotIt } from '../../tasks/mywork/order-change-seen'
 import { useOrderChangeGate } from '../../tasks/mywork/use-order-change-gate'
+import { TASK_ROUTES } from '../../tasks/routes'
 import { timingOrKeep } from '../../tasks/scans/api'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import { fetchBasket, moveBaskets, reportDone, tickQuality, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
 import { HELP_READY } from '../help'
-import { basketHomeOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, stepBarOf, stepDone, viewOf, type BasketView } from '../model'
+import { phoneJobsOf } from '../home/home-kit'
+import { BASKET_HOME, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, stepBarOf, stepDone, viewOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
 import { STEPS_READY } from '../steps'
 import type { DockAction } from '../dock/BasketDock'
 import { qcFirstWords, qcNeedsOf, type QcAction } from '../dock/QcCard'
 import { BasketPageView, type BasketPageAction } from './view/BasketPageView'
 import { undoStore } from '../undo/store'
+// owr-s5-6 (F2): "Help: take it" on another team's basket.
+import { helpTakeBasket } from '../help-take'
 import { useUndoChanges } from '../undo/use-undo'
 
 /**
@@ -33,6 +37,7 @@ import { useUndoChanges } from '../undo/use-undo'
  *   Take it here             fl2's TAKEN_HERE move (online; logged with the warning)
  *   Not good: send back      fl2's BACK move, reason Work again (online)
  *   a quality tick           today's checklist tick (kept on the phone first); a quality photo: the QC photo route (online)
+ *   Operation                owr-s5-4 (R6 D8): a production station's tablet opens its Operation screen with this basket's code
  * The worker's name never appears; the customer is its CODE.
  */
 
@@ -115,6 +120,9 @@ export function BasketPage({ code }: { readonly code: string }) {
   if (!me) return null
 
   const leader = me.permissions.includes('floor.lead')
+  // owr-s5-4 (R6 D8): a tablet at a production station — its Operation screen (station timing, crews) one tap away in the dock. A phone
+  // never has the Operation tile, so never the button.
+  const operation = phoneJobsOf(me).includes('operation')
   const note = view ? (gate.notes[view.basket.workOrderId] ?? null) : null
   const pendingNote = gateOf([note], gotIt)
   const quality = view ? qualityOf(view.quality, steps) : null
@@ -149,7 +157,7 @@ export function BasketPage({ code }: { readonly code: string }) {
     }
   }
 
-  const goHome = () => router.replace(basketHomeOf(me.device.mode))
+  const goHome = () => router.replace(BASKET_HOME)
 
   const timing = (route: 'start' | 'resume' | 'pause') =>
     act(async () => {
@@ -210,6 +218,19 @@ export function BasketPage({ code }: { readonly code: string }) {
       return null
     })
 
+  // owr-s5-6 (F2; R44 (a)): another team's basket, ONE take (online); then the basket reads again and opens (given by name).
+  const helpTake = () =>
+    act(async () => {
+      const bundleId = load.state === 'ready' ? (load.read.basket?.id ?? null) : null
+      if (!bundleId) return { kind: 'unavailable' }
+      if (!online) return { kind: 'offline' }
+      const answer = await helpTakeBasket(api, bundleId)
+      if (!answer.ok) return answer.problem
+      feedback('success')
+      await read(scanned)
+      return null
+    })
+
   const onDock = (action: DockAction) => {
     switch (action) {
       case 'start':
@@ -237,6 +258,9 @@ export function BasketPage({ code }: { readonly code: string }) {
         return setStepsOpen(true)
       case 'askLeader':
         return setAskOpen(true)
+      case 'operation':
+        // The Operation screen takes the basket's code as a scan of its ticket (its card opens at once).
+        return view ? store.openWith(TASK_ROUTES.operation, view.basket.code) : undefined
     }
   }
 
@@ -300,6 +324,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         setStepsOpen(false)
         setAskOpen(false)
         return void read(scanned)
+      case 'helpTake':
+        return void helpTake()
     }
   }
 
@@ -322,7 +348,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         designWords: view?.changedDesign?.words ?? note?.text ?? null,
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
-        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid },
+        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid, operation },
         qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy } : null,
         stepsOpen,
         askOpen,

@@ -435,6 +435,30 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
     expect(await admin('SELECT id FROM "Item" WHERE code = $1', ['PK-BOX-1'])).toHaveLength(1)
   })
 
+  it('keeps a material\'s own days to come under the manage right, audited (owr-s4-5 C6, the Materials row\'s "Wait, days")', async () => {
+    const made = await call('buyer', 'POST', '/product/materials', { code: 'TR-SNAP-9', name: 'Bottone a pressione', kind: 'TRIM', baseUom: 'PCS' })
+    expect(made.statusCode, made.body).toBe(201)
+    const snap = made.json().material
+    const url = `/product/materials/${snap.id}/lead-time`
+    expect((await call('viewer', 'PUT', url, { version: snap.version, leadTimeDays: 12 })).statusCode).toBe(403)
+    expect((await call('finance', 'PUT', url, { version: snap.version, leadTimeDays: 12 })).statusCode).toBe(403)
+    expect((await call('maker', 'PUT', url, { version: snap.version, leadTimeDays: 366 })).statusCode).toBe(400)
+    expect((await call('maker', 'PUT', url, { version: snap.version, leadTimeDays: 2.5 })).statusCode).toBe(400)
+    const set = await call('maker', 'PUT', url, { version: snap.version, leadTimeDays: 12 })
+    expect(set.statusCode, set.body).toBe(200)
+    expect(set.json()).toMatchObject({ leadTimeDays: 12, material: { id: snap.id, version: snap.version + 1 } })
+    expect(await admin('SELECT "leadTimeDays" FROM "Item" WHERE id = $1', [snap.id])).toEqual([{ leadTimeDays: 12 }])
+    expect((await call('maker', 'PUT', url, { version: snap.version, leadTimeDays: 9 })).statusCode).toBe(409)
+    const cleared = await call('maker', 'PUT', url, { version: snap.version + 1, leadTimeDays: null })
+    expect(cleared.json()).toMatchObject({ leadTimeDays: null, material: { version: snap.version + 2 } })
+    const rows = (await historyOf('maker', 'Item', snap.id)).filter((entry) => entry.action === 'product.materials.setLeadTime')
+    expect(rows.map((entry) => [entry.before, entry.after])).toEqual([
+      [{ leadTimeDays: null }, { leadTimeDays: 12 }],
+      [{ leadTimeDays: 12 }, { leadTimeDays: null }],
+    ])
+    expect((await eventsOf(snap.id)).filter((event) => event.type === 'material.updated').map((event) => event.payload.fields)).toEqual([['leadTimeDays'], ['leadTimeDays']])
+  })
+
   it('keeps companies and tenants apart', async () => {
     // A person whose grant reaches company 1 only: its own materials and the tenant-wide ones, nothing of company 2.
     expect((await call('companyOne', 'POST', '/product/materials', { code: 'C0-1', name: 'x', kind: 'TRIM', baseUom: 'PCS' })).statusCode).toBe(403)

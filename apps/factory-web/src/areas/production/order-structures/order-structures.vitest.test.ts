@@ -15,6 +15,12 @@ import {
   moveRuleIds,
   newRuleDraftOf,
   newStructureDraftOf,
+  previewOf,
+  PREVIEW_ROWS,
+  routeBodyOf,
+  routeChipOf,
+  routeDraftOf,
+  routeStepsOf,
   orderDraftOf,
   orderHeldOf,
   orderPartOf,
@@ -150,8 +156,41 @@ describe('8.3 the structures', () => {
     expect(structureHeldOf(draft, STRUCTURES)).toEqual({ key: 'structure.held.name' })
     expect(structureHeldOf({ ...draft, name: 'gloves · SHORT way' }, STRUCTURES)).toEqual({ key: 'structure.held.taken' })
     expect(structureHeldOf({ ...draft, name: 'Old way' }, STRUCTURES)).toBeNull() // a closed one keeps its name, a new one may take it
-    expect(structureBodyOf({ ...draft, name: ' Club jackets ' })).toEqual({ name: 'Club jackets', teamIds: ['team-kian', 'team-noor'], peopleUserIds: ['user-sam'] })
+    expect(structureBodyOf({ ...draft, name: ' Club jackets ' })).toEqual({ name: 'Club jackets', teamIds: ['team-kian', 'team-noor'], peopleUserIds: ['user-sam'], route: { kind: 'PRODUCT' } })
     expect(structureDraftOf(STRUCTURES[1]!, true)).toMatchObject({ id: null, version: 0, name: 'Gloves · short way', teamIds: ['team-kian', 'team-lia'] })
+  })
+})
+
+describe('owr-s3-5 "1 · The route" of a structure (R6 B6; prototype planModal)', () => {
+  it('as read: as the product says (also from an older server), a ready-made route, its own steps', () => {
+    expect(routeDraftOf(undefined)).toEqual({ kind: 'PRODUCT' })
+    expect(routeDraftOf({ kind: 'PRODUCT', template: null, steps: [] })).toEqual({ kind: 'PRODUCT' })
+    const steps = [{ departmentId: 'd-cut', minutes: '12.5' }, { departmentId: 'd-pack', minutes: null }]
+    expect(routeDraftOf({ kind: 'TEMPLATE', template: { id: 'rt-1', name: 'Gloves · short way', closed: false }, steps })).toEqual({ kind: 'TEMPLATE', templateId: 'rt-1', name: 'Gloves · short way', steps })
+    expect(routeDraftOf({ kind: 'OWN', template: null, steps })).toEqual({ kind: 'OWN', steps })
+    expect(newStructureDraftOf().route).toEqual({ kind: 'PRODUCT' })
+  })
+
+  it('as written: the kind, the ready-made route by id, its own steps with the minutes typed only', () => {
+    const steps = [{ departmentId: 'd-cut', minutes: '12.5' }, { departmentId: 'd-pack', minutes: null }]
+    expect(routeBodyOf({ kind: 'PRODUCT' })).toEqual({ kind: 'PRODUCT' })
+    expect(routeBodyOf({ kind: 'TEMPLATE', templateId: 'rt-1', name: 'x', steps })).toEqual({ kind: 'TEMPLATE', templateId: 'rt-1' })
+    expect(routeBodyOf({ kind: 'OWN', steps })).toEqual({ kind: 'OWN', steps: [{ departmentId: 'd-cut', minutes: '12.5' }, { departmentId: 'd-pack' }] })
+    expect(routeChipOf({ kind: 'TEMPLATE', templateId: 'rt-1', name: 'x', steps })).toBe('TEMPLATE:rt-1')
+    expect(routeChipOf({ kind: 'OWN', steps })).toBe('OWN')
+    expect(routeStepsOf({ kind: 'PRODUCT' })).toEqual([])
+  })
+})
+
+describe('owr-s3-5 G5: what a new rule does now (walk 122; prototype ruleModal)', () => {
+  const change = (n: number) => ({ orderId: `so-${n}`, orderNumber: `SO-2026-00${40 + n}`, lineId: `l-${n}`, label: `Line ${n}`, from: { structureId: null, name: null }, to: { structureId: 'st-1', name: 'Club jackets' } })
+  it('the open orders it fits (four numbers, then …), the lines that change (five, then "and n more"); none read: null', () => {
+    const preview = { fits: { count: 6, lines: 9, orders: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `so-${n}`, number: `SO-2026-00${40 + n}` })) }, changes: [1, 2, 3, 4, 5, 6, 7].map(change) }
+    const said = previewOf(preview)!
+    expect(said).toMatchObject({ fits: 6, lines: 9, orders: ['SO-2026-0041', 'SO-2026-0042', 'SO-2026-0043', 'SO-2026-0044'], moreOrders: true, moreChanges: 2 })
+    expect(said.changes).toHaveLength(PREVIEW_ROWS)
+    expect(previewOf({ fits: { count: 0, lines: 0, orders: [] }, changes: [] })).toMatchObject({ fits: 0, moreOrders: false, changes: [], moreChanges: 0 })
+    expect(previewOf(null)).toBeNull()
   })
 })
 
@@ -364,11 +403,25 @@ describe('lm4b the windows as the prototype draws them (ruleModal, planModal)', 
     }
   })
 
-  it('the structure window: the route is the product\'s (one chosen chip, nothing to press), team and people chips with their picture, Where it is used', () => {
+  it('the structure window: "1 · The route" (owr-s3-5: As the product says · the ready-made routes · Its own route · Build the route…), team and people chips with their picture, Where it is used', () => {
     const text = source('./view/Windows.tsx')
-    for (const part of ["t('structure.asProduct')", "t('structure.whereUsed')", "t('structure.usedBy'", "t('structure.follows'", 'fw-os-pick']) expect(text, part).toContain(part)
-    expect(text).not.toContain('Build the route') // v1: steps as the product says (plan § 5)
-    expect(windowsScreen.cases.map((item) => item.id)).toEqual(['rule-new', 'rule-new-above', 'rule-edit', 'rule-same', 'structure-manager', 'structure-new', 'structure-sales', 'order-change', 'order-by-hand', 'order-read'])
+    for (const part of ["t('structure.asProduct')", "t('structure.ownRoute')", "t('structure.build')", 'actions.onBuild', 'actions.onRoute', 'RouteSteps', "t('structure.whereUsed')", "t('structure.usedBy'", "t('structure.follows'", 'fw-os-pick']) expect(text, part).toContain(part)
+    expect(windowsScreen.cases.map((item) => item.id)).toEqual(['rule-new', 'rule-new-above', 'rule-edit', 'rule-new-does-now', 'rule-new-no-change', 'rule-same', 'structure-manager', 'structure-new', 'structure-template', 'structure-own-route', 'structure-sales', 'order-change', 'order-by-hand', 'order-read'])
+    // the route builder opens for the structure in its own mode, with the design's words (S4's catalogue)
+    const page = source('./OrderStructuresPage.tsx')
+    for (const part of ["mode: 'structure'", 'RouteBuilderWindow', "t('structure.builderSub'", 'stepsOut(state)']) expect(page, part).toContain(part)
+    for (const locale of ['en', 'it'] as const) {
+      expect(CATALOGUE[locale]['products-route']?.['builder.title.structure'], locale).toBeTruthy()
+      expect(CATALOGUE[locale]['products-route']?.['builder.save.structure'], locale).toBeTruthy()
+      expect(CATALOGUE[locale]['order-structures']?.['rule.fitsLines'], locale).toContain('{what}')
+    }
+  })
+
+  it('G5: the rule window reads what the rule does now (walk 122) and says the lines that change, or none', () => {
+    const text = source('./view/Windows.tsx')
+    for (const part of ['function DoesNow', "t('rule.fitsLines'", "t('rule.noChange')", "t('rule.moreChanges'", "t('rules.normalWay')", 'fw-os-diff']) expect(text, part).toContain(part)
+    const hook = source('./use-rule-window.ts')
+    for (const part of ['previewRule(api', 'sameRuleOf(open, draft)', 'preview: previewNow']) expect(hook, part).toContain(part)
   })
 })
 

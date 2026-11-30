@@ -164,7 +164,7 @@
       "last": "Already the last line."
     },
     "editW1": "Edit quantity, colours and operation…",
-    "w1Fields": "Material, quantity, wastage, colours and the operation are in Edit (⋯ on the line).",
+    "w1Fields": "Material, quantity, wastage, colours and the operation change with “Edit quantity, colours and operation…” below.",
     "close": "Close",
     "section": "Section",
     "sectionKind": "From its material: {section}",

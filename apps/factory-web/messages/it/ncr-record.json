@@ -383,7 +383,7 @@
     "noteDecision": "Esegue la decisione {seq}",
     "noteLine": "Riga {seq} del reso",
     "capa": "Azione correttiva (CAPA)",
-    "capaNone": "Non portata a una CAPA: usa ⋯ Porta a CAPA… nella testata."
+    "capaNone": "Non portata a una CAPA: usa Altre azioni › Porta a CAPA… nella testata."
   },
   "link": {
     "title": "Collega un documento",
@@ -439,7 +439,7 @@
   },
   "report": {
     "versions": "Versioni del rapporto",
-    "none": "Nessuna versione conservata: ⋯ Conserva una versione del rapporto.",
+    "none": "Nessuna versione conservata: Altre azioni › Conserva una versione del rapporto.",
     "col": {
       "version": "Versione",
       "language": "Lingua",

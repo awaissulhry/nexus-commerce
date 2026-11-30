@@ -5,11 +5,11 @@ import { useLiveChanges } from '../../record-panels/live'
 import { fetchBasketHome } from '../basket/api'
 import { StepsWindowOf, type StepsTarget } from '../basket/steps/StepsWindow'
 import { FloorFrameView } from '../frame/view/FloorFrameView'
-import { usePhoneHead } from '../frame/phone-head'
+import { phoneHead, usePhoneHead } from '../frame/phone-head'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { readFloorBoard, type BoardScope, type FloorBoard } from './api'
-import { basketPath, boardTabShown, chipsOf, firstChip } from './model'
+import { basketPath, boardTabShown, chipsOf, firstChip, problemsOf } from './model'
 import { FloorBoardView, type FloorBoardAction } from './view/BoardView'
 
 /**
@@ -37,7 +37,8 @@ export function FloorBoardPage() {
   const [chip, setChip] = useState<string | null>(null)
   const [readAt, setReadAt] = useState(keptBoard?.at ?? 0)
   const [steps, setSteps] = useState<StepsTarget | null>(null)
-  const head = usePhoneHead(me?.worker.id ?? null)
+  const person = me?.worker.id ?? null
+  const head = usePhoneHead(person)
   // The department this phone stands in: the board opens on it (null: the first chip with baskets).
   const [here, setHere] = useState<string | null | undefined>(undefined)
 
@@ -58,6 +59,8 @@ export function FloorBoardPage() {
     if (answer.ok) {
       const at = Date.now()
       keptBoard = { scope, board: answer.value, at }
+      // owr-s5-4 F1: the Whole floor's read keeps the Board tab's red count fresh (the frame's tabs and bar read it).
+      if (scope === 'floor' && person) phoneHead.noteProblems(person, problemsOf(answer.value))
       setBoard(answer.value)
       setReadAt(at)
       setState('ready')
@@ -65,7 +68,7 @@ export function FloorBoardPage() {
     }
     if (answer.problem.kind === 'signedOut') return void sessionEnded()
     setState(keptBoard && keptBoard.scope === scope ? 'ready' : 'failed')
-  }, [api, scope, leader, sessionEnded])
+  }, [api, scope, leader, sessionEnded, person])
 
   useEffect(() => {
     if (me) void read()

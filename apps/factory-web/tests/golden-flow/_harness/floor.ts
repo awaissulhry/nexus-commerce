@@ -158,27 +158,43 @@ export async function worker(flow: Flow, key: keyof typeof WORKERS): Promise<Flo
   return made_
 }
 
-/** The tablet's Home (its tiles), from wherever it is; a floor step starts here. */
-export async function home(page: Page): Promise<void> {
+/** Today's tile Home (a warehouse tablet; a person who does not scan). */
+const tileHome = (page: Page): Locator => page.getByRole('group', { name: 'What you can do here' })
+/** owr-s5-4 (R6 D8): a production station's tablet opens the basket home at /floor, in the phone's frame. */
+const basketHome = (page: Page): Locator => page.locator('.fw-floor-phone')
+/** The Home a tablet lands on: the tile Home, or (a production station's tablet) the basket home. */
+const anyHome = (page: Page): Locator => tileHome(page).or(basketHome(page))
+
+/**
+ * The tablet's tiles, from wherever it is; a floor step starts here. owr-s5-4 (R6 D8): a production station's tablet opens the basket
+ * home at /floor and keeps its station's tiles on Me (`/floor/me`, the group named "Me"); a warehouse tablet keeps its tile Home.
+ * Gives the group that holds the tiles.
+ */
+export async function home(page: Page): Promise<Locator> {
   await page.goto('/floor')
-  await expect(page.getByRole('group', { name: 'What you can do here' })).toBeVisible({ timeout: 60_000 })
+  await expect(anyHome(page).first()).toBeVisible({ timeout: 60_000 })
+  if (await tileHome(page).isVisible()) return tileHome(page)
+  await page.goto('/floor/me')
+  const jobs = page.getByRole('group', { name: words('floor-help2')('me.title'), exact: true })
+  await expect(jobs).toBeVisible({ timeout: 60_000 })
+  return jobs
 }
 
-/** Opens a tile of Home by the start of its name (a tile's name is its label and its hint), and lets the task settle. */
+/** Opens a tile by the start of its name (on the tile Home its name is its label and its hint; on Me its label), and lets the task settle. */
 export async function tile(page: Page, label: string): Promise<void> {
-  await home(page)
-  const tiles = page.getByRole('group', { name: 'What you can do here' })
+  const tiles = await home(page)
+  const at = new URL(page.url()).pathname
   const wanted = tiles.getByRole('button', { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first()
   // More than six tiles: the More tile opens the next page of them (B-W2b-73); a tile may sit on a later page.
   const more = tiles.getByRole('button', { name: startsWith(words('floor')('tile.more')) })
   // A move the server does not answer in time is taken back (FloorMoves: the frame says the page opens when the network is
   // back): the worker taps the tile again, as here.
   await expect(async () => {
-    if (new URL(page.url()).pathname === '/floor') {
+    if (new URL(page.url()).pathname === at) {
       for (let turn = 0; turn < 5 && !(await wanted.isVisible()) && (await more.isVisible()); turn++) await more.click()
       await press(wanted, 5_000)
     }
-    await page.waitForURL((url) => url.pathname !== '/floor', { timeout: 15_000 })
+    await page.waitForURL((url) => url.pathname !== at, { timeout: 15_000 })
   }).toPass({ timeout: 120_000 })
   await page.locator('input.nds-floor-scan-input:visible').first().waitFor()
   await quiet(page)
@@ -250,10 +266,24 @@ export async function signIn(flow: Flow, tablet: Tablet, who: FloorWorker): Prom
   const { page } = tablet
   const state = floorState(flow)
   await page.goto('/floor')
-  const home = page.getByRole('group', { name: 'What you can do here' })
+  const home = anyHome(page)
   const badgeStep = page.getByText('Scan your badge').first()
   await expect(home.or(badgeStep).first()).toBeVisible({ timeout: 60_000 })
-  if (await home.isVisible()) {
+  if ((await home.first().isVisible()) && !(await tileHome(page).isVisible())) {
+    // owr-s5-4 (R6 D8): a production station's tablet — the basket home in the phone's frame; its head names the person, Me's
+    // "Change person" signs out, and a notice that holds the scans says so in the scan field.
+    const name = await page.locator('.fw-fhead-name').first().innerText().catch(() => '')
+    if (name.includes(who.name)) {
+      if ((await page.getByText(words('floor')('tile.held.notice')).count()) > 0) {
+        await page.goto('/floor/notice')
+        await arriveHome(page)
+      }
+      return
+    }
+    await page.goto('/floor/me')
+    await press(page.getByRole('button', { name: words('floor-help2')('me.person'), exact: true }))
+    await expect(badgeStep).toBeVisible()
+  } else if (await home.first().isVisible()) {
     const chip = page.getByRole('button', { name: /: sign out, switch person or language$/ })
     if ((await chip.getAttribute('aria-label').catch(() => null))?.startsWith(who.name) || (await chip.innerText().catch(() => '')).includes(who.name)) {
       if ((await page.locator('[aria-description="Read the notice first"]').count()) > 0) {
@@ -288,7 +318,7 @@ export async function signIn(flow: Flow, tablet: Tablet, who: FloorWorker): Prom
  */
 async function arriveHome(page: Page): Promise<void> {
   const f = words('floor')
-  const home = page.getByRole('group', { name: 'What you can do here' })
+  const home = anyHome(page).first()
   const notice = page.getByRole('button', { name: 'I have read it' }).or(page.getByRole('button', { name: 'Next', exact: true }))
   const welcome = page.getByRole('button', { name: f('signIn.welcome.seen'), exact: true }).or(page.getByRole('button', { name: f('signIn.welcome.later'), exact: true })).or(page.getByRole('button', { name: f('signIn.welcome.onward'), exact: true }))
   for (let turn = 0; turn < 10; turn++) {

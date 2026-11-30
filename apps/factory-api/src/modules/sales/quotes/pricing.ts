@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { toMinorUnits } from '@nexus/factory-domain/core/money'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { cellView, exactCell, missingView, prepareSheet, type PreparedSheet } from '@nexus/factory-domain/costing/sheet'
 import { lineCostOf, priceBasisOf, priceVersion, versionTaxModeOf, type LineCost, type PricedVersion, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
+import { decimalText } from '@nexus/factory-domain/product/units/units'
+import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { loadCostFacts, STYLE_COLUMNS as COSTING_STYLE_COLUMNS, type CostingCompany } from '../../costing/store'
@@ -20,6 +23,8 @@ import { unitFingerprint } from '../mtm/fingerprint'
 import { lineOptionsCost, quoteLineValues } from '../../costing/option-cost/line'
 // B-W2b-GB29 (G226): the accepted cutting loss for planning reaches a quote's cost.
 import { planningLossOf, withPlanningLoss } from '../../planning/leather/planning-loss'
+// owr-s4-5 step 2 (lead 68 answer 5: price parts only): the standard a line falls back to.
+import { standardOf } from '../../costing/price-against-cost/store'
 
 /**
  * A quote version's money, written (B-W1-21): the cost of a line from its style's cost sheet (costing, B-W1-16: the
@@ -68,8 +73,39 @@ async function sheetOf(tx: CommandTx | Reader, cache: SheetCache, target: CostTa
   return entry
 }
 
-/** A line's cost now: every size's cell of its colourway, × its pieces. */
-export async function costLine(tx: CommandTx | Reader, cache: SheetCache, target: CostTarget, company: CostingCompany, now: Date): Promise<CostedLine> {
+/**
+ * A line's cost now: every size's cell of its colourway, × its pieces. owr-s4-5 step 2 (`standardFallback`, the quote and order lines
+ * only — drift and the price lists read the sheet alone): a line whose sheet is not complete counts with the product's standard.
+ */
+export async function costLine(tx: CommandTx | Reader, cache: SheetCache, target: CostTarget, company: CostingCompany, now: Date, options: { readonly standardFallback?: boolean } = {}): Promise<CostedLine> {
+  const sheet = await sheetCostLine(tx, cache, target, company, now)
+  if (options.standardFallback !== true || sheet.cost.complete || company.id === null) return sheet
+  return (await standardLine(tx, target, { id: company.id, currency: company.currency }, now, sheet)) ?? sheet
+}
+
+/**
+ * owr-s4-5 step 2 (S4; design cost.js:85-87 "Rough standard · in use", "The orders count with the rough standard of a <kind>"; lead
+ * 68 answer 5 — price parts only, named in the PR body): the product's standard (costing/price-against-cost/store standardOf: its
+ * kept standard, else the rough standard of its kind) × the line's pieces, one rounding to minor units. The kept standard is EUR:
+ * a company in another currency uses only a rough one (typed in its own currency). The snapshot keeps the sheet's figures and
+ * missing inputs and says which standard stood in (`standard`). None: null (the line stays without a cost, as before).
+ */
+async function standardLine(tx: CommandTx | Reader, target: CostTarget, company: { readonly id: string; readonly currency: string }, now: Date, sheet: CostedLine): Promise<CostedLine | null> {
+  const pieces = target.sizes.reduce((total, row) => total + row.quantity, 0)
+  if (pieces <= 0) return null
+  const style = await tx.style.findUnique({ where: { id: target.styleId }, select: { baseSize: true, sizes: true } })
+  if (!style) return null
+  const standard = await standardOf(tx, target.styleId, company, businessDate(now), style.baseSize ?? style.sizes[0] ?? null)
+  if (standard.amount === null || (standard.from === 'KEPT' && company.currency !== 'EUR')) return null
+  const unit = new Dec(standard.amount)
+  const cost: LineCost = { complete: true, unitCost: decimalText(unit.toDecimalPlaces(6)), amount: toMinorUnits(unit.times(pieces), company.currency) }
+  const base = (sheet.snapshot ?? { computedAt: toUtcIso(now), currency: company.currency, companyId: company.id, cells: [], missing: [] }) as Record<string, unknown>
+  const snapshot = { ...base, complete: true, standard: { from: standard.from, amount: standard.amount, kind: standard.kind, fromTypeId: standard.fromTypeId } }
+  return { cost, snapshot: snapshot as unknown as Prisma.InputJsonValue }
+}
+
+/** The sheet's cost of a line (see costLine). */
+async function sheetCostLine(tx: CommandTx | Reader, cache: SheetCache, target: CostTarget, company: CostingCompany, now: Date): Promise<CostedLine> {
   if (target.styleRevisionId === null) return { cost: { complete: false, unitCost: null, amount: null }, snapshot: null }
   const { sheet, revision } = await sheetOf(tx, cache, target, company, now)
   const cells = target.sizes.map((row) => exactCell(sheet, target.colourwayId, row.size))
@@ -151,7 +187,8 @@ export async function refreshVersion(tools: CommandTools, quote: QuoteRow, versi
     // B-W2b-330 (SAL-181): a fee has no cost sheet: its cost is 0, its margin all of its net.
     // B-W2b-358: a made-to-measure unit is costed as one piece of its base size (./mtm-line.ts mtmCostTarget).
     // B-W2b-423 (KS4:01): with the options chosen on it.
-    const result: CostedLine = line.kind === 'FEE' ? { cost: { complete: true, unitCost: '0', amount: 0 }, snapshot: null } : await costLine(tx, cache, { ...mtmCostTarget(line), optionValueIds: await quoteLineValues(tx, line.id) }, company, now)
+    // owr-s4-5 step 2: a sheet not complete → the product's standard (kept, else the rough standard of its kind).
+    const result: CostedLine = line.kind === 'FEE' ? { cost: { complete: true, unitCost: '0', amount: 0 }, snapshot: null } : await costLine(tx, cache, { ...mtmCostTarget(line), optionValueIds: await quoteLineValues(tx, line.id) }, company, now, { standardFallback: true })
     costed.set(line.id, result)
     await tx.quoteLine.update({
       where: { id: line.id },

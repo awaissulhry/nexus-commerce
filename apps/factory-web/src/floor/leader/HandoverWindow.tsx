@@ -1,0 +1,112 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { useConfirmFeedback } from '@nexus/ui/floor'
+import { newIdempotencyKey } from '../../lib/api/client'
+import { useT } from '../../lib/i18n/provider'
+import { measureVoice } from '../basket/help/media'
+import { useFloor } from '../FloorApp'
+import type { TaskProblem } from '../tasks/shared/task-api'
+import { HAND_NS, handHeld, handPayload, NEW_HAND, postHandoverNote, sendHandoverVoice, toggleHandTopic, writeHandoverNote, type HandDraft } from './handover'
+import { HandoverWindowView, type HandAction, type HandStep } from './view/HandoverWindowView'
+
+/**
+ * owr-s5-6 step 2 (F3; P/fplus.js fhandTile, fhandVoice, fhandSave) — the handover window's container on the team leader's home. It keeps
+ * the draft (topics, words, the voice note) while the window is open, and saves:
+ *   no voice     the note online first (today's POST /production/dispatch/handover on the team's line), kept on this phone when the
+ *                network fails (andon.handover.write: one tick → two ticks on the queue's page)
+ *   a voice      online only: the note first (its id), then the voice (announce, PUT, complete); a failed voice says so and keeps it in
+ *                the window to send again (the note stands: a second save in the shift edits it)
+ * A saved note closes the window; the home says "Saved. The next leader sees it first." and reads the team again (`onSaved`).
+ */
+
+const EMPTY_STEP: HandStep = { recording: false, busy: false, failed: null }
+
+export function HandoverWindow({ open, lineId, onClose, onSaved }: { readonly open: boolean; readonly lineId: string; readonly onClose: () => void; readonly onSaved: (said: string) => void }) {
+  const { api, queue, online, sessionEnded } = useFloor()
+  const feedback = useConfirmFeedback()
+  const t = useT(HAND_NS)
+  const [draft, setDraft] = useState<HandDraft>(NEW_HAND)
+  const [step, setStep] = useState<HandStep>(EMPTY_STEP)
+  const recorderOpened = useRef(0)
+
+  // A window opened again starts empty (P: UI.floor.hand is cleared by the save).
+  useEffect(() => {
+    if (!open) return
+    setDraft(NEW_HAND)
+    setStep(EMPTY_STEP)
+  }, [open])
+
+  const wordsOf = (problem: TaskProblem): string => (problem.kind === 'refused' && problem.message ? problem.message : t('failed'))
+
+  const save = async () => {
+    if (step.busy || handHeld(draft, online)) return
+    setStep((now) => ({ ...now, busy: true, failed: null }))
+    const payload = handPayload(lineId, draft)
+    try {
+      if (draft.voice) {
+        const written = await postHandoverNote(api, payload, newIdempotencyKey())
+        if (!written.ok) {
+          if (written.problem.kind === 'signedOut') return void sessionEnded()
+          feedback('error')
+          return setStep((now) => ({ ...now, busy: false, failed: wordsOf(written.problem) }))
+        }
+        const sent = await sendHandoverVoice(api, written.value.note.id, draft.voice)
+        if (!sent.ok) {
+          if (sent.problem.kind === 'signedOut') return void sessionEnded()
+          feedback('error')
+          return setStep((now) => ({ ...now, busy: false, failed: t('voiceFailed') }))
+        }
+        feedback('success')
+        setStep(EMPTY_STEP)
+        return onSaved(t('saved'))
+      }
+      const sent = await writeHandoverNote(api, queue, online, payload)
+      if (sent.kept) {
+        feedback('success')
+        setStep(EMPTY_STEP)
+        return onSaved(t('savedHere'))
+      }
+      if (!sent.answer.ok) {
+        if (sent.answer.problem.kind === 'signedOut') return void sessionEnded()
+        feedback('error')
+        const failed = wordsOf(sent.answer.problem)
+        return setStep((now) => ({ ...now, busy: false, failed }))
+      }
+      feedback('success')
+      setStep(EMPTY_STEP)
+      onSaved(t('saved'))
+    } catch {
+      feedback('error')
+      setStep((now) => ({ ...now, busy: false, failed: t('failed') }))
+    }
+  }
+
+  const onAction = (action: HandAction) => {
+    switch (action.type) {
+      case 'topic':
+        return setDraft((now) => toggleHandTopic(now, action.topic))
+      case 'text':
+        return setDraft((now) => ({ ...now, text: action.text }))
+      case 'record':
+        if (!online) return
+        recorderOpened.current = Date.now()
+        return setStep((now) => ({ ...now, recording: true, failed: null }))
+      case 'voice': {
+        const blob = action.blob
+        setStep((now) => ({ ...now, recording: false }))
+        return void measureVoice(blob, recorderOpened.current).then((seconds) => setDraft((now) => ({ ...now, voice: { blob, seconds } })))
+      }
+      case 'dropVoice':
+        return setDraft((now) => ({ ...now, voice: null }))
+      case 'cancelVoice':
+        return setStep((now) => ({ ...now, recording: false }))
+      case 'save':
+        return void save()
+      case 'close':
+        return step.busy ? undefined : onClose()
+    }
+  }
+
+  return <HandoverWindowView open={open} draft={draft} step={step} online={online} onAction={onAction} />
+}

@@ -169,7 +169,7 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
                 {t('signIn.switch.cancel')}
               </FloorButton>
             ) : (
-              <FloorButton size="md" variant="secondary" icon={<ArrowLeft />} onClick={() => send({ type: 'back' })}>
+              <FloorButton size="md" variant="secondary" icon={<ArrowLeft className="fw-mirror" />} onClick={() => send({ type: 'back' })}>
                 {t('signIn.pin.notYou')}
               </FloorButton>
             )}
@@ -229,7 +229,7 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
       actions={
         step.kind === 'names' ? (
           <div className="fw-floor-bar">
-            <FloorButton size="lg" variant="secondary" icon={<ArrowLeft />} onClick={() => send({ type: 'back' })}>
+            <FloorButton size="lg" variant="secondary" icon={<ArrowLeft className="fw-mirror" />} onClick={() => send({ type: 'back' })}>
               {t('signIn.names.back')}
             </FloorButton>
           </div>

@@ -5,7 +5,7 @@ import { isApiError } from '../api/errors'
 import type { OrderPictureSaved, SaveOrderPicture } from './api'
 import { forgetRecord, type ReadPictures } from './cache'
 import type { PictureSource } from './model'
-import { isPictureFile, openPictureState, orderPictureViewOf, pickPicture, refusedWith, saveRefusalOf, saveStarted, uploadDone, uploadStarted, type OrderPictureState, type PictureChoice } from './order-picture'
+import { isPictureFile, openPictureState, orderPictureViewOf, refusedWith, saveRefusalOf, uploadDone, uploadStarted, usedAs, useHeldOf, useStarted, type OrderPictureState, type PictureChoice } from './order-picture'
 import { OrderPictureWindowView } from './view/OrderPictureWindowView'
 
 /** The upload port a host gives the window: its own upload for this order's files; answers the new file as a choice. */
@@ -27,16 +27,17 @@ export interface OrderPictureWindowProps {
   readonly save: SaveOrderPicture
   /** Upload: the host's own upload of an order file; absent: the window offers only the order's files and the design. */
   readonly upload?: UploadPictureFile | null
-  /** After a save: the answer (the host refreshes its rows; the window has closed). */
+  /** After a save: the answer (the host refreshes its rows; the window stays open on the new picture). */
   readonly onSaved?: (saved: OrderPictureSaved) => void
 }
 
 /**
- * owb-b4 w4.3 — the window "The picture of the order" with its state: it opens on the saved picture, takes a pick, an upload (the
- * host's port) and a Save (the host's port: `orders.picture.set` through its door — S1 wires the portal's, S2 the office's). A refusal
- * is said in words (409: the picture changed meanwhile, close and open again; 404: out of reach; 422: not an allowed file); a save
- * that worked forgets the record's kept picture (the next mount reads the new one), tells the host and closes. Not a view: it holds
- * state and calls the ports; the view (view/OrderPictureWindowView) draws its model only.
+ * owb-b4 w4.3 — the window "The picture of the order" with its state: it opens on the saved picture. owr-s2-11 (M-115, walks 108 / 109 /
+ * 113 / 114; prototype oplus.js `coverModal` — moved on purpose: it was radios + Cancel · Save): "Use as the picture" on a file, "Back to
+ * the design of the first line" and a picture from the computer (the host's upload port, then used) each SAVE AT ONCE through the host's
+ * port (`orders.picture.set` through its door). A refusal is said in words (409: the picture changed meanwhile, close and open again; 404:
+ * out of reach; 400: not an allowed file); a save that worked forgets the record's kept picture (the next mount reads the new one), tells
+ * the host and stays open on the new picture; Close leaves. Not a view: it holds state and calls the ports; the view draws its model.
  */
 export function OrderPictureWindow({ open, onClose, number, subject = null, record, now, choices, save, upload, onSaved }: OrderPictureWindowProps) {
   const [state, setState] = useState<OrderPictureState>(() => openPictureState(now, choices))
@@ -53,32 +54,35 @@ export function OrderPictureWindow({ open, onClose, number, subject = null, reco
     // `now` and `choices` are read when the window opens, not on every host render.
   }, [open])
 
-  const onPick = (value: string) => setState((current) => pickPicture(current, value))
-
-  const onFiles = (files: File[]) => {
-    const file = files[0]
-    if (!file || !upload || state.busy !== 'idle') return
-    if (!isPictureFile(file)) return setState((current) => refusedWith(current, 'NOT_ALLOWED'))
-    setState(uploadStarted)
-    upload(file).then(
-      (choice) => live.current && setState((current) => uploadDone(current, choice)),
-      () => live.current && setState((current) => refusedWith(current, 'UPLOAD_FAILED')),
-    )
-  }
-
-  const onSave = () => {
-    if (orderPictureViewOf(state).saveHeld) return
-    const body = { fileId: state.picked, version: state.now.version }
-    setState(saveStarted)
+  /** Use a file (or the design: null) as the picture at once, with the version the window holds. */
+  const saveAs = (fileId: string | null, from: OrderPictureState = state) => {
+    if (useHeldOf(from) || from.now.fileId === fileId) return
+    const body = { fileId, version: from.now.version }
+    setState((current) => useStarted(current, fileId))
     save(body).then(
       (saved) => {
         forgetRecord(record.source, record.recordId)
-        if (!live.current) return
-        setState((current) => ({ ...current, busy: 'idle', now: { fileId: saved.pictureFileId, version: saved.version } }))
+        if (live.current) setState((current) => usedAs(current, { fileId: saved.pictureFileId, version: saved.version }))
         onSaved?.(saved)
-        onClose()
       },
       (error: unknown) => live.current && setState((current) => refusedWith(current, saveRefusalOf(isApiError(error) ? error.kind : null))),
+    )
+  }
+
+  const onFiles = (files: File[]) => {
+    const file = files[0]
+    if (!file || !upload || useHeldOf(state)) return
+    if (!isPictureFile(file)) return setState((current) => refusedWith(current, 'NOT_ALLOWED'))
+    setState(uploadStarted)
+    upload(file).then(
+      (choice) => {
+        if (!live.current) return
+        // The computer's file is the picture at once (as the design: a file chosen there IS the choice).
+        const next = uploadDone({ ...state, busy: 'uploading' }, choice)
+        setState((current) => uploadDone(current, choice))
+        saveAs(choice.fileId, next)
+      },
+      () => live.current && setState((current) => refusedWith(current, 'UPLOAD_FAILED')),
     )
   }
 
@@ -87,5 +91,5 @@ export function OrderPictureWindow({ open, onClose, number, subject = null, reco
     onClose()
   }
 
-  return <OrderPictureWindowView model={{ open, number, subject, record, view: orderPictureViewOf(state), canUpload: !!upload }} actions={{ onClose: close, onPick, onFiles, onSave }} />
+  return <OrderPictureWindowView model={{ open, number, subject, record, view: orderPictureViewOf(state), canUpload: !!upload }} actions={{ onClose: close, onUse: (fileId) => saveAs(fileId), onFiles }} />
 }

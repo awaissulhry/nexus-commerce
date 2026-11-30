@@ -3,6 +3,8 @@
 import { useEffect, useRef } from 'react'
 import type { ApiClient } from '../../lib/api/client'
 import { fetchBasketHome } from '../basket/api'
+import { readFloorBoard } from '../board/api'
+import { problemsOf } from '../board/model'
 import { DepartmentPickWindow } from '../basket/home/view/DepartmentPick'
 import { keptProfileOf, wantProfile } from '../me/api'
 import { headDepartmentOf, phoneHead, useDepartmentPickWith, usePhoneHead } from './phone-head'
@@ -11,12 +13,14 @@ import { headDepartmentOf, phoneHead, useDepartmentPickWith, usePhoneHead } from
  * owb-fl-lm1 — the phone head's host, ONE per floor app (FloorApp mounts it inside its words and context, beside the page): on a phone
  * page (`on`), the first time a person's head is drawn without their department, it asks the server once (`GET
  * /production/baskets/home` names the session's department; the basket home's own read writes it too), and their team once (`GET
- * /floor/me/profile`, the read Me keeps). It holds the department window that the head's pill opens from any page. Nothing on a
- * tablet: a tablet keeps today's frame (lead settle 9).
+ * /floor/me/profile`, the read Me keeps). It holds the department window that the head's pill opens from any page. Nothing where the
+ * phone's frame does not stand (owr-s5-4: a production station's tablet takes it on its basket pages).
+ * owr-s5-4 F1: for a team leader (`leader`), the Whole floor's board once (`GET /production/baskets/board?scope=floor`, the Board's own
+ * read), for the red problems count on the Board tab from the first page; the Board keeps it fresh on each read of the Whole floor.
  */
-export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded }: { readonly api: ApiClient; readonly person: string | null; readonly on: boolean; readonly online: boolean; readonly locale: string; readonly sessionEnded: () => Promise<void> }) {
+export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded, leader = false }: { readonly api: ApiClient; readonly person: string | null; readonly on: boolean; readonly online: boolean; readonly locale: string; readonly sessionEnded: () => Promise<void>; readonly leader?: boolean }) {
   const head = usePhoneHead(person)
-  const asked = useRef<{ department: string | null; team: string | null }>({ department: null, team: null })
+  const asked = useRef<{ department: string | null; team: string | null; problems: string | null }>({ department: null, team: null, problems: null })
 
   useEffect(() => {
     if (!on || !person || !online) return
@@ -40,10 +44,18 @@ export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded }:
           asked.current.team = null
         })
     }
+    if (leader && asked.current.problems !== person) {
+      asked.current.problems = person
+      void readFloorBoard(api, 'floor').then((answer) => {
+        if (!live) return
+        if (answer.ok) return phoneHead.noteProblems(person, problemsOf(answer.value))
+        asked.current.problems = null // asked again when the network or the page comes back
+      })
+    }
     return () => {
       live = false
     }
-  }, [api, on, person, online, head.known])
+  }, [api, on, person, online, head.known, leader])
 
   const pick = useDepartmentPickWith({ api, online, sessionEnded, locale, person }, headDepartmentOf(head, locale), () => undefined, {
     open: head.open,

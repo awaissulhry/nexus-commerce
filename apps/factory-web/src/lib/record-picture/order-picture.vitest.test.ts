@@ -10,8 +10,8 @@ import { isBatchSource, orderPicturePath, orderPictureSaver, PICTURE_ROUTES, rea
 import { forgetRecord, recordOf, resetPictureCache, want, type ReadPictures } from './cache'
 import { designScreen } from './fixtures'
 import { errorKindFor } from '../api/errors'
-import { DESIGN_CHOICE, isPictureFile, openPictureState, orderPictureViewOf, pickPicture, pictureKindOf, refusedWith, saveHeldOf, saveRefusalOf, saveStarted, uploadDone, uploadStarted, type PictureChoice } from './order-picture'
-import { OrderPictureWindowBody, OrderPictureWindowFoot, type OrderPictureWindowModel } from './view/OrderPictureWindowView'
+import { isPictureFile, openPictureState, orderPictureViewOf, pictureKindOf, refusedWith, saveRefusalOf, uploadDone, uploadStarted, usedAs, useHeldOf, useStarted, type PictureChoice } from './order-picture'
+import { OrderPictureWindowBody, type OrderPictureWindowModel } from './view/OrderPictureWindowView'
 import { pictureWordsFor } from './words'
 
 /**
@@ -65,50 +65,46 @@ describe('the floor source and the command', () => {
   })
 })
 
+// owr-s2-11 (M-115, walks 108 / 109 / 113 / 114; prototype oplus.js coverModal — moved on purpose: radios + Cancel · Save → each act saves
+// at once, the foot says Close): "Use as the picture" on a file row, "Back to the design of the first line", "Choose an image or a PDF…".
 describe('the window model', () => {
-  it('opens on the saved picture: the design (default) or a chosen file; the design is always the first choice', () => {
+  it('opens on the saved picture: the design or a chosen file; one row per file, "The picture now" on the saved one; Back once a file is it', () => {
     const atDesign = orderPictureViewOf(openPictureState({ fileId: null, version: 3 }, FILES))
-    expect(atDesign.options.map((option) => option.value)).toEqual([DESIGN_CHOICE, 'f-mock', 'f-pdf'])
-    expect(atDesign.options.map((option) => [option.checked, option.isNow])).toEqual([[true, true], [false, false], [false, false]])
+    expect(atDesign.rows.map((row) => [row.choice.fileId, row.isNow])).toEqual([['f-mock', false], ['f-pdf', false]])
     expect(atDesign.now).toEqual({ key: 'window.now.design' })
+    expect(atDesign.back).toBe(false)
     const atFile = orderPictureViewOf(openPictureState({ fileId: 'f-mock', version: 3 }, FILES))
-    expect(atFile.options.map((option) => [option.checked, option.isNow])).toEqual([[false, false], [true, true], [false, false]])
+    expect(atFile.rows.map((row) => row.isNow)).toEqual([true, false])
     expect(atFile.now).toEqual({ key: 'window.now.file', params: { name: 'mockup-race-suit.pdf' } })
+    expect(atFile.back).toBe(true)
     expect(orderPictureViewOf(openPictureState({ fileId: 'f-gone', version: 3 }, FILES)).now).toEqual({ key: 'window.now.other' })
-    expect(atDesign.options.map((option) => option.hint.key)).toEqual(['window.designHint', 'window.kind.mockup', 'window.kind.pdf'])
-    expect(atDesign.options[0]!.words).toEqual({ key: 'window.design' })
-    expect(atDesign.options[1]!.words).toBeNull() // a file says its own name
+    expect(atDesign.rows.map((row) => row.hint.key)).toEqual(['window.kind.mockup', 'window.kind.pdf'])
   })
 
-  it('"Use the design" picks the default back; a file picks the file', () => {
-    const atFile = openPictureState({ fileId: 'f-mock', version: 3 }, FILES)
-    expect(pickPicture(atFile, DESIGN_CHOICE).picked).toBeNull()
-    expect(pickPicture(atFile, 'f-pdf').picked).toBe('f-pdf')
-  })
-
-  it('Save waits and says why: nothing changed · a save out · an upload out · a stale version (it stays held) · out of reach', () => {
+  it('a use saves at once: it holds every act while it runs, then the saved picture and its version are the new now', () => {
     const atDesign = openPictureState({ fileId: null, version: 3 }, FILES)
-    expect(saveHeldOf(atDesign)).toEqual({ key: 'window.held.same' })
-    const chosen = pickPicture(atDesign, 'f-mock')
-    expect(saveHeldOf(chosen)).toBeNull()
-    expect(saveHeldOf(saveStarted(chosen))).toEqual({ key: 'window.held.saving' })
-    expect(saveHeldOf(uploadStarted(chosen))).toEqual({ key: 'window.held.uploading' })
-    const stale = refusedWith(chosen, 'STALE')
-    expect(saveHeldOf(stale)).toEqual({ key: 'window.held.stale' })
-    // A new pick never lifts a stale version: the window must be opened again.
-    expect(saveHeldOf(pickPicture(stale, 'f-pdf'))).toEqual({ key: 'window.held.stale' })
-    expect(saveHeldOf(refusedWith(chosen, 'GONE'))).toEqual({ key: 'window.held.gone' })
-    // A refusal that is not about the version goes with the next pick.
-    expect(saveHeldOf(pickPicture(refusedWith(chosen, 'NOT_ALLOWED'), 'f-pdf'))).toBeNull()
-    expect(orderPictureViewOf(saveStarted(chosen)).closeHeld).toEqual({ key: 'window.held.closeSaving' })
-    expect(orderPictureViewOf(chosen).closeHeld).toBeNull()
+    expect(useHeldOf(atDesign)).toBeNull()
+    const saving = useStarted(atDesign, 'f-mock')
+    expect(useHeldOf(saving)).toEqual({ key: 'window.held.saving' })
+    expect(orderPictureViewOf(saving).rows.find((row) => row.choice.fileId === 'f-mock')?.saving).toBe(true)
+    expect(orderPictureViewOf(saving).closeHeld).toEqual({ key: 'window.held.closeSaving' })
+    const done = usedAs(saving, { fileId: 'f-mock', version: 4 })
+    expect(done.now).toEqual({ fileId: 'f-mock', version: 4 })
+    expect(done.busy).toBe('idle')
+    expect(orderPictureViewOf(done).closeHeld).toBeNull()
+    expect(useHeldOf(uploadStarted(atDesign))).toEqual({ key: 'window.held.uploading' })
+    // A stale version holds every act (close and open again); out of reach too; another refusal goes with the next act.
+    expect(useHeldOf(refusedWith(saving, 'STALE'))).toEqual({ key: 'window.held.stale' })
+    expect(useHeldOf(uploadStarted(refusedWith(saving, 'STALE')))).toEqual({ key: 'window.held.stale' })
+    expect(useHeldOf(refusedWith(saving, 'GONE'))).toEqual({ key: 'window.held.gone' })
+    expect(useHeldOf(refusedWith(saving, 'NOT_ALLOWED'))).toBeNull()
   })
 
-  it('a refusal by the API error\'s kind, in words: 409 stale, 404/403 out of reach, 422 not an allowed file, else it failed', () => {
+  it('a refusal by the API error\'s kind, in words: 409 stale, 404/403 out of reach, 400 not an allowed file, else it failed', () => {
     expect(['conflict', 'not_found', 'forbidden', 'invalid', 'internal', null].map((kind) => saveRefusalOf(kind))).toEqual(['STALE', 'GONE', 'GONE', 'NOT_ALLOWED', 'FAILED', 'FAILED'])
-    const chosen = pickPicture(openPictureState({ fileId: null, version: 3 }, FILES), 'f-mock')
-    expect(orderPictureViewOf(refusedWith(chosen, 'STALE')).refusal).toEqual({ key: 'window.refused.stale' })
-    expect(orderPictureViewOf(refusedWith(chosen, 'UPLOAD_FAILED')).refusal).toEqual({ key: 'window.refused.upload' })
+    const atDesign = openPictureState({ fileId: null, version: 3 }, FILES)
+    expect(orderPictureViewOf(refusedWith(atDesign, 'STALE')).refusal).toEqual({ key: 'window.refused.stale' })
+    expect(orderPictureViewOf(refusedWith(atDesign, 'UPLOAD_FAILED')).refusal).toEqual({ key: 'window.refused.upload' })
     expect(en('window.refused.stale')).toBe('Someone changed the picture of this order a moment ago. Close the window and open it again to see it.')
     expect(en('window.held.stale')).toBe('The picture changed meanwhile. Close the window and open it again.')
   })
@@ -118,55 +114,65 @@ describe('the window model', () => {
     expect(saveRefusalOf(errorKindFor(409))).toBe('STALE')
   })
 
-  it('an upload joins the choices first and is picked; only PNG, JPG, WebP or PDF', () => {
+  it('an upload joins the files first (the container then uses it at once); only PNG, JPG, WebP or PDF', () => {
     const uploaded = uploadDone(uploadStarted(openPictureState({ fileId: null, version: 3 }, FILES)), { fileId: 'f-new', name: 'my-photo.png', kind: 'image', small: null })
     expect(uploaded.choices.map((choice) => choice.fileId)).toEqual(['f-new', 'f-mock', 'f-pdf'])
-    expect(uploaded.picked).toBe('f-new')
     expect(uploaded.busy).toBe('idle')
     expect([{ type: 'image/png', name: 'a.png' }, { type: 'application/pdf', name: 'a.pdf' }, { type: '', name: 'b.JPG' }, { type: 'image/gif', name: 'c.gif' }, { type: 'text/csv', name: 'sizes.csv' }].map(isPictureFile)).toEqual([true, true, true, false, false])
     expect(pictureKindOf({ type: '', name: 'x.pdf' })).toBe('pdf')
     expect(pictureKindOf({ type: 'image/webp', name: 'x.webp' })).toBe('image')
+    const container = readFileSync(join(HERE, 'OrderPictureWindow.tsx'), 'utf8')
+    expect(container).toContain('saveAs(choice.fileId, next)')
+    expect(container).not.toContain('onClose()\n      },') // a save keeps the window open on the new picture
   })
 })
 
 describe('the window drawn', () => {
   const model = (state = openPictureState({ fileId: 'f-mock', version: 3 }, FILES), canUpload = true): OrderPictureWindowModel => ({ open: true, number: 'Your order 12', subject: 'Race suits', record: { source: 'order', recordId: 'o-1' }, view: orderPictureViewOf(state), canUpload })
 
-  it('the body: what it is now and who decides, the upload first, then the radios — the design first, each file with its kind; "The picture now" on the saved one', () => {
-    const html = render(createElement(OrderPictureWindowBody, { model: model(), actions: { onPick: noop, onFiles: noop } }))
+  it('the design\'s body: now (big) and who sees it, Back, "Choose an image or a PDF…", then a row per file — "Use as the picture" or "The picture now"', () => {
+    const html = render(createElement(OrderPictureWindowBody, { model: model(), actions: { onUse: noop, onFiles: noop } }))
     const text = textOf(html)
-    expect(text).toContain('Now: mockup-race-suit.pdf')
-    expect(text).toContain('The customer decides it; you can set it for the customer.')
-    expect(text.indexOf('A picture from your computer or phone')).toBeLessThan(text.indexOf('Use the design'))
-    expect(text.indexOf('Use the design')).toBeLessThan(text.indexOf('logo-placement.pdf'))
+    expect(text).toContain('mockup-race-suit.pdf')
+    expect(text).toContain('Everybody who works on this order sees this picture: you, the office and the floor. The customer decides it; you can set it for the customer.')
+    expect(text).toContain('Back to the design of the first line')
+    expect(text.indexOf('A picture from your computer or phone')).toBeLessThan(text.indexOf('Or a file of this order'))
+    expect(text).toContain('Choose an image or a PDF…')
+    expect(text).toContain('PNG, JPG, WebP or PDF. A file with a price is never a picture.')
     expect(text).toContain('A mockup: front and back')
     expect(text).toContain('A PDF: its first page')
-    expect(html.match(/type="radio"/g)?.length).toBe(3)
-    expect(html.match(/class="fw-opic-now-tag"/g)?.length).toBe(1)
+    expect(html.match(/type="radio"/g)).toBeNull()
+    expect(text.match(/The picture now/g)?.length).toBe(1)
+    expect(text.match(/Use as the picture/g)?.length).toBe(1)
     expect(html).toContain('accept="image/png,image/jpeg,image/webp,application/pdf"')
+    const atDesign = textOf(render(createElement(OrderPictureWindowBody, { model: model(openPictureState({ fileId: null, version: 3 }, FILES)), actions: { onUse: noop, onFiles: noop } })))
+    expect(atDesign).toContain('The design of the first line')
+    expect(atDesign).not.toContain('Back to the design of the first line')
   })
 
-  it('no upload port: no upload field; no file: says so', () => {
-    const html = render(createElement(OrderPictureWindowBody, { model: model(openPictureState({ fileId: null, version: 1 }, []), false), actions: { onPick: noop, onFiles: noop } }))
+  it('walks 109 + 113: the portal order page and the Draft / Sent page give the window an upload ("Choose an image or a PDF…" there too)', () => {
+    const order = readFileSync(join(HERE, '../../portal/customer/orders/OrderPage.tsx'), 'utf8')
+    expect(order).toContain('upload={mayUploadPicture ? uploadPicture : null}')
+    const request = readFileSync(join(HERE, '../../portal/customer/orders/RequestOrderPage.tsx'), 'utf8')
+    expect(request).toContain('upload={shown.may.picture && !held ? uploadPicture : null}')
+    expect(pictureWordsFor('en', 'outside')('window.who')).toBe('Everybody who works on this order sees this picture: you, the office and the floor. You decide it.')
+  })
+
+  it('no upload port: no upload row; no file: says so', () => {
+    const html = render(createElement(OrderPictureWindowBody, { model: model(openPictureState({ fileId: null, version: 1 }, []), false), actions: { onUse: noop, onFiles: noop } }))
     expect(textOf(html)).not.toContain('A picture from your computer or phone')
     expect(textOf(html)).toContain('No image and no PDF is on this order yet.')
   })
 
-  it('a refusal is said in a banner (a stale version as a warning, the rest as an alert)', () => {
-    const chosen = pickPicture(openPictureState({ fileId: null, version: 3 }, FILES), 'f-mock')
-    const stale = render(createElement(OrderPictureWindowBody, { model: model(refusedWith(chosen, 'STALE')), actions: { onPick: noop, onFiles: noop } }))
+  it('a refusal is said in a banner (a stale version as a warning, the rest as an alert); a saving row says so and every act waits', () => {
+    const atDesign = openPictureState({ fileId: null, version: 3 }, FILES)
+    const stale = render(createElement(OrderPictureWindowBody, { model: model(refusedWith(atDesign, 'STALE')), actions: { onUse: noop, onFiles: noop } }))
     expect(stale).toContain('nds-banner warning')
     expect(stale).toContain('role="status"')
-    expect(render(createElement(OrderPictureWindowBody, { model: model(refusedWith(chosen, 'NOT_ALLOWED')), actions: { onPick: noop, onFiles: noop } }))).toContain('role="alert"')
-  })
-
-  it('the foot: Save held says why (aria-disabled + its reason), Cancel runs; while saving both wait', () => {
-    const same = render(createElement(OrderPictureWindowFoot, { view: orderPictureViewOf(openPictureState({ fileId: null, version: 3 }, FILES)), actions: { onClose: noop, onSave: noop } }))
-    expect(same).toContain('aria-description="This is the picture now. Choose another one first."')
-    expect(same.match(/aria-disabled="true"/g)?.length).toBe(1)
-    const saving = render(createElement(OrderPictureWindowFoot, { view: orderPictureViewOf(saveStarted(pickPicture(openPictureState({ fileId: null, version: 3 }, FILES), 'f-mock'))), actions: { onClose: noop, onSave: noop } }))
-    expect(saving.match(/aria-disabled="true"/g)?.length).toBe(2)
+    expect(render(createElement(OrderPictureWindowBody, { model: model(refusedWith(atDesign, 'NOT_ALLOWED')), actions: { onUse: noop, onFiles: noop } }))).toContain('role="alert"')
+    const saving = render(createElement(OrderPictureWindowBody, { model: model(useStarted(atDesign, 'f-mock')), actions: { onUse: noop, onFiles: noop } }))
     expect(textOf(saving)).toContain('Saving…')
+    expect(saving).toContain('aria-description="Saving the picture…"')
   })
 
   it('the portal reads its own words ("You decide it", voi in Italian); the office keeps "tu"', () => {
