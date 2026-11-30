@@ -68,3 +68,65 @@
 DROP INDEX "HelpCall_one_open_per_station_type";
 CREATE UNIQUE INDEX "HelpCall_one_open_per_station_type" ON "HelpCall" ("tenantId", "stationId", "typeId") WHERE "status" IN ('SENT', 'SEEN', 'ON_THE_WAY') AND "bundleId" IS NULL;
 CREATE UNIQUE INDEX "HelpCall_one_open_per_station_type_basket" ON "HelpCall" ("tenantId", "stationId", "typeId", "bundleId") WHERE "status" IN ('SENT', 'SEEN', 'ON_THE_WAY') AND "bundleId" IS NOT NULL;
+
+-- =====================================================================================================================
+-- D9 — Department (product.prisma): REDEFINES factory_department_guard (…_order_workflow_guards, 202611280101, its only body),
+-- word for word but for the lines marked owr-b-8: one of the thirteen grid tones (the ten + indigo, brown, lime).
+--   INSERT     ACTIVE, at version 1.
+--   UPDATE     the number, the company and the creation never change (a number is given once, for ever: no DELETE, so no
+--              number is given again — the unique key holds every number ever given); the version goes up by one; a
+--              department ready on the floor stays so, keeps its name and never closes (the floor learnt it by that name).
+--   every row  a number of 1 or more; one of the thirteen grid tones of the design system (packages/ui tokens.css,
+--              --nds-grid-tone-<tone>-*); an icon id (a lucide name: lower-case words joined by "-", up to 60; the web chip
+--              shows a plain dot for one it does not know); a name and a short name of 1 to 60 trimmed characters.
+--   DELETE     refused (CLOSED instead). TRUNCATE refused.
+CREATE OR REPLACE FUNCTION "factory_department_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  tones CONSTANT text[] := ARRAY['slate', 'purple', 'emerald', 'pink', 'orange', 'blue', 'yellow', 'red', 'violet', 'cyan', 'indigo', 'brown', 'lime']; -- owr-b-8 D9: + indigo, brown, lime
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'product: department % is closed, never deleted (its number is never given again)', OLD."number"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    IF NEW."status"::text <> 'ACTIVE' OR NEW."version" <> 1 THEN
+      RAISE EXCEPTION 'product: a new department is ACTIVE, at version 1'
+        USING ERRCODE = 'check_violation';
+    END IF;
+  ELSE
+    IF NEW IS NOT DISTINCT FROM OLD THEN
+      RETURN NULL;
+    END IF;
+    IF (NEW."id", NEW."companyId", NEW."number", NEW."createdAt", NEW."createdById")
+       IS DISTINCT FROM (OLD."id", OLD."companyId", OLD."number", OLD."createdAt", OLD."createdById") THEN
+      RAISE EXCEPTION 'product: the number, company and creation of department % never change (a number is given once, for ever)', OLD."number"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW."version" < OLD."version" OR NEW."version" > OLD."version" + 1 THEN
+      RAISE EXCEPTION 'product: the version of department % goes up by one', OLD."number"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF OLD."floorReady" AND (NOT NEW."floorReady" OR NEW."name" IS DISTINCT FROM OLD."name") THEN
+      RAISE EXCEPTION 'product: department % is ready on the floor: it stays so and keeps its name', OLD."number"
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  IF NEW."number" < 1 THEN
+    RAISE EXCEPTION 'product: department % has a number of 1 or more', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW."floorReady" AND NEW."status"::text = 'CLOSED' THEN
+    RAISE EXCEPTION 'product: department % is ready on the floor: it never closes', NEW."number"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NOT coalesce(NEW."tone"::text = ANY (tones), false)
+     OR NEW."icon" IS NULL OR NEW."icon" !~ '^[a-z0-9]+(-[a-z0-9]+)*$' OR length(NEW."icon") > 60
+     OR btrim(NEW."name") <> NEW."name" OR NEW."name" = '' OR length(NEW."name") > 60
+     OR btrim(NEW."shortName") <> NEW."shortName" OR NEW."shortName" = '' OR length(NEW."shortName") > 60 THEN
+    -- owr-b-8 D9: the thirteen tones in the words
+    RAISE EXCEPTION 'product: department % has one of the thirteen grid tones (slate, purple, emerald, pink, orange, blue, yellow, red, violet, cyan, indigo, brown, lime), an icon id (lower-case words joined by -, up to 60), a name and a short name of 1 to 60 trimmed characters', NEW."number"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END
+$$;
