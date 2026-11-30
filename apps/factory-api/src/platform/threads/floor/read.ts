@@ -54,7 +54,8 @@ import {
  *                                         (prototype chat.js:201/204 `cd-pin`; pinned in the office, never who pinned it);
  *                                         owr-s5-8 `?before=`: the page just before a message of this chat (older messages)
  *   GET /floor/chat/search?q=&kind=&key=  owr-s5-7 (prototype chat.js:93-104, :198, :204): the messages of the list's chats (or of
- *                                         the ONE chat `key` names, after its walls) with the words and of the kind, newest first
+ *                                         the ONE chat `key` names, after its walls) with the words and of the kind, newest first;
+ *                                         owr-s5-8: a photo hit carries its photo (`file`, the message view's short link)
  * Every route asks the gate first (access.floorChatCaller). The floor role reads no thread, message or order: after the floor's
  * checks they are read through the tenant's system view, and nothing goes back but the floor's view: never a person id, a
  * customer's name, a price or an amount, a mail, an office note that is not for the floor.
@@ -144,6 +145,8 @@ export interface SearchResultView {
   readonly name: string | null
   readonly kind: FloorMessageKind
   readonly at: string
+  /** owr-s5-8: a PHOTO result's photo (the message view's file, its 60-second short link); null for TEXT and VOICE. */
+  readonly file: FileView | null
 }
 
 // ---- messages as the floor reads them ------------------------------------------------------------------------------------------
@@ -544,10 +547,13 @@ export async function floorChatSearch(caller: CommandCaller, query: SearchQuery 
     if (seen.erased.has(row.id)) continue
     const scope = scopeOfRow(read.scopes, row)
     if (!scope) continue
-    const messageKind = messageKindOf(filesOf(row, seen).map((file) => file.kind))
+    const files = filesOf(row, seen)
+    const messageKind = messageKindOf(files.map((file) => file.kind))
     if (!searchHit({ text: row.bodyText, kind: messageKind }, { q, kind })) continue
     const face = floorFaceOf(row, { actorId: context.actorId, namesWorkers: seen.namesWorkers })
-    results.push({ key: scope.key, messageId: row.id, text: excerptAround(row.bodyText, q), ...face, kind: messageKind, at: toUtcIso(row.at) })
+    // owr-s5-8: a photo hit draws its photo (chat.js:89): the message's first photo the floor may see, as the message view gives it.
+    const file = messageKind === 'PHOTO' ? (files.find((one) => one.kind === 'PHOTO') ?? null) : null
+    results.push({ key: scope.key, messageId: row.id, text: excerptAround(row.bodyText, q), ...face, kind: messageKind, at: toUtcIso(row.at), file })
   }
   return { results }
 }

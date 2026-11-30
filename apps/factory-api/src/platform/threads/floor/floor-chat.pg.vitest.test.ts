@@ -466,7 +466,9 @@ describe('owr-s5-7 — search across the floor chats, and the pinned line', () =
     expect(found.results[1]).toMatchObject({ face: 'WORKER', kind: 'TEXT' })
     expect(typeof found.results[1].name).toBe('string')
     expect(found.results[1].text).toContain(word)
-    for (const result of found.results) expect(Object.keys(result).sort()).toEqual(['at', 'face', 'key', 'kind', 'messageId', 'name', 'text'])
+    // Pin moved (owr-s5-8 step 2, to the new truth): `file` too — null on a text.
+    for (const result of found.results) expect(Object.keys(result).sort()).toEqual(['at', 'face', 'file', 'key', 'kind', 'messageId', 'name', 'text'])
+    for (const result of found.results) expect(result.file).toBeNull()
     // Upper case finds the same.
     expect((await search('lead', `q=${word.toUpperCase()}`)).results.map((result: Json) => result.messageId)).toEqual([ids.basket, ids.room])
     // A word nobody wrote: nothing.
@@ -691,6 +693,41 @@ describe('owr-s5-8 — older messages: GET /floor/chat/:key/messages?before=', (
     }
   })
 
+  // ---- owr-s5-8 step 2 (prototype chat.js:89-90 hitRow: a photo hit draws the photo; a voice hit its length) ----
+  it('a PHOTO hit carries its photo as the message view gives it (a 60-second short link, never the uploaded name); words and voice carry none', async () => {
+    const word = `Okapi${run}`
+    const photo = await chatFile('PHOTO', 'image/jpeg')
+    const held = await chatFile('PHOTO', 'image/png')
+    const shown = (await post('lead', A.bundle1, { text: `Made-up: the ${word} patch, in a photo`, fileIds: [photo] })).messageId as string
+    const checked = (await post('lead', A.bundle1, { text: `Made-up: the ${word} label, in a photo`, fileIds: [held] })).messageId as string
+    const voice = (await post('lead', A.bundle1, { text: `Made-up: the ${word} note`, fileIds: [await chatFile('AUDIO', 'audio/webm')] })).messageId as string
+    const words = (await post('lead', A.bundle1, { text: `Made-up: the ${word} words` })).messageId as string
+    await replica(`UPDATE "StoredFile" SET status = 'QUARANTINED', "quarantineReason" = 'Made-up: being checked' WHERE id = $1`, [held])
+    const response = await call('lead', 'GET', `/floor/chat/search?q=${word}`)
+    expect(response.statusCode, response.body).toBe(200)
+    bodies.push(response.body)
+    const byId = new Map<string, Json>(response.json().results.map((result: Json) => [result.messageId, result]))
+    // The link is made as the message view's (read.ts linksOf: PREVIEW_URL_SECONDS, inline, served as "photo").
+    expect(byId.get(shown)).toMatchObject({ kind: 'PHOTO', file: { id: photo, kind: 'PHOTO', src: expect.any(String), expiresAt: expect.any(String) } })
+    expect(Object.keys(byId.get(shown)!.file).sort()).toEqual(['expiresAt', 'id', 'kind', 'src'])
+    // The same file the chat's own read gives for that message.
+    const inChat = (await ok('lead', 'GET', `/floor/chat/${A.bundle1}/messages`)).messages.find((message: Json) => message.id === shown)
+    expect(inChat.files.map((file: Json) => file.id)).toEqual([byId.get(shown)!.file.id])
+    // A photo being checked: its file, no link (the camera mark).
+    expect(byId.get(checked)).toMatchObject({ kind: 'PHOTO', file: { id: held, src: null, expiresAt: null } })
+    // A voice message: no file and no length (the store keeps none); words: no file.
+    expect(byId.get(voice)).toMatchObject({ kind: 'VOICE', file: null })
+    expect(Object.keys(byId.get(voice)!)).not.toContain('seconds')
+    expect(byId.get(words)).toMatchObject({ kind: 'TEXT', file: null })
+    // "Find in" Photos: both photos, each with its file.
+    const photos = (await ok('lead', 'GET', `/floor/chat/search?q=${word}&kind=PHOTO`)).results
+    expect(photos.map((result: Json) => result.messageId).sort()).toEqual([shown, checked].sort())
+    expect(photos.every((result: Json) => result.file !== null)).toBe(true)
+    // The uploaded name (it could name a person) is never in the answer.
+    expect(response.body).not.toContain('Mario')
+    expect(response.body).not.toContain('Bianchi')
+  })
+
   it('the wall: no price key, no customer name and no person id in any answer read here', async () => {
     for (const body of bodies) {
       expect(body).not.toMatch(PRICE_KEY)
@@ -699,4 +736,4 @@ describe('owr-s5-8 — older messages: GET /floor/chat/:key/messages?before=', (
     }
   })
 })
-// ---- end owr-s5-8 step 1
+// ---- end owr-s5-8

@@ -110,6 +110,13 @@ export const floorChatSearchContract = defineContract({
           name: z.string().nullable(),
           kind,
           at: instant(),
+          /**
+           * owr-s5-8 (prototype chat.js:89 hitRow: a photo hit draws the photo): a PHOTO result's photo — the SAME fileRef as the
+           * message view (a 60-second short link, served inline as "photo", only for an AVAILABLE file; else `src` null); null for
+           * TEXT and VOICE. A voice message's length is not stored (the device's length is only checked at the upload, never kept),
+           * so a VOICE result carries none.
+           */
+          file: fileRef.nullable(),
         }),
       ),
     }),
