@@ -46,7 +46,7 @@ export const chipsOf = (band: string): string => {
 /** The class lists of the DS pills and tags in a part of the band, in order. */
 export const chipClassesOf = (chips: string): string[] => [...chips.matchAll(/class="(nds-(?:pill|tag) [^"]*)"/g)].map((match) => match[1]!)
 /** The DS pills and tags among the chips NOT drawn as the design's flag (the shared chipClassOf, band-chip.ts: `fw-band-chip is-<tone>`). */
-export const unflaggedOf = (chips: string): string[] => chipClassesOf(chips).filter((name) => !/\bfw-band-chip is-(?:emerald|red|blue|yellow|slate)\b/.test(name))
+export const unflaggedOf = (chips: string): string[] => chipClassesOf(chips).filter((name) => !/\bfw-band-chip is-(?:emerald|red|blue|yellow|slate|violet)\b/.test(name))
 /**
  * True when every part is there and each one's FIRST place comes after the one before (a text: its words; a list: its items, whole).
  * A part found earlier as well counts at its first place.
