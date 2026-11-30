@@ -16,6 +16,7 @@ import { COLLECT_SHOWN, dayTagOf, IN_PLACE_ACTS, type CollectInPlace, type Colle
 import { kitId } from '../../money/sections'
 import type { CustomerSay } from '../../money/say'
 import type { DockPick } from '../WorkTab'
+import { markOf } from '../marks' // owr-s2-10b step 3 (O10): the design's section marks
 
 /**
  * F-CM-105 (customer page › MONEY tab, 10-design §5.2) — section 2, To collect (#collect): every open deposit / before-shipping request
@@ -66,7 +67,7 @@ export function CollectSection({ model, sayIn, unit, companyId, menu, onRetry, o
       <p>{say(word('cm.keys'))}</p>
     </>
   )
-  const head = { id: kitId('collect'), title, info, more: <LineMenuButton label={say(word('cm.collect.more'))} items={items} /> }
+  const head = { id: kitId('collect'), ...markOf('collect'), title, info, more: <LineMenuButton label={say(word('cm.collect.more'))} items={items} /> }
   if (model.reading)
     return (
       <Section {...head} answer={say(word('cm.collect.reading'))}>

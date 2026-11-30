@@ -683,7 +683,8 @@ describe('source pins (15-steps T.2)', () => {
   const VIEW = readFileSync(new URL('../view/overview/CustomerOverviewView.tsx', import.meta.url), 'utf8')
 
   it('S6: the band is the Work tab\'s own band INSIDE a kit card — never a direct child of the kit\'s root (its size container and phone fold stay)', () => {
-    const start = VIEW.indexOf('<OverviewCard title={bandTitle}>')
+    // owr-s2-10b step 3 (O10) — MOVED: the card carries the design's mark (the bag tile in orange); the band stays inside it.
+    const start = VIEW.indexOf('<OverviewCard icon={<ShoppingBag aria-hidden />} tone="orange" title={bandTitle}>')
     expect(start).toBeGreaterThan(-1)
     const card = VIEW.slice(start, VIEW.indexOf('</OverviewCard>', start))
     expect(card).toContain('<WorkBand model={band.model} actions={band.actions} />')

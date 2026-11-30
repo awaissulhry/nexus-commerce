@@ -2,7 +2,7 @@
 
 import { Fragment, useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Ban, Banknote, Clock, Eye, FileCheck, Flag, Lock, Pause, Pencil, Receipt, ShieldAlert, TriangleAlert } from 'lucide-react'
+import { Ban, Banknote, Calendar, Clock, Eye, FileCheck, FileText, Flag, Link2, Lock, Pause, Pencil, Receipt, Route, ShieldAlert, ShoppingBag, TriangleAlert, Users, ArrowLeftRight } from 'lucide-react'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useLocale, useScopedT } from '../../../../../../lib/i18n/provider'
 import { ageOf } from '../../../../../../lib/production/model'
@@ -134,7 +134,8 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
   return (
     <>
       {/* 1 — Where <customer> stands: the sentence, its quiet note, what stops the customer (no strip: nothing is drawn). */}
-      <OverviewCard lead title={t('customers.overview.where', { customer })}>
+      {/* owr-s2-10b step 3 (O10; prototype rec.js overview: each sec({ icon, tone })): the design's marks on every card of the tab. */}
+      <OverviewCard lead icon={<Route aria-hidden />} tone="emerald" title={t('customers.overview.where', { customer })}>
         <Headline sentence={headline.sentence ? headline.sentence.map(said).join(' · ') : null} quiet={headline.quiet ? said(headline.quiet) : null} />
         {stripsShown && (
           <Strips
@@ -151,7 +152,7 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
       {/* 2 — All orders of <customer>: the Work tab's band INSIDE a card (S6: as a direct child of the kit's root its own size
           container would be renamed and its phone fold would die). */}
       {model.band !== 'off' && (
-        <OverviewCard title={bandTitle}>
+        <OverviewCard icon={<ShoppingBag aria-hidden />} tone="orange" title={bandTitle}>
           {model.band === 'band' && band ? (
             <WorkBand model={band.model} actions={band.actions} />
           ) : (
@@ -185,6 +186,8 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
           <CardState part={peopleTitle} problem={people.problem ? said(people.problem) : t('problem.unavailable')} onRetry={() => actions?.onAct?.('retryPeople')} />
         ) : (
           <OverviewCard
+            icon={<Users aria-hidden />}
+            tone="blue"
             title={peopleTitle}
             aside={
               people.head.door.kind === 'href' ? (
@@ -206,7 +209,7 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
           </OverviewCard>
         )}
         {dates && (
-          <OverviewCard title={datesTitle}>
+          <OverviewCard icon={<Calendar aria-hidden />} tone="emerald" title={datesTitle}>
             {dates.reading ? (
               <Skeleton height={44} />
             ) : (
@@ -232,7 +235,7 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
       {/* 5 · 6 — Requests & changes · Linked records. */}
       <OverviewPair>
         {requests && <RequestsView card={requests} title={requestsTitle} problem={t('problem.unavailable')} words={words} ageOfStart={ageOfStart} actions={actions} />}
-        <OverviewCard title={linkedTitle}>
+        <OverviewCard icon={<Link2 aria-hidden />} tone="violet" title={linkedTitle}>
           <RowList label={linkedTitle}>
             {linked.rows.map((row) => (
               <RowView key={row.key} row={row} words={words} unread={kit.unreadMany} actions={actions} />
@@ -261,7 +264,7 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
       {/* 7 · 8 — Customer facts · Custom fields (no field applies: it draws nothing and Customer facts takes the row). */}
       <OverviewPair>
         {/* Its ONE Edit looks as the Custom fields card's Edit beside it (the pencil, then the word). */}
-        <OverviewCard title={t('customers.overview.facts.title')} aside={facts.edit ? <DoorButton door={facts.edit} words={words} actions={actions} icon={<Pencil size={13} aria-hidden />} /> : undefined}>
+        <OverviewCard icon={<FileText aria-hidden />} tone="slate" title={t('customers.overview.facts.title')} aside={facts.edit ? <DoorButton door={facts.edit} words={words} actions={actions} icon={<Pencil size={13} aria-hidden />} /> : undefined}>
           <FactCols>
             {facts.rows.map((row) => (
               <FactView key={row.key} row={row} words={words} unread={kit.unreadOne} actions={actions} />
@@ -411,7 +414,7 @@ function RowView({ row, words, unread, actions }: { row: OverviewRow; words: Wor
 function RequestsView({ card, title, problem, words, ageOfStart, actions }: { card: RequestsCard; title: string; problem: string; words: Words; ageOfStart: (since: string | null) => { readonly iso: string; readonly day: string; readonly words: string } | null; actions?: OverviewActions | undefined }) {
   if (card.state !== 'ready') return <CardState part={title} problem={card.state === 'failed' ? problem : null} onRetry={actions?.onRetryRequests} />
   return (
-    <OverviewCard title={title}>
+    <OverviewCard icon={<ArrowLeftRight aria-hidden />} tone="yellow" title={title}>
       <Groups>
         {card.groups.map((group) => (
           <Group key={group.key} title={`${words.said(group.title)} · ${group.count}`}>
