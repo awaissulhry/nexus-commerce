@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { cleanName, closeRefusal, defaultOperationCode, DEPARTMENT_REFUSAL_CODES, DEPARTMENT_REFUSALS, departmentRefusalWords, DEPARTMENT_TONES, nameTakenBy, nextDepartmentNumber, renameRefusal, toneForNew } from './rules'
+import { cleanName, closeRefusal, defaultOperationCode, DEPARTMENT_REFUSAL_CODES, DEPARTMENT_REFUSALS, departmentRefusalWords, DEPARTMENT_TONES, nameTakenBy, nextDepartmentNumber, orderRefusal, renameRefusal, seqAt, TURN_TONES, turnOf } from './rules'
 
-/** owb-pd1 1.3: keeping the factory's departments, pure. */
-describe('a new department (S4 settle 7)', () => {
-  it('takes the first grid tone no ACTIVE department uses, else slate', () => {
-    // The seed's nine: blue, orange, pink, cyan, purple, yellow, violet, slate, emerald → red is the first free one.
-    expect(toneForNew(['blue', 'orange', 'pink', 'cyan', 'purple', 'yellow', 'violet', 'slate', 'emerald'])).toBe('red')
-    expect(toneForNew([])).toBe('slate')
-    expect(toneForNew([...DEPARTMENT_TONES])).toBe('slate')
+/** owb-pd1 1.3: keeping the factory's departments, pure. owr-s4-5 step 4: the icon and tone by turn, the factory's order. */
+describe('a new department (S4 settle 7; owr-s4-5 step 4, design prod.js deptAdd)', () => {
+  it('takes its icon by turn of 7 and its tone by turn of 6, counted from number 10 (the seed\'s nine first)', () => {
+    expect(turnOf(10)).toEqual({ icon: 'layers', tone: 'cyan' })
+    expect(turnOf(11)).toEqual({ icon: 'boxes', tone: 'violet' })
+    // "needle" has no lucide icon: the nearest, pin.
+    expect(turnOf(12)).toEqual({ icon: 'pin', tone: 'pink' })
+    expect(turnOf(16)).toEqual({ icon: 'flag', tone: 'cyan' })
+    expect(turnOf(17)).toEqual({ icon: 'layers', tone: 'violet' })
+    // A number below 10 (a tenant without the seed) starts at the first turn.
+    expect(turnOf(1)).toEqual({ icon: 'layers', tone: 'cyan' })
+    for (const tone of TURN_TONES) expect(DEPARTMENT_TONES).toContain(tone)
   })
 
   it('takes the highest number ever given + 1 (a closed one keeps its number: none comes back)', () => {
@@ -60,5 +65,19 @@ describe('the words of a refusal', () => {
     }
     expect(departmentRefusalWords('CODE_TAKEN', 'en', { code: 'DEPT-10' })).toContain('DEPT-10')
     expect(departmentRefusalWords('NAME_EMPTY')).toBe('A department needs a name.')
+  })
+})
+
+describe('the factory\'s order (owr-s4-5 step 4, D4)', () => {
+  it('puts each department at place × 10; refuses an id twice, one that is no department, one left out', () => {
+    expect([seqAt(1), seqAt(2), seqAt(9)]).toEqual([10, 20, 90])
+    expect(orderRefusal(['a', 'b', 'c'], ['c', 'b', 'a'])).toBeNull()
+    expect(orderRefusal(['a', 'a', 'b', 'c'], ['a', 'b', 'c'])).toEqual({ code: 'ORDER_TWICE', ids: ['a'] })
+    expect(orderRefusal(['a', 'b', 'c', 'x'], ['a', 'b', 'c'])).toEqual({ code: 'ORDER_UNKNOWN', ids: ['x'] })
+    expect(orderRefusal(['a', 'b'], ['a', 'b', 'c'])).toEqual({ code: 'ORDER_MISSING', ids: ['c'] })
+    for (const code of ['ORDER_TWICE', 'ORDER_UNKNOWN', 'ORDER_MISSING'] as const) {
+      expect(DEPARTMENT_REFUSAL_CODES).toContain(code)
+      expect(departmentRefusalWords(code, 'it').length).toBeGreaterThan(10)
+    }
   })
 })

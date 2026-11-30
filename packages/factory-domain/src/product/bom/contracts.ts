@@ -161,7 +161,11 @@ const issue = output({
 export const bomLineView = output({
   id: id(),
   seq: z.number().int(),
-  item: output({ id: id(), code: z.string(), name: z.string(), kind: z.enum(ITEM_KINDS), status: z.enum(MATERIAL_STATUSES), baseUom: z.enum(UOMS) }),
+  /**
+   * owr-s4-5 C6: + the material's version (the row's Wait writes PUT …/materials/:id/lead-time, its Cost …/standard-cost, at it).
+   * The API always sends it; optional in the type so the screens' older made-up lines still compile.
+   */
+  item: output({ id: id(), code: z.string(), name: z.string(), kind: z.enum(ITEM_KINDS), status: z.enum(MATERIAL_STATUSES), baseUom: z.enum(UOMS), version: z.number().int().optional() }),
   placement: z.string().nullable(),
   /** Per garment in `uom`: its one quantity, or the base size's when size-dependent. */
   qty: z.string(),

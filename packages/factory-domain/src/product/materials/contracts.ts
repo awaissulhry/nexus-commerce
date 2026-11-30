@@ -96,6 +96,18 @@ export const updateMaterialBody = input(editable)
   })
 export type UpdateMaterialBody = z.output<typeof updateMaterialBody>
 
+/**
+ * owr-s4-5 C6 (S4 common brief § 7 answer 2: "C6 Wait = a SMALL new material write of leadTimeDays"): the days a material takes to
+ * come, its own (the BOM shows it before its primary source's and its supplier's). It changes for every product that uses the
+ * material. 0 to 365 whole days; null clears it (the source's or the supplier's days then show).
+ */
+export const MATERIAL_LEAD_TIME_MAX = 365
+export const leadTimeBody = input({
+  version: z.number().int().min(1),
+  leadTimeDays: z.number().int().min(0).max(MATERIAL_LEAD_TIME_MAX).nullable(),
+})
+export type LeadTimeBody = z.output<typeof leadTimeBody>
+
 export const standardCostBody = input({
   version: z.number().int().min(1),
   /** Per base unit; null removes it. */

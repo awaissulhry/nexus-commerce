@@ -8,6 +8,8 @@ import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { readSteps } from '../routing/read'
 import { assertMayEditDraft } from '../drafts/may-edit' // owb-pd1 1.4: the designer edits a DRAFT's lines
+// owr-s4-5: the main-line hook — the product's leathers follow its main material.
+import { followMainLine } from '../leathers/leathers'
 import {
   assertMayWrite,
   auditedLine,
@@ -39,6 +41,9 @@ import {
  * owb-pd3 step 3.3 (design plan § 5zc): the main material — `isMain` on add or change moves the one mark of the revision to the line
  * (the index BomLine_one_main holds one); the main line is never taken out nor unmarked (MAIN_REQUIRED); a line added or changed to a
  * material another line uses at the same placement for the same colourways is refused (SAME_MATERIAL). Refusals 409 `refusal/<CODE>`.
+ * owr-s4-5 (the main-line hook): a write that moves the main material (a line marked main, or the main line's material changed)
+ * moves the product's own leather group with it in the same command (leathers/leathers followMainLine: the new main material is
+ * the main leather, every other leather's BOM_REPLACE effect targets it).
  */
 
 const mainRefused = (code: MainRefusal): DomainError => new DomainError('conflict', MAIN_REFUSAL_WORDS[code], [{ path: `refusal/${code}`, message: MAIN_REFUSAL_WORDS[code] }])
@@ -109,6 +114,7 @@ export async function addLine(caller: CommandCaller, styleId: string, revisionId
     const id = newId()
     await writeLine(tools, { styleId, revisionId, lineId: id }, line, null)
     if (isMain === true) await markMain(tools, revisionId, id)
+    if (isMain === true) await followMainLine(tools, styleId, revisionId) // owr-s4-5: the main-line hook
     const after = auditedLine(line)
     tools.audit({ recordType: 'BomLine', recordId: id, companyId: draft.style.companyId, after: { revisionId, ...after } })
     recordChange(tools, draft, [id], { added: id, seq: line.seq, itemId: line.itemId })
@@ -154,6 +160,8 @@ async function changeLine(
     assertMainRules(lines, current, line, wantsMain) // owb-pd3
     await writeLine(tools, { styleId, revisionId, lineId }, line, current)
     if (wantsMain === true && current.isMain !== true) await markMain(tools, revisionId, lineId)
+    // owr-s4-5: the main-line hook — the main mark moved here, or the main line's material changed.
+    if ((wantsMain === true && current.isMain !== true) || (current.isMain === true && line.itemId !== current.itemId)) await followMainLine(tools, styleId, revisionId)
     tools.audit({ recordType: 'BomLine', recordId: lineId, companyId: draft.style.companyId, before: { ...auditedLine(current), isMain: current.isMain === true }, after: { ...auditedLine(line), isMain: wantsMain ?? current.isMain === true } })
     recordChange(tools, draft, [lineId], { changed: lineId })
     return bomViewInTx(tools.tx, styleId, revisionId)
