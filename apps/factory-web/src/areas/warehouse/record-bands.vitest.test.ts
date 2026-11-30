@@ -287,4 +287,29 @@ describe('owr-b-28 — the D12 re-shoot (look B-16)', () => {
     expect(view).toContain("<Link href={decideHref} title={t('lt.record.toChecklist')}>")
     expect(view).not.toContain("<ClipboardCheck size={14} aria-hidden /> {t('lt.record.toChecklist')}")
   })
+
+  // 28.7 (B4; the lead's yes as S3's owner): two orders' numbers and POs made the ref so long the acts dropped to a 2nd row at PC.
+  it('shipment: ONE order — the order with its PO in the ref, as before; TWO or more — "customer · N orders · city", no link and no PO in the band', () => {
+    const plain = (html: string): string => {
+      const band = bandOf(html)
+      return textOf(band.slice(band.indexOf('>', band.indexOf('class="fw-rcf-dref"')) + 1, band.lastIndexOf('<', band.indexOf('class="fw-rcf-dchips"')))).trim()
+    }
+    const one = draw(shipmentScreen, 'draft').html
+    expect(plain(one)).toContain('Order SO-2026-0088')
+    expect(plain(one)).not.toMatch(/\d+ orders/)
+    for (const id of ['shared-draft', 'shared-packed']) {
+      const html = draw(shipmentScreen, id).html
+      const band = bandOf(html)
+      const refHtml = band.slice(band.indexOf('class="fw-rcf-dref"'), band.indexOf('class="fw-rcf-dchips"'))
+      expect(plain(html), id).toMatch(/^.+ · 2 orders( · .+)?$/)
+      expect(plain(html), id).not.toMatch(/Customer PO|SO-2026-|Order /)
+      expect(refHtml, id).not.toContain('<a ')
+      // PC 1440 (band content ≈ 1294 px): back · number · this ref · status + one flag · the main · ⋯ stay ONE row — the ref ≈ 7 px a letter.
+      expect(plain(html).length * 7, id).toBeLessThan(500)
+      expect(textOf(bodyOf(html)), id).toContain('SO-2026-0090 · Customer PO PO-MD-7740') // each order with its PO: the Lines groups
+    }
+    const view = source('./shipments/record/view/ShipmentRecordView.tsx')
+    expect(view).toContain("{orders.length > 1 ? ` · ${t('record.orders', { count: orders.length })}` : null}")
+    expect(view).toContain('{orders.length === 1 ? (')
+  })
 })
