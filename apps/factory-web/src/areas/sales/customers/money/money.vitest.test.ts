@@ -91,7 +91,7 @@ describe('the W2a design cases draw in both languages with no key on screen', ()
     // F-CO-103 (customer page › Overview, 13-backend §3.10): the Overdue tile is the Overdue STRIP now (its amount with the price
     // grain, never a count of invoices); the open returns and claims are Linked records' two rows, each naming the oldest / the
     // next one; Finance › Receivables & credit is Linked records' plain door.
-    expect(full).toContain('Overdue · €4,270.00')
+    expect(full).toContain('Overdue · € 4,270')
     expect(full).toContain('Oldest 38 days late')
     expect(full).toContain('2 open · oldest RMA-2026-0007, asked 12/09/2026')
     expect(full).toContain('1 open · next answer CMP-2026-0004 due 05/11/2026')
@@ -102,7 +102,7 @@ describe('the W2a design cases draw in both languages with no key on screen', ()
     expect(money).toContain('class="fw-pt fw-om fw-cm"')
     expect(money).not.toContain('Returns in 2026')
     const none = render(screen, screen.cases.find((entry) => entry.id === 'w2a-numbers-no-receivables')!.model, 'en')
-    expect(none).not.toContain('€4,270.00')
+    expect(none).not.toContain('€ 4,270')
     expect(none).not.toContain('/finance/receivables?party=')
   })
 

@@ -211,7 +211,7 @@ describe('B-W2b-327 draws every W2b design case in both languages with no key le
     expect(draw(StockView, stockScreen.cases.find((item) => item.id === 'w2b-waiting')!.model.page)).toContain('Waiting for approval by Amministrazione')
     expect(draw(MovesView, movesScreen.cases.find((item) => item.id === 'w2b-waiting-closed')!.model.page)).toContain('Waiting for approval')
     const part = (element: ReturnType<typeof createElement>, locale: 'it' | 'en' = 'en') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['stock', DEPTH_NAMESPACE]) }, element))
-    expect(part(createElement(ApprovalBanner, { notice: approvalNoticeOf(RULES, [{ name: 'Amministrazione' }])! }))).toMatch(/Needs approval above €\s?500\.00/)
+    expect(part(createElement(ApprovalBanner, { notice: approvalNoticeOf(RULES, [{ name: 'Amministrazione' }])! }))).toMatch(/Needs approval above € 500(?![\d,]|\.\d)/)
     // Without the cost grain the value is held: never a figure.
     expect(part(createElement(ApprovalBanner, { notice: { amount: null, currency: 'EUR', approvers: ['Amministrazione'] } }))).not.toMatch(/€|EUR|500/)
     expect(part(createElement(PostingNote, { posting: { day: '2026-10-20', check: { status: 'ready', value: POSTING_TOO_FAR }, lockReason: '' }, onLockReason: () => undefined }), 'it')).toContain('27/10/2026')

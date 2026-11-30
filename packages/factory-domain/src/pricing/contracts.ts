@@ -1,0 +1,283 @@
+import { z } from 'zod'
+import { id, input, instant, output } from '../core/contracts'
+import { money, notMoney } from '../money/marked'
+
+/**
+ * The agreed prices' routes (lane owr-, S4: owr-s4-1 step 1.4, owr-s4-2), shared by the API (apps/factory-api modules/pricing) and the
+ * web. The shape is the S4 server brief's § Shape (owr-s4-server-A.md, FIXED: the web codes against it). Money is a decimal string
+ * marked `money.price` (the API's grain filter drops it for a person without the price grain; the routes also answer only a price
+ * holder: 403 "Shown to people who see prices." / "Prices are not part of your access."). Ids are uuids.
+ *
+ * Bodies take plain strings for the typed values (a price, a percent, a wish, a step's end): the API checks them with the design's
+ * own words (factory-domain pricing/agreed AGREED_WORDS), never a schema's.
+ */
+
+/** The row key of the agreed prices (R19 a): a product (Style) in a leather (an OptionValue of its MATERIAL group; null: none). */
+export const agreedRef = output({ styleId: id(), materialValueId: id().nullable() })
+export type AgreedRef = z.output<typeof agreedRef>
+const refInput = input({ styleId: id(), materialValueId: id().nullable() })
+
+/** GET /pricing/agreed/asks?partyId= — one customer's open price asks (the customer page's "Incoming & price asks" › Price asks). */
+export const priceAsksQuery = input({
+  /** The customer (out of reach or unknown: "Customer not found."). */
+  partyId: z.uuid({ error: 'Name the customer.' }),
+})
+export type PriceAsksQuery = z.output<typeof priceAsksQuery>
+
+/** One open ask: what it is for, at which quantity step, the price the customer wishes (null: "What is your price?"), when. */
+export const priceAskView = output({
+  id: id(),
+  ref: agreedRef,
+  /** The product's name. */
+  product: z.string(),
+  /** The leather's name; null: none named. */
+  material: z.string().nullable(),
+  /** The quantity step in figures, "1 – 50" or "101+" (the web words it); "" when the ask names no step (every quantity). */
+  step: z.string(),
+  /** owr-s4-2: the step's first quantity and its last ("1" and "50"; the open last step: upTo null — "101 and more"); null: no step. */
+  from: z.number().int().nullable(),
+  upTo: z.number().int().nullable(),
+  wish: money.price(z.string().nullable()),
+  at: instant(),
+})
+
+export const priceAsksView = output({ asks: z.array(priceAskView) })
+export type PriceAsksView = z.output<typeof priceAsksView>
+
+// ---- owr-s4-2: the agreed sheet (one customer's year) ------------------------------------------------------------------------
+
+/** One cell: the price at one step (or none), its state, the customer's open ask on it, the version a write names. */
+export const agreedCellView = output({
+  stepId: id(),
+  /** The price row's id (an id, not money). */
+  priceId: notMoney(id().nullable()),
+  price: money.price(z.string().nullable()),
+  /** AGREED (both said yes) · OFFER (the factory's price, it waits for the customer's yes) · null (no price). */
+  state: z.enum(['AGREED', 'OFFER']).nullable(),
+  /** The customer's open ask on this cell (or on its whole row: an ask that names no step): a wished price or none. */
+  ask: output({ id: id(), wish: money.price(z.string().nullable()), at: instant() }).nullable(),
+  /** The price's version (AgreedPrice.version); null: no price yet. */
+  version: z.number().int().nullable(),
+})
+
+/** A quantity step: from how many pieces up to how many in one order (null = and more: the last one). Version 0: not saved yet. */
+export const agreedStepView = output({ id: id(), from: z.number().int(), upTo: z.number().int().nullable(), version: z.number().int() })
+
+export const agreedPicture = output({ fileId: id(), url: z.string() })
+
+export const agreedRowView = output({
+  styleId: id(),
+  materialValueId: id().nullable(),
+  product: output({ code: z.string(), name: z.string(), picture: agreedPicture.nullable() }),
+  /** The leather's name; null: none. */
+  material: z.string().nullable(),
+  cells: z.array(agreedCellView),
+  /** The order lines of the customer that use this product in this leather (drafts, sent requests and orders not cancelled). */
+  linesUsing: z.number().int(),
+})
+
+export const agreedChoiceView = output({ styleId: id(), materialValueId: id().nullable(), product: z.string(), material: z.string().nullable() })
+
+export const agreedSheetView = output({
+  party: output({ id: id(), code: z.string(), name: z.string() }),
+  year: z.number().int(),
+  currency: z.literal('EUR'),
+  steps: z.array(agreedStepView),
+  rows: z.array(agreedRowView),
+  counts: output({ agreed: z.number().int(), offers: z.number().int(), asks: z.number().int() }),
+  /** The last row's two pickers: every product + leather this customer may get a price for. */
+  choices: z.array(agreedChoiceView),
+})
+export type AgreedSheetView = z.output<typeof agreedSheetView>
+
+export const sheetAnswer = output({ sheet: agreedSheetView })
+export type SheetAnswer = z.output<typeof sheetAnswer>
+
+// ---- the office --------------------------------------------------------------------------------------------------------------
+
+/** GET /pricing/agreed?year=&partyId= — no year: each customer's sheet that holds today; no partyId: every customer reached. */
+export const officeAgreedQuery = input({ year: z.coerce.number().int().optional(), partyId: z.uuid({ error: 'Name the customer.' }).optional() })
+export type OfficeAgreedQuery = z.output<typeof officeAgreedQuery>
+
+export const officeAgreedView = output({
+  year: z.number().int(),
+  years: z.array(z.number().int()),
+  customers: z.array(output({ id: id(), code: z.string(), name: z.string() })),
+  sheets: z.array(agreedSheetView),
+})
+export type OfficeAgreedView = z.output<typeof officeAgreedView>
+
+/** PUT /pricing/agreed/cells — the factory's price of one cell (null: none; a stored price stays — type another one). */
+export const setCellBody = input({ partyId: id(), year: z.number().int(), ref: refInput, stepId: id(), price: money.price(z.string().nullable()), version: z.number().int().nullable() })
+export type SetCellBody = z.output<typeof setCellBody>
+
+/** POST /pricing/agreed/steps — a new quantity step after the last one. */
+export const addStepBody = input({ partyId: id(), year: z.number().int() })
+export type AddStepBody = z.output<typeof addStepBody>
+
+/** PUT /pricing/agreed/steps/:stepId — where a step ends (the next one starts one piece later). */
+export const stepParams = input({ stepId: id() })
+export const setStepBody = input({ upTo: z.number().int(), version: z.number().int().min(0) })
+export type SetStepBody = z.output<typeof setStepBody>
+/** DELETE /pricing/agreed/steps/:stepId?version= */
+export const stepOutQuery = input({ version: z.coerce.number().int().min(0) })
+
+/** POST /pricing/agreed/rows — a product in a leather added to the customer's list (it has no price yet: "Then type its prices."). */
+export const addRowBody = input({ partyId: id(), year: z.number().int(), ref: refInput })
+export type AddRowBody = z.output<typeof addRowBody>
+
+/** POST /pricing/agreed/percent — the ticked rows' prices changed by a percent. */
+export const percentBody = input({ partyId: id(), year: z.number().int(), refs: z.array(refInput).min(1).max(500), pct: z.string() })
+export type PercentBody = z.output<typeof percentBody>
+export const percentAnswer = output({ changed: z.number().int(), sheet: agreedSheetView })
+
+/** POST /pricing/agreed/asks/accept — one tick or "Agree to the asked prices": each wish becomes the agreed price. */
+export const acceptAsksBody = input({ partyId: id(), askIds: z.array(id()).min(1).max(500) })
+export type AcceptAsksBody = z.output<typeof acceptAsksBody>
+export const acceptAnswer = output({ agreed: z.number().int(), sheet: agreedSheetView })
+
+// ---- the portal --------------------------------------------------------------------------------------------------------------
+
+export const portalAgreedQuery = input({ year: z.coerce.number().int().optional() })
+export type PortalAgreedQuery = z.output<typeof portalAgreedQuery>
+
+export const portalAgreedView = output({
+  year: z.number().int(),
+  years: z.array(z.number().int()),
+  sheet: agreedSheetView,
+  /** What this person may do (portal.salesOrders.ask + the price grain, lead 68 answer 1). */
+  may: output({ yes: z.boolean(), ask: z.boolean() }),
+})
+export type PortalAgreedView = z.output<typeof portalAgreedView>
+
+const cellPick = input({ ref: refInput, stepId: id(), version: z.number().int() })
+const cellRef = input({ ref: refInput, stepId: id() })
+
+/** POST /portal/pricing/agreed/yes — Yes to one offer, to the ticked rows' offers, or to all. */
+export const yesBody = input({ year: z.number().int(), cells: z.array(cellPick).min(1).max(500) })
+export type YesBody = z.output<typeof yesBody>
+export const yesAnswer = output({ agreed: z.number().int(), sheet: agreedSheetView })
+
+/** POST /portal/pricing/agreed/asks — Ask on a cell (a wish or none), or "Ask for a better price" on the ticked rows. */
+export const askBody = input({ year: z.number().int(), cells: z.array(cellRef).min(1).max(500), wish: money.price(z.string().nullable()) })
+export type AskBody = z.output<typeof askBody>
+export const askAnswer = output({ asked: z.number().int(), sheet: agreedSheetView })
+
+/** POST /portal/pricing/agreed/rows — "Ask the factory for a price": a new row, an ask on each of its cells. */
+export const askRowBody = input({ year: z.number().int(), ref: refInput })
+export type AskRowBody = z.output<typeof askRowBody>
+/** POST /portal/pricing/agreed/steps — "Quantity step" (refused for now: the portal holds no write on the steps; owr-s4-2 notes). */
+export const askStepBody = input({ year: z.number().int() })
+
+// ---- the Prices reads (both doors) --------------------------------------------------------------------------------------------
+
+export const pricesTab = z.enum(['all', 'neq', 'open', 'eq'])
+
+export const portalPricesQuery = input({ tab: pricesTab.optional(), q: z.string().max(200).optional() })
+export type PortalPricesQuery = z.output<typeof portalPricesQuery>
+export const officePricesQuery = input({ partyId: z.uuid({ error: 'Name the customer.' }).optional(), tab: pricesTab.optional(), q: z.string().max(200).optional() })
+export type OfficePricesQuery = z.output<typeof officePricesQuery>
+
+/** One line: the customer's own price beside the factory's (equal / not equal / not priced yet), per piece and per line. */
+export const priceLineView = output({
+  lineId: id(),
+  seq: z.number().int(),
+  product: z.string(),
+  material: z.string().nullable(),
+  pieces: z.number().int(),
+  own: output({
+    price: money.price(z.string().nullable()),
+    total: money.price(z.string().nullable()),
+    /** May this person type the customer's own price here (the office never: only the customer changes its own price). */
+    editable: z.boolean(),
+    /** Why not, in words; null when editable. */
+    why: z.string().nullable(),
+    /** A request line's version, or the order line's own-price row's (null: none yet). */
+    version: z.number().int().nullable(),
+  }),
+  factory: output({
+    price: money.price(z.string().nullable()),
+    total: money.price(z.string().nullable()),
+    /** AGREED / OFFER (a draft's or sent order's live agreed price, or a confirmed line's) · HAND (typed by the factory) · LIST · null. */
+    source: z.enum(['AGREED', 'OFFER', 'HAND', 'LIST']).nullable(),
+    /** The agreed price behind it (a draft: the live one; an order line: the one it knew); null: none. */
+    agreed: money.price(z.string().nullable()),
+    /** The quantity step of the agreed price in figures ("51 – 100", "101+"); null: none. */
+    step: z.string().nullable(),
+    /** owr-s4-2 (S4 lead, for web A): an ORDER line's version (SalesOrderLine.version) — the office's typed price and "Back" send
+     *  it and are refused (409) when the line moved since; null on a DRAFT / SENT line (the office writes no price there). */
+    version: z.number().int().nullable(),
+  }),
+  equal: z.enum(['EQUAL', 'NOT_EQUAL']).nullable(),
+  /** own − factory per piece (above 0: the customer's is higher); null when a price is missing. */
+  diff: money.price(z.string().nullable()),
+  /** owr-s4-2 (S4 lead, for web A): the line's small picture — the portal sheet's own read (the customer's label or our collection,
+   *  the content wall, the small preview only); the office reads the same picture. null: none. */
+  picture: output({ url: z.string() }).nullable(),
+  /** owr-s4-2 (S4 lead): where the line's work stands — its order's plain stage (PREPARING · CUTTING · SEWING · QUALITY · READY,
+   *  the stage S2's stage map takes); null when unknown (a draft, a sent request, an order not in production yet). */
+  where: output({ stage: z.string() }).nullable(),
+})
+export type PriceLineView = z.output<typeof priceLineView>
+
+export const priceOrderView = output({
+  kind: z.enum(['DRAFT', 'SENT', 'ORDER']),
+  id: id(),
+  number: z.string(),
+  subject: z.string(),
+  /** DRAFT · SENT · the order's status. */
+  life: z.string(),
+  /** owr-s4-2 (added to the Shape): the request's or the order's own version (for reading; the line writes name their line's). */
+  version: z.number().int(),
+  customer: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
+  picture: agreedPicture.nullable(),
+  lines: z.array(priceLineView),
+  totals: notMoney(
+    output({
+      pieces: z.number().int(),
+      own: money.price(z.string().nullable()),
+      factory: money.price(z.string().nullable()),
+      compared: z.number().int(),
+      unequal: z.number().int(),
+      open: z.number().int(),
+      diff: money.price(z.string()),
+    }),
+  ),
+})
+export type PriceOrderView = z.output<typeof priceOrderView>
+
+export const pricesView = output({
+  currency: z.literal('EUR'),
+  orders: z.array(priceOrderView),
+  kpis: output({ notEqual: z.number().int(), notPriced: notMoney(z.number().int()), equal: z.number().int(), ownTotal: money.price(z.string()), officialTotal: money.price(z.string()) }),
+  tabs: output({ all: z.number().int(), neq: z.number().int(), open: z.number().int(), eq: z.number().int() }),
+  lastChange: instant().nullable(),
+})
+export type PricesView = z.output<typeof pricesView>
+
+/** GET /pricing/prices/not-equal · GET /portal/pricing/prices/not-equal — the ONE red count (lines whose own price ≠ the factory's). */
+export const officeNotEqualQuery = input({ partyId: z.uuid({ error: 'Name the customer.' }).optional() })
+export const notEqualView = output({ notEqual: z.number().int() })
+
+/** POST /portal/pricing/prices/take-factory — the factory price taken as the customer's own, on one or many lines. */
+export const takeFactoryBody = input({
+  lines: z
+    .array(input({ kind: z.enum(['DRAFT', 'SENT', 'ORDER']), orderId: id(), lineId: id(), /** own.version (null: no own price yet). */ version: z.number().int().nullable() }))
+    .min(1)
+    .max(500),
+})
+export type TakeFactoryBody = z.output<typeof takeFactoryBody>
+export const takenAnswer = output({ taken: z.number().int() })
+
+/** PUT /portal/pricing/prices/own — the customer's own price on a SENT request line (D6); null takes it away. */
+export const ownPriceBody = input({ requestId: id(), lineId: id(), price: money.price(z.string().nullable()), version: z.number().int() })
+export type OwnPriceBody = z.output<typeof ownPriceBody>
+export const lineAnswer = output({ line: priceLineView })
+
+/** PUT /pricing/prices/lines/:lineId — our price typed on an ORDER line (an amendment; HAND). `version` = the line's `factory.version`. */
+export const lineParams = input({ lineId: id() })
+export const officeLinePriceBody = input({ orderId: id(), price: money.price(z.string()), version: z.number().int() })
+export type OfficeLinePriceBody = z.output<typeof officeLinePriceBody>
+/** POST /pricing/prices/lines/:lineId/back — "Back to the agreed price" (the live agreed price; AGREED). `version` = `factory.version`. */
+export const backBody = input({ orderId: id(), version: z.number().int() })
+export type BackBody = z.output<typeof backBody>

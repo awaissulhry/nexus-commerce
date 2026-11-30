@@ -24,7 +24,8 @@ import { OWN_ORDER_PARTS, PRODUCTION_NEEDS_ALLOW } from './production-read'
  * is a SENT request of no order). The designer FOLLOWS SEED-SO-0001 and SEED-RQ-0002 (planted, the database's rules off) and is
  * on nothing else. Every name is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/orders/designer-scope`.
  *
- *   DS-1  not on the order → 404 on the order, its production, its files, its log, its Changes (nothing says it exists)
+ *   DS-1  not on the order → 404 on its production, its files, its log, its Changes; owr-s2-1 O16: the order PAGE itself answers 403
+ *         "This order is with sales." (issue order/notOnIt: it exists, nothing more)
  *   DS-2  on it (a follow of the order, or of the request it came from) → 200; the request's log too
  *   DS-3  the Production read needs workorders.view beside orders.view.own ("Allow production"): 403 in words without it
  *   DS-4  the orders list lists only his orders (filtered in SQL: the page and the board count only them)
@@ -125,8 +126,9 @@ afterAll(async () => {
 const READS = (orderId: string) => [`/sales/orders/${orderId}`, `/sales/orders/${orderId}/files`, `/sales/orders/${orderId}/log`, `/sales/orders/${orderId}/changes`, `/sales/orders/${orderId}/links`, `/sales/orders/${orderId}/milestones`]
 
 describe('DS-1: an order the designer is not on is not found', () => {
-  it('404 on the order, its production, files, log, Changes, links and dates — and its words never name it', async () => {
-    for (const url of [...READS(seeded.so3), `/sales/orders/${seeded.so3}/production`]) {
+  it('404 on its production, files, log, Changes, links and dates — and its words never name it', async () => {
+    // owr-s2-1 O16 (pin moved): the order page itself is "This order is with sales." (403, its issue) — below.
+    for (const url of [...READS(seeded.so3).filter((url) => url !== `/sales/orders/${seeded.so3}`), `/sales/orders/${seeded.so3}/production`]) {
       for (const who of ['designer', 'designerProduction']) {
         const refused = await get(who, url)
         expect(refused.statusCode, `${who} ${url}: ${refused.body.slice(0, 200)}`).toBe(404)
@@ -135,6 +137,16 @@ describe('DS-1: an order the designer is not on is not found', () => {
     }
     // A Sent request of no order it follows: its log is not found either.
     expect((await get('designer', `/sales/order-requests/${seeded.rq1}/log`)).statusCode).toBe(404)
+  })
+
+  it('owr-s2-1 O16: the order page says only that it exists — 403 with the issue order/notOnIt, no number, no customer', async () => {
+    for (const who of ['designer', 'designerProduction']) {
+      const page = await get(who, `/sales/orders/${seeded.so3}`)
+      expect(page.statusCode, `${who}: ${page.body.slice(0, 200)}`).toBe(403)
+      expect(page.json().error.issues).toEqual([{ path: 'order/notOnIt', message: 'This order is with sales.' }])
+      expect(page.body).not.toContain('SEED-SO-0003')
+      expect(page.body).not.toContain(seeded.party)
+    }
   })
 })
 

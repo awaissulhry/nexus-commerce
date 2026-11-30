@@ -1,0 +1,451 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { minorPlaces } from '@nexus/factory-domain/core/money'
+import { can, holds, NO_ROWS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { asMoney } from '@nexus/factory-domain/money/marked'
+import { AGREED_WORDS, priceText, stepFigures } from '@nexus/factory-domain/pricing/agreed'
+import type { OfficePricesQuery, PortalPricesQuery, PriceLineView, PriceOrderView, PricesView } from '@nexus/factory-domain/pricing/contracts'
+import { compareLine, inTab, matchesSearch, orderTotals, priceKpis, tabCounts, type CompareLine, type PricesTab } from '@nexus/factory-domain/pricing/prices'
+import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
+import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
+import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { piecesByKey, priceKeyOf, stepOf, yearFor, yearOfDay, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
+import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { Dec } from '@nexus/factory-domain/tax/decimal'
+import type { CommandCaller, CommandTx } from '../../core/command'
+import { actorOf, type OfficeContext } from '../../core/context'
+import { serverClock } from '../../core/time'
+import { appClock } from '../../platform/portal/tasks/clock'
+import { contextOf } from '../parties/store'
+import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
+import { PORTAL_PRICE_WORDS } from '../sales/brand-prices/portal'
+import { portalReader, type PortalReader } from '../sales/portal-orders/access'
+import { linePicturesFor } from '../sales/portal-orders/line-pictures'
+import { systemCallerOf } from '../../platform/files/files'
+import { factsOfLine, readCatalogue } from '../sales/portal-ordering/catalogue'
+import { catalogueLines, readLines, type LineRow } from '../sales/portal-ordering/store'
+import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
+import { agreedOrListPrices, agreedSourcesOf, orderLineLeathers } from './agreed-or-list'
+import { sheetPartiesOf } from './sheet'
+
+/**
+ * owr-s4-2 step 2.3 — THE TWO PRICES READS and THE ONE "NOT EQUAL" COUNT (§ Shape `PriceOrder` / `PriceLine`; design prototype sheet.js
+ * prices sheet, core.js moneyOf; plan.md coverage O1 + P1). Orders × lines over the customer's DRAFT and SENT requests and its orders
+ * (not withdrawn, not cancelled), each line with the customer's own price beside the factory's, compared in Decimal on the server
+ * (factory-domain pricing/prices; amounts leave as decimal strings).
+ *
+ *   the factory price   DRAFT / SENT: the ONE price function, live (its leather, the pieces of its product + leather over the request,
+ *                       R19 a — never `unitPriceShown`), with its source (AGREED · OFFER · LIST) and the agreed price + step behind it;
+ *                       a described or made-to-measure line has none until Confirm. ORDER: the confirmed line's `unitPrice` (it never
+ *                       moves with a new agreed price) and its `priceSource` (AGREED · HAND; none: LIST) with the agreed price it knew.
+ *   the own price       DRAFT / SENT: the request line's `brandUnitPrice`. ORDER: the line's row of `OrderBrandPrice` (its unit price;
+ *                       a row given as a line total counts per piece).
+ *   GET /portal/pricing/prices      portal.salesOrders.view (the manifest) AND the price grain (else 403 "Prices are not part of your
+ *                                   access."): the session's party in the portal's company only (customer B never reads A's).
+ *   GET /pricing/prices?partyId=    pricelists.view (the manifest) AND the price grain (else 403 "Shown to people who see prices."):
+ *                                   every customer pricelists.view reaches, or the one named ("Customer not found." out of reach).
+ *   ?tab=all|neq|open|eq&q=         the search narrows everything first; the tabs count the orders found; the list shows one tab;
+ *                                   the KPIs count lines over every order found.
+ *   notEqualCount(db, scope)        the lines whose own price is not the factory's (the red count) — the SAME build and compare as
+ *                                   the reads. BASE's Finance › Prices badge (owr-b-4 `officePricesNotEqualCount`) and the portal's
+ *                                   Prices count call it, through GET /pricing/prices/not-equal and /portal/pricing/prices/not-equal.
+ *
+ * Reads only. The portal reads its party's rows in the tenant's scope as the person, for the session's party and company only (the
+ * party comes from the signed-in session, never from the request): the catalogue and the price function live there.
+ */
+
+type Reader = FactoryClient | CommandTx
+
+/** Who reads, and over which customers. */
+export type PricesScope =
+  | { readonly door: 'office'; readonly actor: Actor; readonly partyId?: string | undefined }
+  | { readonly door: 'portal'; readonly actor: Actor; readonly companyId: string; readonly partyId: string; readonly locale: 'it' | 'en' }
+
+/** The words of the Prices reads (English for the office; the portal person's language there). */
+export const PRICES_WORDS = Object.freeze({
+  officeOwn: { en: 'Only the customer changes its own price. You can change ours, or write to the customer.', it: 'Solo il cliente cambia il proprio prezzo. Puoi cambiare il nostro, o scrivere al cliente.' },
+  draftReadsOnly: { en: 'Your price on a draft is typed by a colleague who orders for you.', it: 'Il vostro prezzo su una bozza lo indica un collega che ordina per voi.' },
+  closed: PORTAL_PRICE_WORDS.closed,
+  readsOnly: PORTAL_PRICE_WORDS.readsOnly,
+  noOrder: { en: 'Order not found.', it: 'Ordine non trovato.' },
+} as const)
+
+const CLOSED: ReadonlySet<string> = new Set(['CLOSED', 'CANCELLED'])
+
+export interface BuiltLine {
+  readonly view: PriceLineView
+  readonly compare: CompareLine
+  /** What the line names (product, material) for the search. */
+  readonly words: readonly string[]
+  /** The style and colour the line's picture is of (null: a line naming no style). */
+  readonly styleId: string | null
+  readonly colourwayId: string | null
+}
+
+export interface BuiltOrder {
+  readonly kind: 'DRAFT' | 'SENT' | 'ORDER'
+  readonly id: string
+  readonly companyId: string
+  readonly partyId: string
+  readonly number: string
+  readonly subject: string
+  readonly life: string
+  readonly version: number
+  readonly customer: { readonly id: string; readonly code: string; readonly name: string } | null
+  readonly lines: BuiltLine[]
+  readonly at: Date
+}
+
+const text = (value: { toString(): string } | null | undefined): string | null => (value === null || value === undefined ? null : priceText(value.toString()))
+
+/** The requests and orders of the scope, each with its lines, prices and compare (see the module's head). */
+export async function buildPriceOrders(db: Reader, scope: PricesScope, day: BusinessDate): Promise<BuiltOrder[]> {
+  const columns = { company: 'companyId', party: 'partyId' } as const
+  let where: Prisma.PortalOrderRequestWhereInput
+  let orderWhere: Prisma.SalesOrderWhereInput
+  if (scope.door === 'portal') {
+    where = { companyId: scope.companyId, partyId: scope.partyId }
+    orderWhere = { companyId: scope.companyId, partyId: scope.partyId }
+  } else {
+    const reach = scopeWhere(scope.actor, PRICE_LISTS_VIEW, columns)
+    if (reach === NO_ROWS) return []
+    const named = scope.partyId ? { partyId: scope.partyId } : {}
+    where = { AND: [reach as Prisma.PortalOrderRequestWhereInput, named] }
+    orderWhere = { AND: [reach as Prisma.SalesOrderWhereInput, named] }
+  }
+  const requests = await db.portalOrderRequest.findMany({
+    where: { AND: [where, { status: { in: ['DRAFT', 'SENT'] } }] },
+    select: { id: true, companyId: true, partyId: true, number: true, subject: true, customerRef: true, status: true, version: true, updatedAt: true },
+    orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+    take: 500,
+  })
+  const orders = await db.salesOrder.findMany({
+    where: { AND: [orderWhere, { status: { not: 'CANCELLED' } }] },
+    select: { id: true, companyId: true, partyId: true, number: true, customerRef: true, status: true, currency: true, version: true, updatedAt: true },
+    orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+    take: 500,
+  })
+  const lines = await readLines(db, requests.map((request) => request.id))
+  const orderLines = orders.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { orderId: { in: orders.map((order) => order.id) } }, select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+  const goods = orderLines.filter(isGoodsLine)
+  const brandRows = goods.length === 0 ? [] : await db.orderBrandPrice.findMany({ where: { salesOrderLineId: { in: goods.map((line) => line.id) } }, select: { salesOrderLineId: true, unitPrice: true, netAmount: true, version: true } })
+  const ownOfLine = new Map(brandRows.flatMap((row) => (row.salesOrderLineId ? [[row.salesOrderLineId, row] as const] : [])))
+  const leathers = await orderLineLeathers(db, goods.map((line) => line.id))
+  // Where each order's work stands: its plain stage the customer reads (BrandOrderProduction, one row per order; none: unknown).
+  const stages = new Map((orders.length === 0 ? [] : await db.brandOrderProduction.findMany({ where: { salesOrderId: { in: orders.map((order) => order.id) } }, select: { salesOrderId: true, stage: true } })).map((row) => [row.salesOrderId, row.stage as string]))
+  const styleIds = [...new Set([...lines.flatMap((line) => (line.styleId ? [line.styleId] : [])), ...goods.map((line) => line.styleId)])]
+  const valueIds = [...new Set([...lines.flatMap((line) => (line.materialValueId ? [line.materialValueId] : [])), ...[...leathers.values()].flatMap((value) => (value ? [value] : []))])]
+  const styles = new Map((styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })).map((style) => [style.id, style.name?.trim() || style.code]))
+  const values = new Map((valueIds.length === 0 ? [] : await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, name: true } })).map((value) => [value.id, value.name]))
+  const parties = new Map((await sheetPartiesOf(db, [...new Set([...requests.map((request) => request.partyId), ...orders.map((order) => order.partyId)])])).map((party) => [party.id, party]))
+  const customerOf = (partyId: string) => {
+    const party = parties.get(partyId)
+    return party ? { id: party.id, code: party.code, name: party.name } : null
+  }
+
+  // ---- the requests: the live price of each catalogue line (one catalogue read per customer and company) ----------------------
+  const catalogues = new Map<string, Awaited<ReturnType<typeof readCatalogue>>>()
+  for (const request of requests) {
+    const at = `${request.companyId}|${request.partyId}`
+    if (catalogues.has(at)) continue
+    const ids = [...new Set(lines.filter((line) => requests.some((entry) => entry.id === line.requestId && `${entry.companyId}|${entry.partyId}` === at)).flatMap((line) => (line.styleId ? [line.styleId] : [])))]
+    catalogues.set(at, await readCatalogue(db, { companyId: request.companyId, partyId: request.partyId, day, styleIds: ids }))
+  }
+  const built: BuiltOrder[] = []
+  for (const request of requests) {
+    const own = lines.filter((line) => line.requestId === request.id)
+    const listed = catalogueLines(own)
+    const catalogue = catalogues.get(`${request.companyId}|${request.partyId}`)!
+    const piecesOfLine = (line: LineRow): number => (line.sizes.length > 0 ? line.sizes.reduce((total, size) => total + size.quantity, 0) : (line.quantity ?? 0))
+    const answers = await agreedOrListPrices(db, { companyId: request.companyId, partyId: request.partyId, day, chain: catalogue.chain.levels, lines: listed.map((line) => ({ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, pieces: piecesOfLine(line) })) })
+    const steps = await stepWordsOf(db, request, day, listed.map((line) => ({ id: line.id, styleId: line.styleId, materialValueId: line.materialValueId, pieces: piecesOfLine(line) })), answers)
+    const kind = request.status === 'DRAFT' ? 'DRAFT' : 'SENT'
+    const editable = scope.door === 'portal' && can(scope.actor, kind === 'DRAFT' ? PORTAL_ORDER_DRAFTS_EDIT : PORTAL_SALES_ORDERS_ASK, { companyId: request.companyId, partyId: request.partyId })
+    const why = editable ? null : scope.door === 'office' ? PRICES_WORDS.officeOwn.en : kind === 'DRAFT' ? PRICES_WORDS.draftReadsOnly[scope.locale] : PRICES_WORDS.readsOnly[scope.locale]
+    built.push({
+      kind,
+      id: request.id,
+      companyId: request.companyId,
+      partyId: request.partyId,
+      number: request.number ?? '',
+      subject: request.subject?.trim() || request.customerRef?.trim() || '',
+      life: request.status,
+      version: request.version,
+      customer: customerOf(request.partyId),
+      at: request.updatedAt,
+      lines: own.map((line) => {
+        const answer = answers.get(line.id) ?? null
+        const catalogueLine = listed.find((entry) => entry.id === line.id)
+        const factory = catalogueLine ? (factsOfLine(catalogue, catalogueLine.styleId, catalogueLine.colourwayId, answer?.unitPrice ?? null)?.priceNow ?? null) : null
+        const source = factory === null ? null : (answer?.source ?? null)
+        const agreed = source === 'AGREED' || source === 'OFFER' ? answer!.unitPrice : null
+        const product = line.styleId ? (styles.get(line.styleId) ?? line.description ?? '') : (line.description ?? line.garmentType ?? '')
+        const material = line.materialValueId ? (values.get(line.materialValueId) ?? null) : null
+        return lineOf({ lineId: line.id, seq: line.seq, product, material, pieces: piecesOfLine(line), own: text(line.brandUnitPrice), ownVersion: line.version, editable, why, factory: text(factory), source, agreed: text(agreed), step: agreed === null ? null : (steps.get(line.id) ?? null), factoryVersion: null, styleId: line.styleId, colourwayId: line.colourwayId, stage: null })
+      }),
+    })
+  }
+
+  // ---- the orders: the confirmed price (it never moves) and the customer's row of each line ----------------------------------
+  for (const order of orders) {
+    const editable = scope.door === 'portal' && !CLOSED.has(order.status) && can(scope.actor, PORTAL_SALES_ORDERS_ASK, { companyId: order.companyId, partyId: order.partyId })
+    const why = editable ? null : scope.door === 'office' ? PRICES_WORDS.officeOwn.en : CLOSED.has(order.status) ? PRICES_WORDS.closed[scope.locale] : PRICES_WORDS.readsOnly[scope.locale]
+    const places = minorPlacesOf(order.currency)
+    built.push({
+      kind: 'ORDER',
+      id: order.id,
+      companyId: order.companyId,
+      partyId: order.partyId,
+      number: order.number,
+      subject: order.customerRef?.trim() || '',
+      life: order.status,
+      version: order.version,
+      customer: customerOf(order.partyId),
+      at: order.updatedAt,
+      lines: goods
+        .filter((line) => line.orderId === order.id)
+        .map((line) => {
+          const row = ownOfLine.get(line.id) ?? null
+          const own = row === null ? null : row.unitPrice !== null ? text(row.unitPrice) : row.netAmount !== null && line.quantity > 0 ? priceText(new Dec(row.netAmount).dividedBy(new Dec(10).pow(places)).dividedBy(line.quantity)) : null
+          const leather = leathers.get(line.id) ?? null
+          return lineOf({
+            lineId: line.id,
+            seq: line.seq,
+            product: styles.get(line.styleId) ?? line.description ?? '',
+            material: leather ? (values.get(leather) ?? null) : null,
+            pieces: line.quantity,
+            own,
+            ownVersion: row?.version ?? null,
+            editable,
+            why,
+            factory: text(line.unitPrice),
+            source: line.priceSource ?? 'LIST',
+            agreed: text(line.agreedUnitPrice),
+            step: null,
+            factoryVersion: line.version,
+            styleId: line.styleId,
+            colourwayId: line.colourwayId,
+            stage: stages.get(order.id) ?? null,
+          })
+        }),
+    })
+  }
+  return built.sort((a, b) => b.at.getTime() - a.at.getTime() || a.id.localeCompare(b.id))
+}
+
+const minorPlacesOf = (currency: string): number => {
+  try {
+    return minorPlaces(currency as Parameters<typeof minorPlaces>[0])
+  } catch {
+    return 2
+  }
+}
+
+/** The quantity step of each line's agreed (or offered) price, in figures ("51 – 100", "101+"). */
+async function stepWordsOf(db: Reader, request: { readonly companyId: string; readonly partyId: string }, day: BusinessDate, lines: readonly { readonly id: string; readonly styleId: string; readonly materialValueId: string | null; readonly pieces: number }[], answers: ReadonlyMap<string, UnitPrice | null>): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const agreedLines = lines.filter((line) => line.materialValueId !== null && (answers.get(line.id)?.source === 'AGREED' || answers.get(line.id)?.source === 'OFFER'))
+  if (agreedLines.length === 0) return out
+  const sources = await agreedSourcesOf(db, { companyId: request.companyId, partyId: request.partyId, day, styleIds: agreedLines.map((line) => line.styleId) })
+  const pieces = piecesByKey(lines)
+  for (const line of agreedLines) {
+    const facts = sources.agreed.filter((fact) => fact.styleId === line.styleId && fact.materialValueId === line.materialValueId)
+    const year = yearFor(facts.map((fact) => fact.year), yearOfDay(day))
+    if (year === null) continue
+    const steps = sources.steps.filter((step) => step.year === year).sort((a, b) => a.fromQuantity - b.fromQuantity)
+    const step = stepOf(steps, pieces.get(priceKeyOf(line.styleId, line.materialValueId)) ?? 0)
+    if (!step) continue
+    const next = steps.find((entry) => entry.fromQuantity > step.fromQuantity)
+    out.set(line.id, stepFigures(step.fromQuantity, next ? next.fromQuantity - 1 : null))
+  }
+  return out
+}
+
+/** One line's view and compare (money marked). */
+function lineOf(input: {
+  lineId: string
+  seq: number
+  product: string
+  material: string | null
+  pieces: number
+  own: string | null
+  ownVersion: number | null
+  editable: boolean
+  why: string | null
+  factory: string | null
+  source: 'AGREED' | 'OFFER' | 'HAND' | 'LIST' | null
+  agreed: string | null
+  step: string | null
+  /** An ORDER line's version (the office's price writes name it); null on a request line. */
+  factoryVersion: number | null
+  styleId: string | null
+  colourwayId: string | null
+  /** The order's plain stage; null: unknown. */
+  stage: string | null
+}): BuiltLine {
+  const compare: CompareLine = { pieces: input.pieces, own: input.own, factory: input.factory }
+  const result = compareLine(compare)
+  return {
+    compare,
+    words: [input.product, input.material ?? ''],
+    styleId: input.styleId,
+    colourwayId: input.colourwayId,
+    view: {
+      lineId: input.lineId,
+      seq: input.seq,
+      product: input.product,
+      material: input.material,
+      pieces: input.pieces,
+      own: { price: asMoney('price', input.own), total: asMoney('price', result.ownTotal), editable: input.editable, why: input.why, version: input.ownVersion },
+      factory: { price: asMoney('price', input.factory), total: asMoney('price', result.factoryTotal), source: input.source, agreed: asMoney('price', input.agreed), step: input.step, version: input.factoryVersion },
+      equal: result.equal,
+      diff: asMoney('price', result.diff),
+      // The picture is added by the read (withPictures: a presign, after the database read); the count never needs it.
+      picture: null,
+      where: input.stage === null ? null : { stage: input.stage },
+    },
+  }
+}
+
+/**
+ * Each line's small picture, the portal sheet's own read (sales/portal-orders line-pictures linePicturesFor: the customer's own label
+ * or our collection, the content wall, the small preview only, presigned as the tenant's system) — per customer, so the office reads
+ * the very picture the customer sees and never another brand's. After the database read (a presign per distinct file).
+ */
+export async function withPictures(built: readonly BuiltOrder[], inTenant: <T>(work: (client: FactoryClient) => Promise<T>) => Promise<T>, system: CommandCaller): Promise<BuiltOrder[]> {
+  const urls = new Map<string, string>()
+  for (const partyId of [...new Set(built.map((order) => order.partyId))]) {
+    const lines = built.filter((order) => order.partyId === partyId).flatMap((order) => order.lines.map((line) => ({ id: line.view.lineId, styleId: line.styleId, colourwayId: line.colourwayId })))
+    const pictures = await linePicturesFor(inTenant, system, partyId, lines)
+    for (const [lineId, picture] of pictures) if (picture?.small) urls.set(lineId, picture.small.url)
+  }
+  return built.map((order) => ({ ...order, lines: order.lines.map((line) => (urls.has(line.view.lineId) ? { ...line, view: { ...line.view, picture: { url: urls.get(line.view.lineId)! } } } : line)) }))
+}
+
+/** An order's view (money marked). */
+function orderViewOf(order: BuiltOrder): PriceOrderView {
+  const totals = orderTotals(order.lines.map((line) => line.compare))
+  return {
+    kind: order.kind,
+    id: order.id,
+    number: order.number,
+    subject: order.subject,
+    life: order.life,
+    version: order.version,
+    customer: order.customer,
+    picture: null,
+    lines: order.lines.map((line) => line.view),
+    totals: { pieces: totals.pieces, own: asMoney('price', totals.own), factory: asMoney('price', totals.factory), compared: totals.compared, unequal: totals.unequal, open: totals.open, diff: asMoney('price', totals.diff) },
+  }
+}
+
+/** The sheet's answer from the built orders: searched, counted, one tab shown (see the module's head). */
+export function pricesViewOf(built: readonly BuiltOrder[], tab: PricesTab, q: string | undefined): PricesView {
+  const found = built.filter((order) => matchesSearch(q, [order.number, order.subject, order.customer?.name, order.customer?.code, ...order.lines.flatMap((line) => line.words)]))
+  const totals = found.map((order) => orderTotals(order.lines.map((line) => line.compare)))
+  const kpis = priceKpis(totals)
+  const last = found.reduce<Date | null>((latest, order) => (latest === null || order.at > latest ? order.at : latest), null)
+  return {
+    currency: 'EUR',
+    orders: found.filter((_, index) => inTab(totals[index]!, tab)).map(orderViewOf),
+    kpis: { notEqual: kpis.notEqual, notPriced: kpis.notPriced, equal: kpis.equal, ownTotal: asMoney('price', kpis.ownTotal), officialTotal: asMoney('price', kpis.officialTotal) },
+    tabs: tabCounts(totals),
+    lastChange: last === null ? null : toUtcIso(last),
+  }
+}
+
+/** THE ONE "not equal" count: the lines of the scope whose own price is not the factory's (the same build and compare as the reads). */
+export async function notEqualCount(db: Reader, scope: PricesScope, day: BusinessDate): Promise<number> {
+  const built = await buildPriceOrders(db, scope, day)
+  return built.reduce((total, order) => total + order.lines.filter((line) => line.view.equal === 'NOT_EQUAL').length, 0)
+}
+
+// ---- the doors -------------------------------------------------------------------------------------------------------------
+
+function officeOf(caller: CommandCaller): OfficeContext {
+  const context = contextOf(caller)
+  if (context.audience !== 'office') throw new ForbiddenError()
+  return context
+}
+
+/** The office's scope: the price grain, and the customer named reached (else "Customer not found."). */
+async function officeScope(caller: CommandCaller, partyId: string | undefined): Promise<PricesScope> {
+  const context = officeOf(caller)
+  const actor = actorOf(context)
+  if (partyId !== undefined) {
+    const party = isUuid(partyId) ? await caller.withClient((client) => client.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true } })) : null
+    if (!party || !can(actor, PRICE_LISTS_VIEW, { companyId: party.companyId, partyId: party.id })) throw new NotFoundError('Customer not found.')
+  }
+  if (!holds(actor, 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
+  return { door: 'office', actor, partyId }
+}
+
+/** The portal's scope: the session's party and company, with the price grain (else 403 in words). */
+export function portalPricesScope(reader: PortalReader): PricesScope & { readonly door: 'portal' } {
+  const locale = partnerLocaleOf(reader.session.person.locale)
+  if (!reader.seesPrices) throw new ForbiddenError(AGREED_WORDS.forbiddenPortal[locale])
+  return { door: 'portal', actor: reader.actor, companyId: reader.session.company.id, partyId: reader.session.partyId, locale }
+}
+
+const officeDay = (): BusinessDate => businessDate(serverClock.now())
+const portalDay = (app: FastifyInstance): BusinessDate => businessDate(appClock(app).now())
+
+/** GET /pricing/prices (see the module's head). */
+export async function readOfficePrices(request: FastifyRequest, query: OfficePricesQuery): Promise<PricesView> {
+  const scope = await officeScope(request, query.partyId)
+  const context = officeOf(request)
+  const built = await request.withClient((client) => buildPriceOrders(client, scope, officeDay()))
+  return pricesViewOf(await withPictures(built, <T>(work: (client: FactoryClient) => Promise<T>) => request.withClient(work), systemCallerOf(request)(context.tenantId)), query.tab ?? 'all', query.q)
+}
+
+/** GET /portal/pricing/prices (see the module's head). */
+export async function readPortalPrices(app: FastifyInstance, request: FastifyRequest, query: PortalPricesQuery): Promise<PricesView> {
+  const reader = portalReader(app, request)
+  const scope = portalPricesScope(reader)
+  const built = await reader.inTenant((client) => buildPriceOrders(client, scope, portalDay(app)))
+  return pricesViewOf(await withPictures(built, reader.inTenant, systemCallerOf(request)(reader.session.tenantId)), query.tab ?? 'all', query.q)
+}
+
+/** GET /pricing/prices/not-equal (the office's red count; see the module's head). */
+export async function readOfficeNotEqual(caller: CommandCaller, query: { readonly partyId?: string | undefined }): Promise<{ notEqual: number }> {
+  const scope = await officeScope(caller, query.partyId)
+  return { notEqual: await caller.withClient((client) => notEqualCount(client, scope, officeDay())) }
+}
+
+/** GET /portal/pricing/prices/not-equal (the portal's red count). */
+export async function readPortalNotEqual(app: FastifyInstance, request: FastifyRequest): Promise<{ notEqual: number }> {
+  const reader = portalReader(app, request)
+  const scope = portalPricesScope(reader)
+  return { notEqual: await reader.inTenant((client) => notEqualCount(client, scope, portalDay(app))) }
+}
+
+/**
+ * For BASE's Finance › Prices badge (owr-b-4 `platform/shell/prices-not-equal.ts officePricesNotEqualCount`): the office's count for a
+ * person who holds pricelists.view AND the price grain; undefined (no badge, never a guessed 0) for anyone else.
+ */
+export async function officeNotEqualCountFor(caller: CommandCaller): Promise<number | undefined> {
+  const context = caller.factoryContext
+  if (!context || context.audience !== 'office') return undefined
+  const actor = actorOf(context)
+  if (!holds(actor, PRICE_LISTS_VIEW) || !holds(actor, 'money.price')) return undefined
+  return caller.withClient((client) => notEqualCount(client, { door: 'office', actor }, officeDay()))
+}
+
+/** One built line of the scope by its order and line (for the writes' answers), or 404 in words. */
+export async function builtLineOf(db: Reader, scope: PricesScope, day: BusinessDate, orderId: string, lineId: string): Promise<{ order: BuiltOrder; line: BuiltLine }> {
+  const built = await buildPriceOrders(db, scope, day)
+  const order = built.find((entry) => entry.id === orderId)
+  const line = order?.lines.find((entry) => entry.view.lineId === lineId)
+  if (!order || !line) throw new NotFoundError(scope.door === 'portal' ? PRICES_WORDS.noOrder[scope.locale] : PRICES_WORDS.noOrder.en)
+  return { order, line }
+}
+
+/** A typed own price: null takes it away; else 0 or more with at most 6 decimals, at most 999,999. */
+export function ownPriceProblem(price: string | null | undefined, locale: 'it' | 'en'): ValidationError | null {
+  if (price === null || price === undefined) return null
+  if (!/^\d+(\.\d{1,6})?$/.test(price.trim()) || new Dec(price.trim()).greaterThan('999999')) return new ValidationError(AGREED_WORDS.price[locale], [{ path: 'body/price', message: AGREED_WORDS.price[locale] }])
+  return null
+}

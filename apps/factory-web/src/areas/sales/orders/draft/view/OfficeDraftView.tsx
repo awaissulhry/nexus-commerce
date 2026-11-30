@@ -50,6 +50,7 @@ import { useSearchParams } from 'next/navigation' // owb-of-lm14
 import { TabLink } from '../../../../../lib/tab-link/TabLink' // owb-of-lm14
 import { DraftOverview } from './DraftOverview' // owb-of-lm14: the order page's Overview for a Draft/Sent order
 import './office-draft.css'
+import { formatMoney } from '../../../../../lib/i18n/format'
 
 /**
  * The office's draft order page (THE SIMPLE ORDER START, od-w2.1–w2.2; R1; 10-design-r1 § 3.7 / § 4): the SAME shared page the portal
@@ -462,7 +463,7 @@ const STYLE_STATUS_WORDS: ReadonlySet<string> = new Set(['DRAFT', 'ACTIVE', 'ARC
 function PriceCard({ record, rows }: { record: DraftRecord; rows: readonly ProductRow[] }) {
   const { t, locale } = useDraftWords()
   const own = (rowId: string): string | null => record.request.lines.find((line) => line.id === rowId)?.brandUnitPrice ?? customLinesOf(record.request).find((line) => line.id === rowId)?.brandUnitPrice ?? null
-  const money = (value: string | null) => (value === null ? '—' : new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency: record.request.currency }).format(Number(value)))
+  const money = (value: string | null) => (value === null ? '—' : formatMoney(Number(value), record.request.currency, locale))
   return (
     <Card padded className="fw-od-pricecard">
       <section className="fw-od-section" aria-labelledby="od-price-title">

@@ -403,6 +403,8 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/compliance/techfiles/[id]',
   '/compliance/techfiles/pack',
   '/compliance/techfiles/pack/link',
+  // owr-s4-3 (S4): Finance › Agreed prices — flipped from DECLARED_PAGES at owr-s4-2's land (lead 68's nav flip, 2026-11-30).
+  '/finance/agreed-prices',
   // Finance (SCR-080 … SCR-083): invoices and the invoice record, payments and the payment record, finance settings.
   '/finance/invoices',
   '/finance/invoices/[id]',
@@ -631,9 +633,8 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
 export const DECLARED_PAGES: ReadonlySet<string> = new Set<string>([
   // owb- lead end PR (2026-11-28): all nine declared pages are built and flipped to OFFICE_PAGES; none is declared now.
   // owr- (order workflow, the rest; owr-b-2): Finance › Prices by customer (owr-s4-4) and Agreed prices (owr-s4-3), both behind
-  // pricelists.view AND the price grain. Each land moves its line to OFFICE_PAGES.
+  // pricelists.view AND the price grain. Each land moves its line to OFFICE_PAGES (Agreed prices: moved at owr-s4-2's land).
   '/finance/prices-by-customer',
-  '/finance/agreed-prices',
 ])
 
 /**
