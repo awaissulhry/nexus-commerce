@@ -44,6 +44,9 @@ import { addBrandPerson, BRAND_ALPHA_TEAM, teamMarkers } from './testing/two-bra
  *       (partner routes with Beta's portal session, link routes with Beta's link session): each answers "not found" (or another
  *       refusal) or holds nothing of Brand Alpha. A route with a path parameter the sweep has no ids for fails the step: name its
  *       ids below.
+ *   T02s every GET of the partner audience called as Brand Alpha with ITS OWN ids: no office series (SO- / RQ- / SH-), and none of
+ *       the office-only values planted on one of its orders (the line's floor note, the order's office note, the line's and the
+ *       order's cost, the target margin) in any answer; no portal GET fails (a read of a column hidden from the partner role is a 500).
  *   T03 an office person limited to Brand Beta cannot open Brand Alpha's portal preview.
  *   T05 Brand Beta's orders, messages and notices never move Brand Alpha's Home numbers.
  *   T31 Brand Beta never receives a document of Brand Alpha by mail, portal or link.
@@ -53,7 +56,8 @@ import { addBrandPerson, BRAND_ALPHA_TEAM, teamMarkers } from './testing/two-bra
  *   Z   no route answered 500 during the flow.
  *
  * The factory itself sees both (the office reads both brands' orders: the control). SQL only reads ids and asserts: no step is
- * made by SQL. Every name, address and figure is made up. Run with `node scripts/factory/golden-flow.mjs portal`.
+ * made by SQL. The one exception (owr-s2-fx4): T02s plants its office-only values on one order and line by SQL (no route writes a
+ * floor note, an office note, costs and a margin on one confirmed order) and puts the rows back as they were after the sweep. Every name, address and figure is made up. Run with `node scripts/factory/golden-flow.mjs portal`.
  */
 
 let w: World
@@ -149,6 +153,75 @@ async function alphaIds(): Promise<Record<string, string[]>> {
 
 /** owr-s2-9c: an office series in an answer (SEED-SO-0001, RQ-0012, SH-0004 …): the portal never reads one. */
 const OFFICE_SERIES = /\b(SO|RQ|SH)-\d/
+
+/**
+ * owr-s2-fx4 (the owr-s2-fx3 leak: the portal order record sent SalesOrderLine.note, the office's "For the floor — no prices"
+ * note): the office-only values T02s plants on one of Brand Alpha's orders and one of its goods lines. Made-up words and figures no
+ * seed or step holds. Each value with every form an answer could show it in (stored, rounded to cents, major units, with
+ * thousands marks): none may appear in any portal answer.
+ */
+const OFFICE_ONLY = {
+  /** SalesOrderLine.note (@internal; hidden from the partner role since owr-s2-fx4). */
+  lineNote: 'Wall check fx4: stitch the left sleeve twice, for the floor only',
+  /** SalesOrder.internalNote (@internal). */
+  internalNote: 'Wall check fx4: the margin is thin, push the tannery, office only',
+  /** SalesOrderLine.unitCost (@grain cost), as stored (numeric 18,6). */
+  unitCost: '7319.468213',
+  /** SalesOrderLine.costAmount (@grain cost), minor units. */
+  lineCost: 73_194_682,
+  /** SalesOrder.costAmount (@grain cost), minor units. */
+  orderCost: 64_281_937,
+  /** SalesOrder.targetMarginPct (@grain margin), as stored (numeric 7,4). */
+  targetMarginPct: '61.7319',
+} as const
+
+/** What a portal answer must never hold of OFFICE_ONLY: each value in every form it could be shown in. */
+const OFFICE_ONLY_FORMS: readonly { readonly what: string; readonly text: string }[] = [
+  { what: 'the line’s floor note (SalesOrderLine.note)', text: OFFICE_ONLY.lineNote },
+  { what: 'the line’s floor note (SalesOrderLine.note)', text: 'stitch the left sleeve twice' },
+  { what: 'the order’s office note (SalesOrder.internalNote)', text: OFFICE_ONLY.internalNote },
+  { what: 'the order’s office note (SalesOrder.internalNote)', text: 'push the tannery' },
+  ...['7319.468213', '7319.47', '7,319.47', '7.319,47'].map((text) => ({ what: 'the line’s unit cost (SalesOrderLine.unitCost)', text })),
+  ...['73194682', '731946.82', '731,946.82', '731.946,82'].map((text) => ({ what: 'the line’s cost (SalesOrderLine.costAmount)', text })),
+  ...['64281937', '642819.37', '642,819.37', '642.819,37'].map((text) => ({ what: 'the order’s cost (SalesOrder.costAmount)', text })),
+  ...['61.7319', '61.73', '0.617319'].map((text) => ({ what: 'the order’s target margin (SalesOrder.targetMarginPct)', text })),
+]
+
+/** One of Brand Alpha's orders whose lines may change (SEED-SO-0001 first) and its first goods line, with what they hold now. */
+interface PlantedRow {
+  readonly orderId: string
+  readonly lineId: string
+  readonly internalNote: string | null
+  readonly orderCost: number | null
+  readonly margin: string | null
+  readonly note: string | null
+  readonly unitCost: string | null
+  readonly lineCost: number | null
+}
+
+/** owr-s2-fx4: plants OFFICE_ONLY on one of Brand Alpha's orders and lines (as the admin login); returns the rows as they were. */
+async function plantOfficeOnly(): Promise<PlantedRow> {
+  const [row] = await admin<PlantedRow>(
+    w,
+    `SELECT o.id::text AS "orderId", l.id::text AS "lineId", o."internalNote" AS "internalNote", o."costAmount" AS "orderCost",
+            o."targetMarginPct"::text AS margin, l.note AS note, l."unitCost"::text AS "unitCost", l."costAmount" AS "lineCost"
+       FROM "SalesOrder" o JOIN "SalesOrderLine" l ON l."tenantId" = o."tenantId" AND l."orderId" = o.id
+      WHERE o."partyId" = $1 AND o.status IN ('CONFIRMED', 'IN_PRODUCTION', 'READY', 'PENDING_APPROVAL') AND l.kind <> 'FEE'
+      ORDER BY (o.id = $2::uuid) DESC, o.number, l.seq
+      LIMIT 1`,
+    [P1(), id('sales:SO1')],
+  )
+  if (!row) throw new Error('Brand Alpha has no order whose lines may change: T02s would plant nothing and prove nothing')
+  await admin(w, `UPDATE "SalesOrderLine" SET note = $2, "unitCost" = $3::numeric, "costAmount" = $4 WHERE id = $1::uuid`, [row.lineId, OFFICE_ONLY.lineNote, OFFICE_ONLY.unitCost, OFFICE_ONLY.lineCost])
+  await admin(w, `UPDATE "SalesOrder" SET "internalNote" = $2, "costAmount" = $3, "targetMarginPct" = $4::numeric WHERE id = $1::uuid`, [row.orderId, OFFICE_ONLY.internalNote, OFFICE_ONLY.orderCost, OFFICE_ONLY.targetMarginPct])
+  return row
+}
+
+/** owr-s2-fx4: puts the planted order and line back as they were. */
+async function unplantOfficeOnly(row: PlantedRow): Promise<void> {
+  await admin(w, `UPDATE "SalesOrderLine" SET note = $2, "unitCost" = $3::numeric, "costAmount" = $4 WHERE id = $1::uuid`, [row.lineId, row.note, row.unitCost, row.lineCost])
+  await admin(w, `UPDATE "SalesOrder" SET "internalNote" = $2, "costAmount" = $3, "targetMarginPct" = $4::numeric WHERE id = $1::uuid`, [row.orderId, row.internalNote, row.orderCost, row.margin])
+}
 
 /** owr-s2-9c: Brand Alpha's sent requests' RQ- numbers, from their rows (the portal's answers name none). */
 async function alphaRequestNumbers(): Promise<string[]> {
@@ -532,26 +605,46 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
   // partner audience — found BY AUDIENCE in the route registry, so every later portal route is in the sweep by itself — called as Brand
   // ALPHA with ITS OWN ids (and its own words in the search): no answer holds an office series SO- / RQ- / SH- (the customer reads its
   // own numbers only: "Your order 12", "#12"; a draft and a sent order no number, D7). The search's echo of what was typed is left out.
-  it('T02s every GET of the partner audience, called as Brand Alpha with its own ids: no office series SO- / RQ- / SH- in any answer', async () => {
+  // ---- owr-s2-fx4 (the owr-s2-fx3 leak: the portal order record sent the line's floor note): widened to EVERY office-only value. Known
+  // made-up words and figures are planted on one of Brand Alpha's orders and lines first — the line's floor note (SalesOrderLine.note),
+  // the order's office note (SalesOrder.internalNote), the line's unit cost and cost, the order's cost and its target margin — and no
+  // answer may hold any of them in any form; the search is asked for the planted words too. A portal GET that fails (500) is a problem
+  // as well: a read that still selects a column hidden from the partner role fails at run time. The rows are put back after the sweep.
+  it('T02s every GET of the partner audience, called as Brand Alpha with its own ids: no office series SO- / RQ- / SH-, no office note, floor note, cost or margin in any answer', async () => {
     const ids = await alphaIds()
     const records = await alphaRecords(ids.orderId!)
-    const words = [BRAND_ALPHA.customerRef, 'SEED-SO-0001', ...(await alphaRequestNumbers())]
+    const words = [BRAND_ALPHA.customerRef, 'SEED-SO-0001', ...(await alphaRequestNumbers()), 'stitch the left sleeve twice', 'push the tannery']
     const routes = w.h.app.factoryRouteManifest.routes().filter(([key, entry]) => key.startsWith('GET ') && entry.audiences !== 'public' && entry.audiences.includes('partner'))
-    // Not vacuous: the S2 portal reads are in the sweep.
-    expect(routes.map(([key]) => key)).toEqual(expect.arrayContaining(['GET /portal/order-requests', 'GET /portal/order-requests/:requestId', 'GET /portal/order-requests/:requestId/log', 'GET /portal/sales-orders/:orderId/log', 'GET /portal/search']))
+    // Not vacuous: the S2 portal reads are in the sweep, the order record and its lines among them.
+    expect(routes.map(([key]) => key)).toEqual(expect.arrayContaining(['GET /portal/order-requests', 'GET /portal/order-requests/:requestId', 'GET /portal/order-requests/:requestId/log', 'GET /portal/sales-orders/:orderId', 'GET /portal/sales-orders/:orderId/log', 'GET /portal/search']))
+    const planted = await plantOfficeOnly()
     const problems: string[] = []
-    for (const [key] of routes) {
-      if (NOT_SWEPT[key]) continue
-      for (const url of urlsFor(key.slice(4), ids, records, words)) {
-        const body = await asBrand(alpha, seen, 'GET', url, undefined, null)
-        const text = JSON.stringify(withoutEcho(url, body)) ?? ''
-        const found = OFFICE_SERIES.exec(text)
-        if (found) problems.push(`${url} (${seen.at(-1)!.status}): …${text.slice(Math.max(0, found.index - 80), found.index + 40)}…`)
+    try {
+      // Not vacuous: the planted order is one the sweep calls, and its record answers Brand Alpha with the planted line in it.
+      expect(ids.orderId).toContain(planted.orderId)
+      const record = await asBrand(alpha, seen, 'GET', `/portal/sales-orders/${planted.orderId}`)
+      expect(JSON.stringify(record)).toContain(planted.lineId)
+      for (const [key] of routes) {
+        if (NOT_SWEPT[key]) continue
+        for (const url of urlsFor(key.slice(4), ids, records, words)) {
+          const body = await asBrand(alpha, seen, 'GET', url, undefined, null)
+          const status = seen.at(-1)!.status
+          if (status >= 500) problems.push(`${url} (${status}): ${JSON.stringify(body).slice(0, 300)}`)
+          const text = JSON.stringify(withoutEcho(url, body)) ?? ''
+          const found = OFFICE_SERIES.exec(text)
+          if (found) problems.push(`${url} (${status}): …${text.slice(Math.max(0, found.index - 80), found.index + 40)}…`)
+          for (const form of OFFICE_ONLY_FORMS) {
+            const at = text.indexOf(form.text)
+            if (at >= 0) problems.push(`${url} (${status}) holds ${form.what} "${form.text}": …${text.slice(Math.max(0, at - 80), at + form.text.length + 40)}…`)
+          }
+        }
       }
+    } finally {
+      await unplantOfficeOnly(planted)
     }
     expect(problems).toEqual([])
   })
-  // ---- end owr-s2-9c
+  // ---- end owr-s2-9c, owr-s2-fx4
 
   it('T03 an office person limited to Brand Beta cannot open Brand Alpha’s portal preview (not found); Brand Beta’s opens', async () => {
     const email = 'limited.beta@golden.example.com'
