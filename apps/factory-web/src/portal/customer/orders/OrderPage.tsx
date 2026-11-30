@@ -85,7 +85,7 @@ import { qualityShared } from '../production/model'
 // ---- end F-PR-12c
 // ---- F-PR-13: the Ask dialog (B-PR-25: the production asks the customer's limits open, the impact before Send)
 import { fetchImpact, type AskBody, type ImpactRead } from './api'
-import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, impactViewOf, isAskKind, isProductionKind, productionAskRefusal, type AskDraft, type AskKind, type ImpactView } from './ask-model'
+import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, impactViewOf, isAskKind, isProductionKind, productionAskRefusal, type AskDraft, type AskKind, type AskPick, type ImpactView } from './ask-model'
 // ---- end F-PR-13
 // ---- F-SA-246 (R6): the design change — its lines, words and files (from the device through the order's conversation, or already on it)
 import { fetchOrderFiles, type PortalOrderFiles } from './api'
@@ -100,9 +100,9 @@ import { useOrderWords } from './words'
 import { orderLogPath, orderLogReader } from '../../../lib/change-log/api'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../lib/record-picture/api'
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
+import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture' // owr-s2-11 (walk 109)
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
 import { pictureChoicesOf } from './picture'
-import { AllChangesWindow } from './view/AllChangesWindow'
 // ---- end owb-po5
 // ---- owb-po6.1: the ONE lines table (web A's lib/order-lines) and the asks after Confirm
 import { OwnColumnsWindow, ownColumnsPort, type OwnColumn, type OwnColumnKind, type OwnValue } from '../../../lib/order-lines'
@@ -117,6 +117,10 @@ import { announceOrderFile, announceShipmentFile, completeOrderFile, completeShi
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { pageBuilt } from '../../shell/nav/portal-nav'
 // ---- end owb-po6.3
+// ---- owr-s2-6 (P7): "Report a complaint or a return" — the order's window on the Returns page's commands
+import { fetchReturnable, reportComplaint, requestReturn, type ComplaintBody, type ReturnableItem, type ReturnableRead, type ReturnRequestBody } from '../returns/api'
+import type { ClaimKind, ClaimWindowModel } from './view/ClaimWindow'
+// ---- end owr-s2-6
 // B-W2b-374: the lines' options and artwork.
 import { PortalLineOptions } from './options/PortalLineOptions'
 import { usePortalPriceCheck } from './use-price-check' // F-CP-143: the customer's own price check (a price holder's)
@@ -160,7 +164,8 @@ type CancelState = { kind: 'cancel'; draft: CancelDraft; busy: boolean; problem:
 type AskState = {
   kind: 'ask'
   step: 'what' | 'details' | 'impact'
-  ask: AskKind | null
+  /** owr-s2-6 (P2): an ask, or "Report a problem" (step 1's last choice; Next opens its own window). */
+  ask: AskPick | null
   draft: AskDraft
   impact: ImpactPart | null
   busy: boolean
@@ -580,14 +585,19 @@ function OrderContainer({ id }: { id: string }) {
     return impact ? { key: impact, field: null } : null
   }
   const askNextHeld = (state: AskState): string | null => {
-    const held = askHeld(state.ask, rules.read, choices, askFacts(state.busy))
+    const held = askHeld(state.ask, rules.read, choices, askFacts(state.busy), reportFacts !== null) // owr-s2-6 (P2): + Report a problem
     if (held || !rules.read || !state.ask || !takesSteps(state.ask) || state.step === 'what') return held
     // F-SA-246: a design change — its lines, their words, at most ten files, none still uploading; then what it means.
     if (state.ask === 'DESIGN') return designProblem(rules.read, state.draft, { uploaded: sentUploadsOf(designUploads.held), uploading: uploading(designUploads.held) }) ?? (state.step === 'impact' ? impactHeld(state.impact) : null)
     return askProblem(state.ask, rules.read, state.draft, today) ?? (state.step === 'impact' ? impactHeld(state.impact) : null)
   }
   const askNext = () => {
-    if (dialog?.kind !== 'ask' || askHeld(dialog.ask, rules.read, choices, askFacts(dialog.busy))) return
+    if (dialog?.kind !== 'ask' || askHeld(dialog.ask, rules.read, choices, askFacts(dialog.busy), reportFacts !== null)) return
+    // owr-s2-6 (P2): "Report a problem" goes on in its own window (the dialog My production opens too); nothing was asked here.
+    if (dialog.ask === 'PROBLEM') {
+      setDialog(null)
+      return openProblem()
+    }
     // Change and cancel go on in their own pop-ups (the size grid; the lines and the reasons), each with the same step 3.
     if (dialog.ask === 'CHANGE') return openChange()
     if (dialog.ask === 'CANCEL') return openCancel()
@@ -991,7 +1001,8 @@ function OrderContainer({ id }: { id: string }) {
   const openNotice = (stepId: string) => {
     const step = money.read?.plan.find((entry) => entry.id === stepId) ?? null
     setNoticeFile(null)
-    setNoticeWindow({ step, draft: { amount: step ? (stepOpen(step) / 100).toFixed(2) : '', paidOn: today, method: '', note: '' }, problem: null, tried: false, busy: false, failed: null, file: null })
+    // owr-s2-6 (walk 53): the step first ("You paid this step."), paid by bank transfer (the design's first "How").
+    setNoticeWindow({ step, mode: step ? 'step' : 'part', draft: { amount: step ? (stepOpen(step) / 100).toFixed(2) : '', paidOn: today, method: pageT('money.how.BANK'), note: '' }, problem: null, tried: false, busy: false, failed: null, file: null })
   }
   const chooseNoticeFile = (file: File | null) => {
     setNoticeFile(file)
@@ -1052,7 +1063,81 @@ function OrderContainer({ id }: { id: string }) {
       setLabelBusy(null)
     }
   }
-  const reportHref = can('portal.returns.view') && pageBuilt('returns') ? `${frame.prefix}/returns?start=CHOOSE&order=${encodeURIComponent(id)}` : null
+  // ── owr-s2-6 (P7; P/ship.js claimModal): "Report a complaint or a return" — the order's own window (it was a link to the Returns
+  // page), on the same commands (POST /portal/complaints, POST /portal/returns); the same door's rule (the returns' reading right).
+  const claimDoor = can('portal.returns.view') && pageBuilt('returns')
+  type ClaimState = { kind: ClaimKind; pieceKey: string; reasonCode: string; text: string; busy: boolean; failed: string | null; read: Part<ReturnableRead> }
+  const [claim, setClaim] = useState<ClaimState | null>(null)
+  const loadClaimPieces = () => {
+    setClaim((now) => (now ? { ...now, read: { state: 'loading', read: now.read.read } } : now))
+    fetchReturnable(api, id)
+      .then((read) => setClaim((now) => (now ? { ...now, read: { state: 'ready', read } } : now)))
+      .catch(() => setClaim((now) => (now ? { ...now, read: { state: 'error', read: now.read.read } } : now)))
+  }
+  const openClaim = () => {
+    writeKey.current = null
+    setClaim({ kind: 'COMPLAINT', pieceKey: '', reasonCode: '', text: '', busy: false, failed: null, read: { state: 'loading', read: null } })
+    loadClaimPieces()
+  }
+  /** The pieces of THIS order a complaint may name (received) or a return may send back (still returnable). */
+  const claimPiecesOf = (state: ClaimState): ReturnableItem[] =>
+    (state.read.read?.items ?? []).filter((item) => (item.order === null || item.order.id === id) && (state.kind === 'RETURN' ? item.canReturn > 0 : item.received > 0))
+  /** The piece chosen: the only one, or the one picked. */
+  const claimPieceOf = (state: ClaimState): ReturnableItem | null => {
+    const rows = claimPiecesOf(state)
+    return rows.length === 1 ? rows[0]! : (rows.find((item) => item.key === state.pieceKey) ?? null)
+  }
+  const claimHeld = (state: ClaimState): string | null => {
+    if (preview) return t('held.preview')
+    if (!can('portal.returns.request')) return pageT('claim.held.mayRequest')
+    if (offline) return t('held.offline')
+    if (state.busy) return t('held.busy')
+    if (state.read.state !== 'ready') return pageT('claim.held.reading')
+    if (claimPiecesOf(state).length === 0) return pageT('claim.held.nothing')
+    if (!claimPieceOf(state)) return pageT('claim.held.piece')
+    if (state.kind === 'RETURN' && !state.reasonCode) return pageT('claim.held.reason')
+    if (!state.text.trim()) return pageT('claim.held.text')
+    return null
+  }
+  const sendClaim = () => {
+    if (!claim || claimHeld(claim)) return
+    const item = claimPieceOf(claim)
+    if (!item) return
+    const words = claim.text.trim()
+    setClaim({ ...claim, busy: true, failed: null })
+    let written: Promise<unknown>
+    if (claim.kind === 'COMPLAINT') {
+      const body: ComplaintBody = { description: words, salesOrderLineId: item.salesOrderLineId, size: item.size }
+      written = reportComplaint(api, body, keyFor(body))
+    } else {
+      const body: ReturnRequestBody = { lines: [{ invoiceLineId: item.invoiceLineId, salesOrderLineId: item.salesOrderLineId, size: item.size, quantity: 1, reasonCode: claim.reasonCode, reasonNote: words }] }
+      written = requestReturn(api, body, keyFor(body))
+    }
+    written
+      .then(() => {
+        writeKey.current = null
+        setClaim(null)
+        setNotice({ tone: 'success', key: 'notice.claimSent' })
+        void loadShipments()
+      })
+      .catch((error: unknown) => setClaim((now) => (now ? { ...now, busy: false, failed: pageT(isApiError(error) && (error.kind === 'invalid' || error.kind === 'conflict') ? 'claim.refused' : 'claim.failed') } : now)))
+  }
+  const claimModel: ClaimWindowModel | null =
+    claim && record
+      ? {
+          open: true,
+          title: record.order.subject ? `${orderNameOf(record.order, locale, t)} · ${record.order.subject}` : orderNameOf(record.order, locale, t),
+          kind: claim.kind,
+          pieces: { state: claim.read.state, rows: claimPiecesOf(claim).map((item) => ({ key: item.key, words: [item.description, item.size ? pageT('claim.size', { size: item.size }) : null].filter(Boolean).join(' · ') })) },
+          pieceKey: claimPieceOf(claim)?.key ?? '',
+          reasons: (claim.read.read?.reasons ?? []).map((reason) => ({ code: reason.code, words: reason.words[locale] })),
+          reasonCode: claim.reasonCode,
+          text: claim.text,
+          held: claimHeld(claim),
+          busy: claim.busy,
+          failed: claim.failed,
+        }
+      : null
 
   // ── owb-po5: the picture of the order and All changes ───────────────────────────────────────────────────────────────
   const [pictureOpen, setPictureOpen] = useState(false)
@@ -1060,6 +1145,18 @@ function OrderContainer({ id }: { id: string }) {
   const pictures = useMemo(() => pictureReader(api), [api])
   const changeLog = useMemo(() => orderLogReader(api, orderLogPath('portal', 'order', id)), [api, id])
   const mayPicture = can('portal.orderDrafts.edit') && !preview && record !== null && record.order.status !== 'CANCELLED' && record.order.status !== 'DELIVERED'
+  // owr-s2-11 (walk 109; P/oplus.js coverModal): a picture from the computer or phone — uploaded as a file of the order (portal.upload +
+  // portal.comment, as the proof of payment), then the window uses it at once.
+  const mayUploadPicture = !preview && !offline && can('portal.upload') && can('portal.comment')
+  const uploadPicture = async (file: File): Promise<PictureChoice> => {
+    const bytes = await file.arrayBuffer()
+    const contentType = file.type || 'application/octet-stream'
+    const { file: announced, upload: target } = await announceOrderFile(api, id, { originalName: file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) })
+    await putToStore(target, new Blob([bytes], { type: contentType }))
+    const done = await completeOrderFile(api, id, announced.id)
+    orderFiles.reload()
+    return { fileId: done.id, name: file.name, kind: pictureKindOf({ type: contentType, name: file.name }), small: null }
+  }
 
   // ── the band ───────────────────────────────────────────────────────────────────────────────────────────────────────
   const ready = state === 'ready' && record
@@ -1070,16 +1167,15 @@ function OrderContainer({ id }: { id: string }) {
           record,
           prefix: frame.prefix,
           facts: {
-            // pp-w1 (w1.2): the ONE "Ask for a change…" opens the Ask dialog (held: a preview, no right to ask, offline).
-            ask: { held: askHeldWords(null) },
+            // pp-w1 (w1.2): the ONE "Ask for a change…" opens the Ask dialog (held: a preview, no right to ask, offline). owr-s2-6 (P2):
+            // "Report a problem" is its last choice — so it opens too for a person who may report but not ask (that one choice).
+            ask: { held: !mayAsk && reportFacts !== null && !preview ? (offline ? t('held.offline') : null) : askHeldWords(null) },
             // owb-po-lm6d: Confirm again, Cancel, Pay and the confirmation are where the design shows them (Overview, Ask, Money, Files).
-            problem: reportFacts, // F-PR-24
             // pp-w1 (w1.2): the Late chip from the order's production read — only for a person who sees production (PW-O02).
             // owb-po-lm3: no "Made from" (the prototype draws it nowhere — lead decision).
             production: bandProductionOf(production.read, seesProduction),
           },
           onAsk: () => openAsk(),
-          onProblem: openProblem, // F-PR-24
           // owb-po5.1: the picture button — the window for who may change it (portal.orderDrafts.edit: ONE right for every portal
           // picture route), a plain picture for anyone else; never in a preview or on a closed order.
           picture: { onOpen: mayPicture ? () => setPictureOpen(true) : null },
@@ -1120,12 +1216,14 @@ function OrderContainer({ id }: { id: string }) {
           ? {
               kind: 'ask',
               model: {
-                state: rules.read ? 'ready' : rules.state === 'error' ? 'error' : 'loading',
+                // owr-s2-6 (P2): a person who may report but not ask reads no rules: step 1 holds "Report a problem" alone.
+                state: !mayAsk ? 'ready' : rules.read ? 'ready' : rules.state === 'error' ? 'error' : 'loading',
                 number: orderNameOf(record.order, locale, t), // pp-fx4 (walk W-17): the band's name, "Your order 12", in every pop-up
-                rules: rules.read,
+                rules: mayAsk ? rules.read : null,
                 step: dialog.step,
                 kind: dialog.ask,
                 choices,
+                reportProblem: reportFacts !== null, // owr-s2-6 (P2): F-PR-24's door, the last choice
                 draft: dialog.draft,
                 held: askNextHeld(dialog),
                 impact: dialog.step === 'impact' ? dialog.impact : null,
@@ -1228,7 +1326,10 @@ function OrderContainer({ id }: { id: string }) {
         lineAsks, // owb-po6.1
         money: seesMoney ? money : { state: 'hidden', read: null }, // owb-po6.2
         noticeWindow: noticeWindow ? { ...noticeWindow, fileHeld: noticeFileHeld } : null, // owb-f1d: the proof's held words
-        reportHref, // owb-po6.3
+        claimDoor, // owb-po6.3 + owr-s2-6 (P7)
+        claim: claimModel, // owr-s2-6 (P7)
+        // owr-s2-6 (walks 7 + 119): "Asks & changes" (was "All changes": the log alone) — its foot asks while the order may be asked.
+        changes: changesOpen ? { open: true, log: changeLog, ask: mayAsk && !preview && record !== null && record.order.status !== 'CANCELLED' && record.order.status !== 'DELIVERED' && record.order.status !== 'SHIPPED' } : null,
         labelBusy,
         labelHeld,
       }}
@@ -1278,6 +1379,13 @@ function OrderContainer({ id }: { id: string }) {
         onNotify: openNotice,
         onNoticeDraft: (draft) => setNoticeWindow((current) => (current ? { ...current, draft, problem: noticeProblem(draft, current.step, today), failed: null } : current)),
         onNoticeSend: sendNotice,
+        // owr-s2-6 (walk 53): this step = its open amount; another amount = typed.
+        onNoticeMode: (mode) =>
+          setNoticeWindow((current) => {
+            if (!current || current.busy) return current
+            const draft = mode === 'step' && current.step ? { ...current.draft, amount: (stepOpen(current.step) / 100).toFixed(2) } : current.draft
+            return { ...current, mode, draft, problem: noticeProblem(draft, current.step, today) }
+          }),
         onNoticeClose: () => setNoticeWindow((current) => (current?.busy ? current : null)),
         onNoticeFile: chooseNoticeFile, // owb-f1d
         onSendLabel: (shipmentId, file) => void sendLabel(shipmentId, file), // owb-po6.3
@@ -1302,6 +1410,22 @@ function OrderContainer({ id }: { id: string }) {
         onReport: openReport,
         onPhoto: showPhoto,
         // ---- end F-PR-12c
+        // ---- owr-s2-6 (P7): Report a complaint or a return — the order's window
+        onClaim: openClaim,
+        onChangesClose: () => setChangesOpen(false), // owr-s2-6 (walks 7 + 119)
+        onAskChange: () => {
+          setChangesOpen(false)
+          openAsk()
+        },
+        claim: {
+          onKind: (kind) => setClaim((now) => (now && !now.busy ? { ...now, kind, pieceKey: '', failed: null } : now)),
+          onPiece: (key) => setClaim((now) => (now ? { ...now, pieceKey: key, failed: null } : now)),
+          onReason: (code) => setClaim((now) => (now ? { ...now, reasonCode: code, failed: null } : now)),
+          onText: (text) => setClaim((now) => (now ? { ...now, text, failed: null } : now)),
+          onSend: sendClaim,
+          onRetry: loadClaimPieces,
+          onClose: () => setClaim((now) => (now?.busy ? now : null)),
+        },
         // ---- F-PR-24
         onReportProblem: openProblem,
         report: problemDialog.actions,
@@ -1422,8 +1546,7 @@ function OrderContainer({ id }: { id: string }) {
     >
       {/* owb-po6.4 (lead decision, design § 5d "the chat left the page"): no docked conversation — the band's Chat opens the panel. */}
     </OrderRecordView>
-    {/* owb-po5.3: All changes — the ONE log over the portal's route (its faces: "The factory", "You", "your colleague"). */}
-    <AllChangesWindow open={changesOpen} onClose={() => setChangesOpen(false)} name={record ? orderNameOf(record.order, locale, t) : ''} read={changeLog} />
+    {/* owb-po5.3 + owr-s2-6 (walks 7 + 119): "Asks & changes" is drawn by the order's view (model.changes): the ONE log is its last section. */}
     {/* owb-po-lm3: "Add a column…" — the order's own columns in the ONE window (lib/order-lines). */}
     {ownWin && record ? (
       <OwnColumnsWindow
@@ -1442,6 +1565,8 @@ function OrderContainer({ id }: { id: string }) {
         now={{ fileId: record.picture?.fileId ?? null, version: record.order.version }}
         choices={pictureChoicesOf(orderFiles.model.read)}
         save={orderPictureSaver(api, orderPicturePath('portal', 'order', record.order.id))}
+        // owr-s2-11 (walk 109): "Choose an image or a PDF…" on a confirmed order too — today's upload of an order file, then used.
+        upload={mayUploadPicture ? uploadPicture : null}
         onSaved={() => void load()}
       />
     ) : null}

@@ -47,8 +47,8 @@
     "work_other": "{count} ordini di lavoro"
   },
   "schedule": {
-    "hintDraft": "Dividi una riga in consegne, ognuna con il suo giorno e la sua quantità (⋯ sulla riga). Il fornitore le vede sull’ordine.",
-    "hintSent": "I giorni chiesti restano come inviati; i giorni del fornitore sono tenuti a parte. Registra il giorno del fornitore con ⋯.",
+    "hintDraft": "Dividi una riga in consegne, ognuna con il suo giorno e la sua quantità (menu Azioni sulla riga). Il fornitore le vede sull’ordine.",
+    "hintSent": "I giorni chiesti restano come inviati; i giorni del fornitore sono tenuti a parte. Registra il giorno del fornitore dal menu Azioni sulla riga.",
     "tableLabel": "Consegne",
     "count_one": "{count} consegna",
     "count_other": "{count} consegne",
@@ -67,7 +67,7 @@
     "clear": "Torna a una consegna…",
     "laterBanner_one": "{count} consegna è confermata da {supplier} più tardi del necessario",
     "laterBanner_other": "{count} consegne sono confermate da {supplier} più tardi del necessario",
-    "laterHint": "La pianificazione conta il giorno del fornitore. Sollecita il fornitore (⋯ in alto) o guarda cosa blocca in Righe.",
+    "laterHint": "La pianificazione conta il giorno del fornitore. Sollecita il fornitore (dal menu Altre azioni in alto) o guarda cosa blocca in Righe.",
     "col": {
       "line": "Riga",
       "delivery": "Consegna",

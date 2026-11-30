@@ -129,5 +129,12 @@ export const getEmployeeSkillNames = (api: ApiClient, employeeId: string, signal
 export const getEmployeeFacts = (api: ApiClient, employeeId: string, signal?: AbortSignal) =>
   api.get(`/people/employees/${seg(employeeId)}`, { schema: z.object({ employee: employeeSchema }), signal }).then((answer) => answer.employee)
 
+/**
+ * owr-s3-5 step 4 (R6 B8; server owr-s3-4): a person's own facts as the profile's Facts rows — `GET /people/employees/:id/facts`
+ * (people.view; ownFactsOf: the EMPLOYEE fields this reader sees, as words; a NUMBER or MONEY field never: no figure about one person's work).
+ */
+const ownFactsSchema = z.object({ facts: z.array(z.object({ label: z.string(), value: z.string() })), mayEdit: z.boolean() })
+export const getOwnFacts = (api: ApiClient, employeeId: string, signal?: AbortSignal) => api.get(`/people/employees/${seg(employeeId)}/facts`, { schema: ownFactsSchema, signal })
+
 export const patchEmployee = (api: ApiClient, employeeId: string, body: { version: number; jobRole?: string | null; locale?: string; startDate?: string; phone?: string | null }) =>
   api.request('PATCH', `/people/employees/${seg(employeeId)}`, { body, idempotencyKey: newIdempotencyKey() })

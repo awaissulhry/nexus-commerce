@@ -17,6 +17,8 @@ import { departmentSchema } from '../baskets/api'
  *     GET  /production/chains/:lineId/on-behalf   → { subject, who: [{ id, name }] } (403: the reader may not count here: no tap)
  *     POST /production/chains/report-on-behalf    { lineId, operationId, workOrderSizeId, workerId? | stationId?, all?, clientEventId }
  *                                                  → { reports: [{ scan, bundle }], pieces, replayed, stopped }
+ *   owr-s5-2 step 4 (R6 D1; P/lines.js chainSelBar "−12"): the office person takes back their OWN last count, right after it —
+ *     POST /production/chains/take-back-on-behalf { lineId, scanId, clientEventId } → { scan, undoes, replayed }
  */
 
 /** owb-fl-lm14 (P/lines.js chainHead `orderPics(o, 84)`, chainMatrix `pic(…, 34)`): an order's picture as the office may see it. */
@@ -98,3 +100,20 @@ export const readBehalf = (api: ApiClient, lineId: string, signal?: AbortSignal)
 
 /** "+12 (a bundle)" or "All done" for the person or station picked: one send, its own idempotency key. */
 export const countOnBehalf = (api: ApiClient, body: CountBody) => api.post('/production/chains/report-on-behalf', { body, schema: countSchema, idempotencyKey: body.clientEventId })
+
+// ---- owr-s5-2 step 4 (R6 D1; look S5 row 30; P/lines.js chainSelBar "−12") -------------------------------------------------------
+
+/** What a take-back answered: the UNDO row, the count it takes back. */
+export const takenBackSchema = z.object({ scan: z.object({ id: z.string() }), undoes: z.string(), replayed: z.boolean() })
+export type ChainTakenBack = z.infer<typeof takenBackSchema>
+
+export interface TakeBackBody {
+  readonly lineId: string
+  /** The count's scan (the count's answer). */
+  readonly scanId: string
+  /** One send's own id (a resend takes back nothing again). */
+  readonly clientEventId: string
+}
+
+/** "−12": the office person's own last count taken back, one send with its own idempotency key. */
+export const takeBackCount = (api: ApiClient, body: TakeBackBody) => api.post('/production/chains/take-back-on-behalf', { body, schema: takenBackSchema, idempotencyKey: body.clientEventId })

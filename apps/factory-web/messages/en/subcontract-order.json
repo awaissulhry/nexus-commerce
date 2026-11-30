@@ -132,7 +132,7 @@
     "draftHint": "A draft: each field saves when you leave it (Enter or Tab); Esc puts the saved value back.",
     "add": "Add operation",
     "frozen": "Changes to the operations are made only while the order is a draft; the counts move with the kit and the goods back.",
-    "frozenReopen": "Changes are made only while the order is a draft: nothing is out yet, so ⋯ Back to draft opens it again.",
+    "frozenReopen": "Changes are made only while the order is a draft: nothing is out yet, so More actions › Back to draft opens it again.",
     "empty": {
       "title": "No operations",
       "body": "Pick them from the work order’s routing."

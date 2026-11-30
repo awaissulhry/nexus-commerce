@@ -314,3 +314,63 @@ describe('B-TH-289 — “Remind me in 3 days if no answer”', () => {
   })
 })
 // ---- end B-TH-287 / B-TH-289
+
+// ---- owr-s1-7b (7.2): a message the customer reads, written in the chat panel, names the people of THAT chat (MentionInput's third mode) ----
+import { SUGGESTIONS_MAX, withoutMention } from './model'
+import { chatMentionsFor, chatMentionsIn, MentionInput, type ChatMentions } from './view/MentionInput'
+
+describe('owr-s1-7b — shared-message mentions (mode `chat`)', () => {
+  const chat: ChatMentions = {
+    chat: { recordType: 'ChatGroup', recordId: 'g1' },
+    people: [
+      { id: 'c1', name: 'Lia Modello' },
+      { id: 'u1', name: 'Alex Demo' },
+      { id: 'u2', name: 'Bea Esempio' },
+      { id: 'u3', name: 'Carlo Prova' },
+      { id: 'u4', name: 'Dora Campione' },
+      { id: 'u5', name: 'Elio Sarto' },
+      { id: 'u6', name: 'Fabio Taglio' },
+    ],
+    button: () => createElement('b', null, 'AT'),
+    option: (person) => createElement('i', null, `ROW:${person.name}`),
+    listLabel: 'People of this chat',
+    empty: createElement('i', null, 'EMPTY'),
+    foot: createElement('i', null, 'FOOT'),
+    chips: () => null,
+  }
+  const box = (value: string, mentions: ChatMentions = chat, mode: 'chat' | 'note' = 'chat') =>
+    renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['record-thread-helpers']) }, createElement(MentionInput, { value, onChange: () => undefined, people: PEOPLE, mode, chat: mentions, label: 'Your message' })))
+  it('the chat’s people — a customer’s person too, every one of them (no six cap), the list then the host’s note', () => {
+    const html = box('Hi @')
+    expect(chat.people.length).toBeGreaterThan(SUGGESTIONS_MAX)
+    for (const person of chat.people) expect(html).toContain(`ROW:${person.name}`)
+    expect(html).toContain('class="fw-rtm-list is-chat"')
+    expect(html).toContain('FOOT')
+    expect(html).not.toContain('EMPTY')
+    // never the note's own rows (office readers with their tags) in a shared message: the host draws each person
+    expect(html).not.toContain('fw-rtm-name')
+    expect(html).not.toContain('Supervisor')
+  })
+  it('nobody else in the chat: the host’s empty line; no warnings of a note (the server’s people read is the list)', () => {
+    const alone = box('@', { ...chat, people: [] })
+    expect(alone).toContain('EMPTY')
+    expect(alone).toContain('FOOT')
+    expect(box('@Mario Esempio said')).not.toContain('fw-rtm-warnings')
+  })
+  it('a note keeps the office readers and their warnings (unchanged)', () => {
+    const note = box('Hi @', chat, 'note')
+    expect(note).not.toContain('ROW:')
+    expect(note).not.toContain('fw-rtm-list is-chat')
+  })
+  it('the ids a send carries are the names still written; × on a chip takes the @name (and its space) out', () => {
+    expect(chatMentionsIn('@Lia Modello and @Bea Esempio', chat).map((person) => person.id)).toEqual(['c1', 'u2'])
+    expect(withoutMention('@Lia Modello and @Bea Esempio', 'Lia Modello')).toBe('and @Bea Esempio')
+    expect(withoutMention('Hi @lia modello, ok', 'Lia Modello')).toBe('Hi , ok')
+    expect(withoutMention('mail lia@Lia Modellone', 'Lia Modello')).toBe('mail lia@Lia Modellone')
+    expect(chatMentionsIn(withoutMention('@Lia Modello and @Bea Esempio', 'Lia Modello'), chat).map((person) => person.id)).toEqual(['u2'])
+  })
+  it('the host’s chat only for its own record', () => {
+    expect(chatMentionsFor(chat, { type: 'ChatGroup', id: 'g1' })).toBe(chat)
+    expect(chatMentionsFor(chat, { type: 'ChatGroup', id: 'g2' })).toBeNull()
+  })
+})

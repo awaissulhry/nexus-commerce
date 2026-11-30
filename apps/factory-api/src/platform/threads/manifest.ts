@@ -61,4 +61,44 @@ export const manifest = defineManifest({
   'GET /chat/threads/:recordType/:recordId/people': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
   'GET /portal/chat/threads/:recordType/:recordId/people': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   // ---- end owr-s1-1
+  // ---- owr-s1-2 (S1 THE CHAT, server A; LF2 plan/S1-contract.md § 3): groups (R25, D2 a) — the pick list, New group, change, delete
+  // (a mark); each handler asks the group wall and the rights of factory-domain threads/chat/rules over the group's own scope.
+  'GET /chat/pick-list': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'GET /portal/chat/pick-list': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
+  'POST /chat/groups': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'POST /portal/chat/groups': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
+  'PATCH /chat/groups/:groupId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'PATCH /portal/chat/groups/:groupId': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
+  // The owner alone deletes (threads.groups.manage, asked by the handler): sales is refused in words (403 refusal/NOT_YOUR_GROUP).
+  'DELETE /chat/groups/:groupId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'DELETE /portal/chat/groups/:groupId': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
+  // The people of a chat, written (orders + groups): the office's group rights (threads.groups.manageOwn; the owner's .manage asked by
+  // the handler); the portal's by the chat's kind (portal.chatGroups.manage for a group, portal.orderPeople.manage for an order —
+  // asked by the handler, so the route asks only the person may read: threads.read).
+  'POST /chat/threads/:recordType/:recordId/people': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'DELETE /chat/threads/:recordType/:recordId/people/:userId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'POST /portal/chat/threads/:recordType/:recordId/people': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'DELETE /portal/chat/threads/:recordType/:recordId/people/:userId': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  // Delete for everyone / for me (R18, D1 a): the Owner any message (threads.erased.read); the customer's buyer its own for everyone and
+  // any it reads for itself (portal.chatGroups.manage); nobody else gets the bin; never the floor or a link.
+  'POST /chat/messages/:messageId/delete': { audiences: ['office'], permission: 'threads.erased.read', scope: 'record' },
+  'POST /portal/chat/messages/:messageId/delete': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
+  // ---- end owr-s1-2
+  // ---- owr-s1-3 (owr- S1 the chat, server B; S1-contract § 4): search across the reader's own chats, the office's voice messages (the
+  // handler also asks threads.post over the chat), small previews, the chat's and a person's profile, and "For the floor" from the office
+  // order chat. Office routes check each chat with can() (record: the order wall, the group wall), portal routes through the record's
+  // partner view (party). Out of reach = 404 "Chat not found.".
+  'GET /chat/search': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /portal/chat/search': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'POST /chat/threads/:recordType/:recordId/voice': { audiences: ['office'], permission: 'files.upload', scope: 'record' },
+  'POST /chat/thumbnails': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'POST /portal/chat/thumbnails': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'GET /chat/threads/:recordType/:recordId/info': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /portal/chat/threads/:recordType/:recordId/info': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'GET /chat/threads/:recordType/:recordId/media': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /portal/chat/threads/:recordType/:recordId/media': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'GET /chat/people/:personKey': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /portal/chat/people/:personKey': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'POST /chat/threads/SalesOrder/:recordId/floor-notes': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
+  // ---- end owr-s1-3
 })

@@ -1,68 +1,179 @@
 import { describe, expect, it } from 'vitest'
-import { areaSubNavGroups } from '@nexus/ui/patterns/shell/index'
+import { areaRailItems, areaSubNavGroups, type AreaNav, type AreaNavItem } from '@nexus/ui/patterns/shell/index'
 import { createTranslator, messagesFor } from '../../lib/i18n/messages'
 import { LOCALES } from '../../lib/i18n/locales'
-import { officeNavFor, OFFICE_NAV, translateNav } from '../nav/office-nav'
+import { officeAreaDeclarations, officeNavFor, OFFICE_NAV, translateNav } from '../nav/office-nav'
 import { permissionCheck } from '../../lib/session/session'
-import { BASKETS_ON_BOARD, boardCountsOf, boardCountWanted, INCOMING_WAITING, movesTheBoard, NAV_COUNT_EVENTS, navCountsOf, navCountsWanted, withNavCountWords } from './use-nav-counts'
+import {
+  AT_OUR_WAREHOUSE,
+  BASKETS_ON_BOARD,
+  boardCountsOf,
+  boardCountWanted,
+  INCOMING_WAITING,
+  movesTheBoard,
+  movesTheCounts,
+  NAV_COUNT_BADGES,
+  NAV_COUNT_EVENTS,
+  NAV_COUNT_WORDS,
+  navCountsOf,
+  navCountsWanted,
+  navCountWordsOf,
+  ORDERS_ALL,
+  PRICES_NOT_EQUAL,
+  READY_TO_SHIP,
+  STRUCTURES_NEVER_USED,
+  TEAMS_NO_TEAM,
+  withNavCountWords,
+} from './use-nav-counts'
 
 /**
- * F-SA-210 (sales plan N1, pick P1; 12-lists-board §1.3): the sub-sidebar's counts — Incoming's "N waiting on us". The pure part:
- * an unknown count has no key (no badge, never a guessed 0), only a person who reaches Incoming asks, the row's screen-reader
- * name says the count in words, and the live events that move it.
+ * F-SA-210 (sales plan N1, pick P1) + owr-b-4 (order workflow, the rest; R2 § 3 C1–C2, coverage O1; prototype ui.js `pageCount`,
+ * `railHTML`): the menu's numbers — ONE shell read (GET /shell/nav-counts) mapped to the nav rows' badge keys. The pure part: an unknown
+ * count has no key (no badge, never a guessed 0); each answer key lands on its ONE row (Orders · Incoming · Teams · Order structures ·
+ * Ready to ship · Our warehouses · Finance › Prices by customer) and Incoming's on the Sales rail too; only a person who holds a counted
+ * page's right asks; the live changes that move them; each row's screen-reader name says the count in words, en + it. Plain numbers:
+ * the design's colours wait for owr-b-7. The Baskets board keeps its own read (owb-fl-lm9).
  */
 
 const shell = (locale: (typeof LOCALES)[number]) => createTranslator(locale, messagesFor(locale, ['shell']).shell!)
-const incomingOf = (nav: ReturnType<typeof officeNavFor>) => nav.areas.find((area) => area.id === 'sales')!.sections!.flatMap((section) => section.items).find((item) => item.id === 'sales-incoming')!
+/** Every declared row, built or not (Finance › Prices by customer shows once S4 builds its page). */
+const DECLARED: AreaNav = { view: 'office', areas: officeAreaDeclarations().map((declaration) => declaration.area) }
+const rowsOf = (nav: AreaNav): AreaNavItem[] => nav.areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items))
+const rowOf = (nav: AreaNav, id: string): AreaNavItem => rowsOf(nav).find((item) => item.id === id)!
 
-describe('the counts by badge key', () => {
-  it('unknown (no answer, or a reader who lists no kind) → no key, so no badge', () => {
+/** The answer key → the row that draws its number. */
+const ROW_OF: Readonly<Record<keyof typeof NAV_COUNT_BADGES, string>> = {
+  orders: 'sales-orders',
+  incoming: 'sales-incoming',
+  teams: 'production-teams',
+  orderStructures: 'production-order-structures',
+  readyToShip: 'shipping-ready-to-ship',
+  ourWarehouses: 'shipping-our-warehouses',
+  pricesNotEqual: 'finance-prices-by-customer',
+}
+
+/** A reader of every counted page (Finance › Prices by customer: pricelists.view AND the price grain). */
+const EVERY_COUNT = ['orders.view', 'sales.inquiries.view', 'workorders.view', 'production.structures.rules', 'shipping.view', 'pricelists.view', 'money.price']
+
+describe('the shell read → the counts by badge key (owr-b-4)', () => {
+  it('unknown (no answer, or a key the answer lacks) → no key, so no badge', () => {
     expect(navCountsOf(null)).toEqual({})
-    expect(navCountsOf({ count: null })).toEqual({})
+    expect(navCountsOf({})).toEqual({})
+    expect(navCountsOf({ orders: 4 })).toEqual({ [ORDERS_ALL]: 4 })
   })
-  it('a known count, 0 included (the design system draws a badge only above 0)', () => {
-    expect(navCountsOf({ count: 3 })).toEqual({ [INCOMING_WAITING]: 3 })
-    expect(navCountsOf({ count: 0 })).toEqual({ [INCOMING_WAITING]: 0 })
+
+  it('every key of the answer lands under its row\'s badge key, 0 included (the design system draws a badge only above 0)', () => {
+    const answer = { orders: 12, incoming: 3, teams: 2, orderStructures: 1, readyToShip: 5, ourWarehouses: 0, pricesNotEqual: 7 }
+    expect(navCountsOf(answer)).toEqual({
+      [ORDERS_ALL]: 12,
+      [INCOMING_WAITING]: 3,
+      [TEAMS_NO_TEAM]: 2,
+      [STRUCTURES_NEVER_USED]: 1,
+      [READY_TO_SHIP]: 5,
+      [AT_OUR_WAREHOUSE]: 0,
+      [PRICES_NOT_EQUAL]: 7,
+    })
   })
-  it('only a person who reaches Incoming asks (sales.inquiries.view)', () => {
-    expect(navCountsWanted(['sales.inquiries.view', 'orders.view'])).toBe(true)
-    expect(navCountsWanted(['orders.view', 'parties.view'])).toBe(false)
-    expect(navCountsWanted([])).toBe(false)
+
+  it('never a number that is no count: below 0 or not whole → no key', () => {
+    expect(navCountsOf({ orders: -1, teams: 1.5, incoming: 2 })).toEqual({ [INCOMING_WAITING]: 2 })
   })
-  it('the live events that move it: requests, catalogue orders and change requests', () => {
-    for (const type of ['inquiry.received', 'portal_order_request.sent', 'order_change_request.asked', 'order_change_request.answered']) expect(NAV_COUNT_EVENTS).toContain(type)
-    expect(NAV_COUNT_EVENTS).not.toContain('sales_order.status_changed')
+
+  it('each badge key sits on its ONE row, and Incoming\'s on the Sales rail too; no row carries a badge nobody counts', () => {
+    for (const [key, row] of Object.entries(ROW_OF)) expect(rowOf(DECLARED, row).badge, key).toBe(NAV_COUNT_BADGES[key as keyof typeof NAV_COUNT_BADGES])
+    expect(DECLARED.areas.find((area) => area.id === 'sales')!.badge).toBe(INCOMING_WAITING)
+    const counted = new Set<string>([...Object.values(NAV_COUNT_BADGES), BASKETS_ON_BOARD])
+    const badges = rowsOf(DECLARED).flatMap((item) => [item, ...(item.children ?? [])]).filter((item) => item.badge).map((item) => item.badge!)
+    expect(badges.filter((badge) => !counted.has(badge))).toEqual([])
+    expect(new Set(badges)).toEqual(counted)
+    // The built menu draws them all (owr-s4-4 built and flipped Finance › Prices by customer, the red "not equal" count's row).
+    expect(rowsOf(OFFICE_NAV).filter((item) => item.badge).map((item) => item.id).sort()).toEqual([...Object.values(ROW_OF), 'production-baskets'].sort())
   })
 })
 
-describe('the Incoming row with its count', () => {
-  const nav = officeNavFor(permissionCheck(['sales.inquiries.view', 'orders.view']))
-  it('says the count in words for a screen reader, in both languages; nothing changes while the count is unknown', () => {
-    const en = shell('en')
-    const words = (_badge: string, count: number) => en('nav.sales.incomingWaiting', { count })
-    expect(withNavCountWords(nav, {}, words)).toBe(nav)
-    expect(incomingOf(withNavCountWords(nav, { [INCOMING_WAITING]: 3 }, words)).ariaLabel).toBe('Incoming, 3 waiting on us')
-    expect(shell('it')('nav.sales.incomingWaiting', { count: 1 })).toBe('In arrivo, 1 ferma da noi')
-    expect(shell('it')('nav.sales.incomingWaiting', { count: 4 })).toBe('In arrivo, 4 ferme da noi')
-    // The other rows keep their names.
-    const named = withNavCountWords(nav, { [INCOMING_WAITING]: 3 }, words)
-    expect(named.areas.find((area) => area.id === 'sales')!.sections![0]!.items.filter((item) => item.ariaLabel).map((item) => item.id)).toEqual(['sales-incoming'])
+describe('who asks, and what moves the numbers', () => {
+  it('only a person who holds a counted page\'s right asks; Finance › Prices asks both of its rights', () => {
+    for (const right of ['orders.view', 'orders.view.own', 'sales.inquiries.view', 'workorders.view', 'production.structures.manage', 'production.structures.rules', 'shipping.view']) expect(navCountsWanted([right]), right).toBe(true)
+    expect(navCountsWanted(['pricelists.view', 'money.price'])).toBe(true)
+    expect(navCountsWanted(['pricelists.view'])).toBe(false)
+    expect(navCountsWanted(['money.price'])).toBe(false)
+    expect(navCountsWanted(['parties.view', 'home.view'])).toBe(false)
+    expect(navCountsWanted([])).toBe(false)
   })
-  it('the design system draws the badge from the count: above 0 only, the words kept through the translation', () => {
+
+  it('read again on Incoming\'s events and on an order\'s, a request\'s or a shipment\'s change — not on a floor scan or a help call', () => {
+    for (const type of NAV_COUNT_EVENTS) expect(movesTheCounts(type), type).toBe(true)
+    for (const type of ['inquiry.received', 'order_change_request.answered', 'sales_order.status_changed', 'sales_order.brand_price_changed', 'portal_order_request.sent', 'shipment.arrived_at_warehouse', 'shipment.forwarded', 'shipment.status_changed']) {
+      expect(movesTheCounts(type), type).toBe(true)
+    }
+    for (const type of ['production.scan_recorded', 'workorder.released', 'help_call.raised', 'thread.message_posted']) expect(movesTheCounts(type), type).toBe(false)
+  })
+})
+
+describe('each counted row says its number in words and the design system draws it (both languages)', () => {
+  const nav = officeNavFor(permissionCheck(EVERY_COUNT), DECLARED)
+  const answer = { orders: 12, incoming: 3, teams: 2, orderStructures: 1, readyToShip: 5, ourWarehouses: 4, pricesNotEqual: 7 }
+
+  it('every badge has its words, a plural pair in en and it', () => {
     for (const locale of LOCALES) {
       const t = shell(locale)
-      const counted = withNavCountWords(nav, { [INCOMING_WAITING]: 12 }, (_badge, count) => t('nav.sales.incomingWaiting', { count }))
-      const translated = translateNav(counted, (key) => (key.startsWith('shell:') ? t(key.slice('shell:'.length)) : t(key)))
-      const sales = translated.areas.find((area) => area.id === 'sales')!
-      const row = (counts: Record<string, number>) => areaSubNavGroups(sales, { path: '/sales/orders', count: (badge) => counts[badge] }).flatMap((group) => group.items).find((item) => item.id === 'sales-incoming')!
-      expect(row({ [INCOMING_WAITING]: 12 }).badge, locale).toBe('12')
-      expect(row({ [INCOMING_WAITING]: 12 }).ariaLabel, locale).toBe(t('nav.sales.incomingWaiting', { count: 12 }))
-      expect(row({ [INCOMING_WAITING]: 0 }).badge, locale).toBeUndefined()
-      expect(row({}).badge, locale).toBeUndefined()
+      for (const key of Object.values(NAV_COUNT_WORDS)) {
+        expect(t(key, { count: 1 }), `${locale} ${key}`).not.toBe(key)
+        expect(t(key, { count: 2 }), `${locale} ${key}`).not.toBe(key)
+      }
+    }
+    const words = navCountWordsOf(shell('en'))
+    expect(words(ORDERS_ALL, 1)).toBe('Orders, 1 order')
+    expect(words(ORDERS_ALL, 12)).toBe('Orders, 12 orders')
+    expect(words(INCOMING_WAITING, 3)).toBe('Incoming, 3 waiting on us')
+    expect(words(TEAMS_NO_TEAM, 2)).toBe('Teams, 2 orders with no team yet')
+    expect(words(STRUCTURES_NEVER_USED, 1)).toBe('Order structures, 1 rule never used')
+    expect(words(READY_TO_SHIP, 5)).toBe('Ready to ship, 5 orders')
+    expect(words(AT_OUR_WAREHOUSE, 1)).toBe('Our warehouses, 1 shipment at our warehouse')
+    expect(words(PRICES_NOT_EQUAL, 7)).toBe('Prices by customer, 7 lines not equal')
+    expect(words(BASKETS_ON_BOARD, 5)).toBe('Baskets board, 5 baskets')
+    const parole = navCountWordsOf(shell('it'))
+    expect(parole(ORDERS_ALL, 1)).toBe('Ordini, 1 ordine')
+    expect(parole(INCOMING_WAITING, 4)).toBe('In arrivo, 4 ferme da noi')
+    expect(parole(TEAMS_NO_TEAM, 1)).toBe('Squadre, 1 ordine ancora senza squadra')
+    expect(parole(PRICES_NOT_EQUAL, 2)).toBe('Prezzi per cliente, 2 righe non uguali')
+    // A badge nobody names in words keeps the bare number (never a wrong row's words).
+    expect(words('nobody.counts.this', 3)).toBe('3')
+  })
+
+  it('the rows draw the numbers above 0 with their words; 0 and unknown draw nothing; nothing changes while nothing is known', () => {
+    expect(withNavCountWords(nav, {}, navCountWordsOf(shell('en')))).toBe(nav)
+    for (const locale of LOCALES) {
+      const t = shell(locale)
+      const counts = navCountsOf(answer)
+      const translated = translateNav(withNavCountWords(nav, counts, navCountWordsOf(t)), (key) => (key.startsWith('shell:') ? t(key.slice('shell:'.length)) : t(key)))
+      for (const [key, row] of Object.entries(ROW_OF)) {
+        const area = translated.areas.find((entry) => (entry.sections ?? []).some((section) => section.items.some((item) => item.id === row)))!
+        const drawn = (known: Record<string, number>) => areaSubNavGroups(area, { path: area.href, count: (badge) => known[badge] }).flatMap((group) => group.items).find((item) => item.id === row)!
+        const badge = NAV_COUNT_BADGES[key as keyof typeof NAV_COUNT_BADGES]
+        expect(drawn(counts).badge, `${locale} ${row}`).toBe(String(counts[badge]))
+        expect(drawn(counts).ariaLabel, `${locale} ${row}`).toBe(t(NAV_COUNT_WORDS[badge]!, { count: counts[badge]! }))
+        expect(drawn({ [badge]: 0 }).badge, `${locale} ${row}`).toBeUndefined()
+        expect(drawn({}).badge, `${locale} ${row}`).toBeUndefined()
+      }
     }
   })
-  it('the full manifest declares the badge on Incoming only', () => {
-    expect(incomingOf(OFFICE_NAV).badge).toBe(INCOMING_WAITING)
+
+  it('the Sales rail carries Incoming\'s number; no other rail icon carries one', () => {
+    const counts = navCountsOf(answer)
+    const rail = areaRailItems(nav, (badge) => counts[badge])
+    const sales = nav.areas.findIndex((area) => area.id === 'sales')
+    expect(rail[sales]!.badge).toBe(3)
+    expect(rail.filter((item, at) => at !== sales && item.badge !== undefined)).toEqual([])
+    // Unknown → no number on the rail either.
+    expect(areaRailItems(nav, () => undefined)[sales]!.badge).toBeUndefined()
+  })
+
+  it('a person without a page\'s right has no such row, so no number shows for it', () => {
+    const shippingOnly = officeNavFor(permissionCheck(['shipping.view']), DECLARED)
+    expect(rowsOf(shippingOnly).filter((item) => item.badge).map((item) => item.id).sort()).toEqual(['shipping-our-warehouses', 'shipping-ready-to-ship'])
+    // Sales holds pricelists.view without the price grain: no Finance › Prices row (areas/finance/nav.ts alsoNeeds).
+    expect(rowsOf(officeNavFor(permissionCheck(['pricelists.view']), DECLARED)).map((item) => item.id)).not.toContain('finance-prices-by-customer')
   })
 })
 
@@ -95,7 +206,7 @@ describe('the Baskets board row with its number (owb-fl-lm9)', () => {
   it('says the number in words for a screen reader and the design system draws it above 0, in both languages', () => {
     for (const locale of LOCALES) {
       const t = shell(locale)
-      const counted = withNavCountWords(nav, { [BASKETS_ON_BOARD]: 5 }, (_badge, count) => t('nav.production.basketsOnBoard', { count }))
+      const counted = withNavCountWords(nav, { [BASKETS_ON_BOARD]: 5 }, navCountWordsOf(t))
       const translated = translateNav(counted, (key) => (key.startsWith('shell:') ? t(key.slice('shell:'.length)) : t(key)))
       const production = translated.areas.find((area) => area.id === 'production')!
       const row = (counts: Record<string, number>) => areaSubNavGroups(production, { path: '/production/baskets', count: (badge) => counts[badge] }).flatMap((group) => group.items).find((item) => item.id === 'production-baskets')!

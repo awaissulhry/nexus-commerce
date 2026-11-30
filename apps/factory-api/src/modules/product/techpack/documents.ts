@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import type { MakePdfBody, TechPackPdfView } from '@nexus/factory-domain/product/techpack/contracts'
+import type { MakePdfBody, StylePdfsView, TechPackPdfView } from '@nexus/factory-domain/product/techpack/contracts'
 import { techPackPaper } from '@nexus/factory-domain/product/techpack/paper'
+import { changesSince, newestPerReader, pdfLabels, pdfRows, type HistoryFacts, type PdfFacts } from '@nexus/factory-domain/product/techpack/pdfs'
 import { PRODUCT_TECHPACKS_MAKE } from '@nexus/factory-domain/product/techpack/permissions'
-import { audienceOfLayout, copyPartyProblem, layoutOf, orderedSections, sectionProblems, TECH_PACK_SECTIONS, type CopyParty } from '@nexus/factory-domain/product/techpack/rules'
+import { audienceOfLayout, copyPartyProblem, defaultSections, layoutOf, orderedSections, sectionProblems, TECH_PACK_SECTIONS, type CopyParty } from '@nexus/factory-domain/product/techpack/rules'
 import { formatTechPackCode, techPackAddress, techPackCodeOf } from '@nexus/factory-domain/product/techpack/scan'
 import { fingerprintTextOf } from '@nexus/factory-domain/product/techpack/view'
 import { command, type CommandCaller } from '../../../core/command'
@@ -15,7 +16,7 @@ import { serverClock } from '../../../core/time'
 import { processEmail } from '../../../platform/email-out/service'
 import { putGeneratedFile, readStoredFile, recordGeneratedFile, tenantOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
-import { contextOf } from '../bom/store'
+import { contextOf, readStyleFor as readBomStyle } from '../bom/store'
 import type { Reader } from './facts'
 import { renderTechPack } from './pdf'
 import { companyOfCopy, composeTechPack, notAllowedFor, readTechPackTarget } from './techpack'
@@ -39,7 +40,24 @@ import { companyOfCopy, composeTechPack, notAllowedFor, readTechPackTarget } fro
  *   POST /product/styles/:styleId/revisions/:revisionId/tech-pack/pdf        product.techpacks.make over the copy's company
  *   GET  …/tech-pack/versions                                                product.bom.view: every version (no file bytes)
  *   GET  …/tech-pack/versions/:documentId/pdf                                product.bom.view: one version's PDF (inline)
+ *   GET  /product/styles/:styleId/tech-pack/pdfs                             owr-s4-7s: every PDF of the style (all revisions,
+ *                                                                            newest first, "N.x", Superseded, Draft revision,
+ *                                                                            parts) and what changed since each reader's newest
+ *
+ * owr-s4-7s (round 38): the make answers the design's label "N.x" and the PDF's pages; a private-label style's Customer copy names
+ * its brand by itself; nothing ticked = the reader's default parts (rules.ts READER_SECTIONS); an ARCHIVED product: 409 "This
+ * product is archived. No new PDF is made of it."; a person without the make right (the designer): 403 "Only the production
+ * manager or the owner makes a PDF." (the route asks the BOM's read right, the handler the make right). Same contents as the
+ * newest of that reader and language: that PDF again (S4 lead Q7, today's rule). The buyer keeps making PDFs (lead 68: today's
+ * rights).
  */
+
+/** owr-s4-7s: the make's refusals in the design's words. */
+export const MAKE_WORDS = Object.freeze({
+  ARCHIVED: 'This product is archived. No new PDF is made of it.',
+  NO_RIGHT: 'Only the production manager or the owner makes a PDF.',
+})
+const MAKE_ACTION = 'product.techpack.make'
 
 const KIND = 'TECH_PACK' as const
 const RECORD = 'StyleRevision'
@@ -81,7 +99,7 @@ async function partyOf(caller: CommandCaller, partyId: string | undefined, compa
 }
 
 /** The pictures a version prints: the view's (sketches and pages), AVAILABLE JPEG or PNG within the limits, their bytes read. */
-async function pictureBytes(caller: CommandCaller, fileIds: readonly string[]): Promise<Map<string, Buffer>> {
+export async function pictureBytes(caller: CommandCaller, fileIds: readonly string[]): Promise<Map<string, Buffer>> {
   const out = new Map<string, Buffer>()
   const wanted = [...new Set(fileIds)].filter(isUuid)
   if (wanted.length === 0) return out
@@ -109,9 +127,10 @@ export async function makeTechPackPdf(caller: CommandCaller, styleId: string, re
   const actor = actorOf(context)
   const target = await readTechPackTarget(caller, styleId, revisionId)
   const { style, revision } = target
+  if (style.status === 'ARCHIVED') throw new DomainError('conflict', MAKE_WORDS.ARCHIVED, [{ path: 'refusal/ARCHIVED', message: MAKE_WORDS.ARCHIVED }])
   const companyId = companyOfCopy(context, style, body.companyId, 'body')
   if (companyId === null) throw new ValidationError('The company is not valid.', [{ path: 'body/companyId', message: `Style ${style.code} is every company's: say which company keeps the copy.` }])
-  if (!can(actor, PRODUCT_TECHPACKS_MAKE, { companyId })) throw new ForbiddenError('Making a tech pack PDF needs the right to make tech packs.')
+  if (!can(actor, PRODUCT_TECHPACKS_MAKE, { companyId })) throw new ForbiddenError(MAKE_WORDS.NO_RIGHT)
 
   // The sections: asked (each once, the caller's to see), else every one the caller may see.
   const notAllowed = notAllowedFor(actor, style.companyId)
@@ -120,25 +139,30 @@ export async function makeTechPackPdf(caller: CommandCaller, styleId: string, re
     const problems = sectionProblems(body.sections, allowed, notAllowed)
     if (problems.length > 0) throw new ValidationError('The sections are not valid.', problems)
   }
-  const sections = body.sections === undefined || body.sections.length === 0 ? orderedSections(undefined).filter((section) => allowed.has(section)) : orderedSections(body.sections)
+  // owr-s4-7s: nothing ticked = the reader's default parts (round 38 TECH_DEF), those the caller may see.
+  const sections = body.sections === undefined || body.sections.length === 0 ? defaultSections(body.audience).filter((section) => allowed.has(section)) : orderedSections(body.sections)
 
-  const party = await partyOf(caller, body.partyId, companyId)
-  const problem = copyPartyProblem(body.audience, { code: style.code, brandPartyId: style.brandPartyId }, party, body.partyId !== undefined)
+  // owr-s4-7s: a private-label style's Customer copy names its brand by itself (the design has no party pick).
+  const partyId = body.partyId ?? (body.audience === 'BRAND' && style.brandPartyId !== null ? style.brandPartyId : undefined)
+  const party = await partyOf(caller, partyId, companyId)
+  const problem = copyPartyProblem(body.audience, { code: style.code, brandPartyId: style.brandPartyId }, party, partyId !== undefined)
   if (problem) throw new ValidationError('The copy is not valid.', [problem])
   const partyRef = party ? { code: party.code, name: party.name } : null
 
   // A PDF never carries money: costs are not even read.
-  const { view } = await composeTechPack(caller, target, { audience: body.audience, language: body.language, sections, companyId, costs: false })
+  const { view } = await composeTechPack(caller, target, { audience: body.audience, language: body.language, sections, companyId })
   const fingerprint = fingerprintOf(fingerprintTextOf(view, partyRef))
   const layout = layoutOf(body.audience)
   const sameKind = (row: VersionRow) => row.layout === layout && row.language === body.language
   const before = await caller.withClient((client) => readVersions(client, revision.id))
   const newestOfKind = before.find(sameKind)
-  const answer = async (row: VersionRow, made: boolean) => {
+  const answer = async (row: VersionRow, made: boolean, pages: number | null) => {
     const names = await caller.withClient((client) => namesOf(client, [row.createdById]))
-    return { version: versionView(row, row.createdById ? (names.get(row.createdById) ?? null) : null), made, fileId: row.fileId, address: techPackAddress(processEmail().webOrigin, techPackCodeOf(row.id)) }
+    const all = await caller.withClient((client) => readVersions(client, revision.id))
+    const label = labelOf(all, revision.revision, row.id)
+    return { version: versionView(row, row.createdById ? (names.get(row.createdById) ?? null) : null), label, pages: pages ?? (await caller.withClient((client) => makeFacts(client, [revision.id]))).get(row.id)?.pages ?? null, made, fileId: row.fileId, address: techPackAddress(processEmail().webOrigin, techPackCodeOf(row.id)) }
   }
-  if (newestOfKind && newestOfKind.fingerprint === fingerprint) return { status: 200, pdf: await answer(newestOfKind, false) }
+  if (newestOfKind && newestOfKind.fingerprint === fingerprint) return { status: 200, pdf: await answer(newestOfKind, false, null) }
 
   const id = newId()
   const code = techPackCodeOf(id)
@@ -147,8 +171,10 @@ export async function makeTechPackPdf(caller: CommandCaller, styleId: string, re
   const version = (before[0]?.version ?? 0) + 1
   const timeZone = (await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { timezone: true } })))?.timezone ?? 'Europe/Rome'
   const printedAt = serverClock.now()
-  const paper = techPackPaper(view, { version, printedAt, timeZone, qr: address, code: printedCode, party: partyRef })
+  const label = labelOf([...before, { id, version }], revision.revision, id)
+  const paper = techPackPaper(view, { version, label, printedAt, timeZone, qr: address, code: printedCode, party: partyRef })
   const pictures = await pictureBytes(caller, [...(view.sketches ?? []), ...(view.construction?.pages ?? [])].map((picture) => picture.fileId))
+  const rendered = await renderTechPack(paper, pictures)
   const file = await putGeneratedFile(processFiles(), caller, {
     companyId,
     recordType: RECORD,
@@ -156,7 +182,7 @@ export async function makeTechPackPdf(caller: CommandCaller, styleId: string, re
     kind: 'DOCUMENT',
     originalName: `${paper.meta.title}.pdf`,
     contentType: 'application/pdf',
-    body: await renderTechPack(paper, pictures),
+    body: rendered.body,
     visibility: ['OFFICE'],
   })
 
@@ -180,7 +206,7 @@ export async function makeTechPackPdf(caller: CommandCaller, styleId: string, re
         recordType: RECORD,
         recordId: revision.id,
         companyId,
-        after: { generatedDocumentId: id, version, audience: body.audience, language: body.language, layout, sections: [...sections], partyId: party?.id ?? null, fileId: stored.id, fingerprint, code: printedCode },
+        after: { generatedDocumentId: id, version, label, pages: rendered.pages, audience: body.audience, language: body.language, layout, sections: [...sections], partyId: party?.id ?? null, fileId: stored.id, fingerprint, code: printedCode },
       })
       tools.emit({
         type: 'style.tech_pack_made',
@@ -193,7 +219,108 @@ export async function makeTechPackPdf(caller: CommandCaller, styleId: string, re
   )
   // Plain JSON out of the command; the version as it is stored.
   const kept = (await caller.withClient((client) => readVersions(client, revision.id))).find((row) => row.id === result.id)!
-  return { status: result.made ? 201 : 200, pdf: await answer(kept, result.made) }
+  return { status: result.made ? 201 : 200, pdf: await answer(kept, result.made, result.made ? rendered.pages : null) }
+}
+
+/** The label "N.x" of one version among its revision's versions (pdfs.ts: the n-th PDF of the revision, from 0). */
+function labelOf(versions: readonly { readonly id: string; readonly version: number }[], revision: number, id: string): string {
+  const facts = versions.map((row): PdfFacts => ({ id: row.id, revisionId: 'r', revision, version: row.version, audience: null, language: '', createdAt: '', releasedAt: null }))
+  return pdfLabels(facts).get(id) ?? `${revision}.0`
+}
+
+const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null)
+
+/** What each make's audit row kept (owr-s4-7s): the number of parts and of pages, by GeneratedDocument id. */
+async function makeFacts(db: Reader, revisionIds: readonly string[]): Promise<Map<string, { parts: number | null; pages: number | null }>> {
+  if (revisionIds.length === 0) return new Map()
+  const rows = await db.auditLog.findMany({ where: { action: MAKE_ACTION, recordType: RECORD, recordId: { in: [...revisionIds] } }, select: { after: true } })
+  const out = new Map<string, { parts: number | null; pages: number | null }>()
+  for (const row of rows) {
+    const after = record(row.after)
+    const id = typeof after?.['generatedDocumentId'] === 'string' ? after['generatedDocumentId'] : null
+    if (!id) continue
+    out.set(id, { parts: Array.isArray(after?.['sections']) ? after['sections'].length : null, pages: typeof after?.['pages'] === 'number' ? after['pages'] : null })
+  }
+  return out
+}
+
+/** The product's records whose audit rows are its history (the tech pack's "What changed"): the style and its parts. */
+async function historyOf(db: Reader, styleId: string, revisionIds: readonly string[], since: Date): Promise<HistoryFacts[]> {
+  const [images, artwork, lines, steps, placements, colourways] = await Promise.all([
+    db.styleImage.findMany({ where: { styleId }, select: { id: true } }),
+    db.styleArtwork.findMany({ where: { styleId }, select: { id: true } }),
+    revisionIds.length === 0 ? Promise.resolve([]) : db.bomLine.findMany({ where: { revisionId: { in: [...revisionIds] } }, select: { id: true } }),
+    revisionIds.length === 0 ? Promise.resolve([]) : db.routingOperation.findMany({ where: { revisionId: { in: [...revisionIds] } }, select: { id: true } }),
+    revisionIds.length === 0 ? Promise.resolve([]) : db.protectorPlacement.findMany({ where: { revisionId: { in: [...revisionIds] } }, select: { id: true } }),
+    db.colourway.findMany({ where: { styleId }, select: { id: true } }),
+  ])
+  const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id)
+  const of = (recordType: string, recordIds: readonly string[]) => (recordIds.length === 0 ? [] : [{ recordType, recordId: { in: [...recordIds] } }])
+  const rows = await db.auditLog.findMany({
+    where: {
+      at: { gt: since },
+      OR: [...of('Style', [styleId]), ...of('StyleRevision', revisionIds), ...of('StyleImage', ids(images)), ...of('StyleArtwork', ids(artwork)), ...of('BomLine', ids(lines)), ...of('RoutingOperation', ids(steps)), ...of('ProtectorPlacement', ids(placements)), ...of('Colourway', ids(colourways))],
+    },
+    select: { action: true, recordType: true, at: true, actorId: true, audience: true, after: true },
+    orderBy: { at: 'desc' },
+    take: 500,
+  })
+  const names = await namesOf(db, rows.filter((row) => row.audience === 'OFFICE').map((row) => row.actorId))
+  return rows.map((row) => ({ action: row.action, recordType: row.recordType, at: toUtcIso(row.at), by: names.get(row.actorId) ?? null, after: row.after }))
+}
+
+/** GET /product/styles/:styleId/tech-pack/pdfs (owr-s4-7s, round 38 "PDFs made" and "n changes since PDF 1.0"). */
+export async function stylePdfs(caller: CommandCaller, styleId: string): Promise<StylePdfsView> {
+  await readBomStyle(caller, styleId) // product.bom.view over the style's company and brand: brand B's is not found
+  return caller.withClient(async (db) => {
+    const revisions = await db.styleRevision.findMany({ where: { styleId }, select: { id: true, revision: true, releasedAt: true } })
+    const revisionOf = new Map(revisions.map((row) => [row.id, row]))
+    const documents =
+      revisions.length === 0
+        ? []
+        : await db.generatedDocument.findMany({ where: { recordType: RECORD, recordId: { in: revisions.map((row) => row.id) }, kind: KIND }, select: { id: true, recordId: true, version: true, layout: true, language: true, createdAt: true, createdById: true } })
+    const facts: PdfFacts[] = documents.map((row) => ({
+      id: row.id,
+      revisionId: row.recordId,
+      revision: revisionOf.get(row.recordId)?.revision ?? 0,
+      version: row.version,
+      audience: audienceOfLayout(row.layout),
+      language: row.language,
+      createdAt: toUtcIso(row.createdAt),
+      releasedAt: revisionOf.get(row.recordId)?.releasedAt ? toUtcIso(revisionOf.get(row.recordId)!.releasedAt!) : null,
+    }))
+    const made = await makeFacts(db, revisions.map((row) => row.id))
+    const people = await namesOf(db, documents.map((row) => row.createdById))
+    const makerOf = new Map(documents.map((row) => [row.id, row.createdById]))
+    const newest = newestPerReader(facts)
+    const oldest = newest.reduce<string | null>((min, pdf) => (min === null || pdf.createdAt < min ? pdf.createdAt : min), null)
+    const history = oldest === null ? [] : await historyOf(db, styleId, revisions.map((row) => row.id), new Date(oldest))
+    const labels = pdfLabels(facts)
+    return {
+      pdfs: pdfRows(facts).map((pdf) => {
+        const maker = makerOf.get(pdf.id) ?? null
+        return {
+          id: pdf.id,
+          revisionId: pdf.revisionId,
+          revision: pdf.revision,
+          version: pdf.version,
+          label: pdf.label,
+          audience: pdf.audience,
+          language: pdf.language,
+          parts: made.get(pdf.id)?.parts ?? null,
+          createdAt: pdf.createdAt,
+          createdBy: maker ? (people.get(maker) ?? null) : null,
+          draft: pdf.draft,
+          superseded: pdf.superseded,
+        }
+      }),
+      changes: newest.flatMap((pdf) => {
+        if (pdf.audience === null) return []
+        const lines = changesSince(history, pdf.createdAt)
+        return [{ audience: pdf.audience, since: labels.get(pdf.id) ?? '', count: lines.length, lines: lines.slice(0, 50) }]
+      }),
+    }
+  })
 }
 
 /** GET …/tech-pack/versions */

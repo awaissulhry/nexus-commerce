@@ -31,7 +31,9 @@ export const officeArea: OfficeAreaNav = {
           // in OFFICE_PAGES). The design's Finance holds these two, first and in this order: Prices by customer (owr-s4-4: every
           // customer's lines, "the customer's price vs ours") and Agreed prices (owr-s4-3: one price per product, leather and year).
           // The money gate: pricelists.view AND the price grain (alsoNeeds below) — Sales holds the first without the second.
-          { id: 'finance-prices-by-customer', label: 'shell:nav.finance.pricesByCustomer', href: '/finance/prices-by-customer', icon: Landmark, permission: 'pricelists.view' },
+          // owr-b-4 (coverage O1; prototype pageCount 'prices'): its number = the "not equal" lines (S4's count; none until owr-s4-2; plain
+          // until owr-b-7 gives the badge its red tone) — shell/office/use-nav-counts.ts.
+          { id: 'finance-prices-by-customer', label: 'shell:nav.finance.pricesByCustomer', href: '/finance/prices-by-customer', icon: Landmark, permission: 'pricelists.view', badge: 'finance.prices.notEqual' },
           { id: 'finance-agreed-prices', label: 'shell:nav.finance.agreedPrices', href: '/finance/agreed-prices', icon: Tag, permission: 'pricelists.view' },
           // SCR-080 / SCR-081: invoices, deposit invoices and credit notes, from shipped goods to SDI (invoices.view).
           { id: 'finance-invoices', label: 'shell:nav.finance.invoices', href: '/finance/invoices', icon: FileText, permission: 'invoices.view' },

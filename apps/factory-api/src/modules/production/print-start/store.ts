@@ -185,7 +185,8 @@ export async function printsOf(db: Reader, orderId: string) {
   return rows.map((row) => ({
     ...row,
     kind: row.kind as 'FIRST' | 'AGAIN',
-    pages: (Array.isArray(row.pages) ? row.pages : []) as { salesOrderLineId: string; page: number }[],
+    // owr-s3-6: a page may name its kind (MEASUREMENTS); none: a design page.
+    pages: (Array.isArray(row.pages) ? row.pages : []) as { salesOrderLineId: string; page: number; kind?: 'DESIGN' | 'MEASUREMENTS' }[],
     cards: (Array.isArray(row.cards) ? row.cards : []) as { bundleId: string }[],
   }))
 }

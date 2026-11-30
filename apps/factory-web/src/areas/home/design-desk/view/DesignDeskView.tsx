@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeftRight, ChevronRight, Factory, Hourglass, Image as ImageIcon, Play, Printer, ScanLine, Send, Check, Eye } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, Factory, Hourglass, Image as ImageIcon, Layers, Mic, MessageCircleQuestion, Play, Printer, ScanLine, Send, Check, Eye, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
@@ -8,13 +8,15 @@ import { Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
+import { PictureViewer } from '../../../../lib/record-picture/view/PictureViewer'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { OfficeCard, OfficeEmpty, OfficeFlag, OfficeTiles, RowCard, RowCards, type OfficeTone } from '../../../../lib/orders-sheet/view/OfficeCards'
 import { PlaceScanCodeWindow } from '../../../sales/orders/record/print/PlaceScanCodeWindow'
 import { PrintStartWindow } from '../../../sales/orders/record/print/PrintStartWindow'
 import type { DeskRead } from '../api'
-import { changeAsked, deskAnchorOf, deskHrefOf, deskTilesOf, placedOf, waitsForApproval, type DeskSection, type DeskTileKey } from '../model'
+import { changeAsked, deskAnchorOf, deskAskOf, deskChatOf, deskHrefOf, deskMockupOf, deskTilesOf, floorListsOf, floorSubOf, placedOf, waitsForApproval, type DeskAskCode, type DeskMockup, type DeskSection, type DeskTileKey } from '../model'
+import { DeskChat } from './DeskChat'
 import './design-desk.css'
 
 /** The page's own words (messages/<locale>/design-desk.json). */
@@ -41,6 +43,10 @@ export interface DesignDeskModel {
   readonly place: string | null
   /** owb-of-lm1: Print and start the work… open on this order. */
   readonly print?: string | null
+  /** owr-s2-5 (O6): the Mockup window open on this order (its picture big); null: closed. */
+  readonly mockup?: DeskMockup | null
+  /** owr-s2-5 (O4): a "Design not clear" ask being cleared ("It is clear now"), its id. */
+  readonly clearing?: string | null
 }
 
 export interface DesignDeskActions {
@@ -53,10 +59,16 @@ export interface DesignDeskActions {
   onPlace?: (orderId: string | null) => void
   /** owb-of-lm1: Print and start the work… open on this order (S3's window). */
   onPrint?: (orderId: string | null) => void
+  /** owr-s2-5 (O6): Mockup — the order's picture big; null closes it. */
+  onMockup?: (mockup: DeskMockup | null) => void
+  /** owr-s2-5 (O4): "It is clear now" on a "Design not clear" ask. */
+  onClear?: (callId: string) => void
 }
 
 const TILE_ICON: Readonly<Record<DeskTileKey, typeof Factory>> = { floor: Factory, asked: ImageIcon, change: ArrowLeftRight, approvals: Hourglass, codes: ScanLine, print: Printer }
 const TILE_TONE: Readonly<Record<DeskTileKey, OfficeTone>> = { floor: 'red', asked: 'pink', change: 'orange', approvals: 'blue', codes: 'violet', print: 'cyan' }
+/** owr-s2-5: each floor ask's icon (prototype core.js ASKS_F: logo image · patch layers · to the patch team send · not clear eye · voice mic). */
+const ASK_ICON: Readonly<Record<DeskAskCode, LucideIcon>> = { ASK_LOGO: ImageIcon, ASK_PATCH: Layers, ASK_TO_PATCH: Send, ASK_UNCLEAR: Eye, ASK_OTHER: Mic }
 
 /**
  * owb-of7 step 1, re-faced in owb-of-lm1 (LOOK MATCH: prototype office.js designDesk, exactly) — the Design desk, the designer's first
@@ -65,8 +77,12 @@ const TILE_TONE: Readonly<Record<DeskTileKey, OfficeTone>> = { floor: 'red', ask
  * floor asks you (I take it → Done — tell the worker, S5's call acts) · Asked for graphics help (the asked orders, and the designs the
  * customer wants changed; "Send the design for approval" leads to the order, where the band sends it) · Waits for approval · Place the
  * scan code ("n of m placed", Place the scan code… = S3's window; Print and start the work… for one who prints). Row cards with the
- * order's picture; an empty card says it calmly. OUT (LM.md): the Chat button (two-way chat) and Mockup (no viewer part on this page).
- * No price anywhere. Draws its model; fetches nothing.
+ * order's picture; an empty card says it calmly. No price anywhere. Draws its model; fetches nothing.
+ *
+ * owr-s2-5 (O6, O4, O5 Chat; prototype office.js:73-91): every card says Chat · Mockup · its act, as the prototype — Mockup opens the
+ * order's picture big (lib/record-picture PictureViewer, the order's page beside it); Chat opens the office chat panel at the order
+ * (DeskChat: drawn only once S1's panel is there). The floor card words each ask ("Logo missing", its icon; never its code) with its
+ * basket and order, and draws the floor's "Design not clear" asks as the prototype's red card: Chat · Mockup · "It is clear now".
  */
 export function DesignDeskView({ model, actions }: { model: DesignDeskModel; actions?: DesignDeskActions }) {
   const t = useT(DESK_NS)
@@ -89,6 +105,36 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
   const prints = model.mayPrint === true
   const go = (section: DeskSection) => document.getElementById(deskAnchorOf(section))?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   const picture = (id: string, number: string, source: 'order' | 'portalOrder' = 'order') => <RecordPicture source={source} recordId={id} number={number} size="board" read={model.pictures} />
+  // owr-s2-5 (O5, O6): a card's Chat (S1's panel, at the order) and its Mockup (the order's picture big), before its act.
+  const talk = (row: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string }, number: string) => (
+    <>
+      <DeskChat record={deskChatOf(row, number)} words={t('chat')} />
+      <Button size="sm" variant="secondary" onClick={() => actions?.onMockup?.(deskMockupOf(model.prefix, row, number))}>
+        <ImageIcon size={14} aria-hidden /> {t('mockup')}
+      </Button>
+    </>
+  )
+  const floor = floorListsOf(read)
+  // The line under a floor card's title: the basket's number in mono (the prototype's), then the order's number and the time.
+  const floorSub = (row: DeskRead['floor'][number], at: string | null) => {
+    const rest = floorSubOf({ basketCode: null, orderNumber: row.orderNumber }, at)
+    return (
+      <span className="fw-desk-sub">
+        {row.basketCode ? <span className="fw-desk-code">{row.basketCode}</span> : null}
+        {row.basketCode && rest ? ' · ' : ''}
+        {rest}
+      </span>
+    )
+  }
+  const askWords = (what: string) => {
+    const code = deskAskOf(what)
+    const Icon = code ? ASK_ICON[code] : MessageCircleQuestion
+    return (
+      <span className="fw-desk-what">
+        <Icon size={14} aria-hidden /> {t(code ? `floor.what.${code}` : 'floor.what.other')}
+      </span>
+    )
+  }
   const subjectOf = (subject: string | null) => subject ?? t('asked.noSubject')
   const changes = read.approvals.filter((row) => changeAsked(row.state))
   const waiting = read.approvals.filter((row) => waitsForApproval(row.state))
@@ -117,22 +163,20 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
           <OfficeEmpty>{t('floor.none')}</OfficeEmpty>
         ) : (
           <RowCards>
-            {read.floor.map((row) => (
+            {floor.asks.map((row) => (
               <RowCard
                 key={row.callId}
                 tone={row.state === 'ASKED' ? 'red' : 'blue'}
-                title={
-                  <span className="fw-desk-what">
-                    <Eye size={14} aria-hidden /> {row.what}
-                  </span>
-                }
-                sub={`${row.orderNumber ? `${row.orderNumber} · ` : ''}${when(row.since)}`}
+                picture={row.orderId ? picture(row.orderId, row.orderNumber ?? '') : undefined}
+                title={askWords(row.what)}
+                sub={floorSub(row, when(row.since))}
                 chip={
                   <OfficeFlag tone={row.state === 'ASKED' ? 'yellow' : 'blue'} icon={row.state === 'ASKED' ? Hourglass : Play}>
                     {t(`floor.state.${row.state}`)}
                   </OfficeFlag>
                 }
               >
+                {row.orderId ? talk({ kind: 'ORDER', id: row.orderId }, row.orderNumber ?? '') : null}
                 {model.mayAnswer ? (
                   <>
                     {row.state === 'ASKED' ? (
@@ -144,6 +188,24 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                       <Check size={14} aria-hidden /> {t('floor.done')}
                     </Button>
                   </>
+                ) : null}
+              </RowCard>
+            ))}
+            {/* owr-s2-5 (O4; prototype office.js:79): the floor's "Design not clear" — a red card, Chat · Mockup · It is clear now. */}
+            {floor.unclear.map((row) => (
+              <RowCard
+                key={row.callId}
+                tone="red"
+                problem
+                picture={row.orderId ? picture(row.orderId, row.orderNumber ?? '') : undefined}
+                title={askWords(row.what)}
+                sub={floorSub(row, null)}
+              >
+                {row.orderId ? talk({ kind: 'ORDER', id: row.orderId }, row.orderNumber ?? '') : null}
+                {model.mayAnswer ? (
+                  <Button size="sm" variant="secondary" heldReason={model.clearing ? t('busy') : null} onClick={() => actions?.onClear?.(row.callId)}>
+                    <Check size={14} aria-hidden /> {t('floor.clear')}
+                  </Button>
                 ) : null}
               </RowCard>
             ))}
@@ -170,6 +232,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                   </OfficeFlag>
                 }
               >
+                {talk(row, row.number ?? t('asked.newOrder'))}
                 {row.kind === 'ORDER' ? sendDoor(row.id) : null}
               </RowCard>
             ))}
@@ -187,6 +250,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                   </OfficeFlag>
                 }
               >
+                {talk({ kind: 'ORDER', id: row.orderId }, row.number)}
                 {sendDoor(row.orderId)}
               </RowCard>
             ))}
@@ -212,7 +276,9 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                     {t('design.waiting')}
                   </OfficeFlag>
                 }
-              />
+              >
+                {talk({ kind: 'ORDER', id: row.orderId }, row.number)}
+              </RowCard>
             ))}
           </RowCards>
         )}
@@ -229,6 +295,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
               const placed = placedOf(row)
               return (
                 <RowCard key={row.orderId} tone="violet" picture={picture(row.orderId, row.number)} href={orderHref(row.orderId)} title={`${row.number} · ${subjectOf(row.subject)}`}>
+                  {talk({ kind: 'ORDER', id: row.orderId }, row.number)}
                   <OfficeFlag tone={placed.done ? 'emerald' : 'yellow'} icon={placed.done ? Check : ScanLine}>
                     {t('codes.placed', { placed: placed.placed, pages: placed.pages })}
                   </OfficeFlag>
@@ -265,6 +332,8 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
       {/* S3's windows (the base's stubs, L10): where the scan code sits on each design page · Print and start the work. */}
       {model.companyId ? <PlaceScanCodeWindow open={model.place !== null} onClose={() => actions?.onPlace?.(null)} companyId={model.companyId} orderId={model.place ?? ''} /> : null}
       {model.companyId && prints ? <PrintStartWindow open={(model.print ?? null) !== null} onClose={() => actions?.onPrint?.(null)} companyId={model.companyId} orderId={model.print ?? ''} /> : null}
+      {/* owr-s2-5 (O6): Mockup — the order's picture big (lib/record-picture's ONE viewer), the order's page beside it. */}
+      {model.mockup ? <PictureViewer source={model.mockup.source} recordId={model.mockup.id} number={model.mockup.number} read={model.pictures} prefix={model.prefix} recordHref={model.mockup.href} onClose={() => actions?.onMockup?.(null)} /> : null}
     </div>
   )
 }

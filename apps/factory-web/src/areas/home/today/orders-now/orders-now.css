@@ -34,3 +34,48 @@
   justify-content: center;
   margin-top: var(--nds-space-10);
 }
+/* owr-s2-5 step 1 (O5 b; prototype v2.css .loglist / .logi / .lt): "Last changes" — one row per change: the letters face, then what
+   (bold) with the basket / line / shipment (mono, quiet), from → to, and "who · order no · time" (quiet, smaller); a thin rule between
+   rows. Tokens only. */
+.fw-onow-log {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-onow-logi {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) 0;
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-onow-logi:first-child {
+  border-top: 0;
+}
+.fw-onow-logi-body {
+  display: grid;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-onow-logi-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-onow-logi-b {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-onow-logi-sub {
+  color: var(--nds-text-2);
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+  overflow-wrap: anywhere;
+}
+.fw-onow-logi-lt {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  overflow-wrap: anywhere;
+}

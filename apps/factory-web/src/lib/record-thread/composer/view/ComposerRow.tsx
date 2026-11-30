@@ -1,7 +1,7 @@
 'use client'
 
 import { useLayoutEffect, type DOMAttributes, type ReactNode, type Ref, type RefObject } from 'react'
-import { SendHorizontal, X } from 'lucide-react'
+import { Mic, SendHorizontal, X } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../i18n/provider'
 import { toneClass, type SenderTone } from '../../parts/tones'
@@ -26,8 +26,19 @@ export interface ComposerRowProps {
   readonly fields?: ReactNode
   /** The chips row (its own row above the box), or nothing. */
   readonly chips?: ReactNode
-  /** The "+" at the row's start. */
+  /** The "+" at the row's start. owr-s1-5 (5.3): the paperclip (its menu keeps every row the "+" had). */
   readonly plus?: ReactNode
+  /** owr-s1-5 (5.3; prototype chat.js :141): the camera "Send a photo", before the paperclip; absent: none. */
+  readonly camera?: ReactNode
+  /** owr-s1-5: the @ slot after the paperclip (web B's MentionPicker button, owr-s1-7); absent: none. */
+  readonly mention?: ReactNode
+  /**
+   * owr-s1-5 (5.2; v2.css :581): the mic stands where Send stands — the host hands it while the box is empty (no words, no files);
+   * absent: Send.
+   */
+  readonly mic?: { readonly label: string; readonly onRecord: () => void } | null
+  /** owr-s1-5 (5.2): while a voice note records, its bar takes the writing row's place. */
+  readonly recording?: ReactNode
   /** A chip in the row before the box (the office's audience chip at rest). */
   readonly chip?: ReactNode
   readonly box: ComposerBox
@@ -52,15 +63,20 @@ export interface ComposerBox {
   readonly drop?: ReactNode
 }
 
-export function ComposerRow({ data, bar, fields, chips, plus, chip, box, send, length, lines, announce }: ComposerRowProps): ReactNode {
+export function ComposerRow({ data, bar, fields, chips, plus, camera, mention, mic, recording, chip, box, send, length, lines, announce }: ComposerRowProps): ReactNode {
   const t = useT('record-thread-composer')
   return (
     <div className="fw-rt-composer" {...data}>
       {bar}
       {fields}
       {chips}
+      {recording ? (
+        <div className="fw-rt-cx-row is-recording">{recording}</div>
+      ) : (
       <div className="fw-rt-cx-row">
+        {camera}
         {plus}
+        {mention}
         {chip}
         <div ref={box.ref} className={`fw-rt-cx-box${box.dragging ? ' is-dragging' : ''}`} {...box.drag}>
           {box.input}
@@ -68,11 +84,19 @@ export function ComposerRow({ data, bar, fields, chips, plus, chip, box, send, l
           {box.tray}
           {box.drop}
         </div>
-        <Button size="sm" variant="primary" className="fw-rt-cx-send" onClick={send.onSend} heldReason={send.held} aria-label={send.label}>
-          <SendHorizontal size={16} aria-hidden />
-          <span className="fw-rt-sr">{send.label}</span>
-        </Button>
+        {mic ? (
+          <Button size="sm" variant="primary" className="fw-rt-cx-send fw-rt-cx-mic" onClick={mic.onRecord} aria-label={mic.label} title={mic.label}>
+            <Mic size={18} aria-hidden />
+            <span className="fw-rt-sr">{mic.label}</span>
+          </Button>
+        ) : (
+          <Button size="sm" variant="primary" className="fw-rt-cx-send" onClick={send.onSend} heldReason={send.held} aria-label={send.label}>
+            <SendHorizontal size={16} aria-hidden />
+            <span className="fw-rt-sr">{send.label}</span>
+          </Button>
+        )}
       </div>
+      )}
       {length >= COUNTER_FROM && <p className={`fw-rt-cx-count${length > MAX_BODY ? ' is-over' : ''}`}>{t('counter', { count: MAX_BODY - length })}</p>}
       {lines}
       <p className="fw-rt-sr" aria-live="polite">

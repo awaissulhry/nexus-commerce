@@ -189,7 +189,8 @@ export async function newLineDraft(
   const grid = sizes as SizeRow[]
   const resolved = price as Exclude<typeof price, Issue[] | null>
   const company = await costingCompanyOf(db, ctx.companyId)
-  const cost = await costLine(db, ctx.cache, { styleId: target.style.id, styleRevisionId: target.revisionId, colourwayId: target.colourway.id, sizes: grid }, company, ctx.now)
+  // owr-s4-5 step 2 (lead 68 answer 5, price parts only): a sheet not complete → the product's standard (kept, else rough).
+  const cost = await costLine(db, ctx.cache, { styleId: target.style.id, styleRevisionId: target.revisionId, colourwayId: target.colourway.id, sizes: grid }, company, ctx.now, { standardFallback: true })
   const released = target.revisionId === null ? null : await db.styleRevision.findUnique({ where: { id: target.revisionId }, select: { status: true } })
   return {
     id: null,

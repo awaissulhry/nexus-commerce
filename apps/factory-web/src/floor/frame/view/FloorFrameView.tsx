@@ -5,9 +5,9 @@ import { Clock, CloudOff, House, Languages, LogOut, ScanLine, UserPlus, UserRoun
 import { FloorButton, FloorFrame, FloorHeader, FloorHelpButton, IdleOverlay, OfflineBanner, OperatorChip } from '@nexus/ui/floor'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { FLOOR_LOCALE_NAMES, LOCALES, type FloorLocale } from '../../../lib/i18n/locales'
-import { formatTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import type { CrewView } from '../../api'
+import { floorTime } from '../../format'
 import { useFloorDeviceSettings } from '../../me/settings'
 import { CrewStrip } from '../../sign-in/view/CrewStrip'
 import { UndoBar, type UndoBarModel } from '../../basket/undo/view/UndoBar'
@@ -132,7 +132,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const foot = phone ? (
     <>
       {dock ? <div className="fw-fdock">{dock}</div> : null}
-      <PhoneBar nav={phone.nav} onPage={(to) => send({ type: 'nav', page: to })} />
+      <PhoneBar nav={phone.nav} problems={head.problems} onPage={(to) => send({ type: 'nav', page: to })} />
     </>
   ) : (
     dock
@@ -186,7 +186,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       refusedLabel={(count) => t('frame.refused', { count })}
       syncedLabel={t('frame.synced')}
       showWhenSynced={frame.showSynced}
-      lastSyncLabel={frame.lastSentAt ? t('frame.lastSent', { time: formatTime(frame.lastSentAt, { locale: page }) }) : undefined}
+      lastSyncLabel={frame.lastSentAt ? t('frame.lastSent', { time: floorTime(frame.lastSentAt, { locale }) }) : undefined}
       onOpenQueue={frame.queueButton ? () => send({ type: 'queue' }) : undefined}
       queueLabel={t('frame.openQueue')}
     />
@@ -226,7 +226,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       banner={
         phone ? (
           <>
-            <PhoneTabs nav={phone.nav} onPage={(to) => send({ type: 'nav', page: to })} />
+            <PhoneTabs nav={phone.nav} problems={head.problems} onPage={(to) => send({ type: 'nav', page: to })} />
             {banner}
           </>
         ) : (

@@ -14,6 +14,8 @@ export interface ChatNav {
   readonly openInfo: () => void
   readonly openPerson: (faceKey: string) => void
   readonly openFind: () => void
+  /** owr-s1-7: the list (a person's "All messages of …" shows the list search there). */
+  readonly openList: () => void
   readonly back: () => void
   readonly close: () => void
   /** Reads the list again (after a group was made, renamed or deleted, a person added). */

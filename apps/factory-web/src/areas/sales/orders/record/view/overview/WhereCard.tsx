@@ -37,6 +37,7 @@ import { formatDateTime } from '../../../../../../lib/i18n/format'
 import type { PlainStage } from '../../../../../../lib/production/model'
 import { handDoorOf, handRowOf, type HandDoor, type HandRow } from '../../overview/where'
 // ---- end F-MS-102
+import { MockupPages } from './MockupPages' // owr-s2-4 step 1 (O7): the mockup viewer
 import { LinesWhere, WhereHero } from './FlowParts' // owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
 import { lifeOfOrder } from '../../band/model' // owb-of5: the order's life (L9)
 import { useSayHand } from './StageByHandDialog' // F-MS-103: the door's words (F-SC-W2: the dialogs are the page's, OrderDialogs)
@@ -232,6 +233,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
       <WhereHero orderId={order.id}
         number={order.number}
         read={model.flow.picture.read}
+        mockup={/* owr-s2-4 step 1 (O7): each line's design page, its file, i of n, the scan code place and the thumbs */ <MockupPages orderId={order.id} companyId={order.companyId} number={order.number} lines={order.lines} read={model.flow.picture.read} mayPlace={(!!model.can.printStart || !!model.can.viewOwn) && (order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')} />}
         life={life.life}
         departments={model.flow.departments}
         stage={lead?.shortName ?? null}

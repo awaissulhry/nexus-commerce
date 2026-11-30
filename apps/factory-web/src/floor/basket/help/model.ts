@@ -78,9 +78,12 @@ export function pickOutcome(answer: DepartmentPicked): PickOutcome {
 // ---- one tap tells it --------------------------------------------------------------------------------------------------------
 
 export type RaiseOutcome =
-  /** Told: the office has it (or it was this basket's own open call). */
+  /** Told: the office has it. */
   | { readonly kind: 'told'; readonly callId: string }
-  /** The station's open call of the type is for another basket (settle 4). */
+  /**
+   * The basket's call of the type is open already: "Already told for {code}". owr-s5-2 step 5a (D5; BASE owr-b-8): one open call per
+   * station + type + BASKET, so another basket's problem is its own call (two red cards, P/fplus.js) and this answer names the basket.
+   */
   | { readonly kind: 'already'; readonly callId: string; readonly basketCode: string }
   /** No department picked (or a station of it): pick first. */
   | { readonly kind: 'department' }
@@ -90,14 +93,15 @@ export type RaiseOutcome =
   | { readonly kind: 'problem'; readonly problem: TaskProblem }
 
 /** The online answer, or the item kept on the phone, as the window says it. */
-export function raiseOutcome(result: { readonly kept: { readonly clientEventId: string } | null; readonly answer: { readonly ok: true; readonly value: Raised } | { readonly ok: false; readonly problem: TaskProblem } | null }, bundleId: string): RaiseOutcome {
+export function raiseOutcome(result: { readonly kept: { readonly clientEventId: string } | null; readonly answer: { readonly ok: true; readonly value: Raised } | { readonly ok: false; readonly problem: TaskProblem } | null }): RaiseOutcome {
   if (result.kept) return { kind: 'saved', clientEventId: result.kept.clientEventId }
   const answer = result.answer
   if (!answer) return { kind: 'problem', problem: { kind: 'unavailable' } }
   if (!answer.ok) return answer.problem.kind === 'refused' && answer.problem.code === 'NO_STATION' ? { kind: 'department' } : { kind: 'problem', problem: answer.problem }
   const { call, existing } = answer.value
-  const other = call.bundle && call.bundle.id !== bundleId ? call.bundle : null
-  return existing && other ? { kind: 'already', callId: call.id, basketCode: other.code } : { kind: 'told', callId: call.id }
+  // owr-s5-2 step 5a: an open call answered (a second tap) is per basket now — the same basket's ("Already told for B-…"); an older
+  // server's per-station answer may still name another basket: its code then.
+  return existing && call.bundle ? { kind: 'already', callId: call.id, basketCode: call.bundle.code } : { kind: 'told', callId: call.id }
 }
 
 // ---- the red card (problem) and the ask card ------------------------------------------------------------------------------------

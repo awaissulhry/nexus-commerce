@@ -59,7 +59,9 @@
   flex: 0 1 auto;
   min-width: 0;
   min-height: 52px;
-  padding: 0 var(--nds-space-14) 0 var(--nds-space-8);
+  /* owr-s5-4 step 2 (RTL): the number disc at the reading start (logical) */
+  padding-block: 0;
+  padding-inline: var(--nds-space-8) var(--nds-space-14);
   border-color: color-mix(in srgb, currentColor 45%, transparent);
   background: color-mix(in srgb, currentColor 14%, transparent);
   font-size: 18px;
@@ -221,7 +223,8 @@
   }
   .fw-fhead .fw-fhead-dept {
     min-height: 48px;
-    padding: 0 var(--nds-space-10) 0 var(--nds-space-6);
+    padding-block: 0;
+    padding-inline: var(--nds-space-6) var(--nds-space-10);
     font-size: 15px;
   }
   .fw-fhead-dicon {
@@ -266,4 +269,37 @@
   .fw-fbar {
     display: none;
   }
+}
+
+/* ── owr-s5-4 F1 — the red count of open problems on Board (P css v2 `.fl-nav .nb`, `.fl-bottom .nb`): the red SOLID step, white words
+   in both themes (lib/dept-solid), never colour alone (the number, and its words for a screen reader) ── */
+.fw-fnb {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  margin-inline-start: var(--nds-space-8);
+  padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-full);
+  background: var(--fw-dept-solid, var(--nds-danger-strong));
+  color: var(--fw-dept-on, var(--nds-white));
+  font-size: 13px;
+  font-weight: var(--nds-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.fw-fbar .fw-fbar-item {
+  position: relative;
+}
+.fw-fbar .fw-fnb {
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 18%;
+  min-width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0 var(--nds-space-4);
+  font-size: 12px;
 }

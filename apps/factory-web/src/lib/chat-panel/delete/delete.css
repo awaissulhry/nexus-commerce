@@ -1,0 +1,63 @@
+/* owr-s1-5 step 5.4 — the delete windows' card and the polite status that says it was done (DS tokens only, logical properties). */
+.fw-cp-delcard {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-raised);
+}
+
+.fw-cp-delcard-text {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.fw-cp-delcard-who {
+  font-weight: 700;
+}
+
+.fw-cp-delcard-words {
+  color: var(--nds-text-2);
+  overflow-wrap: anywhere;
+}
+
+.fw-cp-delline {
+  margin: 10px 0 0;
+  color: var(--nds-text-2);
+}
+
+.fw-cp-oldtext {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fw-cp-delproblem {
+  margin: 10px 0 0;
+  color: var(--nds-danger-text, var(--nds-danger));
+}
+
+.fw-cp-toast {
+  position: fixed;
+  inset-block-end: 24px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: var(--nds-z-overlay);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--nds-text);
+  color: var(--nds-surface);
+  font-weight: 600;
+  box-shadow: var(--nds-shadow-pop);
+}
+
+[dir='rtl'] .fw-cp-toast {
+  transform: translateX(50%);
+}

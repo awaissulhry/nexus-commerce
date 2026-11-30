@@ -19,15 +19,22 @@ import { officeDraftPort } from '../../draft/api'
 // owb-of4 (lead): bulk Confirm walks THE Confirm window (owb-of5 ConfirmOrderWindow) one order at a time — the run is Incoming's own.
 import { afterConfirmed, confirmRunOf, receiptOf, receiptSays, type CatalogueConfirmed, type ConfirmRun } from '../../../inquiries/catalogue-facts'
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
-import { isSheetFilter, readSheet, restrictOrder, type SheetFilter, type SheetRowRead, type SheetTiles } from './api'
-import { NS, commitRouteOf, confirmPlanOf, csvOf, deletePlanOf, designerPlanOf, orderKeyOf, pageOf, patchRow, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
+import { isSheetFilter, readSheet, restrictOrder, type SheetCounts, type SheetFilter, type SheetRowRead, type SheetTiles } from './api'
+import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, orderKeyOf, pageOf, patchRow, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
 
 /**
  * owb-of3 steps 3–4 — the office Orders sheet's state: its read (`GET /sales/orders/sheet`, the filter and the search in the address:
  * `?life=`, `?q=`), live changes behind "N updates · Show" (rows never jump; the changed rows flash after Show), every typed cell
  * routed by L2 (a draft saves in place through today's office draft routes; a confirmed order's sizes open Review and save), every
  * door the part hands back, and the bulk acts (each skips what it cannot do and says how many). No price anywhere.
+ * owb-of-wf2 (walk fix, the design's Sales › Orders): two views — the Sheet and the List (`?view=list`) — over the ONE read; every
+ * tab's count (`counts`); the Withdrawn chip (`?withdrawn=1`) adds the withdrawn orders under All in the Sheet (the List shows them
+ * under All always, as the design's List).
  */
+
+/** owb-of-wf2 (W3): the design's two views of Sales › Orders. */
+export type OfficeView = 'sheet' | 'list'
+export const viewFromAddress = (params: { get(name: string): string | null } | null): OfficeView => (params?.get('view') === 'list' ? 'list' : 'sheet')
 
 export type OfficeWindowState =
   | { readonly kind: 'pick'; readonly seed: { readonly column: SheetColumnId; readonly value: string } }
@@ -44,9 +51,14 @@ export interface OfficeSheetModel {
   readonly manage: boolean
   readonly filter: SheetFilter
   readonly q: string
+  /** owb-of-wf2: the Sheet or the List; the withdrawn orders shown under All (the Sheet's chip pressed, or the List). */
+  readonly view: OfficeView
+  readonly withdrawnShown: boolean
   readonly rows: readonly SheetRowRead[] | null
   readonly orders: readonly OrdersSheetOrder[]
   readonly tiles: SheetTiles | null
+  /** owb-of-wf2 (W2): every filter's count (null before the first read). */
+  readonly counts: SheetCounts | null
   readonly more: boolean
   readonly loading: boolean
   readonly problem: string | null
@@ -69,7 +81,10 @@ export interface OfficeSheetActions {
   onCommit(commit: SheetCommit): Promise<SheetCommitAnswer>
   onOpen(target: string): void
   onNewOrder(seed: { column: SheetColumnId; value: string }): Promise<void>
-  onLayout(layout: 'list' | 'board' | 'week'): void
+  /** owb-of-wf2 (W3): Sheet | List. */
+  onView(view: OfficeView): void
+  /** owb-of-wf2 (W1): the Withdrawn chip — the withdrawn orders under All, or not. */
+  onWithdrawn(shown: boolean): void
   onCloseWindow(): void
   /** A window did its work: the sheet reads again and says what happened (words already in the person's language). */
   onDone(words: string | null, tone?: Tone): void
@@ -117,11 +132,16 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const asked = params?.get('life') ?? null
   const filter: SheetFilter = isSheetFilter(asked) ? asked : 'all'
   const q = params?.get('q') ?? ''
+  const view = viewFromAddress(params)
+  const chip = params?.get('withdrawn') === '1'
+  // The List shows the withdrawn orders under All always (the design's List); the Sheet only while its chip is pressed.
+  const withdrawn = view === 'list' || chip
   // B-TH-201: one customer's orders (`?party=<id>`, Sales › Reports' drill) — the read's own party filter.
   const partyId = partyFromAddress(params)
 
   const [rows, setRows] = useState<readonly SheetRowRead[] | null>(null)
   const [tiles, setTiles] = useState<SheetTiles | null>(null)
+  const [counts, setCounts] = useState<SheetCounts | null>(null)
   const [cursor, setCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [problem, setProblem] = useState<string | null>(null)
@@ -140,11 +160,12 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       const id = ++readId.current
       setLoading(true)
       try {
-        const answer = await readSheet(api, { life: filter, q, partyId, cursor: more, limit: PAGE })
+        const answer = await readSheet(api, { life: filter, q, partyId, cursor: more, limit: PAGE, withdrawn })
         if (id !== readId.current) return
         const before = rowsRef.current
         setRows((current) => (more ? [...(current ?? []), ...answer.rows] : answer.rows))
         setTiles(answer.tiles)
+        setCounts(answer.counts)
         setCursor(answer.nextCursor)
         setProblem(null)
         setUpdates(0)
@@ -159,7 +180,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         if (id === readId.current) setLoading(false)
       }
     },
-    [api, filter, q, partyId, t],
+    [api, filter, q, partyId, withdrawn, t],
   )
   useEffect(() => {
     setRows(null)
@@ -174,8 +195,11 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
 
   // Live: a change waits behind "N updates · Show" (rows never move under the person); the tiles' counts follow at once.
   const recount = useCoalesced(() => {
-    readSheet(api, { life: filter, q, partyId, cursor: null, limit: 1 })
-      .then((answer) => setTiles(answer.tiles))
+    readSheet(api, { life: filter, q, partyId, cursor: null, limit: 1, withdrawn })
+      .then((answer) => {
+        setTiles(answer.tiles)
+        setCounts(answer.counts)
+      })
       .catch(() => undefined)
   }, 800)
   const live = useLive(
@@ -189,17 +213,20 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   )
 
   const go = useCallback(
-    (next: { life?: SheetFilter; q?: string }) => {
+    (next: { life?: SheetFilter; q?: string; view?: OfficeView; withdrawn?: boolean }) => {
       const search = new URLSearchParams()
       const life = next.life ?? filter
       const words = next.q ?? q
+      const shownView = next.view ?? view
       if (life !== 'all') search.set('life', life)
       if (words.trim()) search.set('q', words.trim())
       if (partyId) search.set('party', partyId)
+      if (shownView === 'list') search.set('view', 'list')
+      if (next.withdrawn ?? chip) search.set('withdrawn', '1')
       const tail = search.toString()
       router.replace(`${prefix}/sales/orders${tail ? `?${tail}` : ''}`)
     },
-    [router, prefix, filter, q, partyId],
+    [router, prefix, filter, q, partyId, view, chip],
   )
 
   // ---- typing (L2) -------------------------------------------------------------------------------------------------------------
@@ -243,8 +270,11 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       if (!row) return
       switch (act) {
         case 'open':
-        case 'addLine':
           router.push(pageOf(prefix, row))
+          return
+        case 'addLine':
+          // owb-of-wf2 (W5): a draft takes its piece on its own page; a confirmed order on its Lines tab (the office's amendment).
+          router.push(addLinePageOf(prefix, row))
           return
         case 'confirm':
           // L3: Confirm lives on today's office page of a draft or sent order; `confirm=1` asks it to open the Confirm window.
@@ -359,41 +389,31 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     },
     [t, lifeT],
   )
-  const openDelete = useCallback(
-    (keys: readonly string[]) => {
-      const plan = deletePlanOf(rowsRef.current ?? [], keys)
-      if (plan.go.length === 0) {
-        setNotice({ tone: 'warning', words: t('office.bulk.noDrafts') })
-        return
-      }
-      setShown({ kind: 'delete', rows: plan.go })
-    },
-    [t],
-  )
   // owb-of4 extra step: Give to the designer — the confirmed orders not with the designer yet; the rest skipped and counted.
   const openDesigner = useCallback((keys: readonly string[]) => {
     const plan = designerPlanOf(rowsRef.current ?? [], keys)
     setShown({ kind: 'designer', rows: plan.go, skipped: plan.already + plan.other })
   }, [])
+  // owb-of-wf2 (O6; prototype sheet.js sheetBulk): the design's office bulk bar — Confirm · Give the graphics to the designer · Restrict on
+  // the floor · Export. No "Delete the drafts" here: an office person deletes ONE draft through its P row's bin ("Delete this draft").
   const bulk = useMemo(
     () => [
       ...(manage
         ? [
             { id: 'confirm', words: t('office.bulk.confirm'), icon: 'check', primary: true, run: runConfirm },
             { id: 'designer', words: t('office.bulk.designer'), icon: 'image', run: openDesigner },
-            { id: 'deleteDrafts', words: t('office.bulk.deleteDrafts'), icon: 'trash-2', run: openDelete },
             { id: 'restrict', words: t('office.bulk.restrict'), icon: 'lock', run: (keys: readonly string[]) => void runRestrict(keys) },
           ]
         : []),
       { id: 'export', words: t('office.bulk.export'), icon: 'download', run: runExport },
     ],
-    [manage, t, runConfirm, openDesigner, openDelete, runRestrict, runExport],
+    [manage, t, runConfirm, openDesigner, runRestrict, runExport],
   )
 
   const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t)), [rows, prefix, t])
   const pictures = useMemo<SheetPictures>(() => ({ read: pictureReader(api), sourceOf: (record) => (record.kind === 'ORDER' ? 'order' : 'portalOrder') }), [api])
 
-  const model: OfficeSheetModel = { prefix, companyId, manage, filter, q, rows, orders, tiles, more: cursor !== null, loading, problem, live, updates, lastChange, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
+  const model: OfficeSheetModel = { prefix, companyId, manage, filter, q, view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
   const actions: OfficeSheetActions = {
     onFilter: (next) => go({ life: next }),
     onSearch: (words) => go({ q: words }),
@@ -402,7 +422,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     onCommit,
     onOpen,
     onNewOrder,
-    onLayout: (layout) => router.replace(layout === 'list' ? `${prefix}/sales/orders` : `${prefix}/sales/orders?view=${layout}`),
+    onView: (next) => go({ view: next }),
+    onWithdrawn: (shown) => go({ withdrawn: shown }),
     onCloseWindow: () => setShown(null),
     onDone: (words, tone = 'success') => {
       setShown(null)

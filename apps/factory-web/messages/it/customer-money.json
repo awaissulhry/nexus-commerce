@@ -246,7 +246,7 @@
       "part": "i documenti",
       "more": "Altro per Fatture e note di credito",
       "reading": "Lettura dei documenti…",
-      "info": "Fatture e note di credito: ogni documento di questo cliente, a che punto è e quanto resta da pagare. Ogni ⋯ apre la finestra di Amministrazione. Una fattura emessa non cambia mai: la corregge una nota di credito.",
+      "info": "Fatture e note di credito: ogni documento di questo cliente, a che punto è e quanto resta da pagare. Il menu Altro di ogni riga apre la finestra di Amministrazione. Una fattura emessa non cambia mai: la corregge una nota di credito.",
       "count_one": "{count} documento",
       "count_other": "{count} documenti",
       "countMore_one": "{count}+ documenti",

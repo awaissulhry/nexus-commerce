@@ -53,7 +53,8 @@
     "noUpload": "needs the right to upload files",
     "noRead": "needs the right to read files",
     "sheet": "Measurement sheet…",
-    "sheetHint": "a PDF or a photo; body data: only those with the measurements right open it"
+    "sheetHint": "a PDF or a photo; body data: only those with the measurements right open it",
+    "file": "Send a file (PDF, Excel)"
   },
   "office": {
     "line": "{name} is office only.",

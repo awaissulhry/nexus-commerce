@@ -31,6 +31,25 @@ describe('basketsAtPrint', () => {
     expect(isSmallPartsType(null)).toBe(false)
   })
 
+  // owr-s5-2 step 5b (R6 C13; BASE owr-b-1 ProductTypeProfile.smallParts): a molded part — a product type profile marked small parts.
+  it('owr-s5-2: a molded part (its profile marked small parts) is small parts: ONE basket per SIZE CELL, never one across two cells', () => {
+    expect(isSmallPartsType('OTHER', true)).toBe(true)
+    expect(isSmallPartsType('OTHER', false)).toBe(false)
+    expect(isSmallPartsType('OTHER', null)).toBe(false)
+    expect(isSmallPartsType('OTHER')).toBe(false)
+    expect(isSmallPartsType(null, true)).toBe(true)
+    // Gloves stay small parts whatever the profile says (the type's own rule).
+    expect(isSmallPartsType('GLOVES', false)).toBe(true)
+    const molded = workOrder('wo-molded', [['s', 20], ['m', 35], ['l', 0]], { smallParts: isSmallPartsType('OTHER', true) })
+    expect(basketsAtPrint({ switchOn: true, workOrders: [molded] })).toEqual({
+      ok: true,
+      baskets: [
+        { workOrderId: 'wo-molded', workOrderSizeId: 's', quantity: 20 },
+        { workOrderId: 'wo-molded', workOrderSizeId: 'm', quantity: 35 },
+      ],
+    })
+  })
+
   it('the switch off: nothing is made (the site\'s cutting makes the bundles, as today)', () => {
     expect(basketsAtPrint({ switchOn: false, workOrders: [workOrder('wo-1', [['s48', 2]])] })).toEqual({ ok: false, refusal: { code: 'SWITCH_OFF', workOrderId: null, workOrderSizeId: null, count: null, limit: null } })
   })

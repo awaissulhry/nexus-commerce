@@ -16,6 +16,8 @@ import { askRemindMe } from '../../../shell/panels/remind-me/model' // tw- W2.2:
 import { startDraft, switchMode, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
 // TH-1c's helpers (B-TH-208) and pop-ups (B-TH-211): the draft kept on this device, @mentions, the leave guard.
 import { draftKey, mentionsIn, readDraft, writeDraft, type LocalDraft } from '../../../lib/record-thread/helpers/model'
+// owr-s1-7b (7.2): in the chat panel a message the customer reads names the people of the chat (the host's ChatMentions).
+import { chatMentionsFor, chatMentionsIn, useChatMentions } from '../../../lib/record-thread/helpers/view/MentionInput'
 import { withMentionTags } from '../../../lib/record-thread/helpers/tags'
 import { useLeaveGuard } from '../../../lib/record-thread/popups/use-leave-guard'
 import type { FeedModel } from '../../../lib/record-thread/feed/view/Feed'
@@ -31,6 +33,12 @@ import { putToStore, sha256Hex, storeUrl, StoreError } from '../../../record-pan
 import { checkReply, postNoteKeyed, readContacts, readDeliveries, readThreadPage, sendReplyKeyed, shareWithParty } from './api'
 // B-TH-236 / B-TH-237: the portal reply, Undo, the links and the amount; refusals in words.
 import { postPortalReplyKeyed, takeBackMail, type MessageLinks } from './api'
+// owr-s1-5 (5.2, 5.4, 5.5): a voice note (the chat's voice route), a floor note on an order (floor-notes), who sees the bin.
+import { announceVoice, postFloorNote } from './api'
+import { deletedHere, floorPickOf, sendRefusalKey, type WorkOrderChoice } from './chat-sends'
+import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
+import type { VoiceTake } from '../../../lib/voice'
+import { officeDeleteRight } from '../../../lib/record-thread/card/model'
 import { floorPriceRefused, NOT_SHAREABLE_TYPES, portalRefusal, undoRefusalKey } from './state'
 import { amountBody, floorPriceFound } from '../../../lib/record-thread/helpers/amount'
 import { correctionWay } from '../../../lib/record-thread/card/model'
@@ -148,6 +156,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const [contacts, setContacts] = useState<Contact[]>([])
   const [work, setWork] = useState<Work>(() => EMPTY_WORK())
   const [sending, setSending] = useState(false)
+  // owr-s1-5 (5.5): an order with several open work orders — the floor note waits for "Which work order?".
+  const [floorPick, setFloorPick] = useState<{ readonly options: readonly WorkOrderChoice[]; readonly body: string; readonly attachments: readonly string[] } | null>(null)
   const [check, setCheck] = useState<{ state: CheckState; outside: boolean } | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -297,6 +307,12 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
 
   useLiveChanges({
     onChange: (change) => {
+      // owr-s1-5 (5.4; owr-s1-2's live event, ids only): a message deleted for everyone in THIS thread — the open thread reads again (the
+      // record panels' `liveParts` knows no such event: it routes posts, files and mails only).
+      if (deletedHere(change, key)) {
+        void loadThread()
+        void loadPins()
+      }
       for (const part of liveParts(change, key)) {
         if (part === 'thread') {
           void loadThread()
@@ -572,7 +588,13 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }, [api, key, lineKey, work.draft.mode, can.email])
 
   // ── what the column draws ──────────────────────────────────────────────────────────────────────────────────────────
-  const names = useMemo(() => new Map<string, string>([...people.map((person) => [person.id, person.name] as const), [session.user.id, session.user.displayName]]), [people, session.user])
+  // owr-s1-7b: while the chat panel shows THIS record, the chat's people name its mentions too (a customer's person in a shared message).
+  const chatMentions = chatMentionsFor(useChatMentions(), key)
+  const chatPeople = chatMentions?.people
+  const names = useMemo(
+    () => new Map<string, string>([...(chatPeople ?? []).map((person) => [person.id, person.name] as const), ...people.map((person) => [person.id, person.name] as const), [session.user.id, session.user.displayName]]),
+    [chatPeople, people, session.user],
+  )
   // B-TH-286: the pinned messages (the card's pin and its ⋯ "Unpin").
   const pinnedIds = useMemo(() => new Set((pins ?? []).map((pin) => pin.messageId)), [pins])
   // tw- W1.3 (10-design §7): "Alex Demo pinned a message" — the office's pins with who pinned them (this container is office only).
@@ -599,6 +621,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   )
   const context: ComposerContext = {
     recordType: host.record.type,
+    recordId: host.record.id, // owr-s1-7b: the chat panel's @ is for THIS chat only
     recordLabel: host.recordLabel,
     party: party ? { name: party.name } : null,
     prospect: host.prospect ?? null,
@@ -631,6 +654,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       canRemind: held.has('home.view'),
       // tw- fx2 (walk G-7): one colour per person in this thread (the reply bar's quote takes the same).
       tones,
+      // owr-s1-5 (5.4): the bin — only the owner (threads.erased.read), any message; offline: none.
+      canDelete: offline === null ? officeDeleteRight(held) : { all: 'none', me: false },
     },
     more: server.more,
     older: server.older,
@@ -668,6 +693,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       followUp: followUpOffered(work.draft.mode, { remind: true })
         ? { on: work.followUp === true, held: !held.has('home.view') ? { key: 'followUp.held', params: { right: rightRef('home.view') } } : offline ? { key: 'followUp.offline' } : null, party: party?.name ?? host.prospect?.name ?? '' }
         : null,
+      floorPick: floorPick ? floorPick.options : null, // owr-s1-5 (5.5)
     },
     pickerOpen,
     check,
@@ -784,10 +810,10 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }
 
   // ---- B-TH-237 (B-TH-044): a message the customer reads in its portal, no e-mail -------------------------------------------------
-  const sendPortal = async (item: { key: string; idempotencyKey: string; body: string; attachments: string[]; links?: MessageLinks; snapshot: Work; /* F-SA-282a */ namesNoOtherCustomer?: boolean; /* F-CP-147 */ pricesInWordsOk?: boolean }) => {
+  const sendPortal = async (item: { key: string; idempotencyKey: string; body: string; attachments: string[]; links?: MessageLinks; snapshot: Work; /* F-SA-282a */ namesNoOtherCustomer?: boolean; /* F-CP-147 */ pricesInWordsOk?: boolean; /* owr-s1-7b */ mentions?: readonly string[] }) => {
     setSending(true)
     try {
-      const messageId = await postPortalReplyKeyed(api, key, { body: item.body, attachments: item.attachments, ...item.links, ...(item.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), ...(item.pricesInWordsOk ? { pricesInWordsOk: true } : {}) /* F-CP-147 */ }, item.idempotencyKey)
+      const messageId = await postPortalReplyKeyed(api, key, { body: item.body, attachments: item.attachments, ...item.links, ...(item.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), ...(item.pricesInWordsOk ? { pricesInWordsOk: true } : {}) /* F-CP-147 */, ...(item.mentions && item.mentions.length > 0 ? { mentions: item.mentions } : {}) /* owr-s1-7b */ }, item.idempotencyKey)
       setWork((now) => ({ ...now, outbox: now.outbox.map((entry) => (entry.key === item.key ? { ...entry, messageId } : entry)) }))
       setNotice({ ns: 'record-thread', key: 'notice.portalPosted', tone: 'success' })
       if (item.snapshot.followUp && item.snapshot.draft.mode === 'portal') void setFollowUp(messageId) // B-TH-289
@@ -825,10 +851,58 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   // tw- W1.4: a message on its way is the reader's own — on the right, in their run.
   const mineOf = { mine: true, senderKey: `USER:${session.user.id}` } as const
 
+  // ---- owr-s1-5 (5.5; S1-contract § 4): a floor note on an ORDER goes to its work order's thread (floor-notes); several open work orders →
+  // "Which work order?" from the answer's issues, then again with the one picked. Refusals in words (NO_WORK_ORDER, FLOOR_PRICE).
+  const sendFloor = async (body: string, attachments: readonly string[], workOrderId?: string) => {
+    setSending(true)
+    try {
+      await postFloorNote(api, key.id, { body, attachments, ...(workOrderId ? { workOrderId } : {}) }, newIdempotencyKey())
+      setFloorPick(null)
+      setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: false }, notes: [], files: [] }))
+      forgetDraft()
+      void loadThread()
+    } catch (error) {
+      const options = floorPickOf(error)
+      if (options) setFloorPick({ options, body, attachments })
+      else {
+        setFloorPick(null)
+        setNotice({ ns: 'record-thread-composer', key: sendRefusalKey(error), tone: 'warning' })
+      }
+    } finally {
+      setSending(false)
+    }
+  }
+  // ---- owr-s1-5 (5.2; S1-contract § 4): a voice note — announced on the chat's voice route (its length only for the server's check, never
+  // stored; the audience is the chip's), stored, completed, then sent as an office note or in the portal with the file alone.
+  const sendVoice = async (take: VoiceTake, audience: 'OFFICE' | 'PARTNER') => {
+    setSending(true)
+    try {
+      const bytes = await take.blob.arrayBuffer()
+      const contentType = voiceContentType(take.type)
+      const announced = await announceVoice(api, key, { originalName: voiceName(take.type, new Date()), contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), durationSeconds: take.seconds, audience })
+      await putToStore(announced.upload, new Blob([bytes], { type: contentType }))
+      const { file } = await completeUpload(api, announced.file.id)
+      if (file.status !== 'AVAILABLE') throw new Error('not available')
+      if (audience === 'PARTNER') await postPortalReplyKeyed(api, key, { body: '', attachments: [file.id] }, newIdempotencyKey())
+      else await postNoteKeyed(api, key, { body: '', mentions: [], attachments: [file.id], forFloor: false, amount: null }, newIdempotencyKey())
+      void loadThread()
+    } catch (error) {
+      setNotice({ ns: 'record-thread-composer', key: sendRefusalKey(error), tone: 'warning' })
+    } finally {
+      setSending(false)
+    }
+  }
+  // ---- end owr-s1-5
+
   const send = () => {
     const now = workRef.current
     if (now.draft.mode === 'reply') {
       runCheck()
+      return
+    }
+    // owr-s1-5 (5.5): For the floor on an order chat → its work order's floor notes.
+    if (key.type === 'SalesOrder' && now.draft.mode === 'note' && (now.draft.forFloor || floorLocked(now.draft))) {
+      void sendFloor(bodyWithAbout(now.draft), sendable(now.files).map((file) => file.fileId as string))
       return
     }
     const outboxKey = `local-${newIdempotencyKey()}`
@@ -839,8 +913,10 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     const links = { ...linksOf(now.draft.link), ...(about ? { about } : {}) }
     // ---- B-TH-237: in the portal — ours, on the PORTAL channel, no mail.
     if (now.draft.mode === 'portal') {
-      const card: CardMessage = { id: outboxKey, kind: 'ours', channel: 'PORTAL', author: session.user.displayName, authorKind: 'USER', at: new Date().toISOString(), body: now.draft.body, mentions: [], files: [], ...mineOf }
-      const item = { key: outboxKey, idempotencyKey, body: now.draft.body, attachments, links, snapshot: now, /* F-SA-282a */ namesNoOtherCustomer: namesNoOtherCustomerOf(now.draft), /* F-CP-147 */ pricesInWordsOk: pricesInWordsOkOf(now.draft) }
+      // owr-s1-7b: the people of the chat the text names (ids still written in it, at most 20) — only while the panel shows THIS chat.
+      const named = chatMentions ? chatMentionsIn(now.draft.body, chatMentions) : []
+      const card: CardMessage = { id: outboxKey, kind: 'ours', channel: 'PORTAL', author: session.user.displayName, authorKind: 'USER', at: new Date().toISOString(), body: now.draft.body, mentions: named.map((person) => person.name), files: [], ...mineOf }
+      const item = { key: outboxKey, idempotencyKey, body: now.draft.body, attachments, links, snapshot: now, /* F-SA-282a */ namesNoOtherCustomer: namesNoOtherCustomerOf(now.draft), /* F-CP-147 */ pricesInWordsOk: pricesInWordsOkOf(now.draft), /* owr-s1-7b */ mentions: named.map((person) => person.id) }
       retries.current.set(outboxKey, () => sendPortal(item))
       setWork((latest) => ({ ...latest, draft: { mode: latest.draft.mode, body: '', forFloor: false }, notes: [], files: [], followUp: false /* B-TH-289 */, outbox: [...latest.outbox, { key: outboxKey, card, state: 'sending' }] }))
       forgetDraft()
@@ -1024,6 +1100,13 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     onFollowUp: (on) => patch({ followUp: on }),
     // ---- end B-TH-286 / B-TH-287 / B-TH-289
     onSend: send,
+    // ---- owr-s1-5 (5.2, 5.5)
+    onVoice: (take, audience) => void sendVoice(take, audience),
+    onFloorPick: (workOrderId) => {
+      if (floorPick) void sendFloor(floorPick.body, floorPick.attachments, workOrderId)
+    },
+    onFloorPickCancel: () => setFloorPick(null),
+    // ---- end owr-s1-5
     onReopen: async () => {
       if (!server.thread) return
       try {

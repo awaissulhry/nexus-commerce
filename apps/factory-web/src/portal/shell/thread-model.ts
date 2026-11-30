@@ -107,6 +107,7 @@ export function portalQuoteOf(link: PartnerLinkRead): PortalQuote {
     excerpt: link.excerpt,
     at: link.at,
     ...(link.erased ? { erased: true } : {}),
+    ...(link.deleted ? { deleted: true } : {}), // owr-s1-5
     ...(link.mine ? { mine: true } : {}),
     ...(link.fileCount !== undefined ? { fileCount: link.fileCount } : {}),
     ...(link.firstFile !== undefined ? { firstFile: link.firstFile } : {}),
@@ -135,12 +136,21 @@ export function portalMessageOf(message: PartnerMessageRead, locale: string): Po
     correctedBy: message.correctedBy ?? null,
     erased: message.erased === true,
     event: message.event ?? null, // owb-po6.4: a quiet line
+    ...(message.deleted ? { deleted: true } : {}), // owr-s1-5 (5.4): "This message was deleted"
+    ...(message.authorFaceKey ? { authorFaceKey: message.authorFaceKey } : {}), // owr-s1-5 (r19, r20)
+    // owr-s1-7b: whom it names (a hidden face never by name), the reader as `you`.
+    ...(message.mentions && message.mentions.length > 0 ? { mentions: message.mentions.map((face) => ({ name: face.hidden ? null : face.name, you: face.you })) } : {}),
   }
 }
 
 /** S.6: the API refused a reply (409, nothing written: the text and the reply bar stay) by its issues' paths, as the words' key. */
 export function replyRefusalKey(issuePaths: readonly string[]): string | null {
   return issuePaths.map((path) => path.replace(/\./g, '/')).includes('refusal/REPLY_REFUSED') ? 'thread.reply.refused' : null
+}
+
+/** owr-s1-7b: a post naming somebody outside the chat (400 refusal/MENTION_NOT_IN_CHAT, nothing posted), as the words' key; else null. */
+export function mentionRefusalKey(issuePaths: readonly string[]): string | null {
+  return issuePaths.map((path) => path.replace(/\./g, '/')).includes('refusal/MENTION_NOT_IN_CHAT') ? 'thread.mention.notInChat' : null
 }
 
 /** Why a jump did not reach its message (lib/record-thread/jump `jumpRefusal`), in the portal's words. */

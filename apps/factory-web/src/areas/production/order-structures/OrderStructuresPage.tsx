@@ -1,11 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useOfficeApi } from '../../../lib/session/context'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { departmentOfAnswer, type DepartmentAnswer } from '../../../lib/department/model'
+import { keptDepartments, resetDepartments, wantDepartments } from '../../../lib/department/use-departments'
+import { useLocale, useT } from '../../../lib/i18n/provider'
+import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { getProductionCustomers } from '../_shared/customer/use-customers'
 import { getTeamsBoard } from '../teams/api'
+// owr-s3-5 step 3 (R6 B6): the route builder (S4's, reused in its structure mode) and the ready-made routes.
+import { RouteBuilderWindow, type BuilderOpen } from '../../products/styles/routing/builder/RouteBuilderWindow'
+import { readTemplates } from '../../products/styles/routing/builder/api'
+import { MANAGE_RIGHT } from '../../products/styles/routing/builder/manage'
+import { stepsOut, type BuilderState } from '../../products/styles/routing/builder/model'
 import { closeRule, closeStructure, createStructure, getChanges, getRules, getStructures, officePeople, orderRules, patchRule, patchStructure, type ChangesRead, type RuleRow, type RulesRead, type StructureRow, type StructuresRead } from './api'
 import {
   aboveIds,
@@ -19,6 +27,7 @@ import {
   structureHeldOf,
   togglePerson,
   toggleTeam,
+  type RouteStepDraft,
   type StructureDraft,
   type Words,
 } from './model'
@@ -35,7 +44,7 @@ import { RuleWindow, StructureWindow } from './view/Windows'
  */
 export function OrderStructuresPage() {
   return (
-    <WithMessages namespaces={[ORDER_STRUCTURES_NS]}>
+    <WithMessages namespaces={[ORDER_STRUCTURES_NS, /* owr-s3-5: the route builder's words */ 'products-route']}>
       <OrderStructuresContainer />
     </WithMessages>
   )
@@ -44,6 +53,9 @@ export function OrderStructuresPage() {
 function OrderStructuresContainer() {
   const api = useOfficeApi()
   const scope = useOfficeScope()
+  const session = useOfficeSession()
+  const locale = useLocale()
+  const t = useT(ORDER_STRUCTURES_NS)
   const [structures, setStructures] = useState<{ value: StructuresRead | null; problem: string | null }>({ value: null, problem: null })
   const [rules, setRules] = useState<{ value: RulesRead | null; problem: string | null }>({ value: null, problem: null })
   const [changes, setChanges] = useState<{ value: ChangesRead | null; problem: string | null }>({ value: null, problem: null })
@@ -105,12 +117,26 @@ function OrderStructuresContainer() {
     }
   }
 
+  // ---- owr-s3-5: the factory's departments (a structure's route as chips and by its steps' names; the route builder) ----
+  const [deptRows, setDeptRows] = useState<readonly DepartmentAnswer[] | null>(() => keptDepartments() ?? null)
+  useEffect(() => {
+    let live = true
+    wantDepartments(api)
+      .then((rows) => live && setDeptRows(rows))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [api])
+  const departments = useMemo(() => (deptRows ?? []).map((row) => departmentOfAnswer(row, locale)), [deptRows, locale])
+
   // ---- one rule ----
   const ruleWindow = useRuleWindow(api, {
     structures: structures.value?.structures ?? null,
     rules: rules.value?.rules ?? null,
     customers,
     manageStructures: structures.value?.may.manage ?? false,
+    departments,
     onOpenStructure: (structureId) => {
       const row = (structures.value?.structures ?? []).find((each) => each.id === structureId)
       if (row) openStructure(row)
@@ -142,7 +168,10 @@ function OrderStructuresContainer() {
   }
   const openStructure = (row: StructureRow | null, copy = false) => {
     setStructureWin({ draft: row ? structureDraftOf(row, copy) : newStructureDraftOf(), row: row && !copy ? row : null, busy: false, problem: null })
-    if (structures.value?.may.manage) readChoices()
+    if (structures.value?.may.manage) {
+      readChoices()
+      readTemplatesOnce()
+    }
   }
   const setStructure = (next: (draft: StructureDraft) => StructureDraft) => setStructureWin((current) => (current.draft && !current.busy ? { ...current, draft: next(current.draft), problem: null } : current))
   const structureHeld = structureWin.draft ? structureHeldOf(structureWin.draft, structures.value?.structures ?? []) : null
@@ -181,6 +210,28 @@ function OrderStructuresContainer() {
     }
   }
 
+  // ---- owr-s3-5 step 3: "1 · The route" — the departments, the open ready-made routes, the route builder for the structure ----
+  const [templates, setTemplates] = useState<readonly { id: string; name: string; steps: readonly RouteStepDraft[] }[] | null | undefined>(undefined)
+  const readTemplatesOnce = () => {
+    if (templates) return
+    readTemplates(api)
+      .then((list) => setTemplates(list.filter((tpl) => tpl.status === 'OPEN').map((tpl) => ({ id: tpl.id, name: tpl.name, steps: tpl.steps.map((step) => ({ departmentId: step.departmentId, minutes: step.minutes ?? null })) }))))
+      .catch(() => setTemplates(null))
+  }
+  const [building, setBuilding] = useState<BuilderOpen | null>(null)
+  const openBuilder = () => {
+    const draft = structureWin.draft
+    if (!draft || structureWin.busy || !deptRows) return
+    const steps = draft.route.kind === 'PRODUCT' ? [] : draft.route.steps
+    setBuilding({ mode: 'structure', subtitle: t('structure.builderSub', { name: draft.name.trim() || t('structure.newTitle') }), start: steps.map((step) => ({ departmentId: step.departmentId, minutes: step.minutes })) })
+  }
+  // "Use this route": the structure takes the built steps as its own route; it is saved with the structure (Save the structure).
+  const takeBuilt = async (state: BuilderState) => {
+    setStructure((draft) => ({ ...draft, route: { kind: 'OWN', steps: stepsOut(state).map((step) => ({ departmentId: step.departmentId, minutes: step.minutes ?? null })) } }))
+    setBuilding(null)
+    return null
+  }
+
   const may = { manage: structures.value?.may.manage ?? false, write: rules.value?.may.write ?? false }
   return (
     <>
@@ -197,6 +248,7 @@ function OrderStructuresContainer() {
           notice,
           changes: changes.value,
           changesProblem: changes.problem,
+          departments,
         }}
         actions={{
           onRetry: load,
@@ -218,7 +270,7 @@ function OrderStructuresContainer() {
       />
       <RuleWindow model={ruleWindow.model} actions={ruleWindow.actions} />
       <StructureWindow
-        model={{ open: structureWin.draft !== null, draft: structureWin.draft, row: structureWin.row, rules: open, teams, people, manage: may.manage, write: may.write, held: structureHeld, busy: structureWin.busy, problem: structureWin.problem }}
+        model={{ open: structureWin.draft !== null && building === null, draft: structureWin.draft, row: structureWin.row, rules: open, teams, people, manage: may.manage, write: may.write, held: structureHeld, busy: structureWin.busy, problem: structureWin.problem, templates, departments }}
         actions={{
           onClose: () => setStructureWin((current) => (current.busy ? current : { draft: null, row: null, busy: false, problem: null })),
           onName: (name) => setStructure((draft) => ({ ...draft, name })),
@@ -233,8 +285,25 @@ function OrderStructuresContainer() {
             setStructureWin({ draft: null, row: null, busy: false, problem: null })
             if (row) ruleWindow.openNew({ structureId: row.id })
           },
+          onRoute: (route) => setStructure((draft) => ({ ...draft, route })),
+          onBuild: openBuilder,
         }}
       />
+      {building && deptRows ? (
+        // The route builder for the structure (prototype prod.js routeBuilder `plan`): the structure window waits under it; Back returns.
+        <RouteBuilderWindow
+          api={api}
+          open={building}
+          departments={deptRows}
+          onSave={takeBuilt}
+          onClose={() => setBuilding(null)}
+          mayManage={session.permissions.includes(MANAGE_RIGHT)}
+          onDepartments={(next) => {
+            resetDepartments()
+            setDeptRows(next)
+          }}
+        />
+      ) : null}
     </>
   )
 }

@@ -6,8 +6,8 @@ import { PanelCase } from './PanelCase'
 /**
  * owr-s1-4 step 4.1 — the ONE chat panel, every design case in English and Italian (renderToString): an `<aside aria-label="Chat">`, the
  * edge a vertical `separator` in the Tab order with its values, "Show" tabs with `aria-selected`, rows that are buttons, the states
- * (status / alert / empty), "No message yet", the floor door (no New group, no tabs, no close). The panel draws no New group while web
- * B's part is not built (no door to nothing).
+ * (status / alert / empty), "No message yet", the floor door (no New group, no tabs, no close). The panel draws New group only for a reader
+ * the host's extras say may make one (owr-s1-6; no door to nothing).
  */
 const cases = Object.fromEntries(designScreen.cases.map((entry) => [entry.id, entry.model]))
 const draw = (id: string, locale: 'en' | 'it' = 'en') => renderView(PanelCase, cases[id]!, locale)
@@ -33,7 +33,8 @@ describe('the list', () => {
     expect(html.match(/<button type="button" class="fw-cp-row/g)!.length).toBeGreaterThanOrEqual(5)
     expect(textOf(html)).toContain('No message yet')
     expect(textOf(html)).toContain('2 new messages') // said in words; the green pill is decorative
-    expect(html).not.toContain('New group') // web B's part (owr-s1-6): not built, no door
+    // owr-s1-6: New group shows only with the host's right (ChatPeopleHostProvider `mayMakeGroups`); a design case has no host: no door
+    expect(html).not.toContain('New group')
   })
   it('Italian: Chat · Mostra · Tutte · Da leggere · Ordini · Gruppi; the portal says "voi"', () => {
     expect(textOf(draw('office-list', 'it'))).toMatch(/Mostra Tutte Da leggere 2 Ordini Gruppi/)
@@ -78,8 +79,9 @@ describe('one chat: the head ONE row', () => {
     expect(html).toContain('aria-label="Open the order"')
     expect(html).toContain('href="/w/demo/sales/orders/so-0107"')
     expect(html).not.toContain('role="tablist"')
-    // the title block is plain words while web B's chat info is not built (no door to nothing)
-    expect(html).toContain('class="fw-cp-headb is-plain"')
+    // owr-s1-6 built the chat info (PROFILE_BUILT): the title block is ONE button that opens it (this pin moved to the new truth)
+    expect(html).toMatch(/<button type="button" class="fw-cp-headb" aria-label="Open the chat info: SEED-SO-0107 · Race suits 2027"/)
+    expect(html).not.toContain('fw-cp-headb is-plain')
   })
 })
 

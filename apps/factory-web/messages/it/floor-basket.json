@@ -38,7 +38,9 @@
     "newDesign": "Nuovo disegno",
     "late": "In ritardo",
     "rush": "Urgente",
-    "mine": "Mio"
+    "mine": "Mio",
+    "restricted": "Riservato",
+    "onHold": "In sospeso"
   },
   "dept": {
     "button": "Reparto: {name}. Tocca per cambiarlo.",
@@ -70,7 +72,8 @@
     "due": "Consegna {date}",
     "notDecided": "Non ancora deciso",
     "says": "Il cliente dice:",
-    "own": "{name}: {value}"
+    "own": "{name}: {value}",
+    "photos": "Foto"
   },
   "needs": {
     "hold": {
@@ -84,8 +87,10 @@
   },
   "lock": {
     "RESTRICTED": "Solo un addetto indicato apre questo cesto.",
-    "OTHER_TEAM": "Questo cesto è di un'altra squadra.",
-    "askLeader": "Chiedi al caposquadra"
+    "OTHER_TEAM": "Questo cesto è con un'altra squadra.",
+    "askLeader": "Chiedi al caposquadra",
+    "helpTake": "Aiuta: prendilo",
+    "pickDepartment": "Scegli prima il tuo reparto."
   },
   "stepBar": {
     "step": "Fase {at} / {total}",
@@ -116,7 +121,8 @@
     "qcPhotos_one": "{count} foto",
     "qcPhotos_other": "{count} foto",
     "failed": "Non è andato a buon fine. Riprova.",
-    "needsNetwork": "Serve la rete. Riprova quando torna."
+    "needsNetwork": "Serve la rete. Riprova quando torna.",
+    "operation": "Operazione"
   },
   "elsewhere": {
     "title": "Questo cesto è in un altro reparto.",
@@ -206,7 +212,9 @@
     "moved": "Qualcuno ha spostato questo cesto dopo di te. Il tuo passo resta com'è.",
     "failed": "L'annullamento non è andato a buon fine.",
     "kept": "Annullamento salvato su questo telefono. Parte quando torna la rete.",
-    "waiting": "Questo spostamento aspetta ancora su questo telefono. Annulla funziona quando è partito."
+    "waiting": "Questo spostamento aspetta ancora su questo telefono. Annulla funziona quando è partito.",
+    "late": "Troppo tardi per annullare. Dai il cesto alla persona giusta.",
+    "notYours": "Solo il telefono che ha dato il cesto può annullarlo."
   },
   "give": {
     "whom": "A chi lo dai?",
