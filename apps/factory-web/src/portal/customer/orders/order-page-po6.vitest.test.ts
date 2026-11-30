@@ -125,7 +125,11 @@ describe('owb-po6.3 — Shipments: the label card only at the warehouse; never a
   it('no SH- anywhere on the tab (the customer\'s own count), and the report door with the order', () => {
     for (const id of ['shipments', 'po6-warehouse']) expect(draw(id), id).not.toMatch(/SH-\d|SEED-SH/)
     expect(read('./view/ShipmentsTab.tsx')).not.toContain('shipment.number')
-    expect(read('./OrderPage.tsx')).toContain('/returns?start=CHOOSE&order=')
+    // owr-s2-fx2 (moved with owr-s2-6 P7, on purpose; P/ship.js claimModal): the report door is the order's own window — it reads the
+    // pieces of THIS order — no longer a link to the Returns page (order-page-owr6 pins the window and the link gone).
+    expect(read('./view/ShipmentsTab.tsx')).toContain("<Button key=\"report\" size=\"sm\" variant=\"secondary\" onClick={() => onClaim?.()}>")
+    expect(read('./OrderPage.tsx')).toContain('fetchReturnable(api, id)')
+    expect(read('./OrderPage.tsx')).not.toContain('/returns?start=CHOOSE')
   })
 })
 
