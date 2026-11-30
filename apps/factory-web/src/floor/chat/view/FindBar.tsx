@@ -15,6 +15,7 @@ const KIND_ICON: Readonly<Record<FindKind, typeof Search>> = { ALL: Search, PHOT
  * there (in the floor's words). Draws its query; every change goes to `onFind`.
  * owr-s5-20 step 3 (look S5-2 (3); P v2.css `.cd-q` + `.fl .cd-q`): the box is a FILLED grey pill — the search mark inside it (the DS
  * field's leading glyph, not a shaded adornment), no line until it is typed in (chat.css `.fw-fchat-q` on the DS field itself).
+ * owr-s5-23 step 2 (look S5-3b (2)): ONE × while searching — this bar's; the browser's own clear of a search box is hidden (chat.css).
  */
 export function FindBar({ query, writers, t, onFind }: { query: FindQuery; writers: readonly string[]; t: Translate; onFind: (query: FindQuery) => void }) {
   const set = (next: Partial<FindQuery>) => onFind({ ...query, ...next })

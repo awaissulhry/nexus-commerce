@@ -5,9 +5,12 @@
 .fw-hand {
   gap: var(--nds-space-14);
 }
+/* owr-s5-23 step 5 (look W-90 (h); P fplus.js:165 `<div class="b">What must the next shift know?</div>`, v2.css:35 `.b{font-weight:600}`
+   at the window's 18 px): the heading as every floor window's section heading (basket.css `.fw-bk-fs-b`) — 18 px, semibold (it was bold) */
 .fw-hand-what {
   margin: 0;
-  font-weight: var(--nds-font-weight-bold);
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-semibold);
 }
 .fw-hand-tiles {
   display: grid;
@@ -69,7 +72,12 @@
   min-width: 0;
   font-size: 17px;
 }
-/* The big purple Save (P `.bigbtn.t-purple`): the basket page's solid step (basket.css `.fw-bk-big.fw-bk-dept-fill`) in purple. */
+/* The big purple Save (P `.bigbtn.t-purple`): the basket page's solid step (basket.css `.fw-bk-big.fw-bk-dept-fill`) in purple.
+   owr-s5-23 step 7 (P fplus.js:167 `<button class="bigbtn t-purple" style="margin-top:14px">`): 14 px more room above it (the window's
+   gap 14 + 14) */
+.nds-floor-btn.fw-hand-save {
+  margin-top: var(--nds-space-14);
+}
 
 /* The Voice chip of the note on the leader's home (P/fplus.js handCard: `.fstate.t-slate` mic · Voice): it plays the note, so it is a
    48 px button in the chip's look (the floor rule: nothing to tap under 48 px). */

@@ -60,7 +60,8 @@ describe('step 1 — a basket\'s chat is named by the basket\'s NAME, never its 
 
   it('the chat head, the list row and the hit row all draw the row\'s title (one name)', () => {
     expect(src('./chat/view/Conversation.tsx')).toContain("const title = row?.title ?? (model.key === EVERYBODY ? t('everybody.title') : t('head.chat'))")
-    expect(src('./chat/view/FloorChatView.tsx')).toContain("<b className=\"fw-cp-ell\">{hit.row?.title ?? t('head.chat')}</b>")
+    // owr-s5-23 step 3: the hit row's name of a basket's chat also wears the mono face (`fw-fchat-bname`); still the row's title
+    expect(src('./chat/view/FloorChatView.tsx')).toContain("<b className={hit.row?.kind === 'BASKET' ? 'fw-cp-ell fw-fchat-bname' : 'fw-cp-ell'}>{hit.row?.title ?? t('head.chat')}</b>")
     expect(src('./chat/model.ts')).toContain('title: chatTitleOf(row, words.t),')
   })
 })
