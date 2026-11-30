@@ -61,7 +61,6 @@
     "noMore": "Ogni squadra della fabbrica è su questo ordine.",
     "noMatch": "Nessuna squadra corrisponde a «{query}».",
     "noBoard": "Non è stato possibile leggere le squadre.",
-    "suggested": "Consigliata",
     "worked": "ha lavorato per questo cliente",
     "why": "Perché (facoltativo)",
     "whyHint": "Per esempio: un ordine grande, una data vicina",

@@ -222,9 +222,13 @@ describe('WS-OWB-7: the departments read', () => {
       const read = await get(session, '/production/departments')
       expect(read.statusCode, `${session} ${read.body}`).toBe(200)
       const departments = read.json().departments as Json[]
-      expect(departments.map((department) => department.number), session).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
-      expect(departments[0], session).toMatchObject({ number: 1, tone: 'blue', icon: 'ruler', workCentreKind: 'CUTTING', status: 'ACTIVE', floorReady: true })
-      expect(departments[8], session).toMatchObject({ number: 9, workCentreKind: 'ASSEMBLY', floorReady: false })
+      // owr-b-29: in the factory's TURN order (seq = place × 10; prototype js/prod.js:240): Design · Pattern · Cutting · Molding · Patch &
+      // print · Stitching · Assembly · Quality · Packing — by number 7 1 2 8 3 4 9 5 6
+      expect(departments.map((department) => department.number), session).toEqual([7, 1, 2, 8, 3, 4, 9, 5, 6])
+      expect(departments.map((department) => department.seq), session).toEqual([10, 20, 30, 40, 50, 60, 70, 80, 90])
+      expect(departments[1], session).toMatchObject({ number: 1, tone: 'blue', icon: 'ruler', workCentreKind: 'CUTTING', status: 'ACTIVE', floorReady: true })
+      expect(departments[6], session).toMatchObject({ number: 9, workCentreKind: 'ASSEMBLY', floorReady: false })
+      expect(departments[0], session).toMatchObject({ number: 7, tone: 'indigo', floorReady: false })
       // owb-pd1 (#2054, S4: departments you can manage) added the row's `version` (PATCH / close / open send it back).
       expect(Object.keys(departments[0]!).sort(), session).toEqual(['floorReady', 'icon', 'id', 'name', 'nameI18n', 'number', 'seq', 'shortName', 'status', 'tone', 'version', 'workCentreKind'])
     }

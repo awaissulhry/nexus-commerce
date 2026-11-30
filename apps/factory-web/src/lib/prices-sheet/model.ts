@@ -1,5 +1,6 @@
 import { isApiError } from '../api/errors'
 import type { Locale } from '../i18n/locales'
+import type { SheetDepartmentStep } from '../orders-sheet/model'
 import { departmentNoOf } from '../orders-sheet/rows'
 import { absAmount, belowZero, decimalOf, decimalSumOf, sumAmounts } from './decimal-sum'
 import type { PriceLine, PriceOrder, PricesRead } from './schema'
@@ -515,6 +516,21 @@ export function sideActOf(order: Pick<PriceOrder, 'life'>, door: PricesDoor, may
 export function lineDepartmentOf(line: Pick<PriceLine, 'where'>): number | null {
   const stage = line.where?.stage ?? null
   return stage === null ? null : departmentNoOf({ life: 'IN_PRODUCTION', where: { stage, health: null, held: false } })
+}
+
+// ---- owr-s4-20d (look S4 K17, P1 / P8): the order's department bar on its P row ----------------------------------------------------
+
+/** The read's department state as the ONE part's (lib/orders-sheet DeptDots), mapped as S2's doors map theirs (office-sheet/map.ts). */
+const DEPARTMENT_STATE: Readonly<Record<NonNullable<PriceOrder['departments']>[number]['state'], SheetDepartmentStep['state']>> = Object.freeze({ DONE: 'done', NOW: 'now', TO_COME: 'later' })
+
+/**
+ * owr-s4-20d (look S4 K17; prototype js/sheet.js:127 `deptBar(o)` after the order's name, js/ui.js:59): an ORDER row's department bar as
+ * the ONE part draws it (lib/orders-sheet DeptDots: done · now · later) — the read's steps in their order. A DRAFT or SENT row (a request)
+ * none, even if a read sent some; an order the read sends none for (no route, walled, an older answer): none. No step = no bar.
+ */
+export function orderStepsOf(order: Pick<PriceOrder, 'kind' | 'departments'>): SheetDepartmentStep[] {
+  if (order.kind !== 'ORDER') return []
+  return (order.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] }))
 }
 
 // ---- Export (the shown rows as a spreadsheet file) ------------------------------------------------------------------------------

@@ -19,7 +19,7 @@ import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
 import { readProblem, writeProblem } from '../model'
 import { mergeShipment, readMoveTargets, type MoveTargets } from '../queue/move/api'
 import { splitByHand } from '../queue/split/api'
-import { carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, etaOf, footOf, headOf, holdOf, mayOf, moreOrdersOf, noCarrierOf, parcelsOf, phaseOf, type CarrierChip, type MoreOrder } from './model'
+import { answered, carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, etaOf, failedOf, footOf, headOf, holdOf, mayOf, MORE_NOT_ASKED, moreOrdersOf, moreReadOf, noCarrierOf, parcelsOf, phaseOf, valueOf, type CarrierChip, type MoreOrder } from './model'
 import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWindowView'
 
 /** The catalogues the window speaks: its own, and the Warehouse's (states, refusal words). */
@@ -59,6 +59,11 @@ const reasonAsked = (error: unknown): boolean => isApiError(error) && error.issu
  * expected day · a parcel's tracking number · add a parcel · move a piece between parcels · take a piece off · move pieces to a new
  * shipment (split) · add an order's ready pieces · merge another draft into this one · hold (why) · lift the hold (why) · cancel (why).
  * After each act everything is read again and the host is told.
+ * owr-s3-17 (honest UI): every read beside the shipment's own keeps its failure (`answered`): how it travels, the holds, the leg to our
+ * warehouse, and the two reads behind "Put more on this shipment" (`moreReadOf`). The window says a failed read in its own place with
+ * the reason and Try again (the window's ONE way to read again: everything), and never draws it as "no carrier", "not on hold", "to the
+ * customer's address" or "nothing to add". A failed holds read changes no act (the server refuses a held shipment in its own words); a
+ * failed leg read offers neither "It arrived at the warehouse" nor "Mark delivered" (`footOf` legUnknown).
  */
 export function ShipmentWindow(props: ShipmentWindowProps): ReactElement | null {
   if (!props.open) return null
@@ -76,6 +81,11 @@ interface Reads {
   readonly leg: Leg | null
   readonly ready: readonly ReadyOrder[]
   readonly targets: MoveTargets | null
+  /** owr-s3-17: why a read failed (a key of `shipments`), each said in its own place; null: read (the last one also: not asked). */
+  readonly travelFailed: string | null
+  readonly holdsFailed: string | null
+  readonly legFailed: string | null
+  readonly moreFailed: string | null
 }
 
 function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, deliverAtOnce = false, onMarkDelivered }: ShipmentWindowProps): ReactElement | null {
@@ -103,15 +113,19 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     try {
       const shipment = await getShipment(api, shipmentId)
       const plan = rights.plan && shipment.status === 'DRAFT'
-      const [transport, holds, legs, ready, targets] = await Promise.all([
-        readTransport(api, shipmentId).catch(() => null),
-        readHolds(api, shipmentId).catch(() => null),
-        warehouseLegs(api, shipment.salesOrderId).catch(() => [] as Leg[]),
-        plan ? readyToShip(api, { salesOrderId: shipment.salesOrderId, together: true }).catch(() => [] as ReadyOrder[]) : Promise.resolve([] as ReadyOrder[]),
-        plan ? readMoveTargets(api, shipmentId).catch(() => null) : Promise.resolve(null),
+      // owr-s3-17: each read's failure is kept as its reason — never turned into "none", which reads "no carrier", "not on hold",
+      // "to the customer's address" or "nothing to add"
+      const [transport, holds, legs, more] = await Promise.all([
+        answered(readTransport(api, shipmentId), readProblem),
+        answered(readHolds(api, shipmentId), readProblem),
+        answered(warehouseLegs(api, shipment.salesOrderId), readProblem),
+        plan
+          ? Promise.all([answered(readyToShip(api, { salesOrderId: shipment.salesOrderId, together: true }), readProblem), answered(readMoveTargets(api, shipmentId), readProblem)]).then(([ready, targets]) => moreReadOf(ready, targets))
+          : Promise.resolve(MORE_NOT_ASKED),
       ])
       if (mine !== seq.current) return
-      setReads({ shipment, transport, holds, leg: legs.find((leg) => leg.shipmentId === shipmentId) ?? null, ready, targets })
+      const leg = (valueOf(legs) ?? []).find((each) => each.shipmentId === shipmentId) ?? null
+      setReads({ shipment, transport: valueOf(transport), holds: valueOf(holds), leg, travelFailed: failedOf(transport), holdsFailed: failedOf(holds), legFailed: failedOf(legs), ready: more.ready, targets: more.targets, moreFailed: more.failed })
     } catch (error) {
       if (mine === seq.current) setFailed(readProblem(error))
     }
@@ -256,7 +270,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     chip: life ? { life } : { words: shipment ? s(`status.${shipment.status}`) : '' },
     hold: hold ? { by: hold.by, why: hold.why, mayLift: hold.mayLift } : null,
     owing,
-    noCarrier: noCarrierOf(phase, carrier, rights),
+    // owr-s3-17: "No carrier yet" is said only when how it travels was READ
+    noCarrier: reads?.travelFailed ? null : noCarrierOf(phase, carrier, rights),
     problem,
     place,
     carrier,
@@ -264,8 +279,12 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     parcels,
     more: shipment && may.edit ? moreOrdersOf(shipment, reads?.ready ?? []) : [],
     drafts: may.edit ? draftsOf(reads?.targets ?? null) : [],
+    moreFailed: may.edit ? (reads?.moreFailed ?? null) : null,
+    travelFailed: reads?.travelFailed ?? null,
+    holdsFailed: reads?.holdsFailed ?? null,
+    legFailed: reads?.legFailed ?? null,
     may,
-    foot: footOf(phase, { held, rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings }),
+    foot: footOf(phase, { held, rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings, legUnknown: Boolean(reads?.legFailed) }),
     href: ref && session.company ? shipmentHref(prefix, session.company.id, ref) : null,
     docsHref: ref && session.company ? shipmentTabHref(prefix, session.company.id, ref, 'documents') : null,
     busy,

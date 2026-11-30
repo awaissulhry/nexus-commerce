@@ -77,6 +77,17 @@ export const SEED_DEPARTMENTS = [
   { number: 9, name: 'Assembly', shortName: 'Assembly', it: 'Assemblaggio', ur: 'اسمبلی', kind: WorkCentreKind.ASSEMBLY, tone: 'lime', icon: 'puzzle', floorReady: false },
 ] as const
 
+/**
+ * owr-b-29 (S5's ask 2026-11-30 20:56, the lead's answer 21:5x; prototype js/prod.js:240 `DEPTS` "the factory's ONE order of
+ * departments"): the factory's TURN order — Design · Pattern · Cutting · Molding · Patch & print · Stitching · Assembly · Quality ·
+ * Packing — by department number. `seq` = place × 10, the factory's own rule (factory-domain production/departments/rules.ts `seqAt`,
+ * the order command's). `seq` only orders lists (the departments window, the board's columns, the floor's lists); it never drives a
+ * route or a guard (a basket follows its route's steps).
+ */
+export const SEED_DEPARTMENT_TURN: readonly number[] = [7, 1, 2, 8, 3, 4, 9, 5, 6]
+/** The seeded `seq` of a department number: its place in the TURN order × 10. */
+export const seedDepartmentSeq = (number: number): number => (SEED_DEPARTMENT_TURN.indexOf(number) + 1) * 10
+
 /** The seeded department number of a work-centre kind (factory-domain departmentOfKind's table); SUBCONTRACT: none. */
 const DEPARTMENT_OF_KIND: Readonly<Record<WorkCentreKind, number | null>> = {
   CUTTING: 2,
@@ -267,7 +278,7 @@ export async function seed(context: SeedContext): Promise<ProductSeed> {
     tone: department.tone,
     icon: department.icon,
     workCentreKind: department.kind,
-    seq: department.number,
+    seq: seedDepartmentSeq(department.number), // owr-b-29: the TURN order × 10 (was the number)
     floorReady: department.floorReady,
     ...stamp,
   }))

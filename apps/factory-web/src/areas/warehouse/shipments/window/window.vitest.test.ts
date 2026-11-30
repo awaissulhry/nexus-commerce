@@ -4,7 +4,8 @@ import { CATALOGUE } from '../../../../lib/i18n/messages'
 import type { ReadyOrder, Shipment } from '../api'
 import type { Transport } from '../booking/api'
 import type { Holds } from '../holds/api'
-import { carrierOf, carrierWriteOf, chipLifeOf, dayOf, dueSeenOf, etaOf, footOf, headOf, holdOf, mayOf, moreOrdersOf, noCarrierOf, parcelsOf, phaseOf, splitOk } from './model'
+import type { MoveTargets } from '../queue/move/api'
+import { answered, carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, etaOf, failedOf, footOf, headOf, holdOf, mayOf, MORE_NOT_ASKED, moreOrdersOf, moreReadOf, noCarrierOf, parcelsOf, phaseOf, splitOk, valueOf } from './model'
 
 /**
  * owr-s3-5 step 2 (prototype ship.js shipModal; plan.md "a second door"; PL-review OVR B4) — the shipment window, pure: the state, the
@@ -232,5 +233,140 @@ describe('owr-s3-10b: Mark delivered is ONE press', () => {
     expect(container).toContain("isApiError(error) && error.issues.some((issue) => issue.path === 'body/reason')")
     expect(container).toContain("if (reasonAsked(error) && onMarkDelivered) return 'reason'")
     expect(container).toContain("if (outcome === 'reason') onMarkDelivered?.()")
+  })
+})
+
+// ---- owr-s3-17 (honest UI; look/S3.md re-shoot 4 "seen in the round": the look copy answered "Too many requests", and the window drew
+// no "Put more on this shipment" and said nothing) ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-17: a failed "Put more on this shipment" read is kept, never turned into "nothing to add"', () => {
+  const container = readFileSync(new URL('./ShipmentWindow.tsx', import.meta.url), 'utf8')
+  const order = { salesOrderId: 'so-9', number: 'SO-2026-0049', partyId: 'party-1', shipsWith: null, cells: [{ workOrderSizeId: 'wos-9', shippable: 3 }] } as unknown as ReadyOrder
+  const targets = { targets: [{ id: 'sh-45', number: 'SH-2026-0045', orders: [{ id: 'so-45', number: 'SO-2026-0045' }], garments: 2, verdicts: [] }] } as unknown as MoveTargets
+  const problemOf = (error: unknown): string => `problem.read.${String(error)}`
+
+  it('a read keeps its answer; a read that fails keeps WHY (the caller\'s words for it) and does not throw', async () => {
+    expect(await answered(Promise.resolve([order]), problemOf)).toEqual({ value: [order] })
+    expect(await answered(Promise.reject('rate_limited'), problemOf)).toEqual({ failed: 'problem.read.rate_limited' })
+    // an empty answer is an answer: "nothing to add" is said only when the read said so
+    expect(await answered(Promise.resolve([] as ReadyOrder[]), problemOf)).toEqual({ value: [] })
+  })
+
+  it('both reads answered: what they gave, nothing failed', () => {
+    expect(moreReadOf({ value: [order] }, { value: targets })).toEqual({ ready: [order], targets, failed: null })
+    expect(moreReadOf({ value: [] }, { value: { ...targets, targets: [] } as MoveTargets }).failed).toBeNull()
+  })
+
+  it('the ready orders failed: the reason is kept — the list is empty ONLY together with that reason; the other drafts still come', () => {
+    const more = moreReadOf({ failed: 'problem.read.rate_limited' }, { value: targets })
+    expect(more).toEqual({ ready: [], targets, failed: 'problem.read.rate_limited' })
+    expect(draftsOf(more.targets)).toHaveLength(1)
+  })
+
+  it('the other drafts failed: the reason is kept; the ready orders still come. Both failed: the first reason', () => {
+    expect(moreReadOf({ value: [order] }, { failed: 'problem.read.unavailable' })).toEqual({ ready: [order], targets: null, failed: 'problem.read.unavailable' })
+    expect(moreReadOf({ failed: 'problem.read.rate_limited' }, { failed: 'problem.read.unavailable' })).toEqual({ ready: [], targets: null, failed: 'problem.read.rate_limited' })
+  })
+
+  it('a reader who may not plan, or a shipment that is no draft: the reads are not made, and nothing failed', () => {
+    expect(MORE_NOT_ASKED).toEqual({ ready: [], targets: null, failed: null })
+  })
+
+  it('the container: the two reads go through `answered` with the Warehouse\'s read words; no failure is swallowed into an empty list', () => {
+    expect(container).toContain('? Promise.all([answered(readyToShip(api, { salesOrderId: shipment.salesOrderId, together: true }), readProblem), answered(readMoveTargets(api, shipmentId), readProblem)]).then(([ready, targets]) => moreReadOf(ready, targets))')
+    expect(container).toContain(': Promise.resolve(MORE_NOT_ASKED),')
+    expect(container).toContain('ready: more.ready, targets: more.targets, moreFailed: more.failed })')
+    expect(container).not.toContain('.catch(() => [] as ReadyOrder[])')
+    expect(container).not.toMatch(/readyToShip\([^\n]*\.catch\(/)
+    expect(container).not.toMatch(/readMoveTargets\([^\n]*\.catch\(/)
+  })
+
+  it('the window is told only where the group is offered (a draft the reader may change); Try again reads everything again', () => {
+    expect(container).toContain('moreFailed: may.edit ? (reads?.moreFailed ?? null) : null,')
+    expect(container).toContain('onRetry: () => void load(),')
+  })
+
+  it('the words: what could not be read (en + it); the reason and Try again are the window\'s and the Warehouse\'s own words', () => {
+    expect(CATALOGUE.en['shipment-window']?.['more.failed']).toBe('What can still go on this shipment could not be read')
+    expect(CATALOGUE.it['shipment-window']?.['more.failed']).toBe('Non è stato possibile leggere cosa può ancora andare su questa spedizione')
+    for (const locale of ['en', 'it'] as const) {
+      expect(CATALOGUE[locale]['shipment-window']?.['retry'], locale).toBeTruthy()
+      for (const kind of ['signed_out', 'forbidden', 'not_found', 'unavailable', 'rate_limited', 'internal']) expect(CATALOGUE[locale]['shipments']?.[`problem.read.${kind}`], `${locale} ${kind}`).toBeTruthy()
+    }
+  })
+})
+
+// ---- owr-s3-17 (the lead's decision 2026-11-30): the window's three other reads keep their failure the same way ----
+// Written, not run by the builder (the lead runs the checks).
+describe('owr-s3-17: how it travels, the holds, the leg to our warehouse — a failed read is kept, never turned into "none"', () => {
+  const container = readFileSync(new URL('./ShipmentWindow.tsx', import.meta.url), 'utf8')
+  const input = { held: false, rights: SEND, toOurWarehouse: false, arrivedMay: false, deliveredMay: true, warnings: null }
+
+  it('a read gives its answer OR its reason: a failed read has no value to draw, and says why', () => {
+    expect(valueOf({ value: { arrangement: 'OWN_VAN' } })).toEqual({ arrangement: 'OWN_VAN' })
+    expect(failedOf({ value: { arrangement: 'OWN_VAN' } })).toBeNull()
+    expect(valueOf({ failed: 'problem.read.unavailable' })).toBeNull()
+    expect(failedOf({ failed: 'problem.read.unavailable' })).toBe('problem.read.unavailable')
+    // an empty answer is an answer: "no leg" is said only when the read said so
+    expect(valueOf({ value: [] })).toEqual([])
+    expect(failedOf({ value: [] })).toBeNull()
+  })
+
+  it('the container: the three reads go through `answered` with the Warehouse\'s read words; no failure becomes null or an empty list', () => {
+    expect(container).toContain('answered(readTransport(api, shipmentId), readProblem),')
+    expect(container).toContain('answered(readHolds(api, shipmentId), readProblem),')
+    expect(container).toContain('answered(warehouseLegs(api, shipment.salesOrderId), readProblem),')
+    expect(container).not.toMatch(/\.catch\(\(\) => (null|\[\])/)
+    expect(container).toContain('travelFailed: failedOf(transport), holdsFailed: failedOf(holds), legFailed: failedOf(legs),')
+    expect(container).toContain('transport: valueOf(transport), holds: valueOf(holds), leg,')
+    // the window is told each failure
+    for (const field of ['travelFailed', 'holdsFailed', 'legFailed']) expect(container, field).toContain(`    ${field}: reads?.${field} ?? null,`)
+  })
+
+  it('ONE way to read again: Try again is the window\'s own read of everything — no second fetch path was written', () => {
+    expect(container.match(/readTransport\(/g)).toHaveLength(1)
+    expect(container.match(/readHolds\(/g)).toHaveLength(1)
+    expect(container.match(/warehouseLegs\(/g)).toHaveLength(1)
+    expect(container.match(/onRetry: /g)).toHaveLength(1)
+    expect(container).toContain('onRetry: () => void load(),')
+  })
+
+  it('how it travels failed: "No carrier yet" is not said (the carrier is not known)', () => {
+    expect(container).toContain('noCarrier: reads?.travelFailed ? null : noCarrierOf(phase, carrier, rights),')
+    // read, with no carrier: it is said as before
+    expect(noCarrierOf('draft', { chip: null, other: null }, SEND)).toBe('before')
+  })
+
+  it('the holds failed: no act is hidden or switched off — what may change and the foot are worked out as with no hold (the server refuses a held shipment)', () => {
+    expect(container).toContain('const held = hold !== null || reads?.holds?.held === true')
+    expect(container).toContain('const may = mayOf(phase, held, rights)')
+    expect(container).not.toMatch(/mayOf\([^)]*holdsFailed/)
+    expect(container).not.toMatch(/footOf\([^\n]*holdsFailed/)
+    expect(holdOf(null)).toBeNull()
+    expect(mayOf('draft', false, SEND)).toEqual({ edit: true, open: true, track: true })
+    expect(footOf('draft', input)).toEqual({ act: { kind: 'ship', words: 'shipNow' }, more: 'pack', planner: false })
+  })
+
+  it('the leg failed: a shipment that left offers NEITHER "It arrived at the warehouse" nor "Mark delivered" — which one is right hangs on the leg', () => {
+    expect(footOf('shipped', { ...input, legUnknown: true })).toEqual({ act: null, more: null, planner: false })
+    expect(footOf('shipped', { ...input, toOurWarehouse: true, arrivedMay: true, legUnknown: true })).toEqual({ act: null, more: null, planner: false })
+    // read: the two acts as before
+    expect(footOf('shipped', { ...input, legUnknown: false })).toEqual({ act: { kind: 'delivered' }, more: null, planner: false })
+    expect(footOf('shipped', { ...input, toOurWarehouse: true, arrivedMay: true })).toEqual({ act: { kind: 'arrived' }, more: null, planner: false })
+    // before it leaves the leg chooses no act: pack and ship stay
+    expect(footOf('draft', { ...input, legUnknown: true })).toEqual({ act: { kind: 'ship', words: 'shipNow' }, more: 'pack', planner: false })
+    expect(footOf('packed', { ...input, legUnknown: true })).toEqual({ act: { kind: 'ship', words: 'ship' }, more: 'unpack', planner: false })
+    expect(container).toContain('legUnknown: Boolean(reads?.legFailed) }),')
+  })
+
+  it('the words: one per read (en + it)', () => {
+    const en = CATALOGUE.en['shipment-window'] ?? {}
+    const it = CATALOGUE.it['shipment-window'] ?? {}
+    expect(en['travel.failed']).toBe('The carrier, the expected arrival and the tracking numbers could not be read')
+    expect(en['travel.whereFailed']).toBe('Where it goes could not be read')
+    expect(en['hold.failed']).toBe('Whether this shipment is on hold could not be read')
+    expect(it['travel.failed']).toBe('Non è stato possibile leggere il vettore, l’arrivo previsto e i numeri di tracciamento')
+    expect(it['travel.whereFailed']).toBe('Non è stato possibile leggere dove va')
+    expect(it['hold.failed']).toBe('Non è stato possibile leggere se questa spedizione è in sospeso')
   })
 })
