@@ -11,62 +11,71 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import {
   acceptAgreement,
   addPayment,
-  bookSchema,
-  customerSchema,
+  customerRecordSchema,
+  customersSchema,
   deleteCustomers,
   exportBook,
   fetchAgreement,
-  fetchBook,
+  fetchCustomers,
+  fetchLinkable,
+  fetchPayments,
+  isAgreementGate,
   linkOrder,
   newCustomer,
-  patchContact,
-  refusalOf,
+  patchCustomer,
+  payRowSchema,
+  refusalWordsOf,
+  setKind,
   setSaleAmount,
 } from './api'
-import { ALFA, BOOK, FREE, MARCO, RITA, TORINO, withoutMoney } from './fixtures'
+import { FREE, MARCO_RECORD, PAY_ROWS, ROWS } from './fixtures'
 import {
   AMOUNT_MAX,
   BOOK_NS,
   aboveOpen,
-  addressLine,
+  chipStatusOf,
   customerHref,
   customerLetters,
   customersShown,
   deleteOutcome,
-  deliveryAddress,
   firstName,
   isPhoneRoom,
   isWebLink,
   kindCounts,
-  lastPayment,
   mailLink,
   mailMany,
   mailsOf,
   minorToTyped,
   orderHref,
+  ordersLinked,
   paidPercent,
   parseAmount,
   payCounts,
   payDayProblem,
+  payRowOfRecord,
   payStateOf,
   payTotals,
   paymentsShown,
+  pictureOf,
   roomWithout,
+  rowOfRecord,
   telLink,
   waLink,
 } from './model'
 import { payRowsOf } from './view/PaymentsGrid'
+import { orderWords } from './view/pay-parts'
 import { AcceptView } from './view/AcceptView'
 
 /**
- * owr-s3-2 — Your customers + Payments (design prototype/js/crm.js; plan § 1 group 1, D10, D11 line 5; contract
- * LF2/plan/S3-book-contract.md). The book's rules, its API layer (the names of the contract; money absent without the price grain), the
- * route doors and the acceptance screen. Written, not run (Owner rule: checks at the end).
+ * owr-s3-2 — Your customers + Payments (design prototype/js/crm.js; plan § 1 group 1, D10, D11 line 5). The book's rules, its API layer
+ * (the routes builder S built in owr-s3-1: `/portal/brand-book/agreement`, `/portal/brand-customers…`; money absent without the price
+ * grain; the 403 `agreement` gate), the route doors and the acceptance screen. Written, not run (Owner rule: checks at the end).
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PARTY = join(HERE, '../../../app/(portal)/p/[party]')
 const kindWord = (kind: string) => ({ RIDER: 'Rider', TEAM: 'Team', SHOP: 'Shop', COMPANY: 'Company' })[kind] ?? kind
+const say = (key: string, params?: Readonly<Record<string, string | number>>) => (key === 'talk.subjectOrder' ? 'Your order' : `${key}${params ? JSON.stringify(params) : ''}`)
 
 /** A client that records each call and answers what the test gives it. */
 function recording(answer: unknown) {
@@ -102,7 +111,7 @@ describe('owr-s3-2 — the routes', () => {
   it('the route opens only a customer portal with portal.brandCustomers.view, Payments only with prices, after GET /portal/access', () => {
     const route = readFileSync(join(HERE, 'BookRoute.tsx'), 'utf8')
     expect(route).toContain("frame.kinds.includes('CUSTOMER') && frame.me.permissions.includes('portal.brandCustomers.view')")
-    expect(route).toContain("frame.access.role?.seesPrices === true")
+    expect(route).toContain('frame.access.role?.seesPrices === true')
     expect(route).toContain("if (page === 'payments') return money ? <PaymentsPage /> : <PaymentsClosed />")
   })
 
@@ -114,112 +123,143 @@ describe('owr-s3-2 — the routes', () => {
   })
 })
 
-describe('owr-s3-2 — the API layer speaks the contract', () => {
-  it('reads the agreement first, then the book (archive 0 | 1)', async () => {
-    const one = recording({ accepted: false, textVersion: 'adviser-pending', acceptedAt: null, acceptedByName: null, mayAccept: true })
+describe('owr-s3-2 — the API layer speaks builder S\'s routes', () => {
+  it('reads the agreement first (not gated), then the list (archived false | true), Payments and the free orders', async () => {
+    const one = recording({ textVersion: 'placeholder-2026-11-30', textKey: 'brandBook.agreement.placeholder', final: false, accepted: false, acceptedAt: null, acceptedBy: null, mayAccept: true })
     expect((await fetchAgreement(one.api)).accepted).toBe(false)
     expect(one.calls[0]).toMatchObject({ method: 'GET', path: '/portal/brand-book/agreement' })
-    const two = recording(BOOK)
-    await fetchBook(two.api, true)
-    expect(two.calls[0]).toMatchObject({ method: 'GET', path: '/portal/brand-book', query: { archive: 1 } })
+    const two = recording({ customers: ROWS, counts: { ALL: 4, RIDER: 2, TEAM: 1, SHOP: 1, COMPANY: 0, archived: 0 }, linkedOrders: 3, may: { manage: true, money: true } })
+    await fetchCustomers(two.api, true)
+    expect(two.calls[0]).toMatchObject({ method: 'GET', path: '/portal/brand-customers', query: { kind: 'ALL', archived: 'true' } })
+    const three = recording({ counts: { ALL: 4, NOT_PAID: 1, PART_PAID: 1, PAID: 1 }, rows: PAY_ROWS, may: { manage: true, money: true } })
+    await fetchPayments(three.api)
+    expect(three.calls[0]).toMatchObject({ method: 'GET', path: '/portal/brand-customers/payments', query: { state: 'ALL' } })
+    const four = recording({ orders: FREE })
+    expect(await fetchLinkable(four.api)).toHaveLength(2)
+    expect(four.calls[0]).toMatchObject({ method: 'GET', path: '/portal/brand-customers/orders/linkable' })
   })
 
   it('accepts once with the text version (idempotent)', async () => {
-    const { api, calls } = recording({ accepted: true, textVersion: 'v1', acceptedAt: '2026-11-30T09:00:00Z', acceptedByName: 'Bianca Brand', mayAccept: true })
+    const { api, calls } = recording({ textVersion: 'v1', textKey: 'k', final: false, accepted: true, acceptedAt: '2026-11-30T09:00:00Z', acceptedBy: { id: 'u-b', name: 'Bianca Brand' }, mayAccept: true })
     await acceptAgreement(api, 'v1')
     expect(calls[0]).toMatchObject({ method: 'POST', path: '/portal/brand-book/agreement', body: { textVersion: 'v1' } })
     expect(calls[0]!.key).toBeTruthy()
   })
 
-  it('typed cells: a new customer, a contact field, an order link, a sale amount, a payment, delete, export', async () => {
-    const { api, calls } = recording({ customer: MARCO, movedFrom: null, deleted: 1, archived: 1 })
+  it('writes: a new customer, a main-contact cell, the kind of many, an order link, a sale amount, a payment, delete, export', async () => {
+    const { api, calls } = recording({ ...MARCO_RECORD, customer: MARCO_RECORD, changed: 2, deleted: 1, archived: 1 })
     await newCustomer(api, 'Luca Lago')
-    await patchContact(api, 'c-k1', 1, { phone: '+39 000 555 0199' })
-    await linkOrder(api, MARCO.id, FREE[0]!)
-    await setSaleAmount(api, 'o-k1', 1, 150_000)
-    await addPayment(api, MARCO.id, { amount: { full: true }, paidOn: '2026-11-30', method: 'CASH', note: '' })
-    await addPayment(api, MARCO.id, { amount: { minor: 20_000 }, paidOn: '2026-11-30', method: 'CASH', note: 'Deposit' })
-    await deleteCustomers(api, [MARCO.id, RITA.id])
-    await exportBook(api, [], true)
+    await patchCustomer(api, MARCO_RECORD.id, 3, { mainContact: { phone: '+39 000 555 0199' } })
+    await setKind(api, [ROWS[0]!.id, ROWS[3]!.id], 'TEAM')
+    await linkOrder(api, MARCO_RECORD.id, FREE[0]!)
+    await setSaleAmount(api, MARCO_RECORD.id, 'l-k1', 1, 150_000)
+    await addPayment(api, MARCO_RECORD.id, { amount: { full: true, open: 95_000 }, paidOn: '2026-11-30', method: 'CASH', note: '' })
+    await addPayment(api, MARCO_RECORD.id, { amount: { minor: 20_000 }, paidOn: '2026-11-30', method: 'CASH', note: 'Deposit' })
+    await deleteCustomers(api, [ROWS[0]!.id, ROWS[3]!.id])
+    await exportBook(api, [], 'it')
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
-      'POST /portal/brand-book/customers',
-      'PATCH /portal/brand-book/contacts/c-k1',
-      `POST /portal/brand-book/customers/${MARCO.id}/orders`,
-      'PATCH /portal/brand-book/customer-orders/o-k1',
-      `POST /portal/brand-book/customers/${MARCO.id}/payments`,
-      `POST /portal/brand-book/customers/${MARCO.id}/payments`,
-      'POST /portal/brand-book/customers/delete',
-      'GET /portal/brand-book/export',
+      'POST /portal/brand-customers',
+      `PATCH /portal/brand-customers/${MARCO_RECORD.id}`,
+      'POST /portal/brand-customers/kind',
+      `POST /portal/brand-customers/${MARCO_RECORD.id}/orders`,
+      `PATCH /portal/brand-customers/${MARCO_RECORD.id}/orders/l-k1`,
+      `POST /portal/brand-customers/${MARCO_RECORD.id}/payments`,
+      `POST /portal/brand-customers/${MARCO_RECORD.id}/payments`,
+      'POST /portal/brand-customers/delete',
+      'GET /portal/brand-customers/export',
     ])
-    expect(calls[1]!.body).toEqual({ version: 1, phone: '+39 000 555 0199' })
-    expect(calls[2]!.body).toEqual({ recordType: 'SalesOrder', recordId: 'so-0107' })
-    expect(calls[3]!.body).toEqual({ version: 1, saleAmount: 150_000 })
-    expect(calls[4]!.body).toEqual({ full: true, paidOn: '2026-11-30', method: 'CASH', note: '' })
-    expect(calls[5]!.body).toEqual({ amount: 20_000, paidOn: '2026-11-30', method: 'CASH', note: 'Deposit' })
-    expect(calls[7]!.query).toEqual({ ids: undefined, payments: 1 })
+    expect(calls[1]!.body).toEqual({ version: 3, mainContact: { phone: '+39 000 555 0199' } })
+    expect(calls[3]!.body).toEqual({ recordType: 'SalesOrder', recordId: 'so-0107' })
+    expect(calls[4]!.body).toEqual({ version: 1, saleAmount: 150_000 })
+    expect(calls[5]!.body).toEqual({ full: true, amount: 95_000, paidOn: '2026-11-30', method: 'CASH', note: '' })
+    expect(calls[6]!.body).toEqual({ full: false, amount: 20_000, paidOn: '2026-11-30', method: 'CASH', note: 'Deposit' })
+    expect(calls[8]!.query).toEqual({ format: 'XLSX', locale: 'it', ids: undefined })
   })
 
-  it('money is ABSENT for a role without prices: the schema keeps it absent, never 0', () => {
-    const plain = customerSchema.parse(withoutMoney(MARCO))
-    expect(plain.money).toBeUndefined()
-    expect(plain.payments).toBeUndefined()
-    expect(plain.orders[0]!.saleAmount).toBeUndefined()
-    expect(payStateOf(plain.money)).toBe('NONE')
-    expect(bookSchema.parse(BOOK).customers).toHaveLength(4)
+  it('money is ABSENT for a role without prices: the schemas keep it absent, never 0', () => {
+    const { money: _money, lastPayment: _last, ...plainRow } = PAY_ROWS[0]!
+    const row = payRowSchema.parse({ ...plainRow, orders: plainRow.orders.map(({ saleAmount: _sale, ...link }) => link) })
+    expect(row.money).toBeUndefined()
+    expect(row.orders[0]!.saleAmount).toBeUndefined()
+    expect(payStateOf(row.money)).toBe('NO_SALE')
+    const { money: _m, payments: _p, ...plainRecord } = MARCO_RECORD
+    const record = customerRecordSchema.parse(plainRecord)
+    expect(record.money).toBeUndefined()
+    expect(record.payments).toBeUndefined()
+    expect(customersSchema.parse({ customers: ROWS, counts: { ALL: 4, RIDER: 2, TEAM: 1, SHOP: 1, COMPANY: 0, archived: 0 }, linkedOrders: 3, may: { manage: false, money: false } }).customers).toHaveLength(4)
   })
 
-  it('reads a refusal code (refusal/<CODE>), else null', () => {
-    expect(refusalOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/BOOK_NOT_ACCEPTED' }]))).toBe('BOOK_NOT_ACCEPTED')
-    expect(refusalOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'version' }]))).toBeNull()
-    expect(refusalOf(new Error('x'))).toBeNull()
+  it('the gate: 403 with the issue path `agreement`; a refusal\'s own words (400 issue, 409 domain), never a stale version\'s', () => {
+    expect(isAgreementGate(new ApiError('forbidden', 403, 'forbidden', 'Accept the agreement first.', null, [{ path: 'agreement', message: 'placeholder-2026-11-30' }]))).toBe(true)
+    expect(isAgreementGate(new ApiError('forbidden', 403, 'forbidden', 'No.', null, []))).toBe(false)
+    expect(refusalWordsOf(new ApiError('invalid', 400, 'invalid', 'x', null, [{ path: 'body/paidOn', message: 'A payment came in today or before.' }]))).toBe('A payment came in today or before.')
+    expect(refusalWordsOf(new ApiError('conflict', 409, 'invalid_state', 'This customer is in the archive.', null, []))).toBe('This customer is in the archive.')
+    expect(refusalWordsOf(new ApiError('conflict', 409, 'conflict', 'This BrandCustomer changed since it was read', null, [{ path: 'version', message: 'The current version is 4.' }]))).toBeNull()
+    expect(refusalWordsOf(new Error('x'))).toBeNull()
   })
 })
 
 describe('owr-s3-2 — the book\'s rules (design crm.js)', () => {
-  it('letters, main contact, delivery address, first name', () => {
+  it('letters, first name', () => {
     expect(customerLetters('Team Alfa Racing')).toBe('TA')
     expect(customerLetters('Torino Moto Shop')).toBe('TM')
     expect(customerLetters('  ')).toBe('?')
-    expect(addressLine(deliveryAddress(MARCO))).toBe('Via Esempio 12, 20100 Milano, Italy')
-    expect(deliveryAddress(ALFA)!.label).toBe('Workshop')
-    expect(deliveryAddress(RITA)).toBeNull()
-    expect(firstName(ALFA)).toBe('Anna')
+    expect(firstName(ROWS[1]!)).toBe('Anna')
+    expect(firstName({ name: 'Rita Roma', contact: null })).toBe('Rita')
   })
 
-  it('the paid state: No sale yet · Not paid · Part paid · Paid in full; the bar', () => {
-    expect([RITA, TORINO, MARCO, ALFA].map((customer) => payStateOf(customer.money))).toEqual(['NONE', 'NOT_PAID', 'PART', 'FULL'])
-    expect(paidPercent(MARCO.money)).toBe(34)
-    expect(paidPercent(RITA.money)).toBe(0)
+  it('the paid state comes from the server (No sale yet · Not paid · Part paid · Paid in full); the bar', () => {
+    expect([PAY_ROWS[3], PAY_ROWS[2], PAY_ROWS[0], PAY_ROWS[1]].map((row) => payStateOf(row!.money))).toEqual(['NO_SALE', 'NOT_PAID', 'PART_PAID', 'PAID'])
+    expect(paidPercent(PAY_ROWS[0]!.money)).toBe(34)
+    expect(paidPercent(PAY_ROWS[3]!.money)).toBe(0)
   })
 
-  it('filters: kind chips with counts and the search (name, kind, contacts, cities)', () => {
-    expect(kindCounts(BOOK.customers)).toEqual({ ALL: 4, RIDER: 2, TEAM: 1, SHOP: 1, COMPANY: 0 })
-    expect(customersShown(BOOK.customers, 'RIDER', '', kindWord).map((customer) => customer.name)).toEqual(['Marco Milano', 'Rita Roma'])
-    expect(customersShown(BOOK.customers, 'ALL', 'modena', kindWord).map((customer) => customer.name)).toEqual(['Team Alfa Racing'])
-    expect(customersShown(BOOK.customers, 'ALL', '0103', kindWord).map((customer) => customer.name)).toEqual(['Torino Moto Shop'])
-    expect(customersShown(BOOK.customers, 'ALL', 'shop', kindWord).map((customer) => customer.name)).toEqual(['Torino Moto Shop'])
+  it('Your customers: kind chips with counts, the search (name, kind, contact, delivery address), orders linked', () => {
+    expect(kindCounts(ROWS)).toEqual({ ALL: 4, RIDER: 2, TEAM: 1, SHOP: 1, COMPANY: 0 })
+    expect(customersShown(ROWS, 'RIDER', '', kindWord).map((row) => row.name)).toEqual(['Marco Milano', 'Rita Roma'])
+    expect(customersShown(ROWS, 'ALL', 'modena', kindWord).map((row) => row.name)).toEqual(['Team Alfa Racing'])
+    expect(customersShown(ROWS, 'ALL', '0103', kindWord).map((row) => row.name)).toEqual(['Torino Moto Shop'])
+    expect(customersShown(ROWS, 'ALL', 'shop', kindWord).map((row) => row.name)).toEqual(['Torino Moto Shop'])
+    expect(ordersLinked(ROWS)).toBe(3)
   })
 
-  it('Payments: chips with counts, the totals (one customer\'s overpayment never hides another\'s debt), the last payment', () => {
-    expect(payCounts(BOOK.customers)).toEqual({ ALL: 4, NOT_PAID: 1, PART: 1, FULL: 1 })
-    expect(paymentsShown(BOOK.customers, 'PART').map((customer) => customer.name)).toEqual(['Marco Milano'])
-    const over = { ...ALFA, money: { sold: 420_000, received: 450_000, open: -30_000, over: 30_000 } }
-    expect(payTotals([MARCO, over, TORINO])).toEqual({ sold: 695_000, received: 500_000, owed: 225_000, over: 30_000, owing: 2 })
-    expect(lastPayment(ALFA.payments)!.paidOn).toBe('2026-11-25')
-    expect(lastPayment([])).toBeNull()
+  it('Payments: chips with counts, the totals (one customer\'s overpayment never hides another\'s debt)', () => {
+    expect(payCounts(PAY_ROWS)).toEqual({ ALL: 4, NOT_PAID: 1, PART_PAID: 1, PAID: 1 })
+    expect(paymentsShown(PAY_ROWS, 'PART_PAID').map((row) => row.name)).toEqual(['Marco Milano'])
+    const over = { ...PAY_ROWS[1]!, money: { sold: 420_000, received: 450_000, open: -30_000, over: 30_000, state: 'PAID' as const } }
+    expect(payTotals([PAY_ROWS[0]!, over, PAY_ROWS[2]!])).toEqual({ sold: 695_000, received: 500_000, owed: 225_000, over: 30_000, owing: 2 })
   })
 
   it('the grid rows: a customer, its orders, "Link an order…" (only with free orders and the right); shut hides the children', () => {
-    const rows = payRowsOf([MARCO, RITA], new Set(), FREE, true)
-    expect(rows.map((row) => row.kind)).toEqual(['P', 'C', 'N', 'P', 'N'])
-    expect(payRowsOf([MARCO], new Set([MARCO.id]), FREE, true).map((row) => row.kind)).toEqual(['P'])
-    expect(payRowsOf([MARCO], new Set(), [], true).map((row) => row.kind)).toEqual(['P', 'C'])
-    expect(payRowsOf([MARCO], new Set(), FREE, false).map((row) => row.kind)).toEqual(['P', 'C'])
+    expect(payRowsOf([PAY_ROWS[0]!, PAY_ROWS[3]!], new Set(), FREE, true).map((row) => row.kind)).toEqual(['P', 'C', 'N', 'P', 'N'])
+    expect(payRowsOf([PAY_ROWS[0]!], new Set([PAY_ROWS[0]!.id]), FREE, true).map((row) => row.kind)).toEqual(['P'])
+    expect(payRowsOf([PAY_ROWS[0]!], new Set(), [], true).map((row) => row.kind)).toEqual(['P', 'C'])
+    expect(payRowsOf([PAY_ROWS[0]!], new Set(), FREE, false).map((row) => row.kind)).toEqual(['P', 'C'])
     expect(payRowsOf([], new Set(), FREE, true).map((row) => row.kind)).toEqual(['E'])
   })
 
-  it('delete: no order and no payment = deleted; else the archive (R30 a)', () => {
-    expect(deleteOutcome([MARCO, RITA, TORINO])).toEqual({ deleted: 1, archived: 2 })
+  it('a write\'s answer (the record) becomes a row of each grid', () => {
+    const row = rowOfRecord(MARCO_RECORD)
+    expect(row).toMatchObject({ id: MARCO_RECORD.id, version: 4, contact: { phone: '+39 000 555 0199' }, delivery: { city: 'Milano' }, orders: { count: 1 } })
+    const pay = payRowOfRecord(MARCO_RECORD)
+    expect(pay.lastPayment).toEqual({ paidOn: '2026-11-30', amount: 20_000 })
+    expect(pay.money!.state).toBe('PART_PAID')
+  })
+
+  it('delete: a customer with an order goes to the archive, else it is deleted (R30 a; the server has the last word)', () => {
+    expect(deleteOutcome([ROWS[0]!, ROWS[3]!, ROWS[2]!])).toEqual({ deleted: 1, archived: 2 })
+  })
+
+  it('an order of the book: its address, its picture, its chip, its name ("Your order 13"; a Sent order: "Your order")', () => {
+    expect(orderHref('/p/SR', FREE[0]!.order)).toBe('/p/SR/orders/so-0107')
+    expect(orderHref('/p/SR', FREE[1]!.order)).toBe('/p/SR/orders/requests/rq-0001')
+    expect(pictureOf(FREE[0]!.order)).toEqual({ source: 'customerOrder', id: 'so-0107' })
+    expect(pictureOf(FREE[1]!.order)).toEqual({ source: 'customerRequest', id: 'rq-0001' })
+    expect(chipStatusOf(FREE[1]!.order)).toBe('SENT')
+    expect(chipStatusOf({ status: 'SOMETHING_NEW' })).toBeNull()
+    expect(orderWords(say, FREE[0]!.order)).toBe('Your order 15')
+    expect(orderWords(say, FREE[1]!.order)).toBe('Your order')
+    expect(orderWords(say, null)).toBe('Your order')
   })
 
   it('talk links open the brand\'s own apps with the text ready; nothing is sent', () => {
@@ -228,7 +268,7 @@ describe('owr-s3-2 — the book\'s rules (design crm.js)', () => {
     expect(mailLink('marco@example.com', 'Payment', 'Hi')).toBe('mailto:marco%40example.com?subject=Payment&body=Hi')
     expect(mailMany(['a@example.com', 'b@example.com'], '', '')).toBe('mailto:?bcc=a%40example.com,b%40example.com&subject=')
     expect(telLink('+39 000 555 0101')).toBe('tel:+390005550101')
-    expect(mailsOf([MARCO, RITA, ALFA])).toEqual(['marco@example.com', 'anna@example.com'])
+    expect(mailsOf([ROWS[0]!, ROWS[3]!, ROWS[1]!])).toEqual(['marco@example.com', 'anna@example.com'])
     expect(isWebLink('https://example.com/marco')).toBe(true)
     expect(isWebLink('javascript:alert(1)')).toBe(false)
   })
@@ -264,14 +304,12 @@ describe('owr-s3-2 — the book\'s rules (design crm.js)', () => {
     expect(aboveOpen(200_000, 95_000)).toBe(105_000)
     expect(aboveOpen(20_000, 95_000)).toBe(0)
     expect(aboveOpen(10_000, -5_000)).toBe(10_000)
-    expect(roomWithout(MARCO.money, 50_000)).toBe(145_000)
+    expect(roomWithout(PAY_ROWS[0]!.money, 50_000)).toBe(145_000)
   })
 
-  it('addresses: the customer page and an order in the portal; the phone room under 640 px', () => {
-    expect(customerHref('/p/SR', MARCO.id)).toBe(`/p/SR/customers/${MARCO.id}`)
-    expect(customerHref('/p/SR', MARCO.id, 'money')).toBe(`/p/SR/customers/${MARCO.id}?tab=money`)
-    expect(orderHref('/p/SR', FREE[0]!)).toBe('/p/SR/orders/so-0107')
-    expect(orderHref('/p/SR', FREE[1]!)).toBe('/p/SR/orders/requests/rq-0001')
+  it('addresses: the customer page; the phone room under 640 px', () => {
+    expect(customerHref('/p/SR', ROWS[0]!.id)).toBe(`/p/SR/customers/${ROWS[0]!.id}`)
+    expect(customerHref('/p/SR', ROWS[0]!.id, 'money')).toBe(`/p/SR/customers/${ROWS[0]!.id}?tab=money`)
     expect([isPhoneRoom(0), isPhoneRoom(390), isPhoneRoom(640), isPhoneRoom(1088)]).toEqual([false, true, false, false])
   })
 })
@@ -282,7 +320,14 @@ describe('owr-s3-2 — words (en + it, voi) and the acceptance screen', () => {
       createElement(
         I18nProvider,
         { locale, messages: messagesFor(locale, [BOOK_NS]) },
-        createElement(AcceptView, { agreement: { accepted: false, textVersion: 'adviser-pending', acceptedAt: null, acceptedByName: null, mayAccept }, company: 'Seed Racing', admins: ['Bianca Brand'], busy: false, refused: null, onAccept: () => undefined }),
+        createElement(AcceptView, {
+          agreement: { textVersion: 'placeholder-2026-11-30', textKey: 'brandBook.agreement.placeholder', final: false, accepted: false, acceptedAt: null, acceptedBy: null, mayAccept },
+          company: 'Seed Racing',
+          admins: ['Bianca Brand'],
+          busy: false,
+          refused: null,
+          onAccept: () => undefined,
+        }),
       ),
     )
 
@@ -291,7 +336,7 @@ describe('owr-s3-2 — words (en + it, voi) and the acceptance screen', () => {
     expect(html).toContain('Before you open Your customers')
     expect(html).toContain('The text comes from the factory')
     expect(html).toContain('Accept for Seed Racing')
-    expect(html).toContain('Version adviser-pending')
+    expect(html).toContain('Version placeholder-2026-11-30')
     const other = draw('en', false)
     expect(other).not.toContain('Accept for')
     expect(other).toContain('Ask Bianca Brand')
@@ -308,6 +353,7 @@ describe('owr-s3-2 — words (en + it, voi) and the acceptance screen', () => {
     expect(en.pay.lock).toBe('Your own money. The factory does not see it. It is not the factory price.')
     expect(en.win.full).toBe('Full payment · {amount}')
     expect(en.win.warn).toBe('This is {more} more than the {open} that is open. Save it only if your customer really paid it.')
+    expect(Object.keys(en.state)).toEqual(['NO_SALE', 'NOT_PAID', 'PART_PAID', 'PAID', 'ALL'])
     expect(it_.grid.search).toMatch(/Cercate/)
   })
 })

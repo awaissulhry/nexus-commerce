@@ -4,19 +4,19 @@ import Link from 'next/link'
 import { List, Plus } from 'lucide-react'
 import { Button, Select } from '@nexus/ui/primitives'
 import type { Translate } from '../../../../lib/i18n/messages'
-import type { BookCustomer, OrderRef } from '../api'
-import { customerHref, mainContact } from '../model'
+import type { BookOrder, PayRow } from '../api'
+import { customerHref } from '../model'
 import { TalkButtons } from './parts'
 import type { PaymentsContext } from './PaymentsGrid'
 
 /** owr-s3-2 — the Payments parts the grid and the phone blocks share: an order's name, "Link an order…" and the row's acts. */
 
-/** "Your order 13" (a draft or sent order: "Your order"). */
-export function orderWords(t: Translate, order: Pick<OrderRef, 'yourNumber'>): string {
-  return order.yourNumber === null ? t('talk.subjectOrder') : `${t('talk.subjectOrder')} ${order.yourNumber}`
+/** "Your order 13" (a Draft or Sent order, or an order the book cannot read: "Your order"). */
+export function orderWords(t: Translate, order: Pick<BookOrder, 'yourNumber'> | null): string {
+  return order?.yourNumber ? `${t('talk.subjectOrder')} ${order.yourNumber.seq}` : t('talk.subjectOrder')
 }
 
-export function LinkSelect({ customer, context }: { customer: BookCustomer; context: PaymentsContext }) {
+export function LinkSelect({ customer, context }: { customer: PayRow; context: PaymentsContext }) {
   const { t } = context
   return (
     <Select
@@ -32,8 +32,8 @@ export function LinkSelect({ customer, context }: { customer: BookCustomer; cont
       <option value="">{t('pay.link')}</option>
       {context.free.map((order) => (
         <option key={`${order.recordType}:${order.recordId}`} value={`${order.recordType}:${order.recordId}`}>
-          {orderWords(t, order)}
-          {order.subject ? ` · ${order.subject}` : ''}
+          {orderWords(t, order.order)}
+          {order.order.subject ? ` · ${order.order.subject}` : ''}
         </option>
       ))}
     </Select>
@@ -41,7 +41,7 @@ export function LinkSelect({ customer, context }: { customer: BookCustomer; cont
 }
 
 /** "Payment received…" + the WhatsApp / e-mail reminder while money is open; else "Open Money" (design payPage's last cell). */
-export function PayActions({ customer, context }: { customer: BookCustomer; context: PaymentsContext }) {
+export function PayActions({ customer, context }: { customer: PayRow; context: PaymentsContext }) {
   const { t } = context
   const open = (customer.money?.open ?? 0) > 0
   if (!open)
@@ -61,7 +61,7 @@ export function PayActions({ customer, context }: { customer: BookCustomer; cont
           {t('pay.receivedBtn')}
         </Button>
       ) : null}
-      <TalkButtons customer={customer} person={mainContact(customer)} text={context.talk(customer, 'pay')} subject={t('talk.subjectPay')} only="remind" remind />
+      <TalkButtons customer={customer} person={customer.contact} text={context.talk(customer, 'pay')} subject={t('talk.subjectPay')} only="remind" remind />
     </span>
   )
 }

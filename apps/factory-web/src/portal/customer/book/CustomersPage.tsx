@@ -5,35 +5,38 @@ import { Download, Mail, Trash2, Wallet } from 'lucide-react'
 import { Button, Select } from '@nexus/ui/primitives'
 import { useToast } from '@nexus/ui/components'
 import { GridSelectionActions, SelectionLabel } from '@nexus/ui/grid'
-import { useT } from '../../../lib/i18n/provider'
+import { isApiError } from '../../../lib/api/errors'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { usePortalBand, usePortalFrame } from '../../shell/frame'
-import { acceptAgreement, addContact, bringBack, deleteCustomers, exportBook, newCustomer, patchContact, patchCustomer, setKind, BOOK_KINDS, type BookCustomer, type BookKind } from './api'
-import { BOOK_NS, customersShown, kindCounts, mailMany, mailsOf, mainContact, ordersLinked, type KindFilter } from './model'
-import { useBook, useBookWrite, useRefusalWords } from './use-book'
-import { BookFailed, BookReading } from './view/states'
+import { acceptAgreement, bringBack, deleteCustomers, exportBook, fetchCustomers, newCustomer, patchCustomer, setKind, BOOK_KINDS, type BookKind, type CustomerRecord, type CustomerRow, type Customers } from './api'
+import { BOOK_NS, XLSX_TYPE, customersShown, kindCounts, mailMany, mailsOf, ordersLinked, rowOfRecord, type KindFilter } from './model'
+import { useBookRead, useBookWrite, useRefusalWords } from './use-book'
 import { AcceptView } from './view/AcceptView'
 import { focusCell } from './view/BookInput'
 import { CustomersGrid, type CustomerCell } from './view/CustomersGrid'
 import { DeleteWindow } from './view/DeleteWindow'
 import { OwnNote, SaveWords, saveFile } from './view/parts'
+import { BookFailed, BookReading } from './view/states'
 
 /**
  * owr-s3-2 step 1 — Customers › YOUR CUSTOMERS (design `crm.js` custPage; walks 30, 41): the band "Your customers" with "Payments" (only
  * with prices), the lock note, the grid (or one block per customer on a phone), the bulk bar (E-mail the selected · Set the kind… ·
- * Export · Delete…) and the Delete window. The art. 28 gate first. Every typed cell is ONE write; its answer (the whole customer)
- * replaces the row. Nothing here is sent anywhere: the talk links open the brand's own apps.
+ * Export · Delete…) and the Delete window. The art. 28 gate first. Every typed cell is ONE write (`PATCH /portal/brand-customers/:id`,
+ * the grid's contact cells through `mainContact`); its answer (the whole customer) replaces the row. Nothing is sent anywhere: the talk
+ * links open the brand's own apps.
  */
 export function CustomersPage({ money }: { money: boolean }) {
   const t = useT(BOOK_NS)
+  const locale = useLocale()
   const frame = usePortalFrame()
   const { api, prefix } = frame
   const { toast } = useToast()
   const words = useRefusalWords()
-  const mayManage = frame.me.permissions.includes('portal.brandCustomers.manage') && !frame.me.preview
   const [archive, setArchive] = useState(false)
-  const book = useBook(api, archive)
-  const { put, reload } = book
+  const read = useCallback((signal: AbortSignal) => fetchCustomers(api, archive, signal), [api, archive])
+  const book = useBookRead<Customers>(api, read, archive ? 'archive' : 'in-use')
+  const { change, reload } = book
   const { save, run, refuse } = useBookWrite(reload)
   const [filter, setFilter] = useState<KindFilter>('ALL')
   const [query, setQuery] = useState('')
@@ -48,61 +51,64 @@ export function CustomersPage({ money }: { money: boolean }) {
     actions: money ? [{ id: 'payments', label: t('head.payments'), href: `${prefix}/customers/payments`, icon: <Wallet size={16} aria-hidden /> }] : [],
   })
 
-  const customers = book.state.kind === 'ready' ? book.state.book.customers : []
+  const data = book.state.kind === 'ready' ? book.state.data : null
+  const customers = useMemo(() => data?.customers ?? [], [data])
+  const mayManage = (data?.may.manage ?? false) && frame.me.permissions.includes('portal.brandCustomers.manage') && !frame.me.preview
   const kindWord = useCallback((kind: BookKind) => t(`kind.${kind}`), [t])
   const shown = useMemo(() => customersShown(customers, filter, query, kindWord), [customers, filter, query, kindWord])
   const counts = useMemo(() => kindCounts(customers), [customers])
   const picked = useMemo(() => customers.filter((customer) => selected.includes(customer.id)), [customers, selected])
 
+  /** A write's answer: the row is replaced (a new one comes at the end); a customer that left this list (archived) goes. */
+  const put = useCallback(
+    (record: CustomerRecord) =>
+      change((current) => {
+        const row = rowOfRecord(record)
+        const here = row.archived === archive
+        const at = current.customers.findIndex((each) => each.id === row.id)
+        const list = !here ? current.customers.filter((each) => each.id !== row.id) : at < 0 ? [...current.customers, row] : current.customers.map((each) => (each.id === row.id ? row : each))
+        return { ...current, customers: list }
+      }),
+    [change, archive],
+  )
+
   // ---- the typed cells -----------------------------------------------------------------------------------------------------------
   const onNew = useCallback(
     async (name: string): Promise<boolean> => {
-      const customer = await run(() => newCustomer(api, name))
-      if (!customer) return false
-      put(customer)
+      const record = await run(() => newCustomer(api, name))
+      if (!record) return false
+      put(record)
       toast(t('grid.newDone'), 'success')
-      focusCell(`${customer.id}|phone`) // round 36 (W1-50): after a new customer you are in its Phone field
+      focusCell(`${record.id}|phone`) // round 36 (W1-50): after a new customer you are in its Phone field
       return true
     },
     [api, run, put, toast, t],
   )
   const onSet = useCallback(
-    async (customer: BookCustomer, cell: CustomerCell, typed: string): Promise<boolean> => {
-      if (cell === 'name') {
-        if (!typed) {
-          refuse(t('refused.NAME_NEEDED'))
-          return false
-        }
-        const answer = await run(() => patchCustomer(api, customer.id, customer.version, { name: typed }))
-        if (answer) put(answer)
-        return !!answer
+    async (customer: CustomerRow, cell: CustomerCell, typed: string): Promise<boolean> => {
+      if (cell === 'name' && !typed) {
+        refuse(t('refused.NAME_NEEDED'))
+        return false
       }
-      const field = cell === 'contact' ? 'name' : cell
-      const answer = await run(async () => {
-        let contact = mainContact(customer)
-        if (!contact) {
-          const withContact = await addContact(api, customer.id)
-          contact = mainContact(withContact)
-          if (!contact) return withContact
-        }
-        return patchContact(api, contact.id, contact.version, field === 'name' ? { name: typed } : field === 'phone' ? { phone: typed } : { email: typed })
-      })
-      if (answer) put(answer)
-      return !!answer
+      const value = typed === '' ? null : typed
+      const patch = cell === 'name' ? { name: typed } : { mainContact: cell === 'contact' ? { name: value } : cell === 'phone' ? { phone: value } : { email: value } }
+      const record = await run(() => patchCustomer(api, customer.id, customer.version, patch))
+      if (record) put(record)
+      return !!record
     },
     [api, run, refuse, put, t],
   )
   const onKind = useCallback(
-    (customer: BookCustomer, kind: BookKind) => {
+    (customer: CustomerRow, kind: BookKind) => {
       if (kind === customer.kind) return
-      void run(() => patchCustomer(api, customer.id, customer.version, { kind })).then((answer) => answer && put(answer))
+      void run(() => patchCustomer(api, customer.id, customer.version, { kind })).then((record) => record && put(record))
     },
     [api, run, put],
   )
   const onBack = useCallback(
-    (customer: BookCustomer) => {
-      void run(() => bringBack(api, customer.id, customer.version)).then((answer) => {
-        if (!answer) return
+    (customer: CustomerRow) => {
+      void run(() => bringBack(api, customer.id, customer.version)).then((record) => {
+        if (!record) return
         toast(t('grid.back'), 'success')
         reload()
       })
@@ -120,9 +126,9 @@ export function CustomersPage({ money }: { money: boolean }) {
     reload()
   }
   const onExport = async () => {
-    const bytes = await run(() => exportBook(api, selected, false))
+    const bytes = await run(() => exportBook(api, selected, locale === 'it' ? 'it' : 'en'))
     if (!bytes) return
-    saveFile(bytes, `${t('title.customers')}.csv`, 'text/csv')
+    saveFile(bytes, `${t('title.customers')}.xlsx`, XLSX_TYPE)
     toast(t('grid.exported', { count: selected.length || customers.length }), 'success')
   }
   const onDelete = async () => {
@@ -175,10 +181,12 @@ export function CustomersPage({ money }: { money: boolean }) {
             ))}
           </Select>
         ) : null}
-        <Button size="sm" onClick={() => void onExport()}>
-          <Download size={14} aria-hidden />
-          <SelectionLabel>{t('grid.export')}</SelectionLabel>
-        </Button>
+        {mayManage ? (
+          <Button size="sm" onClick={() => void onExport()}>
+            <Download size={14} aria-hidden />
+            <SelectionLabel>{t('grid.export')}</SelectionLabel>
+          </Button>
+        ) : null}
         {archive || !mayManage ? null : (
           <Button size="sm" onClick={() => setBin(selected)}>
             <Trash2 size={14} aria-hidden />
@@ -196,9 +204,11 @@ export function CustomersPage({ money }: { money: boolean }) {
     try {
       await acceptAgreement(api, book.state.agreement.textVersion)
       toast(t('accept.done'), 'success')
-      book.accepted()
+      reload()
     } catch (error) {
-      setAcceptRefused(words(error))
+      const changed = isApiError(error) && error.kind === 'conflict'
+      setAcceptRefused(changed ? t('accept.changed') : words(error))
+      if (changed) reload()
     } finally {
       setBusy(false)
     }
@@ -215,8 +225,8 @@ export function CustomersPage({ money }: { money: boolean }) {
     <div className="fw-bk-page">
       <OwnNote />
       {book.state.kind === 'failed' ? (
-        <BookFailed onRetry={book.reload} />
-      ) : book.state.kind === 'loading' ? (
+        <BookFailed onRetry={reload} />
+      ) : !data ? (
         <BookReading />
       ) : (
         <CustomersGrid
@@ -229,7 +239,7 @@ export function CustomersPage({ money }: { money: boolean }) {
           query={query}
           onQuery={setQuery}
           archive={archive}
-          archivedCount={book.state.book.archived}
+          archivedCount={data.counts.archived}
           onArchive={() => {
             setSelected([])
             setArchive((value) => !value)
