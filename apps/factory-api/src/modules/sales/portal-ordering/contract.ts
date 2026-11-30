@@ -131,6 +131,8 @@ const customLine = output({
   material: z.string().nullable(),
   /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
   picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
+  /** owr-s2-1 P11 c (D3 a): the portal's own read only — the line's FRONT and BACK pictures in its colour (the portal order record's `pictures`); null: none marked; absent in the office. */
+  pictures: output({ front: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable(), back: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable() }).nullable().optional(),
 })
 // ---- end B-CP-075
 
@@ -267,6 +269,8 @@ const line = output({
   material: z.string().nullable(),
   /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
   picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
+  /** owr-s2-1 P11 c (D3 a): the portal's own read only — the line's FRONT and BACK pictures in its colour (the portal order record's `pictures`); null: none marked; absent in the office. */
+  pictures: output({ front: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable(), back: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable() }).nullable().optional(),
 })
 
 /** owb- po1.3: a line taken out of a draft ("Put it back"): its place, what it was (style, words or garment type), when it went. */
