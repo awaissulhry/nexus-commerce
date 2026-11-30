@@ -214,3 +214,22 @@ describe('owr-b-9: the person menu holds Approvals and My tasks for a person who
   })
 })
 // ── end owr-b-9 ──
+
+// ── owr-b-9 (O14): the rail lights the area a page sits in — Our warehouses is the Shipping area's, not Warehouse's ──
+describe('owr-b-9: the rail lights the area of the page (the navigation\'s place), not the longest area address', () => {
+  const current = (path: string) => {
+    const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(OfficeShellView, { model: { ...model('owner'), path, switcher: { ...model('owner').switcher, path } } })))
+    const rail = html.slice(html.indexOf('h10-rail'))
+    return [...rail.matchAll(/<a\b[^>]*>/g)].map((match) => match[0]).filter((tag) => tag.includes('class="h10-item on"')).map((tag) => /aria-label="([^"]+)"/.exec(tag)?.[1])
+  }
+
+  it('Ready to ship and Our warehouses light Shipping; Stock lights Warehouse; the Design desk lights Design, Approvals Today', () => {
+    expect(current('/warehouse/ready-to-ship')).toEqual(['Shipping'])
+    expect(current('/warehouse/our-warehouses')).toEqual(['Shipping'])
+    expect(current('/warehouse/stock')).toEqual(['Warehouse'])
+    expect(current('/home/design-desk')).toEqual(['Design'])
+    expect(current('/home/approvals')).toEqual(['Today'])
+    expect(view).toContain('pathname={place ? toHref(place.area.href) : fullPath}')
+  })
+})
+// ── end owr-b-9 ──

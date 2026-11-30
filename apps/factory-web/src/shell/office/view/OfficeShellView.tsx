@@ -436,7 +436,10 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         <AppRail
           /* B-W2b-F58: the two-factor row (mfa-hint.ts) carries the rail's "needs you" dot. */
           navItems={areaRailItems(nav, count).map((item, at) => ({ ...item, href: toHref(item.href), ...(nav.areas[at]?.id === MFA_HINT_ID ? { indicator: 'action' as const } : {}) }))}
-          pathname={fullPath}
+          /* owr-b-9 (O13, O14): the rail lights the area the page sits in (`place`, the navigation's longest address), not the
+             longest area address: Our warehouses (/warehouse/our-warehouses) is the Shipping area's, whose own address is Ready to
+             ship, and Warehouse's /warehouse would win the prefix test. Outside the navigation: the page's own address, as before. */
+          pathname={place ? toHref(place.area.href) : fullPath}
           LinkComponent={ShellLink}
           labels={ds.appRail} /* B-W2b-F41 */
         />
