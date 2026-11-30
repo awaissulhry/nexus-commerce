@@ -130,3 +130,92 @@ BEGIN
   RETURN NULL;
 END
 $$;
+
+-- =====================================================================================================================
+-- D6 — PortalOrderRequestLine (portal-sales.prisma): REDEFINES factory_portal_order_request_line_guard (…_order_start_guards,
+-- 202611250101: its newest), word for word but for the lines marked owr-b-8: while the request is SENT, the customer's own
+-- price ("brandUnitPrice") alone still changes — an UPDATE of that column, with its version and "updatedAt", and nothing else.
+-- A line is not added or removed after Send, no other column changes, and once the request is ACCEPTED, REFUSED or WITHDRAWN
+-- the price is frozen too. The checks below still run on the changed row (its own price at least 0, the version up by one).
+CREATE OR REPLACE FUNCTION "factory_portal_order_request_line_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  request_id uuid;
+  request_status text;
+  own_price_columns CONSTANT text[] := ARRAY['brandUnitPrice', 'version', 'updatedAt']; -- owr-b-8 D6
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW IS NOT DISTINCT FROM OLD THEN
+    RETURN NULL;
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    request_id := OLD."requestId";
+    SELECT r."status"::text INTO request_status FROM "PortalOrderRequest" r WHERE r."tenantId" = OLD."tenantId" AND r."id" = request_id FOR SHARE;
+  ELSE
+    request_id := NEW."requestId";
+    SELECT r."status"::text INTO request_status FROM "PortalOrderRequest" r WHERE r."tenantId" = NEW."tenantId" AND r."id" = request_id FOR SHARE;
+  END IF;
+  IF request_status IS NOT NULL AND request_status <> 'DRAFT'
+     -- owr-b-8 D6: on a SENT request the customer's own price alone may change (with its version and time).
+     AND NOT (TG_OP = 'UPDATE' AND request_status = 'SENT'
+              AND (to_jsonb(NEW) - own_price_columns) = (to_jsonb(OLD) - own_price_columns)) THEN
+    -- owr-b-8 D6: the words say what still changes while it is SENT
+    RAISE EXCEPTION 'portal: the lines of order request % change only while it is a DRAFT (it is %); while it is SENT only the customer''s own price changes', request_id, request_status
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    RETURN NULL;
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF (NEW."id", NEW."partyId", NEW."requestId", NEW."createdAt", NEW."createdById")
+       IS DISTINCT FROM (OLD."id", OLD."partyId", OLD."requestId", OLD."createdAt", OLD."createdById")
+       OR NEW."version" < OLD."version" OR NEW."version" > OLD."version" + 1 THEN
+      RAISE EXCEPTION 'portal: line % stays on its request; its version goes up by one', OLD."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF NEW."version" <> 1 THEN
+    RAISE EXCEPTION 'portal: a new request line is at version 1'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW."seq" < 1 OR NEW."unitPriceShown" < 0
+     OR (NEW."note" IS NOT NULL AND (btrim(NEW."note") = '' OR length(NEW."note") > 1000)) THEN
+    RAISE EXCEPTION 'portal: request line % has its place (1 or more), a price shown of at least 0, a note of up to 1000', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  -- B-CP-005: the kinds and their shapes, the customer's own price, the people of a by-person line.
+  -- OD s.1 (2): a CATALOGUE line names its style, its colourway may wait (was: both). OD s.1 (3): a DESCRIBED line may have no
+  -- words yet (was: required). OD s.1 (4): a MADE_TO_MEASURE line may have no garment type yet (was: required); still by person.
+  IF (NEW."kind" = 'CATALOGUE' AND NEW."styleId" IS NULL)
+     OR (NEW."kind" = 'MADE_TO_MEASURE' AND NOT NEW."byPerson")
+     OR (NEW."colourwayId" IS NOT NULL AND NEW."styleId" IS NULL) THEN
+    RAISE EXCEPTION 'portal: request line % (%) names its style when from the catalogue (its colourway may wait), its people when made to measure; a colourway only with its style', NEW."id", NEW."kind"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  -- end OD s.1 (2)-(4)
+  -- OD s.1 (5): made to measure exactly when its sizing says so (null sizing: not decided yet, never made to measure).
+  IF (NEW."kind" = 'MADE_TO_MEASURE') <> (NEW."sizing" IS NOT DISTINCT FROM 'MADE_TO_MEASURE') THEN
+    RAISE EXCEPTION 'portal: request line % is made to measure exactly when its sizing is MADE_TO_MEASURE (it is %, sized %)', NEW."id", NEW."kind", coalesce(NEW."sizing"::text, 'not yet')
+      USING ERRCODE = 'check_violation';
+  END IF;
+  -- end OD s.1 (5)
+  IF (NEW."description" IS NOT NULL AND (btrim(NEW."description") = '' OR length(NEW."description") > 2000))
+     OR (NEW."colourText" IS NOT NULL AND (btrim(NEW."colourText") = '' OR length(NEW."colourText") > 200))
+     OR (NEW."garmentType" IS NOT NULL AND (btrim(NEW."garmentType") <> NEW."garmentType" OR NEW."garmentType" = '' OR length(NEW."garmentType") > 40))
+     OR (NEW."quantity" IS NOT NULL AND (NEW."kind" <> 'DESCRIBED' OR NEW."quantity" < 1 OR NEW."quantity" > 100000))
+     OR NEW."brandUnitPrice" < 0 THEN
+    RAISE EXCEPTION 'portal: request line % has words of up to 2000, colours in words of up to 200, a garment type of 1 to 40 trimmed characters, a total of 1 to 100000 pieces only when described, its own price of at least 0', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF TG_OP = 'UPDATE' AND OLD."byPerson" AND NOT NEW."byPerson"
+     AND EXISTS (SELECT 1 FROM "PortalOrderRequestPerson" p WHERE p."tenantId" = NEW."tenantId" AND p."lineId" = NEW."id") THEN
+    RAISE EXCEPTION 'portal: request line % has its people; remove them before it is no longer by person', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  -- end B-CP-005
+  -- OD s.1 (1): the line's open choices, names only: none (null), or 1 to 10 {topic, options, picked} (factory_portal_draft_choices_ok).
+  IF NEW."choices" IS NOT NULL AND NOT "factory_portal_draft_choices_ok"(NEW."choices") THEN
+    RAISE EXCEPTION 'portal: request line % has its open choices as 1 to 10 entries, each a topic of 1 to 60 trimmed characters, 2 to 6 distinct options of 1 to 60 trimmed characters, and the one picked (one of them) or none yet; no choice at all is null', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  -- end OD s.1 (1)
+  RETURN NULL;
+END
+$$;
