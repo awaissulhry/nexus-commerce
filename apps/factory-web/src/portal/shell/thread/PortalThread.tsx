@@ -24,6 +24,15 @@ import { issuePath } from '../../../lib/api/errors'
 import { fetchFactoryDesigner } from '../api'
 import { designerAskedOf, designerBoxShows, designerChipShows, designerRefusalKey, withDesignerMention } from '../thread-model'
 // ---- end F-CP-156
+// owr-s1-5 (5.2 – 5.4): photos, files and voice notes through the thread's files route; the buyer's bin; the media port.
+import { chatPanelApiOf } from '../../../lib/chat-panel/api'
+import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { deleteRefusalKey, deleteScopeOf, doneKeyOf, excerptOf, MessageDeleteWindow, type DeleteFor } from '../../../lib/chat-panel/delete'
+import { mayDelete, portalDeleteRight } from '../../../lib/record-thread/card/model'
+import { ThreadMediaContext } from '../../../lib/record-thread/card/use-thumbnails'
+import { timeOf } from '../../../lib/record-thread/parts/time'
+import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
+import { portalMediaPort, sendPortalFiles, type PortalUpload } from './chat-media'
 import './thread.css'
 
 /**
@@ -67,6 +76,13 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
+  // ---- owr-s1-5: the bin's window (the buyer: its own messages for everyone, any for me) and its answer; the media port.
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteProblem, setDeleteProblem] = useState<string | null>(null)
+  const mediaPort = useMemo(() => portalMediaPort(frame.api), [frame.api])
+  const deleteRight = useMemo(() => portalDeleteRight(frame.me.permissions), [frame.me.permissions])
+  const deleteWords = useMemo(() => createTranslator(locale, messagesFor(locale, ['chat-panel'])['chat-panel'] ?? {}), [locale])
   // pt-w2 W2.3: the message the box answers, what the last post said, the row a jump lights, the person's reading on arrival.
   const [replyTo, setReplyTo] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
@@ -298,8 +314,54 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const accessLine = composer?.reason === 'NO_COMMENT' ? (admins.length > 0 ? t('thread.whoCan', { names: admins.join(', ') }) : t('thread.whoCanNoAdmin')) : null
   const isAccount = type === 'Party'
 
+  // ---- owr-s1-5 (5.2, 5.3): photos and files (the camera, the paperclip) and a voice note go up, then ONE message carries them.
+  const sendUploads = async (uploads: readonly PortalUpload[]) => {
+    if (uploads.length === 0) return
+    setSending(true)
+    setFailed(null)
+    try {
+      await sendPortalFiles(frame.api, type, id, uploads)
+      void load()
+    } catch (error) {
+      setFailed(t(isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'refusal/TOO_MANY_VOICE') ? 'thread.voice.tooMany' : isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'refusal/VOICE_TOO_LONG') ? 'thread.voice.tooLong' : 'thread.files.failed'))
+    } finally {
+      setSending(false)
+    }
+  }
+  // ---- owr-s1-5 (5.4): Delete for me / for everyone (S1-contract § 3) — the thread reads again; the done words in the ONE bar.
+  const toDelete = deleting ? (messages.find((message) => message.id === deleting) ?? null) : null
+  const runDelete = async (forWhom: DeleteFor) => {
+    if (!toDelete) return
+    setDeleteBusy(true)
+    setDeleteProblem(null)
+    try {
+      const answer = await chatPanelApiOf(frame.api, 'portal').deleteMessage(toDelete.id, forWhom)
+      setDeleting(null)
+      setSaid(deleteWords(answer.mailed ? 'del.mailed' : doneKeyOf(forWhom)))
+      void load()
+    } catch (error) {
+      setDeleteProblem(deleteRefusalKey(error))
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
   return (
+    <ThreadMediaContext.Provider value={mediaPort}>
     <div ref={box} className={dockFrame ? 'fw-pthr' : 'fw-pthr is-bounded'}>
+      <MessageDeleteWindow
+        open={toDelete !== null}
+        door="portal"
+        card={toDelete ? { who: toDelete.author.name, you: toDelete.author.mine, time: timeOf(toDelete.at, locale), words: excerptOf({ body: toDelete.body, files: (toDelete.attachments ?? []).map((file) => ({ contentType: file.contentType ?? '' })) }) } : null}
+        scope={deleteScopeOf(deleteRight, toDelete?.author.mine ?? false)}
+        busy={deleteBusy}
+        problem={deleteProblem ? deleteWords(deleteProblem) : null}
+        onCancel={() => {
+          setDeleting(null)
+          setDeleteProblem(null)
+        }}
+        onDelete={(forWhom) => void runDelete(forWhom)}
+      />
       <ThreadView
         model={{
           kind: isAccount ? 'account' : 'record',
@@ -373,7 +435,13 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
           setState('loading')
           void load()
         }}
+        // ---- owr-s1-5 (5.2 – 5.4)
+        onVoice={(take) => void sendUploads([{ blob: take.blob, name: voiceName(take.type, new Date()), contentType: voiceContentType(take.type), durationSeconds: take.seconds }])}
+        onFiles={(files) => void sendUploads(files.map((file) => ({ blob: file, name: file.name || 'photo.jpg', contentType: file.type || 'application/octet-stream' })))}
+        onDelete={(messageId) => setDeleting(messageId)}
+        mayDelete={(message) => mayDelete(deleteRight, message.author.mine)}
       />
     </div>
+    </ThreadMediaContext.Provider>
   )
 }
