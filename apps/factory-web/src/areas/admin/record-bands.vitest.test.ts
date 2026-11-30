@@ -218,6 +218,14 @@ describe('owr-b-6a — the connection: ONE main (Resume while paused, else Test)
     expect(lines).not.toContain('pause')
   })
 
+  // Moved from connections.vitest.test.ts (same words): Pause left the band's buttons for the ⋯ — held there with the right it needs.
+  it('a reader: Pause is a held ⋯ line (danger) with the right it needs in words', () => {
+    const line = draw(connectionsScreen, 'record-viewer').band.more?.find((item) => item.id === 'pause')
+    expect(line?.disabled).toBe(true)
+    expect(line?.tone).toBe('danger')
+    expect(line?.description).toContain('Needs the right: Pause and resume outside services')
+  })
+
   it('a design case without the test (no tester): Test held in words stays the main; no Reconnect line', () => {
     const { lines, html } = draw(connectionsScreen, 'record-dock')
     expect(mainOf(bandOf(html))).toMatch(/Test connection/)

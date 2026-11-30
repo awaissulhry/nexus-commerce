@@ -38,7 +38,8 @@ export const inOrder = (text: string, parts: readonly string[]): boolean => {
   const at = parts.map((part) => text.indexOf(part))
   return at.every((index) => index >= 0) && at.every((index, n) => n === 0 || index > at[n - 1]!)
 }
-/** The design band's rule, read off the html: the band, never the old DetailHeader; ONE pill; at most ONE main; ONE ⋯ after the main; no Live part. */
+/** The design band's rule, read off the html: the band, never the old DetailHeader; ONE pill; at most ONE main; the ⋯ (when the band has one:
+ * none without acts and without the shell's Print) after the main; no Live part. */
 export const bandRule = (html: string): { design: boolean; oldHeader: boolean; pills: number; mains: number; menus: number; menuAfterMain: boolean; live: boolean } => {
   const band = bandOf(html)
   const mainAt = band.indexOf('class="fw-rcf-primary"')
@@ -49,7 +50,7 @@ export const bandRule = (html: string): { design: boolean; oldHeader: boolean; p
     pills: (chipsOf(band).match(/class="nds-pill /g) ?? []).length,
     mains: (band.match(/class="fw-rcf-primary"/g) ?? []).length,
     menus: (band.slice(Math.max(0, band.indexOf('class="fw-rcf-dacts"'))).match(/class="menu-stand-in"/g) ?? []).length,
-    menuAfterMain: mainAt < 0 || menuAt > mainAt,
+    menuAfterMain: mainAt < 0 || menuAt < 0 || menuAt > mainAt,
     live: band.includes('fw-rcf-live'),
   }
 }
