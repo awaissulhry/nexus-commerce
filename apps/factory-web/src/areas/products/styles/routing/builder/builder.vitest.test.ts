@@ -343,7 +343,9 @@ describe('the window draws its model', () => {
     expect(source).not.toContain('GripVertical')
     const html = render(createElement(RouteBuilderBody, { model: view(leather()), actions }))
     expect(html.match(/<li class="fw-rb-dept"/g)?.length).toBe(9)
-    const deptRows = html.split('<li class="fw-rb-dept"').slice(1).map((row) => textOf(row.slice(0, row.indexOf('</li>'))))
+    // owr-s4-17 (moved pin): a palette row is draggable (`<li class="fw-rb-dept" draggable="true">`, prototype prod.js:318 `class="rb-dept" draggable="true"`) —
+    // the row's words start after its opening tag
+    const deptRows = html.split('<li class="fw-rb-dept"').slice(1).map((row) => textOf(row.slice(row.indexOf('>') + 1, row.indexOf('</li>'))))
     const newTags = deptRows.filter((text) => text.includes('new'))
     expect(newTags.map((text) => text.split('new')[0]!.trim())).toEqual(['Design', 'Molding', 'Assembly'])
     // the ready-made save: only a running save holds it; a press that cannot save says why under it (the design's sayBad)

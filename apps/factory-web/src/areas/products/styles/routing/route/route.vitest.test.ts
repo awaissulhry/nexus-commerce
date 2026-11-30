@@ -299,7 +299,10 @@ describe('the Instructions window: how a line becomes a floor step', () => {
     expect(tab.match(/t\('routing\.instructionsMarks'\)/g)?.length).toBe(1)
     const dialog = tab.slice(tab.indexOf('function InstructionsDialog'), tab.indexOf('function SubcontractCell'))
     expect(dialog.indexOf("t('routing.instructionsMarks')")).toBeGreaterThan(dialog.indexOf("hint={t('routing.instructionsHint')}"))
-    expect(dialog.indexOf("t('routing.instructionsMarks')")).toBeLessThan(dialog.indexOf(') : ('))
+    // owr-s4-17 (moved pin): the Save button's held words have their own ") : (" (`busy ? t('held.busy') : (step.instructions ?? '')`); the
+    // read-only branch is the LAST one, before the plain paragraph of the instructions
+    expect(dialog.indexOf("t('routing.instructionsMarks')")).toBeLessThan(dialog.lastIndexOf(') : ('))
+    expect(dialog.lastIndexOf(') : (')).toBeLessThan(dialog.indexOf("<p>{step.instructions ?? '—'}</p>"))
     expect(CATALOGUE.en['products']?.['routing.instructionsMarks']).toBe('[ ] CODE words = a step to tick · [o] = may stay open · [p] = needs a photo')
     expect(CATALOGUE.it['products']?.['routing.instructionsMarks']).toBe('[ ] CODICE parole = un passo da spuntare · [o] = può restare aperto · [p] = serve una foto')
   })

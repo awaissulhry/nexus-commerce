@@ -115,7 +115,8 @@ describe('owb-pd8b — the BOM\'s own refusals (pd3 as landed) in the Materials 
     expect(tab).toContain('td(`mat.refusal.${bomRefused}`)')
     // owb-pd-lm15: the line in depth marks it; a leather chip of Main material marks the line that has it.
     expect(readFileSync(new URL('./depth/view/DepthDialogs.tsx', import.meta.url), 'utf8')).toContain('recordActions?.onEditLine?.(lineId, { isMain: true })')
-    expect(tab).toContain('actions?.onEditLine?.(plan.lineId, { isMain: true })')
+    // owr-s4-17 (moved pin): since owr-s4-6 (#2337; prototype mat.js:49) a leather press plans `{ kind: 'bom', pick }` — the pick marks the line
+    expect(tab).toContain('actions?.onEditLine?.(plan.pick.lineId, { isMain: true })')
   })
 })
 
