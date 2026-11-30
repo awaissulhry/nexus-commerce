@@ -985,15 +985,20 @@ function OrderCard({ file, orderId, customer, older, chosen, onChoose, actions, 
           <button ref={openRef} type="button" className="fw-rtv-card-open" data-row={file.id} title={file.name} onClick={(event) => actions?.onOrderOpen?.(file.id, 'preview', event.currentTarget)}>
             <span className="fw-rtv-card-name">{file.name}</span>
           </button>
-          <span className="fw-rtv-card-meta">
-            {[type, sizeWords(file.sizeBytes, locale), dayWords(file.at, locale) /* fx5w (W-11) */].filter(Boolean).join(' · ')}
+          {/* owr-s2-27 (look round 3 M-59; prototype dl.js `fileRow`): ONE quiet line under the name — where it came from (not "on the order":
+              the group head says it), the type, the size, who added it, the day — never a tall card of stacked lines. */}
+          <span className="fw-rtv-card-meta fw-of-card-sub">
+            {[!customer && source.key !== 'order.source.order' ? t(source.key, source.params) : null, type, sizeWords(file.sizeBytes, locale), added ? t(added.key, added.params) : null, dayWords(file.at, locale) /* fx5w (W-11) */].filter(Boolean).join(' · ')}
             {file.versionNo > 1 && <> · {t('version.inForce', { n: file.versionNo })}</>}
             {!customer && earlier > 0 && <> · {t('version.earlier', { count: earlier })}</>}
           </span>
-          {added && <span className="fw-rtv-card-meta">{t(added.key, added.params)}</span>}
+        </div>
+        {/* owr-s2-27 (M-59): the row's end — the chip that says who can see it (the design's ONE chip), the marks a file must say, then
+            Download and the ⋯ — beside the words, not under them. */}
+        <div className="fw-of-card-end">
           <span className="fw-rtv-marks">
             {/* F-SA-238: the customer reads where it sits by its own numbers only (none: no chip), never who else can see it. */}
-            {customer ? file.from.label && source.key === 'order.source.from' && <Tag tone="neutral">{t(source.key, source.params)}</Tag> : <Tag tone="neutral">{t(source.key, source.params)}</Tag>}
+            {customer && file.from.label && source.key === 'order.source.from' ? <Tag tone="neutral">{t(source.key, source.params)}</Tag> : null}
             {/* F-OF-102 (F6-B2, P0-B13): the TRUE chip in the dock's words — a floor or link file is no longer "Office only". */}
             {!customer &&
               chipMarksOf(file).map((mark) => (

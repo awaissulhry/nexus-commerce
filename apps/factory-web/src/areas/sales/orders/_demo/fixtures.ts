@@ -26,7 +26,7 @@ export const COMPANY = DEMO_COMPANIES[0].id
 
 const COMMON = ['home.view', 'threads.read', 'threads.post', 'files.read', 'files.upload']
 export const ROLES = {
-  owner: [...OWNER_PERMISSIONS, ...COMMON, 'quotes.view', 'quotes.manage', 'orders.view', 'orders.manage', 'orders.close', 'payments.view', 'payments.record', 'invoices.view', 'invoices.manage', 'invoices.issue', 'workorders.view', 'workorders.manage', 'shipping.manage', 'money.price', 'money.cost', 'money.margin', 'email.send'],
+  owner: [...OWNER_PERMISSIONS, ...COMMON, 'quotes.view', 'quotes.manage', 'orders.view', 'orders.manage', 'orders.close', 'payments.view', 'payments.record', 'invoices.view', 'invoices.manage', 'invoices.issue', 'workorders.view', 'workorders.manage', 'workorders.hold' /* owr-s2-27: the owner holds every right (template every()) — Put on hold… */, 'shipping.manage', 'money.price', 'money.cost', 'money.margin', 'email.send'],
   // B-CP-011 (the money wall, Owner O1; follow-up 17): Sales is the real Sales role — the template's permissions and no grain (no
   // money.price, no money.margin). A case that shows prices is the Owner's or Finance's; "Seen as Sales" shows none.
   sales: rolePermissions('sales'),

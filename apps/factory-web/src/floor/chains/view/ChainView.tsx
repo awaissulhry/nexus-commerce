@@ -10,7 +10,7 @@ import { FloorState } from '../../frame/view/FloorState'
 import { FloorEmpty, ToneChip } from '../../leader/view/parts'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { FloorChain } from '../api'
-import { chainBundleOf, chainCustomerOf, chainNameOf, chainPicturesOf, chainPieces, chainPlaceOf, chainToneOf, lotAt, plusOf, undoOpen, type LastReport } from '../model'
+import { chainBundleOf, chainCustomerOf, chainNameOf, chainPicturesOf, chainPieces, chainPlaceOf, chainToneOf, lotAt, lotNameOf, plusOf, undoOpen, type LastReport } from '../model'
 import '../../leader/leader.css'
 import '../../board/board.css'
 import '../chain-pictures.css'
@@ -150,11 +150,7 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
           <bdi>{step.name}</bdi>
         </h2>
         <span className="fw-ld-sec-count">{`${step.done} / ${pieces}`}</span>
-        {step.slowest ? (
-          <ToneChip tone="red" icon={<Hourglass />}>
-            {t('chain.slowest', { count: step.waiting })}
-          </ToneChip>
-        ) : null}
+        {/* owr-s5-20 step 11 (look W-8 (4); P/lines.js: the slowest step is said in the office only): no "Slowest step" chip on the floor */}
         {model.mine === step.operationId ? (
           <ToneChip tone={stepTone} icon={<User />}>
             {t('chain.mine')}
@@ -179,16 +175,16 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
           const held = !model.online ? t('chain.offline') : model.busy ? t('chain.sending') : null
           const back = canUndo && model.last ? model.last.quantity : plus
           return (
-            <li key={lot.workOrderSizeId} className={`fw-fc-lot ${departmentToneClass(stepTone)}`} data-full={cell.full || undefined} data-picture={lot.picture ? true : undefined}>
-              {lot.picture ? (
-                <span className="fw-fc-lotpic">
-                  <BasketPic id={lot.workOrderSizeId} code={lot.model} picture={lot.picture} size="board" now={model.now} />
-                </span>
-              ) : null}
+            // owr-s5-20 step 11 (look W-8 (2b); P/lines.js chainSteps `pic(…, 72)` + the model's name): every lot wears its model's
+            // picture — the picture part's shirt mark when its order has none — and is named by the model ("Hoodie"), not the item label.
+            <li key={lot.workOrderSizeId} className={`fw-fc-lot ${departmentToneClass(stepTone)}`} data-full={cell.full || undefined} data-picture>
+              <span className="fw-fc-lotpic">
+                <BasketPic id={lot.workOrderSizeId} code={lotNameOf(lot)} picture={lot.picture ?? null} size="board" now={model.now} />
+              </span>
               <div className="fw-fc-lottext">
                 <span className="fw-fc-lothead">
                   <span className="fw-fc-size">{lot.size}</span>
-                  <span className="fw-fc-model">{lot.model}</span>
+                  <span className="fw-fc-model">{lotNameOf(lot)}</span>
                 </span>
                 <span className="fw-fc-count">
                   <b>{cell.done}</b>

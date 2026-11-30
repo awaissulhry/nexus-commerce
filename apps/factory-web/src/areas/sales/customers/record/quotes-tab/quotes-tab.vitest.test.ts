@@ -408,7 +408,10 @@ describe('cq W3: the page around the tab', () => {
     expect(hook).not.toContain('readBeforeOrderCounts')
     expect(hook).toContain('const { counts, failed, onRetry } = page')
     const view = readFileSync(new URL('../view/CustomerRecordView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain("...(id === 'quotes' && quotesBadge?.attention ? {")
+    // owr-s2-29 (pin moved: a small CircleAlert icon before the words): the count itself is the design's blue chip "Your turn".
+    expect(view).toContain(": id === 'quotes' && quotesBadge?.attention")
+    expect(view).toContain("? { tone: 'blue', tip: t('customers.tabNeed.yourTurn') }")
+    expect(view).not.toContain('CircleAlert')
     // Read again on THIS customer's quote / request / portal order, and on every order event (the Work line's rule); never another's.
     const fields = (partyId: string) => ({ partyId })
     expect(pageCountsMoved({ type: 'quote.sent', fields: fields(PARTY) }, PARTY)).toBe(true)

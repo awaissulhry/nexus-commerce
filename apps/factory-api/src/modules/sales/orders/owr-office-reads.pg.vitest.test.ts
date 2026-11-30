@@ -29,7 +29,7 @@ const PERSON = { p1: newId(), p4: newId() }
 const ROW = { promise: newId(), line: newId(), ready3: newId(), floor: newId(), unnamed: newId(), party: newId() }
 
 beforeAll(async () => {
-  w = await officeWorld('owr-office-reads')
+  w = await officeWorld('ofreads') // owr-s2-fx8: the database label owb_of1_<name> holds at most 20 characters ('owr-office-reads' made 24)
   const line = (await w.admin<{ id: string }>(`SELECT id FROM "PortalOrderRequestLine" WHERE "requestId" = $1 ORDER BY seq LIMIT 1`, [w.ids.rq1]))[0]!
   const at = (minutes: number) => new Date(Date.UTC(2026, 10, 30, 9, minutes)).toISOString()
   // newId() is UUIDv7: called in this order, the ids sort as the times below.

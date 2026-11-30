@@ -257,3 +257,15 @@
   align-items: flex-start;
   gap: var(--nds-space-6);
 }
+
+/* owr-s2-29 (C-O10a; prototype rec.js ordersGrid `.ell` Subject, `<span class="muted">—</span>`): the subject in one line, cut with …; none: a quiet dash. */
+.fw-sheet-subject {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-sheet-quiet {
+  color: var(--nds-text-3);
+}

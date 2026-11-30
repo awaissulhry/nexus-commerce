@@ -94,6 +94,7 @@ import { useToast, type MenuItemDef } from '@nexus/ui/components'
 import { rowStepsOf, wordsText, type RowStep, type Words } from '../commands/model'
 import { OrderCommandWindow } from '../commands/view/OrderCommandWindow'
 import '../commands/commands.css'
+import '../sheet/sheet.css' // owr-s2-29: the Subject cell (it came only through the reply window before)
 // ---- end F-CP-108
 // ---- F-CP-109: Mark N ready… · Close N… · Confirm N… on the bar (≤ 50; Cancel stays one at a time) ----
 import { Archive, CheckCheck, PackageCheck } from 'lucide-react'
@@ -1438,6 +1439,8 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
   const also = (key: string, label: string) => ({ exportWith: [{ key, label }] })
   // ── B-TH-244 (N23, ORD-G08): the later columns — opt-in (hidden until Customise or a view shows them), each the export's own key ──
   const later = (column: ColDef<OrderRow>): ColDef<OrderRow> => ({ ...column, hide: true, sortable: false, context: { ...((column.context as object | undefined) ?? {}), optIn: true } })
+  // owr-s2-29 (C-O10a): the subject in one line, cut with … (its whole words are the hint); none: "—".
+  const SubjectCell = ({ data }: ICellRendererParams<OrderRow>) => (data ? data.subject ? <span className="fw-sheet-subject" title={data.subject}>{data.subject}</span> : <span className="fw-sheet-quiet">—</span> : null)
   const ProgressCell = ({ data }: ICellRendererParams<OrderRow>) => (data ? <span className="fw-sheet-progress">{progressWords(data, s)}</span> : null)
   const MoneyOf = (key: 'paid' | 'balance') => ({ data }: ICellRendererParams<OrderRow>) => (data && typeof data[key] === 'number' ? <span>{money(data[key] as number, data.currency, locale)}</span> : null)
   const AtRiskCell = ({ data }: ICellRendererParams<OrderRow>) =>
@@ -1509,6 +1512,9 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     // F-CW-102 (A1-B8): on a page the host locks to ONE customer the page names it — no Customer column, no card subtitle, no entry in Customise.
     ...(model.locked?.party ? [] : [{ colId: 'customer', headerName: t('col.customer'), field: 'partyName', minWidth: 112, flex: 1.2, cellRenderer: CustomerCell }]),
     { colId: 'brand', headerName: s('col.brand'), headerTooltip: s('col.brandHint'), minWidth: 100, flex: 1, sortable: false, cellRenderer: BrandCell },
+    // owr-s2-29 (C-O10a; prototype rec.js ordersGrid "WHAT · Subject", `o.subject || 'New order'` in one line, cut with …): the customer's
+    // own subject of the order; none: a quiet "—". Opt-in here (Customise); the customer's Work tab shows it (its preset).
+    later({ colId: 'subject', headerName: s('col.subject'), minWidth: 140, flex: 1, valueGetter: ({ data }: { data?: OrderRow }) => data?.subject ?? '', cellRenderer: SubjectCell }),
     { colId: 'status', headerName: t('col.status'), field: 'status', minWidth: 112, flex: 0.9, cellRenderer: StatusCell },
     // F-SA-275: Where it is — the plain stage + health, this order's own pieces (reads `production` and `progress` while shown).
     later({ colId: 'whereItIs', headerName: s('col.whereItIs'), headerTooltip: s('col.whereItIsHint'), minWidth: 150, flex: 1, cellRenderer: WhereCell, valueGetter: ({ data }: { data?: OrderRow }) => (data ? whereText(data) : '') }),

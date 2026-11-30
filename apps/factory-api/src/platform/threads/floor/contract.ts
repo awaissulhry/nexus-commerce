@@ -58,11 +58,18 @@ const seconds = z.number().int().min(1).max(FLOOR_CHAT_LIMITS.voiceSeconds).null
  */
 const fileRef = output({ id: id(), kind: z.enum(['PHOTO', 'AUDIO']), src: z.string().nullable(), expiresAt: instant().nullable(), seconds })
 const quoteView = output({ id: id(), face, name: z.string().nullable(), kind, text: z.string(), erased: z.boolean() })
+/**
+ * owr-s5-20 step 9 (look S5-4 (1); P/chat.js chatBubble the name, then the person's department: "Petra Printer · Patch & print"): a
+ * WORKER's department — the one their phone picked in its open session (FloorSession.departmentId), as the chips draw it; null for every
+ * other face, at a site that names nobody, and when no open session picked one.
+ */
+const authorDepartment = output({ number: z.number().int(), name: z.string(), shortName: z.string(), nameI18n: z.record(z.string(), z.string()) })
 const messageView = output({
   id: id(),
   at: instant(),
   face,
   name: z.string().nullable(),
+  department: authorDepartment.nullable(),
   kind,
   text: z.string(),
   cut: z.boolean(),

@@ -91,7 +91,7 @@ describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
   const model: MeModel = {
     name: 'Omar Operator',
     role: 'WORKER',
-    profile: { team: { id: 't-1', name: 'Team Tilde' }, leader: { name: 'Tilde Team-leader' }, departments: [], floorLocales: ['en', 'ur'] },
+    profile: { team: { id: 't-1', name: 'Team Tilde' }, leader: { name: 'Tilde Team-leader', self: false }, departments: [], floorLocales: ['en', 'ur'] },
     state: 'ready',
     departments: [],
     department: null,

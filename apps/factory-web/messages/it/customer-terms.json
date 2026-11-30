@@ -147,7 +147,7 @@
       "viesUnchecked": "Partita IVA non controllata con VIES"
     },
     "hold": {
-      "none": "Non in blocco: i nuovi ordini procedono.",
+      "none": "Nessun blocco. Gli ordini partono come sempre.",
       "answer": {
         "every": "In blocco dal {date}, per tutte le aziende ({reason}).",
         "with": "In blocco dal {date} con {company} ({reason}).",
@@ -165,7 +165,6 @@
       "placedOn": "Messo il {date} da {name}: “{words}”",
       "placedOnCheck": "Messo il {date} da un controllo del fido: “{words}”",
       "part": "i blocchi",
-      "another": "Metti in blocco per un’altra azienda…",
       "releasedFold": "Tolti in passato ({count})",
       "releasedInline": "Tolti in passato ({count}) ›",
       "hideReleased": "Nascondi i blocchi tolti",

@@ -32,7 +32,7 @@ const FILE = { shared: newId(), officeOnly: newId(), otherOrder: newId(), /* owr
 const ROUND = { first: newId(), second: newId() }
 
 beforeAll(async () => {
-  w = await officeWorld('owr-s2-2-file-asks')
+  w = await officeWorld('s22fileasks') // owr-s2-fx8: the database label owb_of1_<name> holds at most 20 characters ('owr-s2-2-file-asks' made 26)
   const store = (await w.admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [w.tenant]))[0]!.id
   const file = (id: string, orderId: string, visibility: string[], partyId: string | null, name: string) => ({
     sql: `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt")
@@ -124,7 +124,8 @@ describe('ANSWER', () => {
     expect(done.json().ask).toMatchObject({ id: ASK.open, version: 2, state: 'ARRIVED', answered: { by: { name: 'Made-up designer' }, file: { id: FILE.shared, name: 'Made-up finished suit.pdf' } }, may: { answer: false } })
     const row = (await w.admin<Json>(`SELECT "answeredFileId", "answeredById", version FROM "CustomerFileAsk" WHERE id = $1`, [ASK.open]))[0]!
     expect(row).toMatchObject({ answeredFileId: FILE.shared, answeredById: w.people.designer, version: 2 })
-    const log = await w.admin<Json>(`SELECT action, after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordType" = 'SalesOrder' AND "recordId" = $2 AND action = 'orders.customerFileAsk.answer'`, [w.tenant, w.ids.so1])
+    // owr-s2-fx8: this ask's row — the owr-s2-9b case above answered ASK.other on the same order (its own row).
+    const log = await w.admin<Json>(`SELECT action, after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordType" = 'SalesOrder' AND "recordId" = $2 AND action = 'orders.customerFileAsk.answer' AND after->>'askId' = $3`, [w.tenant, w.ids.so1, ASK.open])
     expect(log).toHaveLength(1)
     expect(log[0]!.after).toMatchObject({ askId: ASK.open, what: 'Photos of the finished suit', fileId: FILE.shared, fileName: 'Made-up finished suit.pdf' })
     // Once: the answer never changes.

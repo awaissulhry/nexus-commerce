@@ -102,6 +102,13 @@ export const actionKeyOf = (action: string): OrderLogAction => (LOG_KEYS.has(act
 /** The action's words: `change-log:action.<KEY>`. */
 export const actionWordKeyOf = (action: string): string => `action.${actionKeyOf(action)}`
 
+/**
+ * owr-s2-29 (look round 3, S2-21 Today › Last changes; prototype office.js:51 `l.what` + ui.js `fromTo`, core.js `log({ what })`): WHAT
+ * changed, as the design names it — a noun, the from → to beside it ("Status · Draft → Sent", "Basket · Packing → Ready to ship",
+ * "Promised date", "Who sees it on the floor"), never the action's past tense ("Sent", "Floor restriction changed"): `change-log:what.<KEY>`.
+ */
+export const whatWordKeyOf = (action: string): string => `what.${actionKeyOf(action)}`
+
 /** The subject's words before its label (`subject.<KIND>`: "Line", "Shipment", "Basket" …), or none for the order itself. */
 export function subjectKeyOf(subject: LogRow['subject']): string | null {
   return ['LINE', 'SHIPMENT', 'FILE', 'BASKET', 'REQUEST'].includes(subject.kind) ? `subject.${subject.kind}` : null

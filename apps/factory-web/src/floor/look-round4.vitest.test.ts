@@ -88,7 +88,7 @@ describe('row 14: Me\'s "I can work in" = icon + short name chips, no number dis
   const model: MeModel = {
     name: 'Omar Operator',
     role: 'WORKER',
-    profile: { team: { id: 't-1', name: 'Team Tilde' }, leader: { name: 'Tilde Team-leader' }, departments: [], floorLocales: ['en'] },
+    profile: { team: { id: 't-1', name: 'Team Tilde' }, leader: { name: 'Tilde Team-leader', self: false }, departments: [], floorLocales: ['en'] },
     state: 'ready',
     departments: [cutting, stitching],
     department: { id: 'd3', no: 3, name: 'Patch & print', shortName: 'Patch & print', tone: 'pink', icon: 'layers' },

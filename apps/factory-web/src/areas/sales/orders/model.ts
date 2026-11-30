@@ -116,6 +116,11 @@ export interface OrderAbilities {
   // no Money and no Shipments tab, and Production only with "Allow production" (workorders.view, People by customer › Extra rights).
   viewOwn?: boolean
   // ---- end owb-of6
+  /**
+   * owr-s2-27 (M-46; prototype rec.js:461 `run` = the owner and the production manager): put the order's work on hold
+   * (workorders.hold: the owner, the production manager, the planner — never Sales). Absent: "Put on hold…" is not drawn.
+   */
+  holdWork?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
@@ -152,6 +157,7 @@ export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
     printStart: held.has('production.print.start'), // owb-of5: Print and start the work… (S3's window)
     planShipping: held.has('shipping.plan'), // owb-of5: Ship… (S3's window)
     viewOwn: held.has('orders.view.own') && !held.has('orders.view'), // owb-of6: the designer's scope (R20)
+    holdWork: held.has('workorders.hold'), // owr-s2-27 (M-46): Put on hold… only for who holds work
   }
 }
 

@@ -16,7 +16,8 @@ import { defineContract, id, input, output } from '@nexus/factory-domain/core/co
  *   LABEL       a shipment of the order at the factory's warehouse waits for the customer's shipping label (S3's warehouse leg)
  *   FILE        the factory asked the customer for a document on the order (an open UPLOAD_DOCUMENT task of the portal)
  *   FILE_CHECK  the factory answered the customer's own ask for a file: the customer checks it (a CustomerFileAsk ARRIVED)
- *   DEPOSIT     the deposit request of the order is open (status only: never the amount)
+ *   DEPOSIT     a deposit request of the order is open (status only: never the amount) — every OPEN one, whether or not the order
+ *               is marked depositRequired (owr-s2-29: the portal says "Deposit to pay by …" for each; the shape is unchanged)
  *   REST        the rest of the payment (a before-shipping step's request) is open (status only)
  * An order with nothing waiting on the customer is left out. Open = not closed, cancelled or delivered. Oldest order first.
  * The design's "a line waits for a mockup or the sizes" has no fact on a confirmed order line on main: not sent (notes owr-s2-9c).

@@ -397,7 +397,8 @@
       }
     },
     "confirm": {
-      "promiseNote": "You promise this day. The customer sees it. The field holds the factory’s usual day. Change it here now, or later on the order: Production tab › “Change the promise…”."
+      "promiseNoteHead": "You promise this day. The customer sees it.",
+      "promiseNote": "The field holds the factory’s usual day. Change it here now, or later on the order: Production › “Change the promise…”."
     },
     "band": {
       "people": "The people of this order",
@@ -516,6 +517,7 @@
     },
     "dates": {
       "promised": "Promised",
+      "since": "since {date}",
       "moved_one": "Moved {count} time.",
       "moved_other": "Moved {count} times.",
       "never": "Never moved.",
@@ -560,6 +562,22 @@
         "CHANGE": "The customer asks a change"
       },
       "chat": "Design change: open the chat"
+    },
+    "files": {
+      "none": "No files yet, and nothing is asked",
+      "check_one": "{count} file to check",
+      "check_other": "{count} files to check",
+      "late": "{count} late",
+      "count_one": "{count} file",
+      "count_other": "{count} files",
+      "waits_one": "{count} file still waits.",
+      "waits_other": "{count} files still wait.",
+      "complete": "No file is missing."
+    },
+    "tabNeed": {
+      "files": "A file is asked, or is still open",
+      "floor": "A problem or an ask from the floor",
+      "paid": "The customer says it paid"
     }
   }
 }
