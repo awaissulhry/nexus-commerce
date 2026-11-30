@@ -1,0 +1,356 @@
+import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { isApiError } from '../api/errors'
+import { decimalOf, decimalSumOf } from '../prices-sheet/decimal-sum'
+import type { AgreedCell, AgreedChoice, AgreedRef, AgreedRow, AgreedSheet, AgreedStep } from './schema'
+
+/**
+ * owr-s4-3 step 3.1 — THE AGREED GRID's rules, pure (no React, no fetch): which rows the grid draws, the words of a quantity step and of
+ * each chip, what a typed price, wish, step or percent is (the prototype's `plSet`, `plAsk`, `plBreak`, `plBulkPct`, core.js 690-743), what
+ * the bulk acts reach, and the toast of every act (app.js 99, 201-202, 218, 278 — word for word, in `messages/<locale>/agreed-prices.json`).
+ * ONE part for both doors: the office types the factory's prices and the steps; the customer never sets a price — it asks, or says yes
+ * to an offer. The part (`view/AgreedGrid.tsx`) draws these; each door maps an act to its own call.
+ */
+
+/** The part's own words (`messages/<locale>/agreed-prices.json`). */
+export const NS = 'agreed-prices'
+
+export type AgreedDoor = 'office' | 'portal'
+
+/**
+ * What the person may do on the grid. `price`: the office types prices and steps and agrees to an asked price (pricelists.manage AND
+ * the price grain). `yes` / `ask`: the customer says yes to an offer / asks for a price (the read's `may`, lead 68 answer 1:
+ * portal.salesOrders.ask + the partner price grain). Nobody else changes anything: the grid reads only.
+ */
+export interface AgreedMay {
+  readonly price: boolean
+  readonly yes: boolean
+  readonly ask: boolean
+}
+
+export const READ_ONLY: AgreedMay = Object.freeze({ price: false, yes: false, ask: false })
+
+/** A price is more than 0 and 6 digits at most (server A rule, design round 36 QA W1-28). */
+export const PRICE_MAX = '999999'
+
+export const refKey = (ref: AgreedRef): string => `${ref.styleId}:${ref.materialValueId ?? ''}`
+export const sameRef = (a: AgreedRef, b: AgreedRef): boolean => a.styleId === b.styleId && (a.materialValueId ?? null) === (b.materialValueId ?? null)
+/** One cell of one row: the key the "Ask" field opens by. */
+export const cellKey = (ref: AgreedRef, stepId: string): string => `${refKey(ref)}|${stepId}`
+
+// ---- the rows -----------------------------------------------------------------------------------------------------------------
+
+/** The last row ("Add this product" / "Ask the factory for a price"). */
+export const ADD_ROW_KEY = 'add'
+
+/** P = a product in a material · N = the last row with its two pickers. */
+export interface GridRow {
+  readonly key: string
+  readonly kind: 'P' | 'N'
+  readonly row: AgreedRow | null
+}
+
+/** The rows: one per product + material, in the read's order, then the last row when the person may add (else none). */
+export function gridRowsOf(sheet: AgreedSheet, withAdd: boolean): GridRow[] {
+  const rows: GridRow[] = sheet.rows.map((row) => ({ key: refKey(row), kind: 'P', row }))
+  if (withAdd) rows.push({ key: ADD_ROW_KEY, kind: 'N', row: null })
+  return rows
+}
+
+/** Who may add a row: the office types the prices (it adds a product), the customer asks (it asks for a new product's price). */
+export const mayAdd = (door: AgreedDoor, may: AgreedMay): boolean => (door === 'office' ? may.price : may.ask)
+/** Who may add a quantity step: the same people (the customer's new step is an ask on every cell, prototype `plAddTier`). */
+export const mayAddStep = mayAdd
+/** Who may tick rows: anybody with a bulk act at this door. */
+export const mayTick = (door: AgreedDoor, may: AgreedMay): boolean => (door === 'office' ? may.price : may.yes || may.ask)
+
+// ---- the words of a step ------------------------------------------------------------------------------------------------------
+
+export interface Words {
+  readonly key: string
+  readonly params?: Readonly<Record<string, string | number>>
+}
+
+/** "1 – 50", "51 – 100", "101 and more" (prototype `tierWord`). */
+export function stepWordsOf(step: Pick<AgreedStep, 'from' | 'upTo'>): Words {
+  return step.upTo === null ? { key: 'step.open', params: { from: step.from } } : { key: 'step.range', params: { from: step.from, upTo: step.upTo } }
+}
+
+/** A step may be taken out only while more than two remain, and never the last (open) one (prototype `head`, `plDelTier`). */
+export const mayTakeOut = (steps: readonly AgreedStep[], step: AgreedStep): boolean => steps.length > 2 && step.upTo !== null
+
+// ---- the chips ----------------------------------------------------------------------------------------------------------------
+
+export type ChipTone = 'success' | 'info' | 'warning'
+
+export interface Chip extends Words {
+  readonly id: 'agreed' | 'offers' | 'asks' | 'offer' | 'ask'
+  readonly tone: ChipTone
+  /** The words on hover. */
+  readonly tip?: string
+  /** The ask's wished price (the view writes it in euros), when the chip says one. */
+  readonly wish?: string
+}
+
+/** The card's top bar: "✓ n agreed" always; "n wait for the customer's yes" / "n new — your yes?" and the asks only when there are some. */
+export function barChipsOf(counts: AgreedSheet['counts'], door: AgreedDoor): Chip[] {
+  const chips: Chip[] = [{ id: 'agreed', tone: 'success', key: 'bar.agreed', params: { count: counts.agreed } }]
+  if (counts.offers > 0) chips.push({ id: 'offers', tone: 'info', key: `bar.offers.${door}`, params: { count: counts.offers } })
+  if (counts.asks > 0) chips.push({ id: 'asks', tone: 'warning', key: `bar.asks.${door}`, params: { count: counts.asks } })
+  return chips
+}
+
+/** A cell's chips: "✓ agreed" or the offer ("waits for yes" / "new"), then the customer's ask ("price asked" / "asked € n"). */
+export function cellChipsOf(cell: AgreedCell, door: AgreedDoor): Chip[] {
+  const chips: Chip[] = []
+  if (cell.state === 'AGREED') chips.push({ id: 'agreed', tone: 'success', key: 'cell.agreed', tip: 'cell.agreedTip' })
+  else if (cell.state === 'OFFER') chips.push({ id: 'offer', tone: 'info', key: `cell.offer.${door}`, tip: 'cell.offerTip' })
+  if (cell.ask) chips.push(cell.ask.wish === null ? { id: 'ask', tone: 'warning', key: 'cell.askNone', tip: 'cell.askTip' } : { id: 'ask', tone: 'warning', key: 'cell.askWish', tip: 'cell.askTip', wish: cell.ask.wish })
+  return chips
+}
+
+/** The office's tick on a cell: only when the customer wished a price (prototype `clipb yes`). */
+export const mayAccept = (cell: AgreedCell): boolean => cell.ask !== null && cell.ask.wish !== null
+
+// ---- what a person types ------------------------------------------------------------------------------------------------------
+
+export type Typed<V> = { readonly kind: 'empty' } | { readonly kind: 'bad' } | { readonly kind: 'value'; readonly value: V }
+
+/** In range for a price: more than 0, at most 999,999 (Decimal compare, never a JavaScript number). */
+function priceInRange(value: string): boolean {
+  const amount = decimalOf(value)
+  return amount !== null && amount.greaterThan(0) && amount.lessThanOrEqualTo(PRICE_MAX)
+}
+
+/**
+ * A typed price (office): empty takes the price out; a number or a sum like `=500+20` is the price; anything else, 0, a negative or more
+ * than 6 digits is refused ("Type a number, or a sum like =500+20.") and the typed text stays (prototype `plSet` → 'bad').
+ */
+export function priceTyped(text: string): Typed<string> {
+  const sum = decimalSumOf(text)
+  if (sum.kind === 'empty') return { kind: 'empty' }
+  if (sum.kind === 'bad' || !priceInRange(sum.value)) return { kind: 'bad' }
+  return { kind: 'value', value: sum.value }
+}
+
+/** A typed wish (portal "your wish"): empty asks with no price ("price asked"); else a price as above ("Type a number, or leave it empty."). */
+export const wishTyped = priceTyped
+
+/**
+ * A typed step (office head "1 – [50] pieces"): a whole number of pieces more than the step before it and less than the next one (the
+ * open last step sets no upper limit). Same as now: nothing to save (prototype `plBreak`).
+ */
+export function stepTyped(text: string, steps: readonly AgreedStep[], index: number): { readonly kind: 'bad' } | { readonly kind: 'same' } | { readonly kind: 'value'; readonly upTo: number } {
+  const step = steps[index]
+  const sum = decimalSumOf(text)
+  if (!step || step.upTo === null || sum.kind !== 'value') return { kind: 'bad' }
+  const upTo = Number.parseInt(new Dec(sum.value).toDecimalPlaces(0, Dec.ROUND_HALF_UP).toFixed(0), 10)
+  const lo = index === 0 ? 0 : (steps[index - 1]?.upTo ?? 0)
+  const hi = steps[index + 1]?.upTo ?? null
+  if (!(upTo > lo) || (hi !== null && upTo >= hi)) return { kind: 'bad' }
+  return upTo === step.upTo ? { kind: 'same' } : { kind: 'value', upTo }
+}
+
+/**
+ * The bulk percent ("+5" %): a number of percent, not 0 ("Type a number of percent, for example 5 or -3."), from −99 to 1000 ("Type a
+ * change from -99 to 1000 percent. A change of -100 leaves no price."). Sent as a plain decimal string; the server raises the prices.
+ */
+export function percentTyped(text: string): { readonly kind: 'bad' } | { readonly kind: 'low' } | { readonly kind: 'value'; readonly pct: string } {
+  const source = text.trim().replace(/%$/, '').trim().replace(',', '.').replace(/^\+/, '')
+  if (!/^-?\d+(\.\d+)?$/.test(source)) return { kind: 'bad' }
+  const pct = new Dec(source)
+  if (pct.isZero()) return { kind: 'bad' }
+  if (pct.lessThanOrEqualTo(-100) || pct.greaterThan(1000)) return { kind: 'low' }
+  return { kind: 'value', pct: pct.toString() }
+}
+
+// ---- the bulk acts' reach -----------------------------------------------------------------------------------------------------
+
+export interface CellPick {
+  readonly ref: AgreedRef
+  readonly stepId: string
+  readonly version: number
+}
+
+/** The ticked rows, in the sheet's order. */
+export const tickedRowsOf = (sheet: AgreedSheet, keys: readonly string[]): AgreedRow[] => sheet.rows.filter((row) => keys.includes(refKey(row)))
+
+const refOf = (row: AgreedRow): AgreedRef => ({ styleId: row.styleId, materialValueId: row.materialValueId })
+
+/** Every offer of these rows: what "Yes to the new prices" / "Yes to all n new prices" agree to. */
+export function offersOf(rows: readonly AgreedRow[]): CellPick[] {
+  return rows.flatMap((row) => row.cells.filter((cell) => cell.state === 'OFFER').map((cell) => ({ ref: refOf(row), stepId: cell.stepId, version: cell.version ?? 0 })))
+}
+
+/** Every priced cell of these rows with no open ask: what "Ask for a better price" asks for (prototype `plBulkAsk`). */
+export function askableOf(rows: readonly AgreedRow[]): Array<{ readonly ref: AgreedRef; readonly stepId: string }> {
+  return rows.flatMap((row) => row.cells.filter((cell) => cell.price !== null && cell.ask === null).map((cell) => ({ ref: refOf(row), stepId: cell.stepId })))
+}
+
+/** Every asked price of these rows the office can agree to (a wish): "Agree to the asked prices". */
+export function wishAsksOf(rows: readonly AgreedRow[]): string[] {
+  return rows.flatMap((row) => row.cells.flatMap((cell) => (cell.ask && cell.ask.wish !== null ? [cell.ask.id] : [])))
+}
+
+/** The ticked rows that hold a price: "Change the prices" changes those (none: "No price to change…", prototype `plBulkPct`). */
+export function pricedRefsOf(rows: readonly AgreedRow[]): AgreedRef[] {
+  return rows.filter((row) => row.cells.some((cell) => cell.price !== null)).map(refOf)
+}
+
+// ---- the last row's two pickers ----------------------------------------------------------------------------------------------
+
+/** The products of the pickers, once each, in the read's order. */
+export function productChoicesOf(choices: readonly AgreedChoice[]): Array<{ readonly styleId: string; readonly product: string }> {
+  const seen = new Set<string>()
+  return choices.flatMap((choice) => {
+    if (seen.has(choice.styleId)) return []
+    seen.add(choice.styleId)
+    return [{ styleId: choice.styleId, product: choice.product }]
+  })
+}
+
+/** The materials of one product (a product with no leather has one choice: null). */
+export function materialChoicesOf(choices: readonly AgreedChoice[], styleId: string | null): Array<{ readonly materialValueId: string | null; readonly material: string | null }> {
+  return choices.filter((choice) => choice.styleId === styleId).map((choice) => ({ materialValueId: choice.materialValueId, material: choice.material }))
+}
+
+/** What the two pickers hold: the person's pick when it is a choice, else the first product and its first material. */
+export function pickOf(choices: readonly AgreedChoice[], pick: { readonly styleId: string | null; readonly materialValueId: string | null }): AgreedRef | null {
+  const product = productChoicesOf(choices).find((choice) => choice.styleId === pick.styleId) ?? productChoicesOf(choices)[0]
+  if (!product) return null
+  const materials = materialChoicesOf(choices, product.styleId)
+  const material = materials.find((choice) => choice.materialValueId === pick.materialValueId) ?? materials[0]
+  return { styleId: product.styleId, materialValueId: material?.materialValueId ?? null }
+}
+
+/** The product is in the list already ("This product is in the list already."). */
+export const hasRow = (sheet: AgreedSheet, ref: AgreedRef): boolean => sheet.rows.some((row) => sameRef(row, ref))
+
+// ---- the acts and their answers -----------------------------------------------------------------------------------------------
+
+/** Every change the grid asks its door for. The door calls its route and hands back the customer's sheet as it is now. */
+export type AgreedAct =
+  | { readonly kind: 'price'; readonly ref: AgreedRef; readonly stepId: string; readonly price: string | null; readonly version: number | null }
+  | { readonly kind: 'stepUpTo'; readonly stepId: string; readonly upTo: number; readonly version: number }
+  | { readonly kind: 'stepOut'; readonly stepId: string; readonly version: number }
+  | { readonly kind: 'stepAdd' }
+  | { readonly kind: 'rowAdd'; readonly ref: AgreedRef }
+  | { readonly kind: 'percent'; readonly refs: readonly AgreedRef[]; readonly pct: string }
+  | { readonly kind: 'accept'; readonly askIds: readonly string[]; readonly bulk: boolean }
+  | { readonly kind: 'yes'; readonly cells: readonly CellPick[]; readonly scope: 'one' | 'all' | 'ticked' }
+  | { readonly kind: 'ask'; readonly cells: ReadonlyArray<{ readonly ref: AgreedRef; readonly stepId: string }>; readonly wish: string | null; readonly bulk: boolean }
+
+export type AgreedActKind = AgreedAct['kind']
+
+/** Why an act was refused, in words the person reads (`refused.*`). */
+export type RefusalWhy = 'price' | 'step' | 'wish' | 'percent' | 'percentRange' | 'duplicate' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
+
+/** The door's answer: done (how many it changed, agreed or asked) or refused (why). */
+export type AgreedAnswer = { readonly ok: true; readonly count: number } | { readonly ok: false; readonly why: RefusalWhy }
+
+/** What the person typed was refused by the server: the act's own words (the typed value stays). */
+const INVALID_WHY: Partial<Record<AgreedActKind, RefusalWhy>> = { price: 'price', stepUpTo: 'step', ask: 'wish', percent: 'percent' }
+
+/** An error of the door's call, as the reason the person reads. Never a 500 page: every refusal is words. */
+export function refusalWhyOf(error: unknown, act: AgreedActKind): RefusalWhy {
+  if (!isApiError(error)) return 'failed'
+  if (error.kind === 'forbidden' || error.kind === 'signed_out') return 'forbidden'
+  if (error.kind === 'conflict') return error.code === 'DUPLICATE' ? 'duplicate' : 'stale'
+  if (error.kind === 'not_found') return 'gone'
+  if (error.kind === 'invalid') return INVALID_WHY[act] ?? 'failed'
+  if (error.kind === 'unavailable' || error.kind === 'rate_limited') return 'offline'
+  return 'failed'
+}
+
+export type ToastTone = 'success' | 'info' | 'warning' | 'danger'
+
+export interface Toast extends Words {
+  readonly tone: ToastTone
+}
+
+/** The words of a refusal; "Shown to people who see prices." (office) / "Prices are not part of your access." (portal) for a 403. */
+export function refusalToastOf(why: RefusalWhy, door: AgreedDoor): Toast {
+  const typed = why === 'price' || why === 'step' || why === 'wish' || why === 'percent' || why === 'percentRange' || why === 'duplicate'
+  return { key: why === 'forbidden' ? `refused.forbidden.${door}` : `refused.${why}`, tone: typed ? 'warning' : 'danger' }
+}
+
+/** The toast of an act, word for word from the design (app.js): its success, or "nothing to do", or its refusal. */
+export function toastOf(act: AgreedAct, answer: AgreedAnswer, door: AgreedDoor): Toast {
+  if (!answer.ok) return refusalToastOf(answer.why, door)
+  const count = answer.count
+  switch (act.kind) {
+    case 'price':
+      return { key: 'toast.priceSaved', tone: 'success' }
+    case 'stepUpTo':
+      return { key: 'toast.stepSaved', tone: 'success' }
+    case 'stepOut':
+      return { key: 'toast.stepOut', tone: 'success' }
+    case 'stepAdd':
+      return { key: 'toast.stepAdd', tone: 'success' }
+    case 'rowAdd':
+      return { key: `toast.rowAdded.${door}`, tone: 'success' }
+    case 'percent':
+      return count > 0 ? { key: 'toast.percentDone', params: { count }, tone: 'success' } : { key: 'toast.percentNone', tone: 'info' }
+    case 'accept':
+      if (!act.bulk) return count > 0 ? { key: 'toast.agreed', tone: 'success' } : { key: 'toast.nothingHere', tone: 'info' }
+      return count > 0 ? { key: 'toast.agreedMany', params: { count }, tone: 'success' } : { key: 'toast.nothingTicked', tone: 'info' }
+    case 'yes':
+      if (act.scope === 'one') return count > 0 ? { key: 'toast.agreed', tone: 'success' } : { key: 'toast.nothingHere', tone: 'info' }
+      if (act.scope === 'all') return count > 0 ? { key: 'toast.allAgreed', params: { count }, tone: 'success' } : { key: 'toast.noOffer', tone: 'info' }
+      return count > 0 ? { key: 'toast.agreedMany', params: { count }, tone: 'success' } : { key: 'toast.nothingTicked', tone: 'info' }
+    case 'ask':
+      if (!act.bulk) return { key: 'toast.asked', tone: 'success' }
+      return count > 0 ? { key: 'toast.askedMany', params: { count }, tone: 'success' } : { key: 'toast.nothingToAsk', tone: 'info' }
+  }
+}
+
+/** Every toast key the grid may show (a test holds each in English AND Italian). */
+export const TOAST_KEYS: readonly string[] = Object.freeze([
+  'toast.priceSaved',
+  'toast.stepSaved',
+  'toast.stepOut',
+  'toast.stepAdd',
+  'toast.rowAdded.office',
+  'toast.rowAdded.portal',
+  'toast.percentDone',
+  'toast.percentNone',
+  'toast.agreed',
+  'toast.nothingHere',
+  'toast.agreedMany',
+  'toast.nothingTicked',
+  'toast.allAgreed',
+  'toast.noOffer',
+  'toast.asked',
+  'toast.askedMany',
+  'toast.nothingToAsk',
+  'refused.price',
+  'refused.step',
+  'refused.wish',
+  'refused.percent',
+  'refused.percentRange',
+  'refused.duplicate',
+  'refused.forbidden.office',
+  'refused.forbidden.portal',
+  'refused.stale',
+  'refused.gone',
+  'refused.offline',
+  'refused.failed',
+])
+
+// ---- the keys (ONE ⓘ in the foot) --------------------------------------------------------------------------------------------
+
+/** The grid's keys (prototype `selKeys`: "Click a box to select a row · Shift + click selects a range · the top box selects all · the actions show above the grid"). */
+export const AGREED_KEYS: ReadonlyArray<{ readonly keys: readonly string[]; readonly id: string }> = Object.freeze([
+  { keys: ['click'], id: 'select' },
+  { keys: ['⇧', 'click'], id: 'range' },
+  { keys: ['click'], id: 'all' },
+  { keys: ['Tab'], id: 'tab' },
+  { keys: ['↵'], id: 'enter' },
+  { keys: ['Esc'], id: 'esc' },
+])
+
+/** The grid's own room under this width (a phone): the product column narrows so the steps keep room to scroll. */
+export const NARROW_BELOW_PX = 640
+export const isNarrowRoom = (width: number): boolean => width > 0 && width < NARROW_BELOW_PX
+
+/** The widths (px) of the prototype's grid (`priceGrid`: product 230, a step 238 office / 232 portal, "Lines that use it" 110). */
+export const WIDTHS = Object.freeze({ product: 230, productNarrow: 150, stepOffice: 238, stepPortal: 232, lines: 110 })

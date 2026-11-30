@@ -42,8 +42,9 @@ describe('the lab’s price', () => {
     expect(holdsCostGrain(['quality.lots.view'])).toBe(false)
     expect(listHasLabCost([{}, { labCost: [] }])).toBe(true)
     expect(listHasLabCost([{}, {}])).toBe(false)
-    expect(costWords({ cents: 8500, currency: 'EUR' }, 'it')).toMatch(/85,00/)
-    expect(lotCostWords([{ currency: 'CHF', cents: 12000, results: 1 }, { currency: 'EUR', cents: 8500, results: 1 }], 'en')).toMatch(/120\.00.*·.*85\.00/)
+    expect(costWords({ cents: 8500, currency: 'EUR' }, 'it')).toMatch(/^85\s€$/)
+    expect(costWords({ cents: 8550, currency: 'EUR' }, 'it')).toMatch(/^85,50\s€$/)
+    expect(lotCostWords([{ currency: 'CHF', cents: 12000, results: 1 }, { currency: 'EUR', cents: 8500, results: 1 }], 'en')).toMatch(/^CHF\s120 · € 85$/)
     expect(lotCostWords([], 'en')).toBeNull()
   })
 

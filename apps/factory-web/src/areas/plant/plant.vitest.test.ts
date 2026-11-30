@@ -72,8 +72,8 @@ describe('plant: who may do what', () => {
     expect(plantCan(templateOf('sales')!.permissions).view).toBe(false)
   })
 
-  it('the area: Plant (order 12) with its four Maintenance pages, each asking plant.view; a sales person sees no Plant', () => {
-    expect(officeArea.order).toBe(12)
+  it('the area: Plant (order 13, owr-b-9: after the design\'s Shipping area joined) with its four Maintenance pages, each asking plant.view; a sales person sees no Plant', () => {
+    expect(officeArea.order).toBe(13)
     expect(officeArea.area.sections?.[0]?.items.map((item) => [item.href, item.permission])).toEqual([
       ['/plant/requests', 'plant.view'],
       ['/plant/jobs', 'plant.view'],
