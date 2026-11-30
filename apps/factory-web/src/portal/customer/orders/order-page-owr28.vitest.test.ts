@@ -261,18 +261,18 @@ describe('C-P3 — the order page draws what the customer wrote, and a Sent orde
   const draw = (record: ReturnType<typeof orderRecord>, over: Partial<OrderRecordViewModel> = {}, locale: 'en' | 'it' = 'en') => textOf(render(createElement(OverviewTab, { model: modelOf(record, { production: { state: 'hidden', read: null }, ...over }), record, actions: {} }), locale))
 
   it('Sent (REQUESTED) with a promise in the read: Next dates "No promised date yet." · "Set when the order is confirmed"; NEXT STEP "—"', () => {
-    const sent = orderRecord({ status: 'REQUESTED', words: CUSTOMER_STATUS_WORDS.REQUESTED, promiseDate: '2026-12-11' })
+    const sent = orderRecord({ status: 'REQUESTED', words: CUSTOMER_STATUS_WORDS.REQUESTED, promiseDate: '2031-03-17' })
     const text = draw(sent)
     expect(text).toContain('No promised date yet.')
     expect(text).toContain('Set when the order is confirmed')
     expect(text).not.toContain('Promised for')
-    expect(text).not.toContain(orderWords('en').day('2026-12-11'))
+    expect(text).not.toContain(orderWords('en').day('2031-03-17'))
     expect(draw(sent, {}, 'it')).toContain('Ancora nessuna data promessa.')
     // Once confirmed the promise is the factory's: drawn as before.
-    expect(draw(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseDate: '2026-12-11' }))).toContain(`Promised for ${orderWords('en').day('2026-12-11')}.`)
+    expect(draw(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseDate: '2031-03-17' }))).toContain(`Promised for ${orderWords('en').day('2031-03-17')}.`)
     // The Lines tab's answer says no "promised" either while Sent.
     expect(linesAnswerOf(sent, orderWords('en')).promised).toBeNull()
-    expect(linesAnswerOf(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseDate: '2026-12-11' }), orderWords('en')).promised).toBe(orderWords('en').day('2026-12-11'))
+    expect(linesAnswerOf(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseDate: '2031-03-17' }), orderWords('en')).promised).toBe(orderWords('en').day('2031-03-17'))
   })
 
   it('the written card after the two columns: its text, the lines in the customer’s words, the files (names only); none without a request', () => {
