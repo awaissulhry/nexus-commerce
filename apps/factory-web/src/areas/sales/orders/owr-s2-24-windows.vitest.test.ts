@@ -113,3 +113,43 @@ describe('owr-s2-24 step 2 — the design’s 760 (`.modal.wide.sendmodal`: `.se
     expect(text).toMatch(/<WindowShell [^\n]*size="lg" width=\{760\b/)
   })
 })
+
+describe('owr-s2-24 step 3 — the design’s 860 (`.modal.wide`, modalShell(…, true))', () => {
+  it('860 is one of the design widths', () => {
+    expect(WINDOW_WIDTHS).toContain(860)
+  })
+
+  it('Print and start the work (office.js:160), Print again (reprint.js:37), How do you ship it? (office.js:169): 860 on the window frame', () => {
+    for (const file of ['./record/print/view/PrintStartView.tsx', './record/print/view/PrintAgainView.tsx', './record/shipments/ways/view/ShipWaysView.tsx']) {
+      expect(source(file), file).toMatch(/<WindowShell [^\n]*size="xl" width=\{860\b/)
+    }
+  })
+
+  it('W-14a The customer asks for a change (sheet.js:277): 860, no line under the title, the order first, the design’s icons, a plain Close', () => {
+    const text = source('./list/office-sheet/windows/AsksWindow.tsx')
+    const open = openingOf(text, 'export function AsksWindow(', 'Modal')
+    expect(open).toMatch(/\n\s+width=\{860\}/)
+    expect(open).toContain("title={t('office.asks.title')}")
+    expect(open).not.toContain('subtitle=')
+    expect(text).toContain("footer={<Button onClick={close}>{t('office.close')}</Button>}")
+    // the order block: the picture at the board size (64, orderPic(o, 64)), "<number> · <subject>", "<customer> · <life>. Nothing changes …"
+    expect(text).toContain('<RecordPicture source={pictures.sourceOf(row)} recordId={row.id} number={row.number ?? t(\'part.noNumber\')} size="board" read={pictures.read} />')
+    expect(text).toContain("t('office.asks.orderLine', { customer: row.party.name, life: cells.life(`life.${row.life}`) })")
+    // each ask: swap (✕ for a cancel); No ✕ · Yes, change it ✓
+    expect(text).toContain("{entry.ask.column === 'cancel' ? <X size={16} /> : <ArrowRightLeft size={16} />}")
+    expect(text).not.toContain('Repeat')
+    expect(text).toContain("<X size={14} aria-hidden /> {t('office.asks.no')}")
+    expect(text).toContain("<Check size={14} aria-hidden /> {t('office.asks.yes')}")
+    // the sheet hands the window its pictures (as the picture window)
+    expect(source('./list/office-sheet/OfficeSheetPage.tsx')).toContain("<AsksWindow row={shown.row} pictures={model.pictures} onClose={close} onDone={done} />")
+    const en = (json('../../../../messages/en/orders-sheet.json').office as { asks: Record<string, unknown> }).asks
+    expect(en.title).toBe('The customer asks for a change')
+    expect(en.orderLine).toBe('{customer} · {life}. Nothing changes before your answer.')
+    expect(en.title_one).toBeUndefined()
+    expect(en.nothingBefore).toBeUndefined()
+    const it_ = (json('../../../../messages/it/orders-sheet.json').office as { asks: Record<string, unknown> }).asks
+    expect(Object.keys(it_).sort()).toEqual(Object.keys(en).sort())
+    const css = source('./list/office-sheet/office-sheet.css')
+    expect(css).toMatch(/\.fw-osp-asks-order \{\n\s+display: flex;\n\s+align-items: flex-start;\n\s+gap: var\(--nds-space-12\);/)
+  })
+})

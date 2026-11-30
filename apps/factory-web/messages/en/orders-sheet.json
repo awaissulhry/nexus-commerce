@@ -826,9 +826,8 @@
       "left_other": "{count} left: confirm them later"
     },
     "asks": {
-      "title_one": "The customer asks {count} change",
-      "title_other": "The customer asks {count} changes",
-      "nothingBefore": "Nothing changes before your answer.",
+      "title": "The customer asks for a change",
+      "orderLine": "{customer} · {life}. Nothing changes before your answer.",
       "none": "Every ask is answered.",
       "cancel": "Cancel the order",
       "what": "{column} · piece {seq}",

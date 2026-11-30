@@ -35,6 +35,24 @@
   color: var(--nds-success-text);
 }
 
+/* owr-s2-24 (look W-14a; prototype sheet.js:277 `.row.top`): the order at the top of "The customer asks for a change" — its picture
+   (64, the board size) · "<number> · <subject>" (bold, 1.1em) · "<customer> · <its life>. Nothing changes before your answer." */
+.fw-osp-asks-order {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-osp-asks-order-txt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-osp-big {
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+}
 /* the customer's asks */
 .fw-osp-asks,
 .fw-osp-pick {
