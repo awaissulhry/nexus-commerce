@@ -1,13 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { queuedView } from '../tasks/shared/queued'
 import type { TickState } from '../tasks/shared/view/TaskParts'
-import { TASK_ROUTES } from '../tasks/routes'
 import { fetchTeam, type BasketTeam } from '../basket/api'
-import { phoneJobsOf, useDepartmentPick, useSeen } from '../basket/home/home-kit'
+import { useDepartmentPick, useSeen } from '../basket/home/home-kit'
 import { basketPath } from '../basket/model'
 import { BASKET_NS } from '../basket/parts'
 import { StepsWindowOf, type StepsTarget } from '../basket/steps/StepsWindow'
@@ -22,6 +21,9 @@ import { asksOf, deptOfBasket, groupLate, groupsOf, handoverSeenItemOf, handover
 import { LeaderHomeView, type LeaderGroup, type LeaderHomeAction, type LeaderPerson } from './view/LeaderHomeView'
 import { askTeamOffice, isAskOpen, nextMissing, setTeamMissing, teamCardOf, type TeamAskKind } from './team-card'
 import { TeamAskWindowView } from './view/TeamAskWindowView'
+// owr-s5-6 (F3): the handover WINDOW (6 topics, Voice, words) in place of the old Line view page; the note's Voice plays here.
+import { HandoverWindow } from './HandoverWindow'
+import { HAND_NS, handoverVoiceUrl } from './handover'
 
 /**
  * owb-fl6 step 3 — the team leader's home (a phone's Home for a person with floor.lead; a tablet's Baskets tile too): it reads
@@ -36,6 +38,10 @@ import { TeamAskWindowView } from './view/TeamAskWindowView'
  * owb-fl-lm7: "✓ Seen" on a handover note marks it on this device only (For you hides it; the Team part shows the chip); a row's step
  * and Change all tell the Steps window how many baskets of the team the order has (the route window's "All baskets of the order (n)").
  * A PHONE has no line of its own: the Team part's chain is the site's first chain with a step in the phone's department.
+ * owr-s5-6 (F3; P/fplus.js handCard, fhand): "Handover note" opens the handover WINDOW here (it opened the old Line view page): the note goes
+ * to the team's line (one note per line and shift), so the button stands for a leader with production.dispatch.handover whose team has a
+ * line. Saved, the Team part says "Saved. The next leader sees it first." a short while and reads the team again. The note's Voice chip
+ * plays its voice (a short address read when tapped). Nobody's listening is stored.
  */
 
 /** What this phone holds of the team card's last tap. */
@@ -59,6 +65,11 @@ export function LeaderHome() {
   const [giveTo, setGiveTo] = useState<string | null>(null)
   const [tap, setTap] = useState<TeamTap>(NO_TAP)
   const [ask, setAsk] = useState<{ readonly open: boolean; readonly said: string | null }>({ open: false, said: null })
+  // owr-s5-6 (F3): the handover window, the short line after a save (or a voice that did not play), the voice playing now.
+  const [handOpen, setHandOpen] = useState(false)
+  const [handSaid, setHandSaid] = useState<{ readonly words: string; readonly tone: 'success' | 'danger' } | null>(null)
+  const playing = useRef<HTMLAudioElement | null>(null)
+  const th = useT(HAND_NS)
   const person = me?.worker.id ?? null
   const { seen, mark } = useSeen(person)
   const undone = useUndoChanges()
@@ -128,6 +139,14 @@ export function LeaderHome() {
     return () => window.clearTimeout(timer)
   }, [tap.ticks])
 
+  // owr-s5-6 (F3): the short line after a save stands a moment (P toast: 2.6 s); a voice stops when the home goes.
+  useEffect(() => {
+    if (!handSaid) return
+    const timer = window.setTimeout(() => setHandSaid(null), 2_600)
+    return () => window.clearTimeout(timer)
+  }, [handSaid])
+  useEffect(() => () => playing.current?.pause(), [])
+
   // The team read names no department: the pick shows the one this phone stands in once it is chosen here (null until then).
   const pick = useDepartmentPick(null, () => void read())
   const team = load.state === 'ready' ? load.team : null
@@ -144,7 +163,24 @@ export function LeaderHome() {
         return { key, label, holds: holds ? { code: holds.code, tone: deptOfBasket(team, holds.bundleId, locale)?.tone ?? 'slate' } : null }
       })
     : []
-  const jobs = phoneJobsOf(me)
+  // owr-s5-6 (F3): the note goes to the team's line, written with today's right for handover notes.
+  const handLine = team?.team?.lineId ?? null
+  const canHandover = handLine !== null && me.permissions.includes('production.dispatch.handover')
+
+  // owr-s5-6 (F3): the note's Voice chip plays its voice (online; a second tap stops it).
+  const playVoice = async () => {
+    const note = team?.handover
+    if (!note?.id || !note.voice) return
+    if (playing.current && !playing.current.paused) return void playing.current.pause()
+    const answer = await handoverVoiceUrl(api, note.id, note.voice.fileId)
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') return void sessionEnded()
+      return setHandSaid({ words: th('playFailed'), tone: 'danger' })
+    }
+    const audio = new Audio(answer.value)
+    playing.current = audio
+    void audio.play().catch(() => setHandSaid({ words: th('playFailed'), tone: 'danger' }))
+  }
   const teamCard = team?.team ? teamCardOf(team, tap) : null
 
   /** A refusal or a failure of a team card tap, in words. */
@@ -242,7 +278,9 @@ export function LeaderHome() {
       case 'chain':
         return router.push('/floor/chains')
       case 'handover':
-        return router.push(TASK_ROUTES.lineview)
+        return canHandover ? setHandOpen(true) : undefined
+      case 'playVoice':
+        return void playVoice()
       case 'retry':
         setLoad({ state: 'loading' })
         return void read()
@@ -276,7 +314,9 @@ export function LeaderHome() {
           asks: team ? asksOf(team) : 0,
           chain: chainRead?.line.name ?? me.line?.name ?? null,
           chainCard: chainRead ? homeChainOf(chainRead, head.look?.id ?? null) : null,
-          canHandover: jobs.includes('lineview'),
+          canHandover,
+          handoverSaid: handSaid,
+          voiceHeld: online ? null : tb('dock.needsNetwork'),
           handoverSeen: team ? handoverSeenOf(team, seen) : false,
           locale,
           teamCard,
@@ -286,6 +326,18 @@ export function LeaderHome() {
       />
       {steps ? <StepsWindowOf open onClose={() => setSteps(null)} target={steps} leader onChanged={() => void read()} /> : null}
       {giveTo ? <GiveWindow open onClose={() => setGiveTo(null)} from={{ kind: 'person', key: giveTo }} team={team} onChanged={() => void read()} /> : null}
+      {canHandover && handLine ? (
+        <HandoverWindow
+          open={handOpen}
+          lineId={handLine}
+          onClose={() => setHandOpen(false)}
+          onSaved={(words) => {
+            setHandOpen(false)
+            setHandSaid({ words, tone: 'success' })
+            void read()
+          }}
+        />
+      ) : null}
       {teamCard ? (
         <TeamAskWindowView
           model={{ open: ask.open, busy: tap.busy, said: ask.said }}

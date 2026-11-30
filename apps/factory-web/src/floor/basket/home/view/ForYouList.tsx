@@ -45,6 +45,7 @@ export function ForYouList({
   rtl,
   onSeen,
   locale,
+  chipsOf,
 }: {
   readonly items: readonly ForYouItem[]
   readonly onOpen: (item: ForYouItem) => void
@@ -55,6 +56,8 @@ export function ForYouList({
   readonly onSeen?: (item: ForYouItem) => void
   /** The page's language (a handover note's time). */
   readonly locale?: string
+  /** owr-s5-6 (F3; P/fplus.js handCard 'new'): what a line shows under its title (the handover note's topic chips and Voice); none: nothing. */
+  readonly chipsOf?: (item: ForYouItem) => ReactNode
 }) {
   const tb = useT(BASKET_NS)
   if (items.length === 0) return null
@@ -85,6 +88,7 @@ export function ForYouList({
                     </>
                   ) : null}
                 </span>
+                {chipsOf?.(item) ?? null}
                 <span className="fw-fy-words">
                   {item.code ? <bdi className="fw-bk-code">{item.code}</bdi> : null}
                   {item.code && item.words ? ' · ' : null}
