@@ -1,7 +1,7 @@
 // The factory-api typecheck (B-W2b-F52): `npm run typecheck -w @nexus/factory-api`.
 //
 // RULE: the same check as `tsc --noEmit -p tsconfig.json` — the same program (tsconfig.json and every file it reaches),
-// the same compiler options, tsc's own diagnostics, output and exit code — within a 7 GB heap. One checker over the
+// the same compiler options, tsc's own diagnostics, output and exit code — within an 8 GB heap (7 GB until owr-b-f1). One checker over the
 // whole program needed a 16 GB heap (13.4 GB used, 15 GB of memory on 11-15; it ran out at 12 GB on 11-14).
 //
 // How: scripts/factory/typecheck-in-batches.mjs (op-fx11: the same engine checks factory-web). The files are read, parsed
@@ -25,5 +25,7 @@ typecheckInBatches({
   folderOf: (path) => (path.match(SALES_PART) ?? path.match(/^src\/(modules|platform)\/[^/]+/) ?? path.match(/^\.\.\/\.\.\/packages\/[^/]+\/src\/[^/]+/))?.[0] ?? null,
   // Measured 11-15 (16 batches, the heap capped at 7 GB in package.json): about 110 s and 7.7 GB of memory, against 148 s
   // and 15 GB for one tsc program.
+  // owr-b-f1 (2026-11-30): after the owr- schema wave 1 (22 tables) the parse base stayed 5.7 GB but batch 6 (6.8 GB of 7 before the
+  // wave) ran out of the 7 GB heap on GitHub; the cap is 8 GB now (package.json; the runner has 16 GB). Same batches, same files.
   batchCharacters: 4_000_000,
 })
