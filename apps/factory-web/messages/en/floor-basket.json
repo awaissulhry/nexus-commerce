@@ -16,7 +16,8 @@
       "moved": "{code}: moved on to {dept}",
       "ready": "{code} is ready to ship",
       "saved": "{code}: saved on this phone. It goes when the network is back."
-    }
+    },
+    "openBasket": "Open the basket {code}"
   },
   "item": {
     "CHANGED_DESIGN": "The design changed",

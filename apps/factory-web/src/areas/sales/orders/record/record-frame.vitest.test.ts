@@ -715,7 +715,9 @@ describe('F-OP-213 — scopes by rights: General when its thread is readable, Al
   // tw- W2.1 (Z4, P19): the pick is the head's title; a forbidden feed keeps the title alone (the pick), so the person can switch away.
   it('a picked thread that answers forbidden says so inside the card, the pick kept as the title (RecordThread: the title before the forbidden feed)', () => {
     const thread = readFileSync(new URL('../../../../lib/record-thread/RecordThread.tsx', import.meta.url), 'utf8')
-    expect(thread).toContain("{model.feed.state !== 'forbidden' && slots?.head ? slots.head : slots?.top ? <TitleOnly pick={slots.top} /> : null}")
+    // owr-s1-4: inside the chat panel (a panel place) a forbidden feed keeps the panel's head (back, close, the pick in its ⋮); on the
+    // record page (no place) it still keeps the pick alone as the title.
+    expect(thread).toContain("{model.feed.state !== 'forbidden' && slots?.head ? slots.head : place ? <PanelHead tools={<PanelPickMenu />} /> : slots?.top ? <TitleOnly pick={slots.top} /> : null}")
     expect(thread).toContain('<HeadPickProvider pick={slots?.top ?? null}>')
     expect(thread).not.toContain('fw-rt-top')
   })

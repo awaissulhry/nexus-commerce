@@ -177,3 +177,22 @@ describe('owr-s4-10 — the page head (A7)', () => {
     expect(textOf(render(createElement(FinancePageHead, { title: 'Agreed prices 2026' })))).toBe('Agreed prices 2026')
   })
 })
+
+describe('owr-s4-14a — Dina’s head is the page’s band row (look S4 A7, P13)', () => {
+  const css = readFileSync(new URL('../../../lib/agreed-grid/agreed-grid.css', import.meta.url), 'utf8')
+  const shell = readFileSync(new URL('../../../shell/office/office-shell.css', import.meta.url), 'utf8')
+
+  it('with no band row in the shell, the head is drawn with the shell’s band row parts (the DS band around the same dense head) — never a box of its own', () => {
+    const html = render(createElement(FinancePageHead, { title: 'Agreed prices 2026' }))
+    expect(html).toMatch(/^<div class="nds-workspace-subheader fw-agr-band"><div class="nds-workspace-subheader-main"><div class="nds-detailhdr[^"]*dense/)
+    expect(textOf(html)).toBe('Agreed prices 2026')
+  })
+
+  it('it runs from the rail’s edge to the right edge right under the top bar: it steps out of the page’s gutter (the shell’s own padding) and stays on top', () => {
+    expect(css).toMatch(/\.fw-agr-band \{\n\s+position: sticky;\n\s+top: 0;\n\s+z-index: var\(--nds-z-sticky\);\n\s+min-width: 0;\n\s+margin: calc\(-1 \* var\(--nds-space-24\)\) calc\(-1 \* var\(--nds-space-30\)\) var\(--nds-space-24\);/)
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\n\s+\.fw-agr-band \{\n\s+margin: calc\(-1 \* var\(--nds-space-12\)\) calc\(-1 \* var\(--nds-space-16\)\) var\(--nds-space-12\);/)
+    // the gutter it steps out of: the shell's page padding (desktop 24 / 30, under 720 px 12 / 16) — the two stay in step
+    expect(shell).toMatch(/\.fw-office-main \{\n\s+flex: 1 0 auto;\n\s+padding: var\(--nds-space-24\) var\(--nds-space-30\) /)
+    expect(shell).toMatch(/@media \(max-width: 719px\) \{[\s\S]*\.fw-office-main \{\n\s+padding: var\(--nds-space-12\) var\(--nds-space-16\) /)
+  })
+})
