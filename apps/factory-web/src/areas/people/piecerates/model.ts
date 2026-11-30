@@ -7,6 +7,7 @@ import { SCHEME_REFUSALS } from '@nexus/factory-domain/people/schemes/rules'
 import { termsOf } from '@nexus/factory-domain/people/schemes/rules'
 import { VERSION_REFUSALS } from '@nexus/factory-domain/people/piecerates/rates'
 import type { ChangeReason, EarningsKind, HeldRow, HoldStatus, OverviewSite, PeriodDetail, PeriodRow, PeriodStatus, Precondition, PreconditionCode, RateBasis, RateBody, RateRow, RateView, SchemeBody, SchemeDetail, SwitchView, VersionDetail, VersionState } from './api'
+import { formatMoney } from '../../../lib/i18n/format'
 
 /**
  * The pure rules of People › Piece rates (B-W2b-62): what this person may do (the API checks each again), the page's address,
@@ -265,13 +266,13 @@ export function problemWords(error: unknown): Words {
 /** An amount in minor units, or null while the grain or the group hides it. */
 export function moneyText(minor: number | null | undefined, currency: string, locale: string): string | null {
   if (minor === null || minor === undefined) return null
-  return new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency }).format(minor / 100)
+  return formatMoney(minor / 100, currency, locale === 'it' ? 'it' : 'en')
 }
 
 /** A rate: at least two decimals, up to six. */
 export function rateText(value: string | null | undefined, currency: string, locale: string): string | null {
   if (value === null || value === undefined) return null
-  return new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(Number(value))
+  return formatMoney(Number(value), currency, locale === 'it' ? 'it' : 'en', { maximumFractionDigits: 6 })
 }
 
 export function minutesText(value: string | number | null | undefined, locale: string): string | null {

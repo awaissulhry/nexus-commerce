@@ -7,7 +7,7 @@ import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { designScreen as supplierScreen } from '../../purchasing/suppliers/record/fixtures'
 import { designScreen as customerScreen } from '../../sales/customers/record/fixtures'
 import { CUSTOMERS, RECORD_CAN, SUPPLIERS } from './fixtures'
-import { MERGED_TABS, partyTabOf, recordTabs, SIDES, threadOnArrival } from './model'
+import { countryName, MERGED_TABS, partyTabOf, recordTabs, SIDES, threadOnArrival } from './model'
 
 /**
  * B-TH-260 — the customer and the supplier on RecordFrame (O-SAL-CUST, O-PUR-SUP; the rule of picture 38, the tabs of picture 39 /
@@ -20,7 +20,8 @@ const draw = (screen: { view: unknown; cases: readonly { id: string; model: unkn
 const customer = (id: string, locale: 'it' | 'en' = 'en') => draw(customerScreen, id, locale)
 const supplier = (id: string, locale: 'it' | 'en' = 'en') => draw(supplierScreen, id, locale)
 const dockOf = (html: string) => textOf(html.slice(html.indexOf('class="fw-rcf-dock"')))
-const bandOf = (html: string) => html.slice(html.indexOf('fw-rcf-hdr'), html.search(/class="fw-rcf[ "]/))
+// owr-b-5a (plan § 3 D12, sample band 1; pin moved): the customer's band is the design band (its row, up to the frame's body).
+const bandOf = (html: string) => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
 
 describe('the tabs and the old addresses', () => {
   // F-SA-271 (R5): the customer's seven tabs; the supplier's unchanged.
@@ -68,12 +69,18 @@ describe('the customer on RecordFrame', () => {
     for (const id of ['overview', 'addresses', 'tax', 'quotes-orders', 'w2b-324-req']) expect(customer(id), id).toContain('aria-label="Thread tools"')
   })
 
-  it('the band: ONE pill (the status), the identity, roles and VIES as its details, Projects (n), the Thread button', () => {
+  // owr-b-5a (plan § 3 D12, sample band 1; prototype rec.js custBand; pin moved): the design band — ONE pill (On hold / Active), "CODE ·
+  // Country" as its words, Chat. The details line (identity, roles, VIES, Projects (n), freshness) left the band: Projects (n) is a line of
+  // its ⋯ now (a closed menu draws no line; customers/record/band.vitest reads the lines), the rest lives on Terms and the Overview.
+  it('the band: the design band — ONE pill (the status), the code and country as its words, Chat; Projects (n) a line of its ⋯', () => {
     const band = bandOf(customer('overview'))
+    expect(band).toContain('class="fw-rcf-dband"')
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
-    expect(textOf(band)).toContain('Projects (2)')
-    expect(band).toContain(`/products/projects?party=${CUSTOMERS.find((item) => item.code === 'MODA-DEMO')!.id}`)
+    expect(textOf(band)).toContain(`MODA-DEMO · ${countryName(CUSTOMERS.find((item) => item.code === 'MODA-DEMO')!.country, 'en')}`)
     expect(textOf(band)).toContain('Chat') // owb-of-lm16: the frame's button says the prototype's word
+    expect(textOf(band)).not.toContain('Projects (')
+    const view = readFileSync(new URL('../../sales/customers/record/view/CustomerRecordView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("{ id: 'projects', label: t('record.projects', { count: model.projects.open }), href: `${model.prefix}/products/projects?party=${id}&view=all` }")
     expect(textOf(bandOf(customer('projects-none')))).not.toContain('Projects (')
   })
 

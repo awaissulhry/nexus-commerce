@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+// owr-b-4: a COUNT of lines whose two prices differ is no money (scripts/factory/check-money-grains.mjs: notMoney).
+import { notMoney } from '@nexus/factory-domain/money/marked'
 
 /**
  * The office shell's notices (B-W2b-F49): what is in test mode where the person works, as names only (no settings, no
@@ -27,3 +29,32 @@ export const shellNoticesContract = defineContract({
     }),
   },
 })
+
+// ── owr-b-4 (order workflow, the rest; R2 § 3 C2, coverage O1): the office menu's numbers (./nav-counts.ts) ──
+/** A number of the menu: whole, never below 0. */
+const menuCount = () => z.number().int().min(0)
+
+export const shellNavCountsContract = defineContract({
+  /** The shell's site (the one the Teams board draws); left out: every site the reader reaches of the screen's company. */
+  querystring: input({ siteId: id().optional() }),
+  response: {
+    200: output({
+      // Each key only for a reader who holds that page's right, and only when known: no key = no badge (never a guessed 0).
+      /** Sales › Orders: the sheet's "all" (Sent requests + orders not withdrawn) the reader sees. */
+      orders: menuCount().optional(),
+      /** Sales › Incoming: what waits on us (the Sales rail's number too). */
+      incoming: menuCount().optional(),
+      /** Production › Teams: Confirmed or In production with no team yet. */
+      teams: menuCount().optional(),
+      /** Production › Order structures: the rules marked "Never used". */
+      orderStructures: menuCount().optional(),
+      /** Shipping › Ready to ship: orders with garments released and on no shipment. */
+      readyToShip: menuCount().optional(),
+      /** Shipping › Our warehouses: shipments at our warehouse (arrived, not sent on). */
+      ourWarehouses: menuCount().optional(),
+      /** Finance › Prices by customer: the "not equal" lines (S4's notEqualCount; absent until owr-s4-2). A count, not money. */
+      pricesNotEqual: notMoney(menuCount()).optional(),
+    }),
+  },
+})
+// ── end owr-b-4 ──

@@ -1224,8 +1224,7 @@
   },
   "orderThread": {
     "button": "Conversazione dell'ordine",
-    "menu": "Conversazioni degli ordini ({count})",
-    "menuLabel": "Scegli la conversazione di uno dei {count} ordini",
+    "line": "Conversazione dell'ordine · {order}",
     "hint": "Mostra la conversazione dell'ordine accanto all'ordine di produzione: condivisa con {customer}."
   },
   "scrapValue": {

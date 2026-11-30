@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openDockedChat } from './_harness/ui' // owb-of-lm22
+import { openRecordChat, recordChatCard } from './_harness/ui' // owb-of-lm22 → owr-s1-4: the record's chat in the ONE chat panel
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, press } from './_harness/ui'
 import { words } from './_harness/words' // F-OP-218
@@ -48,17 +48,22 @@ export default defineStage({
     // tw- T.3 (W2.1, Z4): the pick is the head's title — ONE menu; an office-only thread shows the lock in it.
     await flow.step('the dock: the work order’s pick in the head’s title; the order page’s Work orders scope, office only (the lock)', async () => {
       const OD = words('orders')
-      const card = (where: typeof page) => where.locator('.fw-rcf.has-thread > aside.fw-rcf-dock section.fw-rt-column.is-docked')
+      const HEAD = words('record-thread-head')
+      // owr-s1-4 (moved): the record's ONE card is in the chat panel; its head is the panel's ONE row; the pick is a "Chat of" group in its ⋮.
+      const card = (where: typeof page) => recordChatCard(where)
       await planner.go(`/production/work-orders/${workOrder.id}`)
-      await openDockedChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
+      await openRecordChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
       await expect(card(page)).toHaveCount(1, { timeout: 60_000 })
-      const title = card(page).locator('.fw-rth-title button.fw-thread-pick-title')
-      if ((await title.count()) > 0) await expect(title.locator('.fw-thread-pick-lock')).toBeVisible() // the work order's notes: office only
+      // A pick (its "Chat of" rows in the ⋮) means the work order's notes are picked first: office only — the lock by the title.
+      await card(page).locator('.fw-cp-head').getByRole('button', { name: HEAD('more.label'), exact: true }).click()
+      const hasPick = (await page.getByText(words('record-thread')('dock.chatOf'), { exact: true }).count()) > 0
+      await page.keyboard.press('Escape')
+      if (hasPick) await expect(card(page).locator('.fw-cp-head .fw-cp-hlock')).toBeVisible() // the work order's notes: office only
       else test.info().annotations.push({ type: 'not here', description: 'no order thread the planner may read beside the work order: its head names the record, no pick' })
       const sales = await flow.desk('sales')
       await sales.go(`/sales/orders/${order.id}`)
-      await openDockedChat(sales.page) // owb-of-f3: the order page's chat is closed on arrival too (owb-of-lm16)
-      const pick = card(sales.page).locator('.fw-rth-title button.fw-thread-pick-title')
+      await openRecordChat(sales.page) // owb-of-f3: the order page's chat is closed on arrival too (owb-of-lm16)
+      const pick = card(sales.page).locator('.fw-cp-head').getByRole('button', { name: HEAD('more.label'), exact: true })
       await expect(pick).toHaveCount(1, { timeout: 60_000 })
       await pick.click()
       const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -66,7 +71,7 @@ export default defineStage({
       if ((await row.count()) > 0) {
         await row.click()
         await expect(sales.page).toHaveURL(/[?&]thread=wo%3A/)
-        await expect(card(sales.page).locator('.fw-rth-title .fw-thread-pick-lock')).toBeVisible()
+        await expect(card(sales.page).locator('.fw-cp-head .fw-cp-hlock')).toBeVisible()
         await flow.shot(sales.page, 'order-dock-work-order')
       } else {
         await sales.page.keyboard.press('Escape')

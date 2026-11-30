@@ -35,7 +35,9 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { portalOf } from '../../../platform/auth/portal/service'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { portalReader } from '../portal-orders/access'
-import { factsOf, readCatalogue, type CustomerCatalogue } from './catalogue'
+import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
+// owr-s4-1 (S4's price swap, S2's yes 2026-11-30): a line's price is the ONE price function's (its leather, the pieces of its key).
+import { requestLinePricesOf } from '../../pricing/portal'
 // od-s s.2 (order start, 13-backend § 2): every draft command takes ONE writer (the portal's session, or an office person over the
 // draft's company and customer); the party reads name the writer's party (W1); who saved it (W2); who stamps the price (W4).
 import { portalWriter, type DraftWriter } from './writer'
@@ -259,8 +261,9 @@ const sizesOf = (line: LineRow): SizeAsk[] => line.sizes.map((row) => ({ size: r
 
 /** One line as the customer sees it. */
 // B-CP-005: a catalogue line (its style, colourway, sizes offered and list price); the other kinds are B-CP-075's.
-function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: SourceFacts | null, seesPrices: boolean) {
-  const facts = factsOf(catalogue, line.styleId, line.colourwayId)
+// owr-s4-1: `price` = the line's price from the one price function (its leather, the pieces of its key over the request).
+function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: SourceFacts | null, seesPrices: boolean, price?: string | null) {
+  const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, price)
   const style = catalogue.styles.get(line.styleId)
   const code = catalogue.codes.get(line.styleId)
   const colourway = catalogue.colourways.get(line.colourwayId)
@@ -327,7 +330,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const savedBy = await savedByOf(writer, row.partyId, row.lastEditedById)
   const sources = await sourcesOf(writer, lines)
   const addresses = await shipToAddresses(writer)
-  const views = listed.map((line) => lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices))
+  // owr-s4-1: each line's price from the one price function — drafts and SENT requests read it live (R16 a).
+  const linePrices = await writer.inTenant((db) => requestLinePricesOf(db, row, day, catalogue.chain.levels, listed))
+  const views = listed.map((line) => lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices, linePrices.get(line.id)))
   const linePictures = await linePicturesOf(writer, row.partyId, [...listed, ...custom]) // owb-po-lms2
   // owr-s2-1 P11 c (D3 a): each line's front + back pair in its colour, by the same walls (both doors read the same).
   const linePairs = await linePairsFor((work) => writer.inTenant(work), linePictureCaller(writer.request)(writer.tenantId), row.partyId, [...listed, ...custom])
@@ -759,7 +764,11 @@ export async function addLinesInCommand(tools: CommandTools, row: RequestRow, li
   return { added, merged, kept }
 }
 
-/** Today's price per style and colour of the lines (only for a person who sees prices: else none is shown). */
+/**
+ * Today's price per style and colour of the lines (only for a person who sees prices: else none is shown). owr-s4-1: a NEW line has no
+ * leather yet, so the catalogue's price (the one price function's list answer, catalogue.ts) is its price; a line with a leather is
+ * priced by requestLinePricesOf.
+ */
 export function pricesFor(lines: readonly { readonly styleId: string; readonly colourwayId: string }[], catalogue: CustomerCatalogue, seesPrices: boolean): Map<string, string | null> {
   return new Map(lines.map((line) => [`${line.styleId}|${line.colourwayId}`, seesPrices ? (factsOf(catalogue, line.styleId, line.colourwayId)?.priceNow ?? null) : null]))
 }
@@ -828,7 +837,13 @@ export async function changeLine(
     const duplicate = catalogueLines(await writer.scoped((client) => readLines(client, [row.id]))).find((entry) => entry.id !== line.id && entry.styleId === line.styleId && entry.colourwayId === next.colourwayId)
     if (duplicate) throw new ValidationError('This colour is already on the request.', [{ path: 'body/colourwayId', message: `Already on line ${duplicate.seq}.` }])
   }
-  const price = colourChanged ? (pricesFor([next], catalogue, writer.stampsPrices).get(`${next.styleId}|${next.colourwayId}`) ?? null) : priceOrNull(line.unitPriceShown) // od-s s.2 (W4)
+  // owr-s4-1: a new colour takes the ONE price of the line (its leather, the pieces of its key over the request).
+  let price = priceOrNull(line.unitPriceShown) // od-s s.2 (W4)
+  if (colourChanged) {
+    const all = catalogueLines(await writer.scoped((client) => readLines(client, [row.id]))).map((entry) => (entry.id === line.id ? { ...entry, colourwayId: next.colourwayId, sizes: next.sizes } : entry))
+    const ofLine = writer.stampsPrices ? (await writer.inTenant((db) => requestLinePricesOf(db, row, today(writer.app), catalogue.chain.levels, all))).get(line.id) : undefined
+    price = writer.stampsPrices ? (factsOfLine(catalogue, next.styleId, next.colourwayId, ofLine)?.priceNow ?? null) : null
+  }
   await onDraft(writer, 'portalOrdering.changeLine', row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
     const { tx, now } = tools
     const current = await ownLine(tx, row, lineId)
@@ -1001,11 +1016,13 @@ export async function takeTodaysPrices(writer: DraftWriter, requestId: string, v
   // B-CP-005: a list price is a catalogue line's; a described or made-to-measure line has none to take.
   const lines = catalogueLines(await writer.scoped((client) => readLines(client, [row.id])))
   const catalogue = await writer.inTenant((db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: today(writer.app), styleIds: lines.map((line) => line.styleId) }))
-  const prices = pricesFor(lines, catalogue, true)
+  // owr-s4-1: each line's ONE price (its leather, the pieces of its key over the request), while its colour is available.
+  const ofLines = await writer.inTenant((db) => requestLinePricesOf(db, row, today(writer.app), catalogue.chain.levels, lines))
+  const prices = new Map(lines.map((line) => [line.id, factsOfLine(catalogue, line.styleId, line.colourwayId, ofLines.get(line.id))?.priceNow ?? null]))
   await onDraft(writer, 'portalOrdering.takePrices', row, version, { requestId, version }, idempotencyKey, async (tools) => {
     const changed: { lineId: string; before: string | null; after: string | null }[] = []
     for (const line of catalogueLines(await readLines(tools.tx, [row.id]))) { // B-CP-005: catalogue lines only
-      const now = prices.get(`${line.styleId}|${line.colourwayId}`) ?? null
+      const now = prices.get(line.id) ?? null // owr-s4-1: by line (a leather is per line)
       const before = priceOrNull(line.unitPriceShown)
       if (now === null || (before !== null && Number(before) === Number(now))) continue
       await tools.tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { unitPriceShown: now, version: { increment: 1 } }, select: { id: true } })
@@ -1072,12 +1089,13 @@ export async function sendProblems(tx: CommandTx, row: RequestRow, lines: readon
   const listed = catalogueLines(lines)
   const custom = lines.filter(isCustomLine)
   const catalogue = await readCatalogue(tx, { companyId: row.companyId, partyId: row.partyId, day, styleIds: [...listed.map((line) => line.styleId), ...custom.flatMap((line) => (line.styleId ? [line.styleId] : []))] })
+  const linePrices = await requestLinePricesOf(tx, row, day, catalogue.chain.levels, listed) // owr-s4-1: the one price function
   const shipTo = row.shipToAddressId ? await tx.partyAddress.findFirst({ where: { id: row.shipToAddressId, partyId: row.partyId }, select: { status: true } }) : null // od-s s.2 (W1)
   const mtm = custom.length === 0 ? NO_MTM : await madeToMeasureOf(tx, row.companyId, row.partyId)
   const sheetLines = custom.length === 0 ? new Set<string>() : sheetLinesOf(await readDraftFiles(tx, [row.id], lines.map((line) => line.id)))
   return [
     ...headerProblems({ requestedDate: dayText(row.requestedDate), shipToActive: row.shipToAddressId === null ? null : shipTo?.status === 'ACTIVE', lineCount: lines.length }, day),
-    ...listed.flatMap((line) => lineProblems({ id: line.id, sizes: sizesOf(line), unitPriceShown: priceOrNull(line.unitPriceShown) }, factsOf(catalogue, line.styleId, line.colourwayId), seesPrices)), // B-CP-005
+    ...listed.flatMap((line) => lineProblems({ id: line.id, sizes: sizesOf(line), unitPriceShown: priceOrNull(line.unitPriceShown) }, factsOfLine(catalogue, line.styleId, line.colourwayId, linePrices.get(line.id)), seesPrices)), // B-CP-005; owr-s4-1: its one price
     ...custom.flatMap((line) => customLineProblems(customLineFactsOf(line, people, sheetLines, catalogue, mtm))), // B-CP-075
   ]
 }

@@ -596,7 +596,8 @@
   },
   "purpose": {
     "ATTENDANCE": "Presenze",
-    "PERFORMANCE": "Dati sul lavoro di una persona"
+    "PERFORMANCE": "Dati sul lavoro di una persona",
+    "FLOOR_CHAT": "Chat del reparto"
   },
   "record": {
     "back": "Dipendenti",
