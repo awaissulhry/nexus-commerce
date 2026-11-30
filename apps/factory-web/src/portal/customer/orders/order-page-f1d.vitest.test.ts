@@ -146,7 +146,9 @@ describe('owb-f1d item 4 — the office’s quiet line names the person; the por
   })
 
   it('the office reads `who` (optional, never waits for it) and draws the line as the system’s pill — no lock (it is shared)', () => {
-    expect(read('../../../areas/_shared/record-thread/api.ts')).toContain('who: z.string().nullable().optional() }).nullable().optional().catch(undefined),')
+    // owr-s2-fx2 (moved: S1's owr-s1-5 added `line` and `whom` after `who` in the same event — `who` stays optional, the event stays
+    // optional and caught, never waited for).
+    expect(read('../../../areas/_shared/record-thread/api.ts')).toMatch(/\n {2}event: z\.object\(\{ key: z\.string\(\), args: [^\n]*, count: z\.number\(\)\.int\(\)\.min\(1\), who: z\.string\(\)\.nullable\(\)\.optional\(\), [^\n]*\}\)\.nullable\(\)\.optional\(\)\.catch\(undefined\),\n/)
     expect(read('../../../lib/record-thread/card/model.ts')).toContain('...(message.event ? { event: message.event } : {}),')
     const card = read('../../../lib/record-thread/card/view/MessageCard.tsx')
     expect(card).toContain("const system = (message.kind === 'note' && message.authorKind === 'SYSTEM') || quiet !== null")
